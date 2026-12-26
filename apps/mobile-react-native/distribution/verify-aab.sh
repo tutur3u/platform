@@ -22,6 +22,10 @@ same "package" "$(manifest /manifest/@package)" "$id"
 same "build number" "$(manifest /manifest/@android:versionCode)" "$number"
 debuggable="$(manifest /manifest/application/@android:debuggable)"
 [ "$debuggable" != true ] || fail "the app can be debugged"
+manifest /manifest/application//data/@android:scheme > "$dir/schemes"
+node distribution/check-app-rights.js android "$dir/schemes" || fail "the app has unexpected URL schemes"
+echo "Permissions:"
+manifest /manifest/uses-permission/@android:name
 
 bash distribution/check-aab-signature.sh "$aab"
 

@@ -1,11 +1,18 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { mkdirSync, mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 const {
   checkConfig,
 } = require('../../apps/mobile-react-native/distribution/check-embedded-config');
+const {
+  checkEntitlements,
+  checkNoNestedApps,
+  checkSchemes,
+} = require('../../apps/mobile-react-native/distribution/check-app-rights');
 const { version } = require('../../apps/mobile-react-native/package.json');
 
 const workflow = readWorkflow('mobile-internal.yaml', { raw: true });
@@ -166,4 +173,101 @@ test('the iOS signing password never appears in a process list', () => {
     'keychain_command',
     'keychain_command',
   ]);
+});
+
+test('the signed app may carry only the rights of the preview', () => {
+  const team = 'ABCDE12345';
+  const id = `${team}.com.tuturuuu.app.mobile.dev`;
+  const rights = {
+    'application-identifier': id,
+    'com.apple.developer.team-identifier': team,
+    'get-task-allow': false,
+    'beta-reports-active': true,
+  };
+  const groups = 'keychain-access-groups';
+  checkEntitlements(rights, team);
+  checkEntitlements({ ...rights, [groups]: [id] }, team);
+
+  for (const extra of [
+    { [groups]: [`${team}.com.tuturuuu.app.mobile`] },
+    { [groups]: [id, `${team}.com.tuturuuu.app.mobile`] },
+    { [groups]: [`${team}.*`] },
+    { [groups]: [] },
+    { [groups]: undefined },
+    { 'com.apple.security.application-groups': ['group.example'] },
+    { 'com.apple.developer.associated-domains': ['applinks:tuturuuu.com'] },
+    { 'get-task-allow': true },
+    { 'application-identifier': `${team}.com.tuturuuu.app.mobile` },
+    { 'com.apple.developer.team-identifier': 'ZZZZZ12345' },
+  ])
+    assert.throws(
+      () => checkEntitlements({ ...rights, ...extra }, team),
+      JSON.stringify(extra)
+    );
+  for (const key of Object.keys(rights)) {
+    const { [key]: _, ...missing } = rights;
+    assert.throws(() => checkEntitlements(missing, team), key);
+  }
+});
+
+test('the signed app holds no nested program and no scheme of the public app', () => {
+  const app = mkdtempSync(join(tmpdir(), 'mobile-rights-'));
+  try {
+    mkdirSync(join(app, 'Frameworks/hermes.framework'), { recursive: true });
+    checkNoNestedApps(app);
+    for (const name of [
+      'PlugIns',
+      'Extensions',
+      'Watch',
+      'Frameworks/Share.appex',
+    ]) {
+      mkdirSync(join(app, name));
+      assert.throws(() => checkNoNestedApps(app), /nested program/);
+      rmSync(join(app, name), { recursive: true });
+    }
+  } finally {
+    rmSync(app, { recursive: true });
+  }
+
+  const id = 'com.tuturuuu.app.mobile.dev';
+  checkSchemes([id, 'exp+tuturuuu-mobile', id]);
+  assert.throws(() => checkSchemes([]));
+  assert.throws(() => checkSchemes([id, 'com.tuturuuu.app.mobile']));
+  assert.throws(() => checkSchemes([id, 'https']));
+});
+
+test('both platforms check the finished app before an upload', () => {
+  const read = (file) =>
+    readFileSync(`apps/mobile-react-native/distribution/${file}`, 'utf8');
+  assert.match(
+    read('verify-ipa.sh'),
+    /node distribution\/check-app-rights\.js ios .* \|\|\n  fail /
+  );
+  assert.match(
+    read('verify-aab.sh'),
+    /node distribution\/check-app-rights\.js android .* \|\| fail /
+  );
+  assert.match(read('build-ios.sh'), /bash distribution\/verify-ipa\.sh/);
+  const steps = distribute.steps.map((step) => step.run ?? '');
+  const checked = steps.findIndex((run) => run.includes('verify-aab.sh'));
+  const uploaded = steps.findIndex((run) => /upload-internal.*aab/.test(run));
+  assert(checked >= 0 && checked < uploaded);
+});
+
+test('the public store workflow never builds the preview', () => {
+  const { scripts } = require('../../package.json');
+  const steps = readWorkflow('mobile-deploy-stores.yaml').jobs[
+    'publish-android-internal'
+  ].steps;
+  const build = steps.find((step) => step.with?.command?.includes('build'));
+  assert.match(scripts['build:android'], /mobile-react-native/);
+  // A build that names the Flutter scripts directly needs no stop.
+  if (!/bun (?:run )?build:/.test(build.with.command)) return;
+  assert.equal(steps[0].if, undefined);
+  assert.equal(steps[0]['continue-on-error'], undefined);
+  const stopped = spawnSync('bash', ['-e', '-c', steps[0].run], {
+    encoding: 'utf8',
+  });
+  assert.equal(stopped.status, 1);
+  assert.match(stopped.stdout, /not the public Flutter app/);
 });

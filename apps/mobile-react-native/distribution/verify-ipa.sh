@@ -44,8 +44,10 @@ grep -qx "TeamIdentifier=$MOBILE_RN_APPLE_TEAM_ID" "$dir/signature.txt" || fail 
 /usr/bin/base64 -D <<< "$MOBILE_RN_APPLE_CERTIFICATE" > "$dir/expected.cer"
 cmp -s "$dir/codesign0" "$dir/expected.cer" || fail "signed with another certificate"
 codesign -d --entitlements - --xml "$app" > "$dir/entitlements.plist" 2>/dev/null
-same "signed ID" "$(plist "$dir/entitlements.plist" application-identifier)" "$MOBILE_RN_APPLE_TEAM_ID.$id"
-same "debugging" "$(plist "$dir/entitlements.plist" get-task-allow)" false
+plutil -convert json -o "$dir/entitlements.json" "$dir/entitlements.plist"
+plutil -extract CFBundleURLTypes json -o "$dir/url-types.json" "$app/Info.plist"
+node distribution/check-app-rights.js ios "$dir/entitlements.json" "$dir/url-types.json" "$MOBILE_RN_APPLE_TEAM_ID" "$app" ||
+  fail "the signed app has unexpected rights, URL schemes or nested programs"
 
 # A store profile lists no devices. Development and ad hoc profiles do.
 security cms -D -i "$app/embedded.mobileprovision" > "$dir/profile.plist"
