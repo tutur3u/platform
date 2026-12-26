@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { AUTH_GUARDS } = require('../auth-guards.js');
 const { isDirectGuidanceChange } = require('../check-agent-guidance-paths.js');
+const { affectsDocsInventory } = require('../generate-docs-inventory.js');
 const { cliUsageRatchetSteps } = require('./cli-usage-ratchet.js');
 const { i18nUsageSteps } = require('./i18n-usage.js');
 const {
@@ -54,10 +55,18 @@ function addGuardSteps({
       'scripts/ci/canonical-links.test.mjs',
       'scripts/ci/canonical-links-dynamic.test.mjs',
     ]),
-    nodeStep('docs-inventory', 'generated docs inventory', [
-      'scripts/generate-docs-inventory.js',
-      '--check',
-    ]),
+    nodeStep(
+      'docs-inventory',
+      'generated docs inventory',
+      ['scripts/generate-docs-inventory.js', '--check'],
+      {
+        ...(affectsDocsInventory(changes, context.root)
+          ? { inputPaths: ['apps/docs/reference/repository'] }
+          : {}),
+        fixHint:
+          'Stale documentation inventory: run `node scripts/generate-docs-inventory.js` and commit the result.',
+      }
+    ),
     nodeStep('app-seo', 'generated app SEO assets', [
       'scripts/generate-app-seo.js',
       '--check',

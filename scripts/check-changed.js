@@ -66,6 +66,7 @@ const {
   planChecks,
   workspaceOf,
 } = require('./check-changed/plan.js');
+const { affectsDocsInventory } = require('./generate-docs-inventory.js');
 const {
   commandDeadline,
   queueReason,
@@ -233,6 +234,7 @@ function main(argv = process.argv.slice(2), deps = {}) {
   );
   let pushes = [];
   let committedOnly = false;
+  let usedDefaultHookOnly = false;
   if (options.hook) {
     const stdin = deps.stdin ?? readStdin();
     const decision = hookDecision({
@@ -249,12 +251,15 @@ function main(argv = process.argv.slice(2), deps = {}) {
       log(notRun(decision));
       return decision.failed ? 1 : 0;
     }
-    if (!decision.full && !options.only.length)
+    if (!decision.full && !options.only.length) {
+      usedDefaultHookOnly = true;
       options.only = [
         'branch-name',
         ...FORMAT_CHECKS,
-        ...(decision.types ? ['type-check'] : []),
+        'shadcn-lint',
+        ...(decision.types ? ['type-check', ...SCRIPT_TEST_STEP_IDS] : []),
       ];
+    }
     if (!decision.types)
       log('check:changed: types NOT CHECKED - the push holds only tags.');
     if (decision.unseen && !decision.full)
@@ -320,6 +325,12 @@ function main(argv = process.argv.slice(2), deps = {}) {
     return 0;
   }
   const root = deps.root ?? ROOT;
+  if (
+    (options.commitHook || usedDefaultHookOnly) &&
+    affectsDocsInventory(changes, root)
+  ) {
+    options.only = [...options.only, 'docs-inventory'];
+  }
   const exists = (file) => fs.existsSync(path.join(root, file));
   const workspaces = readWorkspaces(root);
   let affectedWorkspaces;

@@ -121,7 +121,9 @@ deletions, and includes each Node test file once in `script-tests`.
 
 | Inputs | Focused checks |
 | --- | --- |
-| `tuturuuu.ci.ts`, `tuturuuu.ts`, publication profiles and policy modules, production caller and Cloudflare workflows | Production publication coverage, serving topology, and workflow configuration tests |
+| `tuturuuu.ci.ts`, `tuturuuu.ts`, publication profiles and policy modules, production caller and Cloudflare workflows, and added or removed files under `apps/` | Production publication coverage, serving topology, production fleet inventory, and workflow configuration tests |
+| Active app E2E specs and fixtures (`apps/<app>/e2e/**`, `apps/<app>/e2e-*/**`), `scripts/e2e/hygiene.mjs`, `scripts/e2e/quarantine.json`, and `scripts/e2e/sync-baseline.json` | E2E hygiene guard (`scripts/e2e/hygiene.test.mjs`) for quarantine registry shape and shrink-only sync waits |
+| Public route allowlist files, their pinned shared modules (`also`), and `scripts/ci/security-route-*` guard modules | Public route digest and guard tests (`scripts/ci/security-route-guards.test.js`) |
 | SEO policy, app directory aliases, app manifests including the first `package.json` in a new Next app, generated sitemap and robots files, Colab HTML | App SEO policy and targeted header/metadata tests in addition to the generated asset check |
 | Affected graph scripts, ownership catalog and extra edges, workspace manifests and JS/TS sources, added or deleted workspace files | Affected graph, planner and affected workflow tests for their respective inputs |
 | Workflow YAML files and CI diff planner inputs | PR blast-radius workflow counts |
@@ -407,8 +409,8 @@ in CI.
 | Hook | Checks | Time limit |
 | --- | --- | --- |
 | pre-commit on `main` | The whole gate for the staged files | None |
-| pre-commit elsewhere | Oxfmt, Oxlint, and types of the changed packages when their prerequisites are cached and a validation slot is free | 30 seconds for types, 60 seconds in total |
-| pre-push | Branch name, Oxfmt, Oxlint, and types of the changed packages and all dependents | 15 minutes for types, including the wait for a slot |
+| pre-commit elsewhere | Oxfmt, Oxlint, docs inventory when its inputs change, and types of the changed packages when their prerequisites are cached and a validation slot is free | 30 seconds for types, 60 seconds in total |
+| pre-push | Branch name, Oxfmt, Oxlint, docs inventory and `shadcn-lint` when their inputs change, affected root script tests (`script-tests` and `migration-guard-tests`), and types of the changed packages and all dependents | 15 minutes for types, including the wait for a slot |
 
 Every pushed branch is type-checked; a push of tags alone is not. The only
 skip is `TUTURUUU_PRE_PUSH=0` with a reason, shown below. Jobs with `CI` set to

@@ -12,9 +12,11 @@ import {
   compare,
   normalizeRuleCode,
   parseOxlintOutput,
+  readBaseline,
   scan,
   shrinkBaseline,
   totals,
+  validateBaseline,
 } from './shadcn-lint.mjs';
 
 test('normalizeRuleCode maps Oxlint and ESLint shadcn rule ids and ignores other plugins', () => {
@@ -171,9 +173,71 @@ test('live @shadcn/lint config catches restyle, raw color, arbitrary value and i
       JSON.stringify(counts)
     );
     assert.ok(entries['shadcn/no-inline-styles'] >= 1, JSON.stringify(counts));
+    const { regressions } = compare(counts, readBaseline(ROOT));
+    assert.ok(
+      regressions.length >= 4,
+      `expected ratchet regressions for live probe violations: ${JSON.stringify(regressions)}`
+    );
   } finally {
     rmSync(scratchDir, { recursive: true, force: true });
   }
+});
+
+test('validateBaseline rejects stale totals, invalid paths, unknown rules and non-positive counts', () => {
+  const validFiles = {
+    'apps/web/src/components/Demo.tsx': {
+      'shadcn/no-restyle': 2,
+    },
+  };
+  assert.deepEqual(
+    validateBaseline({
+      totals: { 'shadcn/no-restyle': 2 },
+      files: validFiles,
+    }),
+    validFiles
+  );
+  assert.throws(
+    () =>
+      validateBaseline({
+        totals: { 'shadcn/no-restyle': 3 },
+        files: validFiles,
+      }),
+    /totals do not match files/
+  );
+  assert.deepEqual(
+    validateBaseline(
+      {
+        totals: { 'shadcn/no-restyle': 3 },
+        files: validFiles,
+      },
+      { checkTotals: false }
+    ),
+    validFiles
+  );
+  assert.throws(
+    () =>
+      validateBaseline({
+        totals: { 'shadcn/no-restyle': 1 },
+        files: { 'scripts/demo.tsx': { 'shadcn/no-restyle': 1 } },
+      }),
+    /outside SCAN_ROOTS/
+  );
+  assert.throws(
+    () =>
+      validateBaseline({
+        totals: { 'shadcn/unknown': 1 },
+        files: { 'apps/web/src/a.tsx': { 'shadcn/unknown': 1 } },
+      }),
+    /unknown rule/
+  );
+  assert.throws(
+    () =>
+      validateBaseline({
+        totals: { 'shadcn/no-restyle': 0 },
+        files: { 'apps/web/src/a.tsx': { 'shadcn/no-restyle': 0 } },
+      }),
+    /positive integer/
+  );
 });
 
 test('scan output fails closed when diagnostics are missing or unexpected', () => {

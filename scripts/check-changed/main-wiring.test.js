@@ -154,10 +154,11 @@ test('a host that runs no heavy checks is named before any type-check starts', (
   assert.match(m4.context.typeCheck.host, /runs no heavy checks/);
 });
 
-test('a push to a branch without a pull request still checks types', (t) => {
+test('a push to a branch without a pull request checks types and shadcn-lint', (t) => {
   const push = run(t, ['--hook', '--no-ttr', ...files]);
   assert.equal(push.code, 0, push.logs.join('\n'));
   assert.ok(push.typeChecked.includes('packages/lib'));
+  assert.ok(push.steps.some((step) => step.id === 'shadcn-lint'));
   assert.doesNotMatch(push.logs.join('\n'), /types NOT CHECKED/);
 });
 
@@ -169,6 +170,47 @@ test('a push refuses untracked files in a dependency its builds compile', (t) =>
   assert.equal(push.code, 1);
   assert.ok(push.lsFiles.some((paths) => paths.includes('packages/lib')));
   assert.match(push.logs.join('\n'), /refused: untracked files.*new\.ts/);
+});
+
+test('commit and push hooks check docs-inventory when inventory inputs change and guard untracked outputs', (t) => {
+  for (const input of [
+    'packages/lib/package.json',
+    'apps/user/src/app/api/v1/chat/unread/route.ts',
+  ]) {
+    for (const flag of ['--commit-hook', '--hook']) {
+      const result = run(t, [flag, '--no-ttr', '--files', input]);
+      assert.equal(result.code, 0, result.logs.join('\n'));
+      const step = result.steps.find((entry) => entry.id === 'docs-inventory');
+      assert.ok(step, `${flag} missed docs-inventory for ${input}`);
+      assert.match(step.fixHint, /node scripts\/generate-docs-inventory\.js/);
+    }
+  }
+  const unrelatedPush = run(t, ['--hook', '--no-ttr', ...files]);
+  assert.equal(
+    unrelatedPush.steps.some((entry) => entry.id === 'docs-inventory'),
+    false
+  );
+  const forgottenGenerated = run(
+    t,
+    ['--hook', '--no-ttr', '--files', 'packages/lib/package.json'],
+    {
+      untracked: {
+        'apps/docs/reference/repository': [
+          'apps/docs/reference/repository/routes/new.mdx',
+        ],
+      },
+    }
+  );
+  assert.equal(forgottenGenerated.code, 1);
+  assert.ok(
+    forgottenGenerated.lsFiles.some((paths) =>
+      paths.includes('apps/docs/reference/repository')
+    )
+  );
+  assert.match(
+    forgottenGenerated.logs.join('\n'),
+    /refused: untracked files.*routes\/new\.mdx/
+  );
 });
 
 test('overlapping checks give a promised exit code and hide the setting from the checks', async (t) => {

@@ -1,5 +1,8 @@
 const { WORKER_CONFIG_PATH } = require('../ci/worker-config-path.cjs');
 const {
+  PUBLIC_ROUTE_ALLOWLIST,
+} = require('../ci/security-route-permissions.js');
+const {
   isScannedPath: isLoadingTextScannedPath,
 } = require('../check-visible-loading-text.js');
 const {
@@ -13,6 +16,7 @@ const {
   SATELLITE_LOCALE_NEGOTIATION,
 } = require('../proxy-guard-scopes.js');
 const APP_MANIFEST = /^apps\/[^/]+\/package\.json$/;
+const APP_FILE = /^apps\/[^/]+\//;
 const WORKSPACE_MANIFEST = /^(?:apps|packages)\/[^/]+\/package\.json$/;
 const WORKSPACE_FILE = /^(?:apps|packages)\/[^/]+\//;
 const WORKSPACE_SOURCE = /^(?:apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/;
@@ -28,6 +32,29 @@ const UNIT_SHARD_INPUT =
   /^(?:scripts\/ci\/(?:run-test-shard\.js|test-shards\.js|test-shard-durations\.json)|packages\/meet-core\/(?:ci-test-durations\.json|ci-test-sequencer\.mjs|vitest\.config\.ts))$/;
 const UNIT_WORKFLOW =
   /^\.github\/workflows\/(?:turbo-unit-tests|codecov)\.yaml$/;
+const E2E_HYGIENE_PAUSED_APPS = new Set(['backend', 'tanstack-web']);
+const E2E_HYGIENE_EXTENSION = /\.(?:ts|mts|mjs|js)$/;
+const PUBLIC_ROUTE_GUARD_FILES = new Set([
+  ...Object.keys(PUBLIC_ROUTE_ALLOWLIST),
+  ...Object.values(PUBLIC_ROUTE_ALLOWLIST).flatMap(
+    (entry) => entry?.also ?? []
+  ),
+]);
+
+// Matches the active app E2E files scanned by scripts/e2e/hygiene.mjs.
+function isE2EHygieneScannedPath(file) {
+  const match = /^apps\/([^/]+)\/(e2e(?:-[^/]*)?)\/(.+)$/.exec(file);
+  if (!match || E2E_HYGIENE_PAUSED_APPS.has(match[1])) return false;
+  const segments = match[3].split('/');
+  if (
+    segments.some(
+      (segment) => segment === 'node_modules' || segment.startsWith('.')
+    )
+  ) {
+    return false;
+  }
+  return E2E_HYGIENE_EXTENSION.test(segments.at(-1));
+}
 
 // The UI emoji canary lists every JSON or ARB file in an app or package with
 // an en or vi folder or file-name part, so any such file can turn it red.
@@ -105,6 +132,29 @@ const CONTRACT_TESTS = [
     inputs: [
       /^tuturuuu\.ci\.ts$/,
       /^scripts\/ci\/(?:production-serving-topology\.ts|wave1-native-profiles\.json)$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/production-fleet.test.mjs',
+    inputs: [
+      /^tuturuuu\.ci\.ts$/,
+      /^scripts\/ci\/(?:production-fleet|serving-workers-apps)\.mjs$/,
+    ],
+    // Adding or removing any file under apps/ can add or remove an app directory.
+    changesAppInventory: true,
+  },
+  {
+    file: 'scripts/ci/security-route-guards.test.js',
+    inputs: [
+      { test: (file) => PUBLIC_ROUTE_GUARD_FILES.has(file) },
+      /^scripts\/ci\/security-route-(?:denial|guard-registry|parse|permissions|public-allowlist|refusal-helpers|reviewed-signed-in|shared-reviews|source|verified-guards)\.(?:js|json)$/,
+    ],
+  },
+  {
+    file: 'scripts/e2e/hygiene.test.mjs',
+    inputs: [
+      { test: isE2EHygieneScannedPath },
+      /^scripts\/e2e\/(?:hygiene\.mjs|quarantine\.json|sync-baseline\.json)$/,
     ],
   },
   {
@@ -285,6 +335,12 @@ const CONTRACT_TESTS = [
       /^scripts\/(?:proxy-guard-scopes|check-changed\/ci-contracts)\.js$/,
     ],
   },
+  {
+    file: 'scripts/ci/shadcn-lint.test.mjs',
+    inputs: [
+      /^(?:\.oxlintrc\.shadcn\.json|scripts\/ci\/shadcn-lint\.baseline\.json)$/,
+    ],
+  },
   // The planner selects with these guards' path rules, so a rule change must
   // rerun the planner's own contract cases.
   {
@@ -301,9 +357,14 @@ function selectedContractTests(changes) {
     ({ file, status }) =>
       (status === 'A' || status === 'D') && WORKSPACE_FILE.test(file)
   );
+  const appInventoryChanged = changes.some(
+    ({ file, status }) =>
+      (status === 'A' || status === 'D') && APP_FILE.test(file)
+  );
   return CONTRACT_TESTS.filter(
-    ({ inputs, changesWorkspaceInventory }) =>
+    ({ inputs, changesWorkspaceInventory, changesAppInventory }) =>
       (changesWorkspaceInventory && workspaceInventoryChanged) ||
+      (changesAppInventory && appInventoryChanged) ||
       files.some((file) => inputs.some((input) => input.test(file)))
   ).map(({ file }) => file);
 }

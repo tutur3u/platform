@@ -201,8 +201,56 @@ export function totals(files) {
   return sortKeys(sums);
 }
 
-export function readBaseline(root = ROOT) {
-  return JSON.parse(readFileSync(join(root, BASELINE_PATH), 'utf8')).files;
+export function validateBaseline(raw, { checkTotals = true } = {}) {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    !raw.files ||
+    typeof raw.files !== 'object' ||
+    Array.isArray(raw.files)
+  ) {
+    throw new Error(`${BASELINE_PATH}: missing files map`);
+  }
+  for (const [filePath, byRule] of Object.entries(raw.files)) {
+    if (!SCAN_ROOTS.some((root) => filePath.startsWith(`${root}/`))) {
+      throw new Error(`${BASELINE_PATH}: ${filePath} is outside SCAN_ROOTS`);
+    }
+    if (!byRule || typeof byRule !== 'object' || Array.isArray(byRule)) {
+      throw new Error(
+        `${BASELINE_PATH}: ${filePath} must map rules to positive integer counts`
+      );
+    }
+    for (const [rule, count] of Object.entries(byRule)) {
+      if (!Object.hasOwn(RULES, rule)) {
+        throw new Error(
+          `${BASELINE_PATH}: ${filePath} has unknown rule ${rule}`
+        );
+      }
+      if (!Number.isInteger(count) || count <= 0) {
+        throw new Error(
+          `${BASELINE_PATH}: ${filePath} ${rule} count must be a positive integer`
+        );
+      }
+    }
+  }
+  if (checkTotals) {
+    const expected = totals(raw.files);
+    const actual =
+      raw.totals && typeof raw.totals === 'object' && !Array.isArray(raw.totals)
+        ? sortKeys(raw.totals)
+        : null;
+    if (!actual || JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error(
+        `${BASELINE_PATH}: totals do not match files; run node scripts/ci/shadcn-lint.mjs --write-baseline.`
+      );
+    }
+  }
+  return raw.files;
+}
+
+export function readBaseline(root = ROOT, options = {}) {
+  const raw = JSON.parse(readFileSync(join(root, BASELINE_PATH), 'utf8'));
+  return validateBaseline(raw, options);
 }
 
 export function formatBaseline(files) {
@@ -223,9 +271,16 @@ function main(argv) {
     console.log(JSON.stringify(summary, null, 2));
     return Object.keys(summary).length > 0 ? 1 : 0;
   }
-  const baseline = readBaseline();
+  const writeBaseline = argv.includes('--write-baseline');
+  let baseline;
+  try {
+    baseline = readBaseline(ROOT, { checkTotals: !writeBaseline });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 1;
+  }
   const { regressions, shrinkable } = compare(current, baseline);
-  if (argv.includes('--write-baseline') && regressions.length === 0) {
+  if (writeBaseline && regressions.length === 0) {
     const next = shrinkBaseline(current, baseline);
     writeFileSync(join(ROOT, BASELINE_PATH), formatBaseline(next));
     console.log(`Baseline totals: ${JSON.stringify(totals(next))}`);
@@ -243,7 +298,7 @@ function main(argv) {
       console.error(`  ... and ${items.length - 5} more ${item.rule} findings`);
     }
   }
-  if (!argv.includes('--write-baseline') && shrinkable.length > 0) {
+  if (!writeBaseline && shrinkable.length > 0) {
     console.log(
       `${shrinkable.length} baseline entries can shrink; run node scripts/ci/shadcn-lint.mjs --write-baseline.`
     );

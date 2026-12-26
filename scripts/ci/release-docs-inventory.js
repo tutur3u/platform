@@ -109,6 +109,7 @@ function inventorySnapshot(root, sha, directory) {
         explicit.has(file) ||
         /^(?:apps|packages)\/[^/]+\/package\.json$/.test(file) ||
         /^apps\/[^/]+\/next\.config\.ts$/.test(file) ||
+        /^apps\/[^/]+\/start-bridge\.routes\.json$/.test(file) ||
         /^apps\/[^/]+\/src\/app\/(?:.*\/)?(?:page|route)\.[jt]sx?$/.test(
           file
         ) ||

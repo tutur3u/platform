@@ -101,9 +101,77 @@ function routePath(relative) {
 // Ignored build output that can outlive a moved or deleted workspace.
 const LEFTOVER_ENTRIES = new Set(['node_modules', '.turbo', '.next', 'dist']);
 
+const INVENTORY_EXACT_INPUTS = new Set([
+  'package.json',
+  'bun.lock',
+  'packages/utils/src/seo-policy.json',
+  'packages/utils/src/platform-release.ts',
+  'apps/mobile/pubspec.yaml',
+  'apps/mobile/pubspec.lock',
+  'apps/discord/pyproject.toml',
+  'apps/discord/uv.lock',
+  'apps/docs/docs.json',
+  'apps/docs/mintlify-version.json',
+  'scripts/generate-docs-inventory.js',
+  'scripts/paused-runtimes.js',
+  'scripts/app-directories.json',
+  'scripts/safe-fs.js',
+]);
+
 /** Whether a directory holds only ignored build output (no workspace). */
 function isLeftoverDirectory(dir) {
   return fs.readdirSync(dir).every((entry) => LEFTOVER_ENTRIES.has(entry));
+}
+
+/** Whether a repository-relative path can change generated docs inventory output. */
+function isInventoryInput(file) {
+  if (INVENTORY_EXACT_INPUTS.has(file)) return true;
+  if (file.startsWith('apps/docs/reference/repository/')) return true;
+  const appMatch = /^apps\/([^/]+)\/(.+)$/.exec(file);
+  if (appMatch) {
+    const [, app, rest] = appMatch;
+    if (PAUSED_APP_DIRECTORIES.has(app)) return false;
+    return (
+      rest === 'package.json' ||
+      rest === 'next.config.ts' ||
+      rest === 'start-bridge.routes.json' ||
+      /^src\/app\/(?:.*\/)?(?:page|route)\.[jt]sx?$/.test(rest)
+    );
+  }
+  return /^packages\/[^/]+\/package\.json$/.test(file);
+}
+
+/**
+ * Whether any changed entry ({ status, file }) can alter the generated docs
+ * inventory, including adding or removing a package-less app directory.
+ */
+function affectsDocsInventory(changes, root = ROOT) {
+  const checkedApps = new Set();
+  const routesDir = root
+    ? path.join(root, 'apps/docs', GENERATED, 'routes')
+    : null;
+  const hasRoutesDir = Boolean(routesDir && fs.existsSync(routesDir));
+  for (const change of changes) {
+    const file = typeof change === 'string' ? change : change.file;
+    const status = typeof change === 'string' ? 'M' : change.status;
+    if (isInventoryInput(file)) return true;
+    if (!hasRoutesDir || (status !== 'A' && status !== 'D')) continue;
+    const appMatch = /^apps\/([^/]+)\//.exec(file);
+    if (!appMatch) continue;
+    const app = appMatch[1];
+    if (PAUSED_APP_DIRECTORIES.has(app) || checkedApps.has(app)) continue;
+    checkedApps.add(app);
+    const hasRouteDoc =
+      fs.existsSync(path.join(routesDir, `${app}.mdx`)) ||
+      fs.existsSync(path.join(routesDir, `${app}-1.mdx`));
+    const appDir = path.join(root, 'apps', app);
+    const hasAppDir =
+      fs.existsSync(appDir) &&
+      fs.statSync(appDir).isDirectory() &&
+      !isLeftoverDirectory(appDir);
+    if (hasAppDir !== hasRouteDoc) return true;
+  }
+  return false;
 }
 
 function extractExportedHttpMethods(source) {
@@ -547,14 +615,18 @@ function generate({ root = ROOT, check = false } = {}) {
     }
   }
   if (check && stale.length)
-    throw new Error(`Stale documentation inventory:\n${stale.join('\n')}`);
+    throw new Error(
+      `Stale documentation inventory:\n${stale.join('\n')}\nRun \`node scripts/generate-docs-inventory.js\` to refresh.`
+    );
   return stale;
 }
 
 module.exports = {
+  affectsDocsInventory,
   collect,
   defaultPageMetadata,
   generate,
+  isInventoryInput,
   outputs,
   parseLock,
   plannedFiles,

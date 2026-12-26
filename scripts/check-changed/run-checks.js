@@ -128,6 +128,13 @@ function* stepRequests(step, context) {
   if (step.typeChecks)
     return yield* typeCheckRequests(step.typeChecks, context);
   if (step.typeCheck) return runTypeCheck(step, context);
+  if (step.heavy && context.typeCheck?.host) {
+    return {
+      status: 'unchecked',
+      reason: 'host',
+      detail: context.typeCheck.host,
+    };
+  }
   if (step.id === 'script-tests')
     return yield* scriptTestRequests(step, context);
   return yield* commandRequests(step, context);

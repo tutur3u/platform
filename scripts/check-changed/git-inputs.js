@@ -183,11 +183,13 @@ function needsTypeCheck([, , destination]) {
 }
 
 /**
- * Decide what a push checks. By default that is formatting, lint and types for
- * every pushed branch. `TUTURUUU_PRE_PUSH=1` or
- * `tuturuuu.prePush true` selects the full gate. `TUTURUUU_PRE_PUSH=0` skips,
- * and needs `TUTURUUU_PRE_PUSH_REASON` so the output shows why. `needsTree` is
- * false when every selected check reads the pushed commits from Git.
+ * Decide what a push checks. By default that is branch name, formatting, lint,
+ * relevant docs inventory and shadcn checks, affected root script tests, and
+ * types for every pushed branch.
+ * `TUTURUUU_PRE_PUSH=1` or `tuturuuu.prePush true` selects the full gate.
+ * `TUTURUUU_PRE_PUSH=0` skips, and needs `TUTURUUU_PRE_PUSH_REASON` so the
+ * output shows why. `needsTree` is false when every selected check reads the
+ * pushed commits from Git.
  */
 function hookDecision({ stdin, env, execFile, host = null, needsTree = true }) {
   const skip = pushSkip(env);

@@ -374,6 +374,23 @@ test('inventory snapshot rejects symlinked inputs rather than reading outside it
   assert.throws(() => verifyGitVersions(root, base, head), /Non-regular/);
 });
 
+test('inventory snapshot preserves native Start apps configured via start-bridge.routes.json', (t) => {
+  const { root, commit } = fixture(t);
+  write(root, 'apps/rewise/package.json', { name: '@tuturuuu/rewise' });
+  write(root, 'apps/rewise/start-bridge.routes.json', { appDir: 'src/app' });
+  write(
+    root,
+    'apps/rewise/src/app/api/health/route.ts',
+    'export async function GET() {}\n'
+  );
+  generate({ root });
+  const base = commit();
+  bump(root, '0.67.1');
+  assert.equal(refreshVersions(root), true);
+  const head = commit();
+  assert.equal(verifyGitVersions(root, base, head).headSha, head);
+});
+
 test('an independent package release preserves unrelated package/platform versions', (t) => {
   const { root } = fixture(t);
   write(root, 'packages/one/package.json', { name: 'one', version: '2.0.1' });
