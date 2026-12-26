@@ -1,5 +1,6 @@
 'use client';
 import { uploadMeetRoomRecording } from '@tuturuuu/internal-api';
+import { MEET_PRESENCE_TTL_MS } from '@tuturuuu/realtime/meet';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -29,7 +30,8 @@ export function useRoomRecording(
     cancelled = useRef(false),
     size = useRef(0),
     captureFailed = useRef(false),
-    stopRef = useRef<() => Promise<void>>(() => Promise.resolve());
+    stopRef = useRef<() => Promise<void>>(() => Promise.resolve()),
+    interruptRef = useRef(() => {});
   latestStreams.current = streams;
   const control = room.controlRecording;
   const stop = useCallback(() => {
@@ -95,6 +97,22 @@ export function useRoomRecording(
     return task;
   }, [control, meetingId, t]);
   stopRef.current = stop;
+  interruptRef.current = () => {
+    if (!recorder.current) return;
+    // How saving went is said by `stop` itself.
+    toast.info(t('recording_interrupted'), { duration: 15_000 });
+    void stop();
+  };
+  const offline = room.connectionStatus !== 'open';
+  useEffect(() => {
+    if (!recording || !offline) return;
+    // By now the room has stopped showing this recording to the others.
+    const timer = setTimeout(
+      () => interruptRef.current(),
+      MEET_PRESENCE_TTL_MS
+    );
+    return () => clearTimeout(timer);
+  }, [offline, recording]);
   useEffect(() => {
     mixer.current?.update(streams);
   }, [streams]);
@@ -117,12 +135,10 @@ export function useRoomRecording(
       room.state.ended ||
       (shared.ownerDeviceId && shared.ownerDeviceId !== room.state.selfUserId)
     ) {
-      // How saving went is said by `stop` itself.
-      if (dropped && recorder.current && !room.state.ended)
-        toast.info(t('recording_interrupted'), { duration: 15_000 });
+      if (dropped && !room.state.ended) interruptRef.current();
       void stop();
     }
-  }, [room.state.recording, room.state.ended, room.state.selfUserId, stop, t]);
+  }, [room.state.recording, room.state.ended, room.state.selfUserId, stop]);
   useEffect(() => {
     const id = untold.current;
     if (room.connectionStatus !== 'open' || !id) return;

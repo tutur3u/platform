@@ -233,6 +233,44 @@ it('tells the room about the end as soon as it is back', async () => {
   await act(async () => list('idle', null));
   expect(control).toHaveBeenCalledOnce();
 });
+it('ends and saves the recording after 30 seconds without the room', async () => {
+  const { connect, result } = await listedRecording(
+    vi.fn(async () => undefined)
+  );
+  vi.useFakeTimers();
+  try {
+    await act(async () => connect('reconnecting'));
+    await act(async () => vi.advanceTimersByTimeAsync(20_000));
+    // Another failed attempt doesn't start the time again.
+    await act(async () => connect('error'));
+    await act(async () => vi.advanceTimersByTimeAsync(9_999));
+    expect(Recorder.instance.state).toBe('recording');
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(Recorder.instance.state).toBe('inactive');
+    expect(result.current.isRecording).toBe(false);
+    expect(mocks.upload).toHaveBeenCalledOnce();
+    expect(toast.info).toHaveBeenCalledExactlyOnceWith(
+      'recording_interrupted',
+      { duration: 15_000 }
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it('keeps recording when the room is back within 30 seconds', async () => {
+  const { connect } = await listedRecording(vi.fn(async () => undefined));
+  vi.useFakeTimers();
+  try {
+    await act(async () => connect('reconnecting'));
+    await act(async () => vi.advanceTimersByTimeAsync(29_000));
+    await act(async () => connect('open'));
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(Recorder.instance.state).toBe('recording');
+    expect(toast.info).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it('does not upload failed capture as a ready room recording', async () => {
   const room = makeRoom(vi.fn(async () => undefined));
   const { result } = renderHook(() => useRoomRecording(room, 'meeting', []));
