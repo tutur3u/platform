@@ -2383,21 +2383,8 @@ Turning the setting off, ending the meeting or a lapsed plan stops guests at the
 next token.
 
 - The server derives a participant id from the verified Turnstile token and
-  stores it with the name in an HttpOnly, host-only `__Host-meet-guest-<meeting id>` cookie signed with a key derived from
+  stores it with the name in an HttpOnly, host-only `__Host-meet-guest` cookie signed with a key derived from
   `MEET_REALTIME_TOKEN_SECRET`; it is bound to one meeting and lasts 12 hours.
-- Each meeting has its own cookie, so a guest can be in several meetings in one
-  browser. Leaving one forgets only that one, and joining a ninth forgets the
-  oldest. A `__Host-meet-guest` cookie without a meeting in its name is read for
-  the meeting it was signed for.
-- A guest who presses **Leave**, in the lobby or in the call, ends that guest
-  session once the leave steps finish. The next person in the tab is a new guest
-  with a new id, passes the human check again and, where the meeting has a
-  waiting room, asks to join again; the Leave dialog says so. Other tabs of the
-  same browser in that meeting lose access at their next token, and the page
-  after leaving shows a guest no notes and no rating. A reload, a lost
-  connection, a refusal, a removal and the end of the meeting keep the session,
-  as does closing the tab without leaving. If the request fails or takes longer
-  than five seconds, the session stays until it expires.
 - Guests who could not verify need host approval even when **Admit everyone
   automatically** is on.
   Media locks apply to guests, and everyone sees the guest marker described
@@ -4384,7 +4371,7 @@ Operating requirements:
   other-project cookies stay on the anonymous per-IP budget (240 reads an
   hour), which an open room's polling uses up in a few minutes. Regression
   coverage: `packages/utils/src/__tests__/api-proxy-meet-session-actor.test.ts`.
-- A guest whose signed guest cookie (`__Host-meet-guest-<meeting id>`) the Meet proxy
+- A guest whose signed guest cookie (`__Host-meet-guest`) the Meet proxy
   verifies for the meeting in the request path gets its own guest budget, keyed
   by that meeting and the guest id the server minted into the cookie.
   `X-RateLimit-Caller-Class` is emitted only on HTTP `429` refusals from the
