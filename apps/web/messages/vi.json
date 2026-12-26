@@ -4224,6 +4224,7 @@
     "all_apps": "Tất cả ứng dụng",
     "back_to_changelog": "Quay lại nhật ký thay đổi",
     "badge": "Cập Nhật Nền Tảng",
+    "before_install": "Trước khi cài đặt",
     "browse_releases": "Xem phiên bản mới",
     "categories": {
       "breaking": "Thay đổi phá vỡ",
@@ -4238,6 +4239,7 @@
     "cta_title": "Không bỏ lỡ cập nhật nào",
     "desktop_name": "Tuturuuu cho máy tính",
     "desktop_summary": "Bản beta truy cập sớm của Tuturuuu cho máy tính. Trang tải xuống sẽ hiển thị phiên bản phù hợp với hệ điều hành của bạn.",
+    "desktop_summary_previous": "Ứng dụng hiện có cho Windows và Linux, đồng thời là phiên bản trước cho Mac. Ứng dụng có đăng nhập và là bản beta truy cập sớm. Trên máy Mac, hãy chọn phiên bản trước ở trang tải xuống.",
     "download": "Tải xuống",
     "download_apps": "Tải ứng dụng",
     "earlier_releases": "Các bản phát hành trước",
@@ -4250,6 +4252,7 @@
     "hero_title": "Có Gì Mới Tại",
     "latest_release": "Bản phát hành mới nhất",
     "lumen_name": "Lumen",
+    "mac_name": "Tuturuuu cho Mac",
     "more_changes": "{count, plural, other {thêm # thay đổi}}",
     "next_release": "Tiếp theo",
     "previous_release": "Trước",
@@ -4257,6 +4260,7 @@
     "releases_description": "Những điểm mới trong các ứng dụng bạn cài trên máy tính.",
     "releases_eyebrow": "Phiên bản ứng dụng",
     "releases_title": "Phiên bản mới của các ứng dụng",
+    "runs_on": "Dành cho:",
     "update": "cập nhật",
     "updates": "cập nhật"
   },

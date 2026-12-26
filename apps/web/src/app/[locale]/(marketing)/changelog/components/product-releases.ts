@@ -14,9 +14,39 @@ interface Release {
   publishedAt: string;
 }
 
+/** A titled list, for what a version adds. */
+interface AppSection {
+  title: string;
+  items: string[];
+}
+
+/** What a new app is and what to know first, written for customers. */
+interface AppText {
+  intro: string;
+  notes: string[];
+  sections?: AppSection[];
+  beforeInstall: string[];
+  runsOn: string;
+}
+
 export interface ProductReleaseList {
   desktop: Release | null;
+  /**
+   * An entry with a date is always listed. One without a date stays hidden
+   * until `latest.json` names that version with a date.
+   */
+  mac: {
+    version: string;
+    publishedAt: string | null;
+    text: { en: AppText; vi: AppText };
+  }[];
   lumen: (Release & { notes: { en: string[]; vi: string[] } })[];
+}
+
+/** The newest Mac release from `latest.json`, if one is public now. */
+export interface LiveMacRelease {
+  version: string;
+  publishedAt?: string;
 }
 
 /** The apps a visitor can choose, as `?app=` names them. */
@@ -24,9 +54,13 @@ export type ReleaseApp = 'tuturuuu' | 'lumen';
 
 export interface ProductRelease extends Release {
   app: ReleaseApp;
-  product: 'desktop' | 'lumen';
+  product: 'desktop' | 'lumen' | 'mac';
+  intro?: string;
   /** Empty when nobody has written notes for customers. */
   notes: string[];
+  sections?: AppSection[];
+  beforeInstall?: string[];
+  runsOn?: string;
   /** Where people read how to update and go back, if we link to it. */
   notesUrl?: string;
 }
@@ -42,13 +76,41 @@ function lumenNotesUrl(version: string) {
     : undefined;
 }
 
-/** Every listed release in the visitor's language, newest first. */
+/**
+ * Every listed release in the visitor's language, newest first. The desktop
+ * app that `mac` replaces stays below it, also when it gets a later version.
+ */
 export function getProductReleases(
   locale: string,
-  { desktop, lumen }: ProductReleaseList = shipped
+  { desktop, lumen, mac }: ProductReleaseList = shipped,
+  liveMac: LiveMacRelease | null = null
 ): ProductRelease[] {
   const language = locale === 'vi' ? 'vi' : 'en';
+  const macReleases = mac.flatMap(({ version, publishedAt, text }) => {
+    const date =
+      publishedAt ??
+      (liveMac?.version === version ? liveMac.publishedAt : undefined);
+    return date && Number.isFinite(Date.parse(date))
+      ? [
+          {
+            app: 'tuturuuu' as const,
+            product: 'mac' as const,
+            version,
+            publishedAt: date,
+            ...text[language],
+          },
+        ]
+      : [];
+  });
+  const oldestMac = macReleases.length
+    ? Math.min(...macReleases.map((item) => Date.parse(item.publishedAt)))
+    : Number.POSITIVE_INFINITY;
+  const position = ({ product, publishedAt }: ProductRelease) =>
+    product === 'desktop'
+      ? Math.min(Date.parse(publishedAt), oldestMac)
+      : Date.parse(publishedAt);
   return [
+    ...macReleases,
     ...lumen.map(({ notes, version, publishedAt }) => ({
       app: 'lumen' as const,
       product: 'lumen' as const,
@@ -67,5 +129,5 @@ export function getProductReleases(
           },
         ]
       : []),
-  ].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  ].sort((a, b) => position(b) - position(a));
 }

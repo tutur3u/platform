@@ -4224,6 +4224,7 @@
     "all_apps": "All apps",
     "back_to_changelog": "Back to changelog",
     "badge": "Platform Updates",
+    "before_install": "Before you install",
     "browse_releases": "See new versions",
     "categories": {
       "breaking": "Breaking change",
@@ -4238,6 +4239,7 @@
     "cta_title": "Never miss an update",
     "desktop_name": "Tuturuuu for desktop",
     "desktop_summary": "An early-access beta of Tuturuuu for your computer. The download page shows the version for your system.",
+    "desktop_summary_previous": "The present app for Windows and Linux, and the previous version for Mac. It has sign-in and is an early-access beta. On a Mac, choose the previous version on the download page.",
     "download": "Download",
     "download_apps": "Download the apps",
     "earlier_releases": "Earlier releases",
@@ -4250,6 +4252,7 @@
     "hero_title": "What's New in",
     "latest_release": "Latest release",
     "lumen_name": "Lumen",
+    "mac_name": "Tuturuuu for Mac",
     "more_changes": "{count, plural, one {# more change} other {# more changes}}",
     "next_release": "Next",
     "previous_release": "Previous",
@@ -4257,6 +4260,7 @@
     "releases_description": "What is new in the apps you install on your computer.",
     "releases_eyebrow": "App versions",
     "releases_title": "New versions of our apps",
+    "runs_on": "For:",
     "update": "update",
     "updates": "updates"
   },

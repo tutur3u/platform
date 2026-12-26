@@ -5,6 +5,7 @@ import { SectionEyebrow } from '@/components/landing/shared/section-shell';
 import { ActionLink } from '@/components/marketing/action-link';
 import { PageHero } from '@/components/marketing/page-hero';
 import { createLocalizedMarketingMetadata } from '@/lib/seo/marketing-metadata';
+import { getNewDesktop } from '../download/new-desktop.server';
 import { AppFilter } from './components/app-filter';
 import {
   type CategoryLabels,
@@ -33,8 +34,10 @@ export const generateMetadata = createLocalizedMarketingMetadata({
  * people install.
  *
  * The written entries come from the infrastructure CMS. The versions come from
- * a list that ships with the website, so no visit calls GitHub. A part without
- * content is left out, because an empty box tells a visitor nothing.
+ * a list that ships with the website, so no visit calls GitHub. A prepared Mac
+ * entry without a date stays hidden until the newest-Mac feed names it with
+ * its release date. A part without content is left out, because an empty box
+ * tells a visitor nothing.
  *
  * `?app=lumen` shows one app. Written updates are about Tuturuuu, so they
  * belong to `?app=tuturuuu`. An app without a release shows everything.
@@ -46,7 +49,8 @@ export default async function ChangelogPage({
 }) {
   const t = await getTranslations('changelog-page');
   const locale = await getLocale();
-  const allReleases = getProductReleases(locale);
+  const liveMac = await readLiveMac();
+  const allReleases = getProductReleases(locale, undefined, liveMac);
   const { app: wanted } = await searchParams;
   const active = allReleases.find(({ app }) => app === wanted)?.app ?? null;
   const entries = active === 'lumen' ? [] : await getChangelogs();
@@ -76,7 +80,9 @@ export default async function ChangelogPage({
   const [latest, ...earlier] = entries;
   const earlierMonths = groupByMonth(earlier, locale);
 
+  const hasMacApp = allReleases.some(({ product }) => product === 'mac');
   const releasesCopy: ProductReleasesCopy = {
+    beforeInstall: t('before_install'),
     description: t('releases_description'),
     download: t('download'),
     eyebrow: t('releases_eyebrow'),
@@ -84,9 +90,14 @@ export default async function ChangelogPage({
     locale,
     more: (count: number) => t('more_changes', { count }),
     products: {
-      desktop: { name: t('desktop_name'), summary: t('desktop_summary') },
+      desktop: {
+        name: t('desktop_name'),
+        summary: t(hasMacApp ? 'desktop_summary_previous' : 'desktop_summary'),
+      },
       lumen: { name: t('lumen_name') },
+      mac: { name: t('mac_name') },
     },
+    runsOn: t('runs_on'),
     title: t('releases_title'),
   };
 
@@ -182,4 +193,13 @@ async function getChangelogs(): Promise<ChangelogEntry[]> {
   }
 
   return data || [];
+}
+
+async function readLiveMac() {
+  try {
+    return await getNewDesktop('macos');
+  } catch (error) {
+    console.error('Error reading newest Mac release:', error);
+    return null;
+  }
 }

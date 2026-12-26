@@ -89,14 +89,16 @@ packages when GitHub answers slowly or not at all, and `product-releases.json`,
 which `/changelog` shows. The committed copy stays when GitHub cannot be read,
 so GitHub never stops a build. It also stays, with a warning in the build log,
 when the new status lacks a Windows or Linux package it holds. A build never
-changes the Lumen entries. After a Lumen release, run the script with `--lumen`,
-read the English and Vietnamese points, and commit the result. The script only
-adds releases newer than the listed ones; entries already listed stay as they
-are, so correct those by hand. It names each published release it did not add,
-and why. The list holds ten releases, so the oldest leaves when an eleventh is
-added. Only the points under "New in X.Y.Z" or "New since X.Y.Z", and "Mới trong
-X.Y.Z" or "Mới từ sau X.Y.Z", of the Lumen release notes are listed; every other
-heading stays on GitHub.
+changes the Lumen entries or those under `mac`, the new Mac app. An entry there
+stays off the page while its `publishedAt` is `null`, unless `latest.json` names
+exactly that version. After a Lumen release, run
+the script with `--lumen`, read the English and Vietnamese points, and commit
+the result. The script only adds releases newer than the listed ones; entries
+already listed stay as they are, so correct those by hand. It names each
+published release it did not add, and why. The list holds ten releases, so the
+oldest leaves when an eleventh is added. Only the points under "New in X.Y.Z" or
+"New since X.Y.Z", and "Mới trong X.Y.Z" or "Mới từ sau X.Y.Z", of the Lumen
+release notes are listed; every other heading stays on GitHub.
 
 To withdraw a Windows or Linux package of a release:
 

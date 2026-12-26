@@ -3,6 +3,50 @@
     "version": "0.27.59",
     "publishedAt": "2026-12-15T22:26:15.464Z"
   },
+  "mac": [
+    {
+      "version": "1.0.0",
+      "publishedAt": "2026-12-25T10:24:02.433Z",
+      "text": {
+        "en": {
+          "intro": "Tuturuuu has a new app for your Mac. This is an early version, and you can use it without an account.",
+          "notes": [
+            "Tasks: keep lists with due dates and priorities.",
+            "Calendar: plan your own events by week or month.",
+            "Works offline: your tasks and calendar are kept only on your Mac.",
+            "Lumen (preview): ask questions about your papers and see the sources, with an AI model you choose. A cloud AI model receives the text it reads."
+          ],
+          "beforeInstall": [
+            "For now, don’t save TAR files from Lumen in this app: they may be empty or incomplete, so keep your originals.",
+            "Google and other browser sign-ins in this app are coming. If you need them or your team’s data now, stay with the previous version.",
+            "The app replaces the previous version in your Applications folder. Nothing moves over from that version, or from the separate Lumen app.",
+            "If you have data in the separate Lumen app, keep using that app. An update is planned that can copy it into Tuturuuu, but only while Lumen in Tuturuuu is still empty.",
+            "What you keep in Lumen here isn’t encrypted. Anyone who can open the files of your Mac account can read it. The names and search words of saved views can stay on your Mac after you delete a project or a record for good.",
+            "Turn LM Link off in LM Studio if you use it for Lumen projects set to “Stays on this Mac”. Otherwise, their text may go to another computer you linked."
+          ],
+          "runsOn": "Macs with Apple silicon, macOS 13 or later. On Intel Macs, Windows and Linux, the previous version is still available."
+        },
+        "vi": {
+          "intro": "Tuturuuu có ứng dụng mới cho máy Mac. Đây là phiên bản sớm và bạn có thể dùng ứng dụng mà không cần tài khoản.",
+          "notes": [
+            "Công việc: lập danh sách với hạn chót và mức ưu tiên.",
+            "Lịch: lên lịch riêng của bạn theo tuần hoặc tháng.",
+            "Dùng được khi không có mạng: công việc và lịch chỉ được lưu trên máy Mac của bạn.",
+            "Lumen (bản xem trước): đặt câu hỏi với tài liệu của bạn và xem nguồn, bằng mô hình AI bạn chọn. Mô hình AI đám mây sẽ nhận phần văn bản mà nó đọc."
+          ],
+          "beforeInstall": [
+            "Tạm thời đừng lưu tệp TAR từ Lumen trong ứng dụng này: tệp có thể trống hoặc thiếu nội dung, nên hãy giữ lại tệp gốc.",
+            "Đăng nhập bằng Google hoặc cách khác qua trình duyệt trong ứng dụng này sẽ có sau. Nếu bạn cần tính năng đó hoặc dữ liệu nhóm ngay bây giờ, hãy tiếp tục dùng phiên bản trước.",
+            "Ứng dụng này thay thế phiên bản trước trong thư mục Ứng dụng. Dữ liệu từ phiên bản trước và từ ứng dụng Lumen riêng không được chuyển sang.",
+            "Nếu bạn có dữ liệu trong ứng dụng Lumen riêng, hãy tiếp tục dùng ứng dụng đó. Chúng tôi dự định phát hành một bản cập nhật có thể sao chép dữ liệu đó sang Tuturuuu, nhưng chỉ khi Lumen trong Tuturuuu còn trống.",
+            "Những gì bạn lưu trong Lumen tại đây không được mã hóa. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc. Tên và từ khóa tìm kiếm của các chế độ xem đã lưu có thể vẫn còn trên máy Mac của bạn sau khi bạn xóa vĩnh viễn một dự án hoặc một bản ghi.",
+            "Hãy tắt LM Link trong LM Studio nếu bạn dùng nó cho các dự án Lumen được đặt là “Chỉ trên máy Mac này”. Nếu không, nội dung có thể được gửi đến một máy khác mà bạn đã liên kết."
+          ],
+          "runsOn": "máy Mac có Apple silicon, macOS 13 trở lên. Với máy Mac dùng bộ xử lý Intel, Windows và Linux, phiên bản trước vẫn tải được."
+        }
+      }
+    }
+  ],
   "lumen": [
     {
       "version": "0.7.1",

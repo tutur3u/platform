@@ -12,11 +12,13 @@ import type { ProductRelease } from './product-releases';
  */
 
 export interface ProductReleasesCopy {
+  beforeInstall: string;
   description: string;
   download: string;
   eyebrow: string;
   fullNotes: string;
   locale: string;
+  runsOn: string;
   more: (count: number) => string;
   /** The summary stands in for a release without notes. */
   products: Record<
@@ -29,6 +31,7 @@ export interface ProductReleasesCopy {
 const downloads: Record<ProductRelease['product'], string> = {
   desktop: '/download',
   lumen: '/download#lumen-title',
+  mac: '/download',
 };
 
 const MAX_INLINE_NOTES = 4;
@@ -100,6 +103,12 @@ function ReleaseCard({
       </header>
 
       <div className="px-5 py-5 sm:px-6">
+        {release.intro ? (
+          <p className="mb-3 text-pretty text-foreground/65 text-sm leading-relaxed">
+            {release.intro}
+          </p>
+        ) : null}
+
         {inline.length > 0 ? (
           <Notes notes={inline} />
         ) : summary ? (
@@ -115,6 +124,28 @@ function ReleaseCard({
             </summary>
             <Notes notes={overflow} />
           </details>
+        ) : null}
+
+        {release.sections?.map(({ title, items }) => (
+          <div key={title}>
+            <h4 className="mt-5 mb-2 font-medium text-sm">{title}</h4>
+            <Notes notes={items} />
+          </div>
+        ))}
+
+        {release.beforeInstall?.length ? (
+          <>
+            <h4 className="mt-5 mb-2 font-medium text-sm">
+              {copy.beforeInstall}
+            </h4>
+            <Notes notes={release.beforeInstall} />
+          </>
+        ) : null}
+
+        {release.runsOn ? (
+          <p className="mt-5 text-pretty text-foreground/65 text-sm leading-relaxed">
+            <span className="font-medium">{copy.runsOn}</span> {release.runsOn}
+          </p>
         ) : null}
 
         <div className="mt-3 flex flex-wrap items-center gap-x-6">
