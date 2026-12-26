@@ -27,6 +27,9 @@ const offer=(change={},how)=>signed(JSON.stringify({...good,...change}),how)
 const forMac=change=>offer({systems:{'mac-arm64':{...mac,...change}}})
 const day=Date.parse('2026-12-25T05:00:00Z')
 const TO={address:'https://tuturuuu.com/desktop/download/{version}/Tuturuuu-macos-arm64.zip',name:'Tuturuuu (Try).app',app:'com.example.tuturuuu',signer:'anchor apple generic'}
+/** The facts about Tuturuuu. `upgrade-to.json` leaves out the address while the upgrade is off. */
+const REAL={address:'https://tuturuuu.com/desktop/download/{version}/Tuturuuu-macos-arm64.zip',name:'Tuturuuu.app',app:'com.tuturuuu.desktop',
+  signer:'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "8H6TTBD6T8"'}
 const OFFER='https://tuturuuu.com/lumen/download/upgrade.json',ZIP=TO.address.replace('{version}','1.2.3')
 const CHECKS=['codesign','spctl','plutil','plutil']
 const wait=ms=>new Promise(done=>setTimeout(done,ms))
@@ -146,10 +149,24 @@ test('without the fixed facts about Tuturuuu nothing is asked, offered or done',
   }
 })
 
-test('with the real facts and no offer out, Lumen says nothing, asks its engine nothing and writes nothing',async t=>{
-  const real=require('./upgrade-to.json')
-  assert.deepEqual(real,{address:'https://tuturuuu.com/desktop/download/{version}/Tuturuuu-macos-arm64.zip',name:'Tuturuuu.app',app:'com.tuturuuu.desktop',
-    signer:'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "8H6TTBD6T8"'})
+test('this Lumen is packed without the address, so it never offers the upgrade, whatever is signed and out',async t=>{
+  const packed=require('./upgrade-to.json')
+  assert.deepEqual(packed,{...REAL,address:''})
+  for(const files of [undefined,{[OFFER]:JSON.stringify(offer({systems:{'mac-arm64':{...mac,macos:'11.0'}}}))}]) {
+    // The same offer switches the upgrade on as soon as the address is filled in.
+    const on=setup(t,{to:{...packed,address:REAL.address},...(files && {files})}),filled=on.open()
+    await filled.look()
+    assert.equal(on.call('upgrade').phase,'offered')
+    const lumen=setup(t,{to:packed,...(files && {files})}),app=lumen.open()
+    await app.look()
+    for(const name of ['upgrade','upgrade-start','upgrade-shown']) assert.equal(lumen.call(name),null)
+    assert.equal(await lumen.call('upgrade-open'),false)
+    assert.deepEqual([lumen.fetched,lumen.did,lumen.engine,lumen.sent,fs.readdirSync(lumen.root).sort()],[[],[],[],[],['Applications','data']])
+  }
+})
+
+test('with all four real facts and no offer out, Lumen says nothing, asks its engine nothing and writes nothing',async t=>{
+  const real=REAL
   for(const [what,now] of Object.entries({'404':undefined,'a web page':'<html>','another form':'{"text":"{}"}','another key':JSON.stringify(offer({},{by:other})),
     'no network':()=>{throw Error('offline')},'silence':()=>new Promise(()=>{})})) {
     const lumen=setup(t,{to:real,files:{[OFFER]:now}}),app=lumen.open()
@@ -548,7 +565,7 @@ test('updates say and do the same, whatever happens to the offer',async t=>{
     const wc={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send:(channel,value)=>{if(channel==='lumen:update') sent.push(value)},executeJavaScript:async()=>''}
     const win=Object.assign(new EventEmitter(),{isDestroyed:()=>false,webContents:wc})
     const fake={...electron,autoUpdater:updater,shell:{},ipcMain:{handle:(name,fn)=>handlers.set(name,fn)},Notification:class{static isSupported(){return false}},Menu:{setApplicationMenu(){},buildFromTemplate:value=>value}}
-    const given={electron:fake,'./upgrade-to.json':to,'./release-feed.cjs':{...require('./release-feed.cjs'),small,findUpdate:async(_fetch,_installed,_folder,{begun})=>{begun();return {version:'0.7.2',file:'update.zip'}},serveUpdate:async()=>({url:'http://127.0.0.1/',close(){}})}}
+    const given={electron:fake,'./upgrade-to.json':to,'./release-feed.cjs':{...require('./release-feed.cjs'),small,findUpdate:async(_fetch,_installed,_folder,{begun})=>{begun();return {version:'0.7.2',file:'update.zip'}},serveUpdate:async()=>({url:'http://127.0.0.1/',close(){}})},'./needs.cjs':{keepNeeds:()=>({held:()=>false,tooNew:async()=>null})}}
     for(const name of ['./release.cjs','./upgrade.cjs']) delete require.cache[require.resolve(name)]
     Module._load=function(name,...rest) {return Object.hasOwn(given,name)?given[name]:load.call(this,name,...rest)}
     try {require('./release.cjs').install(win,root,origin,async()=>{sent.push('finish')},async()=>({format:23}))} finally {Module._load=load}

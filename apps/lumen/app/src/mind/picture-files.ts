@@ -3,6 +3,7 @@ import { prepareReader, readerFailed, readerIsReady } from '../data/picture-run'
 import { LATE, pageReader, pictureReader, pictureWords, UNREADY } from '../data/picture-words';
 import { extractDocument, inTurn, MEDIA_MIME, type ReadResult } from '../data/text-extract';
 import type { Store } from '../db/store';
+import { LIMITS } from '../domain/fields';
 import type { FoundFile } from './files';
 import { cloud } from './in-cloud';
 import { type FileRow, MARK_AGAIN, readsAgain, type SameSize } from './moved-files';
@@ -84,7 +85,7 @@ export class SeenLater extends Error {}
 /** The text of a file, whether it is written in it or can only be seen. With `later`, seeing waits. */
 export async function fileText(path: string, mime: string, bytes: Buffer, { locale, on, later }: { locale?: string; on: boolean; later: boolean }, signal?: AbortSignal): Promise<ReadResult> {
   if (isPicture(path)) return { text: await inTurn(() => pictureWords(bytes, locale, signal), signal) ?? '', looked: true };
-  const read = await extractDocument(bytes, mime, signal, undefined, { locale, see: on && !later });
+  const read = await extractDocument(bytes, mime, signal, undefined, { locale, see: on && !later, noteLimit: LIMITS.longtext });
   if (read.unseen && on) throw new SeenLater();
   return read;
 }

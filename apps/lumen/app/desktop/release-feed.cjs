@@ -15,12 +15,13 @@ const LONGEST=2*60*60*1000
 /**
  * Where updates come from, in this order. An attempt takes all its files from the same one. Ours answers without a
  * redirect and gets no cookies, and has to be quick, as GitHub has the same files. At GitHub the app may only not stand still.
+ * Versions before 0.7.3 ask `latest.json` and `releases.json`, which name 0.7.3 for good, so that everybody passes through it.
  */
 const SOURCES=[
-  {newest:OURS+'latest.json',read:feed=>feed?.version,files:version=>`${OURS}${version}/`,
+  {newest:OURS+'latest-2.json',read:feed=>feed?.version,files:version=>`${OURS}${version}/`,
     init:{redirect:'error',credentials:'omit'},small:10000,pace:20000,least:1024*1024,most:{newest:1024,sums:65536}},
-  {newest:RELEASES+'lumen-latest/releases.json',read:feed=>feed?.currentRelease,files:version=>`${RELEASES}lumen-v${version}/`,
-    init:{},notice:feed=>feed?.notice,small:30000,pace:60000,least:1,most:{newest:Infinity,sums:Infinity}}
+  {newest:RELEASES+'lumen-latest/releases-2.json',read:feed=>feed?.currentRelease,files:version=>`${RELEASES}lumen-v${version}/`,
+    init:{},notice:feed=>feed?.notice,small:30000,pace:60000,least:1,most:{newest:65536,sums:65536}}
 ]
 
 /** Whether a source names a version above the installed one. macOS itself would also install an older one. */
@@ -115,8 +116,9 @@ async function fetchUpdate(fetch,version,folder,key,source) {
  * Looks for a version above the installed one and downloads it: from us, and whole from GitHub if ours names nothing
  * newer or anything fails there, so ours can be behind without holding anybody back. Returns nothing when there is none.
  * `notice` gets what GitHub's file holds beside the version. Nothing about it can stop an update.
+ * `held` says that a newer version is not for this Mac. It then counts as nothing newer.
  */
-async function findUpdate(fetch,installed,folder,{begun=()=>{},notice=()=>{}}={},key=pinned,sources=SOURCES) {
+async function findUpdate(fetch,installed,folder,{begun=()=>{},notice=()=>{},held=()=>false}={},key=pinned,sources=SOURCES) {
   let nothing=false
   for(const [index,source] of sources.entries()) {
     let named=false
@@ -124,7 +126,7 @@ async function findUpdate(fetch,installed,folder,{begun=()=>{},notice=()=>{}}={}
       const feed=JSON.parse(await small(fetch,source,source.newest,source.most.newest))
       try {if(source.notice?.(feed)) notice(source.notice(feed))} catch {}
       const version=source.read(feed)
-      if(!newer(version,installed)) {
+      if(!newer(version,installed) || held(version)) {
         nothing=true
         continue
       }

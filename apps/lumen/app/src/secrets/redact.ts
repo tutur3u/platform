@@ -121,13 +121,68 @@ export function containsSecret(text: string, secret: string) {
   return decodedForms(text).some((form) => needles.some((needle) => form.includes(needle)));
 }
 
+/** Whether a transformed copy of any known secret is in `text`. */
+function holdsCopy(text: string) {
+  if (!known.size) return false;
+  const forms = decodedForms(text);
+  return [...known.values()].some(({ needles }) => forms.some((form) => needles.some((needle) => form.includes(needle))));
+}
+
 /** Also refuses transformed copies of known secrets in persistent diagnostic text and exports. */
 export function redactStoredText(text: string) {
   const safe = redact(text);
-  if (!known.size) return safe;
-  const forms = decodedForms(safe);
-  for (const { needles } of known.values()) {
-    if (forms.some((form) => needles.some((needle) => form.includes(needle)))) return '[redacted]';
+  return holdsCopy(safe) ? '[redacted]' : safe;
+}
+
+/** Different transformed copies taken out of one text. With more than these, nothing of the text is returned. */
+const MOST_COPIES = 20;
+
+/**
+ * Like `redactStoredText`, but only the place of a transformed copy is taken out, not the whole text. For a long text that
+ * is divided afterwards: a secret on a border would be two halves, which nothing recognises any more.
+ */
+export function redactPlaces(text: string) {
+  let safe = redact(text);
+  for (let copies = 0; holdsCopy(safe); copies++) {
+    if (copies === MOST_COPIES) return '[redacted]';
+    const end = shortest(safe.length, (length) => holdsCopy(safe.slice(0, length)));
+    const copy = safe.slice(end - shortest(end, (length) => holdsCopy(safe.slice(end - length, end))), end);
+    safe = safe.split(copy).join('[redacted]');
   }
   return safe;
+}
+
+/** The keys of one provider can begin with the same signs. Fewer than this of a key are not looked for. */
+const PIECE = 16;
+
+/**
+ * Like `redactPlaces`, also for a text in which something was cut before: what is left of a known key at the cut goes too,
+ * from its beginning or from its end.
+ */
+export function redactPieces(text: string) {
+  let safe = redactPlaces(text);
+  for (const secret of known.keys()) {
+    if (secret.length <= PIECE) continue;
+    for (const first of [true, false]) {
+      const piece = first ? secret.slice(0, PIECE) : secret.slice(-PIECE);
+      for (let at = safe.indexOf(piece); at >= 0; at = safe.indexOf(piece, at)) {
+        let [from, to] = [at, at + PIECE];
+        if (first) while (to < safe.length && safe[to] === secret[to - from]) to += 1;
+        else while (from > 0 && safe[from - 1] === secret[secret.length - (to - from) - 1]) from -= 1;
+        safe = `${safe.slice(0, from)}[redacted]${safe.slice(to)}`;
+        at = from + '[redacted]'.length;
+      }
+    }
+  }
+  return safe;
+}
+
+/** A length that is enough while one less is not. Nothing is never enough, and `all` always is. */
+function shortest(all: number, enough: (length: number) => boolean) {
+  let [less, length] = [0, all];
+  while (length - less > 1) {
+    const middle = (less + length) >> 1;
+    if (enough(middle)) length = middle; else less = middle;
+  }
+  return length;
 }

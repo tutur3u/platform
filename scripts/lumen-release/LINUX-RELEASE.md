@@ -38,5 +38,6 @@ test that needs a Mac, add its name under `linux` and its file to `mac-tests.jso
 says in its summary which tests were left out.
 
 The tests in `apps/lumen/app/desktop` are found by their names. One that starts the Mac
-program also has to be under `desktop` in `mac-tests.json`, because Linux cannot run it.
+program, or packs an app with `ditto` and does not skip itself, also has to be under
+`desktop` in `mac-tests.json`, because Linux cannot run it.
 A test that is skipped there, or a file without tests, stops the release.

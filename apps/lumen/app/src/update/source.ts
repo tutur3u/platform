@@ -24,7 +24,8 @@ export interface Source {
 
 export const OURS: Source = {
   base: 'https://tuturuuu.com/lumen/download/',
-  newest: { path: 'latest.json', limit: 1024, read: (text) => (JSON.parse(text) as { version?: unknown } | null)?.version },
+  // Programs before 0.7.3 ask `latest.json`, which stays at 0.7.3, and then find newer versions at GitHub.
+  newest: { path: 'latest-2.json', limit: 1024, read: (text) => (JSON.parse(text) as { version?: unknown } | null)?.version },
   files: (version) => `${version}/`,
   // It has to be quick, as GitHub has the same files.
   smallMs: 10_000,

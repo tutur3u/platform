@@ -157,3 +157,10 @@ test('a long page that is cut in the middle of something says only that, and one
     expect((await read(heavy)).lines[0]).toEndWith('Hello');
   }
 }, 240_000);
+
+test('words that a browser never shows are not read from a web page either', async () => {
+  for (const kind of ['iframe', 'noembed', 'noframes']) {
+    const { text } = await extractDocument(Buffer.from(`<html><head><title>t</title></head><body>${before}<${kind}><b>ORDER</b></${kind}>${behind}</body></html>`), 'text/html');
+    expect([kind, text.replace(/\s+/g, ' ').includes('ORDER'), text.includes('ACCOUNT 222')]).toEqual([kind, false, true]);
+  }
+});

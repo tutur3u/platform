@@ -7,6 +7,18 @@ import { publicUrl, resolvePublic } from '../net/public-address';
 const USER_AGENT = 'LumenResearch/1.0';
 const TIME_LIMIT = 18_000;
 const URL_BYTES = 2 * 1024 * 1024;
+const PACKED = new Set(['gzip', 'x-gzip', 'deflate', 'compress', 'x-compress', 'br', 'zstd', 'dcb', 'dcz']);
+
+/** Some sites put a character set or 'none' here even after being asked for plain text. */
+export function packed(headers: Headers) {
+  return headers.get('content-encoding')?.split(',').some((value) => PACKED.has(value.trim().toLowerCase())) ?? false;
+}
+
+export function announcedSize(headers: Headers) {
+  if (headers.has('transfer-encoding')) return 0;
+  const value = headers.get('content-length')?.trim();
+  return value && /^\d+$/.test(value) ? Number(value) : 0;
+}
 
 export function readPublicUrl(input: string) {
   const url = publicUrl(input);
@@ -20,9 +32,39 @@ interface Download {
   bytes: Buffer;
 }
 
-async function download(url: URL, limit: number, signal: AbortSignal): Promise<Download> {
+/** What a response tells, in any order. */
+interface Sender {
+  on(event: 'data', heard: (chunk: Buffer) => void): unknown;
+  on(event: 'end', heard: () => void): unknown;
+  on(event: 'error', heard: (error: Error) => void): unknown;
+}
+
+/** All that a sender sends, or a refusal. `told` is the length it named itself, 0 without one. */
+export function whole(from: Sender, { limit, large, told }: { limit: number; large: string; told: number }) {
+  return new Promise<Buffer>((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    const decide = (error?: Error) => {
+      if (told > limit || size > limit) reject(new LumenError(large, 413));
+      else if (error) reject(error);
+      else if (size < told) reject(new LumenError('data_url_failed', 502));
+      else resolve(Buffer.concat(chunks));
+    };
+    from.on('error', decide);
+    if (told > limit) return decide();
+    from.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) decide();
+      else chunks.push(chunk);
+    });
+    from.on('end', () => decide());
+  });
+}
+
+/** `large` is what is said when there is more than `limit`. */
+export async function download(url: URL, limit: number, signal: AbortSignal, large = 'data_url_large', find: typeof resolvePublic = resolvePublic): Promise<Download> {
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  const place = await resolvePublic(host, signal);
+  const place = await find(host, signal);
   signal.throwIfAborted();
   if (!place) throw new LumenError('data_url_private');
   // DNS is resolved once and the socket is pinned to that address. TLS still checks the original hostname.
@@ -44,37 +86,41 @@ async function download(url: URL, limit: number, signal: AbortSignal): Promise<D
         resolve({ status, headers, bytes: Buffer.alloc(0) });
         return;
       }
-      let size = 0;
-      const chunks: Buffer[] = [];
-      response.on('data', (chunk: Buffer) => {
-        size += chunk.length;
-        if (size > limit) {
-          operation.destroy(new LumenError('data_size', 413));
-        } else chunks.push(chunk);
+      if (status === 206 || packed(headers)) {
+        reject(new LumenError(status === 206 ? 'data_url_failed' : 'data_url_packed', status === 206 ? 502 : 415));
+        response.destroy();
+        return;
+      }
+      const told = announcedSize(headers);
+      whole(response, { limit, large, told }).then((bytes) => resolve({ status, headers, bytes }), (error) => {
+        reject(error);
+        operation.destroy();
       });
-      response.on('error', reject);
-      response.on('end', () => resolve({ status, headers, bytes: Buffer.concat(chunks, size) }));
     });
     operation.on('error', reject);
     operation.end();
   });
 }
 
-export async function fetchPublicDocument(input: string, cancellation?: AbortSignal) {
+/** `get` is only another one in tests, whose server has no public address. */
+export async function fetchPublicDocument(input: string, cancellation?: AbortSignal, get = download) {
   const timeout = AbortSignal.timeout(TIME_LIMIT);
   const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
   let url = readPublicUrl(input);
   try {
     for (let hops = 0; hops < 5; hops += 1) {
       const robotsUrl = new URL('/robots.txt', url);
-      const robots = await download(robotsUrl, 256 * 1024, signal);
+      const robots = await get(robotsUrl, 256 * 1024, signal, 'data_url_failed').catch((error) => {
+        if (error instanceof LumenError && error.code === 'data_url_packed') throw new LumenError('data_url_rules_packed', 415);
+        throw error;
+      });
       if (robots.status >= 200 && robots.status < 300) {
         const rules = robotsParser(robotsUrl.href, robots.bytes.toString('utf8'));
         if (rules.isAllowed(url.href, USER_AGENT) === false) throw new LumenError('data_url_robots', 403);
       } else if (robots.status !== 404 && robots.status !== 410) {
         throw new LumenError('data_url_robots', 403);
       }
-      const result = await download(url, URL_BYTES, signal);
+      const result = await get(url, URL_BYTES, signal);
       if (result.status >= 300 && result.status < 400) {
         const location = result.headers.get('location');
         if (!location) break;

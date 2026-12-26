@@ -18,6 +18,7 @@ import { wordText } from './word-text';
 export { DOCX, PPTX, XLSX };
 
 export interface TextResult {
+  slides?: Awaited<ReturnType<typeof parseSlides>>['slides'];
   text: string; title?: string; date?: string; site?: string;
   /** Of a PDF with pages that have no text of their own, such as scans: the text of each page. */
   pages?: string[];
@@ -86,7 +87,7 @@ async function extractHtml(bytes: Uint8Array): Promise<TextResult> {
   const { Readability } = await import('@mozilla/readability');
   const page = new TextDecoder().decode(bytes);
   const document = await openPage(page.slice(0, MAX_PAGE));
-  for (const element of document.querySelectorAll('script, style, noscript, iframe, object, embed, svg, template, [hidden]:not(html):not(body)')) element.remove();
+  for (const element of document.querySelectorAll('script, style, noscript, iframe, noembed, noframes, object, embed, svg, template, [hidden]:not(html):not(body)')) element.remove();
   const fallback = document.body.textContent ?? '';
   const article = new Readability(document as Document, { maxElemsToParse: 30_000, charThreshold: 100 }).parse();
   return {
@@ -235,7 +236,7 @@ export async function parseDocument(bytes: Buffer, mime: string): Promise<TextRe
     return { text: `${above}${text}`.slice(0, RAW_MAX_TEXT), ...(above && { plain: text.slice(0, RAW_MAX_TEXT) }) };
   }
   if (mime === MAIL) return parseMail(bytes, openPage);
-  if (mime === PPTX) return { text: await parseSlides(checkOfficeZip(bytes)) };
+  if (mime === PPTX) return parseSlides(checkOfficeZip(bytes));
   if (mime === ODT) return { text: parseOdt(checkOfficeZip(bytes)) };
   if (mime === ODS) return { text: parseOds(checkOfficeZip(bytes)) };
   if (mime === RTF) return { text: parseRtf(bytes) };

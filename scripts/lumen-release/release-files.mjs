@@ -21,12 +21,38 @@ export const RELEASE_FILES = [
 
 /** The fixed release that names the newest version, and its files in upload order. */
 export const POINTER = 'lumen-latest';
-export const POINTER_FILES = [
-  DISK_IMAGE,
-  'install.sh',
-  'install.ps1',
-  'releases.json',
-  'VERSION',
+/**
+ * The last version that Mac apps before 0.7.3 are led to. They would also install
+ * a version that needs a newer macOS than the Mac has, and 0.7.3 does not. So
+ * everybody passes through 0.7.3. Only a version that makes the same check and
+ * still runs on macOS 12 may take its place, and only when 0.7.3 was bad.
+ */
+export const LAST_AT_OLD_ADDRESS = '0.7.3';
+export const atOldAddress = (version) => !newer(version, LAST_AT_OLD_ADDRESS);
+const NEW_ADDRESS = 'https://tuturuuu.com/lumen/download/latest-2.json';
+/**
+ * Refuses a version above 0.7.3 while our own address doesn't serve the new name.
+ * That is so until the download Worker was published once after 0.7.3.
+ */
+export async function checkNewAddress(version, ask = fetch) {
+  if (atOldAddress(version)) return;
+  const response = await ask(NEW_ADDRESS, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(30_000),
+  });
+  const named =
+    response.status === 200 && (await response.json().catch(() => null));
+  if (typeof named?.version !== 'string')
+    throw new Error(
+      `${NEW_ADDRESS} names no version. Publish the download Worker first: apps/lumen/app/release/README.md, "Open step"`
+    );
+}
+/** What the fixed release gets for a version: each name, and the file behind it. */
+export const pointerFiles = (version) => [
+  ...[DISK_IMAGE, 'install.sh', 'install.ps1'].map((name) => [name, name]),
+  ...(atOldAddress(version) ? [['releases.json', 'releases.json']] : []),
+  ['releases-2.json', 'releases.json'],
+  ['VERSION', 'VERSION'],
 ];
 
 /** The feed that the installed Mac app reads from the lumen-latest release. */

@@ -5,6 +5,7 @@ import { awakeTimeout } from './awake';
 import { LATE, pictureReader, readerReady, run, see, UNREADY } from './picture-run';
 import { wholePicture } from './picture-whole';
 import { RAW_MAX_TEXT } from './raw-types';
+import { SLIDES } from './slide-notes';
 
 export { LATE, pictureReader, UNREADY } from './picture-run';
 
@@ -57,7 +58,7 @@ const READ = /^\((?:(?:Page \d+: t|T)ext read from the picture on this |(?:Trang
 const LEFT = /^\((?:Pages not read completely|Các trang chưa đọc được đầy đủ): ([\d, -]+)\.\)$/gmu;
 const PART = /^\((?:This picture is damaged and its end is missing|Hình này bị hỏng và mất phần cuối).*\)$/gmu;
 /** A text without the lines Lumen itself wrote into it. The marks stay, so each other line is still found in the record. */
-export const withoutNoteLines = (text: string) => [READ, LEFT, PART].reduce((rest, note) => rest.replace(note, ''), text);
+export const withoutNoteLines = (text: string) => [READ, LEFT, SLIDES, PART].reduce((rest, note) => rest.replace(note, ''), text);
 /** The same without the marks, for finding out what it is about. */
 export const withoutNotes = (text: string) => withoutNoteLines(text).replaceAll(` ${UNSURE}`, '');
 
@@ -67,8 +68,10 @@ export const readHere = (text: string) => text.search(READ) >= 0;
 /** What a model has to know about a text, also when it gets only a part of it that does not say so itself. */
 export function howRead(text: string) {
   const left = [...text.matchAll(LEFT)][0]?.[1];
+  const slides = text.matchAll(SLIDES).next().value?.[1];
   return `${readHere(text) ? ' (words in it were read from a picture by a program, so a letter, a name or a number can be wrong. Say so when the answer depends on one)' : ''}${
-    text.search(PART) >= 0 ? ' (the end of this picture is missing, and words with it)' : ''}${left ? ` (pages ${left} of the file are not in this text, or not completely)` : ''}`;
+    text.search(PART) >= 0 ? ' (the end of this picture is missing, and words with it)' : ''}${left ? ` (pages ${left} of the file are not in this text, or not completely)` : ''}${
+    slides ? ` (slides ${slides} of the file are not in this text, or not completely)` : ''}`;
 }
 
 /** Pages as a person writes them: 3, 7-12. */

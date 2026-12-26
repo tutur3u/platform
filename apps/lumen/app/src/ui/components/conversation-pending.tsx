@@ -99,7 +99,7 @@ export function QuestionBubble({ question, files = [], tags, foldAt, onJump }: {
 }
 
 /** An answer that is not finished was not checked, so no address in it can be opened. */
-const UNCHECKED = { pages: [] };
+export const UNCHECKED = { pages: [] };
 
 /** The room for the buttons of a question. It has them once its answer is stored, and until then nothing else may stand there, or all below would move. */
 function ButtonRoom({ buttons }: { buttons: number }) {

@@ -7,7 +7,7 @@ import { api, ApiError } from '../../api';
 import { ConvertDialog } from '../../components/convert-dialog';
 import { GenerateDialog, type GenerateMode, type GenerateResult } from '../../components/generate-dialog';
 import { useI18n } from '../../i18n';
-import { downloadRecords } from '../../lib/download';
+import { useRecordExport } from '../../lib/use-export';
 import { recordDrafts } from '../../lib/record-drafts';
 import { type Changes, changesOf, saveChanges } from '../../lib/save-changes';
 import { useSaved } from '../../lib/undo-edit';
@@ -46,6 +46,7 @@ export function useRecordWork({ collection, collections, recent, record, order, 
   view: ReactNode;
 } {
   const { t, language, errorMessage, collectionName } = useI18n();
+  const saveRecords = useRecordExport();
   const navigate = useNavigate();
   const meta = useQuery(metaQuery);
   const invalidate = useInvalidate();
@@ -125,7 +126,7 @@ export function useRecordWork({ collection, collections, recent, record, order, 
         description: (
           <span className="mt-1 flex gap-3">
             <button type="button" className={action} onClick={() => created[0] && onOpen(created[0].id)}>{t('generate.view')}</button>
-            <button type="button" className={action} onClick={() => downloadRecords(collection, created, 'csv')}>{t('generate.export')}</button>
+            <button type="button" className={action} onClick={() => void saveRecords([{ collection, records: created }], 'csv')}>{t('generate.export')}</button>
             <button type="button" className={action} onClick={() => generate(created.slice(0, 3))}>{t('generate.more')}</button>
           </span>
         ),

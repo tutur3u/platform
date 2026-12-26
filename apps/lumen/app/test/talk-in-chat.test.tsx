@@ -127,6 +127,16 @@ test('it asks in the page first: no window, no microphone and nothing sent until
   expect([mics(), document.querySelector('#box')!.hasAttribute('hidden')]).toEqual([[], false]);
 });
 
+test('a live answer shows the page name like a written answer', async () => {
+  const { start } = await chat();
+  await start();
+  tell({ type: 'heard', exchange: 0, text: 'Where?' }, { type: 'said', exchange: 0, text: 'See [Harbour](https://quay.example/map).' });
+  const answer = '[data-talk-turn] .chat-theirs .lumen-markdown';
+  await eventually(() => text(answer).includes('Harbour'));
+  expect(text(answer)).toContain('See Harbour.');
+  expect(document.querySelector(`${answer} a[href]`)).toBeNull();
+});
+
 test('what is said stands behind the messages until its saved message is there, and the box comes back after End', async () => {
   const { start, spokenIn } = await chat();
   await start();

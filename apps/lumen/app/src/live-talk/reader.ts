@@ -15,7 +15,7 @@ import { todayWords } from '../generate/ask-now';
 import { GenerationService } from '../generate/service';
 import type { Generator, Locale } from '../generate/types';
 import { organizationLens } from '../profile/lens';
-import { redactStoredText } from '../secrets/redact';
+import { redactPieces, redactStoredText } from '../secrets/redact';
 import { studioContext } from '../studio/context';
 import { SMALL_CONTEXT } from '../studio/builtin';
 
@@ -36,9 +36,9 @@ export interface Found {
 /** What a lookup may read: the chat as it is now, and what the person asked. */
 export interface Asked { threadId: string; observed: ChatObservation; question: string; heard: string; locale: Locale }
 
-/** A text that still looks like it holds a key once keys are hidden is not sent at all. */
+/** Without keys, and without what a cut left of one. A text that still looks like it holds a key then is not sent at all. */
 export function safeText(text: string) {
-  const safe = redactStoredText(text);
+  const safe = redactStoredText(redactPieces(text));
   if (redactStoredText(safe) !== safe) throw new LumenError('sensitive_content');
   return safe;
 }

@@ -6,7 +6,7 @@ import type { TalkExchange } from '../lib/talk-turns';
 import { AnswerBubbles } from './answer-bubbles';
 import { ArtifactContext } from './artifact-frame';
 import { ChatIdentity } from './chat-identity';
-import { QuestionBubble, TypingDots } from './conversation-pending';
+import { QuestionBubble, TypingDots, UNCHECKED } from './conversation-pending';
 import { Markdown } from './markdown';
 import { Lookups } from './voice-records';
 import './chat-activity.css';
@@ -37,7 +37,7 @@ function TalkTurn({ exchange: { question, answer, lookups }, style, onOpen }: { 
           {lookups.length > 0 && <div className="chat-doing"><Given lookups={lookups} onOpen={onOpen} /></div>}
           <ArtifactContext value={WRITING}>
             <AnswerBubbles text={answer} writing typing={!answer} dots={answer ? undefined : <TypingDots />}>
-              {(text) => text && <Markdown text={text} streaming citation={noCitation} />}
+              {(text) => text && <Markdown text={text} streaming citation={noCitation} web={UNCHECKED} />}
             </AnswerBubbles>
           </ArtifactContext>
         </div>

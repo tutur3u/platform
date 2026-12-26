@@ -311,3 +311,127 @@ test('a browser says nothing about the end, so the person is asked to look', asy
   await at.says('Make sure that the file is there before you delete anything.');
   expect(at.words()).not.toContain('Exported');
 });
+
+async function savePreview() {
+  const [{ createRoot }, { ExportPreview }, { I18nProvider }, { TooltipProvider }, { toast }, query] = await Promise.all([
+    import('react-dom/client'), import('../src/ui/components/export-preview'), import('../src/ui/i18n'),
+    import('@tuturuuu/ui/tooltip'), import('@tuturuuu/ui/sonner'), import('@tanstack/react-query'),
+  ]);
+  const client = new query.QueryClient();
+  const root = createRoot(page.document.getElementById('root')! as unknown as HTMLElement);
+  stop = async () => { root.unmount(); await rest(); client.clear(); };
+  const file = { fileName: 'notes.json', content: '{"notes":[]}' };
+  root.render(<I18nProvider><query.QueryClientProvider client={client}><TooltipProvider>
+    <ExportPreview file={file} close={() => {}} />
+  </TooltipProvider></query.QueryClientProvider></I18nProvider>);
+  const button = () => [...page.document.querySelectorAll('button')].find((item) => item.textContent === 'Download');
+  await eventually(() => Boolean(button()));
+  const known = new Set(toast.getHistory());
+  button()!.dispatchEvent(new page.Event('click', { bubbles: true, cancelable: true }) as never);
+  await eventually(() => mac.asked === 1);
+  return () => toast.getHistory().filter((item) => !known.has(item)).map((item) => (item as { title?: string }).title);
+}
+
+test('the preview waits for the saved file', async () => {
+  let finish = () => {};
+  mac.there = new Promise<void>((resolve) => { finish = resolve; });
+  const notices = await savePreview();
+  expect(notices()).toEqual([]);
+  finish();
+  await eventually(() => notices().length > 0);
+  expect(notices()).toEqual(['Exported notes.json']);
+  expect(kept('notes.json')).toBe('{"notes":[]}');
+});
+
+test('cancelling a preview save is quiet', async () => {
+  mac.choice = 'cancel';
+  const notices = await savePreview();
+  await eventually(() => listeners.size === 0);
+  await rest();
+  expect(notices()).toEqual([]);
+});
+
+test('the browser gets a reminder for a preview', async () => {
+  delete inMacApp.lumenDownloads;
+  mac.choice = 'cancel';
+  const notices = await savePreview();
+  await eventually(() => notices().length > 0);
+  expect(notices()).toEqual([expect.stringContaining('your browser is saving it')]);
+});
+
+test('a preview reports a file that could not be written', async () => {
+  mac.choice = 'full';
+  const notices = await savePreview();
+  await eventually(() => notices().length > 0);
+  expect(notices()).toEqual([expect.stringContaining('The file could not be written.')]);
+});
+
+async function selectedCollections() {
+  const [{ createRoot }, { useRecordExport }, { I18nProvider }, { toast }] = await Promise.all([
+    import('react-dom/client'), import('../src/ui/lib/use-export'), import('../src/ui/i18n'), import('@tuturuuu/ui/sonner'),
+  ]);
+  let save: ReturnType<typeof useRecordExport> | undefined;
+  function Selection() {
+    save = useRecordExport();
+    return null;
+  }
+  const root = createRoot(page.document.getElementById('root')! as unknown as HTMLElement);
+  stop = async () => { root.unmount(); await rest(); };
+  root.render(<I18nProvider><Selection /></I18nProvider>);
+  await eventually(() => Boolean(save));
+  const parts = ['First', 'Second', 'Third'].map((name) => ({
+    collection: { id: name, name, kind: 'dataset' as const, fields: [], createdAt: 0, updatedAt: 0, count: 1 },
+    records: [{ id: name, collectionId: name, data: { name }, createdAt: 0, updatedAt: 0 }],
+  }));
+  const known = new Set(toast.getHistory());
+  const notices = () => toast.getHistory().filter((item) => !known.has(item)).map((item) => (item as { title?: string }).title);
+  return { notices, run: () => save!(parts, 'json') };
+}
+
+test('Explorer counts saved collections once after the last choice', async () => {
+  const { run, notices } = await selectedCollections();
+  let finish = () => {};
+  const last = new Promise<void>((resolve) => { finish = resolve; });
+  const chooseNext = () => {
+    mac.choice = 'save';
+    if (mac.asked === 2) mac.there = last;
+  };
+  mac.choice = 'cancel';
+  listeners.add(chooseNext);
+  try {
+    const done = run();
+    await eventually(() => mac.asked === 3);
+    expect(notices()).toEqual([]);
+    finish();
+    await done;
+    expect(notices()).toEqual(['Exported 2 records in 2 files']);
+    expect(readdirSync(mac.folder).filter((name) => /^(first|second|third)\.json$/.test(name)).sort()).toEqual(['second.json', 'third.json']);
+  } finally {
+    listeners.delete(chooseNext);
+    finish();
+  }
+});
+
+test('Explorer still offers the last file when the middle one fails', async () => {
+  const { run, notices } = await selectedCollections();
+  const next = () => { mac.choice = mac.asked === 1 ? 'full' : 'save'; };
+  listeners.add(next);
+  try {
+    await run();
+    expect(mac.asked).toBe(3);
+    expect(notices()).toEqual(['Exported 2 records in 2 files', expect.stringContaining('The file could not be written.')]);
+    expect(readdirSync(mac.folder).filter((name) => /^(first|second|third)\.json$/.test(name)).sort()).toEqual(['first.json', 'third.json']);
+  } finally {
+    listeners.delete(next);
+  }
+});
+
+test('Explorer reminds the person once when the browser takes the files', async () => {
+  delete inMacApp.lumenDownloads;
+  mac.choice = 'cancel';
+  const { run, notices } = await selectedCollections();
+  await run();
+  expect(mac.asked).toBe(3);
+  expect(notices()).toEqual([expect.stringContaining('your browser is saving it')]);
+  await rest();
+});

@@ -9,6 +9,7 @@ import { RunsHere } from '../local-ai/runs-here';
 import type { Logger } from '../logs/logger';
 import { noteStep } from '../mind/step-log';
 import { placeOf } from '../models/saved';
+import { redactPieces } from '../secrets/redact';
 import { INDEX_ENDED } from '../shared/settings';
 import type { UsageStore } from '../usage/service';
 import type { Fetch } from '../net/pinned-fetch';
@@ -483,8 +484,12 @@ export class EmbeddingService {
     }
   }
 
-  /** `asks` says that a person is waiting, so the system may ask for the key. `kept` throws once `input` is not to be sent any more. */
-  private async call(config: IndexConfig, input: string[], purpose: EmbeddingPurpose, signal?: AbortSignal, threadId?: string, datasetId?: string, limitMs?: number, asks = false, kept?: () => void, records: readonly string[] = []) {
+  /**
+   * `asks` says that a person is waiting, so the system may ask for the key. `kept` throws once the texts are not to be sent any more.
+   * Records and questions come here as they are, and no key in them goes to a model elsewhere.
+   */
+  private async call(config: IndexConfig, texts: string[], purpose: EmbeddingPurpose, signal?: AbortSignal, threadId?: string, datasetId?: string, limitMs?: number, asks = false, kept?: () => void, records: readonly string[] = []) {
+    const input = here(config) ? texts : texts.map(redactPieces);
     const place = placeOf(this.store, config.provider, config.model, !isCloud(config));
     const started = performance.now();
     let errorCode: string | null = null;
@@ -554,6 +559,8 @@ export class EmbeddingService {
   }
 }
 
+/** Whether its texts stay on this computer. A server here can also pass them on, which the name of its model says. */
+const here = (config: IndexConfig) => config.provider === 'builtin' || (!isCloud(config) && isLoopbackBaseURL(config.baseURL) && isSafeLocalModelId(config.model));
 const itemOf = ({ id, recordVersion, collectionVersion }: CandidateRow) => `${id}:${recordVersion}:${collectionVersion}`;
 const missing = (provider: string) => provider === 'builtin' ? 'embeddings_download_required'
   : isCloud({ provider }) ? 'embeddings_consent_required' : 'embeddings_model_required';

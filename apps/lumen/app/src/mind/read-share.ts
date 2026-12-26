@@ -1,4 +1,5 @@
 import { RAW_MAX_TEXT } from '../data/raw-types';
+import { SLIDE_NOTICE } from '../data/slide-notes';
 import type { Store } from '../db/store';
 import { LIMITS } from '../domain/fields';
 import { LIBRARY } from './types';
@@ -16,11 +17,12 @@ export const uncounted = (reason: string | null) => reason === CUT;
 
 /** The lines above a text that say that the file goes on where nothing was read. */
 const PARTIAL = /^\((?:Pages not read completely|Các trang chưa đọc được đầy đủ): |^Not read: .*(?:\bthe (?:sheets|columns|rest|end) |\((?:damaged|missing|not a text)\))/m;
+const partial = (head: string) => PARTIAL.test(head) || SLIDE_NOTICE.test(head);
 /** They stand within this many characters from the beginning, below what a file says about itself. */
 const ABOVE = 6_000;
 /** No more than `RAW_MAX_TEXT` is read. Spaces at its ends and blanked keys make that a little shorter, so a text near it can be of a longer file. */
 const filled = (n: number) => n >= RAW_MAX_TEXT * 0.9 && n <= RAW_MAX_TEXT;
-const lengthOf = (text: string) => filled(text.length) || PARTIAL.test(text.slice(0, ABOVE)) ? null : text.length;
+const lengthOf = (text: string) => filled(text.length) || partial(text.slice(0, ABOVE)) ? null : text.length;
 /** The reason for a text that a record does not hold whole, or null. `chars` is the length of the file when somebody counted it, and 0 when it is longer than what was read and nobody did. */
 export const cutOf = (text: string, chars?: number) => text.length > LIMITS.longtext ? cutReason(chars ?? lengthOf(text)) : null;
 
@@ -46,7 +48,7 @@ export function readShares(store: Store, ids: readonly string[]): Map<string, Re
     if (!copied) continue;
     // No more than this is kept beside an original, so a text that fills it can be longer.
     const full = n > RAW_MAX_TEXT / 2 && filled((store.db.query('SELECT text FROM raw_extracts WHERE raw_id = ?').get(raw) as { text: string }).text.length);
-    shares.set(id, { read: LIMITS.longtext, total: full || PARTIAL.test(head) ? null : n });
+    shares.set(id, { read: LIMITS.longtext, total: full || partial(head) ? null : n });
   }
   const files = store.db.query(`SELECT record_id AS id, reason FROM mind_files WHERE record_id IN (SELECT value FROM json_each(?)) AND ${IS_CUT}`).all(wanted) as { id: string; reason: string }[];
   for (const { id, reason } of files) shares.set(id, shareOf(reason)!);

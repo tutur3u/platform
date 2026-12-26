@@ -59,10 +59,10 @@ jobs:
           test "$(uname -m)" = arm64
           fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
           fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
-          fetch electron.zip https://github.com/electron/electron/releases/download/v42.0.0/electron-v42.0.0-darwin-arm64.zip
+          fetch electron.zip https://github.com/electron/electron/releases/download/v43.10.1/electron-v43.10.1-darwin-arm64.zip
           shasum -a 256 -c - <<'SUMS'
           c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip
-          3c619bb8ec6a243142e392335382a3383739a9977ca85067cb1f31599ff993e5  electron.zip
+          6f5c559b4ff713dbb87b38c28b128a2f26b824041bf1188ea8fa41f5188598ba  electron.zip
           SUMS
           unzip -q bun.zip
           mkdir electron

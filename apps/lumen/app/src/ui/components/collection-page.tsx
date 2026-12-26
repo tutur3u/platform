@@ -18,7 +18,7 @@ import { api } from '../api';
 import { useOpenChat } from '../chat-api';
 import { useI18n } from '../i18n';
 import { counted } from '../lib/counted';
-import { downloadRecords, downloadText } from '../lib/download';
+import { useRecordExport, useTextExport } from '../lib/use-export';
 import { filterRows, sortRows } from '../lib/explorer-query';
 import { GRAPH_MOST, graphFocus } from '../lib/graph-focus';
 import { useSearchPart } from '../lib/list-state';
@@ -88,6 +88,8 @@ function CollectionView({ collection, collections, search }: { collection: Colle
   const [selection, setSelection] = useState<RowSelectionState>({});
   const [dialog, setDialog] = useState<'found' | 'import' | 'fields' | 'snapshot' | 'relevance'>();
   const [exportPreview, setExportPreview] = useState<JsonExport>();
+  const saveText = useTextExport();
+  const saveRecords = useRecordExport();
   const name = collectionName(collection);
 
   const totals = collection.id === transactions && search.as === 'totals';
@@ -136,8 +138,7 @@ function CollectionView({ collection, collections, search }: { collection: Colle
     try {
       const file = await api<{ fileName: string; content: string }>(`/api/collections/${collection.id}/export?format=${format}`);
       if (format === 'json') return setExportPreview(file);
-      downloadText(file.fileName, file.content);
-      toast.success(t('records.exported', { name: file.fileName }));
+      await saveText(file);
     } catch (error) {
       toast.error(errorMessage(error));
     }
@@ -249,10 +250,7 @@ function CollectionView({ collection, collections, search }: { collection: Colle
           setSelection({});
         }}
         onCopy={(format) => void work.actions.copy(selected, format)}
-        onExport={(format) => {
-          downloadRecords(collection, selected, format);
-          toast.success(t('records.exportedSelection', { n: selected.length }));
-        }}
+        onExport={(format) => void saveRecords([{ collection, records: selected }], format)}
         onTag={async (next) => {
           if (!tags) return;
           let changed = 0;

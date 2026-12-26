@@ -110,4 +110,17 @@ test('the signing script makes what the app accepts, and refuses mistakes',async
   const wrong=run('--write',out)
   assert.match(wrong.stderr,/Is this the release key/)
   assert.equal(fs.existsSync(out),false,'the test key is not the release key')
+
+  // Mac apps before 0.7.3 read releases.json, so nothing above 0.7.3 gets that name.
+  const newer=JSON.stringify({...feed,currentRelease:'0.7.4'})
+  fs.writeFileSync(file,newer)
+  assert.match(run().stderr,/never names a version above 0\.7\.3/)
+  const second=join(root,'releases-2.json')
+  fs.writeFileSync(second,newer)
+  const ask=(...args)=>spawnSync(process.execPath,[join(linked,'release/notice.mjs'),second,'--number','1','--until',soon,'--systems','mac-arm64','--data','stays',...args],{encoding:'utf8',env:{PATH:process.env.PATH,LUMEN_RELEASE_KEY:pem}})
+  assert.equal(ask().status,0)
+  fs.mkdirSync(join(root,'new'))
+  assert.match(ask('--write',join(root,'new/releases.json')).stderr,/never names a version above 0\.7\.3/)
+  assert.deepEqual(fs.readdirSync(join(root,'new')),[])
+  assert.match(ask('--write',join(root,'new/releases-2.json')).stderr,/Is this the release key/)
 })

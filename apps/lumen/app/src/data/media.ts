@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { LumenError } from '../errors';
 import { askedKey } from '../generate/asked-key';
 import { pinnedFetch, type Fetch } from '../net/pinned-fetch';
-import { redactStoredText } from '../secrets/redact';
+import { redactPieces, redactStoredText } from '../secrets/redact';
 import { keyChanged } from '../secrets/store-errors';
 import type { KeySource } from '../shared/keys';
 import type { UsageStore } from '../usage/service';
@@ -130,7 +130,7 @@ export class MediaExtraction {
     const model = 'gpt-4o-mini-transcribe';
     const send = pinnedFetch((url) => url === host, this.fetcher);
     const body = new FormData();
-    body.append('file', Bun.file(path, { type: mime }), title.replace(/[^a-zA-Z0-9._-]/g, '_'));
+    body.append('file', Bun.file(path, { type: mime }), redactPieces(title).replace(/[^a-zA-Z0-9._-]/g, '_'));
     body.append('model', model);
     const response = await send(`https://${host}/v1/audio/transcriptions`, {
       method: 'POST', signal, headers: { authorization: `Bearer ${this.current('openai', key)}` }, body,
