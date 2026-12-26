@@ -235,7 +235,7 @@ export function ControlBar({
   const shareScreen = (
     <ControlButton
       active={screenOn}
-      busy={busyDevices?.screen}
+      busy={busyDevices?.screen && !screenOn}
       icon={MonitorUp}
       locked={locked?.screen}
       note={exemptNote('screen')}

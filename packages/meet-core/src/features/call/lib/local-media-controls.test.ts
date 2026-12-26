@@ -1,3 +1,4 @@
+import type { MeetMediaState } from '@tuturuuu/realtime/meet';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CameraEffects } from './camera-effects';
 import { createLocalMediaControls } from './local-media-controls';
@@ -339,58 +340,84 @@ it('stops capture and clears sharing when screen publication fails', async () =>
   expect(renderedSharing).toBe(false);
 });
 
+function sharing(applyMedia: (next: MeetMediaState) => Promise<void>) {
+  const stop = vi.fn();
+  const track = { stop, addEventListener: vi.fn() };
+  const display = {
+    getTracks: () => [track],
+    getVideoTracks: () => [track],
+    getAudioTracks: () => [],
+  } as unknown as MediaStream;
+  const getDisplayMedia = vi.fn(async () => display);
+  vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia } });
+  const screenStreamRef = { current: null as MediaStream | null };
+  const mediaRef = {
+    current: { audioEnabled: false, videoEnabled: false, screenEnabled: false },
+  };
+  const setScreenStream = vi.fn();
+  const controls = createLocalMediaControls({
+    activeRef: { current: true },
+    effects: new CameraEffects(),
+    localStreamRef: { current: null },
+    screenStreamRef,
+    mediaRef,
+    setLocalStream: vi.fn(),
+    setScreenStream,
+    applyMedia: vi.fn(async (next) => {
+      mediaRef.current = next;
+      await applyMedia(next);
+    }),
+  });
+  return { controls, stop, getDisplayMedia, screenStreamRef, mediaRef };
+}
+
 it.each([false, true])(
-  'retains capture until disabling publication succeeds (failure: %s)',
+  'ends capture before the room confirms Stop sharing (failure: %s)',
   async (fails) => {
-    const stop = vi.fn();
-    const display = { getTracks: () => [{ stop }] } as unknown as MediaStream;
-    const screenStreamRef = { current: display as MediaStream | null };
-    const mediaRef = {
-      current: {
-        audioEnabled: false,
-        videoEnabled: false,
-        screenEnabled: true,
-      },
-    };
-    let finish!: () => void;
-    let reject!: (error: Error) => void;
-    const publishing = new Promise<void>((resolve, fail) => {
-      finish = resolve;
-      reject = fail;
-    });
-    const setScreenStream = vi.fn();
-    const controls = createLocalMediaControls({
-      activeRef: { current: true },
-      effects: new CameraEffects(),
-      localStreamRef: { current: null },
-      screenStreamRef,
-      mediaRef,
-      setLocalStream: vi.fn(),
-      setScreenStream,
-      applyMedia: vi.fn(async (next) => {
-        await publishing;
-        mediaRef.current = next;
-      }),
-    });
-    const disabling = controls.toggleScreenShare();
-    expect(stop).not.toHaveBeenCalled();
-    expect(screenStreamRef.current).toBe(display);
-    if (fails) {
-      const rejected = expect(disabling).rejects.toThrow('Disable failed');
-      reject(new Error('Disable failed'));
-      await rejected;
-      expect(stop).not.toHaveBeenCalled();
-      expect(screenStreamRef.current).toBe(display);
-      expect(mediaRef.current.screenEnabled).toBe(true);
-      expect(setScreenStream).not.toHaveBeenCalled();
-    } else {
-      finish();
-      await disabling;
-      expect(stop).toHaveBeenCalledOnce();
-      expect(screenStreamRef.current).toBeNull();
-      expect(mediaRef.current.screenEnabled).toBe(false);
-      expect(setScreenStream).toHaveBeenCalledWith(null);
-    }
+    let settle!: () => void;
+    const f = sharing((next) =>
+      next.screenEnabled
+        ? Promise.resolve()
+        : new Promise<void>((resolve, reject) => {
+            settle = fails
+              ? () => reject(new Error('sfu_track_close_failed'))
+              : resolve;
+          })
+    );
+    await f.controls.toggleScreenShare();
+    expect(f.screenStreamRef.current).not.toBeNull();
+
+    const stopping = f.controls.toggleScreenShare();
+    expect(f.stop).toHaveBeenCalledOnce();
+    expect(f.screenStreamRef.current).toBeNull();
+    settle();
+    await expect(stopping).resolves.toBeUndefined();
+    expect(f.mediaRef.current.screenEnabled).toBe(false);
+  }
+);
+
+it.each([false, true])(
+  'stops a share that is still being published (publication fails: %s)',
+  async (fails) => {
+    let settle!: () => void;
+    const f = sharing((next) =>
+      next.screenEnabled
+        ? new Promise<void>((resolve, reject) => {
+            settle = fails
+              ? () => reject(new Error('signaling_closed'))
+              : resolve;
+          })
+        : Promise.resolve()
+    );
+    const starting = f.controls.toggleScreenShare();
+    await vi.waitFor(() => expect(f.mediaRef.current.screenEnabled).toBe(true));
+    await f.controls.toggleScreenShare();
+    expect(f.stop).toHaveBeenCalled();
+    settle();
+    await expect(starting).resolves.toBeUndefined();
+    expect(f.screenStreamRef.current).toBeNull();
+    expect(f.mediaRef.current.screenEnabled).toBe(false);
+    expect(f.getDisplayMedia).toHaveBeenCalledOnce();
   }
 );
 

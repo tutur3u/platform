@@ -238,6 +238,60 @@ it('discards microphone permission that resolves after a switch to presence', as
   expect(mock.request).not.toHaveBeenCalled();
 });
 
+it('keeps a stopped screen share off through a connection failure', async () => {
+  const stop = vi.fn();
+  const track = {
+    kind: 'video',
+    readyState: 'live',
+    stop,
+    addEventListener: vi.fn(),
+  } as unknown as MediaStreamTrack;
+  vi.stubGlobal('navigator', {
+    mediaDevices: {
+      getDisplayMedia: vi.fn(async () => ({
+        getTracks: () => [track],
+        getVideoTracks: () => [track],
+        getAudioTracks: () => [],
+      })),
+    },
+  });
+  const hook = mount();
+  join();
+  await waitFor(() => expect(mock.construct).toHaveBeenCalled());
+  let offline = false;
+  const failures: Array<(error: Error) => void> = [];
+  mock.request.mockImplementation(() =>
+    offline
+      ? Promise.reject(new Error('signaling_closed'))
+      : new Promise((_resolve, reject) => failures.push(reject))
+  );
+  let starting!: Promise<void>;
+  await act(async () => {
+    starting = hook.result.current.toggleScreenShare();
+  });
+  await waitFor(() => expect(failures).toHaveLength(1));
+  expect(hook.result.current.media.screenEnabled).toBe(true);
+
+  let stopping!: Promise<void>;
+  await act(async () => {
+    stopping = hook.result.current.toggleScreenShare();
+  });
+  expect(stop).toHaveBeenCalled();
+  expect(hook.result.current.screenStream).toBeNull();
+
+  await act(async () => {
+    offline = true;
+    for (const fail of failures) fail(new Error('signaling_closed'));
+    await Promise.all([starting, stopping]);
+  });
+  expect(hook.result.current.media.screenEnabled).toBe(false);
+  expect(hook.result.current.screenStream).toBeNull();
+  const shown = mock.send.mock.calls
+    .map(([message]) => message)
+    .filter((message) => message.type === 'presence.update');
+  expect(shown.at(-1).media.screenEnabled).toBe(false);
+});
+
 it('measures the room clock skew when the settings arrive', () => {
   const roomNow = '2026-11-25T08:00:00.000Z';
   const hook = mount();

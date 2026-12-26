@@ -50,6 +50,8 @@ export function createLocalMediaControls({
   let requestedMicrophone: boolean | null = null;
   let audioQueue = Promise.resolve();
   let screenPending = false;
+  /** The share this person ended: with the button or in the browser's own bar. */
+  let endedShare: MediaStream | null = null;
   const withAudio = <T>(operation: () => Promise<T>): Promise<T> => {
     const result = audioQueue.then(operation);
     audioQueue = result.then(
@@ -387,23 +389,29 @@ export function createLocalMediaControls({
     }
   };
 
+  /**
+   * Capture ends before the room is told, so a lost connection cannot keep or
+   * bring back a share this person stopped. A failed close is not reported:
+   * the share is over, and `applyMedia` republishes what is left.
+   */
+  const stopScreenShare = async () => {
+    const display = screenStreamRef.current;
+    endedShare = display;
+    screenStreamRef.current = null;
+    setScreenStream(null);
+    for (const track of display?.getTracks() ?? []) track.stop();
+    await applyMedia(
+      { ...mediaRef.current, screenEnabled: false },
+      localStreamRef.current
+    ).catch(() => undefined);
+  };
+
   const toggleScreenShare = async () => {
+    // Stopping works even while the share is still being published.
+    if (mediaRef.current.screenEnabled) return stopScreenShare();
     if (screenPending || !canCapture()) return;
     screenPending = true;
     try {
-      if (mediaRef.current.screenEnabled) {
-        await applyMedia(
-          { ...mediaRef.current, screenEnabled: false },
-          localStreamRef.current
-        );
-        for (const track of screenStreamRef.current?.getTracks() ?? []) {
-          track.stop();
-        }
-        screenStreamRef.current = null;
-        setScreenStream(null);
-        return;
-      }
-
       if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') {
         throw new DOMException(
           'Screen capture unavailable',
@@ -430,6 +438,7 @@ export function createLocalMediaControls({
       // Ending the share from the browser's own bar must update the room too.
       display.getVideoTracks()[0]?.addEventListener('ended', () => {
         if (screenStreamRef.current !== display) return;
+        endedShare = display;
         for (const track of display.getTracks()) track.stop();
         screenStreamRef.current = null;
         setScreenStream(null);
@@ -458,6 +467,8 @@ export function createLocalMediaControls({
       } catch (error) {
         // Capture must not continue invisibly after publication fails.
         for (const track of display.getTracks()) track.stop();
+        // Ended by this person: nothing is left to undo or report.
+        if (endedShare === display) return;
         screenStreamRef.current = null;
         setScreenStream(null);
         // Restore rendered state and presence through the same media flow.

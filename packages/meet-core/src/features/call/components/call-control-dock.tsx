@@ -247,7 +247,12 @@ export function CallControlDock({
             : runMediaAction(room.toggleMicrophone, 'microphone')
         }
         onToggleCamera={() => runMediaAction(room.toggleCamera, 'camera')}
-        onToggleScreen={() => runMediaAction(room.toggleScreenShare, 'screen')}
+        // Stop never waits for a share that is still being published.
+        onToggleScreen={() =>
+          room.media.screenEnabled
+            ? void room.toggleScreenShare()
+            : runMediaAction(room.toggleScreenShare, 'screen')
+        }
         onToggleHand={() => room.raiseHand(!handRaised)}
         onTogglePanel={onDrawer}
         onToggleRecording={
