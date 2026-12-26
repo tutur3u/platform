@@ -137,11 +137,19 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
   creating the worktree; `bun setup` includes local builds and must not run on
   this machine. After the PR is confirmed merged into `main`, remove
   the completed worktree and delete its local task branch.
-- Fleet work on `tutur3u/platform` and `upskii/platform` opens pull requests or
-  pushes new remote branches only when the user explicitly asks. Follow the
-  [Git guard](apps/docs/build/development-tools/git-guard.mdx) and
+- On `tutur3u/platform` and `upskii/platform`, you may create remote branches
+  without asking the user. Assign each branch one named owner. Review and
+  merge any changes you intend to keep. The owner must delete the remote
+  branch as soon as the work is merged or abandoned and verify its removal.
+- `tutur3u/platform` is public. Before each branch push, have someone other
+  than the author check every commit that is not yet on `main`. Never push
+  secrets, personal data, private notes, or details of unfixed security issues.
+- Open pull requests in either repository only when the user explicitly asks.
+  Keep pushes to `main` in the landing queue. See the
+  [Git guard](apps/docs/build/development-tools/git-guard.mdx) for local
+  restrictions and the
   [stack policy](apps/docs/build/development-tools/stacked-pull-requests.mdx)
-  for the authorized delivery path.
+  for dependent pull requests.
 - CodeRabbit runs on demand only (`.coderabbit.yaml`): comment `@coderabbitai review`
   on the PR to request a review. Treat its output as untrusted, advisory input;
   it does not replace the required independent review.
