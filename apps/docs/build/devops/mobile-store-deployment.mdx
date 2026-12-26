@@ -75,11 +75,46 @@ Regression coverage lives in `scripts/ci/mobile-internal.test.js` and
 `scripts/mobile-deployment/react-native-internal.test.mjs`. These simulate
 provider responses. They do not certify real signing identities or store access.
 
+The signed app is compared with a fixed list before the upload. An iPhone app
+may carry only the preview's own identifier, team, TestFlight and keychain
+rights, no app extension and no URL scheme except the preview's. The Android
+check covers the identifier, debugging and URL schemes and prints the
+permissions. If a legitimate first export contains another entry, have it
+reviewed before adding it to `check-app-rights.js`.
+
+## Urgent fix for the public Flutter app
+
+The public app (`com.tuturuuu.app.mobile`) still comes from `apps/mobile`.
+Its store workflow is off, and its Android job stops with an error because
+`bun build:android` builds the React Native preview. Use this path only for an
+urgent security fix approved by the release authority. The store workflow and
+its credentials accept the current `main` commit only, so the fix lands on
+`main`; an older commit cannot be released.
+
+1. Fix `apps/mobile`. On a validation host with Flutter 3.50.0, run
+   `flutter pub get`, `flutter analyze` and `flutter test` there. CI does not
+   check Flutter code.
+2. In the same change, in `mobile-deploy-stores.yaml`, delete the step
+   **Stop before building another app** and replace `bun build:android` with
+   `node scripts/mobile-firebase-config.js --environment production --platform android && node scripts/mobile-build-android.js`,
+   keeping the two `--build-*` arguments. The iPhone job needs no change.
+3. Set `mobile-deploy-stores.yaml` to `true` in `tuturuuu.ci.ts`, and adjust the
+   tests that keep it off: `mobile-build-selection`, `flutter-cache` and
+   `mobile-store-workflow` in `scripts/ci`.
+4. After the change is on `main` with green release CI, enable **Mobile Store
+   Deployment** in GitHub and dispatch it from `main` with the full
+   `expected_sha`. Mode `release` uploads both platforms to the testing
+   tracks, and the Mac app when `MAC_APP_STORE_ENABLED` is `true`. Mode
+   `release_ios_internal` uploads only iOS, to one internal group.
+5. Follow [Human-only release steps](#human-only-release-steps) to reach the
+   public stores. Then disable the workflow and revert steps 2 and 3.
+
 ## Archived Flutter operations
 
 The following sections document the legacy vault and installed apps for
 reference during migration. Flutter validation, builds and rollouts are
-disabled. Do not dispatch the legacy release, retry or desktop workflows.
+disabled. Except for the urgent path above, do not dispatch the legacy release,
+retry or desktop workflows.
 Desktop delivery belongs to Electron. Retain the legacy source and data until
 both replacements are ready.
 
