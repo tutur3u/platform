@@ -134,3 +134,36 @@ test('both platform identities and build numbers must match the preview', () => 
   }
   assert.throws(() => checkConfig(config, '18'));
 });
+
+test('the iOS signing password never appears in a process list', () => {
+  const script = readFileSync(
+    'apps/mobile-react-native/distribution/build-ios.sh',
+    'utf8'
+  );
+  const helper = /^keychain_command\(\) \{.*\}$/m.exec(script)?.[0];
+  assert.ok(helper);
+  const run = spawnSync(
+    'bash',
+    [
+      '-c',
+      `security() { echo "args:$*"; cat; return 7; }\n${helper}\nkeychain_command 'unlock-keychain -p secret'`,
+    ],
+    { encoding: 'utf8' }
+  );
+  assert.equal(run.stdout, 'args:-i\nunlock-keychain -p secret\n');
+  assert.equal(run.status, 7, 'a failed keychain command must stop signing');
+
+  // The shell builtins echo and printf start no process.
+  const uses = script
+    .split('\n')
+    .filter((line) => /\$\{?password\b/.test(line))
+    .map((line) => line.trim().split(' ')[0]);
+  assert.deepEqual(uses, [
+    'echo',
+    'printf',
+    'keychain_command',
+    'keychain_command',
+    'keychain_command',
+    'keychain_command',
+  ]);
+});

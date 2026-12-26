@@ -65,6 +65,9 @@ cleanup() {
   [ -z "$work" ] || rm -rf "$work"
 }
 
+# Reads the command from standard input, so the password never shows in a process list.
+keychain_command() { printf '%s\n' "$1" | security -i; }
+
 sign() {
   local id profile uuid password options ipas key="${MOBILE_RN_APPLE_DISTRIBUTION_KEY:-}"
   # No program started below inherits the key.
@@ -108,12 +111,11 @@ sign() {
         -passout "file:$work/password" -out "$work/mobile.p12"
   } > /dev/null 2>&1 || fail "the signing key does not belong to the certificate"
   {
-    security create-keychain -p "$password" "$keychain" &&
+    keychain_command "create-keychain -p $password \"$keychain\"" &&
       security set-keychain-settings -lut 3600 "$keychain" &&
-      security unlock-keychain -p "$password" "$keychain" &&
-      security import "$work/mobile.p12" -P "$password" \
-        -T /usr/bin/codesign -T /usr/bin/security -f pkcs12 -k "$keychain" &&
-      security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" &&
+      keychain_command "unlock-keychain -p $password \"$keychain\"" &&
+      keychain_command "import \"$work/mobile.p12\" -P $password -T /usr/bin/codesign -T /usr/bin/security -f pkcs12 -k \"$keychain\"" &&
+      keychain_command "set-key-partition-list -S apple-tool:,apple: -s -k $password \"$keychain\"" &&
       security list-keychains -d user -s "$keychain" login.keychain-db
   } > /dev/null 2>&1 || fail "could not open the signing certificate"
   rm -f "$work/key.pem" "$work/mobile.p12" "$work/password"
