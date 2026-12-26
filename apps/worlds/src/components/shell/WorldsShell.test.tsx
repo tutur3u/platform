@@ -1,21 +1,61 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { worldsSectionForPath, withWorldsLocale } from './paths.ts';
 import { clickOn, pressKey, renderForTest } from './render-for-test.tsx';
 import { WorldsFlagGate } from './WorldsFlagGate.tsx';
 import { WorldsShell } from './WorldsShell.tsx';
 
+const worldsCss = readFileSync(resolve(__dirname, '../../worlds.css'), 'utf8');
+const rootRouteSource = readFileSync(
+  resolve(__dirname, '../../routes/__root.tsx'),
+  'utf8'
+);
+const root = document.documentElement;
+
 let cleanup: (() => void) | undefined;
 afterEach(() => {
   cleanup?.();
   cleanup = undefined;
-  document.documentElement.className = '';
+  document.head.replaceChildren();
+  root.className = '';
+  root.removeAttribute('data-desktop-shell');
 });
 
 function render(node: Parameters<typeof renderForTest>[0]) {
   const view = renderForTest(node);
   cleanup = view.unmount;
   return view.container;
+}
+
+/** Shown means that no rule of the stylesheet hides it or a parent. */
+function shown(element: Element | null): boolean {
+  if (!element) throw new Error('The shell did not render this part');
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    if (getComputedStyle(at).display === 'none') return false;
+  }
+  return true;
+}
+
+function applyWorldsStylesheet(): HTMLStyleElement {
+  const style = document.createElement('style');
+  style.textContent = worldsCss.replace(/^@import\s+[^;]+;\s*/gm, '');
+  document.head.replaceChildren(style);
+  return style;
+}
+
+function collectStyleRules(rules: CSSRuleList): CSSStyleRule[] {
+  const collected: CSSStyleRule[] = [];
+  for (const rule of Array.from(rules)) {
+    if ('selectorText' in rule && 'style' in rule) {
+      collected.push(rule as CSSStyleRule);
+    }
+    if ('cssRules' in rule && rule.cssRules) {
+      collected.push(...collectStyleRules(rule.cssRules as CSSRuleList));
+    }
+  }
+  return collected;
 }
 
 describe('worlds paths', () => {
@@ -143,5 +183,143 @@ describe('WorldsFlagGate', () => {
       ['Mở hội trường EduFest', '/worlds/explore?lang=vi'],
       ['Trang chủ', '/'],
     ]);
+  });
+});
+
+describe('WorldsShell desktop shell', () => {
+  function renderFullShell() {
+    return render(
+      <WorldsShell
+        locale="en"
+        activeSection="labs"
+        preview
+        workspaceName="Tuturuuu"
+      >
+        <p>content</p>
+      </WorldsShell>
+    );
+  }
+
+  function nonBrandParts(container: HTMLElement): Element[] {
+    const sections = [...container.querySelectorAll('a[data-section]')];
+    expect(sections).toHaveLength(5);
+    const parts: Array<Element | null> = [
+      container.querySelector('a[href="#worlds-main"]'),
+      container.querySelector('[data-testid="worlds-preview-badge"]'),
+      container.querySelector('nav[aria-label="Worlds sections"]'),
+      container.querySelector('button[aria-expanded]'),
+      container.querySelector('[title="Workspace"]'),
+      container.querySelector('a[hreflang="en"]'),
+      container.querySelector('a[hreflang="vi"]'),
+      container.querySelector(
+        'button[aria-label="Switch between light and dark theme"]'
+      ),
+      ...sections,
+    ];
+    return parts.map((part) => {
+      if (!part) throw new Error('Expected shell part to render');
+      return part;
+    });
+  }
+
+  it('marks only the brand link and keeps Overview in section nav', () => {
+    const container = renderFullShell();
+    const header = container.querySelector(
+      'header[data-slot="worlds-top-bar"]'
+    );
+    expect(header).not.toBeNull();
+
+    const brands = [...container.querySelectorAll('[data-shell-brand]')];
+    expect(brands).toHaveLength(1);
+    const brand = brands[0];
+    expect(brand?.tagName).toBe('A');
+    expect(brand?.textContent).toBe('Worlds');
+    expect(brand?.getAttribute('href')).toBe('/worlds?lang=en');
+    expect(brand?.querySelector('svg[data-icon="compass"]')).not.toBeNull();
+
+    const hubLink = container.querySelector('a[data-section="hub"]');
+    expect(hubLink?.getAttribute('href')).toBe('/worlds?lang=en');
+    expect(hubLink?.textContent).toBe('Overview');
+
+    for (const part of nonBrandParts(container)) {
+      expect(part.hasAttribute('data-shell-brand')).toBe(false);
+      expect(part.closest('[data-shell-brand]')).toBeNull();
+    }
+  });
+
+  it('scopes desktop-shell rules to data-desktop-shell~="apps"', () => {
+    expect(worldsCss).toContain('@import "@tuturuuu/ui/globals.css";');
+    expect(rootRouteSource).toContain(
+      "import styles from '../worlds.css?url';"
+    );
+
+    const style = applyWorldsStylesheet();
+    const sheet = style.sheet;
+    if (!sheet) {
+      throw new Error('Expected worlds.css to parse into a stylesheet');
+    }
+    const rules = collectStyleRules(sheet.cssRules);
+    const desktopRules = rules.filter((rule) => {
+      const selector = rule.selectorText;
+      return (
+        rule.style.display === 'none' ||
+        selector.includes('data-shell-brand') ||
+        selector.includes('data-desktop-shell') ||
+        selector.includes('worlds-top-bar')
+      );
+    });
+
+    expect(desktopRules.length).toBeGreaterThan(0);
+    for (const rule of desktopRules) {
+      for (const rawSelector of rule.selectorText.split(',')) {
+        const selector = rawSelector.replace(/\s+/g, ' ').trim();
+        expect(selector).toMatch(/^:root\[data-desktop-shell~="apps"\]\s+/);
+      }
+    }
+  });
+
+  it.each([null, '', 'titlebar', 'apps-later'])(
+    'leaves the brand link visible when the desktop app draws %j',
+    (drawn) => {
+      applyWorldsStylesheet();
+      if (drawn !== null) root.setAttribute('data-desktop-shell', drawn);
+      const container = renderFullShell();
+      const brand = container.querySelector('[data-shell-brand]');
+      const icon = brand?.querySelector('svg[data-icon="compass"]') ?? null;
+
+      expect(shown(brand)).toBe(true);
+      expect(shown(icon)).toBe(true);
+      for (const part of nonBrandParts(container)) {
+        expect(shown(part)).toBe(true);
+      }
+    }
+  );
+
+  it.each(['apps', 'titlebar apps'])(
+    'hides only the brand link when the desktop app draws %j',
+    (drawn) => {
+      applyWorldsStylesheet();
+      root.setAttribute('data-desktop-shell', drawn);
+      const container = renderFullShell();
+      const brand = container.querySelector('[data-shell-brand]');
+      const icon = brand?.querySelector('svg[data-icon="compass"]') ?? null;
+
+      expect(shown(brand)).toBe(false);
+      expect(shown(icon)).toBe(false);
+      for (const part of nonBrandParts(container)) {
+        expect(shown(part)).toBe(true);
+      }
+    }
+  );
+
+  it('does not hide data-shell-brand outside the Worlds top bar', () => {
+    applyWorldsStylesheet();
+    root.setAttribute('data-desktop-shell', 'apps');
+    const container = render(
+      <a data-shell-brand="" href="/worlds">
+        Worlds
+      </a>
+    );
+    expect(shown(container.querySelector('[data-shell-brand]'))).toBe(true);
   });
 });

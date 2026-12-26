@@ -83,7 +83,10 @@ export function HiveTopRightToolbar({
         label={chromeT('mode_timeline')}
         onClick={() => onChangeMode('timeline')}
       />
-      <div className="flex max-w-0 items-center gap-(--bar-gap) overflow-hidden opacity-0 transition-[max-width,opacity,transform] duration-300 ease-out group-focus-within/hive-top-toolbar:max-w-[24rem] group-focus-within/hive-top-toolbar:translate-x-0 group-focus-within/hive-top-toolbar:opacity-100 group-hover/hive-top-toolbar:max-w-[24rem] group-hover/hive-top-toolbar:translate-x-0 group-hover/hive-top-toolbar:opacity-100">
+      <div
+        data-hive-account={mode === 'world' ? undefined : true}
+        className="flex max-w-0 items-center gap-(--bar-gap) overflow-hidden opacity-0 transition-[max-width,opacity,transform] duration-300 ease-out group-focus-within/hive-top-toolbar:max-w-[24rem] group-focus-within/hive-top-toolbar:translate-x-0 group-focus-within/hive-top-toolbar:opacity-100 group-hover/hive-top-toolbar:max-w-[24rem] group-hover/hive-top-toolbar:translate-x-0 group-hover/hive-top-toolbar:opacity-100"
+      >
         {mode === 'world' ? (
           <>
             <div className="flex items-center gap-(--bar-gap)">
@@ -112,7 +115,7 @@ export function HiveTopRightToolbar({
                 onClick={onToggleChat}
               />
             </div>
-            <FloatingBarSeparator />
+            <FloatingBarSeparator data-hive-account />
           </>
         ) : null}
         <HiveAccountMenu user={currentUser} variant="icon" />

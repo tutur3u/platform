@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MobileDock } from './components/ui/custom/mobile-shell/mobile-dock';
 import { SatelliteBrand } from './components/ui/custom/satellite-brand';
 import { SatelliteShell } from './components/ui/custom/satellite-shell';
+import { SatelliteUserMenu } from './components/ui/custom/satellite-user-menu';
+import { SidebarWorkspaceSelectSection } from './components/ui/custom/satellite-workspace-section';
+import { Structure } from './components/ui/custom/structure';
 
 const css = readFileSync(resolve(__dirname, 'desktop-shell.css'), 'utf8');
 const root = document.documentElement;
@@ -103,6 +106,53 @@ afterEach(() => {
   root.removeAttribute('data-desktop-shell');
   root.removeAttribute('data-ui');
   vi.unstubAllGlobals();
+});
+
+// Desktop targets these names to hide the controls it draws itself. A rename
+// would silently leave two copies of the same control on the page.
+describe('desktop shell markup', () => {
+  it('marks the workspace, settings and account controls in the sidebar', () => {
+    render(
+      <Structure
+        isCollapsed={false}
+        setIsCollapsed={() => {}}
+        sidebarContent={
+          <SidebarWorkspaceSelectSection>
+            Workspace
+          </SidebarWorkspaceSelectSection>
+        }
+        sidebarUtility={<button type="button">Settings</button>}
+        userPopover={
+          <SatelliteUserMenu name="Member" label="Account">
+            Profile
+          </SatelliteUserMenu>
+        }
+      >
+        Page
+      </Structure>
+    );
+
+    expect(part('[data-sidebar-workspace-select]')).toHaveTextContent('Workspace');
+    expect(part('[data-slot="sidebar-utility-row"]')).toHaveTextContent(
+      'Settings'
+    );
+    expect(
+      part('[data-slot="sidebar-account-row"] [data-slot="account-trigger"]')
+    ).toBe(screen.getByRole('button', { name: 'Account' }));
+  });
+
+  it('marks the top row when it replaces the sidebar', () => {
+    render(
+      <Structure
+        isCollapsed={false}
+        setIsCollapsed={() => {}}
+        topRow={<button type="button">Workspace</button>}
+      >
+        Page
+      </Structure>
+    );
+    expect(part('[data-slot="page-top-row"]')).toContainElement(text('Workspace'));
+  });
 });
 
 describe('desktop shell stylesheet', () => {

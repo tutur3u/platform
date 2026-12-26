@@ -32,7 +32,7 @@ export function HiveAccountMenu({
 
   return (
     <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
+      <DropdownMenuTrigger asChild data-hive-account>
         {variant === 'icon' ? (
           <button
             aria-label="Hive account"

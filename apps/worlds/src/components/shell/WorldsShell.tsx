@@ -43,9 +43,13 @@ export function WorldsShell({
       >
         {t('shell.skip_to_content')}
       </a>
-      <header className="sticky top-0 z-20 border-border border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <header
+        data-slot="worlds-top-bar"
+        className="sticky top-0 z-20 border-border border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80"
+      >
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 md:flex-nowrap md:px-6">
           <a
+            data-shell-brand=""
             href={withWorldsLocale(worldsSectionHref('hub'), locale)}
             className="inline-flex items-center gap-2 rounded-md font-semibold text-base tracking-tight focus-visible:ring-2 focus-visible:ring-ring"
           >

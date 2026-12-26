@@ -10,3 +10,15 @@ html {
     scroll-padding-top: 4.5rem;
   }
 }
+
+/*
+  In the Tuturuuu desktop app, the app sidebar already names Worlds, so the top
+  bar hides its own brand link while section navigation (including Overview)
+  and controls stay visible. Look only: the attribute never decides access.
+  Unlayered so it overrides the link's display utility.
+*/
+:root[data-desktop-shell~="apps"]
+  [data-slot="worlds-top-bar"]
+  [data-shell-brand] {
+  display: none;
+}

@@ -13,6 +13,11 @@
   they hide. desktop-shell.test.tsx checks that every rule is scoped.
 */
 
+/* Hive marks the trigger, its divider and any group containing only the menu. */
+:root[data-desktop-shell~="account"] [data-hive-account] {
+  display: none;
+}
+
 /*
   The logo, the app menu, "All apps" with its hint, and a phone dock that leads
   to other apps. A dock with the app's own pages has no mark and stays.
