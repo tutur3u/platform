@@ -1,5 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { FinanceDebtsScreen } from './FinanceDebtsScreen';
 import type { FinanceDebtItem, FinanceDebtsSummary } from './types';
@@ -70,9 +75,11 @@ describe('FinanceDebtsScreen', () => {
     });
 
     await fireEvent.press(screen.getByTestId('finance-debt-mark-paid-debt-1'));
-    expect(screen.getByTestId('finance-debts-action-error')).toHaveTextContent(
-      'You cannot update this debt'
-    );
+    expect(
+      within(screen.getByTestId('finance-debts-action-error')).getByText(
+        'You cannot update this debt'
+      )
+    ).toBeOnTheScreen();
   });
 
   test('validates interestRate, omits interestType when rate is empty/zero, preserves startDate/currency/status, and clears dueDate', async () => {

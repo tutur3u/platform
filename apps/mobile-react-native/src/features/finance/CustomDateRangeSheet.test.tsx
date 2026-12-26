@@ -23,17 +23,17 @@ describe('CustomDateRangeSheet', () => {
       </ThemeProvider>
     );
 
-    expect(screen.getByTestId('custom-date-range-start')).toHaveTextContent(
-      '2026-12-01'
-    );
-    expect(screen.getByTestId('custom-date-range-end')).toHaveTextContent(
-      '2026-12-26'
-    );
+    expect(
+      screen.getByTestId('custom-date-range-start')
+    ).toHaveAccessibilityValue({ text: '2026-12-01' });
+    expect(
+      screen.getByTestId('custom-date-range-end')
+    ).toHaveAccessibilityValue({ text: '2026-12-26' });
 
     await fireEvent.press(screen.getByTestId('custom-date-range-start'));
-    expect(screen.getByTestId('custom-date-range-end')).toHaveTextContent(
-      '2026-12-28'
-    );
+    expect(
+      screen.getByTestId('custom-date-range-end')
+    ).toHaveAccessibilityValue({ text: '2026-12-28' });
 
     await fireEvent.press(screen.getByTestId('custom-date-range-apply'));
     expect(onApply).toHaveBeenCalledWith({
@@ -139,9 +139,9 @@ describe('CustomDateRangeSheet', () => {
     );
 
     resolveLatePick('2026-12-20');
-    expect(screen.getByTestId('custom-date-range-start')).toHaveTextContent(
-      '2026-12-01'
-    );
+    expect(
+      screen.getByTestId('custom-date-range-start')
+    ).toHaveAccessibilityValue({ text: '2026-12-01' });
 
     addSpy.mockRestore();
   });
@@ -214,9 +214,9 @@ describe('CustomDateRangeSheet', () => {
     );
 
     await fireEvent.press(screen.getByTestId('custom-date-range-start'));
-    expect(screen.getByTestId('custom-date-range-start')).toHaveTextContent(
-      '2026-12-08'
-    );
+    expect(
+      screen.getByTestId('custom-date-range-start')
+    ).toHaveAccessibilityValue({ text: '2026-12-08' });
 
     await rerender(
       <ThemeProvider reducedMotion>
@@ -245,8 +245,8 @@ describe('CustomDateRangeSheet', () => {
       </ThemeProvider>
     );
 
-    expect(screen.getByTestId('custom-date-range-start')).toHaveTextContent(
-      '2026-12-08'
-    );
+    expect(
+      screen.getByTestId('custom-date-range-start')
+    ).toHaveAccessibilityValue({ text: '2026-12-08' });
   });
 });

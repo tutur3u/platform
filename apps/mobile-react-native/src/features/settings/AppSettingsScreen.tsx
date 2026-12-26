@@ -151,7 +151,7 @@ export function AppSettingsScreen({
           </View>
         ) : (
           <ScrollView
-            key={`${scopeKey}:${appId}`}
+            key={appId}
             contentContainerStyle={{
               paddingHorizontal: theme.mobile.gutter,
               paddingVertical: theme.space['4'],
@@ -160,6 +160,7 @@ export function AppSettingsScreen({
           >
             {appId === 'calendar' ? (
               <CalendarAppSettingsSection
+                key={scopeKey}
                 scopeKey={scopeKey}
                 calendar={calendar}
                 personalTimezone={personalTimezone}

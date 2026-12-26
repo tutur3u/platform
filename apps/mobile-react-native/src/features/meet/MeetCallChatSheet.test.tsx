@@ -112,13 +112,17 @@ describe('MeetCallChatSheet', () => {
     ).toBeTruthy();
     expect(onOpenLink).not.toHaveBeenCalled();
 
-    await fireEvent.press(within(dialog).getByText(en.meetOpenLink));
+    await fireEvent.press(
+      within(dialog).getByRole('button', { name: en.meetOpenLink })
+    );
     expect(onOpenLink).toHaveBeenCalledWith('https://docs.example.test/plan');
 
     // mailto link also confirms and opens.
     await fireEvent.press(screen.getByText('Host: example.test'));
     const mailDialog = screen.getByTestId('meet-chat-link-dialog');
-    await fireEvent.press(within(mailDialog).getByText(en.meetOpenLink));
+    await fireEvent.press(
+      within(mailDialog).getByRole('button', { name: en.meetOpenLink })
+    );
     expect(onOpenLink).toHaveBeenCalledWith('mailto:help@example.test');
   });
 

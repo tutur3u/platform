@@ -191,13 +191,7 @@ function ChatMessageComposerInner({
     if (!canSubmit || !canUseComposer) return;
     const trimmed = draftRef.current.trim();
     if (trimmed.length > CHAT_MESSAGE_CONTENT_MAX_LENGTH) {
-      setComposerError(
-        formatMessage(
-          m.chatTextLimitExceeded,
-          { limit: CHAT_MESSAGE_CONTENT_MAX_LENGTH },
-          locale
-        )
-      );
+      // The content field already displays the limit error.
       return;
     }
 
@@ -278,7 +272,6 @@ function ChatMessageComposerInner({
     m.chatActionFailed,
     m.chatAttachmentLimitExceeded,
     m.chatAttachmentUploadIncomplete,
-    m.chatTextLimitExceeded,
     onCancelReply,
     onSendMessage,
     onTypingStopped,

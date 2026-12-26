@@ -1,5 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { FinanceRecurringScreen } from './FinanceRecurringScreen';
 import type {
@@ -104,11 +109,16 @@ describe('FinanceRecurringScreen', () => {
     );
 
     await fireEvent.press(screen.getByTestId('finance-recurring-delete-rec-1'));
-    expect(screen.getByText('Apartment Rent')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText('Xóa'));
+    expect(screen.getAllByText('Apartment Rent')).toHaveLength(2);
+    await fireEvent.press(
+      within(screen.getByTestId('finance-recurring-delete-dialog')).getByRole(
+        'button',
+        { name: 'Xóa' }
+      )
+    );
     expect(
       screen.getByTestId('finance-recurring-action-error')
-    ).toHaveTextContent('Không thể xóa giao dịch định kỳ');
+    ).toHaveTextContent(/Không thể xóa giao dịch định kỳ/);
 
     await fireEvent.press(screen.getByTestId('finance-recurring-create'));
     await fireEvent.changeText(

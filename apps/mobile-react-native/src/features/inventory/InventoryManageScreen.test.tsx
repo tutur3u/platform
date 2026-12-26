@@ -74,7 +74,7 @@ describe('InventoryManageScreen', () => {
     );
 
     expect(getByTestId('inventory-manage-search').props.value).toBe('');
-    expect(getByText('Kho hàng')).toBeTruthy();
+    expect(getByText('Kho')).toBeTruthy();
   });
 
   it('shows only general area title and hides create button, search, and cached items when status is no-permission', async () => {

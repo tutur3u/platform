@@ -104,11 +104,9 @@ describe('ClassesTodayCard and ClassesTodayScreen', () => {
       />
     );
     expect(formatSessionHm(SESSION.startsAt, 'vi')).toBe('09:30');
-    expect(getRowId('class-session-start-s-1').props.style).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ fontVariant: ['tabular-nums'] }),
-      ])
-    );
+    expect(getRowId('class-session-start-s-1')).toHaveStyle({
+      fontVariant: ['tabular-nums'],
+    });
   });
 
   it('renders loading skeleton in ClassesTodayCard', async () => {

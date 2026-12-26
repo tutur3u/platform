@@ -173,7 +173,9 @@ describe('AssistantLocalModelsSection', () => {
       )
     ).toBeTruthy();
 
-    const confirmBtn = within(removeDialog).getByText(en.assistantLocalRemove);
+    const confirmBtn = within(removeDialog).getByRole('button', {
+      name: en.assistantLocalRemove,
+    });
     await fireEvent.press(confirmBtn);
     await fireEvent.press(confirmBtn);
     expect(onRemoveModel).toHaveBeenCalledTimes(1);
@@ -288,10 +290,8 @@ describe('AssistantLocalModelsSection', () => {
     );
 
     expect(
-      within(screen.getByTestId('assistant-local-phase-qwen3-600m')).getByText(
-        en.assistantDownloadPhaseVerifying
-      )
-    ).toBeTruthy();
+      screen.getByTestId('assistant-local-phase-qwen3-600m')
+    ).toHaveTextContent(en.assistantDownloadPhaseVerifying);
     await fireEvent.press(
       screen.getByTestId('assistant-local-pause-resume-qwen3-600m')
     );

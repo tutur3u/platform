@@ -1,6 +1,11 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { lightTheme, ThemeProvider } from '../../ui';
 import { TimeGoalsScreen } from './TimeGoalsScreen';
 import type { TimeGoalCategoryOption, TimeGoalItem } from './types';
@@ -98,7 +103,12 @@ describe('TimeGoalsScreen', () => {
     expect(
       screen.getByText('Engineering — This action cannot be undone.')
     ).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(
+      within(screen.getByTestId('time-goal-delete-dialog')).getByRole(
+        'button',
+        { name: 'Delete' }
+      )
+    );
     expect(onDeleteGoal).toHaveBeenCalledWith('g-1');
   });
 
@@ -124,7 +134,12 @@ describe('TimeGoalsScreen', () => {
     );
 
     await fireEvent.press(screen.getByTestId('time-goal-delete-g-1'));
-    await fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(
+      within(screen.getByTestId('time-goal-delete-dialog')).getByRole(
+        'button',
+        { name: 'Delete' }
+      )
+    );
     await Promise.resolve();
     await Promise.resolve();
 

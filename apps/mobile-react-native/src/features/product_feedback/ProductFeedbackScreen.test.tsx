@@ -99,7 +99,7 @@ describe('ProductFeedbackScreen', () => {
     expect(getByTestId('feedback-pending-key').props.children).toBe(
       'idem-late'
     );
-    await fireEvent.press(getByText('Check status'));
+    await fireEvent.press(getByText('Check original receipt'));
     expect(onCheckReceipt).toHaveBeenCalledWith('idem-late');
     expect(onClearPendingKey).toHaveBeenCalledTimes(1);
     expect(getByTestId('feedback-receipt-banner')).toBeTruthy();

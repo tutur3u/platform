@@ -68,7 +68,9 @@ describe('MailAttachmentList', () => {
 
     expect(getByText('invoice.pdf')).toBeTruthy();
     expect(getByText('application/pdf · 120 KB')).toBeTruthy();
-    expect(getByText('Ready')).toBeTruthy();
+    expect(getByTestId('mail-attachment-state-att-1')).toHaveTextContent(
+      'Ready'
+    );
 
     // 5 MB image (above 4 MB thumbnail limit) stays cached/openable & downloadable.
     expect(getByText('photo-large.jpg')).toBeTruthy();

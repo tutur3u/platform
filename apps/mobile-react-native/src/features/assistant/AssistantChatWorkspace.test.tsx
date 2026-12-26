@@ -309,7 +309,7 @@ describe('AssistantChatWorkspace', () => {
       'Unsaved draft text'
     );
 
-    act(() => {
+    await act(() => {
       expect(hardwareBackCallback?.()).toBe(true);
     });
     expect(getByTestId('assistant-discard-dialog')).toBeTruthy();

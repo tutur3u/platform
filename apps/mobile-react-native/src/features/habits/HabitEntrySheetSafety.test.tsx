@@ -516,10 +516,13 @@ describe('HabitEntrySheet — safety, locks, edit preservation, delete, scopeKey
     expect(onBack).toHaveBeenCalledTimes(2);
 
     // Sheet mode closes itself when tracker changes while visible, and recomputes today on reopen
-    jest.useFakeTimers();
+    await screen.unmount();
+    jest.useFakeTimers({
+      doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'],
+    });
     try {
       jest.setSystemTime(new Date('2026-03-10T23:59:00.000Z'));
-      await screen.rerender(
+      const sheet = await render(
         <ThemeProvider reducedMotion>
           <HabitEntrySheet
             presentation="sheet"
@@ -534,11 +537,11 @@ describe('HabitEntrySheet — safety, locks, edit preservation, delete, scopeKey
         </ThemeProvider>
       );
       expect(
-        screen.getByTestId('habit-entry-sheet-date').props.accessibilityValue
+        sheet.getByTestId('habit-entry-sheet-date').props.accessibilityValue
           .text
       ).toBe('2026-03-10');
 
-      await screen.rerender(
+      await sheet.rerender(
         <ThemeProvider reducedMotion>
           <HabitEntrySheet
             presentation="sheet"
@@ -555,7 +558,7 @@ describe('HabitEntrySheet — safety, locks, edit preservation, delete, scopeKey
       expect(onClose).toHaveBeenCalledTimes(1);
 
       // Hide then reopen after midnight => today updates to 2026-03-11
-      await screen.rerender(
+      await sheet.rerender(
         <ThemeProvider reducedMotion>
           <HabitEntrySheet
             presentation="sheet"
@@ -570,7 +573,7 @@ describe('HabitEntrySheet — safety, locks, edit preservation, delete, scopeKey
         </ThemeProvider>
       );
       jest.setSystemTime(new Date('2026-03-11T00:05:00.000Z'));
-      await screen.rerender(
+      await sheet.rerender(
         <ThemeProvider reducedMotion>
           <HabitEntrySheet
             presentation="sheet"
@@ -585,7 +588,7 @@ describe('HabitEntrySheet — safety, locks, edit preservation, delete, scopeKey
         </ThemeProvider>
       );
       expect(
-        screen.getByTestId('habit-entry-sheet-date').props.accessibilityValue
+        sheet.getByTestId('habit-entry-sheet-date').props.accessibilityValue
           .text
       ).toBe('2026-03-11');
     } finally {

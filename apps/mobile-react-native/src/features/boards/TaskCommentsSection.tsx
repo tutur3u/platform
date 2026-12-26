@@ -348,151 +348,155 @@ function TaskCommentsSectionInner({
     enabled && !offline && !addLock.isLocked && newDraft.trim().length > 0;
 
   return (
-    <TaskHistorySectionCard
-      title={m.taskCollabComments}
-      status={effectiveStatus}
-      locale={locale}
-      offline={offline}
-      hasSavedContent={comments.length > 0}
-      loadFailure={loadFailure}
-      errorBanner={errorBanner}
-      emptyMessage={m.taskCollabNoComments}
-      loadErrorMessage={m.taskCollabCommentsLoadFailed}
-      onRetry={onRetry}
-      testIDPrefix="task-comments"
-    >
-      <View style={{ gap: theme.space['3'] }}>
-        {comments.length > 0 ? (
-          <Card padded={false}>
-            {comments.map((comment, idx) => {
-              const mine = isOwnComment(comment);
-              const isEditingThis =
-                canStillEditActive && editingCommentId === comment.id;
-              const isBusyThis =
-                (isEditingThis && editLock.isLocked) ||
-                (pendingDelete?.id === comment.id && deleteLock.isLocked);
-
-              return (
-                <TaskCommentItem
-                  key={comment.id}
-                  comment={comment}
-                  divided={idx > 0}
-                  locale={locale}
-                  enabled={enabled}
-                  offline={offline}
-                  showEditButton={
-                    mine &&
-                    !isEditingThis &&
-                    canEditComment &&
-                    Boolean(onEditComment)
-                  }
-                  showDeleteButton={
-                    mine &&
-                    !isEditingThis &&
-                    canDeleteComment &&
-                    Boolean(onDeleteComment)
-                  }
-                  isEditing={isEditingThis}
-                  isBusy={isBusyThis}
-                  editDraft={editDraft}
-                  editError={editError}
-                  editLocked={editLock.isLocked}
-                  onStartEdit={() => handleStartEdit(comment)}
-                  onChangeEditDraft={(text) => {
-                    setEditDraft(text);
-                    if (editError) setEditError(null);
-                  }}
-                  onCancelEdit={handleCancelEdit}
-                  onSaveEdit={handleSaveEdit}
-                  onRequestDelete={() => {
-                    setDeleteError(null);
-                    setPendingDelete(comment);
-                  }}
-                  onOpenLink={onOpenLink}
-                />
-              );
-            })}
-          </Card>
-        ) : null}
-
-        {showComposer ? (
-          <View
-            testID="task-comment-composer"
-            style={{ gap: theme.space['2'] }}
-          >
-            {composerError ? (
-              <Banner
-                testID="task-comment-composer-error"
-                tone="error"
-                title={composerError}
-              />
-            ) : null}
-            <TextArea
-              testID="task-comment-input"
-              value={newDraft}
-              onChangeText={(text) => {
-                setNewDraft(text);
-                if (composerError) setComposerError(null);
-              }}
-              placeholder={m.taskCollabCommentPlaceholder}
-              maxLength={COMMENT_MAX_LENGTH}
-              editable={enabled && !offline && !addLock.isLocked}
-              minHeight={84}
-            />
-            <View style={styles.composerActions}>
-              <Button
-                testID="task-comment-submit"
-                label={m.taskCollabComment}
-                icon="send-outline"
-                size="sm"
-                loading={addLock.isLocked}
-                disabled={!canSubmitNew}
-                onPress={handleSubmitNew}
-              />
-            </View>
-          </View>
-        ) : null}
-      </View>
-
-      <Dialog
-        testID="task-comment-delete-dialog"
-        visible={canStillDeletePending}
-        title={m.taskCollabDeleteCommentTitle}
-        description={
-          pendingDelete
-            ? formatMessage(
-                m.taskCollabDeleteCommentPreview,
-                {
-                  excerpt: summarizeCommentExcerpt(pendingDelete.body, locale),
-                },
-                locale
-              )
-            : m.taskCollabDeleteCommentDescription
-        }
-        confirmLabel={m.commonDelete}
-        cancelLabel={m.commonCancel}
-        destructive
-        confirmLoading={deleteLock.isLocked}
-        onCancel={() => {
-          if (!deleteLock.isLocked) {
-            setPendingDelete(null);
-            setDeleteError(null);
-          }
-        }}
-        onConfirm={handleConfirmDelete}
+    <>
+      <TaskHistorySectionCard
+        title={m.taskCollabComments}
+        status={effectiveStatus}
+        locale={locale}
+        offline={offline}
+        hasSavedContent={comments.length > 0}
+        loadFailure={loadFailure}
+        errorBanner={errorBanner}
+        emptyMessage={m.taskCollabNoComments}
+        loadErrorMessage={m.taskCollabCommentsLoadFailed}
+        onRetry={onRetry}
+        testIDPrefix="task-comments"
       >
-        {deleteError ? (
-          <Banner
-            testID="task-comment-delete-error"
-            tone="error"
-            title={deleteError}
-          />
-        ) : null}
-      </Dialog>
+        <View style={{ gap: theme.space['3'] }}>
+          {comments.length > 0 ? (
+            <Card padded={false}>
+              {comments.map((comment, idx) => {
+                const mine = isOwnComment(comment);
+                const isEditingThis =
+                  canStillEditActive && editingCommentId === comment.id;
+                const isBusyThis =
+                  (isEditingThis && editLock.isLocked) ||
+                  (pendingDelete?.id === comment.id && deleteLock.isLocked);
 
+                return (
+                  <TaskCommentItem
+                    key={comment.id}
+                    comment={comment}
+                    divided={idx > 0}
+                    locale={locale}
+                    enabled={enabled}
+                    offline={offline}
+                    showEditButton={
+                      mine &&
+                      !isEditingThis &&
+                      canEditComment &&
+                      Boolean(onEditComment)
+                    }
+                    showDeleteButton={
+                      mine &&
+                      !isEditingThis &&
+                      canDeleteComment &&
+                      Boolean(onDeleteComment)
+                    }
+                    isEditing={isEditingThis}
+                    isBusy={isBusyThis}
+                    editDraft={editDraft}
+                    editError={editError}
+                    editLocked={editLock.isLocked}
+                    onStartEdit={() => handleStartEdit(comment)}
+                    onChangeEditDraft={(text) => {
+                      setEditDraft(text);
+                      if (editError) setEditError(null);
+                    }}
+                    onCancelEdit={handleCancelEdit}
+                    onSaveEdit={handleSaveEdit}
+                    onRequestDelete={() => {
+                      setDeleteError(null);
+                      setPendingDelete(comment);
+                    }}
+                    onOpenLink={onOpenLink}
+                  />
+                );
+              })}
+            </Card>
+          ) : null}
+
+          {showComposer ? (
+            <View
+              testID="task-comment-composer"
+              style={{ gap: theme.space['2'] }}
+            >
+              {composerError ? (
+                <Banner
+                  testID="task-comment-composer-error"
+                  tone="error"
+                  title={composerError}
+                />
+              ) : null}
+              <TextArea
+                testID="task-comment-input"
+                value={newDraft}
+                onChangeText={(text) => {
+                  setNewDraft(text);
+                  if (composerError) setComposerError(null);
+                }}
+                placeholder={m.taskCollabCommentPlaceholder}
+                maxLength={COMMENT_MAX_LENGTH}
+                editable={enabled && !offline && !addLock.isLocked}
+                minHeight={84}
+              />
+              <View style={styles.composerActions}>
+                <Button
+                  testID="task-comment-submit"
+                  label={m.taskCollabComment}
+                  icon="send-outline"
+                  size="sm"
+                  loading={addLock.isLocked}
+                  disabled={!canSubmitNew}
+                  onPress={handleSubmitNew}
+                />
+              </View>
+            </View>
+          ) : null}
+        </View>
+
+        <Dialog
+          testID="task-comment-delete-dialog"
+          visible={canStillDeletePending}
+          title={m.taskCollabDeleteCommentTitle}
+          description={
+            pendingDelete
+              ? formatMessage(
+                  m.taskCollabDeleteCommentPreview,
+                  {
+                    excerpt: summarizeCommentExcerpt(
+                      pendingDelete.body,
+                      locale
+                    ),
+                  },
+                  locale
+                )
+              : m.taskCollabDeleteCommentDescription
+          }
+          confirmLabel={m.commonDelete}
+          cancelLabel={m.commonCancel}
+          destructive
+          confirmLoading={deleteLock.isLocked}
+          onCancel={() => {
+            if (!deleteLock.isLocked) {
+              setPendingDelete(null);
+              setDeleteError(null);
+            }
+          }}
+          onConfirm={handleConfirmDelete}
+        >
+          {deleteError ? (
+            <Banner
+              testID="task-comment-delete-error"
+              tone="error"
+              title={deleteError}
+            />
+          ) : null}
+        </Dialog>
+      </TaskHistorySectionCard>
       <Dialog
         testID="task-comment-discard-dialog"
-        visible={confirmDiscardEdit}
+        visible={confirmDiscardEdit && hasUnsavedEdit}
         title={m.taskDetailDiscardTitle}
         description={m.taskDetailDiscardDescription}
         confirmLabel={m.taskDetailDiscardAction}
@@ -519,7 +523,7 @@ function TaskCommentsSectionInner({
           setEditError(null);
         }}
       />
-    </TaskHistorySectionCard>
+    </>
   );
 }
 

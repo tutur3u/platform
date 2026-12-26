@@ -102,6 +102,16 @@ const INFO_UI_STATE: AssistantLiveUiState = {
   isVisibleLiveSession: true,
 };
 
+beforeEach(() => {
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockReturnValue({ remove: jest.fn() });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe('AssistantLiveCallScreen media lifecycle', () => {
   it('never auto-starts media on mount, reconnect, or foreground return; stops call on background but not inactive', async () => {
     const onStartMicrophone = jest.fn();
@@ -217,9 +227,9 @@ describe('AssistantLiveCallScreen media lifecycle', () => {
       'assistant-live-screen-privacy-dialog'
     );
     await fireEvent.press(
-      within(privacyDialog).getByText(
-        getMessages('en').assistantLiveShareScreen
-      )
+      within(privacyDialog).getByRole('button', {
+        name: getMessages('en').assistantLiveShareScreen,
+      })
     );
     expect(onStartScreenShare).toHaveBeenCalledTimes(1);
 
@@ -290,9 +300,9 @@ describe('AssistantLiveCallScreen media lifecycle', () => {
       'assistant-live-screen-privacy-dialog'
     );
     await fireEvent.press(
-      within(privacyDialog).getByText(
-        getMessages('en').assistantLiveShareScreen
-      )
+      within(privacyDialog).getByRole('button', {
+        name: getMessages('en').assistantLiveShareScreen,
+      })
     );
     expect(onStopCamera).toHaveBeenCalledTimes(1);
     expect(onStartScreenShare).toHaveBeenCalledTimes(1);

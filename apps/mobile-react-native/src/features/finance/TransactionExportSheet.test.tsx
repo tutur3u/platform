@@ -94,7 +94,10 @@ describe('TransactionExportSheet', () => {
     );
 
     await fireEvent.press(screen.getByTestId('finance-export-start'));
-    await fireEvent.press(screen.getByTestId('finance-export-start'));
+    expect(screen.queryByTestId('finance-export-start')).toBeNull();
+    expect(
+      screen.queryByTestId('finance-export-hidden-confirm-dialog')
+    ).toBeNull();
     expect(onExportRows).toHaveBeenCalledTimes(1);
 
     resolveRows(sampleRows);

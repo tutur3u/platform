@@ -166,7 +166,9 @@ describe('AssistantLiveModeView', () => {
       </ThemeProvider>
     );
     expect(screen.getByText(m.assistantLiveStageYouMuted)).toBeTruthy();
-    expect(screen.getByText(m.assistantLiveScreenPending)).toBeTruthy();
+    expect(
+      screen.getByTestId('assistant-live-screen-status')
+    ).toHaveTextContent(m.assistantLiveScreenPending);
 
     // Connecting state.
     await screen.rerender(
@@ -244,7 +246,7 @@ describe('AssistantLiveModeView', () => {
       </ThemeProvider>
     );
     expect(screen.getByTestId('screen-offline-banner')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('live-stage-start'));
+    expect(screen.queryByTestId('live-stage-start')).toBeNull();
     expect(onStartOffline).not.toHaveBeenCalled();
 
     // Loading state.
@@ -372,8 +374,8 @@ describe('AssistantLiveModeView', () => {
       />
     );
 
-    // Without permissions, Start is blocked.
-    await fireEvent.press(screen.getByTestId('live-stage-start'));
+    // Without permissions, Start is absent.
+    expect(screen.queryByTestId('live-stage-start')).toBeNull();
     expect(onToggleMicrophone).not.toHaveBeenCalled();
 
     // Even with reconnecting status and canShareScreen: false, Stop Sharing stays visible and works.

@@ -44,6 +44,9 @@ export function Card({
     return (
       <View
         testID={testID}
+        accessible={accessibilityLabel ? true : undefined}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={accessibilityHint}
         style={[baseStyle, elevated ? theme.shadow.sm : undefined, style]}
       >
         {children}

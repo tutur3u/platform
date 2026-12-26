@@ -95,7 +95,7 @@ describe('MailAttachmentPreviewScreen', () => {
     ];
 
     for (const file of blockedCases) {
-      const { getByTestId, getByText, queryByTestId } = await wrap(
+      const { getByTestId, queryByTestId } = await wrap(
         <MailAttachmentPreviewScreen
           scopeKey="acct-1:ws-1"
           mailboxId="box-1"
@@ -109,7 +109,7 @@ describe('MailAttachmentPreviewScreen', () => {
 
       expect(queryByTestId('mail-preview-image')).toBeNull();
       expect(getByTestId('mail-preview-fallback')).toBeTruthy();
-      expect(getByText(file.fileName)).toBeTruthy();
+      expect(getByTestId('mail-preview-name')).toHaveTextContent(file.fileName);
       expect(getByTestId('mail-preview-type')).toBeTruthy();
       expect(getByTestId('mail-preview-size')).toBeTruthy();
       await fireEvent.press(getByTestId('mail-preview-open-elsewhere'));

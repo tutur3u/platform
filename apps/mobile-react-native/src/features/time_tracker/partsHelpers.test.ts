@@ -50,7 +50,7 @@ describe('partsHelpers', () => {
     );
     expect(computeWholeSecondDuration(springStart!, springEnd!)).toBe(3600);
 
-    // Nonexistent wall time 02:30 resolves forward to 03:00 EDT via next-valid.
+    // Nonexistent wall time 02:30 advances by the one-hour gap, matching the shared resolver.
     const nonexistent = parseZonedWallInputToUtcMs(
       '2026-03-08',
       '02:30',
@@ -64,7 +64,7 @@ describe('partsHelpers', () => {
       )
     ).toEqual({
       dateText: '2026-03-08',
-      timeText: '03:00',
+      timeText: '03:30',
     });
 
     // America/New_York falls back on 2026-11-01 at 02:00 -> 01:00 (25-hour day).

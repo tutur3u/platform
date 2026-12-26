@@ -169,7 +169,11 @@ export function formatPromotionDraftValue(
   locale: Locale = 'en'
 ): string {
   const canonical = formatPromotionCanonicalValue(promotion, currencyCode);
-  return toAmountInputText(canonical, separatorsForLocale(locale).decimal);
+  const { decimal } = separatorsForLocale(locale);
+  // Rates accept a decimal separator without grouping, including three-place percentages.
+  return promotion.useRatio
+    ? canonical.replace('.', decimal)
+    : toAmountInputText(canonical, decimal);
 }
 
 /**

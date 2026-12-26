@@ -383,14 +383,8 @@ export function ChatCreateConversationSheet({
 
   const handleCreate = useCallback(() => {
     if (!canSubmit) return;
-    if (titleTooLong) {
-      setSubmitError(titleError ?? m.chatActionFailed);
-      return;
-    }
-    if (descriptionTooLong) {
-      setSubmitError(descriptionError ?? m.chatActionFailed);
-      return;
-    }
+    // Length errors are already shown beside their fields.
+    if (titleTooLong || descriptionTooLong) return;
     if (
       needsParticipants &&
       effectiveSelectedIds.length > CHAT_CONVERSATION_MAX_PARTICIPANTS
@@ -439,7 +433,6 @@ export function ChatCreateConversationSheet({
   }, [
     canSubmit,
     description,
-    descriptionError,
     descriptionTooLong,
     effectiveSelectedIds,
     kind,
@@ -451,7 +444,6 @@ export function ChatCreateConversationSheet({
     resetFormState,
     run,
     title,
-    titleError,
     titleTooLong,
   ]);
 

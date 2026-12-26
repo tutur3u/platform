@@ -233,55 +233,31 @@ describe('InventorySaleDetailSheet', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('hides the earlier sale while loading another saleId and ignores late edit/delete responses for the earlier sale', async () => {
-    let resolveDelete: (() => void) | undefined;
-    const onDeleteSale = jest.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveDelete = resolve;
-        })
-    );
-    let rejectEdit: ((err: Error) => void) | undefined;
-    const onEditSale = jest.fn(
-      () =>
-        new Promise<void>((_, reject) => {
-          rejectEdit = reject;
-        })
-    );
-    const onClose = jest.fn();
+  it.each(['edit', 'delete'])(
+    'hides the earlier sale while loading another saleId and ignores late %s responses',
+    async (action) => {
+      let resolveDelete: (() => void) | undefined;
+      const onDeleteSale = jest.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveDelete = resolve;
+          })
+      );
+      let rejectEdit: ((err: Error) => void) | undefined;
+      const onEditSale = jest.fn(
+        () =>
+          new Promise<void>((_, reject) => {
+            rejectEdit = reject;
+          })
+      );
+      const onClose = jest.fn();
 
-    const { getByTestId, queryByText, queryByTestId, rerender } = await wrap(
-      <InventorySaleDetailSheet
-        visible
-        scopeKey="acct-1:ws-1"
-        saleId="sale-1"
-        state="ready"
-        sale={SALE}
-        canUpdateSales
-        canDeleteSales
-        onEditSale={onEditSale}
-        onDeleteSale={onDeleteSale}
-        onClose={onClose}
-      />
-    );
-
-    // Start edit and delete on sale-1.
-    await fireEvent.press(getByTestId('inventory-sale-detail-edit'));
-    await fireEvent.press(getByTestId('inventory-sale-detail-delete'));
-    const dialog = getByTestId('inventory-sale-delete-dialog');
-    const confirmButtons = within(dialog).getAllByRole('button', {
-      name: 'Delete sale',
-    });
-    await fireEvent.press(confirmButtons[confirmButtons.length - 1]!);
-
-    // Switch to sale-2 while sale prop still carries sale-1.
-    await rerender(
-      <ThemeProvider mode="light">
+      const { getByTestId, queryByText, queryByTestId, rerender } = await wrap(
         <InventorySaleDetailSheet
           visible
           scopeKey="acct-1:ws-1"
-          saleId="sale-2"
-          state="loading"
+          saleId="sale-1"
+          state="ready"
           sale={SALE}
           canUpdateSales
           canDeleteSales
@@ -289,24 +265,55 @@ describe('InventorySaleDetailSheet', () => {
           onDeleteSale={onDeleteSale}
           onClose={onClose}
         />
-      </ThemeProvider>
-    );
+      );
 
-    expect(getByTestId('inventory-sale-detail-loading')).toBeTruthy();
-    expect(queryByText('Booth morning order')).toBeNull();
-    expect(queryByTestId('inventory-sale-detail-edit')).toBeNull();
-    expect(queryByTestId('inventory-sale-detail-delete')).toBeNull();
+      if (action === 'edit') {
+        await fireEvent.press(getByTestId('inventory-sale-detail-edit'));
+        expect(onEditSale).toHaveBeenCalledTimes(1);
+        expect(getByTestId('inventory-sale-detail-delete')).toBeDisabled();
+      } else {
+        await fireEvent.press(getByTestId('inventory-sale-detail-delete'));
+        const dialog = getByTestId('inventory-sale-delete-dialog');
+        await fireEvent.press(
+          within(dialog).getByRole('button', { name: 'Delete sale' })
+        );
+        expect(onDeleteSale).toHaveBeenCalledTimes(1);
+      }
 
-    // Late resolution/rejection from sale-1 must not close or show errors on sale-2.
-    await act(async () => {
-      resolveDelete?.();
-      rejectEdit?.(new Error('Sale 1 late error'));
-      await Promise.resolve();
-    });
+      // Switch to sale-2 while sale prop still carries sale-1.
+      await rerender(
+        <ThemeProvider mode="light">
+          <InventorySaleDetailSheet
+            visible
+            scopeKey="acct-1:ws-1"
+            saleId="sale-2"
+            state="loading"
+            sale={SALE}
+            canUpdateSales
+            canDeleteSales
+            onEditSale={onEditSale}
+            onDeleteSale={onDeleteSale}
+            onClose={onClose}
+          />
+        </ThemeProvider>
+      );
 
-    expect(onClose).not.toHaveBeenCalled();
-    expect(queryByTestId('inventory-sale-detail-action-error')).toBeNull();
-  });
+      expect(getByTestId('inventory-sale-detail-loading')).toBeTruthy();
+      expect(queryByText('Booth morning order')).toBeNull();
+      expect(queryByTestId('inventory-sale-detail-edit')).toBeNull();
+      expect(queryByTestId('inventory-sale-detail-delete')).toBeNull();
+
+      // Late resolution/rejection from sale-1 must not close or show errors on sale-2.
+      await act(async () => {
+        resolveDelete?.();
+        rejectEdit?.(new Error('Sale 1 late error'));
+        await Promise.resolve();
+      });
+
+      expect(onClose).not.toHaveBeenCalled();
+      expect(queryByTestId('inventory-sale-detail-action-error')).toBeNull();
+    }
+  );
 
   it('shows no sale detail and no edit or delete for non-finished checkout_session rows', async () => {
     const checkoutSale: InventorySaleDetail = {

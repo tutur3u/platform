@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { ProfileTimelineScreen } from './ProfileTimelineScreen';
 import type { ProfileTimelineItem } from './partsTypes';
@@ -64,8 +64,12 @@ describe('ProfileTimelineScreen', () => {
       />
     );
 
-    expect(getByText('Today')).toBeTruthy();
-    expect(getByText('Yesterday')).toBeTruthy();
+    expect(
+      screen.getAllByRole('header', { name: /^Today,/ }).length
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole('header', { name: /^Yesterday,/ }).length
+    ).toBeGreaterThan(0);
     expect(getByText('Workspace event')).toBeTruthy();
 
     await fireEvent.press(getByTestId('timeline-open-task:t-1'));
@@ -288,8 +292,10 @@ describe('ProfileTimelineScreen', () => {
       </ThemeProvider>
     );
 
-    expect(getByText('Dòng thời gian')).toBeTruthy();
-    expect(getByText('Hôm nay')).toBeTruthy();
+    expect(screen.getAllByText('Dòng thời gian').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole('header', { name: /^Hôm nay,/ }).length
+    ).toBeGreaterThan(0);
     expect(getByText('Sự kiện không gian làm việc')).toBeTruthy();
   });
 
@@ -361,7 +367,8 @@ describe('ProfileTimelineScreen', () => {
       await Promise.resolve();
     });
 
-    await fireEvent.press(getByTestId('timeline-load-more'));
+    expect(getByTestId('timeline-loading-more')).toBeOnTheScreen();
+    expect(screen.queryByTestId('timeline-load-more')).toBeNull();
     expect(onLoadMore).toHaveBeenCalledTimes(2);
   });
 
@@ -372,7 +379,7 @@ describe('ProfileTimelineScreen', () => {
     jest.setSystemTime(new Date('2026-11-18T23:59:30Z'));
 
     try {
-      const { getByTestId, getByText, queryByText, rerender } = await wrap(
+      const { getByTestId, rerender } = await wrap(
         <ProfileTimelineScreen
           scopeKey="u-1:ws-personal"
           actorId="u-1"
@@ -384,7 +391,9 @@ describe('ProfileTimelineScreen', () => {
         />
       );
 
-      expect(getByText('Today')).toBeTruthy();
+      expect(
+        screen.getAllByRole('header', { name: /^Today,/ }).length
+      ).toBeGreaterThan(0);
       const firstSections = getByTestId('profile-timeline').props.sections;
 
       // Re-rendering on the same calendar day reuses the exact same memoized sections reference.
@@ -411,8 +420,12 @@ describe('ProfileTimelineScreen', () => {
         jest.advanceTimersByTime(60_000);
       });
 
-      expect(queryByText('Today')).toBeNull();
-      expect(getByText('Yesterday')).toBeTruthy();
+      expect(screen.queryAllByRole('header', { name: /^Today,/ })).toHaveLength(
+        0
+      );
+      expect(
+        screen.getAllByRole('header', { name: /^Yesterday,/ }).length
+      ).toBeGreaterThan(0);
       expect(
         getByTestId('timeline-day-2026-11-18').props.accessibilityLabel
       ).toContain('Yesterday');

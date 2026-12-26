@@ -297,6 +297,7 @@ describe('ChatDetailsSheet', () => {
   });
 
   it('defaults AI settings editing to false without canManageChat, filters unknown wire fields, enforces limits without truncating, preserves draft across transient reload, and closes on scope or conversation change', async () => {
+    const addSpy = jest.spyOn(BackHandler, 'addEventListener');
     const validCreditWsId = '99999999-2222-4333-8444-555555555555';
     const initialAi: ChatAiSettingsData = {
       conversationId: AI_CONVERSATION.id,
@@ -395,7 +396,6 @@ describe('ChatDetailsSheet', () => {
     expect(onClose).not.toHaveBeenCalled();
 
     // Leaving during the transient reload still asks because AI draft is dirty.
-    const addSpy = jest.spyOn(BackHandler, 'addEventListener');
     await rerender(
       <ThemeProvider mode="light">
         <ChatDetailsSheet

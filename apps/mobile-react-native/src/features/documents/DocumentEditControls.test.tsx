@@ -156,7 +156,7 @@ describe('DocumentLinkDialog', () => {
       'tuturuuu.com/docs'
     );
     expect(screen.getByTestId('document-link-host')).toHaveTextContent(
-      'tuturuuu.com'
+      'Host: tuturuuu.com'
     );
     await fireEvent.press(screen.getByText('Save'));
     expect(onSave).toHaveBeenCalledWith('https://tuturuuu.com/docs');
@@ -312,7 +312,7 @@ describe('DocumentMentionSheet', () => {
       screen.getByTestId('document-mention-search'),
       'a'
     );
-    act(() => {
+    await act(() => {
       jest.advanceTimersByTime(350);
     });
     expect(onSearchTasks).not.toHaveBeenCalled();
@@ -322,7 +322,7 @@ describe('DocumentMentionSheet', () => {
       screen.getByTestId('document-mention-search'),
       'ap'
     );
-    act(() => {
+    await act(() => {
       jest.advanceTimersByTime(300);
     });
     expect(onSearchTasks).toHaveBeenCalledWith('ap');
@@ -332,7 +332,7 @@ describe('DocumentMentionSheet', () => {
       screen.getByTestId('document-mention-search'),
       'api'
     );
-    act(() => {
+    await act(() => {
       jest.advanceTimersByTime(300);
     });
     expect(onSearchTasks).toHaveBeenCalledWith('api');
@@ -397,7 +397,7 @@ describe('DocumentMentionSheet', () => {
       screen.getByTestId('document-mention-search'),
       'launch'
     );
-    act(() => {
+    await act(() => {
       jest.advanceTimersByTime(300);
     });
 

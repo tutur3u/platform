@@ -385,13 +385,6 @@ describe('BillSplitDetailScreen settlement recording, double-tap lock, and refus
     expect(screen.getByText('+$23')).toBeOnTheScreen();
     expect(screen.getAllByText('$15').length).toBeGreaterThanOrEqual(1);
 
-    // Confirm button and proof row press target work independently.
-    await fireEvent.press(
-      screen.getByTestId('bill-split-confirm-payment-rep-1')
-    );
-    expect(onConfirmPayment).toHaveBeenCalledTimes(1);
-    expect(onLoadProof).not.toHaveBeenCalled();
-
     // Open settlement sheet and type an amount; refreshing transfer.amountMinor preserves the draft.
     await fireEvent.press(
       screen.getByTestId('bill-split-paid-button-p-linh-p-anh')
@@ -462,6 +455,13 @@ describe('BillSplitDetailScreen settlement recording, double-tap lock, and refus
       </ThemeProvider>
     );
     expect(screen.queryByTestId('bill-split-settlement-sheet')).toBeNull();
+
+    // Confirm button and proof row press target work independently.
+    await fireEvent.press(
+      screen.getByTestId('bill-split-confirm-payment-rep-1')
+    );
+    expect(onConfirmPayment).toHaveBeenCalledTimes(1);
+    expect(onLoadProof).not.toHaveBeenCalled();
 
     // Switching scopeKey ignores late confirm rejection from old scope.
     await rerender(

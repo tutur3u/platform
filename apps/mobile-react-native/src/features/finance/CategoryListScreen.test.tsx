@@ -34,7 +34,7 @@ describe('CategoryListScreen', () => {
     expect(screen.getByText('Groceries')).toBeOnTheScreen();
     expect(screen.getByText('$320.00')).toBeOnTheScreen();
 
-    await fireEvent.press(screen.getByText('Income'));
+    await fireEvent.press(screen.getByTestId('categories-filter-tabs-income'));
     expect(onFilterChange).toHaveBeenCalledWith('income');
 
     await fireEvent.press(screen.getByTestId('category-edit-c-1'));
@@ -42,7 +42,7 @@ describe('CategoryListScreen', () => {
 
     await fireEvent.press(screen.getByTestId('category-delete-c-1'));
     expect(onDeleteCategory).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
     expect(onDeleteCategory).toHaveBeenCalledWith(categories[0]);
   });
 
@@ -91,8 +91,8 @@ describe('CategoryListScreen', () => {
     );
 
     await fireEvent.press(screen.getByTestId('category-delete-c-1'));
-    await fireEvent.press(screen.getByText('Delete'));
-    await fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
     expect(onDeleteCategory).toHaveBeenCalledTimes(1);
 
     await act(async () => {

@@ -97,7 +97,14 @@ describe('command-palette/search & ranking', () => {
 
     // Non-empty query ignores recents grouping and scores by label
     const searched = rankPaletteCommands(SAMPLE_COMMANDS, 'chat', ['theme']);
-    expect(searched.map((e) => e.id)).toEqual(['new-chat']);
+    // "Chuyển giao diện sáng hoặc tối" contains c-h-a-t as a subsequence.
+    expect(searched.map((e) => e.id)).toEqual(['new-chat', 'theme']);
+    expect(searched.map((e) => e.group)).toEqual(['actions', 'actions']);
+    expect(
+      rankPaletteCommands(SAMPLE_COMMANDS, 'Mira chat', ['theme']).map(
+        (e) => e.id
+      )
+    ).toEqual(['new-chat']);
   });
 
   test('caps body-only matches at score 1, limits search results to 12, and reports partial failure', () => {

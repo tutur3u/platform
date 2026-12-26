@@ -1,6 +1,11 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
 import { lightTheme, ThemeProvider } from '../../ui';
 import { TimeStatsScreen } from './TimeStatsScreen';
@@ -91,15 +96,19 @@ describe('TimeStatsScreen', () => {
 
     // Workspace KPI grid shows Flutter's 4 workspace metrics and never personal metrics.
     expect(
-      screen.getByTestId('time-stats-ws-total-sessions')
-    ).toHaveTextContent('12');
-    expect(screen.getByTestId('time-stats-ws-active-users')).toHaveTextContent(
-      '5'
-    );
-    expect(screen.getByTestId('time-stats-ws-total-time')).toHaveTextContent(
-      '18h 30m'
-    );
-    expect(screen.getByTestId('time-stats-ws-running')).toHaveTextContent('2');
+      within(screen.getByTestId('time-stats-ws-total-sessions')).getByText('12')
+    ).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId('time-stats-ws-active-users')).getByText('5')
+    ).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId('time-stats-ws-total-time')).getByText(
+        '18h 30m'
+      )
+    ).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId('time-stats-ws-running')).getByText('2')
+    ).toBeOnTheScreen();
     expect(screen.queryByText('3h 15m')).toBeNull();
     expect(screen.queryByText('74h 00m')).toBeNull();
     expect(screen.queryByText('6 days')).toBeNull();
@@ -133,16 +142,18 @@ describe('TimeStatsScreen', () => {
         />
       </ThemeProvider>
     );
-    expect(screen.getByTestId('time-stats-ws-active-users')).toHaveTextContent(
-      '—'
-    );
     expect(
-      screen.getByTestId('time-stats-ws-total-sessions')
-    ).toHaveTextContent('—');
-    expect(screen.getByTestId('time-stats-ws-total-time')).toHaveTextContent(
-      '—'
-    );
-    expect(screen.getByTestId('time-stats-ws-running')).toHaveTextContent('—');
+      within(screen.getByTestId('time-stats-ws-active-users')).getByText('—')
+    ).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId('time-stats-ws-total-sessions')).getByText('—')
+    ).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId('time-stats-ws-total-time')).getByText('—')
+    ).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId('time-stats-ws-running')).getByText('—')
+    ).toBeOnTheScreen();
     expect(screen.queryByText('6 days')).toBeNull();
   });
 

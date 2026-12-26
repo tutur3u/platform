@@ -29,13 +29,19 @@ describe('SettingsScreen', () => {
     expect(screen.getByText('Settings')).toBeOnTheScreen();
     expect(screen.getByText('Appearance & Theme')).toBeOnTheScreen();
     expect(screen.getByText('New')).toBeOnTheScreen();
-    expect(screen.getByText('Tuturuuu')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByText('Appearance & Theme'));
     expect(onSelectDestination).toHaveBeenCalledWith('appearance');
 
     await fireEvent.press(screen.getByText('Language'));
     expect(onSelectDestination).toHaveBeenCalledWith('language');
+  });
+
+  test('finds the active workspace by name and opens its settings', async () => {
+    const onSelectDestination = jest.fn();
+    await renderScreen({ searchQuery: 'Tuturuuu', onSelectDestination });
+    await fireEvent.press(screen.getByText('Tuturuuu'));
+    expect(onSelectDestination).toHaveBeenCalledWith('workspace');
   });
 
   test('filters rows by search query and clears search when empty', async () => {

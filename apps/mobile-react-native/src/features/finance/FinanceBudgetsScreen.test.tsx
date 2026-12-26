@@ -1,5 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { FinanceBudgetsScreen } from './FinanceBudgetsScreen';
 import type { FinanceBudgetItem, FinanceMonthlyBudgetSummary } from './types';
@@ -216,10 +221,15 @@ describe('FinanceBudgetsScreen', () => {
     );
 
     await fireEvent.press(screen.getByTestId('finance-budget-delete-b-1'));
-    await fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(
+      within(screen.getByTestId('finance-budget-delete-dialog')).getByRole(
+        'button',
+        { name: 'Delete' }
+      )
+    );
     expect(
       screen.getByTestId('finance-budgets-action-error')
-    ).toHaveTextContent('Delete denied by workspace policy');
+    ).toHaveTextContent(/Delete denied by workspace policy/);
 
     await fireEvent.press(screen.getByTestId('finance-budgets-create'));
     await fireEvent.changeText(

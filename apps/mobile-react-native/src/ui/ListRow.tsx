@@ -152,10 +152,19 @@ export function ListRow({
     const resolvedLabel =
       accessibilityLabel ?? [title, subtitle, value].filter(Boolean).join(', ');
     if (trailing) {
-      return <View testID={testID}>{content}</View>;
+      return (
+        <View testID={testID} accessibilityState={{ disabled, selected }}>
+          {content}
+        </View>
+      );
     }
     return (
-      <View testID={testID} accessible accessibilityLabel={resolvedLabel}>
+      <View
+        testID={testID}
+        accessible
+        accessibilityLabel={resolvedLabel}
+        accessibilityState={{ disabled, selected }}
+      >
         {content}
       </View>
     );

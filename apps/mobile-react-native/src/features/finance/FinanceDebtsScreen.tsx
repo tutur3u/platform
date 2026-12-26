@@ -163,7 +163,7 @@ export function FinanceDebtsScreen({
               decimal
             ),
             interestRate: editingDebt.interestRate
-              ? toAmountInputText(editingDebt.interestRate, decimal)
+              ? editingDebt.interestRate.replace('.', decimal)
               : '',
             interestType: editingDebt.interestType ?? 'simple',
             startDate:

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import {
   NotificationsScreen,
@@ -49,7 +49,7 @@ describe('NotificationsScreen', () => {
     );
 
     expect(getByText('Today')).toBeTruthy();
-    expect(getByText('Yesterday')).toBeTruthy();
+    expect(screen.getAllByText('Yesterday')).toHaveLength(2);
     expect(getByText('1 unread')).toBeTruthy();
 
     await fireEvent.press(getByText('Accept'));

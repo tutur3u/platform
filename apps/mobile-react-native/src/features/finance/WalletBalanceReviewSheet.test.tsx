@@ -1,5 +1,11 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import type {
   FinanceCheckpoint,
@@ -54,7 +60,7 @@ const CHECKPOINT_USD: FinanceCheckpoint = {
 };
 
 describe('WalletBalanceReviewSheet & WalletReconciliationPanel regressions', () => {
-  test('seeds 3-decimal KWD balance with comma in vi and saves unchanged without 1000x corruption', async () => {
+  test('shows unambiguous KWD in vi and preserves the original three decimals when saving', async () => {
     const onSaveCheckpoint = jest.fn().mockResolvedValue(undefined);
 
     await render(
@@ -78,7 +84,7 @@ describe('WalletBalanceReviewSheet & WalletReconciliationPanel regressions', () 
     await fireEvent.press(screen.getByTestId('checkpoint-detail-edit'));
 
     expect(screen.getByTestId('checkpoint-balance-input').props.value).toBe(
-      '1,250'
+      '1,25'
     );
     await fireEvent.changeText(
       screen.getByTestId('checkpoint-balance-note'),
@@ -146,18 +152,16 @@ describe('WalletBalanceReviewSheet & WalletReconciliationPanel regressions', () 
       </ThemeProvider>
     );
 
-    resolveSave();
-    await Promise.resolve();
+    await act(async () => {
+      resolveSave();
+    });
     expect(screen.queryByTestId('checkpoint-balance-sheet')).toBeNull();
   });
 
   test('maps Zod issues inline, captures fresh timestamps on repeated opens, and shows error banner with Retry when cached checkpoints exist', async () => {
-    let tick = 0;
     const isoSpy = jest
       .spyOn(Date.prototype, 'toISOString')
-      .mockImplementation(() =>
-        tick++ === 0 ? '2026-12-26T08:00:00.000Z' : '2026-12-26T09:30:00.000Z'
-      );
+      .mockReturnValue('2026-12-26T08:00:00.000Z');
 
     const onRetry = jest.fn();
     const onSaveCheckpoint = jest
@@ -206,7 +210,7 @@ describe('WalletBalanceReviewSheet & WalletReconciliationPanel regressions', () 
     ).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('checkpoint-balance-save'));
 
-    // Second create captures a fresh timestamp (not frozen at mount)
+    isoSpy.mockReturnValue('2026-12-26T09:30:00.000Z');
     await fireEvent.press(screen.getByTestId('checkpoint-reconcile-button'));
     await fireEvent.changeText(
       screen.getByTestId('checkpoint-balance-input'),
@@ -250,7 +254,10 @@ describe('WalletBalanceReviewSheet & WalletReconciliationPanel regressions', () 
 
     // Start async date picker and hanging save in workspace 1
     await fireEvent.press(screen.getByTestId('checkpoint-reconcile-button'));
-    await fireEvent.press(screen.getByTestId('checkpoint-balance-time-date'));
+    const picker = fireEvent.press(
+      screen.getByTestId('checkpoint-balance-time-date')
+    );
+    await waitFor(() => expect(onPickCheckedDate).toHaveBeenCalledTimes(1));
     await fireEvent.changeText(
       screen.getByTestId('checkpoint-balance-input'),
       '125.00'
@@ -278,7 +285,7 @@ describe('WalletBalanceReviewSheet & WalletReconciliationPanel regressions', () 
 
     // Resolve stale picker from scope 1
     resolveDatePick('2025-01-01');
-    await Promise.resolve();
+    await picker;
 
     // Open in workspace 2: submit lock is unlocked and timestamp is NOT overwritten by stale picker
     await fireEvent.press(screen.getByTestId('checkpoint-reconcile-button'));

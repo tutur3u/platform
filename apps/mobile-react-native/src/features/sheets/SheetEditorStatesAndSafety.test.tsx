@@ -218,6 +218,7 @@ describe('SheetEditorScreen states and safety', () => {
         <SheetEditorScreen
           scopeKey="u1:ws1"
           status="ready"
+          key="zero-revision"
           item={makeItem({ revision: 0 })}
           access={FULL_ACCESS}
           onSave={onSave}

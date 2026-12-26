@@ -231,8 +231,9 @@ describe('MeetCallRoomScreen lifecycle, controls, and waiting-notice safety', ()
     // Start screen share while camera start is still pending -> stops camera first, then starts screen share.
     await fireEvent.press(screen.getByTestId('meet-control-screen-share'));
     await fireEvent.press(
-      within(screen.getByTestId('meet-screen-share-confirm')).getByText(
-        en.meetShareScreen
+      within(screen.getByTestId('meet-screen-share-confirm')).getByRole(
+        'button',
+        { name: en.meetShareScreen }
       )
     );
     expect(onSetCamera).toHaveBeenCalledWith(false);

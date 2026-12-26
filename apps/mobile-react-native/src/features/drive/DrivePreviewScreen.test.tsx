@@ -175,7 +175,9 @@ describe('DrivePreviewScreen', () => {
 
     expect(queryByTestId('drive-preview-image')).toBeNull();
     expect(getByTestId('drive-preview-fallback')).toBeTruthy();
-    expect(getByText('quarterly.pdf')).toBeTruthy();
+    expect(getByTestId('drive-preview-file-name')).toHaveTextContent(
+      'quarterly.pdf'
+    );
     expect(getByText('application/pdf')).toBeTruthy();
     expect(getByText('1.5 KB')).toBeTruthy();
 

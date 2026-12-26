@@ -160,7 +160,9 @@ describe('AssistantLiveCallScreen states and safety', () => {
     expect(screen.getByText(en.assistantLiveCallSpeaking)).toBeTruthy();
     expect(screen.getByText(en.assistantLiveStageYouListening)).toBeTruthy();
     expect(screen.getByText(en.assistantLiveCameraPreview)).toBeTruthy();
-    expect(screen.getByText(en.assistantLiveScreenActive)).toBeTruthy();
+    expect(
+      screen.getByTestId('assistant-live-screen-status')
+    ).toHaveTextContent(en.assistantLiveScreenActive);
     expect(screen.getByTestId('injected-camera-view')).toBeTruthy();
 
     // 4. Muted: shows Muted badge + muted prompt, no active mic indicator.

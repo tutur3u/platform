@@ -37,8 +37,12 @@ describe('DriveScreen', () => {
       />
     );
 
-    expect(getByTestId('drive-entries-list').props.numColumns).toBe(2);
     const row = getByTestId('drive-entry-report.pdf');
+    const gridRow = getByTestId('drive-entry-Docs').parent;
+    expect(gridRow).toBeTruthy();
+    expect(row.parent).toBe(gridRow);
+    expect(gridRow).toHaveStyle({ flexDirection: 'row' });
+    expect(gridRow?.children).toHaveLength(2);
     expect(row.props.accessibilityRole).toBe('button');
     expect(row.props.accessibilityLabel).toBe('report.pdf');
 
@@ -167,7 +171,7 @@ describe('DriveScreen', () => {
     const { getByText: getEmptyText } = await wrap(
       <DriveUsageSheet visible analytics={null} onClose={jest.fn()} />
     );
-    expect(getEmptyText('Storage usage')).toBeTruthy();
+    expect(getEmptyText('This folder is empty.')).toBeTruthy();
   });
 
   it('shows only the general Drive title and hides header buttons, search, breadcrumbs, and entries on no-permission', async () => {

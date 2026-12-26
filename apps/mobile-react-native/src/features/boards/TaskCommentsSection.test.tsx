@@ -1,6 +1,12 @@
 import React from 'react';
 import { BackHandler } from 'react-native';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { TaskCommentsSection } from './TaskCommentsSection';
 import type { TaskComment } from './taskHistoryTypes';
@@ -248,7 +254,11 @@ describe('TaskCommentsSection', () => {
 
     await fireEvent.press(screen.getByTestId('task-comment-delete-c2'));
     expect(screen.getByText('Delete this comment?')).toBeOnTheScreen();
-    expect(screen.getByText(/My original note/)).toBeOnTheScreen();
+    expect(
+      within(screen.getByTestId('task-comment-delete-dialog')).getByText(
+        /My original note/
+      )
+    ).toBeOnTheScreen();
     expect(onDelete).not.toHaveBeenCalled();
 
     const deleteButtons = screen.getAllByText('Delete');

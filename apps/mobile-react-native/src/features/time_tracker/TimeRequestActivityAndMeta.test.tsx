@@ -1,5 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import { TimeRequestActivitySection } from './TimeRequestActivitySection';
@@ -172,7 +177,12 @@ describe('TimeRequestActivitySection and TimeRequestMetaAndActions', () => {
     expect(onDecision).not.toHaveBeenCalled();
 
     // Failed approve keeps dialog open and shows error.
-    await fireEvent.press(screen.getAllByText(en.timerApprove)[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('time-request-decision-dialog')).getByRole(
+        'button',
+        { name: en.timerApprove }
+      )
+    );
     await Promise.resolve();
     await Promise.resolve();
     expect(
@@ -181,7 +191,12 @@ describe('TimeRequestActivitySection and TimeRequestMetaAndActions', () => {
     expect(screen.getByText('Already decided')).toBeOnTheScreen();
 
     // Retry succeeds with exact server payload.
-    await fireEvent.press(screen.getAllByText(en.timerApprove)[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('time-request-decision-dialog')).getByRole(
+        'button',
+        { name: en.timerApprove }
+      )
+    );
     await Promise.resolve();
     expect(onDecision).toHaveBeenLastCalledWith('req-1', { action: 'approve' });
 
@@ -191,20 +206,35 @@ describe('TimeRequestActivitySection and TimeRequestMetaAndActions', () => {
       'time-request-decision-reason-input'
     );
     expect(reasonInput.props.placeholder).toBe(en.timerRequestRejectionReason);
-    await fireEvent.press(screen.getAllByText(en.timerReject)[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('time-request-decision-dialog')).getByRole(
+        'button',
+        { name: en.timerReject }
+      )
+    );
     expect(onDecision).toHaveBeenCalledTimes(2);
     expect(screen.getByText(en.commonRequired)).toBeOnTheScreen();
 
     const tooLong = 'x'.repeat(MAX_REQUEST_REASON_LENGTH + 1);
     await fireEvent.changeText(reasonInput, tooLong);
-    await fireEvent.press(screen.getAllByText(en.timerReject)[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('time-request-decision-dialog')).getByRole(
+        'button',
+        { name: en.timerReject }
+      )
+    );
     expect(onDecision).toHaveBeenCalledTimes(2);
     expect(
       screen.getByTestId('time-request-decision-reason-input').props.value
     ).toBe(tooLong);
 
     await fireEvent.changeText(reasonInput, 'Missing screenshot');
-    await fireEvent.press(screen.getAllByText(en.timerReject)[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('time-request-decision-dialog')).getByRole(
+        'button',
+        { name: en.timerReject }
+      )
+    );
     await Promise.resolve();
     expect(onDecision).toHaveBeenLastCalledWith('req-1', {
       action: 'reject',

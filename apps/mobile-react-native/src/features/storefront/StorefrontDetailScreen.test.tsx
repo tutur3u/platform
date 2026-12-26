@@ -51,7 +51,7 @@ describe('StorefrontDetailScreen', () => {
 
     expect(queryByText('published')).toBeNull();
     expect(queryByText('public')).toBeNull();
-    expect(getByText('45.000 \u20ab · Đã xuất bản')).toBeTruthy();
+    expect(getByText('45.000 \u20ab · Đã đăng')).toBeTruthy();
     expect(getByText(/12/)).toBeTruthy();
   });
 

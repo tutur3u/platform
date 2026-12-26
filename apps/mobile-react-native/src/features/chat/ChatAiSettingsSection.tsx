@@ -218,14 +218,7 @@ export function ChatAiSettingsSection({
 
   const handleSave = () => {
     if (!canEdit || !onSave || settings === null || isLocked) return;
-    if (modelTooLong) {
-      setSaveError(modelError ?? m.chatActionFailed);
-      return;
-    }
-    if (promptTooLong) {
-      setSaveError(promptError ?? m.chatActionFailed);
-      return;
-    }
+    if (modelTooLong || promptTooLong) return;
     setSaveError(null);
     setSavedNotice(false);
     const generation = generationRef.current;

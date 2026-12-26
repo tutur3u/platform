@@ -177,7 +177,9 @@ describe('shared/searchText', () => {
     expect(matcher.test('xxA123BCyy')).toBe(false);
 
     // Trailing backslash escapes the server's closing '%' wildcard.
-    expect(localIlike('save 50% today', '50\\')).toBe(true);
+    expect(localIlike('save 50%', '50\\')).toBe(true);
+    expect(localIlike('save 50% today', '50\\')).toBe(false);
+    expect(localIlike('save 50% today', '50\\%')).toBe(true);
     expect(localIlike('save 50 today', '50\\')).toBe(false);
 
     // Long pattern with repeated '%' wildcards completes in bounded time.

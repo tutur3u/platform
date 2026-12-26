@@ -42,6 +42,16 @@ const PARTICIPANTS: readonly MeetCallParticipant[] = [
   },
 ];
 
+beforeEach(() => {
+  jest
+    .spyOn(AppState, 'addEventListener')
+    .mockReturnValue({ remove: jest.fn() });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe('MeetCallRoomScreen', () => {
   it.each<{
     label: string;
@@ -152,7 +162,9 @@ describe('MeetCallRoomScreen', () => {
       expect(serialized).not.toContain(en.meetCollaboration);
       expect(serialized).not.toContain(en.meetInvitePeople);
       expect(serialized).not.toContain(en.meetChat);
-      expect(serialized).not.toContain('4');
+      expect(screen.queryByTestId('meet-chat-unread-badge')).toBeNull();
+      expect(screen.queryByText('4')).toBeNull();
+      expect(screen.queryByLabelText(`${en.meetChat} (4)`)).toBeNull();
     }
   );
 
@@ -512,8 +524,9 @@ describe('MeetCallRoomScreen', () => {
       expect(screen.getByTestId('meet-screen-share-confirm')).toBeTruthy();
       expect(onSetScreenShare).toHaveBeenCalledTimes(1);
       await fireEvent.press(
-        within(screen.getByTestId('meet-screen-share-confirm')).getByText(
-          en.meetShareScreen
+        within(screen.getByTestId('meet-screen-share-confirm')).getByRole(
+          'button',
+          { name: en.meetShareScreen }
         )
       );
       expect(onSetScreenShare).toHaveBeenCalledWith(true);
@@ -525,7 +538,8 @@ describe('MeetCallRoomScreen', () => {
   it('supports joining, device-choice, error, offline, host exit double-tap lock, and scopeKey reset', async () => {
     const en = getMessages('en');
     const onChooseDevice = jest.fn();
-    const onEndForEveryone = jest.fn();
+    const endCall = createDeferred();
+    const onEndForEveryone = jest.fn(() => endCall.promise);
     const onLeaveCall = jest.fn();
     const onRetry = jest.fn();
 
@@ -640,6 +654,11 @@ describe('MeetCallRoomScreen', () => {
     await fireEvent.press(screen.getByTestId('meet-exit-end-all'));
     await fireEvent.press(screen.getByTestId('meet-exit-end-all'));
     expect(onEndForEveryone).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      endCall.resolve();
+      await endCall.promise;
+    });
+    expect(screen.queryByTestId('meet-exit-choice-sheet')).toBeNull();
 
     // Open participants sheet then change scopeKey -> sheet closes.
     await fireEvent.press(screen.getByTestId('meet-call-participants-btn'));

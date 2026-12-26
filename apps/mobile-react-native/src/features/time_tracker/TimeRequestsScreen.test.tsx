@@ -1,5 +1,11 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import {
@@ -216,13 +222,23 @@ describe('TimeRequestsScreen', () => {
     expect(reasonInput.props.placeholder).toBe(en.timerRequestRejectionReason);
 
     // Blank rejection reason refused locally.
-    await fireEvent.press(screen.getAllByText(en.timerReject)[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('time-request-reason-dialog')).getByRole(
+        'button',
+        { name: en.timerReject }
+      )
+    );
     expect(onDecision).not.toHaveBeenCalled();
 
     // Reason longer than 500 chars refused locally while preserving typed text.
     const overLimit = 'a'.repeat(MAX_REQUEST_REASON_LENGTH + 1);
     await fireEvent.changeText(reasonInput, overLimit);
-    await fireEvent.press(screen.getAllByText(en.timerReject)[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('time-request-reason-dialog')).getByRole(
+        'button',
+        { name: en.timerReject }
+      )
+    );
     expect(onDecision).not.toHaveBeenCalled();
     expect(screen.getByTestId('time-request-reason-input').props.value).toBe(
       overLimit
@@ -230,7 +246,12 @@ describe('TimeRequestsScreen', () => {
 
     // Server error keeps dialog open with typed text.
     await fireEvent.changeText(reasonInput, 'Attach screenshot');
-    await fireEvent.press(screen.getAllByText(en.timerReject)[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('time-request-reason-dialog')).getByRole(
+        'button',
+        { name: en.timerReject }
+      )
+    );
     await Promise.resolve();
     await Promise.resolve();
 
@@ -326,9 +347,9 @@ describe('TimeRequestsScreen', () => {
     expect(
       screen.getByTestId('time-request-comment-input').props.editable
     ).toBe(false);
-    resolveComment();
-    await Promise.resolve();
-    await Promise.resolve();
+    await act(async () => {
+      resolveComment();
+    });
     expect(screen.getByTestId('time-request-comment-input').props.value).toBe(
       ''
     );
@@ -381,7 +402,9 @@ describe('TimeRequestsScreen', () => {
 
       // Advance past 15-minute window -> edit and delete icons disappear live.
       currentMs = Date.UTC(2026, 11, 25, 11, 10, 5);
-      jest.advanceTimersByTime(65_000);
+      await act(async () => {
+        jest.advanceTimersByTime(65_000);
+      });
       expect(screen.queryByTestId('time-request-edit-comment-c-1')).toBeNull();
       expect(
         screen.queryByTestId('time-request-delete-comment-c-1')
@@ -441,7 +464,9 @@ describe('TimeRequestsScreen', () => {
       await fireEvent.press(screen.getByTestId('time-request-approve'));
       // Switch to req-2 while req-1 approve is still pending.
       await fireEvent.press(screen.getByTestId('time-request-row-req-2'));
-      rejectDecision(new Error('Late error from req-1'));
+      await act(async () => {
+        rejectDecision(new Error('Late error from req-1'));
+      });
       await Promise.resolve();
       await Promise.resolve();
       expect(screen.queryByTestId('time-request-action-error')).toBeNull();

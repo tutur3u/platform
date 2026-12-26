@@ -79,7 +79,7 @@ describe('FinanceStatsScreen', () => {
     expect(bar.props.accessibilityRole).toBe('progressbar');
     expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 70 });
 
-    await fireEvent.press(screen.getByText('Income'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Income' }));
     expect(onCategoryKindChange).toHaveBeenCalledWith('income');
     expect(screen.getByText('Salary')).toBeOnTheScreen();
 

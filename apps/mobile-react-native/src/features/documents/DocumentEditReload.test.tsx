@@ -100,7 +100,9 @@ function SessionHarness({
         <Button
           testID="session-save-button"
           label="Save"
-          onPress={session.save}
+          onPress={() => {
+            void session.save();
+          }}
         />
         <Button
           testID="session-back-button"

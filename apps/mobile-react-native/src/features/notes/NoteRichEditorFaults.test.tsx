@@ -223,7 +223,7 @@ describe('NoteRichEditorScreen fault regressions', () => {
       />
     );
     expect(screen.queryByTestId('note-checklist-convert-0')).toBeNull();
-    unmount();
+    await unmount();
 
     // Rich note: late answer after switching notes must not touch the second note,
     // and successful conversion replaces once without emitting replace-checklist-with-task.
@@ -365,7 +365,7 @@ describe('NoteRichEditorScreen fault regressions', () => {
     });
     expect(onOpenLink).not.toHaveBeenCalled();
     expect(screen.getByTestId('note-link-refused-banner')).toHaveTextContent(
-      '/api/v1/workspaces/ws-other/storage/share?path=x.pdf'
+      /Link not allowed: \/api\/v1\/workspaces\/ws-other\/storage\/share\?path=x\.pdf/
     );
   });
 });

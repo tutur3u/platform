@@ -365,7 +365,7 @@ describe('documentModel lossless round-trip and editability', () => {
           {
             type: 'text',
             text: `Block ${i} with exact text`,
-            marks: i % 5 === 0 ? [buildHighlightMark('green')] : undefined,
+            ...(i % 5 === 0 ? { marks: [buildHighlightMark('green')] } : {}),
           },
         ],
       });

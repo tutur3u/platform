@@ -124,7 +124,7 @@ describe('OfflineScreen', () => {
     await fireEvent.press(screen.getByTestId('offline-open-cache-storage'));
     expect(screen.getByTestId('cache-storage-sheet')).toBeOnTheScreen();
     expect(screen.getByTestId('cache-storage-usage')).toHaveTextContent(
-      '12.0 MB'
+      '12.0 MB / 250 MB'
     );
 
     await fireEvent.press(screen.getByTestId('cache-storage-clear-button'));
@@ -139,14 +139,14 @@ describe('OfflineScreen', () => {
     ).toBeOnTheScreen();
     expect(
       screen.getByTestId('cache-clear-categories-summary')
-    ).toHaveTextContent('Tasks, Calendar');
+    ).toHaveTextContent('Includes: Tasks, Calendar');
 
     // Refusal leaves everything untouched
     await fireEvent.press(screen.getByText('Cancel'));
     expect(onClearCache).not.toHaveBeenCalled();
     expect(onDiscardPendingChange).not.toHaveBeenCalled();
     expect(screen.getByTestId('cache-storage-usage')).toHaveTextContent(
-      '12.0 MB'
+      '12.0 MB / 250 MB'
     );
 
     // Confirming when clear fails keeps usage intact and shows error
@@ -159,7 +159,7 @@ describe('OfflineScreen', () => {
       ).toBeOnTheScreen();
     });
     expect(screen.getByTestId('cache-storage-usage')).toHaveTextContent(
-      '12.0 MB'
+      '12.0 MB / 250 MB'
     );
     expect(onDiscardPendingChange).not.toHaveBeenCalled();
   });

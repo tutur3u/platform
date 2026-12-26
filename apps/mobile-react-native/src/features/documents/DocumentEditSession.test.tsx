@@ -102,7 +102,9 @@ function SessionHarness({
         <Button
           testID="session-save-button"
           label="Save"
-          onPress={session.save}
+          onPress={() => {
+            void session.save();
+          }}
         />
         <Button
           testID="session-back-button"
@@ -228,7 +230,7 @@ describe('useDocumentEditSession and DocumentEditChrome', () => {
       await Promise.resolve();
     });
     expect(screen.getByTestId('document-save-state-failed')).toHaveTextContent(
-      'Network timeout'
+      /Network timeout/
     );
     expect(screen.getByTestId('session-body')).toHaveTextContent(
       'Draft 1 edited'
@@ -423,7 +425,7 @@ describe('useDocumentEditSession and DocumentEditChrome', () => {
     expect(screen.queryByTestId('document-leave-dialog')).toBeNull();
 
     // Android hardware Back also opens the confirmation dialog.
-    act(() => {
+    await act(() => {
       expect(backListener?.()).toBe(true);
     });
     expect(screen.getByTestId('document-leave-dialog')).toBeOnTheScreen();

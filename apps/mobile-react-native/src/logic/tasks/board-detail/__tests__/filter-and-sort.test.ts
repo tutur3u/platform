@@ -313,19 +313,28 @@ describe('board-detail list view sorting', () => {
       closedAt: null,
     });
 
+    // Sort within one status so closed-last ordering cannot mask the field order.
+    const open = [t1, t0, t2].map((task) => ({
+      ...task,
+      closedAt: null,
+      startDate: task.endDate,
+    }));
     expect(
-      sortListViewTasks([t1, t0, t2], {
+      sortListViewTasks(open, { field: 'assignees', ascending: false }).map(
+        (t) => t.id
+      )
+    ).toEqual(['t2', 't1', 't0']);
+    for (const field of ['end_date', 'start_date'] as const) {
+      expect(
+        sortListViewTasks(open, { field, ascending: true }).map((t) => t.id)
+      ).toEqual(['t0', 't1', 't2']);
+    }
+    expect(
+      sortListViewTasks([t0, t2, t1], {
         field: 'assignees',
         ascending: false,
       }).map((t) => t.id)
-    ).toEqual(['t2', 't1', 't0']);
-
-    expect(
-      sortListViewTasks([t1, t2, t0], {
-        field: 'end_date',
-        ascending: true,
-      }).map((t) => t.id)
-    ).toEqual(['t0', 't1', 't2']);
+    ).toEqual(['t1', 't2', 't0']);
 
     const doneList = makeList({ id: 'ld', status: 'done' });
     const closedList = makeList({ id: 'lc', status: 'closed' });

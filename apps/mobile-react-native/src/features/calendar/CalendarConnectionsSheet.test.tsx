@@ -1,5 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { CalendarConnectionsSheet } from './CalendarConnectionsSheet';
 import type {
@@ -78,7 +83,12 @@ describe('CalendarConnectionsSheet', () => {
       )
     ).toBeOnTheScreen();
 
-    await fireEvent.press(screen.getAllByText('Disconnect')[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('calendar-disconnect-dialog')).getByRole(
+        'button',
+        { name: 'Disconnect' }
+      )
+    );
     expect(onDisconnectAccount).toHaveBeenCalledWith(accounts[0]);
 
     // Add account buttons invoke callbacks without performing sign-in.
@@ -236,14 +246,24 @@ describe('CalendarConnectionsSheet', () => {
     await fireEvent.press(
       screen.getByTestId('calendar-account-disconnect-acc-1')
     );
-    await fireEvent.press(screen.getAllByText('Disconnect')[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('calendar-disconnect-dialog')).getByRole(
+        'button',
+        { name: 'Disconnect' }
+      )
+    );
     rejectDisconnect(new Error('fail'));
     expect(
       await screen.findByTestId('calendar-disconnect-dialog-error')
     ).toBeOnTheScreen();
 
     // Late rejection after scopeKey changes does not leak error onto the new workspace.
-    await fireEvent.press(screen.getAllByText('Disconnect')[1]!);
+    await fireEvent.press(
+      within(screen.getByTestId('calendar-disconnect-dialog')).getByRole(
+        'button',
+        { name: 'Disconnect' }
+      )
+    );
     await rerender(
       <ThemeProvider reducedMotion>
         <CalendarConnectionsSheet

@@ -1,6 +1,12 @@
 import React from 'react';
 import { BackHandler } from 'react-native';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { DocumentDetailScreen } from './DocumentDetailScreen';
 import type { DocumentDetailData } from './types';
@@ -155,9 +161,11 @@ describe('DocumentDetailScreen', () => {
       'valueChange',
       true
     );
-    expect(screen.getByTestId('document-share-error')).toHaveTextContent(
-      'Public sharing is disabled in this workspace'
-    );
+    expect(
+      within(screen.getByTestId('document-share-error')).getByText(
+        'Public sharing is disabled in this workspace'
+      )
+    ).toBeOnTheScreen();
 
     await rerender(
       <ThemeProvider reducedMotion>

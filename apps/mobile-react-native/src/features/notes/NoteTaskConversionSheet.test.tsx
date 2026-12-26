@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { NoteTaskConversionSheet } from './NoteTaskConversionSheet';
 import type {
@@ -296,7 +296,7 @@ describe('NoteTaskConversionSheet', () => {
     );
 
     expect(queryByText('Destination: Board Two · List Two')).toBeNull();
-    expect(getByText('New note item')).toBeTruthy();
+    expect(screen.getAllByText('New note item')).toHaveLength(2);
   });
 
   it('handles loading, empty, error, offline, and no-permission states without leaking note content', async () => {

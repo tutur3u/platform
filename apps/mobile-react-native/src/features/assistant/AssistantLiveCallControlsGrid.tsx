@@ -184,7 +184,7 @@ export function AssistantLiveCallControlsGrid({
 
       <View style={styles.row}>
         <CallCircleButton
-          testID="assistant-live-call-captions"
+          testID="assistant-live-call-captions-toggle"
           icon="chatbox-ellipses-outline"
           label={m.assistantLiveCallCaptions}
           toggled={captionsOpen}

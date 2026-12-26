@@ -384,6 +384,7 @@ describe('ChatMessageThreadPanel', () => {
           status="ready"
           title="Direct Chat"
           composerBlocked
+          onBack={onBack}
           currentUserId="user-me"
           messages={THREAD_MESSAGES}
           permissions={FULL_PERMISSIONS}
@@ -432,7 +433,7 @@ describe('ChatMessageThreadPanel', () => {
     expect(onSendMessage).not.toHaveBeenCalled();
     expect(getByTestId('chat-composer-input').props.value).toBe('See file');
     expect(getByText('broken.pdf')).toBeTruthy();
-    expect(getByText(/broken\.pdf/)).toBeTruthy();
+    expect(getByText(/.+broken\.pdf|broken\.pdf.+/)).toBeTruthy();
 
     // Content over 10,000 chars stays untouched and is refused with the limit.
     const overLimit = 'a'.repeat(CHAT_MESSAGE_CONTENT_MAX_LENGTH + 5);
@@ -440,7 +441,7 @@ describe('ChatMessageThreadPanel', () => {
     expect(getByTestId('chat-composer-input').props.value).toBe(overLimit);
     await fireEvent.press(getByTestId('chat-composer-send'));
     expect(onSendMessage).not.toHaveBeenCalled();
-    expect(getByText(/10000/)).toBeTruthy();
+    expect(getByText('Must be 10000 characters or fewer.')).toBeTruthy();
   });
 
   it('emits typing callbacks when active and suppresses them when typing is off, read-only, or cannot send', async () => {

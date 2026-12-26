@@ -278,10 +278,10 @@ export function MeetCallRoomScreen(props: MeetCallRoomScreenProps) {
   });
 
   useEffect(() => {
-    if (unreadChatCount < clearedUnreadBaseline) {
+    if (isAdmittedActive && unreadChatCount < clearedUnreadBaseline) {
       setClearedUnreadBaseline(unreadChatCount);
     }
-  }, [unreadChatCount, clearedUnreadBaseline]);
+  }, [isAdmittedActive, unreadChatCount, clearedUnreadBaseline]);
 
   const hasHostMenuItems =
     (canManageSettings && Boolean(onOpenSettings)) ||

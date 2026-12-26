@@ -1,6 +1,7 @@
 import React from 'react';
 import { BackHandler } from 'react-native';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -417,7 +418,9 @@ describe('FinancePromotionsScreen states, permissions, and privacy', () => {
     await fireEvent.press(screen.getByTestId('promotion-save'));
     await fireEvent.press(screen.getByTestId('promotion-save'));
     expect(onSavePromotion).toHaveBeenCalledTimes(1);
-    resolveSave();
+    await act(async () => {
+      resolveSave();
+    });
 
     // Open edit again then revoke update_inventory permission -> sheet closes immediately
     await fireEvent.press(screen.getByTestId('finance-promotion-row-spring'));

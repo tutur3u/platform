@@ -439,41 +439,41 @@ describe('sheetWorkbookModel — lossless round-trip and strict validation', () 
     );
   });
 
-  it('computes MIN and MAX iteratively over tens of thousands of cells without stack overflow', () => {
-    const cells: Record<string, string> = {};
-    for (let row = 1; row <= 15000; row += 1) {
-      cells[`A${row}`] = String(row);
+  it.each([1024, 15000])(
+    'respects the web calculation budget for MIN and MAX over %i rows',
+    (rows) => {
+      const cells: Record<string, string> = {};
+      for (let row = 1; row <= rows; row += 1) cells[`A${row}`] = String(row);
+      // Exercise 65,536 references at the policy boundary in a valid workbook.
+      const ranges = Array(rows === 1024 ? 32 : 4)
+        .fill(`A1:A${rows}`)
+        .join(', ');
+      cells.B1 = `=MIN(${ranges})`;
+      cells.B2 = `=MAX(${ranges})`;
+      const book = parseSheetWorkbookContent(
+        {
+          activeSheetId: 's1',
+          sheets: [
+            { id: 's1', name: 'Big', columnCount: 4, rowCount: rows, cells },
+          ],
+        },
+        () => createEmptyWorkbook('x', 'S1')
+      )!;
+      const engine = createSheetFormulaEngine(book);
+      const sheet = book.sheets[0]!;
+      expect(webCalculatesWorkbook(book)).toBe(rows === 1024);
+      for (const [key, text] of [
+        ['B1', '1'],
+        ['B2', String(rows)],
+      ] as const) {
+        expect(engine.display(sheet, parseCanonicalSheetKey(key)!)).toEqual(
+          rows === 1024
+            ? { kind: 'number', text }
+            : { kind: 'unsupported', text: cells[key] }
+        );
+      }
     }
-    cells['B1'] = '=MIN(A1:A15000, A1:A15000, A1:A15000, A1:A15000)';
-    cells['B2'] = '=MAX(A1:A15000, A1:A15000, A1:A15000, A1:A15000)';
-
-    const book = parseSheetWorkbookContent(
-      {
-        activeSheetId: 's1',
-        sheets: [
-          {
-            id: 's1',
-            name: 'Big',
-            columnCount: 4,
-            rowCount: 20000,
-            cells,
-          },
-        ],
-      },
-      () => createEmptyWorkbook('x', 'S1')
-    )!;
-
-    const engine = createSheetFormulaEngine(book);
-    const sheet = book.sheets[0]!;
-    expect(engine.display(sheet, parseCanonicalSheetKey('B1')!)).toEqual({
-      kind: 'number',
-      text: '1',
-    });
-    expect(engine.display(sheet, parseCanonicalSheetKey('B2')!)).toEqual({
-      kind: 'number',
-      text: '15000',
-    });
-  });
+  );
 
   it('preserves own __proto__, constructor, and prototype keys as plain data on workbook and worksheet copies', () => {
     const raw = JSON.parse(

@@ -1,5 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { FinanceCategoriesScreen } from './FinanceCategoriesScreen';
 import type { FinanceCategoryItem, FinanceTagItem } from './types';
@@ -58,9 +63,11 @@ describe('FinanceCategoriesScreen', () => {
     ).toBeNull();
 
     await fireEvent.press(screen.getByTestId('finance-category-save'));
-    expect(screen.getByTestId('finance-category-form-error')).toHaveTextContent(
-      'Category name already exists'
-    );
+    expect(
+      within(screen.getByTestId('finance-category-form-error')).getByText(
+        'Category name already exists'
+      )
+    ).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByTestId('finance-category-save'));
     expect(onSaveCategory).toHaveBeenLastCalledWith({
@@ -95,7 +102,12 @@ describe('FinanceCategoriesScreen', () => {
     );
 
     await fireEvent.press(screen.getByTestId('finance-category-delete-c-1'));
-    await fireEvent.press(screen.getByText('Delete'));
+    await fireEvent.press(
+      within(screen.getByTestId('finance-category-delete-dialog')).getByRole(
+        'button',
+        { name: 'Delete' }
+      )
+    );
     expect(
       screen.getByText(
         "This category is still in use, so it can't be deleted. Move its transactions and budgets to another category first. A category used by an invoice can't be deleted. Some records may be in wallets you can't see."

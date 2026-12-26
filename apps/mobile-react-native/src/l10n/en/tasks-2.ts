@@ -265,12 +265,14 @@ export const enTasks2 = {
   taskCollabSnapshotTitle: 'Task Snapshot',
   taskCollabSnapshotLoadFailed: 'Failed to load snapshot',
   taskCollabNoChanges: 'No changes from current',
-  taskCollabFieldsChanged: '{count} fields different',
+  taskCollabFieldsChanged:
+    '{count, plural, one{1 field different} other{{count} fields different}}',
   taskCollabSelectAll: 'Select all',
   taskCollabDeselectAll: 'Deselect all',
   taskCollabRevertWarning:
     'This action will create a new history entry recording the revert.',
-  taskCollabRevertSelected: 'Revert {count} fields',
+  taskCollabRevertSelected:
+    '{count, plural, one{Revert 1 field} other{Revert {count} fields}}',
   taskCollabReverting: 'Reverting...',
   taskCollabRevertSuccess: 'Successfully reverted selected fields',
   taskCollabRevertFailed: 'Revert failed',

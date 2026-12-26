@@ -344,9 +344,8 @@ describe('TimeRequestEditSheet', () => {
       'Keep me during reload'
     );
     await fireEvent.press(screen.getByTestId('time-request-add-image-button'));
-    await fireEvent.press(screen.getByText('Camera'));
-    await Promise.resolve();
-    await Promise.resolve();
+    // A camera-only picker opens directly.
+    expect(await screen.findByText('transient.jpg')).toBeOnTheScreen();
 
     // Transient null reload keeps typed title and chosen photo intact.
     await rerender(

@@ -1,6 +1,12 @@
 import React from 'react';
 import { BackHandler } from 'react-native';
-import { act, fireEvent, render, within } from '@testing-library/react-native';
+import {
+  act,
+  fireEvent,
+  render,
+  within,
+  waitFor,
+} from '@testing-library/react-native';
 import { formatMessage, getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import { MeetPlanScreen } from './MeetPlanScreen';
@@ -271,7 +277,8 @@ describe('MeetPlanScreen', () => {
     await fireEvent.changeText(screen.getByTestId('meet-plan-name'), '');
     await fireEvent.press(screen.getByTestId('meet-plan-save'));
     expect(screen.getByText(en.commonRequired)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('meet-plan-start-time'));
+    const picker = fireEvent.press(screen.getByTestId('meet-plan-start-time'));
+    await waitFor(() => expect(onPickStartTime).toHaveBeenCalledTimes(1));
     await fireEvent.press(screen.getByLabelText(en.navBack));
     expect(screen.getByTestId('meet-plan-discard-dialog')).toBeTruthy();
 
@@ -293,7 +300,7 @@ describe('MeetPlanScreen', () => {
     // Late picker response from m-1 must be ignored.
     await act(async () => {
       pickDeferred.resolve('2026-12-30T18:00:00Z');
-      await Promise.resolve();
+      await picker;
     });
 
     expect(screen.getByTestId('meet-plan-name').props.value).toBe(

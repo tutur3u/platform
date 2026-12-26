@@ -141,7 +141,7 @@ describe('ChatCreateConversationSheet', () => {
     for (let i = 1; i <= 51; i += 1) {
       await fireEvent.press(getByTestId(`chat-create-person-u-${i}`));
     }
-    expect(getByText(/50/)).toBeTruthy();
+    expect(getByText('Choose up to 50 participants.')).toBeTruthy();
     expect(
       getByTestId('chat-create-person-u-51').props.accessibilityState?.checked
     ).toBe(false);
