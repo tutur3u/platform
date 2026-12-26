@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render, within } from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import { OfficeSheetReaderScreen } from './OfficeSheetReaderScreen';
@@ -78,7 +78,9 @@ describe('OfficeSheetReaderScreen', () => {
     expect(screen.getByText(en.sheetsFormulaWebOnly)).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('sheet-reader-tabs-s-2'));
-    expect(screen.getByText('42')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('sheet-cell-A1')).getByText('42')
+    ).toBeTruthy();
 
     await screen.rerender(
       <ThemeProvider>
@@ -92,7 +94,9 @@ describe('OfficeSheetReaderScreen', () => {
     expect(screen.getByTestId('sheet-reader-address').props.children).toBe(
       'A1'
     );
-    expect(screen.getByText('Total')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('sheet-cell-A1')).getByText('Total')
+    ).toBeTruthy();
   });
 
   it('hides workbook title and cached grid on no-permission and shows permission copy instead of unsupported', async () => {
@@ -150,6 +154,8 @@ describe('OfficeSheetReaderScreen', () => {
       </ThemeProvider>
     );
     expect(screen.getByTestId('screen-offline-banner')).toBeTruthy();
-    expect(screen.getByText('Total')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('sheet-cell-A1')).getByText('Total')
+    ).toBeTruthy();
   });
 });

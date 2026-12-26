@@ -1,6 +1,6 @@
 import React from 'react';
 import { BackHandler, StyleSheet } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import { OfficeSlidesReaderScreen } from './OfficeSlidesReaderScreen';
@@ -64,7 +64,9 @@ describe('OfficeSlidesReaderScreen', () => {
     ).toBe(true);
 
     await fireEvent.press(screen.getByTestId('slides-reader-next'));
-    expect(screen.getByText('Metrics')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('slides-reader-canvas')).getByText('Metrics')
+    ).toBeTruthy();
     expect(screen.getByText(en.slidesNotesEmpty)).toBeTruthy();
     expect(
       screen.getByTestId('slides-reader-next').props.accessibilityState
@@ -95,7 +97,9 @@ describe('OfficeSlidesReaderScreen', () => {
         />
       </ThemeProvider>
     );
-    expect(screen.getByText('Welcome')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('slides-reader-canvas')).getByText('Welcome')
+    ).toBeTruthy();
     expect(screen.getByTestId('slides-reader-notes')).toBeTruthy();
 
     addListenerSpy.mockRestore();
@@ -153,6 +157,8 @@ describe('OfficeSlidesReaderScreen', () => {
       </ThemeProvider>
     );
     expect(screen.getByTestId('screen-offline-banner')).toBeTruthy();
-    expect(screen.getByText('Welcome')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('slides-reader-canvas')).getByText('Welcome')
+    ).toBeTruthy();
   });
 });

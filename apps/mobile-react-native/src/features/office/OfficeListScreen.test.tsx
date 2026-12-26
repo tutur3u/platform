@@ -203,12 +203,17 @@ describe('OfficeListScreen', () => {
     expect(onArchiveItem).toHaveBeenLastCalledWith('sh-1');
 
     // Alphabetical sort flattens date group headers and sorts Alpha before Q4
-    expect(screen.getByText(en.officeGroupToday)).toBeTruthy();
+    expect(
+      within(screen.getByTestId('office-group-today')).getByText(
+        en.officeGroupToday
+      )
+    ).toBeTruthy();
     await fireEvent.press(screen.getByTestId('office-list-sort'));
     await fireEvent.press(
       screen.getByRole('radio', { name: en.officeSortTitle })
     );
-    expect(screen.queryByText(en.officeGroupToday)).toBeNull();
+    expect(screen.queryByTestId('office-group-today')).toBeNull();
+    expect(screen.queryByTestId('office-group-yesterday')).toBeNull();
     const rows = screen.getAllByTestId(/^office-item-/);
     expect(rows[0]!.props.testID).toBe('office-item-sh-2');
     expect(rows[1]!.props.testID).toBe('office-item-sh-1');

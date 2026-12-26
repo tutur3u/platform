@@ -419,6 +419,7 @@ export function OfficeListScreen({
             renderSectionHeader={({ section }) =>
               section.title ? (
                 <View
+                  testID={`office-group-${section.key}`}
                   style={{
                     paddingTop: theme.space['2'],
                     paddingBottom: theme.space['1'],
