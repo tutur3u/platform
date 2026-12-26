@@ -314,7 +314,12 @@ async function receiptChain(options, count) {
 
 export async function assertLeftoverSource(options) {
   const { named, leftoverSeals, failedReceipts, projected, current } = options;
-  if (named === undefined && projected.number > current.number + 1)
+  // A listed cut-off run is proven by its entry, not by a receipt.
+  const interrupted = options.interrupted && projected.id !== current.id;
+  if (
+    named === undefined &&
+    (interrupted || projected.number > current.number + 1)
+  )
     return receiptChain(options, projected.number - current.number);
   if (leftoverSeals === undefined || named === undefined)
     return assertLatestSource({

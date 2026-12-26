@@ -6,6 +6,7 @@ import {
   TAG,
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
+import { interruptedLeg } from './web-vinext-hosted-interrupted.mjs';
 import { matchesUploadReceipt } from './web-vinext-hosted-leftover.mjs';
 
 const full = (id) => [{ version_id: id, percentage: 100 }];
@@ -77,7 +78,8 @@ async function restoredLeg(family, current, element, history, source) {
 }
 
 export async function resolveChainReceipts(options, elements) {
-  const { current, history, failedReceipts, target } = options;
+  const { current, currentSha, history, failedReceipts, interrupted, target } =
+    options;
   const { family } = target;
   assert.ok(
     Array.isArray(history) &&
@@ -91,6 +93,28 @@ export async function resolveChainReceipts(options, elements) {
   let offset = 0;
   for (const element of [...elements].reverse()) {
     const remaining = history.slice(offset);
+    if (interrupted?.candidate === element.id) {
+      const { count, receipt } = await interruptedLeg(
+        {
+          entry: interrupted,
+          family,
+          current,
+          currentSha,
+          element,
+          history: remaining,
+        },
+        failedReceipts.interrupted
+      );
+      restores.unshift({
+        kind: `interrupted-${interrupted.state}`,
+        publishRun: receipt.runIdentity,
+        version: element.id,
+        deployment: remaining[0].id,
+      });
+      matches.unshift(receipt);
+      offset += count;
+      continue;
+    }
     const found = failed.filter((receipt) =>
       matchesUploadReceipt({
         family,

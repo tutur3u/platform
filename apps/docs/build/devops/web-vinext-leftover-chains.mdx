@@ -56,6 +56,56 @@ traffic and settings for each affected family, verify its routes and
 obtain independent review before deciding how to proceed. Do not replay
 a write from an incomplete log.
 
+## A publish run that was cut off
+
+A run that is killed leaves no complete receipt, so automatic recovery refuses
+the family. `INTERRUPTED_PUBLISHES` in
+`scripts/ci/web-vinext-hosted-interrupted.mjs` can list that one run. The list is
+empty in normal operation, and no workflow input names or widens an entry. A
+reviewed commit adds the entry after the run has ended and after the operator
+has read the provider twice with the same result.
+
+An entry holds the family, the publish run and its seal run, the commit and
+seal digest, both version IDs, every deployment ID since the preimage, a state
+and an expiry:
+
+| State | Deployments after the preimage |
+| --- | --- |
+| `uploaded` | none; the new version was never staged |
+| `staged` | the stage, still active: serving at 100%, the new version at 0% |
+| `restored` | the stage, the promotion, and the operator's restore to 100% |
+
+The publisher accepts the entry only when all of these hold:
+
+- GitHub shows the run as the first attempt of this workflow on `main`, ended as
+  failed, cancelled or timed out. The version was uploaded while it ran.
+- The newest deployments are exactly the listed ones, in order, with the
+  publisher's own messages and traffic shares. An operator's restore carries
+  `web by hand back after run <run> <family> <restored commit>`, never the
+  publisher's message.
+- The version passes every check of the chain above: seal, bytes, settings,
+  uploader, time, no version in between and no other deployment.
+- A listed stage that is still active is the one this version was proven with. If
+  the chain does not reach that version, the split traffic stays refused.
+- For `api-core` and `public-auth` the entry states `ssoSecretsSent: false`. That is
+  allowed only if the log of the run shows `VINEXT_SEND_SSO_SECRETS` as `false` in the
+  publish step. Without that line the run used the older workflow, which always passed
+  the stored secrets, so it counts as sent.
+
+The receipt records the entry in `restores` as `interrupted-<state>`. A run whose
+new version already serves at 100% needs no entry. Remove the entry once a later
+publish serves and can no longer be restored.
+
+A run that did send SSO secrets can't be listed: its upload holds the new secrets,
+and the next version would inherit them. The next release of `api-core` and
+`public-auth` must carry both and send the secrets again, with its own reviewed
+plan, which also covers how the publisher gets past the cut-off run.
+
+One limit of a `staged` entry: if the next publish stages its version and then puts
+itself back, the publish after that is refused, because its record starts from a
+split deployment. Production stays on the serving version. Read the provider and
+agree on a reviewed way forward before another run.
+
 ## Manual recovery
 
 Name the whole chain, bottom to top, and the seal runs used to build it.
