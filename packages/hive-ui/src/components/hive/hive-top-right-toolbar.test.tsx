@@ -49,11 +49,10 @@ function renderToolbar(mode: 'world' | 'agents', chatOpen = false) {
 it.each(['', 'apps', 'apps accounts', 'account', 'apps account'])(
   'keeps world controls and pairs the account divider with its trigger for %j',
   (parts) => {
-    if (parts) document.documentElement.setAttribute('data-desktop-shell', parts);
+    if (parts)
+      document.documentElement.setAttribute('data-desktop-shell', parts);
     const { group, trigger } = renderToolbar('world');
-    const divider = group.querySelector(
-      '[data-slot="floating-bar-separator"]'
-    );
+    const divider = group.querySelector('[data-slot="floating-bar-separator"]');
     if (!divider) throw new Error('Missing account divider');
     const hidden = parts.split(' ').includes('account');
     expect(getComputedStyle(trigger).display === 'none').toBe(hidden);

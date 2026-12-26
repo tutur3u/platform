@@ -132,7 +132,9 @@ describe('desktop shell markup', () => {
       </Structure>
     );
 
-    expect(part('[data-sidebar-workspace-select]')).toHaveTextContent('Workspace');
+    expect(part('[data-sidebar-workspace-select]')).toHaveTextContent(
+      'Workspace'
+    );
     expect(part('[data-slot="sidebar-utility-row"]')).toHaveTextContent(
       'Settings'
     );
@@ -151,7 +153,9 @@ describe('desktop shell markup', () => {
         Page
       </Structure>
     );
-    expect(part('[data-slot="page-top-row"]')).toContainElement(text('Workspace'));
+    expect(part('[data-slot="page-top-row"]')).toContainElement(
+      text('Workspace')
+    );
   });
 });
 
