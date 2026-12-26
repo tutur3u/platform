@@ -1,7 +1,7 @@
 ---
 title: 'Test strategy'
 description: 'Which tests the platform keeps, which CI lane runs each one, and when a unit test is the wrong tool. End-to-end user journeys are the primary regression coverage.'
-updatedAt: '2026-11-27'
+updatedAt: '2026-12-26'
 audience: developers
 ---
 
@@ -50,6 +50,52 @@ that must be computed) rather than onto text.
 Playwright suites stay authoritative until the pilot decision in
 [E2E pilot and Playwright retirement](/build/development-tools/e2e-pilot-decision)
 is applied per suite.
+
+## Profile slow Vitest imports
+
+Start with the slow workspace in the CI shard log. On a validation host, run
+its full suite with the workspace's own Vitest. For example, from the repo root
+with dependencies installed, run the suite in `packages/hive-ui`.
+
+```bash
+cd packages/hive-ui
+CI=1 ttr resources run -- bun run test --maxWorkers=1 --no-file-parallelism
+CI=1 ttr resources run -- bun run test --maxWorkers=1 --no-file-parallelism \
+  --experimental.importDurations.print --reporter=default
+```
+
+Use the second command only for diagnosis. A cached task replay cannot
+measure startup. Check the workspace's test script before passing flags.
+
+- Use `bun run test` when it runs Vitest directly or forwards arguments to
+  it. Keep fixture wrappers such as the Redis setup in `apps/web`.
+- For a script that chains Vitest and `node --test`, such as `apps/chat`
+  or `apps/research`, pass the flags to the Vitest command alone. Use
+  `ttr resources run -- bun run vitest run` from that workspace and retain
+  its config flags and fixtures. Run the complete script for final checks.
+
+Read the profile before changing the suite.
+
+- If environment or setup dominates, check whether pure tests start a DOM
+  or load component fixtures. In `packages/hive-ui`, pure logic tests can
+  opt into `// @vitest-environment node`. Vitest still runs setup files in
+  Node. Import React Testing Library cleanup only when `document` exists.
+  Keep jsdom for tests that need a browser environment.
+- In the [import table](https://vitest.dev/guide/profiling-test-performance#file-import),
+  **Self** measures the module's own work. **Total** includes dependencies.
+  Follow a large total back through the test, helper or setup file. Try a
+  narrower public import or move a fixture to its callers. Preserve module
+  side effects, mock targets and file isolation.
+- Change one thing and profile again. Check whether time moved into setup or
+  tests. For timings, alternate baseline and candidate without profiling on
+  the same host with the same toolchain, workers and cache state. Compare
+  median wall time across at least three pairs. All unit shards in
+  `turbo-unit-tests.yaml` collect coverage, so repeat the comparison with
+  `--coverage`. Keep the change only if the gain repeats and the same tests
+  pass with equivalent coverage.
+
+Run the usual CI checks on the combined revision. Keep profiling flags out
+of required jobs.
 
 ## Writing a journey
 
