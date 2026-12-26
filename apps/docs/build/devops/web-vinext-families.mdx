@@ -327,7 +327,7 @@ same run and full build SHA as the active rollback. If a promotion intervened, i
 record 100% on that same candidate under the same run and SHA. A run that
 stopped while uploading leaves no deployment history, so its own
 `web-vinext-publish-receipt` is the proof instead. The publisher reads failed
-receipts from the last ten completed publish runs on main. Only failed
+receipts from the last 40 completed publish workflow runs on main. Only failed
 first attempts of this repository's publish workflow qualify. The artifact
 digest and receipt run identity must match. For a single upload all of
 these conditions must hold:
@@ -343,11 +343,13 @@ these conditions must hold:
   times, so a version without that field is never adopted;
 - the version is the serving version's direct successor.
 
-Two to four consecutive upload-only versions can be proven automatically.
-The publisher matches each one to a distinct failed run and verifies the
+Two to four consecutive inactive versions can include uploads that never
+reached staging and versions that were restored. Each needs a distinct
+publish receipt. A restored version also needs the exact sequence of
+deployments back to its preimage. The publisher verifies the
 [whole chain](/build/devops/web-vinext-leftover-chains) against the attested
-seals. It leaves the uploads inactive. Only the new candidate can receive
-traffic. Missing evidence stops publication before upload. A family named
+seals. Only a new candidate can receive traffic. Missing evidence stops
+publication before upload. A family named
 in `accept_leftovers` skips receipt matching and needs the provider proof in
 [Accepting named leftovers](#accepting-named-leftovers) instead.
 

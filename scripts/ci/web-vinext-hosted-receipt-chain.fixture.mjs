@@ -99,7 +99,8 @@ export function receiptFixture(t, edit = () => {}) {
     leftoverSeals: [],
   };
   edit({ bottom, top, config });
-  const uploads = [bottom, top];
+  const chain = [bottom, top, ...(config.extra ?? [])];
+  const uploads = [...chain];
   if (config.duplicate) {
     uploads.push({
       ...bottom,
@@ -109,8 +110,11 @@ export function receiptFixture(t, edit = () => {}) {
   }
   const gh = ([, path]) => {
     calls.push(path);
-    if (path.includes('/workflows/'))
-      return { workflow_runs: uploads.map(({ run }) => run).reverse() };
+    if (path.includes('/workflows/')) {
+      const runs = uploads.map(({ run }) => run).reverse();
+      runs.splice(1, 0, ...(config.intervening ?? []));
+      return { workflow_runs: runs };
+    }
     if (path.endsWith('/runs/103'))
       return { id: 103, run_attempt: 1, run_started_at: config.runStartedAt };
     if (path.includes('/compare/')) return { status: config.comparison };
@@ -120,10 +124,12 @@ export function receiptFixture(t, edit = () => {}) {
     if (seal) return { display_title: 'Web vinext families ' + seal.sha };
     const source = uploads.find(
       ({ run }) =>
+        path.endsWith('/runs/' + run.id) ||
         path.includes('/runs/' + run.id + '/') ||
         path.endsWith('/artifacts/' + run.id + '/zip')
     );
     assert.ok(source, path);
+    if (path.endsWith('/runs/' + source.run.id)) return source.run;
     if (source.missing) return { artifacts: [] };
     const bytes = storedZip(
       'vinext-publish-receipt.json',
@@ -164,17 +170,18 @@ export function receiptFixture(t, edit = () => {}) {
   });
   const fixture = providerFixture(t, {
     baseline: serving,
-    projected: top.version,
+    projected: chain.at(-1).version,
     providerOptions: { failedReceipts },
     workerVersions: Object.fromEntries(
       uploads.map(({ id, read }) => [id + '?include=modules', read])
     ),
   });
-  fixture.candidate.number = serving.number + 3;
-  fixture.beforeUpload.set('versions/' + BOTTOM, bottom.version);
+  fixture.candidate.number = serving.number + chain.length + 1;
+  for (const u of chain)
+    fixture.beforeUpload.set('versions/' + u.id, u.version);
   fixture.beforeUpload.set(
-    'versions?per_page=3',
-    fixture.versions(TOP, BOTTOM, serving.id)
+    'versions?per_page=' + (chain.length + 1),
+    fixture.versions(...chain.map((u) => u.id).reverse(), serving.id)
   );
   return {
     ...fixture,

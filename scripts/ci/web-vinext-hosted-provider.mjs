@@ -189,7 +189,11 @@ export function cloudflareProvider({
   });
   async function snapshot(target) {
     const { family } = target;
-    const history = await deployments(family);
+    // Four complete stage/promote/restore cycles plus their preimage.
+    const { deployments: history } = await request(
+      family,
+      'deployments?per_page=100'
+    );
     const [deployment] = history;
     assert.match(deployment?.id ?? '', UUID);
     const versionId = serving(deployment);

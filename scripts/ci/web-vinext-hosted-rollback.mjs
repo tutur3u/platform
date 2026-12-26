@@ -14,7 +14,8 @@ const PATH = '.github/workflows/web-vinext-families-publish.yaml';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const SHA = /^[a-f0-9]{40}$/u;
 const RUN = /^[1-9]\d{0,19}$/u;
-const RECENT_RUNS = 10;
+// Each family restore also occupies one place in this workflow's history.
+const RECENT_RUNS = 40;
 const UNTRUSTED_RUN = 'Untrusted Web publish run';
 const NO_RECEIPT = 'Expected one available publish receipt';
 const DIGEST_CHANGED = 'Publish receipt artifact digest changed';
@@ -243,16 +244,16 @@ export function loadFailedPublishReceipts({
   ]);
   const receipts = [];
   for (const run of (runs ?? []).slice(0, RECENT_RUNS)) {
-    if (String(run.id) === String(currentRunId) || !trustedPublishRun(run))
+    if (
+      String(run.id) === String(currentRunId) ||
+      !trustedPublishRun(run) ||
+      run.conclusion !== 'failure' ||
+      run.run_attempt !== 1
+    )
       continue;
     try {
       const receipt = readPublishReceipt(run, runnerTemp, gh);
-      if (
-        run.conclusion === 'failure' &&
-        run.run_attempt === 1 &&
-        receipt.failed === true
-      )
-        receipts.push(receipt);
+      if (receipt.failed === true) receipts.push(receipt);
     } catch (error) {
       // A run without a readable receipt proves nothing and is skipped.
       console.warn(

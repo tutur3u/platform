@@ -1,34 +1,60 @@
 ---
 title: "Vinext leftover chains"
-description: "Accepting an ordered chain of up to four undeployed Web vinext Worker versions above serving, each byte-proven against the attested seal it was built from."
-updatedAt: "2026-12-13"
+description: "Accepting an ordered chain of up to four inactive Web vinext Worker versions above serving, each byte-proven against the attested seal it was built from."
+updatedAt: "2026-12-26"
 audience: developers
 ---
 
 ## Automatic recovery
 
-With no family override, two to four versions above serving trigger a
-bounded read of the latest versions down to serving. Every version must
-match exactly one [failed upload receipt](/build/devops/web-vinext-families#hosted-sealed-publication)
-from a distinct publish run. Each leg must identify the same serving
-version and deployment, have no deployment or verification writes and
-match its upload time, build message and seal tag. A lost response can
-match only an uploading leg with the same uploader as serving.
+With no family override, the publisher checks two to four consecutive
+versions above the serving version. It walks backwards through provider
+history, starting at the active deployment. Each version must match a
+distinct publish run.
 
-The publisher resolves the receipts' seal run IDs through the same
-attestation, ancestry and family digest checks as manual recovery. At
-most three distinct leftover seals are allowed across selected families.
-The publisher re-reads the version list and requires every check below,
-including byte parity and the current run's start time. On success the
-family's `leftoverAcceptance.publishRuns` lists the failed publish IDs in
-bottom-to-top order alongside the seal IDs. It never deletes, stages or
-promotes a leftover. Once the new build serves, publishing that same
-digest again follows the verified no-op path.
+- An upload that never reached staging needs exactly one
+  [failed upload receipt](/build/devops/web-vinext-families#hosted-sealed-publication).
+  Its preimage must match the deployment at that point in the walk. A lost
+  response can match only an uploading leg with the same uploader as serving.
+- A restored version needs its original publish receipt and consecutive
+  records for the stage, any promotion, and the restore. The deployment
+  before the stage and the restore must both serve the original version
+  at 100%. The publisher verifies the family, version, deployment IDs,
+  run, build, settings and traffic shares. A successful publish followed
+  by an operator restore must include a promotion. A failed publish with
+  an automatic restore must record the actual restore deployment ID, even
+  when the final settings check stopped the run. The next snapshot checks
+  the settings again.
 
-Missing, ambiguous, expired or inconsistent evidence stops the publish
-before writes. Inspect the receipts and provider history before using
-manual recovery. The automatic journey and refusal cases are covered by
-`scripts/ci/web-vinext-hosted-receipt-chain.test.mjs`.
+The receipt lists publish IDs from oldest to newest in
+`leftoverAcceptance.publishRuns`. For a mixed history, `restores` records
+the kind (operator or automatic), publish run, candidate version and
+restore deployment. The `noOtherDeployments` check replaces `undeployed`
+for this case. The publisher verifies the remaining history has no other
+reference to any of these versions. Named recovery still requires all
+versions to be undeployed.
+
+The publisher verifies the bytes, settings, ancestry and attested seal
+of each version and reads the version list again before accepting it.
+At most three distinct seals are allowed across all selected families.
+Several attempts may use one seal. Two different seal runs for one commit
+are refused. The publisher only stages the new candidate. Families already
+serving its digest still require verification and smoke checks.
+
+The publisher requests up to 100 deployments and searches the last 40
+completed main workflow runs for failed uploads. It looks up the original
+publish run of a restored version by ID. A complete history and readable
+evidence are required. Seal artifacts are retained for seven days and
+publish receipts for fourteen. A missing write ID, an interrupted run
+without a qualifying receipt or an expired seal can prevent publication.
+
+An operator restore can change traffic before its smoke check finishes.
+The publisher checks the original publish receipt and deployment records,
+which do not establish site health. Whenever a write is uncertain, stop.
+The release operator must reconcile the active deployment, version,
+traffic and settings for each affected family, verify its routes and
+obtain independent review before deciding how to proceed. Do not replay
+a write from an incomplete log.
 
 ## Manual recovery
 

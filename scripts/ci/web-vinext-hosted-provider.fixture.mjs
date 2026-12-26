@@ -245,8 +245,15 @@ writeFileSync(process.env['${uploadTool.toUpperCase()}_OUTPUT_FILE_PATH'], JSON.
       const path = request.pathname.split(prefix)[1] + request.search;
       if (path === 'content/v2') return new Response(content);
       const replies = uploadRan() ? afterUpload : beforeUpload;
-      assert.ok(replies.has(path), `Unexpected read ${path}`);
-      return Response.json({ success: true, result: replies.get(path) });
+      const key = path === 'deployments?per_page=100' ? 'deployments' : path;
+      assert.ok(replies.has(key), `Unexpected read ${path}`);
+      const result = replies.get(key);
+      if (key === 'deployments' && path === key)
+        return Response.json({
+          success: true,
+          result: { deployments: result.deployments.slice(0, 10) },
+        });
+      return Response.json({ success: true, result });
     },
   });
   async function upload(before) {

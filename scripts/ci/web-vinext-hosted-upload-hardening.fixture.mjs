@@ -291,8 +291,9 @@ if (${JSON.stringify(sendVersionRequest)}) {
       ) {
         return Response.json({ success: true, result: movedDeployments });
       }
-      assert.ok(replies.has(path), `Unexpected read ${path}`);
-      return Response.json({ success: true, result: replies.get(path) });
+      const key = path === 'deployments?per_page=100' ? 'deployments' : path;
+      assert.ok(replies.has(key), `Unexpected read ${path}`);
+      return Response.json({ success: true, result: replies.get(key) });
     },
   });
 

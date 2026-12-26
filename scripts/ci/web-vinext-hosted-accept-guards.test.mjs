@@ -143,6 +143,8 @@ test('a skipped publish receipt logs its run id and fixed category only', (t) =>
     head_branch: 'main',
     event: 'workflow_dispatch',
     status: 'completed',
+    conclusion: 'failure',
+    run_attempt: 1,
   });
   const gh = ([, path]) => {
     if (path.includes('/workflows/')) {

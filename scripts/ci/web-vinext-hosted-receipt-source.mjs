@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { SECRET_SOURCE } from './web-vinext-hosted-candidate.mjs';
 import {
   MAX_LEFTOVER_SEALS,
   readAcceptWindow,
@@ -11,6 +12,8 @@ import {
 import {
   loadFailedPublishReceipts,
   onceReceipts,
+  readPublishReceipt,
+  trustedPublishRun,
 } from './web-vinext-hosted-rollback.mjs';
 import { ghCli, verifyProvenance } from './web-vinext-sealed-provenance.mjs';
 
@@ -60,5 +63,31 @@ export function receiptSource(
     );
     return { seals: [...requested].map((id) => seals.get(id)), window };
   }
-  return { load, loadSeals };
+  const runs = new Map();
+  async function restored(runId) {
+    assert.ok(
+      RUN_ID.test(runId) && runId !== String(currentRunId),
+      SECRET_SOURCE
+    );
+    if (!runs.has(runId)) {
+      const run = gh(['api', `repos/tutur3u/platform/actions/runs/${runId}`]);
+      assert.ok(
+        trustedPublishRun(run) &&
+          String(run.id) === runId &&
+          run.run_attempt === 1 &&
+          ['success', 'failure'].includes(run.conclusion),
+        SECRET_SOURCE
+      );
+      const receipt = readPublishReceipt(run, env.RUNNER_TEMP, gh);
+      assert.ok(
+        run.conclusion === 'failure'
+          ? receipt.failed === true
+          : receipt.failed === undefined && receipt.verifiedAt,
+        SECRET_SOURCE
+      );
+      runs.set(runId, receipt);
+    }
+    return runs.get(runId);
+  }
+  return { load, loadSeals, restored };
 }

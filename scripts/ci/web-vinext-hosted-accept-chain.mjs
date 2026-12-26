@@ -18,10 +18,8 @@ import {
   sealedVersionModules,
   versionModuleDigests,
 } from './web-vinext-hosted-accept.mjs';
-import {
-  matchesUploadReceipt,
-  sameUploader,
-} from './web-vinext-hosted-leftover.mjs';
+import { sameUploader } from './web-vinext-hosted-leftover.mjs';
+import { resolveChainReceipts } from './web-vinext-hosted-restored-chain.mjs';
 import { errorCategory } from './web-vinext-hosted-log.mjs';
 import { verifySealedFamily } from './web-vinext-sealed-artifact.mjs';
 import {
@@ -269,10 +267,10 @@ function projects(element, context, latest) {
   }
 }
 
-/** Resolve every listed version against its own failed publish before
+/** Resolve every listed version against its own publish receipt before
  * handing the same provider reads to the manual chain verifier. */
 async function receiptChain(options, count) {
-  const { current, projected, history, failedReceipts, target } = options;
+  const { current, projected, failedReceipts } = options;
   assert.ok(
     count <= MAX_LEFTOVER_CHAIN && failedReceipts?.loadSeals,
     SECRET_SOURCE
@@ -288,28 +286,29 @@ async function receiptChain(options, count) {
     SECRET_SOURCE
   );
   const chain = ids.slice(0, -1).reverse();
-  const receipts = await failedReceipts.load();
   const elements = [];
-  const matches = [];
-  for (const id of chain) {
-    const element = await options.readVersion(id);
-    const found = receipts.filter((receipt) =>
-      matchesUploadReceipt({
-        family: target.family,
-        current,
-        projected: element,
-        history,
-        receipt,
-      })
-    );
-    assert.ok(found.length === 1, SECRET_SOURCE);
-    elements.push(element);
-    matches.push(found[0]);
-  }
+  for (const id of chain) elements.push(await options.readVersion(id));
+  const { matches, restores, remaining } = await resolveChainReceipts(
+    options,
+    elements
+  );
   const runs = matches.map((receipt) => String(receipt.runIdentity));
   assert.ok(new Set(runs).size === count, SECRET_SOURCE);
   const { seals, window } = failedReceipts.loadSeals(matches);
-  const evidence = await verifyChain(options, chain, seals, window, elements);
+  // Only the fully proven rollback prefix may be consumed. All other
+  // deployments (including 0% stages) still disqualify an inactive upload.
+  const evidence = await verifyChain(
+    { ...options, history: remaining },
+    chain,
+    seals,
+    window,
+    elements
+  );
+  if (restores.length) {
+    evidence.restores = restores;
+    evidence.checks.noOtherDeployments = evidence.checks.undeployed;
+    delete evidence.checks.undeployed;
+  }
   return { ...evidence, publishRuns: runs };
 }
 
