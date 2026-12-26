@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Check a signed MOBILE_RN Android App Bundle before anyone uploads it.
+# Usage: verify-aab.sh <aab> <development> <build number>
+# Env: MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE (PEM, public) and
+#      MOBILE_RN_BUNDLETOOL_JAR (pinned bundletool).
+set -euo pipefail
+
+aab="${1:?aab}"; flavor="${2:?flavor}"; number="${3:?build number}"
+: "${MOBILE_RN_BUNDLETOOL_JAR:?}"
+[[ "$flavor" == development ]] || exit 1
+dir="$(mktemp -d)"
+trap 'rm -rf "${dir:?}"' EXIT
+fail() { echo "MOBILE_RN Android check: $1" >&2; exit 1; }
+same() { [ "$2" = "$3" ] || fail "$1 is '$2', expected '$3'"; }
+manifest() { java -jar "$MOBILE_RN_BUNDLETOOL_JAR" dump manifest --bundle "$aab" --xpath "$1"; }
+
+unzip -p "$aab" base/assets/app.config > "$dir/app.config"
+node distribution/check-embedded-config.js "$dir/app.config" "$number"
+
+id="$(node -p 'const i = require("./distribution/identity.json"); i.baseId + i.flavors[process.argv[1]].suffix' "$flavor")"
+same "package" "$(manifest /manifest/@package)" "$id"
+same "build number" "$(manifest /manifest/@android:versionCode)" "$number"
+debuggable="$(manifest /manifest/application/@android:debuggable)"
+[ "$debuggable" != true ] || fail "the app can be debugged"
+
+bash distribution/check-aab-signature.sh "$aab"
+
+echo "Checked $id ($number)"
+shasum -a 256 "$aab"

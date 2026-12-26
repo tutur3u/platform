@@ -9,16 +9,34 @@ on:
     branches:
       - main
     paths:
-      - "apps/mobile/**"
+      - "apps/mobile-react-native/**"
+      - "packages/ui/src/sorbet-tokens.json"
+      - "bun.lock"
+      - "package.json"
+      - "bunfig.toml"
+      - ".npmrc"
+      - ".github/actions/setup-bun-with-retry/**"
+      - ".github/actions/setup-mobile-react-native/**"
+      - "scripts/ci/mobile-build-selection.ts"
+      - "scripts/ci/setup-bun-with-backoff.sh"
+      - "scripts/ci/run-with-backoff.sh"
       - ".github/workflows/mobile-build-android.yaml"
-      - ".github/actions/setup-flutter-with-cache/**"
       - "scripts/ci/gradle-cache-budget.js"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
-      - "apps/mobile/**"
+      - "apps/mobile-react-native/**"
+      - "packages/ui/src/sorbet-tokens.json"
+      - "bun.lock"
+      - "package.json"
+      - "bunfig.toml"
+      - ".npmrc"
+      - ".github/actions/setup-bun-with-retry/**"
+      - ".github/actions/setup-mobile-react-native/**"
+      - "scripts/ci/mobile-build-selection.ts"
+      - "scripts/ci/setup-bun-with-backoff.sh"
+      - "scripts/ci/run-with-backoff.sh"
       - ".github/workflows/mobile-build-android.yaml"
-      - ".github/actions/setup-flutter-with-cache/**"
       - "scripts/ci/gradle-cache-budget.js"
 
 permissions:
@@ -40,12 +58,15 @@ jobs:
     needs: [check-ci]
     if: (needs.check-ci.outputs.should_run == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     defaults:
       run:
-        working-directory: apps/mobile
+        working-directory: apps/mobile-react-native
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
       - name: Setup Java
         uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
@@ -61,38 +82,14 @@ jobs:
             ~/.gradle/caches/modules-2/files-2.1
           key: gradle-downloads-v2-${{ runner.os }}-${{ runner.arch }}-java17
 
-      - name: Setup Flutter
-        uses: ./.github/actions/setup-flutter-with-cache
-        with:
-          flutter-version: "3.50.0"
-          channel: stable
-
-      - name: Verify pinned Meet WebRTC overlay
-        run: node --test android/overlays/flutter_webrtc/verify-overlay.test.mjs
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build APK (development flavor)
-        run: flutter build apk --flavor development --target lib/main_development.dart
+      - name: Build the Android development client
+        run: bash distribution/smoke.sh android
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: android-dev-apk
-          path: apps/mobile/build/app/outputs/flutter-apk/app-development-release.apk
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
-
-      - name: Build native Meet capture fixture (no account or hosted SFU)
-        run: flutter build apk --debug --flavor development --target lib/main_realtime_fixture.dart
-
-      - name: Upload native Meet capture fixture
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-meet-capture-fixture-apk
-          path: apps/mobile/build/app/outputs/flutter-apk/app-development-debug.apk
+          path: apps/mobile-react-native/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

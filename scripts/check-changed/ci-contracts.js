@@ -81,6 +81,21 @@ const CONTRACT_TESTS = [
     ],
   },
   {
+    file: 'scripts/ci/mobile-internal.test.js',
+    inputs: [
+      /^\.github\/workflows\/mobile-internal\.yaml$/,
+      /^apps\/mobile-react-native\/(?:distribution\/|app\.config\.ts$|package\.json$)/,
+      /^scripts\/mobile-deployment\/react-native-internal\.mjs$/,
+    ],
+  },
+  {
+    file: 'scripts/mobile-deployment/react-native-internal.test.mjs',
+    inputs: [
+      /^scripts\/mobile-deployment\/(?:react-native-internal|play-beta|verify-store|testflight-groups|build-test-notes)\.mjs$/,
+      /^\.github\/workflows\/mobile-internal\.yaml$/,
+    ],
+  },
+  {
     file: 'scripts/ci/mobile-test-selection.test.js',
     inputs: [
       /^\.github\/workflows\/mobile\.yaml$/,

@@ -108,10 +108,10 @@
       "component": "mind",
       "package-name": "@tuturuuu/mind"
     },
-    "apps/mobile": {
-      "component": "mobile",
-      "package-name": "mobile",
-      "release-type": "dart",
+    "apps/mobile-react-native": {
+      "component": "mobile-react-native",
+      "package-name": "@tuturuuu/mobile-react-native",
+      "release-type": "node",
       "changelog-sections": [
         { "type": "feat", "section": "Highlights" },
         { "type": "fix", "section": "Fixes" },

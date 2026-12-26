@@ -117,6 +117,13 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
   ) {
     return ['macos-15', 'ubuntu-latest'];
   }
+  if (
+    file === 'mobile-internal.yaml' &&
+    Object.keys(workflow.on ?? {}).join() === 'workflow_dispatch' &&
+    route === "${{ inputs.platform == 'ios' && 'xcode-27' || 'ubuntu-latest' }}"
+  ) {
+    return ['xcode-27', 'ubuntu-latest'];
+  }
   // One of two hosted Macs, chosen when the release is started by hand.
   if (chosenMac.has(file) && route === '${{ inputs.runner }}') {
     const input = workflow.on?.workflow_dispatch?.inputs?.runner;
