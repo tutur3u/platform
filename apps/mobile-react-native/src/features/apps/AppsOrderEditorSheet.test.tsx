@@ -8,6 +8,43 @@ import type { PickerAppItem } from './partsTypes';
 const wrap = (ui: React.ReactElement) =>
   render(<ThemeProvider reducedMotion>{ui}</ThemeProvider>);
 
+const makeResponderEvent = ({
+  pageY,
+  previousPageY = pageY,
+  timeStamp,
+  touchActive = true,
+}: {
+  pageY: number;
+  previousPageY?: number;
+  timeStamp: number;
+  touchActive?: boolean;
+}) => ({
+  nativeEvent: {
+    pageX: 0,
+    pageY,
+    touches: touchActive ? [{ pageX: 0, pageY }] : [],
+  },
+  touchHistory: {
+    indexOfSingleActiveTouch: 0,
+    mostRecentTimeStamp: timeStamp,
+    numberActiveTouches: touchActive ? 1 : 0,
+    touchBank: [
+      {
+        touchActive,
+        currentPageX: 0,
+        currentPageY: pageY,
+        currentTimeStamp: timeStamp,
+        previousPageX: 0,
+        previousPageY,
+        previousTimeStamp: Math.max(0, timeStamp - 16),
+        startPageX: 0,
+        startPageY: previousPageY,
+        startTimeStamp: Math.max(0, timeStamp - 16),
+      },
+    ],
+  },
+});
+
 const APPS: readonly PickerAppItem[] = [
   {
     id: 'tasks',
@@ -86,10 +123,27 @@ describe('AppsOrderEditorSheet', () => {
     ]);
 
     // Now drag Calendar down by one row step (56px) using the drag handle.
-    const handle = screen.getByTestId('pinned-drag-handle-calendar');
+    await fireEvent(
+      screen.getByTestId('pinned-drag-handle-calendar'),
+      'responderGrant',
+      makeResponderEvent({ pageY: 100, timeStamp: 100 })
+    );
+    await fireEvent(
+      screen.getByTestId('pinned-drag-handle-calendar'),
+      'responderMove',
+      makeResponderEvent({ pageY: 160, previousPageY: 100, timeStamp: 116 })
+    );
+    await fireEvent(
+      screen.getByTestId('pinned-drag-handle-calendar'),
+      'responderRelease',
+      makeResponderEvent({
+        pageY: 160,
+        previousPageY: 100,
+        timeStamp: 132,
+        touchActive: false,
+      })
+    );
     await act(async () => {
-      handle.props.onResponderGrant?.({ nativeEvent: { pageY: 100 } });
-      handle.props.onResponderRelease?.({ nativeEvent: { pageY: 160 } });
       await Promise.resolve();
     });
 
@@ -140,13 +194,9 @@ describe('AppsOrderEditorSheet', () => {
       />
     );
 
-    // Two synchronous taps on different pin buttons before re-render only apply and send the first.
-    const moveDownTasks = screen.getByTestId('pinned-move-down-tasks');
-    const unpinDrive = screen.getByTestId('pinned-unpin-drive');
-    await act(async () => {
-      fireEvent.press(moveDownTasks);
-      fireEvent.press(unpinDrive);
-    });
+    // Two rapid taps on different pin buttons while a save is in flight only apply and send the first.
+    await fireEvent.press(screen.getByTestId('pinned-move-down-tasks'));
+    await fireEvent.press(screen.getByTestId('pinned-unpin-drive'));
     expect(onSavePinnedOrder).toHaveBeenCalledTimes(1);
     expect(onSavePinnedOrder).toHaveBeenCalledWith([
       'calendar',

@@ -1,5 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { AppListScreen, type AppModuleItem } from './AppListScreen';
 
@@ -71,7 +76,12 @@ describe('AppListScreen', () => {
       </ThemeProvider>
     );
 
-    expect(screen.getByText('Hidden apps')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('header', { name: 'Hidden apps' })
+    ).toBeOnTheScreen();
+    const hiddenFinanceRow = screen.getByTestId('app-item-hidden-finance');
+    expect(hiddenFinanceRow).toBeOnTheScreen();
+    expect(within(hiddenFinanceRow).getByText('Hidden apps')).toBeOnTheScreen();
     expect(screen.getByText('Finance')).toBeOnTheScreen();
 
     await rerender(
@@ -105,7 +115,12 @@ describe('AppListScreen', () => {
       </ThemeProvider>
     );
     expect(screen.getByTestId('screen-offline-banner')).toBeOnTheScreen();
-    expect(screen.getByText('Calendar')).toBeOnTheScreen();
+    expect(screen.getByTestId('app-item-recent-calendar')).toBeOnTheScreen();
+    const workCalendarRow = screen.getByTestId(
+      'app-item-category-work-calendar'
+    );
+    expect(workCalendarRow).toBeOnTheScreen();
+    expect(within(workCalendarRow).getByText('Calendar')).toBeOnTheScreen();
 
     await rerender(
       <ThemeProvider reducedMotion>
