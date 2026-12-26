@@ -4,7 +4,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const MOBILE_PATH_PREFIX = 'apps/mobile/';
+const MOBILE_PATH_PREFIX = 'apps/mobile-react-native/';
 const FALLBACK_GIT_LOCAL_ENV_KEYS = [
   'GIT_ALTERNATE_OBJECT_DIRECTORIES',
   'GIT_COMMON_DIR',
@@ -42,7 +42,8 @@ function getStagedFiles(execFile = execFileSync) {
 
 function touchesMobile(files) {
   return files.some(
-    (file) => file === 'apps/mobile' || file.startsWith(MOBILE_PATH_PREFIX)
+    (file) =>
+      file === 'apps/mobile-react-native' || file.startsWith(MOBILE_PATH_PREFIX)
   );
 }
 

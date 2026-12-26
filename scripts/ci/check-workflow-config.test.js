@@ -64,7 +64,7 @@ function assertDeployControlScope(changedFiles) {
   }
   assertWorkflowDecision(
     { changedFiles, rootDir, workflowName: 'mobile.yaml' },
-    true
+    false
   );
 }
 

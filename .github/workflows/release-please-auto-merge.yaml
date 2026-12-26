@@ -38,9 +38,6 @@ jobs:
     runs-on: ubuntu-latest
     # RELEASE_PLEASE_TOKEN is an admin PAT; only main and production may read it.
     environment: release-please
-    # `bun git-release-please` runs the full repo check before committing, and
-    # every release bumps apps/mobile/pubspec.yaml, so the Flutter suite runs
-    # too.
     timeout-minutes: 240
     env:
       TURBO_CONCURRENCY: "2"
@@ -186,27 +183,6 @@ jobs:
           token: ''
           team: ''
 
-      # Release-please bumps apps/mobile/pubspec.yaml on every release, so
-      # `touchesMobile()` in scripts/git-release-please.js is always true and
-      # `bun validate` is followed by `bun check:mobile` — dart-format,
-      # flutter-analyze and flutter-test. Without a Flutter toolchain all three
-      # exit 127 and the merge never reaches the push. Keep the version pin in
-      # step with mobile.yaml.
-      - name: Setup Flutter
-        if: steps.plan.outputs.should_merge == 'true'
-        uses: ./.github/actions/setup-flutter-with-cache
-        with:
-          cache: "false"
-          flutter-version: "3.50.0"
-          channel: stable
-
-      # `generate: true` in pubspec.yaml means this also runs gen-l10n, which
-      # flutter-analyze needs before it can resolve lib/l10n/gen.
-      - name: Install mobile dependencies
-        if: steps.plan.outputs.should_merge == 'true'
-        working-directory: apps/mobile
-        run: flutter pub get
-
       - name: Configure git identity
         if: steps.plan.outputs.should_merge == 'true'
         shell: bash
@@ -238,7 +214,7 @@ jobs:
               git fetch origin +refs/heads/main:refs/remotes/origin/main
               if ! git merge-base --is-ancestor origin/main HEAD; then
                 mobile_changed=false
-                if [[ -n "$(git diff --name-only HEAD origin/main -- apps/mobile)" ]]; then
+                if [[ -n "$(git diff --name-only HEAD origin/main -- apps/mobile-react-native)" ]]; then
                   mobile_changed=true
                 fi
 
@@ -247,9 +223,6 @@ jobs:
                 # sources. Revalidate its installed graph, not the old checkout.
                 bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
                 node scripts/ci/build-release-setup.mjs --concurrency=2
-                if [[ "$mobile_changed" == true ]]; then
-                  (cd apps/mobile && flutter pub get)
-                fi
                 bun validate
                 if [[ "$mobile_changed" == true ]]; then
                   bun check:mobile

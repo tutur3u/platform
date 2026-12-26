@@ -41,6 +41,7 @@ const EXPECTED = {
   job: {
     name: 'Start the mobile store release',
     if: [
+      'false',
       "github.repository == 'tutur3u/platform'",
       "github.event.workflow_run.conclusion == 'success'",
       "github.event.workflow_run.event == 'push'",

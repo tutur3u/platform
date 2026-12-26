@@ -11,7 +11,6 @@ const {
   isSharedTypeInput,
   isTypeInput,
   workspaceOf,
-  MOBILE_PREFIX,
 } = require('./plan-paths.js');
 const { addGuardSteps, nodeStep, OXC_VERSION } = require('./plan-guards.js');
 const {
@@ -43,14 +42,12 @@ function isBranchNameValid(branch) {
  * repository root; deleted files only affect path gating.
  */
 function planChecks(changes, context) {
-  const exists = context.exists;
   const all = changes.map((change) => change.file);
   assertSafePaths(all);
   const present = changes
     .filter((change) => change.status !== 'D')
     .map((change) => change.file)
     .filter((file) => !isPausedPath(file));
-  const any = (pattern) => all.some((file) => pattern.test(file));
   const selected = selectLocalChecks(all);
   if (all.some(isMeetConfigFile)) selected.add('meet-ai-containment');
   const steps = [];
@@ -93,59 +90,6 @@ function planChecks(changes, context) {
     steps,
     skipped,
   });
-
-  const mobileFiles = present.filter((file) => file.startsWith(MOBILE_PREFIX));
-  if (all.some((file) => file.startsWith(MOBILE_PREFIX))) {
-    const cwd = 'apps/mobile';
-    // Without resolved packages the formatter cannot read the project's
-    // analysis_options include and formats with defaults, which reports drift
-    // that is not there. Resolve them before any Dart step.
-    if (!exists('apps/mobile/.dart_tool/package_config.json')) {
-      steps.push({
-        id: 'flutter-pub-get',
-        label: 'flutter pub get',
-        command: 'flutter',
-        args: ['pub', 'get'],
-        cwd,
-      });
-    }
-    if (any(/^apps\/mobile\/lib\/l10n\/arb\/.*\.arb$/)) {
-      steps.push({
-        id: 'flutter-gen-l10n',
-        label: 'flutter gen-l10n',
-        command: 'flutter',
-        args: ['gen-l10n'],
-        cwd,
-      });
-    }
-    const dartFiles = mobileFiles
-      .filter((file) => /^apps\/mobile\/(lib|test)\/.*\.dart$/.test(file))
-      .filter((file) => !/\.(g|freezed|gen)\.dart$|\/l10n\/gen\//.test(file))
-      .map((file) => file.slice(cwd.length + 1));
-    if (dartFiles.length) {
-      steps.push({
-        id: 'dart-format',
-        label: `dart format (${dartFiles.length} files)`,
-        command: 'dart',
-        args: [
-          'format',
-          '--output=none',
-          '--set-exit-if-changed',
-          ...dartFiles,
-        ],
-        cwd,
-      });
-    }
-    // Same invocation as .github/workflows/mobile.yaml; infos are fatal there.
-    steps.push({
-      id: 'flutter-analyze',
-      label: 'flutter analyze lib test',
-      command: 'flutter',
-      args: ['analyze', 'lib', 'test'],
-      cwd,
-      heavy: true,
-    });
-  }
 
   addWorkspaceTests({
     present,

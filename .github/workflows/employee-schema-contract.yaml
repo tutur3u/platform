@@ -126,6 +126,11 @@ jobs:
         env:
           CONTRACT_ENABLED: ${{ needs.check-ci.outputs.should_run }}
         run: test "$CONTRACT_ENABLED" = true
+      - name: Reject the retired native chat fixture
+        if: inputs.include_chat_initial_settings == true || inputs.diagnose_chat_process == true
+        run: |
+          echo "::error::The native chat fixture is unavailable until its React Native port passes qualification."
+          exit 1
       # Dispatch this workflow on the ref whose head is the source commit: the
       # source must equal the workflow commit, so no dispatch input ever selects
       # code to run in this ref's cache scope (in particular main's).
@@ -207,18 +212,6 @@ jobs:
         if: inputs.include_http == true
         working-directory: source
         run: bun x tsc --project apps/web/e2e/fixtures/tsconfig.employee-http.json --noEmit
-      - uses: ./.github/actions/setup-flutter-with-cache
-        if: inputs.include_chat_initial_settings == true
-        with:
-          flutter-version: "3.50.0"
-          channel: stable
-      - name: Restore locked chat mobile dependencies
-        if: inputs.include_chat_initial_settings == true
-        working-directory: source/apps/mobile
-        run: |
-          flutter pub get --help | grep -- --enforce-lockfile
-          flutter pub get --enforce-lockfile
-          git diff --exit-code -- pubspec.yaml pubspec.lock
       - name: Build chat bridge workspace declarations
         if: inputs.include_chat_initial_settings == true
         uses: ./.github/actions/run-with-turbo-remote-cache

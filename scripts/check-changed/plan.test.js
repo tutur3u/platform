@@ -328,39 +328,23 @@ test('a removed workspace is not type-checked', () => {
   assert.ok(ids(plan).includes('type-check:apps/web'));
 });
 
-test('mobile changes run gen-l10n first, dart format and flutter analyze', () => {
-  const plan = planChecks(
-    changed(
-      'apps/mobile/lib/l10n/arb/app_en.arb',
-      'apps/mobile/lib/features/a.dart',
-      'apps/mobile/lib/features/a.g.dart',
-      'apps/mobile/lib/l10n/gen/app_localizations.dart'
-    ),
-    context(['apps/mobile/.dart_tool/package_config.json'])
-  );
-  const mobile = plan.steps.filter((step) => step.cwd === 'apps/mobile');
-  assert.deepEqual(
-    mobile.map((step) => step.id),
-    ['flutter-gen-l10n', 'dart-format', 'flutter-analyze']
-  );
-  assert.deepEqual(mobile[1].args.slice(-1), ['lib/features/a.dart']);
-  assert.deepEqual(mobile[2].args, ['analyze', 'lib', 'test']);
-  assert.equal(ids(plan).includes('oxfmt'), false);
-  assert.ok(ids(plan).includes('mobile-api-mappings'));
-  assert.ok(ids(plan).includes('mobile-shadcn-ratchet'));
-});
-
-test('unresolved mobile packages are fetched before dart format runs', () => {
-  const plan = planChecks(
-    changed('apps/mobile/lib/features/a.dart'),
-    context()
-  );
-  const mobile = plan.steps.filter((step) => step.cwd === 'apps/mobile');
-  assert.deepEqual(
-    mobile.map((step) => step.id),
-    ['flutter-pub-get', 'dart-format', 'flutter-analyze']
-  );
-  assert.deepEqual(mobile[0].args, ['pub', 'get']);
+test('legacy paths, realtime changes and Bun resolutions never launch Flutter', () => {
+  for (const files of [
+    [
+      'apps/mobile/lib/features/settings/view/workspace_role_permission_catalog.dart',
+      'apps/meet-realtime/src/worker.ts',
+      'packages/realtime/src/index.ts',
+    ],
+    ['bun.lock'],
+    ['apps/mobile/lib/l10n/arb/app_en.arb'],
+    ['apps/mobile/pubspec.yaml'],
+  ]) {
+    const plan = planChecks(changed(...files), context());
+    for (const step of plan.steps) {
+      assert.doesNotMatch(step.command ?? '', /^(?:flutter|dart)$/);
+      assert.notEqual(step.cwd, 'apps/mobile');
+    }
+  }
 });
 
 test('web Lucide version changes run the mobile icon sync check', () => {

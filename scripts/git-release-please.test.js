@@ -77,7 +77,7 @@ test('runReleaseChecks mirrors mobile pre-commit coverage when mobile is staged'
   const calls = [];
 
   runReleaseChecks({
-    files: ['apps/mobile/pubspec.yaml'],
+    files: ['apps/mobile-react-native/package.json'],
     runCommand: (command, args) => calls.push([command, args]),
   });
 

@@ -17,7 +17,7 @@ test('mobile store deployment workflow is main-dispatch-only beta delivery with 
   const workflow = fs.readFileSync(workflowPath, 'utf8');
   assert.match(
     ciConfig,
-    /["']mobile-deploy-stores\.yaml["']:\s*true/,
+    /["']mobile-deploy-stores\.yaml["']:\s*false/,
     'mobile store deployment workflow must be registered in the CI config'
   );
 
@@ -333,7 +333,7 @@ test('TestFlight scheduler dispatches review retries on main', () => {
   const workflow = fs.readFileSync(workflowPath, 'utf8');
   assert.match(
     ciConfig,
-    /["']mobile-testflight-review-queue\.yaml["']:\s*true/
+    /["']mobile-testflight-review-queue\.yaml["']:\s*false/
   );
   const parsed = JSON.parse(
     execFileSync(

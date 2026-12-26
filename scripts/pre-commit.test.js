@@ -38,15 +38,19 @@ test('getCurrentBranch trims git output', () => {
 
 test('getStagedFiles trims blank lines from git output', () => {
   const files = getStagedFiles(
-    () => 'apps/web/page.tsx\n\napps/mobile/lib/main.dart\n'
+    () => 'apps/web/page.tsx\n\napps/mobile-react-native/index.tsx\n'
   );
 
-  assert.deepEqual(files, ['apps/web/page.tsx', 'apps/mobile/lib/main.dart']);
+  assert.deepEqual(files, [
+    'apps/web/page.tsx',
+    'apps/mobile-react-native/index.tsx',
+  ]);
 });
 
-test('touchesMobile returns true when a staged file is under apps/mobile', () => {
-  assert.equal(touchesMobile(['apps/mobile/lib/main.dart']), true);
+test('touchesMobile returns true when a staged file is under apps/mobile-react-native', () => {
+  assert.equal(touchesMobile(['apps/mobile-react-native/index.tsx']), true);
   assert.equal(touchesMobile(['apps/web/src/app/page.tsx']), false);
+  assert.equal(touchesMobile(['apps/mobile/lib/main.dart']), false);
 });
 
 test('getGitLocalEnvKeys reads git local environment keys', () => {
@@ -119,7 +123,8 @@ test('runPreCommit never runs whole-repository validation on main', () => {
 
   runPreCommit({
     execFile: createGitExecFile({
-      stagedFiles: 'apps/mobile/lib/main.dart\napps/web/src/app/page.tsx\n',
+      stagedFiles:
+        'apps/mobile-react-native/index.tsx\napps/web/src/app/page.tsx\n',
     }),
     spawn: (command, args) => {
       commands.push([command, args]);
@@ -157,7 +162,8 @@ test('runPreCommit runs mobile checks after the staged-file gate when mobile is 
 
   const exitCode = runPreCommit({
     execFile: createGitExecFile({
-      stagedFiles: 'apps/mobile/lib/main.dart\napps/web/src/app/page.tsx\n',
+      stagedFiles:
+        'apps/mobile-react-native/index.tsx\napps/web/src/app/page.tsx\n',
     }),
     spawn: (command, args) => {
       commands.push([command, args]);
@@ -172,7 +178,7 @@ test('runPreCommit runs mobile checks after the staged-file gate when mobile is 
       [
         'check:changed',
         '--files',
-        'apps/mobile/lib/main.dart',
+        'apps/mobile-react-native/index.tsx',
         'apps/web/src/app/page.tsx',
       ],
     ],
@@ -185,7 +191,7 @@ test('runPreCommit stops on the first failing command', () => {
 
   const exitCode = runPreCommit({
     execFile: createGitExecFile({
-      stagedFiles: 'apps/mobile/lib/main.dart\n',
+      stagedFiles: 'apps/mobile-react-native/index.tsx\n',
     }),
     spawn: (command, args) => {
       commands.push([command, args]);
@@ -195,7 +201,7 @@ test('runPreCommit stops on the first failing command', () => {
 
   assert.equal(exitCode, 1);
   assert.deepEqual(commands, [
-    ['bun', ['check:changed', '--files', 'apps/mobile/lib/main.dart']],
+    ['bun', ['check:changed', '--files', 'apps/mobile-react-native/index.tsx']],
   ]);
 });
 

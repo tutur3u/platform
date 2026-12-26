@@ -46,7 +46,6 @@ const heavy = {
   'mail-cloudflare.yaml': ['native-profiles'],
   'mail-profile-runtime-contract.yaml': ['runtime'],
   'meet-cloudflare.yaml': ['validate', 'restored-artifact'],
-  'mobile-e2e-framework-report-only.yaml': ['mobile-e2e'],
   'mobile.yaml': ['tests', 'realtime-parity', 'build'],
   'parley-cloudflare.yaml': ['native', 'mounted-artifact'],
   'periodic-report-delivery-contract.yaml': ['contract'],
@@ -121,6 +120,17 @@ function admitted(workflow, id, scope) {
     return false;
   return !job.if || Boolean(evaluateExpression(job.if, { ...scope, needs }));
 }
+
+test('retired mobile E2E stays off on drafts, ready PRs and dispatch', () => {
+  const workflow = workflows['mobile-e2e-framework-report-only.yaml'];
+  for (const scope of [
+    context('pull_request', true),
+    context('pull_request', false),
+    context('workflow_dispatch'),
+  ]) {
+    assert.equal(admitted(workflow, 'mobile-e2e', scope), false);
+  }
+});
 
 for (const [file, jobs] of Object.entries(heavy)) {
   test(`${file}: draft defers heavy runners and readiness admits them`, () => {

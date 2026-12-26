@@ -14,7 +14,7 @@ const PLATFORM_RELEASE_FILES = [
   'packages/utils/src/platform-release.ts',
   'packages/utils/src/platform-release.test.ts',
 ];
-const MOBILE_PATH_PREFIX = 'apps/mobile/';
+const MOBILE_PATH_PREFIX = 'apps/mobile-react-native/';
 
 function parseArgs(argv = process.argv.slice(2)) {
   const options = {
@@ -196,7 +196,8 @@ function getStagedFiles() {
 
 function touchesMobile(files) {
   return files.some(
-    (file) => file === 'apps/mobile' || file.startsWith(MOBILE_PATH_PREFIX)
+    (file) =>
+      file === 'apps/mobile-react-native' || file.startsWith(MOBILE_PATH_PREFIX)
   );
 }
 

@@ -211,7 +211,11 @@ test('trusted completions pass both layers and bind the verified SHA', () => {
         compareDefault: status,
         gate: 'run',
       });
-      assert.ok(running.length > 0, `${file} rejects ${producer.file}`);
+      if (file === 'mobile-store-release-trigger.yaml') {
+        assert.deepEqual(running, [], 'Retired mobile release must stay off');
+      } else {
+        assert.ok(running.length > 0, `${file} rejects ${producer.file}`);
+      }
     }
     const job = Object.values(workflow.jobs).find((item) => triggerStep(item));
     const run = runGate(triggerStep(job), trustedCompletion(producer), {
@@ -242,8 +246,12 @@ test('case variants of protected branches pass expressions but not the gate', ()
     const title = producer.branch[0].toUpperCase() + producer.branch.slice(1);
     for (const branch of [upper, title]) {
       const github = trustedCompletion(producer, { head_branch: branch });
-      // The expression layer alone would admit this completion.
-      assert.ok(runningJobs(workflow, github).length > 0, `${file} ${branch}`);
+      // A retired workflow rejects every branch before checking the trigger.
+      assert.equal(
+        runningJobs(workflow, github).length > 0,
+        file !== 'mobile-store-release-trigger.yaml',
+        `${file} ${branch}`
+      );
       assertRejected(workflow, github, `${file}: ${branch}`);
     }
   }
@@ -386,7 +394,7 @@ test('deploy consumers accept only the live branch tip', () => {
       compareDefault: 'behind',
       gate: 'run',
     });
-    if (tipRequired.has(file)) {
+    if (tipRequired.has(file) || file === 'mobile-store-release-trigger.yaml') {
       assert.deepEqual(behind, [], `${file} accepted a stale SHA`);
     } else {
       assert.ok(behind.length > 0, `${file} must accept a reachable SHA`);

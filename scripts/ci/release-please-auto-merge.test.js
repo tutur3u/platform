@@ -211,70 +211,10 @@ test('release merge builds the dist-only packages before running bun validate', 
   );
 });
 
-test('release merge installs the Flutter toolchain bun check:mobile needs', () => {
-  // Release-please bumps apps/mobile/pubspec.yaml on every release, so
-  // touchesMobile() in scripts/git-release-please.js is always true and the
-  // merge runs dart-format, flutter-analyze and flutter-test. A runner with no
-  // Flutter exits 127 on all three (run 30891619937).
-  const flutterIndex = workflow.indexOf('- name: Setup Flutter');
-
-  assert.ok(flutterIndex !== -1, 'the Flutter toolchain must be installed');
-  assert.ok(
-    flutterIndex < workflow.indexOf('- name: Merge release-please branch'),
-    'Flutter must be installed before bun check:mobile runs'
-  );
-  assert.match(
-    workflow,
-    /- name: Install mobile dependencies\n {8}if: steps\.plan\.outputs\.should_merge == 'true'\n {8}working-directory: apps\/mobile\n {8}run: flutter pub get/,
-    'flutter-analyze and flutter-test need pub get (and the gen-l10n it runs)'
-  );
-});
-
-test('release merge pins the same Flutter version as the mobile workflow', () => {
-  const workflowsDir = path.join(repoRoot, '.github', 'workflows');
-  const flutterWorkflows = fs
-    .readdirSync(workflowsDir)
-    .filter((workflowName) => /\.ya?ml$/u.test(workflowName))
-    .map((workflowName) => ({
-      source: fs.readFileSync(path.join(workflowsDir, workflowName), 'utf8'),
-      workflowName,
-    }))
-    .filter(
-      ({ source }) =>
-        source.includes('subosito/flutter-action@') ||
-        source.includes('./.github/actions/setup-flutter-with-cache')
-    );
-  const mobileWorkflow = fs.readFileSync(
-    path.join(repoRoot, '.github', 'workflows', 'mobile.yaml'),
-    'utf8'
-  );
-  const mobileVersion = mobileWorkflow.match(/flutter-version: "([^"]+)"/)?.[1];
-
-  assert.ok(mobileVersion, 'mobile.yaml must pin a Flutter version');
-  assert.equal(
-    mobileVersion,
-    '3.50.0',
-    'The release merge resolves the mobile lockfile with the same Flutter as mobile.yaml'
-  );
-  assert.ok(flutterWorkflows.length > 0, 'expected Flutter workflows');
-
-  for (const { source, workflowName } of flutterWorkflows) {
-    const pins = [...source.matchAll(/flutter-version: "([^"]+)"/gu)].map(
-      ([, version]) => version
-    );
-
-    assert.ok(pins.length > 0, `${workflowName} must pin Flutter`);
-    assert.deepEqual(
-      [...new Set(pins)],
-      [mobileVersion],
-      `${workflowName} must use the canonical mobile Flutter toolchain`
-    );
-  }
-  assert.match(
-    workflow,
-    new RegExp(`flutter-version: "${mobileVersion.replaceAll('.', '\\.')}"`),
-    'the release merge must check mobile with the version mobile CI uses'
-  );
+test('release merge uses workspace dependencies for mobile validation', () => {
+  assert.doesNotMatch(workflow, /setup-flutter|flutter pub get|apps\/mobile\//);
+  assert.match(workflow, /-- apps\/mobile-react-native/);
+  assert.match(workflow, /bun check:mobile/);
 });
 
 test('release merge fails fast when it has no token that can push', () => {
@@ -491,7 +431,7 @@ function simulateAdvancedMain({ mobile = false, failInstall = false } = {}) {
         merge-base) [[ "$merged" == true ]] ;;
         diff)
           if [[ "$*" == *--name-only* && "$MOBILE_CHANGED" == true ]]; then
-            echo apps/mobile/pubspec.yaml
+            echo apps/mobile-react-native/package.json
           fi
           return 0 ;;
         merge) merged=true; echo merge ;;
@@ -517,7 +457,6 @@ function simulateAdvancedMain({ mobile = false, failInstall = false } = {}) {
       esac
     }
     node() { [[ "$1" == scripts/ci/build-release-setup.mjs ]] || return 93; bun turbo:local; }
-    flutter() { echo "flutter $*"; }
     bash() { shift; "$@"; }
   `;
   return spawnSync('bash', ['-c', harness + script], {
@@ -543,14 +482,13 @@ test('advanced release main refreshes the frozen graph and setup before checks a
   ]);
 });
 
-test('advanced mobile release refreshes Flutter dependencies before mobile checks', () => {
+test('advanced mobile release refreshes workspace dependencies before mobile checks', () => {
   const result = simulateAdvancedMain({ mobile: true });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(result.stdout.trim().split('\n'), [
     'merge',
     'install',
     'build',
-    'flutter pub get',
     'validate',
     'check:mobile',
     'push',
@@ -588,7 +526,7 @@ test('setup filters follow changed canonical package scripts without executing s
 test('initial and advanced setup use the same step-scoped wrapper without a remote cache', () => {
   const initial = workflow.slice(
     workflow.indexOf('- name: Build workspace setup'),
-    workflow.indexOf('- name: Setup Flutter')
+    workflow.indexOf('- name: Configure git identity')
   );
   const retry = workflow.slice(
     workflow.indexOf('- name: Push verified release merge to main'),

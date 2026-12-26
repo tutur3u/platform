@@ -124,7 +124,7 @@ test('Dart path dependencies stay inside the mobile input boundary', () => {
   }
 });
 
-test('real switchboard emits the mobile job decision without disabling the workflow', (t) => {
+test('real switchboard emits the mobile job decision under the Flutter hold', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mobile-test-scope-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const output = path.join(dir, 'output');
@@ -157,7 +157,7 @@ test('real switchboard emits the mobile job decision without disabling the workf
         line.slice(line.indexOf('=') + 1),
       ])
   );
-  assert.equal(values.should_run, 'true');
+  assert.equal(values.should_run, 'false');
   assert.deepEqual(JSON.parse(values.affected_jobs), { tests: false });
 });
 

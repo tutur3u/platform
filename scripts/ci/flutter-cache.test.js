@@ -185,20 +185,20 @@ test('all caching mobile jobs use the wrapper, retain version pins and trigger o
           rootDir: createFixtureRoot(),
           workflowName: name,
         },
-        true
+        false
       );
     }
   }
   assert.equal(adopted, 13);
 });
 
-test('desktop, release and employee jobs restore through the wrapper even when saving is disabled', () => {
+test('release and employee workflows have no Flutter setup', () => {
   const workflows = readAllWorkflows();
   const expected = {
     'desktop-beta.yaml': 2,
     'desktop-store-draft.yaml': 1,
-    'release-please-auto-merge.yaml': 1,
-    'employee-schema-contract.yaml': 1,
+    'release-please-auto-merge.yaml': 0,
+    'employee-schema-contract.yaml': 0,
   };
   for (const [file, count] of Object.entries(expected)) {
     const steps = Object.values(workflows[file].jobs).flatMap(

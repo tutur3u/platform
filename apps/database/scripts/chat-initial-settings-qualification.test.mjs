@@ -529,7 +529,11 @@ test('workflow opt-in is default false and ordinary suite discovery does not sel
     workflow,
     /EMPLOYEE_SCHEMA_INCLUDE_CHAT_INITIAL_SETTINGS: \$\{\{ inputs.include_chat_initial_settings \}\}/
   );
-  assert.match(workflow, /flutter pub get --enforce-lockfile/);
+  assert.doesNotMatch(workflow, /flutter pub get|setup-flutter/);
+  assert.match(
+    workflow,
+    /Reject the retired native chat fixture[\s\S]*?exit 1/
+  );
   assert.match(workflow, /chat-\*\.json/);
   assert.match(
     readFileSync(new URL('apps/web/vitest.config.mts', root), 'utf8'),

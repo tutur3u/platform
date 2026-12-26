@@ -8,7 +8,7 @@ const decision = (platform, files, eventName = 'pull_request', ciConfig) =>
     changedFiles: files,
     eventName,
     workflowName: `mobile-build-${platform}.yaml`,
-    ciConfig,
+    ciConfig: ciConfig ?? { [`mobile-build-${platform}.yaml`]: true },
   }).shouldRun;
 
 test('portable mobile PR changes retain Android and omit four platform builds', () => {
@@ -110,4 +110,48 @@ test('mobile PR checks remain; expensive desktop and Apple builds use nightly/re
       'scripts/ci/mobile-build-selection.ts'
     )
   );
+});
+
+test('the switchboard stops all Flutter builds and store jobs even on dispatch', () => {
+  const names = [
+    'mobile.yaml',
+    'mobile-golden-refresh.yaml',
+    'mobile-e2e-framework-report-only.yaml',
+    'mobile-store-release-trigger.yaml',
+    'mobile-deploy-stores.yaml',
+    'mobile-testflight-review-queue.yaml',
+    'desktop-beta.yaml',
+    'desktop-store-draft.yaml',
+    ...platforms.map((platform) => `mobile-build-${platform}.yaml`),
+  ];
+  for (const workflowName of names) {
+    for (const eventName of [
+      'push',
+      'pull_request',
+      'release',
+      'schedule',
+      'workflow_dispatch',
+    ]) {
+      for (const changedFiles of [
+        [
+          'apps/mobile/lib/features/settings/view/workspace_role_permission_catalog.dart',
+          'apps/meet-realtime/src/worker.ts',
+          'packages/realtime/src/index.ts',
+        ],
+        ['bun.lock'],
+        [
+          'tuturuuu.ci.ts',
+          '.github/workflows/mobile-golden-refresh.yaml',
+          'scripts/check-changed/plan.js',
+        ],
+      ]) {
+        assert.equal(
+          getWorkflowDecision({ workflowName, eventName, changedFiles })
+            .shouldRun,
+          false,
+          workflowName
+        );
+      }
+    }
+  }
 });
