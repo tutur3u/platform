@@ -108,7 +108,7 @@ test('affectsDocsInventory detects added and removed package-less app directorie
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   write('apps/docs/reference/repository/routes/admin.mdx', '# admin\n');
   write('apps/docs/reference/repository/routes/gone.mdx', '# gone\n');
-  write('apps/worker/wrangler.jsonc', '{}');
+  write('apps/worker/cloudflare.config.ts', '{}');
 
   assert.equal(
     affectsDocsInventory(
@@ -119,7 +119,7 @@ test('affectsDocsInventory detects added and removed package-less app directorie
   );
   assert.equal(
     affectsDocsInventory(
-      [{ status: 'A', file: 'apps/worker/wrangler.jsonc' }],
+      [{ status: 'A', file: 'apps/worker/cloudflare.config.ts' }],
       root
     ),
     true
