@@ -87,6 +87,23 @@ function wideWindowAt(rootFontSize: string) {
   document.documentElement.style.fontSize = rootFontSize;
 }
 
+it('keeps Stop sharing usable while the share is still starting', () => {
+  viewport(false);
+  const onToggleScreen = vi.fn();
+  const busyDevices = { screen: true };
+  show({ busyDevices, onToggleScreen, screenOn: true });
+  const stop = screen.getByRole('button', { name: call.stop_sharing });
+  expect((stop as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.click(stop);
+  expect(onToggleScreen).toHaveBeenCalledOnce();
+  cleanup();
+
+  // Before anything is shared, a second press must not ask again.
+  show({ busyDevices, onToggleScreen, screenOn: false });
+  const start = screen.getByRole('button', { name: call.share_screen });
+  expect((start as HTMLButtonElement).disabled).toBe(true);
+});
+
 it('marks a muted mic and a camera that is off by shape and pressed state, not colour alone', () => {
   viewport(false);
   show({ micOn: false, cameraOn: false });
