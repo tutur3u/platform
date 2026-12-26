@@ -201,7 +201,6 @@ export async function GET(
         { detected, architecture },
         newDesktops
       ),
-      newDesktops,
     })
   );
 

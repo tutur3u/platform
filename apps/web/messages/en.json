@@ -7621,13 +7621,14 @@
     "yesterday": "Yesterday"
   },
   "desktop_download": {
+    "about_beta": "About the beta",
     "android": {
       "name": "Android",
       "requirements": "Android 7.0 or later"
     },
     "badge": "Download Tuturuuu",
+    "before_install": "Before you install",
     "beta_opt_in": "Join the beta",
-    "changelog": "Mobile release notes",
     "checksum": "SHA-256 checksum",
     "cli": {
       "copied": "Copied",
@@ -7640,7 +7641,6 @@
     },
     "coming_soon": "Coming soon",
     "description": "Apps for your phone, tablet, and computer.",
-    "details": "Versions, checksums and install help",
     "download": "Download",
     "download_earlier": "Get the older app",
     "download_for": "Download for {platform}",
@@ -7651,17 +7651,32 @@
     "download_unproven": "Not available right now",
     "download_unproven_note": "We only offer {platform} builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.",
     "earlier_app": "Older Tuturuuu app for {platform}",
+    "folds": {
+      "install_help": "Install help and checksums",
+      "lumen_data": "Lumen and your data",
+      "older_app": "Coming from an older app"
+    },
     "get_app": "Get the app",
     "get_beta": "Get the beta",
+    "good_to_know": "Good to know",
     "groups": {
       "computer": "Computer",
       "mobile": "Phone and tablet"
     },
-    "intro": "Beta apps for your phone, tablet and computer, always in sync.",
-    "intro_plain": "Apps for your phone, tablet and computer.",
     "ios": {
       "name": "iPhone and iPad",
       "requirements": "iOS or iPadOS 15 or later"
+    },
+    "known_issues": "Known issues",
+    "known_issues_in": "Known issues in {version}",
+    "lead": {
+      "android": "Your work, on your phone or tablet.",
+      "ios": "Your work, on your iPhone or iPad.",
+      "linux": "Your work, on Linux.",
+      "macos": "Your work, on your Mac.",
+      "no_account": "No account needed.",
+      "web": "Your work, in your browser.",
+      "windows": "Your work, on your PC."
     },
     "linux": {
       "installation": "Open the .deb with your package manager to install Tuturuuu and its dependencies.",
@@ -7671,71 +7686,68 @@
     "lumen": {
       "all_files": "All Lumen files",
       "already": "Already using Lumen?",
-      "description": "Notes, tasks and research data that stay on your own computer. No account needed.",
       "download_lumen": "Download Lumen for Mac",
-      "download_mac": "Download for Mac",
       "mac_note": "Apple silicon, macOS 13 or later.",
-      "preview": "Research preview",
+      "tar_check": "Check whether it’s empty",
       "tar_link": "See what to do",
-      "tar_note": "If you saved a TAR file with Lumen’s Mac app before version 0.7.1, check whether it’s empty. Update Lumen before you save one again, then check the new file too."
+      "tar_note": "If you saved a TAR file with Lumen’s Mac app before version 0.7.1, check whether it’s empty. Update Lumen before you save one again, then check the new file too.",
+      "tar_question": "Saved a TAR file with Lumen before version 0.7.1?"
     },
     "macos": {
       "installation": "Works on Macs with Apple silicon or Intel. Open the .dmg and drag Tuturuuu into Applications.",
-      "name": "macOS",
+      "name": "Mac",
       "requirements": "macOS {version} or later"
     },
     "mobile_invite": "The beta may require an invitation. Use the Apple or Google account you gave us for early access.",
     "navigation_description": "Phone, desktop, web, and CLI",
     "new_desktop": {
+      "app_for": "{app} {version} for {platform}",
       "apple_silicon": "Apple silicon, macOS {version} or later",
-      "get_intel": "Get the Intel version",
-      "good_to_know": "Good to know",
-      "google_sign_in_coming": "Google sign-in in the Mac app is coming.",
-      "intel": "Have an Intel Mac?",
+      "intel_and_devices": "Intel Mac and other devices",
+      "intel_mac": "Intel Mac",
       "intel_processor": "Intel processor, macOS {version} or later",
       "lumen_cloud": "If you use a cloud AI model in Lumen, it receives the text it reads.",
-      "lumen_copy": "This app can copy your data from the separate Lumen app, but only while Lumen in Tuturuuu is still empty. If both have data, nothing is changed, and you can go on using the separate Lumen app.",
       "lumen_data": "What you keep in Lumen here isn’t encrypted. Some of Lumen’s view settings, such as the names and search words of your saved views, are also kept outside Lumen’s folder, elsewhere in Tuturuuu’s folder on this Mac. They aren’t encrypted there either, and they can stay after you delete a project for good or delete only Lumen’s folder. If you delete a record for good, a saved view that contains its words stays until you remove that view.",
       "lumen_keep": "If you have data in the separate Lumen app, keep using that app. An update is planned that can copy it into Tuturuuu, but only while Lumen in Tuturuuu is still empty.",
       "lumen_link": "Turn LM Link off in LM Studio if you use it for Lumen projects set to “Stays on this Mac”. Otherwise, their text may go to another computer you linked.",
-      "lumen_models": "After you copy your data from the separate Lumen app, enter your AI keys again in Lumen’s settings. Then choose your AI models again under Models, also for suggestions, connections and search. Only models that run in Ollama on this Mac and Lumen’s own search model stay chosen. For “Generate records”, you choose a model again in any case. Earlier chats keep their model. If you use a model server on another computer, enter its address again. Web search in chat is off until you turn it on again. Before a model on the internet or on another computer reads your records in the background, Lumen in Tuturuuu asks you again.",
       "lumen_samples": "Lumen shows samples only for now. Everything in it is deleted when you close it.",
-      "lumen_servers": "Lumen projects set to “Stays on this Mac” refuse model servers other than Ollama and LM Studio, such as llama.cpp or vLLM.",
-      "lumen_tar": "Don’t save TAR files from Lumen in this app for now. They may be empty or incomplete, so keep your originals.",
+      "lumen_tar": "For now, don’t save TAR files from Lumen in this app: they may be empty or incomplete, so keep your originals.",
       "mac_installation": "Open the .dmg and drag {app} into Applications.",
-      "no_account": "Works without an account. Sign-in comes later.",
       "password_store": "Tasks and Calendar need a password store, such as GNOME Keyring. The app tells you if it’s missing.",
       "replaces": "It replaces the older Tuturuuu app in your Applications folder. Data from that app, or from the separate Lumen app, isn’t moved.",
-      "replaces_older": "It replaces the older Tuturuuu app in your Applications folder. Data from that app isn’t moved.",
-      "sign_in": "Need sign-in?",
-      "sign_in_or_intel": "Need sign-in or have an Intel Mac?",
-      "version_beta": "{version} beta",
-      "version_build": "{version} (build {build})"
+      "version_beta": "{version} beta"
     },
     "opens_new_tab": "(opens in a new tab)",
-    "platforms": "All platforms",
+    "other_devices": "Other devices",
     "qr": {
-      "description": "On a computer? Scan this with your phone.",
+      "description": "Scan with your phone.",
       "label": "QR code for the Tuturuuu download page"
     },
-    "release_notes": "Release notes",
     "request_access": "Request early access",
+    "sign_in": {
+      "browser": "Use Tuturuuu in your browser",
+      "mac": "Google and other browser sign-ins in the Mac app are coming.",
+      "missing": "You can’t sign in to the {platform} app yet.",
+      "title": "Signing in"
+    },
     "size": "{size} MB",
     "title": "Download Tuturuuu",
-    "version": "Version {version}",
-    "version_build": "Version {version} (build {build})",
     "web": {
       "action": "Open in browser",
-      "requirements": "A current version of Chrome, Edge, Firefox, or Safari",
-      "title": "Or use Tuturuuu in your browser"
+      "name": "Browser",
+      "note": "Nothing to install.",
+      "open": "Open",
+      "requirements": "Current Chrome, Edge, Firefox or Safari"
     },
+    "whats_new": "What’s new",
     "windows": {
       "installation": "Check the SHA-256 checksum before you run the installer. If your device blocks it, use Tuturuuu in your browser.",
       "legacy_update": "Windows betas installed before 21 November 2026 report version 1.0.0 and require a manual update.",
-      "may_be_unsigned": "Windows beta installers may be unsigned. SmartScreen may warn you.",
+      "may_be_unsigned": "The installer may be unsigned",
       "name": "Windows",
       "requirements": "Windows {version} or later, 64-bit Intel or AMD",
-      "unsigned": "This Windows beta installer is unsigned. SmartScreen may warn you."
+      "smartscreen": "SmartScreen may warn you.",
+      "unsigned": "The installer isn’t signed"
     }
   },
   "devbox-control": {

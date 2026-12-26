@@ -1,5 +1,5 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BetaReleaseStatus } from '@/lib/app-release-status';
 import { DESKTOP_PACKAGES, parseDesktopRelease } from '@/lib/desktop-downloads';
 import { resolvePrimaryPlatform } from '@/lib/download-platform';
 
@@ -7,10 +7,8 @@ vi.mock('server-only', () => ({}));
 
 import { buildDownloadOptions, type Visitor } from './build-download-options';
 import { downloadCopy, messages } from './copy';
-import { LUMEN_RELEASES_URL } from './lumen';
+import { LUMEN_MAC_URL, LUMEN_RELEASES_URL } from './lumen';
 import {
-  LUMEN_COPY_SINCE,
-  LUMEN_SERVERS_SINCE,
   limitsOf,
   NEW_DESKTOP,
   type NewDesktopPackage,
@@ -96,17 +94,6 @@ const turnOn = (...on: System[]) => {
   };
 };
 
-const oldStatus = {
-  version: '0.27.59',
-  build: 1000041,
-  note: null,
-  publishedAt: '2026-12-15T22:26:15.464Z',
-};
-let status: BetaReleaseStatus | null = null;
-beforeEach(() => {
-  status = null;
-});
-
 const optionsFor = (
   visitor: Visitor,
   locale: 'en' | 'vi' = 'en',
@@ -119,7 +106,7 @@ const optionsFor = (
       ios: { store: null, betaUrl: null },
       android: { store: null, betaUrl: null },
     },
-    { ios: null, android: null, desktop: status },
+    { ios: null, android: null, desktop: null },
     visitor,
     apps
   );
@@ -129,34 +116,56 @@ const page = (visitor: Visitor, locale: 'en' | 'vi' = 'en') =>
     locale,
     ...visitor,
     options: optionsFor(visitor, locale),
-    newDesktops: apps,
   });
 
 const appleSilicon: Visitor = { detected: 'macos', architecture: 'arm64' };
 const unnamedMac: Visitor = { detected: 'macos', architecture: null };
 const intelMac: Visitor = { detected: 'macos', architecture: 'x64' };
 
+/** The page as a visitor gets it, in parts. */
+const read = (visitor: Visitor, locale: 'en' | 'vi' = 'en') => {
+  const main = new DOMParser()
+    .parseFromString(
+      page(visitor, locale).replaceAll('&nbsp;', ' '),
+      'text/html'
+    )
+    .querySelector('main')!;
+  const texts = (selector: string) =>
+    Array.from(main.querySelectorAll(selector), (el) => el.textContent ?? '');
+  const hrefs = (selector: string) =>
+    Array.from(main.querySelectorAll(selector), (el) =>
+      el.getAttribute('href')
+    );
+  const pick = `.pick[data-platform=${main.dataset.primary}]`;
+  return { main, texts, hrefs, pick };
+};
+
 describe('the switch for the new desktop app', () => {
   it.each(systems)('changes %s and no other system', (system) => {
     const visitor: Visitor = { detected: 'web', architecture: null };
-    const before = optionsFor(visitor);
+    const earlier = optionsFor(visitor);
     turnOn(system);
     const after = optionsFor(visitor);
     expect(after[system].action?.href).toBe(packages[system].url);
     for (const other of systems)
-      if (other !== system) expect(after[other]).toEqual(before[other]);
+      if (other !== system) expect(after[other]).toEqual(earlier[other]);
   });
 
-  it.each(systems)('keeps the earlier %s app in the details', (system) => {
+  it.each(systems)('keeps a link to the earlier %s app', (system) => {
     turnOn(system);
-    const { earlier } = optionsFor({ detected: system, architecture: null })[
-      system
-    ];
-    expect(earlier?.details.links[0]?.href).toBe(earlierUrl(system));
-    expect(earlier?.details.sha256).toBe(oldSum);
-    const html = page({ detected: system, architecture: null });
-    expect(html.lastIndexOf(earlierUrl(system))).toBeGreaterThan(
-      html.indexOf('<details class="dl-fold dl-details">')
+    const { main, hrefs } = read({ detected: system, architecture: null });
+    const place = system === 'macos' ? '.dl-row' : '.dl-fold';
+    expect(hrefs(`${place} a`)).toContain(earlierUrl(system));
+    expect(main.textContent).toContain(oldSum);
+  });
+
+  it('keeps that link when both Mac apps are new', () => {
+    apps = { ...apps, macos: mac, macosIntel: intel };
+    const { hrefs, texts } = read(unnamedMac);
+    expect(hrefs('.dl-row a')).not.toContain(earlierUrl('macos'));
+    expect(hrefs('.dl-fold a')).toContain(earlierUrl('macos'));
+    expect(texts('.dl-fold .dl-sum')).toEqual(
+      expect.arrayContaining([mac.sha256, intel.sha256, oldSum])
     );
   });
 
@@ -164,10 +173,11 @@ describe('the switch for the new desktop app', () => {
     turnOn('macos');
     const { macos } = optionsFor(appleSilicon, 'en', null);
     expect(macos.action?.href).toBe(mac.url);
-    expect(macos.earlier).toBeUndefined();
-    expect(macos.otherwise).toMatchObject([
-      { action: { href: '/login' }, version: undefined },
-    ]);
+    expect(macos.otherMac).toMatchObject({
+      name: 'Intel Mac',
+      action: { href: '/login' },
+      missing: { label: 'Release info unavailable' },
+    });
   });
 });
 
@@ -233,377 +243,231 @@ describe('the processor of a Mac', () => {
 
 describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   const copy = messages[locale].desktop_download;
+  const app = copy.new_desktop;
+  const sentences = [
+    'lumen_tar',
+    'lumen_samples',
+    'lumen_link',
+    'lumen_keep',
+    'replaces',
+    'lumen_data',
+    'lumen_cloud',
+    'password_store',
+  ] as const;
 
   it('shows nothing of the new app while it is off', () => {
     for (const visitor of [appleSilicon, unnamedMac, intelMac]) {
-      const html = page(visitor, locale);
+      const { main, hrefs, texts, pick } = read(visitor, locale);
       for (const text of [
-        copy.new_desktop.good_to_know,
-        copy.new_desktop.google_sign_in_coming,
-        copy.new_desktop.no_account,
-        copy.new_desktop.replaces,
-        copy.new_desktop.replaces_older,
-        copy.new_desktop.lumen_copy,
-        copy.new_desktop.lumen_models,
-        copy.new_desktop.sign_in_or_intel,
-        copy.new_desktop.lumen_data,
-        copy.new_desktop.lumen_link,
-        copy.new_desktop.lumen_keep,
-        copy.new_desktop.lumen_cloud,
-        copy.new_desktop.lumen_samples,
-        copy.new_desktop.lumen_servers,
-        copy.new_desktop.password_store,
-        copy.new_desktop.lumen_tar,
-        copy.new_desktop.intel,
-        copy.new_desktop.get_intel,
-        copy.new_desktop.sign_in,
-        copy.earlier_app.replace('{platform}', copy.macos.name),
+        ...sentences.map((key) => app[key]),
+        app.intel_mac,
+        copy.known_issues,
+        copy.lead.no_account,
+        copy.sign_in.title,
         copy.download_earlier,
-        copy.intro_plain,
-        copy.lumen.already,
-        '/desktop/download/',
       ])
-        expect(html).not.toContain(text);
-      expect(html).toContain(earlierUrl('macos'));
-      expect(html).toContain('dl-card dl-lumen');
+        expect(main.textContent).not.toContain(text);
+      expect(hrefs('a').join()).not.toContain('/desktop/download/');
+      expect(hrefs(`${pick} a.btn`)).toEqual([earlierUrl('macos')]);
+      expect(texts(`${pick} .lead`)).toEqual([copy.lead.macos]);
+      expect(texts('.dl-row h4').slice(0, 3)).toEqual([
+        'Mac',
+        'Windows',
+        'Linux',
+      ]);
     }
   });
 
-  const lead = (html: string) =>
-    html.slice(
-      html.indexOf('<div class="pick" data-platform="macos">'),
-      html.indexOf('<div class="dl-art"')
-    );
-
-  it('says little beside the button and folds the rest', () => {
+  it('says five things on the first screen', () => {
     turnOn('macos');
-    const html = page(unnamedMac, locale);
-    const [open = '', folded = ''] = lead(html).split(
-      '<details class="dl-fold">'
-    );
-    for (const text of [
-      mac.url,
-      '200 MB',
-      copy.new_desktop.no_account,
-      copy.new_desktop.google_sign_in_coming,
-      copy.new_desktop.lumen_tar,
-      copy.new_desktop.lumen_link,
-    ])
-      expect(open).toContain(text);
-    for (const text of [
-      copy.new_desktop.good_to_know,
-      copy.new_desktop.replaces,
-      copy.new_desktop.lumen_data,
-      copy.new_desktop.lumen_keep,
-      copy.new_desktop.lumen_cloud,
-    ]) {
-      expect(open).not.toContain(text);
-      expect(folded).toContain(text);
-    }
-    expect(html).toContain(mac.sha256);
-  });
-
-  it('shows a warning outside the fold', () => {
-    turnOn('windows');
-    const { windows } = optionsFor(
-      { detected: 'windows', architecture: 'x64' },
-      locale
-    );
-    expect(windows.warnings).toEqual([copy.windows.unsigned]);
-    expect(windows.details?.note).toContain(copy.windows.unsigned);
-    expect(
-      page({ detected: 'windows', architecture: 'x64' }, locale)
-    ).toContain(`<p class="dl-warn">${copy.windows.unsigned}</p>`);
-  });
-
-  it('leads to the earlier app for an account or an Intel Mac', () => {
-    turnOn('macos');
-    const html = lead(page(unnamedMac, locale));
-    expect(html).toContain(copy.new_desktop.sign_in_or_intel);
-    expect(html).toContain(earlierUrl('macos'));
-    expect(html).toContain(` · 0.27.59 (${build} 1000041)</span></p>`);
-    apps = { ...apps, macos: { ...mac, limits: [] } };
-    const signedIn = lead(page(unnamedMac, locale));
-    expect(signedIn).not.toContain(copy.new_desktop.no_account);
-    expect(signedIn).not.toContain(copy.new_desktop.google_sign_in_coming);
-    expect(signedIn).not.toContain(copy.new_desktop.sign_in_or_intel);
-    expect(signedIn).toContain(copy.new_desktop.intel);
-    expect(signedIn).toContain(earlierUrl('macos'));
-  });
-
-  it('links the Intel app beside the one for Apple silicon', () => {
-    apps = { ...apps, macos: mac, macosIntel: intel };
-    const html = page(unnamedMac, locale);
-    const links = lead(html).match(/<p class="dl-other">.*?<\/p>/g) ?? [];
-    expect(links).toHaveLength(2);
-    expect(links[0]).toContain(copy.new_desktop.sign_in);
-    expect(links[0]).toContain(earlierUrl('macos'));
-    expect(links[0]).toContain(` · 0.27.59 (${build} 1000041)`);
-    expect(links[1]).toContain(copy.new_desktop.intel);
-    expect(links[1]).toContain(copy.new_desktop.get_intel);
-    expect(links[1]).toContain(intel.url);
-    expect(links[1]).toContain(` · 9.9.0 (${build} 90900)`);
-    expect(lead(html)).not.toContain(copy.new_desktop.sign_in_or_intel);
-    // Both checksums stand in the details, each with its own version.
-    const details = plain(html.slice(html.indexOf('dl-details')));
-    for (const text of [
-      `Tuturuuu 9.8.7 (${build} 90807)`,
-      mac.sha256,
-      'macOS (Intel)',
-      `Tuturuuu 9.9.0 (${build} 90900)`,
-      intel.sha256,
-      oldSum,
-    ])
-      expect(details).toContain(text);
-  });
-
-  it('names the lowest macOS version of the Intel app', () => {
-    const lowest = (version: string) =>
-      copy.macos.requirements.replace('{version}', version);
-    apps = { ...apps, macos: mac, macosIntel: intel };
-    expect(lead(page(unnamedMac, locale))).not.toContain(` · ${lowest('13')}<`);
-    apps = { ...apps, macosIntel: { ...intel, minimumOs: '15' } };
-    const html = page(unnamedMac, locale);
-    expect(lead(html)).toContain(
-      ` · 9.9.0 (${build} 90900) · ${lowest('15')}</span>`
-    );
-    expect(html.slice(html.indexOf('dl-details'))).toContain(
-      copy.new_desktop.intel_processor.replace('{version}', '15')
-    );
-  });
-
-  it('gives an Intel Mac its own version and requirements', () => {
-    apps = { ...apps, macos: mac, macosIntel: intel };
-    const html = page(intelMac, locale);
-    expect(versions(html)).toEqual([
-      `Tuturuuu 9.9.0 (${build} 90900) · ${newDate}`,
+    const { main, texts, pick } = read(unnamedMac, locale);
+    const issues = copy.known_issues_in.replace('{version}', '9.8.7');
+    expect(texts('.hero h1')).toEqual([copy.title]);
+    expect(texts(`${pick} p`)).toEqual([
+      `${copy.lead.macos} ${copy.lead.no_account}`,
+      `9.8.7 · 200 MB · ${app.apple_silicon.replace('{version}', '13')}`,
     ]);
-    expect(lead(html)).toContain(
-      copy.new_desktop.intel_processor.replace('{version}', '13')
-    );
-    expect(lead(html)).not.toContain(copy.new_desktop.intel);
-    expect(lead(html)).toContain(copy.new_desktop.sign_in);
-    expect(html).toContain('macOS (Apple silicon)');
+    expect(texts(`${pick} a`)).toEqual([
+      expect.stringContaining(copy.download_for.replace('{platform}', 'Mac')),
+      app.intel_and_devices,
+      issues,
+    ]);
+    expect(main.querySelector('.hero details')).toBeNull();
+    // The list below keeps its own name, and so does the link elsewhere.
+    expect(texts('#devices-title')).toEqual([copy.other_devices]);
+    for (const visitor of [
+      intelMac,
+      { detected: 'windows', architecture: 'x64' } as const,
+    ]) {
+      const other = read(visitor, locale);
+      expect(other.texts(`${other.pick} .dl-ways a`)[0]).toBe(
+        copy.other_devices
+      );
+    }
   });
 
+  it('keeps a number and its unit or system on one line', () => {
+    turnOn('macos');
+    const html = page(unnamedMac, locale);
+    for (const kept of ['200&nbsp;MB', 'macOS&nbsp;13', 'Windows&nbsp;10'])
+      expect(html).toContain(kept);
+    expect(html).not.toContain('&amp;nbsp;');
+    expect(html).not.toMatch(
+      /\d [MG]B\b|(?:Windows|macOS|iPadOS|Android|Ubuntu) \d/
+    );
+  });
+
+  it('promises use without an account only while the sign-in isn’t complete', () => {
+    apps = { ...apps, macos: { ...mac, limits: [] } };
+    const { main, texts, pick } = read(unnamedMac, locale);
+    expect(texts(`${pick} .lead`)).toEqual([copy.lead.macos]);
+    expect(main.textContent).not.toContain(copy.sign_in.title);
+    // Without a warning there is no list and no link to one.
+    expect(main.querySelector('#before-macos')).toBeNull();
+    expect(main.querySelector('a[href="#before-macos"]')).toBeNull();
+  });
+
+  it('says what is missing for signing in, and where it works', () => {
+    turnOn('macos');
+    const missing = copy.sign_in.mac;
+    expect(read(unnamedMac, locale).texts('.dl-one')[0]).toBe(
+      `${copy.sign_in.title}${missing}${copy.sign_in.browser}`
+    );
+    expect(read(intelMac, locale).main.textContent).not.toContain(missing);
+  });
+
+  it('shows what to read before installing without a click', () => {
+    turnOn('macos');
+    const { main, texts, hrefs } = read(unnamedMac, locale);
+    const issues = copy.known_issues_in.replace('{version}', '9.8.7');
+    const [first, windows] = main.querySelectorAll('.dl-group');
+    expect(first!.closest('details')).toBeNull();
+    expect(first!.id).toBe('before-macos');
+    expect(texts('#before-macos h3')).toEqual([`Mac · ${issues}`]);
+    // A warning about losing data stands first and in bold.
+    expect(texts('#before-macos p')).toEqual([app.lumen_tar, app.lumen_link]);
+    expect(texts('#before-macos strong')).toEqual([app.lumen_tar]);
+    expect(windows!.id).toBe('before-windows');
+    expect(texts('#before-windows .dl-sum')).toEqual([oldSum]);
+    // Every file with a warning leads to it, in the list too.
+    expect(hrefs('.dl-row .link')).toEqual([
+      '#before-macos',
+      '#before-windows',
+    ]);
+    expect(read(intelMac, locale).hrefs('.dl-row .link')).toContain(
+      '#before-macos'
+    );
+  });
+
+  it("starts that list with the visitor's own system", () => {
+    turnOn('macos');
+    const { main } = read({ detected: 'windows', architecture: 'x64' }, locale);
+    expect(
+      Array.from(main.querySelectorAll('.dl-group'), ({ id }) => id)
+    ).toEqual(['before-windows', 'before-macos']);
+  });
+
+  it('gives the other kind of Mac its own row', () => {
+    turnOn('macos');
+    const names = (visitor: Visitor) =>
+      read(visitor, locale).texts('.dl-row h4').slice(0, 2);
+    expect(names(unnamedMac)).toEqual(['Mac', app.intel_mac]);
+    expect(names(intelMac)).toEqual([app.intel_mac, 'Mac']);
+    for (const [visitor, other] of [
+      [unnamedMac, earlierUrl('macos')],
+      [intelMac, mac.url],
+    ] as const) {
+      const { main, hrefs } = read(visitor, locale);
+      // The styles hide the row that names the visitor's own system.
+      const rows = main.querySelectorAll('.dl-row');
+      expect(rows[0]!.getAttribute('data-platform')).toBe('macos');
+      expect(rows[1]!.hasAttribute('data-platform')).toBe(false);
+      expect(hrefs('.dl-row:not([data-platform]) a.btn')).toEqual([other]);
+    }
+  });
+
+  it('names version and requirements of both Mac apps', () => {
+    apps = {
+      ...apps,
+      macos: mac,
+      macosIntel: { ...intel, minimumOs: '15' },
+    };
+    const apple = `9.8.7 · 200 MB · ${app.apple_silicon.replace('{version}', '13')}`;
+    const other = `9.9.0 · 200 MB · ${app.intel_processor.replace('{version}', '15')}`;
+    const facts = (visitor: Visitor) =>
+      read(visitor, locale).texts('.dl-row h4+p').slice(0, 2);
+    expect(facts(unnamedMac)).toEqual([apple, other]);
+    expect(facts(intelMac)).toEqual([other, apple]);
+  });
+
+  const mac100 = {
+    open: ['lumen_tar', 'lumen_link'],
+    older: ['lumen_keep', 'replaces'],
+    data: ['lumen_data', 'lumen_cloud'],
+  };
   it.each([
-    [
-      'macos',
-      '1.0.0',
-      [
-        'lumen_tar',
-        'no_account',
-        'google_sign_in_coming',
-        'replaces',
-        'lumen_data',
-        'lumen_link',
-        'lumen_keep',
-        'lumen_cloud',
-      ],
-    ],
-    [
-      'macos',
-      '1.0.1',
-      [
-        'lumen_tar',
-        'no_account',
-        'google_sign_in_coming',
-        'replaces',
-        'lumen_data',
-        'lumen_link',
-        'lumen_keep',
-        'lumen_cloud',
-      ],
-    ],
-    [
-      'macos',
-      LUMEN_COPY_SINCE,
-      [
-        'lumen_tar',
-        'lumen_servers',
-        'no_account',
-        'google_sign_in_coming',
-        'replaces_older',
-        'lumen_data',
-        'lumen_copy',
-        'lumen_models',
-        'lumen_cloud',
-      ],
-    ],
+    ['macos', '1.0.0', mac100],
     [
       'macosIntel',
-      LUMEN_COPY_SINCE,
-      [
-        'lumen_tar',
-        'no_account',
-        'replaces',
-        'lumen_data',
-        'lumen_link',
-        'lumen_cloud',
-      ],
+      '1.0.0',
+      {
+        open: ['lumen_tar', 'lumen_link'],
+        older: ['replaces'],
+        data: ['lumen_data', 'lumen_cloud'],
+      },
     ],
-    ['windows', LUMEN_COPY_SINCE, ['lumen_samples', 'no_account']],
-    [
-      'linux',
-      LUMEN_COPY_SINCE,
-      ['lumen_samples', 'no_account', 'password_store'],
-    ],
+    ['windows', '1.0.0', { open: ['lumen_samples'] }],
+    ['linux', '1.0.0', { open: ['lumen_samples'], help: ['password_store'] }],
   ] as const)(
-    'says for %s %s only what is true there',
+    'says for %s %s only what is true there, each in its place',
     (system, version, expected) => {
       const detected = system === 'macosIntel' ? 'macos' : system;
       const architecture = system === 'macos' ? 'arm64' : 'x64';
       const item = NEW_DESKTOP[system];
       const limits = item ? limitsOf(item, version) : [];
       apps = { ...apps, [system]: { ...packages[detected], version, limits } };
-      const html = page({ detected, architecture }, locale);
-      const said = (
-        [
-          'lumen_tar',
-          'lumen_servers',
-          'lumen_samples',
-          'no_account',
-          'google_sign_in_coming',
-          'replaces',
-          'replaces_older',
-          'lumen_data',
-          'lumen_link',
-          'lumen_keep',
-          'lumen_copy',
-          'lumen_models',
-          'lumen_cloud',
-          'password_store',
-        ] as const
-      ).filter((key) => html.includes(copy.new_desktop[key]));
-      expect(said).toEqual(expected);
-      expect(
-        html.includes(`<p class="dl-warn">${copy.windows.unsigned}</p>`)
-      ).toBe(system === 'windows');
-      expect(
-        html.includes(
-          `<p class="dl-warn">${copy.new_desktop.lumen_servers}</p>`
-        )
-      ).toBe(system === 'macos' && version === LUMEN_SERVERS_SINCE);
-      expect(
-        html.includes(`<p class="dl-warn">${copy.new_desktop.lumen_link}</p>`)
-      ).toBe(
-        (system === 'macos' && version !== LUMEN_SERVERS_SINCE) ||
-          system === 'macosIntel'
+      const { main, texts } = read({ detected, architecture }, locale);
+      const within = (el?: Element | null) =>
+        sentences.filter((key) => el?.textContent?.includes(app[key])).sort();
+      const places: Record<string, readonly string[]> = expected;
+      const list = (...parts: (readonly string[] | undefined)[]) =>
+        parts.flatMap((part) => part ?? []).sort();
+      const [older, second] = main.querySelectorAll('.dl-fold');
+      expect(within(main.querySelector(`#before-${system}`))).toEqual(
+        list(places.open)
       );
+      expect(within(older)).toEqual(list(places.older));
+      expect(within(second)).toEqual(list(places.data, places.help));
+      expect(within(main)).toEqual(list(...Object.values(places)));
+      if (system === 'windows')
+        expect(texts('#before-windows h3')).toEqual([
+          `Windows · ${copy.windows.unsigned}`,
+        ]);
     }
   );
 
   it('says beside the version which one is a beta', () => {
-    const shown = (system: System) => {
+    const facts = (system: System) => {
       const limits = NEW_DESKTOP[system]?.limits ?? [];
       apps = { ...apps, [system]: { ...packages[system], limits } };
-      const option = optionsFor(
-        { detected: system, architecture: null },
-        locale
-      )[system];
-      expect(option.details?.version).toBe(option.release?.label);
-      return option.release?.label;
+      const visitor = { detected: system, architecture: null } as const;
+      return optionsFor(visitor, locale)[system].facts;
     };
-    expect(shown('macos')).toBe(`Tuturuuu 9.8.7 (${build} 90807)`);
+    expect(facts('macos')).toMatch(/^9\.8\.7 · /);
     for (const system of ['windows', 'linux'] as const)
-      expect(shown(system)).toBe(`Tuturuuu 9.8.7 beta (${build} 90807)`);
+      expect(facts(system)).toMatch(/^9\.8\.7 beta · /);
   });
 
-  it('shows outside the fold that Lumen keeps nothing', () => {
-    const item = { ...packages.linux, limits: NEW_DESKTOP.linux?.limits ?? [] };
-    apps = { ...apps, linux: item };
-    const html = page({ detected: 'linux', architecture: 'x64' }, locale);
-    const [open = '', folded = ''] = html
-      .slice(0, html.indexOf('<div class="dl-art"'))
-      .split('<details class="dl-fold">');
-    expect(open).toContain(copy.new_desktop.lumen_samples);
-    expect(open).not.toContain(copy.new_desktop.password_store);
-    expect(folded).toContain(copy.new_desktop.password_store);
-  });
-
-  it('leads to the earlier Windows and Linux apps for an account', () => {
-    apps = {
-      ...apps,
-      windows: { ...packages.windows, limits: ['sign_in'] },
-      linux: { ...packages.linux, limits: ['sign_in'] },
-    };
-    for (const system of ['windows', 'linux'] as const) {
-      const { otherwise } = optionsFor(
-        { detected: system, architecture: 'x64' },
-        locale
-      )[system];
-      expect(otherwise).toMatchObject([
-        {
-          question: copy.new_desktop.sign_in,
-          action: { href: earlierUrl(system) },
-        },
-      ]);
+  it('keeps the places other pages link to', () => {
+    for (const on of [false, true]) {
+      if (on) turnOn('macos');
+      const { main, hrefs } = read(unnamedMac, locale);
+      const place = main.querySelector('details#lumen')!;
+      expect(place.querySelector('#lumen-title')).not.toBeNull();
+      expect(place.textContent).toContain(copy.lumen.tar_note);
+      expect(hrefs('#lumen a')).toEqual(
+        expect.arrayContaining([LUMEN_MAC_URL, LUMEN_RELEASES_URL])
+      );
     }
-  });
-
-  const plain = (html: string) => html.split(/<[^>]+>/).join('');
-  const versions = (html: string) =>
-    Array.from(
-      lead(html).matchAll(/<p class="dl-version">(.*?)<\/p>/g),
-      ([, text = '']) => plain(text)
-    );
-  const [build, newDate, oldDate] = {
-    en: ['build', 'December 24, 2026', 'December 15, 2026'],
-    vi: ['bản dựng', '24 tháng 12, 2026', '15 tháng 12, 2026'],
-  }[locale];
-  const old = copy.version_build
-    .replace('{version}', '0.27.59')
-    .replace('{build}', '1000041');
-
-  it('names version, build and date of both Mac downloads', () => {
-    status = oldStatus;
-    expect(versions(page(unnamedMac, locale))).toEqual([`${old} · ${oldDate}`]);
-    turnOn('macos');
-    expect(versions(page(unnamedMac, locale))).toEqual([
-      `Tuturuuu 9.8.7 (${build} 90807) · ${newDate}`,
-    ]);
-    // The date of the earlier app stands in the details, beside its link.
-    const html = page(unnamedMac, locale);
-    expect(lead(html)).not.toContain(oldDate);
-    expect(plain(html)).toContain(`${old} · ${oldDate} · 1 MB`);
-  });
-
-  it('leaves out what a release does not name', () => {
-    // The date belongs to another build.
-    status = { ...oldStatus, build: 1000042 };
-    apps = {
-      ...apps,
-      macos: { ...mac, build: undefined, publishedAt: undefined },
-    };
-    const html = page(unnamedMac, locale);
-    expect(versions(html)).toEqual(['Tuturuuu 9.8.7']);
-    expect(html).not.toContain(oldDate);
-    expect(html).toContain(mac.url);
-  });
-
-  it('promises sync only while every offered app can sign in', () => {
-    expect(page(unnamedMac, locale)).toContain(`>${copy.intro}<`);
-    turnOn('windows');
-    expect(page(unnamedMac, locale)).toContain(`>${copy.intro}<`);
-    turnOn('macos');
-    expect(page(unnamedMac, locale)).toContain(`>${copy.intro_plain}<`);
-  });
-
-  it('turns the Lumen card into a link only with the Mac app', () => {
-    turnOn('windows', 'linux');
-    expect(page(unnamedMac, locale)).toContain('dl-card dl-lumen');
-    turnOn('macos');
-    const html = page(unnamedMac, locale);
-    expect(html).not.toContain('dl-card dl-lumen');
-    // Links from Lumen and the changelog lead to these two places.
-    for (const part of [
-      'id="lumen"',
-      'id="lumen-title"',
-      copy.lumen.already,
-      '/lumen/download/latest/Lumen-macos-arm64.dmg',
-      LUMEN_RELEASES_URL.replaceAll('&', '&amp;'),
-      copy.lumen.tar_note,
-    ])
-      expect(html).toContain(part);
   });
 });

@@ -28,8 +28,9 @@ package id; while the Android app is in closed testing
 point at the `play.google.com/apps/testing/<package>` opt-in page because the
 public details page returns 404. Without a policy, Android shows that testing
 link without a version and iOS offers an early-access request. Desktop cards
-include localized installation instructions, requirements, checksum and release
-notes. Windows shows a SmartScreen warning for releases marked unsigned. The
+include localized installation instructions, requirements and checksum. The page
+names versions without their build number and leads to `/changelog` for what is new.
+Windows shows a SmartScreen warning and its checksum under “Before you install”. The
 platform rules and available and missing card states are covered by
 `apps/web/src/lib/download-platform.test.ts` and
 `apps/web/src/app/[locale]/(marketing)/download/build-download-options.test.ts`.
@@ -39,8 +40,9 @@ platform rules and available and missing card states are covered by
 `NEW_DESKTOP` in `apps/web/src/app/[locale]/(marketing)/download/new-desktop.ts`
 holds one value per system; Macs with Apple silicon and with Intel are two. `null` keeps the download described above. Any other
 value makes the app in `apps/desktop/app` the main download there. List every
-limit that applies to the public version; the page says each one in a short line
-or in the “Good to know” fold below the button.
+limit that applies to the public version. Warnings stand open under “Before you
+install”, and a link beside the button leads there. The rest is folded under “Good
+to know”.
 
 `OFFERED_SYSTEMS` in the same file lists the systems that may offer the new app. For
 any other system, a public version changes nothing and its list isn't read. Add a
@@ -68,22 +70,22 @@ public, and reviewed.
   read, each server instance keeps its own last answer for up to an hour; an
   instance without one shows the earlier app. An unexpected name, processor,
   file name, size or checksum counts as a failed read. `build`, a whole number,
-  and `published`, a UTC time, stand beside the download. The page leaves out
-  either one when it is missing or malformed. `solvedIn` names the first public
+  and `published`, a UTC time, may be missing. The page doesn't show them. `solvedIn` names the first public
   version that no longer needs a sentence. The page drops that sentence once the
-  list names that version or a newer one. `since` does the opposite. Take the number from the signed app.
+  list names that version or a newer one. `since` does the opposite.
+  Take the numbers from the signed app.
 - A package holds fixed values. Copy its version, size and SHA-256 from the
   published release.
 
 An Intel Mac that names its processor gets the Intel app as its main download.
-Safari and Firefox don't name it, so the app for Apple silicon links the Intel app
-below the button. Without an Intel app, that link leads to the earlier one. The
-Windows and Linux packages are for x64.
-The earlier package stays linked in the details, and below the button for people who
-need sign-in, because `verify-download-page.mjs`
-and existing users need it. Both Mac apps are named `Tuturuuu.app`, so the new one
-replaces the earlier one in Applications. The package for Apple silicon also turns the Lumen
-card into a small link; `#lumen` and `#lumen-title` keep working.
+Safari and Firefox don't name it, so “Intel Mac” is the first row under “Other
+devices” there. Without an Intel app, that row offers the earlier one. The
+Windows and Linux packages are for x64. The styles hide the row of the visitor's own
+system, because the page corrects that system in the browser.
+The earlier package stays linked in that row or in the fold with the install help,
+because `verify-download-page.mjs` and existing users need it. Both Mac apps are named `Tuturuuu.app`, so the new one
+replaces the earlier one in Applications. `#lumen` and `#lumen-title` open the fold
+for people who come from an older app or use the separate Lumen app.
 
 ## Release workflow
 

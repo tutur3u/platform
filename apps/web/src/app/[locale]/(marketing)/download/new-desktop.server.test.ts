@@ -68,15 +68,15 @@ describe('the newest Mac app', () => {
 
   it.each([
     ['9.8.6', ['sign_in', 'lumen_link']],
-    ['9.8.7', ['sign_in', 'lumen_copy']],
-    ['9.8.10', ['sign_in', 'lumen_copy']],
-    ['10.0.0', ['sign_in', 'lumen_copy']],
+    ['9.8.7', ['sign_in', 'unsigned']],
+    ['9.8.10', ['sign_in', 'unsigned']],
+    ['10.0.0', ['sign_in', 'unsigned']],
   ])('shows version %s only the limits it has', async (version, limits) => {
     const read = await load({
       newest: true,
-      limits: ['sign_in', 'lumen_link', 'lumen_copy'],
+      limits: ['sign_in', 'lumen_link', 'unsigned'],
       solvedIn: { lumen_link: '9.8.7' },
-      since: { lumen_copy: '9.8.7' },
+      since: { unsigned: '9.8.7' },
     });
     answer({ ...latest, version });
     expect((await read())?.limits).toEqual(limits);

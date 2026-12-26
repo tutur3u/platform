@@ -11,41 +11,43 @@ export type DownloadAction = {
   external: boolean;
 };
 
-// What someone may need to check a file or finish installing it.
-export type DownloadDetails = {
-  version: string;
-  publishedAt?: string;
-  size?: string;
-  requirements?: string;
-  note?: string;
-  links: DownloadAction[];
+/** What to read before installing. It is never folded away. */
+export type DownloadNote = {
+  // Names its place on the page, so links lead there.
+  id: string;
+  // The system or systems it is about.
+  system: string;
+  title: string;
+  // The link to it in the list, when the title is too long there.
+  shortTitle?: string;
+  // Warnings about losing data stand first and in bold.
+  important: string[];
+  texts: string[];
   sha256?: string;
+  links: DownloadAction[];
 };
-
-// What stands beside a download, so people see which one they get.
-export type ShownRelease = { label: string; publishedAt?: string };
 
 // Fully translated view model. Text is plain; the document escapes it.
 export type DownloadOption = {
   platform: DownloadPlatform;
   name: string;
-  requirements: string;
+  // The line under the title, for visitors with this system.
+  lead: string;
+  // Version, size and system, or what stands in for them.
+  facts: string;
   action: DownloadAction | null;
-  release?: ShownRelease;
   architecture?: PackageArchitecture;
   // Why there is no download, in the list and beside the main button.
   missing?: { label: string; note: string };
-  details?: DownloadDetails;
-  // What to see before installing, beside the main button.
-  warnings?: string[];
-  // Whether the app works with an account.
-  account?: string;
-  // Where to go when the new app doesn't fit.
-  otherwise?: { question: string; action: DownloadAction; version?: string }[];
-  // Folded below the main button.
-  goodToKnow?: string[];
-  // The new app for the other kind of Mac. It stands in the details.
-  sibling?: { name: string; details: DownloadDetails };
-  // The app this one replaces. It stays in the details.
-  earlier?: { name: string; details: DownloadDetails };
+  note?: DownloadNote;
+  // How to install the file, and the checksum the note doesn't show.
+  help?: { text: string; sha256?: string };
+  // What is missing for signing in to this app.
+  noSignIn?: string;
+  // What to know about the new app, folded.
+  about?: { title: string; older: string[]; lumen: string[] };
+  // The app for the other kind of Mac. It has its own row.
+  otherMac?: DownloadOption;
+  // The app a new one replaces, when no row offers it.
+  earlier?: DownloadOption;
 };

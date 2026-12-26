@@ -17,7 +17,7 @@ import { tourStyles } from '@/components/landing/flagship/tour-styles';
 import { siteConfig } from '@/constants/configs';
 import { downloadCopy, messages } from './copy';
 import { downloadDestinations } from './header';
-import { copyScript, inline } from './script';
+import { copyScript, inline, openScript } from './script';
 import { downloadStyles } from './styles';
 
 const SITE = 'https://tuturuuu.com';
@@ -128,7 +128,7 @@ ${navigation(flagship, locale, downloadDestinations(locale))}
 
 const closing = (locale: Locale) => `
 ${footer(escapeCopy(messages[locale].flagship), '')}
-${inline(copyScript)}
+${inline(copyScript)}${inline(openScript)}
 </body>
 </html>`;
 

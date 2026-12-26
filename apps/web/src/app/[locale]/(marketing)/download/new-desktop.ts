@@ -10,13 +10,10 @@ export type NewDesktopLimit =
   | 'beta'
   | 'sign_in'
   | 'lumen_cloud'
-  | 'lumen_copy'
   | 'lumen_data'
   | 'lumen_keep'
   | 'lumen_link'
-  | 'lumen_models'
   | 'lumen_samples'
-  | 'lumen_servers'
   | 'lumen_tar'
   | 'password_store'
   | 'unsigned';
@@ -73,17 +70,10 @@ export type NewDesktops = Readonly<
   Record<NewDesktopSystem, NewDesktopPackage | null>
 >;
 
-/** The first public version that can copy data from the separate Lumen app. */
-export const LUMEN_COPY_SINCE = '1.0.3';
-
-/** The first public version whose Lumen engine refuses other local model servers. */
-export const LUMEN_SERVERS_SINCE = '1.0.3';
-
 /**
  * The switch for each system. `null` keeps its download as it is. A package
- * makes the new desktop app the main download there, and moves the earlier app
- * to the details. The package for Apple silicon also turns the Lumen card into
- * a small link.
+ * makes the new desktop app the main download there. The earlier app keeps its
+ * own row for Macs with Intel, or a link under the install help.
  * With `newest`, that happens once a version is public, and ends when none is.
  */
 export const NEW_DESKTOP: Readonly<
@@ -93,24 +83,12 @@ export const NEW_DESKTOP: Readonly<
     newest: true,
     limits: [
       'lumen_tar',
-      'lumen_servers',
       'sign_in',
       'lumen_data',
       'lumen_link',
       'lumen_keep',
-      'lumen_copy',
-      'lumen_models',
       'lumen_cloud',
     ],
-    solvedIn: {
-      lumen_link: LUMEN_SERVERS_SINCE,
-      lumen_keep: LUMEN_COPY_SINCE,
-    },
-    since: {
-      lumen_copy: LUMEN_COPY_SINCE,
-      lumen_models: LUMEN_COPY_SINCE,
-      lumen_servers: LUMEN_SERVERS_SINCE,
-    },
   },
   macosIntel: {
     newest: true,
@@ -164,10 +142,6 @@ export function systemFor(
     ? platform
     : null;
 }
-
-/** Without every way to sign in, the page can't promise sync to everyone. */
-export const syncsEverywhere = (apps: NewDesktops) =>
-  Object.values(apps).every((item) => !item?.limits.includes('sign_in'));
 
 export const NEWEST_DOWNLOADS = 'https://tuturuuu.com/desktop/download/';
 const APP = 'Tuturuuu';

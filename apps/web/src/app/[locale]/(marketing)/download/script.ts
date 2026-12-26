@@ -24,6 +24,26 @@ clearTimeout(box.timer);
 if(state==='copied')box.timer=setTimeout(function(){delete box.dataset.state;status.textContent=''},2000);
 })`;
 
+/**
+ * Opens the fold a link leads into. Some browsers don't do that themselves,
+ * and a second click on the same link does not change the address.
+ */
+export const openScript = `(function(){
+function open(){
+var target=document.getElementById(location.hash.slice(1)),fold=target&&target.closest('.dl-fold');
+if(!fold||fold.open)return;
+fold.open=true;
+target.scrollIntoView();
+target.focus();
+}
+addEventListener('hashchange',open);
+document.addEventListener('click',function(event){
+var link=event.target.closest('a[href^="#"]');
+if(link&&link.hash===location.hash)open();
+});
+open();
+})()`;
+
 // Cloudflare's script deferral would run the correction after the first paint.
 export const inline = (script: string) =>
   `<script data-cfasync="false">${script}</script>`;

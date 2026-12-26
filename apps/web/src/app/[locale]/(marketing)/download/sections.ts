@@ -2,7 +2,7 @@ import { getLaunchableApp } from '@tuturuuu/utils/launchable-apps';
 import { confetti } from '@/components/landing/flagship/confetti';
 import {
   escapeCopy,
-  escapeText as esc,
+  escapeText,
   type Locale,
 } from '@/components/landing/flagship/copy';
 import { personalDemos } from '@/components/landing/flagship/demo-day';
@@ -17,18 +17,26 @@ import {
 import { type DownloadCopy, downloadCopy, messages } from './copy';
 import type {
   DownloadAction,
-  DownloadDetails,
+  DownloadNote,
   DownloadOption,
-  ShownRelease,
 } from './download-option';
-import { LUMEN_MAC_URL, LUMEN_RELEASES_URL, lumenMark } from './lumen';
-import { type NewDesktops, syncsEverywhere } from './new-desktop';
+import { LUMEN_MAC_URL, LUMEN_RELEASES_URL } from './lumen';
 import { qrCode } from './qr';
 import { inline, refineScript } from './script';
 
 const docsOrigin =
   getLaunchableApp('docs')?.productionUrl ?? 'https://docs.tuturuuu.com';
 const CLI_DOCS_URL = `${docsOrigin}/reference/packages/sdk`;
+
+/** Escapes a text and keeps "92 MB" or "Windows 10" on one line. */
+const esc = (text: string) =>
+  escapeText(text).replace(
+    /(?<=\d) (?=[MG]B\b)|(?<=Windows|macOS|iPadOS|Android|Ubuntu) (?=\d)/g,
+    '&nbsp;'
+  );
+
+/** No new line starts with the dot between two facts. */
+const line = (facts: string) => esc(facts).replaceAll(' · ', '&nbsp;· ');
 
 type Options = Record<DownloadPlatform, DownloadOption>;
 
@@ -37,7 +45,6 @@ export type DownloadView = {
   detected: DownloadPlatform;
   architecture: DesktopArchitecture;
   options: Options;
-  newDesktops: NewDesktops;
 };
 
 type Text = (key: Parameters<DownloadCopy>[0]) => string;
@@ -48,7 +55,6 @@ const refinements: Partial<
 > = { macos: ['ios'], web: ['android', 'macos', 'windows', 'linux'] };
 
 const phones = ['ios', 'android'] as const;
-const computers = ['macos', 'windows', 'linux'] as const;
 
 function anchor(
   t: Text,
@@ -61,93 +67,55 @@ function anchor(
   return `<a class="${className}" href="${esc(href)}"${target}>${esc(label)}${extra}${note}</a>`;
 }
 
-const day = (locale: Locale, publishedAt: string) =>
-  `<time datetime="${esc(publishedAt)}">${esc(
-    new Date(publishedAt).toLocaleDateString(locale, {
-      dateStyle: 'long',
-      timeZone: 'UTC',
-    })
-  )}</time>`;
+const paragraphs = (texts: readonly string[]) =>
+  texts.map((text) => `<p>${esc(text)}</p>`).join('');
 
-/** The version, build and date of a download. */
-function shown(locale: Locale, release?: ShownRelease) {
-  if (!release) return '';
-  const { label, publishedAt } = release;
-  return `<p class="dl-version">${esc(label)}${publishedAt ? ` · ${day(locale, publishedAt)}` : ''}</p>`;
-}
+const links = (t: Text, actions: readonly DownloadAction[]) =>
+  `<div class="dl-links">${actions.map((action) => anchor(t, action, 'link')).join('')}</div>`;
 
-/** The main button for one platform. */
+/** Leads to what the page says about a file before it is installed. */
+const noteLink = ({ id }: DownloadNote, label: string, extra = '') =>
+  `<a class="link" href="#before-${id}">${esc(label)}${extra}</a>`;
+
+/** Everything a visitor with this system needs first. */
 function pick(
   t: Text,
-  locale: Locale,
-  { platform, otherwise = [], goodToKnow = [], ...option }: DownloadOption
+  { platform, architecture, action, facts, lead, missing, note }: DownloadOption
 ) {
-  if (!option.action) return '';
-  const line = (text: string, name: string) =>
-    `<p class="${name}">${esc(text)}</p>`;
-  const warnings = (option.warnings ?? []).map((text) => line(text, 'dl-warn'));
-  const account = option.account ? line(option.account, 'dl-account') : '';
-  const others = otherwise.map(
-    ({ question, action, version }) =>
-      `<p class="dl-other">${esc(question)} <span>${anchor(t, action, 'link')}${version ? ` · ${esc(version)}` : ''}</span></p>`
-  );
-  const know = goodToKnow.length
-    ? `<details class="dl-fold"><summary>${t('new_desktop.good_to_know')}</summary>${goodToKnow.map((text) => `<p>${esc(text)}</p>`).join('')}</details>`
-    : '';
+  if (!action) return '';
+  // Some browsers don't say that a Mac has an Intel processor.
+  const others =
+    platform === 'macos' && architecture === 'arm64'
+      ? t('new_desktop.intel_and_devices')
+      : t('other_devices');
   return `<div class="pick" data-platform="${platform}">
-      ${anchor(t, option.action, 'btn big pop', confetti())}
-      ${shown(locale, option.release)}<p>${esc(option.missing?.note ?? option.requirements)}</p>${warnings.join('')}${account}${others.join('')}${know}
+      <p class="lead">${esc(lead)}</p>
+      ${anchor(t, action, 'btn big pop', confetti())}
+      <p class="dl-facts">${line(missing?.note ?? facts)}</p>
+      <div class="dl-ways"><a class="link" href="#devices">${others}</a>${note ? noteLink(note, note.title) : ''}</div>
     </div>`;
 }
 
-function row(t: Text, locale: Locale, { name, ...option }: DownloadOption) {
-  const { action, missing, requirements } = option;
+/** One system in the list. The styles hide the visitor's own. */
+function row(
+  t: Text,
+  { platform, name, action, facts, missing, note }: DownloadOption,
+  other = false
+) {
+  const about = `<span class="sr"> · ${esc(name)}</span>`;
   const button = action
     ? anchor(
         t,
         { ...action, label: action.shortLabel ?? action.label },
         'btn sm',
-        `<span class="sr"> · ${esc(name)}</span>`
+        about
       )
     : `<span>${t('coming_soon')}</span>`;
-  return `<li class="dl-row"><div><h4>${esc(name)}</h4>${shown(locale, option.release)}<p>${esc(missing?.label ?? requirements)}</p></div>${button}</li>`;
-}
-
-/** Versions, checksums and help for platforms that share the same help. */
-function facts(
-  t: Text,
-  locale: Locale,
-  options: readonly Pick<DownloadOption, 'name' | 'details'>[]
-) {
-  const known = options.flatMap(({ name, details }) =>
-    details ? [{ name, ...details }] : []
-  );
-  if (known.length === 0) return '';
-  const version = (item: DownloadDetails) =>
-    [
-      esc(item.version),
-      item.publishedAt && day(locale, item.publishedAt),
-      item.size && esc(item.size),
-      item.requirements && esc(item.requirements),
-    ]
-      .filter(Boolean)
-      .join(' · ');
-  const notes = new Set(known.flatMap(({ note }) => note ?? []));
-  const links = new Map(
-    known.flatMap(({ links }) => links).map((link) => [link.href, link])
-  );
-  return `<li>${known
-    .map(
-      (item) =>
-        `<h4>${esc(item.name)}</h4><p>${version(item)}</p>${
-          item.sha256
-            ? `<p>${t('checksum')}</p><code class="dl-sum">${item.sha256}</code>`
-            : ''
-        }`
-    )
-    .join('')}
-    ${Array.from(notes, (note) => `<p>${esc(note)}</p>`).join('')}
-    <div class="dl-links">${Array.from(links.values(), (link) => anchor(t, link, 'link')).join('')}</div></li>`;
+  const more =
+    note && !isMobilePlatform(platform)
+      ? noteLink(note, note.shortTitle ?? note.title, about)
+      : '';
+  return `<li class="dl-row"${other ? '' : ` data-platform="${platform}"`}><div><h4>${esc(name)}</h4><p>${line(missing?.label ?? facts)}</p>${more}</div>${button}</li>`;
 }
 
 /** Pictures only: a calendar beside the text, and a phone on small screens. */
@@ -158,63 +126,79 @@ function picture(locale: Locale) {
   return `<div class="dl-art" aria-hidden="true" inert>${frame('b', demos.heroCalendar)}${frame('a', demos.heroMira)}</div>`;
 }
 
-function platforms(t: Text, locale: Locale, options: Options) {
-  const card = (
-    group: 'mobile' | 'computer',
-    members: readonly DownloadPlatform[],
-    extra = ''
-  ) => `<article class="dl-card">
-      <h3>${t(`groups.${group}`)}</h3>
-      <ul>${members.map((platform) => row(t, locale, options[platform])).join('')}${extra}</ul>
-    </article>`;
-  const scan = `<li class="dl-row dl-scan"><p>${t('qr.description')}</p>${qrCode(locale, t('qr.label'))}</li>`;
-  const known = [
-    phones.map((platform) => options[platform]),
-    ...computers.flatMap((platform) => {
-      const { sibling, earlier } = options[platform];
-      return [options[platform], sibling, earlier].flatMap((item) =>
-        item ? [[item]] : []
-      );
-    }),
-  ]
-    .map((group) => facts(t, locale, group))
+const computers = ({ macos, windows, linux }: Options) => [
+  macos,
+  ...(macos.otherMac ? [macos.otherMac] : []),
+  windows,
+  linux,
+];
+
+function devices(t: Text, locale: Locale, options: Options) {
+  const { macos, web } = options;
+  const card = (group: 'mobile' | 'computer', rows: string, extra = '') =>
+    `<article class="dl-card"><h3>${t(`groups.${group}`)}</h3><ul>${rows}</ul>${extra}</article>`;
+  const files = computers(options)
+    .map((option) => row(t, option, option === macos.otherMac))
     .join('');
-  const details = known
-    ? `<details class="dl-fold dl-details"><summary>${t('details')}</summary><ul class="dl-card">${known}</ul></details>`
-    : '';
-  return `<section class="ch dl-all" aria-labelledby="platforms"><div class="wrap">
-    <h2 id="platforms">${t('platforms')}</h2>
-    <div class="dl-pair">${card('mobile', phones, scan)}${card('computer', computers)}</div>
-    <div class="dl-foot">${details}<a class="link" href="/login">${t('web.title')}</a></div>
+  const beta = options.ios.note ?? options.android.note;
+  const scan = `<li class="dl-row dl-scan"><p>${t('qr.description')}</p>${qrCode(locale, t('qr.label'))}</li>`;
+  const apps = phones.map((platform) => row(t, options[platform])).join('');
+  const open = { href: '/login', label: t('web.open'), external: false };
+  return `<section class="ch dl-all" id="devices" tabindex="-1" aria-labelledby="devices-title"><div class="wrap">
+    <h2 id="devices-title">${t('other_devices')}</h2>
+    <div class="dl-pair">
+      <div class="dl-side">${card('computer', files)}
+        <article class="dl-card dl-web" data-platform="web"><div><h3>${esc(web.name)}</h3><p>${t('web.note')}</p></div>${anchor(t, open, 'btn sm', `<span class="sr"> · ${esc(web.name)}</span>`)}</article></div>
+      ${card('mobile', apps + scan, beta ? noteLink(beta, beta.title) : '')}
+    </div>
   </div></section>`;
 }
 
-const lumenChangelog = (locale: Locale) =>
-  `${locale === 'vi' ? '/vi' : ''}/changelog?app=lumen`;
-
-function lumen(t: Text, locale: Locale) {
-  return `<section class="dl-card dl-lumen" id="lumen" tabindex="-1" aria-labelledby="lumen-title">
-    ${lumenMark()}
-    <h2 id="lumen-title">Lumen <span class="dl-tag">${t('lumen.preview')}</span></h2>
-    <p>${t('lumen.description')}</p>
-    <div class="dl-do"><a class="btn big inv" href="${LUMEN_MAC_URL}">${t('lumen.download_mac')}</a><p>${t('lumen.mac_note')}</p></div>
-    <p>${t('lumen.tar_note')} <a class="link" href="${lumenChangelog(locale)}">${t('lumen.tar_link')}</a></p>
-  </section>`;
+/** What to read before installing. Nothing here is folded away. */
+function before(t: Text, options: Options, primary: DownloadPlatform) {
+  const known = [
+    options[primary],
+    ...computers(options),
+    options.ios,
+    options.android,
+  ].flatMap(({ note }) => (note ? [note] : []));
+  if (known.length === 0) return '';
+  const groups = Array.from(
+    new Map(known.map((note) => [note.id, note])).values(),
+    (note) => `<div class="dl-group" id="before-${note.id}" tabindex="-1">
+      <h3>${esc(note.system)} · ${esc(note.title)}</h3>
+      ${note.important.map((text) => `<p><strong>${esc(text)}</strong></p>`).join('')}${paragraphs(note.texts)}
+      ${note.sha256 ? `<p>${t('checksum')}</p><code class="dl-sum">${note.sha256}</code>` : ''}${note.links.length ? links(t, note.links) : ''}
+    </div>`
+  );
+  return `<section class="dl-know dl-before" aria-labelledby="before"><div class="wrap">
+    <h2 id="before">${t('before_install')}</h2>
+    <div class="dl-list">${groups.join('')}</div>
+  </div></section>`;
 }
 
-/** Takes the place of the card once the new app is the download for Macs. */
-function lumenLink(t: Text, locale: Locale) {
-  const all = {
-    href: LUMEN_RELEASES_URL,
-    label: t('lumen.all_files'),
-    external: true,
-  };
-  return `<section class="dl-lumen-link" id="lumen" tabindex="-1" aria-labelledby="lumen-title">
-    <h2 id="lumen-title">${t('lumen.already')}</h2>
-    <a class="link" href="${LUMEN_MAC_URL}">${t('lumen.download_lumen')}</a>
-    ${anchor(t, all, 'link')}
-    <p>${t('lumen.mac_note')} ${t('lumen.tar_note')} <a class="link" href="${lumenChangelog(locale)}">${t('lumen.tar_link')}</a></p>
-  </section>`;
+const localized = (locale: Locale, path: string) =>
+  `${locale === 'vi' ? '/vi' : ''}${path}`;
+
+const fold = (title: string, content: string, id = '') =>
+  content
+    ? `<details class="dl-fold"${id && ` id="${id}"`}><summary>${title}</summary><div class="dl-in">${content}</div></details>`
+    : '';
+
+/** For people who come from the separate Lumen app, or keep using it. */
+function lumen(t: Text, locale: Locale) {
+  const guide = localized(locale, '/changelog?app=lumen');
+  return `<h3 id="lumen-title" tabindex="-1">${t('lumen.already')}</h3>
+    <p>${t('lumen.tar_note')} <a class="link" href="${guide}">${t('lumen.tar_link')}</a></p>
+    ${links(t, [
+      {
+        href: LUMEN_MAC_URL,
+        label: t('lumen.download_lumen'),
+        external: false,
+      },
+      { href: LUMEN_RELEASES_URL, label: t('lumen.all_files'), external: true },
+    ])}
+    <p>${t('lumen.mac_note')}</p>`;
 }
 
 function cli(t: Text) {
@@ -231,13 +215,56 @@ function cli(t: Text) {
     </div>`
   );
   const docs = { href: CLI_DOCS_URL, label: t('cli.docs'), external: true };
-  return `<section class="dl-card dl-cli" aria-labelledby="cli">
-    <h2 id="cli">${t('cli.title')}</h2>
-    <p>${t('cli.description')}</p>
+  return `<div class="dl-cli"><p>${t('cli.description')}</p>
     <fieldset class="dl-tools"><legend class="sr">${t('cli.tool')}</legend>${choices.join('')}</fieldset>
     ${commands.join('')}
     ${anchor(t, docs, 'link')}
-  </section>`;
+  </div>`;
+}
+
+/** How to install each file, with its checksum. */
+function installHelp(t: Text, options: Options) {
+  const files = computers(options);
+  const earlier = files.flatMap((option) => option.earlier ?? []);
+  const entry = ({ name, help }: DownloadOption, link = '') =>
+    help
+      ? `<h3>${esc(name)}</h3><p>${esc(help.text)}</p>${help.sha256 ? `<code class="dl-sum">${help.sha256}</code>` : ''}${link}`
+      : '';
+  return [
+    ...files.map((option) => entry(option)),
+    // No other place on the page leads to these.
+    ...earlier.map((option) =>
+      entry(option, option.action ? links(t, [option.action]) : '')
+    ),
+  ].join('');
+}
+
+function goodToKnow(t: Text, locale: Locale, options: Options) {
+  const files = computers(options);
+  // An Intel Mac may lead to the earlier app, where signing in works.
+  const noSignIn = [options.macos, options.windows, options.linux].flatMap(
+    (option) => option.noSignIn ?? []
+  );
+  const about = (part: 'older' | 'lumen') =>
+    files
+      .flatMap((option) => option.about ?? [])
+      .filter((item) => item[part].length > 0)
+      .map((item) => `<h3>${esc(item.title)}</h3>${paragraphs(item[part])}`)
+      .join('');
+  const signIn = noSignIn.length
+    ? `<div class="dl-one"><b>${t('sign_in.title')}</b><span>${esc(noSignIn.join(' '))}</span><a class="link" href="/login">${t('sign_in.browser')}</a></div>`
+    : '';
+  return `<section class="dl-know" aria-labelledby="know"><div class="wrap">
+    <h2 id="know">${t('good_to_know')}</h2>
+    <div class="dl-list">${signIn}
+      <div class="dl-one"><span>${t('lumen.tar_question')}</span><a class="link" href="#lumen-title">${t('lumen.tar_check')}</a></div>
+      ${fold(t('folds.older_app'), about('older') + lumen(t, locale), 'lumen')}
+      ${fold(t('folds.lumen_data'), about('lumen'))}
+      ${fold(t('folds.install_help'), installHelp(t, options))}
+      ${fold(t('cli.title'), cli(t))}
+      <div class="dl-one"><a class="link" href="${localized(locale, '/changelog')}">${t('whats_new')}</a></div>
+    </div>
+  </div></section>`;
 }
 
 export function downloadMain({
@@ -245,14 +272,13 @@ export function downloadMain({
   detected,
   architecture,
   options,
-  newDesktops,
 }: DownloadView) {
   const translate = downloadCopy(locale);
   const t: Text = (key) => esc(translate(key));
   const available = DOWNLOAD_PLATFORMS.filter(
     (platform) => options[platform].action !== null
   );
-  const primary = (platform: DownloadPlatform) =>
+  const primaryOf = (platform: DownloadPlatform) =>
     resolvePrimaryPlatform(
       platform,
       available,
@@ -262,23 +288,21 @@ export function downloadMain({
   const refined = Object.fromEntries(
     (refinements[detected] ?? []).map((platform) => [
       platform,
-      primary(platform),
+      primaryOf(platform),
     ])
   );
-  const picks = new Set([primary(detected), ...Object.values(refined)]);
+  const primary = primaryOf(detected);
+  const picks = new Set([primary, ...Object.values(refined)]);
   const device = isMobilePlatform(detected) ? 'mobile' : 'desktop';
 
-  return `<main id="main" tabindex="-1" data-detected="${detected}" data-primary="${primary(detected)}" data-device="${device}" data-refine="${esc(JSON.stringify(refined))}">${inline(refineScript)}
+  return `<main id="main" tabindex="-1" data-detected="${detected}" data-primary="${primary}" data-device="${device}" data-refine="${esc(JSON.stringify(refined))}">${inline(refineScript)}
   <section class="hero"><div class="wrap dl-top">
-    <div><h1>${t('title')}</h1><p class="lead">${t(syncsEverywhere(newDesktops) ? 'intro' : 'intro_plain')}</p>
-      ${Array.from(picks, (platform) => pick(t, locale, options[platform])).join('')}</div>
+    <div><h1>${t('title')}</h1>
+      ${Array.from(picks, (platform) => pick(t, options[platform])).join('')}</div>
     ${picture(locale)}
   </div></section>
-  ${platforms(t, locale, options)}
-  ${
-    newDesktops.macos
-      ? `<div class="wrap dl-last">${cli(t)}${lumenLink(t, locale)}</div>`
-      : `<div class="wrap dl-pair dl-last">${lumen(t, locale)}${cli(t)}</div>`
-  }
+  ${devices(t, locale, options)}
+  ${before(t, options, primary)}
+  ${goodToKnow(t, locale, options)}
 </main>`;
 }

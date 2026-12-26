@@ -59,20 +59,15 @@ describe('desktop beta platform cards', () => {
         label: 'Download for Windows',
         shortLabel: 'Download',
       },
-      requirements: 'Windows 10 or later, 64-bit Intel or AMD',
-      details: {
-        version: 'Version 0.27.28 (build 1000001)',
-        size: '1 MB',
-        links: [{ href: `${base}/tag/${tag}` }],
-        sha256,
-      },
+      facts: '0.27.28 beta · 1 MB · Windows 10 or later, 64-bit Intel or AMD',
+      note: { title: 'The installer isn’t signed', sha256 },
     });
-    expect(options.windows.details?.note).toContain(
+    expect(options.windows.note?.texts.join()).toContain(
       'SmartScreen may warn you.'
     );
     expect(options.linux.action).toBeNull();
     expect(options.linux.missing).toBeUndefined();
-    expect(options.linux.details).toBeUndefined();
+    expect(options.linux.help).toBeUndefined();
     expect(options.web.action?.href).toBe('/login');
   });
 
@@ -98,12 +93,13 @@ describe('desktop beta platform cards', () => {
 
     expect(options.macos).toEqual({
       platform: 'macos',
-      name: 'macOS',
-      requirements: 'macOS 13.5 or later',
+      name: 'Mac',
+      lead: 'Your work, on your Mac.',
+      facts: 'macOS 13.5 or later',
       action: options.web.action,
       missing: {
         label: 'Not available right now',
-        note: 'We only offer macOS builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.',
+        note: 'We only offer Mac builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.',
       },
     });
     expect(options.macos.action).toEqual({
@@ -117,7 +113,7 @@ describe('desktop beta platform cards', () => {
         action: {
           href: `${base}/download/${tag}/${DESKTOP_PACKAGES[platform].name}`,
         },
-        details: { version: 'Version 0.27.58 (build 1000040)', size: '1 MB' },
+        facts: expect.stringMatching(/^0\.27\.58 beta · 1 MB · /),
       });
   });
 
@@ -135,7 +131,7 @@ describe('desktop beta platform cards', () => {
   it('says the release data is unreadable instead of promising a download', () => {
     const options = buildDownloadOptions(t, null, mobile, status);
     for (const [platform, name] of [
-      ['macos', 'macOS'],
+      ['macos', 'Mac'],
       ['windows', 'Windows'],
       ['linux', 'Linux'],
     ] as const)
@@ -164,14 +160,19 @@ describe('desktop beta platform cards', () => {
         label: 'Get the beta',
         external: true,
       });
-      expect(option('unknown').details).toBeUndefined();
+      // No version is known, so none is named.
+      expect(option('unknown').facts).toMatch(/^(?:iOS|Android) /);
+      expect(option('unknown').note?.links).toMatchObject([
+        { href: '/contact' },
+      ]);
       const requestAccess = { href: '/contact', label: 'Request early access' };
       expect(option(null).action).toMatchObject(requestAccess);
       expect(option('unknown', null).action).toMatchObject(requestAccess);
+      expect(option('unknown', null).note).toBeUndefined();
     }
   );
 
-  it('offers the store first and keeps the beta in the details', () => {
+  it('offers the store first and keeps the beta in the note', () => {
     const store = {
       url: 'https://apps.apple.com/app/example',
       release: { version: '1.2.0', build: null },
@@ -190,15 +191,16 @@ describe('desktop beta platform cards', () => {
       href: store.url,
       label: 'Get the app',
     });
-    expect(ios(store).details).toMatchObject({
-      version: 'Version 1.2.0',
-      links: [{ href: betaUrl, label: 'Join the beta' }, {}],
-    });
+    expect(ios(store).facts).toBe('1.2.0 · iOS or iPadOS 15 or later');
+    expect(ios(store).note?.links).toMatchObject([
+      { href: betaUrl, label: 'Join the beta · iPhone and iPad' },
+      { href: '/contact' },
+    ]);
     expect(ios(null).action).toMatchObject({
       href: betaUrl,
       label: 'Get the beta',
     });
-    expect(ios(null).details?.version).toBe('Version 1.3.0 (build 7)');
-    expect(ios(null).details?.links[0]?.href).toBe('/contact');
+    expect(ios(null).facts).toBe('1.3.0 · iOS or iPadOS 15 or later');
+    expect(ios(null).note?.links).toMatchObject([{ href: '/contact' }]);
   });
 });

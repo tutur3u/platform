@@ -7621,13 +7621,14 @@
     "yesterday": "Hôm qua"
   },
   "desktop_download": {
+    "about_beta": "Về bản beta",
     "android": {
       "name": "Android",
       "requirements": "Android 7.0 trở lên"
     },
     "badge": "Tải Tuturuuu",
+    "before_install": "Trước khi cài đặt",
     "beta_opt_in": "Tham gia bản beta",
-    "changelog": "Ghi chú phát hành di động",
     "checksum": "Mã kiểm tra SHA-256",
     "cli": {
       "copied": "Đã sao chép",
@@ -7640,7 +7641,6 @@
     },
     "coming_soon": "Sắp ra mắt",
     "description": "Ứng dụng cho điện thoại, máy tính bảng và máy tính.",
-    "details": "Phiên bản, mã kiểm tra, cách cài đặt",
     "download": "Tải xuống",
     "download_earlier": "Tải ứng dụng cũ",
     "download_for": "Tải cho {platform}",
@@ -7651,17 +7651,32 @@
     "download_unproven": "Hiện chưa có bản tải xuống",
     "download_unproven_note": "Chúng tôi chỉ cung cấp bản {platform} đã qua kiểm tra cài đặt và hiện chưa có bản nào. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
     "earlier_app": "Ứng dụng Tuturuuu cũ cho {platform}",
+    "folds": {
+      "install_help": "Cách cài đặt và mã kiểm tra",
+      "lumen_data": "Lumen và dữ liệu của bạn",
+      "older_app": "Chuyển từ ứng dụng cũ"
+    },
     "get_app": "Tải ứng dụng",
     "get_beta": "Nhận bản beta",
+    "good_to_know": "Nên biết",
     "groups": {
       "computer": "Máy tính",
       "mobile": "Điện thoại và máy tính bảng"
     },
-    "intro": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính, luôn đồng bộ với nhau.",
-    "intro_plain": "Ứng dụng cho điện thoại, máy tính bảng và máy tính.",
     "ios": {
       "name": "iPhone và iPad",
       "requirements": "iOS hoặc iPadOS 15 trở lên"
+    },
+    "known_issues": "Vấn đề đã biết",
+    "known_issues_in": "Vấn đề đã biết trong bản {version}",
+    "lead": {
+      "android": "Công việc của bạn, ngay trên điện thoại hoặc máy tính bảng.",
+      "ios": "Công việc của bạn, ngay trên iPhone hoặc iPad.",
+      "linux": "Công việc của bạn, ngay trên Linux.",
+      "macos": "Công việc của bạn, ngay trên máy Mac.",
+      "no_account": "Không cần tài khoản.",
+      "web": "Công việc của bạn, ngay trên trình duyệt.",
+      "windows": "Công việc của bạn, ngay trên máy tính Windows."
     },
     "linux": {
       "installation": "Mở tệp .deb bằng trình quản lý gói để cài đặt Tuturuuu và các gói phụ thuộc.",
@@ -7671,71 +7686,68 @@
     "lumen": {
       "all_files": "Tất cả tệp Lumen",
       "already": "Bạn đang dùng Lumen?",
-      "description": "Ghi chú, công việc và dữ liệu nghiên cứu nằm trên máy tính của bạn. Không cần tài khoản.",
       "download_lumen": "Tải Lumen cho Mac",
-      "download_mac": "Tải cho Mac",
       "mac_note": "Apple silicon, macOS 13 trở lên.",
-      "preview": "Bản nghiên cứu thử nghiệm",
+      "tar_check": "Hãy kiểm tra xem tệp có trống không",
       "tar_link": "Xem việc cần làm",
-      "tar_note": "Nếu bạn đã lưu tệp TAR bằng ứng dụng Lumen cho máy Mac trước bản 0.7.1, hãy kiểm tra xem tệp đó có trống không. Hãy cập nhật Lumen trước khi lưu lại, rồi kiểm tra cả tệp mới."
+      "tar_note": "Nếu bạn đã lưu tệp TAR bằng ứng dụng Lumen cho máy Mac trước bản 0.7.1, hãy kiểm tra xem tệp đó có trống không. Hãy cập nhật Lumen trước khi lưu lại, rồi kiểm tra cả tệp mới.",
+      "tar_question": "Bạn đã lưu tệp TAR bằng Lumen trước bản 0.7.1?"
     },
     "macos": {
       "installation": "Dùng được trên máy Mac có Apple silicon hoặc Intel. Mở tệp .dmg rồi kéo Tuturuuu vào thư mục Ứng dụng.",
-      "name": "macOS",
+      "name": "Mac",
       "requirements": "macOS {version} trở lên"
     },
     "mobile_invite": "Bản beta có thể cần lời mời. Hãy dùng tài khoản Apple hoặc Google bạn đã đăng ký truy cập sớm.",
     "navigation_description": "Điện thoại, máy tính, web và CLI",
     "new_desktop": {
+      "app_for": "{app} {version} cho {platform}",
       "apple_silicon": "Apple silicon, macOS {version} trở lên",
-      "get_intel": "Tải bản cho Mac Intel",
-      "good_to_know": "Nên biết",
-      "google_sign_in_coming": "Đăng nhập bằng Google trong ứng dụng Mac cũng sẽ có sau.",
-      "intel": "Dùng máy Mac Intel?",
+      "intel_and_devices": "Mac Intel và thiết bị khác",
+      "intel_mac": "Mac Intel",
       "intel_processor": "Bộ xử lý Intel, macOS {version} trở lên",
       "lumen_cloud": "Nếu bạn dùng mô hình AI đám mây trong Lumen, mô hình đó sẽ nhận phần văn bản mà nó đọc.",
-      "lumen_copy": "Ứng dụng này có thể sao chép dữ liệu của bạn từ ứng dụng Lumen riêng, nhưng chỉ khi Lumen trong Tuturuuu còn trống. Nếu cả hai đều có dữ liệu thì không có gì bị thay đổi, và bạn vẫn có thể tiếp tục dùng ứng dụng Lumen riêng.",
       "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa. Một số thiết lập hiển thị của Lumen, chẳng hạn như tên và từ khóa tìm kiếm của các chế độ xem đã lưu, cũng được lưu bên ngoài thư mục của Lumen, ở một nơi khác trong thư mục của Tuturuuu trên máy Mac này. Ở đó chúng cũng không được mã hóa, và có thể vẫn còn lại sau khi bạn xóa vĩnh viễn một dự án hoặc chỉ xóa thư mục của Lumen. Nếu bạn xóa vĩnh viễn một bản ghi, chế độ xem đã lưu có chứa từ ngữ của bản ghi đó vẫn còn cho đến khi bạn xóa chế độ xem ấy.",
       "lumen_keep": "Nếu bạn có dữ liệu trong ứng dụng Lumen riêng, hãy tiếp tục dùng ứng dụng đó. Chúng tôi đang chuẩn bị một bản cập nhật có thể sao chép dữ liệu đó sang Tuturuuu, nhưng chỉ khi Lumen trong Tuturuuu còn trống.",
       "lumen_link": "Hãy tắt LM Link trong LM Studio nếu bạn dùng nó cho các dự án Lumen được đặt là “Chỉ trên máy Mac này”. Nếu không, nội dung có thể được gửi đến một máy khác mà bạn đã liên kết.",
-      "lumen_models": "Sau khi sao chép dữ liệu từ ứng dụng Lumen riêng, hãy nhập lại khóa AI trong phần cài đặt của Lumen. Sau đó, hãy chọn lại các mô hình AI ở mục Mô hình, kể cả cho gợi ý, liên kết và tìm kiếm. Chỉ các mô hình chạy trong Ollama trên máy Mac này và mô hình tìm kiếm có sẵn của Lumen được giữ lại. Riêng với “Tạo bản ghi”, bạn luôn cần chọn lại mô hình. Các cuộc trò chuyện cũ vẫn giữ mô hình của mình. Nếu bạn dùng máy chủ mô hình trên máy tính khác, hãy nhập lại địa chỉ của máy chủ đó. Tính năng tìm trên web trong trò chuyện sẽ tắt cho đến khi bạn bật lại. Trước khi một mô hình trên internet hoặc trên máy tính khác đọc bản ghi của bạn trong nền, Lumen trong Tuturuuu sẽ hỏi lại bạn.",
       "lumen_samples": "Lumen hiện chỉ có dữ liệu mẫu. Mọi thứ trong đó sẽ bị xóa khi bạn đóng Lumen.",
-      "lumen_servers": "Các dự án Lumen được đặt là “Chỉ trên máy Mac này” từ chối các máy chủ mô hình khác ngoài Ollama và LM Studio, chẳng hạn llama.cpp hoặc vLLM.",
-      "lumen_tar": "Tạm thời đừng lưu tệp TAR từ Lumen trong ứng dụng này. Tệp có thể trống hoặc thiếu nội dung, nên hãy giữ lại tệp gốc.",
+      "lumen_tar": "Tạm thời đừng lưu tệp TAR từ Lumen trong ứng dụng này: tệp có thể trống hoặc thiếu nội dung, nên hãy giữ lại tệp gốc.",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",
-      "no_account": "Dùng được mà không cần tài khoản. Đăng nhập sẽ có sau.",
       "password_store": "Công việc và Lịch cần có kho mật khẩu, chẳng hạn như GNOME Keyring. Ứng dụng sẽ báo cho bạn nếu thiếu.",
       "replaces": "Ứng dụng này thay thế ứng dụng Tuturuuu cũ trong thư mục Ứng dụng. Dữ liệu từ ứng dụng cũ và ứng dụng Lumen riêng không được chuyển sang.",
-      "replaces_older": "Ứng dụng này thay thế ứng dụng Tuturuuu cũ trong thư mục Ứng dụng. Dữ liệu từ ứng dụng cũ không được chuyển sang.",
-      "sign_in": "Cần đăng nhập?",
-      "sign_in_or_intel": "Cần đăng nhập hoặc dùng máy Mac Intel?",
-      "version_beta": "{version} beta",
-      "version_build": "{version} (bản dựng {build})"
+      "version_beta": "{version} beta"
     },
     "opens_new_tab": "(mở trong thẻ mới)",
-    "platforms": "Tất cả nền tảng",
+    "other_devices": "Thiết bị khác",
     "qr": {
-      "description": "Đang dùng máy tính? Quét mã này bằng điện thoại.",
+      "description": "Quét mã bằng điện thoại.",
       "label": "Mã QR dẫn đến trang tải Tuturuuu"
     },
-    "release_notes": "Ghi chú phát hành",
     "request_access": "Yêu cầu truy cập sớm",
+    "sign_in": {
+      "browser": "Dùng Tuturuuu trên trình duyệt",
+      "mac": "Đăng nhập bằng Google hoặc cách khác qua trình duyệt trong ứng dụng Mac sẽ có sau.",
+      "missing": "Ứng dụng {platform} chưa hỗ trợ đăng nhập.",
+      "title": "Đăng nhập"
+    },
     "size": "{size} MB",
     "title": "Tải Tuturuuu",
-    "version": "Phiên bản {version}",
-    "version_build": "Phiên bản {version} (bản dựng {build})",
     "web": {
       "action": "Mở trên trình duyệt",
-      "requirements": "Phiên bản mới của Chrome, Edge, Firefox hoặc Safari",
-      "title": "Hoặc dùng Tuturuuu trên trình duyệt"
+      "name": "Trình duyệt",
+      "note": "Không cần cài đặt.",
+      "open": "Mở",
+      "requirements": "Phiên bản mới của Chrome, Edge, Firefox hoặc Safari"
     },
+    "whats_new": "Có gì mới",
     "windows": {
       "installation": "Hãy kiểm tra mã SHA-256 trước khi chạy bộ cài. Nếu thiết bị chặn cài đặt, hãy dùng Tuturuuu trên trình duyệt.",
       "legacy_update": "Bản beta Windows được cài trước ngày 21/11/2026 hiển thị phiên bản 1.0.0 và cần được cập nhật thủ công.",
-      "may_be_unsigned": "Bộ cài beta Windows có thể chưa được ký số. SmartScreen có thể hiển thị cảnh báo.",
+      "may_be_unsigned": "Bộ cài có thể chưa được ký số",
       "name": "Windows",
       "requirements": "Windows {version} trở lên, Intel hoặc AMD 64-bit",
-      "unsigned": "Bộ cài beta Windows này chưa được ký số. SmartScreen có thể hiển thị cảnh báo."
+      "smartscreen": "SmartScreen có thể hiển thị cảnh báo.",
+      "unsigned": "Bộ cài chưa được ký số"
     }
   },
   "devbox-control": {

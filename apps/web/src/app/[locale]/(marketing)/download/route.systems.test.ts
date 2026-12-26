@@ -32,7 +32,13 @@ import { GET } from './route';
 
 const tag = 'desktop-v0.27.59-1000041';
 const base = 'https://github.com/tutur3u/platform/releases';
-const sha256 = 'a'.repeat(64);
+// Every file has a size and a checksum of its own.
+const earlier = {
+  windows: { size: 28, sha256: 'a'.repeat(64) },
+  macos: { size: 92, sha256: 'b'.repeat(64) },
+  linux: { size: 55, sha256: 'c'.repeat(64) },
+} as const;
+const earlierSystems = ['windows', 'macos', 'linux'] as const;
 const packageUrl = (platform: 'macos' | 'windows' | 'linux') =>
   `${base}/download/${tag}/${DESKTOP_PACKAGES[platform].name}`;
 const full = parseDesktopRelease({
@@ -40,13 +46,13 @@ const full = parseDesktopRelease({
   draft: false,
   prerelease: true,
   html_url: `${base}/tag/${tag}`,
-  body: `<!-- tuturuuu-desktop-macos-installed {"tag":"${tag}","sha256":"${sha256}"} -->`,
-  assets: Object.values(DESKTOP_PACKAGES).map(({ name }) => ({
-    name,
+  body: `<!-- tuturuuu-desktop-macos-installed {"tag":"${tag}","sha256":"${earlier.macos.sha256}"} -->`,
+  assets: earlierSystems.map((system) => ({
+    name: DESKTOP_PACKAGES[system].name,
     state: 'uploaded',
-    size: 1024 * 1024,
-    digest: `sha256:${sha256}`,
-    browser_download_url: `${base}/download/${tag}/${name}`,
+    size: earlier[system].size * 1024 * 1024,
+    digest: `sha256:${earlier[system].sha256}`,
+    browser_download_url: packageUrl(system),
   })),
 });
 // The copy that ships with the website has no macOS package.
@@ -58,8 +64,8 @@ const partial = full && {
 const never = new Promise<never>(() => undefined);
 const intelHints = { 'sec-ch-ua-arch': '"x86"', 'sec-ch-ua-bitness': '"64"' };
 
-/** Opens the page on a Mac and returns the links a selector finds. */
-async function open(headers: Record<string, string> = {}) {
+/** Opens the page on a Mac. */
+async function visit(headers: Record<string, string> = {}) {
   const response = await GET(
     new Request('https://tuturuuu.com/en/download', {
       headers: {
@@ -70,10 +76,13 @@ async function open(headers: Record<string, string> = {}) {
     }),
     { params: Promise.resolve({ locale: 'en' }) }
   );
-  const document = new DOMParser().parseFromString(
-    await response.text(),
-    'text/html'
-  );
+  const html = (await response.text()).replaceAll('&nbsp;', ' ');
+  return new DOMParser().parseFromString(html, 'text/html');
+}
+
+/** Opens the page on a Mac and returns the links a selector finds. */
+async function open(headers: Record<string, string> = {}) {
+  const document = await visit(headers);
   return (selector: string) =>
     Array.from(document.querySelectorAll(selector), (link) =>
       link.getAttribute('href')
@@ -101,8 +110,8 @@ const newMac: NewDesktopPackage = {
   app: 'Tuturuuu',
   version: '9.8.7',
   url: 'https://tuturuuu.com/desktop/download/9.8.7/Tuturuuu-macos-arm64.dmg',
-  size: 1024 * 1024,
-  sha256,
+  size: 180 * 1024 * 1024,
+  sha256: 'd'.repeat(64),
   minimumOs: '13',
   limits: ['sign_in'],
 };
@@ -110,6 +119,8 @@ const newIntel: NewDesktopPackage = {
   ...newMac,
   version: '9.9.0',
   url: 'https://tuturuuu.com/desktop/download/9.9.0/Tuturuuu-macos-x64.dmg',
+  size: 190 * 1024 * 1024,
+  sha256: 'e'.repeat(64),
 };
 const offer = (
   apps: Partial<
@@ -147,7 +158,7 @@ describe('the new app of one system', () => {
   it('keeps the earlier Mac app while the list of another system is late', async () => {
     offer({ macos: newMac, linux: never });
     const hrefs = await openAfter(1200);
-    expect(hrefs('.pick[data-platform=macos] a')).toEqual([
+    expect(hrefs('.dl-row a.btn').slice(0, 2)).toEqual([
       newMac.url,
       packageUrl('macos'),
     ]);
@@ -220,4 +231,45 @@ describe('the new app of one system', () => {
     const intel = await openAfter(2000, intelHints);
     expect(intel(lead)).toEqual([packageUrl('macos')]);
   });
+});
+
+it.each([
+  ['the earlier apps alone', {}],
+  ['a new app for one kind of Mac', { macos: newMac }],
+  ['new apps for both', { macos: newMac, macosIntel: newIntel }],
+])('shows every file with its own size and checksum: %s', async (_, apps) => {
+  offer(apps);
+  const files = [
+    ...earlierSystems.map((system) => ({
+      url: packageUrl(system),
+      size: earlier[system].size * 1024 * 1024,
+      sha256: earlier[system].sha256,
+    })),
+    ...Object.values(apps),
+  ];
+  for (const headers of [{}, intelHints]) {
+    const document = await visit(headers);
+    const nameOf = new Map<string, string | null>();
+    for (const place of document.querySelectorAll('.pick,.dl-row')) {
+      const href = place.querySelector('a.btn')?.getAttribute('href');
+      const file = files.find(({ url }) => url === href);
+      if (!file) continue;
+      expect(place.querySelector('.dl-facts,h4+p')?.textContent).toContain(
+        ` · ${file.size / 1024 / 1024} MB · `
+      );
+      const name = place.querySelector('h4')?.textContent;
+      if (name) nameOf.set(name, file.url);
+    }
+    const shown = Array.from(document.querySelectorAll('.dl-sum'), (sum) => {
+      let title = sum.previousElementSibling!;
+      while (title.tagName !== 'H3') title = title.previousElementSibling!;
+      // An app without a row has its link right below.
+      const link = sum.nextElementSibling?.querySelector('a[href]');
+      const name = title.textContent!.split(' · ')[0]!;
+      return [link?.getAttribute('href') ?? nameOf.get(name), sum.textContent];
+    });
+    expect(shown.sort()).toEqual(
+      files.map(({ url, sha256 }) => [url, sha256]).sort()
+    );
+  }
 });

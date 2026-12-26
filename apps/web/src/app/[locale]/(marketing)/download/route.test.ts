@@ -9,8 +9,8 @@ import { DESKTOP_PACKAGES, parseDesktopRelease } from '@/lib/desktop-downloads';
 import { refinePlatform } from '@/lib/download-platform';
 import { useNavigation } from '../../shared/navigation-config';
 import { messages } from './copy';
-import { LUMEN_MAC_URL } from './lumen';
-import { refineScript } from './script';
+import { LUMEN_MAC_URL, LUMEN_RELEASES_URL } from './lumen';
+import { openScript, refineScript } from './script';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
@@ -106,7 +106,10 @@ async function open(
 ) {
   const response = await visit(locale, platform, headers);
   const html = await response.text();
-  const document = new DOMParser().parseFromString(html, 'text/html');
+  const document = new DOMParser().parseFromString(
+    html.replaceAll('&nbsp;', ' '),
+    'text/html'
+  );
   const hrefs = (selector: string) =>
     Array.from(document.querySelectorAll(selector), (link) =>
       link.getAttribute('href')
@@ -137,43 +140,41 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
         '/login',
         '/contact',
         LUMEN_MAC_URL,
-        `${base}/tag/${tag}`,
-        'https://github.com/tutur3u/platform/blob/main/apps/mobile/CHANGELOG.md',
+        `${locale === 'vi' ? '/vi' : ''}/changelog`,
         `${getLaunchableApp('docs')?.productionUrl}/reference/packages/sdk`,
       ])
     );
-    const { lumen, mobile_invite, windows } = copy.desktop_download;
-    // Versions, checksums and install help are said once, in the details.
-    const details = document.querySelector('details.dl-details')!;
-    expect(details.hasAttribute('open')).toBe(false);
+    const { lumen, macos, mobile_invite, windows } = copy.desktop_download;
+    // Everything longer is folded, except what to read before installing.
+    const folds = Array.from(document.querySelectorAll('details.dl-fold'));
+    expect(folds).toHaveLength(3);
+    for (const item of folds) expect(item.hasAttribute('open')).toBe(false);
+    expect(folds[1]!.textContent).toContain(macos.installation);
+    expect(folds[1]!.textContent).toContain(windows.legacy_update);
+    expect(folds[1]!.querySelectorAll('.dl-sum')).toHaveLength(2);
+    const notes = Array.from(document.querySelectorAll('.dl-group'));
+    expect(notes.map(({ id }) => id)).toEqual([
+      'before-windows',
+      'before-mobile',
+    ]);
     for (const part of [
-      '0.27.63',
-      '0.27.59',
-      sha256,
-      mobile_invite,
-      copy.desktop_download.macos.installation,
       windows.may_be_unsigned,
+      windows.smartscreen,
+      windows.installation,
+      sha256,
     ])
-      expect(details.textContent).toContain(part);
-    details.remove();
-    expect(document.querySelector('main')!.textContent).not.toContain(
-      'SHA-256'
-    );
-    // Each download names its own version and build.
+      expect(notes[0]!.textContent).toContain(part);
+    expect(notes[1]!.textContent).toContain(mobile_invite);
+    for (const note of notes) expect(note.closest('details')).toBeNull();
+    // Each download names its own version.
     const shown = Array.from(
-      document.querySelectorAll('.dl-row .dl-version'),
-      (el) => el.textContent
+      document.querySelectorAll('.dl-row h4+p'),
+      (el) => el.textContent!.split(' · ')[0]
     );
-    expect(shown).toEqual(
-      ['0.27.63 1000045', '0.27.59 1000041']
-        .flatMap((release, index) => Array(index ? 3 : 2).fill(release))
-        .map((release) => {
-          const [version, build] = release.split(' ');
-          return copy.desktop_download.version_build
-            .replace('{version}', version)
-            .replace('{build}', build);
-        })
-    );
+    expect(shown).toEqual([
+      ...Array(3).fill('0.27.59 beta'),
+      ...Array(2).fill('0.27.63'),
+    ]);
     expect(document.querySelectorAll('main .qr')).toHaveLength(1);
     expect(document.querySelector('.dl-art')?.hasAttribute('inert')).toBe(true);
     expect(
@@ -188,15 +189,17 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
         link.getAttribute('href')
       )
     ).toEqual([
-      LUMEN_MAC_URL,
       `${locale === 'vi' ? '/vi' : ''}/changelog?app=lumen`,
+      LUMEN_MAC_URL,
+      LUMEN_RELEASES_URL,
     ]);
-    expect(section.lastElementChild?.textContent).toBe(
-      `${lumen.tar_note} ${lumen.tar_link}`
-    );
-    expect(section.querySelector('a')!.nextElementSibling?.textContent).toBe(
-      lumen.mac_note
-    );
+    // An open line leads there, because the note is about lost files.
+    const question = document.querySelector('a[href="#lumen-title"]')!;
+    expect(question.textContent).toBe(lumen.tar_check);
+    expect(question.closest('details')).toBeNull();
+    expect(question.parentElement!.textContent).toContain(lumen.tar_question);
+    for (const text of [lumen.tar_note, lumen.mac_note])
+      expect(section.textContent).toContain(text);
     expect(gzipSync(html).length).toBeLessThan(40 * 1024);
   });
 
@@ -307,10 +310,7 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
     const pick = document.querySelector('.pick[data-platform=macos]')!;
     expect(pick.querySelector('a')?.getAttribute('href')).toBe('/login');
     expect(pick.textContent).toContain(
-      copy.desktop_download.download_unproven_note.replace(
-        '{platform}',
-        'macOS'
-      )
+      copy.desktop_download.download_unproven_note.replace('{platform}', 'Mac')
     );
     const links = hrefs('main a');
     expect(links.join()).not.toContain(DESKTOP_PACKAGES.macos.name);
@@ -343,13 +343,13 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
     expect(response.status).toBe(200);
     const pick = document.querySelector('.pick[data-platform=macos]')!;
     expect(pick.textContent).toContain(
-      copy.desktop_download.download_unknown_note.replace('{platform}', 'macOS')
+      copy.desktop_download.download_unknown_note.replace('{platform}', 'Mac')
     );
     expect(pick.querySelector('a')?.getAttribute('href')).toBe('/login');
     expect(hrefs('main a').join()).not.toContain('/download/desktop-v');
     expect(hrefs('main a')).toContain(LUMEN_MAC_URL);
-    expect(document.querySelectorAll('.dl-row a')).toHaveLength(5);
-    expect(document.querySelector('.dl-details')).toBeNull();
+    expect(document.querySelectorAll('.dl-row a.btn')).toHaveLength(5);
+    expect(document.querySelector('.dl-sum')).toBeNull();
     expect(document.querySelector('footer')).not.toBeNull();
   });
 });
@@ -608,7 +608,51 @@ it('escapes release text before it enters the document', async () => {
   });
   const { document } = await open('en', 'ios');
   expect(document.querySelector('main img')).toBeNull();
-  expect(document.querySelector('.dl-details')!.textContent).toContain(
-    '<img src=x'
+  expect(document.querySelector('main')!.textContent).toContain('<img src=x');
+});
+
+it.each(['lumen', 'lumen-title', 'before-windows', ''])(
+  'opens only the fold that a link to #%s leads into',
+  async (id) => {
+    const { document } = await open('en');
+    const scrolled = vi.fn();
+    const focused = vi.fn();
+    for (const el of document.querySelectorAll<HTMLElement>('[id]'))
+      Object.assign(el, { scrollIntoView: scrolled, focus: focused });
+    const listen = vi.fn();
+    new Function('document', 'location', 'addEventListener', openScript)(
+      document,
+      { hash: id && `#${id}` },
+      listen
+    );
+    const opened = Array.from(document.querySelectorAll('.dl-fold[open]'));
+    const inside = id.startsWith('lumen');
+    expect(opened.map((el) => el.id)).toEqual(inside ? ['lumen'] : []);
+    expect(scrolled).toHaveBeenCalledTimes(inside ? 1 : 0);
+    expect(focused).toHaveBeenCalledTimes(inside ? 1 : 0);
+    expect(listen).toHaveBeenCalledWith('hashchange', expect.any(Function));
+  }
+);
+
+it('opens the fold again when the same link is clicked twice', async () => {
+  const { document } = await open('en');
+  for (const el of document.querySelectorAll<HTMLElement>('[id]'))
+    Object.assign(el, { scrollIntoView: vi.fn(), focus: vi.fn() });
+  const location = { hash: '#lumen-title' };
+  new Function('document', 'location', 'addEventListener', openScript)(
+    document,
+    location,
+    vi.fn()
   );
+  const fold = document.querySelector<HTMLDetailsElement>('#lumen')!;
+  const click = (href: string) =>
+    document
+      .querySelector(`main a[href="${href}"]`)!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  fold.open = false;
+  // Another link changes the address, which the page hears by itself.
+  click('#before-windows');
+  expect(fold.open).toBe(false);
+  click('#lumen-title');
+  expect(fold.open).toBe(true);
 });
