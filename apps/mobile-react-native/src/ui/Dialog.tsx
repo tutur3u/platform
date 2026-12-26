@@ -1,0 +1,130 @@
+import React from 'react';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Button } from './Button';
+import { Text } from './Text';
+import { useReducedMotion, useTheme } from './theme';
+
+export interface DialogProps {
+  visible: boolean;
+  title: string;
+  description?: string;
+  confirmLabel: string;
+  cancelLabel: string;
+  destructive?: boolean;
+  confirmLoading?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children?: React.ReactNode;
+  testID?: string;
+}
+
+export function Dialog({
+  visible,
+  title,
+  description,
+  confirmLabel,
+  cancelLabel,
+  destructive = false,
+  confirmLoading = false,
+  onConfirm,
+  onCancel,
+  children,
+  testID,
+}: DialogProps) {
+  const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+
+  const handleCancel = () => {
+    if (!confirmLoading) onCancel();
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType={reducedMotion ? 'none' : 'fade'}
+      onRequestClose={handleCancel}
+      statusBarTranslucent
+    >
+      <View style={[styles.backdrop, { padding: theme.space['6'] }]}>
+        <Pressable
+          disabled={confirmLoading}
+          accessibilityRole="button"
+          accessibilityLabel={cancelLabel}
+          accessibilityState={{ disabled: confirmLoading }}
+          onPress={handleCancel}
+          style={[styles.scrim, { backgroundColor: theme.colors.scrim }]}
+        />
+        <View
+          testID={testID}
+          accessibilityViewIsModal
+          style={[
+            styles.card,
+            theme.shadow.lg,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              borderRadius: theme.radius.xl,
+              padding: theme.space['5'],
+              gap: theme.space['3'],
+            },
+          ]}
+        >
+          <Text variant="heading" accessibilityRole="header">
+            {title}
+          </Text>
+          {description ? (
+            <Text variant="body-sm" tone="muted">
+              {description}
+            </Text>
+          ) : null}
+          {children}
+          <View
+            style={[
+              styles.actions,
+              { gap: theme.space['2'], marginTop: theme.space['2'] },
+            ]}
+          >
+            <Button
+              label={cancelLabel}
+              variant="outline"
+              disabled={confirmLoading}
+              onPress={handleCancel}
+              style={styles.actionButton}
+            />
+            <Button
+              label={confirmLabel}
+              variant={destructive ? 'destructive' : 'primary'}
+              loading={confirmLoading}
+              onPress={onConfirm}
+              style={styles.actionButton}
+            />
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrim: {
+    ...StyleSheet.absoluteFill,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 400,
+    borderWidth: 1,
+  },
+  actions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  actionButton: {
+    flex: 1,
+  },
+});

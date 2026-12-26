@@ -1,0 +1,261 @@
+export const enScreens1 = {
+  appsMoveDown: 'Move {app} down',
+  appsMoveUp: 'Move {app} up',
+  appsOrderSaveFailed: "Couldn't save app order. Try again.",
+  appsVisibilitySaveFailed: "Couldn't update app visibility. Try again.",
+  assistantAttachmentMeta: '{type} · {size}',
+  assistantAttachmentPreviewUnavailable:
+    'Preview unavailable for this file type.',
+  assistantAttachmentTypeMismatch: 'File type does not match name',
+  assistantAttachmentTypeUnverified: 'Type unverified',
+  assistantFormSendAction: 'Send',
+  assistantFormSendDescription: 'Mira receives this text from you:',
+  assistantFormSendTitle: 'Send to Mira?',
+  assistantLocalRemoveConfirmDescription:
+    'Remove the files of {name} from this phone?',
+  assistantMermaidPlainNotice: 'Diagram source',
+  assistantRenderUiChooseFiles: 'Choose files',
+  assistantRenderUiInputPlaceholder: 'Enter a value',
+  assistantRenderUiQuizCorrect: 'Correct',
+  assistantRenderUiQuizTryAgain: 'Try again',
+  assistantRenderUiSelectPlaceholder: 'Choose an option',
+  assistantRenderUiSubmitAction: 'Submit',
+  assistantRenderUiTapToFlip: 'Tap to flip',
+  assistantReportSelectReasonPlaceholder: 'Select a reason',
+  assistantStreamStoppedNotice:
+    'Answer stopped partway. Text received so far is shown above.',
+  assistantThemeBackgroundStylePlaceholder: 'Select a background style',
+  assistantThemeIntensityDecrease: 'Decrease background intensity',
+  assistantThemeIntensityIncrease: 'Increase background intensity',
+  assistantThemeIntensityPlaceholder: 'Select background intensity',
+  assistantThemeSelectPlaceholder: 'Select a color theme',
+  assistantThemeTextPlaceholder: 'Select a text color',
+  assistantToolChangeConfirmAction: 'Apply change',
+  assistantToolChangeConfirmDescription:
+    'Review the exact fields before applying this change.',
+  assistantToolChangeConfirmTitle: 'Confirm change?',
+  assistantToolLinkConfirmDescription: 'Open link on {host}?',
+  assistantToolLinkConfirmTitle: 'Open link?',
+  assistantUnknownResultLabel: 'Plain text result',
+  boardTrashAlreadyInTrashNote: '"{name}" is already in recently deleted.',
+  boardTrashBoardRequired: 'Choose a board.',
+  boardTrashBulkDeleteAllFailed:
+    'Could not delete {failed, plural, one{{failed} task} other{{failed} tasks}}: {names}.',
+  boardTrashBulkDeleteAllSuccess:
+    'Deleted {count, plural, one{{count} task} other{{count} tasks}} forever.',
+  boardTrashBulkDeletePartial:
+    'Deleted {succeeded, plural, one{{succeeded} task} other{{succeeded} tasks}} forever. {failed} failed: {names}.',
+  boardTrashBulkRestoreAllFailed:
+    'Could not restore {failed, plural, one{{failed} task} other{{failed} tasks}}: {names}.',
+  boardTrashBulkRestoreAllSuccess:
+    'Restored {count, plural, one{{count} task} other{{count} tasks}}.',
+  boardTrashBulkRestorePartial:
+    'Restored {succeeded, plural, one{{succeeded} task} other{{succeeded} tasks}}. {failed} failed: {names}.',
+  boardTrashConfirmPermanentCheck: 'I understand "{name}" cannot be recovered',
+  boardTrashConfirmPermanentTasksCheck:
+    '{count, plural, one{I understand "{name}" cannot be recovered} other{I understand these {count} tasks cannot be recovered}}',
+  boardTrashDeleteConfirmDescription:
+    '"{name}" will move to recently deleted and can be restored later.',
+  boardTrashDeleteConfirmTitle: 'Move "{name}" to trash?',
+  boardTrashDeleteForeverDescription:
+    'Permanently delete "{name}" and all of its lists and tasks? This action cannot be undone.',
+  boardTrashDeleteForeverTitle: 'Delete "{name}" forever?',
+  boardTrashDeleteSelectedDescription:
+    '{count, plural, one{Permanently delete "{name}"? This action cannot be undone.} other{Permanently delete {count} selected tasks ({names})? This action cannot be undone.}}',
+  boardTrashDeleteSelectedTitle:
+    '{count, plural, one{Delete "{name}" forever?} other{Delete {count} tasks forever?}}',
+  boardTrashDeselectAllLabel: 'Deselect all deleted tasks',
+  boardTrashMoveToTrashFirst: 'Move to trash instead',
+  boardTrashMoveToTrashHint:
+    'You can move "{name}" to recently deleted first and restore it later.',
+  boardTrashSelectAllLabel: 'Select all deleted tasks',
+  boardTrashWrongBoardError:
+    'Selected list does not belong to the chosen board.',
+  calendarConnectionsDisconnectFailed:
+    'Could not disconnect this account. Try again.',
+  calendarConnectionsToggleFailed: 'Could not update this calendar. Try again.',
+  calendarGuestInviteAddress: 'Invite {address}',
+  calendarRecurrenceEndingPlaceholder: 'Select end condition',
+  calendarRecurrenceMonthDayOverflowPlaceholder: 'Select overflow rule',
+  calendarRecurrenceMonthPatternPlaceholder: 'Select repeat basis',
+  calendarRecurrenceMonthPlaceholder: 'Select month',
+  calendarRecurrenceWeekIndexPlaceholder: 'Select week of month',
+  calendarYearNext: 'Next year',
+  calendarYearPrevious: 'Previous year',
+  chatAiSettingsSaved: 'Settings saved',
+  chatAttachmentFailed: 'Upload failed',
+  chatAttachmentLimitExceeded: 'Attach up to {limit} files per message.',
+  chatAttachmentRemove: 'Remove {name}',
+  chatAttachmentUnsafeUrl: 'Link cannot be opened.',
+  chatAttachmentUploadIncomplete: '"{name}" has not finished uploading.',
+  chatAttachmentUploading: 'Uploading',
+  chatDeleteConversationConfirmNamed:
+    'Delete "{title}"? This archives the chat for you, or leaves a group. It does not erase messages for everyone.',
+  chatDiscardDraftConfirm: 'Leave without sending?',
+  chatDiscardDraftDescription:
+    'Your typed message and chosen attachments will be lost.',
+  chatDiscardDraftLeave: 'Leave',
+  chatDiscardDraftStay: 'Stay',
+  chatFriendRequestInvalidEmail: 'Enter a valid email address.',
+  chatFriendRequestSent: 'Friend request sent',
+  chatJumpToNewest: 'Jump to newest',
+  chatJumpToNewestCount:
+    '{count, plural, one{{count} new message} other{{count} new messages}}',
+  chatLeaveConversationConfirmNamed:
+    'Leave "{title}"? You stop seeing this chat. Messages stay for the other people.',
+  chatLinkOpenHost: 'Open link on {host}',
+  chatMediaPause: 'Pause',
+  chatMediaPlay: 'Play',
+  chatMediaReplay: 'Replay',
+  chatMediaResetZoom: 'Reset zoom',
+  chatMediaVideoLoading: 'Loading video',
+  chatMediaZoomIn: 'Zoom in',
+  chatMediaZoomOut: 'Zoom out',
+  chatMessageDeleteFailed: "Couldn't delete this message. Try again.",
+  chatMessageSending: 'Sending',
+  chatParticipantLimitExceeded: 'Choose up to {limit} participants.',
+  chatReactionFailed: "Couldn't update reaction. Try again.",
+  chatSafetyOfflineNotice: 'Connect to the internet to report or block people.',
+  chatSafetyReportTitle: 'Report',
+  chatStreamingLabel: 'Replying...',
+  chatTextLimitExceeded: 'Must be {limit} characters or fewer.',
+  cmsPreservedConfig: 'Collection configuration',
+  cmsPreservedExtraFields: 'Other server fields ({fields})',
+  cmsPreservedFieldsTitle: 'Kept on save',
+  cmsPreservedMetadata: 'Entry metadata',
+  cmsPreservedProfileData: 'Profile data',
+  cmsPreservedSchedule: 'Publishing timestamps',
+  crmDeleteFeedbackConfirm: 'Delete this feedback for {group}?',
+  crmDeleteUserConfirmNamed: 'Delete {name}?',
+  crmGuardian: 'Guardian',
+  documentsFormatToolbarLabel: 'Formatting toolbar',
+  documentsLinkHost: 'Host: {host}',
+  documentsLinkInvalid: 'Link not allowed: {address}',
+  documentsLinkRemove: 'Leave empty to remove the link.',
+  documentsReadOnlyUnsupportedDescription:
+    'This document contains formatting that mobile cannot edit completely. Edit it on the web.',
+  documentsReadOnlyUnsupportedTitle: 'Read only on mobile',
+  documentsSaveOffline: 'Offline — not saved yet',
+  driveExportLinksAccessLabel: 'Who can open',
+  driveExportLinksAccessValue:
+    'Anyone with the link can open all files in this folder and its subfolders without signing in, also files added later.',
+  driveExportLinksCopyError: 'Could not copy link. Please try again.',
+  driveExportLinksCreateAction: 'Create export links',
+  driveExportLinksDurationDays:
+    '{count, plural, one {Lasts # day (or until revoked).} other {Lasts # days (or until revoked).}}',
+  driveExportLinksDurationHours:
+    '{count, plural, one {Lasts # hour (or until revoked).} other {Lasts # hours (or until revoked).}}',
+  driveExportLinksDurationLabel: 'Link duration',
+  driveExportLinksDurationMinutes:
+    '{count, plural, one {Lasts # minute (or until revoked).} other {Lasts # minutes (or until revoked).}}',
+  driveExportLinksDurationUnknown: 'Active until it expires or is revoked.',
+  driveExportLinksEmpty: 'No exportable files in this folder.',
+  driveExportLinksInvalidUrl: 'Unsupported link',
+  driveExportLinksShareError: 'Could not share link. Please try again.',
+  drivePreviewActionError: 'Could not complete this action. Please try again.',
+  drivePreviewCannotShow: 'Cannot preview this file in the app',
+  drivePreviewFileSizeLabel: 'Size',
+  drivePreviewFileTypeLabel: 'Type',
+  drivePreviewInvalidUrl: 'This file link is not supported.',
+  drivePreviewOpenElsewhereHint: 'Open this file in another app to view it.',
+  drivePreviewUnavailable: 'File preview unavailable',
+  drivePreviewUnknownType: 'Unknown file type',
+  drivePreviewWebFileBlocked:
+    'Web pages and SVG files are not rendered in the app. Open in another app to view.',
+  financeBillSplitAmountLabel: 'Amount: {amount}',
+  financeBillSplitAmountPlaceholder: '0',
+  financeBillSplitAmountTooHigh: 'Enter an amount up to the due transfer',
+  financeBillSplitConfirmSettlementAction: 'Record payment',
+  financeBillSplitConfirmSettlementTitle: 'Confirm settlement?',
+  financeBillSplitExactMismatchHidden: 'Shares do not match the hidden total',
+  financeBillSplitExactOverBy: 'Over by {amount}',
+  financeBillSplitExactShortBy: 'Short by {amount}',
+  financeBillSplitIncludeParticipant: 'Include {name}',
+  financeBillSplitInvalidShare: 'Enter a valid share',
+  financeBillSplitLeftoverUnit: 'Carries +{amount} rounding unit',
+  financeBillSplitLeftoverUnitHidden: 'Carries rounding unit',
+  financeBillSplitNeedAttendees: 'Include at least one person',
+  financeBillSplitPeopleLimitReached: 'Maximum 100 people per split',
+  financeBillSplitPercentageOverBy: 'Over by {percent}',
+  financeBillSplitPercentageShortBy: 'Short by {percent}',
+  financeBillSplitRecordOnlyNote:
+    'This only records the payment here. No money is moved and no wallet changes.',
+  financeBillSplitRecordSettlementTitle: 'Record settlement',
+  financeBillSplitShareLabel: 'Share',
+  financeBillSplitTitleRequired: 'Enter a bill name',
+  financeCheckpointsBatchLimitExceeded:
+    'Select at most 100 wallets per batch check.',
+  financeCheckpointsConfirmAdjustmentBody:
+    'Create an adjustment transaction of {amount} in {wallet} covering {period}?',
+  financeCheckpointsCurrencyMismatch:
+    'Currency mismatch between balance and wallet.',
+  financeCheckpointsDeleteConfirmWithWallet:
+    'Delete the checkpoint from {date} in {wallet}? This recalculates the wallet audit timeline.',
+  financeCheckpointsDescriptionTooLong:
+    'Description must be 500 characters or fewer.',
+  financeCheckpointsIntervalRange: '{start} – {end}',
+  financeCheckpointsIntervalTransactions:
+    '{count, plural, =0{No transactions} one{1 transaction} other{{count} transactions}}',
+  financeCheckpointsNoteTooLong: 'Note must be 500 characters or fewer.',
+  financeCheckpointsPeriodCovered: 'Period covered',
+  financeCheckpointsSelectTimePlaceholder: 'Select a time',
+  financeCreditSummaryEmpty: 'Credit summary is unavailable for this wallet',
+  financeDateOutOfRange: 'Choose a date within the allowed range',
+  financeDeleteWalletHasTransactions:
+    'This wallet has transactions, so nothing was deleted.',
+  financeDeleteWalletNamedConfirm:
+    "Delete {name}? Its transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link, and role access are deleted too. Linked debts, loans, and inventory records lose their wallet link. This can't be undone.",
+  financeDeleteWalletTitle: 'Delete {name}?',
+  financeExportCurrencyRequired:
+    'Set a workspace currency before exporting transactions.',
+  financeExportFileContents:
+    'The CSV file includes dates, exact amounts, types, descriptions, wallets, categories, tags, creators, and currencies.',
+  financeExportHiddenConfirmBody:
+    'Amounts are hidden on screen, but the CSV file will include the real transaction amounts and all matching fields.',
+  financeExportHiddenConfirmTitle: 'Export while amounts are hidden?',
+  financeExportReadyDetails:
+    '{count, plural, one{1 transaction ready in {fileName}.} other{{count} transactions ready in {fileName}.}}',
+  financeExportTooLarge:
+    'This export exceeds the 10 MB limit. Narrow your filters and try again.',
+  financeExportTransferUnsupported:
+    'Transfer-only exports are not supported. Choose another transaction filter.',
+  financeImportDelimiterPlaceholder: 'Select delimiter',
+  financeImportErrorHeader: 'Expected a header row and 7 columns.',
+  financeImportErrorQuotes: 'File has malformed quotes.',
+  financeImportErrorTooLarge: 'File exceeds the 5 MB limit.',
+  financeImportErrorTooManyRows: 'File exceeds the 10,000 transaction limit.',
+  financeImportFailedRowsTitle: 'Rows not saved',
+  financeImportNoSavedRows: 'No rows were saved.',
+  financeImportPreviewTotals: 'Preview totals',
+  financeImportReasonAmount: 'Invalid amount for this currency',
+  financeImportReasonCategory: 'Missing category',
+  financeImportReasonColumns: 'Expected 7 columns',
+  financeImportReasonCurrency: 'Invalid 3-letter currency code',
+  financeImportReasonDate: 'Invalid date (use DD/MM/YYYY)',
+  financeImportReasonWallet: 'Missing wallet',
+  financeImportReasonWalletMismatch:
+    'Wallet and currency must match one workspace wallet',
+  financeImportRowItem: 'Row {row}: {reason}',
+  financeImportSavedRows: 'Saved rows: {rows}',
+  financeImportUnreadableRowsTitle:
+    '{count, plural, one{1 row could not be read} other{{count} rows could not be read}}',
+  financeInterestDateInvalid: 'Enter a valid date (YYYY-MM-DD)',
+  financeInterestRateInvalid: 'Enter a rate from 0.01% to 100%',
+  financePromotionPercentPlaceholder: 'e.g. 10',
+  financeReportExcludedOtherCurrency:
+    '{count, plural, one{1 amount in another currency ({currencies}) was left out.} other{{count} amounts in other currencies ({currencies}) were left out.}}',
+  financeReportMissingRateCurrencies:
+    'Missing exchange rates for: {currencies}.',
+  financeSettingsEmpty: 'No finance settings available',
+  financeWalletBalanceHiddenRefused:
+    'The balance of this wallet is hidden from you',
+  financeWalletClearIcon: 'Clear icon',
+  financeWalletCreditLimitPlaceholder: '0.00',
+  financeWalletDayOfMonthPlaceholder: '1–31',
+  financeWalletDefaultArchiveRefused:
+    'Choose another default wallet before archiving this one',
+  financeWalletNameTooLong: 'Wallet name must be 255 characters or fewer',
+  habitsEditEntryTitle: 'Edit entry',
+  habitsEntryDateInvalid: 'Enter a valid date',
+  habitsEntryDeleteConfirmDetails: '{habit} · {date} · {value}',
+} as const;

@@ -1,0 +1,9 @@
+{
+  "baseId": "com.tuturuuu.app.mobile",
+  "flavors": {
+    "development": {
+      "suffix": ".dev",
+      "displayName": "[DEV] Tuturuuu"
+    }
+  }
+}
