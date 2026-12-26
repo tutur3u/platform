@@ -1,6 +1,6 @@
 import React from 'react';
 import { BackHandler } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import type { TaskEstimateBoard } from '../tasks_estimates/types';
@@ -214,7 +214,11 @@ describe('TaskSettingsScreen', () => {
       expect(screen.getByTestId('estimate-form-discard-dialog')).toBeTruthy();
       expect(activeHandlers).toHaveLength(0);
 
-      await fireEvent.press(screen.getByText(en.commonCancel));
+      await fireEvent.press(
+        within(screen.getByTestId('estimate-form-discard-dialog')).getByText(
+          en.commonCancel
+        )
+      );
       expect(screen.queryByTestId('estimate-form-discard-dialog')).toBeNull();
       expect(activeHandlers).toHaveLength(1);
 
@@ -224,7 +228,11 @@ describe('TaskSettingsScreen', () => {
       });
       expect(screen.getByTestId('estimate-form-discard-dialog')).toBeTruthy();
 
-      await fireEvent.press(screen.getByText(en.guestDiscardAction));
+      await fireEvent.press(
+        within(screen.getByTestId('estimate-form-discard-dialog')).getByText(
+          en.guestDiscardAction
+        )
+      );
       expect(screen.queryByTestId('estimate-form-sheet')).toBeNull();
     } finally {
       backSpy.mockRestore();

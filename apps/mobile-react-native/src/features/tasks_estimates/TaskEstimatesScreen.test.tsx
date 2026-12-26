@@ -1,6 +1,6 @@
 import React from 'react';
 import { BackHandler } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { formatMessage, getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import { TaskEstimateFormSheet } from './TaskEstimateFormSheet';
@@ -314,7 +314,11 @@ describe('TaskEstimatesScreen', () => {
       expect(onClose).not.toHaveBeenCalled();
       expect(activeHandlers).toHaveLength(0);
 
-      await fireEvent.press(getByText(en.commonCancel));
+      await fireEvent.press(
+        within(getByTestId('estimate-form-discard-dialog')).getByText(
+          en.commonCancel
+        )
+      );
       expect(queryByTestId('estimate-form-discard-dialog')).toBeNull();
       expect(activeHandlers).toHaveLength(1);
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import { getMessages } from '../../l10n';
 import { ThemeProvider } from '../../ui';
 import { parseBoundedAmount, TasksProgressScreen } from './TasksProgressScreen';
@@ -200,9 +200,11 @@ describe('TasksProgressScreen', () => {
     await fireEvent.press(closeButtons[closeButtons.length - 1]!);
     expect(screen.getByTestId('tasks-progress-quick-log-sheet')).toBeTruthy();
 
-    resolveSave();
-    await Promise.resolve();
-    await Promise.resolve();
+    await act(async () => {
+      resolveSave();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     expect(screen.queryByTestId('tasks-progress-quick-log-sheet')).toBeNull();
   });
 
@@ -250,9 +252,11 @@ describe('TasksProgressScreen', () => {
 
     expect(screen.queryByTestId('tasks-progress-quick-log-sheet')).toBeNull();
 
-    rejectSave(new Error('network'));
-    await Promise.resolve();
-    await Promise.resolve();
+    await act(async () => {
+      rejectSave(new Error('network'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     await fireEvent.press(screen.getByTestId('tasks-progress-quick-log'));
     expect(screen.getByTestId('tasks-progress-amount-input').props.value).toBe(
@@ -319,8 +323,10 @@ describe('TasksProgressScreen', () => {
       '10'
     );
     await fireEvent.press(screen.getByTestId('tasks-progress-save'));
-    await Promise.resolve();
-    await Promise.resolve();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     expect(
       screen.getByTestId('tasks-progress-save').props.accessibilityState
