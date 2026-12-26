@@ -6,9 +6,13 @@ import { LEAVE_AUDIO_DRAIN_MS } from '../../meeting-ai/leave-drain';
 export type SelfDrain = (deadlineMs: number) => Promise<boolean>;
 type FailureTranslator = Parameters<typeof showMeetingAiFailure>[0];
 
-/** Freeze the transcript while consent and the room connection still exist. */
+/**
+ * Ends capture at once, then finishes the transcript while consent and the room
+ * connection still exist.
+ */
 export async function leaveCall(
   {
+    endCapture,
     drainRoom,
     drainSelf,
     disconnect,
@@ -17,6 +21,7 @@ export async function leaveCall(
     stopRecording,
     guestMeetingId,
   }: {
+    endCapture: () => void;
     drainRoom: (deadlineMs: number) => Promise<void>;
     drainSelf: SelfDrain | null;
     disconnect: () => void;
@@ -29,10 +34,13 @@ export async function leaveCall(
   t: (key: Parameters<FailureTranslator>[0] | 'partial') => string
 ) {
   if (guestMeetingId) forgetMiraJoinTick(guestMeetingId);
-  const [room, self] = await Promise.allSettled([
-    Promise.resolve().then(() => drainRoom(LEAVE_AUDIO_DRAIN_MS)),
-    Promise.resolve().then(() => drainSelf?.(LEAVE_AUDIO_DRAIN_MS)),
+  // Both take over what was already heard before they first wait.
+  const drained = Promise.allSettled([
+    (async () => drainRoom(LEAVE_AUDIO_DRAIN_MS))(),
+    (async () => drainSelf?.(LEAVE_AUDIO_DRAIN_MS))(),
   ]);
+  endCapture();
+  const [room, self] = await drained;
   const incomplete =
     room.status === 'rejected' ||
     self.status === 'rejected' ||

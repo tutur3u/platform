@@ -314,7 +314,7 @@ export function ControlBar({
   const mic = (
     <ControlButton
       off={!micOn}
-      busy={busyDevices?.microphone}
+      busy={busyDevices?.microphone && !micOn}
       icon={micOn ? Mic : MicOff}
       locked={locked?.audio}
       note={exemptNote('audio')}
@@ -333,7 +333,7 @@ export function ControlBar({
   const camera = (
     <ControlButton
       off={!cameraOn}
-      busy={busyDevices?.camera}
+      busy={busyDevices?.camera && !cameraOn}
       icon={cameraOn ? Video : VideoOff}
       locked={locked?.video}
       note={exemptNote('video')}

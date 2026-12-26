@@ -37,6 +37,8 @@ export interface MeetRoomController extends ReturnType<
   useDefaultMicrophone: () => Promise<void>;
   selectDevice: (kind: 'audio' | 'video', deviceId: string) => Promise<void>;
   setBandwidthMode: (mode: import('./bandwidth').BandwidthMode) => void;
+  /** Ends camera, microphone and screen for good; the room stays connected. */
+  endCapture: () => void;
   leave: () => void;
   /** Publishes the focused activity, follow target and open board as presence. */
   updateActivityPresence: (

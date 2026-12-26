@@ -306,6 +306,7 @@ it.each(['the lobby', 'the call'])(
     else
       await leaveCall(
         {
+          endCapture: () => undefined,
           drainRoom: async () => undefined,
           drainSelf: null,
           disconnect: () => undefined,
@@ -360,6 +361,7 @@ it("never records one guest's off for the next guest in the tab", async () => {
       canManage: false,
       guestMeetingId: 'room',
       steps: () => ({
+        endCapture: () => undefined,
         drainRoom: async () => undefined,
         drainSelf: null,
         disconnect: () => undefined,

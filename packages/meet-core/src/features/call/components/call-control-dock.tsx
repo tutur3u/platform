@@ -5,6 +5,7 @@ import { MEET_REACTION_EMOJI_SUPPORTED } from '@tuturuuu/realtime/meet';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
+import { microphonePress } from '../hooks/call-media-actions';
 import type { useRoomRecording } from '../hooks/use-room-recording';
 import type { useSharedRoomAudio } from '../hooks/use-shared-room-audio';
 import { offersJoinQrPin } from '../hooks/use-stage-join-qr';
@@ -94,7 +95,11 @@ export function CallControlDock({
   onDrawer: (drawer: CallPanel | 'feedback') => void;
   sharedAudio: ReturnType<typeof useSharedRoomAudio>;
   busyDevices: Partial<Record<Device, boolean>>;
-  runMediaAction: (action: () => Promise<void>, device: Device) => void;
+  runMediaAction: (
+    action: () => Promise<void>,
+    device: Device,
+    turnsOff?: boolean
+  ) => void;
   recording: ReturnType<typeof useRoomRecording>;
   handRaised: boolean;
   participantCount: number;
@@ -244,14 +249,17 @@ export function CallControlDock({
         onToggleMic={() =>
           sharedAudio.microphonePaused
             ? runMediaAction(sharedAudio.useOwnMicrophone, 'microphone')
-            : runMediaAction(room.toggleMicrophone, 'microphone')
+            : runMediaAction(...microphonePress(room))
         }
-        onToggleCamera={() => runMediaAction(room.toggleCamera, 'camera')}
-        // Stop never waits for a share that is still being published.
+        onToggleCamera={() =>
+          runMediaAction(room.toggleCamera, 'camera', room.media.videoEnabled)
+        }
         onToggleScreen={() =>
-          room.media.screenEnabled
-            ? void room.toggleScreenShare()
-            : runMediaAction(room.toggleScreenShare, 'screen')
+          runMediaAction(
+            room.toggleScreenShare,
+            'screen',
+            room.media.screenEnabled
+          )
         }
         onToggleHand={() => room.raiseHand(!handRaised)}
         onTogglePanel={onDrawer}

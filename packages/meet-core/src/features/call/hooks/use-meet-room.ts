@@ -20,6 +20,7 @@ import {
 import { microphoneMids, withOpusResilience } from '../lib/audio-sdp';
 import { CameraEffects } from '../lib/camera-effects';
 import {
+  endLocalCapture,
   IDLE_MEDIA,
   INITIAL_PRESENCE_STATE,
   stopLocalCapture,
@@ -629,6 +630,10 @@ export function useMeetRoom({
     () => buildRemoteStreams(remoteMedia, sharingUsers),
     [buildRemoteStreams, remoteMedia, sharingUsers]
   );
+  const endCapture = useCallback(() => {
+    activeRef.current = false;
+    endLocalCapture(effects, localStreamRef, screenStreamRef);
+  }, [effects]);
   const leave = useCallback(() => {
     activeRef.current = false;
     meetRoomTools.close(meetingId, signalingRef.current);
@@ -664,6 +669,7 @@ export function useMeetRoom({
       stopLockedPreviewTracks(stream, localMediaLocks(stateRef.current));
       await adoptPreview(stream);
     },
+    endCapture,
     leave,
     cameraLook,
     setCameraLook,

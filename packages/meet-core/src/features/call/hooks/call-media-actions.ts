@@ -5,8 +5,21 @@ import { useTranslations } from 'next-intl';
 import { type RefObject, useRef, useState } from 'react';
 import { getMediaErrorDiagnostic, getMediaErrorKey } from '../lib/media-error';
 import { encodeRoomCode } from '../lib/room-code';
+import type { MeetRoomController } from '../lib/room-controller';
 
 export type CallDevice = 'microphone' | 'camera' | 'screen';
+
+/** While the microphone shows as on, a press only ever mutes, however often. */
+export function microphonePress(
+  room: Pick<
+    MeetRoomController,
+    'media' | 'muteMicrophone' | 'toggleMicrophone'
+  >
+) {
+  const on = room.media.audioEnabled;
+  const press = on ? room.muteMicrophone : room.toggleMicrophone;
+  return [press, 'microphone', on] as const;
+}
 
 /**
  * Runs one device action at a time per device, marks it busy for the
@@ -24,9 +37,16 @@ export function useCallMediaActions(
   const pending = useRef(new Set<CallDevice>());
   const runMediaAction = async (
     action: () => Promise<void>,
-    device: CallDevice
+    device: CallDevice,
+    /** The device is on, so this action turns it off. */
+    turnsOff = false
   ) => {
-    if (pending.current.has(device) || leftRef.current) return;
+    if (leftRef.current) return;
+    if (pending.current.has(device)) {
+      // Off never waits for the connection that turning on still needs.
+      if (turnsOff) await action().catch(() => undefined);
+      return;
+    }
     pending.current.add(device);
     setBusyDevices((current) => ({ ...current, [device]: true }));
     const id = `meet-media-${device}`;

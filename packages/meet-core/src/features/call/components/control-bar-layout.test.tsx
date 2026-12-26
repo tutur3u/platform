@@ -104,6 +104,24 @@ it('keeps Stop sharing usable while the share is still starting', () => {
   expect((start as HTMLButtonElement).disabled).toBe(true);
 });
 
+it('keeps mute and camera off usable while either is still starting', () => {
+  viewport(false);
+  const onToggleMic = vi.fn();
+  const onToggleCamera = vi.fn();
+  const busyDevices = { camera: true, microphone: true };
+  show({
+    busyDevices,
+    cameraOn: true,
+    micOn: true,
+    onToggleCamera,
+    onToggleMic,
+  });
+  fireEvent.click(screen.getByRole('button', { name: call.mute }));
+  fireEvent.click(screen.getByRole('button', { name: call.camera_off }));
+  expect(onToggleMic).toHaveBeenCalledOnce();
+  expect(onToggleCamera).toHaveBeenCalledOnce();
+});
+
 it('marks a muted mic and a camera that is off by shape and pressed state, not colour alone', () => {
   viewport(false);
   show({ micOn: false, cameraOn: false });

@@ -31,6 +31,7 @@ function openTab(options: Partial<Options> = {}) {
     canManage: false,
     guestMeetingId: 'room',
     steps: () => ({
+      endCapture: () => undefined,
       drainRoom: async () => void log.push('room drained'),
       drainSelf: async () => {
         log.push('self drained');
@@ -79,6 +80,7 @@ it('ends a guest session once, after every leave step', async () => {
   let finishNotes!: () => void;
   const { result } = openTab({
     steps: () => ({
+      endCapture: () => undefined,
       drainRoom: async () => undefined,
       drainSelf: null,
       disconnect: () => void log.push('disconnected'),
@@ -140,6 +142,29 @@ it.each([
   act(() => tab.result.current.leaveNow());
   expect(f.forget).not.toHaveBeenCalled();
   expect(log.filter((entry) => entry.startsWith('guest'))).toEqual([]);
+});
+
+it.each([
+  ['Leave', undefined],
+  ['the end of the meeting', { ended: true }],
+  ['a removal', { admission: 'denied' as const }],
+])('ends capture at once on %s', (_name, state) => {
+  const endCapture = vi.fn();
+  const waiting = () => new Promise<never>(() => {});
+  const tab = openTab({
+    steps: () => ({
+      disconnect: () => undefined,
+      drainRoom: waiting,
+      drainSelf: null,
+      endCapture,
+      finish: waiting,
+      onDisconnected: () => undefined,
+      stopRecording: waiting,
+    }),
+  });
+  if (state) tab.change(state);
+  else act(() => tab.result.current.leaveNow());
+  expect(endCapture).toHaveBeenCalledOnce();
 });
 
 it('keeps the session through a reload and a lost connection', async () => {

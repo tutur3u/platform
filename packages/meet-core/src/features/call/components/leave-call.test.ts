@@ -45,6 +45,7 @@ it('waits for both transcript drains and disconnects before notes finish', async
       drainSelf,
       finish,
       disconnect,
+      endCapture: () => {},
       onDisconnected,
       stopRecording: async () => {},
       guestMeetingId: 'room',
@@ -64,6 +65,28 @@ it('waits for both transcript drains and disconnects before notes finish', async
   expect(peekMiraJoinChoice('room')).toBeNull();
   completeNotes();
   await leaving;
+});
+
+it('ends capture at once, whatever the transcript is waiting for', () => {
+  const log: string[] = [];
+  const hangs = (name: string) => () => {
+    log.push(name);
+    return new Promise<never>(() => {});
+  };
+  void leaveCall(
+    {
+      drainRoom: hangs('room transcript'),
+      drainSelf: hangs('own transcript'),
+      endCapture: () => void log.push('capture ended'),
+      finish: hangs('notes'),
+      disconnect: () => void log.push('disconnected'),
+      onDisconnected: () => {},
+      stopRecording: hangs('recording'),
+      guestMeetingId: undefined,
+    },
+    (key) => key
+  );
+  expect(log).toEqual(['room transcript', 'own transcript', 'capture ended']);
 });
 
 it.each([

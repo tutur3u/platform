@@ -56,6 +56,17 @@ export function usePresenceTransport(
   return allowed;
 }
 
+/** Ends camera, microphone and screen of the call, at once and silently. */
+export function endLocalCapture(
+  effects: CameraEffects,
+  local: Ref<MediaStream | null>,
+  screen: Ref<MediaStream | null>
+) {
+  effects.dispose();
+  for (const stream of [local.current, screen.current])
+    for (const track of stream?.getTracks() ?? []) track.stop();
+}
+
 export function stopLocalCapture(
   effects: CameraEffects,
   local: Ref<MediaStream | null>,
@@ -63,9 +74,7 @@ export function stopLocalCapture(
   setLocal: (stream: MediaStream | null) => void,
   setScreen: (stream: MediaStream | null) => void
 ) {
-  effects.dispose();
-  for (const stream of [local.current, screen.current])
-    for (const track of stream?.getTracks() ?? []) track.stop();
+  endLocalCapture(effects, local, screen);
   local.current = screen.current = null;
   setLocal(null);
   setScreen(null);

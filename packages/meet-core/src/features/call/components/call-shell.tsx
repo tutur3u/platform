@@ -241,6 +241,7 @@ function CallShellContent({
     canManage,
     guestMeetingId: requiresAccount ? meetingId : undefined,
     steps: () => ({
+      endCapture: room.endCapture,
       drainRoom: ai.drainForLeave,
       drainSelf: drainSelf.current,
       disconnect: room.leave,
@@ -626,8 +627,8 @@ function CallShellContent({
         onDrawer={setDrawer}
         sharedAudio={sharedAudio}
         busyDevices={mediaActions.busyDevices}
-        runMediaAction={(action, device) =>
-          void mediaActions.runMediaAction(action, device)
+        runMediaAction={(...action) =>
+          void mediaActions.runMediaAction(...action)
         }
         recording={recording}
         handRaised={selfHandRaised}
