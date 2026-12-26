@@ -160,7 +160,7 @@ vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
   deductAiCredits: vi.fn(),
 }));
 vi.mock('@tuturuuu/ai/tools/executors/markitdown', () => ({
-  executeConvertFileToMarkdown: mocks.convertFile,
+  convertFileToMarkdownWithHeldCharge: mocks.convertFile,
 }));
 
 function answer(call: FakeQueryCall) {

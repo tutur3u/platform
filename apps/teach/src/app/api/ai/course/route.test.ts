@@ -4,9 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 
 const mocks = vi.hoisted(() => ({
-  executeConvertFileToMarkdown: vi.fn(),
+  checkAiCredits: vi.fn(),
+  commit: vi.fn(),
+  convertFile: vi.fn(),
+  deductAiCredits: vi.fn(),
   generateObject: vi.fn(),
   google: vi.fn(() => 'google-model'),
+  release: vi.fn(),
   requireTeachWorkspaceAccess: vi.fn(),
   serverLogger: {
     error: vi.fn(),
@@ -27,9 +31,24 @@ vi.mock('@tuturuuu/ai/memory', () => ({
 }));
 
 vi.mock('@tuturuuu/ai/tools/executors/markitdown', () => ({
-  executeConvertFileToMarkdown: (
-    ...args: Parameters<typeof mocks.executeConvertFileToMarkdown>
-  ) => mocks.executeConvertFileToMarkdown(...args),
+  convertFileToMarkdownWithHeldCharge: (
+    ...args: Parameters<typeof mocks.convertFile>
+  ) => mocks.convertFile(...args),
+}));
+
+vi.mock('@tuturuuu/ai/chat/ai-data-consent', () => ({
+  enforceAiDataConsent: async () => null,
+}));
+
+vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
+  capMaxOutputTokensByCredits: async () => 5000,
+}));
+
+vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
+  checkAiCredits: (...args: Parameters<typeof mocks.checkAiCredits>) =>
+    mocks.checkAiCredits(...args),
+  deductAiCredits: (...args: Parameters<typeof mocks.deductAiCredits>) =>
+    mocks.deductAiCredits(...args),
 }));
 
 vi.mock('ai', () => ({
@@ -76,6 +95,32 @@ function createCourseRequest(overrides: Record<string, unknown> = {}) {
   }) as NextRequest;
 }
 
+/** A workspace whose module insert answers with `insertResult`. */
+function mockWorkspace(insertResult: { data: unknown; error: unknown }) {
+  const lookup = (data: unknown) =>
+    createMaybeSingleQuery({ data, error: null });
+  const insertModules = vi.fn(() => ({ select: async () => insertResult }));
+  const tables: Record<string, unknown> = {
+    workspace_course_module_groups: lookup({ id: 'module-group-1' }),
+    workspace_course_modules: {
+      insert: insertModules,
+      select: () => lookup({ sort_key: 4 }),
+    },
+    workspace_user_groups: lookup({ id: GROUP_ID, ws_id: 'workspace-1' }),
+  };
+  mocks.requireTeachWorkspaceAccess.mockResolvedValue({
+    normalizedWsId: 'workspace-1',
+    sbAdmin: { from: (table: string) => tables[table] },
+    userId: 'user-1',
+  });
+  return insertModules;
+}
+
+const SAVED = {
+  data: [{ id: 'module-1', name: 'Generated module', sort_key: 5 }],
+  error: null,
+};
+
 function createMaybeSingleQuery(result: { data: unknown; error: unknown }) {
   const query = {
     eq: vi.fn(() => query),
@@ -105,9 +150,21 @@ describe('course generation route', () => {
           },
         ],
       },
+      usage: { inputTokens: 900, outputTokens: 300 },
     });
-    mocks.executeConvertFileToMarkdown.mockResolvedValue({
-      creditsCharged: 100,
+    mocks.commit.mockResolvedValue(100);
+    mocks.release.mockResolvedValue(undefined);
+    mocks.checkAiCredits.mockResolvedValue({
+      allowed: true,
+      maxOutputTokens: null,
+      remainingCredits: 500,
+    });
+    mocks.deductAiCredits.mockResolvedValue({
+      creditsDeducted: 7,
+      success: true,
+    });
+    mocks.convertFile.mockResolvedValue({
+      charge: { commit: mocks.commit, release: mocks.release },
       markdown: '# Source syllabus',
       ok: true,
       title: 'Syllabus',
@@ -138,7 +195,7 @@ describe('course generation route', () => {
       permission: ['update_user_groups', 'view_user_groups'],
       wsId: 'workspace-1',
     });
-    expect(mocks.executeConvertFileToMarkdown).not.toHaveBeenCalled();
+    expect(mocks.convertFile).not.toHaveBeenCalled();
     expect(mocks.generateObject).not.toHaveBeenCalled();
   });
 
@@ -203,7 +260,7 @@ describe('course generation route', () => {
         totalModules: 1,
       },
     });
-    expect(mocks.executeConvertFileToMarkdown).toHaveBeenCalledWith(
+    expect(mocks.convertFile).toHaveBeenCalledWith(
       {
         fileName: 'syllabus.pdf',
         maxCharacters: 120_000,
@@ -216,8 +273,7 @@ describe('course generation route', () => {
       })
     );
 
-    const convertContext =
-      mocks.executeConvertFileToMarkdown.mock.calls[0]?.[1];
+    const convertContext = mocks.convertFile.mock.calls[0]?.[1];
     expect(
       convertContext.canReadUserGroupStorage({
         groupId: GROUP_ID,
@@ -256,8 +312,140 @@ describe('course generation route', () => {
       const response = await POST(createCourseRequest({ storagePath }));
 
       expect(response.status).toBe(403);
-      expect(mocks.executeConvertFileToMarkdown).not.toHaveBeenCalled();
+      expect(mocks.convertFile).not.toHaveBeenCalled();
       expect(mocks.generateObject).not.toHaveBeenCalled();
     }
   );
+
+  it('writes the course with the platform model and charges once it is saved', async () => {
+    const insertModules = mockWorkspace(SAVED);
+    const { POST } = await import('./route');
+    const response = await POST(createCourseRequest());
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).metadata.creditsCharged).toBe(100);
+    expect(mocks.google).toHaveBeenCalledWith('gemini-3.5-flash-lite');
+    expect(mocks.commit).toHaveBeenCalledOnce();
+    expect(insertModules.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.commit.mock.invocationCallOrder[0]!
+    );
+    expect(mocks.release).not.toHaveBeenCalled();
+    expect(mocks.checkAiCredits).not.toHaveBeenCalled();
+    expect(mocks.deductAiCredits).not.toHaveBeenCalled();
+  });
+
+  it('gives the credits back and keeps provider text private when the AI fails', async () => {
+    mockWorkspace(SAVED);
+    mocks.generateObject.mockRejectedValue(
+      new Error('model not found: private-document-sentinel')
+    );
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { POST } = await import('./route');
+    const response = await POST(createCourseRequest());
+
+    expect(response.status).toBe(500);
+    const message =
+      "We couldn't create the course. You weren't charged. Please try again in a few minutes.";
+    await expect(response.json()).resolves.toEqual({
+      code: 'COURSE_NOT_CREATED',
+      error: message,
+      message,
+    });
+    expect(mocks.release).toHaveBeenCalledExactlyOnceWith('course_not_created');
+    expect(mocks.commit).not.toHaveBeenCalled();
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('sentinel');
+  });
+
+  it('gives the credits back when the course cannot be saved', async () => {
+    mockWorkspace({
+      data: null,
+      error: { code: '23514', message: 'sentinel' },
+    });
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { POST } = await import('./route');
+    const response = await POST(createCourseRequest());
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ code: 'COURSE_NOT_CREATED' });
+    expect(mocks.release).toHaveBeenCalledOnce();
+    expect(mocks.commit).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledWith('Failed to generate course', {
+      code: '23514',
+      errorName: 'UnknownError',
+      step: 'module insert',
+    });
+  });
+
+  it.each([
+    [undefined, 500, 'COURSE_FILE_NOT_READ'],
+    ['INSUFFICIENT_CREDITS', 403, 'COURSE_CREDITS_INSUFFICIENT'],
+  ])(
+    'stops before the AI when conversion fails with %s',
+    async (code, status, expected) => {
+      mockWorkspace(SAVED);
+      mocks.convertFile.mockResolvedValue({
+        code,
+        error: 'internal',
+        ok: false,
+      });
+      const { POST } = await import('./route');
+      const response = await POST(createCourseRequest());
+
+      expect(response.status).toBe(status);
+      expect(await response.json()).toMatchObject({ code: expected });
+      expect(mocks.generateObject).not.toHaveBeenCalled();
+      expect(mocks.commit).not.toHaveBeenCalled();
+    }
+  );
+
+  describe('with the AI step billed', () => {
+    beforeEach(async () => {
+      const { courseAiStepBilling } = await import('./ai-step-billing');
+      courseAiStepBilling.enabled = true;
+    });
+
+    it('caps the output and charges both steps after saving', async () => {
+      const insertModules = mockWorkspace(SAVED);
+      const { POST } = await import('./route');
+      const response = await POST(createCourseRequest());
+
+      expect((await response.json()).metadata.creditsCharged).toBe(107);
+      expect(mocks.generateObject).toHaveBeenCalledWith(
+        expect.objectContaining({ maxOutputTokens: 5000 })
+      );
+      expect(mocks.deductAiCredits).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          inputTokens: 900,
+          modelId: 'google/gemini-3.5-flash-lite',
+          outputTokens: 300,
+          userId: 'user-1',
+          wsId: 'workspace-1',
+        })
+      );
+      expect(insertModules.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.deductAiCredits.mock.invocationCallOrder[0]!
+      );
+    });
+
+    it('charges nothing for a failed try', async () => {
+      mockWorkspace(SAVED);
+      mocks.generateObject.mockRejectedValue(new Error('unavailable'));
+      using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { POST } = await import('./route');
+      expect((await POST(createCourseRequest())).status).toBe(500);
+      expect(mocks.deductAiCredits).not.toHaveBeenCalled();
+      expect(mocks.commit).not.toHaveBeenCalled();
+      expect(mocks.release).toHaveBeenCalledOnce();
+    });
+
+    it('refuses without credits before calling the AI', async () => {
+      mockWorkspace(SAVED);
+      mocks.checkAiCredits.mockResolvedValue({ allowed: false });
+      const { POST } = await import('./route');
+      const response = await POST(createCourseRequest());
+      expect(response.status).toBe(403);
+      expect(mocks.generateObject).not.toHaveBeenCalled();
+      expect(mocks.release).toHaveBeenCalledOnce();
+    });
+  });
 });

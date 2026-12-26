@@ -1121,7 +1121,11 @@
         "title": "Drop a file here or click to browse"
       },
       "errors": {
+        "fileNotRead": "We couldn't read this file. You weren't charged. Please try another file, or try again in a few minutes.",
         "fileTooLarge": "File is too large ({fileSize}). Maximum size is {maxSize} MB.",
+        "notCreated": "We couldn't create the course. You weren't charged. Please try again in a few minutes.",
+        "notEnoughCredits": "You don't have enough AI credits to create this course. You weren't charged.",
+        "unknownOutcome": "We didn't get an answer. Check the module list before you try again.",
         "unsupportedFileType": "Unsupported file type. Please upload a PDF, Word document, or text file."
       },
       "status": {

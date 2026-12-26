@@ -1,14 +1,20 @@
 import { google } from '@ai-sdk/google';
 import { enforceAiDataConsent } from '@tuturuuu/ai/chat/ai-data-consent';
 import { withAiMemory } from '@tuturuuu/ai/memory';
-import { executeConvertFileToMarkdown } from '@tuturuuu/ai/tools/executors/markitdown';
+import {
+  convertFileToMarkdownWithHeldCharge,
+  type HeldConversionCharge,
+} from '@tuturuuu/ai/tools/executors/markitdown';
 import { requireTeachWorkspaceAccess } from '@tuturuuu/education-core/teach/api';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { TablesInsert } from '@tuturuuu/types';
+import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import { sanitizePathStrict } from '@tuturuuu/utils/storage-path';
 import { generateObject } from 'ai';
 import { NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
+import { admitCourseAiStep, chargeCourseAiStep } from './ai-step-billing';
+import { courseFailure, logCourseFailure } from './failure';
 import {
   COURSE_GENERATION_PROMPT,
   CourseGenerationSchema,
@@ -169,16 +175,15 @@ async function cleanupGeneratedCourseArtifacts({
   quizIds: string[];
   sbAdmin: TypedSupabaseClient;
 }) {
-  const cleanupErrors: Array<{ label: string; error: unknown }> = [];
   const runCleanup = async (
     label: string,
     operation: () => PromiseLike<{ error: unknown }>
   ) => {
     try {
       const { error } = await operation();
-      if (error) cleanupErrors.push({ label, error });
+      if (error) logCourseFailure(`cleanup of ${label}`, error);
     } catch (error) {
-      cleanupErrors.push({ label, error });
+      logCourseFailure(`cleanup of ${label}`, error);
     }
   };
 
@@ -211,18 +216,15 @@ async function cleanupGeneratedCourseArtifacts({
       sbAdmin.from('workspace_course_modules').delete().in('id', moduleIds)
     );
   }
-
-  if (cleanupErrors.length) {
-    console.error('Failed to clean up generated course artifacts', {
-      cleanupErrors,
-    });
-  }
 }
 
 // ─── Route Handler ───────────────────────────────────────────────────────────
 
 export const POST = withSessionAuth(
   async (request, context) => {
+    // Set while the conversion credits are held; whatever ends the request
+    // before the course is saved gives them back.
+    let heldCharge: HeldConversionCharge | null = null;
     try {
       const supabase = context.supabase;
 
@@ -335,10 +337,8 @@ export const POST = withSessionAuth(
         .maybeSingle();
 
       if (groupError) {
-        return NextResponse.json(
-          { error: 'Failed to verify user group', message: groupError.message },
-          { status: 500 }
-        );
+        logCourseFailure('group lookup', groupError);
+        return courseFailure('COURSE_NOT_CREATED');
       }
       if (!group) {
         return NextResponse.json(
@@ -348,7 +348,7 @@ export const POST = withSessionAuth(
       }
 
       // 5. Extract text from document via MarkItDown
-      const markitdownResult = await executeConvertFileToMarkdown(
+      const converted = await convertFileToMarkdownWithHeldCharge(
         {
           storagePath: normalizedStoragePath,
           fileName,
@@ -364,25 +364,28 @@ export const POST = withSessionAuth(
         }
       );
 
-      if (!markitdownResult.ok) {
-        return NextResponse.json(
-          {
-            error: markitdownResult.error,
-            details: 'Failed to extract text from document.',
-          },
-          { status: 500 }
+      if (!converted.ok) {
+        return courseFailure(
+          converted.code === 'INSUFFICIENT_CREDITS'
+            ? 'COURSE_CREDITS_INSUFFICIENT'
+            : 'COURSE_FILE_NOT_READ'
         );
       }
+      heldCharge = converted.charge;
 
       // 6. Generate structured course via AI SDK
       const trimmedTeacherContext = teacherContext?.trim();
       const contextPrompt = trimmedTeacherContext
         ? `\n\nTeacher Context:\n${trimmedTeacherContext}`
         : '';
-      const { object } = await generateObject({
+      const payer = { userId: context.user.id, wsId: normalizedWsId };
+      const aiStep = await admitCourseAiStep(sbAdmin, payer);
+      if (!aiStep.allowed) return courseFailure('COURSE_CREDITS_INSUFFICIENT');
+
+      const { object, usage } = await generateObject({
         model: await withAiMemory({
           customId: `course-generation-${Date.now()}`,
-          model: google('gemini-2.0-flash'),
+          model: google(PLATFORM_LANGUAGE_MODEL_NAME),
           product: 'teach',
           source: 'course_generation',
           surface: 'course_generation',
@@ -391,7 +394,10 @@ export const POST = withSessionAuth(
         }),
         schema: CourseGenerationSchema,
         system: COURSE_GENERATION_PROMPT,
-        prompt: `Analyze the following document and create structured course modules with quizzes and flashcards.${contextPrompt}\n\nDocument Content:\n${markitdownResult.markdown}`,
+        prompt: `Analyze the following document and create structured course modules with quizzes and flashcards.${contextPrompt}\n\nDocument Content:\n${converted.markdown}`,
+        ...(aiStep.maxOutputTokens
+          ? { maxOutputTokens: aiStep.maxOutputTokens }
+          : {}),
       });
 
       // 7. Resolve or create module group
@@ -406,13 +412,8 @@ export const POST = withSessionAuth(
           .maybeSingle();
 
       if (moduleGroupError) {
-        return NextResponse.json(
-          {
-            error: 'Failed to find a target module group.',
-            message: moduleGroupError.message,
-          },
-          { status: 500 }
-        );
+        logCourseFailure('module group lookup', moduleGroupError);
+        return courseFailure('COURSE_NOT_CREATED');
       }
 
       let moduleGroupId = existingModuleGroup?.id;
@@ -430,13 +431,8 @@ export const POST = withSessionAuth(
           .single();
 
         if (createError) {
-          return NextResponse.json(
-            {
-              error: 'Failed to create module group.',
-              message: createError.message,
-            },
-            { status: 500 }
-          );
+          logCourseFailure('module group insert', createError);
+          return courseFailure('COURSE_NOT_CREATED');
         }
         moduleGroupId = created.id;
       }
@@ -452,13 +448,8 @@ export const POST = withSessionAuth(
         .maybeSingle();
 
       if (maxSortKeyError) {
-        return NextResponse.json(
-          {
-            error: 'Failed to determine module ordering.',
-            message: maxSortKeyError.message,
-          },
-          { status: 500 }
-        );
+        logCourseFailure('module order lookup', maxSortKeyError);
+        return courseFailure('COURSE_NOT_CREATED');
       }
 
       const startingSortKey = (maxSortKeyRow?.sort_key ?? -1) + 1;
@@ -504,14 +495,8 @@ export const POST = withSessionAuth(
         .select('id, name, sort_key');
 
       if (insertError || !createdModules) {
-        return NextResponse.json(
-          {
-            data: object,
-            error: 'Failed to save generated modules',
-            message: insertError?.message ?? 'No modules were returned.',
-          },
-          { status: 500 }
-        );
+        logCourseFailure('module insert', insertError);
+        return courseFailure('COURSE_NOT_CREATED');
       }
 
       // 10. Insert quizzes, quiz options, flashcards per module
@@ -661,22 +646,25 @@ export const POST = withSessionAuth(
             sbAdmin,
           });
         } catch (cleanupError) {
-          console.error('Generated course cleanup failed unexpectedly', {
-            cleanupError,
-            originalError: error,
-          });
+          logCourseFailure('cleanup', cleanupError);
         }
         throw error;
       }
+
+      // The course is saved, so the held conversion credits are now due.
+      const { charge } = converted;
+      heldCharge = null;
+      const creditsCharged =
+        (await charge.commit()) + (await chargeCourseAiStep(payer, usage));
 
       return NextResponse.json({
         createdModules,
         quizResults,
         flashcardResults,
         metadata: {
-          title: markitdownResult.title,
-          creditsCharged: markitdownResult.creditsCharged,
-          truncated: markitdownResult.truncated,
+          title: converted.title,
+          creditsCharged,
+          truncated: converted.truncated,
           totalModules: createdModules.length,
           totalQuizzes: quizResults.reduce((s, r) => s + r.quizCount, 0),
           totalFlashcards: flashcardResults.reduce(
@@ -686,14 +674,10 @@ export const POST = withSessionAuth(
         },
       });
     } catch (error) {
-      console.error('Failed to generate course', { error });
-      return NextResponse.json(
-        {
-          error: 'Internal Server Error',
-          message: error instanceof Error ? error.message : String(error),
-        },
-        { status: 500 }
-      );
+      logCourseFailure('generation', error);
+      return courseFailure('COURSE_NOT_CREATED');
+    } finally {
+      await heldCharge?.release('course_not_created');
     }
   },
   { allowAppSessionAuth: { targetApp: 'teach' }, allowAiTempAuth: true }
