@@ -3,7 +3,11 @@ import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { emittedWebSso, webSsoInput } from './web-sso-bindings.mjs';
+import {
+  emittedWebSso,
+  ssoSecretsRequested,
+  webSsoInput,
+} from './web-sso-bindings.mjs';
 import {
   leftoverAnnotations,
   ORPHAN,
@@ -25,6 +29,12 @@ const SECRETS = {
 const names = {
   'api-core': Object.keys(SECRETS),
   'public-auth': ['SSO_SAML_TRANSACTION_SECRET'],
+};
+// A dispatch that asks to send the secrets.
+const REQUEST = {
+  GITHUB_EVENT_NAME: 'workflow_dispatch',
+  VINEXT_FAMILIES: 'api-core,public-auth',
+  VINEXT_SEND_SSO_SECRETS: 'true',
 };
 const region = 'aws:ap-southeast-1';
 
@@ -111,15 +121,18 @@ function release(
         SSO_SAML_ENABLED: 'false',
         SSO_SAML_TRUSTED_CERTIFICATES: LIST,
         ...SECRETS,
+        ...REQUEST,
         ...environment,
       }),
     },
     ...options,
   });
 }
-const noSecrets = Object.fromEntries(
-  Object.keys(SECRETS).map((name) => [name, undefined])
-);
+// What the workflow passes when nobody asks to send them.
+const noSecrets = {
+  ...Object.fromEntries(Object.keys(SECRETS).map((name) => [name, ''])),
+  VINEXT_SEND_SSO_SECRETS: 'false',
+};
 
 for (const family of ['api-core', 'public-auth'])
   test(`the first SSO release adds the whole ${family} set with its secrets`, async (t) => {
@@ -174,28 +187,36 @@ test('SSO and the credits database are published on one api-core Worker', async 
   }
 });
 
-test('a later release may change the switch and the list, with or without secrets', async (t) => {
-  for (const environment of [noSecrets, {}]) {
-    const { provider, target, upload, candidate } = release(t, 'api-core', {
-      serving: uploadedSet('api-core'),
-      emitted: emittedSet('api-core', 'true', OTHER_LIST),
-      uploaded: uploadedSet('api-core', 'true', OTHER_LIST),
-      environment: {
-        SSO_SAML_ENABLED: 'true',
-        SSO_SAML_TRUSTED_CERTIFICATES: OTHER_LIST,
-        ...environment,
-      },
+for (const family of ['api-core', 'public-auth'])
+  for (const [name, environment, sent] of [
+    ['keeps the secrets', noSecrets, false],
+    [
+      'keeps them even if the job holds them',
+      { VINEXT_SEND_SSO_SECRETS: '' },
+      false,
+    ],
+    ['sends them on request', {}, true],
+  ])
+    test(`a later ${family} release may change the switch and the list and ${name}`, async (t) => {
+      const { provider, target, upload, candidate } = release(t, family, {
+        serving: uploadedSet(family),
+        emitted: emittedSet(family, 'true', OTHER_LIST),
+        uploaded: uploadedSet(family, 'true', OTHER_LIST),
+        environment: {
+          SSO_SAML_ENABLED: 'true',
+          SSO_SAML_TRUSTED_CERTIFICATES: OTHER_LIST,
+          ...environment,
+        },
+      });
+      const before = await provider.snapshot(target);
+      assert.equal(before.config.vars.SSO_SAML_ENABLED, 'true');
+      assert.equal(
+        before.config.vars.SSO_SAML_TRUSTED_CERTIFICATES,
+        OTHER_LIST
+      );
+      assert.deepEqual(await upload(before), candidate);
+      assert.equal(existsSync(join(target.dir, 'uploaded-secrets.json')), sent);
     });
-    const before = await provider.snapshot(target);
-    assert.equal(before.config.vars.SSO_SAML_ENABLED, 'true');
-    assert.equal(before.config.vars.SSO_SAML_TRUSTED_CERTIFICATES, OTHER_LIST);
-    assert.deepEqual(await upload(before), candidate);
-    assert.equal(
-      existsSync(join(target.dir, 'uploaded-secrets.json')),
-      environment !== noSecrets
-    );
-  }
-});
 
 test('a build whose switch or list differs from the protected environment is refused', async (t) => {
   for (const environment of [
@@ -216,7 +237,6 @@ test('a build whose switch or list differs from the protected environment is ref
 test('the first release needs every secret, well formed', async (t) => {
   for (const [environment, rule] of [
     [noSecrets, /needs its secrets/u],
-    [{ SSO_SIGNER_REQUEST_KEY: undefined }, /incomplete/u],
     [{ SSO_SIGNER_REQUEST_KEY: 'short' }, /malformed/u],
     [{ SSO_SIGNER_PERMIT_KEY: 'p'.repeat(64) }, /malformed/u],
     [{ SSO_SAML_TRANSACTION_SECRET: 'has a space' }, /malformed/u],
@@ -335,7 +355,54 @@ test('SSO may be bound without a list only while it is off', () => {
 });
 
 test('reading the input removes every key from the environment', () => {
-  const env = { ...SECRETS, SSO_SAML_ENABLED: 'true', PATH: '/bin' };
-  assert.deepEqual(webSsoInput(env).secrets, SECRETS);
-  assert.deepEqual(env, { SSO_SAML_ENABLED: 'true', PATH: '/bin' });
+  for (const request of [REQUEST, {}]) {
+    const rest = { ...request, SSO_SAML_ENABLED: 'true', PATH: '/bin' };
+    const env = { ...SECRETS, ...rest };
+    assert.deepEqual(
+      webSsoInput(env).secrets,
+      request === REQUEST ? SECRETS : {}
+    );
+    assert.deepEqual(env, rest);
+  }
+});
+
+test('a requested secret that is missing stops the run before any upload', () => {
+  for (const name of Object.keys(SECRETS))
+    for (const value of ['', undefined])
+      assert.throws(
+        () => webSsoInput({ ...REQUEST, ...SECRETS, [name]: value }),
+        /requested but are missing/u,
+        name
+      );
+});
+
+test('the secrets are requested only for a manual publish of both SSO Workers', () => {
+  assert.equal(ssoSecretsRequested(REQUEST), true);
+  assert.equal(
+    ssoSecretsRequested({
+      ...REQUEST,
+      VINEXT_FAMILIES: 'web-rest, public-auth, api-core',
+    }),
+    true
+  );
+  for (const value of [undefined, '', 'false'])
+    assert.equal(
+      ssoSecretsRequested({ VINEXT_SEND_SSO_SECRETS: value }),
+      false
+    );
+  for (const edit of [
+    { VINEXT_FAMILIES: undefined },
+    { VINEXT_FAMILIES: 'web-rest' },
+    { VINEXT_FAMILIES: 'api-core' },
+    { VINEXT_FAMILIES: 'public-auth,web-rest' },
+    { VINEXT_ROLLBACK_RUN_ID: '101' },
+    { GITHUB_EVENT_NAME: 'workflow_run' },
+    { VINEXT_SEND_SSO_SECRETS: 'yes' },
+  ])
+    for (const check of [ssoSecretsRequested, webSsoInput])
+      assert.throws(
+        () => check({ ...SECRETS, ...REQUEST, ...edit }),
+        /requires a manual publish/u,
+        JSON.stringify(edit)
+      );
 });

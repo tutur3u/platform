@@ -55,6 +55,10 @@ on:
         required: false
         type: string
         default: ''
+      send_sso_secrets:
+        description: Send the SSO secrets, for the first SSO release or to rotate them. Requires api-core and public-auth. Otherwise the new versions keep the ones they have.
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -224,6 +228,7 @@ jobs:
           VINEXT_LEFTOVER_SEAL_RUN_IDS: ${{ github.event_name == 'workflow_dispatch' && inputs.leftover_seal_run_ids || '' }}
           VINEXT_OPERATOR_BASELINE: ${{ github.event_name == 'workflow_dispatch' && inputs.operator_baseline || '' }}
           VINEXT_OPERATOR_BASELINE_SEAL_RUN_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.operator_baseline_seal_run_id || '' }}
+          VINEXT_SEND_SSO_SECRETS: ${{ inputs.send_sso_secrets || false }}
 
   publish:
     needs: admission
@@ -277,12 +282,14 @@ jobs:
           VINEXT_HOSTED_PUBLISH_TOKEN: ${{ secrets.VINEXT_HOSTED_PUBLISH_TOKEN }}
           VINEXT_MOUNT_READ_TOKEN: ${{ secrets.VINEXT_MOUNT_READ_TOKEN }}
           # Read only for a build that carries the SSO bindings
-          # (scripts/ci/web-sso-bindings.mjs).
+          # (scripts/ci/web-sso-bindings.mjs). The secrets are passed only when
+          # send_sso_secrets asks for them; a missing one then stops the run.
+          VINEXT_SEND_SSO_SECRETS: ${{ inputs.send_sso_secrets || false }}
           SSO_SAML_ENABLED: ${{ vars.SSO_SAML_ENABLED == 'true' && 'true' || 'false' }}
           SSO_SAML_TRUSTED_CERTIFICATES: ${{ vars.SSO_SAML_TRUSTED_CERTIFICATES }}
-          SSO_SAML_TRANSACTION_SECRET: ${{ secrets.SSO_SAML_TRANSACTION_SECRET }}
-          SSO_SIGNER_REQUEST_KEY: ${{ secrets.SSO_SIGNER_REQUEST_KEY }}
-          SSO_SIGNER_PERMIT_KEY: ${{ secrets.SSO_SIGNER_PERMIT_KEY }}
+          SSO_SAML_TRANSACTION_SECRET: ${{ inputs.send_sso_secrets && secrets.SSO_SAML_TRANSACTION_SECRET || '' }}
+          SSO_SIGNER_REQUEST_KEY: ${{ inputs.send_sso_secrets && secrets.SSO_SIGNER_REQUEST_KEY || '' }}
+          SSO_SIGNER_PERMIT_KEY: ${{ inputs.send_sso_secrets && secrets.SSO_SIGNER_PERMIT_KEY || '' }}
           VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY: ${{ vars.VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY }}
           VINEXT_MOUNT_ACCEPTANCE_RECEIPTS: ${{ vars.VINEXT_MOUNT_ACCEPTANCE_RECEIPTS }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

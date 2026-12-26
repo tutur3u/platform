@@ -31,6 +31,7 @@ import {
   readAcceptWindow,
 } from './web-vinext-hosted-accept.mjs';
 import { receiptSource } from './web-vinext-hosted-receipt-source.mjs';
+import { ssoSecretsRequested } from './web-sso-bindings.mjs';
 import * as baseline from './web-vinext-hosted-operator-baseline.mjs';
 import * as chain from './web-vinext-hosted-accept-chain.mjs';
 import {
@@ -55,7 +56,7 @@ import {
   VINEXT_FAMILIES,
 } from './web-vinext-hosted-provider.mjs';
 
-export { assertPublishRef, UPLOAD_CONCURRENCY };
+export { assertLiveAncestor, assertPublishRef, UPLOAD_CONCURRENCY };
 export const ENVIRONMENT = 'web-vinext-production-publish';
 const REPO = 'repos/tutur3u/platform';
 const FAMILY_IDS = new Set(VINEXT_FAMILIES);
@@ -80,8 +81,6 @@ export function assertProductionRef(sha, gh = ghCli) {
   assertPublishRef(sha, 'production', gh);
 }
 
-export { assertLiveAncestor };
-
 export function assertProtectedEnvironment(gh = ghCli) {
   const api = `${REPO}/environments/${ENVIRONMENT}`;
   const env = gh(['api', api]);
@@ -103,6 +102,7 @@ export function assertProtectedEnvironment(gh = ghCli) {
 }
 
 export function resolveTriggerAdmission(env, gh = ghCli) {
+  ssoSecretsRequested(env);
   if (env.VINEXT_ROLLBACK_RUN_ID) {
     acceptLeftoversInput(env, VINEXT_FAMILIES);
     baseline.operatorBaselineInput(env, VINEXT_FAMILIES);
