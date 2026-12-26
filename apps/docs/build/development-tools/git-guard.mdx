@@ -8,8 +8,9 @@ updatedAt: "2026-12-26"
 
 You may create remote work branches on `tutur3u/platform` and `upskii/platform`
 without asking. Give each branch one named owner. The owner deletes it promptly
-after merge or abandonment and verifies that it is gone. Never update or
-delete another owner's branch without their agreement.
+after merge or abandonment and verifies that it is gone. You may delete and
+recreate your own work branch. Get the owner's agreement before updating,
+deleting or recreating someone else's branch.
 
 `tutur3u/platform` is public. Before each push, have someone other than the
 author check every commit outside `main` for secrets, personal data, private
@@ -62,9 +63,8 @@ without starting Bun.
 - `bun git-sync` pushes `main` as a fast-forward.
 - `bun git-release-please` merges locally into `main`, then pushes `main` as a
   fast-forward.
-- `scripts/tuturuuu-bot-token.js` (task-branch push plus `gh pr create`) is
-  refused on guarded machines by design. A real exception uses a one-shot
-  override.
+- `scripts/tuturuuu-bot-token.js` skips local hooks for its task branch push.
+  The gh guard still checks its `gh pr create` command when the shim is active.
 
 ## Install and operate
 
@@ -151,11 +151,15 @@ the guard enabled and leave server settings unchanged.
 
 Use the reviewed CLI release. Run `ttr git guard status --json` to confirm that
 the managed hook is current, the global hooks path is active, the clone chains
-its own hook and the gh guard is on the path. Check `ttr git guard log` after
-an authorized push. A new ordinary branch should log `allowed` with code
-`new-branch`. The server and any chained hook still decide whether it lands.
-Use the local bare repositories in the integration suite to exercise refusals
-without publishing a probe branch or opening a pull request.
+its own hook and the gh guard is on the path. On each machine, confirm that
+`config.ffOnlyBranches` includes both `main` and `production`.
+
+Never test the guard with a real remote push or pull request. Use the local bare
+repositories in `packages/sdk/src/cli/git-guard-push.test.ts` for push checks
+and the fixtures in `packages/sdk/src/cli/git-guard-gh.test.ts` for PR checks.
+After an authorized work push, `ttr git guard log` should show `allowed` with
+code `new-branch` for an ordinary new branch. Verify the remote separately
+because a chained hook or the server can still reject the push.
 
 Regression coverage lives in `packages/sdk/src/cli/git-guard-*.test.ts` and
 `scripts/install-git-hooks.test.js`.

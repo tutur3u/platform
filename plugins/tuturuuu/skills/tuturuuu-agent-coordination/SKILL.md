@@ -34,8 +34,9 @@ Follow [clause-level intake](references/request-backlog.md#clause-level-request-
 Route seats using the [shared provider policy](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#account-balancing-and-safe-continuation) and [quota and storage coordination](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#cross-orchestrator-quota-and-storage-coordination).
 Use the [operating model](references/program-orchestration.md#operating-model-and-budget) to scale lanes to admitted work within resource, provider and parent limits.
 
-On fleet machines, `ttr git guard` refuses new remote branches and pull requests
-on the platform repos; read `references/git-guard.md` before working around a refusal.
+You may create remote work branches without asking. Follow the
+[Git guard guidance](references/git-guard.md) for ownership, public content
+review, cleanup and handling refusals. Open PRs only on explicit user request.
 
 ## On DONE
 

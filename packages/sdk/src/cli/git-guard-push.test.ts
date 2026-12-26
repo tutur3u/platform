@@ -227,10 +227,23 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
   it('refuses a non-fast-forward push to main even with --force', () => {
     git(['reset', '--hard', 'HEAD~1'], work);
     commit(work, 'diverged.txt');
+    const before = git(['rev-parse', 'main'], guarded).stdout;
     const push = git(['push', '--force', 'origin', 'HEAD:main'], work);
     expect(push.status).not.toBe(0);
     expect(push.stderr).toContain('is not a fast-forward');
     expect(push.stderr).toContain('cannot be overridden');
+
+    // Let the fixture hook accept HEAD so only the guard blocks the rewrite.
+    const mixed = git(
+      ['push', '--force', 'origin', 'HEAD:main', 'HEAD:guard-probe/forced'],
+      work,
+      { QUEUED_SHA: git(['rev-parse', 'HEAD'], work).stdout.trim() }
+    );
+    expect(mixed.status).not.toBe(0);
+    expect(mixed.stderr).toContain('main: is not a fast-forward');
+    expect(mixed.stderr).toContain('cannot be overridden');
+    expect(git(['rev-parse', 'main'], guarded).stdout).toBe(before);
+    expect(remoteHas(guarded, 'guard-probe/forced')).toBe(false);
     git(['fetch', 'origin'], work);
     git(['reset', '--hard', 'origin/main'], work);
   });
