@@ -37,6 +37,9 @@ import {
 } from './employee-schema-tap.mjs';
 import { buildOutputCapture } from './employee-web-session-build-diagnostic.mjs';
 
+const readSource = (file) =>
+  readFileSync(new URL(`../../../${file}`, import.meta.url), 'utf8');
+
 // These synthetic ports test orchestration failures, never actual SQL qualification.
 const fixture = 'begin; commit; select 1;';
 const binding = () => ({
@@ -516,10 +519,8 @@ test('SQL stdout is bounded, uniquely committed and cleanup is exact-marker guar
   assert.match(fixtureCleanupSql('1'.repeat(36)), /and name='chat-bridge-/);
 });
 test('workflow opt-in is default false and ordinary suite discovery does not select bridge', () => {
-  const root = new URL('../../../', import.meta.url);
-  const workflow = readFileSync(
-    new URL('.github/workflows/employee-schema-contract.yaml', root),
-    'utf8'
+  const workflow = readSource(
+    '.github/workflows/employee-schema-contract.yaml'
   );
   assert.match(
     workflow,
@@ -535,10 +536,7 @@ test('workflow opt-in is default false and ordinary suite discovery does not sel
     /Reject the retired native chat fixture[\s\S]*?exit 1/
   );
   assert.match(workflow, /chat-\*\.json/);
-  assert.match(
-    readFileSync(new URL('apps/web/vitest.config.mts', root), 'utf8'),
-    /\*\*\/e2e\/\*\*/
-  );
+  assert.match(readSource('apps/web/vitest.config.mts'), /\*\*\/e2e\/\*\*/);
   assert.ok(!chatFiles.find((file) => file.startsWith('apps/mobile/test/')));
 });
 
@@ -573,9 +571,8 @@ test('trigger-created personal UUIDs bind consumers and cleanup without replacin
   assert.match(cleanup, /count\(distinct creator_id\).*where personal/);
   assert.match(cleanup, /ws_id in\(select id from bridge_cleanup_workspaces\)/);
   assert.ok(!cleanup.includes('b6277131-0000-4000-8000-000000000012'));
-  const root = new URL('../../../', import.meta.url);
   for (const file of [chatFiles[1], chatFiles[2]]) {
-    const sql = readFileSync(new URL(file, root), 'utf8');
+    const sql = readSource(file);
     assert.match(
       sql,
       /workspace_default_permissions\(ws_id,permission,member_type,enabled\)/

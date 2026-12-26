@@ -31,7 +31,7 @@ test('every workflow_run consumer rejects name-spoofed completions', () => {
   assert.deepEqual(spoofFailures(consumers), []);
 });
 
-test('every workflow_run consumer still runs for its trusted upstream', () => {
+test('only active workflow_run consumers run for their trusted upstream', () => {
   for (const {
     branches,
     file,
@@ -57,7 +57,16 @@ test('every workflow_run consumer still runs for its trusted upstream', () => {
         )
       )
     );
-    assert.ok(accepted, `${file} never runs for "${upstreamName}"`);
+    if (file === 'mobile-store-release-trigger.yaml') {
+      assert.match(workflow.jobs.release.if, /^false && /u);
+      assert.equal(
+        accepted,
+        false,
+        `${file} must stay off for "${upstreamName}"`
+      );
+    } else {
+      assert.ok(accepted, `${file} never runs for "${upstreamName}"`);
+    }
   }
 });
 
