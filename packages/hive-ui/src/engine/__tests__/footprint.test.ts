@@ -1,3 +1,4 @@
+// @vitest-environment node
 import {
   MAX_HIVE_OBJECT_FOOTPRINT_CELLS,
   MAX_HIVE_OBJECT_FOOTPRINT_DIMENSION,
