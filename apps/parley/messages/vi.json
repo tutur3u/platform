@@ -5205,6 +5205,7 @@
       "record_start_failed": "Không thể bắt đầu ghi âm",
       "recording": "Đang ghi",
       "recording_access_disabled": "Bản ghi là riêng tư trừ khi quản trị viên phòng chia sẻ với bạn.",
+      "recording_interrupted": "Đã dừng ghi vì kết nối tới phòng bị gián đoạn. Phần đã ghi đang được lưu.",
       "recording_saved": "Đã lưu bản ghi vào Drive của người tạo phòng.",
       "recording_size_limit": "Bản ghi đã đạt giới hạn dung lượng và đang được lưu.",
       "recording_unavailable": "Bản ghi không khả dụng",

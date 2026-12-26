@@ -6631,6 +6631,7 @@
       "record_start_failed": "Could not start recording",
       "recording": "Recording",
       "recording_access_disabled": "Recordings are private unless the room admin shares them with you.",
+      "recording_interrupted": "Recording stopped because your connection to the room was interrupted. What was recorded so far is being saved.",
       "recording_saved": "Recording saved to the room creator’s Drive.",
       "recording_size_limit": "Recording reached its size limit and is being saved.",
       "recording_unavailable": "Recording unavailable",

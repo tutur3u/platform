@@ -19,6 +19,10 @@ export function useRoomRecording(
     mixer = useRef<RoomRecorder | null>(null),
     chunks = useRef<Blob[]>([]),
     session = useRef<string | null>(null),
+    /** The last session of this device that the room has listed. */
+    listed = useRef<string | null>(null),
+    /** A session that ended here while the room could not be told. */
+    untold = useRef<string | null>(null),
     inflight = useRef(false),
     stopping = useRef<Promise<void> | null>(null),
     latestStreams = useRef(streams),
@@ -79,7 +83,9 @@ export function useRoomRecording(
         session.current = null;
         setRecording(false);
         setBusy(false);
-        await control('idle', id).catch(() => undefined);
+        await control('idle', id).catch(() => {
+          untold.current = id;
+        });
       }
     })();
     stopping.current = task;
@@ -99,15 +105,34 @@ export function useRoomRecording(
     []
   );
   useEffect(() => {
+    const shared = room.state.recording,
+      own = session.current;
+    if (own && shared.sessionId === own) listed.current = own;
+    if (!recorder.current && !inflight.current) return;
+    // The room listed this recording and no longer does.
+    const dropped = own && listed.current === own && shared.sessionId !== own;
     if (
-      (recorder.current || inflight.current) &&
-      (room.state.recording.state === 'stopping' ||
-        room.state.ended ||
-        (room.state.recording.ownerDeviceId &&
-          room.state.recording.ownerDeviceId !== room.state.selfUserId))
-    )
+      dropped ||
+      shared.state === 'stopping' ||
+      room.state.ended ||
+      (shared.ownerDeviceId && shared.ownerDeviceId !== room.state.selfUserId)
+    ) {
+      // How saving went is said by `stop` itself.
+      if (dropped && recorder.current && !room.state.ended)
+        toast.info(t('recording_interrupted'), { duration: 15_000 });
       void stop();
-  }, [room.state.recording, room.state.ended, room.state.selfUserId, stop]);
+    }
+  }, [room.state.recording, room.state.ended, room.state.selfUserId, stop, t]);
+  useEffect(() => {
+    const id = untold.current;
+    if (room.connectionStatus !== 'open' || !id) return;
+    // The room still shows a recording that is over.
+    if (room.state.recording.sessionId !== id) return;
+    untold.current = null;
+    void control('idle', id).catch(() => {
+      untold.current = id;
+    });
+  }, [control, room.connectionStatus, room.state.recording]);
   const start = async () => {
     if (inflight.current || stopping.current) return;
     inflight.current = true;
@@ -181,7 +206,12 @@ export function useRoomRecording(
     }
   };
   const toggle = async () => {
-    if (
+    if (recorder.current && session.current) {
+      // Capture ends first: the room may be out of reach.
+      const told = control('stopping', session.current).catch(() => undefined);
+      await stop();
+      await told;
+    } else if (
       room.state.recording.state === 'recording' ||
       room.state.recording.state === 'starting'
     ) {
