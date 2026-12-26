@@ -3,25 +3,21 @@
 /**
  * Mobile Check Runner
  *
- * Runs all Flutter/Dart quality checks (format, analyze, test)
- * from apps/mobile/ and displays a formatted summary.
+ * Runs the React Native workspace type-check and Jest suites.
  *
  * Usage:
  *   node scripts/check-mobile.js [--table] [--timing] [--details]
  *   bun check:mobile [--table] [--timing] [--details]
  *
  * Exit codes:
- *   0 - All critical checks passed (formatting changes are auto-applied)
+ *   0 - All critical checks passed
  *   1 - One or more critical checks failed
  */
 
 const { spawn } = require('node:child_process');
-const os = require('node:os');
 const path = require('node:path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const TURBO_COMMAND = 'bun';
-const TURBO_ARGS = ['turbo:local'];
 const useTable = process.argv.includes('--table');
 const showTiming = process.argv.includes('--timing');
 const showDetails = process.argv.includes('--details');
@@ -53,116 +49,20 @@ const colors = {
   cyan: '\x1b[36m',
 };
 
-// Check definitions — mirrors the CI's very_good_workflows pipeline
 const checks = [
   {
-    name: 'mobile-ios-project-settings',
-    command: 'node',
-    args: ['scripts/check-mobile-ios-project.js'],
-    parseOutput: (stdout) => {
-      if (stdout.includes('Mobile iOS project settings checks passed')) {
-        return 'Xcode recommended project settings';
-      }
-      return 'Passed';
-    },
+    name: 'type-check',
+    command: 'bun',
+    args: ['run', 'type-check'],
+    parseOutput: () => 'Passed',
   },
   {
-    name: 'mira-compat-fold-table',
-    command: 'node',
-    args: ['apps/mobile/tool/generate_assistant_compat_fold.mjs', '--check'],
-    parseOutput: (stdout) => {
-      const match = stdout.match(/ok \((\d+) folds\)/);
-      return match ? `${match[1]} folds current` : 'Passed';
-    },
-  },
-  {
-    name: 'dart-format',
-    command: TURBO_COMMAND,
-    args: [...TURBO_ARGS, 'run', 'dart-format', '--filter=@tuturuuu/mobile'],
-    allowNonZeroWhen: (code, stdout, stderr) => {
-      const output = stdout + stderr;
-      return code === 1 && output.includes('Formatted');
-    },
-    parseOutput: (stdout) => {
-      const clean = stripAnsi(stdout);
-      const match = clean.match(/Formatted (\d+) files? \((\d+) changed\)/i);
-      if (match) {
-        return `${match[1]} files checked (${match[2]} changed)`;
-      }
-      return 'Passed';
-    },
-  },
-  {
-    name: 'flutter-analyze',
-    command: TURBO_COMMAND,
-    args: [
-      ...TURBO_ARGS,
-      'run',
-      'flutter-analyze',
-      '--filter=@tuturuuu/mobile',
-    ],
-    parseOutput: (stdout) => {
-      const clean = stripAnsi(stdout);
-      if (clean.includes('No issues found')) {
-        return 'No issues found';
-      }
-      const match = clean.match(/(\d+) issues? found/i);
-      if (match) {
-        return `${match[1]} issues found`;
-      }
-      return 'Passed';
-    },
-  },
-  {
-    name: 'flutter-test',
-    command: TURBO_COMMAND,
-    args: [...TURBO_ARGS, 'run', 'flutter-test', '--filter=@tuturuuu/mobile'],
-    parseOutput: (stdout) => {
-      const clean = stripAnsi(stdout);
-      // Match "All tests passed!" or "+N: All tests passed!"
-      if (clean.includes('All tests passed')) {
-        const countMatch = clean.match(/\+(\d+):\s*All tests passed/i);
-        if (countMatch) {
-          return `${countMatch[1]} tests passed`;
-        }
-        return 'All tests passed';
-      }
-      // Match "X tests passed, Y failed"
-      const resultMatch = clean.match(/(\d+) tests? passed.*?(\d+) failed/i);
-      if (resultMatch) {
-        return `${resultMatch[1]} passed, ${resultMatch[2]} failed`;
-      }
-      // No test files
-      if (clean.includes('No tests ran') || clean.includes('no test files')) {
-        return 'No tests found';
-      }
-      return 'Passed';
-    },
+    name: 'jest',
+    command: 'bun',
+    args: ['run', 'test', '--runInBand'],
+    parseOutput: () => 'Passed',
   },
 ];
-
-function resolvePubCache(
-  env = process.env,
-  { platform = process.platform, homeDir = os.homedir() } = {}
-) {
-  if (env.PUB_CACHE) {
-    return env.PUB_CACHE;
-  }
-
-  if (platform !== 'win32') {
-    return path.join(homeDir, '.pub-cache');
-  }
-
-  if (env.LOCALAPPDATA) {
-    return path.join(env.LOCALAPPDATA, 'Pub', 'Cache');
-  }
-
-  if (env.USERPROFILE) {
-    return path.join(env.USERPROFILE, 'AppData', 'Local', 'Pub', 'Cache');
-  }
-
-  return path.join(homeDir, 'AppData', 'Local', 'Pub', 'Cache');
-}
 
 /**
  * Run a single check and capture output
@@ -178,15 +78,14 @@ function runCheck(check, options = {}) {
     const stderrWriter =
       options.stderrWriter ?? ((str) => process.stderr.write(str));
     const streamOutput =
-      options.streamOutput ?? (showDetails || check.name === 'flutter-test');
+      options.streamOutput ?? (showDetails || check.name === 'jest');
 
     const proc = spawnImpl(check.command, check.args, {
-      cwd: ROOT_DIR,
+      cwd: path.join(ROOT_DIR, 'apps/mobile-react-native'),
       shell: process.platform === 'win32',
       env: {
         ...process.env,
         FORCE_COLOR: '1',
-        PUB_CACHE: resolvePubCache(process.env),
       },
     });
 
@@ -208,8 +107,7 @@ function runCheck(check, options = {}) {
 
     proc.on('close', (code) => {
       const duration = Date.now() - startTime;
-      const allowedNonZero = check.allowNonZeroWhen?.(code, stdout, stderr);
-      const success = code === 0 || Boolean(allowedNonZero);
+      const success = code === 0;
       const combinedOutput = `${stdout}${stderr}`;
 
       if (!streamOutput && !success && combinedOutput) {
@@ -381,7 +279,7 @@ function printSummaryTable(results) {
  */
 async function main() {
   console.log(
-    `${colors.cyan}${colors.bold}Running mobile checks (apps/mobile/)...${colors.reset}\n`
+    `${colors.cyan}${colors.bold}Running mobile checks (apps/mobile-react-native/)...${colors.reset}\n`
   );
 
   const results = [];
@@ -414,6 +312,5 @@ if (require.main === module) {
 
 module.exports = {
   checks,
-  resolvePubCache,
   runCheck,
 };

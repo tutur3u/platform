@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const path = require('node:path');
 
-const { checks, resolvePubCache, runCheck } = require('./check-mobile.js');
+const { checks, runCheck } = require('./check-mobile.js');
 const {
   EXPECTED_IOS_DEPLOYMENT_TARGET,
   collectMobileIosProjectIssues,
@@ -23,9 +23,9 @@ test('runCheck buffers successful output by default', async () => {
 
   const resultPromise = runCheck(
     {
-      name: 'flutter-analyze',
-      command: 'turbo',
-      args: ['run', 'flutter-analyze'],
+      name: 'type-check',
+      command: 'bun',
+      args: ['run', 'type-check'],
       parseOutput: () => 'All tests passed',
     },
     {
@@ -46,16 +46,16 @@ test('runCheck buffers successful output by default', async () => {
   assert.deepEqual(stderrWrites, []);
 });
 
-test('runCheck streams flutter-test output by default', async () => {
+test('runCheck streams jest output by default', async () => {
   const proc = createMockProc();
   const stdoutWrites = [];
   const stderrWrites = [];
 
   const resultPromise = runCheck(
     {
-      name: 'flutter-test',
-      command: 'turbo',
-      args: ['run', 'flutter-test'],
+      name: 'jest',
+      command: 'bun',
+      args: ['run', 'jest'],
       parseOutput: () => 'All tests passed',
     },
     {
@@ -82,9 +82,9 @@ test('runCheck prints buffered output when a check fails', async () => {
 
   const resultPromise = runCheck(
     {
-      name: 'flutter-analyze',
-      command: 'turbo',
-      args: ['run', 'flutter-analyze'],
+      name: 'type-check',
+      command: 'bun',
+      args: ['run', 'type-check'],
       parseOutput: () => 'Passed',
     },
     {
@@ -105,65 +105,47 @@ test('runCheck prints buffered output when a check fails', async () => {
   assert.deepEqual(stderrWrites, ['analysis failed\nstacktrace\n']);
 });
 
-test('mobile checks invoke local turbo through bun', () => {
-  const dartFormatCheck = checks.find((check) => check.name === 'dart-format');
-
-  assert.ok(dartFormatCheck);
-  assert.equal(dartFormatCheck.command, 'bun');
-  assert.deepEqual(dartFormatCheck.args.slice(0, 1), ['turbo:local']);
-});
-
-test('mobile checks include project validators before Flutter checks', () => {
-  assert.equal(checks[0].name, 'mobile-ios-project-settings');
-  assert.deepEqual(checks[0].args, ['scripts/check-mobile-ios-project.js']);
-});
-
-test('mobile checks verify the Mira compatibility fold table', () => {
-  const foldCheck = checks.find(
-    (check) => check.name === 'mira-compat-fold-table'
-  );
-
-  assert.ok(foldCheck);
-  assert.equal(foldCheck.command, 'node');
-  assert.deepEqual(foldCheck.args, [
-    'apps/mobile/tool/generate_assistant_compat_fold.mjs',
-    '--check',
+test('main and release hooks route only RN changes to workspace TypeScript and Jest', async () => {
+  const { scripts } = require('../package.json');
+  const preCommit = require('./pre-commit.js');
+  const release = require('./git-release-please.js');
+  for (const { touchesMobile } of [preCommit, release]) {
+    assert.equal(
+      touchesMobile(['apps/mobile/pubspec.yaml', 'apps/mobile/lib/main.dart']),
+      false
+    );
+    assert.equal(touchesMobile(['apps/mobile-react-native/index.tsx']), true);
+  }
+  const commands = [];
+  release.runReleaseChecks({
+    files: ['apps/mobile-react-native/package.json'],
+    runCommand: (command, args) => commands.push([command, ...args]),
+  });
+  assert.deepEqual(commands, [
+    ['bun', 'validate'],
+    ['bun', 'check:mobile'],
   ]);
-  assert.ok(
-    checks.indexOf(foldCheck) <
-      checks.findIndex((check) => check.name === 'flutter-test')
-  );
-  assert.equal(foldCheck.parseOutput('ok (28 folds)\n'), '28 folds current');
-});
-
-test('resolvePubCache prefers explicit PUB_CACHE', () => {
-  const value = resolvePubCache({ PUB_CACHE: 'C:/custom/pub-cache' });
-  assert.equal(value, 'C:/custom/pub-cache');
-});
-
-test('resolvePubCache derives Windows fallback cache path', () => {
-  const value = resolvePubCache(
-    {
-      LOCALAPPDATA: 'C:/Users/Test/AppData/Local',
-    },
-    {
-      platform: 'win32',
-      homeDir: 'C:/Users/Test',
-    }
-  );
-  assert.equal(value, path.join('C:/Users/Test/AppData/Local', 'Pub', 'Cache'));
-});
-
-test('resolvePubCache derives macOS fallback cache path', () => {
-  const value = resolvePubCache(
-    {},
-    {
-      platform: 'darwin',
-      homeDir: '/Users/Test',
-    }
-  );
-
-  assert.equal(value, path.join('/Users/Test', '.pub-cache'));
+  assert.equal(scripts['check:mobile'], 'node scripts/check-mobile.js');
+  const actual = [];
+  for (const check of checks) {
+    const result = await runCheck(check, {
+      spawnImpl(command, args, { cwd }) {
+        assert.equal(
+          cwd,
+          path.resolve(__dirname, '../apps/mobile-react-native')
+        );
+        actual.push([command, ...args]);
+        const proc = createMockProc();
+        queueMicrotask(() => proc.emit('close', 0));
+        return proc;
+      },
+    });
+    assert.equal(result.success, true);
+  }
+  assert.deepEqual(actual, [
+    ['bun', 'run', 'type-check'],
+    ['bun', 'run', 'test', '--runInBand'],
+  ]);
 });
 
 test('mobile iOS project settings accepts Xcode recommended settings', () => {
