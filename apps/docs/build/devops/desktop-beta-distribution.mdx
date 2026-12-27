@@ -1027,21 +1027,20 @@ another signing run. Keep archive contents and signing diagnostics private.
 The Release Tuturuuu workflow checks protected `main` at minute 17 every four
 hours UTC. Pushes never start releases. The timer compares the desktop app,
 packaging scripts, release workflow, shared source files and web route paths
-with the last Canary attempt. A page body edit alone leaves the route list intact.
+with the last successfully signed Canary. A page body edit alone leaves the route list intact.
 Unrelated changes do not consume a Mac. Manual Canary and automatic runs share one active slot and one
 replaceable pending slot. Nightly and update tests still require manual dispatch.
 
 Admission accepts the protected branch tip or a verified ancestor. The same
 check runs before the private engine fetch and before signing. A fast-forward
 keeps the active build eligible. Diverged history, missing branch protection
-or an unreadable comparison stops it. A failed build or signing attempt
-consumes that commit for automation.
-The next change to those inputs is eligible independently. For a deliberate repeat, dispatch
+or an unreadable comparison stops it. If the build or signing fails, is cancelled or is skipped, the next timer
+compares inputs with the last successful signing job and retries outstanding changes. For a deliberate repeat, dispatch
 a fresh manual Canary with the exact current SHA. Re-running a job cannot
 allocate a fresh build number.
 
 Check the actual `canary-build` and `canary-sign` jobs and the encrypted
 `canary-return-<run id>` artifact. A green workflow with skipped jobs proves
-no delivery. Admission reads up to 100 runs for that SHA and fails closed
+no delivery. Admission reads up to 100 runs on main and fails closed
 on incomplete history. Check the Actions schedule and run history if ticks
 are missing. Nothing is published or installed by this workflow.
