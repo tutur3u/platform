@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import {
   gitGuardHome,
   isGuardedRepo,
+  REPOSITORY_IDS,
   readGitGuardConfig,
   repoSlugFromRemote,
   takesPullRequests,
@@ -131,14 +132,18 @@ export function classifyRefDelete(argv: string[]) {
     // Keep the raw path; GitHub rejects a malformed one.
   }
   const match =
-    /^(?:repos\/([^/]+)\/([^/]+)|repositories\/\d+)\/git\/refs\/+heads\/+(.+?)\/*$/iu.exec(
+    /^(?:repos\/([^/]+)\/([^/]+)|repositories\/(\d+))\/git\/refs\/+heads\/+(.+?)\/*$/iu.exec(
       path
     );
   if (!match) return null;
-  const named = match[1] && !/[{:]/u.test(`${match[1]}${match[2]}`);
+  const [, owner, repo, id, branch] = match;
+  // A number names its repository on its own, also when it is an unknown one.
+  if (id)
+    return { repo: REPOSITORY_IDS[id] ?? `repositories/${id}`, branch: branch! };
+  const named = !/[{:]/u.test(`${owner}${repo}`);
   return {
-    repo: named ? `${match[1]}/${match[2]}`.toLowerCase() : null,
-    branch: match[3]!,
+    repo: named ? `${owner}/${repo}`.toLowerCase() : null,
+    branch: branch!,
   };
 }
 

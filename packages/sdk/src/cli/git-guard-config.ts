@@ -7,6 +7,11 @@ export const GIT_GUARD_VERSION = 2;
 
 export const DEFAULT_GUARDED_REPOS = ['tutur3u/platform', 'upskii/platform'];
 export const DEFAULT_PULL_REQUEST_REPOS = ['tutur3u/platform'];
+/** GitHub's permanent ids, for calls that name a repository by number. */
+export const REPOSITORY_IDS: Record<string, string> = {
+  '536896722': 'tutur3u/platform',
+  '1231045458': 'upskii/platform',
+};
 export const DEFAULT_FF_ONLY_BRANCHES = ['main', 'production'];
 export const DEFAULT_EXISTING_ONLY_PREFIXES = ['release-please--branches--'];
 

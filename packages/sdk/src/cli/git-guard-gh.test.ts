@@ -99,6 +99,21 @@ describe('checkGhInvocation', () => {
       'repos/upskii/platform/git/refs/heads/main',
     ])
       expect(await remove(path, [repo])).toBeNull();
+
+    // A numeric id decides alone, whatever clone or GH_REPO the call runs in.
+    const byId = (id: number) => `repositories/${id}/git/refs/heads/main`;
+    const upskii = 'upskii/platform';
+    for (const [remotes, env] of [
+      [[], {}],
+      [[repo], {}],
+      [[upskii], {}],
+      [[], { GH_REPO: upskii }],
+      [[], { GH_REPO: repo }],
+    ] as [string[], object][]) {
+      expect(await remove(byId(536896722), remotes, env)).toBe(repo);
+      expect(await remove(byId(1231045458), remotes, env)).toBeNull();
+      expect(await remove(byId(1), remotes, env)).toBeNull();
+    }
     expect(
       await check(['api', `repos/${repo}/git/refs/heads/main`], [repo])
     ).toBeNull();
