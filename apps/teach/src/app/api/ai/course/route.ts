@@ -392,8 +392,10 @@ export const POST = withSessionAuth(
         ? `\n\nTeacher Context:\n${trimmedTeacherContext}`
         : '';
       const payer = { userId: context.user.id, wsId: normalizedWsId };
-      const aiStep = await admitCourseAiStep(sbAdmin, payer);
-      if (!aiStep.allowed) return courseFailure('COURSE_CREDITS_INSUFFICIENT');
+      const affordableTokens = await admitCourseAiStep(sbAdmin, payer);
+      if (!affordableTokens) {
+        return courseFailure('COURSE_CREDITS_INSUFFICIENT');
+      }
 
       const model = await withAiMemory({
         customId: `course-generation-${Date.now()}`,
@@ -407,10 +409,7 @@ export const POST = withSessionAuth(
       const abortSignal = AbortSignal.timeout(COURSE_AI_TIMEOUT_MS);
       const generated = await generateObject({
         abortSignal,
-        maxOutputTokens: Math.min(
-          aiStep.maxOutputTokens ?? COURSE_MAX_OUTPUT_TOKENS,
-          COURSE_MAX_OUTPUT_TOKENS
-        ),
+        maxOutputTokens: Math.min(affordableTokens, COURSE_MAX_OUTPUT_TOKENS),
         model,
         schema: CourseGenerationSchema,
         system: COURSE_GENERATION_PROMPT,

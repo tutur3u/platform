@@ -8,39 +8,37 @@ import { PLATFORM_LANGUAGE_MODEL_ID } from '@tuturuuu/utils/ai-model-defaults';
 import type { LanguageModelUsage } from 'ai';
 
 const FEATURE = 'generate';
-
-/**
- * Whether writing the course costs credits on top of the file conversion.
- * Off until a price is decided; turning it on needs no other change.
- */
-export const courseAiStepBilling = { enabled: false };
+const BALANCE_CODES: ReadonlySet<string> = new Set([
+  'CREDITS_EXHAUSTED',
+  'DAILY_LIMIT_REACHED',
+  'NO_BALANCE',
+]);
 
 type Payer = { userId: string; wsId: string };
 
-/** Checks the balance and returns the output limit it allows. */
+/** The output limit the credits allow, or null when there are too few. */
 export async function admitCourseAiStep(
   sbAdmin: TypedSupabaseClient,
   { userId, wsId }: Payer
-): Promise<{ allowed: boolean; maxOutputTokens?: number }> {
-  if (!courseAiStepBilling.enabled) return { allowed: true };
-
+): Promise<number | null> {
   const credits = await checkAiCredits(
     wsId,
     PLATFORM_LANGUAGE_MODEL_ID,
     FEATURE,
     { userId }
   );
-  if (!credits.allowed) return { allowed: false };
+  if (!credits.allowed) {
+    if (!credits.errorCode || BALANCE_CODES.has(credits.errorCode)) return null;
+    // The balance is not the reason, so nobody should be told that it is.
+    throw new Error('Course AI step refused');
+  }
 
-  const maxOutputTokens = await capMaxOutputTokensByCredits(
+  return capMaxOutputTokensByCredits(
     sbAdmin,
     PLATFORM_LANGUAGE_MODEL_ID,
     credits.maxOutputTokens,
     credits.remainingCredits
   );
-  return maxOutputTokens === null
-    ? { allowed: false }
-    : { allowed: true, maxOutputTokens };
 }
 
 /** Call only after the course is saved, so a failed try costs nothing. */
@@ -48,8 +46,6 @@ export async function chargeCourseAiStep(
   { userId, wsId }: Payer,
   usage: LanguageModelUsage
 ): Promise<number> {
-  if (!courseAiStepBilling.enabled) return 0;
-
   try {
     const deduction = await deductAiCredits({
       feature: FEATURE,
