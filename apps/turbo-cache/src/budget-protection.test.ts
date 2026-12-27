@@ -379,3 +379,48 @@ describe('approval integrity', () => {
     expect(await f.stored()).toEqual(prior);
   });
 });
+
+describe('monthly artifact operations', () => {
+  it('shares one allowance across reads and writes, rolls over and keeps the operator stop', async () => {
+    const f = await fixture(active);
+    await f.storage.put('snapshot-operations-v1', {
+      month: active.month,
+      count: 19999,
+    });
+    const outcomes = await Promise.all([f.admit('class-a', 1), f.admit()]);
+    expect(await outcomes[0].json()).toEqual({ allowed: true });
+    expect(await outcomes[1].json()).toEqual({
+      allowed: false,
+      reason: 'monthly-operations',
+    });
+    f.at('2026-03-01T00:00:00.000Z');
+    expect(await (await f.admit()).json()).toEqual({ allowed: true });
+    expect(await f.storage.get('snapshot-operations-v1')).toEqual({
+      month: '2026-03',
+      count: 1,
+    });
+    await f.fence('trip');
+    f.at('2026-04-01T00:00:00.000Z');
+    expect(await (await f.admit()).json()).toEqual({
+      allowed: false,
+      reason: 'fenced',
+    });
+  });
+  it('preserves charges at rollout and refuses invalid or future counters', async () => {
+    const f = await fixture(active);
+    await f.admit();
+    expect(await f.storage.get('snapshot-operations-v1')).toEqual({
+      month: active.month,
+      count: 12,
+    });
+    for (const value of [
+      { month: '2026-03', count: 0 },
+      { month: active.month, count: -1 },
+      null,
+    ]) {
+      await f.storage.put('snapshot-operations-v1', value);
+      expect((await f.admit()).status).toBe(503);
+      expect(await f.storage.get('snapshot-operations-v1')).toEqual(value);
+    }
+  });
+});

@@ -14,6 +14,8 @@ export const BUDGET_STORAGE_KEY = 'budget-v2';
 // The R2 record kept by the pre-Durable-Object budget. Read once on init.
 export const LEGACY_BUDGET_KEY = '_control/budget-v1';
 const LEGACY_MAX_BYTES = 4096;
+const MONTHLY_KEY = 'snapshot-operations-v1';
+const MONTHLY_OPERATIONS = 20_000;
 // Keep the existing budget record unchanged. Rotate the approval on reset so
 // even a same-millisecond re-trip with identical usage invalidates old approvals.
 const RESUMES_KEY = 'budget-v2-resumes';
@@ -109,7 +111,40 @@ export class TurboCacheBudget {
             readConfig(this.env).budget,
             this.clock()
           );
-          if (result.allowed) await txn.put(BUDGET_STORAGE_KEY, result.state);
+          if (result.allowed) {
+            // Keep the existing budget and operator approvals intact. Count
+            // batch members, including each scope checked, before R2 access.
+            const month = result.state.month;
+            const prior = await txn.get<{ month: string; count: number }>(
+              MONTHLY_KEY
+            );
+            if (
+              prior !== undefined &&
+              (!prior ||
+                typeof prior.month !== 'string' ||
+                !/^\d{4}-(0[1-9]|1[0-2])$/.test(prior.month) ||
+                prior.month > month ||
+                !Number.isSafeInteger(prior.count) ||
+                prior.count < 0)
+            )
+              return json(
+                { allowed: false, reason: 'budget_unavailable' },
+                503
+              );
+            const used =
+              prior === undefined
+                ? current.month === month
+                  ? current.monthlyClassA + current.dailyClassB
+                  : 0
+                : prior.month === month
+                  ? prior.count
+                  : 0;
+            const count = used + body.count;
+            if (count > MONTHLY_OPERATIONS)
+              return json({ allowed: false, reason: 'monthly-operations' });
+            await txn.put(MONTHLY_KEY, { month, count });
+            await txn.put(BUDGET_STORAGE_KEY, result.state);
+          }
           return json({ allowed: result.allowed, reason: result.reason });
         });
       }
