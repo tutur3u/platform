@@ -420,14 +420,12 @@ test('relativeReferences handles comments and preserves later imports after unma
   );
 });
 
-test('relativeReferences scans long import comment sequences within budget', (t) => {
+test('relativeReferences scans long import comment sequences in linear time', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cf-relative-refs-'));
   t.after(() => rmSync(root, { recursive: true }));
-  writeFileSync(
-    join(root, 'index.mjs'),
-    `import(${'/*a*/ '.repeat(50_000)}target);\nimport './next.js';`
-  );
   const publisher = new URL('./cf-build-output-publisher.mjs', import.meta.url);
+  // Compare CPU time across input sizes, because a fixed limit in milliseconds
+  // depends on the machine. The timeout only stops a scan that never finishes.
   const output = execFileSync(
     process.execPath,
     [
@@ -435,21 +433,55 @@ test('relativeReferences scans long import comment sequences within budget', (t)
       '--eval',
       `
         import assert from 'node:assert/strict';
+        import { readFileSync, writeFileSync } from 'node:fs';
+        import { join } from 'node:path';
         import { relativeReferences } from ${JSON.stringify(publisher.href)};
-        const samples = Array.from({ length: 5 }, () => {
-          const start = performance.now();
-          assert.deepEqual([...relativeReferences(process.argv[1], 'index.mjs')], ['next.js']);
-          return performance.now() - start;
-        });
-        console.log(samples.sort((a, b) => a - b)[2]);
+        const root = process.argv[1];
+        const cpuTime = (scan, name) => {
+          const start = process.cpuUsage();
+          scan(name);
+          const { user, system } = process.cpuUsage(start);
+          return user + system;
+        };
+        const growth = (scan, comments) => {
+          const sizes = [comments, comments * 8];
+          for (const size of sizes)
+            writeFileSync(
+              join(root, size + '.mjs'),
+              'import(' + '/*a*/ '.repeat(size) + "target);\\nimport './next.js';"
+            );
+          const best = [Infinity, Infinity];
+          for (let sample = 0; sample < 5; sample += 1)
+            sizes.forEach((size, index) => {
+              const time = cpuTime(scan, size + '.mjs');
+              best[index] = Math.min(best[index], time);
+            });
+          return best[1] / best[0];
+        };
+        const linear = growth((name) => {
+          assert.deepEqual([...relativeReferences(root, name)], ['next.js']);
+        }, 20_000);
+        // Control: searching to the end of the file from every comment.
+        const quadratic = growth((name) => {
+          const source = readFileSync(join(root, name), 'utf8');
+          let found = 0;
+          for (const match of source.matchAll(/\\/\\*/gu))
+            if (source.indexOf('#', match.index) >= 0) found += 1;
+          assert.equal(found, 0);
+        }, 4_000);
+        console.log(JSON.stringify({ linear, quadratic }));
       `,
       root,
     ],
-    { encoding: 'utf8', timeout: 5_000 }
+    { encoding: 'utf8', timeout: 60_000 }
   );
-  const median = Number.parseFloat(output);
-  t.diagnostic(`Median scan time: ${median.toFixed(2)} ms`);
-  assert.ok(median < 100, `Median scan time exceeded 100 ms: ${median} ms`);
+  const { linear, quadratic } = JSON.parse(output);
+  t.diagnostic(
+    `CPU time for 8x input: scan ${linear.toFixed(1)}x, quadratic control ${quadratic.toFixed(1)}x`
+  );
+  // Eight times the input costs about 8x when linear and 64x when quadratic.
+  assert.ok(linear < 24, `Scan grew ${linear}x for 8x input`);
+  assert.ok(quadratic > 24, `Control grew only ${quadratic}x for 8x input`);
 });
 
 test('hasComputedDynamicImport flags any non-constant import argument', () => {
