@@ -178,10 +178,7 @@ test('requires a persisted open global fence and an open fence for each server',
   assert.deepEqual(dispatches, [SERVER_B]);
   assert.deepEqual(
     result.ticks.map(({ serverId, status }) => [serverId, status]),
-    [
-      [SERVER_A, 'stopped'],
-      [SERVER_B, 'completed'],
-    ]
+    [[SERVER_B, 'completed']]
   );
 });
 
@@ -258,14 +255,21 @@ test('keeps a failed dispatch reservation charged against later servers in the s
   );
 });
 
-test('selects only enabled servers with a JSON boolean opt-in before applying the cap', async () => {
+test('selects only enabled, unfenced servers with a JSON boolean opt-in before applying the cap', async () => {
   await addServer(SERVER_A, { optIn: 'true' });
   await addServer(SERVER_B, { enabled: false });
   await addServer(SERVER_D);
   await addServer(SERVER_C);
+  await setFence(null, false);
+  await setFence(SERVER_C, false);
+  await setFence(SERVER_D, false);
 
   assert.deepEqual(await store().listServers(1), [SERVER_C]);
   assert.deepEqual(await store().listServers(2), [SERVER_C, SERVER_D]);
+
+  // A stopped server ahead of SERVER_D in id order does not consume the cap.
+  await setFence(SERVER_C, true);
+  assert.deepEqual(await store().listServers(1), [SERVER_D]);
 });
 
 test('preserves the first terminal ledger record when a late finisher reports success', async () => {

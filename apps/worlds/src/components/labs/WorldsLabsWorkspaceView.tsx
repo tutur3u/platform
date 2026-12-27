@@ -59,7 +59,9 @@ export function WorldsLabsWorkspaceView({
   const copy = resolveLabsCopy(locale, overrides);
   const id = useId();
   const [query, setQuery] = useState('');
-  const [importing, setImporting] = useState(Boolean(initialImportBoardId));
+  const [importing, setImporting] = useState(
+    Boolean(initialImportBoardId && selectedServerId)
+  );
   const visibleSessions = filterSessions(sessions, query);
   const importButton = useRef<HTMLButtonElement>(null);
   const timelineMessage =
@@ -106,6 +108,7 @@ export function WorldsLabsWorkspaceView({
           <Button
             ref={importButton}
             type="button"
+            disabled={!selectedServerId}
             onClick={() => setImporting(true)}
           >
             {copy.importBoard}
@@ -178,7 +181,7 @@ export function WorldsLabsWorkspaceView({
       </div>
       <LabsMindImportDialog
         copy={copy}
-        open={importing}
+        open={Boolean(importing && selectedServerId)}
         onOpenChange={setImporting}
         boards={importableBoards}
         initialBoardId={initialImportBoardId}

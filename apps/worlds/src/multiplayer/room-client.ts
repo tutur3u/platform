@@ -36,13 +36,20 @@ function readRoomEvent(frame: unknown): RoomEvent | null {
           event.peers.length < ROOM_CAPACITY &&
           event.peers.every(isPeer) &&
           typeof event.leaseUntil === 'number' &&
-          Number.isSafeInteger(event.leaseUntil)
+          Number.isSafeInteger(event.leaseUntil) &&
+          (event.leaseSeconds === undefined ||
+            (typeof event.leaseSeconds === 'number' &&
+              Number.isSafeInteger(event.leaseSeconds) &&
+              event.leaseSeconds >= 0))
         ) {
           return {
             type: event.type,
             self: event.self,
             peers: event.peers,
             leaseUntil: event.leaseUntil,
+            ...(event.leaseSeconds !== undefined && {
+              leaseSeconds: event.leaseSeconds,
+            }),
           };
         }
         break;
@@ -72,11 +79,12 @@ export function applyRoomFrame(
   const event = readRoomEvent(frame);
   if (!event) return state;
   if (state.status === 'joining' && event.type === 'ready') {
-    if (event.leaseUntil * 1000 <= now) return { status: 'expired' };
-    const leaseUntil = Math.min(
-      event.leaseUntil,
-      Math.floor(now / 1000) + ROOM_LEASE_SECONDS
-    );
+    const nowSeconds = Math.floor(now / 1000);
+    const leaseUntil =
+      event.leaseSeconds !== undefined
+        ? nowSeconds + Math.min(event.leaseSeconds, ROOM_LEASE_SECONDS)
+        : Math.min(event.leaseUntil, nowSeconds + ROOM_LEASE_SECONDS);
+    if (leaseUntil * 1000 <= now) return { status: 'expired' };
     const peers = new Map(
       event.peers
         .filter((peer) => peer.id !== event.self.id)

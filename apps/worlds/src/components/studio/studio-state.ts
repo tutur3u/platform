@@ -131,32 +131,65 @@ export type AttachmentKind = 'image' | 'file';
 
 export type AttachmentCheck =
   | { status: 'ok'; kind: AttachmentKind }
-  | { status: 'type' | 'size' };
+  | { status: 'type' | 'size'; kind?: AttachmentKind };
 
 export const attachmentAccept = 'image/png,text/plain,text/markdown,.txt,.md';
-export const attachmentMegabytes = generationLimits.assetBytes / (1024 * 1024);
+export const attachmentImageMegabytes =
+  generationLimits.imageAssetBytes / (1024 * 1024);
+export const attachmentMegabytes = attachmentImageMegabytes;
+export const attachmentTextKilobytes = generationLimits.textAssetBytes / 1024;
+export const attachmentImageMaxSide = generationLimits.imageMaxSide;
 
-/** Checks type and size from file metadata; text still needs `isUtf8`. */
+/** Checks type and size from file metadata; contents still need PNG/UTF-8 checks. */
 export function checkAttachment(file: {
   name: string;
   type: string;
   size: number;
 }): AttachmentCheck {
-  if (file.size <= 0 || file.size > generationLimits.assetBytes) {
-    return { status: 'size' };
-  }
-  if (file.type === 'image/png') return { status: 'ok', kind: 'image' };
+  const isImage = file.type === 'image/png';
   const textType = file.type === 'text/plain' || file.type === 'text/markdown';
   const textName = !file.type && /\.(txt|md)$/i.test(file.name);
-  return textType || textName
-    ? { status: 'ok', kind: 'file' }
-    : { status: 'type' };
+  if (!isImage && !textType && !textName) return { status: 'type' };
+  const kind: AttachmentKind = isImage ? 'image' : 'file';
+  const maxBytes = isImage
+    ? generationLimits.imageAssetBytes
+    : generationLimits.textAssetBytes;
+  if (file.size <= 0 || file.size > maxBytes) {
+    return { status: 'size', kind };
+  }
+  return { status: 'ok', kind };
+}
+
+export function checkPng(bytes: Uint8Array): 'ok' | 'type' | 'dimensions' {
+  if (bytes.length < 33 || bytes.length > generationLimits.imageAssetBytes) {
+    return 'type';
+  }
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (
+    header.getUint32(0) !== 0x89504e47 ||
+    header.getUint32(4) !== 0x0d0a1a0a ||
+    header.getUint32(8) !== 13 ||
+    header.getUint32(12) !== 0x49484452
+  ) {
+    return 'type';
+  }
+  const width = header.getUint32(16);
+  const height = header.getUint32(20);
+  if (
+    !width ||
+    !height ||
+    width > generationLimits.imageMaxSide ||
+    height > generationLimits.imageMaxSide
+  ) {
+    return 'dimensions';
+  }
+  return 'ok';
 }
 
 export function isUtf8(bytes: Uint8Array) {
   try {
-    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    return true;
+    const decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    return !decoded.includes('\0');
   } catch {
     return false;
   }
@@ -165,7 +198,7 @@ export function isUtf8(bytes: Uint8Array) {
 export type StudioGenerationState =
   | { status: 'idle' | 'dispatching' | 'running' | 'cancelled' }
   | { status: 'insufficient-credits' }
-  | { status: 'failed'; reason: GenerationFailure | 'unavailable' }
+  | { status: 'failed'; reason: GenerationFailure | 'invalid' | 'unavailable' }
   | { status: 'preview'; draft: World };
 
 export type StudioCredits = { remaining: number; cost: number };
