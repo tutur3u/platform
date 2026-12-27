@@ -87,6 +87,32 @@ async function readLegacy(env: Env, now: Date): Promise<LegacyRead> {
   }
 }
 
+async function monthlyUsage(
+  txn: BudgetTransaction,
+  current: BudgetState,
+  month: string
+) {
+  const prior = await txn.get<{ month: string; count: number }>(MONTHLY_KEY);
+  if (prior === undefined) {
+    // Reserve the migration month's earlier reads as well as recorded charges.
+    const carry = month === '2026-12' ? 10_000 : 0;
+    return Math.max(
+      carry,
+      current.month === month ? current.monthlyClassA + current.dailyClassB : 0
+    );
+  }
+  if (
+    !prior ||
+    typeof prior.month !== 'string' ||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(prior.month) ||
+    prior.month > month ||
+    !Number.isSafeInteger(prior.count) ||
+    prior.count < 0
+  )
+    throw new Error('invalid_operations');
+  return prior.month === month ? prior.count : 0;
+}
+
 export class TurboCacheBudget {
   constructor(
     private readonly state: { storage: BudgetStorage },
@@ -115,30 +141,7 @@ export class TurboCacheBudget {
             // Keep the existing budget and operator approvals intact. Count
             // batch members, including each scope checked, before R2 access.
             const month = result.state.month;
-            const prior = await txn.get<{ month: string; count: number }>(
-              MONTHLY_KEY
-            );
-            if (
-              prior !== undefined &&
-              (!prior ||
-                typeof prior.month !== 'string' ||
-                !/^\d{4}-(0[1-9]|1[0-2])$/.test(prior.month) ||
-                prior.month > month ||
-                !Number.isSafeInteger(prior.count) ||
-                prior.count < 0)
-            )
-              return json(
-                { allowed: false, reason: 'budget_unavailable' },
-                503
-              );
-            const used =
-              prior === undefined
-                ? current.month === month
-                  ? current.monthlyClassA + current.dailyClassB
-                  : 0
-                : prior.month === month
-                  ? prior.count
-                  : 0;
+            const used = await monthlyUsage(txn, current, month);
             const count = used + body.count;
             if (count > MONTHLY_OPERATIONS)
               return json({ allowed: false, reason: 'monthly-operations' });
@@ -234,7 +237,18 @@ export class TurboCacheBudget {
           if (stored === undefined)
             return json({ error: 'budget_unavailable' }, 503);
           const current = rollState(stored, this.clock());
-          if (searchParams.has('status')) return json(current);
+          if (searchParams.has('status')) {
+            const count = Number(searchParams.get('reads') ?? '1');
+            if (
+              !Number.isSafeInteger(count) ||
+              count < 1 ||
+              count > 4 ||
+              (await monthlyUsage(txn, stored, current.month)) + count >
+                MONTHLY_OPERATIONS
+            )
+              return json({ error: 'paused' }, 503);
+            return json(current);
+          }
           const snapshot = await snapshotFor(txn, stored, current.day);
           return json(current, 200, snapshot.digest);
         });

@@ -50,6 +50,7 @@ async function fixture(seed?: unknown) {
       now = new Date(iso);
     },
     state: () => call('state'),
+    status: (reads: number) => call('state?status&reads=' + reads),
     stored: () => storage.get(key),
     fence: (action: 'reset' | 'trip', expectedSha256?: string) =>
       call('fence', { action, expectedSha256 }),
@@ -423,4 +424,24 @@ describe('monthly artifact operations', () => {
       expect(await f.storage.get('snapshot-operations-v1')).toEqual(value);
     }
   });
+});
+
+it('reserves earlier December usage and pauses status at the scope limit', async () => {
+  const f = await fixture(active);
+  f.at('2026-12-27T00:00:00.000Z');
+  await f.admit();
+  expect(await f.storage.get('snapshot-operations-v1')).toEqual({
+    month: '2026-12',
+    count: 10001,
+  });
+  await f.storage.put('snapshot-operations-v1', {
+    month: '2026-12',
+    count: 19999,
+  });
+  expect((await f.status(2)).status).toBe(503);
+  expect((await f.status(1)).status).toBe(200);
+  await f.admit();
+  expect((await f.status(1)).status).toBe(503);
+  f.at('2027-01-01T00:00:00.000Z');
+  expect((await f.status(1)).status).toBe(200);
 });
