@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   queue: vi.fn(),
   policy: vi.fn(),
   sessions: vi.fn(),
+  preferences: vi.fn(),
 }));
 // The address bar. nuqs leaves a parameter out when it has its default value.
 const address = vi.hoisted(() => {
@@ -56,6 +57,15 @@ vi.mock('@tuturuuu/internal-api', () => ({
   markTutoringSession: vi.fn(),
   updateTutoringSession: vi.fn(),
 }));
+vi.mock(
+  '@tuturuuu/internal-api/tutoring-learner-preferences',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@tuturuuu/internal-api/tutoring-learner-preferences')
+    >()),
+    getTutoringLearnerPreferences: api.preferences,
+  })
+);
 vi.mock('@tuturuuu/internal-api/tutoring', () => ({
   deleteTutoringSession: vi.fn(),
   getTutoringPolicy: api.policy,
@@ -408,6 +418,40 @@ describe('schedule campus address and recovery', () => {
         expect.objectContaining({ page: 1, pageSize: 20 })
       )
     );
+  });
+
+  it('shows the campus check only while a filtered schedule loads', async () => {
+    address.set('sessionCampus=River+%26+Hill');
+    const pending = Promise.withResolvers<unknown>();
+    api.sessions.mockReturnValueOnce(pending.promise);
+    render(<Page />);
+    expect(await screen.findByText('loading_campus')).toBeInTheDocument();
+    const response = {
+      ...complete,
+      data: [{ ...booked, student_user_id: 'booked', learner_campus: null }],
+    };
+    api.preferences.mockResolvedValue({
+      available: true,
+      preferences: { campusLabel: 'River & Hill' },
+    });
+    pending.resolve(response);
+    expect(await screen.findByText('Booked learner')).toBeInTheDocument();
+    expect(screen.queryByText('loading_campus')).not.toBeInTheDocument();
+    expect(api.preferences).toHaveBeenCalledOnce();
+    api.sessions.mockResolvedValue({
+      ...response,
+      data: [
+        {
+          ...response.data[0],
+          student: { id: 'booked', full_name: 'Same learner' },
+        },
+      ],
+    });
+    await act(async () => {
+      address.set('sessionCampus=River+%26+Hill&sessionPageSize=10');
+    });
+    expect(await screen.findByText('Same learner')).toBeInTheDocument();
+    expect(api.preferences).toHaveBeenCalledOnce();
   });
 
   it('shows Retry without partial rows after a later page fails', async () => {

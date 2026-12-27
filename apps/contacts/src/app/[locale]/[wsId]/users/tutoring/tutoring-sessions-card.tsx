@@ -288,7 +288,11 @@ export function TutoringSessionsCard({
           <p className="text-muted-foreground text-sm">
             {t('schedule_description')}
           </p>
-          {isRefreshing ? (
+          {filters.campus && (isLoading || isRefreshing) && !error ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              {t('loading_campus')}
+            </p>
+          ) : isRefreshing ? (
             <p
               className="flex items-center gap-1 text-muted-foreground text-xs"
               role="status"
