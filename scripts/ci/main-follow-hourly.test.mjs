@@ -5,6 +5,7 @@ import {
   assertNoFailure,
   candidateEdges,
   matchesPlan,
+  operationalHold,
   readTrain,
   touchesApp,
   trainCandidates,
@@ -50,6 +51,21 @@ test('a manual dispatch can write only its selected app, candidate and live base
   assert.deepEqual(
     readTrain({ ...env, GITHUB_EVENT_NAME: 'schedule', MAIN_FOLLOW_APP: '' }),
     { app: '' }
+  );
+});
+
+test('Pay stays outside scheduled and single-app driver runs', () => {
+  const scheduled = readTrain({
+    ...env,
+    GITHUB_EVENT_NAME: 'schedule',
+    MAIN_FOLLOW_APP: '',
+  });
+  assert.equal(operationalHold(scheduled, 'pay'), 'not enrolled');
+  assert.equal(operationalHold(scheduled, 'chat'), null);
+  assert.throws(() => readTrain({ ...env, MAIN_FOLLOW_APP: 'pay' }));
+  assert.equal(
+    CATALOG_BY_APP.pay.workflow,
+    'satellite-workers-production.yaml'
   );
 });
 
