@@ -249,16 +249,7 @@
     },
     "test": {
       "dependsOn": ["transit"],
-      "env": [
-        "CHECK_DETAILS",
-        "CI",
-        "LIVE_MINT_TEST_REDIS_DISPOSABLE",
-        "TUTURUUU_NATIVE_TOOLCHAIN"
-      ],
-      "passThroughEnv": [
-        "LIVE_MINT_TEST_REDIS_PORT",
-        "LIVE_MINT_TEST_REDIS_SOCKET"
-      ],
+      "env": ["CHECK_DETAILS", "CI", "TUTURUUU_NATIVE_TOOLCHAIN"],
       "outputs": ["coverage/**"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"]
     },

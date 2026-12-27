@@ -72,18 +72,19 @@ are why live control writes are removed.
 
 ## Trust model
 
-The scope table describes possible grants. It does not provision access.
+Type Check and each unit test shard can publish a separate signed baseline.
+An isolated GitHub-hosted job on the first attempt of a trusted main run
+accepts only the current run's successful candidate. It signs an index of
+SHA-256 digests with Ed25519 in the protected `turbo-cache-main` environment.
+Task jobs receive only the public verification key. Affected app builds
+currently seed a baseline through a manual main run.
 
-| Client | Possible reads | Possible writes |
-| --- | --- | --- |
-| Trusted main or production CI | `main` | `main` |
-| Separately approved branch CI | `branches`, `main` | `branches` |
-| Forks, Dependabot and untrusted jobs | None | None |
-| Approved trusted workstation | Its own scope, `main` | Its own scope |
-
-Only trusted main or production CI may write `main`. A read-only client needs
-a server-side identity without write permission. Client cache flags can
-further restrict that permission. No ordinary local run exercises these grants.
+A same-repository pull request can read the signed baseline and add up to
+16 MiB of its own results within its pull request ref. Main archives hold up
+to 64 MiB per family. Queue jobs read only signed main entries. Forks and
+Dependabot skip snapshots. Signing, packaging and release builds remain fresh.
+A missing, damaged or incompatible archive falls back to local execution.
+Turbo still decides every hit from the current task inputs.
 
 ## Configuration names
 
@@ -109,19 +110,20 @@ Existing Cloudflare resources to verify before cutover
   under `v1/` after 7 days. Exclude `_control/` from expiry and cleanup. Never
   delete retained migration evidence or DO budget storage to clear a fence or
   recover an outage.
-- Custom domain `turbo-cache.tuturuuu.com` on the Worker.
+- Custom domain `cache.tuturuuu.com` on the Worker.
 
-The trusted steps in `turbo-unit-tests.yaml` specify the endpoint
-`https://turbo-cache.tuturuuu.com` and team `tuturuuu` directly. They use
-`TURBO_CACHE_GHA_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY` only for
-eligible trusted pushes and manual dispatches, with Dependabot excluded.
-The unit wrapper requires a usable signing key. Missing inputs leave it local.
-The two trusted Type Check steps use the separate API variable instead.
-The local launcher discards inherited remote options in either case, including
-the temporary signed configuration. Changing settings cannot make this
-launcher perform a remote lookup.
-The owner must separately verify server scope, restricted delivery and
-signing before provisioning. A workflow reference alone proves no access.
+The repository variable `TURBO_SNAPSHOT_PUBLIC_KEY` enables signed GitHub
+snapshots. The protected environment holds `TURBO_SNAPSHOT_SIGNING_KEY`.
+Set `TURBO_SNAPSHOT_TRANSFER` to `enabled` only after confirming the service
+identity, endpoint and budget controls. Type Check and unit tests can then
+mirror signed main results to the Worker. A manual main run with
+`TURBO_SNAPSHOT_RECOVERY` also set to `enabled` can recover a verified
+baseline for subsequent runs. The transfer step receives
+`TURBO_SNAPSHOT_ACCESS_ID`, `TURBO_SNAPSHOT_ACCESS_SECRET` and
+`TURBO_SNAPSHOT_WORKER_TOKEN`. The isolated disabled-service check receives only
+the two Access values. It checks an anonymous refusal and the disabled
+response before any artifact transfer. Transfer failures leave ordinary
+checks intact.
 
 Keep ordinary `bun turbo:local` builds local. Use a dedicated approved
 process for any signed fixture. Keep credentials out of project files,
@@ -139,9 +141,9 @@ is 50 hashes across four scopes: 200 artifact HEADs, one DO call and one
 rate-limit call, a conservative 202-operation envelope under the configured
 208-subrequest ceiling. There is no retry fan-out.
 
-The default monthly 2M class A allowance covers artifact PUTs. The daily
-100,000 class A, 1M class B and 20 GiB write-byte allowances cover artifact
-operations/bytes. DO requests, duration and transactional storage have separate
+The monthly allowance is 20,000 combined artifact operations. The daily
+limits are 20,000 writes, 200,000 reads and 2 GiB of uploaded data.
+DO requests, duration and transactional storage have separate
 pricing and are outside these R2 counters. Denied fresh isolates and status
 requests can still incur Worker or DO usage. Bound all ingress, retries,
 duration, retained storage and logs before assigning capacity. Check current
@@ -186,11 +188,11 @@ account pricing and live storage/stop acceptance remain release-owner gates.
    writers. Preserve the same store, budget, reset history and spent markers
    on upgrade and rollback. Confirm disabled status and zero ordinary artifact
    storage access. A disabled response alone cannot establish capacity.
-2. A missing or malformed budget blocks ordinary reservations and both admin
-   operations. This build has **no initialization path**. Keep it off until
-   independent recovery and release review. Never create zero state, clear
-   counters or use test fixtures to recover the service. A prior operator
-   stop needs its own snapshot-bound reset approval.
+2. A missing or malformed budget blocks ordinary reservations. Authenticated
+   `POST /admin/budget/init` can migrate an absent record only and leaves it
+   fenced. Keep the service off pending independent recovery and release
+   review. Never clear counters or restore from test fixtures. A prior
+   operator stop requires a separate snapshot-bound reset approval.
 3. Require separate release, cost, activation and rollback decisions. An
    enabled trial needs a separately reviewed build and controls bound to an
    exact operator, interval, artifact and request budget. Verify the ingress

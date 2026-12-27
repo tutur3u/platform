@@ -20,6 +20,8 @@ const preflightIds = ['changed_files', 'check_config', 'release_relevance'];
 const heavyNames = [
   'Setup Bun',
   'Restore Turbo fallback cache',
+  'Restore Turbo task snapshot',
+  'Save Turbo task snapshot',
   'Install dependencies',
   'Build workspace dependencies',
   'Run type check',
@@ -53,6 +55,8 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     'type-check',
     'type-check-pr',
     'queue-verdict',
+    'publish-snapshots',
+    'recover-snapshots',
   ]);
   assert.equal(job.name, 'Type Check');
   assert.equal(prJob.name, 'Type Check');
@@ -159,9 +163,15 @@ test('same preflight scripts precede every heavy step without error overrides', 
     const step = job.steps.find((entry) => entry.name === name);
     assert.ok(job.steps.indexOf(step) > lastPreflight);
     // Conditions without a status override retain Actions' implicit success().
-    assert.equal(step.if, decision);
+    const suffix =
+      name === 'Restore Turbo fallback cache'
+        ? " && vars.TURBO_SNAPSHOT_PUBLIC_KEY == ''"
+        : name.endsWith('task snapshot')
+          ? " && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''"
+          : '';
+    assert.equal(step.if, decision + suffix);
     // Only the cache accelerator may fail open, and only with a time bound.
-    const isCache = name === 'Restore Turbo fallback cache';
+    const isCache = Boolean(suffix);
     assert.equal(step['continue-on-error'], isCache ? true : undefined);
     assert.equal(step['timeout-minutes'], isCache ? 3 : undefined);
   }

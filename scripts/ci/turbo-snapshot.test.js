@@ -1,0 +1,303 @@
+const assert = require('node:assert/strict');
+const { generateKeyPairSync } = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { policy, pack, restore } = require('./turbo-snapshot');
+
+const repo = { full_name: 'tutur3u/platform' };
+const event = {
+  repository: repo,
+  pull_request: {
+    number: 7,
+    head: { repo },
+    base: { repo, ref: 'main' },
+    user: { login: 'author' },
+  },
+};
+const main = {
+  GITHUB_REPOSITORY: repo.full_name,
+  GITHUB_ACTOR: 'author',
+  GITHUB_TRIGGERING_ACTOR: 'maintainer',
+  GITHUB_REF: 'refs/heads/main',
+  GITHUB_EVENT_NAME: 'push',
+  GITHUB_SHA: 'a'.repeat(40),
+  GITHUB_WORKFLOW_SHA: 'a'.repeat(40),
+};
+const pr = {
+  ...main,
+  GITHUB_REF: 'refs/pull/7/merge',
+  GITHUB_EVENT_NAME: 'pull_request',
+};
+
+test('only main writes main and only same-repository pull requests write their own scope', () => {
+  assert.equal(policy(main, event), 'main');
+  assert.equal(policy(pr, event), 'pr-7');
+  for (const env of [main, pr]) {
+    for (const override of [
+      { GITHUB_EVENT_NAME: 'merge_group' },
+      { GITHUB_EVENT_NAME: 'release' },
+      { GITHUB_EVENT_NAME: 'pull_request_target' },
+      { GITHUB_ACTOR: 'dependabot[bot]' },
+      { GITHUB_TRIGGERING_ACTOR: 'dependabot[bot]' },
+      { GITHUB_REF: 'refs/heads/production' },
+      { GITHUB_REF: 'refs/pull/8/merge' },
+    ])
+      assert.equal(policy({ ...env, ...override }, event), null);
+  }
+  assert.equal(
+    policy({ ...main, GITHUB_WORKFLOW_SHA: 'b'.repeat(40) }, event),
+    null
+  );
+  assert.equal(policy({ ...pr, GITHUB_REF: main.GITHUB_REF }, event), null);
+  for (const override of [
+    { head: { repo: { full_name: 'fork/platform' } } },
+    { user: { login: 'dependabot[bot]' } },
+  ])
+    assert.equal(
+      policy(pr, {
+        ...event,
+        pull_request: { ...event.pull_request, ...override },
+      }),
+      null
+    );
+});
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'turbo-snapshot-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = path.join(root, 'source');
+  const target = path.join(root, 'archive');
+  fs.mkdirSync(source);
+  fs.mkdirSync(target);
+  const { privateKey: key, publicKey } = generateKeyPairSync('ed25519');
+  const family = 'type-check';
+  const scope = 'main';
+  function write(hash, size = 1) {
+    fs.writeFileSync(path.join(source, hash + '.tar.zst'), Buffer.alloc(size));
+    fs.writeFileSync(path.join(source, hash + '-meta.json'), '{}');
+  }
+  return {
+    write,
+    save: { source, target, family, scope, key },
+    load: {
+      source: target,
+      target: path.join(root, 'cache'),
+      family,
+      scope,
+      publicKey,
+    },
+  };
+}
+const a = 'a'.repeat(16);
+const b = 'b'.repeat(16);
+test('a signed task restores as a unit while an updated input has no matching entry', (t) => {
+  const { write, save, load } = fixture(t);
+  write(a);
+  write(b, 50);
+  assert.ok(pack({ ...save, limit: 10 }));
+  assert.deepEqual(restore(load), new Set([a]));
+  assert.equal(fs.existsSync(path.join(load.target, b + '.tar.zst')), false);
+  assert.equal(fs.existsSync(path.join(load.target, a + '-meta.json')), true);
+});
+test('wrong key, family or damaged bytes leave the task cache untouched', (t) => {
+  const { write, save, load } = fixture(t);
+  write(a);
+  write(b);
+  pack(save);
+  assert.throws(
+    () =>
+      restore({ ...load, publicKey: generateKeyPairSync('ed25519').publicKey }),
+    /signature/
+  );
+  assert.throws(() => restore({ ...load, family: 'unit-tests-2' }), /scope/);
+  fs.writeFileSync(path.join(save.target, b + '.tar.zst'), 'changed');
+  assert.throws(() => restore(load), /entry/);
+  assert.equal(fs.existsSync(load.target), false);
+});
+test('private snapshots exclude inherited results and cannot seed main or another PR', (t) => {
+  const { write, save, load } = fixture(t);
+  write(a);
+  write(b);
+  assert.ok(
+    pack({ ...save, key: undefined, scope: 'pr-7', inherited: new Set([a]) })
+  );
+  assert.throws(() => restore(load));
+  assert.throws(() => restore({ ...load, scope: 'pr-8' }), /scope/);
+  assert.deepEqual(restore({ ...load, scope: 'pr-7' }), new Set([b]));
+});
+test('full hits and incomplete or linked files produce no new archive', (t) => {
+  const { write, save } = fixture(t);
+  write(a);
+  fs.symlinkSync(a + '.tar.zst', path.join(save.source, b + '.tar.zst'));
+  fs.writeFileSync(path.join(save.source, b + '-meta.json'), '{}');
+  assert.equal(pack({ ...save, inherited: new Set([a]) }), false);
+  assert.equal(fs.existsSync(path.join(save.target, 'index.json')), false);
+});
+
+test('only a queue targeting main may restore its signed baseline', () => {
+  const queue = {
+    ...main,
+    GITHUB_EVENT_NAME: 'merge_group',
+    GITHUB_REF: 'refs/heads/gh-readonly-queue/main/pr-7-123',
+  };
+  const group = { base_ref: 'refs/heads/main', base_sha: 'b'.repeat(40) };
+  assert.equal(
+    policy(queue, { repository: repo, merge_group: group }),
+    'queue'
+  );
+  assert.equal(
+    policy(queue, {
+      repository: repo,
+      merge_group: { ...group, base_ref: 'refs/heads/other' },
+    }),
+    null
+  );
+});
+
+test('a separate main publisher signs staged bytes and the merge queue only restores them', (t) => {
+  const { execFileSync } = require('node:child_process');
+  const { write, save, load } = fixture(t);
+  write(a);
+  const cwd = path.dirname(save.source);
+  const candidate = path.join(cwd, '.turbo/candidate-type-check');
+  fs.mkdirSync(candidate, { recursive: true });
+  assert.ok(
+    pack({ ...save, target: candidate, key: undefined, stageOnly: true })
+  );
+  assert.deepEqual(fs.readdirSync(candidate).sort(), [
+    a + '-meta.json',
+    a + '.tar.zst',
+  ]);
+  const env = {
+    ...main,
+    GITHUB_EVENT_PATH: path.join(cwd, 'event.json'),
+    GITHUB_OUTPUT: path.join(cwd, 'result'),
+    SNAPSHOT_PUBLIC_KEY: load.publicKey.export({ format: 'pem', type: 'spki' }),
+    SNAPSHOT_FAMILY: 'type-check',
+    RUNNER_TEMP: cwd,
+  };
+  const run = (phase, overrides = {}) => {
+    fs.writeFileSync(env.GITHUB_OUTPUT, '');
+    execFileSync(process.execPath, [require.resolve('./turbo-snapshot')], {
+      cwd,
+      env: { ...env, ...overrides, SNAPSHOT_PHASE: phase },
+    });
+    return fs.readFileSync(env.GITHUB_OUTPUT, 'utf8');
+  };
+  fs.writeFileSync(env.GITHUB_EVENT_PATH, JSON.stringify(event));
+  const signing = {
+    SNAPSHOT_SIGNING_KEY: save.key.export({ format: 'pem', type: 'pkcs8' }),
+  };
+  assert.equal(run('publish', { ...pr, ...signing }), '');
+  assert.equal(run('publish'), '');
+  assert.equal(run('publish', signing), 'ready=true\n');
+  const queue = {
+    GITHUB_EVENT_NAME: 'merge_group',
+    GITHUB_REF: 'refs/heads/gh-readonly-queue/main/pr-7-123',
+  };
+  fs.writeFileSync(
+    env.GITHUB_EVENT_PATH,
+    JSON.stringify({
+      repository: repo,
+      merge_group: { base_ref: 'refs/heads/main', base_sha: main.GITHUB_SHA },
+    })
+  );
+  assert.equal(
+    run('plan', queue),
+    'scope=queue\nbase=' + main.GITHUB_SHA + '\n'
+  );
+  run('restore', queue);
+  assert.ok(fs.existsSync(path.join(cwd, '.turbo/cache', a + '.tar.zst')));
+  assert.equal(run('save', queue), '');
+  assert.equal(run('publish', { ...queue, ...signing }), '');
+});
+
+test('only a hosted main attempt can transfer a verified snapshot, with no retries', async (t) => {
+  const { transfer } = require('./turbo-snapshot-transfer');
+  const { save, load, write } = fixture(t);
+  write(a);
+  assert.ok(pack(save));
+  const env = {
+    ...main,
+    GITHUB_WORKFLOW_REF:
+      repo.full_name + '/.github/workflows/type-check.yaml@refs/heads/main',
+    RUNNER_ENVIRONMENT: 'github-hosted',
+    GITHUB_RUN_ATTEMPT: '1',
+    SNAPSHOT_FAMILY: save.family,
+    SNAPSHOT_METHOD: 'PUT',
+    SNAPSHOT_PUBLIC_KEY: load.publicKey,
+    SNAPSHOT_TRANSFER: 'enabled',
+    SNAPSHOT_ACCESS_ID: 'fixture',
+    SNAPSHOT_ACCESS_SECRET: 'fixture',
+    SNAPSHOT_WORKER_TOKEN: 'fixture',
+  };
+  let calls = 0;
+  let payload;
+  const send = async (url, req) => {
+    calls++;
+    assert.match(
+      url,
+      /^https:\/\/cache\.tuturuuu\.com\/v8\/artifacts\/[a-f0-9]{64}$/
+    );
+    assert.equal(req.redirect, 'error');
+    assert.equal(req.headers.authorization, 'Bearer fixture');
+    assert.equal(req.headers['CF-Access-Client-Secret'], 'fixture');
+    if (req.method === 'PUT') {
+      payload = req;
+      return new Response(null, { status: 202 });
+    }
+    return new Response(payload.body, {
+      headers: {
+        'content-length': String(payload.body.length),
+        'content-type': 'application/octet-stream',
+        'x-artifact-tag': payload.headers['x-artifact-tag'],
+      },
+    });
+  };
+  for (const changes of [
+    pr,
+    { GITHUB_RUN_ATTEMPT: '2' },
+    { SNAPSHOT_TRANSFER: '' },
+    { RUNNER_ENVIRONMENT: 'self-hosted' },
+    { SNAPSHOT_ACCESS_SECRET: '' },
+    { GITHUB_WORKFLOW_REF: 'other' },
+    { SNAPSHOT_FAMILY: 'unit-tests-3' },
+    { GITHUB_TRIGGERING_ACTOR: 'dependabot[bot]' },
+  ]) {
+    assert.equal(
+      await transfer({ ...env, ...changes }, event, send, save.target),
+      false
+    );
+  }
+  assert.equal(calls, 0);
+  assert.ok(await transfer(env, event, send, save.target));
+  const get = { ...env, SNAPSHOT_METHOD: 'GET' };
+  assert.ok(await transfer(get, event, send, load.target));
+  assert.equal(calls, 2);
+  const entry = path.join(load.target, a + '.tar.zst');
+  const bytes = fs.readFileSync(entry);
+  const changed = JSON.parse(payload.body);
+  changed.files[0][1] = 'YWJj';
+  payload.body = Buffer.from(JSON.stringify(changed));
+  await assert.rejects(
+    transfer(get, event, send, load.target),
+    /Invalid snapshot entry/
+  );
+  assert.deepEqual(fs.readFileSync(entry), bytes);
+  assert.equal(calls, 3);
+  assert.equal(
+    await transfer(
+      get,
+      event,
+      async () => {
+        calls++;
+        return new Response(null, { status: 403 });
+      },
+      load.target
+    ),
+    false
+  );
+  assert.equal(calls, 4);
+});

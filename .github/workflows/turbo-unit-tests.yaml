@@ -278,40 +278,29 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
-          turbo-cache-family: unit-tests-${{ matrix.shard }}
+          turbo-cache-family: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY == '' && format('unit-tests-{0}', matrix.shard) || '' }}
           turbo-cache-cross-lock-restore: 'true'
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
+
+      - name: Restore Turbo task snapshot
+        if: vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: unit-tests-${{ matrix.shard }}
+          phase: restore
 
       - name: Install dependencies
         env:
           BUN_INSTALL_FLAGS: ${{ runner.environment == 'self-hosted' && '--ignore-scripts' || '' }}
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile $BUN_INSTALL_FLAGS
 
-      # Trusted main pushes and dispatches seed or restore the signed
-      # @tuturuuu/types build through the self-hosted cache. Every other event
-      # gets no API and stays local. A failed signed run falls back to a local
-      # build. Set the TURBO_REMOTE_CACHE_DISABLED repository variable to true
-      # to switch the remote cache off without a code change.
-      - name: Seed or restore signed types build
-        uses: ./.github/actions/run-with-turbo-remote-cache
-        with:
-          command: if [ -n "${TURBO_API:-}" ]; then node scripts/turbo-setup-cache.mjs --seed || { rm -rf packages/types/dist; node scripts/turbo-setup-cache.mjs; }; else node scripts/turbo-setup-cache.mjs; fi
-          api: ${{ needs.cache-gate.outputs.trusted == 'true' && vars.TURBO_REMOTE_CACHE_DISABLED != 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
-          require-signature: 'true'
-          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
-          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
-          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
-
       - name: Build workspace setup
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: bun turbo:local run build --concurrency=4 --filter=@tuturuuu/types --filter=@tuturuuu/supabase --filter=@tuturuuu/masonry --filter=@tuturuuu/internal-api --filter=tuturuuu
-          api: ${{ needs.cache-gate.outputs.trusted == 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
-          require-signature: 'true'
-          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
-          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
-          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
 
       - name: Test
         # Cap Turbo concurrency so parallel package test suites don't
@@ -321,11 +310,15 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage
-          api: ${{ needs.cache-gate.outputs.trusted == 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
-          require-signature: 'true'
-          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
-          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
-          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
+
+      - name: Save Turbo task snapshot
+        if: vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: unit-tests-${{ matrix.shard }}
+          phase: save
 
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -379,10 +372,19 @@ jobs:
         with:
           bun-version: 1.4.4
           cache-enabled: ${{ runner.environment != 'self-hosted' }}
-          turbo-cache-family: unit-tests-${{ matrix.shard }}
+          turbo-cache-family: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY == '' && format('unit-tests-{0}', matrix.shard) || '' }}
           turbo-cache-cross-lock-restore: 'true'
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
+
+      - name: Restore Turbo task snapshot
+        if: vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: unit-tests-${{ matrix.shard }}
+          phase: restore
 
       - name: Install dependencies
         env:
@@ -402,6 +404,15 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage
+
+      - name: Save Turbo task snapshot
+        if: vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: unit-tests-${{ matrix.shard }}
+          phase: save
 
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -509,3 +520,115 @@ jobs:
             echo "::error::Missing or unsuccessful Test checks for the selected plan."
             exit 1
           fi
+
+  publish-snapshots:
+    needs: test-shards
+    if: >-
+      (github.event_name != 'merge_group' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.run_attempt == 1 && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      needs.test-shards.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    environment: turbo-cache-main
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      SNAPSHOT_FAMILY: unit-tests-${{ matrix.shard }}
+      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-transfer.js
+      - name: Download this run's candidate
+        id: candidate
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turbo-candidate-unit-tests-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: .turbo/candidate-unit-tests-${{ matrix.shard }}
+      - name: Sign complete tasks
+        if: steps.candidate.outcome == 'success'
+        id: signed
+        env:
+          SNAPSHOT_PHASE: publish
+          SNAPSHOT_SIGNING_KEY: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_SIGNING_KEY || '' }}
+        run: node scripts/ci/turbo-snapshot.js
+      - name: Save verified baseline for GitHub runners
+        if: steps.signed.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/snapshot-main
+          key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-unit-tests-${{ matrix.shard }}-main-${{ github.sha }}
+
+      - name: Mirror the signed baseline when enabled
+        if: steps.signed.outputs.ready == 'true' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled'
+        timeout-minutes: 1
+        env:
+          SNAPSHOT_METHOD: PUT
+          SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
+          SNAPSHOT_ACCESS_ID: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_ID || '' }}
+          SNAPSHOT_ACCESS_SECRET: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_SECRET || '' }}
+          SNAPSHOT_WORKER_TOKEN: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_WORKER_TOKEN || '' }}
+        run: node scripts/ci/turbo-snapshot-transfer.js
+
+  recover-snapshots:
+    if: >-
+      (github.event_name != 'merge_group' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.run_attempt == 1 && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' && vars.TURBO_SNAPSHOT_RECOVERY == 'enabled' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    environment: turbo-cache-main
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      SNAPSHOT_FAMILY: unit-tests-${{ matrix.shard }}
+      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-transfer.js
+      - name: Recover a signed baseline for subsequent runs
+        id: recovered
+        timeout-minutes: 1
+        env:
+          SNAPSHOT_METHOD: GET
+          SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
+          SNAPSHOT_ACCESS_ID: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_ID || '' }}
+          SNAPSHOT_ACCESS_SECRET: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_SECRET || '' }}
+          SNAPSHOT_WORKER_TOKEN: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_WORKER_TOKEN || '' }}
+        run: node scripts/ci/turbo-snapshot-transfer.js
+      - name: Save verified baseline for GitHub runners
+        if: steps.recovered.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/snapshot-main
+          key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-unit-tests-${{ matrix.shard }}-main-recovered-${{ github.run_id }}

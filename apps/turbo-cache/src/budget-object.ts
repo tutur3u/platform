@@ -14,6 +14,8 @@ export const BUDGET_STORAGE_KEY = 'budget-v2';
 // The R2 record kept by the pre-Durable-Object budget. Read once on init.
 export const LEGACY_BUDGET_KEY = '_control/budget-v1';
 const LEGACY_MAX_BYTES = 4096;
+const MONTHLY_KEY = 'snapshot-operations-v1';
+const MONTHLY_OPERATIONS = 20_000;
 // Keep the existing budget record unchanged. Rotate the approval on reset so
 // even a same-millisecond re-trip with identical usage invalidates old approvals.
 const RESUMES_KEY = 'budget-v2-resumes';
@@ -85,6 +87,32 @@ async function readLegacy(env: Env, now: Date): Promise<LegacyRead> {
   }
 }
 
+async function monthlyUsage(
+  txn: BudgetTransaction,
+  current: BudgetState,
+  month: string
+) {
+  const prior = await txn.get<{ month: string; count: number }>(MONTHLY_KEY);
+  if (prior === undefined) {
+    // Reserve the migration month's earlier reads as well as recorded charges.
+    const carry = month === '2026-12' ? 10_000 : 0;
+    return Math.max(
+      carry,
+      current.month === month ? current.monthlyClassA + current.dailyClassB : 0
+    );
+  }
+  if (
+    !prior ||
+    typeof prior.month !== 'string' ||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(prior.month) ||
+    prior.month > month ||
+    !Number.isSafeInteger(prior.count) ||
+    prior.count < 0
+  )
+    throw new Error('invalid_operations');
+  return prior.month === month ? prior.count : 0;
+}
+
 export class TurboCacheBudget {
   constructor(
     private readonly state: { storage: BudgetStorage },
@@ -109,7 +137,17 @@ export class TurboCacheBudget {
             readConfig(this.env).budget,
             this.clock()
           );
-          if (result.allowed) await txn.put(BUDGET_STORAGE_KEY, result.state);
+          if (result.allowed) {
+            // Keep the existing budget and operator approvals intact. Count
+            // batch members, including each scope checked, before R2 access.
+            const month = result.state.month;
+            const used = await monthlyUsage(txn, current, month);
+            const count = used + body.count;
+            if (count > MONTHLY_OPERATIONS)
+              return json({ allowed: false, reason: 'monthly-operations' });
+            await txn.put(MONTHLY_KEY, { month, count });
+            await txn.put(BUDGET_STORAGE_KEY, result.state);
+          }
           return json({ allowed: result.allowed, reason: result.reason });
         });
       }
@@ -199,7 +237,18 @@ export class TurboCacheBudget {
           if (stored === undefined)
             return json({ error: 'budget_unavailable' }, 503);
           const current = rollState(stored, this.clock());
-          if (searchParams.has('status')) return json(current);
+          if (searchParams.has('status')) {
+            const count = Number(searchParams.get('reads') ?? '1');
+            if (
+              !Number.isSafeInteger(count) ||
+              count < 1 ||
+              count > 4 ||
+              (await monthlyUsage(txn, stored, current.month)) + count >
+                MONTHLY_OPERATIONS
+            )
+              return json({ error: 'paused' }, 503);
+            return json(current);
+          }
           const snapshot = await snapshotFor(txn, stored, current.day);
           return json(current, 200, snapshot.digest);
         });
