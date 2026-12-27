@@ -24,8 +24,8 @@ debuggable="$(manifest /manifest/application/@android:debuggable)"
 [ "$debuggable" != true ] || fail "the app can be debugged"
 manifest /manifest/application//data/@android:scheme > "$dir/schemes"
 node distribution/check-app-rights.js android "$dir/schemes" || fail "the app has unexpected URL schemes"
-echo "Permissions:"
-manifest /manifest/uses-permission/@android:name
+java -jar "$MOBILE_RN_BUNDLETOOL_JAR" dump manifest --bundle "$aab" --module base > "$dir/manifest.xml"
+python3 distribution/check-android-manifest.py "$aab" "$dir/manifest.xml"
 
 bash distribution/check-aab-signature.sh "$aab"
 

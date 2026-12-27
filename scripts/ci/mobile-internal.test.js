@@ -271,3 +271,69 @@ test('the public store workflow never builds the preview', () => {
   assert.equal(stopped.status, 1);
   assert.match(stopped.stdout, /not the public Flutter app/);
 });
+
+test('the Android preview accepts only the base module and approved permissions', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'preview-manifest-'));
+  try {
+    const verify = readFileSync(
+      'apps/mobile-react-native/distribution/verify-aab.sh',
+      'utf8'
+    );
+    assert.match(
+      verify,
+      /dump manifest .*--module base > "\$dir\/manifest.xml"/
+    );
+    assert.match(
+      verify,
+      /python3 distribution\/check-android-manifest\.py "\$aab" "\$dir\/manifest.xml"/
+    );
+    const check = (modules, extra = '') => {
+      const bundle = join(dir, 'test.aab');
+      const xml = join(dir, 'manifest.xml');
+      const setup = spawnSync(
+        'python3',
+        [
+          '-c',
+          `
+from pathlib import Path
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as out:
+    for name in sys.argv[4:]:
+        out.writestr(name + "/manifest/AndroidManifest.xml", "fixture")
+Path(sys.argv[2]).write_text(sys.argv[3])
+`,
+          bundle,
+          xml,
+          `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<uses-permission android:name="android.permission.INTERNET"/>${extra}</manifest>`,
+          ...modules,
+        ],
+        { encoding: 'utf8' }
+      );
+      assert.equal(setup.status, 0, setup.stderr);
+      return spawnSync(
+        'python3',
+        [
+          'apps/mobile-react-native/distribution/check-android-manifest.py',
+          bundle,
+          xml,
+        ],
+        { encoding: 'utf8' }
+      );
+    };
+    const good = check(['base']);
+    assert.equal(good.status, 0, good.stderr);
+    for (const modules of [[], ['other'], ['base', 'other']]) {
+      assert.match(check(modules).stderr, /exactly one Android module/);
+    }
+    for (const tag of ['uses-permission', 'uses-permission-sdk-23']) {
+      assert.match(
+        check(['base'], `<${tag} android:name="android.permission.CAMERA"/>`)
+          .stderr,
+        /Unexpected preview permissions/
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

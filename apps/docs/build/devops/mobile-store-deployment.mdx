@@ -65,6 +65,14 @@ deployment branches and required reviewers. Configure these fields there.
    the pinned group. Check installation from the tester link on a device.
    A successful upload alone does not prove availability.
 
+Android verification requires Python 3. The signed bundle must have exactly
+one module, `base`. The merged manifest must request Internet access and may
+also request network state and the preview's private AndroidX receiver
+permission. Inspect the first unsigned bundle against this list before signing.
+An unexpected permission stops delivery. Review its source and necessity before
+changing the list. The synthetic bundle cases in `scripts/ci/mobile-internal.test.js`
+exercise both module and permission checks.
+
 To stop delivery, disable the environment switch and decline pending approvals.
 Check active runs and the store before retrying any interrupted upload. A
 provider can accept a build before the final readback fails. If necessary,
