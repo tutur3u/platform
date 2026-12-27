@@ -104,6 +104,24 @@ export function settleSave(
   }
 }
 
+/**
+ * The draft API replaces every saved override with the objects it receives, so a
+ * preview is merged over the current draft. Returns null when the preview names
+ * an object the draft does not have, because that object cannot be saved.
+ */
+export function mergePreviewObjects(
+  draft: StudioDraft,
+  preview: World
+): WorldObject[] | null {
+  const changes = new Map(preview.objects.map((object) => [object.id, object]));
+  const merged = draft.world.objects.map((object) => {
+    const next = changes.get(object.id);
+    changes.delete(object.id);
+    return next ?? object;
+  });
+  return changes.size > 0 ? null : merged;
+}
+
 export type AttachmentKind = 'image' | 'file';
 
 export type AttachmentCheck =

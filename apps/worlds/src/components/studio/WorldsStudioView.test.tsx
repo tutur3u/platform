@@ -7,6 +7,7 @@ import { StudioHostingNotice } from './StudioHostingNotice.tsx';
 import {
   checkAttachment,
   isLocked,
+  mergePreviewObjects,
   settleSave,
   type StudioDraft,
   type StudioGenerationState,
@@ -231,5 +232,43 @@ describe('StudioHostingNotice', () => {
     expect(html).toContain(studioCopy[locale].hostingTitle);
     expect(html).toContain(studioCopy[locale].hostingBody.slice(0, 20));
     expect(html).not.toMatch(/tuturuuu\.com|domain|tên miền/iu);
+  });
+});
+
+describe('mergePreviewObjects', () => {
+  const moved = { ...first, x: first.x + 1 };
+  const [, second] = edufestHall.objects;
+  if (!second) throw new Error('sample world has two objects');
+  // A saved override on one booth, and a preview that only moves another.
+  const saved: StudioDraft = {
+    revision: 3,
+    world: {
+      ...edufestHall,
+      objects: edufestHall.objects.map((object) =>
+        object.id === first.id ? moved : object
+      ),
+    },
+  };
+  const next = { ...second, x: second.x + 0.5 };
+
+  it('keeps saved overrides that the preview does not name', () => {
+    const merged = mergePreviewObjects(saved, {
+      ...edufestHall,
+      objects: [next],
+    });
+    expect(merged).toHaveLength(edufestHall.objects.length);
+    expect(merged?.slice(0, 2)).toEqual([moved, next]);
+    expect(mergePreviewObjects(saved, { ...edufestHall, objects: [] })).toEqual(
+      saved.world.objects
+    );
+  });
+
+  it('refuses objects the draft cannot store', () => {
+    expect(
+      mergePreviewObjects(saved, {
+        ...edufestHall,
+        objects: [{ ...next, id: 'booth-new' }],
+      })
+    ).toBeNull();
   });
 });

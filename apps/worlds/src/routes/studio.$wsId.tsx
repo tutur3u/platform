@@ -2,9 +2,11 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { WorldsFlagGate } from '../components/shell/WorldsFlagGate.tsx';
 import type { StudioGenerationRequest } from '../components/studio/StudioGenerationPanel.tsx';
-import type {
-  StudioGenerationState,
-  StudioSaveResult,
+import {
+  mergePreviewObjects,
+  type StudioDraft,
+  type StudioGenerationState,
+  type StudioSaveResult,
 } from '../components/studio/studio-state.ts';
 import {
   WorldsStudioView,
@@ -80,9 +82,11 @@ function StudioRoute() {
     }
   }
 
-  async function applyPreview(revision: number) {
+  async function applyPreview(current: StudioDraft): Promise<StudioSaveResult> {
     if (generation.status !== 'preview') return unavailableSave;
-    const { objects } = generation.draft;
+    const { revision } = current;
+    const objects = mergePreviewObjects(current, generation.draft);
+    if (!objects) return { status: 'invalid' };
     const result = await data
       .saveStudioDraft({ wsId, revision, objects })
       .catch(() => unavailableSave);
