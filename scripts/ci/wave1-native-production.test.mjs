@@ -597,7 +597,10 @@ test('separate preflight, upload and verification steps enforce credential isola
   assert.equal(p.state.writes, 1);
 });
 for (const [mode, refusal] of [
-  ['upload', /Read credentials forbidden in upload step/],
+  [
+    'upload',
+    /Read credentials forbidden in upload step|needs the lease opt-in and a release tag/,
+  ],
   ['recover', /Recovery holds only the deploy credential/],
 ])
   test(`${mode} refuses a GitHub token under either name`, async (t) => {

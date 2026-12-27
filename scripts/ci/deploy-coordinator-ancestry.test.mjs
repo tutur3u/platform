@@ -413,14 +413,29 @@ describe('release ancestry token', () => {
         for (const step of steps) {
           if (step.env?.DC_RELEASE_READ_TOKEN === undefined) continue;
           assert.ok(optedIn, name);
-          assert.equal(step.env.DC_RELEASE_READ_TOKEN, 'true', name);
-          assert.equal(step.env.GH_TOKEN, '${{ github.token }}', name);
+          // The wave-1 upload refuses the token on any other ref, so its step
+          // sets both values only for a release-tag dispatch.
+          const tagOnly = (value) =>
+            file === 'wave1-native-production.yaml'
+              ? `\${{ github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/release/') && ${value} || '' }}`
+              : undefined;
+          assert.equal(
+            step.env.DC_RELEASE_READ_TOKEN,
+            tagOnly("'true'") ?? 'true',
+            name
+          );
+          assert.equal(
+            step.env.GH_TOKEN,
+            tagOnly('github.token') ?? '${{ github.token }}',
+            name
+          );
           direct.push(`${name}: ${step.run}`);
         }
       }
     assert.deepEqual(direct.sort(), [
       'satellite-workers-production.yaml#publish: node scripts/ci/satellite-workers-production.mjs publish',
       'serving-worker-publish.yaml#publish: node scripts/ci/serving-workers.mjs publish "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-cf"',
+      'wave1-native-production.yaml#publish: node scripts/ci/wave1-native-production.mjs "$APP" "$SOURCE_SHA" upload',
     ]);
   });
 
