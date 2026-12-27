@@ -51,7 +51,8 @@ const pins = JSON.parse(
   readFileSync(new URL('./continuity-pins.json', import.meta.url), 'utf8')
 );
 const names = ['old', 'new'];
-// Named in the public log on failure: tool, first argument and exit status only.
+// Added to the public failure line. Holds tool and keychain call names, counts,
+// statuses and file names, never a secret, path or tool output.
 let failed = '';
 function run(file, args, options = {}) {
   const result = spawnSync(file, args, {
