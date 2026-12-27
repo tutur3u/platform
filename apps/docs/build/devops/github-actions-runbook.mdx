@@ -195,7 +195,9 @@ reporters have no checkout or token permissions. A missing label leaves the
 heavy jobs skipped and the verdicts red. Check the plan and its dependencies
 before retrying. A failed planner cannot authorize a skip. Documentation-only
 test plans still require the root script tests. The Types verdict checks the
-compiler step unless the plan explicitly finds no affected TypeScript workspace.
+compiler step unless the plan explicitly finds no affected TypeScript workspace
+or the release classifier succeeds on a merge group and confirms that its
+diff from the queue base contains only release metadata.
 
 ## Authorized CI Queue Cleanup
 

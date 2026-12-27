@@ -199,6 +199,11 @@ jobs:
   type-check-pr:
     outputs:
       compile: ${{ steps.compile.outcome }}
+      release_only: >-
+        ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha != '' &&
+            steps.check_config.outputs.should_run == 'true' &&
+            steps.release_relevance.outcome == 'success' &&
+            steps.release_relevance.outputs.run_checks == 'false' }}
     needs: [plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name == 'pull_request' || github.event_name == 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
@@ -366,7 +371,9 @@ jobs:
             ${{ needs.plan.result == 'success' &&
                 needs.plan.outputs.run == needs.plan.outputs.decision &&
                 needs.type-check-pr.result == 'success' &&
-                ((needs.plan.outputs.decision == 'true' && needs.type-check-pr.outputs.compile == 'success') ||
+                ((needs.plan.outputs.decision == 'true' &&
+                  (needs.type-check-pr.outputs.compile == 'success' ||
+                   (needs.type-check-pr.outputs.compile == 'skipped' && needs.type-check-pr.outputs.release_only == 'true'))) ||
                  (needs.plan.outputs.decision == 'false' && needs.plan.outputs.uncertain == 'false' &&
                   needs.plan.outputs.reason == 'no TypeScript workspace is affected' &&
                   needs.type-check-pr.outputs.compile == 'skipped')) }}
