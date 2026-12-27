@@ -10,6 +10,8 @@ import {
   runScheduleFastExit,
 } from './main-follow-enqueue.mjs';
 
+import { interlock } from './main-follow-interlock.mjs';
+
 const SHA_A = 'a'.repeat(40);
 const SHA_B = 'b'.repeat(40);
 const SHA_C = 'c'.repeat(40);
@@ -249,7 +251,13 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
       sha: SHA_B,
     },
   };
-  const run = (resolved, other = {}, failedRead = '', recovery = '') =>
+  const run = (
+    resolved,
+    other = {},
+    failedRead = '',
+    recovery = '',
+    publisher = ''
+  ) =>
     runPlanAndEnqueue({
       train: { app },
       diffRange: () => [],
@@ -257,6 +265,7 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
         MAIN_FOLLOW_RESOLVED: resolved,
         GITHUB_EVENT_NAME: 'workflow_dispatch',
         RECOVER_RUN: recovery,
+        RECOVER_PUBLISHER: publisher,
         GITHUB_SHA: SHA_C,
         DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
         ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
@@ -428,7 +437,40 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
   state.queued.sha = SHA_B;
   state.queued.nextAttemptAt = Date.now() + 900000;
   const initial = { ...state.queued };
-  assert.equal((await run('', {}, '', '9')).hasWork, false);
+  // The latest failed driver stopped at the interlock before dispatch.
+  const event = {
+    GITHUB_REPOSITORY: 'tutur3u/platform',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    MAIN_FOLLOW_APP: app,
+    RECOVER_RUN: '11',
+    RECOVER_REASON: 'Checked the failed publication',
+    RECOVER_PUBLISHER: '10',
+  };
+  const history = (path) => {
+    const runs = path.includes('main-follow-driver')
+      ? [
+          {
+            id: 11,
+            status: 'completed',
+            head_branch: 'main',
+            conclusion: 'failure',
+          },
+        ]
+      : [];
+    return { workflow_runs: runs, total_count: runs.length };
+  };
+  assert.throws(() => interlock({ ...event, RECOVER_RUN: '9' }, history));
+  interlock(event, history);
+  await assert.rejects(
+    run('', {}, '', event.RECOVER_RUN, '999'),
+    /Resolve failed/u
+  );
+  assert.equal(
+    (await run('', {}, '', event.RECOVER_RUN, event.RECOVER_PUBLISHER)).hasWork,
+    false
+  );
   assert.deepEqual(state.queued, initial);
   assert.equal((await run('')).hasWork, false);
   state.queued.nextAttemptAt = Date.now() - 1;

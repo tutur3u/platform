@@ -10,6 +10,9 @@ on:
       recover_run:
         description: Last failed driver run ID after reconciliation
         type: string
+      recover_publisher:
+        description: Original failed publisher run ID if a later driver stopped before dispatch
+        type: string
       recover_reason:
         description: How the prior publisher was settled
         type: string
@@ -137,6 +140,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MAIN_FOLLOW_DRIVER: ${{ vars.MAIN_FOLLOW_DRIVER }}
           RECOVER_RUN: ${{ inputs.recover_run }}
+          RECOVER_PUBLISHER: ${{ inputs.recover_publisher }}
           MAIN_FOLLOW_RESOLVED: ${{ vars.MAIN_FOLLOW_RESOLVED }}
           MAIN_FOLLOW_APP: ${{ inputs.app }}
         run: node scripts/ci/main-follow-enqueue.mjs

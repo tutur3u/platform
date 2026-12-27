@@ -86,7 +86,10 @@ export function acknowledgedRows(rows, env, train) {
           train.app &&
           train.app === row.app &&
           RUN.test(env.RECOVER_RUN ?? '') &&
-          result.driverRunId === env.RECOVER_RUN)
+          RUN.test(result.driverRunId ?? '') &&
+          (env.RECOVER_PUBLISHER
+            ? String(result.runId) === env.RECOVER_PUBLISHER
+            : result.driverRunId === env.RECOVER_RUN))
       ) ||
       result.outcome !== 'failed' ||
       result.reason !== 'ENV_DEPLOY_FAILED' ||

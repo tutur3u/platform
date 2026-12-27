@@ -50,7 +50,10 @@ Two independent switches gate execution.
   page and coordinator lane. Never clear a lease to resume publication.
 
   After reconciliation, dispatch the affected app with `recover_run` set to
-  the last failed driver and a single-line `recover_reason`. A matching
+  the last failed driver and a single-line `recover_reason`. If a later
+  scheduled run stopped before dispatch, use that latest failed driver for
+  `recover_run` and also supply the original failed **publisher** run ID in
+  `recover_publisher`. Both IDs must match the respective records. A matching
   coordinator record binds the original failed publisher and its queue to
   that driver. A single named recovery covers both checks. If the retry
   delay is active and the app has no new changes, the coordinator records

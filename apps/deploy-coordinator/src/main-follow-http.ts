@@ -294,7 +294,7 @@ export async function handleMainFollow(
             auth.kind !== 'oidc' ||
             !auth.driverRunId ||
             typeof body.driver !== 'string' ||
-            !/^[1-9][0-9]+$/u.test(body.driver) ||
+            !/^[1-9][0-9]*$/u.test(body.driver) ||
             typeof body.app !== 'string' ||
             !findMainFollowTarget(body.app)
           )
