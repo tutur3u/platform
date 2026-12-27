@@ -28,6 +28,12 @@ test('an address names its app and workspace', () => {
     return found && [found.app, found.workspace, found.deep];
   };
   assert.deepEqual(place(at('/personal')), ['platform', 'personal', false]);
+  for (const path of ['/lms', '/en/lms', '/vi/lms'])
+    assert.deepEqual(place(at(path)), ['lms', null, false], path);
+  assert.deepEqual(
+    place(at('/personal?settingsDialog=open&settingsTab=profile')),
+    ['platform', 'personal', true]
+  );
   assert.deepEqual(place(at('/vi/finance/w1/wallets')), [
     'finance',
     'w1',
@@ -68,7 +74,7 @@ test('only a workspace counts as a workspace in an address', () => {
     '/meet/personal/meetings',
     '/forms/f/7',
     '/forms/embed/7',
-    '/git/vhpx/platform',
+    '/git/example/platform',
     '/nova/challenges/7',
     '/parley/r/7',
     '/worlds/explore',

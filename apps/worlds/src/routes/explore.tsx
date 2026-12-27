@@ -17,11 +17,19 @@ export const Route = createFileRoute('/explore')({
 // WORLDS_LOGIN_PATH, so Explore stays available without consolidation.
 function ExploreRoute() {
   const { booth } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const selected = HALL_BOOTHS.find((item) => item.number === booth);
   return (
     <ExploreHallView
-      key={selected?.id}
-      initialBoothId={selected?.id}
+      boothId={selected?.id ?? null}
+      // Keeps reload, sharing and the language links on the open booth.
+      onBoothChange={(number) =>
+        void navigate({
+          search: (previous) => ({ ...previous, booth: number ?? undefined }),
+          replace: true,
+          resetScroll: false,
+        })
+      }
       locale={useWorldsLocale()}
       connect={connectHallRoom}
     />

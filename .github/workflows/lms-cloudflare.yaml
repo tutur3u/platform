@@ -4,7 +4,17 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths: &lms-paths
+    paths:
+      - 'apps/lms/**'
+      - 'scripts/ci/lms-native-artifact.py'
+      - 'packages/start-bridge/**'
+      - 'packages/ui/**'
+      - 'packages/utils/**'
+      - 'packages/icons/**'
+      - '.github/workflows/lms-cloudflare.yaml'
+  push:
+    branches: [main]
+    paths:
       - 'apps/lms/**'
       - 'packages/start-bridge/**'
       - 'packages/ui/**'
@@ -13,9 +23,6 @@ on:
       - 'scripts/ci/*native-artifact.py'
       - '.github/workflows/lms-cloudflare.yaml'
       - 'bun.lock'
-  push:
-    branches: [main]
-    paths: *lms-paths
 permissions:
   actions: read
   contents: read

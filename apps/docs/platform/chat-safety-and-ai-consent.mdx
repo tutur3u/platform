@@ -1,7 +1,7 @@
 ---
-title: "Chat safety and Mira AI data consent"
-description: "How people report and block others in chat, report Mira responses, and allow or revoke sharing their content with Google Gemini."
-updatedAt: "2026-11-28"
+title: "Chat safety and AI data consent"
+description: "How people report and block others in chat, report Mira responses, and control data sharing with Mira and RMIT Val."
+updatedAt: "2026-12-28"
 audience: developers
 ---
 
@@ -13,6 +13,38 @@ Decision (2026-11-28): both store-review requirements below ship before the publ
 - **Third-party AI data sharing** (Apple 5.1.2(i)). Mira sends nothing to Google Gemini until the person allows it in a disclosure step. The choice is stored per user on the server and can be revoked in Settings.
 
 Both rules are enforced on the server. Client checks only improve the experience.
+
+## RMIT Val in Desktop Chat
+
+RMIT Val is off by default. Only the packaged shared macOS Canary offers it.
+Nightly, Stable, Trial and development builds exclude it. This choice is separate
+from Mira consent and does not enable Val on web or mobile.
+
+Sign in, open Settings → Labs and accept the current Val notice. A new notice
+version requires fresh consent. Sign-out turns Val off and clears the agreement,
+leaving the saved key alone. If the Mac can neither remove nor replace the
+agreement, it can return after restart for the same account. While the account is
+uncertain, Val pauses without erasing the decision. In AI models and keys,
+enter your own key.
+The app keeps it encrypted on this Mac with macOS Keychain protection. Loading
+models sends the key directly to RMIT. Turning Val off attempts to delete the
+local key and warns if deletion cannot be confirmed. Local deletion does not
+revoke the key at RMIT.
+
+Each press of Send authorizes one matching message. Stop interrupts the active
+response but cannot recall content already sent. Chat sends the key, prompt and recent Val turns directly
+to `val.rmit.edu.au`. Tuturuuu servers do not relay them. Other chats, files and
+notes stay out of the request. RMIT may retain sent content. The temporary chat
+closes when you leave. Each follow-up includes at most 40 consecutive complete
+turns within 60,000 characters. If even the newest exchange exceeds that limit,
+Chat keeps it readable and explains that the next message starts without history.
+
+Regression coverage includes [edition restrictions](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-edition.test.ts),
+[consent and withdrawal](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-agreement.test.ts),
+[Send activation](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/pages-listeners.test.ts),
+[Stop and sign-out](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-actions.test.ts),
+[direct requests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-transport.test.ts)
+and [Chat and Settings feedback](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/pages/test/val-hidden.test.tsx).
 
 ## Blocking
 

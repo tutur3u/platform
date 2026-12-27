@@ -130,7 +130,14 @@ function main([before, after]) {
   }
 
   try {
-    const paths = git('diff', '--name-only', '-z', before, after)
+    const paths = git(
+      'diff',
+      '--name-only',
+      '--no-renames',
+      '-z',
+      before,
+      after
+    )
       .split('\0')
       .filter(Boolean);
     const run = shouldRunChecks(paths, (path) => [

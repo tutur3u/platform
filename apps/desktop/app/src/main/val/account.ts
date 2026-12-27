@@ -1,0 +1,86 @@
+import { join } from 'node:path';
+import { app } from 'electron';
+import type { AppWindow } from '../app-window.ts';
+import { unsentTexts } from '../chat/account.ts';
+import { createEngineHost } from '../engine/host.ts';
+import type { LumenService } from '../lumen/service.ts';
+import { personalOptions } from './options.ts';
+import { personalVal } from './personal.ts';
+import { valActions } from './actions.ts';
+import { enrollment } from './enroll.ts';
+import { confirmVal } from './confirm.ts';
+import { startVal } from './start.ts';
+
+/** Chat, the library and Val follow the same account transitions. */
+export function accountServices(
+  service: () => LumenService | null,
+  closeSearch: () => void,
+  changed: (reason?: 'account') => void,
+  host: () => AppWindow | null,
+  plain = false,
+  hooks?: {
+    changing?(): void;
+    renewed?(): void;
+    changed?(person: string | null | undefined): void;
+  }
+) {
+  const window = () => host()?.window ?? null;
+  const options = personalOptions(plain, service, host);
+  const personal =
+    options &&
+    personalVal(
+      join(app.getPath('userData'), 'val-private', 'owner.key'),
+      options
+    );
+  const keys = personal?.api;
+  if (personal) app.once('will-quit', personal.stop);
+  const val =
+    keys && startVal(join(app.getPath('userData'), 'val.json'), changed, keys);
+  let expiry = 0;
+  const follow = (next: string | null | undefined) => {
+    if (!personal || !val) return;
+    val.follow(personal.follow(next, expiry));
+  };
+  const kept = unsentTexts({
+    onExpiry: personal
+      ? (until) => {
+          expiry = until;
+        }
+      : undefined,
+    renewed() {
+      if (val) {
+        follow(kept.person());
+        if (hooks?.renewed) hooks.renewed();
+        else changed();
+      } else hooks?.renewed?.();
+    },
+    changing() {
+      personal?.changing();
+      hooks?.changing?.();
+      closeSearch();
+    },
+    changed() {
+      const person = kept.person();
+      follow(person);
+      if (hooks?.changed) hooks.changed(person);
+      else changed('account');
+    },
+  });
+  follow(kept.person());
+  const library = createEngineHost({ service, account: kept });
+  if (!keys || !val) return { val: [], kept, library };
+  const actions = valActions(val, changed, {
+    confirm: confirmVal(window),
+    permitted: () => keys.permitted(),
+    generation: () => keys.generation(),
+    readKeyStatus: (session, signal) => keys.readKeyStatus(session, signal),
+    enroll: enrollment(window, keys),
+    verify: keys.verify,
+    exchange: keys.exchange,
+  });
+  return {
+    val: [val.table, actions],
+    kept,
+    library,
+  };
+}

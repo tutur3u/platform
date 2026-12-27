@@ -120,7 +120,8 @@ test('the screens cannot be led away, and no website gets their side', async (t)
   assert.match(String(page(0).preferences.preload), /\/preload\.cjs$/);
   assert.notEqual(page(0).preferences.session, ownSession);
   // The website's own side of the app knows no word of the planner.
-  for (const name of ['preload.cts', 'webrtc-guard.cts', 'bar.cts'])
+  const others = ['preload.cts', 'webrtc-guard.cts', 'bar.cts', 'profile.cts'];
+  for (const name of others)
     assert.doesNotMatch(
       readFileSync(new URL(`../src/preload/${name}`, import.meta.url), 'utf8'),
       /this-mac/,

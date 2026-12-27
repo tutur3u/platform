@@ -172,7 +172,7 @@ test('security checks keep one daily timer and a weekly deep pass', () => {
   const schedules = [classifier, codeql, checks].flatMap(
     (workflow) => triggers(workflow).schedule ?? []
   );
-  assert.deepEqual(schedules, [{ cron: '17 2 * * *' }]);
+  assert.deepEqual(schedules, [{ cron: '0 2 * * *' }]);
   const mode = checks.jobs.scope.steps.find((step) => step.id === 'mode');
   assert.match(mode.run, /date -u \+%u\)" = 1/u);
   assert.equal(checks.jobs.codeql.uses, './.github/workflows/codeql.yml');

@@ -1,3 +1,4 @@
+import { stableInput } from './stable-input.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -65,7 +66,7 @@ test('a name alone never shows that the website was asked', async () => {
     read('names.mjs'),
     read('planner-check.mjs'),
     read('offline-check.mjs'),
-    read('../../apps/desktop/app/src/main/config.ts'),
+    readFile(stableInput('src/main/config.ts'), 'utf8'),
   ]);
   // What the website sends stays in the folder of its own session.
   const [, session] = config.match(/SESSION_PARTITION = 'persist:([\w-]+)'/u);

@@ -20,7 +20,9 @@ export function worldsSectionHref(id: WorldsSectionId): string {
 
 /** Adds the `lang` search parameter that Worlds routes read the locale from. */
 export function withWorldsLocale(href: string, locale: WorldsLocale): string {
-  const [path, query = ''] = href.split('?');
+  // A fragment such as the skip link target is not part of the query.
+  const [address = ''] = href.split('#', 1);
+  const [path, query = ''] = address.split('?');
   const params = new URLSearchParams(query);
   params.set('lang', locale);
   return `${path}?${params.toString()}`;

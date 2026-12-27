@@ -24,6 +24,14 @@ export function createPostgresSimulationStore(query: Query): SimulationStore {
       const rows = await query<{ id: string }>(
         `select id from private.worlds_labs_servers
          where enabled and settings -> 'simulationCronEnabled' = 'true'::jsonb
+           and exists (
+             select 1 from private.worlds_labs_stop_fences
+             where server_id is null and not stopped
+           )
+           and exists (
+             select 1 from private.worlds_labs_stop_fences
+             where server_id = private.worlds_labs_servers.id and not stopped
+           )
          order by id limit $1::integer`,
         [limit]
       );

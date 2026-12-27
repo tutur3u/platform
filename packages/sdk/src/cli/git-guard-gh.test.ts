@@ -59,9 +59,9 @@ describe('checkGhInvocation', () => {
     expect(await check(['pr', 'create'], ['tutur3u/platform'])).toBeNull();
     // GraphQL names a repository id, so the clone cannot vouch for the target.
     expect(await check(graphql, ['tutur3u/platform'])).toBe('tutur3u/platform');
-    expect(
-      await check(graphql, [], { GH_REPO: 'tutur3u/platform' })
-    ).toBe('tutur3u/platform');
+    expect(await check(graphql, [], { GH_REPO: 'tutur3u/platform' })).toBe(
+      'tutur3u/platform'
+    );
     expect(await check(graphql, ['upskii/platform'])).toBe('upskii/platform');
     expect(await check(rest, ['upskii/platform'])).toBeNull();
     expect(await check(flag, ['upskii/platform'])).toBeNull();
@@ -83,7 +83,10 @@ describe('checkGhInvocation', () => {
     ])
       expect(await remove(path)).toBe(repo);
     expect(
-      await check(['api', '--method=delete', `repos/${repo}/git/refs/heads/main`], [])
+      await check(
+        ['api', '--method=delete', `repos/${repo}/git/refs/heads/main`],
+        []
+      )
     ).toBe(repo);
     const placeholder = 'repos/{owner}/{repo}/git/refs/heads/main';
     expect(await remove(placeholder, [repo])).toBe(repo);

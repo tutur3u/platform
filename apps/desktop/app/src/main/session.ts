@@ -5,7 +5,11 @@ import {
   systemPreferences,
   type WebContents,
 } from 'electron';
-import { isMeetPage, isPermissionAllowed } from './permissions.ts';
+import { openInSystemBrowser } from './computer.ts';
+import { saveDownload } from './downloads.ts';
+import { isLocked, whileOpen } from './lock/state.ts';
+import { shareNotice } from './meet-call.ts';
+import { isPermissionAllowed } from './permissions.ts';
 import type { Strings } from './strings.ts';
 
 /** macOS keeps its own consent per app; ask before Chromium opens a device. */
@@ -25,22 +29,64 @@ async function hasSystemAccess(
 }
 
 /** Meet treats a refusal as a cancelled picker, so say why nothing happens. */
-function screenSharingNotice(text: Strings): () => void {
+function screenSharingNotice(text: Strings, foreground: Foreground) {
   let open = false;
-  return () => {
-    const [window] = BaseWindow.getAllWindows();
-    if (open || !window) return;
-    open = true;
-    const closed = () => {
-      open = false;
+  return async (contents: WebContents, requestingUrl: string) => {
+    if (open || contents.isDestroyed() || !contents.isFocused()) return;
+    const window = BaseWindow.getFocusedWindow();
+    const page = contents.getURL();
+    const notice = shareNotice(page, requestingUrl);
+    if (!window || !notice) return;
+    const { link } = notice;
+    const frame = contents.mainFrame;
+    let left = false;
+    const invalidate = (event: {
+      isMainFrame: boolean;
+      isSameDocument: boolean;
+    }) => {
+      if (event.isMainFrame && !event.isSameDocument) left = true;
     };
-    dialog
-      .showMessageBox(window, {
-        type: 'info',
-        message: text.screenSharingTitle,
-        detail: text.screenSharingBody,
-      })
-      .then(closed, closed);
+    const current = () =>
+      !left &&
+      !isLocked() &&
+      !contents.isDestroyed() &&
+      !window.isDestroyed() &&
+      window.isVisible() &&
+      contents.mainFrame === frame &&
+      contents.getURL() === page &&
+      foreground.isWanted(contents);
+    open = true;
+    contents.on('did-start-navigation', invalidate);
+    try {
+      await whileOpen(async (signal) => {
+        if (!(await foreground.inFront(contents)) || !current()) return;
+        if (!link) {
+          await dialog.showMessageBox(window, {
+            type: 'info',
+            message: text.screenSharingTitle,
+            detail: text.screenSharingBody,
+            signal,
+          });
+          return;
+        }
+        const { response } = await dialog.showMessageBox(window, {
+          type: 'question',
+          message: text.screenSharingTitle,
+          detail: text.screenSharingBody + '\n\n' + link,
+          buttons: [text.linkStay, text.screenSharingOpen],
+          cancelId: 0,
+          defaultId: 0,
+          signal,
+        });
+        if (response !== 1 || signal.aborted || !current()) return;
+        if (await foreground.inFront(contents)) {
+          if (!signal.aborted && current()) openInSystemBrowser(link);
+        }
+      }, undefined);
+    } finally {
+      contents.removeListener('did-start-navigation', invalidate);
+      open = false;
+    }
   };
 }
 
@@ -56,9 +102,10 @@ export function hardenSession(
   text: Strings,
   foreground: Foreground
 ): void {
-  const explainScreenSharing = screenSharingNotice(text);
+  const explainScreenSharing = screenSharingNotice(text, foreground);
   session.setPermissionCheckHandler(
     (contents, permission, requestingOrigin) =>
+      !isLocked() &&
       isPermissionAllowed({
         permission,
         pageUrl: contents?.getURL(),
@@ -70,13 +117,21 @@ export function hardenSession(
 
   session.setPermissionRequestHandler(
     (contents, permission, callback, details) => {
+      if (isLocked()) return callback(false);
       const allowed = isPermissionAllowed({
         permission,
         pageUrl: contents.getURL(),
         requestingUrl: details.requestingUrl,
       });
-      if (permission === 'display-capture' && isMeetPage(contents.getURL()))
-        explainScreenSharing();
+      if (permission === 'display-capture') {
+        callback(false);
+        if (details.isMainFrame) {
+          void explainScreenSharing(contents, details.requestingUrl).catch(
+            () => {}
+          );
+        }
+        return;
+      }
       if (!allowed || permission !== 'media') return callback(allowed);
       const mediaTypes =
         'mediaTypes' in details ? (details.mediaTypes ?? []) : [];
@@ -90,4 +145,9 @@ export function hardenSession(
   );
 
   session.setDevicePermissionHandler(() => false);
+  // Its box would show the name of a file over the locked window.
+  session.on('will-download', (event, item) => {
+    if (isLocked()) event.preventDefault();
+    else saveDownload(event, item);
+  });
 }

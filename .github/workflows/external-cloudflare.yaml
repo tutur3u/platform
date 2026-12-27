@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths: &external-paths ['apps/external/**', 'packages/**', 'bun.lock', 'scripts/ci/external-native-artifact.py', 'scripts/ci/apps-native-artifact.py', 'scripts/ci/strip-server-source-maps.sh', '.github/workflows/external-cloudflare.yaml', '.github/workflows/native-start-app.yaml']
+    paths: ['apps/external/**', 'packages/**', 'scripts/ci/external-native-artifact.py', '.github/workflows/external-cloudflare.yaml', '.github/workflows/native-start-app.yaml']
   push:
     branches: [main]
-    paths: *external-paths
+    paths: ['apps/external/**', 'packages/**', 'bun.lock', 'scripts/ci/external-native-artifact.py', 'scripts/ci/apps-native-artifact.py', 'scripts/ci/strip-server-source-maps.sh', '.github/workflows/external-cloudflare.yaml', '.github/workflows/native-start-app.yaml']
 permissions:
   contents: read
 concurrency:

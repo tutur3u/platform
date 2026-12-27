@@ -1,44 +1,700 @@
 import { ipcRenderer } from 'electron';
+import type {
+  SideAction,
+  SideEnd,
+  SideEvent,
+  SideGroup,
+  SideList,
+  SideRow,
+} from '../shared/side/list.ts';
+import type { SidebarState as State, SideState } from '../shared/side/state.ts';
 
-const appOf = (event: Event) =>
-  event.target instanceof Element
-    ? event.target.closest('button')?.dataset.app
-    : undefined;
+const element = (selector: string) =>
+  document.querySelector<HTMLElement>(selector);
+const isShown = (button: HTMLElement) => button.offsetParent !== null;
+const visible = (selector: string) =>
+  [...document.querySelectorAll<HTMLElement>(selector)].filter(isShown);
+const buttonOf = (event: Event) =>
+  event.target instanceof Element ? event.target.closest('button') : null;
 
 addEventListener('click', (event) => {
-  const app = appOf(event);
+  const target = buttonOf(event);
+  if (target?.classList.contains('side-apps')) {
+    togglePicker(target.ariaExpanded !== 'true');
+    return;
+  }
+  const { app, press } = target?.dataset ?? {};
+  if (app || press === 'back') togglePicker(false);
   if (app) ipcRenderer.send('bar:open', app);
+  else if (press) ipcRenderer.send('bar:press', press);
+  const row = target?.closest('[data-profile]');
+  if (!row) return;
+  const { x, y, width, height } = row.getBoundingClientRect();
+  // A press with the keyboard is a click that no button of the mouse made.
+  const byKey = event.detail === 0;
+  ipcRenderer.send('bar:profile', { x, y, width, height }, byKey);
 });
-addEventListener('pointerover', (event) =>
-  ipcRenderer.send('bar:hover', appOf(event) ?? null)
-);
+addEventListener('pointerover', (event) => {
+  const button = buttonOf(event);
+  ipcRenderer.send('bar:hover', button?.dataset.app ?? null);
+  const name =
+    button?.matches('[data-app], .library') &&
+    [...button.querySelectorAll('span')].find(isShown);
+  // The whole name, where the sidebar shows none or only its beginning.
+  if (button && name)
+    button.title =
+      state?.folded || name.scrollWidth > name.clientWidth
+        ? (name.textContent ?? '')
+        : '';
+  showHint(button);
+});
 addEventListener('pointerout', () => ipcRenderer.send('bar:hover', null));
 
-type State = {
-  active: string | null;
-  page: string;
-  ink: string;
-  waiting: boolean;
-  signedIn: boolean;
-};
 let state: State | null = null;
+function drawProfile(row: HTMLElement, { profile, folded }: State): void {
+  const { name = '', initials = '', badge = '' } = profile ?? {};
+  const { you = '', unread = '' } = row.dataset;
+  // Until the name is known, the row still says whose it is.
+  const label = name || you;
+  const [face, who, count] = row.children;
+  // Beside it is a picture of a person, for as long as this is empty.
+  if (face?.firstElementChild) face.firstElementChild.textContent = initials;
+  if (who) who.textContent = label;
+  if (count) count.textContent = badge;
+  row.ariaLabel = badge ? `${label}, ${badge} ${unread}` : label;
+  row.title = folded ? label : '';
+}
+function mark(press: string, name: string, value: boolean) {
+  element(`[data-press=${press}]`)?.setAttribute(`aria-${name}`, String(value));
+}
 
 function draw(): void {
   if (!state) return;
-  const { style } = document.documentElement;
-  style.setProperty('--page', state.page);
-  style.setProperty('--ink', state.ink);
-  document.documentElement.dataset.signedIn = state.signedIn ? 'yes' : 'no';
-  for (const button of document.querySelectorAll('button')) {
-    const active = button.dataset.app === state.active;
-    if (active) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
-    button.setAttribute('aria-busy', String(active && state.waiting));
+  const { active, waiting, look } = state;
+  const root = document.documentElement;
+  for (const [name, value] of Object.entries(look))
+    root.style.setProperty(name, value);
+  root.dataset.signedIn = state.signedIn ? 'yes' : 'no';
+  root.dataset.library = state.here ? 'mac' : 'online';
+  const online = document.querySelector('span.online');
+  // Only ever as text.
+  if (online) online.textContent = state.library;
+  root.dataset.saves = state.saves ?? 'nowhere';
+  root.dataset.folded = state.folded ? 'yes' : 'no';
+  const handle = element('.grip');
+  if (handle) {
+    handle.setAttribute('aria-valuenow', String(state.width));
+    handle.setAttribute('aria-valuemax', String(state.maxWidth));
+    handle.hidden = state.maxWidth <= 224;
   }
+  hideHint();
+  root.dataset.full = state.full ? 'yes' : 'no';
+  const apps = visible(':is(.apps, .foot) button[data-app]');
+  const open = apps.find(({ dataset }) => dataset.app === active);
+  // An app without a place of its own here is one of "All apps". The pages of the person are no app.
+  const isOther =
+    active !== null && active !== 'user' && active !== 'notifications' && !open;
+  for (const button of apps) {
+    const isOpen =
+      button === open || (isOther && button.dataset.app === 'apps');
+    if (isOpen)
+      button.setAttribute('aria-current', button === open ? 'page' : 'true');
+    else button.removeAttribute('aria-current');
+    button.setAttribute('aria-busy', String(isOpen && waiting));
+  }
+  const row = element('[data-profile]');
+  if (row) drawProfile(row, state);
+  mark('library', 'busy', state.leaving);
+  mark('fold', 'expanded', !state.folded);
 }
 
+/** The only kind of address that may stand in the picture: one that holds it. */
+const PICTURE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+/** Empty without one. */
+ipcRenderer.on('bar:picture', (_event, picture: string) => {
+  const image = document.querySelector<HTMLImageElement>('.face img');
+  if (PICTURE.test(picture)) image?.setAttribute('src', picture);
+  else image?.removeAttribute('src');
+});
+// One that can't be drawn: the first letters of the name are back.
+addEventListener(
+  'error',
+  ({ target }) => {
+    if (target instanceof HTMLImageElement) target.removeAttribute('src');
+  },
+  true
+);
 ipcRenderer.on('bar:state', (_event, next: State) => {
   state = next;
   draw();
 });
 addEventListener('DOMContentLoaded', draw);
+
+let side: SideState | null = null;
+/** What is drawn now, by the id of its row or group. */
+let drawn = new Map<string, { as: string; node: HTMLElement }>();
+/** How far each app's list was scrolled. No word and no id. */
+const scrolled = new Map<string, number>();
+// Only fixed group names can allocate scroll positions. Never use a row id.
+const modules = new Set(['nav-records', 'nav-graph', 'nav-memory']);
+function scrollKey(list: SideList) {
+  const nav = list.groups[0]?.id ?? '';
+  return list.app === 'chat' && modules.has(nav) ? nav : list.app;
+}
+let selected: string | undefined;
+let clears = 0;
+let typing: ReturnType<typeof setTimeout> | undefined;
+const TYPING_MS = 200;
+const inSide = <T extends HTMLElement>(where: string) =>
+  document.querySelector<T>(`.side ${where}`);
+const say = (event: SideEvent) =>
+  ipcRenderer.send('side:event', side?.number, event);
+function make(tag: string, kind: string, words = ''): HTMLElement {
+  const node = document.createElement(tag);
+  node.className = kind;
+  node.textContent = words;
+  return node;
+}
+function shape(name: string): SVGElement {
+  const space = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(space, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.ariaHidden = 'true';
+  const use = document.createElementNS(space, 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+/** What the eye sees at the end is said in whole words. */
+function theEnd({ shown = '', mark, said }: SideEnd): HTMLElement {
+  const end = make('span', 'side-end');
+  end.title = said;
+  if (mark) {
+    const dot = make('i', 'mark');
+    dot.dataset.mark = mark;
+    end.append(dot);
+  }
+  const seen = make('span', '', shown);
+  seen.ariaHidden = 'true';
+  end.append(seen, make('span', 'said', said));
+  return end;
+}
+
+const turn = () => {
+  const node = make('i', 'turn');
+  node.append(shape('next'));
+  return node;
+};
+const dots = () => {
+  const node = make('i', 'dots', '⋯');
+  node.ariaHidden = 'true';
+  return node;
+};
+
+function theRow(row: SideRow, isOpen: boolean): HTMLElement {
+  const { text, line, icon, letters, end, depth = 0, isFolded, menu } = row;
+  const { colour } = row;
+  const node = make('button', 'side-row');
+  node.dataset.row = row.id;
+  node.title = text;
+  node.classList.toggle('two', Boolean(line));
+  node.classList.toggle('new', end?.mark === 'new');
+  // Folded, the sidebar has room for a picture only. A dot is none: without the
+  // name beside it, only its colour would tell one row from another.
+  node.classList.toggle('bare', colour !== undefined || (!icon && !letters));
+  if (isOpen) node.setAttribute('aria-current', 'page');
+  if (depth) node.style.paddingLeft = `${0.625 + depth}rem`;
+  if (isFolded !== undefined) {
+    node.ariaExpanded = String(!isFolded);
+    node.append(turn());
+  }
+  if (colour) {
+    const dot = make('i', 'hue');
+    dot.dataset.colour = colour;
+    dot.ariaHidden = 'true';
+    node.append(dot);
+  } else if (icon) node.append(shape(icon));
+  else if (letters) {
+    const initials = make('i', 'letters', letters);
+    initials.ariaHidden = 'true';
+    node.append(initials);
+  }
+  const words = make('span', 'words');
+  words.append(make('span', '', text));
+  if (line) words.append(make('span', 'line', line));
+  node.append(words);
+  if (end) node.append(theEnd(end));
+  if (menu) node.append(dots());
+  return node;
+}
+
+function theName(group: SideGroup): HTMLElement {
+  const { id, text = '', isFolded, end, menu } = group;
+  const canPress = isFolded !== undefined || menu !== undefined;
+  const node = make(canPress ? 'button' : 'div', 'side-name');
+  if (canPress) node.dataset.group = id;
+  else {
+    node.role = 'heading';
+    node.ariaLevel = '2';
+  }
+  if (isFolded !== undefined) {
+    node.ariaExpanded = String(!isFolded);
+    node.append(turn());
+  }
+  node.append(make('span', '', text));
+  if (end) node.append(theEnd(end));
+  if (menu) node.append(dots());
+  return node;
+}
+function theAction({ id, text, isOff }: SideAction, icon?: string) {
+  const node = make('button', 'side-act');
+  node.dataset.action = id;
+  node.title = text;
+  if (isOff) node.ariaDisabled = 'true';
+  if (icon) node.append(shape(icon));
+  node.append(make('span', '', text));
+  return node;
+}
+
+/** The rows and names that the keyboard goes through. */
+const stops = () => [
+  ...document.querySelectorAll<HTMLElement>(
+    '.side-list :is([data-row], [data-group])'
+  ),
+];
+const idOf = (node: HTMLElement | undefined) =>
+  node?.dataset.row ?? node?.dataset.group;
+
+/** Tab reaches one of them, and the arrows the others. */
+function setStop(to?: HTMLElement): void {
+  const all = stops();
+  const stop =
+    to ?? all.find((one) => one.dataset.row === side?.list?.selected) ?? all[0];
+  for (const one of all) one.tabIndex = one === stop ? 0 : -1;
+}
+const searchField = () => inSide<HTMLInputElement>('input');
+function drawFind(list: SideList, place: HTMLElement): void {
+  const { search } = list;
+  let field = searchField();
+  if (!search) {
+    field?.parentElement?.remove();
+    return;
+  }
+  if (!field) {
+    const box = make('label', 'side-find');
+    field = document.createElement('input');
+    field.type = 'search';
+    field.spellcheck = false;
+    field.maxLength = 200;
+    field.value = search.answers;
+    box.append(shape('search'), field);
+    place.append(box);
+  } else if ((search.clears ?? 0) > clears) field.value = '';
+  clears = search.clears ?? 0;
+  field.placeholder = search.label;
+  field.ariaLabel = search.label;
+}
+
+function drawDo(list: SideList): void {
+  const place = inSide('.side-do');
+  if (!place) return;
+  const { create } = list;
+  const as = JSON.stringify(create ?? null);
+  if (place.dataset.as !== as) {
+    place.dataset.as = as;
+    place.querySelector('.side-act')?.remove();
+    if (create) place.prepend(theAction(create, 'plus'));
+  }
+  drawFind(list, place);
+}
+
+/** Everything that stands in the list, in its order. What is the same stays. */
+function nodesOf(list: SideList): HTMLElement[] {
+  const next: typeof drawn = new Map();
+  const keep = (id: string, as: string, draw: () => HTMLElement) => {
+    const known = drawn.get(id);
+    const one = known?.as === as ? known : { as, node: draw() };
+    next.set(id, one);
+    return one.node;
+  };
+  const nodes = list.groups.flatMap((group) => {
+    const { rows, ...name } = group;
+    return [
+      ...(group.text
+        ? [keep(group.id, JSON.stringify(name), () => theName(group))]
+        : []),
+      ...rows.map((row) => {
+        const isOpen = row.id === list.selected;
+        return keep(row.id, JSON.stringify([row, isOpen]), () =>
+          theRow(row, isOpen)
+        );
+      }),
+    ];
+  });
+  drawn = next;
+  const { message, hint, isLoading } = list;
+  if (isLoading) return [...nodes, ...quiet()];
+  if (message && (!nodes.length || list.app === 'chat')) {
+    const note = make('p', 'side-note', message.text);
+    if (message.isFault) note.role = 'alert';
+    nodes.push(note, ...(message.action ? [theAction(message.action)] : []));
+  }
+  if (hint) nodes.push(make('p', 'side-note', hint));
+  return nodes;
+}
+const quiet = () => [1, 2, 3, 4].map(() => make('div', 'side-quiet'));
+
+function reconcile(place: HTMLElement, nodes: HTMLElement[]) {
+  nodes.forEach((node, index) => {
+    const there = place.children[index];
+    if (there !== node) place.insertBefore(node, there ?? null);
+  });
+  while (place.children.length > nodes.length) place.lastElementChild?.remove();
+}
+
+function drawList(list: SideList, place: HTMLElement, isNew: boolean): void {
+  const active = document.activeElement;
+  const nav = inSide('.side-nav');
+  const had = active instanceof HTMLElement && place.contains(active);
+  const at = had ? stops().indexOf(active) : -1;
+  const id = had ? idOf(active) : undefined;
+  const nodes = nodesOf(list);
+  const first = list.groups[0];
+  const links =
+    list.app === 'chat' &&
+    first &&
+    (first.id === 'library' || modules.has(first.id))
+      ? first.rows.length
+      : 0;
+  if (nav) reconcile(nav, nodes.splice(0, links));
+  reconcile(place, nodes);
+  if (isNew && side?.app) place.scrollTop = scrolled.get(scrollKey(list)) ?? 0;
+  const all = stops();
+  // The same row, or the one that took its place.
+  const stay = had
+    ? (all.find((one) => idOf(one) === id) ?? all[Math.min(at, all.length - 1)])
+    : undefined;
+  setStop(stay);
+  if (stay && stay !== document.activeElement)
+    stay.focus({ preventScroll: true });
+  if (list.selected !== selected && !isNew)
+    all
+      .find((one) => one.dataset.row === list.selected)
+      ?.scrollIntoView({ block: 'nearest' });
+  selected = list.selected;
+}
+
+/** No word of the last list may be left, also not for a screen reader. */
+function clearSide(): void {
+  clearTimeout(typing);
+  drawn = new Map();
+  selected = undefined;
+  clears = 0;
+  const place = inSide('.side-do');
+  place?.replaceChildren();
+  place?.removeAttribute('data-as');
+  inSide('.side-nav')?.replaceChildren();
+  inSide('.side-list')?.replaceChildren(
+    ...(side?.isShown && side.isComing ? quiet() : [])
+  );
+  const said = inSide('.said[role=status]');
+  if (said) said.textContent = '';
+}
+
+function drawSide(): void {
+  const place = inSide('.side-list');
+  const box = element('.side');
+  if (!side || !place || !box) return;
+  const { app, isShown, list } = side;
+  document.documentElement.dataset.side = isShown ? 'yes' : 'no';
+  box.hidden = !isShown;
+  if (!list || !app) return clearSide();
+  const isNew = selected === undefined && !drawn.size;
+  if (isNew) place.replaceChildren();
+  place.ariaLabel = list.name;
+  place.role = 'region';
+  drawDo(list);
+  drawList(list, place, isNew);
+  const said = inSide('.said[role=status]');
+  if (said && said.textContent !== (list.heard ?? ''))
+    said.textContent = list.heard ?? '';
+}
+
+// The picker uses the existing grid, including the person's pins and All apps.
+type Position = { grid: number; pins: number; button: HTMLElement | null };
+let previous: Position | null = null;
+const pickerOpen = () => document.documentElement.dataset.picker === 'yes';
+function togglePicker(open: boolean): void {
+  const root = document.documentElement;
+  const button = element('.side-apps');
+  if (!button || open === pickerOpen()) return;
+  root.dataset.picker = open ? 'yes' : 'no';
+  button.ariaExpanded = String(open);
+  if (open) element('.apps button')?.focus();
+  else if (document.activeElement?.closest('.apps')) button.focus();
+}
+
+ipcRenderer.on('side:state', (_event, next: SideState) => {
+  const wasShown = side?.isShown === true;
+  const active = document.activeElement;
+  const back = active?.matches('[data-press=back]');
+  const changedModule =
+    side?.list && next.list && scrollKey(side.list) !== scrollKey(next.list);
+  const isOther = side?.number !== next.number || changedModule;
+  const grid = element('.apps');
+  const pins = element('.pins');
+  if (!wasShown && next.isShown) {
+    previous = {
+      grid: grid?.scrollTop ?? 0,
+      pins: pins?.scrollTop ?? 0,
+      button:
+        active instanceof HTMLButtonElement && grid?.contains(active)
+          ? active
+          : null,
+    };
+  }
+  if (!next.isShown || isOther) togglePicker(false);
+  side = next;
+  if (isOther) clearSide();
+  drawSide();
+  if (wasShown && !next.isShown && previous) {
+    if (grid) grid.scrollTop = previous.grid;
+    if (pins) pins.scrollTop = previous.pins;
+    if (next.app && (back || document.hasFocus())) {
+      const origin = previous.button;
+      const [current] = visible('.apps [aria-current]');
+      const button = origin && isShown(origin) ? origin : current;
+      button?.focus({ preventScroll: true });
+    }
+    previous = null;
+  }
+});
+ipcRenderer.on('side:focus', (_event, where: unknown) => {
+  togglePicker(false);
+  const field = searchField();
+  if (where !== 'search' || !field)
+    return (
+      stops().find((row) => row.tabIndex === 0) ?? inSide('.side-nav button')
+    )?.focus();
+  field.focus();
+  field.select();
+});
+addEventListener('DOMContentLoaded', drawSide);
+
+const rowAt = (event: Event) =>
+  event.target instanceof Element
+    ? event.target.closest<HTMLElement>('.side :is([data-row], [data-group])')
+    : null;
+const fold = (row: HTMLElement) =>
+  say({
+    is: 'fold',
+    id: idOf(row) ?? '',
+    isFolded: row.ariaExpanded === 'true',
+  });
+const openMenu = (row: HTMLElement, x: number, y: number) =>
+  ipcRenderer.send('side:menu', side?.number, idOf(row), x, y);
+
+addEventListener('click', (event) => {
+  const button = buttonOf(event);
+  const action = button?.dataset.action;
+  if (action && button?.ariaDisabled !== 'true')
+    return say({ is: 'do', action });
+  const row = rowAt(event);
+  const { target } = event;
+  if (!row || !(target instanceof Element)) return;
+  if (!row.closest('.side-nav')) setStop(row);
+  if (target.closest('.dots')) openMenu(row, event.clientX, event.clientY);
+  else if (target.closest('.turn')) fold(row);
+  else if (row.dataset.row) say({ is: 'open', id: row.dataset.row });
+  else if (row.ariaExpanded !== null) fold(row);
+});
+addEventListener('contextmenu', (event) => {
+  const row = rowAt(event);
+  if (!row) return;
+  // With a key there is no place of the mouse.
+  const { left, bottom } = row.getBoundingClientRect();
+  const isMouse = event.button === 2 || event.clientX > 0;
+  openMenu(
+    row,
+    isMouse ? event.clientX : left,
+    isMouse ? event.clientY : bottom
+  );
+});
+addEventListener('keydown', (event) => {
+  const { key, metaKey, ctrlKey, altKey, shiftKey, repeat } = event;
+  // A held key does it once: the next row takes the place of a deleted one.
+  const isOnce = ['Enter', 'Backspace', 'Delete'].includes(key);
+  if (repeat && isOnce && buttonOf(event)?.closest('.side'))
+    return event.preventDefault();
+  const field = searchField();
+  if (event.target === field && field && !event.isComposing) {
+    if (key === 'ArrowDown') stops()[0]?.focus();
+    else if (key === 'Escape' && field.value) {
+      field.value = '';
+      searchSoon(0);
+    } else return;
+    event.preventDefault();
+    return;
+  }
+  const row = rowAt(event);
+  if (!row || row.closest('.side-nav') || metaKey || ctrlKey || altKey) return;
+  const all = stops();
+  const at = all.indexOf(row);
+  const end = all.length - 1;
+  const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: end }[key];
+  const isOpen = row.ariaExpanded === 'true';
+  if (to !== undefined) {
+    if (to < 0) field?.focus();
+    else if (all[to]) {
+      setStop(all[to]);
+      all[to].focus();
+    }
+  } else if (key === 'ArrowLeft' && isOpen) fold(row);
+  else if (key === 'ArrowRight' && row.ariaExpanded === 'false') fold(row);
+  else if (key === 'F10' && shiftKey) {
+    const { left, bottom } = row.getBoundingClientRect();
+    openMenu(row, left, bottom);
+  } else if (key === 'Backspace' || key === 'Delete') {
+    const id = idOf(row) ?? '';
+    const part =
+      side?.list?.groups.find((group) => group.id === id) ??
+      side?.list?.groups
+        .flatMap(({ rows }) => rows)
+        .find((one) => one.id === id);
+    const action = side?.list?.menus?.[part?.menu ?? '']?.find(
+      (one) => one.isDelete
+    );
+    if (action) say({ is: 'menu', id, action: action.id });
+  } else return;
+  event.preventDefault();
+});
+
+/** Not while a letter with its accents is still being put together. */
+function searchSoon(ms = TYPING_MS): void {
+  clearTimeout(typing);
+  typing = setTimeout(() => {
+    const field = searchField();
+    if (field) say({ is: 'search', text: field.value });
+  }, ms);
+}
+addEventListener('input', (event) => {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  if (!(event as InputEvent).isComposing)
+    searchSoon(event.target.value ? TYPING_MS : 0);
+});
+addEventListener('compositionend', () => searchSoon());
+addEventListener(
+  'scroll',
+  ({ target }) => {
+    if (side?.app && side.list && target === inSide('.side-list'))
+      scrolled.set(scrollKey(side.list), (target as HTMLElement).scrollTop);
+  },
+  true
+);
+
+function hideHint(): void {
+  const tip = element('.hint');
+  if (!tip) return;
+  tip.hidden = true;
+  tip.textContent = '';
+}
+
+function showHint(button: HTMLButtonElement | null): void {
+  const tip = element('.hint');
+  if (!tip || !button) return hideHint();
+  if (!state?.folded && button.dataset.press !== 'search') return hideHint();
+  const label =
+    button.ariaLabel ||
+    button.title ||
+    button.dataset.hint ||
+    button.querySelector('.words, span')?.textContent ||
+    button.textContent;
+  if (!label) return hideHint();
+  if (button.title) button.dataset.hint = button.title;
+  button.title = '';
+  tip.textContent = button.dataset.press === 'search' ? label + ' ⌘K' : label;
+  tip.hidden = false;
+  const { top, bottom } = button.getBoundingClientRect();
+  const height = tip.offsetHeight;
+  const y = bottom + height + 4 < innerHeight ? bottom + 4 : top - height - 4;
+  tip.style.top = `${Math.max(0, y)}px`;
+}
+
+addEventListener('DOMContentLoaded', () => {
+  const root = document.documentElement;
+  const grip = element('.grip');
+  if (!grip) return;
+  let drag: { x: number; width: number; scale: number } | null = null;
+  let inside = false;
+  const peek = () => {
+    if (!state?.automatic) return;
+    const focus = root.querySelector(':focus-visible, .side:focus-within');
+    ipcRenderer.send(
+      'bar:peek',
+      inside || !!drag || (document.hasFocus() && !!focus)
+    );
+  };
+  addEventListener('blur', () => {
+    if (!inside || !state?.automatic) ipcRenderer.send('bar:peek', false);
+  });
+  const hover = (event: PointerEvent) => {
+    inside = event.type === 'pointerenter';
+    peek();
+  };
+  root.addEventListener('pointerenter', hover);
+  root.addEventListener('pointerleave', hover);
+  root.addEventListener('focusin', (event) => {
+    showHint(buttonOf(event));
+    peek();
+  });
+  root.addEventListener('focusout', () => {
+    hideHint();
+    queueMicrotask(() => {
+      if (state?.automatic) peek();
+      else if (!root.querySelector('.side:focus-within'))
+        ipcRenderer.send('bar:peek', false);
+    });
+  });
+  root.addEventListener('pointerout', hideHint);
+  root.addEventListener('scroll', hideHint, true);
+  root.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    hideHint();
+    if (!pickerOpen()) return;
+    event.preventDefault();
+    togglePicker(false);
+    element('.side-apps')?.focus();
+  });
+  grip.addEventListener('keydown', (event) => {
+    if (!state) return;
+    const delta = event.key === 'ArrowRight' ? 8 : -8;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    ipcRenderer.send('bar:resize', state.width + delta, true);
+  });
+  grip.addEventListener('pointerdown', (event) => {
+    if (!state || event.button !== 0 || drag) return;
+    grip.setPointerCapture(event.pointerId);
+    const scale = Number.parseFloat(getComputedStyle(root).fontSize) / 16;
+    drag = { x: event.screenX, width: state.width, scale };
+  });
+  const resize = (event: PointerEvent) => {
+    if (!drag || !grip.hasPointerCapture(event.pointerId)) return;
+    const width = drag.width + (event.screenX - drag.x) / drag.scale;
+    const finish = event.type === 'pointerup';
+    ipcRenderer.send('bar:resize', width, finish);
+    if (finish) {
+      drag = null;
+      peek();
+    }
+  };
+  grip.addEventListener('pointermove', resize);
+  grip.addEventListener('pointerup', resize);
+  grip.addEventListener('lostpointercapture', () => {
+    if (!drag) return;
+    ipcRenderer.send('bar:resize', drag.width, true);
+    drag = null;
+    peek();
+  });
+});

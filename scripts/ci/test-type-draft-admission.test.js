@@ -90,3 +90,66 @@ test('privileged App admission and required security classification remain avail
     '${{ github.event.repository.default_branch }}'
   );
 });
+
+for (const [file, label, reason] of [
+  ['type-check.yaml', 'Types', 'no TypeScript workspace is affected'],
+  ['turbo-unit-tests.yaml', 'Test', 'documentation-only diff'],
+]) {
+  test(file + ' requires successful planned work or an explicit skip', () => {
+    const workflow = readWorkflow(file, { raw: true });
+    const job = workflow.jobs['queue-verdict'];
+    assert.equal(job.name, 'Queue verdict: ' + label);
+    for (const event_name of [
+      'pull_request',
+      'merge_group',
+      'push',
+      'workflow_dispatch',
+    ]) {
+      const github = {
+        event_name,
+        event: { pull_request: { draft: false, labels: [] } },
+      };
+      assert.equal(
+        evaluateExpression(job.if, { github, cancelled: () => true }),
+        ['pull_request', 'merge_group'].includes(event_name)
+      );
+    }
+    const needs = Object.fromEntries(
+      job.needs.map((id) => {
+        assert.ok(workflow.jobs[id], id);
+        return [id, { result: 'success', outputs: {} }];
+      })
+    );
+    const plan = needs.plan.outputs;
+    const types = label === 'Types';
+    const inner = types ? needs['type-check-pr'] : needs['test-shards-pr'];
+    const passed = () => evaluateExpression(job.steps[0].env.PASSED, { needs });
+    Object.assign(plan, { decision: 'true', run: 'true', uncertain: 'false' });
+    if (types) inner.outputs.compile = 'success';
+    else needs.changes.outputs.code = 'true';
+    assert.equal(passed(), true);
+    for (const [id, dependency] of Object.entries(needs)) {
+      for (const result of ['skipped', 'cancelled', 'failure', '']) {
+        dependency.result = result;
+        assert.equal(passed(), false, id + ' ' + result);
+      }
+      dependency.result = 'success';
+    }
+    plan.decision = '';
+    assert.equal(passed(), false);
+    plan.decision = 'true';
+    if (types) inner.outputs.compile = 'skipped';
+    else {
+      needs.changes.outputs.code = 'false';
+      inner.result = 'skipped';
+    }
+    assert.equal(passed(), false);
+    Object.assign(plan, { run: 'false', decision: 'false', reason });
+    assert.equal(passed(), true);
+    plan.uncertain = 'true';
+    assert.equal(passed(), false);
+    plan.uncertain = 'false';
+    plan.reason = '';
+    assert.equal(passed(), false);
+  });
+}

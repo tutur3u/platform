@@ -1,178 +1,161 @@
+import { isManualLogin } from './oauth.ts';
+import { isHidden } from '../shared/apps/native-availability.ts';
+import { nativeTheme, type WebContents } from 'electron';
+import { isAppId, isOwn, needsOf } from '../shared/apps/list.ts';
 import {
-  app,
-  BaseWindow,
-  ImageView,
-  type NativeImage,
-  nativeTheme,
-  session,
-  type WebContents,
-  type WebContentsView,
-} from 'electron';
-import {
-  BAR_WIDTH,
   type BarItem,
   barAddress,
-  barAppAt,
   isBarApp,
-  isPinned,
+  isOpenIn,
+  isWebItem,
   OWN_SCREENS,
+  savesOf,
+  settingsForApp,
 } from './app-bar.ts';
-import { mayLoadAhead, placeOf } from './app-place.ts';
+import { isHome, placeOf, placeTeller } from './app-place.ts';
 import type { AppWindow, AppWindowOptions } from './app-window.ts';
-import { BarSlide, placesFor } from './bar-slide.ts';
-import { createBarView } from './bar-view.ts';
-import { openInSystemBrowser, ownColour, spareMemory } from './computer.ts';
+import { attachWindow, WindowState } from './window-lifecycle.ts';
+import { type Cover, Covers } from './covers.ts';
+import { spareMemory } from './computer.ts';
 import {
   BROWSER_SIGN_IN_READY,
+  LOGIN_URL,
   PRODUCT_NAME,
-  SESSION_PARTITION,
   START_URL,
 } from './config.ts';
 import { KeptApps, type Picture } from './kept-apps.ts';
-import { askToLeave, CLOSE_LIMIT_MS, suggestEmail } from './questions.ts';
-import { isMeetPage } from './permissions.ts';
-import { followQuit } from './quitting.ts';
-import { watchSignIn } from './sign-in-watch.ts';
+import { LastLook } from './last-look.ts';
+import { Curtain } from './lock/curtain.ts';
+import { hasQuestion, isLocked } from './lock/state.ts';
+import { openOutside } from './outside.ts';
+import { isSettingsPlace } from './pages/settings-pages.ts';
+import { pageEvents } from './window-page-events.ts';
+import { onSearchKey } from './search/search-key.ts';
+import { Over } from './settings/over.ts';
+import { Sidebar } from './sidebar.ts';
 import { languageOf } from './strings.ts';
+import { localDestination } from './deep-link.ts';
 import { Desk } from './this-mac/desk.ts';
+import { Turns } from './turns.ts';
 import {
-  blockCode,
   decideNavigation,
-  decideWindowOpen,
+  isFirstPartyUrl,
   isLabLink,
   type NavigationDecision,
 } from './url-policy.ts';
+import { ownColour } from './theme/theme.ts';
 import { type PageEvents, WebPage } from './web-page.ts';
 
-export function createAppWindow({
-  locale,
-  text,
-  pendingLogin,
-  use,
-  thisMac,
-  notes,
-  firstStart,
-  lumen,
-  choosing,
-  stayed,
-  restart,
-  initialUrl,
-}: AppWindowOptions): AppWindow {
+export function createAppWindow(options: AppWindowOptions): AppWindow {
+  return attachWindow(windowContext(options));
+}
+
+export function windowContext(options: AppWindowOptions) {
+  const { locale, text, pendingLogin, use, thisMac, notes } = options;
+  const { firstStart, lumen, pages: ownPages, settings, pins } = options;
+  const { choosing, fold, home, libraries = null, search = null } = options;
+  const { setMode } = options;
+  const state = new WindowState(options.initialUrl);
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
-  const window = new BaseWindow({
-    title: PRODUCT_NAME,
-    width: 1280,
-    height: 860,
-    minWidth: 480,
-    minHeight: 480,
-    backgroundColor: colour,
-  });
-  /** Null until the sign-in cookie has been read. */
-  let signedIn: boolean | null = null;
+  const curtain = new Curtain(colour);
+  const { window } = curtain;
+  const over = new Over(
+    ...([curtain, settings, search?.pages ?? null, ownPages] as const),
+    () => focus()
+  );
+  /** Everything but Settings and the search box, which lie over it. */
+  const { stage } = over;
+  const isFocused = () => curtain.isFocused() && !over.isOpen;
+  const isCovered = () => covers.front !== null || over.isOpen;
+  /** The last app chosen before that. It opens as soon as that is known. */
+  const localLink = (address: string) => {
+    const target = localDestination(address);
+    if (target === 'lumen' && !lumen && !ownPages?.has('chat')) return null;
+    return target;
+  };
+  if (state.initialUrl) state.early = localLink(state.initialUrl);
+  if (state.early) state.initialUrl = undefined;
   /** The screens of this Mac are in front, over any web page. */
   let atDesk = false;
   /** They are, until the web page the person asked for has drawn. */
   let leaving = false;
   /** They come over a web page, which keeps its place until then. */
   let arriving = false;
-  /** Lumen covers whatever is in front, which stays as it is behind it. */
-  let atLumen = false;
-  /** Its view, while the window holds it. */
-  let lumenView: WebContentsView | null = null;
-  /** What was typed in the app's own screens is saved, or may be lost. */
-  let ownSaved = false;
-  let asking = false;
+  /** Lumen or the app's own pages, over whatever is in front. */
+  const covers = new Covers(stage, [ownPages, lumen]);
+  /** The app's own Home, which is a page of the account all the same. */
+  const isAtOwnHome = () => covers.item === 'home';
   const pages = new Set<WebPage>();
   /** The page on top. It follows `apps.active` once that page has drawn. */
   let front: WebPage | null = null;
-  /** Answers owed to pages that will be in front soon. */
-  const turns = new Map<WebPage, ((inFront: boolean) => void)[]>();
-  let closing: NodeJS.Timeout | null = null;
-  const quit = followQuit(stayed);
-  /** The last look of the app that is loading, over the app being left. */
-  let picture: ImageView | null = null;
+  const turns = new Turns<WebPage>();
+  /** The web page needs no account. It isn't the sign-in that has begun. */
+  let isGuest = false;
+  const picture = new LastLook(window, stage);
 
   const active = () => apps.active as WebPage | null;
 
   /** Fills the window; pages behind keep the size, so they return in place. */
   const layOut = () => {
-    const size = window.getContentBounds();
-    const { bar: beside, page: area } = placesFor(size, slide.share);
-    bar.view.setBounds(beside);
-    desk.setBounds(arriving ? placesFor(size, atStart() ? 0 : 1).page : area);
-    for (const page of pages)
-      page.view.setBounds(placesFor(size, slide.share || 1).page);
-    lumenView?.setBounds(area);
-    picture?.setBounds(area);
-  };
-
-  const removePicture = () => {
-    if (!picture) return;
-    window.contentView.removeChildView(picture);
-    picture = null;
+    const area = bar.place();
+    over.layOut();
+    desk.setBounds(arriving ? bar.pageBeside(atStart() ? 0 : 1) : area);
+    for (const page of pages) page.view.setBounds(bar.pageBeside());
+    covers.setBounds(area);
+    picture.setBounds(area);
   };
 
   const showPicture = (last: Picture | null) => {
     if (window.isDestroyed()) return;
     if (!last) {
       // The chosen app covers it once it is in front.
-      if (!picture || front !== active()) return;
-      removePicture();
-      if (!atDesk && !atLumen) front?.show();
+      if (!picture.isThere || front !== active()) return;
+      picture.remove();
+      if (!atDesk && !covers.front) front?.show();
       return;
     }
-    if (atLumen) return;
-    const image = last as NativeImage;
-    const { width, height } = image.getSize();
-    const area = window.getContentBounds();
-    // The window has another size now, so it would not fit.
-    if (width !== area.width - BAR_WIDTH || height !== area.height) return;
-    removePicture();
-    picture = new ImageView();
-    picture.setImage(image);
-    window.contentView.addChildView(picture);
+    if (covers.front || !picture.show(last, bar.width)) return;
     layOut();
     // Nobody may type or click in the app underneath.
-    if (window.isFocused()) bar.view.webContents.focus();
+    if (isFocused()) bar.focus();
     front?.hide();
   };
 
   const showTitle = () =>
     window.setTitle(
-      (!atDesk && !atLumen && front?.contents.getTitle()) || PRODUCT_NAME
+      (!isLocked() && covers.item === 'chat' && text.lumen) ||
+        (!isLocked() &&
+          !atDesk &&
+          !covers.front &&
+          front?.contents.getTitle()) ||
+        PRODUCT_NAME
     );
-
-  const answerTurns = (page: WebPage, inFront: boolean) => {
-    for (const answer of turns.get(page) ?? []) answer(inFront);
-    turns.delete(page);
-  };
 
   const pageOf = (contents: WebContents) =>
     [...pages].find((page) => page.contents === contents);
 
-  /** The window and the bar look like the page in front. */
+  /** The window looks like the page in front. */
   const takeColour = (page: WebPage) => {
     colour = page.colour;
     window.setBackgroundColor(colour);
   };
 
-  /** On top while the person is there. Else the window lets go of it. */
-  const placeLumen = () => {
-    const view = atLumen ? (lumen?.view ?? null) : null;
-    if (lumenView && lumenView !== view)
-      window.contentView.removeChildView(lumenView);
-    lumenView = view;
-    if (!view) return;
-    window.contentView.addChildView(view);
-    layOut();
+  const placeCover = () => {
+    covers.place((view) => bar.bringForward(view));
+    if (covers.front) layOut();
   };
 
   const bringToFront = (page: WebPage) => {
     if (page !== active() || window.isDestroyed()) return;
-    // Nobody sees it, so it must not believe so. `leaveLumen` asks again.
-    if (atLumen) return page.hide();
+    // Nobody sees it, so it must not believe so. `leaveCover` asks again.
+    if (covers.front) {
+      page.hide();
+      // Behind the own Home it may have brought another workspace.
+      if (isAtOwnHome()) showBar();
+      return;
+    }
     if (atDesk) {
-      if (!leaving) return window.contentView.addChildView(desk.view);
+      if (!leaving) return bar.bringForward(desk.view);
       // The screens of this Mac stay until there is something to see.
       void page.drawn().then(() => {
         if (!leaving) return;
@@ -183,17 +166,17 @@ export function createAppWindow({
       return;
     }
     front = page;
-    // Adding a view again moves it to the top.
-    window.contentView.addChildView(page.view);
+    // A slow page may finish while the profile menu has the keyboard.
+    bar.bringForward(page.view);
     takeColour(page);
-    removePicture();
-    placeLumen();
-    for (const other of pages) if (other !== page) other.hide();
+    picture.remove();
+    placeCover();
+    for (const other of pages) if (!apps.isWanted(other)) other.hide();
     const place = placeOf(page.url());
     if (isBarApp(place?.app)) use.opened(place.app, apps.workspace);
-    if (window.isFocused()) page.contents.focus();
+    if (isFocused() && !bar.hasMenu) page.contents.focus();
     showTitle();
-    answerTurns(page, true);
+    turns.answer(page, true);
     layOut();
     bar.setWaiting(apps.isWaiting);
     showBar();
@@ -201,56 +184,78 @@ export function createAppWindow({
 
   /** The item of the bar for what is in front now. */
   const marked = (): string | null => {
-    if (atLumen) return 'lumen';
-    if (!atDesk) {
-      const app = barAppAt(front?.url() ?? '');
-      return app ?? (signedIn === false ? 'user' : null);
-    }
-    if (desk.wanted) return desk.wanted;
-    if (signedIn) return 'mac';
-    return desk.screen === 'home' ? 'platform' : desk.screen;
+    if (covers.front)
+      return isAtOwnHome()
+        ? 'platform'
+        : covers.item === 'chat'
+          ? 'lumen'
+          : covers.item;
+    if (atDesk) return desk.item;
+    const app = placeOf(front?.url() ?? '')?.app;
+    return app ?? (state.signedIn === false ? 'user' : null);
   };
 
   /** The first page is all there is, until the person has chosen. */
   const atStart = () =>
-    signedIn === null
+    state.signedIn === null
       ? !firstStart.isDone
-      : desk.isFirst && (atDesk || !front) && !leaving && !atLumen;
-  const placeBar = () => slide.update(atStart(), signedIn === false, arriving);
+      : desk.isFirst && (atDesk || !front) && !leaving && !covers.front;
+  const placeBar = () =>
+    bar.slide(atStart(), state.signedIn === false, arriving);
+
+  /** The person has chosen this Mac. The page of it may lie under a cover. */
+  const isHere = () => state.signedIn === false || (atDesk && !arriving);
+  const tellPlace = placeTeller(isHere);
 
   /** `opening` is marked at once; its page follows when it has drawn. */
   const showBar = (opening?: string) => {
-    bar.update(
-      opening ?? marked(),
-      atDesk || atLumen ? ownColour() : colour,
-      signedIn !== false
-    );
+    const item = opening ?? marked();
+    const isHomeHere = isAtOwnHome();
+    bar.update({
+      active: over.isSettings ? 'settings' : item,
+      signedIn: state.signedIn !== false,
+      here: isHere(),
+      // In another library, Home opens and not the app behind it.
+      open: {
+        workspace: apps.workspace,
+        page: isHomeHere ? START_URL : active()?.url(),
+      },
+      saves: savesOf(
+        !covers.front && desk.asks ? null : item,
+        (covers.front !== null && !isHomeHere) || (atDesk && !leaving)
+      ),
+      leaving: atDesk && leaving,
+    });
     placeBar();
+    tellPlace();
+    desk.setInFront(atDesk && !leaving && !covers.front);
+    home?.at(apps.workspace, isHomeHere);
   };
 
   /** Brings the screens of this Mac to the front. */
   const toDesk = () => {
+    pendingLogin.cancel();
     leaving = false;
     bar.setWaiting(false);
     apps.leave();
     if (atDesk) {
-      removePicture();
-      placeLumen();
+      picture.remove();
+      placeCover();
     } else {
       atDesk = true;
       arriving = front !== null;
       layOut();
-      window.contentView.addChildView(desk.view, 0);
+      stage.addChildView(desk.view, 0);
       void desk.drawn().then(() => {
         if (window.isDestroyed()) return;
         arriving = false;
-        placeBar();
+        showBar();
         if (!atDesk || leaving) return;
-        window.contentView.addChildView(desk.view);
-        removePicture();
-        placeLumen();
+        bar.bringForward(desk.view);
+        picture.remove();
+        placeCover();
         for (const page of pages) page.hide();
-        if (window.isFocused() && !atLumen) desk.focus();
+        if (isFocused() && !covers.front && !bar.hasMenu) desk.focus();
       });
     }
     showTitle();
@@ -266,38 +271,67 @@ export function createAppWindow({
     });
   };
 
-  /** Lumen needs no account, and starts with the first click. */
-  const toLumen = () => {
-    if (!lumen) return;
+  /** These need no account, and start with the first click. */
+  const toCover = (cover: Cover | null, isUnder = false) => {
+    if (!cover) return;
+    if (!isUnder) over.close();
     if (desk.isFirst) return openSignedOut('platform');
-    atLumen = true;
-    void lumen.open();
-    lumen.setColour(ownColour());
-    lumenChanged();
-    removePicture();
-    // A page that is still arriving is hidden by `bringToFront`.
-    for (const page of pages) page.hide();
-    if (window.isFocused()) lumen.focus();
+    covers.front = cover;
+    void cover.open();
+    if (cover === ownPages) ownPages.changed();
+    cover.setColour(ownColour());
+    coverChanged();
+    if (isFocused() && !bar.hasMenu) cover.focus();
     showTitle();
     showBar();
   };
 
-  const lumenChanged = () => {
-    if (!atLumen || window.isDestroyed()) return;
-    const before = lumenView;
-    placeLumen();
-    if (lumenView !== before && window.isFocused()) lumen?.focus();
-    bar.setWaiting(lumen?.state === 'starting');
+  const toOwnPage = (place: string) => {
+    if (isSettingsPlace(place) && !desk.isFirst) return over.open(place);
+    if (!desk.isFirst && place === '/chat') bar.showList('chat');
+    if (
+      !desk.isFirst &&
+      state.signedIn &&
+      place === '/chat' &&
+      ownPages?.has('chat')
+    )
+      use.opened('lumen', apps.workspace);
+    if (!desk.isFirst) ownPages?.go(place);
+    toCover(ownPages);
   };
 
-  /** Back to what was in front. It covers Lumen once it has drawn. */
-  const leaveLumen = () => {
-    if (!atLumen) return;
-    atLumen = false;
+  /** The app's own Home. What lies over it stays there with `isUnder`. */
+  const toOwnHome = (isUnder = false) => {
+    ownPages?.go('/home');
+    toCover(ownPages, isUnder);
+  };
+
+  const coverChanged = () => {
+    const { front: cover, view: before } = covers;
+    if (!cover || window.isDestroyed()) return;
+    placeCover();
+    // Until then, the page before it stays.
+    if (covers.isShown) picture.remove();
+    for (const page of covers.isShown ? pages : []) page.hide();
+    if (covers.view !== before && isFocused() && !bar.hasMenu) cover.focus();
+    bar.setWaiting(cover.state === 'starting');
+    showTitle();
+    showBar();
+  };
+
+  /** Back to what was in front. It covers the last one once it has drawn. */
+  const leaveCover = () => {
+    over.close();
+    uncover();
+  };
+  const uncover = () => {
+    if (!covers.front) return;
+    covers.front = null;
+    showTitle();
     bar.setWaiting(leaving || apps.isWaiting);
     if (atDesk) {
-      placeLumen();
-      if (window.isFocused()) desk.focus();
+      placeCover();
+      if (isFocused()) desk.focus();
     }
     if (!atDesk || leaving) resume();
   };
@@ -307,88 +341,176 @@ export function createAppWindow({
     leaving = true;
     bar.setWaiting(true);
     showBar(opening);
-    if (url !== null) apps.open(url);
+    apps.comeBack(url);
     // Another page comes by itself, once it has drawn.
     resume();
   };
 
+  /** Back to the page of the account, where the person left it. */
+  const goOnline = () => {
+    leaveCover();
+    if (!atDesk) return showBar();
+    const page = active();
+    toWeb(page ? null : START_URL, placeOf(page?.url() ?? '')?.app);
+  };
+  const hasBegun = () => active() !== null && !isGuest;
+
   /** Only after a click: until then nothing is loaded from the website. */
   const startSignIn = (address?: string) => {
-    if (!atDesk) return;
+    leaveCover();
     // Someone who has begun to sign in finds that page as they left it.
-    toWeb(address ?? (active() ? null : START_URL), 'user');
+    // An app that opens in the browser is no page to sign in on.
+    const given = address && isFirstPartyUrl(address) ? address : null;
+    const url = given ?? (hasBegun() ? null : START_URL);
+    isGuest = false;
+    if (atDesk) toWeb(url, 'user');
+    else if (url !== null && state.signedIn === false) openWeb(url, 'user');
   };
 
   const openSignedOut = (app: BarItem) => {
-    if (app === 'user') return atDesk ? desk.signIn() : undefined;
-    const screen = isBarApp(app) ? OWN_SCREENS[app] : 'home';
-    if (screen) desk.show(screen);
-    else if (isBarApp(app))
-      desk.askToSignIn(app, text[app], barAddress(app, null));
+    if (app === 'user') {
+      // The planner of this Mac may have a question first.
+      if (isGuest) toDesk();
+      return desk.signIn();
+    }
+    const screen = OWN_SCREENS[app];
+    if (!screen && isWebItem(app)) {
+      if (isAppId(app) && needsOf(app) === 'web')
+        return openWeb(barAddress(app, null), app);
+      if (ownPages) return toOwnPage(`/apps/${app}/sign-in`);
+      if (isBarApp(app))
+        desk.askToSignIn(app, text[app], barAddress(app, null));
+    } else desk.show(screen ?? 'home');
     toDesk();
   };
 
-  const openApp = (app: BarItem) => {
-    if (app === 'lumen') return toLumen();
-    if (signedIn === null) return;
-    leaveLumen();
-    if (app === 'mac' && signedIn) {
-      // Again from the start only if it is showing already.
-      if (atDesk && !leaving) desk.show('home');
-      return toDesk();
-    }
-    if (!signedIn) return openSignedOut(app);
-    if (!isBarApp(app)) return;
-    const page = active();
-    if (atDesk) {
-      const isOpen = page && barAppAt(page.url()) === app;
-      return toWeb(isOpen ? null : barAddress(app, apps.workspace), app);
-    }
-    if (!page) return;
-    // Typing goes on in the page, not in the bar.
-    if (window.isFocused()) front?.contents.focus();
-    if (barAppAt(page.url()) === app) {
-      // Back to where the person is, over an app still loading.
-      apps.stayOn(page);
-      showBar();
-      return;
-    }
-    showBar(app);
-    apps.open(barAddress(app, apps.workspace));
+  /** The window shows no other host, and no check of a link sees this one. */
+  const wentOutside = (address: string): boolean => {
+    const from = { window, text, pendingLogin, refresh() {} };
+    return openOutside(decideNavigation(address), from);
   };
 
-  const bar = createBarView({
-    text,
-    locale,
-    hasLumen: lumen !== null,
+  /**
+   * `app` is what the bar marks. An open app stays where the person is, unless
+   * exactly this address is meant.
+   */
+  const openWeb = (address: string, app?: string, isExact = false) => {
+    if (wentOutside(address)) return;
+    leaveCover();
+    isGuest = state.signedIn === false && app !== 'user';
+    const page = active();
+    const isOpen = page && app && !isExact && isOpenIn(page, app);
+    if (atDesk) return toWeb(isOpen ? null : address, app);
+    if (!page) return;
+    // Typing goes on in the page, not in the bar.
+    if (isFocused()) front?.contents.focus();
+    // Over an app still loading, perhaps.
+    if (isOpen) apps.stayOn(page);
+    showBar(isOpen ? undefined : app);
+    if (!isOpen) apps.open(address);
+  };
+
+  const openApp = (app: BarItem) => {
+    if (isLocked()) return;
+    if (isHidden(app)) app = 'apps';
+    if (state.signedIn === null) state.early = app;
+    if (app === 'lumen') {
+      if (lumen) return toCover(lumen);
+      if (state.signedIn !== null && ownPages?.has('chat'))
+        return toOwnPage('/chat');
+      return;
+    }
+    if (app === 'settings') return toOwnPage(settingsForApp(marked()));
+    if (state.signedIn === null) return;
+    if (app === 'platform' && state.signedIn && !atDesk && home?.isOn())
+      return toOwnHome();
+    if (app !== 'chat' && isOwn(app, !isHere()) && ownPages?.has(app))
+      return toOwnPage(`/${app}`);
+    if (app === 'apps' && ownPages) return toOwnPage('/apps');
+    // An app opens in the library that the sidebar names.
+    const screen = app === 'mac' ? 'home' : isHere() && OWN_SCREENS[app];
+    const address =
+      state.signedIn && !screen && isWebItem(app)
+        ? barAddress(app, apps.workspace)
+        : null;
+    // Before anything leaves the front: then the window stays as it is.
+    if (address && wentOutside(address)) return;
+    leaveCover();
+    if (state.signedIn && screen) {
+      // This Mac opens as it was left, and from the start if it is showing.
+      if (app !== 'mac' || (atDesk && !leaving)) desk.show(screen);
+      return toDesk();
+    }
+    if (!state.signedIn) return openSignedOut(app);
+    if (address) openWeb(address, app);
+  };
+
+  const lumenInFront = () =>
+    covers.item === 'lumen' && !over.isOpen && !window.isMinimized();
+  /** Only with a planner or an account chosen, and with nothing to answer. */
+  const openSearch = () => {
+    if (!search?.isOn() || isLocked() || hasQuestion()) return;
+    if (desk.isFirst || state.signedIn === null) return;
+    over.turnSearch();
+  };
+  // Over a question the key is taken too, and does nothing.
+  const stopSearchKey = onSearchKey({
+    takes: () =>
+      search?.isOn() === true &&
+      // Not for a page in another window.
+      curtain.isFocused() &&
+      !over.isSettings &&
+      !lumenInFront(),
+    press: openSearch,
+  });
+
+  const bar = new Sidebar({
+    ...{ window, stage, fold, choosing, text, locale, libraries, setMode },
+    ...{ moved: () => layOut(), focus: () => focus() },
+    choose(here) {
+      if (here) openApp('mac');
+      // Home is a page of the account already.
+      else if (!isAtOwnHome()) goOnline();
+    },
+    ...{
+      hasLumen: lumen !== null || !!ownPages?.has('chat'),
+      hasPages: ownPages !== null,
+    },
+    ...{ pins: () => pins?.all, side: options.side },
     open: openApp,
+    openPage(url) {
+      // Of the library that is open, somebody wants the website's own Home.
+      const isOther =
+        placeOf(url)?.workspace !== (apps.workspace ?? 'personal');
+      const isStill = isAtOwnHome() && isHome(url) && isOther;
+      openWeb(url);
+      if (isStill) toOwnHome();
+    },
+    openOwn: ownPages && toOwnPage,
+    onHere: options.onHere,
+    ...(search && { search: { isOn: search.isOn, open: openSearch } }),
     hover(app) {
-      const page = active();
+      // The website hears nothing of what the person does on this Mac.
+      const page = state.signedIn && atDesk ? null : active();
       if (page) apps.hover(page, app ? barAddress(app, apps.workspace) : '');
     },
   });
-  window.contentView.addChildView(bar.view);
-  const slide = new BarSlide(window, bar.view, choosing, () => layOut());
   const desk = new Desk({
-    mac: thisMac,
-    notes,
-    firstStart,
+    ...{ mac: thisMac, notes, firstStart, window },
+    ...{ pages: ownPages, side: options.side },
     language: languageOf(locale),
     colour: ownColour(),
-    window,
-    isSignedIn: () => signedIn !== false,
-    signIn: startSignIn,
-    hasBegun: () => active() !== null,
-    openLumen: lumen && toLumen,
-    restart,
+    isSignedIn: () => state.signedIn !== false,
+    ...{ hasBegun, signIn: startSignIn },
+    openLumen: lumen && (() => toCover(lumen)),
     changed: () => showBar(),
   });
-  window.contentView.addChildView(desk.view, 0);
+  stage.addChildView(desk.view, 0);
 
   /** A link of our website to Lumen. In an app without it, it is a page. */
   const opensLumen = (page: WebPage, url: string): boolean => {
-    if (!lumen || !isLabLink(url)) return false;
-    if (isWanted(page)) toLumen();
+    if ((!lumen && !ownPages?.has('chat')) || !isLabLink(url)) return false;
+    if (isWanted(page)) openApp('lumen');
     return true;
   };
 
@@ -396,111 +518,42 @@ export function createAppWindow({
   const apply = (page: WebPage, decision: NavigationDecision): boolean => {
     if (decision.action === 'allow') return true;
     // Nobody asked for what a page in the background wants to open.
-    if (apps.isWanted(page) && !atLumen) {
-      if (decision.action === 'external') openInSystemBrowser(decision.url);
-      else if (decision.action === 'oauth' && !BROWSER_SIGN_IN_READY)
-        suggestEmail(window, text, () => pages.has(page) && page.refresh());
-      else if (decision.action === 'oauth') {
-        pendingLogin.start(decision.handoff.completionUrl);
-        openInSystemBrowser(decision.handoff.browserUrl);
-      } else
-        console.warn(`[navigation] Blocked: ${blockCode(decision.reason)}`);
+    if (apps.isWanted(page) && !isCovered() && !isLocked()) {
+      const refresh = () => pages.has(page) && page.refresh();
+      const currentLogin = () =>
+        !atDesk &&
+        !isCovered() &&
+        !isLocked() &&
+        state.signedIn === false &&
+        pages.has(page) &&
+        apps.isWanted(page) &&
+        !page.contents.isDestroyed() &&
+        isManualLogin(page.contents.getURL());
+      if (
+        BROWSER_SIGN_IN_READY &&
+        decision.action === 'oauth' &&
+        !currentLogin()
+      ) {
+        if (!atDesk && state.signedIn === false && pages.has(page))
+          page.load(LOGIN_URL);
+        return false;
+      }
+      openOutside(decision, {
+        window,
+        text,
+        pendingLogin,
+        refresh,
+        currentLogin,
+      });
     }
     return false;
   };
 
-  const events: PageEvents = {
-    arrived(page, newDocument) {
-      apps.arrived(page, newDocument);
-      if (page !== front) return;
-      layOut();
-      showBar();
-    },
-    mayNavigate(page, url) {
-      const ask = page.askBeforeLeaving;
-      page.askBeforeLeaving = false;
-      if (opensLumen(page, url)) return false;
-      if (!apply(page, decideNavigation(url)) || apps.navigate(page, url))
-        return false;
-      return !ask || askToLeave(window, text);
-    },
-    mayRedirect(page, url) {
-      if (apply(page, decideNavigation(url))) return true;
-      apps.drop(page);
-      showBar();
-      return false;
-    },
-    popup(page, url, referrerUrl) {
-      const decision = decideWindowOpen({
-        url,
-        referrerUrl,
-        frameOrigins: page.contents.mainFrame.framesInSubtree.map(
-          (frame) => frame.origin
-        ),
-      });
-      // Only for a frame of ours; a foreign one gets no further than here.
-      if (!apply(page, decision) || opensLumen(page, url)) return;
-      if (page === active()) apps.open(url);
-      else page.load(url);
-    },
-    hover: (page, url) => apps.hover(page, url),
-    title: (page) => {
-      if (page === front) showTitle();
-    },
-    colour(page) {
-      // Any other page brings its colour along when it comes to the front.
-      if (page !== front) return;
-      takeColour(page);
-      showBar();
-    },
-    failed(page) {
-      if (apps.isWanted(page)) return true;
-      apps.drop(page);
-      return false;
-    },
-    mayDiscard(page) {
-      if (!closing && page !== active()) {
-        // A page closed to make room stays open while it holds unsaved text.
-        if (!apps.mustClose(page)) return false;
-        raise(page);
-        const leave = askToLeave(window, text);
-        const next = active();
-        if (!leave) stay(page);
-        else if (next) bringToFront(next);
-        placeLumen();
-        return leave;
-      }
-      // Another app opens beside this page. mayNavigate asks if that was wrong.
-      if (!closing && apps.staysOpen(page, page.linkUrl())) {
-        page.askBeforeLeaving = true;
-        return true;
-      }
-      if (closing) {
-        clearTimeout(closing);
-        raise(page);
-      }
-      const leave = askToLeave(window, text);
-      if (!leave) showBar();
-      if (closing && !leave) stay(page);
-      else if (closing) closing = setTimeout(closePages, CLOSE_LIMIT_MS);
-      return leave;
-    },
-    closed(page) {
-      const wasActive = page === active();
-      pages.delete(page);
-      apps.closed(page);
-      if (page === front) front = null;
-      answerTurns(page, false);
-      if (window.isDestroyed()) return;
-      if (closing && pages.size === 0) window.destroy();
-      else if (!closing && wasActive && !atDesk) window.close();
-    },
-  };
-
   /** Shows the page a question is about. */
   const raise = (page: WebPage) => {
+    over.close();
     page.view.setVisible(true);
-    window.contentView.addChildView(page.view);
+    stage.addChildView(page.view);
   };
 
   const closePages = () => {
@@ -509,191 +562,135 @@ export function createAppWindow({
 
   /** Someone chose to keep a page, so it is the one in front again. */
   const stay = (page: WebPage) => {
-    closing = null;
-    quit.stays();
-    ownSaved = false;
+    state.closing = null;
+    state.quitting = false;
+    state.ownSaved = false;
     atDesk = false;
-    atLumen = false;
+    covers.front = null;
     leaving = false;
     apps.stayOn(page);
     bringToFront(page);
+    void desk.stayed();
   };
+
+  const events: PageEvents = pageEvents({
+    window,
+    text,
+    state,
+    pages,
+    turns,
+    bar,
+    desk,
+    active,
+    isAtOwnHome,
+    layOut,
+    showBar,
+    showTitle,
+    takeColour,
+    opensLumen,
+    apply,
+    raise,
+    stay,
+    bringToFront,
+    placeCover,
+    closePages,
+    get apps() {
+      return apps;
+    },
+    get front() {
+      return front;
+    },
+    set front(page) {
+      front = page;
+    },
+    get atDesk() {
+      return atDesk;
+    },
+  });
 
   const apps = new KeptApps({
     spareMemory,
     ahead: () =>
-      closing || window.isDestroyed()
+      state.closing || window.isDestroyed()
         ? []
-        : use
-            .mostUsed(apps.workspace)
-            .map((app) => barAddress(app, apps.workspace)),
-    mayLoadAhead: (place) =>
-      isPinned(place.app) &&
-      mayLoadAhead(place, use.visited(place.app, place.workspace)),
+        : use.addresses(apps.workspace),
+    mayLoadAhead: (place) => use.mayLoadAhead(place),
     createPage() {
       const page = new WebPage({
-        locale,
+        ...{ locale, colour, events, bringToFront },
         hasLumen: lumen !== null,
-        colour,
-        events,
-        bringToFront,
+        libraries,
       });
       pages.add(page);
       // Behind the front page, but in the window: hidden pages do not draw.
-      window.contentView.addChildView(page.view, 0);
+      stage.addChildView(page.view, 0);
       layOut();
       return page;
     },
     onWaiting(waiting) {
       front?.setWaiting(waiting);
-      if (!atLumen) bar.setWaiting(waiting);
+      if (!covers.front) bar.setWaiting(waiting);
     },
     onPicture: showPicture,
   });
 
-  const { cookies } = session.fromPartition(SESSION_PARTITION);
-  const signIn = watchSignIn({
-    read: () => cookies.get({ url: START_URL }),
-    onChanging: () => apps.identityUnknown(),
-    onSettled(next, previous) {
-      if (window.isDestroyed()) return;
-      // Before the pages of this person load ahead by these counts.
-      if (next !== undefined) use.belongsTo(next?.person ?? null);
-      const isFirst = signedIn === null;
-      // A sign-in that can't be read is still somebody's.
-      signedIn = next !== null;
-      if (next && !firstStart.isDone) firstStart.done();
-      if (next === null && previous) {
-        apps.clear();
-        toDesk();
-      }
-      apps.identitySettled(next, previous);
-      // Someone who just signed in needs no page that asks for it.
-      if (!isFirst) return desk.show(desk.screen);
-      if (signedIn) apps.start(initialUrl ?? START_URL);
-      else if (initialUrl) askToSignIn(initialUrl);
-      else openSignedOut('platform');
-    },
-  });
-  const onCookie = (_event: unknown, cookie: Electron.Cookie) =>
-    signIn.changed(cookie);
-  cookies.on('changed', onCookie);
-
-  /** A link from elsewhere: the person decides whether to sign in for it. */
-  const askToSignIn = (url: string) => {
-    const app = placeOf(url)?.app;
-    const name = isBarApp(app) ? app : null;
-    desk.askToSignIn(name, name ? text[name] : '', url);
-    toDesk();
+  const focus = () => {
+    showTitle();
+    if (over.isOpen) return curtain.isFocused() && over.focus();
+    const shown = covers.front ?? (atDesk ? desk : front?.contents);
+    // A click from another app brings the window here, and opens this menu.
+    if (isFocused() && !bar.hasMenu) shown?.focus();
   };
-
-  /** Lumen asks before the web pages do, and stops only with the window. */
-  const saveOwn = async () => {
-    asking = true;
-    const saved = (await desk.save()) || askToLeave(window, text);
-    // A fault in Lumen must not keep the window open for ever.
-    ownSaved = saved && (!lumen || (await lumen.mayClose().catch(() => true)));
-    asking = false;
-    if (window.isDestroyed()) return;
-    if (ownSaved) window.close();
-    else quit.stays();
-  };
-
-  window.on('resize', layOut);
-  window.on('focus', () => {
-    if (atLumen) lumen?.focus();
-    else if (atDesk) desk.focus();
-    else front?.contents.focus();
-  });
-  const onTheme = () => {
-    desk.setColour(ownColour());
-    lumen?.setColour(ownColour());
-    showBar();
-  };
-  nativeTheme.on('updated', onTheme);
-  window.on('close', (event) => {
-    if (!ownSaved) {
-      event.preventDefault();
-      if (!asking) void saveOwn();
-      return;
-    }
-    if (pages.size === 0) return;
-    // Each page may still ask to keep unsaved text.
-    event.preventDefault();
-    if (closing) return;
-    closing = setTimeout(closePages, CLOSE_LIMIT_MS);
-    for (const page of [...pages]) page.closeIfSaved();
-  });
-  window.on('closed', () => {
-    apps.stop();
-    cookies.removeListener('changed', onCookie);
-    slide.stop();
-    nativeTheme.removeListener('updated', onTheme);
-    bar.close();
-    desk.close();
-    if (closing) clearTimeout(closing);
-    quit.closed();
-  });
-
-  placeBar();
-  layOut();
   /** Nobody sees a web page while the app's own screens are in front. */
   const isWanted = (page: WebPage) =>
-    apps.isWanted(page) && !atLumen && (!atDesk || leaving);
+    !isLocked() && apps.isWanted(page) && !isCovered() && (!atDesk || leaving);
   return {
+    options,
+    state,
     window,
-    open(url) {
-      leaveLumen();
-      if (signedIn === null) initialUrl = url;
-      // Someone who is signing in may be on the way back from the browser.
-      else if (!signedIn && atDesk) askToSignIn(url);
-      else if (atDesk) toWeb(url);
-      else {
-        const page = active();
-        if (page && apply(page, decideNavigation(url))) apps.open(url);
-      }
-    },
+    curtain,
+    over,
+    covers,
+    apps,
+    bar,
+    desk,
+    pages,
+    turns,
+    isAtOwnHome,
+    toDesk,
+    toOwnHome,
+    openSignedOut,
+    marked,
     openApp,
-    desk() {
-      if (signedIn !== null) {
-        leaveLumen();
-        toDesk();
-      }
-      return desk;
+    layOut,
+    focus,
+    showBar,
+    closePages,
+    stopSearchKey,
+    placeBar,
+    localLink,
+    leaveCover,
+    toWeb,
+    active,
+    apply,
+    openWeb,
+    isHere,
+    toOwnPage,
+    startSignIn,
+    coverChanged,
+    lumenInFront,
+    uncover,
+    openSearch,
+    isCovered,
+    atStart,
+    goOnline,
+    pageOf,
+    isWanted,
+    get atDesk() {
+      return atDesk;
     },
-    lumenChanged,
-    reload() {
-      if (atLumen) return;
-      if (atDesk) void desk.refresh();
-      else active()?.refresh();
-    },
-    back() {
-      if (atLumen) {
-        leaveLumen();
-        return showBar();
-      }
-      const page = active();
-      if (!atDesk) {
-        if (!page?.back() && !apps.back() && desk.isFirst)
-          openSignedOut('platform');
-      } else if (page && !atStart())
-        toWeb(null, barAppAt(page.url()) ?? undefined);
-    },
-    forward: () => {
-      if (!atDesk && !atLumen) active()?.forward();
-    },
-    isInCall: () => [...pages].some((page) => isMeetPage(page.url())),
-    isWanted(contents) {
-      const page = pageOf(contents);
-      return page !== undefined && isWanted(page);
-    },
-    async inFront(contents) {
-      const page = pageOf(contents);
-      if (!page || !isWanted(page)) return false;
-      if (!atDesk && page === front && page === active()) return true;
-      return new Promise((resolve) => {
-        turns.set(page, [...(turns.get(page) ?? []), resolve]);
-      });
+    get front() {
+      return front;
     },
   };
 }

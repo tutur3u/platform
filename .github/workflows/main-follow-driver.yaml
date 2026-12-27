@@ -14,7 +14,7 @@ on:
         description: How the prior publisher was settled
         type: string
   schedule:
-    - cron: '17 * * * *'
+    - cron: '0 * * * *'
 
 permissions:
   contents: read
