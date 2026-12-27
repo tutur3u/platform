@@ -585,10 +585,27 @@ test('listed main CI bounds main pushes per workflow while isolating evidence ru
   }
 });
 
-test('main supersession admits no publication permissions or environments', () => {
+test('main supersession restricts environments to read-only main cache jobs', () => {
   for (const file of mainSupersession) {
     let source = fs.readFileSync(path.join(workflowRoot, file), 'utf8');
-    assert.doesNotMatch(source, /^\s+environment:/m, file);
+    for (const [id, job] of Object.entries(workflows[file].jobs)) {
+      if (!Object.hasOwn(job, 'environment')) continue;
+      assert.ok(
+        [
+          'turbo-unit-tests.yaml',
+          'type-check.yaml',
+          'app-builds-affected.yaml',
+        ].includes(file),
+        file
+      );
+      assert.ok(['publish-snapshots', 'recover-snapshots'].includes(id), id);
+      assert.equal(job.environment, 'turbo-cache-main');
+      assert.deepEqual(job.permissions, { contents: 'read' });
+      assert.equal(job['runs-on'], 'ubuntu-latest');
+      assert.ok(job.if.includes("github.ref == 'refs/heads/main'"));
+      assert.ok(job.if.includes("github.repository == 'tutur3u/platform'"));
+      assert.ok(job.if.includes("github.event_name == 'workflow_dispatch'"));
+    }
     // i18n comments only on PRs. CodeQL writes findings only in register mode,
     // which is reserved for schedules and dispatches.
     if (file === 'main-fast-checks.yaml')
