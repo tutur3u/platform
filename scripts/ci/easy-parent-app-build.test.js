@@ -129,7 +129,9 @@ function problems({ jobs, ...shared }) {
       !proof['continue-on-error'] &&
       !sim.permissions &&
       !proof.permissions &&
-      same(launch, {
+      proof.outputs.tested_sha === '${{ steps.launch.outputs.tested_sha }}' &&
+      require('node:util').isDeepStrictEqual(launch, {
+        id: 'launch',
         env: {
           DEVICE_SHA: '${{ needs.compile-ios.outputs.sha256 }}',
           SIMULATOR_SHA: '${{ needs.compile-simulator.outputs.sha256 }}',
@@ -311,7 +313,18 @@ function problems({ jobs, ...shared }) {
       (step) => step.with?.name === `easy-${platform}-checked`
     );
     rule(
-      same(check.needs, [`sign-${platform}`]) && checked > 0 && kept > checked,
+      same(check.needs, [
+        `sign-${platform}`,
+        ...(platform === 'ios' ? ['launch-ios'] : []),
+      ]) &&
+        checked > 0 &&
+        kept > checked &&
+        (platform !== 'ios' ||
+          (check.steps[checked].env.TESTED_SHA ===
+            '${{ needs.launch-ios.outputs.tested_sha }}' &&
+            check.steps[checked].run.includes(
+              'bash distribution/verify-ipa.sh "$file" production "$BUILD_NUMBER" "${TESTED_SHA:?}"'
+            ))),
       `${platform}: checked before it is kept`
     );
   }
@@ -351,6 +364,15 @@ for (const [rule, change] of [
         'continue-on-error'
       ] = true;
     },
+  ],
+  [
+    'ios: checked before it is kept',
+    ({ jobs }) =>
+      delete step(
+        jobs,
+        'check-ios',
+        'Compare the app with what was meant to be built'
+      ).env.TESTED_SHA,
   ],
   [
     'no release cache',
@@ -627,6 +649,21 @@ test('admission refuses forks, other refs, stale CI and substituted source', asy
   const admit = (overrides = {}, checks = verify) =>
     admitPush({ ...env, ...overrides }, head, gh, undefined, checks);
   assert.equal(admit(), head);
+  for (const binding of ['', 'b'.repeat(40) + ':chore/reviewed'])
+    assert.equal(
+      admit({ EASY_OFFLINE_DEMO: 'true', EASY_REVIEWED_BRANCH: binding }),
+      head
+    );
+  for (const binding of [
+    'invalid',
+    head + ':',
+    head + ':main',
+    'b'.repeat(40) + ':bad..ref',
+    head + ':wrong:name',
+  ])
+    assert.throws(() =>
+      admit({ EASY_OFFLINE_DEMO: 'true', EASY_REVIEWED_BRANCH: binding })
+    );
   assert.equal(admit({ GITHUB_EVENT_NAME: 'schedule' }), head);
   assert.equal(
     admit({
@@ -948,7 +985,7 @@ test('reviewed dispatch requires exact main revision, branch, origin and workflo
 });
 
 test('reviewed Security requires all scanners and an exact known blocker set or subset', async () => {
-  const { verifyBranch } =
+  const { verifyBranch, baselineIds, knownRegister } =
     await import('../../apps/easy-learning-center-react-native/distribution/branch-ci.mjs');
   const { createHash } = require('node:crypto');
   const workflow = 'security-checks.yaml';
@@ -1004,14 +1041,39 @@ test('reviewed Security requires all scanners and an exact known blocker set or 
       approved,
       () => ({ ...register, ...patch })
     );
-  check();
+  const hashes = JSON.parse(approved).sort();
+  const pin = createHash('sha256').update(JSON.stringify(hashes)).digest('hex');
+  const ids = baselineIds(approved, pin);
+  knownRegister(register, run.head_sha, ids);
+  for (const replacement of [
+    true,
+    null,
+    'a'.repeat(64),
+    hashes[0],
+    'invalid',
+  ]) {
+    const changed = JSON.stringify([...hashes.slice(0, 7), replacement]);
+    assert.throws(() => baselineIds(changed, pin));
+  }
   for (const patch of [
     { blockers: ['known-0', 'unknown'] },
     { sha: 'b'.repeat(40) },
     { blockers: [] },
     { coverage: [] },
   ])
-    assert.throws(() => check(patch));
+    assert.throws(() =>
+      knownRegister({ ...register, ...patch }, run.head_sha, ids)
+    );
+  // Even a matching subset of a caller-chosen list fails the production pin.
+  assert.throws(() => check(), /Unexpected register baseline/u);
+  run.conclusion = 'success';
+  jobs.at(-1).conclusion = 'success';
+  verifyBranch(
+    workflow,
+    run,
+    () => ({ jobs, total_count: jobs.length }),
+    undefined
+  );
   jobs[0].conclusion = 'failure';
   assert.throws(() => check());
   jobs.shift();

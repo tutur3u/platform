@@ -28,7 +28,31 @@ export function reviewedRun(payload, head, workflow, binding) {
     )[0];
 }
 
-export function knownRegister(register, head, approved) {
+const baselineDigest =
+  '324539799eaa6efb78a9136318ac3af12fdf993f9dae9db19d4a2fb962d6d2ff';
+
+export function baselineIds(approved, expectedDigest) {
+  let ids;
+  try {
+    ids = JSON.parse(approved);
+  } catch {
+    throw new Error('Invalid register baseline');
+  }
+  assert.ok(
+    Array.isArray(ids) &&
+      ids.length === 8 &&
+      new Set(ids).size === 8 &&
+      ids.every((id) => typeof id === 'string' && /^[a-f0-9]{64}$/u.test(id)),
+    'Invalid register baseline'
+  );
+  assert.ok(
+    digest(JSON.stringify(ids.sort())) === expectedDigest,
+    'Unexpected register baseline'
+  );
+  return ids;
+}
+
+export function knownRegister(register, head, ids) {
   assert.equal(register.format, 'tuturuuu-security-register/v1');
   assert.equal(register.sha, head);
   for (const source of [
@@ -42,8 +66,6 @@ export function knownRegister(register, head, approved) {
         (row) => row.source === source && row.status === 'scanned'
       )
     );
-  const ids = JSON.parse(approved);
-  assert.ok(Array.isArray(ids) && ids.length === 8 && new Set(ids).size === 8);
   assert.ok(Array.isArray(register.blockers) && register.blockers.length > 0);
   assert.ok(
     register.blockers.every(
@@ -168,5 +190,9 @@ export function verifyBranch(workflow, run, gh, approved, read = readRegister) {
         s.conclusion === 'success'
     )
   );
-  knownRegister(read(run, gh), run.head_sha, approved);
+  knownRegister(
+    read(run, gh),
+    run.head_sha,
+    baselineIds(approved, baselineDigest)
+  );
 }

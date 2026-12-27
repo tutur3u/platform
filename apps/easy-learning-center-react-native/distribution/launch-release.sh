@@ -11,24 +11,43 @@ cd "$out"
 same_file unsigned.tar.gz "$DEVICE_SHA"
 same_file simulator.tar.gz "$SIMULATOR_SHA"
 python3 - <<'PYTHON'
-import pathlib, tarfile
-for name in ('unsigned.tar.gz', 'simulator.tar.gz'):
+import pathlib, plistlib, tarfile
+
+for folder, name in [('device', 'unsigned.tar.gz'), ('simulator', 'simulator.tar.gz')]:
+    root = pathlib.Path(folder)
+    root.mkdir(mode=0o700)
     with tarfile.open(name) as archive:
         for item in archive:
             path = pathlib.PurePosixPath(item.name)
-            if path.is_absolute() or '..' in path.parts or not (item.isfile() or item.isdir()):
+            if not path.parts or path.is_absolute() or '..' in path.parts or not (item.isfile() or item.isdir()):
                 raise SystemExit('Unexpected archive member')
-        archive.extractall(filter='data')
+            if folder == 'device':
+                allowed = path.parts[0] == 'EASY.xcarchive'
+            else:
+                allowed = path.parts[0] == 'Release-iphonesimulator' or (
+                    item.isfile() and len(path.parts) == 1 and path.suffix == '.xctestrun')
+            if not allowed:
+                raise SystemExit('Unexpected archive root')
+        archive.extractall(root, filter='data')
+
+test, = pathlib.Path('simulator').glob('*.xctestrun')
+spec = plistlib.loads(test.read_bytes())
+if set(spec) != {'__xctestrun_metadata__', 'EASYLaunchTests'}:
+    raise SystemExit('Unexpected launch test targets')
+target = spec['EASYLaunchTests']
+if target.get('UITargetAppPath') != '__TESTROOT__/Release-iphonesimulator/EASYLearningCenter.app':
+    raise SystemExit('Launch target differs from the compared app')
 PYTHON
-apps=(EASY.xcarchive/Products/Applications/*.app)
-tests=(*.xctestrun)
+apps=(device/EASY.xcarchive/Products/Applications/*.app)
+tests=(simulator/*.xctestrun)
 [[ ${#apps[@]} = 1 && ${#tests[@]} = 1 ]] || fail "missing launch inputs"
-sim="Release-iphonesimulator/$(basename "${apps[0]}")"
+sim="simulator/Release-iphonesimulator/EASYLearningCenter.app"
 bash "$OLDPWD/distribution/check-ios-scene.sh" "$sim"
 cmp "${apps[0]}/EXConstants.bundle/app.config" "$sim/EXConstants.bundle/app.config"
 cp "${apps[0]}/main.jsbundle" "$sim/main.jsbundle"
 codesign --force --sign - "$sim"
 cmp "${apps[0]}/main.jsbundle" "$sim/main.jsbundle"
+tested="$(sha256 "$sim/main.jsbundle")"
 device="$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
 devices=json.load(sys.stdin)["devices"]
@@ -40,3 +59,5 @@ xcodebuild test-without-building -xctestrun "${tests[0]}" \
   -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
   -only-testing:EASYLaunchTests/EASYLaunchTests/testReleaseLaunch | tee "$out/launch.log"
 grep -Eq 'Test [Cc]ase .*testReleaseLaunch.* passed' "$out/launch.log" || fail "missing release launch result"
+same_file "$sim/main.jsbundle" "$tested"
+echo "tested_sha=$tested" >> "${GITHUB_OUTPUT:?}"

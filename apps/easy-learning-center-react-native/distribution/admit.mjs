@@ -47,6 +47,14 @@ export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
     ]);
   const latest = (workflow) => latestRun(runs(workflow), head);
   const binding = env.EASY_REVIEWED_BRANCH;
+  if (binding) {
+    assert.match(binding, /^[a-f0-9]{40}:[^-].*$/u);
+    const name = binding.slice(41);
+    assert.ok(name !== 'main' && name !== 'HEAD' && !name.includes(':'));
+    execFileSync('git', ['check-ref-format', 'refs/heads/' + name], {
+      stdio: 'ignore',
+    });
+  }
   const branch =
     env.EASY_OFFLINE_DEMO === 'true' && binding?.startsWith(head + ':');
   if (branch) {

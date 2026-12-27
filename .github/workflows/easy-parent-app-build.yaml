@@ -327,6 +327,8 @@ jobs:
   launch-ios:
     name: Check release startup on iOS 27
     needs: [compile-ios, compile-simulator]
+    outputs:
+      tested_sha: ${{ steps.launch.outputs.tested_sha }}
     runs-on: xcode-27
     timeout-minutes: 12
     env:
@@ -350,6 +352,7 @@ jobs:
           name: easy-ios-simulator
           path: ${{ runner.temp }}/easy/ios-production-${{ env.BUILD_NUMBER }}
       - name: Verify iOS release launch
+        id: launch
         env:
           DEVICE_SHA: ${{ needs.compile-ios.outputs.sha256 }}
           SIMULATOR_SHA: ${{ needs.compile-simulator.outputs.sha256 }}
@@ -530,7 +533,7 @@ jobs:
       sha256: ${{ steps.verify.outputs.sha256 }}
     env:
       BUILD_NUMBER: ${{ needs.sign-ios.outputs.number }}
-    needs: [sign-ios]
+    needs: [sign-ios, launch-ios]
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -548,13 +551,14 @@ jobs:
         id: verify
         working-directory: apps/easy-learning-center-react-native
         env:
+          TESTED_SHA: ${{ needs.launch-ios.outputs.tested_sha }}
           EASY_APPLE_CERTIFICATE: ${{ needs.sign-ios.outputs.certificate }}
           EASY_APPLE_TEAM_ID: ${{ needs.sign-ios.outputs.team }}
         run: |
           set -euo pipefail
           file="$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa"
           mv "$RUNNER_TEMP/easy/signed.ipa" "$file"
-          bash distribution/verify-ipa.sh "$file" production "$BUILD_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash distribution/verify-ipa.sh "$file" production "$BUILD_NUMBER" "${TESTED_SHA:?}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Keep the checked app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

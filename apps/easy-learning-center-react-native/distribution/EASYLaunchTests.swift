@@ -22,26 +22,36 @@ final class EASYLaunchTests: XCTestCase {
       entry()
     #endif
     }
+    func checkVisible(_ control: XCUIElement, timeout: TimeInterval) {
+      XCTAssertTrue(app.wait(for: .runningForeground, timeout: timeout))
+      XCTAssertTrue(control.waitForExistence(timeout: timeout))
+      XCTAssertTrue(control.wait(for: \.isHittable, toEqual: true, timeout: timeout))
+      XCTAssertTrue(app.frame.intersects(control.frame))
+      XCTAssertEqual(app.state, .runningForeground)
+    }
+    func checkFamily() {
+      checkVisible(screen(), timeout: 15)
+      #if EASY_DEMO
+      XCTAssertTrue(screen().label.contains("Sam"))
+      #endif
+    }
+    checkVisible(entry(), timeout: 30)
     #if EASY_DEMO
-    XCTAssertTrue(entry().waitForExistence(timeout: 30), "The demo landing screen did not open")
     entry().tap()
-    XCTAssertTrue(screen().waitForExistence(timeout: 15))
-    XCTAssertTrue(screen().label.contains("Sam"))
-    #else
-    XCTAssertTrue(entry().waitForExistence(timeout: 30), "Sign-in did not open")
+    checkFamily()
     #endif
     let until = ProcessInfo.processInfo.systemUptime + 15
     repeat {
       XCTAssertEqual(app.state, .runningForeground)
-      XCTAssertTrue(screen().waitForExistence(timeout: 3), "Screen disappeared in foreground")
+      checkVisible(screen(), timeout: 3)
     } while ProcessInfo.processInfo.systemUptime < until
     XCTAssertEqual(app.state, .runningForeground)
     XCUIDevice.shared.press(.home)
     XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
     app.activate()
-    XCTAssertTrue(screen().waitForExistence(timeout: 15))
+    checkFamily()
     app.terminate()
     app.launch()
-    XCTAssertTrue(entry().waitForExistence(timeout: 30))
+    checkVisible(entry(), timeout: 30)
   }
 }

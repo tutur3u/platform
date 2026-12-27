@@ -297,12 +297,15 @@ To run early, select **Run workflow** on main and choose **ship-now**.
 Leave the build number and SHA blank. This follows the same checks and queue.
 App changes on main enter the same queue immediately. A stale revision skips
 before allocation or delivery. A push during an upload leaves that transfer intact.
-By default releases require successful main checks. For a reviewed manual CI run,
-an administrator may bind `EASY_REVIEWED_BRANCH` to `<full-main-sha>:<branch>`.
+An empty `EASY_REVIEWED_BRANCH` or a valid binding for an older commit requires
+complete green main checks for the exact current commit. A malformed binding
+stops delivery. For reviewed branch checks, use `<full-main-sha>:<branch>`
+with a lowercase 40-character SHA and a valid branch name other than main.
 All four checks must cover exactly that revision in this repository. Security
-must complete its scans. Only the register step can use an approved baseline
-of ID hashes in `EASY_REGISTER_BASELINE`. Missing evidence or a new blocker
-stops that delivery. Clear the branch binding to return to main checks.
+must complete its scans. Green Security needs no baseline. A register failure
+requires `EASY_REGISTER_BASELINE` to contain the eight approved lowercase SHA-256
+ID hashes as a JSON array. The sorted list must match the independently pinned
+digest and every blocker must belong to that list. Any mismatch stops delivery.
 One run finishes before the next starts.
 If main advances before upload, the notice gives the next scheduled attempt.
 
@@ -368,5 +371,7 @@ iOS 27 iPhone. It uses the archived JavaScript and requires the same embedded
 configuration. The check opens the sample family in a preview or waits for
 sign-in on the connected path. It then checks about 15 seconds in the foreground,
 a return from the background and a second cold start. A missing simulator,
-a missing result or a crash stops signing and delivery. The archive, signed app and
+a missing result or a crash stops signing and delivery. The check isolates
+the archives, validates the test target and compares the tested JavaScript
+digest with the signed IPA before upload. The archive, signed app and
 upload copy must also declare one window scene and contain its delegate.
