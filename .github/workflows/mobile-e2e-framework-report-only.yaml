@@ -8,7 +8,7 @@ on:
       - "apps/mobile/e2e/**"
       - "apps/mobile/lib/**"
   schedule:
-    - cron: '47 20 * * *'
+    - cron: '0 21 * * *'
   workflow_dispatch:
     inputs:
       target:

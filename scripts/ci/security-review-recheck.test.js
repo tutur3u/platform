@@ -413,7 +413,7 @@ test('revocation does not depend on the pull-request-owned relay', () => {
   assert.equal(run.run, 'node scripts/ci/security-review-sweep.js');
   assert.equal(run.env.SWEEP_CALL_BUDGET, undefined, 'budget sized in code');
   // Hourly; GitHub may delay or drop scheduled runs.
-  assert.deepEqual(triggers(sweep).schedule, [{ cron: '23 * * * *' }]);
+  assert.deepEqual(triggers(sweep).schedule, [{ cron: '0 * * * *' }]);
   assert.doesNotMatch(
     source('security-review-sweep.yaml'),
     /secrets\.|uses: \.\/|bun install|npm (?:ci|install)/u

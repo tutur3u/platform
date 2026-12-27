@@ -6,7 +6,7 @@ updatedAt: '2026-12-27'
 
 ## Architecture and kill switches
 
-At minute 17 of each hour the driver selects at most one enrolled app.
+At the start of each hour the driver selects at most one enrolled app.
 Manual dispatch on `main` requires one enrolled app name. Both paths use
 the newest green main commit with successful Test (including coverage),
 Security Checks, Type Check and Oxc runs. The app or one of its dependencies

@@ -31,7 +31,7 @@ on:
       - "packages/utils/**"
       - "scripts/ci/run-with-backoff.sh"
   schedule:
-    - cron: '07 20 * * *'
+    - cron: '0 21 * * *'
   workflow_dispatch:
 
 permissions:

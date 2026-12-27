@@ -5,7 +5,7 @@ run-name: ${{ (github.event_name != 'workflow_dispatch' || inputs.canary) && 'Pr
 # are kept as an artifact and nothing is published.
 on:
   schedule:
-    - cron: '17 */4 * * *'
+    - cron: '0 */4 * * *'
   workflow_dispatch:
     inputs:
       canary:
