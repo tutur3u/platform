@@ -295,9 +295,9 @@ Stop at the first error, note which steps finished, and undo only those.
 
 A push to main under `apps/easy-learning-center-react-native/` queues the
 EASY workflow. It waits for the four main checks on that commit and verifies
-them again before signing and uploading. The build number is the workflow run
-number prefixed with 1. Reconcile an uncertain delivery in App Store Connect
-before attempting another upload. A rerun keeps its number.
+them again before signing and uploading. The next number is one above the highest Apple build,
+with 1 reserved for the original attempt. Reconcile an uncertain delivery in App Store Connect
+before attempting another upload. A full rerun reads Apple again. A partial rerun stops if its number was used.
 
 The internal entry uses fictional data in memory. It never creates the online
 services. The signed app must carry both the offline marker and Apple's
@@ -307,6 +307,6 @@ unsigned bundle until Play signing is available.
 
 The main-only environment `easy-testflight-internal` holds the dedicated
 distribution and upload secrets. Keep its Apple certificate, profile, team,
-key ID and issuer ID there too. Only the upload step receives the API key.
+key ID and issuer ID there too. Only number allocation and upload receive the API key. Both verify the app and the sole internal group and tester against EASY_ASC_GROUP_BINDING.
 The internal group gets new builds automatically after Apple processes them.
 Verify membership, processing and an actual TestFlight install separately.

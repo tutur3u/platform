@@ -53,8 +53,15 @@ function problems({ jobs, ...shared }) {
   rule(
     shared.env.EASY_TESTFLIGHT_INTERNAL_ONLY === 'true' &&
       shared.env.EASY_OFFLINE_DEMO === "${{ github.event_name == 'push' }}" &&
-      shared.env.BUILD_NUMBER ===
-        "${{ inputs.build_number || format('1{0}', github.run_number) }}" &&
+      shared.env.BUILD_NUMBER === '${{ inputs.build_number }}' &&
+      jobs['compile-ios'].env.BUILD_NUMBER ===
+        '${{ inputs.build_number || needs.allocate.outputs.number }}' &&
+      jobs['sign-ios'].env.BUILD_NUMBER ===
+        '${{ needs.compile-ios.outputs.number }}' &&
+      jobs['check-ios'].env.BUILD_NUMBER ===
+        '${{ needs.sign-ios.outputs.number }}' &&
+      jobs['upload-internal'].env.BUILD_NUMBER ===
+        '${{ needs.check-ios.outputs.number }}' &&
       shared.concurrency.queue === 'max',
     'internal builds use rising numbers'
   );
@@ -91,6 +98,23 @@ function problems({ jobs, ...shared }) {
     'main only'
   );
 
+  const alloc = jobs.allocate;
+  rule(
+    alloc.if === PUSH &&
+      same(alloc.needs, ['admit']) &&
+      alloc.environment === INTERNAL &&
+      same(alloc.permissions, { contents: 'read' }) &&
+      alloc.steps.length === 2 &&
+      alloc.steps[0].uses === jobs.admit.steps[0].uses &&
+      alloc.steps[0].with?.ref === '${{ github.sha }}' &&
+      alloc.steps[0].with?.['persist-credentials'] === false &&
+      same(secretsIn(alloc), ['secrets.EASY_ASC_PRIVATE_KEY']) &&
+      alloc.steps[1].env?.EASY_ASC_PRIVATE_KEY ===
+        '${{ secrets.EASY_ASC_PRIVATE_KEY }}' &&
+      alloc.steps[1].run ===
+        `node ${APP}/distribution/asc-internal.mjs --next >> "$GITHUB_OUTPUT"`,
+    'only Apple allocates internal numbers'
+  );
   const upload = jobs['upload-internal'];
   const last = upload.steps.at(-1);
   rule(
@@ -124,7 +148,7 @@ function problems({ jobs, ...shared }) {
     'no automatic store signing'
   );
   for (const [name, job] of Object.entries(jobs)) {
-    if (name === 'upload-internal') continue;
+    if (name === 'upload-internal' || name === 'allocate') continue;
     if (KEYS[name]) continue;
     rule(!job.environment, `${name}: no protected environment`);
     rule(secretsIn(job).length === 0, `${name}: no secret`);
@@ -135,7 +159,10 @@ function problems({ jobs, ...shared }) {
     const sign = jobs[`sign-${platform}`];
     const check = jobs[`check-${platform}`];
     const key = KEYS[`sign-${platform}`];
-    rule(same(compile.needs, ['admit']), `${platform}: admitted first`);
+    rule(
+      same(compile.needs, ['admit', 'allocate']),
+      `${platform}: admitted first`
+    );
     rule(!compile.permissions, `${platform}: compiles without extra access`);
 
     rule(
@@ -221,6 +248,18 @@ const step = (jobs, job, name) => {
 };
 
 for (const [rule, change] of [
+  [
+    'only Apple allocates internal numbers',
+    ({ jobs }) => (jobs.allocate.steps[1].run = 'env'),
+  ],
+  [
+    'only Apple allocates internal numbers',
+    ({ jobs }) => delete jobs.allocate.if,
+  ],
+  [
+    'internal builds use rising numbers',
+    ({ jobs }) => (jobs['upload-internal'].env.BUILD_NUMBER = '1'),
+  ],
   ['only main app pushes and manual dispatch', (w) => (w.on.pull_request = {})],
   [
     'only main app pushes and manual dispatch',
@@ -475,4 +514,27 @@ test('admission refuses forks, other refs, stale CI and substituted source', asy
   run.conclusion = 'success';
   run.head_repository = { full_name: 'fork/platform' };
   assert.throws(() => admit());
+});
+
+test('Apple build numbers reject unrecognized versions and include all previous builds', async () => {
+  const { nextBuild } =
+    await import('../../apps/easy-learning-center-react-native/distribution/asc-internal.mjs');
+  assert.equal(nextBuild([]), '2');
+  assert.equal(nextBuild(['2', '41', '7']), '42');
+  assert.throws(() => nextBuild(['1.3']));
+  assert.throws(() => nextBuild(['999999999']));
+});
+
+test('the signed bundle and copied IPA both require the Xcode internal-only boolean', () => {
+  for (const name of ['verify-ipa.sh', 'upload-internal.sh']) {
+    const contents = fs.readFileSync(
+      path.join(root, APP, 'distribution', name),
+      'utf8'
+    );
+    assert.match(
+      contents,
+      /plutil -extract TFInternalTestingOnly raw -expect bool -o -/u
+    );
+    assert.doesNotMatch(contents, /DTXcodeBuildDistribution/u);
+  }
 });

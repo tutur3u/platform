@@ -1,5 +1,5 @@
 name: EASY Parent App Build
-run-name: EASY Parent App Build (${{ inputs.platform || 'internal' }} ${{ inputs.build_number || format('1{0}', github.run_number) }})
+run-name: EASY Parent App Build (${{ inputs.platform || 'internal' }} ${{ github.run_number }})
 
 # Pushes build a checked TestFlight-only preview and an unsigned Android bundle.
 # Manual builds keep the existing store reviewer and never upload.
@@ -41,7 +41,7 @@ env:
   API_BASE_URL: https://tuturuuu.com
   TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
   TURNSTILE_BASE_URL: https://tuturuuu.com
-  BUILD_NUMBER: ${{ inputs.build_number || format('1{0}', github.run_number) }}
+  BUILD_NUMBER: ${{ inputs.build_number }}
   EASY_OFFLINE_DEMO: ${{ github.event_name == 'push' }}
   EASY_TESTFLIGHT_INTERNAL_ONLY: 'true'
 
@@ -80,15 +80,48 @@ jobs:
           SOURCE_SHA: ${{ github.event_name == 'push' && github.sha || inputs.expected_sha }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs --wait
 
+  allocate:
+    name: Read the next internal build number from Apple
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [admit]
+    environment: easy-testflight-internal
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      number: ${{ steps.apple.outputs.build_number }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the app and audience before compiling
+        id: apple
+        env:
+          EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
+          EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
+          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
+          EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
+          EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
+        run: node apps/easy-learning-center-react-native/distribution/asc-internal.mjs --next >> "$GITHUB_OUTPUT"
+
   # Packages run their own code only in the two compile jobs. Those get no
   # environment, identity token or secret.
   compile-android:
     name: Compile Android without signing
-    needs: [admit]
-    if: github.event_name == 'push' || inputs.platform == 'android'
+    needs: [admit, allocate]
+    if: >-
+      !cancelled() && needs.admit.result == 'success' &&
+      ((github.event_name == 'push' && needs.allocate.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.platform == 'android'))
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number || needs.allocate.outputs.number }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
+      number: ${{ inputs.build_number || needs.allocate.outputs.number }}
       sha256: ${{ steps.compile.outputs.sha256 }}
     steps:
       - name: Checkout code
@@ -128,11 +161,17 @@ jobs:
 
   compile-ios:
     name: Compile iPhone without signing
-    needs: [admit]
-    if: github.event_name == 'push' || inputs.platform == 'ios'
+    needs: [admit, allocate]
+    if: >-
+      !cancelled() && needs.admit.result == 'success' &&
+      ((github.event_name == 'push' && needs.allocate.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios'))
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number || needs.allocate.outputs.number }}
     runs-on: xcode-27
     timeout-minutes: 90
     outputs:
+      number: ${{ inputs.build_number || needs.allocate.outputs.number }}
       sha256: ${{ steps.compile.outputs.sha256 }}
     steps:
       - name: Checkout code
@@ -223,10 +262,13 @@ jobs:
   sign-ios:
     name: Sign iPhone
     needs: [admit, compile-ios]
+    env:
+      BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
     runs-on: xcode-27
     timeout-minutes: 30
     environment: ${{ github.event_name == 'push' && 'easy-testflight-internal' || 'easy-store-beta' }}
     outputs:
+      number: ${{ needs.compile-ios.outputs.number }}
       certificate: ${{ steps.public.outputs.certificate }}
       team: ${{ steps.public.outputs.team }}
     permissions:
@@ -329,7 +371,10 @@ jobs:
   check-ios:
     name: Check the signed iPhone app
     outputs:
+      number: ${{ needs.sign-ios.outputs.number }}
       sha256: ${{ steps.verify.outputs.sha256 }}
+    env:
+      BUILD_NUMBER: ${{ needs.sign-ios.outputs.number }}
     needs: [sign-ios]
     runs-on: xcode-27
     timeout-minutes: 15
@@ -369,6 +414,8 @@ jobs:
     name: Upload only the checked internal EASY preview
     if: github.repository == 'tutur3u/platform' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [admit, check-ios]
+    env:
+      BUILD_NUMBER: ${{ needs.check-ios.outputs.number }}
     runs-on: xcode-27
     timeout-minutes: 30
     environment: easy-testflight-internal
