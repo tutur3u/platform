@@ -203,6 +203,13 @@ test plans still require the root script tests. The Types verdict checks the
 compiler step unless the plan explicitly finds no affected TypeScript workspace.
 Merge groups compile planned work even for version-only changes.
 
+The merge queue automatically builds affected apps in the Web, Learn, Admin,
+Mail, Contacts and Tasks matrix. For an earlier build, add both `ready-for-ci`
+and `build-apps` to a non-draft pull request. Keep both labels for subsequent
+pushes. Scheduled runs, manual dispatches and separate Cloudflare qualification
+workflows retain their own triggers. CodeQL runs on sensitive pull request
+paths and scans every merge group.
+
 ## Authorized CI Queue Cleanup
 
 Cancellation needs explicit authorization for its scope. Identify each run and its source before acting, preserve required release and deployment work, and record the observed outcome. A branch name alone does not establish that a run is redundant.
