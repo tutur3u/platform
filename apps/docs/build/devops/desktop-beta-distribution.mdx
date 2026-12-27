@@ -1026,8 +1026,9 @@ another signing run. Keep archive contents and signing diagnostics private.
 
 The Release Tuturuuu workflow checks protected `main` at minute 17 every four
 hours UTC. Pushes never start releases. The timer compares the desktop app,
-packaging scripts and release workflow with the last Canary attempt. Unrelated
-changes do not consume a Mac. Manual Canary and automatic runs share one active slot and one
+packaging scripts, release workflow, shared source files and web route paths
+with the last Canary attempt. A page body edit alone leaves the route list intact.
+Unrelated changes do not consume a Mac. Manual Canary and automatic runs share one active slot and one
 replaceable pending slot. Nightly and update tests still require manual dispatch.
 
 Admission accepts the protected branch tip or a verified ancestor. The same

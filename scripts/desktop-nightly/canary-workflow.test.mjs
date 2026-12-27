@@ -19,6 +19,7 @@ import {
 import { readInfo } from '../desktop-canary/verify/app-info.mjs';
 import expressions from '../ci/github-expression-test-helper.js';
 import { checkMain, shouldBuild } from '../desktop-canary/ci-main.mjs';
+import { sharedInputs } from '../desktop-canary/prepare.mjs';
 import { buildNumber } from '../desktop-canary/ci-pin.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -418,7 +419,12 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
     GITHUB_EVENT_NAME: 'schedule',
   };
   const workflow = 'desktop-nightly-release.yaml';
+  const external = sharedInputs.map((path) =>
+    path.slice(path.indexOf('/') + 1)
+  );
+  const page = 'web/src/app/example/page.tsx';
   const inputs = [
+    ...external,
     'desktop',
     'desktop-canary',
     'desktop-deployment',
@@ -443,20 +449,42 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
         jobs: [{ name: 'canary-build', conclusion: 'success' }],
       };
     assert.ok(path.startsWith('git/trees/'));
-    const revision = path.slice('git/trees/'.length);
+    const revision = path.slice('git/trees/'.length).split('?')[0];
     return {
       truncated: changed === 'truncated',
-      tree: ['apps', 'scripts', '.github', 'workflows', 'web', ...inputs].map(
-        (name) => ({
-          path: name,
-          type: name === workflow || name === 'safe-fs.js' ? 'blob' : 'tree',
-          sha: ['apps', 'scripts', '.github', 'workflows'].includes(name)
-            ? revision
-            : name === changed && revision === sha
-              ? 'c'.repeat(40)
-              : 'd'.repeat(40),
-        })
-      ),
+      tree: [
+        'apps',
+        'packages',
+        'scripts',
+        '.github',
+        'workflows',
+        'web',
+        ...inputs,
+        ...(path.endsWith('?recursive=1')
+          ? [
+              page,
+              ...(changed === 'new route' && revision === sha
+                ? ['web/src/app/page.tsx']
+                : []),
+            ]
+          : []),
+      ].map((name) => ({
+        path: name,
+        type:
+          external.includes(name) ||
+          name.includes('/page.') ||
+          name === workflow ||
+          name === 'safe-fs.js'
+            ? 'blob'
+            : 'tree',
+        sha: ['apps', 'packages', 'scripts', '.github', 'workflows'].includes(
+          name
+        )
+          ? revision
+          : name === changed && revision === sha
+            ? 'c'.repeat(40)
+            : 'd'.repeat(40),
+      })),
     };
   };
   const timer = async (path) => {
@@ -489,6 +517,8 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
       : read('web')(path);
   await assert.rejects(shouldBuild(env, cutoff), /Incomplete Canary history/u);
   assert.equal(await shouldBuild(env, read('web')), false);
+  assert.equal(await shouldBuild(env, read(page)), false);
+  assert.equal(await shouldBuild(env, read('new route')), true);
   for (const path of inputs)
     assert.equal(await shouldBuild(env, read(path)), true, path);
   await assert.rejects(
