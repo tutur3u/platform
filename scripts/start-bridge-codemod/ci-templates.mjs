@@ -108,7 +108,15 @@ export function callerWorkflow({
     callerPath(app),
     ...SHARED_CI_PATHS,
   ];
-  const pathList = paths.map((entry) => `        ${quote(entry)},`).join('\n');
+  const prPaths = paths.filter(
+    (entry) =>
+      !SHARED_CI_PATHS.includes(entry) ||
+      (!entry.startsWith('scripts/') &&
+        entry !== 'package.json' &&
+        entry !== 'bun.lock')
+  );
+  const pathList = (paths) =>
+    paths.map((entry) => `        ${quote(entry)},`).join('\n');
   const sameRepo =
     "(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)";
   const unit = hasTestScript
@@ -123,13 +131,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
       [
-${pathList}
+${pathList(prPaths)}
       ]
   push:
     branches: [main]
     paths:
       [
-${pathList}
+${pathList(paths)}
       ]
 permissions:
   contents: read

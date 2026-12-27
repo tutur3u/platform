@@ -3,16 +3,13 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
-      - 'apps/status-api/**'
-      - '.github/workflows/status-api-cloudflare.yaml'
       - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-publication-command.mjs'
       - 'scripts/ci/cf-build-output-account.mjs'
-      - 'scripts/ci/cf-worker-parity.mjs'
+      - 'apps/status-api/**'
+      - '.github/workflows/status-api-cloudflare.yaml'
       - 'scripts/ci/status-api-cloudflare-workflow.test.js'
       - 'scripts/ci/fixtures/cf-worker-parity/status-api.json'
-      - 'bun.lock'
-      - 'package.json'
   push:
     branches: [main]
     paths:

@@ -4,7 +4,23 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths: &research-paths
+    paths:
+      - 'apps/research/**'
+      - 'scripts/ci/research-native-artifact.py'
+      - 'packages/research-core/**'
+      - 'packages/research-ui/**'
+      - 'packages/start-bridge/**'
+      - 'packages/satellite/**'
+      - 'packages/auth/**'
+      - 'packages/supabase/**'
+      - 'packages/ui/**'
+      - 'packages/utils/**'
+      - 'packages/icons/**'
+      - 'scripts/ci/research-native-artifact.test.py'
+      - '.github/workflows/research-cloudflare.yaml'
+  push:
+    branches: [main]
+    paths:
       - 'apps/research/**'
       - 'packages/research-core/**'
       - 'packages/research-ui/**'
@@ -19,9 +35,6 @@ on:
       - 'scripts/ci/research-native-artifact.test.py'
       - '.github/workflows/research-cloudflare.yaml'
       - 'bun.lock'
-  push:
-    branches: [main]
-    paths: *research-paths
 permissions:
   actions: read
   contents: read
