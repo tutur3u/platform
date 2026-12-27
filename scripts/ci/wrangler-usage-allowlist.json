@@ -178,10 +178,10 @@
       "uses": 2,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
+        "decision": "https://github.com/tutur3u/platform/commit/69e568ff751709863c04cd93ee6e28df165fb855",
+        "reason": "ci(colab): compare baked Worker and static assets with cf before the SQLite cutover"
       },
-      "digest": "9db1107ae358039a4c0a1c925f33da6740c0d9c3a1f85351e26b8f512a18e73b"
+      "digest": "70f937db0a69fa15a6c6ee12c8bae5d32a17455c024d5e9072e844596b08d758"
     },
     ".github/workflows/contacts-start-candidate.yaml": {
       "lines": 1,
