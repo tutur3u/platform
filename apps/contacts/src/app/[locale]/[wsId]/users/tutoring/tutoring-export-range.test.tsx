@@ -54,7 +54,8 @@ const labels = [
 function mount(
   dateRange: TutoringDateRange,
   fromDate?: string,
-  toDate?: string
+  toDate?: string,
+  campus = ''
 ) {
   const client = new QueryClient({
     defaultOptions: {
@@ -65,6 +66,7 @@ function mount(
   clients.push(client);
   const filters = {
     ...DEFAULT_SESSION_FILTERS,
+    campus,
     dateRange,
     fromDate,
     toDate,
@@ -114,6 +116,15 @@ afterEach(() => {
 });
 
 describe('schedule export ranges', () => {
+  it('warns that the export spans campuses and keeps the server query intact', async () => {
+    mount('today', undefined, undefined, 'River');
+    const warning = messages['ws-tutoring'].export_all_campuses;
+    await waitFor(() => expect(screen.getAllByText(warning)).toHaveLength(2));
+    fireEvent.click(await screen.findByRole('menuitem', { name: labels[0] }));
+    await waitFor(() => expect(exportRun).toHaveBeenCalledOnce());
+    expect(exportRun.mock.calls[0]?.[0].query).not.toHaveProperty('campus');
+  });
+
   it.each([
     ['today', '2030-01-15', '2030-01-15'],
     ['tomorrow', '2030-01-16', '2030-01-16'],

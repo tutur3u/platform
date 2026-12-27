@@ -73,12 +73,14 @@ function SegmentedControl<T extends string>({
 }
 
 export function TutoringSessionFiltersBar({
+  campuses = [],
   filters,
   groups,
   onChange,
   onReset,
   wsId,
 }: {
+  campuses?: string[];
   filters: TutoringSessionFilters;
   groups: UserGroup[];
   onChange: (next: Partial<TutoringSessionFilters>) => void;
@@ -212,6 +214,21 @@ export function TutoringSessionFiltersBar({
             placeholder={t('all_groups')}
             searchPlaceholder={t('search_groups')}
             selected={filters.groupId}
+          />
+          <Combobox
+            ariaLabel={t('campus')}
+            className="w-full sm:w-44"
+            emptyText={t('no_campuses')}
+            onChange={(value) => {
+              if (typeof value === 'string') onChange({ campus: value });
+            }}
+            options={[
+              { label: t('all_campuses'), value: '' },
+              ...campuses.map((label) => ({ label, value: label })),
+            ]}
+            placeholder={t('all_campuses')}
+            searchPlaceholder={t('search_campuses')}
+            selected={filters.campus ?? ''}
           />
           <WorkspacePersonPicker
             className="w-full sm:w-52"

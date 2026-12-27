@@ -112,6 +112,7 @@ export function resolveTutoringDateBounds(
 export interface TutoringSessionFilters {
   fromDate?: string;
   toDate?: string;
+  campus?: string;
   attendanceStatus: string;
   dateRange: TutoringDateRange;
   groupId: string;
@@ -121,6 +122,7 @@ export interface TutoringSessionFilters {
 }
 
 export const DEFAULT_SESSION_FILTERS: TutoringSessionFilters = {
+  campus: '',
   attendanceStatus: 'all',
   dateRange: 'upcoming',
   groupId: 'all',
@@ -178,13 +180,14 @@ export function buildTutoringSessionQuery(
 }
 
 export function countActiveTutoringFilters(filters: TutoringSessionFilters) {
-  return [
+  const active = [
     filters.attendanceStatus,
     filters.groupId,
     filters.reasonType,
     filters.studentUserId,
     filters.teacherUserId,
   ].filter((value) => value !== 'all').length;
+  return active + (filters.campus ? 1 : 0);
 }
 
 export function isTutoringSessionFiltered(filters: TutoringSessionFilters) {

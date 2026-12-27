@@ -102,7 +102,27 @@ vi.mock('./tutoring-people-picker', () => ({
   WorkspacePersonPicker: () => null,
 }));
 vi.mock('./tutoring-session-filters', () => ({
-  TutoringSessionFiltersBar: () => null,
+  TutoringSessionFiltersBar: ({
+    filters,
+    onChange,
+    onReset,
+  }: {
+    filters: { campus?: string };
+    onChange: (next: { campus: string }) => void;
+    onReset: () => void;
+  }) => (
+    <>
+      <button
+        type="button"
+        onClick={() => onChange({ campus: 'River & Hill' })}
+      >
+        choose campus
+      </button>
+      <button type="button" onClick={onReset}>
+        reset campus {filters.campus}
+      </button>
+    </>
+  ),
 }));
 vi.mock('./tutoring-export', () => ({ runTutoringExport: vi.fn() }));
 vi.mock('./tutoring-overview', () => ({ TutoringOverview: () => null }));
@@ -287,5 +307,68 @@ describe('the windows of a scheduled session', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(address.get()).toBe('');
+  });
+});
+
+describe('schedule campus address and recovery', () => {
+  const complete = {
+    ...queueOf({ ...booked, learner_campus: 'River & Hill' }),
+    pageSize: 100,
+    totalPages: 1,
+  };
+
+  it.each([0, -5])('recovers from invalid page size %i', async (size) => {
+    api.sessions.mockResolvedValue(complete);
+    address.set('sessionCampus=River+%26+Hill&sessionPageSize=' + size);
+    render(<Page />);
+    expect(await screen.findByText('Booked learner')).toBeInTheDocument();
+  });
+
+  it('restores a campus, resets the page and clears the URL on reset', async () => {
+    api.sessions.mockResolvedValue(complete);
+    address.set('sessionPage=4');
+    render(<Page />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'choose campus' })
+    );
+    expect(address.get()).toBe('sessionCampus=River+%26+Hill');
+    expect(await screen.findByText('Booked learner')).toBeInTheDocument();
+    expect(api.sessions).toHaveBeenCalledWith(
+      'center',
+      expect.objectContaining({ page: 1, pageSize: 100 }),
+      expect.objectContaining({ signal: expect.anything() })
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'reset campus River & Hill' })
+    );
+    expect(address.get()).toBe('');
+    await waitFor(() =>
+      expect(api.sessions).toHaveBeenCalledWith(
+        'center',
+        expect.objectContaining({ page: 1, pageSize: 20 })
+      )
+    );
+  });
+
+  it('shows Retry without partial rows after a later page fails', async () => {
+    address.set('sessionCampus=River+%26+Hill');
+    api.sessions
+      .mockResolvedValueOnce({
+        ...complete,
+        count: 101,
+        totalPages: 2,
+        data: Array.from({ length: 100 }, (_, index) => ({
+          ...booked,
+          learner_campus: 'River & Hill',
+          id: String(index),
+        })),
+      })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(complete);
+    render(<Page />);
+    expect(await screen.findByText('sessions_load_failed')).toBeInTheDocument();
+    expect(screen.queryByText('Booked learner')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+    expect(await screen.findByText('Booked learner')).toBeInTheDocument();
   });
 });

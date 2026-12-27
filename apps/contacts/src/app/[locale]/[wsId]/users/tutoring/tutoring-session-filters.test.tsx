@@ -31,6 +31,25 @@ function withQueryClient(children: ReactNode) {
 }
 
 describe('TutoringSessionFiltersBar', () => {
+  it('reveals the selected campus and reset even as the only active filter', () => {
+    render(
+      withQueryClient(
+        <TutoringSessionFiltersBar
+          campuses={['River & Hill']}
+          filters={{ ...DEFAULT_SESSION_FILTERS, campus: 'River & Hill' }}
+          groups={groups}
+          onChange={vi.fn()}
+          onReset={vi.fn()}
+          wsId="ws-1"
+        />
+      )
+    );
+    expect(
+      screen.getByRole('combobox', { name: 'ws-tutoring.campus' })
+    ).toHaveTextContent('River & Hill');
+    expect(screen.getByRole('button', { name: /reset_filters/ })).toBeVisible();
+  });
+
   it('keeps optional facets out of the initial view and lets staff reveal them', () => {
     render(
       withQueryClient(

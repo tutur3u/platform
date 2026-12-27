@@ -39,7 +39,8 @@ import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { scheduleCampuses } from './tutoring-campus';
 import { TutoringChangeTeacherDialog } from './tutoring-change-teacher-dialog';
 import { isTutoringContentRestricted } from './tutoring-errors';
 import {
@@ -84,6 +85,7 @@ interface Props {
   actions: TutoringSessionsActions;
   canManage: boolean;
   canReassignTeacher: boolean;
+  campusRows?: TutoringSessionRecord[];
   exportQuery: ListTutoringSessionsParams;
   error: string | null;
   filters: TutoringSessionFilters;
@@ -145,6 +147,7 @@ export function TutoringSessionsCard({
   actions,
   canManage,
   canReassignTeacher,
+  campusRows,
   exportQuery,
   error,
   filters,
@@ -162,6 +165,11 @@ export function TutoringSessionsCard({
   const t = useTranslations('ws-tutoring');
   const tCommon = useTranslations();
   const queryClient = useQueryClient();
+  const optionRows = campusRows ?? sessions;
+  const campuses = useMemo(
+    () => scheduleCampuses(policy, groups, optionRows, filters.campus ?? ''),
+    [policy, groups, optionRows, filters.campus]
+  );
   const [parentMessageSession, setParentMessageSession] =
     useState<TutoringSessionRecord | null>(null);
   const [reassigningSession, setReassigningSession] =
@@ -271,7 +279,12 @@ export function TutoringSessionsCard({
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {filters.campus ? (
+            <p className="max-w-52 text-muted-foreground text-xs">
+              {t('export_all_campuses')}
+            </p>
+          ) : null}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button disabled={isExporting} size="sm" variant="outline">
@@ -280,7 +293,9 @@ export function TutoringSessionsCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>{t('export_scope')}</DropdownMenuLabel>
+              <DropdownMenuLabel>
+                {filters.campus ? t('export_all_campuses') : t('export_scope')}
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
               {EXPORT_FORMATS.map((format) => {
                 const blocked = format.startsWith('payroll')
@@ -334,6 +349,7 @@ export function TutoringSessionsCard({
       </div>
 
       <TutoringSessionFiltersBar
+        campuses={campuses}
         filters={filters}
         groups={groups}
         onChange={actions.onFiltersChange}

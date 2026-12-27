@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  keepPreviousData,
   useMutation,
   useQueries,
   useQuery,
@@ -56,6 +55,7 @@ import { supportGroupHint } from './tutoring-support-group-hint';
 import { DEFAULT_FORM, type TutoringFormValues } from './tutoring-types';
 import { useTutoringCreate } from './use-tutoring-create';
 import { oldestMissedDate, useTutoringHandoff } from './use-tutoring-handoff';
+import { useTutoringSchedule } from './use-tutoring-schedule';
 
 interface Props {
   wsId: string;
@@ -125,6 +125,10 @@ export function TutoringClient({
     'sessionAttendance',
     parseAsString.withDefault('all').withOptions({ shallow: true })
   );
+  const [sessionCampus, setSessionCampus] = useQueryState(
+    'sessionCampus',
+    parseAsString.withDefault('').withOptions({ shallow: true })
+  );
   const [sessionGroupId, setSessionGroupId] = useQueryState(
     'sessionGroupId',
     parseAsString.withDefault('all').withOptions({ shallow: true })
@@ -141,10 +145,13 @@ export function TutoringClient({
     'sessionPage',
     parseAsInteger.withDefault(1).withOptions({ shallow: true })
   );
-  const [sessionPageSize, setSessionPageSize] = useQueryState(
+  const [requestedSize, setSessionPageSize] = useQueryState(
     'sessionPageSize',
     parseAsInteger.withDefault(20).withOptions({ shallow: true })
   );
+  const sessionPageSize = [10, 20, 50, 100].includes(requestedSize)
+    ? requestedSize
+    : 20;
   const [queueReasonType, setQueueReasonType] = useQueryState(
     'queueReasonType',
     parseAsString.withDefault('all').withOptions({ shallow: true })
@@ -200,6 +207,7 @@ export function TutoringClient({
 
   const filters: TutoringSessionFilters = {
     attendanceStatus: sessionAttendance,
+    campus: sessionCampus.trim(),
     dateRange: isTutoringDateRange(dateRange)
       ? dateRange
       : DEFAULT_SESSION_FILTERS.dateRange,
@@ -214,26 +222,16 @@ export function TutoringClient({
   // a fresh object with the same values does not refetch.
   const sessionQuery = buildTutoringSessionQuery(filters, today);
 
-  const sessionsQuery = useQuery({
-    placeholderData: keepPreviousData,
-    staleTime: 2 * 60_000,
-    gcTime: 15 * 60_000,
-    refetchOnWindowFocus: false,
-    retry: 1,
-    queryKey: [
-      'tutoring-sessions',
-      wsId,
-      sessionQuery,
-      sessionPage,
-      sessionPageSize,
-    ],
-    queryFn: () =>
-      listTutoringSessions(wsId, {
-        ...sessionQuery,
-        page: sessionPage,
-        pageSize: sessionPageSize,
-      }),
-  });
+  const campus = filters.campus ?? '';
+  const schedule = useTutoringSchedule(
+    wsId,
+    sessionQuery,
+    campus,
+    sessionPage,
+    sessionPageSize,
+    policyQuery
+  );
+  const sessionsQuery = schedule.result;
 
   const statQueries = useQueries({
     queries: TUTORING_STAT_KEYS.map((key) => ({
@@ -329,7 +327,7 @@ export function TutoringClient({
     },
   });
 
-  const sessions = sessionsQuery.data?.data ?? [];
+  const sessions = schedule.sessions;
 
   const prefillFromQueue = async (item: TutoringQueueItem) => {
     const current = handoff.begin();
@@ -524,6 +522,8 @@ export function TutoringClient({
                 if (next.attendanceStatus !== undefined) {
                   void setSessionAttendance(next.attendanceStatus);
                 }
+                if (next.campus !== undefined)
+                  void setSessionCampus(next.campus);
                 if (next.groupId !== undefined)
                   void setSessionGroupId(next.groupId);
                 if (next.reasonType !== undefined) {
@@ -545,6 +545,7 @@ export function TutoringClient({
               onResetFilters: () => {
                 void setDateRange(DEFAULT_SESSION_FILTERS.dateRange);
                 void setSessionAttendance('all');
+                void setSessionCampus('');
                 void setSessionGroupId('all');
                 void setSessionReasonType('all');
                 void setSessionStudentId('all');
@@ -554,20 +555,17 @@ export function TutoringClient({
             }}
             canManage={canManage}
             canReassignTeacher={canReassignTeacher}
+            campusRows={schedule.rows}
             exportQuery={sessionQuery}
             filters={filters}
             groups={groupsQuery.data ?? []}
-            isLoading={sessionsQuery.isLoading}
+            isLoading={schedule.loading}
             isRefreshing={sessionsQuery.isFetching && !sessionsQuery.isLoading}
-            error={sessionsQuery.isError ? t('sessions_load_failed') : null}
-            onRetry={() => void sessionsQuery.refetch()}
+            error={schedule.failed ? t('sessions_load_failed') : null}
+            onRetry={schedule.retry}
             isMarking={markMutation.isPending}
             locale={locale}
-            pagination={{
-              count: sessionsQuery.data?.count ?? 0,
-              page: sessionsQuery.data?.page ?? sessionPage,
-              pageSize: sessionsQuery.data?.pageSize ?? sessionPageSize,
-            }}
+            pagination={schedule.pagination}
             policy={policy}
             sessions={sessions}
             wsId={wsId}
