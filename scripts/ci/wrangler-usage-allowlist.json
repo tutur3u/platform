@@ -405,14 +405,14 @@
       "digest": "21b728d557b8a474e2fc8b23403773fe19ea5135689d950499755feef54151b7"
     },
     ".github/workflows/rust-backend.yml": {
-      "lines": 14,
-      "uses": 18,
+      "lines": 5,
+      "uses": 8,
       "gap": "paused-runtime",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
+        "decision": "https://github.com/tutur3u/platform/commit/29d81e7de675e173e4272816c7fa93e592237110",
+        "reason": "ci(preview): fail closed on missing or invalid cf secret inventories"
       },
-      "digest": "73a24e5b941f8f91cd9619cac0afdadfc6fa0d0f55cc214f7387f5722fe51349"
+      "digest": "31c696b2bad512fd588ab597111acbfbedd37bc74bd030b09130eca75f0bc740"
     },
     ".github/workflows/rust-verify.yml": {
       "lines": 2,
