@@ -25,6 +25,8 @@ export const en = {
   'val.new': 'New conversation',
   'val.trimmed':
     'The oldest turns no longer fit and won’t be sent. Only the most recent 40 complete turns that fit in 60,000 characters are included.',
+  'val.oversized':
+    'This exchange is too long to include. Your next message will be sent without any earlier messages or replies.',
   'val.stop': 'Stop',
   'val.reply': 'Reply from RMIT Val',
   'val.access': 'Val declined this key. Check it in AI models and keys.',
@@ -63,6 +65,8 @@ export const vi: Record<keyof typeof en, string> = {
   'val.new': 'Cuộc trò chuyện mới',
   'val.trimmed':
     'Các lượt cũ nhất vượt giới hạn nên không được gửi. Chỉ gửi tối đa 40 lượt gần nhất trong giới hạn 60.000 ký tự.',
+  'val.oversized':
+    'Lượt trò chuyện này quá dài. Tin nhắn tiếp theo sẽ được gửi mà không kèm tin nhắn hay phản hồi nào trước đó.',
   'val.stop': 'Dừng',
   'val.reply': 'Phản hồi từ RMIT Val',
   'val.access':

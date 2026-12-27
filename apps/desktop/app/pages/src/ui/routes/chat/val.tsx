@@ -52,6 +52,15 @@ export function ValChoices({
   );
 }
 
+export function transcriptAfter(turns: Turn[], pair: Turn) {
+  const kept = recent([...turns, pair]);
+  if (!kept.length) return { turns: [pair], warning: 'val.oversized' as const };
+  return {
+    turns: kept,
+    warning: kept.length <= turns.length ? 'val.trimmed' : null,
+  } as const;
+}
+
 /** Temporary Val turns, outside the saved conversation and its draft store. */
 export function ValMessage({
   model,
@@ -66,7 +75,9 @@ export function ValMessage({
   const transcript = useRef<HTMLDivElement>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [continuation, setContinuation] = useState<string>();
-  const [trimmed, setTrimmed] = useState(false);
+  const [warning, setWarning] = useState<
+    'val.trimmed' | 'val.oversized' | null
+  >(null);
   useEffect(() => {
     const el = transcript.current;
     if (el && turns.length) el.scrollTop = el.scrollHeight;
@@ -74,7 +85,7 @@ export function ValMessage({
   function reset() {
     setTurns([]);
     setContinuation(undefined);
-    setTrimmed(false);
+    setWarning(null);
     setText('');
     setReply('');
     setError('');
@@ -116,9 +127,9 @@ export function ValMessage({
       if (why) setError(t(why));
       if (result.kind === 'text') {
         const pair = { question: text, answer: result.text };
-        const kept = recent([...turns, pair]);
-        setTrimmed(trimmed || kept.length < turns.length + 1);
-        setTurns(kept.length ? kept : [pair]);
+        const next = transcriptAfter(turns, pair);
+        setWarning(next.warning ?? (warning ? 'val.trimmed' : null));
+        setTurns(next.turns);
         setContinuation(result.continuation);
         setReply('');
         setText('');
@@ -159,9 +170,9 @@ export function ValMessage({
             ))}
           </div>
         )}
-        {trimmed && (
+        {warning && (
           <p role="status" className="text-muted-foreground text-xs">
-            {t('val.trimmed')}
+            {t(warning)}
           </p>
         )}
         <Label htmlFor="val-message">{t('val.message')}</Label>

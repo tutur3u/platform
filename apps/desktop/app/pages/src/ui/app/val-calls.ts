@@ -16,19 +16,14 @@ export async function requestVal(
     | 'val.cancel',
   value: object
 ): Promise<ValReply> {
-  const result = await call(name, value);
+  const result = await call(name, value, 'unknown');
   if (result.ok) return result.value as ValReply;
   if (
     (name === 'val.review' || name === 'val.enroll') &&
-    result.why !== 'not-allowed'
+    result.why === 'unknown'
   )
     return { kind: 'uncertain' };
-  return {
-    kind:
-      name === 'val.review' && result.why === 'not-allowed'
-        ? 'not sent'
-        : 'failed',
-  };
+  return { kind: name === 'val.review' ? 'not sent' : 'failed' };
 }
 
 export function errorFor(

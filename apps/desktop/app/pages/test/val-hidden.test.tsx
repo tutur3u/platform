@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToString } from 'react-dom/server';
 import { ValRow, valQuery } from '../src/ui/app/settings/val-switch';
 import { ValKey } from '../src/ui/app/settings/val-key';
-import { ValChoices } from '../src/ui/routes/chat/val';
+import { ValChoices, transcriptAfter } from '../src/ui/routes/chat/val';
 import { errorFor, requestVal, valState } from '../src/ui/app/val-calls';
 import { en, vi } from '../src/ui/app/texts/val-actions';
 import { I18nProvider } from '../src/ui/i18n';
@@ -101,4 +101,39 @@ test('lost enrollment acknowledgement asks to check key status in both languages
       expect(vi['val.saveUnknown']).toContain('kiểm tra trạng thái');
     }
   );
+});
+
+test('local refusals and lost acknowledgements have distinct outcomes', async () => {
+  for (const why of ['failed', 'not-allowed', 'unknown']) {
+    await withBridge(
+      async () => ({ ok: false, why }),
+      async () => {
+        const review = await requestVal('val.review', {});
+        const enroll = await requestVal('val.enroll', { round: 1 });
+        expect(errorFor(review)).toBe(
+          why === 'unknown' ? 'val.uncertain' : 'val.notSent'
+        );
+        expect(errorFor(enroll, 'val.enroll')).toBe(
+          why === 'unknown' ? 'val.saveUnknown' : 'val.saveFailed'
+        );
+      }
+    );
+  }
+});
+
+test('an oversized answer stays readable with a no-history warning', () => {
+  const small = { question: 'a', answer: 'b' };
+  const full = { question: 'q', answer: 'x'.repeat(59_999) };
+  expect(transcriptAfter([], full).warning).toBeNull();
+  expect(transcriptAfter([small], full).warning).toBe('val.trimmed');
+  const oversized = { ...full, answer: full.answer + 'x' };
+  const shown = transcriptAfter([small], oversized);
+  expect(shown.turns).toEqual([oversized]);
+  expect(shown.warning).toBe('val.oversized');
+  expect(en['val.oversized']).toContain('without any earlier');
+  expect(vi['val.oversized']).toContain('không kèm');
+  expect(transcriptAfter(shown.turns, small)).toEqual({
+    turns: [small],
+    warning: 'val.trimmed',
+  });
 });
