@@ -191,8 +191,7 @@ test('replaces a same-actor socket and enforces room capacity across concurrent 
   for (const socket of live) {
     const [ready, ...updates] = socket.events;
     assert.ok(ready?.type === 'ready');
-    assert.equal(typeof ready.leaseSeconds, 'number');
-    assert.ok(ready.leaseSeconds > 0);
+    assert.ok(typeof ready.leaseSeconds === 'number' && ready.leaseSeconds > 0);
     assert.equal(ready.peers.length + updates.length, ROOM_CAPACITY - 1);
   }
 });
