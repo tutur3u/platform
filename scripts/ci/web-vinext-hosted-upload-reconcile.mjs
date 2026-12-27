@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -32,6 +32,8 @@ export async function retryVersionLag(action) {
 }
 
 export function assertOutputModules(outputDir, expectedModules) {
+  assert.ok(lstatSync(outputDir).isDirectory(), 'expected upload output directory');
+  assert.ok(Object.keys(expectedModules).length, 'missing sealed module list');
   const found = Object.fromEntries(
     listFiles(outputDir)
       .filter((name) => /\.(?:m?js|wasm)$/u.test(name))
