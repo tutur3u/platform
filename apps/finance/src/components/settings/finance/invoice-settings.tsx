@@ -93,7 +93,7 @@ export default function InvoiceSettings({ workspaceId }: Props) {
   } = useWorkspaceConfigs(workspaceId, configKeys);
 
   const { data: groupsData, isLoading: isLoadingGroups } =
-    useWorkspaceUserGroups(workspaceId, { includeGuest: true });
+    useWorkspaceUserGroups(workspaceId, { includeArchived: true });
 
   const { data: categoriesData, isLoading: isLoadingCategories } =
     useTransactionCategories(workspaceId);
@@ -129,8 +129,12 @@ export default function InvoiceSettings({ workspaceId }: Props) {
         .map((v) => v.trim())
         .filter(Boolean);
 
-    // Filter out stale/deleted group IDs
+    // Filter out deleted group IDs. Only the pending list can hold archived
+    // groups.
     const availableGroupIds = new Set(availableGroups.map((g) => g.id));
+    const activeGroupIds = new Set(
+      availableGroups.filter((g) => !g.archived).map((g) => g.id)
+    );
 
     const values = {
       allow_promotions:
@@ -149,7 +153,7 @@ export default function InvoiceSettings({ workspaceId }: Props) {
         configs?.DEFAULT_SUBSCRIPTION_CATEGORY_ID || null,
       blocked_creation_group_ids: parseIds(
         configs?.INVOICE_BLOCKED_GROUP_IDS_FOR_CREATION
-      ).filter((id) => availableGroupIds.has(id)),
+      ).filter((id) => activeGroupIds.has(id)),
       blocked_pending_group_ids: parseIds(
         configs?.INVOICE_BLOCKED_GROUP_IDS_FOR_PENDING
       ).filter((id) => availableGroupIds.has(id)),

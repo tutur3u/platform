@@ -21,7 +21,7 @@ export default function BlockedPendingGroups({
   const t = useTranslations('ws-finance-settings');
 
   const { data: groupsData, isLoading: isLoadingGroups } =
-    useWorkspaceUserGroups(workspaceId);
+    useWorkspaceUserGroups(workspaceId, { includeArchived: true });
 
   const groupOptions: ComboboxOption[] = useMemo(() => {
     return (groupsData || [])

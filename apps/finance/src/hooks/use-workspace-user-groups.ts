@@ -26,6 +26,14 @@ interface UseWorkspaceUserGroupsOptions {
   ensureGroupIds?: string[];
 }
 
+interface UseAllWorkspaceUserGroupsOptions extends UseWorkspaceUserGroupsOptions {
+  /**
+   * Whether to load archived groups too
+   * @default false
+   */
+  includeArchived?: boolean;
+}
+
 interface FetchWorkspaceUserGroupsPageOptions {
   page?: number;
   pageSize?: number;
@@ -80,9 +88,13 @@ async function fetchWorkspaceUserGroupsPage(
 }
 
 async function fetchAllWorkspaceUserGroups(
-  wsId: string
+  wsId: string,
+  includeArchived: boolean
 ): Promise<WorkspaceUserGroupWithGuest[]> {
-  const groups = await listAllWorkspaceUserGroups(wsId);
+  const groups = await listAllWorkspaceUserGroups(
+    wsId,
+    includeArchived ? { status: 'all' } : {}
+  );
   return groups.map(toWorkspaceUserGroupWithGuest);
 }
 
@@ -107,7 +119,7 @@ async function fetchWorkspaceUserGroupsByIds(
  */
 export function useWorkspaceUserGroups(
   wsId: string,
-  options: { includeGuest: true; ensureGroupIds?: string[] }
+  options: UseAllWorkspaceUserGroupsOptions & { includeGuest: true }
 ): ReturnType<typeof useQuery<WorkspaceUserGroupWithGuest[], Error>>;
 
 /**
@@ -119,7 +131,7 @@ export function useWorkspaceUserGroups(
  */
 export function useWorkspaceUserGroups(
   wsId: string,
-  options?: { includeGuest?: false; ensureGroupIds?: string[] }
+  options?: UseAllWorkspaceUserGroupsOptions & { includeGuest?: false }
 ): ReturnType<typeof useQuery<WorkspaceUserGroup[], Error>>;
 
 /**
@@ -134,9 +146,13 @@ export function useWorkspaceUserGroups(
  */
 export function useWorkspaceUserGroups(
   wsId: string,
-  options?: UseWorkspaceUserGroupsOptions
+  options?: UseAllWorkspaceUserGroupsOptions
 ) {
-  const { includeGuest = false, ensureGroupIds = [] } = options || {};
+  const {
+    includeArchived = false,
+    includeGuest = false,
+    ensureGroupIds = [],
+  } = options || {};
   const normalizedEnsureGroupIds = [...new Set(ensureGroupIds.filter(Boolean))];
 
   return useQuery({
@@ -145,9 +161,10 @@ export function useWorkspaceUserGroups(
       wsId,
       includeGuest ? 'guest' : 'basic',
       normalizedEnsureGroupIds,
+      ...(includeArchived ? ['with-archived'] : []),
     ],
     queryFn: async () => {
-      const groups = await fetchAllWorkspaceUserGroups(wsId);
+      const groups = await fetchAllWorkspaceUserGroups(wsId, includeArchived);
       const groupIds = new Set(groups.map((group) => group.id));
       const missingGroupIds = normalizedEnsureGroupIds.filter(
         (groupId) => !groupIds.has(groupId)
