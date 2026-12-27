@@ -1,4 +1,5 @@
 import React from 'react';
+import { progressLabel } from '../tasks/subtasks';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import { Avatar, Badge, Card, Checkbox, Text, useTheme } from '../../ui';
@@ -19,6 +20,7 @@ export function BoardTaskCard({
   onToggleComplete,
 }: BoardTaskCardProps) {
   const theme = useTheme();
+  const progress = progressLabel(locale, task.subtaskProgress);
   const m = getMessages(locale);
 
   return (
@@ -35,7 +37,7 @@ export function BoardTaskCard({
         <Pressable
           testID={`board-task-${task.id}`}
           accessibilityRole="button"
-          accessibilityLabel={task.title}
+          accessibilityLabel={[task.title, progress].filter(Boolean).join(', ')}
           onPress={onPress}
           style={[styles.body, { gap: theme.space['1.5'] }]}
         >
@@ -43,6 +45,7 @@ export function BoardTaskCard({
             {task.title}
           </Text>
           <View style={[styles.meta, { gap: theme.space['1.5'] }]}>
+            {progress ? <Badge label={progress} tone="neutral" calm /> : null}
             {task.priority !== null ? (
               <Badge
                 label={priorityLabel(task.priority, locale)}

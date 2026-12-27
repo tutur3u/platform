@@ -1,3 +1,4 @@
+import type { SubtaskProgress } from './subtasks';
 import type { SorbetHueName } from '../../ui';
 import { getMessages, type Locale } from '../../l10n';
 
@@ -16,6 +17,7 @@ export interface MyTaskLabel {
 }
 
 export interface MyTaskItem {
+  subtaskProgress?: SubtaskProgress;
   id: string;
   title: string;
   section: MyTaskSectionId;

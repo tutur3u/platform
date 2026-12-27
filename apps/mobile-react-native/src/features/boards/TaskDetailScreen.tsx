@@ -19,6 +19,8 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import type { SubtaskDetail } from '../tasks/subtasks';
+import { SubtasksSection } from './SubtasksSection';
 import type { TaskPriority } from '../tasks/types';
 import type { BoardListColumn, BoardTaskItem, RelatedTaskLink } from './types';
 
@@ -29,6 +31,7 @@ export interface TaskDetailScreenProps {
   locale?: Locale;
   task: BoardTaskItem | null;
   lists: readonly BoardListColumn[];
+  subtasks?: SubtaskDetail;
   relationships?: readonly RelatedTaskLink[];
   readOnly?: boolean;
   onChangeTitle: (title: string) => void;
@@ -52,6 +55,7 @@ export function TaskDetailScreen({
   locale = 'en',
   task,
   lists,
+  subtasks,
   relationships = [],
   readOnly = false,
   onChangeTitle,
@@ -252,32 +256,44 @@ export function TaskDetailScreen({
               </View>
             </Section>
 
-            <Section title={m.taskBoardDetailEditorRelationshipsTab}>
-              {relationships.length > 0 ? (
-                relationships.map((link, idx) => (
-                  <ListRow
-                    key={link.id}
-                    testID={`related-task-${link.id}`}
-                    title={link.title}
-                    subtitle={link.relationLabel}
-                    leadingIcon="git-branch-outline"
-                    showChevron={Boolean(onOpenRelatedTask)}
-                    divider={idx < relationships.length - 1}
-                    onPress={
-                      onOpenRelatedTask
-                        ? () => onOpenRelatedTask(link)
-                        : undefined
-                    }
-                  />
-                ))
-              ) : (
-                <View style={{ padding: theme.space['4'] }}>
-                  <Text variant="body-sm" tone="muted">
-                    {m.taskDetailNoRelationships}
-                  </Text>
-                </View>
-              )}
-            </Section>
+            {subtasks && subtasks.taskId === task.id ? (
+              <SubtasksSection
+                key={task.id}
+                detail={subtasks}
+                locale={locale}
+                readOnly={readOnly || offline || status !== 'ready'}
+                onOpen={onOpenRelatedTask}
+              />
+            ) : null}
+
+            {relationships.length || subtasks?.taskId !== task.id ? (
+              <Section title={m.taskBoardDetailEditorRelationshipsTab}>
+                {relationships.length > 0 ? (
+                  relationships.map((link, idx) => (
+                    <ListRow
+                      key={link.id}
+                      testID={`related-task-${link.id}`}
+                      title={link.title}
+                      subtitle={link.relationLabel}
+                      leadingIcon="git-branch-outline"
+                      showChevron={Boolean(onOpenRelatedTask)}
+                      divider={idx < relationships.length - 1}
+                      onPress={
+                        onOpenRelatedTask
+                          ? () => onOpenRelatedTask(link)
+                          : undefined
+                      }
+                    />
+                  ))
+                ) : (
+                  <View style={{ padding: theme.space['4'] }}>
+                    <Text variant="body-sm" tone="muted">
+                      {m.taskDetailNoRelationships}
+                    </Text>
+                  </View>
+                )}
+              </Section>
+            ) : null}
 
             {!readOnly && onDeleteTask ? (
               <Button

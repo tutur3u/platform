@@ -1,4 +1,5 @@
 import React from 'react';
+import { progressLabel } from './subtasks';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import {
@@ -69,6 +70,7 @@ export function MyTaskCard({
   onSnooze,
 }: MyTaskCardProps) {
   const theme = useTheme();
+  const progress = progressLabel(locale, task.subtaskProgress);
   const m = getMessages(locale);
   const done = Boolean(task.completed || task.section === 'completed');
 
@@ -84,7 +86,7 @@ export function MyTaskCard({
         <Pressable
           testID={`my-task-card-${task.id}`}
           accessibilityRole="button"
-          accessibilityLabel={task.title}
+          accessibilityLabel={[task.title, progress].filter(Boolean).join(', ')}
           onPress={onOpen}
           style={[styles.flex, styles.pressableBody, { gap: theme.space['1'] }]}
         >
@@ -102,6 +104,7 @@ export function MyTaskCard({
                 calm
               />
             ) : null}
+            {progress ? <Badge label={progress} tone="neutral" calm /> : null}
             {task.priority !== null ? (
               <Badge
                 label={priorityLabel(task.priority, locale)}

@@ -1,3 +1,4 @@
+import type { SubtaskProgress } from '../tasks/subtasks';
 import type { IconName, SorbetHueName } from '../../ui';
 import type { TaskPriority } from '../tasks/types';
 
@@ -46,6 +47,7 @@ export interface BoardLabel {
 }
 
 export interface BoardTaskItem {
+  subtaskProgress?: SubtaskProgress;
   id: string;
   listId: string;
   title: string;
@@ -59,6 +61,7 @@ export interface BoardTaskItem {
 }
 
 export interface RelatedTaskLink {
+  boardId?: string | null;
   id: string;
   title: string;
   relationLabel: string;
