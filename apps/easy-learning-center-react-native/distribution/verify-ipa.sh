@@ -37,6 +37,17 @@ if [ "${EASY_TESTFLIGHT_INTERNAL_ONLY:-true}" != false ]; then
   same "distribution" "$(plist "$app/Info.plist" DTXcodeBuildDistribution)" TFInternalTestingOnly
 fi
 
+bundle="$app/main.jsbundle"
+[ -s "$bundle" ] || fail "missing JavaScript bundle"
+demo=false
+if LC_ALL=C grep -aqF EASY_OFFLINE_FAMILY_V1 "$bundle"; then
+  demo=true
+  [ "${EASY_TESTFLIGHT_INTERNAL_ONLY:-true}" = true ] || fail "demo in a store build"
+else
+  [ "$?" = 1 ] || fail "cannot read the JavaScript bundle"
+fi
+same "offline demo" "$demo" "${EASY_OFFLINE_DEMO:-false}"
+
 codesign --verify --deep --strict "$app"
 codesign -dvv "$app" 2> "$dir/signature.txt"
 grep -q "^Authority=Apple Distribution: " "$dir/signature.txt" || fail "not signed for distribution"

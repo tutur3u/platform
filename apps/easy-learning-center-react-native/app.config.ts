@@ -30,6 +30,7 @@ if (push && !googleServicesFile) {
 
 const config: ExpoConfig = {
   name: displayName,
+  icon: './assets/icon.png',
   slug: 'easy-learning-center-react-native',
   scheme: `easy-learning-center-${flavor}`,
   version,
@@ -39,6 +40,15 @@ const config: ExpoConfig = {
     bundleIdentifier: applicationId,
     buildNumber,
     supportsTablet: true,
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyAccessedAPITypes: [
+        {
+          NSPrivacyAccessedAPIType: 'NSPrivacyAccessedAPICategoryUserDefaults',
+          NSPrivacyAccessedAPITypeReasons: ['CA92.1'],
+        },
+      ],
+    },
     infoPlist: { CFBundleAllowMixedLocalizations: true },
     config: { usesNonExemptEncryption: false },
   },

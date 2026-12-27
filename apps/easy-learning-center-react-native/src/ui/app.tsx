@@ -20,6 +20,11 @@ export type AppServices = {
   session: AppSession;
   challenge: SecurityChallenge;
   missingConfig: string[];
+  preview?: (
+    language: Language,
+    signedIn: boolean,
+    select: (language: Language) => void
+  ) => React.ReactNode;
 };
 
 export function App({
@@ -43,6 +48,7 @@ export function App({
       <PaperProvider theme={themes[scheme]} settings={paperSettings}>
         <StringsProvider language={language}>
           <StatusBar style="auto" />
+          {ready && services.preview?.(language, !!user, setPicked)}
           {!ready ? (
             <LoadingView />
           ) : user && controller && notices ? (
@@ -54,7 +60,7 @@ export function App({
               onSignOut={session.signOut}
               onLanguage={setPicked}
             />
-          ) : (
+          ) : services.preview ? null : (
             <LoginScreen
               auth={services.auth}
               challenge={services.challenge}
