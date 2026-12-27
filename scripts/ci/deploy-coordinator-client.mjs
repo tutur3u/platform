@@ -132,30 +132,35 @@ export function createClient({
   const config = readConfig(env);
   const base = `${config.origin}/v1/projects/${encodeURIComponent(config.project)}/environments/${encodeURIComponent(config.environment)}`;
 
-  async function idToken() {
+  async function idToken(budget) {
     const url = env.ACTIONS_ID_TOKEN_REQUEST_URL;
     const bearer = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
     if (!url || !bearer) return null;
     const response = await request(
       `${url}${url.includes('?') ? '&' : '?'}audience=${AUDIENCE}`,
-      { method: 'GET', headers: { Authorization: `Bearer ${bearer}` } }
+      { method: 'GET', headers: { Authorization: `Bearer ${bearer}` } },
+      false,
+      budget
     );
     return response.ok && typeof response.body?.value === 'string'
       ? response.body.value
       : null;
   }
 
-  const request = (url, init, strict = false) =>
-    coordinatorRequest(url, init, {
+  const request = (url, init, strict = false, budget) => {
+    const remaining = budget ? budget.remaining() : requestTimeoutMs;
+    if (!(remaining > 0))
+      throw new AdmissionBlocked('Lease check deadline or fence reached.');
+    return coordinatorRequest(url, init, {
       fetch,
       sleep,
-      attempts: LIMITS.attempts,
-      timeoutMs: requestTimeoutMs,
+      attempts: budget ? 1 : LIMITS.attempts,
+      timeoutMs: Math.min(requestTimeoutMs, remaining),
       strictResponse: strict,
     });
-
-  async function ciRequest(path, init) {
-    const token = await idToken();
+  };
+  async function ciRequest(path, init, budget) {
+    const token = await idToken(budget);
     if (!token) return { ok: false, status: 0, body: { error: 'NO_ID_TOKEN' } };
     const response = await request(
       `${base}${path}`,
@@ -167,7 +172,8 @@ export function createClient({
           ...(init.body && { 'Content-Type': 'application/json' }),
         },
       },
-      strictResponse
+      strictResponse,
+      budget
     );
     if (response.body?.error === 'STOPPED') onStop();
     return response;
@@ -192,6 +198,13 @@ export function createClient({
 
   const post = (path, body, headers) =>
     ciRequest(path, { method: 'POST', body: JSON.stringify(body), headers });
+  const forwardCheck = (path, body, options) =>
+    checkForwardLease({
+      ...options,
+      sleep,
+      send: (budget) =>
+        ciRequest(path, { method: 'POST', body: JSON.stringify(body) }, budget),
+    });
   const casProof = () =>
     buildCasProof({
       env,
@@ -199,7 +212,7 @@ export function createClient({
       readReady: () => ciRequest('/ready', { method: 'GET' }),
     });
   const ancestry = (cas) => ancestryHeaders({ env, config, cas });
-  return { config, post, proof, casProof, ancestry, log };
+  return { config, post, forwardCheck, proof, casProof, ancestry, log };
 }
 
 const describe = (response) =>
@@ -627,21 +640,19 @@ async function main(phase) {
           recovery,
           env,
         });
-        const response = await checkForwardLease({
-          send: () =>
-            client.post(`/deployments/${state.deploymentId}/check`, body),
-          deadline: body.requireLatest
-            ? Date.parse(state.grant.leaseDeadline)
-            : 0,
-          fenced: () => existsSync(stoppedFile) || existsSync(fencedFile),
-          sleep,
-        });
+        const path = `/deployments/${state.deploymentId}/check`;
+        const response = body.requireLatest
+          ? await client.forwardCheck(path, body, {
+              deadline: Date.parse(state.grant.leaseDeadline),
+              fenced: () => existsSync(stoppedFile) || existsSync(fencedFile),
+            })
+          : await client.post(path, body);
         if (existsSync(stoppedFile))
           throw new AdmissionBlocked(
             'Deploy coordinator refused the lease (STOPPED); do not start a provider effect.'
           );
         if (allowTasksRecovery(phase, response)) return;
-        if (!recovery && existsSync(fencedFile))
+        if (body.requireLatest && existsSync(fencedFile))
           throw new AdmissionBlocked('Deploy coordinator lease fenced.');
         const confirmed = response.body;
         if (

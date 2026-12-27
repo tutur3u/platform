@@ -322,6 +322,10 @@ describe('release tag lease checks', () => {
     for (const body of [
       { error: 'FORBIDDEN', message: 'NOT_REACHABLE_FROM_MAIN' },
       { ...denied.body, error: 'STOPPED' },
+      ...['401', '404', 'REDIRECT', 'MALFORMED'].map((code) => ({
+        ...denied.body,
+        message: 'GITHUB_API_' + code,
+      })),
       { ...denied.body, retryAfterSeconds: 60 },
       { ...denied.body, retryAfterSeconds: undefined },
       { ...denied.body, reachability: undefined },
@@ -335,8 +339,9 @@ describe('release tag lease checks', () => {
   });
 
   test('respects the lease, recovery mode and fences raised during sleep', async () => {
-    for (const deadline of [0, 5000, Number.NaN]) {
-      assert.equal((await check([], { deadline })).elapsed, 0);
+    assert.equal((await check([], { deadline: 5000 })).elapsed, 0);
+    for (const deadline of [0, Number.NaN]) {
+      await assert.rejects(check([], { deadline }), /fenced or expired/u);
     }
     let fenced = false;
     const result = await check([], {
@@ -355,5 +360,94 @@ describe('release tag lease checks', () => {
     assert.deepEqual(result.logs, [
       'Deploy coordinator check: UNKNOWN (UNKNOWN)',
     ]);
+  });
+});
+
+describe('forward lease transport', () => {
+  const body = {
+    requireLatest: true,
+    satelliteWrite: { requestId: ID },
+  };
+  const denial = {
+    error: 'FORBIDDEN',
+    message: 'GITHUB_API_503',
+    reachability: 'unconfirmed',
+    retryAfterSeconds: 5,
+  };
+
+  function fixture(reply, tokenDelay = 0) {
+    let elapsed = 0;
+    let posts = 0;
+    const client = createClient({
+      env: BASE_ENV,
+      sleep: async (ms) => {
+        elapsed += ms;
+      },
+      fetch: async (_, init) => {
+        if (init.method === 'GET') {
+          elapsed += tokenDelay;
+          return Response.json({ value: 'fixture' });
+        }
+        assert.deepEqual(JSON.parse(init.body), body);
+        posts++;
+        return reply(posts, (delay) => {
+          elapsed += delay;
+        });
+      },
+    });
+    return {
+      posts: () => posts,
+      check: () =>
+        client.forwardCheck('/deployments/' + ID + '/check', body, {
+          deadline: 60_000,
+          now: () => elapsed,
+          fenced: () => false,
+          log: () => {},
+        }),
+    };
+  }
+
+  test('does not replay a reset, a server failure or a broken denial stream', async () => {
+    for (const reply of [
+      () => {
+        throw new Error('reset');
+      },
+      () => Response.json(denial, { status: 503 }),
+      () => ({
+        ok: false,
+        status: 403,
+        body: (async function* broken() {
+          yield new TextEncoder().encode(JSON.stringify(denial));
+          throw new Error('incomplete');
+        })(),
+      }),
+    ]) {
+      const run = fixture(reply);
+      assert.equal((await run.check()).ok, false);
+      assert.equal(run.posts(), 1);
+    }
+  });
+
+  test('allows only a complete transient denial to repeat the same check', async () => {
+    const run = fixture((count) =>
+      count === 1
+        ? Response.json(denial, { status: 403 })
+        : Response.json({ confirmed: true })
+    );
+    assert.equal((await run.check()).ok, true);
+    assert.equal(run.posts(), 2);
+  });
+
+  test('bounds both token retrieval and the response by one deadline', async () => {
+    const slowToken = fixture(() => Response.json({}), 26_000);
+    await assert.rejects(slowToken.check(), /deadline/u);
+    assert.equal(slowToken.posts(), 0);
+    const slowReply = fixture((count, advance) => {
+      if (count === 1) return Response.json(denial, { status: 403 });
+      advance(21_000);
+      return Response.json({ confirmed: true });
+    });
+    await assert.rejects(slowReply.check(), /fenced or expired/u);
+    assert.equal(slowReply.posts(), 2);
   });
 });

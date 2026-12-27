@@ -95,19 +95,27 @@ export async function checkForwardLease({
 }) {
   const until = Math.min(deadline, now() + 25_000);
   for (let attempt = 1; ; attempt++) {
-    const response = await send();
+    const remaining = () => (fenced() ? 0 : until - now());
+    if (!(remaining() > 0))
+      throw new Error('Forward lease check fenced or expired');
+    const response = await send({ remaining });
+    if (!(remaining() > 0))
+      throw new Error('Forward lease check fenced or expired');
     if (response.ok) return response;
     const { error, message, reachability, retryAfterSeconds } =
       response.body ?? {};
     const reason = safeCode(message);
     log(`Deploy coordinator check: ${safeCode(error)} (${reason})`);
-    const delay = retryAfterSeconds * 1000;
+    const delay = Number.isSafeInteger(retryAfterSeconds)
+      ? retryAfterSeconds * 1000
+      : 0;
     if (
       attempt >= 3 ||
       response.status !== 403 ||
       error !== 'FORBIDDEN' ||
       reachability !== 'unconfirmed' ||
-      !reason.startsWith('GITHUB_API_') ||
+      response.incomplete ||
+      !/^GITHUB_API_(?:ERROR|403|429|5[0-9]{2})$/u.test(reason) ||
       !Number.isSafeInteger(retryAfterSeconds) ||
       retryAfterSeconds < 1 ||
       !(now() + delay + 3000 < until) ||
