@@ -461,12 +461,14 @@ test('relativeReferences scans long import comment sequences in linear time', (t
         const linear = growth((name) => {
           assert.deepEqual([...relativeReferences(root, name)], ['next.js']);
         }, 20_000);
-        // Control: searching to the end of the file from every comment.
+        // Control: four searches to the end of the file from every comment, so
+        // the quadratic part outweighs the cost of finding the comments.
         const quadratic = growth((name) => {
           const source = readFileSync(join(root, name), 'utf8');
           let found = 0;
           for (const match of source.matchAll(/\\/\\*/gu))
-            if (source.indexOf('#', match.index) >= 0) found += 1;
+            for (const absent of ['#', '@', '~', '^'])
+              if (source.indexOf(absent, match.index) >= 0) found += 1;
           assert.equal(found, 0);
         }, 4_000);
         console.log(JSON.stringify({ linear, quadratic }));
