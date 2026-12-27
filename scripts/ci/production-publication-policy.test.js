@@ -58,7 +58,11 @@ const heldPolicy = Object.fromEntries(
 );
 const heldReason = /held for wave-\d cutover/;
 
+const cfWrite =
+  /\b(?:cf|cloudflare)(?:@[^\s]+)?\s+(?:deploy\b|workers\s+(?:(?:versions|deployments)\s+create|triggers\s+deploy|secrets\s+(?:update|delete))|d1\s+migrations\s+apply)/u;
+
 const hasPublicationCommand = (publicationStepCommand) =>
+  cfWrite.test(publicationStepCommand) ||
   /vercel (?:pull|build|deploy)|wrangler (?:deploy|secret)|void-cf-publisher\.mjs (?:publish|assign)|'deploy', '--prebuilt'|cf deploy --prebuilt/.test(
     publicationStepCommand
   );
@@ -72,6 +76,21 @@ function publicationWrites(jobs) {
     )
   );
 }
+
+test('publication policy recognizes cf writes and keeps reads separate', () => {
+  for (const command of [
+    'bun x --no-install cf deploy --prebuilt',
+    'node_modules/.bin/cf workers versions create',
+    'cf workers deployments create',
+    'cf workers triggers deploy',
+    'cf workers secrets update',
+    'cf workers secrets delete',
+    'cf d1 migrations apply',
+  ])
+    assert.ok(hasPublicationCommand(command), command);
+  assert.equal(hasPublicationCommand('cf workers secrets list'), false);
+  assert.equal(hasPublicationCommand('cf workers versions get'), false);
+});
 
 const mutations = {
   missing(policy, app) {
