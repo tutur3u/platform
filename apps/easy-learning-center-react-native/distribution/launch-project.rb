@@ -10,6 +10,7 @@ test = project.new_target(:ui_test_bundle, 'EASYLaunchTests', :ios, '16.4')
 test.add_dependency(app)
 test.build_configurations.each do |config|
   settings = config.build_settings
+  settings['PRODUCT_NAME'] = '$(TARGET_NAME)'
   settings['GENERATE_INFOPLIST_FILE'] = 'YES'
   settings['TEST_TARGET_NAME'] = app.name
   settings['PRODUCT_BUNDLE_IDENTIFIER'] = 'com.tuturuuu.easy.launchtests'
