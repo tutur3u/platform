@@ -1,12 +1,13 @@
 import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readAttachment } from './StudioAttachmentField.tsx';
 import { StudioGeometryForm } from './StudioGeometryForm.tsx';
 import { StudioHostingNotice } from './StudioHostingNotice.tsx';
 import {
   checkAttachment,
   isLocked,
+  savePreview,
   settleSave,
   type StudioDraft,
   type StudioGenerationState,
@@ -231,5 +232,47 @@ describe('StudioHostingNotice', () => {
     expect(html).toContain(studioCopy[locale].hostingTitle);
     expect(html).toContain(studioCopy[locale].hostingBody.slice(0, 20));
     expect(html).not.toMatch(/tuturuuu\.com|domain|tên miền/iu);
+  });
+});
+
+describe('savePreview', () => {
+  const moved = { ...first, x: first.x + 1 };
+  const [, second] = edufestHall.objects;
+  if (!second) throw new Error('sample world has two objects');
+  // A saved override on one booth, and a preview that only moves another.
+  const saved: StudioDraft = {
+    revision: 3,
+    world: {
+      ...edufestHall,
+      objects: edufestHall.objects.map((object) =>
+        object.id === first.id ? moved : object
+      ),
+    },
+  };
+  const next = { ...second, x: second.x + 0.5 };
+  const ok = async () => ({ status: 'ok' as const, draft: saved });
+
+  it('keeps saved overrides that the preview does not name', async () => {
+    const save = vi.fn<Parameters<typeof savePreview>[2]>(ok);
+    await savePreview(saved, { ...edufestHall, objects: [next] }, save);
+    await savePreview(saved, { ...edufestHall, objects: [] }, save);
+
+    const [[partial] = [], [empty] = []] = save.mock.calls;
+    expect(partial?.revision).toBe(3);
+    expect(partial?.objects).toHaveLength(edufestHall.objects.length);
+    expect(partial?.objects.slice(0, 2)).toEqual([moved, next]);
+    expect(empty?.objects).toEqual(saved.world.objects);
+  });
+
+  it('does not save objects the draft cannot store', async () => {
+    const save = vi.fn(ok);
+    const preview = {
+      ...edufestHall,
+      objects: [{ ...next, id: 'booth-new' }],
+    };
+    await expect(savePreview(saved, preview, save)).resolves.toEqual({
+      status: 'invalid',
+    });
+    expect(save).not.toHaveBeenCalled();
   });
 });

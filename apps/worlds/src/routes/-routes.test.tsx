@@ -77,7 +77,7 @@ const surfaces: Record<string, Surface> = {
         enabled ? { board: { id: 'b1', title: 'Roadmap' }, patches: [] } : null
       }
       onProposePatch={reject}
-      onApplyPatch={noop}
+      onApplyPatch={reject}
       onDiscardPatch={noop}
     />
   ),
@@ -328,4 +328,77 @@ describe('Mind handoff to Labs', () => {
       }
     }
   );
+});
+
+describe('Mind board actions', () => {
+  const pending = {
+    id: 'p1',
+    summary: 'Add two nodes',
+    additions: 2,
+    removals: 0,
+    state: 'pending' as const,
+  };
+
+  function board(onApplyPatch: (patchId: string) => Promise<void>) {
+    return render(
+      <MindBoardPage
+        locale="vi"
+        consolidationEnabled
+        wsId="personal"
+        detail={{
+          board: { id: 'b1', title: 'Roadmap' },
+          patches: [pending],
+        }}
+        onProposePatch={reject}
+        onApplyPatch={onApplyPatch}
+        onDiscardPatch={noop}
+      />
+    );
+  }
+
+  const applyButton = (container: HTMLElement, label: string) =>
+    [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === label
+    );
+
+  it('blocks a second apply while one runs and reports its failure', async () => {
+    let fail: (error: Error) => void = () => {};
+    const apply = vi.fn(
+      () =>
+        new Promise<void>((_, rejectApply) => {
+          fail = rejectApply;
+        })
+    );
+    const container = board(apply);
+    const copy = mindCopy.vi;
+
+    act(() => applyButton(container, copy.apply)?.click());
+    expect(applyButton(container, copy.applying)?.disabled).toBe(true);
+
+    await act(async () => fail(new Error('forbidden')));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      copy.patchFailed
+    );
+    expect(applyButton(container, copy.apply)?.disabled).toBe(false);
+    expect(apply).toHaveBeenCalledExactlyOnceWith('p1');
+  });
+
+  it('stays applied while the board reloads', async () => {
+    const container = board(async () => {});
+    const copy = mindCopy.vi;
+
+    await act(async () => applyButton(container, copy.apply)?.click());
+    // The detail prop still says pending until the background reload lands.
+    expect(container.textContent).toContain(copy.patchApplied);
+    expect(applyButton(container, copy.apply)).toBeUndefined();
+  });
+
+  it('keeps the language when sending the board to Labs', () => {
+    const container = board(reject);
+    expect(
+      [...container.querySelectorAll('a')]
+        .find((link) => link.textContent === mindCopy.vi.sendToLabs)
+        ?.getAttribute('href')
+    ).toBe(`${labsHandoffHref('personal', 'b1')}&lang=vi`);
+  });
 });

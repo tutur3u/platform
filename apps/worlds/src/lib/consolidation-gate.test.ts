@@ -69,6 +69,20 @@ describe('Worlds consolidation gate', () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it('retries in the browser after a failed read', async () => {
+    vi.stubGlobal('window', {});
+    const load = vi
+      .fn(async () => ({ consolidationEnabled: true }))
+      .mockRejectedValueOnce(new Error('offline'));
+    await expect(getWorldsConsolidationGate(load)).resolves.toBe(
+      WORLDS_CONSOLIDATION_DISABLED
+    );
+    await expect(getWorldsConsolidationGate(load)).resolves.toEqual({
+      consolidationEnabled: true,
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps server requests independent and rejects malformed or failed reads', async () => {
     const load = vi
       .fn(async () => ({ consolidationEnabled: true }))
