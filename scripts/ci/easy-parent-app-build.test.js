@@ -538,3 +538,31 @@ test('the signed bundle and copied IPA both require the Xcode internal-only bool
     assert.doesNotMatch(contents, /DTXcodeBuildDistribution/u);
   }
 });
+
+test('internal delivery binds the complete approved tester set regardless of order', async () => {
+  const { audienceBinding } =
+    await import('../../apps/easy-learning-center-react-native/distribution/asc-internal.mjs');
+  const { createHash } = require('node:crypto');
+  const digest = (value) => createHash('sha256').update(value).digest('hex');
+  const members = (...ids) => ids.map((id) => ({ id }));
+  const binding = (...ids) => audienceBinding('group', members(...ids));
+  assert.equal(binding('a'), digest('group:a'));
+  assert.equal(binding('b', 'a'), digest('group:a:b'));
+  assert.equal(binding('c', 'a', 'b'), binding('b', 'c', 'a'));
+  assert.notEqual(binding('a', 'b'), binding('a', 'c'));
+  assert.notEqual(binding('a', 'b'), binding('a'));
+  assert.notEqual(
+    binding('a', 'b'),
+    audienceBinding('other', members('a', 'b'))
+  );
+  for (const ids of [
+    [],
+    ['a', 'a'],
+    ['a:b'],
+    [''],
+    [undefined],
+    ['a', 'b', 'c', 'd'],
+  ]) {
+    assert.throws(() => binding(...ids));
+  }
+});

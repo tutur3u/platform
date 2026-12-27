@@ -13,6 +13,22 @@ export function nextBuild(versions) {
   return String(max + 1);
 }
 
+// Apple may paginate or reorder testers. Every ID, including the group, is
+// bound to the reviewed audience. Preserve the original one-person digest.
+export function audienceBinding(groupId, members) {
+  assert.ok(
+    Array.isArray(members) && members.length > 0 && members.length <= 3
+  );
+  const ids = members.map((member) => member.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of [groupId, ...ids]) {
+    assert.ok(typeof id === 'string' && /^[A-Za-z0-9-]+$/u.test(id));
+  }
+  return createHash('sha256')
+    .update([groupId, ...ids.sort()].join(':'))
+    .digest('hex');
+}
+
 async function inspect() {
   const kid = process.env.EASY_ASC_KEY_ID;
   assert.match(kid ?? '', /^[A-Z0-9]{10}$/u);
@@ -78,10 +94,7 @@ async function inspect() {
       encodeURIComponent(group.id) +
       '/betaTesters?fields[betaTesters]=email'
   );
-  assert.equal(members.length, 1);
-  const binding = createHash('sha256')
-    .update(group.id + ':' + members[0].id)
-    .digest('hex');
+  const binding = audienceBinding(group.id, members);
   assert.ok(
     binding === process.env.EASY_ASC_GROUP_BINDING,
     'Unexpected internal tester or group'
