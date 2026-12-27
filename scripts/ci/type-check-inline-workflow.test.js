@@ -52,6 +52,7 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     'plan',
     'type-check',
     'type-check-pr',
+    'queue-verdict',
   ]);
   assert.equal(job.name, 'Type Check');
   assert.equal(prJob.name, 'Type Check');
