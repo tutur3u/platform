@@ -105,25 +105,50 @@ function problems({ jobs, ...shared }) {
     'main only'
   );
 
-  const iosSteps = jobs['compile-ios'].steps;
-  const [iosCompile, archive] = iosSteps.slice(-2);
+  for (const [job, artifact, script, file] of [
+    [
+      'compile-ios',
+      'easy-ios-unsigned',
+      'build-ios.sh compile',
+      'unsigned.tar.gz',
+    ],
+    [
+      'compile-simulator',
+      'easy-ios-simulator',
+      'build-simulator.sh',
+      'simulator.tar.gz',
+    ],
+  ]) {
+    const steps = jobs[job].steps;
+    const [compile, archive, save] = steps.slice(-3);
+    const restore = steps.find((step) => step.id === 'downloads');
+    rule(
+      compile?.id === 'compile' &&
+        !compile.if &&
+        !compile['continue-on-error'] &&
+        compile.run?.includes(
+          `bash distribution/${script} production "$BUILD_NUMBER"\nfile="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/${file}"`
+        ) &&
+        archive?.uses === jobs.receipt.steps.at(-1).uses &&
+        archive.with?.name === artifact &&
+        archive.with?.['if-no-files-found'] === 'error' &&
+        !archive.if &&
+        !archive['continue-on-error'] &&
+        restore?.uses?.startsWith('actions/cache/restore@') &&
+        !restore.if &&
+        save?.uses === restore.uses.replace('/restore@', '/save@') &&
+        same(save.with, restore.with) &&
+        save.if ===
+          "success() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compile.outputs.sha256 != '' && steps.downloads.outputs.cache-hit != 'true'",
+      'archive before mandatory iOS launch'
+    );
+  }
   const sim = jobs['compile-simulator'];
   const proof = jobs['launch-ios'];
   const launch = proof.steps.at(-1);
   rule(
-    iosCompile?.id === 'compile' &&
-      iosCompile.run?.includes(
-        'bash distribution/build-ios.sh compile production "$BUILD_NUMBER"\n' +
-          'file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/unsigned.tar.gz"'
-      ) &&
-      archive?.uses === jobs.receipt.steps.at(-1).uses &&
-      archive.with?.name === 'easy-ios-unsigned' &&
-      archive.with?.['if-no-files-found'] === 'error' &&
-      !archive.if &&
-      !archive['continue-on-error'] &&
-      same(sim.needs, jobs['compile-ios'].needs) &&
+    same(sim.needs, jobs['compile-ios'].needs) &&
       sim.if === jobs['compile-ios'].if &&
-      sim.steps.at(-1).with?.name === 'easy-ios-simulator' &&
       same(proof.needs, ['compile-ios', 'compile-simulator']) &&
       !proof.if &&
       !proof['continue-on-error'] &&
@@ -350,11 +375,32 @@ const step = (jobs, job, name) => {
 };
 
 for (const [rule, change] of [
+  ...['compile-ios', 'compile-simulator'].flatMap((job) => [
+    [
+      'archive before mandatory iOS launch',
+      ({ jobs }) => {
+        jobs[job].steps.at(-1).if = 'success()';
+      },
+    ],
+    [
+      'archive before mandatory iOS launch',
+      ({ jobs }) => {
+        jobs[job].steps.at(-3)['continue-on-error'] = true;
+      },
+    ],
+    [
+      'archive before mandatory iOS launch',
+      ({ jobs }) => {
+        jobs[job].steps.at(-1).if =
+          "github.ref == 'refs/heads/main' && github.event_name == 'push'";
+      },
+    ],
+  ]),
   [
     'archive before mandatory iOS launch',
     ({ jobs }) => {
       const steps = jobs['compile-ios'].steps;
-      steps.splice(-2, 2, ...steps.slice(-2).reverse());
+      steps.splice(-3, 2, ...steps.slice(-3, -1).reverse());
     },
   ],
   [

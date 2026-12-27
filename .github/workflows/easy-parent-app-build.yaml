@@ -238,14 +238,15 @@ jobs:
       - name: Identify Apple toolchain
         id: apple
         run: echo "sdk=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - name: Cache compiler and dependency downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore compiler and dependency downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.bun/install/cache
             ~/Library/Caches/CocoaPods
             ~/Library/Caches/EASY-Xcode
-          key: easy-v1-${{ github.job }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
+          key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
       - name: Install packages
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Compile
@@ -265,6 +266,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+      - name: Save compiler and dependency downloads
+        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compile.outputs.sha256 != '' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/EASY-Xcode
+          key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
 
   compile-simulator:
     name: Compile iPhone simulator and launch tests
@@ -296,14 +306,15 @@ jobs:
       - name: Identify Apple toolchain
         id: apple
         run: echo "sdk=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - name: Cache compiler and dependency downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore compiler and dependency downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.bun/install/cache
             ~/Library/Caches/CocoaPods
             ~/Library/Caches/EASY-Xcode
-          key: easy-v1-${{ github.job }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
+          key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
       - name: Install packages
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Compile
@@ -323,6 +334,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+      - name: Save compiler and dependency downloads
+        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compile.outputs.sha256 != '' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/EASY-Xcode
+          key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
 
   launch-ios:
     name: Check release startup on iOS 27
