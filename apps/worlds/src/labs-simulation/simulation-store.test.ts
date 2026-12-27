@@ -40,17 +40,24 @@ it.each([null, serverId])(
   }
 );
 
-it('requests only enabled simulation servers in stable order with a parameterized cap', async () => {
+it('requests only enabled, unfenced simulation servers in stable order with a parameterized cap', async () => {
   const { query, store } = fixture();
   query.mockResolvedValueOnce([{ id: serverId }]);
   await expect(store.listServers(2)).resolves.toEqual([serverId]);
+  const sql = query.mock.calls[0]?.[0] ?? '';
   expect(query).toHaveBeenCalledExactlyOnceWith(
     expect.stringContaining(
       "where enabled and settings -> 'simulationCronEnabled' = 'true'::jsonb"
     ),
     [2]
   );
-  expect(query.mock.calls[0]?.[0]).toContain('order by id limit $1::integer');
+  expect(sql).toContain('where server_id is null and not stopped');
+  expect(sql).toContain(
+    'where server_id = private.worlds_labs_servers.id and not stopped'
+  );
+  expect(sql.indexOf('private.worlds_labs_stop_fences')).toBeLessThan(
+    sql.indexOf('order by id limit $1::integer')
+  );
 });
 
 it.each([null, serverId])(

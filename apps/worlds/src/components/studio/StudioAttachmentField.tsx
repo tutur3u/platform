@@ -11,8 +11,11 @@ import { useRestoreFocus } from '../shell/use-restore-focus.ts';
 import {
   type AttachmentKind,
   attachmentAccept,
-  attachmentMegabytes,
+  attachmentImageMaxSide,
+  attachmentImageMegabytes,
+  attachmentTextKilobytes,
   checkAttachment,
+  checkPng,
   isUtf8,
 } from './studio-state.ts';
 import { fill, type StudioCopy } from './surface-copy.ts';
@@ -20,11 +23,18 @@ import { fill, type StudioCopy } from './surface-copy.ts';
 export type StudioAttachment = { file: File; kind: AttachmentKind };
 
 type AttachmentError =
+  | 'attachmentDimensions'
   | 'attachmentType'
   | 'attachmentSize'
   | 'attachmentEncoding';
 
-/** Validates type, size and UTF-8 text in the browser before any upload. */
+const attachmentHintValues = {
+  imageSize: attachmentImageMegabytes,
+  maxSide: attachmentImageMaxSide,
+  textSize: attachmentTextKilobytes,
+};
+
+/** Validates type, size, PNG dimensions and UTF-8 text in the browser before upload. */
 export async function readAttachment(
   file: File
 ): Promise<StudioAttachment | AttachmentError> {
@@ -32,10 +42,14 @@ export async function readAttachment(
   if (check.status !== 'ok') {
     return check.status === 'type' ? 'attachmentType' : 'attachmentSize';
   }
-  if (
-    check.kind === 'file' &&
-    !isUtf8(new Uint8Array(await file.arrayBuffer()))
-  ) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (check.kind === 'image') {
+    const png = checkPng(bytes);
+    if (png === 'type') return 'attachmentType';
+    if (png === 'dimensions') return 'attachmentDimensions';
+    return { file, kind: check.kind };
+  }
+  if (!isUtf8(bytes)) {
     return 'attachmentEncoding';
   }
   return { file, kind: check.kind };
@@ -93,7 +107,7 @@ export function StudioAttachmentField({
     >
       <Label htmlFor={`${id}-file`}>{copy.attachmentLabel}</Label>
       <p id={`${id}-hint`} className="text-muted-foreground text-xs">
-        {fill(copy.attachmentHint, { size: attachmentMegabytes })}
+        {fill(copy.attachmentHint, attachmentHintValues)}
       </p>
       {value ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -129,7 +143,7 @@ export function StudioAttachmentField({
       )}
       {error && (
         <p id={`${id}-error`} role="alert" className="text-destructive text-sm">
-          {fill(copy[error], { size: attachmentMegabytes })}
+          {fill(copy[error], attachmentHintValues)}
         </p>
       )}
     </div>

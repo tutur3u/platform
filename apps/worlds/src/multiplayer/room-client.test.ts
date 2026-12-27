@@ -129,3 +129,30 @@ test('keeps the room when the move is answered', () => {
   vi.advanceTimersByTime(MOVE_REPLY_TIMEOUT_MS * 2);
   assert.equal(latest(), 'joined');
 });
+
+test('uses relative leaseSeconds so a fast device clock can still join', () => {
+  const fastNow = now + 20 * 60 * 1000;
+  const state = applyRoomFrame(
+    joining,
+    frame({
+      ...ready,
+      leaseUntil: Math.floor(now / 1000) + 600,
+      leaseSeconds: 600,
+    }),
+    fastNow
+  );
+  assert.deepEqual(state, {
+    status: 'joined',
+    self: me,
+    peers: [peer],
+    leaseUntil: Math.floor(fastNow / 1000) + 600,
+  });
+  assert.deepEqual(
+    applyRoomFrame(
+      joining,
+      frame({ ...ready, leaseUntil: Math.floor(now / 1000), leaseSeconds: 0 }),
+      fastNow
+    ),
+    { status: 'expired' }
+  );
+});

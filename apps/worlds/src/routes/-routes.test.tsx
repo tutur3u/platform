@@ -28,10 +28,15 @@ import { WORLDS_THEME_INIT_SCRIPT } from '../lib/theme-script.ts';
 import {
   provideWorldsData,
   unavailableWorldsData,
+  WorldsDataRequestError,
 } from '../lib/worlds-data.ts';
 import { HomePage } from './index.tsx';
-import { LabsPage, Route as LabsRoute } from './labs.index.tsx';
-import { LabsAccessPage } from './labs.request-access.tsx';
+import {
+  LabsPage,
+  loadLabsWorkspace,
+  Route as LabsRoute,
+} from './labs.index.tsx';
+import { LabsAccessPage, loadLabsAccess } from './labs.request-access.tsx';
 import { MindBoardPage } from './mind.$wsId.boards.$boardId.tsx';
 import { loadMindLibrary, MindLibraryPage } from './mind.$wsId.index.tsx';
 import { StudioPage } from './studio.$wsId.tsx';
@@ -400,5 +405,68 @@ describe('Mind board actions', () => {
         .find((link) => link.textContent === mindCopy.vi.sendToLabs)
         ?.getAttribute('href')
     ).toBe(`${labsHandoffHref('personal', 'b1')}&lang=vi`);
+  });
+
+  it('turns Labs 403 and unavailable errors into clear page states', async () => {
+    const restoreForbidden = provideWorldsData({
+      ...unavailableWorldsData,
+      getLabsWorkspace: () => Promise.reject(new WorldsDataRequestError(403)),
+    });
+    try {
+      await expect(loadLabsWorkspace(null, null)).resolves.toEqual({
+        status: 'forbidden',
+      });
+    } finally {
+      restoreForbidden();
+    }
+
+    const restoreUnavailable = provideWorldsData({
+      ...unavailableWorldsData,
+      getLabsWorkspace: () => Promise.reject(new WorldsDataRequestError(404)),
+      getLabsAccess: () => Promise.reject(new WorldsDataRequestError(404)),
+    });
+    try {
+      await expect(loadLabsWorkspace(null, null)).resolves.toEqual({
+        status: 'unavailable',
+      });
+      await expect(loadLabsAccess()).resolves.toEqual({
+        status: 'unavailable',
+      });
+    } finally {
+      restoreUnavailable();
+    }
+
+    const forbidden = render(
+      <LabsPage
+        locale="en"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="forbidden"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onImportBoard={reject}
+      />
+    );
+    expect(heading(forbidden)).toBe(labsCopy.en.accessRequiredTitle);
+    expect(forbidden.querySelector('a')?.getAttribute('href')).toBe(
+      '/worlds/labs/request-access?lang=en'
+    );
+
+    const unavailable = render(
+      <LabsPage
+        locale="vi"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="unavailable"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onImportBoard={reject}
+        onRetry={noop}
+      />
+    );
+    expect(heading(unavailable)).toBe(labsCopy.vi.unavailableTitle);
+    expect(unavailable.querySelector('button')?.textContent).toBe(
+      labsCopy.vi.retry
+    );
   });
 });
