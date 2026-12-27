@@ -134,14 +134,14 @@
       "digest": "12cbcfd4c7e76ca6c4a7bce663b2c928b2b6c5556c161ab628f06cea548fad6c"
     },
     ".github/workflows/apps-cloudflare.yaml": {
-      "lines": 9,
-      "uses": 9,
+      "lines": 4,
+      "uses": 4,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
+        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
-      "digest": "24ed53e4bdf4d2c96fcef553a50a4d1286b78bf56c22f3f0d4d0c2456a7f1442"
+      "digest": "276a2c0cb728714b1777abf8b337b6a40b7392f614460ed62d338f02560d52e0"
     },
     ".github/workflows/chat-cloudflare.yaml": {
       "lines": 2,
@@ -165,13 +165,13 @@
     },
     ".github/workflows/cms-renderer-cloudflare.yaml": {
       "lines": 2,
-      "uses": 3,
+      "uses": 2,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/8015",
-        "reason": "PR #8015 qualifies the Void-emitted cms-renderer Worker with one wrangler deploy --dry-run and names dist/server/wrangler.json; cms-renderer-cloudflare.yaml carries those lines unchanged. The dry-run does not publish. The void-wave1 publication gap and its removal condition remain."
+        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
-      "digest": "0abc80abd5963eafd4914e4eb577f158336db64546aefe044a865413a27f8c68"
+      "digest": "d48348fa0149b4840239817d34a82c8597ca6ac5ec15e886ed4edaad5923d9d6"
     },
     ".github/workflows/colab-cloudflare.yaml": {
       "lines": 2,
@@ -234,14 +234,14 @@
       "digest": "1ac331e6758e482d10f10f9dff4317c623b8ee312f14797b97697c3039f63d71"
     },
     ".github/workflows/hive-cloudflare.yaml": {
-      "lines": 2,
-      "uses": 2,
+      "lines": 1,
+      "uses": 1,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/68f6d4df2a9049121d420940bb902d38347be409",
-        "reason": "Hive follows the native Start validation template for a credential-free deploy dry run on restored output with telemetry disabled. Remove the adapter when cf validates the same emitted configuration."
+        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
-      "digest": "a1f2f8a1ae3c4c9295c983d5954f307f1b0baf77fe8be045dd30af26d412f71c"
+      "digest": "21b728d557b8a474e2fc8b23403773fe19ea5135689d950499755feef54151b7"
     },
     ".github/workflows/infrastructure-cloudflare.yaml": {
       "lines": 6,
@@ -284,14 +284,14 @@
       "digest": "d9b7d04d195ed2147b01a7a6bec6bf8df5069314045cd5445559ada4e5af0052"
     },
     ".github/workflows/mail-calendar-tasks-builds.yaml": {
-      "lines": 11,
-      "uses": 11,
+      "lines": 8,
+      "uses": 8,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/7644",
-        "reason": "REV-7644: production config qualification, sealed archive restore and matching emitted-config regression fixtures; no new Wrangler command. Existing publication gap and removal condition remain."
+        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
-      "digest": "2392f6d063d1996a39fb80caa64386e54f450ead750e9b353484a6eab3cc92c7"
+      "digest": "ec4798703ffab722a6dac570cc8be1cd9a1667462fed144dd3d0fd0f2f5b3593"
     },
     ".github/workflows/mastermind-cloudflare.yaml": {
       "lines": 2,
@@ -324,14 +324,14 @@
       "digest": "ac57299d58f8b899f5324ea68f80f6b1908a6b10f3d096bf2e10aa94f7388093"
     },
     ".github/workflows/native-start-app.yaml": {
-      "lines": 7,
-      "uses": 7,
+      "lines": 1,
+      "uses": 1,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/4d1896483267579da49d629ed61939942cd0a509",
-        "reason": "Fanout Phase 1 folds isolated restore-acceptance into native-start-app validate, removing the duplicate WRANGLER_SEND_METRICS job env line (8 -> 7); remaining dry-run and types invocations unchanged."
+        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
-      "digest": "3ae2d77544a94c4819c1b5800b6f426422f07ef07b8704bf1d5acabba7c55051"
+      "digest": "fd80840e0ca9aeb24af8ad5857f1f12fe9748dd81423e412cc05154218cb2241"
     },
     ".github/workflows/nova-cloudflare.yaml": {
       "lines": 8,
@@ -2613,14 +2613,14 @@
       "digest": "14043e7e482dea6e55205cd6acc2171197043635420db43a734cc6235ae2a624"
     },
     "scripts/ci/calendar-native-artifact.test.mjs": {
-      "lines": 21,
-      "uses": 21,
+      "lines": 20,
+      "uses": 20,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/7480",
-        "reason": "Test-only: the expected dist/server/wrangler.json path is canonicalized with realpathSync to match validateOutput on macOS (/var -> /private/var). Wrangler token counts are unchanged (21 lines, 21 uses); negative controls, sealed output and source binding are retained."
+        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
-      "digest": "2a169116b0142e74d8525f3125cfe35b0cebb0dba03f0c32ced0aae18ec8e4c5"
+      "digest": "a0162f65475a29307f2703a3718c04c41bb9c72bd073a6a74768c9b9f1fb118e"
     },
     "scripts/ci/calendar-native-inventory.mjs": {
       "lines": 2,
@@ -2643,14 +2643,14 @@
       "digest": "c6cbf99239784e4f5a43f0bfbcfb69da066d287fa1a90757efa1461f0a6982d4"
     },
     "scripts/ci/calendar-native-typegen.test.mjs": {
-      "lines": 2,
-      "uses": 2,
+      "lines": 1,
+      "uses": 1,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
+        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
-      "digest": "8a87ab0c1e03a6fde8f040c44878243d6f6bf5a8da950b7381b2baa31995dd4f"
+      "digest": "07f9f12822bc9078aeb3083b602a99f8aa329feb91b06c5af43150f5ef7b2031"
     },
     "scripts/ci/calendar-native-worker.runtime.mjs": {
       "lines": 5,
