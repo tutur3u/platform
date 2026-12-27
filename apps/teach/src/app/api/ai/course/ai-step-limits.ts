@@ -4,6 +4,8 @@ import { checkRateLimit } from '@/lib/rate-limit';
 const COURSE_TRIES = { maxRequests: 10, windowMs: 10 * 60_000 };
 
 export const COURSE_MAX_OUTPUT_TOKENS = 32_000;
+/** About one short module. With less there is no course to expect. */
+export const COURSE_MIN_OUTPUT_TOKENS = 1_000;
 export const COURSE_AI_TIMEOUT_MS = 120_000;
 
 /** Counts one try for this person. Returns the seconds to wait, or null. */

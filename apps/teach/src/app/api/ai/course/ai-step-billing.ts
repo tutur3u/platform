@@ -6,6 +6,10 @@ import {
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { PLATFORM_LANGUAGE_MODEL_ID } from '@tuturuuu/utils/ai-model-defaults';
 import type { LanguageModelUsage } from 'ai';
+import {
+  COURSE_MAX_OUTPUT_TOKENS,
+  COURSE_MIN_OUTPUT_TOKENS,
+} from './ai-step-limits';
 
 const FEATURE = 'generate';
 const BALANCE_CODES: ReadonlySet<string> = new Set([
@@ -16,7 +20,11 @@ const BALANCE_CODES: ReadonlySet<string> = new Set([
 
 type Payer = { userId: string; wsId: string };
 
-/** The output limit the credits allow, or null when there are too few. */
+/**
+ * The output limit for one course, or null when the credits are too few.
+ * A course is longer than one chat answer, so its own limit replaces the
+ * plan's limit per request. The balance still caps it.
+ */
 export async function admitCourseAiStep(
   sbAdmin: TypedSupabaseClient,
   { userId, wsId }: Payer
@@ -33,12 +41,15 @@ export async function admitCourseAiStep(
     throw new Error('Course AI step refused');
   }
 
-  return capMaxOutputTokensByCredits(
+  const maxOutputTokens = await capMaxOutputTokensByCredits(
     sbAdmin,
     PLATFORM_LANGUAGE_MODEL_ID,
-    credits.maxOutputTokens,
+    COURSE_MAX_OUTPUT_TOKENS,
     credits.remainingCredits
   );
+  return maxOutputTokens !== null && maxOutputTokens >= COURSE_MIN_OUTPUT_TOKENS
+    ? maxOutputTokens
+    : null;
 }
 
 /** Call only after the course is saved, so a failed try costs nothing. */

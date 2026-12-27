@@ -392,8 +392,8 @@ export const POST = withSessionAuth(
         ? `\n\nTeacher Context:\n${trimmedTeacherContext}`
         : '';
       const payer = { userId: context.user.id, wsId: normalizedWsId };
-      const affordableTokens = await admitCourseAiStep(sbAdmin, payer);
-      if (!affordableTokens) {
+      const maxOutputTokens = await admitCourseAiStep(sbAdmin, payer);
+      if (maxOutputTokens === null) {
         return courseFailure('COURSE_CREDITS_INSUFFICIENT');
       }
 
@@ -409,7 +409,7 @@ export const POST = withSessionAuth(
       const abortSignal = AbortSignal.timeout(COURSE_AI_TIMEOUT_MS);
       const generated = await generateObject({
         abortSignal,
-        maxOutputTokens: Math.min(affordableTokens, COURSE_MAX_OUTPUT_TOKENS),
+        maxOutputTokens,
         model,
         schema: CourseGenerationSchema,
         system: COURSE_GENERATION_PROMPT,
@@ -421,7 +421,11 @@ export const POST = withSessionAuth(
       // A shortened answer can still be valid, so its end is checked as well.
       if (!generated || generated.finishReason === 'length') {
         logCourseFailure('generation limit');
-        return courseFailure('COURSE_TOO_LONG');
+        const creditsRanOut =
+          !abortSignal.aborted && maxOutputTokens < COURSE_MAX_OUTPUT_TOKENS;
+        return courseFailure(
+          creditsRanOut ? 'COURSE_CREDITS_INSUFFICIENT' : 'COURSE_TOO_LONG'
+        );
       }
       const { object, usage } = generated;
 
