@@ -54,7 +54,7 @@ These notes explain how to apply the quoted rule. They do not relax it.
 - **In-flight runs.** If a CodeQL run at S is queued or in progress, wait for
   it and never dispatch to replace it. Read both the `codeql.yml` and the
   `security-checks.yaml` run lists for rules 1–3. The nightly is scheduled at
-  `17 2 * * *` UTC (09:17 ICT). GitHub can start a scheduled run late, after
+  `0 2 * * *` UTC (09:00 ICT). GitHub can start a scheduled run late, after
   the 30-minute window and before it is queued; rules 4 and 5 catch that case.
 - **Recovery automation.** The CI reconciler and any other recovery automation
   are bound by rules 1–5 when enabled, including rerun-as-dispatch and the

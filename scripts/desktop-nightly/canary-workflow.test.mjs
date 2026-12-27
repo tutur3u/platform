@@ -53,7 +53,7 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
   };
   const group = nightly.match(/^  group: (.+)$/mu)[1];
   assert.match(nightly, /^  cancel-in-progress: false$/mu);
-  assert.match(nightly, /schedule:\n    - cron: '17 \*\/4 \* \* \*'/u);
+  assert.match(nightly, /schedule:\n    - cron: '30 \*\/4 \* \* \*'/u);
   assert.doesNotMatch(nightly, /^  push:/mu);
   for (const event_name of ['schedule', 'workflow_dispatch']) {
     const github = { ...base, event_name };

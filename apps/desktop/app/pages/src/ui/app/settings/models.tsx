@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { SettingsColumn } from './column';
 import { ChatModelChoice } from './model-choice';
+import { ValKey } from './val-key';
 import { ModelKeys } from './model-keys';
 import { modelsQuery, useChange, wordsFor } from './models-calls';
 import { NotLoaded } from './not-loaded';
@@ -25,6 +26,7 @@ export default function Models() {
           {t('aiModels.loading')}
         </p>
       )}
+      <ValKey />
       <NotLoaded isAsking={isFetching} again={() => void refetch()}>
         {words && t(words)}
       </NotLoaded>

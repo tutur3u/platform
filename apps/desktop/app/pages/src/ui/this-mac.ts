@@ -15,12 +15,13 @@ const nothing = () => {};
 /** Asks this Mac. It never throws: `{ ok: true, value }` or `{ ok: false, why }`. */
 export async function call(
   name: string,
-  values: object = {}
+  values: object = {},
+  onLostReply: 'failed' | 'unknown' = 'failed'
 ): Promise<OwnAnswer> {
   try {
     return (await window.tuturuuu?.call(name, values)) ?? FAILED;
   } catch {
-    return FAILED;
+    return { ok: false, why: onLostReply };
   }
 }
 

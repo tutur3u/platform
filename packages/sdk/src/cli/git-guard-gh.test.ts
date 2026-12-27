@@ -33,18 +33,93 @@ describe('checkGhInvocation', () => {
     checkGhInvocation({ argv, home, remotes, env, stderr: () => {} });
 
   it('refuses gh pr create for a guarded working-directory remote', async () => {
-    expect(await check(['pr', 'create'], ['tutur3u/platform'])).toBe(
-      'tutur3u/platform'
+    expect(await check(['pr', 'create'], ['upskii/platform'])).toBe(
+      'upskii/platform'
     );
   });
 
   it('honours an explicit unguarded --repo and GH_REPO', async () => {
     expect(
-      await check(['pr', 'create', '-R', 'someone/else'], ['tutur3u/platform'])
+      await check(['pr', 'create', '-R', 'someone/else'], ['upskii/platform'])
     ).toBeNull();
     expect(
       await check(['pr', 'create'], [], { GH_REPO: 'upskii/platform' })
     ).toBe('upskii/platform');
+  });
+
+  it('allows PR creation where main takes pull requests', async () => {
+    const graphql = [
+      'api',
+      'graphql',
+      '-f',
+      'query=mutation{createPullRequest(input:{}){}}',
+    ];
+    const rest = ['api', '-X', 'POST', 'repos/tutur3u/platform/pulls'];
+    const flag = ['pr', 'create', '-R', 'tutur3u/platform'];
+    expect(await check(['pr', 'create'], ['tutur3u/platform'])).toBeNull();
+    // GraphQL names a repository id, so the clone cannot vouch for the target.
+    expect(await check(graphql, ['tutur3u/platform'])).toBe('tutur3u/platform');
+    expect(await check(graphql, [], { GH_REPO: 'tutur3u/platform' })).toBe(
+      'tutur3u/platform'
+    );
+    expect(await check(graphql, ['upskii/platform'])).toBe('upskii/platform');
+    expect(await check(rest, ['upskii/platform'])).toBeNull();
+    expect(await check(flag, ['upskii/platform'])).toBeNull();
+    // A clone with both remotes stays refused until the repo is named.
+    expect(
+      await check(['pr', 'create'], ['tutur3u/platform', 'upskii/platform'])
+    ).toBe('upskii/platform');
+  });
+
+  it('refuses deleting main or production through gh api', async () => {
+    const remove = (path: string, remotes: string[] = [], env = {}) =>
+      check(['api', '-X', 'DELETE', path], remotes, env);
+    const repo = 'tutur3u/platform';
+    for (const path of [
+      'repos/tutur3u/platform/git/refs/heads/main',
+      '/repos/Tutur3u/Platform/git/refs/heads/production',
+      'repos/tutur3u/platform/git/refs/heads%2Fmain',
+      'https://api.github.com/repos/tutur3u/platform/git/refs/heads/main',
+    ])
+      expect(await remove(path)).toBe(repo);
+    expect(
+      await check(
+        ['api', '--method=delete', `repos/${repo}/git/refs/heads/main`],
+        []
+      )
+    ).toBe(repo);
+    const placeholder = 'repos/{owner}/{repo}/git/refs/heads/main';
+    expect(await remove(placeholder, [repo])).toBe(repo);
+    expect(await remove(placeholder, [], { GH_REPO: repo })).toBe(repo);
+    expect(
+      await remove('repos/{owner}/{repo}/git/refs/heads/{branch}', [repo])
+    ).toBe(repo);
+
+    for (const path of [
+      'repos/tutur3u/platform/git/refs/heads/feat/main',
+      'repos/tutur3u/platform/git/refs/heads/mainline',
+      'repos/tutur3u/platform/git/refs/tags/main',
+      'repos/upskii/platform/git/refs/heads/main',
+    ])
+      expect(await remove(path, [repo])).toBeNull();
+
+    // A numeric id decides alone, whatever clone or GH_REPO the call runs in.
+    const byId = (id: number) => `repositories/${id}/git/refs/heads/main`;
+    const upskii = 'upskii/platform';
+    for (const [remotes, env] of [
+      [[], {}],
+      [[repo], {}],
+      [[upskii], {}],
+      [[], { GH_REPO: upskii }],
+      [[], { GH_REPO: repo }],
+    ] as [string[], object][]) {
+      expect(await remove(byId(536896722), remotes, env)).toBe(repo);
+      expect(await remove(byId(1231045458), remotes, env)).toBeNull();
+      expect(await remove(byId(1), remotes, env)).toBeNull();
+    }
+    expect(
+      await check(['api', `repos/${repo}/git/refs/heads/main`], [repo])
+    ).toBeNull();
   });
 
   it('refuses GraphQL PR creation when the repository is unknown', async () => {
@@ -65,7 +140,7 @@ describe('checkGhInvocation', () => {
     await createOverride(
       {
         kind: 'pr',
-        repo: 'tutur3u/platform',
+        repo: 'upskii/platform',
         reason: 'release-please exception',
         approvedBy: 'USER',
         machine: 'unit-box',
@@ -75,7 +150,7 @@ describe('checkGhInvocation', () => {
     await createOverride(
       {
         kind: 'pr',
-        repo: 'tutur3u/platform',
+        repo: 'upskii/platform',
         reason: 'expired',
         approvedBy: 'USER',
         machine: 'unit-box',
@@ -84,9 +159,9 @@ describe('checkGhInvocation', () => {
       },
       home
     );
-    expect(await check(['pr', 'create'], ['tutur3u/platform'])).toBeNull();
-    expect(await check(['pr', 'create'], ['tutur3u/platform'])).toBe(
-      'tutur3u/platform'
+    expect(await check(['pr', 'create'], ['upskii/platform'])).toBeNull();
+    expect(await check(['pr', 'create'], ['upskii/platform'])).toBe(
+      'upskii/platform'
     );
     const events = readFileSync(join(home, 'log.jsonl'), 'utf8')
       .trim()
@@ -147,7 +222,7 @@ suite('gh shim (installed)', { timeout: 60_000 }, () => {
     spawnSync('git', ['init', '-b', 'main', work], { env });
     spawnSync(
       'git',
-      ['remote', 'add', 'origin', 'https://github.com/tutur3u/platform.git'],
+      ['remote', 'add', 'origin', 'https://github.com/upskii/platform.git'],
       { cwd: work, env }
     );
     const install = spawnSync(
@@ -176,7 +251,7 @@ suite('gh shim (installed)', { timeout: 60_000 }, () => {
     expect(create.status).toBe(1);
     expect(create.stdout).toBe('');
     expect(create.stderr).toContain('pull request creation (pr create)');
-    const api = gh(['api', '-X', 'POST', 'repos/tutur3u/platform/pulls']);
+    const api = gh(['api', '-X', 'POST', 'repos/upskii/platform/pulls']);
     expect(api.status).toBe(1);
     expect(api.stdout).toBe('');
   });
@@ -198,7 +273,7 @@ suite('gh shim (installed)', { timeout: 60_000 }, () => {
     expect(
       gh([
         'api',
-        'repos/tutur3u/platform/actions/runs',
+        'repos/upskii/platform/actions/runs',
         '-H',
         'Authorization: synthetic',
       ])
@@ -206,11 +281,17 @@ suite('gh shim (installed)', { timeout: 60_000 }, () => {
     const write = [
       'api',
       '-iXPOST',
-      'repos/tutur3u/platform/actions/runs/42/rerun',
+      'repos/upskii/platform/actions/runs/42/rerun',
     ];
     expect(gh(write).stdout).toBe(`REAL GH ${write.join(' ')}\n`);
-    expect(gh(['api', '-iXPOST', 'repos/tutur3u/platform/pulls']).status).toBe(
+    expect(gh(['api', '-iXPOST', 'repos/upskii/platform/pulls']).status).toBe(
       1
+    );
+  });
+
+  it('lets PR creation through where main takes pull requests', () => {
+    expect(gh(['pr', 'create', '-R', 'tutur3u/platform']).stdout).toBe(
+      'REAL GH pr create -R tutur3u/platform\n'
     );
   });
 

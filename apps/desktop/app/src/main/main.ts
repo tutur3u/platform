@@ -18,7 +18,7 @@ import { BarFold } from './bar-fold.ts';
 import { PinFile } from './apps/pin-file.ts';
 import { openAppIn } from './apps/calls.ts';
 import { appsTable, teamTables } from './apps/tables.ts';
-import { hasUnsent, unsentTexts } from './chat/account.ts';
+import { hasUnsent } from './chat/account.ts';
 import { chatDisplay } from './chat/display.ts';
 import { createChatTable } from './chat/table.ts';
 import { startChoices } from './choices/start.ts';
@@ -35,7 +35,7 @@ import {
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
-import { createEngineHost } from './engine/host.ts';
+import { accountServices } from './no-val.ts';
 import { lumenSettings } from './lumen-settings/table.ts';
 import { createGraphTable } from './graph/table.ts';
 import { habitsTable } from './habits/table.ts';
@@ -287,30 +287,32 @@ function preparePages(mac: ThisMac): OwnPages | null {
   const barPins = pins;
   home = startHome(labs, openLibraries, () => ({ window: appWindow, pages }));
   const display = chatDisplay(() => tellPages());
-  const kept = unsentTexts({
-    changing: () => {
-      settings?.changed('changing');
-      if (pages?.item === 'habits' || pages?.item === 'home')
-        pages.changed('changing');
-      searchBox?.pages.close();
-    },
-    renewed: () => {
-      settings?.changed('account');
-      pages?.changed();
-    },
-    changed: () => {
-      display.reset();
-      if (kept.person() === undefined) {
+  const { val, kept, library } = accountServices(
+    () => lumen ?? null,
+    () => searchBox?.pages.close(),
+    tellPages,
+    () => appWindow,
+    isPlain,
+    {
+      changing: () => {
         settings?.changed('changing');
-        pages?.changed('account');
-        searchBox?.pages.close();
-      } else tellPages('account');
-    },
-  });
-  const library = createEngineHost({
-    service: () => lumen ?? null,
-    account: kept,
-  });
+        if (pages?.item === 'habits' || pages?.item === 'home')
+          pages.changed('changing');
+      },
+      renewed: () => {
+        settings?.changed('account');
+        pages?.changed();
+      },
+      changed: (person) => {
+        display.reset();
+        if (person === undefined) {
+          settings?.changed('changing');
+          pages?.changed('account');
+          searchBox?.pages.close();
+        } else tellPages('account');
+      },
+    }
+  );
   /** One list for all views. `pages/apart.ts` says which of them reaches what. */
   const host = {
     calls: createOwnCalls(
@@ -367,6 +369,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
           checkForUpdate: () => updates?.check(),
         }),
         labsTable(labs, computer),
+        ...val,
         home.table,
         searchTable({
           mac,

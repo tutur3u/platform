@@ -63,7 +63,7 @@ const namesFor = (id, { product, data, browser }) => [
 const SWITCHES = ['LUMEN_WINDOW'].map(switchOn);
 
 /** Each text on the left stands exactly once in its file. */
-const changesFor = (id, { bar }) => ({
+export const changesFor = (id, { bar } = APPS[id]) => ({
   [`${APP}/src/main/this-mac/gate.ts`]: ruleFor(id),
   ...newsOf('canary'),
   [`${APP}/src/main/config.ts`]: [
@@ -96,6 +96,12 @@ const changesFor = (id, { bar }) => ({
   // Each version packs only the icons with its own sign, and those without.
   [`${APP}/packaging/electron-builder.json`]: [
     ['"!dist/main/private-update/**"', '"!dist/main/no-private-update.js"'],
+    ...(id === CANARY
+      ? [
+          ['"!dist/main/val/**"', '"!dist/main/no-val.js"'],
+          ['    "!dist/preload/val-key.cjs",\n', ''],
+        ]
+      : []),
     [
       '"!assets/app-icons/!(nightly|plain)/**"',
       '"!assets/app-icons/!(canary|plain)/**"',
@@ -121,6 +127,7 @@ const changesFor = (id, { bar }) => ({
   // The app for a trial shows Lumen and nothing else, and reaches no website.
   [`${APP}/src/main/main.ts`]: [
     ["'./no-private-update.ts'", "'./private-update/start.ts'"],
+    ...(id === CANARY ? [["'./no-val.ts'", "'./val/account.ts'"]] : []),
     // The finished app has one folder, whatever it was started with.
     [
       "if (!app.commandLine.hasSwitch('user-data-dir'))\n",
@@ -381,7 +388,7 @@ export async function makeCanary(given) {
   }
   await assertPages(folder);
 
-  for (const [file, changes] of Object.entries(changesFor(id, APPS[id]))) {
+  for (const [file, changes] of Object.entries(changesFor(id))) {
     const path = join(folder, file);
     let text = readFileSync(path, 'utf8');
     for (const change of changes) text = changeOnce(text, change, file);

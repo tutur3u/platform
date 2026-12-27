@@ -5,7 +5,7 @@ const { readWorkflow } = require('./workflow-yaml-test-helper');
 const daily = readWorkflow('security-scan.yaml');
 const checks = readWorkflow('security-checks.yaml');
 test('daily scan has the approved schedule, read-only authority and no PR trigger', () => {
-  assert.deepEqual(daily.on.schedule, [{ cron: '0 20 * * *' }]);
+  assert.deepEqual(daily.on.schedule, [{ cron: '15 20 * * *' }]);
   assert.deepEqual(Object.keys(daily.on).sort(), [
     'schedule',
     'workflow_dispatch',

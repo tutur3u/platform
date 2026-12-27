@@ -6,6 +6,12 @@ import { dirname, join } from 'node:path';
 export const GIT_GUARD_VERSION = 2;
 
 export const DEFAULT_GUARDED_REPOS = ['tutur3u/platform', 'upskii/platform'];
+export const DEFAULT_PULL_REQUEST_REPOS = ['tutur3u/platform'];
+/** GitHub's permanent ids, for calls that name a repository by number. */
+export const REPOSITORY_IDS: Record<string, string> = {
+  '536896722': 'tutur3u/platform',
+  '1231045458': 'upskii/platform',
+};
 export const DEFAULT_FF_ONLY_BRANCHES = ['main', 'production'];
 export const DEFAULT_EXISTING_ONLY_PREFIXES = ['release-please--branches--'];
 
@@ -14,6 +20,12 @@ export interface GitGuardConfig {
   machine: string;
   /** owner/repo slugs (lowercase) whose pushes and PRs are guarded. */
   repos: string[];
+  /**
+   * Guarded repos whose `main` changes only through pull requests: creating one
+   * is allowed, a direct push to `main` or `production` is refused, and other
+   * branches accept fast-forward updates.
+   */
+  pullRequestRepos: string[];
   /** Branches that may be pushed, fast-forward only; never deleted. */
   ffOnlyBranches: string[];
   /** Prefixes that may be updated only when the branch already exists. */
@@ -45,6 +57,7 @@ export function defaultGitGuardConfig(machine = hostname()): GitGuardConfig {
     enabled: true,
     machine,
     repos: [...DEFAULT_GUARDED_REPOS],
+    pullRequestRepos: [...DEFAULT_PULL_REQUEST_REPOS],
     ffOnlyBranches: [...DEFAULT_FF_ONLY_BRANCHES],
     existingOnlyPrefixes: [...DEFAULT_EXISTING_ONLY_PREFIXES],
     allowBranches: [],
@@ -68,6 +81,10 @@ export function normalizeGitGuardConfig(raw: unknown): GitGuardConfig {
         ? value.machine.trim()
         : base.machine,
     repos: strings(value.repos, base.repos).map((repo) => repo.toLowerCase()),
+    pullRequestRepos: strings(
+      value.pullRequestRepos,
+      base.pullRequestRepos
+    ).map((repo) => repo.toLowerCase()),
     ffOnlyBranches: strings(value.ffOnlyBranches, base.ffOnlyBranches),
     existingOnlyPrefixes: strings(
       value.existingOnlyPrefixes,
@@ -141,4 +158,9 @@ export function globMatch(pattern: string, value: string) {
 
 export function isGuardedRepo(config: GitGuardConfig, slug: string | null) {
   return Boolean(slug && config.repos.includes(slug.toLowerCase()));
+}
+
+/** Whether `main` of this repository changes only through pull requests. */
+export function takesPullRequests(config: GitGuardConfig, slug: string | null) {
+  return Boolean(slug && config.pullRequestRepos.includes(slug.toLowerCase()));
 }

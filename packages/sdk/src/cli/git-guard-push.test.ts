@@ -91,7 +91,7 @@ suite('ttr git guard pre-push (real git)', { timeout: 60_000 }, () => {
       TTR_RESOURCES_HOME: join(root, 'resources'),
       TUTURUUU_CONFIG: join(root, 'ttr-config.json'),
     };
-    guarded = makeRemote('tutur3u/platform');
+    guarded = makeRemote('upskii/platform');
     other = makeRemote('someone/else');
     work = clone(guarded, 'work');
     // Model a repository hook that checks queued main commits. The guard
@@ -162,7 +162,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     expect(log().at(-1)).toMatchObject({
       event: 'allowed',
       kind: 'push',
-      repo: 'tutur3u/platform',
+      repo: 'upskii/platform',
       ref: 'guard-probe/test',
       code: 'new-branch',
       machine: 'test-box',
@@ -180,7 +180,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     expect(log().at(-1)).toMatchObject({
       event: 'refused',
       kind: 'push',
-      repo: 'tutur3u/platform',
+      repo: 'upskii/platform',
       ref: 'guard-probe/test',
       code: 'existing-branch',
       machine: 'test-box',
@@ -290,7 +290,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
       '--kind',
       'push',
       '--repo',
-      'tutur3u/platform',
+      'upskii/platform',
       '--ref',
       'guard-override/x',
       '--approved-by',
@@ -305,7 +305,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
       '--kind',
       'push',
       '--repo',
-      'tutur3u/platform',
+      'upskii/platform',
       '--ref',
       'guard-override/x',
       '--reason',
@@ -326,6 +326,115 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     expect(second.status).not.toBe(0);
     expect(second.stderr).toContain('pushes a non-main branch');
     git(['checkout', 'main'], work);
+  });
+
+  describe('where main takes pull requests', () => {
+    let bare = '';
+    let clean = '';
+    const main = () => git(['rev-parse', 'main'], bare).stdout;
+
+    beforeAll(() => {
+      bare = makeRemote('tutur3u/platform');
+      clean = clone(bare, 'pull-requests');
+      git(['remote', 'add', 'second', bare], clean);
+      git(['config', 'push.default', 'upstream'], clean);
+      commit(clean, 'change.txt');
+      git(['branch', '--track', 'tracks-main', 'origin/main'], clean);
+    });
+
+    it.each([
+      ['HEAD:main', ['origin', 'HEAD:main']],
+      ['a forced push', ['--force', 'origin', 'HEAD:main']],
+      ['a plus refspec', ['origin', '+HEAD:main']],
+      ['the full ref', ['origin', 'HEAD:refs/heads/main']],
+      ['the branch name', ['origin', 'main']],
+      ['a plain push', []],
+      ['--all', ['--all', 'origin']],
+      ['--mirror', ['--mirror', 'origin']],
+      ['a second remote', ['second', 'HEAD:main']],
+      ['next to a new branch', ['origin', 'HEAD:main', 'HEAD:feat/mixed']],
+    ])('refuses main through %s', (_name, args) => {
+      const before = main();
+      const logged = log().length;
+      const push = git(['push', ...args], clean);
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain(
+        'changes only through squash-merged pull requests'
+      );
+      expect(log().slice(logged)).toContainEqual(
+        expect.objectContaining({
+          event: 'refused',
+          repo: 'tutur3u/platform',
+          ref: 'main',
+          code: 'pull-request-only',
+        })
+      );
+      expect(main()).toBe(before);
+      expect(remoteHas(bare, 'feat/mixed')).toBe(false);
+    });
+
+    it('names the pull request way in one line', () => {
+      const push = git(['push', 'origin', 'HEAD:main'], clean);
+      expect(push.stderr.match(/ttr git guard: .*\n/gu)).toEqual([
+        'ttr git guard: main on tutur3u/platform changes only through squash-merged pull requests; push a new branch and run gh pr create.\n',
+      ]);
+      expect(push.stderr).not.toContain('allow-once');
+    });
+
+    it('refuses a push from a branch that tracks main', () => {
+      const before = main();
+      git(['checkout', 'tracks-main'], clean);
+      commit(clean, 'tracked.txt');
+      const push = git(['push'], clean);
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain('ttr git guard: main on tutur3u/platform');
+      expect(main()).toBe(before);
+      git(['checkout', 'main'], clean);
+    });
+
+    it('lets a work branch grow and guards a rewrite', () => {
+      git(['checkout', '-b', 'feat/change'], clean);
+      expect(git(['push', 'origin', 'HEAD:feat/change'], clean).status).toBe(0);
+      commit(clean, 'fix.txt');
+      const update = git(['push', 'origin', 'HEAD:feat/change'], clean);
+      expect(update.status).toBe(0);
+      const tip = git(['rev-parse', 'feat/change'], bare).stdout;
+      expect(tip).toBe(git(['rev-parse', 'HEAD'], clean).stdout);
+
+      git(['commit', '--amend', '-m', 'rewritten'], clean);
+      const forced = ['push', '--force', 'origin', 'HEAD:feat/change'];
+      const refused = git(forced, clean);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('feat/change: is not a fast-forward');
+      expect(refused.stderr).toContain('allow-once --kind push');
+      const lease = git(
+        ['push', '--force-with-lease', 'origin', 'HEAD:feat/change'],
+        clean
+      );
+      expect(lease.stderr).toContain('feat/change: is not a fast-forward');
+      expect(git(['rev-parse', 'feat/change'], bare).stdout).toBe(tip);
+      git(['checkout', 'main'], clean);
+
+      expect(git(['push', 'origin', ':feat/change'], clean).status).toBe(0);
+      expect(remoteHas(bare, 'feat/change')).toBe(false);
+      expect(log().at(-1)).toMatchObject({
+        ref: 'feat/change',
+        code: 'delete-allowed',
+        sha: tip.trim(),
+      });
+    });
+
+    it.each([
+      ['--delete', ['--delete', 'origin', 'main']],
+      ['an empty source', ['origin', ':main']],
+      ['the full ref', ['origin', ':refs/heads/main']],
+    ])('refuses deleting main through %s', (_name, args) => {
+      const push = git(['push', ...args], clean);
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain('would delete a protected branch');
+      expect(push.stderr).not.toContain('allow-once');
+      expect(remoteHas(bare, 'main')).toBe(true);
+    });
   });
 
   it('leaves unguarded repositories alone', () => {

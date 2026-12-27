@@ -163,6 +163,7 @@ export function renderGitGuardStatus(status: GitGuardStatus) {
   if (status.config)
     lines.push(
       `  guarded repos: ${status.config.repos.join(', ')}`,
+      `  main through pull requests: ${status.config.pullRequestRepos.join(', ') || '(none)'}`,
       `  fast-forward only: ${status.config.ffOnlyBranches.join(', ')}`,
       `  allowlist: ${status.config.allowBranches.join(', ') || '(none)'}`,
       `  other existing branches: ${status.config.existingBranches}`

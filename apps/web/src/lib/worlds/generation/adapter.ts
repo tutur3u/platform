@@ -7,9 +7,9 @@ import {
 } from '@tuturuuu/worlds/generation';
 
 export const worldsProviderLimits = {
-  textBytes: 16 * 1024,
-  imageBytes: 1024 * 1024,
-  imageSide: 1024,
+  textBytes: generationLimits.textAssetBytes,
+  imageBytes: generationLimits.imageAssetBytes,
+  imageSide: generationLimits.imageMaxSide,
   inputOverheadTokens: 4096,
   outputTokens: 4096,
   outputBytes: 64 * 1024,

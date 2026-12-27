@@ -135,6 +135,11 @@ test('accepts a model whose input is free', async () => {
 
   expect(mocks.begin).toHaveBeenCalledOnce();
   expect(mocks.stream).toHaveBeenCalledOnce();
+  expect(mocks.stream).toHaveBeenCalledWith(
+    expect.objectContaining({
+      system: expect.stringContaining('b01'),
+    })
+  );
 });
 
 test.each(['overflow', 'error', 'abort'] as const)(

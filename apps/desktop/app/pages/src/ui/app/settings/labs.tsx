@@ -19,6 +19,7 @@ import {
 import { useI18n } from '../../i18n';
 import { call } from '../../this-mac';
 import { SettingsColumn } from './column';
+import { ValRow } from './val-switch';
 import { TeamSwitch } from './team-switch';
 
 type Choice = Lab | 'computer';
@@ -80,6 +81,7 @@ export default function Labs({
             />
           </SettingsRow>
         ))}
+        <ValRow />
         {team && <TeamSwitch />}
       </SettingsSection>
     </SettingsColumn>

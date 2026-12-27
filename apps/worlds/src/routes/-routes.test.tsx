@@ -28,9 +28,10 @@ import { WORLDS_THEME_INIT_SCRIPT } from '../lib/theme-script.ts';
 import {
   provideWorldsData,
   unavailableWorldsData,
+  WorldsDataRequestError,
 } from '../lib/worlds-data.ts';
 import { HomePage } from './index.tsx';
-import { LabsPage, Route as LabsRoute } from './labs.index.tsx';
+import { labsErrorIssue, LabsPage, Route as LabsRoute } from './labs.index.tsx';
 import { LabsAccessPage } from './labs.request-access.tsx';
 import { MindBoardPage } from './mind.$wsId.boards.$boardId.tsx';
 import { loadMindLibrary, MindLibraryPage } from './mind.$wsId.index.tsx';
@@ -400,5 +401,44 @@ describe('Mind board actions', () => {
         .find((link) => link.textContent === mindCopy.vi.sendToLabs)
         ?.getAttribute('href')
     ).toBe(`${labsHandoffHref('personal', 'b1')}&lang=vi`);
+  });
+
+  it('turns Labs 403 and unavailable errors into clear page states', () => {
+    expect(labsErrorIssue(new WorldsDataRequestError(403))).toBe('forbidden');
+    expect(labsErrorIssue(new WorldsDataRequestError(404))).toBe('unavailable');
+    expect(labsErrorIssue(new Error('offline'))).toBe('unavailable');
+
+    const forbidden = render(
+      <LabsPage
+        locale="en"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="forbidden"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onImportBoard={reject}
+      />
+    );
+    expect(heading(forbidden)).toBe(labsCopy.en.accessRequiredTitle);
+    expect(forbidden.querySelector('a')?.getAttribute('href')).toBe(
+      '/worlds/labs/request-access?lang=en'
+    );
+
+    const unavailable = render(
+      <LabsPage
+        locale="vi"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="unavailable"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onImportBoard={reject}
+        onRetry={noop}
+      />
+    );
+    expect(heading(unavailable)).toBe(labsCopy.vi.unavailableTitle);
+    expect(unavailable.querySelector('button')?.textContent).toBe(
+      labsCopy.vi.retry
+    );
   });
 });

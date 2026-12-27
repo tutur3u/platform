@@ -5,6 +5,8 @@
   "files": [
     "dist/**/*",
     "!dist/main/private-update/**",
+    "!dist/main/val/**",
+    "!dist/preload/val-key.cjs",
     "assets/**/*",
     "!assets/app-icons/!(nightly|plain)/**",
     "package.json",
