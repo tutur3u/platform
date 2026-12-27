@@ -24,7 +24,8 @@
     "./api-keys": "./src/api-keys.ts",
     "./app-session-core": "./src/app-session-core.ts",
     "./app-redeem-proof": "./src/app-redeem-proof.ts",
-    "./app-coordination-secrets": "./src/app-coordination-secrets.ts"
+    "./app-coordination-secrets": "./src/app-coordination-secrets.ts",
+    "./hive-access": "./src/hive-access.ts"
   },
   "license": "MIT",
   "scripts": {

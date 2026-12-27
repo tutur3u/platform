@@ -1910,6 +1910,56 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/hive/access-requests/me",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/access-requests/me/route.ts",
+    "sourceSha256": "a6a71e7cca0cd8251963add1f82dd8cc08ac9ecc2121abbebdad199714be3932",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/hive/servers/{serverId}/mind-simulations",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/mind-simulations/route.ts",
+    "sourceSha256": "dea18657198a4c43ae19c678c4283879216efcb9305238883cbf15b4265b6e40",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/hive/servers/{serverId}/research-sessions",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/research-sessions/route.ts",
+    "sourceSha256": "643afb0ecc86a3fdefebe9ed6a1bf863f64196efc0e01c565fe318f0eb15db31",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/hive/servers/{serverId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/route.ts",
+    "sourceSha256": "793ee81ce05087f9972f71ca0719900df8659bb58064b0dcd87e1eb0fdaaebde",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/hive/servers",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/servers/route.ts",
+    "sourceSha256": "25db741a1ad040b75b995f8af5f1d8a8335d32877a56f31f46564d7f2453d116",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/ieeai/handbook/stats",
     "sideEffects": "unknown",
     "shadow": "never",

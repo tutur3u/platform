@@ -1077,6 +1077,31 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/hive/access-requests/me"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/hive/servers/[serverId]/mind-simulations"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/hive/servers/[serverId]/research-sessions"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/hive/servers/[serverId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/hive/servers"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/ieeai/handbook/stats"
     },
     {
