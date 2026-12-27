@@ -111,15 +111,20 @@ export function applyRoomFrame(
   }
 }
 
+export const MOVE_REPLY_TIMEOUT_MS = 5_000;
+
 export function connectRoom(url: URL, onState: (state: RoomState) => void) {
   let state: RoomState = { status: 'joining' };
   let timer: ReturnType<typeof setTimeout>;
   let lastMove = -Infinity;
   let awaitingPosition = false;
+  // A half-open socket raises no event, so an unanswered move ends the room.
+  let replyTimer: ReturnType<typeof setTimeout> | undefined;
   let socket: WebSocket | undefined;
 
   function finish(status: Exclude<Disconnected, 'joining'>) {
     clearTimeout(timer);
+    clearTimeout(replyTimer);
     const previous = socket;
     socket = undefined;
     previous?.close();
@@ -156,6 +161,7 @@ export function connectRoom(url: URL, onState: (state: RoomState) => void) {
         next.self !== state.self
       ) {
         awaitingPosition = false;
+        clearTimeout(replyTimer);
       }
       state = next;
       onState(state);
@@ -174,6 +180,7 @@ export function connectRoom(url: URL, onState: (state: RoomState) => void) {
     leave: () => finish('idle'),
     dispose() {
       clearTimeout(timer);
+      clearTimeout(replyTimer);
       const previous = socket;
       socket = undefined;
       previous?.close();
@@ -197,6 +204,10 @@ export function connectRoom(url: URL, onState: (state: RoomState) => void) {
       );
       lastMove = now;
       awaitingPosition = true;
+      replyTimer = setTimeout(
+        () => finish('unavailable'),
+        MOVE_REPLY_TIMEOUT_MS
+      );
     },
   };
 }
