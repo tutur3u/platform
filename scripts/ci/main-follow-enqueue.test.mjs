@@ -249,11 +249,13 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
       sha: SHA_B,
     },
   };
-  const run = (resolved, other = {}, failedRead = '') =>
+  const run = (resolved, other = {}, failedRead = '', recovery = '') =>
     runPlanAndEnqueue({
       train: { app },
       env: {
         MAIN_FOLLOW_RESOLVED: resolved,
+        GITHUB_EVENT_NAME: 'workflow_dispatch',
+        RECOVER_RUN: recovery,
         GITHUB_SHA: SHA_C,
         DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
         ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
@@ -266,13 +268,15 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
             status: 'ahead',
             ahead_by: 1,
             behind_by: 0,
-            merge_base_commit: { sha: SHA_A },
+            merge_base_commit: {
+              sha: url.includes('/compare/' + SHA_B + '...') ? SHA_B : SHA_A,
+            },
           };
         if (url.includes('/jobs')) return { jobs: greenJobs() };
         return { workflow_runs: [makeRun(SHA_C)] };
       },
       git: (args) => {
-        if (args[0] === 'merge-base') return SHA_A;
+        if (args[0] === 'merge-base') return args[1];
         if (args[0] === 'show') return '{}';
         if (args[0] === 'diff')
           return args.includes('--') ? '' : 'apps/roadmap/a.ts';
@@ -285,7 +289,7 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
           return Response.json({
             app,
             currentSha: SHA_A,
-            envStopped: false,
+            envStopped: failedRead === 'malformed' ? undefined : false,
           });
         if (
           pathname.endsWith('/state') &&
@@ -293,7 +297,16 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
           (new URL(url).search ? 'first' : 'last') === failedRead
         )
           return Response.json({ error: 'UNAVAILABLE' }, { status: 503 });
-        if (pathname.endsWith('/enqueue')) state.queued = { sha: SHA_C };
+        if (pathname.endsWith('/enqueue')) {
+          if (failedRead === 'changed') state.lastOutcome.finishedAt++;
+          if (state.queued?.sha !== SHA_C)
+            state.queued = {
+              sha: SHA_C,
+              attempts: 0,
+              infraRetries: 0,
+              lastError: null,
+            };
+        }
         return Response.json({
           meta: { stopped: false },
           apps: [state, { app: 'chat', liveSha: SHA_A, ...other }],
@@ -348,4 +361,56 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
   assert.equal(state.queued.sha, SHA_C);
   state.lastOutcome.finishedAt = 43;
   await assert.rejects(run(key), /Resolve failed release/u);
+
+  const idle = {
+    inFlight: null,
+    queued: null,
+    blockedByEnv: false,
+    held: false,
+    liveDiverged: false,
+  };
+  const isolated = {
+    ...idle,
+    lastOutcome: {
+      outcome: 'failed',
+      sha: SHA_B,
+      reason: 'FAILED_BEFORE_WRITE',
+      runId: 8,
+      finishedAt: 44,
+    },
+    preWriteFailure: {
+      sha: SHA_B,
+      runId: 8,
+      driverRunId: '7',
+      count: 1,
+      at: 44,
+    },
+    lastPublisherFailureAt: 44,
+  };
+  Object.assign(state, idle, { lastOutcome: null });
+  assert.equal((await run('', isolated)).hasWork, true);
+  Object.assign(state, isolated);
+  assert.equal((await run('')).hasWork, true);
+  state.queued = null;
+  await assert.rejects(run('', {}, 'malformed'), /Malformed live/u);
+  delete state.preWriteFailure;
+  for (const failed of [SHA_B, SHA_C]) {
+    state.lastOutcome = {
+      outcome: 'failed',
+      sha: failed,
+      reason: 'ENV_DEPLOY_FAILED',
+      driverRunId: '9',
+      runId: 10,
+      finishedAt: 46,
+    };
+    state.queued = {
+      sha: failed,
+      attempts: 0,
+      infraRetries: 0,
+      lastError: 'ENV_DEPLOY_FAILED',
+    };
+    await assert.rejects(run('', {}, '', '8'), /Resolve failed/u);
+    assert.equal((await run('', {}, '', '9')).hasWork, true);
+  }
+  await assert.rejects(run('', {}, 'changed', '9'), /outcome changed/u);
 });

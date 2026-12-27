@@ -508,6 +508,7 @@ export function confirmedPreWriteFailure(config) {
       receipt.mode === 'publish' &&
       receipt.outcome === 'failed' &&
       receipt.providerWriteStarted === false &&
+      receipt.admissionPending === false &&
       receipt.app === config.project &&
       receipt.sourceSha === config.candidateSha &&
       receipt.run?.ref === config.releaseRef &&

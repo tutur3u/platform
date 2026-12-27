@@ -13,6 +13,11 @@ const next = 'b'.repeat(40);
 const at = Date.now();
 const row = {
   app: 'roadmap',
+  inFlight: null,
+  queued: null,
+  blockedByEnv: false,
+  held: false,
+  liveDiverged: false,
   lastOutcome: {
     sha,
     outcome: 'failed',
@@ -39,6 +44,9 @@ test('one pre-write failure is scoped to the confirmed publisher and driver', ()
   }
   for (const change of [
     { inFlight: {} },
+    { inFlight: undefined },
+    { queued: undefined },
+    { blockedByEnv: undefined },
     { queued: {} },
     { blockedByEnv: true },
     { lastOutcome: null },
@@ -92,6 +100,10 @@ test('two automatic retries require successive descendants', () => {
 test('named recovery covers only its exact failed dispatch and original queue', () => {
   const failed = {
     app: 'chat',
+    inFlight: null,
+    blockedByEnv: false,
+    held: false,
+    liveDiverged: false,
     lastOutcome: {
       sha,
       runId: 22,

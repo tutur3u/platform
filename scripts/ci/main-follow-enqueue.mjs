@@ -13,6 +13,7 @@ import {
   isolated,
   retryAllowed,
   acknowledgedRows,
+  finalRows,
 } from './main-follow-failure.mjs';
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
@@ -491,10 +492,12 @@ export async function runPlanAndEnqueue({
       if (!live.ok) throw new Error('Coordinator unavailable for ' + app);
       if (
         live.body?.app !== app ||
-        live.body.envStopped !== false ||
-        !SHA.test(live.body.currentSha ?? '')
-      ) {
-        log('Held: live state unavailable or stopped for ' + app);
+        typeof live.body.envStopped !== 'boolean' ||
+        !(live.body.currentSha === null || SHA.test(live.body.currentSha ?? ''))
+      )
+        throw new Error('Malformed live evidence for ' + app);
+      if (live.body.envStopped || live.body.currentSha === null) {
+        log('Held: no live source or stopped for ' + app);
         continue;
       }
       const entry = appStates.find((row) => row.app === app);
@@ -656,7 +659,10 @@ export async function runPlanAndEnqueue({
   const finalState = await coordCall(fetchImpl, origin, token, '/state');
   if (train) {
     const rows = checkedApps(finalState);
-    assertNoFailure(rows, env.MAIN_FOLLOW_RESOLVED);
+    assertNoFailure(
+      finalRows(appStates, rows, env, train, selected, newestGreen),
+      env.MAIN_FOLLOW_RESOLVED
+    );
     const queued = rows.filter((row) => row.queued);
     if (
       !selected ||

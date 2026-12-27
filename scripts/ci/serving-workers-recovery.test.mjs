@@ -379,6 +379,19 @@ test('a failure before upload applies only to the identified tag publisher', asy
     project: 'learn',
     releaseRef: ref,
   };
+  assert.equal(confirmedPreWriteFailure(config), false);
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      ...guarded,
+      receiptPath,
+      run: { ...guarded.run, ref, event: 'workflow_dispatch' },
+      fetchImpl: async () => {
+        throw new Error('live read failed');
+      },
+      ...fakeClock(),
+    })
+  );
   assert.equal(confirmedPreWriteFailure(config), true);
   for (const change of [
     { workerId: '7:2:publish' },

@@ -59,9 +59,11 @@ export function verifyPublisherFailure(rows, env) {
   const [row] = matches;
   assert.ok(
     isolated(row) &&
-      !row.inFlight &&
-      !row.queued &&
-      !row.blockedByEnv &&
+      row.inFlight === null &&
+      row.queued === null &&
+      row.blockedByEnv === false &&
+      row.held === false &&
+      row.liveDiverged === false &&
       row.preWriteFailure.driverRunId === env.GITHUB_RUN_ID &&
       String(row.preWriteFailure.runId) === env.PUBLISHER_RUN &&
       row.preWriteFailure.sha === env.MAIN_FOLLOW_NEWEST_GREEN_SHA,
@@ -86,15 +88,61 @@ export function acknowledgedRows(rows, env, train) {
       result.reason !== 'ENV_DEPLOY_FAILED' ||
       !Number.isSafeInteger(result.runId) ||
       result.runId <= 0 ||
-      row.inFlight ||
-      row.blockedByEnv ||
-      row.held ||
-      row.liveDiverged ||
+      row.inFlight !== null ||
+      row.blockedByEnv !== false ||
+      row.held !== false ||
+      row.liveDiverged !== false ||
       queued?.sha !== result.sha ||
       queued.lastError !== 'ENV_DEPLOY_FAILED' ||
       queued.attempts !== 0
     )
       return row;
     return { ...row, lastOutcome: null, queued: null };
+  });
+}
+
+// Replacing a failed queue with a new source does not replace its incident.
+// Validate against the original state before acknowledging the final read.
+export function finalRows(before, after, env, train, selected, sha) {
+  checkFailureWindow(after);
+  const prior = new Map(before.map((row) => [row.app, row]));
+  assert.equal(prior.size, before.length);
+  assert.equal(after.length, before.length);
+  const accepted = acknowledgedRows(before, env, train);
+  return after.map((row) => {
+    const old = prior.get(row.app);
+    assert.ok(old, 'Unexpected coordinator app');
+    prior.delete(row.app);
+    assert.deepEqual(
+      row.lastOutcome,
+      old.lastOutcome,
+      'Publisher outcome changed during enqueue'
+    );
+    assert.deepEqual(
+      row.preWriteFailure,
+      old.preWriteFailure,
+      'Publisher incident changed during enqueue'
+    );
+    const ack = accepted.find((item) => item.app === row.app);
+    if (ack === old) return row;
+    if (row.app !== selected?.app) {
+      assert.deepEqual(row.queued, old.queued, 'Unrelated queue changed');
+    } else {
+      assert.equal(row.inFlight, null);
+      assert.equal(row.blockedByEnv, false);
+      assert.equal(row.held, false);
+      assert.equal(row.liveDiverged, false);
+      assert.equal(row.queued?.sha, sha);
+      assert.equal(row.queued.attempts, 0);
+      assert.equal(row.queued.infraRetries, 0);
+      if (row.queued.sha === old.queued?.sha)
+        assert.deepEqual(row.queued, old.queued);
+      else assert.equal(row.queued.lastError, null);
+    }
+    return {
+      ...row,
+      lastOutcome: null,
+      queued: isolated(old) ? row.queued : null,
+    };
   });
 }
