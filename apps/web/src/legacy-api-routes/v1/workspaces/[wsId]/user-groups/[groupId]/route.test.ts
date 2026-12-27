@@ -66,7 +66,7 @@ describe('workspace user group route', () => {
   });
 });
 
-describe('class dates sent by the phone app', () => {
+describe('class date updates', () => {
   // The web form saved 1 July to 1 August in Vietnam.
   const saved = {
     starting_date: '2026-06-30T17:00:00+00:00',
@@ -105,6 +105,30 @@ describe('class dates sent by the phone app', () => {
     vi.clearAllMocks();
     resolveUserGroupRouteWorkspaceIdMock.mockResolvedValue('ws-1');
     getPermissionsMock.mockResolvedValue({ withoutPermission: () => false });
+  });
+
+  it('saves schedule calendar days without shifting the Vietnam date', async () => {
+    const { payload, response } = await save(
+      { starting_date: '2028-02-29', ending_date: '2028-02-29' },
+      { cookie: 'session=1' }
+    );
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({
+      starting_date: '2028-02-29T00:00:00.000Z',
+      ending_date: '2028-02-29T00:00:00.000Z',
+    });
+  });
+
+  it.each([
+    { starting_date: '0000-01-01' },
+    { ending_date: '0000-01-01T00:00:00.000Z' },
+    { starting_date: '2027-02-29' },
+    { ending_date: '2028-02-30' },
+    { starting_date: '2028-03-01', ending_date: '2028-02-29' },
+  ])('rejects invalid schedule dates %j', async (dates) => {
+    const { response } = await save(dates, {});
+    expect(response.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('keeps the saved dates when an older app only renames the class', async () => {
