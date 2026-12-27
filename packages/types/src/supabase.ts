@@ -30032,6 +30032,8 @@ export type Database = {
           student_user_id: string;
           teacher_user_id: string | null;
           tutor_comment: string | null;
+          tutor_coverage: string | null;
+          tutor_coverage_changed_at: string | null;
           updated_at: string;
           ws_id: string;
         };
@@ -30054,6 +30056,8 @@ export type Database = {
           student_user_id: string;
           teacher_user_id?: string | null;
           tutor_comment?: string | null;
+          tutor_coverage?: string | null;
+          tutor_coverage_changed_at?: string | null;
           updated_at?: string;
           ws_id: string;
         };
@@ -30075,6 +30079,8 @@ export type Database = {
           student_user_id?: string;
           teacher_user_id?: string | null;
           tutor_comment?: string | null;
+          tutor_coverage?: string | null;
+          tutor_coverage_changed_at?: string | null;
           updated_at?: string;
           ws_id?: string;
         };
@@ -38693,6 +38699,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      save_tutoring_coverage: {
+        Args: {
+          p_actor: string;
+          p_revision: string;
+          p_session: string;
+          p_text: string;
+          p_ws: string;
+        };
+        Returns: boolean;
+      };
       save_tutoring_hours_default: {
         Args: {
           p_actor: string;
@@ -39709,6 +39725,16 @@ export type Database = {
       tutoring_learner_weekdays_valid: {
         Args: { p_days: number[] };
         Returns: boolean;
+      };
+      tutoring_manual_review: {
+        Args: {
+          p_actor: string;
+          p_group: string;
+          p_send: boolean;
+          p_student: string;
+          p_ws: string;
+        };
+        Returns: Json;
       };
       unlink_contact_account_link: {
         Args: {
