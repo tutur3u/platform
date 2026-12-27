@@ -29,7 +29,7 @@ Credentials in a URL are never logged.
 
 | Push | Result |
 | --- | --- |
-| `main` / `production`, fast-forward | allowed |
+| `main` / `production`, fast-forward | refused on PR-only repositories by a PR-aware guard. Older guards may permit it locally. Never push directly to `tutur3u/platform` main. |
 | `main` / `production`, non-fast-forward, create or delete | refused; no override |
 | new work branch outside protected names and existing-only prefixes | allowed and logged |
 | other existing work branch | refused by default (`existingBranches: "allow"` to permit); overridable |

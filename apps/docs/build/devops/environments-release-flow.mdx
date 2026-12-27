@@ -31,8 +31,25 @@ or dependency resolutions.
 
 ## Version Pull Requests
 
-For an authorized release, the release owner puts the generated versions,
-changelogs and `.release-please-manifest.json` on a work branch. Follow the
+The release owner generates the proposed files outside the disabled job.
+`bun git-release-please` selects an existing release branch and cannot generate
+these files.
+
+1. Record the authorized `production` SHA. Use a read-only repository client
+   and a pinned Release Please version. Load `release-please-config.json` and
+   `.release-please-manifest.json` from that branch with
+   [Manifest.fromManifest](https://github.com/googleapis/release-please/blob/main/src/manifest.ts).
+2. Call `manifest.buildPullRequests()` and pass each candidate's `updates`
+   to [github.buildChangeSet](https://github.com/googleapis/release-please/blob/main/src/github.ts)
+   with `production` as the source branch. Stop if the branch moved. An empty
+   candidate list means there is no release to submit.
+3. On a clean work branch from `main`, compare each generated path's
+   `originalContent` with the work branch. For a new file, require that the
+   path is absent. Stop on divergence and reconcile the release inputs before
+   regenerating. Apply only the generated version, changelog and manifest
+   changes. Verify the component list and published changelog boundaries.
+
+Follow the
 [guarded PR procedure](/build/development-tools/git-guard#open-a-required-pull-request)
 and squash-merge the reviewed PR into `main` after required checks pass. Every
 workspace's version is also recorded in `bun.lock`, and the TypeScript Type

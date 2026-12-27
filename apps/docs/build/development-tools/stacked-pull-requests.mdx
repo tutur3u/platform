@@ -256,11 +256,17 @@ PRs must all be within the authorized scope and pass the gates.
 | Middle | All unmerged layers through that PR |
 | Top | All remaining layers |
 
-Recheck the trunk, membership, bases and head SHAs immediately before
-submitting the verified prefix. Run `gh stack merge <highest-verified-pr> --squash --yes`.
-If any pin changed, repeat verification before submitting. If only the bottom
-layer qualifies, pass its PR number. If the client cannot enforce squash, stop
-and use a supported native squash operation. Never bypass repository rules.
+Before submission, have each branch owner freeze pushes and automated updates
+to every included head. Keep the freeze through the merge or withdrawal from
+the queue. Under that freeze, verify the trunk, membership, bases and head SHAs
+against the approved revisions and their checks. If any pin changed, stop and
+repeat verification. If a freeze cannot be maintained, use a native operation
+that enforces every expected head SHA or stop.
+
+Run `gh stack merge <highest-verified-pr> --squash --yes` only under the freeze.
+If only the bottom layer qualifies, pass its PR number. If the client cannot
+enforce squash, stop and use a supported native squash operation. Never bypass
+repository rules.
 
 Merge queues may enqueue the selected group and split it across consecutive
 merge groups. Queued is not merged; wait for every selected PR's merged state and
