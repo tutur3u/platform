@@ -948,9 +948,15 @@ test('package publish workflows release from main version bumps', () => {
       assertNeedsReferencesAreDeclared({ jobBlock, jobName, workflowName });
     }
 
-    assert.match(workflow, /\n {2}push:\n {4}branches:\s*\[main\]/);
-    assert.match(workflow, new RegExp(`"${packagePath}/package\\.json"`));
-    assert.match(workflow, new RegExp(`"\\.github/workflows/${workflowName}"`));
+    assert.doesNotMatch(workflow, /^  push:/m);
+    assert.match(workflow, /^  workflow_dispatch:/m);
+    assert.ok(
+      workflow.includes(`PACKAGE_MANIFEST: "${packagePath}/package.json"`)
+    );
+    assert.ok(checkVersionBumpJob.includes('inputs.source_sha == github.sha'));
+    assert.ok(
+      releaseGateJob.includes('HOURLY_SOURCE_SHA: ${{ inputs.source_sha }}')
+    );
     assert.match(
       workflow,
       /\nconcurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: false\n/
