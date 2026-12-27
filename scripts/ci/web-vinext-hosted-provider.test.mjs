@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import {
+  assertOutputModules,
+  reconcileLostUpload,
+} from './web-vinext-hosted-upload-reconcile.mjs';
+import { sha256 } from './web-vinext-sealed-artifact.mjs';
 import {
   assertSettingsProjection,
   assertUploadedNext,
@@ -487,4 +495,36 @@ test('a smoke status mismatch carries only the probe path and statuses', async (
     });
     return true;
   });
+});
+
+test('success and lost replies require the actual version upload modules', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'version-output-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const output = join(root, 'uploaded');
+  const ledger = join(root, 'ledger');
+  const retryBlocked = join(root, 'blocked');
+  writeFileSync(ledger, 'sent');
+  mkdirSync(output);
+  const bytes = Buffer.from('export default {}');
+  const expectedModules = { 'entry.mjs': sha256(bytes) };
+  const inspect = () => assertOutputModules(output, expectedModules);
+  const reconcile = () =>
+    reconcileLostUpload({ output, expectedModules, ledger, retryBlocked });
+  const mismatch = /Uploaded module bytes differ from seal/;
+  assert.throws(() => assertOutputModules(output, {}), /missing sealed/);
+  assert.throws(inspect, mismatch);
+  await assert.rejects(reconcile(), mismatch);
+  const entry = join(output, 'entry.mjs');
+  writeFileSync(entry, bytes);
+  inspect();
+  const alias = join(root, 'alias');
+  symlinkSync(output, alias, 'dir');
+  assert.throws(() => assertOutputModules(alias, expectedModules), /directory/);
+  writeFileSync(entry, 'different');
+  assert.throws(inspect, mismatch);
+  await assert.rejects(reconcile(), mismatch);
+  writeFileSync(entry, bytes);
+  writeFileSync(join(output, 'unexpected.wasm'), 'extra');
+  assert.throws(inspect, mismatch);
+  await assert.rejects(reconcile(), mismatch);
 });
