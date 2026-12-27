@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -497,6 +498,38 @@ export async function captureGatewaySettings(request = gatewayRequest) {
   };
 }
 
+// cf emits the API result as JSON on stdout. Never echo the raw response.
+export function checkFamilySecrets({ worker, required }, run = spawnSync) {
+  if (
+    typeof worker !== 'string' ||
+    !/^[a-z0-9-]+$/u.test(worker) ||
+    !Array.isArray(required)
+  )
+    throw new Error('invalid family secret specification');
+  const cwd = resolve(ROOT, 'apps/gateway');
+  const result = run(
+    resolve(cwd, 'node_modules/.bin/cf'),
+    ['workers', 'secrets', 'list', '--worker', worker],
+    { cwd, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  if (result.error || result.status !== 0)
+    throw new Error(`${worker}: secret inventory failed`);
+  let entries;
+  try {
+    entries = JSON.parse(result.stdout);
+  } catch {
+    throw new Error(`${worker}: invalid secret inventory`);
+  }
+  if (
+    !Array.isArray(entries) ||
+    entries.some((entry) => typeof entry?.name !== 'string' || !entry.name)
+  )
+    throw new Error(`${worker}: invalid secret inventory`);
+  const names = new Set(entries.map((entry) => entry.name));
+  if (!required.every((name) => names.has(name)))
+    throw new Error(`${worker}: missing a required secret name`);
+}
+
 async function main([command, ...args]) {
   if (command === 'capture') {
     const snapshot = await captureGatewaySettings();
@@ -510,18 +543,20 @@ async function main([command, ...args]) {
     await assertServingGateway(snapshot.result);
     return 0;
   }
-  if (command === 'family-spec') {
+  if (command === 'family-spec' || command === 'check-family-secrets') {
     const read = (path) =>
       JSON.parse(readFileSync(resolve(ROOT, path), 'utf8'));
-    console.log(
-      JSON.stringify(
-        familySpec(
-          args[0] ?? '',
-          read('apps/web/cloudflare/opennext/families.json'),
-          read('apps/web/cloudflare/vinext/families.json')
-        )
-      )
+    const spec = familySpec(
+      args[0] ?? '',
+      read('apps/web/cloudflare/opennext/families.json'),
+      read('apps/web/cloudflare/vinext/families.json')
     );
+    if (command === 'check-family-secrets') {
+      checkFamilySecrets(spec);
+      console.log(`${spec.worker}: required secret names present`);
+    } else {
+      console.log(JSON.stringify(spec));
+    }
     return 0;
   }
   if (command === 'required-secrets') {
@@ -568,7 +603,7 @@ async function main([command, ...args]) {
     return 0;
   }
   throw new Error(
-    'usage: gateway-deploy-config.mjs capture <settings.json> | assert-current <settings.json> | write <settings.json> <out.json> | required-secrets <wrangler.jsonc> | family-spec <id>'
+    'usage: gateway-deploy-config.mjs capture <settings.json> | assert-current <settings.json> | write <settings.json> <out.json> | required-secrets <config.jsonc> | family-spec <id> | check-family-secrets <id>'
   );
 }
 
