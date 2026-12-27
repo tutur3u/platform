@@ -171,7 +171,11 @@ in the admission verifier through the security review process.
 
 ## Label-gated heavy PR CI (`ready-for-ci`)
 
-Heavy PR workflows require the `ready-for-ci` label. Non-draft pull requests from the same repository are eligible on `opened` and `ready_for_review`; forks are excluded from automatic admission. Independent review and green exact-head CI remain separate merge requirements. Run focused pre-push checks on an admitted development machine to reduce avoidable first-run failures. Skipped checks are not executed verification.
+Authors may apply `ready-for-ci` immediately to ordinary internal pull requests.
+Review outside contributions before admitting their code to heavy CI. Use
+the PR checks once per revision and avoid duplicate manual branch runs.
+Independent approval and successful checks on the current revision are both
+required before squash merge. Run focused pre-push checks on an admitted development machine to reduce avoidable first-run failures. Skipped checks are not executed verification.
 
 `auto-ready-for-ci.yaml` labels eligible pull requests using live pull-request metadata. It runs hosted metadata-only code from the base branch, without checking out or executing PR code. It is always-on admission automation rather than an affected-path validation job. Configure `CI_ADMISSION_TOKEN` as a token scoped only to this repository, with issues write and pull requests read permissions. A GitHub App installation token requires an existing rotation supplier; a fine-grained token requires expiry and renewal ownership. No token is created or installed by the workflow. Do not reuse the release administrator token.
 

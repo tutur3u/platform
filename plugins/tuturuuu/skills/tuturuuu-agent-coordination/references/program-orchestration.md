@@ -265,10 +265,10 @@ propagation; keep exact source and pending commitments in the private owner stor
 
 ## Completion and publication
 
-Finished repository work includes an owned, verified commit and a normal push to
-main or the appropriate authorized branch without another user prompt. Preserve
-explicit publication holds, branch protection and review/release gates; use a
-review branch when direct main publication is not admitted. Follow
+Publish verified work to the authorized branch without another prompt. On
+`tutur3u/platform`, always use a pull request and squash merge for main.
+Follow the [repository admission rules](../../../../../AGENTS.md) for review,
+CI and private fixes. Keep explicit publication and release holds. Follow
 [$tuturuuu-commit](../../tuturuuu-commit/SKILL.md) for exact staging and checks.
 Verify the remote SHA and report commit, push and remaining CI/release status
 separately. Publish each verified increment once its required checks pass; an

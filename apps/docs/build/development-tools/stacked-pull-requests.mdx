@@ -1,6 +1,6 @@
 ---
 title: "Stacked Pull Requests"
-description: "Use native GitHub stacks, when the user explicitly asks for pull requests, for dependent PR work, cascading updates, and verified merges."
+description: "Use GitHub stacks for dependent PR work, cascading updates, and verified merges."
 updatedAt: "2026-12-26"
 audience: developers
 ---
@@ -10,13 +10,12 @@ audience: developers
 You may create remote work branches on `tutur3u/platform` and `upskii/platform`
 without asking. Give each branch one named owner. Before pushing to the public
 platform repository, follow the independent content review in the
-[Git guard guide](/build/development-tools/git-guard). Keep `main` in the
-landing queue with internal review, `bun check:changed`, a fast-forward push
-and the usual sync.
+[Git guard guide](/build/development-tools/git-guard). Every change to
+`tutur3u/platform` main goes through a squash-merged pull request. Open
+pull requests on `upskii/platform` only at the user's explicit request.
 
 Use [native GitHub stacked pull requests](https://gh.io/stacks-overview)
-only when the user explicitly asks for pull requests and the changes depend on
-one another. The rest of this page applies to those stacks. Split large dependent
+when authorized changes depend on one another. Split large dependent
 work into focused layers and continue on the next layer while earlier layers are
 reviewed. Keep independent changes on separate branches from `main`, and keep a
 single focused change in one PR.
@@ -37,7 +36,7 @@ to leave an earlier layer unverified.
 | Workflow | When to use it | Merge behavior |
 | --- | --- | --- |
 | Native GitHub stack | Default for dependent PRs with branches in the same repository | GitHub tracks membership and merges a contiguous prefix; remaining work is rebased/retargeted |
-| Manual base chain | Cross-fork work or a concrete native-feature/tooling limitation | Merge parents individually with merge commits, verify retargeting, and rerun child gates |
+| Manual base chain | Cross-fork work or a concrete native-feature/tooling limitation | Squash parents individually, verify retargeting, and rerun child gates |
 | Independent PRs | Changes with no dependency | Each targets `main` and can land independently |
 
 Native stacks require same-repository branches and fully linear history. Cross-fork
@@ -257,64 +256,9 @@ PRs must all be within the authorized scope and pass the gates.
 | Middle | All unmerged layers through that PR |
 | Top | All remaining layers |
 
-For a native stack, use the official stack merge operation with an explicit PR
-and merge method:
-
-```bash
-gh stack merge <highest-verified-pr-number> --merge --yes
-```
-
-Do not use a bare non-interactive `gh stack merge`: it can select the entire
-stack. Native merges support merge, squash, and rebase; `--merge` remains our
-normal choice. The extension checks only basic PR state before asking GitHub to
-merge and has no equivalent to `gh pr merge --match-head-commit`. Installed
-`gh stack` v0.2.1 also omits `bypass_rules`; its help's unsupported-bypass claim
-is a client limitation, not an API limitation. Re-read all selected heads and
-gates immediately before invoking it; changed pins require validation again.
-Do not apply the ordinary single-PR admin merge endpoint to native stacks.
-
-### Authorized native administrator merge
-
-Normal atomic merging of a verified prefix remains the default. For an explicitly
-user-authorized administrator merge blocked only by repository policy, prefer the
-supported [asynchronous REST merge API](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously)
-with boolean `bypass_rules: true` over dissolving native membership. GitHub's
-[stack merge requirements](https://docs.github.com/en/pull-requests/reference/stacked-pull-requests#merge-requirements)
-restrict bypass to the bottom PR; it cannot merge a higher prefix or whole stack.
-The OpenAPI's general downstack description does not remove this restriction.
-Confirm the authenticated actor has permission to bypass the applicable rules. Authorization
-and actor permission are both required; this is not permission to bypass CI or
-change rulesets/security settings. Retain the complete prefix's scope, successful
-applicable exact-head CI, review resolution and required-review evidence, and
-quiet windows before proceeding.
-
-Immediately re-read native membership, every selected head/base, trunk SHA and
-all gates against the retained pins. The API's `sha` guards only the selected
-target head, not each lower head or the trunk; any movement requires reassessment.
-Select only the current bottom unmerged PR with its pinned head:
-
-```bash
-gh api --method PUT repos/tutur3u/platform/pulls/<bottom-pr>/merge-async \
-  -H 'Accept: application/vnd.github+json' \
-  -H 'X-GitHub-Api-Version: 2026-03-10' \
-  -f sha=<bottom-head-sha> -f merge_method=merge -f merge_action=direct_merge \
-  -F bypass_rules=true
-```
-
-`-F` sends a boolean; `-f bypass_rules=true` would send a string. Retain the
-HTTP status/body and any operation UUID. HTTP 200 can mean already merged or
-already queued and may omit the UUID: inspect the body and actual PR state.
-Only when a UUID is present, read that exact operation with
-`GET /repos/tutur3u/platform/pulls/<bottom-pr>/merge-async/<uuid>`.
-HTTP 202, pending or enqueued means acceptance, not completion. Record the actual
-terminal result, verify the bottom PR merged and record the resulting trunk SHA
-before advancing.
-Re-read the remaining native group, heads, bases, diffs, exact-head CI, reviews and
-quiet windows before each successor; automatic rebase/retargeting can change pins.
-Repeat bypass only for a newly verified bottom PR within explicit authorization.
-On HTTP 409, inspect the existing UUID/options and actual server state without
-blind retry. Unknown or rejected outcomes remain unresolved. API schema support
-alone does not prove a successful merge.
+Use squash merge for every layer entering `tutur3u/platform` main. If the
+stack tool cannot honor squash protection, land the verified bottom PR first
+and recheck the remaining layers. Never bypass repository rules.
 
 Merge queues may enqueue the selected group and split it across consecutive
 merge groups. Queued is not merged; wait for every selected PR's merged state and
@@ -333,16 +277,10 @@ to merge into main alone does not authorize `bun git-sync`.
 
 ## Manual base-chain fallback
 
-Without native membership, merge one PR at a time, parents first. Use a merge
-commit (`gh pr merge <parent> --merge --match-head-commit <head-sha>`) to keep
-parent ancestry reachable from `main`. Squash/rebase merges can make child diffs
-repeat already landed work; repair the child deliberately and rerun its gates.
-
-Confirm each child's `baseRefName`, diff, and checks after the parent merges.
-Retarget with `gh pr edit <child> --base main` if needed. A base edit may not
-trigger the configured workflows, so verify actual runs rather than assuming CI
-restarted. Do not delete remote parent branches outside the PR merge flow:
-dependent PRs can close instead of retargeting.
+Squash one parent at a time after verifying its head. Confirm retargeting
+before deleting its branch. Replay only the child's own commits onto the
+updated base, verify the resulting diff and run checks for the new head.
+Coordinate with the owner before updating a dependent branch.
 
 ## Cleanup
 

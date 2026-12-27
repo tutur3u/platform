@@ -15,13 +15,10 @@ deleting or recreating someone else's branch.
 `tutur3u/platform` is public. Before each push, have someone other than the
 author check every commit outside `main` for secrets, personal data, private
 notes and details of unfixed security issues. Keep all such material private.
-Creating a branch does not authorize opening a pull request.
-
-Use the landing queue for `main`. Review the changes, rebase onto `origin/main`,
-commit with the configured identity and DCO sign-off, then push a fast-forward
-and run `bun git-sync` when cleared. The guard checks ancestry locally. It
-does not establish ownership, check queue approval or inspect commit contents.
-The repository's own pre-push hook can still reject the push.
+On `tutur3u/platform`, squash-merge reviewed pull requests into `main`.
+Direct pushes are prohibited even when a local ancestry check succeeds.
+Keep security repairs private until the fix is live. On `upskii/platform`,
+opening a pull request requires an explicit user request.
 
 ## What it enforces
 
@@ -56,15 +53,11 @@ working directory's remotes. A GraphQL creation whose repository cannot be
 resolved is refused. Every other `gh` command passes straight to the real `gh`
 without starting Bun.
 
-### Release flows that keep working
+### Generated release changes
 
-- release-please, Dependabot and the `release-*-package` workflows push from
-  GitHub Actions, so client hooks never see them.
-- `bun git-sync` pushes `main` as a fast-forward.
-- `bun git-release-please` merges locally into `main`, then pushes `main` as a
-  fast-forward.
-- `scripts/tuturuuu-bot-token.js` skips local hooks for its task branch push.
-  The gh guard still checks its `gh pr create` command when the shim is active.
+Release Please and Dependabot changes enter `tutur3u/platform` through the
+same protected squash pull requests. Local commands that merge into or push
+directly to main cannot publish these changes.
 
 ## Install and operate
 
