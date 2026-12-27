@@ -131,8 +131,17 @@ jobs:
       - name: Verify local Vite Worker preview boundaries
         run: node --test scripts/verify-preview-runtime.mjs
         working-directory: apps/colab
-      - run: bun x --no-install wrangler deploy --dry-run
+      - name: Check Colab conversion constraints
+        run: node --test scripts/ci/colab-cf-qualification.test.mjs
+      - name: Compare the baked Colab bundle and assets with cf Build Output
         working-directory: apps/colab
+        run: |
+          set -euo pipefail
+          node scripts/bake-build-commit.mjs
+          bun x --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/colab-upload"
+          node ../../scripts/ci/colab-cf-qualification.mjs ./*.jsonc "$RUNNER_TEMP/colab-upload" "$RUNNER_TEMP/colab-cf"
+          node ../../scripts/ci/void-cf-publisher.mjs dry-run --build "$RUNNER_TEMP/colab-cf"
+          node ../../scripts/ci/cf-build-output-tree.mjs verify "$RUNNER_TEMP/colab-cf" "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: colab-assets-${{ github.sha }}
