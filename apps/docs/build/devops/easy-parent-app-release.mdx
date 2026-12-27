@@ -1,16 +1,16 @@
 ---
 title: "EASY parent app release"
 description: "Create the signing keys, build, check and upload the EASY Learning Center parent app, and undo each step."
-updatedAt: "2026-12-24"
+updatedAt: "2026-12-27"
 audience: developers
 ---
 
 The [EASY Parent App Build](https://github.com/tutur3u/platform/blob/main/.github/workflows/easy-parent-app-build.yaml)
 workflow builds, signs and checks the Android or iPhone app
-`com.tuturuuu.partner.easylearningcenter`. It uploads nothing. A person uploads
-the checked file by hand.
+`com.tuturuuu.partner.easylearningcenter`. Manual runs keep the checked file for handoff.
+Main pushes automatically upload an internal iPhone preview.
 
-EASY has its own signing keys in its own GitHub environment. The workflow never
+EASY has its own signing keys in dedicated GitHub environments. The workflow never
 contacts the [mobile deployment vault](/build/devops/mobile-store-deployment), so
 it cannot reach the Tuturuuu app's keys, and that app's store workflow does not
 know EASY.
@@ -290,3 +290,23 @@ Stop at the first error, note which steps finished, and undo only those.
 | iPhone build uploaded | It cannot be deleted. Expire it in TestFlight and use a new build number |
 | Android build uploaded | Replace it with a higher build number. For a new key, ask Google for an upload key reset |
 | A key seen in a log or message | Treat it as leaked and delete the secret at once. Android: request a reset. iPhone: ask for the revocation under [If a key is lost](#if-a-key-is-lost) |
+
+## Automatic internal previews
+
+A push to main under `apps/easy-learning-center-react-native/` queues the
+EASY workflow. It waits for the four main checks on that commit and verifies
+them again before signing and uploading. The build number is the workflow run
+number prefixed with 1. Reconcile an uncertain delivery in App Store Connect
+before attempting another upload. A rerun keeps its number.
+
+The internal entry uses fictional data in memory. It never creates the online
+services. The signed app must carry both the offline marker and Apple's
+internal-only distribution flag. Store verification rejects the marker. The
+manual path keeps its reviewer and does not upload. Android pushes stop at the
+unsigned bundle until Play signing is available.
+
+The main-only environment `easy-testflight-internal` holds the dedicated
+distribution and upload secrets. Keep its Apple certificate, profile, team,
+key ID and issuer ID there too. Only the upload step receives the API key.
+The internal group gets new builds automatically after Apple processes them.
+Verify membership, processing and an actual TestFlight install separately.

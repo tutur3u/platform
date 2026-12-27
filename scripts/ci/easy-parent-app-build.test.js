@@ -16,7 +16,15 @@ const KEYS = {
 };
 const PLATFORMS = ['android', 'ios'];
 const READ = { actions: 'read', contents: 'read' };
-const ADMISSION = `node scripts/ci/workflow-release-admission.mjs ${APP} --require-explicit-source`;
+const ADMISSION = `node ${APP}/distribution/admit.mjs`;
+const INTERNAL = 'easy-testflight-internal';
+const IOS_ENV =
+  "${{ github.event_name == 'push' && 'easy-testflight-internal' || 'easy-store-beta' }}";
+const PUSH =
+  "github.repository == 'tutur3u/platform' && github.event_name == 'push' && github.ref == 'refs/heads/main'";
+const PUBLIC = `[[ "$CERTIFICATE" =~ ^[A-Za-z0-9+/=]+$ && "$TEAM" = 8H6TTBD6T8 ]] || exit 1
+echo "certificate=$CERTIFICATE" >> "$GITHUB_OUTPUT"
+echo "team=$TEAM" >> "$GITHUB_OUTPUT"`;
 /** Actions that may run next to a signing key. All others are refused. */
 const SIGNING_ACTIONS =
   /^(?:actions\/(?:checkout|setup-java|upload-artifact|download-artifact)@[0-9a-f]{40}|\.\/\.github\/actions\/select-xcode-ios-sdk)$/u;
@@ -37,7 +45,19 @@ function problems({ jobs, ...shared }) {
 
   rule(secretsIn(shared).length === 0, 'no secret for every job');
 
-  rule(same(Object.keys(on), ['workflow_dispatch']), 'started by hand only');
+  rule(
+    same(Object.keys(on), ['push', 'workflow_dispatch']) &&
+      same(on.push, { branches: ['main'], paths: [APP + '/**'] }),
+    'only main app pushes and manual dispatch'
+  );
+  rule(
+    shared.env.EASY_TESTFLIGHT_INTERNAL_ONLY === 'true' &&
+      shared.env.EASY_OFFLINE_DEMO === "${{ github.event_name == 'push' }}" &&
+      shared.env.BUILD_NUMBER ===
+        "${{ inputs.build_number || format('1{0}', github.run_number) }}" &&
+      shared.concurrency.queue === 'max',
+    'internal builds use rising numbers'
+  );
   const { inputs } = on.workflow_dispatch;
   rule(
     same(Object.keys(inputs), ['platform', 'build_number', 'expected_sha']) &&
@@ -67,11 +87,44 @@ function problems({ jobs, ...shared }) {
   rule(
     jobs.admit.if.includes("github.ref == 'refs/heads/main'") &&
       jobs.admit.if.includes("github.event_name == 'workflow_dispatch'") &&
-      jobs.admit.steps.some(({ run }) => run === ADMISSION),
+      jobs.admit.steps.some(({ run }) => run === ADMISSION + ' --wait'),
     'main only'
   );
 
+  const upload = jobs['upload-internal'];
+  const last = upload.steps.at(-1);
+  rule(
+    upload.if === PUSH &&
+      upload.environment === INTERNAL &&
+      same(upload.needs, ['admit', 'check-ios']) &&
+      same(upload.permissions, READ),
+    'only checked main builds upload'
+  );
+  rule(
+    same(secretsIn(upload), ['secrets.EASY_ASC_PRIVATE_KEY']) &&
+      last.env?.EASY_ASC_PRIVATE_KEY ===
+        '${{ secrets.EASY_ASC_PRIVATE_KEY }}' &&
+      last.env?.EASY_CHECKED_SHA256 === '${{ needs.check-ios.outputs.sha256 }}',
+    'upload key isolated'
+  );
+  rule(
+    upload.steps.length === 5 &&
+      upload.steps[0].with?.ref === '${{ github.sha }}' &&
+      upload.steps[1].run === ADMISSION &&
+      upload.steps[3].with?.name === 'easy-ios-checked' &&
+      upload.steps.every(({ uses, run }, index) =>
+        index === 1 || index === 4 ? !uses : !run && SIGNING_ACTIONS.test(uses)
+      ) &&
+      last.run ===
+        `bash ${APP}/distribution/upload-internal.sh "$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa" "$BUILD_NUMBER"`,
+    'only the upload script sees the upload key'
+  );
+  rule(
+    jobs['sign-android'].if === "github.event_name == 'workflow_dispatch'",
+    'no automatic store signing'
+  );
   for (const [name, job] of Object.entries(jobs)) {
+    if (name === 'upload-internal') continue;
     if (KEYS[name]) continue;
     rule(!job.environment, `${name}: no protected environment`);
     rule(secretsIn(job).length === 0, `${name}: no secret`);
@@ -85,7 +138,10 @@ function problems({ jobs, ...shared }) {
     rule(same(compile.needs, ['admit']), `${platform}: admitted first`);
     rule(!compile.permissions, `${platform}: compiles without extra access`);
 
-    rule(sign.environment === 'easy-store-beta', `${platform}: environment`);
+    rule(
+      sign.environment === (platform === 'ios' ? IOS_ENV : 'easy-store-beta'),
+      `${platform}: environment`
+    );
     rule(same(sign.permissions, READ), `${platform}: signs read-only`);
     rule(
       same(sign.needs, ['admit', `compile-${platform}`]),
@@ -123,7 +179,11 @@ function problems({ jobs, ...shared }) {
     );
     rule(
       sign.steps.every(
-        ({ run }) => !run || run === ADMISSION || run === signing[0]?.run
+        ({ run }) =>
+          !run ||
+          run === ADMISSION ||
+          run === signing[0]?.run ||
+          (platform === 'ios' && run.trim() === PUBLIC)
       ),
       `${platform}: no other command next to the key`
     );
@@ -161,7 +221,33 @@ const step = (jobs, job, name) => {
 };
 
 for (const [rule, change] of [
-  ['started by hand only', (w) => (w.on.push = { branches: ['main'] })],
+  ['only main app pushes and manual dispatch', (w) => (w.on.pull_request = {})],
+  [
+    'only main app pushes and manual dispatch',
+    (w) => w.on.push.branches.push('other'),
+  ],
+  [
+    'internal builds use rising numbers',
+    (w) => (w.env.EASY_TESTFLIGHT_INTERNAL_ONLY = 'false'),
+  ],
+  [
+    'only checked main builds upload',
+    ({ jobs }) => delete jobs['upload-internal'].if,
+  ],
+  [
+    'only checked main builds upload',
+    ({ jobs }) => (jobs['upload-internal'].needs = ['sign-ios']),
+  ],
+  [
+    'upload key isolated',
+    ({ jobs }) =>
+      delete jobs['upload-internal'].steps.at(-1).env.EASY_CHECKED_SHA256,
+  ],
+  [
+    'only the upload script sees the upload key',
+    ({ jobs }) => (jobs['upload-internal'].steps.at(-1).run += ' && env'),
+  ],
+  ['no automatic store signing', ({ jobs }) => delete jobs['sign-android'].if],
   [
     'no input chooses the app',
     (w) => (w.on.workflow_dispatch.inputs.app_id = { required: true }),
@@ -329,7 +415,9 @@ test("no other workflow or action names EASY's environment", () => {
     .readdirSync(github, { recursive: true })
     .filter((file) => /\.ya?ml$/u.test(file))
     .filter((file) =>
-      /easy-store-beta/iu.test(fs.readFileSync(path.join(github, file), 'utf8'))
+      /easy-store-beta|easy-testflight-internal/iu.test(
+        fs.readFileSync(path.join(github, file), 'utf8')
+      )
     );
   assert.deepEqual(naming, [path.join('workflows', FILE)]);
 });
@@ -340,4 +428,51 @@ test("the Tuturuuu app's store workflow does not know EASY", () => {
     'utf8'
   );
   assert.doesNotMatch(stores, /easy/iu);
+});
+
+test('admission refuses forks, other refs, stale CI and substituted source', async () => {
+  const { admitPush } =
+    await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
+  const head = 'a'.repeat(40);
+  const repository = { full_name: 'tutur3u/platform' };
+  const env = {
+    GITHUB_EVENT_NAME: 'push',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_SHA: head,
+    SOURCE_SHA: head,
+    GITHUB_REPOSITORY: repository.full_name,
+  };
+  const run = {
+    id: 1,
+    run_attempt: 1,
+    run_number: 1,
+    head_sha: head,
+    head_branch: 'main',
+    event: 'push',
+    repository,
+    head_repository: repository,
+    status: 'completed',
+    conclusion: 'success',
+  };
+  const gh = ([, url]) =>
+    url.includes('/git/ref/')
+      ? { ref: env.GITHUB_REF, object: { sha: head } }
+      : { workflow_runs: [run] };
+  const verify = () => new Proxy({}, { get: () => ({ source: head }) });
+  const admit = (overrides = {}, checks = verify) =>
+    admitPush({ ...env, ...overrides }, head, gh, undefined, checks);
+  assert.equal(admit(), head);
+  for (const change of [
+    { GITHUB_REPOSITORY: 'fork/platform' },
+    { GITHUB_EVENT_NAME: 'pull_request' },
+    { GITHUB_REF: 'refs/tags/main' },
+    { SOURCE_SHA: 'b'.repeat(40) },
+  ])
+    assert.throws(() => admit(change));
+  assert.throws(() => admit({}, () => ({})));
+  run.conclusion = 'failure';
+  assert.throws(() => admit());
+  run.conclusion = 'success';
+  run.head_repository = { full_name: 'fork/platform' };
+  assert.throws(() => admit());
 });
