@@ -80,19 +80,47 @@ export async function checkMain(env, read = get) {
     throw new Error('Build commit is outside protected main history');
 }
 
+// Compare directory identities, not the truncated list of files on a large diff.
+async function inputsAt(commit, read) {
+  async function entries(sha) {
+    const { tree, truncated } = await read('git/trees/' + sha);
+    if (truncated !== false || !Array.isArray(tree))
+      throw new Error('Incomplete Desktop inputs');
+    return (path, type = 'tree') => {
+      const entry = tree.find((item) => item.path === path);
+      if (entry?.type !== type || !/^[a-f0-9]{40}$/u.test(entry.sha))
+        throw new Error('Missing Desktop input');
+      return entry.sha;
+    };
+  }
+  const root = await entries(commit);
+  const [apps, scripts, github] = await Promise.all(
+    ['apps', 'scripts', '.github'].map((name) => entries(root(name)))
+  );
+  const workflows = await entries(github('workflows'));
+  return [
+    apps('desktop'),
+    scripts('desktop-canary'),
+    scripts('desktop-deployment'),
+    scripts('desktop-nightly'),
+    scripts('safe-fs.js', 'blob'),
+    workflows(workflow, 'blob'),
+  ].join(':');
+}
+
 // The same workflow also runs Nightly. A green workflow with a skipped
 // Canary build is not an attempt. Inspect attempt one even after a rerun.
 export async function shouldBuild(env, read = get) {
   await checkMain(env, read);
   if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') return true;
-  if (!['push', 'schedule'].includes(env.GITHUB_EVENT_NAME))
+  if (env.GITHUB_EVENT_NAME !== 'schedule')
     throw new Error('Unexpected Canary trigger');
   const sha = env.GITHUB_SHA;
   const { workflow_runs: runs, total_count: count } = await read(
-    `actions/workflows/${workflow}/runs?branch=main&head_sha=${sha}&per_page=100`
+    `actions/workflows/${workflow}/runs?branch=main&per_page=100`
   );
   if (
-    runs.length !== count ||
+    runs.length !== Math.min(count, 100) ||
     !runs.some((run) => String(run.id) === env.GITHUB_RUN_ID)
   )
     throw new Error('Incomplete Canary history');
@@ -100,7 +128,7 @@ export async function shouldBuild(env, read = get) {
     if (String(run.id) === env.GITHUB_RUN_ID || run.status !== 'completed')
       continue;
     if (
-      run.head_sha !== sha ||
+      !/^[a-f0-9]{40}$/u.test(run.head_sha ?? '') ||
       run.head_branch !== 'main' ||
       !Number.isSafeInteger(run.id)
     )
@@ -109,13 +137,27 @@ export async function shouldBuild(env, read = get) {
       `actions/runs/${run.id}/attempts/1/jobs?per_page=100`
     );
     if (jobs.length !== total) throw new Error('Incomplete Canary jobs');
-    if (
+    const attempted = jobs.some(
+      (job) => job.name === 'canary-build' && job.conclusion !== 'skipped'
+    );
+    // A clean no-change timer already established the same input set.
+    const unchanged =
+      run.event === 'schedule' &&
+      run.conclusion === 'success' &&
       jobs.some(
-        (job) => job.name === 'canary-build' && job.conclusion !== 'skipped'
-      )
-    )
-      return false;
+        (job) => job.name === 'canary-admission' && job.conclusion === 'success'
+      ) &&
+      jobs.some(
+        (job) => job.name === 'canary-build' && job.conclusion === 'skipped'
+      );
+    if (!attempted && !unchanged) continue;
+    if (run.head_sha === sha) return false;
+    const [before, current] = await Promise.all(
+      [run.head_sha, sha].map((commit) => inputsAt(commit, read))
+    );
+    return before !== current;
   }
+  if (runs.length < count) throw new Error('Incomplete Canary history');
   return true;
 }
 
@@ -126,7 +168,7 @@ if (
   if (process.argv[2] === 'admit') {
     const build = await shouldBuild(process.env);
     appendFileSync(process.env.GITHUB_OUTPUT, `build=${build}\n`);
-    if (!build) console.log('Canary already attempted for this main commit');
+    if (!build) console.log('Desktop inputs already checked');
   } else {
     await checkMain(process.env);
   }

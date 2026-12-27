@@ -59,8 +59,6 @@ const prExceptions = {
 };
 const mainExceptions = {
   ...prExceptions,
-  'desktop-nightly-release.yaml':
-    'Private Canary serializes with manual builds and replaces only pending work',
   'easy-parent-app-build.yaml':
     'One queue keeps TestFlight build numbers increasing and lets each upload finish',
   'supabase-staging.yaml':

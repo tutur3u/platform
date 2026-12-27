@@ -18,7 +18,6 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
   const on = workflow.split('\non:\n')[1].split('\npermissions:')[0];
   assert.deepEqual(on.match(/^ {2}\w+/gmu), [
     '  schedule',
-    '  push',
     '  workflow_dispatch',
   ]);
   for (const job of [build, sign, smoke]) {
