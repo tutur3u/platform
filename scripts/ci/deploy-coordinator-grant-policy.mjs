@@ -126,3 +126,19 @@ export async function checkForwardLease({
     if (fenced() || now() + 3000 >= until) return response;
   }
 }
+
+// A heartbeat may extend the same grant but cannot replace its identity.
+export function leaseDeadline({ deploymentId, grant }, renewal) {
+  const original = Date.parse(grant.leaseDeadline);
+  if (
+    !validGrantRef(renewal) ||
+    renewal.jobId !== deploymentId ||
+    renewal.attemptId !== grant.attemptId ||
+    renewal.epoch !== grant.epoch ||
+    renewal.workerId !== grant.workerId ||
+    renewal.targetLockId !== grant.targetLockId
+  )
+    return original;
+  const next = Date.parse(renewal.leaseDeadline);
+  return next > original ? next : original;
+}

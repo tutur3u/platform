@@ -7,7 +7,10 @@ import {
   LIMITS,
   qualifiedAncestry,
 } from './deploy-coordinator-client.mjs';
-import { checkForwardLease } from './deploy-coordinator-grant-policy.mjs';
+import {
+  checkForwardLease,
+  leaseDeadline,
+} from './deploy-coordinator-grant-policy.mjs';
 
 const candidateSha = 'a'.repeat(40);
 const liveSha = 'b'.repeat(40);
@@ -450,4 +453,39 @@ describe('forward lease transport', () => {
     await assert.rejects(slowReply.check(), /fenced or expired/u);
     assert.equal(slowReply.posts(), 2);
   });
+});
+
+test('only a matching heartbeat extends forward checks beyond the initial lease', async () => {
+  const minute = 60_000;
+  const grant = {
+    attemptId: 'one',
+    epoch: 42,
+    jobId: ID,
+    workerId: 'worker',
+    targetLockId: 'calendar:production:default',
+    leaseDeadline: new Date(10 * minute).toISOString(),
+  };
+  const state = { deploymentId: ID, grant };
+  const renewal = {
+    ...grant,
+    leaseDeadline: new Date(18 * minute).toISOString(),
+  };
+  const check = (latest) =>
+    checkForwardLease({
+      send: async () => ({ ok: true }),
+      deadline: leaseDeadline(state, latest),
+      now: () => 11 * minute,
+      fenced: () => false,
+    });
+  assert.equal((await check(renewal)).ok, true);
+  for (const bad of [
+    null,
+    { ...renewal, epoch: 43 },
+    { ...renewal, attemptId: 'two' },
+    { ...renewal, jobId: 'different' },
+    { ...renewal, workerId: 'different' },
+    { ...renewal, targetLockId: 'different' },
+  ]) {
+    await assert.rejects(check(bad), /fenced or expired/u);
+  }
 });

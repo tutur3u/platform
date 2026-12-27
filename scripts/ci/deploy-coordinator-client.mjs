@@ -13,6 +13,7 @@ import {
   appendFileSync,
   existsSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -32,6 +33,7 @@ import {
   checkForwardLease,
   checkRequestBody,
   isClaimDecision,
+  leaseDeadline,
   matchesProductionGrant,
   requiresGrant,
   validGrant,
@@ -444,7 +446,10 @@ export async function attach(client, { now, writeState, startHeartbeat }) {
 // Background loop: extends the lease until finish removes the state file, the
 // lease is refused, or the attempt ceiling passes. A refusal is recorded so
 // `check` can fence later provider effects.
-export async function heartbeat(client, { now, sleep, readState, markFenced }) {
+export async function heartbeat(
+  client,
+  { now, sleep, readState, markFenced, renewed }
+) {
   const started = now();
   let lastSuccess = started;
   let delaySeconds = LIMITS.heartbeatSeconds;
@@ -466,8 +471,17 @@ export async function heartbeat(client, { now, sleep, readState, markFenced }) {
       markFenced(response.body?.error ?? 'REFUSED');
       return 'fenced';
     }
-    if (response.ok) lastSuccess = now();
-    else if (now() - lastSuccess > LIMITS.leaseSeconds * 1000) {
+    if (response.ok) {
+      lastSuccess = now();
+      if (
+        renewed &&
+        validGrant(response.body, lastSuccess) &&
+        leaseDeadline(state, response.body) >
+          Date.parse(state.grant.leaseDeadline)
+      ) {
+        renewed(response.body);
+      }
+    } else if (now() - lastSuccess > LIMITS.leaseSeconds * 1000) {
       markFenced('LEASE_LAPSED');
       return 'fenced';
     }
@@ -547,6 +561,7 @@ async function main(phase) {
     onStop: () => writeFileSync(stoppedFile, 'STOPPED', { mode: 0o600 }),
   });
   const { stateFile } = client.config;
+  const renewalFile = `${stateFile}.renewal`;
   const fencedFile = `${stateFile}.fenced`;
   const stoppedFile = `${stateFile}.stopped`;
   if (phase !== 'finish' && existsSync(stoppedFile))
@@ -588,6 +603,7 @@ async function main(phase) {
   if (phase === 'detach') {
     if (client.config.mode !== 'off' && isUpskiiProduction(client.config)) {
       rmSync(stateFile, { force: true });
+      rmSync(renewalFile, { force: true });
       rmSync(fencedFile, { force: true });
     }
   } else if (phase === 'attach') {
@@ -616,6 +632,11 @@ async function main(phase) {
       sleep,
       readState,
       markFenced: (code) => writeFileSync(fencedFile, code),
+      renewed: (grant) => {
+        const tmp = `${renewalFile}.${process.pid}`;
+        writeFileSync(tmp, JSON.stringify(grant), { mode: 0o600 });
+        renameSync(tmp, renewalFile);
+      },
     });
   } else if (phase === 'check' || phase === 'check-tasks-recovery') {
     const recovery = phase === 'check-tasks-recovery';
@@ -643,8 +664,16 @@ async function main(phase) {
         const path = `/deployments/${state.deploymentId}/check`;
         const response = body.requireLatest
           ? await client.forwardCheck(path, body, {
-              deadline: Date.parse(state.grant.leaseDeadline),
-              fenced: () => existsSync(stoppedFile) || existsSync(fencedFile),
+              deadline: leaseDeadline(
+                state,
+                existsSync(renewalFile)
+                  ? JSON.parse(readFileSync(renewalFile, 'utf8'))
+                  : null
+              ),
+              fenced: () =>
+                !existsSync(stateFile) ||
+                existsSync(stoppedFile) ||
+                existsSync(fencedFile),
             })
           : await client.post(path, body);
         if (existsSync(stoppedFile))
@@ -683,7 +712,10 @@ async function main(phase) {
     if (client.config.mode === 'off') return;
     await finish(client, {
       readState,
-      removeState: () => rmSync(stateFile, { force: true }),
+      removeState: () => {
+        rmSync(stateFile, { force: true });
+        rmSync(renewalFile, { force: true });
+      },
       stopHeartbeat: (state) => {
         rmSync(fencedFile, { force: true });
         if (state?.pid) {
