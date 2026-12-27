@@ -51,7 +51,17 @@ export class ValAgreement {
   belongsTo(person: string | null): void {
     this.#host.known.of(person);
     if (person === this.#person) return;
-    const hadPerson = this.#person !== null;
+    const previous = this.#person;
+    // If deletion failed, replace the old decision before a restart can
+    // restore it. The replacement never matches a notice version.
+    if (previous && this.#host.saved(previous)) {
+      this.#host.known.keep(previous, {
+        version: '',
+        at: this.#clock().toISOString(),
+      });
+      this.#host.known.of(null);
+    }
+    const hadPerson = previous !== null;
     this.#person = person;
     this.#next(hadPerson);
   }

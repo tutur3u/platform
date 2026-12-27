@@ -20,15 +20,17 @@ function start(t: test.TestContext) {
   const path = join(root, 'val.json');
   const seen = { stops: 0, removed: [] as string[] };
   const mac = { keyGoes: true, isSaved: undefined as boolean | undefined };
-  const open = () =>
+  const open = (afterClear?: () => void) =>
     new ValAgreement({
       known: new KnownAnswer(path, readAgreed),
-      saved: (person) =>
-        mac.isSaved === undefined
+      saved: (person) => {
+        afterClear?.();
+        return mac.isSaved === undefined
           ? new KnownAnswer(path, readAgreed).savedOf(person)
           : mac.isSaved
             ? { version: NOTICE_VERSION, at: '2026-12-27T00:00:00.000Z' }
-            : null,
+            : null;
+      },
       stop: () => void (seen.stops += 1),
       hasKey: () => true,
       removeKey: async (person) => {
@@ -185,4 +187,23 @@ test('a failed withdrawal and failed deletion are both reported', (t) => {
     assert.equal(result, 'both-failed');
     assert.equal(val.isOn, false);
   });
+});
+
+test('sign-out invalidates a decision that survives file removal', (t) => {
+  const { path, open } = start(t);
+  let restore: string | undefined;
+  const val = open(() => {
+    if (restore) {
+      writeFileSync(path, restore);
+      restore = undefined;
+    }
+  });
+  val.belongsTo('anna');
+  assert.equal(accept(val), true);
+  restore = readFileSync(path, 'utf8');
+  val.belongsTo(null);
+  assert.equal(restore, undefined);
+  const restarted = open();
+  restarted.belongsTo('anna');
+  assert.equal(restarted.isOn, false);
 });
