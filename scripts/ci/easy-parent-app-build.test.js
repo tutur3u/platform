@@ -98,6 +98,17 @@ function problems({ jobs, ...shared }) {
     'main only'
   );
 
+  const iosCompile = jobs['compile-ios'].steps.find(
+    ({ id }) => id === 'compile'
+  );
+  rule(
+    iosCompile?.run?.includes(
+      'bash distribution/build-ios.sh compile production "$BUILD_NUMBER"\n' +
+        'bash distribution/launch-release.sh production "$BUILD_NUMBER"\n' +
+        'file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/unsigned.tar.gz"'
+    ),
+    'release launch before iOS handoff'
+  );
   const alloc = jobs.allocate;
   rule(
     alloc.if === PUSH &&
@@ -248,6 +259,13 @@ const step = (jobs, job, name) => {
 };
 
 for (const [rule, change] of [
+  [
+    'release launch before iOS handoff',
+    ({ jobs }) => {
+      const compile = step(jobs, 'compile-ios', 'Compile');
+      compile.run = compile.run.replace('launch-release.sh', 'skip.sh');
+    },
+  ],
   [
     'only Apple allocates internal numbers',
     ({ jobs }) => (jobs.allocate.steps[1].run = 'env'),

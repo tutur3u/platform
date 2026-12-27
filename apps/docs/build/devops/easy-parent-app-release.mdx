@@ -314,3 +314,14 @@ by the sorted tester IDs, joined with a colon. One to three testers are supporte
 Membership changes block uploads until the digest matches again.
 The internal group gets new builds automatically after Apple processes them.
 Verify membership, processing and an actual TestFlight install separately.
+
+
+### Release launch check
+
+Before signing, the iOS compile job launches a Release simulator app on an
+iOS 27 iPhone. It uses the archived JavaScript and requires the same embedded
+configuration. The check opens the sample family in a preview or waits for
+sign-in on the connected path. It then checks one minute in the foreground,
+a return from the background and a second cold start. A missing simulator,
+a missing result or a crash stops delivery. The archive, signed app and
+upload copy must also declare one window scene and contain its delegate.

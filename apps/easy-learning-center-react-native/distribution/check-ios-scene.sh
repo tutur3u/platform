@@ -8,4 +8,6 @@ role="$manifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication"
 [[ "$(plutil -extract "$manifest.UIApplicationSupportsMultipleScenes" raw -expect bool -o - "$info")" = false ]]
 [[ "$(plutil -extract "$role" raw -expect array -o - "$info")" = 1 ]]
 [[ "$(plutil -extract "$role.0.UISceneDelegateClassName" raw -expect string -o - "$info")" = EASYSceneDelegate ]]
-LC_ALL=C grep -aqF EASYSceneDelegate "$app/EASYLearningCenter"
+executable="$(plutil -extract CFBundleExecutable raw -expect string -o - "$info")"
+[[ "$executable" =~ ^[A-Za-z0-9_-]+$ ]]
+LC_ALL=C grep -aqF EASYSceneDelegate "$app/$executable"
