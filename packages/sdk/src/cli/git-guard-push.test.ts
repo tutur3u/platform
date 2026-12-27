@@ -91,7 +91,7 @@ suite('ttr git guard pre-push (real git)', { timeout: 60_000 }, () => {
       TTR_RESOURCES_HOME: join(root, 'resources'),
       TUTURUUU_CONFIG: join(root, 'ttr-config.json'),
     };
-    guarded = makeRemote('tutur3u/platform');
+    guarded = makeRemote('upskii/platform');
     other = makeRemote('someone/else');
     work = clone(guarded, 'work');
     // Model a repository hook that checks queued main commits. The guard
@@ -162,7 +162,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     expect(log().at(-1)).toMatchObject({
       event: 'allowed',
       kind: 'push',
-      repo: 'tutur3u/platform',
+      repo: 'upskii/platform',
       ref: 'guard-probe/test',
       code: 'new-branch',
       machine: 'test-box',
@@ -180,7 +180,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     expect(log().at(-1)).toMatchObject({
       event: 'refused',
       kind: 'push',
-      repo: 'tutur3u/platform',
+      repo: 'upskii/platform',
       ref: 'guard-probe/test',
       code: 'existing-branch',
       machine: 'test-box',
@@ -290,7 +290,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
       '--kind',
       'push',
       '--repo',
-      'tutur3u/platform',
+      'upskii/platform',
       '--ref',
       'guard-override/x',
       '--approved-by',
@@ -305,7 +305,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
       '--kind',
       'push',
       '--repo',
-      'tutur3u/platform',
+      'upskii/platform',
       '--ref',
       'guard-override/x',
       '--reason',
@@ -326,6 +326,38 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     expect(second.status).not.toBe(0);
     expect(second.stderr).toContain('pushes a non-main branch');
     git(['checkout', 'main'], work);
+  });
+
+  it('refuses any push to main where main takes pull requests', () => {
+    const bare = makeRemote('tutur3u/platform');
+    const clean = clone(bare, 'pull-requests');
+    const before = git(['rev-parse', 'main'], bare).stdout;
+    commit(clean, 'change.txt');
+    for (const args of [
+      ['push', 'origin', 'HEAD:main'],
+      ['push', '--force', 'origin', 'HEAD:main'],
+    ]) {
+      const push = git(args, clean);
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain(
+        'ttr git guard: main on tutur3u/platform changes only through squash-merged pull requests; push a new branch and run gh pr create.\n'
+      );
+      expect(push.stderr).not.toContain('allow-once');
+    }
+    expect(log().at(-1)).toMatchObject({
+      event: 'refused',
+      repo: 'tutur3u/platform',
+      ref: 'main',
+      code: 'pull-request-only',
+    });
+    // One refused ref stops the whole push, also next to a new branch.
+    expect(
+      git(['push', 'origin', 'HEAD:main', 'HEAD:feat/mixed'], clean).status
+    ).not.toBe(0);
+    expect(remoteHas(bare, 'feat/mixed')).toBe(false);
+    expect(git(['rev-parse', 'main'], bare).stdout).toBe(before);
+    expect(git(['push', 'origin', 'HEAD:feat/change'], clean).status).toBe(0);
+    expect(remoteHas(bare, 'feat/change')).toBe(true);
   });
 
   it('leaves unguarded repositories alone', () => {

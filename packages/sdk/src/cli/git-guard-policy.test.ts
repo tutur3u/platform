@@ -60,6 +60,12 @@ describe('config', () => {
     const value = normalizeGitGuardConfig({ enabled: true });
     expect(value.repos).toEqual(['tutur3u/platform', 'upskii/platform']);
     expect(value.existingBranches).toBe('refuse');
+    // A config written before this setting existed gets the default as well.
+    expect(value.pullRequestRepos).toEqual(['tutur3u/platform']);
+    expect(
+      normalizeGitGuardConfig({ enabled: true, pullRequestRepos: [] })
+        .pullRequestRepos
+    ).toEqual([]);
   });
 
   it('matches allowlist globs exactly', () => {
@@ -91,6 +97,26 @@ describe('evaluatePush', () => {
       code: 'non-ff',
       overridable: false,
     });
+  });
+
+  it('refuses updating main only where it takes pull requests', () => {
+    const on = (repo: string, ref: string, overrides = {}) =>
+      evaluatePush(
+        { ...config, ...overrides },
+        [update(`refs/heads/${ref}`, B, A)],
+        ancestor,
+        repo
+      )[0]!;
+    expect(on('tutur3u/platform', 'main')).toMatchObject({
+      allowed: false,
+      code: 'pull-request-only',
+      overridable: false,
+    });
+    expect(on('tutur3u/platform', 'production').code).toBe('ff-allowed');
+    expect(on('upskii/platform', 'main').code).toBe('ff-allowed');
+    expect(on('tutur3u/platform', 'main', { pullRequestRepos: [] }).code).toBe(
+      'ff-allowed'
+    );
   });
 
   it('refuses deleting or creating a protected branch', () => {
@@ -141,12 +167,24 @@ describe('evaluatePush', () => {
 
   it('points refusals at the direct-to-main flow', () => {
     const message = refusalMessage(
-      'tutur3u/platform',
+      'upskii/platform',
       [decide(update('refs/heads/feat/x', B, A))],
       'test-box'
     );
     expect(message).toContain('landing queue');
     expect(message).toContain('git push origin HEAD:main');
+    expect(message).toContain('ttr git guard allow-once --kind push');
+  });
+
+  it('points refusals at pull requests where main takes them', () => {
+    const message = refusalMessage(
+      'tutur3u/platform',
+      [decide(update('refs/heads/feat/x', B, A))],
+      'test-box',
+      true
+    );
+    expect(message).toContain('gh pr create');
+    expect(message).not.toContain('HEAD:main');
     expect(message).toContain('ttr git guard allow-once --kind push');
   });
 });

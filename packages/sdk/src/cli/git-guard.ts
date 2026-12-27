@@ -24,7 +24,10 @@ Usage: ttr git guard <install|refresh|uninstall|status|allow-once|log> [options]
   log [--json] [--limit 20]        recent guard log entries
 
 New work branches are allowed. Existing branches are restricted by default.
-Protected branches allow fast-forwards only. Use the landing queue for main.
+Protected branches allow fast-forwards only. On repositories listed under
+pullRequestRepos in the guard's config.json (default: tutur3u/platform), main
+changes only through pull requests: creating one is allowed and a direct push to
+main is refused. Elsewhere use the landing queue for main.
 Release-please branches may only be updated. Tags, non-protected branch deletions
 and configured branch exceptions retain their own rules.
 `;

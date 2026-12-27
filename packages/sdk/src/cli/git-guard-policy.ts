@@ -1,4 +1,8 @@
-import { type GitGuardConfig, globMatch } from './git-guard-config';
+import {
+  type GitGuardConfig,
+  globMatch,
+  takesPullRequests,
+} from './git-guard-config';
 
 const ZERO = /^0+$/u;
 
@@ -18,6 +22,7 @@ export type PushDecisionCode =
   | 'new-branch'
   | 'existing-branch'
   | 'non-ff'
+  | 'pull-request-only'
   | 'protected-delete'
   | 'protected-create'
   | 'existing-only'
@@ -53,15 +58,20 @@ export function parsePrePushInput(input: string): PushUpdate[] {
 export function evaluatePush(
   config: GitGuardConfig,
   updates: PushUpdate[],
-  isAncestor: (older: string, newer: string) => boolean
+  isAncestor: (older: string, newer: string) => boolean,
+  repo: string | null = null
 ): PushDecision[] {
-  return updates.map((update) => decide(config, update, isAncestor));
+  const pullRequests = takesPullRequests(config, repo);
+  return updates.map((update) =>
+    decide(config, update, isAncestor, pullRequests)
+  );
 }
 
 function decide(
   config: GitGuardConfig,
   update: PushUpdate,
-  isAncestor: (older: string, newer: string) => boolean
+  isAncestor: (older: string, newer: string) => boolean,
+  pullRequests: boolean
 ): PushDecision {
   const { remoteRef } = update;
   const result = (
@@ -84,6 +94,9 @@ function decide(
     // Protected history: no override may delete, create or rewrite it.
     if (deleting) return result(branch, 'protected-delete', false, false);
     if (creating) return result(branch, 'protected-create', false, false);
+    // GitHub refuses this push as well, so an override could not help.
+    if (pullRequests && branch === 'main')
+      return result(branch, 'pull-request-only', false, false);
     return isAncestor(update.remoteSha, update.localSha)
       ? result(branch, 'ff-allowed', true)
       : result(branch, 'non-ff', false, false);
@@ -110,6 +123,7 @@ const reasons: Record<PushDecisionCode, string> = {
   'new-branch': 'creates a new remote branch',
   'existing-branch': 'pushes a non-main branch',
   'non-ff': 'is not a fast-forward (fetch, rebase onto the remote, retry)',
+  'pull-request-only': 'changes only through squash-merged pull requests',
   'protected-delete': 'would delete a protected branch',
   'protected-create': 'would create a protected branch',
   'existing-only': 'may only update an existing release branch',
@@ -122,8 +136,11 @@ export const describeDecision = (decision: PushDecision) =>
 export function refusalMessage(
   repo: string,
   refused: PushDecision[],
-  machine: string
+  machine: string,
+  pullRequests = false
 ) {
+  if (refused.every((decision) => decision.code === 'pull-request-only'))
+    return `ttr git guard: main on ${repo} changes only through squash-merged pull requests; push a new branch and run gh pr create.\n`;
   const lines = refused.map(
     (decision) => `  - ${decision.ref}: ${describeDecision(decision)}`
   );
@@ -132,10 +149,17 @@ export function refusalMessage(
     `ttr git guard: push to ${repo} refused on ${machine}.`,
     ...lines,
     '',
-    'New work branches are allowed. Coordinate main pushes in the landing queue.',
-    'Use the direct-to-main flow: review locally, rebase onto origin/main,',
-    'commit as the configured identity with a DCO sign-off, then',
-    '`git push origin HEAD:main` (fast-forward only) and `bun git-sync`.',
+    ...(pullRequests
+      ? [
+          'New work branches are allowed. Changes reach main only through',
+          'squash-merged pull requests: push a new branch and run gh pr create.',
+        ]
+      : [
+          'New work branches are allowed. Coordinate main pushes in the landing queue.',
+          'Use the direct-to-main flow: review locally, rebase onto origin/main,',
+          'commit as the configured identity with a DCO sign-off, then',
+          '`git push origin HEAD:main` (fast-forward only) and `bun git-sync`.',
+        ]),
     overridable
       ? 'A real exception needs an explicit, logged, single-use override:\n  ttr git guard allow-once --kind push --repo ' +
         `${repo} --ref <branch> --reason "<why>" --approved-by <who>`

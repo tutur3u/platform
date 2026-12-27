@@ -5,6 +5,7 @@ import {
   isGuardedRepo,
   readGitGuardConfig,
   repoSlugFromRemote,
+  takesPullRequests,
 } from './git-guard-config';
 import { parseGhApi } from './gh-read-args';
 import { appendGuardLog, consumeOverride } from './git-guard-log';
@@ -131,7 +132,8 @@ export function cwdRemoteSlugs(cwd: string) {
 
 /**
  * Decide whether a gh invocation may run. Returns `null` when allowed, or the
- * guarded repo that refused it. GraphQL mutations name a repository id, not a
+ * guarded repo that refused it. Repositories whose `main` changes through pull
+ * requests allow creating them. GraphQL mutations name a repository id, not a
  * slug, so a GraphQL PR creation without an explicit repo is checked against
  * every remote of the working directory and refused when the repo is unknown.
  */
@@ -162,7 +164,9 @@ export async function checkGhInvocation(options: {
       ? ['unknown']
       : [];
   const guarded = [
-    ...candidates.filter((slug) => isGuardedRepo(config, slug)),
+    ...candidates.filter(
+      (slug) => isGuardedRepo(config, slug) && !takesPullRequests(config, slug)
+    ),
     ...unknown,
   ];
   if (!guarded.length) return null;
