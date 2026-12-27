@@ -519,6 +519,17 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
   assert.equal(await shouldBuild(env, read('web')), false);
   assert.equal(await shouldBuild(env, read(page)), false);
   assert.equal(await shouldBuild(env, read('new route')), true);
+  const missingSharedInput = (revision) => async (path) => {
+    const result = await read('web')(path);
+    if (path === 'git/trees/' + revision + '?recursive=1')
+      result.tree = result.tree.filter((item) => item.path !== external[0]);
+    return result;
+  };
+  assert.equal(await shouldBuild(env, missingSharedInput(prior)), true);
+  await assert.rejects(
+    shouldBuild(env, missingSharedInput(sha)),
+    /Missing Desktop input/u
+  );
   for (const path of inputs)
     assert.equal(await shouldBuild(env, read(path)), true, path);
   await assert.rejects(

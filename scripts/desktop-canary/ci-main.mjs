@@ -83,7 +83,7 @@ export async function checkMain(env, read = get) {
 }
 
 // Compare directory identities, not the truncated list of files on a large diff.
-async function inputsAt(commit, read) {
+async function inputsAt(commit, read, { historical = false } = {}) {
   async function entries(sha, recursive = false) {
     const { tree, truncated } = await read(
       'git/trees/' + sha + (recursive ? '?recursive=1' : '')
@@ -121,7 +121,11 @@ async function inputsAt(commit, read) {
     JSON.stringify(routes),
     ...sharedInputs.map((path) => {
       const source = path.startsWith('apps/') ? apps : packages;
-      return source.lookup(path.slice(path.indexOf('/') + 1), 'blob');
+      const relative = path.slice(path.indexOf('/') + 1);
+      // The last Canary may predate a newly staged file.
+      if (historical && !source.tree.some((item) => item.path === relative))
+        return 'absent';
+      return source.lookup(relative, 'blob');
     }),
     scripts('desktop-canary'),
     scripts('desktop-deployment'),
@@ -175,9 +179,10 @@ export async function shouldBuild(env, read = get) {
       );
     if (!attempted && !unchanged) continue;
     if (run.head_sha === sha) return false;
-    const [before, current] = await Promise.all(
-      [run.head_sha, sha].map((commit) => inputsAt(commit, read))
-    );
+    const [before, current] = await Promise.all([
+      inputsAt(run.head_sha, read, { historical: true }),
+      inputsAt(sha, read),
+    ]);
     return before !== current;
   }
   if (runs.length < count) throw new Error('Incomplete Canary history');
