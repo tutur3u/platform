@@ -69,10 +69,14 @@ const hasPublicationCommand = (publicationStepCommand) =>
 
 function publicationWrites(jobs) {
   return Object.entries(jobs).filter(([, value]) =>
-    value.steps?.some(
-      (step) =>
-        hasPublicationCommand(step.run ?? step.with?.command ?? '') &&
-        !/--dry-run/.test(step.run ?? step.with?.command ?? '')
+    value.steps?.some((step) =>
+      (step.run ?? step.with?.command ?? '')
+        .replace(/\\\r?\n/g, ' ')
+        .split(/[;\n]|&&|\|\|/u)
+        .some((command) =>
+          hasPublicationCommand(command) &&
+          !/(?:^|\s)--dry-run(?:\s|$)/u.test(command)
+        )
     )
   );
 }
@@ -90,6 +94,15 @@ test('publication policy recognizes cf writes and keeps reads separate', () => {
     assert.ok(hasPublicationCommand(command), command);
   assert.equal(hasPublicationCommand('cf workers secrets list'), false);
   assert.equal(hasPublicationCommand('cf workers versions get'), false);
+});
+
+test('a dry run cannot mask a separate publication in the same step', () => {
+  const writes = (run) => publicationWrites({ job: { steps: [{ run }] } });
+  const dry = 'cf deploy --prebuilt \\\n  --dry-run';
+  assert.deepEqual(writes(dry), []);
+  for (const separator of ['\n', '; ', ' && ', ' || '])
+    assert.equal(writes(dry + separator + 'cf workers versions create').length, 1);
+  assert.equal(writes('cf deploy --dry-run=false').length, 1);
 });
 
 const mutations = {
