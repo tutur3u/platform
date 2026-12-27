@@ -170,7 +170,7 @@ test('passes spaced paths as arguments and propagates the child exit code', (t) 
   assert.deepEqual(invocation.args, [
     '--experimental-strip-types',
     '--test',
-    `--test-concurrency=${Math.max(1, Math.min(4, os.availableParallelism()))}`,
+    `--test-concurrency=${Math.max(1, Math.min(8, os.availableParallelism()))}`,
     'scripts/space name.test.js',
   ]);
   assert.equal(invocation.options.cwd, repoRoot);
