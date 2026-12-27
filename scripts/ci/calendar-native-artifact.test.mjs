@@ -267,8 +267,9 @@ function assertCalendarActors(jobs) {
     for (const step of job.steps) {
       assert.equal(step['continue-on-error'], undefined);
       for (const command of (step.run ?? '').split('\n')) {
-        if (command.includes('wrangler deploy'))
-          assert.match(command, /wrangler deploy --dry-run/);
+        assert.doesNotMatch(command, /\b(?:wrangler|cf)\s+deploy\b/u);
+        if (command.includes('cf-dry-worker.mjs'))
+          assert.match(command, /^node \.\.\/\.\.\/scripts\/ci\/cf-dry-worker\.mjs --dry-run calendar /u);
       }
     }
   }
@@ -285,6 +286,20 @@ function assertCalendarActors(jobs) {
         /node scripts\/ci\/calendar-native-(artifact|worker)/.test(line)
       );
     for (const call of calls) assert.match(call, /"\$SOURCE_SHA"/);
+    const native = name === 'calendar-native';
+    const suffix = native ? '' : '-restored';
+    const dry = calendarActor(
+      job,
+      native
+        ? 'Validate actual Worker bundle without publication'
+        : 'Validate restored Worker without publication'
+    );
+    assert.equal(dry.if, undefined);
+    assert.equal(dry['working-directory'], 'apps/calendar');
+    assert.equal(
+      dry.run,
+      `node ../../scripts/ci/cf-dry-worker.mjs --dry-run calendar "$RUNNER_TEMP/calendar-cf-output${suffix}" "$RUNNER_TEMP/calendar${suffix}-dry-run" "$SOURCE_SHA"`
+    );
     const identity = calendarActor(
       job,
       name === 'calendar-native'
@@ -426,6 +441,7 @@ test('Calendar actor guards reject missing, moved, duplicate and forged source e
     'build-continue',
     'build-step-continue',
     'build-deploy',
+    'unsafe-dry-run',
   ]) {
     const copy = structuredClone(jobs),
       job = copy['calendar-native'],
@@ -455,6 +471,10 @@ test('Calendar actor guards reject missing, moved, duplicate and forged source e
     if (kind === 'build-continue') build['continue-on-error'] = true;
     if (kind === 'build-step-continue')
       build.steps[0]['continue-on-error'] = true;
+    if (kind === 'unsafe-dry-run') {
+      const step = calendarActor(job, 'Validate actual Worker bundle without publication');
+      step.run = step.run.replace('--dry-run', '--dry-run=false');
+    }
     if (kind === 'build-deploy')
       build.steps.push({ run: 'bun x wrangler deploy' });
     assert.throws(() => assertCalendarActors(copy));
