@@ -242,7 +242,6 @@ jobs:
           set -euo pipefail
           export EASY_BUILD_DIR="$RUNNER_TEMP/easy"
           bash distribution/build-ios.sh compile production "$BUILD_NUMBER"
-          bash distribution/launch-release.sh production "$BUILD_NUMBER"
           file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/unsigned.tar.gz"
           echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Hand over the unsigned archive
@@ -253,6 +252,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+      - name: Verify iOS release launch
+        working-directory: apps/easy-learning-center-react-native
+        run: EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh production "$BUILD_NUMBER"
 
   # Manual signing requires approval. Internal iOS uses its own main-only environment.
   # Both sign jobs install no package, restore no cache and run only this

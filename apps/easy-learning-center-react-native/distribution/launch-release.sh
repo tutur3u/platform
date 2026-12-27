@@ -31,5 +31,8 @@ cmp "${apps[0]}/EXConstants.bundle/app.config" "$sim/EXConstants.bundle/app.conf
 cp "${apps[0]}/main.jsbundle" "$sim/main.jsbundle"
 codesign --force --sign - "$sim"
 cmp "${apps[0]}/main.jsbundle" "$sim/main.jsbundle"
-xcodebuild "${args[@]}" test-without-building -only-testing:EASYLaunchTests/EASYLaunchTests/testReleaseLaunch | tee "$out/launch.log"
+xcodebuild "${args[@]}" test-without-building \
+  -collect-test-diagnostics never -test-timeouts-enabled YES \
+  -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
+  -only-testing:EASYLaunchTests/EASYLaunchTests/testReleaseLaunch | tee "$out/launch.log"
 grep -Eq 'Test [Cc]ase .*testReleaseLaunch.* passed' "$out/launch.log" || fail "missing release launch result"

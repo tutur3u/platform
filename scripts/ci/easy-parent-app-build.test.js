@@ -105,16 +105,25 @@ function problems({ jobs, ...shared }) {
     'main only'
   );
 
-  const iosCompile = jobs['compile-ios'].steps.find(
-    ({ id }) => id === 'compile'
-  );
+  const iosSteps = jobs['compile-ios'].steps;
+  const [iosCompile, archive, launch] = iosSteps.slice(-3);
   rule(
-    iosCompile?.run?.includes(
-      'bash distribution/build-ios.sh compile production "$BUILD_NUMBER"\n' +
-        'bash distribution/launch-release.sh production "$BUILD_NUMBER"\n' +
-        'file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/unsigned.tar.gz"'
-    ),
-    'release launch before iOS handoff'
+    iosCompile?.id === 'compile' &&
+      iosCompile.run?.includes(
+        'bash distribution/build-ios.sh compile production "$BUILD_NUMBER"\n' +
+          'file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/unsigned.tar.gz"'
+      ) &&
+      archive?.uses === jobs.receipt.steps.at(-1).uses &&
+      archive.with?.name === 'easy-ios-unsigned' &&
+      archive.with?.['if-no-files-found'] === 'error' &&
+      !archive.if &&
+      !archive['continue-on-error'] &&
+      same(launch, {
+        name: 'Verify iOS release launch',
+        'working-directory': APP,
+        run: 'EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh production "$BUILD_NUMBER"',
+      }),
+    'archive before mandatory iOS launch'
   );
   const alloc = jobs.allocate;
   rule(
@@ -304,10 +313,18 @@ const step = (jobs, job, name) => {
 
 for (const [rule, change] of [
   [
-    'release launch before iOS handoff',
+    'archive before mandatory iOS launch',
     ({ jobs }) => {
-      const compile = step(jobs, 'compile-ios', 'Compile');
-      compile.run = compile.run.replace('launch-release.sh', 'skip.sh');
+      const steps = jobs['compile-ios'].steps;
+      steps.splice(-2, 2, ...steps.slice(-2).reverse());
+    },
+  ],
+  [
+    'archive before mandatory iOS launch',
+    ({ jobs }) => {
+      step(jobs, 'compile-ios', 'Verify iOS release launch')[
+        'continue-on-error'
+      ] = true;
     },
   ],
   [
@@ -666,9 +683,9 @@ test('EASY holds require a reason and expire at an exact UTC second', async () =
   const { checkHold } = await train();
   const until = '2026-12-28T01:00:00Z';
   const hold = JSON.stringify({ until, reason: 'maintenance' });
-  assert.throws(() => checkHold(hold, Date.parse(until) - 1), /maintenance/u);
-  checkHold(hold, Date.parse(until));
-  checkHold('');
+  assert.equal(checkHold(hold, Date.parse(until) - 1), true);
+  assert.equal(checkHold(hold, Date.parse(until)), false);
+  assert.equal(checkHold(''), false);
   for (const value of [
     'oops',
     '{}',
@@ -676,6 +693,23 @@ test('EASY holds require a reason and expire at an exact UTC second', async () =
     JSON.stringify({ until: '2026-02-31T00:00:00Z', reason: 'hold' }),
   ])
     assert.throws(() => checkHold(value));
+});
+
+test('an active hold exits cleanly before admission, planning or reservation', () => {
+  const { execFileSync } = require('node:child_process');
+  const script = path.join(root, APP, 'distribution/train.mjs');
+  for (const args of [['--current'], [], ['--attempt']]) {
+    const result = execFileSync(process.execPath, [script, ...args], {
+      encoding: 'utf8',
+      env: {
+        EASY_RELEASE_HOLD: JSON.stringify({
+          until: '9999-12-31T23:59:59Z',
+          reason: 'maintenance',
+        }),
+      },
+    });
+    assert.match(result, /Skipping EASY delivery/u);
+  }
 });
 
 test('EASY receipt requires the correct main upload attempt and successful delivery step', async () => {

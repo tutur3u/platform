@@ -323,8 +323,8 @@ its workspace dependencies, their locked packages
 or their patches trigger compilation for delivery. Environment-only edits do not. To pause scheduled and
 ship-now runs, set repository variable `EASY_RELEASE_HOLD` to a JSON object
 such as `{"reason":"Maintenance","until":"2026-12-28T09:00:00Z"}`.
-Use UTC seconds. Delete the variable to resume early. A hold applies to new
-runs and never cancels an upload in progress.
+Use UTC seconds. Delete the variable to resume early. New runs skip delivery cleanly during an active hold. Malformed holds fail validation.
+An upload already in progress continues.
 
 The internal entry opens a full-screen landing page. The gear opens Settings
 from there and from each family tab. The demo notice lives in Settings, where
@@ -354,7 +354,8 @@ Verify membership, processing and an actual TestFlight install separately.
 
 ### Release launch check
 
-Before signing, the iOS compile job launches a Release simulator app on an
+The iOS compile job saves the unsigned archive for one day before the launch check.
+Signing still requires a successful check. The job launches a Release simulator app on an
 iOS 27 iPhone. It uses the archived JavaScript and requires the same embedded
 configuration. The check opens the sample family in a preview or waits for
 sign-in on the connected path. It then checks one minute in the foreground,

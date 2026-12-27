@@ -15,15 +15,12 @@ const app = 'apps/easy-learning-center-react-native';
 const workflow = '.github/workflows/easy-parent-app-build.yaml';
 const sha = /^[0-9a-f]{40}$/u;
 export function checkHold(value, now = Date.now()) {
-  if (!value) return;
+  if (!value) return false;
   const { reason, until } = JSON.parse(value);
   assert.ok(typeof reason === 'string' && reason.trim(), 'Missing hold reason');
   assert.match(until, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u);
   assert.equal(new Date(until).toISOString(), until.replace('Z', '.000Z'));
-  assert.ok(
-    now >= Date.parse(until),
-    'EASY held until ' + until + ' — ' + reason
-  );
+  return now < Date.parse(until);
 }
 
 // An artifact is only an index. A compile job could manufacture one. Require
@@ -237,7 +234,11 @@ export function unused(number, read) {
 
 async function plan() {
   const env = process.env;
-  checkHold(env.EASY_RELEASE_HOLD);
+  if (checkHold(env.EASY_RELEASE_HOLD)) {
+    // Leave ready and changed unset at every gate, including reservation.
+    console.log('Skipping EASY delivery while the release hold is active.');
+    return;
+  }
   assert.equal(env.GITHUB_REPOSITORY, repo);
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
   assert.ok(['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME));
