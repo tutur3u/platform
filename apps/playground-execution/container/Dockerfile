@@ -1,6 +1,6 @@
 # Pin the Linux amd64 manifest and the complete Debian package source. CI may
 # pass the same digest from a registry mirror.
-ARG BASE_IMAGE=docker.io/oven/bun:1.4.4-slim@sha256:13b43f8bb2c63f5d89c56205c4279b85620363296a00ada33ff7ad568f3688e7
+ARG BASE_IMAGE=docker.io/oven/bun:1.5.0-slim@sha256:1b9b0bdbdf500c152046686efee1ed94b6f5a0da8e5f130bfaca82957155ea45
 FROM ${BASE_IMAGE}
 
 RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources \

@@ -43,8 +43,8 @@ env:
   GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
   GITLEAKS_IMAGE_DIGEST: b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
   GITLEAKS_IMAGE_BINARY_SHA256: 09d435057df51b800201bc3bbe0820554b1cac3cd98162e9e02b20c8b441b5bd
-  BUN_VERSION: 1.4.4
-  BUN_SHA256: bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c
+  BUN_VERSION: 1.5.0
+  BUN_SHA256: a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e
 
 jobs:
   definer-guard:
@@ -607,7 +607,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Use Node.js 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       # Lockfile-only resolution records the new workspace without installing on M4.
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Record commit build timestamp

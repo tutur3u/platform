@@ -61,7 +61,7 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "esbuild": "0.28.2",
         "miniflare": "^4.20260730.0",
         "typescript": "7.0.2",
@@ -213,8 +213,8 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "@types/bun": "^1.4.4",
-        "cf": "1.0.0",
+        "@types/bun": "^1.5.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -268,7 +268,7 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -339,7 +339,7 @@
         "@typescript/native-preview": "7.0.0-dev.20260707.2",
         "@vitejs/plugin-react": "6.1.2",
         "babel-plugin-react-compiler": "^1.0.0",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "jsdom": "^30.1.3",
         "postcss": "^8.5.31",
         "server-only": "^0.0.1",
@@ -412,7 +412,7 @@
         "@cloudflare/vite-plugin": "2.0.1",
         "@cloudflare/workers-types": "5.20261022.1",
         "@types/node": "^26.6.5",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -620,7 +620,7 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -635,7 +635,7 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -657,7 +657,7 @@
       "name": "@tuturuuu/deploy-coordinator",
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -667,7 +667,7 @@
       "name": "@tuturuuu/devbox-control",
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -731,7 +731,7 @@
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
         "@cloudflare/workers-types": "5.20261022.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -940,7 +940,7 @@
       "name": "@tuturuuu/fleet-status",
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "esbuild": "0.28.2",
         "miniflare": "5.20261019.2-beta",
         "typescript": "7.0.2",
@@ -1025,7 +1025,7 @@
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
         "@types/node": "^26.6.5",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -1163,7 +1163,7 @@
       },
       "devDependencies": {
         "@tuturuuu/typescript-config": "workspace:*",
-        "bun-types": "1.4.4",
+        "bun-types": "1.5.0",
         "typescript": "7.0.2",
         "vitest": "^5.1.2",
       },
@@ -1539,7 +1539,7 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "esbuild": "0.28.2",
         "miniflare": "^4.20260730.0",
         "typescript": "7.0.2",
@@ -1706,7 +1706,7 @@
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
         "@types/node": "26.6.5",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "esbuild": "0.28.2",
         "miniflare": "4.20260730.0",
         "typescript": "7.0.2",
@@ -1799,7 +1799,7 @@
         "@cloudflare/vite-plugin": "2.0.1",
         "@cloudflare/workers-types": "5.20261022.1",
         "@types/node": "^26.6.5",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -1980,7 +1980,7 @@
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
         "@cloudflare/workers-types": "5.20261022.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -2280,7 +2280,7 @@
         "@cloudflare/vite-plugin": "2.0.1",
         "@types/node": "26.6.5",
         "@xmldom/xmldom": "0.9.12",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "esbuild": "0.28.2",
         "miniflare": "4.20260730.0",
         "typescript": "7.0.2",
@@ -2292,8 +2292,8 @@
       "name": "@tuturuuu/status-api",
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "@types/bun": "^1.4.4",
-        "cf": "1.0.0",
+        "@types/bun": "^1.5.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -2655,7 +2655,7 @@
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
         "@types/node": "^26.6.5",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -2668,7 +2668,7 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "esbuild": "0.28.2",
         "miniflare": "^4.20260730.0",
         "typescript": "7.0.2",
@@ -2886,7 +2886,7 @@
         "autoprefixer": "^10.6.1",
         "babel-plugin-react-compiler": "^1.0.0",
         "bcrypt": "6.0.0",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "jsdom": "^30.1.3",
         "postcss": "^8.5.31",
         "postcss-preset-mantine": "^1.18.0",
@@ -3235,7 +3235,7 @@
       },
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -3257,12 +3257,12 @@
       "devDependencies": {
         "@cloudflare/vite-plugin": "2.0.1",
         "@tailwindcss/vite": "4.3.3",
-        "@types/bun": "^1.4.4",
+        "@types/bun": "^1.5.0",
         "@types/node": "^26.6.5",
         "@types/react": "~19.2.18",
         "@types/react-dom": "~19.2.7",
         "@vitejs/plugin-react": "^6.1.1",
-        "cf": "1.0.0",
+        "cf": "1.4.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
         "vite-plus": "1.10.0",
@@ -7600,7 +7600,7 @@
 
     "@types/bcrypt": ["@types/bcrypt@6.0.0", "", { "dependencies": { "@types/node": "*" } }, "sha512-/oJGukuH3D2+D+3H4JWLaAsJ/ji86dhRidzZ/Od7H/i8g+aCmvkeCc6Ni/f9uxGLSQVCRZkX2/lqEFG2BvWtlQ=="],
 
-    "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
+    "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
     "@types/canvas-confetti": ["@types/canvas-confetti@1.9.0", "", {}, "sha512-aBGj/dULrimR1XDZLtG9JwxX1b4HPRF6CX9Yfwh3NvstZEm1ZL7RBnel4keCPSqs1ANRu1u2Aoz9R+VmtjYuTg=="],
 
@@ -8288,7 +8288,7 @@
 
     "buffer-image-size": ["buffer-image-size@0.6.4", "", { "dependencies": { "@types/node": "*" } }, "sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ=="],
 
-    "bun-types": ["bun-types@1.4.4", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ=="],
+    "bun-types": ["bun-types@1.5.0", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-HRxf3tNMrtEtkN0nxmBQYyMGxXufB67mFDxuDqxjvBsPsl7w1sdegPZbB7m8I57YhK+wMCNQt3yaKI4NFATr6w=="],
 
     "bytes": ["bytes@3.1.2", "", {}, "sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg=="],
 
@@ -8326,7 +8326,7 @@
 
     "ccount": ["ccount@2.0.1", "", {}, "sha512-eyrF0jiFpY+3drT6383f1qhkbGsLSifNAjA61IUjZjmLCWjItY6LB9ft9YhoDgwfmclB2zhu51Lc7+95b8NRAg=="],
 
-    "cf": ["cf@1.0.0", "", { "dependencies": { "@cloudflare/build-output-utils": "^1.0.0", "@cloudflare/config": "^1.0.0", "@cloudflare/runtime-types": "^1.0.0", "miniflare": "^5.20261207.0" }, "bin": { "cf": "./bin/cf", "cloudflare": "./bin/cf" } }, "sha512-sTyJsNgozO6yHI7l5U1pNdshUXbiHB/bsY7RgPp2Nxx5d3tAkKkyV25+Ql5bXIRw30y5ucX1UY+Sy5qCihmyFg=="],
+    "cf": ["cf@1.4.0", "", { "dependencies": { "@cloudflare/build-output-utils": "^1.0.0", "@cloudflare/config": "^1.0.0", "@cloudflare/runtime-types": "^1.0.0", "miniflare": "^5.20261207.0" }, "bin": { "cf": "./bin/cf", "cloudflare": "./bin/cf" } }, "sha512-GTnhtXyZ8DxHu0Gm7Y1sR+Aqu40M8v1ywq1S6VYVAwMq4lx2+Sjqa7r/y89W63IOspZ25RwDqnE0j2/rv0Shxg=="],
 
     "chai": ["chai@6.3.0", "", {}, "sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg=="],
 
@@ -12328,8 +12328,6 @@
 
     "buffer-image-size/@types/node": ["@types/node@26.6.5", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-uMzsv9stDdofIZBx4UGh4Z9ZgXnGC9seRDscilBcTHAeOFk67MZg/k9bWVfO+bk4qZmG+l52hRnLwUiH2LnJTg=="],
 
-    "bun-types/@types/node": ["@types/node@26.6.5", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-uMzsv9stDdofIZBx4UGh4Z9ZgXnGC9seRDscilBcTHAeOFk67MZg/k9bWVfO+bk4qZmG+l52hRnLwUiH2LnJTg=="],
-
     "bun-types/undici-types": ["undici-types@8.12.3", "", {}, "sha512-EXE4ydL3S76dFb27UFjNVZHTyv/TLdATj/KUe29ptdcg6qXL48J2tZ3126E5kICj5jn781OR+XlVH1N6Mz8jbA=="],
 
     "cf/miniflare": ["miniflare@5.20261207.1", "", { "dependencies": { "@cloudflare/workers-types": "5.20261207.1", "@cspotcode/source-map-support": "0.8.1", "@types/ws": "8.5.10", "sharp": "0.35.5", "undici": "7.30.2", "workerd": "1.20261207.1", "ws": "8.23.1", "youch": "4.1.0-beta.10", "zod": "4.6.6" }, "peerDependencies": { "kerberos": "^2.0.0" }, "optionalPeers": ["kerberos"] }, "sha512-GnsYrwst8LwY15YjhY5T0+v/cZeLeSwXqlzqjbjluFjhIhuSFnFggaTEb5xBUX5Oa5zd2GZORSOiro114WRXkA=="],
@@ -14181,8 +14179,6 @@
     "babel-plugin-jest-hoist/@babel/types/@babel/helper-validator-identifier": ["@babel/helper-validator-identifier@7.29.20", "", {}, "sha512-k1kpe/n+l8pQW3pgxjRZQbnesfk1DSQpVV7pQ98VEe0EtK4LD79cFg576z6epzA/5WsKv5Gm866TD2tkH2+kvA=="],
 
     "baileys/p-queue/p-timeout": ["p-timeout@7.0.2", "", {}, "sha512-prbX4Z3YszrFNgH+MW5Zoeq3baXrMtP/MQnFeET90UB/GtGcGDQ5Usg9OCy6ETjTTntOw1SL2z9fMPUppN3Guw=="],
-
-    "bun-types/@types/node/undici-types": ["undici-types@8.9.0", "", {}, "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="],
 
     "cf/miniflare/@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261207.1", "", {}, "sha512-VTDKl/dJDuNCBNEu95D1CPEV+y69Ak3lFw2xdgVyv29zHjGPYJrPbVN0fKqtPx6rUUjOhWVcOOZhN9ieixLq3Q=="],
 

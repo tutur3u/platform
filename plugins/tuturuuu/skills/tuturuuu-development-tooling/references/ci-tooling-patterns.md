@@ -271,7 +271,7 @@ and locations, omits messages, and fails closed without a baseline. See [`securi
 
 ## Bun runtime pins
 
-The maintained toolchain uses Bun `1.4.4`. Keep active workspace `packageManager`
+The maintained toolchain uses Bun `1.5.0`. Keep active workspace `packageManager`
 metadata, CI setup/action defaults, bootstrap fallback and SDK qualification
 expectations aligned when changing the stable runtime. Use `bun pm pkg set` for
 manifest metadata. Preserve historical observations, intentional version fixtures

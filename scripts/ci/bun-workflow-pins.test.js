@@ -9,13 +9,18 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
   const workflowsDir = path.join(repoRoot, '.github', 'workflows');
   const workflowFiles = fs
     .readdirSync(workflowsDir)
-    .filter((fileName) => fileName.endsWith('.yaml'));
+    .filter((fileName) => /\.ya?ml$/.test(fileName));
   const packageJson = JSON.parse(
     fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')
   );
   const bunVersion = packageJson.packageManager.replace(/^bun@/, '');
 
-  const retainedPins = new Map([['tanstack-route-manifest.yaml', '1.4.1']]);
+  // Lumen's compiler checks the exact runtime binary before packaging.
+  const lumenCompilers = new Set([
+    'lumen-linux-release.yaml',
+    'lumen-release.yaml',
+    'lumen-unsigned-build.yaml',
+  ]);
 
   for (const workflowFile of workflowFiles) {
     const workflow = fs.readFileSync(
@@ -39,8 +44,17 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
       `${workflowFile} must use "bun x" because the local Bun setup action only installs the bun binary`
     );
 
+    for (const [, pin] of workflow.matchAll(/^\s*bun-version:\s*(\S+)/gm)) {
+      assert.equal(pin, bunVersion, workflowFile);
+    }
+    const compiler = lumenCompilers.has(workflowFile) ? '1.4.4' : bunVersion;
+    for (const [, pin] of workflow.matchAll(
+      /(?:oven-sh\/bun\/releases\/download\/bun-v|bun --version\)" = )(\d+\.\d+\.\d+)/g
+    )) {
+      assert.equal(pin, compiler, workflowFile);
+    }
+
     if (workflow.includes('./.github/actions/setup-bun-with-retry')) {
-      const expectedVersion = retainedPins.get(workflowFile) ?? bunVersion;
       assert.ok(
         workflow.indexOf('actions/checkout') <
           workflow.indexOf('./.github/actions/setup-bun-with-retry'),
@@ -48,8 +62,8 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
       );
       assert.match(
         workflow,
-        new RegExp(`bun-version: ${expectedVersion.replaceAll('.', '\\.')}`),
-        `${workflowFile} must pin Bun to its active or retained runtime`
+        new RegExp(`bun-version: ${bunVersion.replaceAll('.', '\\.')}`),
+        `${workflowFile} must pin Bun to the repository runtime`
       );
     }
   }
