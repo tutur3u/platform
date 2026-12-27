@@ -124,13 +124,7 @@ function seal() {
   const pub = recipient(
     readFileSync(new URL('./return.agepub', import.meta.url), 'utf8')
   );
-  const files = [
-    'save.events',
-    'verify.events',
-    'save.png',
-    'verify.png',
-    'result',
-  ].filter((name) => {
+  const files = ['save.events', 'verify.events', 'result'].filter((name) => {
     const s = lstatSync(join(evidence, name), { throwIfNoEntry: false });
     return s?.isFile() && s.nlink === 1 && s.size < 16777216;
   });

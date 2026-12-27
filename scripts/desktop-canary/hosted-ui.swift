@@ -7,8 +7,6 @@
 import AppKit
 import ApplicationServices
 import Darwin
-import ImageIO
-import ScreenCaptureKit
 
 typealias Element = AXUIElement
 let args = CommandLine.arguments
@@ -31,34 +29,8 @@ func note(_ event: String) {
     let count = line.withCString { Darwin.write(fd, $0, line.utf8.count) }
     guard count == line.utf8.count, fsync(fd) == 0 else { exit(74) }
 }
-func picture() {
-    guard CGPreflightScreenCaptureAccess() else { note("picture-unavailable"); return }
-    let output = folder.appendingPathComponent(args[1] + ".png")
-    let done = DispatchSemaphore(value: 0)
-    SCShareableContent.getExcludingDesktopWindows(true, onScreenWindowsOnly: true) { content, _ in
-        guard let display = content?.displays.first(where: { $0.displayID == CGMainDisplayID() }) else {
-            done.signal()
-            return
-        }
-        let filter = SCContentFilter(display: display, excludingWindows: [])
-        let config = SCStreamConfiguration()
-        config.width = display.width
-        config.height = display.height
-        SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) { image, _ in
-            defer { done.signal() }
-            guard let image,
-                  let out = CGImageDestinationCreateWithURL(output as CFURL, "public.png" as CFString, 1, nil)
-            else { return }
-            CGImageDestinationAddImage(out,image,nil)
-            _ = CGImageDestinationFinalize(out)
-        }
-    }
-    let finished = done.wait(timeout: .now() + 4) == .success
-    note(finished && FileManager.default.fileExists(atPath: output.path) ? "picture-kept" : "picture-failed")
-}
 func stop(_ reason: String) -> Never {
     note("STOP " + reason)
-    if reason != "runner" && reason != "architecture" { picture() }
     exit(1)
 }
 #if !arch(arm64)
@@ -260,8 +232,6 @@ _ = waitRows(displayed)
 Thread.sleep(forTimeInterval:0.5)
 guard displayed(readRows()) else { stop("task-not-stable") }
 note("marker-matched-outside-empty-field " + marker)
-checkWindow()
-picture()
 checkWindow()
 guard app.terminate() else { stop("normal-quit-refused") }
 note("normal-quit-requested-once")
