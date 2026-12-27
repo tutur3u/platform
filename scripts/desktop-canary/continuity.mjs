@@ -143,11 +143,17 @@ const security = (...args) => run('/usr/bin/security', args);
 function selection() {
   for (const op of ['list-keychains', 'default-keychain']) {
     const value = security(op, '-d', 'user');
-    assert.ok(value === '"' + chain + '"' || value === chain);
+    const own = value === '"' + chain + '"' || value === chain;
+    // Entry count and file name only, both from the throwaway profile.
+    if (!own)
+      failed = ` (${op}: ${value ? value.split('\n').length : 0} entries, ${value.replaceAll('"', '').split('/').pop()})`;
+    assert.ok(own);
   }
 }
 function setup() {
   mkdirSync(join(profile, 'Library/Keychains'), { recursive: true });
+  // `security` saves the search list and default keychain here.
+  mkdirSync(join(profile, 'Library/Preferences'), { recursive: true });
   const password = randomBytes(24).toString('hex');
   security('create-keychain', '-p', password, chain);
   for (const op of ['list-keychains', 'default-keychain'])
