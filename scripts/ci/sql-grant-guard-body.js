@@ -1,9 +1,10 @@
 const { lexSql, parseStatements } = require('./sql-grant-guard-lexer');
 
-function nestedBodyGrants(sql) {
+const BODY_INTEREST = /\b(?:grant|uescape|as|do)\b|\$/i;
+
+function nestedBodyGrants(sql, parsed) {
   const findings = [];
-  const { statements } = parseStatements(sql);
-  const outer = lexSql(sql);
+  const { statements, lexed: outer } = parsed ?? parseStatements(sql);
   const pending = outer.bodies.flatMap((text, index) => {
     const line = outer.bodyLines[index];
     const owner = statements.find(
@@ -23,13 +24,14 @@ function nestedBodyGrants(sql) {
     });
   for (const literal of outer.literalBodies) refuse(literal.line);
   for (const body of pending) {
-    const lexed = lexSql(body.text);
+    if (!BODY_INTEREST.test(body.text)) continue;
+    const { statements: bodyStatements, lexed } = parseStatements(body.text);
     for (const literal of lexed.literalBodies)
       refuse(body.line + literal.line - 1);
     for (const [index, text] of lexed.bodies.entries()) {
       pending.push({ text, line: body.line + lexed.bodyLines[index] - 1 });
     }
-    for (const statement of parseStatements(body.text).statements) {
+    for (const statement of bodyStatements) {
       if (/\buescape\b/.test(statement.text))
         findings.push({
           rule: 'function-acl',

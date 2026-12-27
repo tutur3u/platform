@@ -50,33 +50,61 @@ const ALLOW_MARKERS = {
 
 // Returns the SQL with comments, string literals and dollar-quoted bodies
 // blanked (newlines kept, so line numbers survive), plus the `--` comments.
+function countNewlinesInSlice(text, start, end) {
+  let count = 0;
+  let pos = text.indexOf('\n', start);
+  while (pos !== -1 && pos < end) {
+    count++;
+    pos = text.indexOf('\n', pos + 1);
+  }
+  return count;
+}
+
+function blankSlice(text, start, end) {
+  const len = end - start;
+  if (len <= 0) return '';
+  if (text.indexOf('\n', start) === -1 || text.indexOf('\n', start) >= end) {
+    return ' '.repeat(len);
+  }
+  return text.slice(start, end).replace(/[^\n]/g, ' ');
+}
+
 function lexSql(sql) {
-  let code = '';
+  const codeParts = [];
   let line = 1;
   let index = 0;
+  let plainStart = 0;
   const comments = [];
+  const flushPlain = () => {
+    if (index > plainStart) {
+      codeParts.push(sql.slice(plainStart, index));
+      plainStart = index;
+    }
+  };
   const emit = (end, keep) => {
-    const chunk = sql.slice(index, end);
-    code += keep ? chunk : chunk.replace(/[^\n]/g, ' ');
-    for (const char of chunk) if (char === '\n') line++;
+    flushPlain();
+    codeParts.push(keep ? sql.slice(index, end) : blankSlice(sql, index, end));
+    line += countNewlinesInSlice(sql, index, end);
     index = end;
+    plainStart = end;
   };
 
-  while (index < sql.length) {
+  const len = sql.length;
+  while (index < len) {
     const char = sql[index];
-    if (sql.startsWith('--', index)) {
-      const newline = sql.indexOf('\n', index);
-      const end = newline < 0 ? sql.length : newline;
+    if (char === '-' && sql[index + 1] === '-') {
+      const newline = sql.indexOf('\n', index + 2);
+      const end = newline < 0 ? len : newline;
       comments.push({ line, text: sql.slice(index + 2, end) });
       emit(end, false);
-    } else if (sql.startsWith('/*', index)) {
+    } else if (char === '/' && sql[index + 1] === '*') {
       let depth = 0;
       let cursor = index;
-      while (cursor < sql.length) {
-        if (sql.startsWith('/*', cursor)) {
+      while (cursor < len) {
+        if (sql[cursor] === '/' && sql[cursor + 1] === '*') {
           depth++;
           cursor += 2;
-        } else if (sql.startsWith('*/', cursor)) {
+        } else if (sql[cursor] === '*' && sql[cursor + 1] === '/') {
           depth--;
           cursor += 2;
           if (depth === 0) break;
@@ -84,11 +112,11 @@ function lexSql(sql) {
       }
       emit(cursor, false);
     } else if (char === "'") {
-      const escapes =
-        /[eE]/.test(sql[index - 1] ?? '') &&
-        !/[\w$]/.test(sql[index - 2] ?? '');
+      const prev = sql[index - 1] ?? '';
+      const prev2 = sql[index - 2] ?? '';
+      const escapes = (prev === 'e' || prev === 'E') && !/[\w$]/.test(prev2);
       let cursor = index + 1;
-      while (cursor < sql.length) {
+      while (cursor < len) {
         if (escapes && sql[cursor] === '\\') cursor += 2;
         else if (sql[cursor] !== "'") cursor++;
         else if (sql[cursor + 1] === "'") cursor += 2;
@@ -97,10 +125,10 @@ function lexSql(sql) {
           break;
         }
       }
-      emit(Math.min(cursor, sql.length), false);
+      emit(Math.min(cursor, len), false);
     } else if (char === '"') {
       let cursor = index + 1;
-      while (cursor < sql.length) {
+      while (cursor < len) {
         if (sql[cursor] !== '"') cursor++;
         else if (sql[cursor + 1] === '"') cursor += 2;
         else {
@@ -108,25 +136,24 @@ function lexSql(sql) {
           break;
         }
       }
-      emit(Math.min(cursor, sql.length), true);
-    } else {
-      const tag =
-        char === '$' && !/[\w$]/.test(sql[index - 1] ?? '')
-          ? /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(
-              sql.slice(index, index + 64)
-            )
-          : null;
+      emit(Math.min(cursor, len), true);
+    } else if (char === '$' && !/[\w$]/.test(sql[index - 1] ?? '')) {
+      const tag = /^\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.exec(
+        sql.slice(index, index + 64)
+      );
       if (tag) {
         const close = sql.indexOf(tag[0], index + tag[0].length);
-        emit(close < 0 ? sql.length : close + tag[0].length, false);
+        emit(close < 0 ? len : close + tag[0].length, false);
       } else {
-        code += char;
-        if (char === '\n') line++;
         index++;
       }
+    } else {
+      if (char === '\n') line++;
+      index++;
     }
   }
-  return { code, comments };
+  flushPlain();
+  return { code: codeParts.join(''), comments };
 }
 
 function countNewlines(text) {
@@ -280,15 +307,12 @@ function fileVersion(file) {
   return /^(\d{14})/.exec(path.posix.basename(file))?.[1] ?? null;
 }
 
+const ACL_RELEVANT = /^(?:revoke\s|grant\s|drop\s|alter\s|create function\s)/;
+
 function evaluateSqlFiles({ files, readFile, cutoff = MIGRATION_CUTOFF }) {
   const violations = [];
   const legacy = [];
   const satisfied = [];
-  const tagged = (file) =>
-    parseStatements(readFile(file)).statements.map((statement) => ({
-      ...statement,
-      file,
-    }));
   // Versioned forward migrations in apply order; only these carry ACL history.
   const ordered = files
     .filter(
@@ -296,10 +320,19 @@ function evaluateSqlFiles({ files, readFile, cutoff = MIGRATION_CUTOFF }) {
         file.startsWith(`${MIGRATIONS_DIR}/`) && fileVersion(file) !== null
     )
     .sort((left, right) => left.localeCompare(right));
-  const statementsOf = new Map();
-  const statementsIn = (file) => {
-    if (!statementsOf.has(file)) statementsOf.set(file, tagged(file));
-    return statementsOf.get(file);
+  const orderIndex = new Map(ordered.map((file, index) => [file, index]));
+  const aclStatementsOf = new Map();
+  const aclStatementsIn = (file) => {
+    if (!aclStatementsOf.has(file)) {
+      const list = [];
+      for (const statement of parseStatements(readFile(file)).statements) {
+        if (ACL_RELEVANT.test(statement.text)) {
+          list.push({ ...statement, file });
+        }
+      }
+      aclStatementsOf.set(file, list);
+    }
+    return aclStatementsOf.get(file);
   };
   for (const file of files) {
     const definerRule = file.startsWith(`${MIGRATIONS_DIR}/`);
@@ -307,19 +340,22 @@ function evaluateSqlFiles({ files, readFile, cutoff = MIGRATION_CUTOFF }) {
     const version = fileVersion(file);
     // Unversioned files cannot be shown to predate the rule.
     const enforced = version === null || version >= cutoff;
-    const position = ordered.indexOf(file);
-    const withHistory = definerRule && enforced && position >= 0;
+    const position = orderIndex.get(file) ?? -1;
     const sql = readFile(file);
+    const hasDefiner = definerRule && /\bsecurity\s+definer\b/i.test(sql);
+    const withHistory = hasDefiner && enforced && position >= 0;
+    const sameFileOnly = version === null || version > FROZEN_DEFINERS_CUTOFF;
     for (const finding of scanSql(sql, {
       definerRule,
       file,
-      priorStatements: withHistory
-        ? ordered.slice(0, position).flatMap(statementsIn)
-        : [],
+      priorStatements:
+        withHistory && !sameFileOnly
+          ? ordered.slice(0, position).flatMap(aclStatementsIn)
+          : [],
       laterStatements: withHistory
-        ? ordered.slice(position + 1).flatMap(statementsIn)
+        ? ordered.slice(position + 1).flatMap(aclStatementsIn)
         : [],
-      sameFileOnly: version === null || version > FROZEN_DEFINERS_CUTOFF,
+      sameFileOnly,
       onSatisfied: (entry) => {
         if (enforced) satisfied.push({ ...entry, file });
       },

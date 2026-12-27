@@ -182,9 +182,10 @@ function routineKey(name, types) {
 
 const { nestedBodyGrants } = require('./sql-grant-guard-body');
 
-function scanSql(sql, { definerRule }) {
-  const { statements, comments } = parseStatements(sql);
-  const findings = nestedBodyGrants(sql);
+function scanSql(sql, { definerRule, parsed } = {}) {
+  const resolved = parsed ?? parseStatements(sql);
+  const { statements, comments } = resolved;
+  const findings = nestedBodyGrants(sql, resolved);
   const definers = [];
   const revoked = new Map();
 
@@ -352,9 +353,10 @@ function routineGrantFindings(statement, comments, reviewedExceptions) {
 // Internal and trigger routines can explicitly declare that no grant is intended.
 function scanExtensions(
   sql,
-  { rollback = false, reviewedExceptions = true } = {}
+  { rollback = false, reviewedExceptions = true, parsed } = {}
 ) {
-  const { statements, comments } = parseStatements(sql);
+  const resolved = parsed ?? parseStatements(sql);
+  const { statements, comments, lexed } = resolved;
   const noGrant = comments.some(({ text }) =>
     /^\s*tuturuuu:\s*no-grant\s*\((?:internal|trigger)\)\s*$/.test(text)
   );
@@ -378,13 +380,12 @@ function scanExtensions(
       return;
     findings.push({ rule, line: statement.startLine, detail });
   };
-  if (/\bset\s+u&"/i.test(lexSql(sql).code))
+  if (/\bset\s+u&"/i.test(lexed.code))
     findings.push({
       rule: 'function-acl',
       line: 1,
       detail: 'Unicode escaped identifiers require explicit security review',
     });
-  const lexed = lexSql(sql);
   for (const configuration of lexed.configurations) {
     findings.push({
       rule:
@@ -408,6 +409,7 @@ function scanExtensions(
     });
 
   lexed.bodies.forEach((body, index) => {
+    if (!/\bexecute\b/i.test(body)) return;
     const line = lexed.bodyLines[index];
     const owner = statements.find(
       (s) => s.startLine <= line && s.endLine >= line
