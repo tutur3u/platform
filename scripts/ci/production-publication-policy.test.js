@@ -90,7 +90,7 @@ const mutations = {
 };
 for (const app of apps.filter((name) => name !== 'mind')) {
   for (const [label, mutate] of Object.entries(mutations)) {
-    test(`${app}: ${label} holds native/legacy planner targets and CLI`, (t) => {
+    test(`${app}: ${label} holds native/legacy planner targets and CLI`, async (t) => {
       const policy = structuredClone(heldPolicy);
       mutate(policy, app);
       const workflows = [
@@ -98,7 +98,7 @@ for (const app of apps.filter((name) => name !== 'mind')) {
         `vercel-production-${app}.yaml`,
       ];
       const root = fixture(t, policy);
-      const [decisions, pushDecisions] = planEvents(root, workflows, [
+      const [decisions, pushDecisions] = await planEvents(root, workflows, [
         'workflow_dispatch',
         'push',
       ]);
@@ -113,7 +113,7 @@ for (const app of apps.filter((name) => name !== 'mind')) {
           ? /publisher retired/
           : heldReason;
         assert.match(decisions[index].reason, expectedReason);
-        const result = runPolicy(root, workflow);
+        const result = await runPolicy(root, workflow);
         assert.equal(result.output, 'allowed=false\n');
         assert.match(result.stdout, expectedReason);
         assert.match(result.summary, expectedReason);
@@ -127,13 +127,13 @@ for (const workflow of [
   'unknown.yaml',
   'supabase-production.yaml',
 ]) {
-  test(`unknown publisher ${workflow} holds in planner and CLI`, (t) => {
+  test(`unknown publisher ${workflow} holds in planner and CLI`, async (t) => {
     const root = fixture(t, heldPolicy);
-    const [decision] = plan(root, [workflow]);
+    const [decision] = await plan(root, [workflow]);
     assert.equal(decision.shouldRun, false);
     assert.equal(decision.held, true);
     assert.match(decision.reason, /unknown production workflow/);
-    assert.equal(runPolicy(root, workflow).output, 'allowed=false\n');
+    assert.equal((await runPolicy(root, workflow)).output, 'allowed=false\n');
   });
 }
 
@@ -159,20 +159,20 @@ for (const invalidPolicy of [
     },
   },
 ]) {
-  test(`invalid policy schema holds protected publication: ${JSON.stringify(invalidPolicy)}`, (t) => {
+  test(`invalid policy schema holds protected publication: ${JSON.stringify(invalidPolicy)}`, async (t) => {
     const root = fixture(t, invalidPolicy);
-    const [decision] = plan(root, ['meet-cloudflare.yaml']);
+    const [decision] = await plan(root, ['meet-cloudflare.yaml']);
     assert.equal(decision.shouldRun, false);
     assert.equal(decision.held, true);
     assert.equal(
-      runPolicy(root, 'meet-cloudflare.yaml').output,
+      (await runPolicy(root, 'meet-cloudflare.yaml')).output,
       'allowed=false\n'
     );
   });
 }
 
 for (const app of apps.filter((name) => name !== 'mind')) {
-  test(`${app}: explicit reviewed admission permits planner selection and native CLI`, (t) => {
+  test(`${app}: explicit reviewed admission permits planner selection and native CLI`, async (t) => {
     const policy = structuredClone(heldPolicy);
     policy[app] = {
       state: 'admitted',
@@ -181,14 +181,14 @@ for (const app of apps.filter((name) => name !== 'mind')) {
     };
     const workflow = `${app}-cloudflare.yaml`;
     const root = fixture(t, policy);
-    const [decision] = plan(root, [workflow]);
+    const [decision] = await plan(root, [workflow]);
     assert.equal(decision.shouldRun, true);
     assert.notEqual(decision.held, true);
-    assert.equal(runPolicy(root, workflow).output, 'allowed=true\n');
+    assert.equal((await runPolicy(root, workflow)).output, 'allowed=true\n');
   });
 }
 
-test('all per-app Vercel publishers are retired regardless of switchboard or dispatch', (t) => {
+test('all per-app Vercel publishers are retired regardless of switchboard or dispatch', async (t) => {
   const root = fixture(t, { meet: null });
   const workflows = [
     'vercel-production-inventory.yaml',
@@ -197,7 +197,7 @@ test('all per-app Vercel publishers are retired regardless of switchboard or dis
     'vercel-production-future-app.yaml',
     'vercel-production-meet.yml',
   ];
-  for (const decisions of planEvents(root, workflows, [
+  for (const decisions of await planEvents(root, workflows, [
     'push',
     'workflow_dispatch',
   ])) {
@@ -209,11 +209,11 @@ test('all per-app Vercel publishers are retired regardless of switchboard or dis
   }
 });
 
-test('Calendar, Meet, Mail and Apps admissions open only their publishers', (t) => {
+test('Calendar, Meet, Mail and Apps admissions open only their publishers', async (t) => {
   const root = fixture(t);
   for (const workflow of ['calendar-cloudflare.yaml', 'meet-cloudflare.yaml'])
-    assert.equal(runPolicy(root, workflow).output, 'allowed=true\n');
-  const [pushDecisions, dispatchDecisions] = planEvents(
+    assert.equal((await runPolicy(root, workflow)).output, 'allowed=true\n');
+  const [pushDecisions, dispatchDecisions] = await planEvents(
     root,
     [
       'calendar-cloudflare.yaml',
@@ -238,30 +238,30 @@ test('Calendar, Meet, Mail and Apps admissions open only their publishers', (t) 
   }
   for (const app of ['mail', 'apps'])
     assert.equal(
-      runPolicy(root, `${app}-cloudflare.yaml`).output,
+      (await runPolicy(root, `${app}-cloudflare.yaml`)).output,
       'allowed=true\n'
     );
 });
 
-test('admitted apps refuse a dispatch of their switched-off Vercel publishers', (t) => {
+test('admitted apps refuse a dispatch of their switched-off Vercel publishers', async (t) => {
   const root = fixture(t);
   const disabled = /publisher retired/;
   for (const app of ['calendar', 'meet', 'mail', 'apps']) {
-    const legacy = runPolicy(root, `vercel-production-${app}.yaml`);
+    const legacy = await runPolicy(root, `vercel-production-${app}.yaml`);
     assert.equal(legacy.output, 'allowed=false\n');
     assert.match(legacy.stdout, disabled);
     assert.match(legacy.summary, disabled);
     assert.equal(
-      runPolicy(root, `${app}-cloudflare.yaml`).output,
+      (await runPolicy(root, `${app}-cloudflare.yaml`)).output,
       'allowed=true\n'
     );
   }
 });
 
-test('a known publisher switched off in the switchboard holds on dispatch', (t) => {
+test('a known publisher switched off in the switchboard holds on dispatch', async (t) => {
   const root = fixture(t);
   const workflow = 'tasks-cloudflare.yaml';
-  assert.equal(runPolicy(root, workflow).output, 'allowed=true\n');
+  assert.equal((await runPolicy(root, workflow)).output, 'allowed=true\n');
   const config = join(root, 'tuturuuu.ci.ts');
   const source = readFileSync(config, 'utf8');
   assert.ok(source.includes(`'${workflow}': true,`));
@@ -269,17 +269,17 @@ test('a known publisher switched off in the switchboard holds on dispatch', (t) 
     config,
     source.replace(`'${workflow}': true,`, `'${workflow}': false,`)
   );
-  const [decision] = plan(root, [workflow]);
+  const [decision] = await plan(root, [workflow]);
   assert.equal(decision.shouldRun, false);
   assert.equal(decision.held, true);
   assert.match(decision.reason, /switchboard/);
-  assert.equal(runPolicy(root, workflow).output, 'allowed=false\n');
+  assert.equal((await runPolicy(root, workflow)).output, 'allowed=false\n');
 });
 
-test('Workspace admission opens only its route-free seal workflow and adds no publisher', (t) => {
+test('Workspace admission opens only its route-free seal workflow and adds no publisher', async (t) => {
   const root = fixture(t);
   assert.equal(
-    runPolicy(root, 'workspace-cloudflare.yaml').output,
+    (await runPolicy(root, 'workspace-cloudflare.yaml')).output,
     'allowed=true\n'
   );
   // Admission is route-free upload only: no gateway routes, no Vercel publisher.
@@ -301,11 +301,11 @@ test('Workspace admission opens only its route-free seal workflow and adds no pu
 });
 
 for (const app of ['git', 'shortener'])
-  test(`${app} admission opens its route-free upload and retires its Vercel publisher`, (t) => {
+  test(`${app} admission opens its route-free upload and retires its Vercel publisher`, async (t) => {
     const root = fixture(t);
-    const native = runPolicy(root, `${app}-cloudflare.yaml`);
+    const native = await runPolicy(root, `${app}-cloudflare.yaml`);
     assert.equal(native.output, 'allowed=true\n');
-    const vercel = runPolicy(root, `vercel-production-${app}.yaml`);
+    const vercel = await runPolicy(root, `vercel-production-${app}.yaml`);
     assert.equal(vercel.output, 'allowed=false\n');
     assert.match(vercel.stdout, /publisher retired/);
     assert.match(vercel.summary, /publisher retired/);
@@ -319,7 +319,7 @@ const publishers = [
   { workflow: 'mastermind-cloudflare.yaml', job: 'deploy' },
 ];
 for (const { workflow, job } of publishers) {
-  test(`${workflow}: every production write depends on the early shared policy gate`, (t) => {
+  test(`${workflow}: every production write depends on the early shared policy gate`, async (t) => {
     const { jobs } = readWorkflow(workflow);
     const gate = jobs['production-policy'];
     assert.match(gate.if, /github\.ref == 'refs\/heads\/production'/);
@@ -422,7 +422,11 @@ for (const { workflow, job } of publishers) {
       writes.map(([name]) => name),
       [job]
     );
-    const result = runPolicy(fixture(t, heldPolicy), workflow, policy.run);
+    const result = await runPolicy(
+      fixture(t, heldPolicy),
+      workflow,
+      policy.run
+    );
     assert.equal(result.output, 'allowed=false\n');
     assert.match(result.summary, heldReason);
   });
@@ -472,32 +476,22 @@ printf '%s\n' '{"ref":"refs/heads/main","object":{"sha":"${source}"}}'
   assert.match(result.stderr, /Error:.*held for wave-\d cutover/u);
 });
 
-test('all unrelated real production targets retain planner selection with invalid wave-1 policy', (t) => {
-  const output = execFileSync(
-    process.execPath,
-    [
-      '--experimental-strip-types',
-      '--input-type=module',
-      '--eval',
-      `import { cloudflareProductionTargets } from './tuturuuu.ts';
-console.log(JSON.stringify(cloudflareProductionTargets
-  .filter(({app}) => !${JSON.stringify(apps)}.includes(app))
-  .map(({productionWorkflow}) => productionWorkflow)));`,
-    ],
-    { cwd: repoRoot, encoding: 'utf8', timeout: subprocessTimeout }
-  );
-  const workflows = JSON.parse(output);
-  const original = plan(fixture(t, heldPolicy), workflows);
-  const invalid = plan(fixture(t, {}), workflows);
+test('all unrelated real production targets retain planner selection with invalid wave-1 policy', async (t) => {
+  const { cloudflareProductionTargets } = await import('../../tuturuuu.ts');
+  const workflows = cloudflareProductionTargets
+    .filter(({ app }) => !apps.includes(app))
+    .map(({ productionWorkflow }) => productionWorkflow);
+  const original = await plan(fixture(t, heldPolicy), workflows);
+  const invalid = await plan(fixture(t, {}), workflows);
   assert.deepEqual(invalid, original);
   assert.ok(original.some(({ shouldRun }) => shouldRun));
 });
 
 for (const app of ['calendar', 'mail', 'apps']) {
-  test(`${app}: native staging policy allows trusted staging while shared production policy holds`, (t) => {
+  test(`${app}: native staging policy allows trusted staging while shared production policy holds`, async (t) => {
     const directory = fixture(t, heldPolicy);
     assert.equal(
-      runPolicy(directory, `${app}-cloudflare.yaml`).output,
+      (await runPolicy(directory, `${app}-cloudflare.yaml`)).output,
       'allowed=false\n'
     );
     const profilesPath = join(
@@ -607,7 +601,7 @@ console.log(keys.join(','));`,
   assert.equal(listed.trim(), 'colab,hive,lettin,mind,parley');
 });
 
-test('an exemption record holds planner publication but not the manual path', (t) => {
+test('an exemption record holds planner publication but not the manual path', async (t) => {
   const policy = structuredClone(heldPolicy);
   policy.calendar = {
     state: 'admitted',
@@ -625,7 +619,7 @@ test('an exemption record holds planner publication but not the manual path', (t
       `export const productionPublicationExemptions = ${exempt};`
     )
   );
-  const [pushExempt, dispatchExempt] = planEvents(
+  const [pushExempt, dispatchExempt] = await planEvents(
     root,
     ['calendar-cloudflare.yaml'],
     ['push', 'workflow_dispatch']
@@ -638,7 +632,7 @@ test('an exemption record holds planner publication but not the manual path', (t
     assert.equal(d.held, true, ev);
     assert.match(d.reason, /held from automatic publication/);
   }
-  const automatic = runPolicy(
+  const automatic = await runPolicy(
     root,
     'calendar-cloudflare.yaml',
     `"${process.execPath}" scripts/ci/production-publication-policy.ts calendar-cloudflare.yaml "$GITHUB_STEP_SUMMARY" --automatic`
@@ -646,7 +640,7 @@ test('an exemption record holds planner publication but not the manual path', (t
   assert.equal(automatic.output, 'allowed=false\n');
   assert.match(automatic.summary, /needs a private smoke first/);
   assert.equal(
-    runPolicy(root, 'calendar-cloudflare.yaml').output,
+    (await runPolicy(root, 'calendar-cloudflare.yaml')).output,
     'allowed=true\n'
   );
 });
