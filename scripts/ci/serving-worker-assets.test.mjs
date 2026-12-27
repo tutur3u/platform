@@ -72,12 +72,18 @@ test('keep page dependencies and named entries alongside forty spread chunks', (
 
 test('only missing files are retried, even when CSS and JavaScript share a batch', async () => {
   const calls = [];
+  const keys = new Set();
+  let report;
   await verifyAssets({
     urls,
     stamp,
     ...fakeClock(),
-    record: () => {},
-    fetchImpl: async (url) => {
+    record: (_, detail) => {
+      report = detail;
+    },
+    fetchImpl: async (request) => {
+      keys.add(request);
+      const url = request.split('?')[0];
       calls.push(url);
       if (url === urls[1] && calls.length === 2)
         return new Response(null, { status: 404 });
@@ -85,6 +91,8 @@ test('only missing files are retried, even when CSS and JavaScript share a batch
     },
   });
   assert.deepEqual(calls, [...urls, urls[1]]);
+  assert.equal(keys.size, 4);
+  assert.deepEqual(report.retried, [urls[1]]);
 });
 
 for (const [reason, response] of [
@@ -172,10 +180,11 @@ function release(miss, guardPublisherWrites) {
             status: 307,
             headers: { location: '/login' },
           });
-        reads[phase].push(url);
-        if (miss === phase && url === base + lazy)
+        const clean = url.split('?')[0];
+        reads[phase].push(clean);
+        if (miss === phase && clean === base + lazy)
           return new Response(null, { status: 404 });
-        return asset(url, build);
+        return asset(clean, build);
       },
     });
   return { run, reads, state, summary, receiptPath };
@@ -219,3 +228,39 @@ test('all sealed sample URLs are read again without override after assignment', 
   assert.deepEqual(reads.staged.sort(), [...urls].sort());
   assert.deepEqual(reads.public.sort(), [...urls].sort());
 });
+
+for (const warm of [true, false]) {
+  test(
+    'a ' +
+      (warm ? 'warm' : 'cold') +
+      ' gateway cache cannot answer for another phase',
+    async () => {
+      const url = 'https://tuturuuu.com/assets/index-xyz.js';
+      const cache = new Map();
+      if (warm) cache.set(url, stampOf('marketing', SERVING));
+      const originReads = [];
+      const options = {
+        urls: [url],
+        stamp: stampOf('marketing', CANDIDATE),
+        ...fakeClock(),
+        record: () => {},
+        fetchImpl: async (key, init) => {
+          const staged = !!init.headers['Cloudflare-Workers-Version-Overrides'];
+          if (!cache.has(key)) {
+            originReads.push(staged ? 'staged' : 'public');
+            if (!staged) return new Response(null, { status: 404 });
+            cache.set(key, stampOf('marketing', CANDIDATE));
+          }
+          return asset(url, cache.get(key));
+        },
+      };
+      await verifyAssets({ ...options, override: 'staged' });
+      assert.equal(
+        cache.get(url),
+        warm ? stampOf('marketing', SERVING) : undefined
+      );
+      await assert.rejects(verifyAssets(options), /public assets 0\/1/);
+      assert.deepEqual(originReads.slice(0, 2), ['staged', 'public']);
+    }
+  );
+}

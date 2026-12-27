@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { BUILD_STAMP_HEADER } from './serving-worker-stamp.mjs';
@@ -80,15 +81,31 @@ export function assetSample(base, paths, entries, previous = {}) {
   return [...urls];
 }
 
-async function readAsset(url, override, stamp, fetchImpl, limits) {
+// The gateway keys cached assets by URL, independent of version overrides.
+// Each read needs a fresh key, including retries of a stale response.
+export function assetProbeUrl(url, stamp, phase, round) {
+  const probe = new URL(url);
+  probe.searchParams.set(
+    'release-check',
+    [stamp, phase, round, randomUUID()].join('-')
+  );
+  return probe.href;
+}
+
+async function readAsset(url, override, stamp, fetchImpl, limits, round) {
   try {
-    const response = await fetchImpl(url, {
-      redirect: 'manual',
-      headers: override
-        ? { 'Cloudflare-Workers-Version-Overrides': override }
-        : {},
-      signal: AbortSignal.timeout(requestTimeout(limits, 15000, 'asset probe')),
-    });
+    const response = await fetchImpl(
+      assetProbeUrl(url, stamp, override ? 'staged' : 'public', round),
+      {
+        redirect: 'manual',
+        headers: override
+          ? { 'Cloudflare-Workers-Version-Overrides': override }
+          : {},
+        signal: AbortSignal.timeout(
+          requestTimeout(limits, 15000, 'asset probe')
+        ),
+      }
+    );
     const mime = response.headers
       .get('content-type')
       ?.split(';')[0]
@@ -132,6 +149,7 @@ export async function verifyAssets({
   if (stageWindow)
     limits.deadlineAt = Math.min(limits.deadlineAt, stageWindow.deadlineAt);
   const missing = new Map(urls.map((url) => [url, 'not read']));
+  const retried = new Set();
   let rounds = 0;
   const remaining = () => limits.deadlineAt - limits.now();
   while (missing.size && remaining() > 0 && rounds < 40) {
@@ -141,12 +159,14 @@ export async function verifyAssets({
       while (remaining() > 0) {
         const { value: url, done } = queue.next();
         if (done) return;
+        if (rounds > 1) retried.add(url);
         const failure = await readAsset(
           url,
           override,
           stamp,
           fetchImpl,
-          limits
+          limits,
+          rounds
         );
         if (remaining() <= 0) return;
         if (failure) missing.set(url, failure);
@@ -166,6 +186,7 @@ export async function verifyAssets({
     count,
     total: urls.length,
     rounds,
+    retried: [...retried],
     missing: Object.fromEntries(missing),
   });
   if (summary)

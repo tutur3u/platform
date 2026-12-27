@@ -21,6 +21,7 @@
 //   (serving-workers-deadline.mjs), so the caller always reaches recovery.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { assetProbeUrl } from './serving-worker-assets.mjs';
 import { BUILD_STAMP_HEADER } from './serving-worker-stamp.mjs';
 import { boundedSleep, checkWindow } from './serving-workers-deadline.mjs';
 
@@ -226,9 +227,20 @@ async function candidatePage({
 }
 
 /** Re-read an asset until it answers 200 from the candidate. */
-async function candidateAsset({ get, url, override, stamp, sleep, timing }) {
+async function candidateAsset({
+  get,
+  url,
+  override,
+  stamp,
+  sleep,
+  timing,
+  isolate,
+}) {
   for (let attempt = 1; ; attempt += 1) {
-    const asset = await get(url, override);
+    const asset = await get(
+      isolate ? assetProbeUrl(url, stamp, 'staged', attempt) : url,
+      override
+    );
     const ok = asset.status === 200 && fromCandidate(asset, stamp);
     if (ok || attempt >= timing.attempts)
       return { asset, ok, attempts: attempt };
@@ -360,6 +372,7 @@ export async function smokeCandidate({
           stamp,
           sleep,
           timing: timing.asset,
+          isolate: Boolean(queueAsset),
         });
         if (result.attempts > 1)
           reprobes.push({ asset, attempts: result.attempts });

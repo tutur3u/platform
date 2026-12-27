@@ -490,12 +490,14 @@ export async function publish(
         stamp,
         servingStamp: stampValue(config.worker, serving),
         override,
-        queueAsset(url) {
-          // Other origins keep their own per-page checks.
-          if (!base || !url.startsWith(base + '/')) return false;
-          entries.add(url);
-          return true;
-        },
+        queueAsset: base
+          ? (url) => {
+              // Other origins keep their own per-page checks.
+              if (!url.startsWith(base + '/')) return false;
+              entries.add(url);
+              return true;
+            }
+          : undefined,
         get: stageChecks?.smokeGet(get, version) ?? get,
         sleep,
         sealed,
