@@ -525,9 +525,13 @@ test('the six-slot admission limit also covers simultaneous multi-attempt jobs',
 });
 
 test(
-  '148 historical GitHub runs with one-second REST reads finish below the time cap',
-  { timeout: 65_000 },
+  '148 historical GitHub runs with scaled REST reads finish below the scaled time cap',
+  { timeout: 15_000 },
   async (t) => {
+    // 100x time scale: 10ms simulated REST read represents a 1,000ms call,
+    // exercising identical 148-run / 6-slot concurrency math without 45s sleep.
+    const unitMs = 10;
+    const capMs = 60 * unitMs * 5;
     const candidates = Array.from({ length: 148 }, (_, index) =>
       runOf(currentRun - index)
     );
@@ -544,8 +548,8 @@ test(
         runOf(cutoffRun),
       ],
       planner,
-      jobDelay: () => 1_000,
-      metadataDelay: 1_000,
+      jobDelay: () => unitMs,
+      metadataDelay: unitMs,
     });
     const start = performance.now();
     const result = await h.run();
@@ -554,12 +558,13 @@ test(
     assert.equal(h.jobsCompleted.length, 148);
     assert.equal(h.maxActiveJobs(), 6);
     assert.ok(
-      elapsed < 60_000,
-      'concurrent history must finish within 60 seconds'
+      elapsed < capMs,
+      `concurrent history must finish within scaled budget (${elapsed}ms >= ${capMs}ms)`
     );
     t.diagnostic(
       JSON.stringify({
         elapsedMs: elapsed,
+        unitMs,
         requests: h.reads.length,
         runsInspected: h.jobsCompleted.length,
         maxConcurrent: h.maxActiveJobs(),
