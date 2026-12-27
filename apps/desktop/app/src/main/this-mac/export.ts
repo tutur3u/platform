@@ -1,51 +1,36 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, openSync, readSync, rmSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
-import type { Db } from './database.ts';
+import { APPS } from './apps/list.ts';
+import { type Db, FORMAT, hasTable } from './database.ts';
 import { writeWhole } from './disk.ts';
-import {
-  COLUMNS,
-  type Event,
-  type Kind,
-  type Store,
-  type Task,
-} from './store.ts';
+import { COLUMNS, type Event, type Kind, TABLE, type Task } from './store.ts';
 
 export const EXPORT_KIND = 'tuturuuu-this-mac';
-export const EXPORT_VERSION = 1;
-
-const TABLES = [
-  ['list', 'lists'],
-  ['task', 'tasks'],
-  ['event', 'events'],
-] as const;
-
-/** `jsonl` can come back; the others are for other programs. */
-export type ExportKind = 'jsonl' | keyof typeof exportAs;
-export const exportAs = {
-  ics: (store: Store) => calendarText(store.all('event')),
-  csv(store: Store) {
-    const names = new Map(store.lists().map(({ id, name }) => [id, name]));
-    const listName = (list: string) => names.get(list) ?? '';
-    return tableText(
-      store
-        .all('task')
-        .map((task) => ({ ...task, listName: listName(task.list) }))
-    );
-  },
+export const EXPORT_VERSION = FORMAT;
+/**
+ * The first version that has each kind. A file says the lowest one it needs, so
+ * an older app can bring it back as well.
+ */
+export const SINCE: Record<Kind, number> = {
+  list: 1,
+  task: 1,
+  event: 1,
+  note: 2,
+  contact: 3,
 };
 
 /** One line of the file for one row. Only what `import.ts` knows how to read. */
-function line(kind: Kind, row: Record<string, unknown>, ids?: string[]) {
-  const names = [
-    'id',
-    ...COLUMNS[kind],
-    'created_at',
-    'changed_at',
-    'deleted_at',
-  ];
+function line(
+  kind: string,
+  columns: readonly string[],
+  row: Record<string, unknown>,
+  ids?: string[]
+) {
+  const names = ['id', ...columns, 'created_at', 'changed_at', 'deleted_at'];
   const entry = Object.fromEntries(names.map((name) => [name, row[name]]));
-  if (kind !== 'event') entry.position = row.position;
+  if (row.with !== undefined) entry.with = row.with;
+  if (row.position !== undefined) entry.position = row.position;
   if (row.state === 'moved') entry.moved = true;
   if (ids && ids.length > 0) entry.ids = ids;
   return JSON.stringify({ [kind]: entry });
@@ -63,18 +48,39 @@ export function exportText(db: Db, at: Date): string {
     if (known) known.push(id);
     else ids.set(list, [id]);
   }
-  for (const [kind, table] of TABLES)
+  let version = 1;
+  for (const [kind, table] of Object.entries(TABLE) as [Kind, string][]) {
+    if (!hasTable(db, table)) continue;
     for (const row of db
       .prepare(`SELECT * FROM ${table} ORDER BY created_at, id`)
-      .all() as Record<string, unknown>[])
+      .all() as Record<string, unknown>[]) {
+      version = Math.max(version, SINCE[kind]);
       lines.push(
-        line(kind, row, kind === 'list' ? ids.get(String(row.id)) : undefined)
+        line(
+          kind,
+          COLUMNS[kind],
+          row,
+          kind === 'list' ? ids.get(String(row.id)) : undefined
+        )
       );
+    }
+  }
+  for (const { format, kinds } of APPS)
+    for (const { kind, table, columns, pack } of kinds) {
+      if (!hasTable(db, table)) continue;
+      for (const row of db
+        .prepare(`SELECT * FROM ${table} ORDER BY created_at, id`)
+        .all() as Record<string, unknown>[]) {
+        version = Math.max(version, format);
+        const inside = pack && { with: pack(db, String(row.id)) };
+        lines.push(line(kind, columns, { ...row, ...inside }));
+      }
+    }
   for (const move of db.prepare('SELECT * FROM moves ORDER BY change').all())
     lines.push(JSON.stringify({ move }));
   const head = {
     kind: EXPORT_KIND,
-    version: EXPORT_VERSION,
+    version,
     made: at.toISOString(),
     // A file that was cut off is recognised by this.
     lines: lines.length,
@@ -91,11 +97,12 @@ const day = (date: string, add = 0) =>
     .slice(0, 10)
     .replaceAll('-', '');
 
-const escaped = (text: string) =>
+/** For calendars and address books, which write texts alike. */
+export const escaped = (text: string): string =>
   text.replace(/[\\;,]/g, '\\$&').replaceAll('\n', '\\n');
 
 /** At most 75 bytes on a line, and no character is cut in half. */
-function folded(content: string): string {
+export function folded(content: string): string {
   const lines: string[] = [];
   let current = '';
   let size = 0;

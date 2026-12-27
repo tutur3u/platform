@@ -6,6 +6,7 @@ import {
   app as fakeApp,
   seen,
   signIn,
+  WebContentsView,
 } from './fake-electron.ts';
 import {
   at,
@@ -28,6 +29,30 @@ test('no page may take the keyboard by loading', async (t) => {
   await page(1).draw();
   assert.equal(page(1).focused, 1);
   assert.equal(page(0).focused, focused);
+});
+
+test('a page finishing behind the profile menu leaves it on top with the keyboard', async (t) => {
+  const { bar, page, stage } = await openWindow(t);
+  page(0).click(launch('/drive/personal'));
+  await tick();
+  const loading = page(1);
+  bar.ipc.emit('bar:profile', {}, { x: 8, y: 700, width: 216, height: 32 });
+  await tick();
+  const menu = seen.contents.findLast(
+    (item) => item.preferences.partition === 'app-profile'
+  );
+  assert.ok(menu);
+  menu.emit('dom-ready');
+  const top = stage().children.at(-1);
+  assert.ok(top instanceof WebContentsView);
+  assert.equal(top.webContents, menu);
+  assert.ok(menu.focused > 0);
+  await loading.draw();
+  await tick();
+  assert.equal(stage().children.at(-1), top);
+  assert.equal(loading.focused, 0);
+  menu.ipc.emit('profile:close', { senderFrame: menu.mainFrame }, false);
+  assert.ok(loading.focused > 0);
 });
 
 test('a website can only hand over a file, not write one', async (t) => {
@@ -174,6 +199,7 @@ test('camera and microphone only for the page in front', async (t) => {
       request = handler;
     },
     setDevicePermissionHandler() {},
+    on() {},
   };
   hardenSession(target as unknown as Electron.Session, text, app);
   const answers: boolean[] = [];
@@ -285,21 +311,16 @@ test('apps load ahead out of sight and never take the front', async (t) => {
   t.after(() => {
     fakeApp.used = 1e9;
   });
-  // Mail is used most, but it isn't in the bar.
-  const use = new AppUse('/dev/null/app-use.json');
-  use.belongsTo('anna');
-  use.opened('mail', null);
-  const { app, page, press, web } = await openWindow(t, at('/personal'), use);
-  await later(1_400);
-  assert.equal(page(1).url, launch('/apps'));
-  assert.equal(web().length, 2);
+  const { app, page, press } = await openWindow(t);
+  await later(1_100);
+  assert.equal(page(1).url, launch('/drive/personal'));
   // The web app must not take it for a visit, not even for a moment.
   assert.deepEqual(page(1).seenAtLoad, [false]);
   assert.equal(page(1).visible, false);
   assert.equal(page(1).muted, true);
   assert.equal(page(1).focused, 0);
   assert.equal(await app.inFront(real(page(0))), true);
-  press('apps');
+  press('drive');
   await tick();
   assert.equal(page(1).visible, true);
   assert.equal(page(1).muted, false);
@@ -307,6 +328,32 @@ test('apps load ahead out of sight and never take the front', async (t) => {
   assert.equal(await app.inFront(real(page(1))), true);
   assert.equal(page(1).visible, true);
   assert.equal(page(0).visible, false);
+});
+
+test('no page of the website loads behind this Mac, and none goes on loading', async (t) => {
+  fakeApp.used = 0;
+  t.after(() => {
+    fakeApp.used = 1e9;
+  });
+  const { choose, page, web } = await openWindow(t);
+  await later(1_050);
+  const { length } = web();
+  assert.ok(length > 1);
+  choose('Only on this Mac');
+  await tick();
+  assert.deepEqual(
+    web().map(({ destroyed }) => destroyed),
+    web().map((_page, index) => index > 0)
+  );
+  await later(1_300);
+  assert.equal(web().length, length);
+  choose('Online');
+  await tick();
+  assert.equal(page(0).destroyed, false);
+  await later(1_300);
+  assert.ok(web().length > length);
+  assert.equal(page(length).url, launch('/drive/personal'));
+  assert.equal(page(length).visible, false);
 });
 
 test('the counts of visits go with the person, also in the first moment', async (t) => {
@@ -331,10 +378,7 @@ test('the counts of visits go with the person, also in the first moment', async 
 });
 
 test('the last look covers the old app until the chosen one has drawn', async (t) => {
-  const { app, bar, page, press } = await openWindow(t);
-  const { contentView } = app.window as unknown as {
-    contentView: { pictures: number };
-  };
+  const { bar, page, press, stage } = await openWindow(t);
   press('drive');
   await tick();
   await page(1).draw();
@@ -343,7 +387,7 @@ test('the last look covers the old app until the chosen one has drawn', async (t
   assert.equal(page(0).destroyed, true);
   press('platform');
   await tick();
-  assert.equal(contentView.pictures, 1);
+  assert.equal(stage().pictures, 1);
   // Nobody may type or click in the app underneath.
   assert.equal(page(1).visible, false);
   assert.equal(bar.focused, 1);
@@ -351,7 +395,7 @@ test('the last look covers the old app until the chosen one has drawn', async (t
   press('drive');
   await tick();
   page(1).ipc.emit('page:shown');
-  assert.equal(contentView.pictures, 0);
+  assert.equal(stage().pictures, 0);
   assert.equal(page(1).visible, true);
   assert.equal(page(1).destroyed, false);
 });

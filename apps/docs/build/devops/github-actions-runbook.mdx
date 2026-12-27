@@ -7,6 +7,14 @@ updatedAt: "2026-11-29"
 
 GitHub Actions selects relevant checks from the repository workflows. Detailed operator runbooks are maintained privately.
 
+## App build selection
+
+On pull requests, the affected build plan handles root `package.json`, `bun.lock`
+and common build scripts. App source workflows still watch their own files,
+workspace dependencies and app-specific helpers. A mixed change still runs the
+matching app workflow. Keep the full input list for main and release builds.
+Check trigger selection with `scripts/ci/pr-blast-radius.test.mjs`.
+
 ## Validation and Delivery Evidence
 
 Validate the exact source being proposed with the relevant focused checks. Record the commands and their outcomes, and distinguish local checks, CI, deployment identity and production behavior. A successful source check alone is not evidence of a deployment. Keep independent review and applicable release gates.

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
-    paths: ['apps/cms-renderer/**', 'packages/cms-blocks/**', 'packages/sdk/src/cms-site*', 'apps/backend/src/workspaces_external_projects_delivery*', 'scripts/ci/cms-renderer-native-artifact.py', 'scripts/ci/cms-renderer-native-artifact.test.py', 'scripts/ci/apps-native-artifact.py', '.github/workflows/cms-renderer-cloudflare.yaml', 'bun.lock']
+    paths: ['apps/cms-renderer/**', 'packages/cms-blocks/**', 'packages/sdk/src/cms-site*', 'apps/backend/src/workspaces_external_projects_delivery*', 'scripts/ci/cms-renderer-native-artifact.py', 'scripts/ci/cms-renderer-native-artifact.test.py', '.github/workflows/cms-renderer-cloudflare.yaml']
   push:
     branches: [main]
     paths: ['apps/cms-renderer/**', 'packages/cms-blocks/**', 'scripts/ci/cms-renderer-native-artifact.py', 'scripts/ci/cms-renderer-native-artifact.test.py', 'scripts/ci/apps-native-artifact.py', '.github/workflows/cms-renderer-cloudflare.yaml', 'bun.lock']

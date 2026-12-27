@@ -1,9 +1,10 @@
+import { stableInput } from './stable-input.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '../../apps/desktop/app');
-const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
+const readJson = (path) => JSON.parse(readFileSync(stableInput(path), 'utf8'));
 const builder = readJson('packaging/electron-builder.json');
 
 export const PRODUCT = 'Tuturuuu';

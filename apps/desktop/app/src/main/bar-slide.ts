@@ -1,5 +1,4 @@
 import type { BaseWindow, Rectangle, WebContentsView } from 'electron';
-import { BAR_WIDTH } from './app-bar.ts';
 import { firstColour, wantsLessMotion } from './computer.ts';
 
 export const SLIDE_MS = 220;
@@ -16,18 +15,20 @@ export const shareAfter = (ms: number): number =>
  */
 export function placesFor(
   { width, height }: { width: number; height: number },
-  share: number
+  share: number,
+  /** How wide the bar is. */
+  wide: number
 ): { bar: Rectangle; page: Rectangle } {
-  const at = (x: number, wide: number) => ({
+  const at = (x: number, across: number) => ({
     x: Math.round(x),
     y: 0,
-    width: wide,
+    width: across,
     height,
   });
-  const bar = at(BAR_WIDTH * (share - 1), BAR_WIDTH);
+  const bar = at(wide * (share - 1), wide);
   return share === 0
     ? { bar, page: at(0, width) }
-    : { bar, page: at((BAR_WIDTH * (1 + share)) / 2, width - BAR_WIDTH) };
+    : { bar, page: at((wide * (1 + share)) / 2, width - wide) };
 }
 
 /** Brings the bar in from the side after the first page, and takes it away. */

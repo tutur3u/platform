@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { BAR_APPS, type BarApp, isBarApp } from './app-bar.ts';
+import { BAR_APPS, type BarApp, barAddress, isBarApp } from './app-bar.ts';
+import { type AppPlace, mayLoadAhead } from './app-place.ts';
 
 /** Above this, all counts are halved, so recent habits weigh more. */
 const MOST = 100;
 const MOST_WORKSPACES = 20;
 
-type Counts = Map<BarApp, number>;
+// Local history must never cause the team chat website to preload.
+type Counts = Map<BarApp | 'lumen' | 'research', number>;
 
 /**
  * Counts how often each app of the bar is opened in a workspace, to load the
@@ -32,7 +34,11 @@ export class AppUse {
       for (const [workspace, apps] of Object.entries(workspaces ?? {})) {
         const counts: Counts = new Map();
         for (const [app, count] of Object.entries(apps ?? {}))
-          if (isBarApp(app) && Number.isSafeInteger(count) && Number(count) > 0)
+          if (
+            (isBarApp(app) || app === 'lumen' || app === 'research') &&
+            Number.isSafeInteger(count) &&
+            Number(count) > 0
+          )
             counts.set(app, Math.min(Number(count), MOST));
         this.#workspaces.set(workspace, counts);
       }
@@ -49,7 +55,7 @@ export class AppUse {
     this.#owner = owner;
   }
 
-  opened(app: BarApp, workspace: string | null): void {
+  opened(app: BarApp | 'lumen', workspace: string | null): void {
     const name = workspace ?? 'personal';
     const visit = JSON.stringify([app, name]);
     if (visit === this.#last) return;
@@ -80,11 +86,27 @@ export class AppUse {
     return isBarApp(app) && this.#count(app, workspace) > 0;
   }
 
+  /** Old names are one local destination, after pins in the search box. */
+  recentLumen(workspace: string | null): boolean {
+    const counts = this.#workspaces.get(workspace ?? 'personal');
+    return !!(counts?.has('lumen') || counts?.has('research'));
+  }
+
   /** Every app, the most used first, otherwise in the order of the bar. */
   mostUsed(workspace: string | null): BarApp[] {
     return [...BAR_APPS].sort(
       (a, b) => this.#count(b, workspace) - this.#count(a, workspace)
     );
+  }
+
+  /** Where they open, in the same order. */
+  addresses(workspace: string | null): string[] {
+    return this.mostUsed(workspace).map((app) => barAddress(app, workspace));
+  }
+
+  /** Whether this page may load before anyone asks for it. */
+  mayLoadAhead(place: AppPlace): boolean {
+    return mayLoadAhead(place, this.visited(place.app, place.workspace));
   }
 
   #clear(): void {

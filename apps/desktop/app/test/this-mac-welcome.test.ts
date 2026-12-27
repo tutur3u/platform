@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import type { Lumen } from '../src/main/lumen/lumen.ts';
+import type { Lumen } from '../src/main/covers.ts';
 import { FirstStart } from '../src/main/this-mac/first-start.ts';
 import { own as ownSession, seen, signIn } from './fake-electron.ts';
 import { aMac, task, temporary } from './this-mac-help.ts';
@@ -48,6 +48,7 @@ async function firstOpen(
     },
     mayClose: async () => true,
     setColour() {},
+    setShown() {},
     focus() {},
   };
   const window = await openWindow(
@@ -74,9 +75,9 @@ async function firstOpen(
     [...(await shown()).matchAll(/data-do="(.*?)"/g)].map(([, name]) => name);
   /** Where the page is, and how wide. */
   const pageAt = () => {
-    const desk = window.app.window.contentView.children.find(
-      (view) => view.children.length > 0
-    );
+    const desk = window
+      .stage()
+      .children.find((view) => view.children.length > 0);
     if (!desk) return;
     const { width, x } = desk.getBounds();
     return [x, width];
@@ -91,14 +92,10 @@ async function firstOpen(
 test('the first page asks how to start, and only once', async (t) => {
   const { app, buttons, click, path, press, shown, web } = await firstOpen(t);
   const page = await shown();
-  assert.match(
-    page,
-    /<h1>Welcome to Tuturuuu<\/h1><p>You don’t need an account to start\.</
-  );
+  assert.match(page, /<h1>Welcome to Tuturuuu<\/h1><p>Choose how to start\.</);
   assert.match(page, /Tasks and lists.*Your own calendar.*Research lab Lumen/);
   assert.doesNotMatch(page, /<small>|not moved to your account|Export a copy/);
-  assert.match(page, /<h2>Sign in<\/h2>.*Sign-in comes with a later update\./);
-  assert.deepEqual(await buttons(), ['start']);
+  assert.deepEqual(await buttons(), ['sign-in', 'start']);
   assert.equal(existsSync(path), false);
 
   click('start');
@@ -143,13 +140,13 @@ test('there is no bar before the choice, and then it slides in', async (t) => {
 
   click('start');
   const [first, wide] = [barAt() ?? 0, pageAt()?.[1]];
-  assert.ok(first > -72 && first < 0, `${first}`);
+  assert.ok(first > -256 && first < 0, `${first}`);
   // It has its last width at once, so nothing in it changes its place.
-  assert.equal(wide, 1208);
+  assert.equal(wide, 1024);
   await tick();
   await slid();
   assert.equal(barAt(), 0);
-  assert.deepEqual(pageAt(), [72, 1208]);
+  assert.deepEqual(pageAt(), [256, 1024]);
   assert.deepEqual(choices, [true, false]);
   assert.equal(await shown(), '');
 });
@@ -163,7 +160,7 @@ test('with less motion, the bar is just there', async (t) => {
   await shown();
   click('start');
   assert.equal(barAt(), 0);
-  assert.deepEqual(pageAt(), [72, 1208]);
+  assert.deepEqual(pageAt(), [256, 1024]);
 });
 
 test('whoever turns back from the sign-in finds the first page', async (t) => {
@@ -204,7 +201,7 @@ test('nothing leads past the first page', async (t) => {
     await firstOpen(t);
   for (const name of ['tasks', 'calendar', 'chat', 'apps', 'lumen', 'mac']) {
     press(name);
-    assert.deepEqual(await buttons(), ['start'], name);
+    assert.deepEqual(await buttons(), ['sign-in', 'start'], name);
     assert.equal(barAt(), null, name);
   }
   app.back();
@@ -283,16 +280,16 @@ test('somebody with something here reads that it stays here', async (t) => {
 
 test('the page moves with the bar, from the middle of the window', () => {
   const size = { width: 1280, height: 800 };
-  assert.deepEqual(placesFor(size, 0).page, {
+  assert.deepEqual(placesFor(size, 0, 256).page, {
     ...{ x: 0, y: 0 },
     ...size,
   });
-  assert.equal(placesFor(size, 0).bar.x, -72);
+  assert.equal(placesFor(size, 0, 256).bar.x, -256);
   const middle = ({ page }: ReturnType<typeof placesFor>) =>
     page.x + page.width / 2;
-  assert.equal(middle(placesFor(size, 1e-9)), 640);
-  assert.equal(middle(placesFor(size, 1)), 72 + 1208 / 2);
-  assert.equal(placesFor(size, 1).bar.x, 0);
+  assert.equal(middle(placesFor(size, 1e-9, 256)), 640);
+  assert.equal(middle(placesFor(size, 1, 256)), 256 + 1024 / 2);
+  assert.equal(placesFor(size, 1, 256).bar.x, 0);
   assert.ok(SLIDE_MS >= 200 && SLIDE_MS <= 250);
   const shares = [0, 50, 100, 150, SLIDE_MS, 1_000].map(shareAfter);
   assert.deepEqual([shares[0], ...shares.slice(-2)], [0, 1, 1]);
@@ -318,11 +315,11 @@ test('without a planner, the page offers what works there', async (t) => {
   const { barAt, buttons, click, opened, press, shown } = await firstOpen(t, {
     planner: false,
   });
-  assert.deepEqual(await buttons(), ['lumen']);
+  assert.deepEqual(await buttons(), ['sign-in', 'lumen']);
   assert.doesNotMatch(await shown(), /this Mac|own calendar/i);
   assert.match(await shown(), /A cloud AI model receives the text it reads/);
   press('tasks');
-  assert.deepEqual(await buttons(), ['lumen']);
+  assert.deepEqual(await buttons(), ['sign-in', 'lumen']);
   assert.equal(barAt(), null);
   click('lumen');
   await tick();
@@ -330,7 +327,7 @@ test('without a planner, the page offers what works there', async (t) => {
   assert.notEqual(barAt(), null);
   // There is no other page here, so it stays, now beside the bar.
   press('platform');
-  assert.deepEqual(await buttons(), ['lumen']);
+  assert.deepEqual(await buttons(), ['sign-in', 'lumen']);
   assert.notEqual(barAt(), null);
 
   const bare = await firstOpen(t, { planner: false, lumen: false });

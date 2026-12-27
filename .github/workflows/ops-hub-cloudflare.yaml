@@ -2,7 +2,7 @@ name: Ops Hub Cloudflare
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
-    paths: ['apps/ops-hub/**', '.github/workflows/ops-hub-cloudflare.yaml', 'bun.lock']
+    paths: ['apps/ops-hub/**', '.github/workflows/ops-hub-cloudflare.yaml']
   workflow_dispatch:
 permissions:
   actions: read

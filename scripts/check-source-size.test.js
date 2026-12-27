@@ -391,6 +391,34 @@ test('enforces new-file and grandfathered boundaries at 699, 700, and 701', (t) 
   assert.equal(result.checked, 7);
 });
 
+test('skips reading base content for files at or below the 700-line ceiling', (t) => {
+  const rootDir = createTempDir(t);
+  writeFile(rootDir, 'src/small.ts', contentWithLines(50));
+  writeFile(rootDir, 'src/at-limit.ts', contentWithLines(700));
+  writeFile(rootDir, 'src/over-limit.ts', contentWithLines(701));
+  const readBaseCalls = [];
+  const result = evaluateChangedFiles(
+    ['src/small.ts', 'src/at-limit.ts', 'src/over-limit.ts'].map(
+      (filePath) => ({
+        basePath: filePath,
+        currentPath: filePath,
+        deleted: false,
+      })
+    ),
+    'base',
+    {
+      readBase: (filePath) => {
+        readBaseCalls.push(filePath);
+        return contentWithLines(701);
+      },
+      rootDir,
+    }
+  );
+
+  assert.deepEqual(readBaseCalls, ['src/over-limit.ts']);
+  assert.deepEqual(result, { checked: 3, violations: [] });
+});
+
 test('skips source paths that are directories or symlinks', (t) => {
   const rootDir = createTempDir(t);
   fs.mkdirSync(path.join(rootDir, 'directory.ts'));
