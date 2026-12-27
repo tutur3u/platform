@@ -1,4 +1,10 @@
 export const enEducation = {
+  educationLearnTitle: 'Learn',
+  educationLearnDescription: 'Continue your courses and assignments.',
+  educationTeachTitle: 'Teach',
+  educationTeachDescription: 'Prepare lessons and review student work.',
+  educationLmsTitle: 'LMS',
+  educationLmsDescription: 'Manage school enrollment and classes.',
   educationAddOption: 'Add option',
   educationAttemptQuizSetLabel: 'Quiz set',
   educationAttemptStatusCompleted: 'Completed',

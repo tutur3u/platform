@@ -1,6 +1,12 @@
 import type { enEducation } from '../en/education';
 
 export const viEducation = {
+  educationLearnTitle: 'Learn',
+  educationLearnDescription: 'Học tiếp các khóa học và làm bài tập.',
+  educationTeachTitle: 'Teach',
+  educationTeachDescription: 'Soạn bài và nhận xét bài làm của học viên.',
+  educationLmsTitle: 'LMS',
+  educationLmsDescription: 'Quản lý tuyển sinh và lớp học của trường.',
   educationAddOption: 'Thêm đáp án',
   educationAttemptQuizSetLabel: 'Bộ câu hỏi',
   educationAttemptStatusCompleted: 'Hoàn thành',
