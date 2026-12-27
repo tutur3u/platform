@@ -43,7 +43,7 @@ test('an update that needs a newer macOS is held back until this Mac has it, als
 test('every other update is taken, and so is one that names no macOS',async t=>{
   const {root,file,folder}=setup(t),needs=keepNeeds(file,()=>'12.7.6')
   for(const least of ['12.0','12.7.6','11',undefined]) assert.equal(await needs.tooNew('0.8.0',update(root,least),folder),undefined,String(least))
-  assert.equal(fs.existsSync(file),false)
+  assert.deepEqual(fs.readdirSync(root).filter(name=>name.startsWith('needs')),[])
   for(const text of ['','null','{"version":"0.8.0"}','{"version":"0.8.0","needs":"x"}']) {
     fs.writeFileSync(file,text)
     assert.equal(keepNeeds(file,()=>'12.7.6').held('0.8.0'),false,text)
