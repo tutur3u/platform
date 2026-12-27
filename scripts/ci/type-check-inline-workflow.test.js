@@ -121,7 +121,14 @@ test('same preflight scripts precede every heavy step without error overrides', 
   for (const id of preflightIds) {
     const step = job.steps.find((entry) => entry.id === id);
     const original = shared.find((entry) => entry.id === id);
-    assert.equal(step.run, original.run);
+    const expected =
+      id === 'release_relevance'
+        ? original.run.replace(
+            'if [ "$CHANGED_SOURCE"',
+            'if [ "$GITHUB_EVENT_NAME" = merge_group ] || [ "$CHANGED_SOURCE"'
+          )
+        : original.run;
+    assert.equal(step.run, expected);
     assert.equal(step.shell, 'bash');
     assert.equal(
       step.if,
@@ -223,15 +230,22 @@ function fixture(
       { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
     ).trim();
   git('init', '-q');
+  git('config', 'diff.renames', 'true');
   fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"fixture"}');
   const manifestPath = 'packages/sample/package.json';
   const manifest = path.join(dir, manifestPath);
   fs.mkdirSync(path.dirname(manifest), { recursive: true });
   fs.writeFileSync(manifest, '{"name":"fixture","version":"1.0.0"}');
   git('add', 'package.json', manifestPath);
+  if (change === 'rename') {
+    fs.writeFileSync(path.join(dir, 'source.ts'), 'export const value = 1;');
+    git('add', 'source.ts');
+  }
   git('commit', '-qm', 'baseline');
   const before = git('rev-parse', 'HEAD');
-  if (change === 'source')
+  if (change === 'rename')
+    git('mv', 'source.ts', 'packages/sample/CHANGELOG.md');
+  else if (change === 'source')
     fs.writeFileSync(path.join(dir, 'source.ts'), 'export const value = 1;\n');
   else
     fs.writeFileSync(
@@ -288,6 +302,10 @@ function runPreflight(options) {
       JSON.stringify({
         before,
         after,
+        merge_group:
+          event === 'merge_group'
+            ? { base_sha: before, head_sha: after }
+            : undefined,
         commits: [
           {
             modified: [
@@ -368,6 +386,20 @@ function runPreflight(options) {
 
 for (const [name, options, config, release, heavy] of [
   ['source change', {}, 'true', 'true', true],
+  [
+    'code renamed to a nested changelog',
+    { change: 'rename' },
+    'true',
+    'true',
+    true,
+  ],
+  [
+    'release-only merge group',
+    { change: 'release', event: 'merge_group' },
+    'true',
+    'true',
+    true,
+  ],
   ['release-only metadata', { change: 'release' }, 'true', 'false', false],
   ['disabled toggle', { disabled: true }, 'false', undefined, false],
   [

@@ -144,44 +144,6 @@ for (const [file, label, reason] of [
       inner.result = 'skipped';
     }
     assert.equal(passed(), false);
-    if (types) {
-      const output = workflow.jobs['type-check-pr'].outputs.release_only;
-      const github = {
-        event_name: 'merge_group',
-        event: { merge_group: { base_sha: 'a'.repeat(40) } },
-      };
-      const steps = {
-        check_config: { outputs: { should_run: 'true' } },
-        release_relevance: {
-          outcome: 'success',
-          outputs: { run_checks: 'false' },
-        },
-      };
-      const releaseOnly = () =>
-        String(evaluateExpression(output, { github, steps }));
-      inner.outputs.release_only = releaseOnly();
-      assert.equal(passed(), true);
-      inner.outputs.compile = 'failure';
-      assert.equal(passed(), false);
-      inner.outputs.compile = 'skipped';
-      for (const [target, key, value] of [
-        [github, 'event_name', 'pull_request'],
-        [github.event.merge_group, 'base_sha', ''],
-        [steps.check_config.outputs, 'should_run', 'false'],
-        [steps.release_relevance, 'outcome', undefined],
-        [steps.release_relevance, 'outcome', 'cancelled'],
-        [steps.release_relevance, 'outcome', 'skipped'],
-        [steps.release_relevance, 'outcome', 'failure'],
-        [steps.release_relevance.outputs, 'run_checks', 'true'],
-        [steps.release_relevance.outputs, 'run_checks', ''],
-      ]) {
-        const previous = target[key];
-        target[key] = value;
-        inner.outputs.release_only = releaseOnly();
-        assert.equal(passed(), false, key);
-        target[key] = previous;
-      }
-    }
     Object.assign(plan, { run: 'false', decision: 'false', reason });
     assert.equal(passed(), true);
     plan.uncertain = 'true';
