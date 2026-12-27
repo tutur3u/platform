@@ -12,12 +12,15 @@ import { sealBuildOutput } from './cf-build-output-tree.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
 import { emitVoidCfOutput } from './void-cf-output.mjs';
 
+const account = 'e8912e2867beecc673d171907bf09649';
+
 // Qualification only. A version upload cannot establish that the deployed
 // SQLite namespace, rollback version and custom domain will survive cutover.
 export function checkColabSource(source) {
   assert.equal(source.name, 'tuturuuu-colab');
-  assert.match(source.account_id, /^[a-f0-9]{32}$/u);
+  assert.equal(source.account_id, account);
   assert.equal(source.main, 'src/server/worker.ts');
+  // Source-only assertion. Build Output cannot prove domain assignment.
   assert.deepEqual(source.routes, [
     { pattern: 'colab.tuturuuu.com', custom_domain: true },
   ]);
@@ -83,7 +86,7 @@ export async function qualifyColab(config, bundle, destination, sha) {
   });
   const { workerConfig: worker, files } = receipt;
   const prefix = `${BUILD_OUTPUT_PREFIX}workers/default/`;
-  assertBuildOutputAccount(destination, source.account_id);
+  assertBuildOutputAccount(destination, account);
   assert.equal(worker.compatibilityDate, source.compatibility_date);
   assert.deepEqual(worker.compatibilityFlags, source.compatibility_flags);
   assert.deepEqual(worker.observability, {
