@@ -114,13 +114,19 @@ jobs:
         with:
           node-version: 24
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Build Hive shared dependencies
+        if: matrix.app == 'hive'
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: bun turbo:local run build --concurrency=2 --filter='@tuturuuu/hive^...'
+          token: ''
+          team: ''
       - name: Exercise source map removal on the Hive Worker
         if: matrix.app == 'hive'
         env:
           NEXT_PUBLIC_APP_URL: https://hive.tuturuuu.com
           TUTURUUU_NOINDEX: '1'
         run: |
-          bun turbo:local run build --filter='@tuturuuu/hive^...' --concurrency=2
           bun run --cwd apps/hive build:cloudflare
           scripts/ci/strip-server-source-maps.sh apps/hive/dist/server
       - name: Build application and shared dependencies without deployment
