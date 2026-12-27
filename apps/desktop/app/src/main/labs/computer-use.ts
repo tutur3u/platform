@@ -32,6 +32,46 @@ type Options = {
   failed(): void;
 };
 
+/** Removes the marker of an ended session, and refuses any other file. */
+function clearMarker(path: string, uid: number) {
+  let file: number;
+  try {
+    file = openSync(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  try {
+    const info = fstatSync(file);
+    if (
+      !info.isFile() ||
+      info.uid !== uid ||
+      info.nlink !== 1 ||
+      info.size > 15
+    )
+      throw new Error('Unexpected helper marker');
+    const pid = readFileSync(file, 'utf8');
+    if (pid !== '') {
+      if (!/^[1-9]\d{0,8}$/.test(pid)) throw new Error('Invalid helper marker');
+      try {
+        process.kill(Number(pid), 0);
+        throw new Error('Another session is active');
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+      }
+    }
+    const current = lstatSync(path);
+    if (current.ino !== info.ino || current.dev !== info.dev)
+      throw new Error('Helper marker changed');
+    unlinkSync(path);
+  } finally {
+    closeSync(file);
+  }
+}
+
 /** Hold the actual file open so Stop can invalidate it even after a rename. */
 export function unlock(folder: string): () => void {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -39,39 +79,7 @@ export function unlock(folder: string): () => void {
   if (!dir.isDirectory() || dir.uid !== process.getuid?.() || dir.mode & 0o022)
     throw new Error('Unsafe helper directory');
   const path = join(folder, 'unlocked');
-  const old = lstatSync(path, { throwIfNoEntry: false });
-  if (old) {
-    if (
-      !old.isFile() ||
-      old.uid !== dir.uid ||
-      old.nlink !== 1 ||
-      old.size > 15
-    )
-      throw new Error('Unexpected helper marker');
-    const file = openSync(
-      path,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
-    );
-    try {
-      const info = fstatSync(file);
-      if (info.ino !== old.ino || info.dev !== old.dev)
-        throw new Error('Helper marker changed');
-      const pid = readFileSync(file, 'utf8');
-      if (pid !== '') {
-        if (!/^[1-9]\d{0,8}$/.test(pid))
-          throw new Error('Invalid helper marker');
-        try {
-          process.kill(Number(pid), 0);
-          throw new Error('Another session is active');
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
-        }
-      }
-      unlinkSync(path);
-    } finally {
-      closeSync(file);
-    }
-  }
+  clearMarker(path, dir.uid);
   const fd = openSync(path, 'wx', 0o600);
   const stop = () => {
     try {
