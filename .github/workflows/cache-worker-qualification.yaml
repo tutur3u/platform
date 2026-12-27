@@ -10,6 +10,7 @@ jobs:
     if: >-
       github.repository == 'tutur3u/platform' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.number == 8504 &&
       github.head_ref == 'ci/cache-worker-qualification' &&
       github.event.pull_request.draft == true
     runs-on: ubuntu-latest
@@ -31,6 +32,8 @@ jobs:
           else
             echo 'Runner ASN unavailable' | tee -a "$RUNNER_TEMP/receipt.txt"
           fi
+          curl -sS --max-time 15 --resolve cache.tuturuuu.com:443:104.26.3.226 -D "$RUNNER_TEMP/edge.headers" -o /dev/null https://cache.tuturuuu.com/v8/artifacts/status
+          grep -Ei '^(HTTP/|cf-ray:)' "$RUNNER_TEMP/edge.headers" | tee -a "$RUNNER_TEMP/receipt.txt"
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.5.0
