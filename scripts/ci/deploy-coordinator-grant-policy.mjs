@@ -99,9 +99,11 @@ export async function checkForwardLease({
     if (!(remaining() > 0))
       throw new Error('Forward lease check fenced or expired');
     const response = await send({ remaining });
-    if (!(remaining() > 0))
-      throw new Error('Forward lease check fenced or expired');
-    if (response.ok) return response;
+    if (response.ok) {
+      if (!(remaining() > 0))
+        throw new Error('Forward lease check fenced or expired');
+      return response;
+    }
     const { error, message, reachability, retryAfterSeconds } =
       response.body ?? {};
     const reason = safeCode(message);

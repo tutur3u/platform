@@ -341,6 +341,26 @@ describe('release tag lease checks', () => {
     }
   });
 
+  test('returns a refusal that fences the attempt while it is in flight', async () => {
+    let fenced = false;
+    const stopped = { ok: false, status: 503, body: { error: 'STOPPED' } };
+    const during = (response) =>
+      checkForwardLease({
+        send: async () => {
+          fenced = true;
+          return response;
+        },
+        deadline: 60_000,
+        now: () => 0,
+        fenced: () => fenced,
+        sleep: async () => assert.fail('a refusal is not retried'),
+        log: () => {},
+      });
+    assert.equal(await during(stopped), stopped);
+    fenced = false;
+    await assert.rejects(during({ ok: true }), /fenced or expired/u);
+  });
+
   test('respects the lease, recovery mode and fences raised during sleep', async () => {
     assert.equal((await check([], { deadline: 5000 })).elapsed, 0);
     for (const deadline of [0, Number.NaN]) {
