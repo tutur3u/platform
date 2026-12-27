@@ -43,6 +43,8 @@ const pins = JSON.parse(
   readFileSync(new URL('./continuity-pins.json', import.meta.url), 'utf8')
 );
 const names = ['old', 'new'];
+// Named in the public log on failure: tool, first argument and exit status only.
+let failed = '';
 function run(file, args, options = {}) {
   const result = spawnSync(file, args, {
     env,
@@ -51,6 +53,8 @@ function run(file, args, options = {}) {
     stdio: ['pipe', 'pipe', 'pipe'],
     ...options,
   });
+  if (result.status !== 0)
+    failed = ` (${file.split('/').pop()} ${args[0]}: ${result.status})`;
   assert.equal(result.status, 0);
   return result.stdout.trim();
 }
@@ -289,7 +293,13 @@ try {
   const mode = process.argv[2];
   assert.ok(['prepare', 'check', 'seal'].includes(mode));
   await { prepare, check, seal }[mode]();
-} catch {
-  console.error('Continuity check incomplete. Keep the installed build.');
+} catch (error) {
+  const line =
+    [...String(error?.stack).matchAll(/continuity\.mjs:(\d+)/gu)]
+      .map((match) => match[1])
+      .join(' < ') || '?';
+  console.error(
+    `Continuity check incomplete at line ${line}${failed}. Keep the installed build.`
+  );
   process.exitCode = 1;
 }
