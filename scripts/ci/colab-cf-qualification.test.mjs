@@ -24,6 +24,7 @@ const source = readJsonc(app + configs[0]);
 test('Colab protects its domain, SQLite history and SPA routes', () => {
   checkColabSource(source);
   for (const mutate of [
+    (c) => { c.account_id = '0'.repeat(32); },
     (c) => c.routes.pop(),
     (c) => c.migrations.push({ tag: 'v2' }),
     (c) => c.migrations[0].new_sqlite_classes.pop(),
