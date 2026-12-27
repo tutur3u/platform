@@ -267,7 +267,7 @@ describe('route state', () => {
 
 describe('Mind handoff to Labs', () => {
   it.each([undefined, 'team_workspace-1'])(
-    'loads and imports the preselected board for workspace %j',
+    'loads workspace %j and says that Mind import is unavailable',
     async (mindWs) => {
       const href = mindWs
         ? labsHandoffHref(mindWs, 'b1')
@@ -313,21 +313,38 @@ describe('Mind handoff to Labs', () => {
         await router.load();
         render(<RouterProvider router={router} />);
         expect(getLabsWorkspace).toHaveBeenCalledWith('s1', mindWs ?? null);
-        const confirm = document.querySelector<HTMLButtonElement>(
-          '[role="dialog"] button[type="submit"]'
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        const importButton = [...document.querySelectorAll('button')].find(
+          (button) => button.textContent === labsCopy.en.importBoard
         );
-        expect(confirm?.disabled).toBe(false);
-        await act(async () => confirm?.click());
-        expect(importMindBoard).toHaveBeenCalledExactlyOnceWith(
-          's1',
-          'b1',
-          mindWs
+        expect(importButton?.disabled).toBe(true);
+        expect(document.body.textContent).toContain(
+          labsCopy.en.importUnavailable
         );
+        expect(importMindBoard).not.toHaveBeenCalled();
       } finally {
         restore();
       }
     }
   );
+});
+
+describe('Labs without access', () => {
+  it.each(['en', 'vi'] as const)('links to the %s access request', (locale) => {
+    const container = render(
+      <LabsPage
+        locale={locale}
+        consolidationEnabled
+        workspace="forbidden"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onImportBoard={reject}
+      />
+    );
+    const link = container.querySelector('a');
+    expect(link?.textContent).toBe(labsCopy[locale].accessRequestLink);
+    expect(link?.getAttribute('href')).toContain('/worlds/labs/request-access');
+  });
 });
 
 describe('Mind board actions', () => {

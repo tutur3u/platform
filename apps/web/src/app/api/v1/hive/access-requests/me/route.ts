@@ -1,9 +1,8 @@
-import { resolveHiveRequestUser } from '@tuturuuu/auth/hive-access';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { resolveLabsAccess } from '@/lib/hive/labs-access';
 import {
   getHiveAccessRequestByUserId,
-  getHiveMemberByUserId,
   mapHiveAccessRequest,
   mapHiveMember,
   upsertHiveAccessRequest,
@@ -14,17 +13,11 @@ const hiveAccessRequestSchema = z.object({
 });
 
 export async function GET(request: NextRequest) {
-  const resolved = await resolveHiveRequestUser(request);
+  const result = await resolveLabsAccess(request);
+  if (!result.ok) return result.response;
 
-  if (resolved.error || !resolved.user?.id) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const [member, accessRequest] = await Promise.all([
-    getHiveMemberByUserId(resolved.user.id),
-    getHiveAccessRequestByUserId(resolved.user.id),
-  ]);
-  const hasAccess = member?.enabled === true;
+  const { hasAccess, member, user } = result.access;
+  const accessRequest = await getHiveAccessRequestByUserId(user.id);
 
   return NextResponse.json({
     hasAccess,
@@ -35,11 +28,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const resolved = await resolveHiveRequestUser(request);
-
-  if (resolved.error || !resolved.user?.id) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const result = await resolveLabsAccess(request);
+  if (!result.ok) return result.response;
 
   const body = await request.json().catch(() => null);
   const parsed = hiveAccessRequestSchema.safeParse(body);
@@ -51,21 +41,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const member = await getHiveMemberByUserId(resolved.user.id);
+  const { hasAccess, member, user } = result.access;
 
-  if (member?.enabled) {
+  if (hasAccess) {
     return NextResponse.json({
       hasAccess: true,
-      member: mapHiveMember(member),
+      member: member ? mapHiveMember(member) : null,
       request: null,
       status: 'approved',
     });
   }
 
   const accessRequest = await upsertHiveAccessRequest({
-    email: resolved.user.email ?? null,
+    email: user.email ?? null,
     note: parsed.data.note ?? null,
-    userId: resolved.user.id,
+    userId: user.id,
   });
 
   if (!accessRequest) {

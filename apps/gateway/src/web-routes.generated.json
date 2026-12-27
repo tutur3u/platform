@@ -1082,11 +1082,6 @@
     {
       "family": "api-core",
       "localized": false,
-      "pattern": "/api/v1/hive/servers/[serverId]/mind-simulations"
-    },
-    {
-      "family": "api-core",
-      "localized": false,
       "pattern": "/api/v1/hive/servers/[serverId]/research-sessions"
     },
     {

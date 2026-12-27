@@ -1,9 +1,9 @@
-import { requireHiveAccess } from '@tuturuuu/auth/hive-access';
 import { type NextRequest, NextResponse } from 'next/server';
 import { listHiveServers, mapHiveServer } from '@/lib/hive/labs-db';
+import { requireLabsAccess } from '@/lib/hive/labs-access';
 
 export async function GET(request: NextRequest) {
-  const result = await requireHiveAccess(request);
+  const result = await requireLabsAccess(request);
   if (!result.ok) return result.response;
 
   try {

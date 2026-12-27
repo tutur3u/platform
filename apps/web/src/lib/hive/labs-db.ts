@@ -1,40 +1,34 @@
-import postgres, { type Sql } from 'postgres';
-import 'server-only';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { Json } from '@tuturuuu/types/db';
+import 'server-only';
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
-let hiveSql: Sql | null = null;
-type PostgresJson = Parameters<Sql['json']>[0];
+const EVENT_LIMIT = 100;
 
 export function isHiveUuid(value: string) {
   return UUID_REGEX.test(value);
 }
 
-export function asHiveJson(value: unknown): PostgresJson {
-  return value as PostgresJson;
+// The `worlds_labs_*` tables are not part of the generated database types.
+async function labsDb() {
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  return (sbAdmin as any).schema('private');
 }
 
-export function getHiveSql() {
-  const url = process.env.HIVE_DATABASE_URL;
-
-  if (!url) {
-    throw new Error('HIVE_DATABASE_URL is required for Hive product data');
-  }
-
-  hiveSql ??= postgres(url, {
-    idle_timeout: 20,
-    max: 6,
-    prepare: false,
-  });
-
-  return hiveSql;
+async function read<T>(
+  query: PromiseLike<{ data: unknown; error: { message: string } | null }>
+): Promise<T> {
+  const { data, error } = await query;
+  if (error) throw new Error(`Labs query failed: ${error.message}`);
+  return data as T;
 }
 
-export function toBase64(value: Buffer | Uint8Array | null | undefined) {
+/** The REST layer returns `bytea` columns as `\\x`-prefixed hex text. */
+export function toBase64(value: string | null | undefined) {
   if (!value) return null;
-  return Buffer.from(value).toString('base64');
+  return Buffer.from(value.replace(/^\\x/u, ''), 'hex').toString('base64');
 }
 
 export type HiveServerRow = {
@@ -51,8 +45,8 @@ export type HiveServerRow = {
 };
 
 export type HiveWorldStateRow = {
-  crdt_state: Buffer | Uint8Array | null;
-  crdt_state_vector: Buffer | Uint8Array | null;
+  crdt_state: string | null;
+  crdt_state_vector: string | null;
   op_seq: string | number;
   revision: string | number;
   world_data: Json;
@@ -211,27 +205,32 @@ export function mapHiveResearchSession(row: HiveResearchSessionRow) {
   };
 }
 
+const MEMBER_COLUMNS = 'id, user_id, enabled, notes, created_at';
+const REQUEST_COLUMNS =
+  'id, user_id, email, note, status, requested_at, resolved_at, resolved_by, resolution_note, created_at, updated_at';
+const SERVER_COLUMNS =
+  'id, name, slug, description, enabled, max_players, total_currency, settings, ollama_state, created_at';
+
 export async function getHiveMemberByUserId(userId: string) {
-  const sql = getHiveSql();
-  const [member] = await sql<HiveMemberRow[]>`
-    select id, user_id, enabled, notes, created_at
-    from hive_members
-    where user_id = ${userId}
-    limit 1
-  `;
-  return member ?? null;
+  const db = await labsDb();
+  return read<HiveMemberRow | null>(
+    db
+      .from('worlds_labs_members')
+      .select(MEMBER_COLUMNS)
+      .eq('user_id', userId)
+      .maybeSingle()
+  );
 }
 
 export async function getHiveAccessRequestByUserId(userId: string) {
-  const sql = getHiveSql();
-  const [request] = await sql<HiveAccessRequestRow[]>`
-    select id, user_id, email, note, status, requested_at, resolved_at,
-      resolved_by, resolution_note, created_at, updated_at
-    from hive_access_requests
-    where user_id = ${userId}
-    limit 1
-  `;
-  return request ?? null;
+  const db = await labsDb();
+  return read<HiveAccessRequestRow | null>(
+    db
+      .from('worlds_labs_access_requests')
+      .select(REQUEST_COLUMNS)
+      .eq('user_id', userId)
+      .maybeSingle()
+  );
 }
 
 export async function upsertHiveAccessRequest(input: {
@@ -239,120 +238,102 @@ export async function upsertHiveAccessRequest(input: {
   note?: string | null;
   userId: string;
 }) {
-  const sql = getHiveSql();
-  const [request] = await sql<HiveAccessRequestRow[]>`
-    insert into hive_access_requests (
-      user_id, email, note, status, requested_at, updated_at
-    )
-    values (
-      ${input.userId},
-      ${input.email ?? null},
-      ${input.note ?? null},
-      'pending',
-      now(),
-      now()
-    )
-    on conflict (user_id) do update set
-      email = coalesce(excluded.email, hive_access_requests.email),
-      note = excluded.note,
-      status = 'pending',
-      requested_at = case
-        when hive_access_requests.status = 'pending'
-        then hive_access_requests.requested_at
-        else now()
-      end,
-      resolved_at = null,
-      resolved_by = null,
-      resolution_note = null,
-      updated_at = now()
-    returning id, user_id, email, note, status, requested_at, resolved_at,
-      resolved_by, resolution_note, created_at, updated_at
-  `;
-  return request ?? null;
+  const current = await getHiveAccessRequestByUserId(input.userId);
+  const db = await labsDb();
+  const now = new Date().toISOString();
+
+  return read<HiveAccessRequestRow | null>(
+    db
+      .from('worlds_labs_access_requests')
+      .upsert(
+        {
+          email: input.email ?? current?.email ?? null,
+          note: input.note ?? null,
+          requested_at:
+            current?.status === 'pending' ? current.requested_at : now,
+          resolution_note: null,
+          resolved_at: null,
+          resolved_by: null,
+          status: 'pending',
+          updated_at: now,
+          user_id: input.userId,
+        },
+        { onConflict: 'user_id' }
+      )
+      .select(REQUEST_COLUMNS)
+      .maybeSingle()
+  );
 }
 
 export async function listHiveServers(isAdmin: boolean) {
-  const sql = getHiveSql();
-  return isAdmin
-    ? sql<HiveServerRow[]>`
-        select id, name, slug, description, enabled, max_players, total_currency,
-          settings, ollama_state, created_at
-        from hive_servers
-        order by created_at asc
-      `
-    : sql<HiveServerRow[]>`
-        select id, name, slug, description, enabled, max_players, total_currency,
-          settings, ollama_state, created_at
-        from hive_servers
-        where enabled = true
-        order by created_at asc
-      `;
+  const db = await labsDb();
+  const query = db.from('worlds_labs_servers').select(SERVER_COLUMNS);
+  return read<HiveServerRow[]>(
+    (isAdmin ? query : query.eq('enabled', true)).order('created_at')
+  );
 }
 
 export async function getHiveServer(serverId: string) {
-  const sql = getHiveSql();
-  const [server] = await sql<HiveServerRow[]>`
-    select id, name, slug, description, enabled, max_players, total_currency,
-      settings, ollama_state, created_at
-    from hive_servers
-    where id = ${serverId}
-    limit 1
-  `;
-  return server ?? null;
+  const db = await labsDb();
+  return read<HiveServerRow | null>(
+    db
+      .from('worlds_labs_servers')
+      .select(SERVER_COLUMNS)
+      .eq('id', serverId)
+      .maybeSingle()
+  );
 }
 
 export async function getHiveSnapshot(serverId: string) {
-  const sql = getHiveSql();
-  const [[server], [state], events, npcs, warehouses, crops, inventories] =
+  const db = await labsDb();
+  const forServer = (table: string, columns: string) =>
+    db.from(table).select(columns).eq('server_id', serverId);
+
+  const [server, state, events, npcs, warehouses, crops, inventories] =
     await Promise.all([
-      sql<HiveServerRow[]>`
-        select id, name, slug, description, enabled, max_players,
-          total_currency, settings, ollama_state, created_at
-        from hive_servers
-        where id = ${serverId}
-        limit 1
-      `,
-      sql<HiveWorldStateRow[]>`
-        select op_seq, revision, world_data, crdt_state, crdt_state_vector
-        from hive_world_states
-        where server_id = ${serverId}
-        limit 1
-      `,
-      sql<HiveWorldEventRow[]>`
-        select id, server_id, actor_user_id, op_seq, revision, event_type,
-          payload, created_at
-        from hive_world_events
-        where server_id = ${serverId}
-        order by op_seq desc
-        limit 100
-      `,
-      sql<HiveNpcRow[]>`
-        select id, server_id, name, role, model, backstory, system_prompt,
-          memory_enabled, backstory_enabled, custom_prompt_enabled, position,
-          settings, status, created_at
-        from hive_npcs
-        where server_id = ${serverId}
-        order by created_at asc
-      `,
-      sql`
-        select id, name, position, capacity
-        from hive_warehouses
-        where server_id = ${serverId}
-        order by created_at asc
-      `,
-      sql`
-        select id, crop_type, position, growth_stage, max_growth_stage,
-          needs_water, health, watered_at, ready_at, harvested_at
-        from hive_crop_instances
-        where server_id = ${serverId} and harvested_at is null
-        order by planted_at asc
-      `,
-      sql`
-        select owner_type, owner_id, item_type, quantity
-        from hive_inventory_items
-        where server_id = ${serverId}
-        order by owner_type, item_type
-      `,
+      getHiveServer(serverId),
+      read<HiveWorldStateRow | null>(
+        forServer(
+          'worlds_labs_world_states',
+          'op_seq, revision, world_data, crdt_state, crdt_state_vector'
+        ).maybeSingle()
+      ),
+      read<HiveWorldEventRow[]>(
+        forServer(
+          'worlds_labs_world_events',
+          'id, server_id, actor_user_id, op_seq, revision, event_type, payload, created_at'
+        )
+          .order('op_seq', { ascending: false })
+          .limit(EVENT_LIMIT)
+      ),
+      read<HiveNpcRow[]>(
+        forServer(
+          'worlds_labs_npcs',
+          'id, server_id, name, role, model, backstory, system_prompt, memory_enabled, backstory_enabled, custom_prompt_enabled, position, settings, status, created_at'
+        ).order('created_at')
+      ),
+      read<unknown[]>(
+        forServer(
+          'worlds_labs_warehouses',
+          'id, name, position, capacity'
+        ).order('created_at')
+      ),
+      read<unknown[]>(
+        forServer(
+          'worlds_labs_crop_instances',
+          'id, crop_type, position, growth_stage, max_growth_stage, needs_water, health, watered_at, ready_at, harvested_at'
+        )
+          .is('harvested_at', null)
+          .order('planted_at')
+      ),
+      read<unknown[]>(
+        forServer(
+          'worlds_labs_inventory_items',
+          'owner_type, owner_id, item_type, quantity'
+        )
+          .order('owner_type')
+          .order('item_type')
+      ),
     ]);
 
   return {
@@ -360,24 +341,29 @@ export async function getHiveSnapshot(serverId: string) {
     events: events.reverse(),
     inventories,
     npcs,
-    server: server ?? null,
-    state: state ?? null,
+    server,
+    state,
     warehouses,
   };
 }
 
 export async function listHiveResearchSessions(input: { serverId: string }) {
-  const sql = getHiveSql();
-  const sessions = await sql<HiveResearchSessionRow[]>`
-    select id, server_id, name, description, status, created_by, started_at,
-      ended_at, metadata, created_at, updated_at
-    from hive_research_sessions
-    where server_id = ${input.serverId}
-      and status <> 'archived'
-    order by
-      case when status = 'running' then 0 else 1 end,
-      started_at desc
-  `;
+  const db = await labsDb();
+  const sessions = await read<HiveResearchSessionRow[]>(
+    db
+      .from('worlds_labs_research_sessions')
+      .select(
+        'id, server_id, name, description, status, created_by, started_at, ended_at, metadata, created_at, updated_at'
+      )
+      .eq('server_id', input.serverId)
+      .neq('status', 'archived')
+      .order('started_at', { ascending: false })
+  );
 
-  return sessions.map(mapHiveResearchSession);
+  // The running session leads; the rest stay newest first.
+  return sessions
+    .sort(
+      (a, b) => Number(b.status === 'running') - Number(a.status === 'running')
+    )
+    .map(mapHiveResearchSession);
 }

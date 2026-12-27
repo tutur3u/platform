@@ -40,6 +40,8 @@ export type WorldsLabsWorkspaceViewProps = {
   /** A Mind handoff opens the import dialog with this board selected. */
   initialImportBoardId?: string | null;
   onImportBoard: (boardId: string) => Promise<void>;
+  /** False disables Mind import and says so beside the button. */
+  importAvailable?: boolean;
 };
 
 export function WorldsLabsWorkspaceView({
@@ -55,11 +57,14 @@ export function WorldsLabsWorkspaceView({
   importableBoards,
   initialImportBoardId,
   onImportBoard,
+  importAvailable = true,
 }: WorldsLabsWorkspaceViewProps) {
   const copy = resolveLabsCopy(locale, overrides);
   const id = useId();
   const [query, setQuery] = useState('');
-  const [importing, setImporting] = useState(Boolean(initialImportBoardId));
+  const [importing, setImporting] = useState(
+    importAvailable && Boolean(initialImportBoardId)
+  );
   const visibleSessions = filterSessions(sessions, query);
   const importButton = useRef<HTMLButtonElement>(null);
   const timelineMessage =
@@ -106,11 +111,21 @@ export function WorldsLabsWorkspaceView({
           <Button
             ref={importButton}
             type="button"
+            disabled={!importAvailable}
+            aria-describedby={importAvailable ? undefined : `${id}-import-off`}
             onClick={() => setImporting(true)}
           >
             {copy.importBoard}
           </Button>
         </div>
+        {!importAvailable && (
+          <p
+            id={`${id}-import-off`}
+            className="w-full text-muted-foreground text-sm"
+          >
+            {copy.importUnavailable}
+          </p>
+        )}
       </header>
       {budget && (
         <LabsBudgetBanner copy={copy} locale={locale} budget={budget} />

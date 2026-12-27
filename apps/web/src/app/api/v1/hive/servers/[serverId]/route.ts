@@ -1,4 +1,3 @@
-import { requireHiveAccess } from '@tuturuuu/auth/hive-access';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   getHiveSnapshot,
@@ -8,6 +7,7 @@ import {
   mapHiveServer,
   toBase64,
 } from '@/lib/hive/labs-db';
+import { requireLabsAccess } from '@/lib/hive/labs-access';
 
 type Params = {
   params: Promise<{
@@ -16,7 +16,7 @@ type Params = {
 };
 
 export async function GET(request: NextRequest, { params }: Params) {
-  const result = await requireHiveAccess(request);
+  const result = await requireLabsAccess(request);
   if (!result.ok) return result.response;
 
   const { serverId } = await params;

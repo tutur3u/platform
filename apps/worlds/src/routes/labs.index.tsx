@@ -1,12 +1,21 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router';
+import {
+  labsAccessHref,
+  resolveLabsCopy,
+} from '../components/labs/surface-copy.ts';
 import { WorldsLabsWorkspaceView } from '../components/labs/WorldsLabsWorkspaceView.tsx';
+import { withWorldsLocale } from '../components/shell/paths.ts';
 import { WorldsFlagGate } from '../components/shell/WorldsFlagGate.tsx';
 import type { WorldsLocale } from '../i18n/messages.ts';
 import {
   useConsolidationEnabled,
   useWorldsLocale,
 } from '../lib/route-state.ts';
-import { type LabsWorkspaceSnapshot, worldsData } from '../lib/worlds-data.ts';
+import {
+  type LabsWorkspaceSnapshot,
+  WorldsDataRequestError,
+  worldsData,
+} from '../lib/worlds-data.ts';
 
 type LabsSearch = { server?: string; mindBoard?: string; mindWs?: string };
 
@@ -24,17 +33,23 @@ export const Route = createFileRoute('/labs/')({
     mindWs: search.mindWs ?? null,
   }),
   ssr: false,
-  loader: ({ context, deps }) =>
-    context.consolidationEnabled
-      ? worldsData().getLabsWorkspace(deps.server, deps.mindWs)
-      : null,
+  loader: async ({ context, deps }) => {
+    if (!context.consolidationEnabled) return null;
+    try {
+      return await worldsData().getLabsWorkspace(deps.server, deps.mindWs);
+    } catch (error) {
+      if (error instanceof WorldsDataRequestError && error.status === 403)
+        return 'forbidden' as const;
+      throw error;
+    }
+  },
   component: LabsRoute,
 });
 
 export type LabsPageProps = {
   locale: WorldsLocale;
   consolidationEnabled: boolean;
-  workspace: LabsWorkspaceSnapshot | null;
+  workspace: LabsWorkspaceSnapshot | 'forbidden' | null;
   selectedServerId: string | null;
   initialImportBoardId?: string | null;
   onSelectServer: (serverId: string) => void;
@@ -49,10 +64,35 @@ export function LabsPage({
 }: LabsPageProps) {
   return (
     <WorldsFlagGate locale={locale} consolidationEnabled={consolidationEnabled}>
-      {workspace && (
-        <WorldsLabsWorkspaceView locale={locale} {...workspace} {...props} />
+      {workspace === 'forbidden' ? (
+        <LabsAccessDenied locale={locale} />
+      ) : (
+        workspace && (
+          <WorldsLabsWorkspaceView
+            locale={locale}
+            {...workspace}
+            {...props}
+            importAvailable={false}
+          />
+        )
       )}
     </WorldsFlagGate>
+  );
+}
+
+function LabsAccessDenied({ locale }: { locale: WorldsLocale }) {
+  const copy = resolveLabsCopy(locale);
+  return (
+    <section className="w-full space-y-3">
+      <h1 className="font-semibold text-2xl tracking-tight">{copy.title}</h1>
+      <p className="text-muted-foreground text-sm">{copy.accessDenied}</p>
+      <a
+        className="font-medium text-sm underline underline-offset-4"
+        href={withWorldsLocale(labsAccessHref, locale)}
+      >
+        {copy.accessRequestLink}
+      </a>
+    </section>
   );
 }
 
