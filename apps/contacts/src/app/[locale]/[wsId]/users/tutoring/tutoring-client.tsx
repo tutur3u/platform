@@ -52,6 +52,7 @@ import { TutoringPolicyCard } from './tutoring-policy-card';
 import { TutoringQueueCard } from './tutoring-queue-card';
 import { TutoringSessionsCard } from './tutoring-sessions-card';
 import { supportGroupHint } from './tutoring-support-group-hint';
+import { TutoringSupportPanel } from './tutoring-support-panel';
 import { DEFAULT_FORM, type TutoringFormValues } from './tutoring-types';
 import { useTutoringCreate } from './use-tutoring-create';
 import { oldestMissedDate, useTutoringHandoff } from './use-tutoring-handoff';
@@ -288,6 +289,7 @@ export function TutoringClient({
       'tutoring-sessions',
       'tutoring-session-stats',
       'tutoring-queue',
+      'tutoring-support',
       'tutoring-payroll',
     ]) {
       void queryClient.invalidateQueries({ queryKey: [key, wsId] });
@@ -573,6 +575,23 @@ export function TutoringClient({
         </TabsContent>
 
         <TabsContent className="space-y-4" value="queue">
+          {tab === 'queue' &&
+            (policy.supportGroupIds.length > 0 || policyQuery.isError) && (
+              <TutoringSupportPanel
+                key={wsId}
+                wsId={wsId}
+                today={today}
+                groupTags={groupTags}
+                onSchedule={
+                  canManage
+                    ? (draft) => {
+                        changeForm(draft);
+                        changeDialogOpen(true);
+                      }
+                    : undefined
+                }
+              />
+            )}
           <TutoringQueueCard
             actions={{
               onGroupIdChange: (value) => {

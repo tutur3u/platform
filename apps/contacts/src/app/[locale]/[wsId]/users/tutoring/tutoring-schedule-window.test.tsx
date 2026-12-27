@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { STANDARD_TUTORING_POLICY } from '@tuturuuu/internal-api/tutoring-policy';
 import { useMemo, useSyncExternalStore } from 'react';
@@ -15,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
   create: vi.fn(),
   queue: vi.fn(),
+  policy: vi.fn(),
   sessions: vi.fn(),
 }));
 // The address bar. nuqs leaves a parameter out when it has its default value.
@@ -39,6 +41,14 @@ const address = vi.hoisted(() => {
 
 vi.mock('@tuturuuu/internal-api', () => ({
   createTutoringSession: api.create,
+  checkWorkspacePermission: async () => ({ hasPermission: true }),
+  listWorkspaceUserGroupMembers: async () => ({
+    data: [{ id: 'member', full_name: 'Support member' }],
+  }),
+  listWorkspaceUserGroups: async () => ({
+    data: [{ id: 'support', name: 'Support group' }],
+    count: 1,
+  }),
   listAllWorkspaceUserGroups: async () => [],
   listTutoringQueue: api.queue,
   listTutoringSessions: api.sessions,
@@ -48,7 +58,7 @@ vi.mock('@tuturuuu/internal-api', () => ({
 }));
 vi.mock('@tuturuuu/internal-api/tutoring', () => ({
   deleteTutoringSession: vi.fn(),
-  getTutoringPolicy: async () => ({ policy: STANDARD_TUTORING_POLICY }),
+  getTutoringPolicy: api.policy,
 }));
 vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => {
   const actor = { actorId: 'synthetic-actor', assertActive: () => {} };
@@ -56,6 +66,9 @@ vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => {
 });
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
+  useFormatter: () => ({
+    dateTime: (date: Date) => date.toISOString().slice(0, 10),
+  }),
   useTranslations: () => (key: string) => key,
 }));
 vi.mock('nuqs', () => {
@@ -235,6 +248,7 @@ async function open(search: string) {
 }
 
 beforeEach(() => {
+  api.policy.mockResolvedValue({ policy: STANDARD_TUTORING_POLICY });
   api.queue.mockResolvedValue(queueOf(learner));
   api.sessions.mockResolvedValue(queueOf(booked));
   api.create.mockResolvedValue({
@@ -281,6 +295,52 @@ describe('the window for a new tutoring session', () => {
       expect.objectContaining({ groupId: 'class', studentUserId: 'learner' })
     );
     expect(api.queue).toHaveBeenCalledTimes(2);
+    expect(address.get()).toBe('tab=queue');
+  });
+
+  it('books from the continuous list and reloads its history even without a queue suggestion for the learner', async () => {
+    api.policy.mockResolvedValue({
+      policy: { ...STANDARD_TUTORING_POLICY, supportGroupIds: ['support'] },
+    });
+    const history = vi.fn().mockReturnValue(queueOf());
+    api.sessions.mockImplementation((_ws, params) =>
+      params?.studentUserId === 'member' ? history() : queueOf(booked)
+    );
+    await open('tab=queue');
+    const panel = await screen.findByRole('table', { name: 'support_tab' });
+    expect(within(panel).getByText('support_no_sessions')).toBeVisible();
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'schedule_support' })
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('learner')).toHaveTextContent(
+      'Support member'
+    );
+    fireEvent.click(within(dialog).getByText('choose a time'));
+    history.mockReturnValue(
+      queueOf({
+        ...booked,
+        group_id: 'support',
+        student_user_id: 'member',
+        session_date: '2030-01-04',
+        reason_type: 'WEAK_SUPPORT',
+      })
+    );
+    fireEvent.click(within(dialog).getByText('save'));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    );
+    expect(api.create).toHaveBeenCalledExactlyOnceWith(
+      'center',
+      expect.objectContaining({
+        groupId: 'support',
+        studentUserId: 'member',
+        reasonType: 'WEAK_SUPPORT',
+        sourceFeedbackId: null,
+      })
+    );
+    expect(await screen.findByText('support_waiting')).toBeVisible();
+    expect(history).toHaveBeenCalledTimes(2);
     expect(address.get()).toBe('tab=queue');
   });
 
