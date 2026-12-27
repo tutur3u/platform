@@ -67,6 +67,9 @@ export class KeptText {
   /** The last account that was certain. Undefined until there was one. */
   #last: string | null | undefined;
   #accounts = 0;
+  get hasUnsent(): boolean {
+    return this.#texts.size !== 0;
+  }
   #loaded = false;
   #aside = false;
   #saved = true;

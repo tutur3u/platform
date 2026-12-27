@@ -135,7 +135,7 @@ export type PagesView = {
   /** False if there is nothing to go back to. */
   back(): boolean;
   /** False if something in the page could not be saved. */
-  save(): Promise<boolean>;
+  save(updating?: boolean): Promise<boolean>;
   /** Asks the page. Null when it does not answer in time. */
   ask(code: string): Promise<unknown>;
   /** Resolves when nothing of a passing page is left in memory. */
@@ -385,9 +385,9 @@ export function createPagesView(options: {
     }
   );
   let saves = 0;
-  function save(): Promise<boolean> {
+  function save(updating = false): Promise<boolean> {
     const asked = page;
-    if (!asked || contents.isDestroyed()) return Promise.resolve(true);
+    if (!asked || contents.isDestroyed()) return Promise.resolve(!updating);
     saves += 1;
     const number = saves;
     return new Promise((resolve) => {
@@ -406,7 +406,7 @@ export function createPagesView(options: {
       };
       const timer = setTimeout(finish, SAVE_LIMIT_MS, false);
       contents.ipc.on('pages:saved', answered);
-      contents.send('pages:save', number);
+      contents.send('pages:save', number, updating);
     });
   }
   let drawings = 0;

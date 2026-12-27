@@ -12,7 +12,16 @@ import {
   type View,
 } from './api.ts';
 import { daysBetween, dueAt, shortDate } from './dates.ts';
-import { button, choice, h, icon, iconButton, KIND_ICONS, onEnter, redraw } from './dom.ts';
+import {
+  button,
+  choice,
+  h,
+  icon,
+  iconButton,
+  KIND_ICONS,
+  onEnter,
+  redraw,
+} from './dom.ts';
 import { type Panel, priorityOptions, taskPanel } from './panel.ts';
 import { MOST, Room } from './room.ts';
 import { notSaved } from './saver.ts';
@@ -119,6 +128,16 @@ export class AddTask {
 
   focus(): void {
     this.#name.focus();
+  }
+
+  canUpdate(): boolean {
+    return (
+      !this.#adding &&
+      !this.#name.value &&
+      !this.#due.value &&
+      !this.#priority &&
+      !this.#chosen
+    );
   }
 
   /** True when nothing is left to add. */
@@ -245,6 +264,10 @@ export class Tasks implements View {
 
   parts(): HTMLElement[] {
     return [this.#top, this.#work];
+  }
+
+  canUpdate(): boolean {
+    return !this.#panel && this.#add.canUpdate() && !this.#unfinishedName();
   }
 
   async save(): Promise<boolean> {

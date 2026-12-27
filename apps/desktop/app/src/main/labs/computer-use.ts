@@ -36,21 +36,30 @@ type Options = {
 export function unlock(folder: string): () => void {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const dir = lstatSync(folder);
-  if (!dir.isDirectory() || dir.uid !== process.getuid?.() || (dir.mode & 0o022))
+  if (!dir.isDirectory() || dir.uid !== process.getuid?.() || dir.mode & 0o022)
     throw new Error('Unsafe helper directory');
   const path = join(folder, 'unlocked');
   const old = lstatSync(path, { throwIfNoEntry: false });
   if (old) {
-    if (!old.isFile() || old.uid !== dir.uid || old.nlink !== 1 || old.size > 15)
+    if (
+      !old.isFile() ||
+      old.uid !== dir.uid ||
+      old.nlink !== 1 ||
+      old.size > 15
+    )
       throw new Error('Unexpected helper marker');
-    const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    const file = openSync(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
     try {
       const info = fstatSync(file);
       if (info.ino !== old.ino || info.dev !== old.dev)
         throw new Error('Helper marker changed');
       const pid = readFileSync(file, 'utf8');
       if (pid !== '') {
-        if (!/^[1-9]\d{0,8}$/.test(pid)) throw new Error('Invalid helper marker');
+        if (!/^[1-9]\d{0,8}$/.test(pid))
+          throw new Error('Invalid helper marker');
         try {
           process.kill(Number(pid), 0);
           throw new Error('Another session is active');
@@ -71,7 +80,8 @@ export function unlock(folder: string): () => void {
         ftruncateSync(fd, 0);
       } finally {
         const current = lstatSync(path, { throwIfNoEntry: false });
-        if (current?.ino === held.ino && current.dev === held.dev) unlinkSync(path);
+        if (current?.ino === held.ino && current.dev === held.dev)
+          unlinkSync(path);
       }
     } finally {
       closeSync(fd);
@@ -133,7 +143,13 @@ export function session(driver: Driver) {
     driver.changed();
     try {
       await driver.verify();
-      if (ticket !== generation || turn !== lockTurn() || isLocked() || driver.blocked()) return;
+      if (
+        ticket !== generation ||
+        turn !== lockTurn() ||
+        isLocked() ||
+        driver.blocked()
+      )
+        return;
       revoke = driver.unlock();
       await driver.openUntilExit();
     } catch {
@@ -148,7 +164,12 @@ export function session(driver: Driver) {
     }
   }
   return {
-    get enabled() { return enabled; },
+    get blocksUpdate() {
+      return busy || closed || !!revoke;
+    },
+    get enabled() {
+      return enabled;
+    },
     turn(on: boolean) {
       if (on && (closed || isLocked() || driver.blocked())) return false;
       enabled = on;
@@ -205,14 +226,22 @@ export function computerUse(options: Options) {
       if (await options.refused()) throw new Error('Untrusted parent');
       if (!lstatSync(helpers).isDirectory() || !lstatSync(path).isDirectory())
         throw new Error('Missing helper');
-      await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', '=' + rule, path]);
+      await run('/usr/bin/codesign', [
+        '--verify',
+        '--deep',
+        '--strict',
+        '-R',
+        '=' + rule,
+        path,
+      ]);
     },
     unlock: () => unlock(join(options.appData, id)),
     // Wait for the previous helper to exit before granting another session.
-    openUntilExit: () => new Promise<void>((resolve, reject) => {
-      execFile('/usr/bin/open', ['-W', path], { env: LANGUAGE }, (error) =>
-        error ? reject(error) : resolve()
-      );
-    }),
+    openUntilExit: () =>
+      new Promise<void>((resolve, reject) => {
+        execFile('/usr/bin/open', ['-W', path], { env: LANGUAGE }, (error) =>
+          error ? reject(error) : resolve()
+        );
+      }),
   });
 }

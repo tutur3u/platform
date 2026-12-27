@@ -18,10 +18,14 @@ function fixture(t: test.TestContext) {
   const exits = Promise.withResolvers<void>();
   const calls: string[] = [];
   const driver = {
-    async verify() { calls.push('verify'); },
+    async verify() {
+      calls.push('verify');
+    },
     unlock() {
       calls.push('unlock');
-      return () => { calls.push('stop'); };
+      return () => {
+        calls.push('stop');
+      };
     },
     openUntilExit() {
       calls.push('open');
@@ -29,7 +33,9 @@ function fixture(t: test.TestContext) {
     },
     blocked: () => false,
     changed() {},
-    failed() { calls.push('failed'); },
+    failed() {
+      calls.push('failed');
+    },
   };
   const computer = session(driver);
   t.after(() => {
@@ -41,16 +47,19 @@ function fixture(t: test.TestContext) {
 }
 
 test('no helper pin means no experiment even in packaged Canary', () => {
-  assert.equal(computerUse({
-    bundle: 'com.tuturuuu.desktop.canary',
-    packaged: true,
-    plain: true,
-    appData: '',
-    refused: async () => null,
-    blocked: () => false,
-    changed() {},
-    failed() {},
-  }), null);
+  assert.equal(
+    computerUse({
+      bundle: 'com.tuturuuu.desktop.canary',
+      packaged: true,
+      plain: true,
+      appData: '',
+      refused: async () => null,
+      blocked: () => false,
+      changed() {},
+      failed() {},
+    }),
+    null
+  );
 });
 
 test('only the native start after opt-in can open the helper', async (t) => {
@@ -89,14 +98,19 @@ for (const how of ['lock', 'off', 'stop', 'quit']) {
       else computer.stop();
       exits.resolve();
       await task;
-      assert.deepEqual(calls, pending ? ['verify'] : ['verify', 'unlock', 'open', 'stop']);
+      assert.deepEqual(
+        calls,
+        pending ? ['verify'] : ['verify', 'unlock', 'open', 'stop']
+      );
     });
   }
 }
 
 test('failed verification cannot leave a marker', async (t) => {
   const { computer, driver, calls } = fixture(t);
-  driver.verify = async () => { throw new Error('signature'); };
+  driver.verify = async () => {
+    throw new Error('signature');
+  };
   computer.turn(true);
   await computer.start();
   assert.deepEqual(calls, ['failed']);
@@ -117,4 +131,18 @@ test('private marker is revoked and never follows links or replaces a live sessi
   symlinkSync(other, marker);
   assert.throws(() => unlock(root));
   assert.equal(readFileSync(other, 'utf8'), 'untouched');
+});
+
+test('updates wait for verification and the helper to exit even after Stop', async (t) => {
+  const { computer, exits } = fixture(t);
+  assert.equal(computer.blocksUpdate, false);
+  computer.turn(true);
+  const started = computer.start();
+  assert.equal(computer.blocksUpdate, true);
+  await Promise.resolve();
+  computer.stop();
+  assert.equal(computer.blocksUpdate, true);
+  exits.resolve();
+  await started;
+  assert.equal(computer.blocksUpdate, false);
 });

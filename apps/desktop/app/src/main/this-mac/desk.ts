@@ -236,9 +236,13 @@ export class Desk {
     this.#isNew = false;
   }
 
-  /** Everything typed is in the store. False if that did not work. */
-  save(): Promise<boolean> {
-    return this.#page.save();
+  ready(): boolean { return this.#page.ready(); }
+  async healthy(): Promise<boolean> {
+    return (await this.#options.mac.situation()).is === 'ready' && this.ready() && this.#page.responsive();
+  }
+
+  save(updating = false): Promise<boolean> {
+    return this.#page.save(updating);
   }
 
   /** Instead of a server app, for someone who is signed out. */

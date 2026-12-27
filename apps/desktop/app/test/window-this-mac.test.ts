@@ -171,6 +171,16 @@ test('the app hears once that this Mac is chosen, and once that it no longer is'
   assert.deepEqual(places, [true, false]);
 });
 
+test('typing after a restart does not invalidate a responsive planner', async (t) => {
+  const { app, own } = await signedOut(t);
+  const [screens] = own();
+  assert.ok(screens);
+  screens.unsaved = true;
+  assert.equal(await app.desk().healthy(), true);
+  assert.equal(await app.desk().save(true), false);
+  assert.equal(screens.unsaved, true);
+});
+
 test('the window closes only once what was typed is saved', async (t) => {
   const { app, own } = await signedOut(t);
   const [screens] = own();
@@ -253,5 +263,27 @@ test('typing during the second save cancels an update and manual quit saves agai
   screens.unsaved = false;
   app.window.close();
   await tick();
+  assert.equal(app.window.isDestroyed(), true);
+});
+
+test('an update can be vetoed at the last moment without arming a later quit', async (t) => {
+  const { app } = await signedOut(t);
+  assert.ok(app.quitForUpdate);
+  seen.idle = 120;
+  t.after(() => {
+    seen.idle = 0;
+  });
+  let calls = 0;
+  await app.quitForUpdate(() => {
+    calls++;
+    return false;
+  });
+  assert.equal(calls, 1);
+  assert.equal(app.window.isDestroyed(), false);
+  await app.quitForUpdate(() => {
+    calls++;
+    return true;
+  });
+  assert.equal(calls, 2);
   assert.equal(app.window.isDestroyed(), true);
 });

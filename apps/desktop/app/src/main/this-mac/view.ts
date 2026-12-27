@@ -127,6 +127,8 @@ export function drawn({ webContents }: WebContentsView): Promise<void> {
 }
 
 export type OwnPage = {
+  ready(): boolean;
+  responsive(): Promise<boolean>;
   view: WebContentsView;
   /** Something changed; the page asks again. */
   changed(): void;
@@ -138,7 +140,7 @@ export type OwnPage = {
    */
   again(change?: Promise<unknown>): void;
   /** False if something in it could not be saved. */
-  save(): Promise<boolean>;
+  save(updating?: boolean): Promise<boolean>;
 };
 
 /** Home, Tasks and Calendar. */
@@ -212,10 +214,37 @@ export function createPageView(
   return {
     view,
     changed,
+    ready: () =>
+      loaded &&
+      !contents.isDestroyed() &&
+      !contents.isCrashed() &&
+      !contents.isLoadingMainFrame() &&
+      contents.getURL() === PAGE_URL,
     inFront: (screen) => side?.at(screen),
     again,
-    save() {
-      if (!loaded || contents.isDestroyed()) return Promise.resolve(true);
+    responsive() {
+      if (!loaded || contents.isDestroyed()) return Promise.resolve(false);
+      const nonce = performance.now();
+      return new Promise<boolean>((resolve) => {
+        const finish = (ok: boolean) => {
+          clearTimeout(timer);
+          contents.ipc.removeListener('this-mac:alive', answered);
+          resolve(ok);
+        };
+        const answered = (event: Electron.IpcMainEvent, id: unknown) => {
+          if (id === nonce && isOwn(contents, event)) finish(true);
+        };
+        const timer = setTimeout(finish, SAVE_LIMIT_MS, false);
+        contents.ipc.on('this-mac:alive', answered);
+        try {
+          contents.send('this-mac:health', nonce);
+        } catch {
+          finish(false);
+        }
+      });
+    },
+    save(updating = false) {
+      if (!loaded || contents.isDestroyed()) return Promise.resolve(!updating);
       return new Promise((resolve) => {
         const finish = (saved: boolean) => {
           clearTimeout(timer);
@@ -227,7 +256,7 @@ export function createPageView(
         };
         const timer = setTimeout(finish, SAVE_LIMIT_MS, false);
         contents.ipc.on('this-mac:saved', answered);
-        contents.send('this-mac:save');
+        contents.send('this-mac:save', updating);
       });
     },
   };

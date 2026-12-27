@@ -314,6 +314,20 @@ test('a list name that is too long stays until it fits or is given up', async (t
   assert.equal(isThere(), false);
 });
 
+test('unattended checks leave detached planner drafts untouched', () => {
+  const tasks = new Tasks(page, new Undo(page.t));
+  const root = put(tasks.parts()[1]!);
+  const name = root.find('aria-label', page.t.addTask);
+  assert.equal(tasks.canUpdate(), true);
+  name.write('Still typing');
+  root.remove();
+  const count = app.asked.length;
+  assert.equal(tasks.canUpdate(), false);
+  assert.equal(tasks.canUpdate(), false);
+  assert.equal(name.value, 'Still typing');
+  assert.equal(app.asked.length, count);
+});
+
 test('update retries and normal quit see short drafts and unfinished list writes', async (t) => {
   const pending = Promise.withResolvers<typeof app.answer>();
   app.answers = {

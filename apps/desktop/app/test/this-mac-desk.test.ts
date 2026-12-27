@@ -438,6 +438,7 @@ test('where the planner stays closed, the menu changes nothing', async (t) => {
   });
   const { boxes, buttons, desk, title } = await atDesk(t, mac);
   assert.match(await title(), /stays closed/);
+  assert.equal(await desk.healthy(), false);
   assert.deepEqual(await buttons(), ['restart']);
   seen.button = 1;
   seen.file = join(temporary(t), 'copy.jsonl');
@@ -477,6 +478,7 @@ test('an import that fails leaves the page and the planner from before', async (
   const { mac, opened, place } = await aDamagedMac(t);
   const { boxes, buttons, desk, names, press, title } = opened;
   assert.equal(await title(), 'Your planner is damaged');
+  assert.equal(await desk.healthy(), false);
   assert.deepEqual(await buttons(), ['new', 'import', 'time-machine']);
   await press('import');
   assert.equal(await title(), 'Check before importing');

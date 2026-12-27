@@ -30,7 +30,7 @@ export type OwnPages = Cover & {
   /** Something on this Mac changed, so the page asks again. */
   changed(reason?: 'account' | 'changing'): void;
   /** False if something typed could not be saved. The page then says so. */
-  save(): Promise<boolean>;
+  save(updating?: boolean): Promise<boolean>;
   /**
    * Another planner. The page goes first, so none of it reaches the next one,
    * and the app opens at its list. One that opens meanwhile waits for the end.
@@ -265,7 +265,10 @@ export function createOwnPages(host: {
       else if (state === 'starting') isStale = true;
     },
     changed,
-    save: async () => state !== 'open' || !shown || shown.save(),
+    save: async (updating = false) =>
+      state === 'open' && shown
+        ? shown.save(updating)
+        : !updating || state === 'closed',
     async renew(change) {
       place = `/${itemOf(next ?? place)}`;
       // What is opened from now on waits, also while the last page closes.

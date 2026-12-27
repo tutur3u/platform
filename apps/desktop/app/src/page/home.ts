@@ -162,6 +162,10 @@ export class Home implements View {
     return [this.#top, this.#main, this.#below];
   }
 
+  canUpdate(): boolean {
+    return this.#add.canUpdate();
+  }
+
   async save(): Promise<boolean> {
     const saved = await this.#add.add();
     // What could not be saved must be seen, not hidden behind the results.

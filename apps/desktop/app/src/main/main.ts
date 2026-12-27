@@ -9,7 +9,6 @@ import {
   safeStorage,
   screen,
   session,
-  shell,
 } from 'electron';
 import { CHANNEL } from '../shared/news/entries.ts';
 import { aiModels } from './ai-models/host.ts';
@@ -19,7 +18,7 @@ import { BarFold } from './bar-fold.ts';
 import { PinFile } from './apps/pin-file.ts';
 import { openAppIn } from './apps/calls.ts';
 import { appsTable, teamTables } from './apps/tables.ts';
-import { unsentTexts } from './chat/account.ts';
+import { hasUnsent, unsentTexts } from './chat/account.ts';
 import { chatDisplay } from './chat/display.ts';
 import { createChatTable } from './chat/table.ts';
 import { startChoices } from './choices/start.ts';
@@ -27,7 +26,6 @@ import { openInSystemBrowser } from './computer.ts';
 import {
   browserName,
   dataName,
-  DOWNLOAD_URL,
   LUMEN_WINDOW,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
@@ -94,7 +92,9 @@ import {
   appText as text,
   onLanguage,
 } from './language.ts';
-import type { Strings } from './strings.ts';
+import { offerDownload } from './offer-download.ts';
+import { privateUpdates } from './no-private-update.ts';
+import { knownIdle } from './engine/answers.ts';
 import { FirstStart } from './this-mac/first-start.ts';
 import { type Refusal, refusal } from './this-mac/gate.ts';
 import { messageText } from './this-mac/message-text.ts';
@@ -289,10 +289,14 @@ function preparePages(mac: ThisMac): OwnPages | null {
   const kept = unsentTexts({
     changing: () => {
       settings?.changed('changing');
-      if (pages?.item === 'habits' || pages?.item === 'home') pages.changed('changing');
+      if (pages?.item === 'habits' || pages?.item === 'home')
+        pages.changed('changing');
       searchBox?.pages.close();
     },
-    renewed: () => { settings?.changed('account'); pages?.changed(); },
+    renewed: () => {
+      settings?.changed('account');
+      pages?.changed();
+    },
     changed: () => {
       display.reset();
       if (kept.person() === undefined) {
@@ -311,7 +315,9 @@ function preparePages(mac: ThisMac): OwnPages | null {
     calls: createOwnCalls(
       [
         storeTable(mac),
-        habitsTable(app.getPath('userData'), safeStorage, kept, () => labs.isOn('home')),
+        habitsTable(app.getPath('userData'), safeStorage, kept, () =>
+          labs.isOn('home')
+        ),
         saveTable({
           choose: (name, extensions) => chooseFile(appWindow, name, extensions),
         }),
@@ -510,6 +516,12 @@ function handleProtocolUrl(raw: string): void {
   showWindow(target ?? undefined);
 }
 
+function updateBlocked() {
+  const engine = lumen?.session;
+  if (isChoosing || hasUnsent() || computer?.blocksUpdate) return true;
+  return !!engine && !knownIdle(engine);
+}
+
 function start(): void {
   // Electron has named the keychain entry by now.
   app.setName(PRODUCT_NAME);
@@ -524,7 +536,8 @@ function start(): void {
     inFront: async (contents) => (await appWindow?.inFront(contents)) ?? false,
   });
 
-  computer = prepareComputer(isPlain, refused, () => isChoosing, () => showMenu());
+  const choosing = () => isChoosing;
+  computer = prepareComputer(isPlain, refused, choosing, () => showMenu());
   const { thisMac, notes } = (planner ??= openPlanner());
   if (lumen === undefined) lumen = prepareLumen(() => appWindow, refused);
   pages ??= preparePages(thisMac);
@@ -594,6 +607,11 @@ function start(): void {
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
 
+  privateUpdates(isPlain, {
+    current: () => appWindow,
+    blocked: updateBlocked,
+    refused,
+  });
   const notice = createUpdateNotice({
     version: app.getVersion(),
     async load() {
@@ -604,7 +622,7 @@ function start(): void {
       });
       return answer.ok ? answer.text() : '';
     },
-    tell: () => offerDownload(text),
+    tell: () => offerDownload(text, appWindow?.window),
   });
   const updater = createUpdater({
     feedUrl: UPDATE_FEED_URL,
@@ -625,30 +643,6 @@ function start(): void {
   setInterval(checkForUpdate, UPDATE_INTERVAL_MS);
 }
 
-/** False if nobody can see it now. The app tries again later. */
-function offerDownload(text: Strings): boolean {
-  const window = appWindow?.window;
-  if (!window || isLocked()) return false;
-  const box = {
-    type: 'info' as const,
-    message: text.updateTitle,
-    detail: text.updateBody,
-    buttons: [text.download, text.later],
-    defaultId: 0,
-    cancelId: 1,
-  };
-  void whileOpen(
-    async (signal) =>
-      (await dialog.showMessageBox(window, { ...box, signal })).response === 0,
-    false
-  )
-    .then((yes) => (yes ? shell.openExternal(DOWNLOAD_URL) : undefined))
-    .catch(() => {
-      console.warn('[updater] The download page could not be opened');
-    });
-  return true;
-}
-
 const name = dataName(app.isPackaged, isPlain);
 app.setName(name);
 // A test run brings its own folder.
@@ -664,8 +658,9 @@ if (app.requestSingleInstanceLock()) {
   // even when an update backs off or the person is answering a question.
   if (CHANNEL === 'canary' && process.platform === 'darwin') {
     process.on('SIGTERM', () => {
-      if (appWindow) void appWindow.quitForUpdate?.();
-      else if (app.isReady()) app.quit();
+      if (updateBlocked()) return;
+      if (appWindow) void appWindow.quitForUpdate?.(() => !updateBlocked());
+      else if (app.isReady() && !lumen?.session) app.quit();
     });
   }
   // A packaged bundle declares the scheme; a source checkout must not take it.

@@ -58,18 +58,42 @@ if (process.isMainFrame) {
     goes.tell((run) => run(place));
   });
   // Every part of the page saves, also when another one can't.
-  ipcRenderer.on('pages:save', async (_event, number: unknown) => {
-    const saved = await Promise.all(
-      [...saves.all].map(async ({ run }) => {
-        try {
-          return (await run()) === true;
-        } catch {
-          return false;
-        }
-      })
-    );
-    ipcRenderer.send('pages:saved', number, saved.every(Boolean));
-  });
+  ipcRenderer.on(
+    'pages:save',
+    async (_event, number: unknown, updating?: boolean) => {
+      const hasDraft = () =>
+        Array.from(
+          document.querySelectorAll('textarea, input, [contenteditable="true"]')
+        ).some((field) => {
+          if (field instanceof HTMLInputElement)
+            return (
+              /^(text|search|email|url|tel|password|file)$/.test(field.type) &&
+              !!field.value
+            );
+          return field instanceof HTMLTextAreaElement
+            ? !!field.value
+            : !!field.textContent;
+        });
+      if (updating && hasDraft()) {
+        ipcRenderer.send('pages:saved', number, false);
+        return;
+      }
+      const saved = await Promise.all(
+        [...saves.all].map(async ({ run }) => {
+          try {
+            return (await run()) === true;
+          } catch {
+            return false;
+          }
+        })
+      );
+      ipcRenderer.send(
+        'pages:saved',
+        number,
+        saved.every(Boolean) && (!updating || !hasDraft())
+      );
+    }
+  );
   /** The page of this app is there: its text, its data and its fonts. */
   const isDrawn = (app: unknown) => {
     const shell = document.querySelector<HTMLElement>('[data-shell]');

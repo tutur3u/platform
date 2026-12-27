@@ -20,7 +20,7 @@ import type { ThisMac } from './this-mac/this-mac.ts';
 
 export type AppWindow = {
   window: BaseWindow;
-  quitForUpdate?(): Promise<void>;
+  quitForUpdate?(arm?: () => boolean): Promise<void>;
   acceptsQuestions?(): boolean;
   recentLumen?(): boolean;
   open(url: string): void;
