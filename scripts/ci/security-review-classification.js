@@ -51,13 +51,6 @@ function independentApprovers({ author, headSha, reviews, reviewers }) {
     .sort();
 }
 
-// The author's own account is a configured reviewer. GitHub never counts an
-// author's approval, so the check could not be satisfied. These pull requests
-// are reviewed outside GitHub (apps/docs/build/devops/code-owners.mdx).
-function isReviewerAccount(author, reviewers) {
-  return reviewers.has(String(author ?? '').toLowerCase());
-}
-
 function decide({
   author,
   files,
@@ -74,15 +67,6 @@ function decide({
       approvers: [],
       conclusion: 'success',
       title: 'No security-sensitive paths changed',
-    };
-  }
-  // Neutral, never a success: nothing here shows that a review took place.
-  if (isReviewerAccount(author, reviewers)) {
-    return {
-      ...classification,
-      approvers: [],
-      conclusion: 'neutral',
-      title: 'Security review takes place outside GitHub',
     };
   }
   // Reviews are listed oldest first, so a later change request or dismissal
@@ -128,13 +112,7 @@ function summarize(decision) {
       lines.push(`  - \`${filePath}\``);
     if (paths.length > 20) lines.push(`  - and ${paths.length - 20} more`);
   }
-  if (decision.conclusion === 'neutral') {
-    lines.push(
-      '',
-      'The author is the configured security reviewer, and GitHub does not',
-      'count an own approval. This check records no review and no approval.'
-    );
-  } else if (decision.required) {
+  if (decision.required) {
     lines.push(
       '',
       'An approval of the current head by a configured security reviewer who',
@@ -329,19 +307,12 @@ function failedDecision() {
 // until the next evaluation revokes it. Any evaluation error posts
 // action_required first; deduplication (sweep only) and labels are
 // best-effort and can never suppress that post.
-// A pull request of a reviewer account gets no check that asks for an approval:
-// an open one from an earlier evaluation is closed as neutral, and an
-// evaluation error only fails the run.
 async function reclassify(
   repo,
   pr,
   { applyLabels = true, onlyIfChanged = false } = {}
 ) {
   assertShape(repo, pr.number, pr.headSha);
-  const reviewerAccount = isReviewerAccount(
-    pr.author,
-    parseReviewers(env.SECURITY_REVIEWERS)
-  );
   // The recorded conclusion, or undefined when unknown (then always post).
   const recorded = async () => {
     try {
@@ -359,7 +330,7 @@ async function reclassify(
   try {
     const input = await decisionInput(repo, pr);
     // Looked up before the final reads, so it cannot delay a success.
-    if (onlyIfChanged || reviewerAccount) before = await recorded();
+    if (onlyIfChanged) before = await recorded();
     // Final re-read inside the per-PR boundary, right before the post.
     if ((await liveHead(repo, pr.number)) !== pr.headSha) {
       console.log(
@@ -371,8 +342,7 @@ async function reclassify(
     const { required } = classifyReview(input.files, {
       truncated: input.truncated,
     });
-    const readReviews = required && !reviewerAccount;
-    const reviews = readReviews
+    const reviews = required
       ? await listReviews(repo, pr.number)
       : { complete: true, items: [] };
     decision = decide({
@@ -381,22 +351,17 @@ async function reclassify(
       reviewsComplete: reviews.complete,
     });
   } catch (error) {
-    if (reviewerAccount) throw error;
     evaluationError = error;
     decision = failedDecision();
   }
   const summary = evaluationError
     ? `### ${decision.title}`
     : summarize(decision);
-  // A neutral decision only closes an earlier check; it never creates one.
-  const settled = (conclusion) =>
-    conclusion === decision.conclusion ||
-    (decision.conclusion === 'neutral' && conclusion === null);
-  let unchanged = !evaluationError && settled(before);
+  let unchanged = !evaluationError && before === decision.conclusion;
   // Another writer may have posted a success since the first lookup. Look again
   // before leaving out a revocation.
   if (unchanged && decision.conclusion !== 'success') {
-    unchanged = settled(await recorded());
+    unchanged = (await recorded()) === decision.conclusion;
   }
   if (!unchanged) await postCheck(repo, pr.headSha, decision, summary);
   if (evaluationError) throw evaluationError;

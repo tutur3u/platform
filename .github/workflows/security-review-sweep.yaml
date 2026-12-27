@@ -13,8 +13,7 @@ name: Security Review Sweep
 # cannot hold their per-PR concurrency groups). A new or dismissed review counts
 # sooner through security-review-recheck.yaml and security-review-reclassify.yaml.
 # GitHub may delay or drop scheduled runs, so a new pull request or commit can
-# wait for its check. A head without the check is never an approved one. Pull
-# requests of a SECURITY_REVIEWERS account get no check that asks for approval.
+# wait for its check. A head without the check is never an approved one.
 # Never check out, install or execute pull request content here.
 on:
   schedule:

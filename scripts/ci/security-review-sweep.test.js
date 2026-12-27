@@ -7,8 +7,6 @@
 // - REV-6456-17: membership comes from changed paths, never the label;
 // - REV-6456-16: a writer re-reads head and reviews right before posting, so
 //   a review dismissed while it evaluates revokes, also in the sweep;
-// - a pull request of a reviewer account gets no check that asks for an
-//   approval, because no second account can give it;
 // - REV-6456-11: the revocation is posted first; lookups and labels are
 //   best-effort.
 const assert = require('node:assert/strict');
@@ -304,62 +302,10 @@ test('approval still needs a configured second account', async (t) => {
   ]);
   const requests = routedGitHub(t, routes);
   await sweep(repo, { run: 0 });
-  // #6 is the reviewer's own: its approval counts no more than bob's.
   assert.deepEqual(decisions(requests), {
     [sha(5)]: 'action_required',
-    [sha(6)]: 'neutral',
+    [sha(6)]: 'action_required',
   });
-});
-
-test('a pull request of a reviewer account gets no open check', async (t) => {
-  quietEnv(t);
-  const own = { user: { login: 'Alice' } };
-  const pulls = [5, 6, 7, 8].map((number) => pull(number, own));
-  pulls.push(pull(9));
-  const routes = world(pulls);
-  const recorded = { 5: null, 6: 'action_required', 7: 'neutral', 8: null };
-  for (const [number, conclusion] of Object.entries(recorded)) {
-    routes[`/repos/${repo}/commits/${sha(Number(number))}/check-runs`] =
-      checkRuns(conclusion);
-  }
-  // #8 changes nothing sensitive; #9 has another author.
-  routes[`/repos/${repo}/pulls/8/files`] = (page) =>
-    page === 1 ? [{ filename: 'README.md' }] : [];
-  routes[`/repos/${repo}/commits/${sha(9)}/check-runs`] = checkRuns(null);
-  const requests = routedGitHub(t, routes);
-  await sweep(repo, { run: 0 });
-  assert.deepEqual(decisions(requests), {
-    [sha(6)]: 'neutral',
-    [sha(8)]: 'success',
-    [sha(9)]: 'action_required',
-  });
-  const closed = checkPosts(requests).find(
-    ({ body }) => body.head_sha === sha(6)
-  );
-  assert.match(closed.body.output.summary, /no review and no approval/u);
-});
-
-test('a review event never opens a check for a reviewer account', async (t) => {
-  quietEnv(t);
-  const item = pull(1, { user: { login: 'alice' } });
-  const target = { author: 'alice', headSha: sha(1), number: '1' };
-  for (const [conclusion, expected] of [
-    [null, {}],
-    ['action_required', { [sha(1)]: 'neutral' }],
-  ]) {
-    const routes = world([item]);
-    routes[`/repos/${repo}/commits/${sha(1)}/check-runs`] =
-      checkRuns(conclusion);
-    const requests = routedGitHub(t, routes);
-    await reclassify(repo, target);
-    assert.deepEqual(decisions(requests), expected);
-  }
-  // An unreadable file list fails the run without an open check.
-  const routes = world([item]);
-  routes[`/repos/${repo}/pulls/1/files`] = 500;
-  const requests = routedGitHub(t, routes);
-  await assert.rejects(reclassify(repo, target));
-  assert.deepEqual(decisions(requests), {});
 });
 
 test('a removed label returns and a dismissed review revokes', async (t) => {
