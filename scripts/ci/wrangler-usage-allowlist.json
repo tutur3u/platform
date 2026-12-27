@@ -485,14 +485,14 @@
       "digest": "62912610864153dd824d9813c95e4bd9fca34c1d2468ce783055a098c4128a80"
     },
     ".github/workflows/web-opennext.yaml": {
-      "lines": 10,
-      "uses": 11,
+      "lines": 9,
+      "uses": 10,
       "gap": "opennext-web-families",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/commit/1e704f19821010a6e119aa4a6eadc7e801c21117",
         "reason": "The no-downgrade guard gates the gateway upload and traffic steps on one CI-served path. Lines fell from 12 to 10 and uses from 14 to 11, and the remaining Wrangler gateway publish call fell from 2 to 1."
       },
-      "digest": "25c1744751537faf0a6874a8691eb952659b14d7148920fae90bd46cc6f8dd22"
+      "digest": "cef5cecf40e997a1e02a538db816b4bfb70954ee26764f276965dd877bed0988"
     },
     ".github/workflows/web-start-candidate.yaml": {
       "lines": 1,
@@ -2963,14 +2963,14 @@
       }
     },
     "scripts/ci/gateway-deploy-config.mjs": {
-      "lines": 5,
-      "uses": 5,
+      "lines": 4,
+      "uses": 4,
       "gap": "opennext-web-families",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/commit/4178955fdab0990a8e70b0cafbb014b2f4050751",
         "reason": "family-spec reads the OpenNext family config path. Duplicate comments no longer name Wrangler, so lines and uses stay 5. It does not invoke the CLI or publish."
       },
-      "digest": "c15cd83a9a79023618cb5905a218e375a029aaf11369d86efac9e3b0ef73cd1f"
+      "digest": "9e9ab7d6381e2fe481a535e7350f6963508539aea5cca86804ace0eade62ade9"
     },
     "scripts/ci/gateway-deploy-config.test.mjs": {
       "lines": 1,
