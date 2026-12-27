@@ -26,6 +26,9 @@ import {
   type TabItem,
 } from '../../ui';
 import { HabitLogSheet, type HabitLogDraft } from './HabitLogSheet';
+import { privateHabitMessages } from './privateHabitMessages';
+import { PrivateHabitsButton } from './PrivateHabitsPanel';
+import type { PrivateHabitController } from './usePrivateHabits';
 
 export type { HabitLogDraft } from './HabitLogSheet';
 
@@ -50,6 +53,8 @@ export interface HabitActivityItem {
 }
 
 export interface HabitsScreenProps {
+  /** Personal device data is independent of workspace access and sync. */
+  privateHabits?: PrivateHabitController;
   status: ScreenStatus;
   offline?: boolean;
   errorBanner?: string | null;
@@ -74,6 +79,7 @@ export interface HabitsScreenProps {
 }
 
 export function HabitsScreen({
+  privateHabits,
   status,
   offline = false,
   errorBanner,
@@ -192,6 +198,9 @@ export function HabitsScreen({
           gap: theme.space['2'],
         }}
       >
+        {privateHabits && activeTab === 'overview' ? (
+          <PrivateHabitsButton controller={privateHabits} locale={locale} />
+        ) : null}
         <Tabs
           items={tabs}
           value={activeTab}
@@ -274,6 +283,13 @@ export function HabitsScreen({
         ) : (
           <FlatList
             data={visibleHabits}
+            ListHeaderComponent={
+              privateHabits && visibleHabits.length > 0 ? (
+                <Text variant="small" tone="muted">
+                  {privateHabitMessages[locale].shared}
+                </Text>
+              ) : null
+            }
             keyExtractor={(item) => item.id}
             contentContainerStyle={{
               padding: theme.mobile.gutter,
