@@ -71,14 +71,23 @@ it.each([
     membershipType: type,
     containsPermission: (id: string) => ids.some((value) => value === id),
   });
-  expect((await post()).status).toBe(403);
+  const denied = await post();
+  expect(denied.status).toBe(403);
+  expect(denied.headers.get('cache-control')).toBe('private, no-store');
+  expect(await denied.json()).toEqual({ saved: false });
+  expect(mocks.adminRpc).not.toHaveBeenCalled();
   expect(mocks.getUser).not.toHaveBeenCalled();
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
 it('requires a matching verified central user on each request', async () => {
   mocks.session.mockResolvedValueOnce(null);
-  expect((await post()).status).toBe(401);
+  const denied = await post();
+  expect(denied.status).toBe(401);
+  expect(denied.headers.get('cache-control')).toBe('private, no-store');
+  expect(await denied.json()).toEqual({ saved: false });
+  expect(mocks.getUser).not.toHaveBeenCalled();
+  expect(mocks.rpc).not.toHaveBeenCalled();
   const anonymous = { id: actor, is_anonymous: true };
   for (const user of [null, { id: 'other' }, anonymous]) {
     mocks.getUser.mockResolvedValueOnce({ data: { user } });
