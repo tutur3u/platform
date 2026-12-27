@@ -49,8 +49,9 @@ export function MindBoardPage({
 
   async function applyPatch(patchId: string) {
     setApplies((current) => ({ ...current, [patchId]: 'applying' }));
+    // The route reloads in the background, so keep the outcome until it lands.
     const state = await onApplyPatch(patchId).then(
-      () => undefined,
+      () => 'applied' as const,
       () => 'failed' as const
     );
     setApplies((current) => ({ ...current, [patchId]: state }));

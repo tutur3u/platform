@@ -1,13 +1,13 @@
 import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readAttachment } from './StudioAttachmentField.tsx';
 import { StudioGeometryForm } from './StudioGeometryForm.tsx';
 import { StudioHostingNotice } from './StudioHostingNotice.tsx';
 import {
   checkAttachment,
   isLocked,
-  mergePreviewObjects,
+  savePreview,
   settleSave,
   type StudioDraft,
   type StudioGenerationState,
@@ -235,7 +235,7 @@ describe('StudioHostingNotice', () => {
   });
 });
 
-describe('mergePreviewObjects', () => {
+describe('savePreview', () => {
   const moved = { ...first, x: first.x + 1 };
   const [, second] = edufestHall.objects;
   if (!second) throw new Error('sample world has two objects');
@@ -250,25 +250,29 @@ describe('mergePreviewObjects', () => {
     },
   };
   const next = { ...second, x: second.x + 0.5 };
+  const ok = async () => ({ status: 'ok' as const, draft: saved });
 
-  it('keeps saved overrides that the preview does not name', () => {
-    const merged = mergePreviewObjects(saved, {
-      ...edufestHall,
-      objects: [next],
-    });
-    expect(merged).toHaveLength(edufestHall.objects.length);
-    expect(merged?.slice(0, 2)).toEqual([moved, next]);
-    expect(mergePreviewObjects(saved, { ...edufestHall, objects: [] })).toEqual(
-      saved.world.objects
-    );
+  it('keeps saved overrides that the preview does not name', async () => {
+    const save = vi.fn<Parameters<typeof savePreview>[2]>(ok);
+    await savePreview(saved, { ...edufestHall, objects: [next] }, save);
+    await savePreview(saved, { ...edufestHall, objects: [] }, save);
+
+    const [[partial] = [], [empty] = []] = save.mock.calls;
+    expect(partial?.revision).toBe(3);
+    expect(partial?.objects).toHaveLength(edufestHall.objects.length);
+    expect(partial?.objects.slice(0, 2)).toEqual([moved, next]);
+    expect(empty?.objects).toEqual(saved.world.objects);
   });
 
-  it('refuses objects the draft cannot store', () => {
-    expect(
-      mergePreviewObjects(saved, {
-        ...edufestHall,
-        objects: [{ ...next, id: 'booth-new' }],
-      })
-    ).toBeNull();
+  it('does not save objects the draft cannot store', async () => {
+    const save = vi.fn(ok);
+    const preview = {
+      ...edufestHall,
+      objects: [{ ...next, id: 'booth-new' }],
+    };
+    await expect(savePreview(saved, preview, save)).resolves.toEqual({
+      status: 'invalid',
+    });
+    expect(save).not.toHaveBeenCalled();
   });
 });

@@ -383,6 +383,16 @@ describe('Mind board actions', () => {
     expect(apply).toHaveBeenCalledExactlyOnceWith('p1');
   });
 
+  it('stays applied while the board reloads', async () => {
+    const container = board(async () => {});
+    const copy = mindCopy.vi;
+
+    await act(async () => applyButton(container, copy.apply)?.click());
+    // The detail prop still says pending until the background reload lands.
+    expect(container.textContent).toContain(copy.patchApplied);
+    expect(applyButton(container, copy.apply)).toBeUndefined();
+  });
+
   it('keeps the language when sending the board to Labs', () => {
     const container = board(reject);
     expect(

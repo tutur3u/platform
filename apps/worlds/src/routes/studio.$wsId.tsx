@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { WorldsFlagGate } from '../components/shell/WorldsFlagGate.tsx';
 import type { StudioGenerationRequest } from '../components/studio/StudioGenerationPanel.tsx';
 import {
-  mergePreviewObjects,
+  savePreview,
   type StudioDraft,
   type StudioGenerationState,
   type StudioSaveResult,
@@ -84,12 +84,9 @@ function StudioRoute() {
 
   async function applyPreview(current: StudioDraft): Promise<StudioSaveResult> {
     if (generation.status !== 'preview') return unavailableSave;
-    const { revision } = current;
-    const objects = mergePreviewObjects(current, generation.draft);
-    if (!objects) return { status: 'invalid' };
-    const result = await data
-      .saveStudioDraft({ wsId, revision, objects })
-      .catch(() => unavailableSave);
+    const result = await savePreview(current, generation.draft, (input) =>
+      data.saveStudioDraft({ wsId, ...input })
+    ).catch(() => unavailableSave);
     // The view adopts the saved draft from the result.
     if (result.status === 'ok') setGeneration({ status: 'idle' });
     return result;
