@@ -18,6 +18,7 @@ import {
   type ScreenStatus,
   type SorbetHueName,
 } from '../../ui';
+import { HomeCards, type HomeContent } from './HomeCards';
 
 export interface RecentChatItem {
   id: string;
@@ -27,6 +28,7 @@ export interface RecentChatItem {
 
 export interface DashboardScreenProps {
   status: ScreenStatus;
+  home?: HomeContent;
   offline?: boolean;
   errorBanner?: string | null;
   locale?: Locale;
@@ -75,6 +77,7 @@ function greetingFor(
 
 export function DashboardScreen({
   status,
+  home,
   offline = false,
   errorBanner,
   locale = 'en',
@@ -198,6 +201,10 @@ export function DashboardScreen({
               {dateLabel}
             </Text>
           </View>
+
+          {home ? (
+            <HomeCards key={home.preferences.scope} home={home} locale={locale} />
+          ) : null}
 
           <View style={[styles.promptRow, { gap: theme.space['2'] }]}>
             <View style={styles.flex}>
