@@ -4,10 +4,12 @@ import {
   isGuardedRepo,
   readGitGuardConfig,
   repoSlugFromRemote,
+  takesPullRequests,
 } from './git-guard-config';
 import { appendGuardLog, consumeOverride } from './git-guard-log';
 import {
   evaluatePush,
+  isDeletion,
   parsePrePushInput,
   refusalMessage,
 } from './git-guard-policy';
@@ -47,7 +49,8 @@ export async function runPrePushGuard(options: {
   const decisions = evaluatePush(
     config,
     parsePrePushInput(options.input),
-    options.isAncestor ?? gitIsAncestor(cwd)
+    options.isAncestor ?? gitIsAncestor(cwd),
+    repo
   );
   const refused = [];
   for (const decision of decisions) {
@@ -57,6 +60,9 @@ export async function runPrePushGuard(options: {
       repo: repo!,
       ref: decision.ref,
       code: decision.code,
+      ...(isDeletion(decision.update)
+        ? { sha: decision.update.remoteSha }
+        : {}),
       cwd,
     };
     if (decision.allowed) {
@@ -80,6 +86,13 @@ export async function runPrePushGuard(options: {
     refused.push(decision);
   }
   if (!refused.length) return 0;
-  stderr(refusalMessage(repo!, refused, config.machine));
+  stderr(
+    refusalMessage(
+      repo!,
+      refused,
+      config.machine,
+      takesPullRequests(config, repo)
+    )
+  );
   return 1;
 }

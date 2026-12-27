@@ -24,7 +24,12 @@ Usage: ttr git guard <install|refresh|uninstall|status|allow-once|log> [options]
   log [--json] [--limit 20]        recent guard log entries
 
 New work branches are allowed. Existing branches are restricted by default.
-Protected branches allow fast-forwards only. Use the landing queue for main.
+Protected branches allow fast-forwards only. On repositories listed under
+pullRequestRepos in the guard's config.json (default: tutur3u/platform), main
+changes only through pull requests: creating one with gh pr create is allowed, a
+direct push to main or production is refused, and other branches accept
+fast-forward pushes. A forced push needs allow-once. Elsewhere use the landing
+queue for main.
 Release-please branches may only be updated. Tags, non-protected branch deletions
 and configured branch exceptions retain their own rules.
 `;
@@ -216,7 +221,7 @@ export async function runGitCommand(args: string[]) {
         ? `${JSON.stringify(entries, null, 2)}\n`
         : entries
             .map((entry) =>
-              `${entry.at} ${entry.event} ${entry.kind ?? ''} ${entry.repo ?? ''} ${entry.ref ?? ''} ${entry.code ?? entry.reason ?? ''}`.replace(
+              `${entry.at} ${entry.event} ${entry.kind ?? ''} ${entry.repo ?? ''} ${entry.ref ?? ''} ${entry.code ?? entry.reason ?? ''} ${entry.sha ?? ''}`.replace(
                 /\s+/gu,
                 ' '
               )

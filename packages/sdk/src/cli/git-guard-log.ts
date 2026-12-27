@@ -27,6 +27,8 @@ export interface GuardLogEntry {
   repo?: string;
   ref?: string;
   code?: string;
+  /** Last commit of a deleted branch, so it can be restored. */
+  sha?: string;
   reason?: string;
   approvedBy?: string;
   overrideId?: string;

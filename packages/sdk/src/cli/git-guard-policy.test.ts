@@ -60,6 +60,12 @@ describe('config', () => {
     const value = normalizeGitGuardConfig({ enabled: true });
     expect(value.repos).toEqual(['tutur3u/platform', 'upskii/platform']);
     expect(value.existingBranches).toBe('refuse');
+    // A config written before this setting existed gets the default as well.
+    expect(value.pullRequestRepos).toEqual(['tutur3u/platform']);
+    expect(
+      normalizeGitGuardConfig({ enabled: true, pullRequestRepos: [] })
+        .pullRequestRepos
+    ).toEqual([]);
   });
 
   it('matches allowlist globs exactly', () => {
@@ -91,6 +97,92 @@ describe('evaluatePush', () => {
       code: 'non-ff',
       overridable: false,
     });
+  });
+
+  it('refuses updating main only where it takes pull requests', () => {
+    const on = (repo: string, ref: string, overrides = {}) =>
+      evaluatePush(
+        { ...config, ...overrides },
+        [update(`refs/heads/${ref}`, B, A)],
+        ancestor,
+        repo
+      )[0]!;
+    expect(on('tutur3u/platform', 'main')).toMatchObject({
+      allowed: false,
+      code: 'pull-request-only',
+      overridable: false,
+    });
+    expect(on('tutur3u/platform', 'production')).toMatchObject({
+      allowed: false,
+      code: 'no-direct-push',
+      overridable: false,
+    });
+    // A custom list, or a wide allowlist, does not open either branch.
+    for (const loose of [
+      { ffOnlyBranches: [] },
+      { ffOnlyBranches: [], allowBranches: ['*'], existingBranches: 'allow' },
+    ]) {
+      expect(on('tutur3u/platform', 'main', loose).allowed).toBe(false);
+      expect(on('tutur3u/platform', 'production', loose).allowed).toBe(false);
+    }
+    expect(on('upskii/platform', 'production').code).toBe('ff-allowed');
+    expect(on('upskii/platform', 'main').code).toBe('ff-allowed');
+    expect(on('upskii/platform', 'feat/y').code).toBe('existing-branch');
+    expect(on('tutur3u/platform', 'main', { pullRequestRepos: [] }).code).toBe(
+      'ff-allowed'
+    );
+  });
+
+  it('lets a branch grow but guards a rewrite with pull requests', () => {
+    const on = (localSha: string, remoteSha: string) =>
+      evaluatePush(
+        config,
+        [update('refs/heads/feat/y', localSha, remoteSha)],
+        ancestor,
+        'tutur3u/platform'
+      )[0]!;
+    expect(on(B, A)).toMatchObject({ allowed: true, code: 'existing-allowed' });
+    expect(on(A, B)).toMatchObject({
+      allowed: false,
+      code: 'branch-rewrite',
+      overridable: true,
+    });
+  });
+
+  it('guards every rewrite with pull requests, whatever the lists say', () => {
+    const on = (
+      repo: string,
+      ref: string,
+      [localSha, remoteSha]: [string, string],
+      overrides = {}
+    ) =>
+      evaluatePush(
+        { ...config, ...overrides },
+        [update(`refs/heads/${ref}`, localSha, remoteSha)],
+        ancestor,
+        repo
+      )[0]!;
+    const own = 'tutur3u/platform';
+    const release = 'release-please--branches--main';
+    const loose = { allowBranches: ['*'], existingBranches: 'allow' };
+    for (const ref of ['feat/y', release])
+      for (const overrides of [{}, loose]) {
+        expect(on(own, ref, [A, B], overrides)).toMatchObject({
+          code: 'branch-rewrite',
+          overridable: true,
+        });
+        expect(on(own, ref, [B, A], overrides).allowed).toBe(true);
+        expect(on(own, ref, [Z, A], overrides).code).toBe('delete-allowed');
+      }
+    for (const ref of ['main', 'production'])
+      expect(on(own, ref, [Z, A], { ffOnlyBranches: [] })).toMatchObject({
+        code: 'protected-delete',
+        overridable: false,
+      });
+    expect(on(own, release, [A, Z]).code).toBe('existing-only');
+    const upskii = 'upskii/platform';
+    expect(on(upskii, release, [A, B]).code).toBe('existing-allowed');
+    expect(on(upskii, 'feat/y', [A, B], loose).allowed).toBe(true);
   });
 
   it('refuses deleting or creating a protected branch', () => {
@@ -141,12 +233,24 @@ describe('evaluatePush', () => {
 
   it('points refusals at the direct-to-main flow', () => {
     const message = refusalMessage(
-      'tutur3u/platform',
+      'upskii/platform',
       [decide(update('refs/heads/feat/x', B, A))],
       'test-box'
     );
     expect(message).toContain('landing queue');
     expect(message).toContain('git push origin HEAD:main');
+    expect(message).toContain('ttr git guard allow-once --kind push');
+  });
+
+  it('points refusals at pull requests where main takes them', () => {
+    const message = refusalMessage(
+      'tutur3u/platform',
+      [decide(update('refs/heads/feat/x', B, A))],
+      'test-box',
+      true
+    );
+    expect(message).toContain('gh pr create');
+    expect(message).not.toContain('HEAD:main');
     expect(message).toContain('ttr git guard allow-once --kind push');
   });
 });
