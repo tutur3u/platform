@@ -1,0 +1,36 @@
+{
+  "version": "1.0.1",
+  "number": 9,
+  "at": "2026-12-25T21:07:00Z",
+  "changes": [
+    {
+      "id": "sheets-vietnamese-over-cell",
+      "about": "sheets",
+      "kind": "fixed",
+      "text": {
+        "en": "In Sheets, you can type Vietnamese straight over a chosen cell. If a first letter still comes out wrong, press Enter before you type.",
+        "vi": "Trong Bảng tính, bạn có thể gõ tiếng Việt ngay vào ô đã chọn. Nếu chữ cái đầu vẫn sai dấu, hãy nhấn Enter trước khi gõ."
+      }
+    },
+    {
+      "id": "lms-page",
+      "about": "lms",
+      "kind": "new",
+      "text": {
+        "en": "LMS has its own page, with a button each for Learn and Teach.",
+        "vi": "LMS có trang riêng, với nút mở Học và Giảng dạy."
+      },
+      "open": "app"
+    },
+    {
+      "id": "storefront-by-name",
+      "about": "storefront",
+      "kind": "new",
+      "text": {
+        "en": "Open any public shop on Tuturuuu by its name or link. It’s on the page “Apps”, under Storefront.",
+        "vi": "Mở bất kỳ cửa hàng công khai nào trên Tuturuuu bằng tên hoặc liên kết. Mở ở trang “Ứng dụng”, mục Storefront."
+      },
+      "open": "app"
+    }
+  ]
+}

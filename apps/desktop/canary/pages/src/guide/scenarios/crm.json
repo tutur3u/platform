@@ -1,0 +1,218 @@
+{
+  "id": "crm",
+  "lens": "sales",
+  "title": {
+    "en": "Personal CRM",
+    "vi": "CRM cá nhân"
+  },
+  "description": {
+    "en": "Track people, companies, and follow-ups.",
+    "vi": "Theo dõi liên hệ, công ty và việc cần làm tiếp."
+  },
+  "generate": {
+    "en": "Write three fictional partnership follow-ups with a clear owner and due date.",
+    "vi": "Viết ba việc theo dõi hợp tác giả lập có người phụ trách và hạn cụ thể."
+  },
+  "ask": {
+    "en": "Who should I follow up with, and what do I know about their company?",
+    "vi": "Tôi cần liên hệ lại với ai và đã biết gì về công ty của họ?"
+  },
+  "tour": ["relations", "graph", "generate", "chat"],
+  "collections": [
+    {
+      "id": "companies",
+      "name": {
+        "en": "Companies",
+        "vi": "Công ty"
+      },
+      "fields": [
+        {
+          "key": "name",
+          "label": {
+            "en": "Name",
+            "vi": "Tên"
+          },
+          "type": "text"
+        },
+        {
+          "key": "industry",
+          "label": {
+            "en": "Industry",
+            "vi": "Ngành"
+          },
+          "type": "text"
+        },
+        {
+          "key": "body",
+          "label": {
+            "en": "Notes",
+            "vi": "Ghi chú"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "name": "Northstar Research",
+            "industry": "Research",
+            "body": "Exploring a pilot on evidence discovery."
+          },
+          {
+            "name": "Harbor Labs",
+            "industry": "Software",
+            "body": "Interested in a joint workshop."
+          }
+        ],
+        "vi": [
+          {
+            "name": "Northstar Research",
+            "industry": "Nghiên cứu",
+            "body": "Đang tìm hiểu thử nghiệm khám phá bằng chứng."
+          },
+          {
+            "name": "Harbor Labs",
+            "industry": "Phần mềm",
+            "body": "Quan tâm đến một buổi hội thảo chung."
+          }
+        ]
+      }
+    },
+    {
+      "id": "people",
+      "name": {
+        "en": "CRM contacts",
+        "vi": "Liên hệ CRM"
+      },
+      "fields": [
+        {
+          "key": "name",
+          "label": {
+            "en": "Name",
+            "vi": "Tên"
+          },
+          "type": "text"
+        },
+        {
+          "key": "email",
+          "label": {
+            "en": "Email",
+            "vi": "Email"
+          },
+          "type": "text"
+        },
+        {
+          "key": "company",
+          "label": {
+            "en": "Company",
+            "vi": "Công ty"
+          },
+          "type": "relation",
+          "target": "companies"
+        },
+        {
+          "key": "body",
+          "label": {
+            "en": "Notes",
+            "vi": "Ghi chú"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "name": "Mai Nguyen",
+            "email": "mai@example.com",
+            "company": "@companies/0",
+            "body": "Follow up about a pilot."
+          },
+          {
+            "name": "An Pham",
+            "email": "an@example.com",
+            "company": "@companies/1",
+            "body": "Send the workshop outline."
+          }
+        ],
+        "vi": [
+          {
+            "name": "Mai Nguyen",
+            "email": "mai@example.com",
+            "company": "@companies/0",
+            "body": "Trao đổi tiếp về thử nghiệm."
+          },
+          {
+            "name": "An Pham",
+            "email": "an@example.com",
+            "company": "@companies/1",
+            "body": "Gửi đề cương hội thảo."
+          }
+        ]
+      }
+    },
+    {
+      "id": "followups",
+      "name": {
+        "en": "Follow-ups",
+        "vi": "Việc theo dõi"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "person",
+          "label": {
+            "en": "Contact",
+            "vi": "Liên hệ"
+          },
+          "type": "relation",
+          "target": "people"
+        },
+        {
+          "key": "due",
+          "label": {
+            "en": "Due date",
+            "vi": "Hạn chót"
+          },
+          "type": "date"
+        },
+        {
+          "key": "status",
+          "label": {
+            "en": "Status",
+            "vi": "Trạng thái"
+          },
+          "type": "choice",
+          "options": [
+            "Open",
+            "Done"
+          ]
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Send research pilot scope",
+            "person": "@people/0",
+            "due": "2026-12-18",
+            "status": "Open"
+          }
+        ],
+        "vi": [
+          {
+            "title": "Gửi phạm vi thử nghiệm nghiên cứu",
+            "person": "@people/0",
+            "due": "2026-12-18",
+            "status": "Open"
+          }
+        ]
+      }
+    }
+  ]
+}

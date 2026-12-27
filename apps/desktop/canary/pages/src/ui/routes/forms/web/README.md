@@ -1,0 +1,1 @@
+Copied from `apps/forms/src/features/forms` at 943a878dff14, so that a form decides here what it decides on the web. Only the imports differ, `types.ts` holds just the parts that need no server, and `branching.ts` leaves out the two question kinds that exist only in published forms (`matrix`, `file_upload`). Change the web app first, then copy again.

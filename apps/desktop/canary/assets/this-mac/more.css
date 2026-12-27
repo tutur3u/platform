@@ -1,0 +1,247 @@
+/* What the script needs beside the drawings in this-mac.css. */
+[hidden] {
+  display: none !important;
+}
+.day,
+.cell {
+  cursor: default;
+}
+.list-head {
+  margin: 0 4px 10px;
+  gap: 8px;
+}
+.list-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list-head .button + .button {
+  margin-left: 0;
+}
+.add + div:not([hidden]) {
+  margin-top: 8px;
+}
+.happened span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.content > div > .not-saved,
+.app > div > .not-saved {
+  margin: 8px 20px;
+}
+.days-head .whole {
+  max-height: 88px;
+  overflow-y: auto;
+}
+
+@media (max-width: 720px) {
+  /* The field above names the list already. */
+  .list-head h2 {
+    display: none;
+  }
+}
+
+/* An hour or less has room for one line of the name, and then the time. */
+:is([data-span="1"], [data-span="2"], [data-span="3"], [data-span="4"]) .what {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Wide enough for "12:59 PM", where the Mac has a 12-hour clock. */
+.when {
+  grid-template-columns: 1fr 124px;
+}
+
+/* Search on Home */
+.find {
+  flex: none;
+}
+.find svg {
+  color: var(--mute);
+}
+.found li {
+  border-bottom: 1px solid var(--line);
+}
+.found li:last-child {
+  border-bottom: 0;
+}
+.found button {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+}
+.found button:hover {
+  background: var(--hover);
+}
+.found button:focus-visible {
+  border-radius: 8px;
+}
+.found svg,
+.found button > span {
+  flex: none;
+}
+.found button > .what {
+  flex: 1;
+  min-width: 0;
+}
+.found .list {
+  max-width: 30%;
+}
+.found b,
+.found small,
+.found .list {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.found b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.found small {
+  font-size: 13px;
+  line-height: 18px;
+}
+.found .done b {
+  color: var(--mute);
+}
+@media (max-width: 720px) {
+  .found button > .list {
+    display: none;
+  }
+}
+
+/* A thin edge that nobody sees moves the window. See window-top.ts. */
+:root::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483647;
+  height: 8px;
+  app-region: drag;
+}
+
+/* The first page */
+.welcome {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 24px;
+  background: var(--ground);
+  text-align: center;
+}
+/* In the middle, and still whole in a low window. */
+.welcome::before,
+.welcome::after {
+  content: "";
+  flex: 1;
+}
+.welcome .logo {
+  width: 48px;
+  height: 48px;
+  stroke: none;
+}
+.welcome h1 {
+  margin: 18px 0 6px;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.welcome > p {
+  font-size: 16px;
+  line-height: 24px;
+}
+.welcome p {
+  color: var(--mute);
+}
+.ways p {
+  margin-bottom: 8px;
+}
+.ways {
+  width: 100%;
+  max-width: 760px;
+  margin: 28px 0 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px;
+}
+.ways section {
+  flex: 1 1 300px;
+  max-width: 372px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--card);
+  text-align: left;
+}
+.ways h2 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 800;
+}
+.ways ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.ways li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ways li span {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+}
+.ways .app-logo {
+  width: 32px;
+  height: 32px;
+  stroke: none;
+}
+.ways .blue {
+  background: var(--blue);
+  color: var(--blue-ink);
+}
+.ways .purple {
+  background: var(--purple);
+  color: var(--purple-ink);
+}
+.ways .button {
+  min-height: 44px;
+  margin-top: auto;
+  border-color: var(--field);
+  border-radius: 22px;
+}
+.ways .button.main {
+  border-color: var(--ink);
+}
+/* A line inside a box that is filled would hardly be seen. */
+:is(.check, .switch):checked:focus-visible {
+  outline-offset: 2px;
+}

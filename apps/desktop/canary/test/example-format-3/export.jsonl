@@ -1,0 +1,7 @@
+{"kind":"tuturuuu-this-mac","version":3,"made":"2026-12-24T09:00:00.000Z","lines":6}
+{"list":{"id":"184164cf-c072-428e-bf03-548d071bcd0c","name":"Done","status":"done","colour":"GREEN","created_at":1798077660000,"changed_at":1798077660000,"deleted_at":null,"position":1}}
+{"list":{"id":"6e00f3bc-dedc-4a9a-b3ad-85329dafd46c","name":"To do","status":"not_started","colour":"GRAY","created_at":1798077660000,"changed_at":1798077660000,"deleted_at":null,"position":0}}
+{"task":{"id":"5899195f-87b9-476d-a055-8455340c5c0a","name":"Mua gạo","description":"","list":"6e00f3bc-dedc-4a9a-b3ad-85329dafd46c","priority":null,"start":null,"end":null,"completed":null,"created_at":1798077780000,"changed_at":1798077780000,"deleted_at":null,"position":0}}
+{"event":{"id":"eed34850-aa50-41f8-b062-4925fd8399aa","title":"Khám răng","description":"","colour":"BLUE","location":"","first":null,"last":null,"start":1798081200000,"end":1798084800000,"zone":"Asia/Ho_Chi_Minh","created_at":1798077900000,"changed_at":1798077900000,"deleted_at":null}}
+{"contact":{"id":"4108f67b-1b41-41c2-b37f-8d27430475c7","name":"Lan Thử","company":"Tiệm bánh Mẫu","phones":"0900 000 001\n0900 000 002","emails":"lan@example.com","birthday":"--05-04","address":"Huế","note":"Thích cơm","created_at":1798078020000,"changed_at":1798078020000,"deleted_at":null}}
+{"contact":{"id":"d8a289d4-21df-4d70-86cc-4ed2ea1227e7","name":"Cũ","company":"","phones":"","emails":"","birthday":null,"address":"","note":"","created_at":1798078140000,"changed_at":1798078140000,"deleted_at":1798078260000}}

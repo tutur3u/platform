@@ -1,0 +1,203 @@
+/*
+  The timing of every movement, for both designs; lib/motion.ts has the same values for scripts. Written for html, not
+  :root, for the reason given in classic.css. What arrives takes `base` with `in`, what leaves is quicker: `fast` with `out`.
+*/
+html {
+  /* A colour, a tick, something that goes. */
+  --motion-fast: 120ms;
+  /* Something that comes, a tab, a page. */
+  --motion-base: 200ms;
+  /* Something large: a dialog, a list that takes a new order. */
+  --motion-slow: 300ms;
+  --motion-in: cubic-bezier(0.2, 0, 0, 1);
+  --motion-out: cubic-bezier(0.4, 0, 1, 1);
+  /* A gentle spring for what is dragged or takes a new place. It settles without swinging past its end. */
+  --motion-move: linear(0, 0.094, 0.274, 0.456, 0.609, 0.727, 0.814, 0.875, 0.918, 0.947, 0.966, 0.979, 0.987, 0.993, 0.996, 0.999, 1);
+  /* Tailwind's `transition` classes without a duration of their own. */
+  --default-transition-duration: var(--motion-fast);
+  --default-transition-timing-function: var(--motion-in);
+  /* Only what a movement names is a picture. Everything else stays live, so it can be pressed. */
+  view-transition-name: none;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+/* The page before a movement, as a picture that goes. The page itself is already there below it. */
+[data-leaving='page'] [data-shell-page] {
+  view-transition-name: page;
+}
+
+::view-transition-group(page) {
+  animation: none;
+  overflow: clip;
+}
+
+::view-transition-old(page) {
+  animation: motion-leave var(--motion-fast) linear both;
+  /* What stays the same above it, such as tabs, is not part of the picture. */
+  clip-path: inset(var(--picture-top, 0px) 0 0 0);
+}
+
+/* The round button for a question lies over the page, so it lies over the picture too. */
+[data-leaving='page'] [data-chat-window] > button {
+  view-transition-name: above;
+}
+
+::view-transition-group(above),
+::view-transition-old(above) {
+  animation: none;
+}
+
+/* What opens over the page grows out of what was pressed: lib/grow.ts says where that is. Without it, it only comes a little closer. */
+:is([data-slot='dialog-content'][data-presentation='default']:not([data-asks]), [data-record-frame]:not([data-record-frame='pane']))[data-state='open'] {
+  animation: grow-in var(--motion-slow) var(--motion-in) backwards;
+}
+[data-slot='dialog-content'][data-presentation='default']:not([data-asks])[data-state='closed'] {
+  animation: grow-out var(--motion-base) var(--motion-out) forwards;
+  pointer-events: none;
+}
+/* A question that asks for a yes stands still from its first frame. Otherwise one of its buttons could pass under a second click. An ordinary dialog that asks one says so with data-asks. */
+:is([data-slot='alert-dialog-content'], [data-slot='dialog-content'][data-asks])[data-state='open'] {
+  animation: motion-come var(--motion-base) linear backwards;
+}
+:is([data-slot='alert-dialog-content'], [data-slot='dialog-content'][data-asks])[data-state='closed'] {
+  animation: motion-leave var(--motion-fast) linear forwards;
+  pointer-events: none;
+}
+/* So does a menu: what is about to be pressed is already in its place. */
+:is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='context-menu-content'], [data-slot='context-menu-sub-content'])[data-state='open'] {
+  animation: motion-come var(--motion-fast) linear backwards;
+}
+:is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='context-menu-content'], [data-slot='context-menu-sub-content'])[data-state='closed'] {
+  animation: motion-leave var(--motion-fast) linear forwards;
+  pointer-events: none;
+}
+[data-record-frame='pane'][data-state='open'] {
+  animation: pane-in var(--motion-slow) var(--motion-in) backwards;
+}
+/* It stood somewhere else a moment ago and is on its way from there already. */
+[data-record-frame][data-moved][data-state='open'],
+/* A record that closes is gone at once. What goes back to its row is a picture of it. */
+[data-record-frame][data-state='closed'] {
+  animation: none;
+}
+[data-record-frame] {
+  transition: none;
+}
+[data-record-veil] {
+  animation: motion-come var(--motion-base) linear backwards;
+}
+
+@keyframes grow-in {
+  from { opacity: 0; transform: translate(var(--grow-x, 0px), var(--grow-y, 0px)) scale(var(--grow-size, 0.97)); }
+  40% { opacity: 1; }
+}
+@keyframes grow-out {
+  30% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--grow-x, 0px), var(--grow-y, 0px)) scale(var(--grow-size, 0.97)); }
+}
+@keyframes pane-in {
+  from { transform: translateX(100%); }
+}
+@keyframes motion-come {
+  from { opacity: 0; }
+}
+
+[data-leaving='record'] [data-record-frame]:not([inert]) {
+  view-transition-name: record;
+}
+/* Only when it closes: into another place the scrim stays, and a picture of it would make everything darker. */
+[data-leaving='record']:not([data-record-moves]) [data-record-veil] {
+  view-transition-name: veil;
+}
+::view-transition-group(record),
+::view-transition-group(veil) {
+  animation: none;
+}
+::view-transition-old(record) {
+  animation: grow-out var(--motion-base) var(--motion-out) both;
+}
+/* Into another place the record itself moves, and the picture of the last one only fades. */
+[data-record-moves]::view-transition-old(record) {
+  animation: motion-leave var(--motion-fast) linear both;
+}
+::view-transition-old(veil) {
+  animation: motion-leave var(--motion-base) linear both;
+}
+
+/* The mark of a row of choices on its way to another one: see lib/sliding-mark.ts. */
+[data-slides] {
+  position: relative;
+  isolation: isolate;
+}
+[data-slides]::before {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* What another tab shows, and another page of Settings. The first one that is shown does not move. */
+[data-slot='tabs-content'][data-state='active'],
+.settings-shell-page {
+  animation: motion-arrive var(--motion-base) var(--motion-in) backwards;
+}
+
+/* What was there before is gone at once, so this begins half there: no empty page in between. */
+@keyframes motion-arrive {
+  from { opacity: 0.4; transform: translateY(6px); }
+}
+
+@keyframes motion-leave {
+  to { opacity: 0; }
+}
+
+/* One sign of work becomes the next. When work is done, the circle that filled stays and the check is drawn into it. */
+[data-work][data-was]:not([data-work='working']) > svg {
+  animation: motion-turn var(--motion-base) var(--motion-in) backwards;
+}
+[data-work]:is([data-work='done'], [data-work='current'])[data-was='working'] > svg {
+  animation: none;
+}
+[data-work]:is([data-work='done'], [data-work='current'])[data-was='working'] > svg path {
+  stroke-dasharray: 9;
+  animation: motion-draw var(--motion-slow) var(--motion-in) backwards;
+}
+@keyframes motion-turn {
+  from { opacity: 0.2; }
+}
+@keyframes motion-draw {
+  from { stroke-dashoffset: 9; }
+}
+
+/* How much of something there is. The parts are drawn in shares of the whole, so another width moves nothing. */
+[data-share] > rect {
+  transition: x var(--motion-slow) var(--motion-move), width var(--motion-slow) var(--motion-move);
+}
+
+/* The Mac's own setting and Lumen's do the same: things change at once. The delay skips even the first frame of a movement, on which something could still be invisible. A found message keeps its mark, which only stays for a while. */
+html.reduce-motion, html.reduce-motion *:not([data-found]), html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: -1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html, html *:not([data-found]), html *::before, html *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: -1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

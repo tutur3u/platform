@@ -1,0 +1,117 @@
+.artifact {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.lumen-markdown .artifact { margin-block: 0.75rem; }
+.chat-foot > .artifact { margin-block: 0.25rem; }
+
+/* The bubble has the same width with the table open and closed. */
+.chat-bubble-theirs:has(.artifact) { width: 100%; }
+
+.artifact-line {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  height: 2.25rem;
+  padding-inline-end: 0.25rem;
+}
+
+.artifact-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 100%;
+  padding-inline: 0.625rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.artifact-toggle:not(:disabled) { cursor: pointer; }
+.artifact-toggle:hover:not(:disabled) { background: color-mix(in oklab, var(--muted) 50%, transparent); }
+.artifact-toggle:focus-visible { border-radius: 0.75rem; }
+.artifact-toggle[aria-expanded='true'] .artifact-arrow { transform: rotate(90deg); }
+
+.artifact-slot:not([hidden]) { border-block-start: 1px solid var(--border); }
+
+.artifact-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 3rem;
+  padding-block: 0.25rem;
+  /* The buttons of the window can be on either side. */
+  padding-inline: max(0.875rem, env(titlebar-area-x, 0px)) 0.5rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.artifact-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--card);
+}
+
+.artifact-host {
+  min-width: 0;
+  color: var(--card-foreground);
+  overflow-wrap: anywhere;
+}
+
+.artifact-host[data-full] {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* A table keeps its looks outside the chat, where the rules of the bubble do not reach it. */
+.artifact-host > div[data-streamdown='table-wrapper'] {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.artifact-host > div[data-streamdown='table-wrapper'] > div {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.artifact-host > div :is([data-streamdown='table-cell'], [data-streamdown='table-header-cell']) {
+  min-width: 5rem;
+  max-width: 22rem;
+  padding: 0.375rem 0.75rem;
+  overflow-wrap: break-word;
+  vertical-align: top;
+}
+
+.artifact-host [data-streamdown='table-cell'] { font-variant-numeric: tabular-nums; }
+.artifact-host[data-full] > div[data-streamdown='table-wrapper'] { height: 100%; }
+/* The height it has in the chat is written on the element. */
+.artifact-host[data-full] > div[data-streamdown='table-wrapper'] > div { max-height: 100% !important; }
+.artifact-host[data-full] [data-streamdown='table-header'] { position: sticky; inset-block-start: 0; background: var(--muted); }
+.artifact-host[data-full] > div :is([data-streamdown='table-cell'], [data-streamdown='table-header-cell']) { max-width: 40rem; }
+
+[data-artifact-full][data-slot='dialog-content'] { border-radius: 0; box-shadow: none; }
+
+/* Room for a finger. */
+@media (pointer: coarse) {
+  .artifact-line { height: 2.75rem; }
+  .artifact-line > :not(.artifact-toggle), .artifact-head > button { width: 2.5rem; height: 2.5rem; }
+}

@@ -1,0 +1,558 @@
+/*
+  Settings shell: grouped, searchable navigation beside a header and a
+  centred content column. Plane colours, active rows and section surfaces come
+  from sorbet-surfaces.css through the data-settings-pane and data-slot hooks;
+  this file owns only layout, spacing, the phone single-pane behaviour and the
+  edge that moves the window.
+*/
+
+/* A thin edge that nobody sees moves the window. See window-top.ts. */
+:root::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483647;
+  height: 8px;
+  app-region: drag;
+}
+
+/* Match Tuturuuu's Sorbet shell over the UI package's classic dialog overrides. */
+:root[data-ui="sorbet"] .settings-surface {
+  --muted-foreground: inherit;
+  --card: inherit;
+  --border: inherit;
+  --input: inherit;
+  --accent: inherit;
+}
+
+[data-slot="dialog-content"].settings-surface {
+  display: flex;
+  width: calc(100% - 4rem);
+  height: min(60rem, calc(100dvh - 4rem));
+  max-width: 82rem;
+  max-height: none;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+/* Messages stand inside Settings, a little above its lower edge. */
+@media (min-width: 768px) {
+  body:has(.settings-surface) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(max(2rem, (100dvh - 60rem) / 2) + 1rem) !important;
+  }
+}
+
+.settings-shell-nav {
+  display: flex;
+  width: 15.75rem;
+  min-height: 0;
+  flex-shrink: 0;
+  flex-direction: column;
+  border-right: 1px solid var(--sidebar-border, var(--border));
+  background-color: var(--sidebar-background, var(--sidebar));
+  color: var(--sidebar-foreground, inherit);
+}
+
+.settings-shell-nav-header {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 0.75rem 0.5rem;
+  border-bottom: 1px solid transparent;
+}
+
+.settings-shell-back {
+  justify-self: start;
+  color: var(--muted-foreground);
+}
+
+.settings-shell-search {
+  position: relative;
+}
+
+.settings-shell-search input {
+  padding-left: 2.25rem;
+}
+
+.settings-shell-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  width: 1rem;
+  height: 1rem;
+  translate: 0 -50%;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+.settings-shell-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 0.5rem 0.75rem 1rem;
+}
+
+/* There is no scrollbar here, so the last visible items fade while more follow. */
+.settings-shell-groups::after {
+  position: sticky;
+  bottom: -1rem;
+  z-index: 1;
+  height: 2.5rem;
+  margin: -2.5rem -0.75rem -1rem;
+  background: linear-gradient(
+    transparent,
+    var(--sidebar-background, var(--sidebar))
+  );
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .settings-shell-groups::after {
+    animation: settings-shell-more linear;
+    animation-timeline: scroll(nearest);
+  }
+}
+
+@keyframes settings-shell-more {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.settings-shell-group ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-shell-group-label {
+  padding: 0 0.625rem 0.375rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.settings-shell-item {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.625rem;
+  border-radius: var(--radius-md);
+  padding: 0.375rem 0.625rem;
+  color: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: start;
+  overflow-wrap: anywhere;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.settings-shell-item > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.settings-shell-item:hover {
+  background-color: color-mix(
+    in oklab,
+    var(--sidebar-accent, var(--accent)) 60%,
+    transparent
+  );
+}
+
+.settings-shell-item[data-active="true"] {
+  background-color: var(--sidebar-accent, var(--accent));
+  color: var(--sidebar-accent-foreground, var(--accent-foreground));
+}
+
+.settings-shell-item[data-active="true"] > svg {
+  color: inherit;
+}
+
+.settings-shell-empty {
+  padding: 0.5rem 0.625rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.settings-shell-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  background-color: var(--background);
+}
+
+.settings-shell-header {
+  display: flex;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.75rem 0.5rem 1.5rem;
+}
+
+.settings-shell-list:not([data-inside]) {
+  display: none;
+}
+
+/* Inside a source the arrow goes back to Models, on any screen. */
+.settings-shell-header:has(> [data-inside]) {
+  padding-left: 0.75rem;
+}
+
+.settings-shell-crumbs {
+  min-width: 0;
+  flex: 1;
+}
+
+/* What a page puts there itself. Without that, it takes no room. */
+.settings-shell-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.settings-shell-tools:empty {
+  display: none;
+}
+
+.settings-shell-crumbs ol {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.settings-shell-crumbs li {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.settings-shell-crumbs svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.settings-shell-crumb-link {
+  border-radius: var(--radius-sm);
+  color: inherit;
+}
+
+.settings-shell-crumb-link:hover {
+  color: var(--foreground);
+}
+
+.settings-shell-crumb-page {
+  overflow: hidden;
+  color: var(--foreground);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-shell-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.settings-shell-page {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  /* The same margins as every page. */
+  padding: 1.5rem 1.5rem 2rem;
+}
+
+.settings-shell-title {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.settings-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-shell-item {
+    transition: none;
+  }
+}
+
+/* Phones: one pane at a time; the header's arrow returns to the list. */
+@media (max-width: 767px) {
+  [data-slot="dialog-content"].settings-surface {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    /* The buttons of the window stand here. */
+    padding-top: 2.25rem;
+    border-radius: 0;
+  }
+
+  .settings-shell-nav {
+    width: 100%;
+    border-right: 0;
+  }
+
+  .settings-surface[data-settings-shell-pane="content"] .settings-shell-nav,
+  .settings-surface[data-settings-shell-pane="nav"] .settings-shell-main {
+    display: none;
+  }
+
+  .settings-shell-list:not([data-inside]) {
+    display: inline-flex;
+  }
+
+  .settings-shell-header {
+    padding-left: 0.5rem;
+  }
+
+  .settings-shell-crumb-group {
+    display: none !important;
+  }
+
+  .settings-shell-page {
+    gap: 1.5rem;
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .settings-shell-title {
+    font-size: 1.375rem;
+  }
+}
+
+/*
+  Settings of the whole app has a view of its own over the window. What is
+  behind it shows through, only darker, and what was pressed is not in here.
+*/
+:root[data-over],
+:root[data-over] body {
+  background: transparent !important;
+}
+
+:root[data-over] [data-slot="dialog-overlay"]:has(+ [data-over-app]) {
+  background-color: rgb(0 0 0 / 0.6);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+}
+
+[data-slot="dialog-content"][data-over-app] {
+  animation: none !important;
+}
+
+:root.dark [data-slot="dialog-content"][data-over-app] {
+  border-color: rgb(255 255 255 / 0.12);
+}
+
+/* It is complete when it comes, and stands still from its first picture. */
+.settings-shell-page-app {
+  animation: none;
+}
+
+.settings-shell-page-app .settings-row {
+  min-height: 3.5rem;
+}
+
+/*
+  Settings of the whole app: a compact list beside one centred column. The old
+  settings of Lumen keep the frame above until their pages have moved here.
+*/
+.settings-shell-page-app {
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
+.settings-column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+}
+
+.settings-column-hint {
+  padding-inline: 1.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.settings-restore[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* In the dark a choice comes forward by being lighter than its track. */
+:root.dark
+  .settings-column
+  [data-segments]
+  > :is([aria-pressed="true"], [aria-checked="true"]) {
+  background: color-mix(in oklab, var(--foreground) 16%, var(--muted));
+}
+
+.settings-surface[data-over-app] .settings-shell-nav {
+  width: 15rem;
+}
+
+/* As high as the bar beside it, and with no box: the space already says where to write. */
+.settings-surface[data-over-app] .settings-shell-nav-header {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 3.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.settings-surface[data-over-app] .settings-shell-search input {
+  height: 2.25rem;
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+  padding-inline: 2.25rem 2rem;
+}
+
+.settings-surface[data-over-app]
+  .settings-shell-search
+  input:is(:hover, :focus) {
+  background-color: color-mix(
+    in oklab,
+    var(--sidebar-accent, var(--accent)) 60%,
+    transparent
+  );
+}
+
+.settings-surface[data-over-app] .settings-shell-search-icon {
+  left: 0.625rem;
+}
+
+.settings-shell-search-key {
+  position: absolute;
+  top: 50%;
+  right: 0.5rem;
+  min-width: 1.25rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--sidebar-accent, var(--accent));
+  color: var(--muted-foreground);
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.settings-shell-search:focus-within .settings-shell-search-key,
+.settings-shell-nav-close {
+  display: none;
+}
+
+.settings-surface[data-over-app] .settings-shell-groups {
+  gap: 1.25rem;
+  padding-top: 0.25rem;
+}
+
+.settings-surface[data-over-app] .settings-shell-groups::after {
+  height: 3.5rem;
+  margin-top: -3.5rem;
+}
+
+.settings-surface[data-over-app] .settings-shell-item {
+  min-height: 2rem;
+  padding-block: 0.25rem;
+}
+
+@media (max-width: 767px) {
+  .settings-surface[data-over-app] .settings-shell-nav {
+    width: 100%;
+  }
+
+  .settings-surface[data-over-app] .settings-shell-item {
+    min-height: 2.5rem;
+  }
+
+  .settings-shell-nav-close {
+    display: inline-flex;
+  }
+
+  .settings-shell-search-key {
+    display: none;
+  }
+
+  .settings-column-hint {
+    padding-inline: 1rem;
+  }
+}
+
+/* A page inside a page, such as "All themes". */
+.settings-inside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* A quiet way on beside a title. It takes no more height than the title. */
+.settings-all {
+  margin-block: -0.25rem;
+  margin-right: -0.75rem;
+  color: var(--muted-foreground);
+}
+
+.settings-all:hover {
+  color: var(--foreground);
+}
+
+/* Many pictures need no surface around them. */
+.settings-gallery {
+  container: settings-row / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.settings-gallery h3 {
+  flex: 1;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+}
+
+.settings-gallery-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}

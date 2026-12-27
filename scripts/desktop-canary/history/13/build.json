@@ -1,0 +1,34 @@
+{
+  "version": "1.0.1",
+  "number": 13,
+  "at": "2026-12-26T01:48:00Z",
+  "changes": [
+    {
+      "id": "first-click-opens",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "text": {
+        "en": "If you click an app in the sidebar right after the start, it now opens as soon as it’s ready.",
+        "vi": "Nếu bạn bấm vào một ứng dụng ở thanh bên ngay sau khi khởi động, ứng dụng đó sẽ mở khi đã sẵn sàng."
+      }
+    },
+    {
+      "id": "whats-new-headlines",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“What’s new” now shows the changes of each version under “New”, “Better” and “Fixed”.",
+        "vi": "Trang “Có gì mới” nay xếp các thay đổi của mỗi phiên bản dưới “Mới”, “Tốt hơn” và “Đã sửa”."
+      }
+    },
+    {
+      "id": "notifications-in-app",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Notifications open in the app. Group them by time or by app, and mark several as read at once.",
+        "vi": "Thông báo mở ngay trong ứng dụng. Bạn có thể nhóm theo thời gian hoặc theo ứng dụng và đánh dấu đã đọc nhiều mục cùng lúc."
+      }
+    }
+  ]
+}

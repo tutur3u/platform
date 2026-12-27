@@ -1,0 +1,137 @@
+{
+  "id": "hiring",
+  "lens": "recruiting",
+  "title": {
+    "en": "Hiring pipeline",
+    "vi": "Quy trình tuyển dụng"
+  },
+  "description": {
+    "en": "Connect roles, candidates, and each next step.",
+    "vi": "Liên kết vị trí, ứng viên và bước tiếp theo."
+  },
+  "generate": {
+    "en": "Generate example candidates for a fictional role using invented names and contact information.",
+    "vi": "Tạo ứng viên mẫu cho một vị trí giả lập với tên và thông tin liên hệ hư cấu."
+  },
+  "ask": {
+    "en": "Which candidates are waiting for follow-ups?",
+    "vi": "Ứng viên nào đang chờ phản hồi?"
+  },
+  "tour": ["import", "relations", "chat", "insights"],
+  "collections": [
+    {
+      "id": "roles",
+      "name": {
+        "en": "Open roles",
+        "vi": "Vị trí đang tuyển"
+      },
+      "fields": [
+        {
+          "key": "title",
+          "label": {
+            "en": "Title",
+            "vi": "Tiêu đề"
+          },
+          "type": "text"
+        },
+        {
+          "key": "summary",
+          "label": {
+            "en": "Summary",
+            "vi": "Tóm tắt"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "title": "Data engineer",
+            "summary": "Build data quality checks."
+          }
+        ],
+        "vi": [
+          {
+            "title": "Kỹ sư dữ liệu",
+            "summary": "Xây dựng kiểm tra chất lượng dữ liệu."
+          }
+        ]
+      }
+    },
+    {
+      "id": "candidates",
+      "name": {
+        "en": "Candidate pipeline",
+        "vi": "Danh sách ứng viên"
+      },
+      "fields": [
+        {
+          "key": "name",
+          "label": {
+            "en": "Name",
+            "vi": "Tên"
+          },
+          "type": "text"
+        },
+        {
+          "key": "email",
+          "label": {
+            "en": "Email",
+            "vi": "Email"
+          },
+          "type": "text"
+        },
+        {
+          "key": "role",
+          "label": {
+            "en": "Role",
+            "vi": "Vị trí"
+          },
+          "type": "relation",
+          "target": "roles"
+        },
+        {
+          "key": "stage",
+          "label": {
+            "en": "Stage",
+            "vi": "Giai đoạn"
+          },
+          "type": "choice",
+          "options": [
+            "Screen",
+            "Interview",
+            "Offer"
+          ]
+        },
+        {
+          "key": "body",
+          "label": {
+            "en": "Notes",
+            "vi": "Ghi chú"
+          },
+          "type": "longtext"
+        }
+      ],
+      "records": {
+        "en": [
+          {
+            "name": "Linh Tran",
+            "email": "linh@example.com",
+            "role": "@roles/0",
+            "stage": "Interview",
+            "body": "Send a follow-up after the interview."
+          }
+        ],
+        "vi": [
+          {
+            "name": "Linh Tran",
+            "email": "linh@example.com",
+            "role": "@roles/0",
+            "stage": "Interview",
+            "body": "Gửi phản hồi sau buổi phỏng vấn."
+          }
+        ]
+      }
+    }
+  ]
+}

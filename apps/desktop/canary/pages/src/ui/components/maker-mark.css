@@ -1,0 +1,28 @@
+/*
+  One steady colour for each maker of a model, on every page: the only place that holds them. Google is purple, OpenAI
+  grey and Anthropic orange. The others are computed around these, so that any two stay apart as far as they can, also
+  for people who see fewer colours. Each stands out 3 to 1 from a card and from the empty part of a bar; the letters
+  stand out 4.5 to 1 from their colour. A logo, a name or letters say who it is, so nothing depends on the colour alone.
+  A maker without a line of its own has the first one. Logos lie on a white tile, as some are black.
+*/
+[data-maker] { --maker: #2c5b54; --maker-ink: #ffffff; }
+[data-maker='alibaba'] { --maker: #3985fb; --maker-ink: #111114; }
+[data-maker='anthropic'] { --maker: #e0600c; --maker-ink: #111114; }
+[data-maker='google'] { --maker: #7a2bc2; --maker-ink: #ffffff; }
+[data-maker='meta'] { --maker: #cc69a4; --maker-ink: #111114; }
+[data-maker='mistral'] { --maker: #7e5b06; --maker-ink: #ffffff; }
+[data-maker='nvidia'] { --maker: #5c9555; --maker-ink: #111114; }
+[data-maker='openai'] { --maker: #6c7078; --maker-ink: #ffffff; }
+[data-maker='thinking-machines'] { --maker: #890619; --maker-ink: #ffffff; }
+
+.dark [data-maker] { --maker: #93f4da; --maker-ink: #111114; }
+.dark [data-maker='alibaba'] { --maker: #01c0fe; --maker-ink: #111114; }
+.dark [data-maker='anthropic'] { --maker: #f07a2b; --maker-ink: #111114; }
+.dark [data-maker='google'] { --maker: #ab72f5; --maker-ink: #111114; }
+.dark [data-maker='meta'] { --maker: #c1619b; --maker-ink: #111114; }
+.dark [data-maker='mistral'] { --maker: #fadc36; --maker-ink: #111114; }
+.dark [data-maker='nvidia'] { --maker: #67ac72; --maker-ink: #111114; }
+.dark [data-maker='openai'] { --maker: #b6bac2; --maker-ink: #111114; }
+.dark [data-maker='thinking-machines'] { --maker: #e32537; --maker-ink: #ffffff; }
+
+.maker-tile { fill: #ffffff; }

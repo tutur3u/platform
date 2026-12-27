@@ -8,13 +8,14 @@ const read = (path) =>
   readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
 const workflow = await read('.github/workflows/desktop-nightly-release.yaml');
 const [build, rest] = workflow.split('\n  build:\n')[1].split('\n  sign:\n');
-const [sign, smoke] = rest.split('\n  smoke:\n');
+const [sign, smoke] = rest.split('\n  canary-admission:\n')[0].split('\n  smoke:\n');
 
 test('only a chosen commit on main is released, by hand and read-only', () => {
   const on = workflow.split('\non:\n')[1].split('\npermissions:')[0];
   assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
   for (const job of [build, sign, smoke]) {
     const condition = job.match(/^ {4}if: (.+)$/mu)[1];
+    assert.match(condition, /^inputs\.canary != true && /u);
     assert.match(condition, /github\.repository == 'tutur3u\/platform'/u);
     assert.match(condition, /github\.ref == 'refs\/heads\/main'/u);
     assert.match(condition, /github\.sha == inputs\.expected_sha/u);
@@ -28,7 +29,11 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
   );
   assert.deepEqual(
     workflow.match(/^ {4}runs-on: .+$/gmu),
-    Array(3).fill('    runs-on: ${{ inputs.runner }}')
+    [
+      ...Array(3).fill('    runs-on: ${{ inputs.runner }}'),
+      '    runs-on: ubuntu-latest',
+      ...Array(2).fill('    runs-on: macos-15'),
+    ]
   );
   assert.equal(workflow.match(/permissions:/gu).length, 1);
   assert.match(workflow, /^permissions:\n {2}contents: read\n\n/mu);

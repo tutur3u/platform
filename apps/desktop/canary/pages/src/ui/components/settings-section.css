@@ -1,0 +1,77 @@
+/*
+  Groups and rows of settings: calm, and all on one edge. Unlayered with its own
+  class names, like setting-parts.css, so it works in every design.
+*/
+
+/* The title starts where the names of the rows below it do. */
+.settings-section-heading {
+  padding-inline: 1rem;
+}
+
+@media (min-width: 768px) {
+  .settings-section-heading {
+    padding-inline: 1.25rem;
+  }
+}
+
+/* An outline and lines that hardly show: the space and the titles make the order. */
+.settings-section > [data-slot="settings-card"] {
+  --settings-line: color-mix(in oklab, var(--border) 60%, transparent);
+  border-color: var(--settings-line);
+  box-shadow: none;
+}
+
+.settings-section
+  > [data-slot="settings-card"]
+  :is(.settings-row, .setting-more) {
+  border-color: var(--settings-line);
+}
+
+:root[data-sorbet-preset="high-contrast"]
+  .settings-section
+  > [data-slot="settings-card"] {
+  --settings-line: var(--border);
+}
+
+.settings-row-wide {
+  container: settings-row / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.settings-row-head {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.settings-row-changed {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* It takes no height, so a row is as high with it as without. */
+.settings-row-reset {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  margin-block: -0.25rem;
+  place-items: center;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+}
+
+.settings-row-reset:hover {
+  background-color: var(--accent);
+  color: var(--foreground);
+}
+.settings-row-reset > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}

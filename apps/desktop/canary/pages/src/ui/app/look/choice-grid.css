@@ -1,0 +1,82 @@
+/*
+  Pictures to choose one from, in full rows. In a wide settings row they follow
+  its width, not that of the window. Unlayered, with its own class names.
+*/
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--choice-columns), minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.choice-grid-4 {
+  --choice-columns: 4;
+}
+.choice-grid-6 {
+  --choice-columns: 6;
+  gap: 0.5rem;
+}
+
+@container settings-row (max-width: 32rem) {
+  .choice-grid-4 {
+    --choice-columns: 2;
+  }
+  .choice-grid-6 {
+    --choice-columns: 3;
+  }
+}
+
+/* The line is always there, so nothing moves when another one is chosen. */
+.choice-grid-picture {
+  display: grid;
+  place-items: center;
+  border: 1.5px solid transparent;
+  border-radius: 0.9375rem;
+  padding: 0.1875rem;
+}
+
+.choice-grid-picture > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.choice-grid button:hover > .choice-grid-picture {
+  border-color: var(--border);
+}
+.choice-grid button[aria-pressed="true"] > .choice-grid-picture {
+  border-color: var(--primary);
+}
+:root[data-sorbet-preset="high-contrast"]
+  .choice-grid
+  button[aria-pressed="true"]
+  > .choice-grid-picture {
+  border-width: 2.5px;
+  padding: 0.125rem;
+}
+
+/* Both sides keep room for the mark, so the name stays in the middle. */
+.choice-grid-name {
+  display: block;
+  padding: 0.375rem 1.125rem 0.125rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.choice-grid-name > span {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+.choice-grid button[aria-pressed="true"] > .choice-grid-name {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.choice-grid-name svg {
+  position: absolute;
+  top: 0.1875rem;
+  right: calc(100% + 0.125rem);
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--primary);
+}

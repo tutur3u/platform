@@ -1,0 +1,27 @@
+/* How the sidebar opens and closes is in lib/sidebar-motion.ts. This is how it looks at rest. */
+[data-sidebar-panel][data-open='false'] {
+  pointer-events: none;
+  visibility: hidden;
+}
+/* The panel shows the same icons itself. */
+[data-sidebar-mode]:not([data-moving]) > [data-sidebar-rail][inert] {
+  visibility: hidden;
+}
+[data-sidebar-panel][data-over] {
+  box-shadow: 6px 0 16px -10px rgb(0 0 0 / 0);
+  transition: box-shadow var(--motion-base) var(--motion-in);
+}
+[data-sidebar-panel][data-over][data-open='true'] { box-shadow: 6px 0 16px -10px rgb(0 0 0 / 0.22); }
+/* A shadow, never a light edge: on a dark page it is only a deeper black. */
+:root.dark [data-sidebar-panel][data-over][data-open='true'] { box-shadow: 6px 0 16px -8px rgb(0 0 0 / 0.6); }
+
+/* On the way only the panel is drawn and pressed. Where the page already slides, nothing of the sidebar lies over it. */
+[data-sidebar-mode][data-moving] {
+  border-color: transparent;
+  background-color: transparent;
+  pointer-events: none;
+}
+[data-sidebar-mode][data-moving] > * { pointer-events: auto; }
+[data-sidebar-mode][data-moving] > [data-sidebar-panel] { visibility: visible; }
+/* The rail lies over the panel with only what fades there. */
+[data-sidebar-mode][data-moving] > [data-sidebar-rail] > nav.sidebar { background: transparent; }

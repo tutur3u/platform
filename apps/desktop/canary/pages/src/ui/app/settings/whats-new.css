@@ -1,0 +1,4 @@
+/* The larger picture is about as large as Settings, which would shine around it. */
+[data-slot="dialog-overlay"]:has(+ [data-larger-picture]) {
+  background-color: rgb(0 0 0 / 0.85);
+}

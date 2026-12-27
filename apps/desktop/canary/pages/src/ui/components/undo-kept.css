@@ -1,0 +1,16 @@
+/* What Undo found on a new entry: one column on every width, under the line that says so. */
+.undo-kept {
+  display: grid;
+  flex: 1 1 100%;
+  justify-items: start;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.undo-kept ul {
+  display: grid;
+  gap: 0.125rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
