@@ -10,7 +10,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { checkGhIssue, readsGraphqlFromStdin } from './git-guard-gh-issue';
+import { readsGraphqlFromStdin } from './git-guard-gh';
+import { checkGhIssue } from './git-guard-gh-issue';
 import { createOverride } from './git-guard-log';
 import { firstOnPath } from './git-guard-status';
 
@@ -53,6 +54,11 @@ describe('checkGhIssue', () => {
       '-R before the subcommand',
       ['issue', '-R', 'tutur3u/platform', 'create'],
       [],
+    ],
+    [
+      'a flag before the subcommand',
+      ['issue', '-b', 'text', '--title', 'x', 'create'],
+      here,
     ],
     ['a body that says --help', ['issue', 'create', '-b', '--help'], here],
     ['REST', ['api', 'repos/tutur3u/platform/issues', '-f', 'title=x'], []],
@@ -104,6 +110,15 @@ describe('checkGhIssue', () => {
     ).not.toBeNull();
     const stdin = ['api', 'graphql', '--input', '-'];
     expect(readsGraphqlFromStdin(stdin)).toBe(true);
+    for (const path of ['/dev/stdin', '/dev/fd/0'])
+      for (const rest of [
+        ['--input', path],
+        ['-F', `query=@${path}`],
+      ])
+        expect(readsGraphqlFromStdin(['api', 'graphql', ...rest])).toBe(true);
+    expect(readsGraphqlFromStdin(['api', 'graphql', '--input', file])).toBe(
+      false
+    );
     expect(await check(stdin, [], {}, mutation)).not.toBeNull();
     expect(await check(stdin, here, {}, 'query{viewer{login}}')).toBeNull();
   });
@@ -174,7 +189,7 @@ suite('gh shim and issues (installed)', { timeout: 60_000 }, () => {
     mkdirSync(fake);
     writeFileSync(
       join(fake, 'gh'),
-      '#!/bin/sh\necho "REAL GH $*"\ncase "$*" in *"--input -"*) cat ;; esac\n'
+      '#!/bin/sh\necho "REAL GH $*"\ncase "$*" in *"--input -"* | *"--input /dev/stdin"*) cat ;; esac\n'
     );
     chmodSync(join(fake, 'gh'), 0o755);
     writeFileSync(join(root, 'gitconfig'), '');
@@ -229,6 +244,10 @@ suite('gh shim and issues (installed)', { timeout: 60_000 }, () => {
     const args = ['api', 'graphql', '--input', '-'];
     const query = '{"query":"query{viewer{login}}"}';
     expect(gh(args, query).stdout).toBe(`REAL GH ${args.join(' ')}\n${query}`);
+    const device = ['api', 'graphql', '--input', '/dev/stdin'];
+    expect(gh(device, query).stdout).toBe(
+      `REAL GH ${device.join(' ')}\n${query}`
+    );
     expect(gh(args, JSON.stringify({ query: mutation }))).toMatchObject({
       status: 1,
       stdout: '',

@@ -31,8 +31,10 @@ direct push to main or production is refused, and other branches accept
 fast-forward pushes. A forced push needs allow-once. Elsewhere use the landing
 queue for main.
 New GitHub issues on guarded repositories are refused; use ttr tasks create.
-Release-please branches may only be updated. Tags, non-protected branch deletions
-and configured branch exceptions retain their own rules.
+There, new commits with a co-author or AI line and tags that no release tool
+makes are refused as well.
+Release-please branches may only be updated. Non-protected branch deletions and
+configured branch exceptions retain their own rules.
 `;
 }
 
@@ -89,7 +91,9 @@ export async function runGitCommand(args: string[]) {
       });
       process.stdin.on('end', () => resolveInput(data));
     });
-    process.exitCode = await runPrePushGuard({ remoteName, remoteUrl, input });
+    // The hook reads 3 as a refusal and every other failure as a broken guard.
+    const refused = await runPrePushGuard({ remoteName, remoteUrl, input });
+    process.exitCode = refused ? 3 : 0;
     return;
   }
 
@@ -98,9 +102,9 @@ export async function runGitCommand(args: string[]) {
     const ghArgs = separator >= 0 ? rest.slice(separator + 1) : rest;
     const real = process.env.TTR_GIT_GUARD_REAL_GH;
     if (!real) throw new Error('TTR_GIT_GUARD_REAL_GH is not set.');
-    const { checkGhInvocation } = await import('./git-guard-gh.js');
-    const { checkGhIssue, readsGraphqlFromStdin } =
-      await import('./git-guard-gh-issue.js');
+    const { checkGhInvocation, readsGraphqlFromStdin } =
+      await import('./git-guard-gh.js');
+    const { checkGhIssue } = await import('./git-guard-gh-issue.js');
     // A GraphQL request on stdin is read once, checked, and passed on as is.
     let input: Buffer | undefined;
     if (readsGraphqlFromStdin(ghArgs)) {
@@ -108,10 +112,8 @@ export async function runGitCommand(args: string[]) {
       for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
       input = Buffer.concat(chunks);
     }
-    if (
-      (await checkGhInvocation({ argv: ghArgs })) ||
-      (await checkGhIssue({ argv: ghArgs, stdin: input?.toString('utf8') }))
-    ) {
+    const call = { argv: ghArgs, stdin: input?.toString('utf8') };
+    if ((await checkGhInvocation(call)) || (await checkGhIssue(call))) {
       process.exitCode = 1;
       return;
     }
@@ -244,7 +246,7 @@ export async function runGitCommand(args: string[]) {
         ? `${JSON.stringify(entries, null, 2)}\n`
         : entries
             .map((entry) =>
-              `${entry.at} ${entry.event} ${entry.kind ?? ''} ${entry.repo ?? ''} ${entry.ref ?? ''} ${entry.code ?? entry.reason ?? ''} ${entry.sha ?? ''}`.replace(
+              `${entry.at} ${entry.event} ${entry.kind ?? ''} ${entry.repo ?? ''} ${entry.ref ?? entry.command ?? ''} ${entry.code ?? entry.reason ?? ''} ${entry.sha ?? ''}`.replace(
                 /\s+/gu,
                 ' '
               )

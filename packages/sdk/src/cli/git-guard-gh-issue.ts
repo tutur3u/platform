@@ -1,11 +1,16 @@
-import { parseGhApi } from './gh-read-args';
 import {
   gitGuardHome,
   isGuardedRepo,
   readGitGuardConfig,
   repoSlugFromRemote,
 } from './git-guard-config';
-import { cwdRemoteSlugs, positionalsOf, readInputFile } from './git-guard-gh';
+import {
+  apiArgs,
+  cwdRemoteSlugs,
+  graphqlText,
+  namedRepo,
+  positionalsOf,
+} from './git-guard-gh';
 import { githubApiPath } from './git-guard-gh-path';
 import { appendGuardLog, consumeOverride } from './git-guard-log';
 
@@ -45,27 +50,6 @@ function repoFlag(argv: string[]) {
   return value;
 }
 
-const apiArgs = (argv: string[]) =>
-  parseGhApi(argv.slice(argv.indexOf('api') + 1));
-
-function graphqlCall(argv: string[]) {
-  if (positionalsOf(argv)[0] !== 'api') return undefined;
-  const api = apiArgs(argv);
-  const endpoint = api.positionals[0];
-  if (!endpoint || githubApiPath(endpoint)?.toLowerCase() !== 'graphql')
-    return undefined;
-  const files = [
-    api.one('input'),
-    ...(api.values.get('field') ?? []).map(
-      (field) => /^[^=]*=@(.*)$/su.exec(field)?.[1]
-    ),
-  ].filter((file) => file !== undefined);
-  return { files };
-}
-
-export const readsGraphqlFromStdin = (argv: string[]) =>
-  graphqlCall(argv)?.files.includes('-') ?? false;
-
 /** Undefined when the gh call cannot open an issue. */
 export function classifyGhIssue(
   argv: string[],
@@ -78,13 +62,11 @@ export function classifyGhIssue(
       : { via: 'issue create', repo: repoFlag(argv) };
   if (command !== 'api' || apiArgs(argv).switches.has('help'))
     return undefined;
-  const graphql = graphqlCall(argv);
-  if (graphql) {
-    const text = [argv.join(' '), stdin, ...graphql.files.map(readInputFile)];
-    return /\bcreateIssue\b/iu.test(text.join(' '))
+  const graphql = graphqlText(argv, stdin);
+  if (graphql !== undefined)
+    return /\bcreateIssue\b/iu.test(graphql)
       ? { via: 'api graphql', byId: true }
       : undefined;
-  }
   const api = apiArgs(argv);
   if (api.method !== 'POST' || !api.positionals[0]) return undefined;
   const path = githubApiPath(api.positionals[0]);
@@ -93,11 +75,8 @@ export function classifyGhIssue(
     return { via: 'api rest', byId: true };
   const match = /^repos\/([^/]+)\/([^/]+)\/issues$/iu.exec(path);
   if (!match) return undefined;
-  const named = !/^[{:]/u.test(match[1]!) && !/^[{:]/u.test(match[2]!);
-  return {
-    via: 'api rest',
-    ...(named ? { repo: `${match[1]}/${match[2]}` } : {}),
-  };
+  const repo = namedRepo(match[1]!, match[2]!);
+  return { via: 'api rest', ...(repo ? { repo } : {}) };
 }
 
 /** Returns the guarded repository that refused the call, or null. */

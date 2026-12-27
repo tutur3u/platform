@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -195,6 +196,45 @@ describe('checkGhInvocation', () => {
       expect(await post(address, '-f', query), address).toBe('unknown');
   });
 
+  it('reads the repository of a REST pull request like gh does', async () => {
+    const post = (path: string, remotes: string[] = []) =>
+      check(['api', '-X', 'POST', path], remotes);
+    const upskii = 'upskii/platform';
+    for (const path of [
+      'repos/{owner}/{repo}/pulls',
+      'repos/:owner/:repo/pulls',
+      'repos/upskii/{repo}/pulls',
+    ])
+      expect(await post(path, [upskii]), path).toBe(upskii);
+    expect(await post('repositories/1231045458/pulls')).toBe(upskii);
+    expect(await post('repositories/536896722/pulls')).toBeNull();
+    expect(await post('repositories/1/pulls', [upskii])).toBeNull();
+    const flagFirst = ['pr', '--title', 'x', 'create'];
+    expect(await check(flagFirst, [upskii])).toBe(upskii);
+  });
+
+  it('reads a GraphQL pull request from a file and from stdin', async () => {
+    const query = 'mutation{createPullRequest(input:{}){}}';
+    const file = join(home, 'pull.graphql');
+    writeFileSync(file, query);
+    const run = (argv: string[], stdin?: string) =>
+      checkGhInvocation({
+        argv: ['api', 'graphql', ...argv],
+        stdin,
+        home,
+        remotes: ['upskii/platform'],
+        env: {},
+        stderr: () => {},
+      });
+    expect(await run(['-F', `query=@${file}`])).toBe('upskii/platform');
+    expect(await run(['--input', file])).toBe('upskii/platform');
+    expect(await run(['--input', '-'], query)).toBe('upskii/platform');
+    expect(await run(['-F', 'query=@/dev/stdin'], query)).toBe(
+      'upskii/platform'
+    );
+    expect(await run(['--input', '-'], 'query{viewer{login}}')).toBeNull();
+  });
+
   it('refuses GraphQL PR creation when the repository is unknown', async () => {
     expect(
       await check(
@@ -372,6 +412,48 @@ suite('gh shim (installed)', { timeout: 60_000 }, () => {
     expect(gh(['pr', 'create', '-R', 'someone/else']).stdout).toBe(
       'REAL GH pr create -R someone/else\n'
     );
+  });
+
+  it('has its own logged exception while ttr is missing', () => {
+    const guardHome = join(root, 'guard');
+    const shim = join(guardHome, 'bin', 'gh');
+    const working = readFileSync(shim, 'utf8');
+    const forPush = join(guardHome, 'allow-when-broken-push');
+    const forGh = join(guardHome, 'allow-when-broken-gh');
+    writeFileSync(
+      shim,
+      working.replace(/^entry=.*$/mu, `entry='${join(root, 'gone.js')}'`)
+    );
+    writeFileSync(forPush, 'USER: push\n');
+    const secret = ['-H', 'Authorization: synthetic'];
+    const read = ['api', 'repos/Upskii/platform/pulls', ...secret];
+    const refused = gh(read);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(forGh);
+    expect(existsSync(forPush)).toBe(true);
+    const last = () =>
+      readFileSync(join(guardHome, 'log.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .at(-1)!;
+    for (const [args, command] of [
+      [read, 'api repos/Upskii/platform/pulls'],
+      [['api', 'https://u:synthetic@api.github.com/x'], 'api'],
+      [['pr', 'create', '--fill'], 'pr create'],
+    ] as const) {
+      writeFileSync(forGh, 'USER: test\n');
+      expect(gh([...args]).stdout).toBe(`REAL GH ${args.join(' ')}\n`);
+      expect(JSON.parse(last())).toMatchObject({
+        event: 'override-consumed',
+        code: 'guard-failed',
+        repo: 'upskii/platform',
+        command,
+      });
+      expect(last()).not.toContain('synthetic');
+      expect(gh([...args]).status).toBe(1);
+    }
+    rmSync(forPush);
+    writeFileSync(shim, working);
   });
 
   it('reports the shim as active in status', () => {

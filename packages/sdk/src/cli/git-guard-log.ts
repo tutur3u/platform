@@ -26,6 +26,8 @@ export interface GuardLogEntry {
   machine?: string;
   repo?: string;
   ref?: string;
+  /** First words of a gh command let through while the guard was broken. */
+  command?: string;
   code?: string;
   /** Last commit of a deleted branch, so it can be restored. */
   sha?: string;

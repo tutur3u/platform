@@ -19,6 +19,9 @@ export type PushDecisionCode =
   | 'existing-allowed'
   | 'delete-allowed'
   | 'tag-allowed'
+  | 'other-tag'
+  | 'commit-text'
+  | 'unknown-commits'
   | 'new-branch'
   | 'existing-branch'
   | 'branch-rewrite'
@@ -37,7 +40,22 @@ export interface PushDecision {
   code: PushDecisionCode;
   /** Whether a logged one-shot override may allow this refusal. */
   overridable: boolean;
+  /** Commit lines behind the refusal, as "<commit>: <line>". */
+  details?: string[];
 }
+
+// Every tag that release tools, release-please and the documented rollback
+// steps create. A new family has to be added here before its first push.
+const RELEASE_TAGS = [
+  /^release\/[a-z0-9][a-z0-9-]*\/[0-9a-f]{12}$/u,
+  /^wave1-baseline\/[a-z0-9][a-z0-9-]*$/u,
+  /^app-b\d+$/u,
+  /^app-release-status(?:-[a-z0-9-]+)?$/u,
+  /^(?:[a-z0-9][a-z0-9-]*-)?v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u,
+  /^lumen-latest$/u,
+];
+export const isReleaseTag = (tag: string) =>
+  RELEASE_TAGS.some((pattern) => pattern.test(tag));
 
 export const isDeletion = (update: PushUpdate) => ZERO.test(update.localSha);
 
@@ -50,8 +68,10 @@ export function parsePrePushInput(input: string): PushUpdate[] {
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
-      const [localRef = '', localSha = '', remoteRef = '', remoteSha = ''] =
-        line.split(/\s+/u);
+      const fields = line.split(/\s+/u);
+      // The local name is what was typed and may hold spaces ("HEAD^{/a b}").
+      const [localSha = '', remoteRef = '', remoteSha = ''] = fields.slice(-3);
+      const localRef = fields.slice(0, -3).join(' ');
       return { localRef, localSha, remoteRef, remoteSha };
     });
 }
@@ -88,8 +108,12 @@ function decide(
     overridable = !allowed
   ): PushDecision => ({ update, ref, code, allowed, overridable });
 
-  if (remoteRef.startsWith('refs/tags/'))
-    return result(remoteRef.slice(10), 'tag-allowed', true);
+  if (remoteRef.startsWith('refs/tags/')) {
+    const tag = remoteRef.slice(10);
+    return pullRequests && !isDeletion(update) && !isReleaseTag(tag)
+      ? result(tag, 'other-tag', false)
+      : result(tag, 'tag-allowed', true);
+  }
   if (!remoteRef.startsWith('refs/heads/'))
     return result(remoteRef, 'non-branch-ref', false);
 
@@ -137,6 +161,10 @@ const reasons: Record<PushDecisionCode, string> = {
   'existing-allowed': 'updates an existing allowed branch',
   'delete-allowed': 'deletes a non-protected branch',
   'tag-allowed': 'tag push',
+  'other-tag': 'is a tag that no release tool makes',
+  'commit-text': 'brings commits with a co-author or AI line',
+  'unknown-commits':
+    'cannot be checked, this clone has no remote branches (run git fetch)',
   'new-branch': 'creates a new remote branch',
   'existing-branch': 'pushes a non-main branch',
   'branch-rewrite':
@@ -153,6 +181,11 @@ const reasons: Record<PushDecisionCode, string> = {
 export const describeDecision = (decision: PushDecision) =>
   reasons[decision.code];
 
+export const detailLines = ({ details = [] }: PushDecision) => [
+  ...details.slice(0, 10).map((line) => `      ${line}`),
+  ...(details.length > 10 ? [`      and ${details.length - 10} more`] : []),
+];
+
 export function refusalMessage(
   repo: string,
   refused: PushDecision[],
@@ -161,9 +194,12 @@ export function refusalMessage(
 ) {
   if (refused.every((decision) => decision.code === 'pull-request-only'))
     return `ttr git guard: main on ${repo} changes only through squash-merged pull requests; push a new branch and run gh pr create.\n`;
-  const lines = refused.map(
-    (decision) => `  - ${decision.ref}: ${describeDecision(decision)}`
-  );
+  const lines = refused.flatMap((decision) => [
+    `  - ${decision.ref}: ${describeDecision(decision)}`,
+    ...detailLines(decision),
+  ]);
+  if (refused.some((decision) => decision.code === 'commit-text'))
+    lines.push('  Remove these lines from the commit messages and push again.');
   const overridable = refused.every((decision) => decision.overridable);
   return [
     `ttr git guard: push to ${repo} refused on ${machine}.`,
