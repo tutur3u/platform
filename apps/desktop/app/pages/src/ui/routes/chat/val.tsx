@@ -212,6 +212,10 @@ export function ValMessage({
             </Button>
           )}
           <Button
+            id="val-send"
+            data-model={model}
+            data-round={round}
+            data-continuation={continuation}
             disabled={busy || !text.trim()}
             onClick={(event) => {
               if (event.isTrusted) void send();

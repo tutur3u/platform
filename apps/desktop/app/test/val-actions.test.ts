@@ -440,3 +440,43 @@ test('only completed Val turns in this route and conversation can accompany a Se
   );
   assert.equal(sent.length, 3);
 });
+
+test('a confirmed sign-out clears consent while an unsettled identity only pauses it', async (t) => {
+  const { gate, enable, renew } = fixture(t);
+  await enable();
+  gate.follow(undefined);
+  assert.equal(gate.mayUse(), false);
+  renew();
+  gate.follow('test');
+  assert.equal(gate.mayUse(), true);
+  gate.follow(null);
+  renew();
+  gate.follow('test');
+  assert.equal(gate.context()?.on, false);
+  assert.equal(gate.mayUse(), false);
+});
+
+test('Stop can interrupt a running review only with a click in the current round', async (t) => {
+  const { call, enable, service, id } = fixture(t);
+  const round = await enable();
+  const started = Promise.withResolvers<AbortSignal>();
+  service.exchange = (_, __, signal, progress) =>
+    new Promise((resolve) => {
+      progress?.('partial');
+      signal.addEventListener('abort', () =>
+        resolve({ kind: 'text', text: 'late' })
+      );
+      started.resolve(signal);
+    });
+  const pending = call('val.review', { round, model: id, text: 'question' });
+  const signal = await started.promise;
+  assert.equal((await call('val.cancel', { round }, false)).ok, false);
+  assert.equal((await call('val.cancel', { round: round + 1 })).ok, false);
+  assert.equal(signal.aborted, false);
+  assert.deepEqual(await call('val.cancel', { round }), {
+    ok: true,
+    value: { kind: 'done' },
+  });
+  assert.equal(signal.aborted, true);
+  assert.deepEqual(await pending, { ok: true, value: { kind: 'uncertain' } });
+});

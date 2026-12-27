@@ -21,13 +21,16 @@ Nightly, Stable, Trial and development builds exclude it. This choice is separat
 from Mira consent and does not enable Val on web or mobile.
 
 Sign in, open Settings → Labs and accept the current Val notice. A new notice
-version requires fresh consent. In AI models and keys, enter your own key.
+version or a confirmed sign-out requires fresh consent. While the account is
+uncertain, Val pauses without erasing the decision. In AI models and keys,
+enter your own key.
 The app keeps it encrypted on this Mac with macOS Keychain protection. Loading
 models sends the key directly to RMIT. Turning Val off attempts to delete the
 local key and warns if deletion cannot be confirmed. Local deletion does not
 revoke the key at RMIT.
 
-Sending a Val message in Chat sends the key, prompt and recent Val turns directly
+Each press of Send authorizes one matching message. Stop interrupts the active
+response but cannot recall content already sent. Chat sends the key, prompt and recent Val turns directly
 to `val.rmit.edu.au`. Tuturuuu servers do not relay them. Other chats, files and
 notes stay out of the request. RMIT may retain sent content. The temporary chat
 closes when you leave. Each follow-up includes at most 40 consecutive complete
@@ -36,6 +39,8 @@ Chat keeps it readable and explains that the next message starts without history
 
 Regression coverage includes [edition restrictions](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-edition.test.ts),
 [consent and withdrawal](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-agreement.test.ts),
+[Send activation](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/pages-listeners.test.ts),
+[Stop and sign-out](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-actions.test.ts),
 [direct requests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-transport.test.ts)
 and [Chat and Settings feedback](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/pages/test/val-hidden.test.tsx).
 

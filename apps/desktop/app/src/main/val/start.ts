@@ -69,7 +69,7 @@ export function startVal(
   let person: string | null | undefined;
   const follow = (next: string | null | undefined) => {
     person = next;
-    if (!next) agreement.pause();
+    if (next === undefined) agreement.pause();
     else agreement.belongsTo(next);
   };
   const mayUse = () =>
