@@ -398,6 +398,8 @@ jobs:
       - name: Upload to internal TestFlight
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
+          EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
+          EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
           EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
           EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}

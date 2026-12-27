@@ -12,6 +12,7 @@ number="${2:?build number}"
 [[ "${EASY_ASC_KEY_ID:?}" =~ ^[A-Z0-9]{10}$ ]]
 [[ "${EASY_ASC_ISSUER_ID:?}" =~ ^[0-9a-fA-F-]{36}$ ]]
 [[ "${EASY_CHECKED_SHA256:?}" =~ ^[0-9a-f]{64}$ ]]
+checker="$(cd "$(dirname "$0")" && pwd)/asc-internal.mjs"
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 cp "$ipa" "$dir/easy.ipa"
@@ -34,4 +35,13 @@ codesign -dvv "$app" 2>&1 | grep -x 'TeamIdentifier=8H6TTBD6T8'
 mkdir private_keys
 printf '%s\n' "$key" > "private_keys/AuthKey_$EASY_ASC_KEY_ID.p8"
 unset key
+# Xcode 27's upload-package selects the app from the signed bundle. Bind
+# that identifier to the exact App Store Connect record before handing it off.
+unset NODE_OPTIONS NODE_PATH
+node "$checker" "$number" < "private_keys/AuthKey_$EASY_ASC_KEY_ID.p8"
+if [ "${3:-}" = --verify-only ]; then
+  echo "Checked EASY internal build $number without uploading"
+  exit 0
+fi
+[ "$#" = 2 ] || exit 1
 xcrun altool --upload-package "$dir/easy.ipa" --api-key "$EASY_ASC_KEY_ID" --api-issuer "$EASY_ASC_ISSUER_ID"

@@ -16,7 +16,9 @@
 #
 # The result can only go to the team's own testers. For outside testers, which
 # Apple reviews first, set EASY_TESTFLIGHT_INTERNAL_ONLY=false.
+set +x
 set -euo pipefail
+ulimit -c 0
 source distribution/common.sh
 
 step="${1:?compile or sign}"
@@ -107,7 +109,7 @@ sign() {
   # Everything `security` prints stays out of the public log.
   keychain="$work/signing.keychain-db"
   password="$(/usr/bin/openssl rand -hex 32)"
-  echo "::add-mask::$password"
+  [[ "$work" =~ ^/[a-zA-Z0-9_./-]+$ ]] || fail "unsafe temporary path"
   printf '%s\n' "$key" > "$work/key.pem"
   printf '%s\n' "$password" > "$work/password"
   # Apple's own openssl writes the older format that `security` can import.
@@ -116,26 +118,35 @@ sign() {
       /usr/bin/openssl pkcs12 -export -inkey "$work/key.pem" -in "$work/certificate.pem" \
         -passout "file:$work/password" -out "$work/easy.p12"
   } > /dev/null 2>&1 || fail "the signing key does not belong to the certificate"
+  # Interactive mode accepts one command per pipe. The shell builtin keeps
+  # the password off both process argument lists and logs.
+  private_security() {
+    builtin printf '%s\n' "$1" | /usr/bin/security -i >/dev/null 2>&1
+  }
   {
-    security create-keychain -p "$password" "$keychain" &&
+    private_security "create-keychain -p $password $keychain" &&
       security set-keychain-settings -lut 3600 "$keychain" &&
-      security unlock-keychain -p "$password" "$keychain" &&
-      security import "$work/easy.p12" -P "$password" \
-        -T /usr/bin/codesign -T /usr/bin/security -f pkcs12 -k "$keychain" &&
-      security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" &&
-      security list-keychains -d user -s "$keychain" login.keychain-db
+      private_security "unlock-keychain -p $password $keychain" &&
+      private_security "import $work/easy.p12 -P $password -T /usr/bin/codesign -T /usr/bin/security -f pkcs12 -k $keychain" &&
+      private_security "set-key-partition-list -S apple-tool:,apple: -s -k $password $keychain"
   } > /dev/null 2>&1 || fail "could not open the signing certificate"
+  unset password key
+  local fingerprint
+  fingerprint="$(shasum -a 1 "$work/certificate.cer" | cut -d ' ' -f1 | tr '[:lower:]' '[:upper:]')"
+  security find-identity -v -p codesigning "$keychain" | grep -F "$fingerprint" >/dev/null ||
+    fail "missing EASY signing identity"
   rm -f "$work/key.pem" "$work/easy.p12" "$work/password"
-  mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-  installed="$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
-  cp "$work/easy.mobileprovision" "$installed"
+  local profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  mkdir -p "$profiles"
+  ln "$work/easy.mobileprovision" "$profiles/$uuid.mobileprovision" || fail "cannot install a fresh profile"
+  installed="$profiles/$uuid.mobileprovision"
 
   options="$work/ExportOptions.plist"
   plutil -create xml1 "$options"
   plutil -insert method -string app-store-connect "$options"
   plutil -insert destination -string export "$options"
   plutil -insert signingStyle -string manual "$options"
-  plutil -insert signingCertificate -string "Apple Distribution" "$options"
+  plutil -insert signingCertificate -string "$fingerprint" "$options"
   plutil -insert teamID -string "$EASY_APPLE_TEAM_ID" "$options"
   plutil -insert provisioningProfiles -json "{\"$id\":\"$uuid\"}" "$options"
   plutil -insert manageAppVersionAndBuildNumber -bool false "$options"
