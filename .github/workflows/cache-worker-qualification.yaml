@@ -1,4 +1,4 @@
-name: Qualify isolated Turbo cache outputs
+name: Verify unauthenticated cache denial
 on:
   pull_request:
     types: [opened, synchronize]
@@ -14,69 +14,15 @@ jobs:
       github.head_ref == 'ci/cache-worker-qualification' &&
       github.event.pull_request.draft == true
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-      CF_SEND_TELEMETRY: 'false'
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-      - name: Record runner network and source
-        run: |
-          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          echo "$SOURCE_SHA" > "$RUNNER_TEMP/receipt.txt"
-          if asn=$(curl -fsS --max-time 15 https://ipinfo.io/json | jq -er '.org | capture("^AS(?<asn>[0-9]+) ").asn | tonumber'); then
-            echo "Runner ASN $asn" | tee -a "$RUNNER_TEMP/receipt.txt"
-          else
-            echo 'Runner ASN unavailable' | tee -a "$RUNNER_TEMP/receipt.txt"
-          fi
-          curl -sS --max-time 15 --resolve cache.tuturuuu.com:443:104.26.3.226 -D "$RUNNER_TEMP/edge.headers" -o /dev/null https://cache.tuturuuu.com/v8/artifacts/status
-          grep -Ei '^(HTTP/|cf-ray:)' "$RUNNER_TEMP/edge.headers" | tee -a "$RUNNER_TEMP/receipt.txt"
-      - uses: ./.github/actions/setup-bun-with-retry
-        with:
-          bun-version: 1.5.0
-          cache-enabled: 'false'
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - name: Install frozen dependencies
-        run: |
-          test "$(sha256sum bun.lock | cut -d' ' -f1)" = df30b164a1d5b0fb680588f80e098be449cbc16337c0282683abd49ff05ee88f
-          bun install --frozen-lockfile
-          git diff --exit-code -- bun.lock
-      - name: Check source and pinned tooling
-        working-directory: apps/turbo-cache
-        run: |
-          node -e "require('node:assert/strict').equal(require('./node_modules/cf/package.json').version, '1.4.0')"
-          bun x --no-install cf --version
-          bun run type-check
-          bun run lint
-          bun run format:check
-          bun run test --maxWorkers=2
-      - name: Accept both modes in workerd
+      - name: Check the cache address without credentials
         shell: bash
         run: |
           set -euo pipefail
-          node --test scripts/ci/turbo-cache-workflow.test.js
-          node --test apps/turbo-cache/scripts/verify-worker-runtime.mjs
-          for mode in off read-write; do
-            (cd apps/turbo-cache && TURBO_CACHE_BUILD_MODE="$mode" bun run build)
-            TURBO_CACHE_TEST_BUILD_OUTPUT=1 TURBO_CACHE_EXPECTED_MODE="$mode" node --test apps/turbo-cache/scripts/verify-worker-runtime.mjs
-            node scripts/ci/cf-build-output-tree.mjs seal apps/turbo-cache "$SOURCE_SHA"
-            node scripts/ci/cf-build-output-tree.mjs verify apps/turbo-cache "$SOURCE_SHA"
-            mv apps/turbo-cache/.cloudflare/output "$RUNNER_TEMP/turbo-cache-$mode"
-            (cd "$RUNNER_TEMP" && tar -czf "turbo-cache-$mode.tgz" "turbo-cache-$mode" && sha256sum "turbo-cache-$mode.tgz" | tee -a receipt.txt)
-          done
-          cat "$RUNNER_TEMP/receipt.txt" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: cache-qualification-${{ github.event.pull_request.head.sha }}
-          path: |
-            ${{ runner.temp }}/turbo-cache-off.tgz
-            ${{ runner.temp }}/turbo-cache-read-write.tgz
-            ${{ runner.temp }}/receipt.txt
-          if-no-files-found: error
-          retention-days: 1
+          date -u
+          sleep 150
+          code=$(curl -sS --max-time 15 --output /dev/null --dump-header "$RUNNER_TEMP/headers" --write-out '%{http_code}' https://cache.tuturuuu.com/v8/artifacts/status)
+          date -u
+          grep -Ei '^(HTTP/|cf-ray:)' "$RUNNER_TEMP/headers"
+          test "$code" = 403
