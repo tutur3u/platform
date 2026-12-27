@@ -40,6 +40,7 @@ import {
   minutes,
   settle,
 } from './profile-fixtures.ts';
+import { type Asked, clock } from './profile-clock.ts';
 
 /** The cookie of somebody whose sign-in holds for this long. */
 const cookieOf = (person: string, lasts = minutes(50)) => {
@@ -52,7 +53,6 @@ const cookieOf = (person: string, lasts = minutes(50)) => {
   return `base64-${part({ access_token: `${part({})}.${part(claims)}.x` })}`;
 };
 
-type Asked = { url: string; init: RequestInit };
 type Answer = (asked: Asked) => Promise<Response> | Response;
 const anna: Answer = ({ url }) =>
   json(
@@ -300,21 +300,6 @@ test('a menu without a name stays open while the sign-in is renewed', async (t) 
   }
 });
 
-/**
- * Lets the time pass at once, and says how much was asked by then. The clock
- * may be `behind` the timers.
- */
-function clock(t: test.TestContext) {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let now = Math.ceil(performance.now());
-  t.mock.method(performance, 'now', () => now);
-  return async (ms: number, asked: Asked[], behind = 0) => {
-    now += ms - behind;
-    t.mock.timers.tick(ms);
-    await settle();
-    return asked.length;
-  };
-}
 const broken: Answer = () => json({}, { status: 500 });
 
 test('while the name is missing, it is asked for again soon', async (t) => {

@@ -26,9 +26,9 @@ import { KeptApps, type Picture } from './kept-apps.ts';
 import { LastLook } from './last-look.ts';
 import { Curtain } from './lock/curtain.ts';
 import { hasQuestion, isLocked } from './lock/state.ts';
-import { decidePopup, openOutside } from './outside.ts';
+import { openOutside } from './outside.ts';
 import { isSettingsPlace } from './pages/settings-pages.ts';
-import { askToLeave, CLOSE_LIMIT_MS } from './questions.ts';
+import { pageEvents } from './window-page-events.ts';
 import { onSearchKey } from './search/search-key.ts';
 import { Over } from './settings/over.ts';
 import { Sidebar } from './sidebar.ts';
@@ -548,87 +548,6 @@ export function windowContext(options: AppWindowOptions) {
     return false;
   };
 
-  const events: PageEvents = {
-    arrived(page, newDocument) {
-      apps.arrived(page, newDocument);
-      // Behind the app's own Home it may bring another workspace.
-      if (page !== front && !(isAtOwnHome() && page === active())) return;
-      layOut();
-      showBar();
-    },
-    mayNavigate(page, url) {
-      const ask = page.askBeforeLeaving;
-      page.askBeforeLeaving = false;
-      if (opensLumen(page, url)) return false;
-      if (!apply(page, decideNavigation(url)) || apps.navigate(page, url))
-        return false;
-      return !ask || askToLeave(window, text);
-    },
-    mayRedirect(page, url) {
-      if (apply(page, decideNavigation(url))) return true;
-      apps.drop(page);
-      showBar();
-      return false;
-    },
-    popup(page, url, referrerUrl) {
-      const decision = decidePopup(page.contents, url, referrerUrl);
-      // Only for a frame of ours; a foreign one gets no further than here.
-      if (!apply(page, decision) || opensLumen(page, url)) return;
-      if (page === active()) apps.open(url);
-      else page.load(url);
-    },
-    hover: (page, url) => apps.hover(page, url),
-    title: (page) => page === front && showTitle(),
-    // The sidebar has named what the page was sent to.
-    stayed: (page) => page === front && !atDesk && showBar(),
-    // Any other page brings its colour along when it comes to the front.
-    colour: (page) => page === front && takeColour(page),
-    failed(page) {
-      if (apps.isWanted(page)) return true;
-      apps.drop(page);
-      return false;
-    },
-    mayDiscard(page) {
-      if (!state.closing && page !== active()) {
-        // A page closed to make room stays open while it holds unsaved text.
-        if (!apps.mustClose(page)) return false;
-        raise(page);
-        const leave = askToLeave(window, text);
-        const next = active();
-        if (!leave) stay(page);
-        else if (next && !atDesk) bringToFront(next);
-        else if (atDesk) bar.bringForward(desk.view);
-        placeCover();
-        return leave;
-      }
-      // Another app opens beside this page. mayNavigate asks if that was wrong.
-      if (!state.closing && apps.staysOpen(page, page.linkUrl())) {
-        page.askBeforeLeaving = true;
-        return true;
-      }
-      const isBehind = state.closing !== null || atDesk;
-      if (state.closing) clearTimeout(state.closing);
-      if (isBehind) raise(page);
-      const leave = askToLeave(window, text);
-      if (!leave && isBehind) stay(page);
-      else if (!leave) showBar();
-      else if (state.closing)
-        state.closing = setTimeout(closePages, CLOSE_LIMIT_MS);
-      else if (atDesk) bar.bringForward(desk.view);
-      return leave;
-    },
-    closed(page) {
-      const wasActive = page === active();
-      pages.delete(page);
-      apps.closed(page);
-      if (page === front) front = null;
-      turns.answer(page, false);
-      if (window.isDestroyed()) return;
-      if (state.closing && pages.size === 0) window.destroy();
-      else if (!state.closing && wasActive && !atDesk) window.close();
-    },
-  };
-
   /** Shows the page a question is about. */
   const raise = (page: WebPage) => {
     over.close();
@@ -652,6 +571,41 @@ export function windowContext(options: AppWindowOptions) {
     bringToFront(page);
     void desk.stayed();
   };
+
+  const events: PageEvents = pageEvents({
+    window,
+    text,
+    state,
+    pages,
+    turns,
+    bar,
+    desk,
+    active,
+    isAtOwnHome,
+    layOut,
+    showBar,
+    showTitle,
+    takeColour,
+    opensLumen,
+    apply,
+    raise,
+    stay,
+    bringToFront,
+    placeCover,
+    closePages,
+    get apps() {
+      return apps;
+    },
+    get front() {
+      return front;
+    },
+    set front(page) {
+      front = page;
+    },
+    get atDesk() {
+      return atDesk;
+    },
+  });
 
   const apps = new KeptApps({
     spareMemory,

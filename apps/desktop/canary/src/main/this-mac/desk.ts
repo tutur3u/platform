@@ -4,12 +4,11 @@ import {
   app,
   clipboard,
   dialog,
-  type OpenDialogOptions,
   shell,
   View,
   type WebContentsView,
 } from 'electron';
-import { isoDate } from '../../page/dates.ts';
+import { exportBox, importBox } from './copy-dialogs.ts';
 import type { AppId } from '../../shared/apps/list.ts';
 import { whileOpen } from '../lock/state.ts';
 import { whileHere } from '../still-here.ts';
@@ -279,11 +278,7 @@ export class Desk {
     const { mac, notes, window } = this.#options;
     const store = await this.#store();
     if (!store) return this.#noStore(t.exportNothing);
-    const box = {
-      defaultPath: `Tuturuuu ${isoDate(new Date())}.${kind}`,
-      message: t.exportHint,
-      filters: [{ name: 'Tuturuuu', extensions: [kind] }],
-    };
+    const box = exportBox(kind, t);
     const none = { canceled: true, filePath: '' };
     const asked = whileOpen(
       () => whileHere(window, () => dialog.showSaveDialog(window, box), null),
@@ -331,10 +326,7 @@ export class Desk {
     if (!(await this.#kept()) || (await this.#isClosed())) return;
     const { is } = await this.#options.mac.situation();
     const { window } = this.#options;
-    const box: OpenDialogOptions = {
-      properties: ['openFile'],
-      filters: [{ name: 'Tuturuuu', extensions: ['jsonl', 'vcf'] }],
-    };
+    const box = importBox();
     const none = { canceled: true, filePaths: [] };
     const { filePaths } = await whileOpen(
       () => whileHere(window, () => dialog.showOpenDialog(window, box), none),

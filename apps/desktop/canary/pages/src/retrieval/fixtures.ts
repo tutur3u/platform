@@ -309,7 +309,7 @@ export const fixtures: Suite[] = [
           '# Vendor Onboarding Compliance Checklist (EN/VI)',
           '',
           '## Section 2: Data Processing Addendum (Phụ lục xử lý dữ liệu)',
-          'Before tenant activation, vendors must submit a current SOC2 Type II report and signed Vietnamese privacy notice.',
+          'Before tenant activation, vendors must submit a current independent audit report and signed Vietnamese privacy notice.',
           'Nhà cung cấp xử lý dữ liệu người dùng tại Việt Nam phải đính kèm bản cam kết lưu trữ log truy cập tối thiểu 12 tháng.',
         ].join('\n'),
       },
@@ -349,7 +349,7 @@ export const fixtures: Suite[] = [
           'Hồ sơ tuân thủ khi onboarding nhà cung cấp mới yêu cầu tài liệu gì và khóa ký production xoay vòng chu kỳ bao lâu?',
         expected: ['bi-vendor-checklist', 'bi-security-v2'],
         evidence:
-          'vendors must submit a current SOC2 Type II report and signed Vietnamese privacy notice',
+          'vendors must submit a current independent audit report and signed Vietnamese privacy notice',
       },
       {
         question:

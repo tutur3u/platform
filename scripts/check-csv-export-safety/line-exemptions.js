@@ -68,6 +68,19 @@ const LINE_EXEMPTIONS = new Map([
   ],
 ]);
 
+// Canary bundles the same read-only workbook and preview parsers as Lumen.
+// Each exact line is checked independently in both source trees.
+for (const file of [
+  'data/document-parse.ts',
+  'data/sheet-cell.ts',
+  'previews/kinds.ts',
+]) {
+  LINE_EXEMPTIONS.set(
+    `apps/desktop/canary/pages/src/${file}`,
+    LINE_EXEMPTIONS.get(`apps/lumen/app/src/${file}`)
+  );
+}
+
 /**
  * Blanks each exempt line of `source` (keeping line numbers) and reports
  * entries that no longer match exactly one line or no longer signal.

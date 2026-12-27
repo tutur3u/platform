@@ -48,6 +48,20 @@ test('discovers recursive JS and MJS tests in deterministic order', (t) => {
   ]);
 });
 
+test('only the staged Canary builder owns its template tests', (t) => {
+  const repoRoot = createFixture(t);
+  write(
+    repoRoot,
+    'scripts/desktop-canary/template/desktop-canary/news.test.mjs'
+  );
+  write(repoRoot, 'scripts/desktop-canary/prepare.test.mjs');
+  write(repoRoot, 'scripts/other/template/news.test.mjs');
+  assert.deepEqual(discoverScriptTests({ repoRoot, supplementalPaths: [] }), [
+    'scripts/desktop-canary/prepare.test.mjs',
+    'scripts/other/template/news.test.mjs',
+  ]);
+});
+
 test('applies explicit directory exclusions', (t) => {
   const repoRoot = createFixture(t);
   write(repoRoot, 'scripts/kept.test.js');

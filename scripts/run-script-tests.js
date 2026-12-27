@@ -86,6 +86,12 @@ function walkDirectory(directory, options, selected) {
   for (const entry of entries) {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
+      // These tests require the staged layout assembled by the Canary builder.
+      if (
+        toRepoPath(options.repoRoot, entryPath) ===
+        'scripts/desktop-canary/template'
+      )
+        continue;
       if (!options.excludedDirectories.has(entry.name)) {
         walkDirectory(entryPath, options, selected);
       }

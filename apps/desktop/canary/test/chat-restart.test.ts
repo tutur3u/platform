@@ -30,7 +30,7 @@ function fixture(t: TestContext) {
       if (state.refuse) throw new Error('Unavailable');
       const iv = randomBytes(12);
       const c = createCipheriv('aes-256-gcm', secret, iv);
-      const body = Buffer.concat([c.update(text), c.final()]);
+      const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
       return Buffer.concat([iv, c.getAuthTag(), body]);
     },
     open(bytes) {

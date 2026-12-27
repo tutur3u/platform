@@ -246,18 +246,20 @@ jobs:
       - name: Test app and pages and package without signing
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/canary/apps/desktop/app"
-          test "$(bun --version)" = 1.4.4
-          test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
-          bun install --frozen-lockfile --ignore-scripts
-          (cd pages && bun install --frozen-lockfile --ignore-scripts && bun run verify)
-          bun run verify
-          (cd "$RUNNER_TEMP/canary" && node scripts/desktop-canary/ci.mjs news)
-          bun run build
-          bun run build:pages
-          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: |
+            set -euo pipefail
+            cd "$RUNNER_TEMP/canary/apps/desktop/app"
+            test "$(bun --version)" = 1.4.4
+            test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
+            bun install --frozen-lockfile --ignore-scripts
+            (cd pages && bun install --frozen-lockfile --ignore-scripts && bun run verify)
+            bun run verify
+            (cd "$RUNNER_TEMP/canary" && node scripts/desktop-canary/ci.mjs news)
+            bun run build
+            bun run build:pages
+            node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
       - name: Check the package and bind its digest
         id: pack
         run: |
@@ -269,7 +271,7 @@ jobs:
           set -euo pipefail
           node scripts/desktop-canary/ci-transport.mjs tool
           node scripts/desktop-canary/ci-transport.mjs unsigned
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: canary-unsigned-${{ github.run_id }}
           path: unsigned.age
@@ -293,7 +295,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: canary-unsigned-${{ github.run_id }}
           path: ${{ runner.temp }}/incoming
@@ -328,7 +330,7 @@ jobs:
         run: node scripts/desktop-canary/ci-sign.mjs sign
       - name: Encrypt the stapled ZIP for offline verification
         run: node scripts/desktop-canary/ci-transport.mjs signed
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: canary-return-${{ github.run_id }}
           path: Canary.zip.age
