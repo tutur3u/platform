@@ -26,7 +26,7 @@ app="${apps[0]}"
 value() { /usr/libexec/PlistBuddy -c "Print $1" "$app/Info.plist"; }
 # App Store Connect 6849739906. Never accept a bundle choice from the caller.
 [[ "$(value CFBundleIdentifier)" = com.tuturuuu.partner.easylearningcenter ]]
-[[ "$(value DTXcodeBuildDistribution)" = TFInternalTestingOnly ]]
+[[ "$(plutil -extract TFInternalTestingOnly raw -expect bool -o - "$app/Info.plist")" = true ]]
 [[ "$(value CFBundleVersion)" = "$number" ]]
 [[ "$(value ITSAppUsesNonExemptEncryption)" = false ]]
 LC_ALL=C grep -aqF EASY_OFFLINE_FAMILY_V1 "$app/main.jsbundle"

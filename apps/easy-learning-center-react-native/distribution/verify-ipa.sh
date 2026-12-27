@@ -34,7 +34,7 @@ same "build number" "$(plist "$app/Info.plist" CFBundleVersion)" "$number"
 same "encryption answer" "$(plist "$app/Info.plist" ITSAppUsesNonExemptEncryption)" false
 
 if [ "${EASY_TESTFLIGHT_INTERNAL_ONLY:-true}" != false ]; then
-  same "distribution" "$(plist "$app/Info.plist" DTXcodeBuildDistribution)" TFInternalTestingOnly
+  same "internal-only distribution" "$(plutil -extract TFInternalTestingOnly raw -expect bool -o - "$app/Info.plist")" true
 fi
 
 bundle="$app/main.jsbundle"

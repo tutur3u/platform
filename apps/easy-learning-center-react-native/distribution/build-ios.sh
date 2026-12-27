@@ -135,6 +135,10 @@ sign() {
   fingerprint="$(shasum -a 1 "$work/certificate.cer" | cut -d ' ' -f1 | tr '[:lower:]' '[:upper:]')"
   security find-identity -v -p codesigning "$keychain" | grep -F "$fingerprint" >/dev/null ||
     fail "missing EASY signing identity"
+  # Xcode only discovers identities on the runner's search list.
+  security list-keychains -d user -s "$keychain" login.keychain-db
+  security find-identity -v -p codesigning | grep -F "$fingerprint" >/dev/null ||
+    fail "EASY signing identity is not visible to Xcode"
   rm -f "$work/key.pem" "$work/easy.p12" "$work/password"
   local profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
   mkdir -p "$profiles"
