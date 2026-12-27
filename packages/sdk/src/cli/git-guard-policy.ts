@@ -21,8 +21,10 @@ export type PushDecisionCode =
   | 'tag-allowed'
   | 'new-branch'
   | 'existing-branch'
+  | 'branch-rewrite'
   | 'non-ff'
   | 'pull-request-only'
+  | 'release-only'
   | 'protected-delete'
   | 'protected-create'
   | 'existing-only'
@@ -90,16 +92,20 @@ function decide(
   const deleting = ZERO.test(update.localSha);
   const creating = ZERO.test(update.remoteSha);
 
-  if (config.ffOnlyBranches.includes(branch)) {
+  const releaseBranch =
+    pullRequests && (branch === 'main' || branch === 'production');
+  if (releaseBranch || config.ffOnlyBranches.includes(branch)) {
     // Protected history: no override may delete, create or rewrite it.
     if (deleting) return result(branch, 'protected-delete', false, false);
     if (creating) return result(branch, 'protected-create', false, false);
     // GitHub refuses this push as well, so an override could not help.
     if (pullRequests && branch === 'main')
       return result(branch, 'pull-request-only', false, false);
-    return isAncestor(update.remoteSha, update.localSha)
-      ? result(branch, 'ff-allowed', true)
-      : result(branch, 'non-ff', false, false);
+    if (!isAncestor(update.remoteSha, update.localSha))
+      return result(branch, 'non-ff', false, false);
+    return releaseBranch
+      ? result(branch, 'release-only', false)
+      : result(branch, 'ff-allowed', true);
   }
   if (deleting) return result(branch, 'delete-allowed', true);
   if (config.allowBranches.some((pattern) => globMatch(pattern, branch)))
@@ -109,6 +115,11 @@ function decide(
       ? result(branch, 'existing-only', false)
       : result(branch, 'existing-allowed', true);
   if (creating) return result(branch, 'new-branch', true);
+  // Work on a pull request adds commits to its branch; a rewrite stays guarded.
+  if (pullRequests && config.existingBranches !== 'allow')
+    return isAncestor(update.remoteSha, update.localSha)
+      ? result(branch, 'existing-allowed', true)
+      : result(branch, 'branch-rewrite', false);
   return config.existingBranches === 'allow'
     ? result(branch, 'existing-allowed', true)
     : result(branch, 'existing-branch', false);
@@ -122,8 +133,11 @@ const reasons: Record<PushDecisionCode, string> = {
   'tag-allowed': 'tag push',
   'new-branch': 'creates a new remote branch',
   'existing-branch': 'pushes a non-main branch',
+  'branch-rewrite':
+    'is not a fast-forward (fetch and add commits instead of rewriting it)',
   'non-ff': 'is not a fast-forward (fetch, rebase onto the remote, retry)',
   'pull-request-only': 'changes only through squash-merged pull requests',
+  'release-only': 'takes no direct pushes without a logged permission',
   'protected-delete': 'would delete a protected branch',
   'protected-create': 'would create a protected branch',
   'existing-only': 'may only update an existing release branch',
@@ -151,8 +165,9 @@ export function refusalMessage(
     '',
     ...(pullRequests
       ? [
-          'New work branches are allowed. Changes reach main only through',
-          'squash-merged pull requests: push a new branch and run gh pr create.',
+          'New work branches and normal pushes to them are allowed. Changes reach',
+          'main only through squash-merged pull requests: push a new branch and',
+          'run gh pr create.',
         ]
       : [
           'New work branches are allowed. Coordinate main pushes in the landing queue.',

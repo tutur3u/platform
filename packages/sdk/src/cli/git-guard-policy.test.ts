@@ -112,11 +112,41 @@ describe('evaluatePush', () => {
       code: 'pull-request-only',
       overridable: false,
     });
-    expect(on('tutur3u/platform', 'production').code).toBe('ff-allowed');
+    expect(on('tutur3u/platform', 'production')).toMatchObject({
+      allowed: false,
+      code: 'release-only',
+      overridable: true,
+    });
+    // A custom list, or a wide allowlist, does not open either branch.
+    for (const loose of [
+      { ffOnlyBranches: [] },
+      { ffOnlyBranches: [], allowBranches: ['*'], existingBranches: 'allow' },
+    ]) {
+      expect(on('tutur3u/platform', 'main', loose).allowed).toBe(false);
+      expect(on('tutur3u/platform', 'production', loose).allowed).toBe(false);
+    }
+    expect(on('upskii/platform', 'production').code).toBe('ff-allowed');
     expect(on('upskii/platform', 'main').code).toBe('ff-allowed');
+    expect(on('upskii/platform', 'feat/y').code).toBe('existing-branch');
     expect(on('tutur3u/platform', 'main', { pullRequestRepos: [] }).code).toBe(
       'ff-allowed'
     );
+  });
+
+  it('lets a branch grow but guards a rewrite with pull requests', () => {
+    const on = (localSha: string, remoteSha: string) =>
+      evaluatePush(
+        config,
+        [update('refs/heads/feat/y', localSha, remoteSha)],
+        ancestor,
+        'tutur3u/platform'
+      )[0]!;
+    expect(on(B, A)).toMatchObject({ allowed: true, code: 'existing-allowed' });
+    expect(on(A, B)).toMatchObject({
+      allowed: false,
+      code: 'branch-rewrite',
+      overridable: true,
+    });
   });
 
   it('refuses deleting or creating a protected branch', () => {

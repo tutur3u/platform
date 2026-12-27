@@ -17,7 +17,8 @@ export interface GitGuardConfig {
   repos: string[];
   /**
    * Guarded repos whose `main` changes only through pull requests: creating one
-   * is allowed and a direct push to `main` is refused.
+   * is allowed, a direct push to `main` or `production` is refused, and other
+   * branches accept fast-forward updates.
    */
   pullRequestRepos: string[];
   /** Branches that may be pushed, fast-forward only; never deleted. */

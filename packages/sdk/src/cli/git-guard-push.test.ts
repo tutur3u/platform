@@ -328,36 +328,88 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     git(['checkout', 'main'], work);
   });
 
-  it('refuses any push to main where main takes pull requests', () => {
-    const bare = makeRemote('tutur3u/platform');
-    const clean = clone(bare, 'pull-requests');
-    const before = git(['rev-parse', 'main'], bare).stdout;
-    commit(clean, 'change.txt');
-    for (const args of [
-      ['push', 'origin', 'HEAD:main'],
-      ['push', '--force', 'origin', 'HEAD:main'],
-    ]) {
-      const push = git(args, clean);
+  describe('where main takes pull requests', () => {
+    let bare = '';
+    let clean = '';
+    const main = () => git(['rev-parse', 'main'], bare).stdout;
+
+    beforeAll(() => {
+      bare = makeRemote('tutur3u/platform');
+      clean = clone(bare, 'pull-requests');
+      git(['remote', 'add', 'second', bare], clean);
+      git(['config', 'push.default', 'upstream'], clean);
+      commit(clean, 'change.txt');
+      git(['branch', '--track', 'tracks-main', 'origin/main'], clean);
+    });
+
+    it.each([
+      ['HEAD:main', ['origin', 'HEAD:main']],
+      ['a forced push', ['--force', 'origin', 'HEAD:main']],
+      ['a plus refspec', ['origin', '+HEAD:main']],
+      ['the full ref', ['origin', 'HEAD:refs/heads/main']],
+      ['the branch name', ['origin', 'main']],
+      ['a plain push', []],
+      ['--all', ['--all', 'origin']],
+      ['--mirror', ['--mirror', 'origin']],
+      ['a second remote', ['second', 'HEAD:main']],
+      ['next to a new branch', ['origin', 'HEAD:main', 'HEAD:feat/mixed']],
+    ])('refuses main through %s', (_name, args) => {
+      const before = main();
+      const logged = log().length;
+      const push = git(['push', ...args], clean);
       expect(push.status).not.toBe(0);
       expect(push.stderr).toContain(
-        'ttr git guard: main on tutur3u/platform changes only through squash-merged pull requests; push a new branch and run gh pr create.\n'
+        'changes only through squash-merged pull requests'
       );
-      expect(push.stderr).not.toContain('allow-once');
-    }
-    expect(log().at(-1)).toMatchObject({
-      event: 'refused',
-      repo: 'tutur3u/platform',
-      ref: 'main',
-      code: 'pull-request-only',
+      expect(log().slice(logged)).toContainEqual(
+        expect.objectContaining({
+          event: 'refused',
+          repo: 'tutur3u/platform',
+          ref: 'main',
+          code: 'pull-request-only',
+        })
+      );
+      expect(main()).toBe(before);
+      expect(remoteHas(bare, 'feat/mixed')).toBe(false);
     });
-    // One refused ref stops the whole push, also next to a new branch.
-    expect(
-      git(['push', 'origin', 'HEAD:main', 'HEAD:feat/mixed'], clean).status
-    ).not.toBe(0);
-    expect(remoteHas(bare, 'feat/mixed')).toBe(false);
-    expect(git(['rev-parse', 'main'], bare).stdout).toBe(before);
-    expect(git(['push', 'origin', 'HEAD:feat/change'], clean).status).toBe(0);
-    expect(remoteHas(bare, 'feat/change')).toBe(true);
+
+    it('names the pull request way in one line', () => {
+      const push = git(['push', 'origin', 'HEAD:main'], clean);
+      expect(push.stderr.match(/ttr git guard: .*\n/gu)).toEqual([
+        'ttr git guard: main on tutur3u/platform changes only through squash-merged pull requests; push a new branch and run gh pr create.\n',
+      ]);
+      expect(push.stderr).not.toContain('allow-once');
+    });
+
+    it('refuses a push from a branch that tracks main', () => {
+      const before = main();
+      git(['checkout', 'tracks-main'], clean);
+      commit(clean, 'tracked.txt');
+      const push = git(['push'], clean);
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain('ttr git guard: main on tutur3u/platform');
+      expect(main()).toBe(before);
+      git(['checkout', 'main'], clean);
+    });
+
+    it('lets a work branch grow and guards a rewrite', () => {
+      git(['checkout', '-b', 'feat/change'], clean);
+      expect(git(['push', 'origin', 'HEAD:feat/change'], clean).status).toBe(0);
+      commit(clean, 'fix.txt');
+      const update = git(['push', 'origin', 'HEAD:feat/change'], clean);
+      expect(update.status).toBe(0);
+      const tip = git(['rev-parse', 'feat/change'], bare).stdout;
+      expect(tip).toBe(git(['rev-parse', 'HEAD'], clean).stdout);
+
+      git(['commit', '--amend', '-m', 'rewritten'], clean);
+      const forced = ['push', '--force', 'origin', 'HEAD:feat/change'];
+      const refused = git(forced, clean);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('feat/change: is not a fast-forward');
+      expect(refused.stderr).toContain('allow-once --kind push');
+      expect(git(['rev-parse', 'feat/change'], bare).stdout).toBe(tip);
+      git(['checkout', 'main'], clean);
+    });
   });
 
   it('leaves unguarded repositories alone', () => {
