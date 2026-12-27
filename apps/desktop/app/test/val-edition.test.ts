@@ -9,6 +9,13 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const product = 'Tuturuuu (Canary)';
 const id = 'com.tuturuuu.desktop.canary';
 const data = 'Tuturuuu Canary';
+// The staging script rewrites literal Nightly identities throughout the tests.
+const edition = 'Nightly';
+const nightly = [
+  `Tuturuuu (${edition})`,
+  `com.tuturuuu.desktop.${edition.toLowerCase()}`,
+  `Tuturuuu ${edition}`,
+] as const;
 
 test('only the packaged macOS shared Canary permits Val', () => {
   assert.equal(permitsVal('canary', product, 'darwin', true, id, data), true);
@@ -18,11 +25,7 @@ test('only the packaged macOS shared Canary permits Val', () => {
       'com.tuturuuu.desktop.canary.trial',
       'Tuturuuu Canary Trial',
     ],
-    [
-      'Tuturuuu (Nightly)',
-      'com.tuturuuu.desktop.nightly',
-      'Tuturuuu Nightly',
-    ],
+    nightly,
     ['Tuturuuu', 'com.tuturuuu.desktop', 'Tuturuuu Desktop'],
   ] as const) {
     assert.equal(
@@ -39,14 +42,7 @@ test('only the packaged macOS shared Canary permits Val', () => {
     );
   }
   assert.equal(
-    permitsVal(
-      'nightly',
-      'Tuturuuu (Nightly)',
-      'darwin',
-      true,
-      'com.tuturuuu.desktop.nightly',
-      'Tuturuuu Nightly'
-    ),
+    permitsVal('nightly', nightly[0], 'darwin', true, nightly[1], nightly[2]),
     false
   );
   assert.equal(
@@ -61,10 +57,7 @@ test('only the packaged macOS shared Canary permits Val', () => {
     false
   );
   for (const channel of ['nightly', 'stable', 'dev', 'team', '']) {
-    assert.equal(
-      permitsVal(channel, product, 'darwin', true, id, data),
-      false
-    );
+    assert.equal(permitsVal(channel, product, 'darwin', true, id, data), false);
   }
   for (const platform of ['linux', 'win32', 'freebsd', '']) {
     assert.equal(
