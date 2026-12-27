@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Classifies changed paths for security CI. Pure functions are exported for the
-// PR scan scope (security-checks.yaml, codeql.yml) and for the base-branch
-// security review classifier (security-review-classifier.yaml).
+// PR scan scope (security-checks.yaml, codeql.yml) and for the default-branch
+// security review scripts (security-review-classification.js and its sweep).
 const fs = require('node:fs');
 
 const { env } = process;
