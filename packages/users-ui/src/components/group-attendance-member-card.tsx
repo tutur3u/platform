@@ -36,6 +36,8 @@ interface Props {
   canEdit: boolean;
   entry: AttendanceEntry;
   hasPendingChanges: boolean;
+  /** Says why the buttons are locked and what to do. */
+  lockedReason?: string;
   member: AttendanceMember;
   onClear: () => void;
   onNoteChange: (note: string) => void;
@@ -70,6 +72,7 @@ export function GroupAttendanceMemberCard({
   canEdit,
   entry,
   hasPendingChanges,
+  lockedReason,
   member,
   onClear,
   onNoteChange,
@@ -234,6 +237,11 @@ export function GroupAttendanceMemberCard({
               );
             })}
           </div>
+          {lockedReason && (
+            <p className="text-center font-medium text-dynamic-orange text-xs">
+              {lockedReason}
+            </p>
+          )}
           {entry.status !== 'NONE' && (
             <Button
               size="sm"

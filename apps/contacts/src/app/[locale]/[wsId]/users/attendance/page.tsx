@@ -1,4 +1,5 @@
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
@@ -7,6 +8,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { getWorkspaceTimezone } from '@/lib/attendance-today';
 import {
   getContactsWorkspacePermissions,
   getContactsWorkspaceUserLink,
@@ -59,6 +61,10 @@ export default async function WorkspaceUserAttendancePage({ params }: Props) {
           notFound();
         }
 
+        const workspaceTimezone = await getWorkspaceTimezone(
+          await createAdminClient(),
+          wsId
+        );
         const hasManageUsers = containsPermission('manage_users');
         const canUpdateAttendance = containsPermission(
           'update_user_attendance'
@@ -87,6 +93,7 @@ export default async function WorkspaceUserAttendancePage({ params }: Props) {
                   workspaceUserId={user?.virtual_user_id}
                   hasManageUsers={hasManageUsers}
                   canUpdateAttendance={canUpdateAttendance}
+                  workspaceTimezone={workspaceTimezone}
                 />
               </TabsContent>
               <TabsContent value="export" className="mt-0">

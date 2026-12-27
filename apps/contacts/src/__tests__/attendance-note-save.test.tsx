@@ -1,3 +1,4 @@
+import { attendanceSessionRange } from '../../../../packages/users-ui/src/components/group-attendance-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
@@ -160,6 +161,7 @@ it.each(['Later draft', 'Stored note'])(
             { id: 'student', full_name: 'Student', role: 'STUDENT' },
           ]}
           initialDate="2026-10-17"
+          initialSessionRange={attendanceSessionRange(new Date(2026, 9, 1))}
           initialAttendance={{
             student: { status: 'PRESENT', note: 'Stored note' },
           }}
@@ -218,6 +220,7 @@ it('does not acknowledge a new group draft when the old group save completes', a
         initialSessions={[]}
         initialMembers={[{ id: 'student' }]}
         initialDate="2026-10-17"
+        initialSessionRange={attendanceSessionRange(new Date(2026, 9, 1))}
         initialAttendance={{
           student: { status: 'PRESENT', note: 'Stored note' },
         }}
@@ -295,6 +298,7 @@ function attendanceFixture(
         initialSessions={sessions}
         initialMembers={[{ id: 'student', full_name: 'Synthetic student' }]}
         initialDate="2026-10-17"
+        initialSessionRange={attendanceSessionRange(new Date(2026, 9, 1))}
         initialAttendance={{
           student: { status: 'PRESENT', note: 'Stored note' },
         }}
