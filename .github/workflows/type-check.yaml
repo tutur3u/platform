@@ -127,7 +127,7 @@ jobs:
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Test inline Type Check preflight
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
@@ -325,7 +325,7 @@ jobs:
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
           cache-enabled: ${{ runner.environment != 'self-hosted' }}
 
       - name: Test inline Type Check preflight
@@ -616,7 +616,7 @@ jobs:
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.window.outputs.ready == 'true'
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Install comparison dependencies
         if: steps.window.outputs.ready == 'true'
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile

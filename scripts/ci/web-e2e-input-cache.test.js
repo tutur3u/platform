@@ -45,7 +45,7 @@ test('dependency caches retain the trusted-main job admission and exact inputs',
     assert.doesNotMatch(step.with.key, /run_id|run_attempt|restore-keys/);
   }
   const bun = restore.find((step) => step.id === 'bun-packages');
-  assert.match(bun.with.key, /1\.4\.4/);
+  assert.match(bun.with.key, /1\.5\.0/);
   assert.match(
     bun.with.key,
     /'package\.json', 'apps\/\*\/package\.json', 'packages\/\*\/package\.json', 'patches\/\*\*'/
@@ -54,7 +54,7 @@ test('dependency caches retain the trusted-main job admission and exact inputs',
     step.uses?.startsWith('./.github/actions/setup-bun-with-retry')
   );
   assert.equal(setup.with['package-cache-enabled'], 'false');
-  assert.equal(setup.with['bun-version'], '1.4.4');
+  assert.equal(setup.with['bun-version'], '1.5.0');
   assert.match(
     steps.find((step) => step.name === 'Install dependencies').run,
     /bun install --frozen-lockfile/

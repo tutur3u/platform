@@ -218,7 +218,7 @@ test('the token push helper keeps the token out of every process argv', () => {
 });
 
 test('generated lock refresh is bounded, version-only, and preserves authors', () => {
-  assert.match(releaseJob, /bun-version: 1\.4\.4/);
+  assert.match(releaseJob, /bun-version: 1\.5\.0/);
   assert.match(releaseJob, /bun install --lockfile-only --ignore-scripts/);
   assert.match(
     releaseJob,
