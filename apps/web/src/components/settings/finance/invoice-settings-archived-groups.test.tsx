@@ -16,6 +16,7 @@ const PENDING = 'INVOICE_BLOCKED_GROUP_IDS_FOR_PENDING';
 const HIDE_MEMBERS = 'INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING';
 const GUESTS = 'Guests (group_archived)';
 const server = vi.hoisted(() => ({
+  canSeeGroups: true,
   configs: {} as Record<string, string | null>,
   saves: [] as Record<string, string>[],
 }));
@@ -72,11 +73,14 @@ const groups = [
   { archived: true, id: 'guests', is_guest: true, name: 'Guests' },
 ];
 
+const newClient = () =>
+  new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
 /** Opens the settings with an empty cache, as after a page reload. */
 async function openSettings() {
   cleanup();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={newClient()}>
       <InvoiceSettings workspaceId="ws-1" />
     </QueryClientProvider>
   );
@@ -96,6 +100,7 @@ async function save() {
 }
 
 beforeEach(() => {
+  server.canSeeGroups = true;
   server.configs = {};
   server.saves = [];
   vi.stubGlobal(
@@ -112,6 +117,9 @@ beforeEach(() => {
         return Response.json({});
       }
       expect(url.pathname).toBe('/api/v1/workspaces/ws-1/users/groups');
+      if (!server.canSeeGroups) {
+        return Response.json({ message: 'Unauthorized' }, { status: 403 });
+      }
       const data = groups.filter(
         (group) => url.searchParams.get('status') === 'all' || !group.archived
       );
@@ -144,7 +152,7 @@ it('excludes an archived group from pending invoices and keeps it after a reload
 });
 
 it('keeps a saved archived group when something else is saved', async () => {
-  server.configs = { [PENDING]: 'guests,deleted' };
+  server.configs = { [PENDING]: 'guests' };
   await openSettings();
   fireEvent.click(
     screen.getByRole('switch', { name: 'hide_blocked_group_members_label' })
@@ -166,4 +174,36 @@ it('offers only active groups for blocked invoice creation', async () => {
   const { creation } = await openSettings();
   expect(creation.getAllByRole('button')).toHaveLength(1);
   expect(isChosen(creation, 'Class')).toBe(true);
+});
+
+it('keeps saved groups that are not in the loaded list', async () => {
+  server.configs = { [CREATION]: 'guests', [PENDING]: 'unseen' };
+  const { creation, pending } = await openSettings();
+  fireEvent.click(creation.getByRole('button', { name: 'Class' }));
+  fireEvent.click(pending.getByRole('button', { name: GUESTS }));
+  expect(await save()).toEqual({
+    [CREATION]: 'guests,class',
+    [PENDING]: 'unseen,guests',
+  });
+});
+
+it('saves another setting without access to the groups', async () => {
+  server.canSeeGroups = false;
+  server.configs = { [CREATION]: 'class', [PENDING]: 'guests' };
+  await openSettings();
+  fireEvent.click(
+    screen.getByRole('switch', { name: 'hide_blocked_group_members_label' })
+  );
+  expect(await save()).toEqual({ [HIDE_MEMBERS]: 'true' });
+});
+
+it('shows a saved archived group for blocked invoice creation until it is removed', async () => {
+  server.configs = { [CREATION]: 'guests' };
+  const { creation } = await openSettings();
+  expect(isChosen(creation, GUESTS)).toBe(true);
+  fireEvent.click(creation.getByRole('button', { name: GUESTS }));
+  expect(await save()).toEqual({ [CREATION]: '' });
+
+  const reloaded = (await openSettings()).creation;
+  expect(reloaded.queryByRole('button', { name: GUESTS })).toBeNull();
 });

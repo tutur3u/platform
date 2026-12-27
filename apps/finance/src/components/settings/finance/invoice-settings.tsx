@@ -22,7 +22,6 @@ import { Switch } from '@tuturuuu/ui/switch';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { useTransactionCategories } from '@/hooks/use-transaction-categories';
-import { useWorkspaceUserGroups } from '@/hooks/use-workspace-user-groups';
 import BlockedCreationGroups from './blocked-creation-groups';
 import BlockedPendingGroups from './blocked-pending-groups';
 
@@ -92,15 +91,11 @@ export default function InvoiceSettings({ workspaceId }: Props) {
     isError: configsError,
   } = useWorkspaceConfigs(workspaceId, configKeys);
 
-  const { data: groupsData, isLoading: isLoadingGroups } =
-    useWorkspaceUserGroups(workspaceId, { includeArchived: true });
-
   const { data: categoriesData, isLoading: isLoadingCategories } =
     useTransactionCategories(workspaceId);
 
-  const isLoading = isLoadingConfigs || isLoadingGroups || isLoadingCategories;
+  const isLoading = isLoadingConfigs || isLoadingCategories;
 
-  const availableGroups = useMemo(() => groupsData || [], [groupsData]);
   const availableCategories = useMemo(
     () => categoriesData || [],
     [categoriesData]
@@ -129,13 +124,6 @@ export default function InvoiceSettings({ workspaceId }: Props) {
         .map((v) => v.trim())
         .filter(Boolean);
 
-    // Filter out deleted group IDs. Only the pending list can hold archived
-    // groups.
-    const availableGroupIds = new Set(availableGroups.map((g) => g.id));
-    const activeGroupIds = new Set(
-      availableGroups.filter((g) => !g.archived).map((g) => g.id)
-    );
-
     const values = {
       allow_promotions:
         safeTrim(
@@ -151,12 +139,13 @@ export default function InvoiceSettings({ workspaceId }: Props) {
         ).toLowerCase() === 'true',
       default_subscription_category_id:
         configs?.DEFAULT_SUBSCRIPTION_CATEGORY_ID || null,
+      // Keep every saved group ID, also of a group this person cannot see.
       blocked_creation_group_ids: parseIds(
         configs?.INVOICE_BLOCKED_GROUP_IDS_FOR_CREATION
-      ).filter((id) => activeGroupIds.has(id)),
+      ),
       blocked_pending_group_ids: parseIds(
         configs?.INVOICE_BLOCKED_GROUP_IDS_FOR_PENDING
-      ).filter((id) => availableGroupIds.has(id)),
+      ),
       hide_blocked_group_members:
         safeTrim(
           configs?.INVOICE_HIDE_BLOCKED_GROUP_MEMBERS_FOR_PENDING ?? 'false'
@@ -170,7 +159,7 @@ export default function InvoiceSettings({ workspaceId }: Props) {
       setCurrentValues(values);
       setInitialized(true);
     }
-  }, [isLoading, configsError, configs, initialized, availableGroups]);
+  }, [isLoading, configsError, configs, initialized]);
 
   const updateMutation = useMutation({
     mutationFn: async (values: typeof currentValues) => {
