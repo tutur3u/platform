@@ -72,7 +72,10 @@ export const labsWorldsData = {
   async getLabsWorkspace(serverId, mindWs) {
     const [{ servers }, { boards }] = await Promise.all([
       listHiveServers(),
-      listMindBoards({ workspaceId: resolveMindWorkspaceId(mindWs) }),
+      // Boards only feed the import picker; losing them must not hide Labs.
+      listMindBoards({ workspaceId: resolveMindWorkspaceId(mindWs) }).catch(
+        () => ({ boards: [] })
+      ),
     ]);
     const selected = servers.find((server) => server.id === serverId);
     const detail = selected
