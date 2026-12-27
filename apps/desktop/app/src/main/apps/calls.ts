@@ -117,7 +117,8 @@ export function openAppIn(window: AppsWindow, app: OpenId): void {
 /** Answers the calls of the page. Everything it sends is checked here. */
 export function createAppsCalls(window: AppsWindow, pins: PinFile) {
   const visiblePin = (app: AppId) =>
-    isAvailable(app) && ((app !== 'lumen' && app !== 'habits') || window.own().includes(app));
+    isAvailable(app) &&
+    ((app !== 'lumen' && app !== 'habits') || window.own().includes(app));
   const side = (): Side => {
     if (window.isSignedIn() === null) throw new AppsRefused();
     // The apps that the sidebar shows now, and not those of the other place.

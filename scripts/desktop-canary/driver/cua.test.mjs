@@ -53,23 +53,28 @@ test('rejects truncated and same-size substituted archives', (t) => {
 });
 
 const source = process.env.CUA_INTAKE_FIXTURE;
-test('accepts official bytes and checks both companion files', {
-  skip: !source,
-}, (t) => {
-  const dir = fixture(t);
-  const bundle = archive + '.sigstore.json';
-  for (const name of [archive, bundle, 'cua-driver']) {
-    copyFileSync(join(source, name), join(dir, name));
+test(
+  'accepts official bytes and checks both companion files',
+  {
+    skip: !source,
+  },
+  (t) => {
+    const dir = fixture(t);
+    const bundle = archive + '.sigstore.json';
+    for (const name of [archive, bundle, 'cua-driver']) {
+      copyFileSync(join(source, name), join(dir, name));
+    }
+    verifyCua(dir);
+    for (const name of [bundle, 'cua-driver']) {
+      const path = join(dir, name);
+      const size = name === bundle ? 8741 : 50307360;
+      truncateSync(path, 0);
+      truncateSync(path, size);
+      assert.throws(
+        () => verifyCua(dir),
+        (error) => error.message.startsWith('Wrong SHA-256 for ' + name)
+      );
+      copyFileSync(join(source, name), path);
+    }
   }
-  verifyCua(dir);
-  for (const name of [bundle, 'cua-driver']) {
-    const path = join(dir, name);
-    const size = name === bundle ? 8741 : 50307360;
-    truncateSync(path, 0);
-    truncateSync(path, size);
-    assert.throws(() => verifyCua(dir), (error) =>
-      error.message.startsWith('Wrong SHA-256 for ' + name)
-    );
-    copyFileSync(join(source, name), path);
-  }
-});
+);

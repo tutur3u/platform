@@ -47,7 +47,6 @@ const KINDS = [
   ...Object.keys(TABLE),
   ...APPS.flatMap(({ kinds }) => kinds.map(({ kind }) => kind)),
 ];
-
 const refused = { ok: false, why: 'failed' };
 const cancelled = { ok: false, status: 0, code: 'cancelled' };
 const soon = () => new Promise((resolve) => setImmediate(resolve));
@@ -297,7 +296,14 @@ test('the box reaches its own list, and nobody else reaches any of it', async ()
 
 test('Home reaches its own list, and nobody else reaches any of it', async () => {
   // Written out once more, so that a wider list is seen here.
-  const mine = ['home.state', 'home.refresh', 'home.open', 'home.cards', 'home.arrange', 'home.log'];
+  const mine = [
+    'home.state',
+    'home.refresh',
+    'home.open',
+    'home.cards',
+    'home.arrange',
+    'home.log',
+  ];
   assert.deepEqual([...HOME], mine);
   const { ask, lumen } = await at('/home');
   for (const kind of [undefined, 'note', 'doc', 'cms-entry', 'form'])

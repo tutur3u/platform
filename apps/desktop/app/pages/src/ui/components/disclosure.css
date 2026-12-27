@@ -20,7 +20,8 @@ details[data-disclosure] > summary:hover {
 }
 
 details[data-disclosure] > summary:focus-visible {
-  outline: 2px solid var(--ring);
+  background: var(--muted);
+  outline: var(--focus-width) solid var(--ring);
   outline-offset: 2px;
 }
 

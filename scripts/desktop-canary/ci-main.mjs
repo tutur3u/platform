@@ -1,4 +1,6 @@
 import { appendFileSync } from 'node:fs';
+import { matchesGlob } from 'node:path';
+import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
 
 const repository = 'tutur3u/platform';
@@ -81,25 +83,50 @@ export async function checkMain(env, read = get) {
 }
 
 // Compare directory identities, not the truncated list of files on a large diff.
-async function inputsAt(commit, read) {
-  async function entries(sha) {
-    const { tree, truncated } = await read('git/trees/' + sha);
+async function inputsAt(commit, read, { historical = false } = {}) {
+  async function entries(sha, recursive = false) {
+    const { tree, truncated } = await read(
+      'git/trees/' + sha + (recursive ? '?recursive=1' : '')
+    );
     if (truncated !== false || !Array.isArray(tree))
       throw new Error('Incomplete Desktop inputs');
-    return (path, type = 'tree') => {
+    const lookup = (path, type = 'tree') => {
       const entry = tree.find((item) => item.path === path);
       if (entry?.type !== type || !/^[a-f0-9]{40}$/u.test(entry.sha))
         throw new Error('Missing Desktop input');
       return entry.sha;
     };
+    return { lookup, tree };
   }
-  const root = await entries(commit);
-  const [apps, scripts, github] = await Promise.all(
-    ['apps', 'scripts', '.github'].map((name) => entries(root(name)))
-  );
-  const workflows = await entries(github('workflows'));
+  const { lookup: root } = await entries(commit);
+  const [apps, packages, { lookup: scripts }, { lookup: github }] =
+    await Promise.all([
+      entries(root('apps'), true),
+      entries(root('packages'), true),
+      entries(root('scripts')),
+      entries(root('.github')),
+    ]);
+  const { lookup: workflows } = await entries(github('workflows'));
+  // Desktop checks route existence. Edits to web page bodies do not change routes.
+  const routes = apps.tree
+    .filter(
+      (item) =>
+        item.type === 'blob' && matchesGlob('apps/' + item.path, pagePattern)
+    )
+    .map((item) => item.path)
+    .sort();
+  if (!routes.length) throw new Error('Missing Desktop routes');
   return [
-    apps('desktop'),
+    apps.lookup('desktop'),
+    JSON.stringify(routes),
+    ...sharedInputs.map((path) => {
+      const source = path.startsWith('apps/') ? apps : packages;
+      const relative = path.slice(path.indexOf('/') + 1);
+      // The last Canary may predate a newly staged file.
+      if (historical && !source.tree.some((item) => item.path === relative))
+        return 'absent';
+      return source.lookup(relative, 'blob');
+    }),
     scripts('desktop-canary'),
     scripts('desktop-deployment'),
     scripts('desktop-nightly'),
@@ -152,9 +179,10 @@ export async function shouldBuild(env, read = get) {
       );
     if (!attempted && !unchanged) continue;
     if (run.head_sha === sha) return false;
-    const [before, current] = await Promise.all(
-      [run.head_sha, sha].map((commit) => inputsAt(commit, read))
-    );
+    const [before, current] = await Promise.all([
+      inputsAt(run.head_sha, read, { historical: true }),
+      inputsAt(sha, read),
+    ]);
     return before !== current;
   }
   if (runs.length < count) throw new Error('Incomplete Canary history');

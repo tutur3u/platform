@@ -201,7 +201,11 @@ const vi: Record<OpenId, Words> = {
     'Giáo viên và giảng viên',
     'Lập kế hoạch khóa học và quản lý lớp.',
   ],
-  habits: ['Thói quen', 'Mục tiêu mỗi ngày', 'Theo dõi thói quen trên máy Mac này.'],
+  habits: [
+    'Thói quen',
+    'Mục tiêu mỗi ngày',
+    'Theo dõi thói quen trên máy Mac này.',
+  ],
   lms: ['LMS', 'Quản trị trường học', 'Dành cho quản trị viên trường học.'],
   nova: [
     'Nova',

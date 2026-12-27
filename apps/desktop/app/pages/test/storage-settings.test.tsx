@@ -19,7 +19,7 @@ const draw = (facts: Partial<AppFacts>, language = 'en') => {
       isHere: false,
       hasLumen: true,
       hasEngine: true,
-      apps: ['notes', 'chat', 'tools'],
+      apps: ['notes', 'chat', 'tools', 'habits'],
     },
     ...facts,
   } as AppFacts);
@@ -54,7 +54,7 @@ function expectApps(html: string, language: AppLanguage, hasLumen: boolean) {
   ).map((app) => appName(app, language));
   const { document } = parseHTML(`<html><body>${html}</body></html>`);
   const rows = [...document.querySelectorAll('li')];
-  expect(rows).toHaveLength(hasLumen ? 28 : 27);
+  expect(rows).toHaveLength(expected.length);
   expect(rows.map((row) => row.querySelector('p')?.textContent).sort()).toEqual(
     expected.sort()
   );
@@ -74,9 +74,19 @@ test('the page has one entry for each app, and says each thing once', () => {
     expect(html).toContain(words['storage.says.questions']);
     // Tasks, Calendar, Notes and Chat are in both places, Lumen only here.
     expect(html).toContain(words['storage.both']);
-    expect(count(html, words['storage.says.here'])).toBe(4);
+    expect(count(html, words['storage.says.here'])).toBe(5);
+    const row = html.split('</li>').find((line) =>
+      line.includes('>' + appName('habits', language) + '</p>')
+    );
+    expect(row).toContain(words['storage.says.here']);
+    expect(row).not.toContain(words['storage.says.account']);
     expect(count(html, words['storage.says.inLumen'])).toBe(1);
   }
+});
+
+test('Habits has no storage entry without its local page', () => {
+  const html = draw({ apps: ['notes', 'chat', 'tools'] });
+  expect(html).not.toContain('>' + appName('habits', 'en') + '</p>');
 });
 
 test('without an account no app is in two places', () => {

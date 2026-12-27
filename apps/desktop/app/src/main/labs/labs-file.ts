@@ -72,7 +72,9 @@ function wanted(value: unknown): { lab: Lab | 'computer'; on: boolean } | null {
   if (typeof value !== 'object' || value === null) return null;
   if (Object.keys(value).sort().join() !== 'lab,on') return null;
   const { lab, on } = value as Record<'lab' | 'on', unknown>;
-  return (lab === 'computer' || isLab(lab)) && typeof on === 'boolean' ? { lab, on } : null;
+  return (lab === 'computer' || isLab(lab)) && typeof on === 'boolean'
+    ? { lab, on }
+    : null;
 }
 
 /** What the page Labs in Settings may ask for. */
@@ -91,9 +93,10 @@ export const labsTable = (
     }
     const given = wanted(value);
     // A page may expose the native menu. It can never start the helper.
-    const accepted = given?.lab === 'computer'
-      ? computer?.turn(given.on)
-      : given && labs.turn(given.lab, given.on);
+    const accepted =
+      given?.lab === 'computer'
+        ? computer?.turn(given.on)
+        : given && labs.turn(given.lab, given.on);
     return accepted
       ? { ok: true, value: null }
       : { ok: false, why: 'not-allowed' };

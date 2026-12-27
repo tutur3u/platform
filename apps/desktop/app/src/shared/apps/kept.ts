@@ -75,7 +75,8 @@ export function keptOf(
     label: 'internet',
     says: [word],
   });
-  if (app === 'habits') return hasPage ? { app, places: [onMac('here')] } : null;
+  if (app === 'habits')
+    return hasPage ? { app, places: [onMac('here')] } : null;
   if (app === 'lumen')
     return hasLumen || hasPage ? { app, places: [onMac('here')] } : null;
   if (hasPage && isOnlyHere(app))

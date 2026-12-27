@@ -14,21 +14,26 @@ const CODE = stripTypeScriptTypes(text.slice(START.length));
 const pageOf = (locale: string) =>
   decodeURIComponent(barPageUrl(stringsFor(locale), locale, false));
 
-/** The title that the sidebar's own script gives a button under the pointer. */
-function titleOf(press: string, name: string, keys: string | null) {
+/** The hint that the sidebar's own script gives a button under the pointer. */
+function hintOf(press: string, name: string) {
+  const tip = { hidden: true, textContent: '', style: {}, offsetHeight: 20 };
   const span = { textContent: name, offsetParent: {}, scrollWidth: 1 };
   class Element {
     title = '';
     dataset = { press };
     closest = () => this;
     querySelectorAll = () => [{ ...span, clientWidth: 1 }];
-    querySelector = () => (keys === null ? null : { textContent: keys });
+    matches = (selector: string) =>
+      selector === '[data-app], .library' && press === 'library';
+    getBoundingClientRect = () => ({ top: 20, bottom: 48 });
+    querySelector = () => span;
   }
   const button = new Element();
   let hear: (event: null, state: object) => void = () => assert.fail();
   let point: (event: object) => void = () => assert.fail();
   runInNewContext(CODE, {
     Element,
+    innerHeight: 600,
     ipcRenderer: {
       send: () => {},
       on: (channel: string, run: typeof hear) => {
@@ -40,14 +45,15 @@ function titleOf(press: string, name: string, keys: string | null) {
     },
     document: {
       documentElement: { style: {}, dataset: {} },
-      querySelector: () => null,
+      querySelector: (selector: string) => (selector === '.hint' ? tip : null),
       querySelectorAll: () => [],
     },
   });
   return (folded: boolean) => {
     hear(null, { active: null, look: {}, folded });
     point({ target: button });
-    return button.title;
+    assert.equal(button.title, '');
+    return tip.hidden ? '' : tip.textContent;
   };
 }
 
@@ -123,7 +129,8 @@ test('the row has a person until there are initials, and opens a menu', () => {
 });
 
 test('folded, a button says its name and its key', () => {
-  const search = titleOf('search', 'Search', '⌘K');
-  assert.deepEqual([search(false), search(true)], ['', 'Search ⌘K']);
-  assert.equal(titleOf('library', 'Anna', null)(true), 'Anna');
+  const search = hintOf('search', 'Search');
+  assert.deepEqual([search(false), search(true)], ['Search ⌘K', 'Search ⌘K']);
+  const library = hintOf('library', 'Anna');
+  assert.deepEqual([library(false), library(true)], ['', 'Anna']);
 });

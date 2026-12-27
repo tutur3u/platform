@@ -3,6 +3,18 @@ import { cpSync, globSync, mkdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+export const sharedInputs = [
+  'packages/worlds/src/edufest-hall.ts',
+  'packages/worlds/src/runtime.ts',
+  'packages/worlds/src/sections.ts',
+  'packages/utils/src/app-mounts.ts',
+  'packages/ui/src/components/ui/custom/satellite-workspace-section.tsx',
+  'apps/lumen/app/src/find/match.ts',
+  'apps/lumen/app/src/domain/words.ts',
+  'apps/lumen/app/src/domain/unicode.ts',
+];
+export const pagePattern = 'apps/*/src/app/**/page.*';
+
 export function prepare(destination) {
   const root = realpathSync(resolve(import.meta.dirname, '../..'));
   const folder = join(
@@ -24,18 +36,8 @@ export function prepare(destination) {
   };
   copy('apps/desktop/app', 'apps/desktop/app');
   // The desktop tests compare real web routes and shared implementations.
-  for (const file of [
-    'packages/worlds/src/edufest-hall.ts',
-    'packages/worlds/src/runtime.ts',
-    'packages/worlds/src/sections.ts',
-    'packages/utils/src/app-mounts.ts',
-    'packages/ui/src/components/ui/custom/satellite-workspace-section.tsx',
-    'apps/lumen/app/src/find/match.ts',
-    'apps/lumen/app/src/domain/words.ts',
-    'apps/lumen/app/src/domain/unicode.ts',
-  ])
-    copy(file, file);
-  for (const page of globSync('apps/*/src/app/**/page.*', { cwd: root })) {
+  for (const file of sharedInputs) copy(file, file);
+  for (const page of globSync(pagePattern, { cwd: root })) {
     copy(page, page);
   }
   copy('scripts/desktop-canary/template', 'scripts');

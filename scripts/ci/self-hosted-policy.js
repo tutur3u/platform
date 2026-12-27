@@ -119,12 +119,16 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
   // One of two hosted Macs, chosen when the release is started by hand.
   if (chosenMac.has(file) && route === '${{ inputs.runner }}') {
     const input = workflow.on?.workflow_dispatch?.inputs?.runner;
-    const triggers = Object.keys(workflow.on ?? {}).sort().join();
+    const triggers = Object.keys(workflow.on ?? {})
+      .sort()
+      .join();
     const exact =
       (triggers === 'workflow_dispatch' ||
         (file === 'desktop-nightly-release.yaml' &&
           triggers === 'schedule,workflow_dispatch' &&
-          job.if?.startsWith("inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' &&") &&
+          job.if?.startsWith(
+            "inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' &&"
+          ) &&
           !job.if.includes('||'))) &&
       input?.type === 'choice' &&
       JSON.stringify(input.options) === '["macos-latest","macos-15"]';

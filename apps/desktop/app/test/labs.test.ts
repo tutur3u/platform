@@ -105,12 +105,16 @@ test('Computer use is session-only and the page cannot name a task or mode', asy
   };
   const calls = createOwnCalls([labsTable(labs, computer)], () => true);
   for (const extra of [{ mode: 'full' }, { task: 'test' }, { path: 'other' }])
-    assert.deepEqual(await calls('labs.set', { ...set, ...extra }, way), notAllowed);
+    assert.deepEqual(
+      await calls('labs.set', { ...set, ...extra }, way),
+      notAllowed
+    );
   assert.equal(computer.enabled, false);
   assert.deepEqual(await calls('labs.set', set, way), fine);
   assert.equal(computer.enabled, true);
   assert.deepEqual(await calls('labs.state', null, way), {
-    ok: true, value: { ...labs.state, computer: true },
+    ok: true,
+    value: { ...labs.state, computer: true },
   });
   labs.turn('tabs', true);
   assert.equal('computer' in JSON.parse(readFileSync(path, 'utf8')), false);

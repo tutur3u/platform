@@ -158,12 +158,20 @@ async function run() {
     })()`);
     assert.ok(layout.gap >= 0 && Math.abs(layout.offset) < 0.1);
     assert.deepEqual(layout.fold, [80, 10, 112]);
-    await ask("document.querySelector('.search').blur(); document.querySelector('.search').focus()");
+    await ask(
+      "document.querySelector('.search').blur(); document.querySelector('.search').focus()"
+    );
     assert.equal(await seen('.hint'), 1);
-    assert.equal(await ask("document.querySelector('.hint').textContent"), 'Search ⌘K');
+    assert.equal(
+      await ask("document.querySelector('.hint').textContent"),
+      'Search ⌘K'
+    );
     assert.equal(await seen('[data-press=fold]'), 1);
     assert.equal(await seen('[data-press=auto]'), 0);
-    assert.equal(await ask("document.documentElement.dataset.folded"), folded ? 'yes' : 'no');
+    assert.equal(
+      await ask('document.documentElement.dataset.folded'),
+      folded ? 'yes' : 'no'
+    );
   };
   await checkSearch(false);
   bar.setFolded(true);

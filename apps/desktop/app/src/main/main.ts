@@ -165,7 +165,8 @@ function showWindow(initialUrl?: string): void {
   // Until somebody unlocks it, there is no page at all.
   if (lock?.holds(initialUrl)) return lock.showBare();
   planner ??= openPlanner();
-  if (LUMEN_WINDOW) place ??= openPlace(join(app.getPath('userData'), 'window.json'), screen);
+  if (LUMEN_WINDOW)
+    place ??= openPlace(join(app.getPath('userData'), 'window.json'), screen);
   if (lumen === undefined) lumen = prepareLumen(() => appWindow, refused);
   pages ??= preparePages(planner.thisMac);
   // The planner is only for the Mac so far.
