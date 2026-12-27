@@ -489,8 +489,8 @@
       "uses": 10,
       "gap": "opennext-web-families",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/1e704f19821010a6e119aa4a6eadc7e801c21117",
-        "reason": "The no-downgrade guard gates the gateway upload and traffic steps on one CI-served path. Lines fell from 12 to 10 and uses from 14 to 11, and the remaining Wrangler gateway publish call fell from 2 to 1."
+        "decision": "https://github.com/tutur3u/platform/commit/129ec039cd38f96fed845e374fff71bbd6ad5b42",
+        "reason": "Gateway family inventory uses the project cf CLI. Config filenames and the existing OpenNext family publisher remain until the corresponding build-output qualification."
       },
       "digest": "cef5cecf40e997a1e02a538db816b4bfb70954ee26764f276965dd877bed0988"
     },
@@ -2967,8 +2967,8 @@
       "uses": 4,
       "gap": "opennext-web-families",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/4178955fdab0990a8e70b0cafbb014b2f4050751",
-        "reason": "family-spec reads the OpenNext family config path. Duplicate comments no longer name Wrangler, so lines and uses stay 5. It does not invoke the CLI or publish."
+        "decision": "https://github.com/tutur3u/platform/commit/129ec039cd38f96fed845e374fff71bbd6ad5b42",
+        "reason": "Gateway family inventory uses the project cf CLI. Config filenames and the existing OpenNext family publisher remain until the corresponding build-output qualification."
       },
       "digest": "9e9ab7d6381e2fe481a535e7350f6963508539aea5cca86804ace0eade62ade9"
     },
