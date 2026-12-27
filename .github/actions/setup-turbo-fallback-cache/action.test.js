@@ -179,13 +179,8 @@ test('only Type Check opts in; tasks and credential gates stay independent of ar
           step.uses === './.github/actions/run-with-turbo-remote-cache'
         ) {
           assert.doesNotMatch(step.if, /cache-hit|cache-matched-key/);
-          assert.match(step.with.token, /github\.ref == 'refs\/heads\/main'/);
-          assert.match(
-            step.with.token,
-            /github\.ref == 'refs\/heads\/production'/
-          );
-          assert.match(step.with.token, /github\.actor != 'dependabot\[bot\]'/);
-          assert.match(step.with.token, /github\.event_name != 'pull_request'/);
+          for (const key of ['token', 'api', 'team', 'signature-key'])
+            assert.equal(step.with[key], undefined);
         }
       }
     }

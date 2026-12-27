@@ -1,0 +1,62 @@
+name: Share bounded Turbo task snapshots
+description: Read signed main entries and save successful tasks within their GitHub ref.
+inputs:
+  family:
+    description: Type Check or unit test shard
+    required: true
+  phase:
+    description: restore before tasks or save after successful tasks
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      env:
+        SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        SNAPSHOT_FAMILY: ${{ inputs.family }}
+        SNAPSHOT_PHASE: plan
+      run: node scripts/ci/turbo-snapshot.js
+    - name: Restore signed baseline
+      if: inputs.phase == 'restore' && steps.plan.outputs.scope != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: .turbo/snapshot-main
+        key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-main-${{ steps.plan.outputs.base }}
+        restore-keys: |
+          turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-main-
+    - name: Restore this pull request's additions
+      if: inputs.phase == 'restore' && startsWith(steps.plan.outputs.scope, 'pr-')
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: .turbo/snapshot-${{ steps.plan.outputs.scope }}
+        key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-${{ steps.plan.outputs.scope }}-${{ github.sha }}
+        restore-keys: |
+          turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-${{ steps.plan.outputs.scope }}-
+    - id: snapshot
+      if: steps.plan.outputs.scope != ''
+      shell: bash
+      env:
+        SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        SNAPSHOT_FAMILY: ${{ inputs.family }}
+        SNAPSHOT_PHASE: ${{ inputs.phase }}
+      run: node scripts/ci/turbo-snapshot.js
+    - name: Stage new main results for the isolated signing job
+      if: inputs.phase == 'save' && steps.plan.outputs.scope == 'main' && steps.snapshot.outputs.ready == 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: turbo-candidate-${{ inputs.family }}-${{ github.run_attempt }}
+        path: .turbo/snapshot-main
+        retention-days: 1
+        include-hidden-files: true
+        if-no-files-found: error
+    - name: Save only this pull request's additions
+      if: inputs.phase == 'save' && startsWith(steps.plan.outputs.scope, 'pr-') && steps.snapshot.outputs.ready == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .turbo/snapshot-${{ steps.plan.outputs.scope }}
+        key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-${{ steps.plan.outputs.scope }}-${{ github.sha }}

@@ -3,26 +3,22 @@ const test = require('node:test');
 const {
   cacheAction,
   cacheBindings,
-  secrets,
-  vars,
-  workflow,
 } = require('./turbo-unit-cache-test-helper');
 
 function cacheInputs(t, github, jobId = 'test-shards') {
   const { steps } = cacheBindings(t, github, jobId);
   const consumers = steps.filter((step) => step.uses === cacheAction);
-  assert.equal(consumers.length, jobId === 'test-shards' ? 3 : 2);
-  if (jobId === 'test-shards') {
-    for (const step of consumers) {
-      assert.equal(step.with['require-signature'], 'true');
-    }
-  }
+  assert.equal(consumers.length, 2);
   return consumers.map((step) =>
     ['api', 'team', 'token', 'signature-key'].map((key) => step.with[key] ?? '')
   );
 }
 
 for (const [event_name, ref, actor = 'maintainer'] of [
+  ['push', 'refs/heads/main'],
+  ['workflow_dispatch', 'refs/heads/main'],
+  ['push', 'refs/heads/production'],
+  ['workflow_dispatch', 'refs/heads/production'],
   ['workflow_dispatch', 'refs/heads/Main'],
   ['Push', 'refs/heads/main'],
   ['workflow_dispatch', 'refs/heads/MAIN'],
@@ -41,54 +37,69 @@ for (const [event_name, ref, actor = 'maintainer'] of [
       ['', '', '', ''],
       ['', '', '', ''],
     ];
-    assert.deepEqual(cacheInputs(t, github), [['', '', '', ''], ...local]);
+    assert.deepEqual(cacheInputs(t, github), local);
     if (event_name === 'pull_request' || event_name === 'merge_group') {
       assert.deepEqual(cacheInputs(t, github, 'test-shards-pr'), local);
     }
   });
 }
 
-for (const event_name of ['push', 'workflow_dispatch']) {
-  for (const ref of ['refs/heads/main', 'refs/heads/production']) {
-    test(`unit cache receives signed inputs for ${event_name} ${ref}`, (t) => {
-      const signed = [
-        'https://turbo-cache.tuturuuu.com',
-        'tuturuuu',
-        secrets.TURBO_CACHE_GHA_TOKEN,
-        secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY,
-      ];
-      assert.deepEqual(
-        cacheInputs(t, {
-          event_name,
-          ref,
-          actor: 'maintainer',
-        }),
-        [signed, signed, signed]
+test('only isolated main jobs can sign task snapshots', () => {
+  for (const file of [
+    'turbo-unit-tests.yaml',
+    'type-check.yaml',
+    'app-builds-affected.yaml',
+  ]) {
+    const { jobs } = require('./workflow-yaml-test-helper').readWorkflow(file);
+    for (const [id, job] of Object.entries(jobs)) {
+      if (!['recover-snapshots', 'publish-snapshots'].includes(id)) {
+        assert.doesNotMatch(
+          JSON.stringify(job),
+          /secrets\.TURBO_|turbo-setup-cache/
+        );
+        continue;
+      }
+      assert.equal(job.environment, 'turbo-cache-main');
+      assert.equal(job['runs-on'], 'ubuntu-latest');
+      assert.deepEqual(job.permissions, { contents: 'read' });
+      for (const guard of [
+        "github.event_name != 'merge_group'",
+        "github.ref == 'refs/heads/main'",
+        "github.repository == 'tutur3u/platform'",
+        'github.run_attempt == 1',
+        "github.actor != 'dependabot[bot]'",
+        "github.triggering_actor != 'dependabot[bot]'",
+      ])
+        assert.ok(job.if.includes(guard));
+      assert.doesNotMatch(
+        JSON.stringify(job),
+        /cache\/restore|bun install|secrets: inherit/
       );
-    });
-  }
-}
-
-test('the repository switch keeps the signed types step local', (t) => {
-  vars.TURBO_REMOTE_CACHE_DISABLED = 'true';
-  t.after(() => delete vars.TURBO_REMOTE_CACHE_DISABLED);
-  const [seed] = cacheInputs(t, {
-    event_name: 'push',
-    ref: 'refs/heads/main',
-    actor: 'maintainer',
-  });
-  assert.equal(seed[0], '');
-});
-
-test('only the trusted unit job runs the signed setup client', () => {
-  const seed = workflow.jobs['test-shards'].steps.find(
-    (step) => step.name === 'Seed or restore signed types build'
-  );
-  assert.equal(seed.uses, cacheAction);
-  assert.match(seed.with.command, /turbo-setup-cache\.mjs --seed/u);
-  assert.doesNotMatch(seed.with.command, /--restore|turbo:local/u);
-  for (const [id, job] of Object.entries(workflow.jobs)) {
-    if (id === 'test-shards') continue;
-    assert.doesNotMatch(JSON.stringify(job), /turbo-setup-cache/u, id);
+      assert.equal(job.steps[0].with['persist-credentials'], false);
+      assert.equal(job.steps[0].with.ref, '${{ github.sha }}');
+      if (id === 'recover-snapshots') {
+        assert.match(job.if, /github\.event_name == 'workflow_dispatch'/);
+        assert.doesNotMatch(
+          JSON.stringify(job),
+          /SIGNING_KEY|SNAPSHOT_METHOD":"PUT/
+        );
+        assert.equal(
+          job.steps.find((x) => x.id === 'recovered').env.SNAPSHOT_METHOD,
+          'GET'
+        );
+        continue;
+      }
+      assert.equal(
+        job.steps.filter((x) =>
+          JSON.stringify(x).includes('TURBO_SNAPSHOT_SIGNING_KEY')
+        ).length,
+        1
+      );
+      assert.match(
+        job.steps.find((x) => x.id === 'signed').env.SNAPSHOT_SIGNING_KEY,
+        /secrets\.TURBO_SNAPSHOT_SIGNING_KEY/
+      );
+    }
+    assert.ok(jobs['publish-snapshots']);
   }
 });

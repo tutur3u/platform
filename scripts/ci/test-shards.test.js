@@ -112,6 +112,22 @@ test('new suites join automatically and generated/dependency files do not inflat
   assert.throws(() => discoverPackages(fixture), /Invalid test workspace/);
 });
 
+test('estimated suite growth preserves the placement of measured suites', () => {
+  const measured = [30, 20, 12, 8].map((weight) => ({
+    name: String(weight),
+    weight,
+  }));
+  const placement = (weight) =>
+    planShards([...measured, { name: 'new', estimated: true, weight }], 2).map(
+      (shard) => shard.packages.filter((name) => name !== 'new')
+    );
+  assert.deepEqual(placement(1), placement(50));
+  assert.deepEqual(placement(50), [
+    ['30', '8'],
+    ['20', '12'],
+  ]);
+});
+
 test('largest suites start in separate shards and invalid or empty shards fail', () => {
   const packages = [10, 20, 30, 40].map((weight) => ({
     name: `pkg-${weight}`,

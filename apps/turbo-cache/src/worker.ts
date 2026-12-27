@@ -116,7 +116,7 @@ async function handleArtifacts(
 
   if (pathname === '/v8/artifacts/status' && method === 'GET') {
     const snapshot: unknown = await budgetStub(env)
-      .fetch('https://budget/state?status')
+      .fetch(`https://budget/state?status&reads=${token.read.length}`)
       .then((response) => (response.ok ? response.json() : null))
       .catch(() => null);
     const now = state.now();

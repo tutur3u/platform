@@ -2,6 +2,14 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "test": {
+      "env": ["$TURBO_EXTENDS$", "LIVE_MINT_TEST_REDIS_DISPOSABLE"],
+      "passThroughEnv": [
+        "$TURBO_EXTENDS$",
+        "LIVE_MINT_TEST_REDIS_PORT",
+        "LIVE_MINT_TEST_REDIS_SOCKET"
+      ]
+    },
     "type-check": {
       "inputs": ["$TURBO_EXTENDS$", ".dev.vars*", ".env*"],
       "outputs": [
