@@ -138,7 +138,7 @@
       "uses": 4,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "decision": "https://github.com/tutur3u/platform/commit/18608884707ddd66857613a7cf61b19d0d1cb380",
         "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
       "digest": "276a2c0cb728714b1777abf8b337b6a40b7392f614460ed62d338f02560d52e0"
@@ -168,7 +168,7 @@
       "uses": 2,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "decision": "https://github.com/tutur3u/platform/commit/18608884707ddd66857613a7cf61b19d0d1cb380",
         "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
       "digest": "d48348fa0149b4840239817d34a82c8597ca6ac5ec15e886ed4edaad5923d9d6"
@@ -178,7 +178,7 @@
       "uses": 2,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/69e568ff751709863c04cd93ee6e28df165fb855",
+        "decision": "https://github.com/tutur3u/platform/commit/c9b0e6b7f350c91c1ecbab62950bc91058f7414b",
         "reason": "ci(colab): compare baked Worker and static assets with cf before the SQLite cutover"
       },
       "digest": "70f937db0a69fa15a6c6ee12c8bae5d32a17455c024d5e9072e844596b08d758"
@@ -238,7 +238,7 @@
       "uses": 1,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "decision": "https://github.com/tutur3u/platform/commit/18608884707ddd66857613a7cf61b19d0d1cb380",
         "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
       "digest": "21b728d557b8a474e2fc8b23403773fe19ea5135689d950499755feef54151b7"
@@ -288,7 +288,7 @@
       "uses": 8,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "decision": "https://github.com/tutur3u/platform/commit/18608884707ddd66857613a7cf61b19d0d1cb380",
         "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
       "digest": "ec4798703ffab722a6dac570cc8be1cd9a1667462fed144dd3d0fd0f2f5b3593"
@@ -328,7 +328,7 @@
       "uses": 1,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "decision": "https://github.com/tutur3u/platform/commit/18608884707ddd66857613a7cf61b19d0d1cb380",
         "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
       "digest": "fd80840e0ca9aeb24af8ad5857f1f12fe9748dd81423e412cc05154218cb2241"
@@ -409,7 +409,7 @@
       "uses": 8,
       "gap": "paused-runtime",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/29d81e7de675e173e4272816c7fa93e592237110",
+        "decision": "https://github.com/tutur3u/platform/commit/ba0c22554a1f8df13ce9fc63e932fee78507d5e1",
         "reason": "ci(preview): fail closed on missing or invalid cf secret inventories"
       },
       "digest": "31c696b2bad512fd588ab597111acbfbedd37bc74bd030b09130eca75f0bc740"
@@ -489,7 +489,7 @@
       "uses": 10,
       "gap": "opennext-web-families",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/37077f02bc10da27c32fdf817cdbdf69f7ea25d4",
+        "decision": "https://github.com/tutur3u/platform/commit/836d9e18d96c533aaeb4353a9846b059dabbcd38",
         "reason": "ci(web): qualify every OpenNext family upload with cf before admission"
       },
       "digest": "cef5cecf40e997a1e02a538db816b4bfb70954ee26764f276965dd877bed0988"
@@ -1239,7 +1239,7 @@
       "uses": 1,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/6bef3639a597bf10244a0c6b5587a1f7b820e818",
+        "decision": "https://github.com/tutur3u/platform/commit/a6a16d9d089003269c957a26b71cfd2cd4f5e36d",
         "reason": "feat(lettin): pin D1 migration targets and use cf for local fixtures and migrations"
       },
       "digest": "1f6fc0c17236885fd25a391298f3d3c48d869ec8d057a0c47692394f921ace4b"
@@ -2417,7 +2417,7 @@
       "uses": 1,
       "gap": "paused-runtime",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/818c6cad8f0988c8ce2458891b85a8e97181120d",
+        "decision": "https://github.com/tutur3u/platform/commit/783f6337698b6c71456122a7ec53d457ec35c029",
         "reason": "ci: pin cf at the root and recognize Cloudflare writes in release checks"
       },
       "digest": "9021311fadc0d2c535cbdd48c2fbe59327028b8c019dda37e1271986fb29ecbd"
@@ -2617,7 +2617,7 @@
       "uses": 20,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "decision": "https://github.com/tutur3u/platform/commit/18608884707ddd66857613a7cf61b19d0d1cb380",
         "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
       "digest": "a0162f65475a29307f2703a3718c04c41bb9c72bd073a6a74768c9b9f1fb118e"
@@ -2647,7 +2647,7 @@
       "uses": 1,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9244f420a8ee3f73209fba2e7c30e68a439d93ab",
+        "decision": "https://github.com/tutur3u/platform/commit/18608884707ddd66857613a7cf61b19d0d1cb380",
         "reason": "ci(workers): verify native bundles and generated bindings with project cf"
       },
       "digest": "07f9f12822bc9078aeb3083b602a99f8aa329feb91b06c5af43150f5ef7b2031"
@@ -2947,7 +2947,7 @@
       "uses": 4,
       "gap": "opennext-web-families",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9a8e2448b26636d7038f423910f241c23379486e",
+        "decision": "https://github.com/tutur3u/platform/commit/433b8c7eb561de376fa740bc445be18f940644ce",
         "reason": "Gateway family inventory uses the project cf CLI. Config filenames and the existing OpenNext family publisher remain until the corresponding build-output qualification."
       },
       "digest": "9e9ab7d6381e2fe481a535e7350f6963508539aea5cca86804ace0eade62ade9"
@@ -3507,7 +3507,7 @@
       "uses": 9,
       "gap": "paused-runtime",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/818c6cad8f0988c8ce2458891b85a8e97181120d",
+        "decision": "https://github.com/tutur3u/platform/commit/783f6337698b6c71456122a7ec53d457ec35c029",
         "reason": "ci: pin cf at the root and recognize Cloudflare writes in release checks"
       },
       "digest": "ba218fecaefd5d0ac10d9072911bbc20972ff9087b8c18f4880c78cb4af3c844"
