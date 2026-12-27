@@ -163,9 +163,7 @@ function Notice({
             disabled={busy}
             onCheckedChange={(value) => setAgrees(value === true)}
           />
-          <Label htmlFor="val-agree" className="leading-snug">
-            {t('val.notice.agree')}
-          </Label>
+          <Label htmlFor="val-agree">{t('val.notice.agree')}</Label>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
