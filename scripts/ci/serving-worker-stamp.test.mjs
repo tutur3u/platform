@@ -143,3 +143,21 @@ test('stamping needs a full sha, a free module name and run_worker_first', () =>
     /already bound to something else/
   );
 });
+
+test('missing mounted assets cannot be cached by a browser or CDN', async () => {
+  const module = await stampedEntry(
+    `export default {fetch(){return new Response(null,{status:404,headers:{'Cache-Control':'public, max-age=500'}})}}`
+  );
+  const response = await module.default.fetch(
+    new Request('https://tuturuuu.com/contacts/assets/missing.js'),
+    metadata
+  );
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get(BUILD_STAMP_HEADER), STAMP);
+  for (const name of [
+    'Cache-Control',
+    'CDN-Cache-Control',
+    'Cloudflare-CDN-Cache-Control',
+  ])
+    assert.equal(response.headers.get(name), 'no-store');
+});

@@ -1,0 +1,37 @@
+/* A recording that stays on this Mac: under its message and in the settings. */
+.kept-sound {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.kept-sound-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.kept-message {
+  width: min(100%, 22rem);
+  margin-inline-start: auto;
+}
+
+.kept-message .kept-sound:not([data-open]) {
+  justify-content: flex-end;
+}
+
+.kept-list > li {
+  padding: 0.5rem 1rem;
+}
+
+@media (width >= 48rem) {
+  .kept-list > li {
+    padding-inline: 1.25rem;
+  }
+}
+
+.kept-list > li + li {
+  border-block-start: 1px solid var(--border);
+}

@@ -1,16 +1,28 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import type test from 'node:test';
+import { onPlaceNews } from '../src/main/app-place.ts';
 import { AppUse } from '../src/main/app-use.ts';
+import type { PinFile } from '../src/main/apps/pin-file.ts';
+import type { BarFold } from '../src/main/bar-fold.ts';
 import { SESSION_PARTITION } from '../src/main/config.ts';
-import type { Lumen } from '../src/main/lumen/lumen.ts';
+import type { HomeInWindow } from '../src/main/home/start.ts';
+import type { Libraries } from '../src/main/libraries/libraries.ts';
+import type { Lumen } from '../src/main/covers.ts';
+import type { OwnPages } from '../src/main/pages/own-pages.ts';
+import type {
+  OverPages,
+  SettingsPages,
+} from '../src/main/pages/settings-pages.ts';
 import { PendingLogin } from '../src/main/oauth.ts';
+import type { SideLists } from '../src/main/side/lists.ts';
 import { stringsFor } from '../src/main/strings.ts';
 import { FirstStart } from '../src/main/this-mac/first-start.ts';
 import type { Refusal } from '../src/main/this-mac/gate.ts';
 import { Notes } from '../src/main/this-mac/notes.ts';
 import { ThisMac } from '../src/main/this-mac/this-mac.ts';
 import {
+  type BaseWindow as FakeWindow,
   type FakeContents,
   seen,
   signIn,
@@ -38,6 +50,16 @@ export const refusal = {
   looked: Promise.resolve(),
 };
 
+/** What the sidebar of the next windows remembers, and what it can name. */
+export const sidebar = {
+  fold: null as BarFold | null,
+  libraries: null as Libraries | null,
+  /** The app's own Home, as its switch in Labs stands. */
+  home: undefined as HomeInWindow | undefined,
+  /** The lists beside the pages. Without it, those of the own pages. */
+  side: undefined as SideLists | undefined,
+};
+
 /** The window of the app, with someone signed in or, with null, nobody. */
 export async function openWindow(
   t: test.TestContext,
@@ -47,7 +69,11 @@ export async function openWindow(
   mac?: Opened,
   lumen: Lumen | null = null,
   // This file exists everywhere, so the first page does not come.
-  firstStart = new FirstStart('/dev/null', true)
+  firstStart = new FirstStart('/dev/null', true),
+  pages: OwnPages | null = null,
+  pins?: PinFile,
+  settings: SettingsPages | null = null,
+  search: { pages: OverPages; isOn(): boolean } | null = null
 ) {
   seen.contents.length = 0;
   seen.questions = 0;
@@ -68,6 +94,8 @@ export async function openWindow(
   await signIn(person);
   /** What the menu heard about the first page. */
   const choices: boolean[] = [];
+  /** How often it heard that this Mac was chosen, or no longer is. */
+  const places: boolean[] = [];
   const app = createAppWindow({
     locale: 'en',
     text,
@@ -77,11 +105,19 @@ export async function openWindow(
     notes: new Notes(thisMac, Date.now),
     firstStart,
     lumen,
+    pages,
+    side: sidebar.side ?? pages?.side,
+    settings,
+    search,
+    ...(sidebar.fold && { fold: sidebar.fold }),
+    libraries: sidebar.libraries,
+    setMode() {},
+    pins,
+    home: sidebar.home,
     choosing: (is) => choices.push(is),
-    stayed() {},
-    restart: () => (seen.restarts += 1),
     ...(start && { initialUrl: start }),
   });
+  onPlaceNews(() => places.push(app.apps.isHere()));
   t.after(() => {
     app.window.destroy();
     for (const contents of seen.contents) contents.close();
@@ -96,6 +132,12 @@ export async function openWindow(
   assert.ok(bar);
   /** Clicks an app in the bar, which then holds the keyboard. */
   const press = (name: string) => bar.ipc.emit('bar:open', {}, name);
+  /** Opens the menu of the libraries in the sidebar and chooses there. */
+  const choose = (library: 'Online' | 'Only on this Mac') => {
+    bar.ipc.emit('bar:press', {}, 'library');
+    assert.ok(seen.menu);
+    seen.menu.choose(library);
+  };
   /** The web pages in the order they opened. */
   const page = (index: number) => {
     const found = seen.contents.filter(isWeb);
@@ -106,9 +148,17 @@ export async function openWindow(
   const web = () => seen.contents.filter(isWeb);
   const own = () =>
     seen.contents.filter((contents) => !isBar(contents) && !isWeb(contents));
+  /** Everything but Settings, which lies over it. */
+  const stage = () => {
+    const behind = (app.window as unknown as FakeWindow).stage.children.find(
+      (child) => !(child instanceof WebContentsView)
+    );
+    assert.ok(behind);
+    return behind;
+  };
   /** The web page nearest to the person, or the screens of this Mac. */
   const front = () => {
-    const [top] = app.window.contentView.children.slice(-1);
+    const [top] = stage().children.slice(-1);
     if (top instanceof WebContentsView) return top.webContents;
     return top?.children.length ? 'this mac' : undefined;
   };
@@ -118,23 +168,36 @@ export async function openWindow(
       active: string | null;
       signedIn: boolean;
       waiting: boolean;
+      here: boolean;
+      library: string;
+      saves: 'mac' | null;
+      leaving: boolean;
+      folded: boolean;
+      profile: { name: string; initials: string; badge: string } | null;
     };
   /** The bar as the person sees it: its place, or null without it. */
   const barAt = () => {
     const isBarView = (view: unknown) =>
       view instanceof WebContentsView && view.webContents === bar;
-    const view = app.window.contentView.children.find(isBarView);
+    const view = stage().children.find(isBarView);
     const found = view as unknown as WebContentsView | undefined;
     return found?.shown ? found.bounds.x : null;
   };
   return {
-    ...{ app, bar, barAt, choices, front, mac, marked, own },
-    ...{ page, press, text, thisMac, web },
+    ...{ app, bar, barAt, choices, choose, front, mac, marked, own, places },
+    ...{ page, press, stage, text, thisMac, web },
   };
 }
 
-/** Lets a load that has started arrive. */
-export const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+/**
+ * Lets a load that has started arrive, and then every answer that a page has
+ * under way. On a busy computer the pause can end before the first of them.
+ */
+export async function tick(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  for (let turn = 0; turn < 3; turn += 1)
+    await new Promise((resolve) => setImmediate(resolve));
+}
 
 export const real = (contents: FakeContents) =>
   contents as unknown as Electron.WebContents;

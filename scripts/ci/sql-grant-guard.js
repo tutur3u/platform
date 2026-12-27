@@ -182,9 +182,24 @@ function routineKey(name, types) {
 
 const { nestedBodyGrants } = require('./sql-grant-guard-body');
 
-function scanSql(sql, { definerRule }) {
-  const { statements, comments } = parseStatements(sql);
-  const findings = nestedBodyGrants(sql);
+function scanFile(sql, { definerRule, rollback }) {
+  const parsed = parseStatements(sql);
+  return {
+    code: parsed.lexed.code,
+    diagnostics: [
+      ...scanRules(parsed, definerRule),
+      ...extensionRules(parsed, { rollback }),
+    ],
+  };
+}
+
+function scanSql(sql, { definerRule } = {}) {
+  return scanRules(parseStatements(sql), definerRule);
+}
+
+function scanRules(parsed, definerRule) {
+  const { statements, comments } = parsed;
+  const findings = nestedBodyGrants(parsed);
   const definers = [];
   const revoked = new Map();
 
@@ -350,11 +365,14 @@ function routineGrantFindings(statement, comments, reviewedExceptions) {
 }
 
 // Internal and trigger routines can explicitly declare that no grant is intended.
-function scanExtensions(
-  sql,
-  { rollback = false, reviewedExceptions = true } = {}
+function scanExtensions(sql, options = {}) {
+  return extensionRules(parseStatements(sql), options);
+}
+
+function extensionRules(
+  { statements, comments, lexed },
+  { rollback = false, reviewedExceptions = true }
 ) {
-  const { statements, comments } = parseStatements(sql);
   const noGrant = comments.some(({ text }) =>
     /^\s*tuturuuu:\s*no-grant\s*\((?:internal|trigger)\)\s*$/.test(text)
   );
@@ -378,13 +396,12 @@ function scanExtensions(
       return;
     findings.push({ rule, line: statement.startLine, detail });
   };
-  if (/\bset\s+u&"/i.test(lexSql(sql).code))
+  if (/\bset\s+u&"/i.test(lexed.code))
     findings.push({
       rule: 'function-acl',
       line: 1,
       detail: 'Unicode escaped identifiers require explicit security review',
     });
-  const lexed = lexSql(sql);
   for (const configuration of lexed.configurations) {
     findings.push({
       rule:
@@ -408,6 +425,7 @@ function scanExtensions(
     });
 
   lexed.bodies.forEach((body, index) => {
+    if (!/\bexecute\b/i.test(body)) return;
     const line = lexed.bodyLines[index];
     const owner = statements.find(
       (s) => s.startLine <= line && s.endLine >= line
@@ -659,6 +677,7 @@ module.exports = {
   formatLegacyReport,
   lexSql,
   scanSql,
+  scanFile,
   splitStatements,
   listSqlFiles,
   scanExtensions,

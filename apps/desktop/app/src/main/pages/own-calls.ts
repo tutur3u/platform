@@ -1,0 +1,143 @@
+import type { OwnAnswer } from '../../shared/own-calls.ts';
+import { type AppActions, createCalls } from '../this-mac/calls.ts';
+import type { ThisMac } from '../this-mac/this-mac.ts';
+import type { Page } from './bridge.ts';
+
+/** Far more than anybody clicks or types, but an end to a script gone wild. */
+const RATE = { calls: 300, within: 10_000 };
+const FAILED: OwnAnswer = { ok: false, why: 'failed' };
+const UNKNOWN: OwnAnswer = { ok: false, why: 'unknown' };
+
+/**
+ * What one part of the app offers to the pages. Each part has a table of its
+ * own; a new name needs a security review. It checks every value it gets.
+ */
+export type OwnTable = {
+  names: readonly string[];
+  /** Those of them that do nothing without a click or a key just before. */
+  afterClick?: readonly string[];
+  /**
+   * Those that open a window of the system or ask the person something. Only
+   * one of them runs at a time, whichever part of the app it belongs to.
+   */
+  asks?: readonly string[];
+  run(
+    name: string,
+    value: unknown,
+    /**
+     * False once the page is gone or the app is locked. Ask again after every
+     * wait, before anything is written.
+     */
+    isCurrent: () => boolean,
+    /** The loaded page that asks. After loading again it is another one. */
+    page: Page
+  ): OwnAnswer | Promise<OwnAnswer>;
+};
+
+/** The page that asks. */
+export type Asking = {
+  /** Uses up the click. */
+  wasClicked(): boolean;
+  /** Settings lies over the page, so nobody can have clicked there. */
+  isBehind?(): boolean;
+  /** Each view has a rate of its own. */
+  view?: string;
+  page: Page;
+};
+
+export type OwnCalls = (
+  name: unknown,
+  value: unknown,
+  asking: Asking
+) => Promise<OwnAnswer>;
+
+export function createOwnCalls(
+  tables: readonly OwnTable[],
+  /** False while the app is locked. Then nothing is answered. */
+  isOpen: () => boolean,
+  clock = Date.now
+): OwnCalls {
+  const all = new Map<string, OwnTable>();
+  for (const table of tables)
+    for (const name of table.names) {
+      if (all.has(name)) throw new Error(`Two tables have the call ${name}`);
+      all.set(name, table);
+    }
+  const rates = new Map<string, number[]>();
+  let isAsking = false;
+  return async (name, value, { wasClicked, isBehind, view = '', page }) => {
+    const now = clock();
+    const recent = (rates.get(view) ?? []).filter(
+      (at) => now - at < RATE.within
+    );
+    rates.set(view, recent);
+    if (recent.length >= RATE.calls || !isOpen()) return FAILED;
+    recent.push(now);
+    const table = typeof name === 'string' ? all.get(name) : undefined;
+    if (!table || typeof name !== 'string') return FAILED;
+    const asks = table.asks?.includes(name) ?? false;
+    const isClick = table.afterClick?.includes(name) ?? false;
+    if ((asks || isClick) && isBehind?.()) return FAILED;
+    if (isClick && !wasClicked()) return FAILED;
+    if (asks && isAsking) return FAILED;
+    const isCurrent = () => isOpen() && page.isCurrent();
+    if (asks) isAsking = true;
+    try {
+      const answer = await table.run(name, value, isCurrent, page);
+      if (isCurrent()) return answer;
+      // The page is gone or the app locked, so it learns nothing of the answer.
+      // But it must not take something that is done for something that failed.
+      const isUnclear = answer.ok || answer.why === 'unknown';
+      return isUnclear ? UNKNOWN : FAILED;
+    } catch {
+      // The error could name a file or hold a text of the person.
+      console.warn('[pages] A call failed');
+      return FAILED;
+    } finally {
+      if (asks) isAsking = false;
+    }
+  };
+}
+
+/**
+ * The store of this Mac. What moves the planner's own screens is left out, and
+ * so are `search` and `trash`: they answer with entries of every app, and a page
+ * of one app must not see those of another. `find` names one kind.
+ */
+const STORE_CALLS = [
+  ...['lists', 'counts', 'tasks', 'events'],
+  ...['read', 'add', 'change', 'done', 'remove', 'bringBack'],
+  ...['notes', 'contacts', 'docs', 'sheets', 'presentations', 'boards'],
+  ...['forms', 'cmsCollections', 'cmsEntries'],
+  ...['find', 'findContacts'],
+  ...['changeSeen', 'versions', 'readVersion', 'useVersion'],
+];
+
+export function storeTable(mac: ThisMac): OwnTable {
+  const refuse = () => {
+    throw new Error('Not for these pages');
+  };
+  const none: AppActions = {
+    state: refuse,
+    show: refuse,
+    signIn: refuse,
+    restart: refuse,
+    copyText: refuse,
+    closeNote: refuse,
+  };
+  const call = createCalls(mac, none);
+  return {
+    names: STORE_CALLS,
+    run: (name, value, isCurrent) => call(name, value, isCurrent),
+  };
+}
+
+/** Starts the sign-in. The page gives no address with it. */
+export const signInTable = (signIn: () => void): OwnTable => ({
+  names: ['signIn'],
+  afterClick: ['signIn'],
+  run() {
+    signIn();
+    return { ok: true, value: null };
+  },
+});

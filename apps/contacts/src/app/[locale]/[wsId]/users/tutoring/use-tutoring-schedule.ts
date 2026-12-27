@@ -2,8 +2,10 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { listTutoringSessions } from '@tuturuuu/internal-api';
 import type { ListTutoringSessionsParams } from '@tuturuuu/internal-api/tutoring';
 import type { TutoringPolicy } from '@tuturuuu/internal-api/tutoring-policy';
+import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { useMemo } from 'react';
 import { campusSchedulePage, loadCampusSchedule } from './tutoring-campus';
+import { campusConfirmations } from './tutoring-campus-cache';
 
 export function useTutoringSchedule(
   wsId: string,
@@ -13,6 +15,7 @@ export function useTutoringSchedule(
   pageSize: number,
   policyQuery: UseQueryResult<{ policy: TutoringPolicy }>
 ) {
+  const actorId = useWorkspaceActor()?.actorId;
   const policy = policyQuery.data?.policy;
   const policyError = !!campus && policyQuery.isError;
   type Schedule = Awaited<ReturnType<typeof listTutoringSessions>>;
@@ -28,11 +31,18 @@ export function useTutoringSchedule(
     refetchOnWindowFocus: false,
     retry: campus ? false : 1,
     queryKey: campus
-      ? ['tutoring-sessions', wsId, query, 'campus', campus]
+      ? ['tutoring-sessions', wsId, query, 'campus', campus, actorId]
       : ['tutoring-sessions', wsId, query, page, pageSize],
     queryFn: (context) =>
       campus
-        ? loadCampusSchedule(wsId, query, context.signal)
+        ? loadCampusSchedule(
+            wsId,
+            query,
+            context.signal,
+            actorId && typeof window !== 'undefined'
+              ? campusConfirmations.forSchedule(wsId, actorId)
+              : undefined
+          )
         : listTutoringSessions(wsId, { ...query, page, pageSize }),
   });
   const data = useMemo(() => {

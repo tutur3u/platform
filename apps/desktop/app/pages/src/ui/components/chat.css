@@ -1,0 +1,624 @@
+/* The thread: your questions on the right, the model's replies on the left, the composer below. */
+.chat-surface {
+  --chat-mine: var(--primary);
+  --chat-mine-ink: var(--primary-foreground);
+  --chat-text: 1rem;
+  --chat-line: 1.5rem;
+  --chat-corner: 1.25rem;
+}
+
+/* A solid primary bubble is near white in dark themes; tint the ground with it instead. */
+.dark .chat-surface {
+  --chat-mine: color-mix(in oklab, var(--primary) 20%, var(--background));
+  --chat-mine-ink: var(--foreground);
+}
+
+.chat-surface[data-chat-text='large'] {
+  --chat-text: 1.125rem;
+  --chat-line: 1.75rem;
+}
+
+.chat-stage {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+/* It holds the hidden words for a screen reader as well. Without a place of its own they made the page as tall as the whole chat. */
+.chat-viewport {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The small window grows with its answer until it has to scroll. The room for the scrollbar is there before, or every line would wrap anew. */
+.chat-window .chat-viewport {
+  scrollbar-gutter: stable;
+}
+
+/* What glides in starts below its place. Cut off here, it adds nothing to the height that can be scrolled. */
+.chat-glide {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow: clip;
+}
+
+.chat-log {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 1.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 50rem;
+  margin-inline: auto;
+  padding: 1.25rem 1rem 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.chat-turn {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chat-time {
+  margin-block-end: 1rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Bubbles */
+.chat-bubble {
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.5625rem 0.9375rem;
+  border-radius: var(--chat-corner);
+  scroll-margin-block: 3rem;
+}
+
+.chat-bubble .lumen-markdown,
+.chat-bubble p.whitespace-pre-wrap {
+  font-size: var(--chat-text);
+  line-height: var(--chat-line);
+}
+
+/* Wide things scroll in their own box. The bubble is already a frame, so theirs is a single line. */
+.chat-bubble :is([data-streamdown='table-wrapper'], [data-streamdown='code-block']) {
+  gap: 0;
+  max-width: 100%;
+  margin-block: 0.75rem;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 0.75rem;
+}
+
+.chat-bubble [data-streamdown='table-wrapper'] > div,
+.chat-bubble [data-streamdown='code-block'] > [data-streamdown='code-block-body'] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.chat-bubble [data-streamdown='code-block-header'] {
+  height: 1.75rem;
+  padding-inline: 0.75rem;
+  border-block-end: 1px solid var(--border);
+}
+
+/* Words keep whole and a column keeps readable; the table grows past the bubble instead. */
+.chat-bubble :is([data-streamdown='table-cell'], [data-streamdown='table-header-cell']) {
+  min-width: 5rem;
+  max-width: 22rem;
+  padding: 0.375rem 0.75rem;
+  overflow-wrap: break-word;
+  vertical-align: top;
+}
+
+.chat-bubble [data-streamdown='table-cell'] {
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-bubble .katex-display {
+  overflow: auto hidden;
+  padding-block: 0.25rem;
+}
+
+.chat-bubble-mine {
+  margin-inline-start: auto;
+  border-end-end-radius: 0.375rem;
+  background: var(--chat-mine);
+  color: var(--chat-mine-ink);
+  --focus-line: currentColor;
+}
+
+/* Markdown colours are picked for the page's ground, not for a filled bubble. */
+.chat-bubble-mine :is(a, strong, blockquote, del) {
+  color: inherit;
+}
+
+.chat-bubble-mine [data-streamdown='inline-code'] {
+  background: color-mix(in oklab, currentColor 16%, transparent);
+  color: inherit;
+}
+
+.chat-bubble-mine :is([data-streamdown='code-block'], [data-streamdown='table-wrapper']) {
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.chat-bubble-theirs {
+  grid-area: bubble;
+  border: 1px solid var(--border);
+  border-end-start-radius: 0.375rem;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+/* Several bubbles of one answer, as close as messages sent one after another. Only the last one points to who wrote them. */
+.chat-parts {
+  display: flex;
+  flex-direction: column;
+  grid-area: bubble;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.chat-parts > .chat-bubble-theirs:not(:last-child) {
+  border-end-start-radius: var(--chat-corner);
+}
+
+.chat-bubble-partial {
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.chat-mine {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: min(88%, 36rem);
+  margin-inline-start: auto;
+}
+
+.chat-mine-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.chat-edit {
+  display: flex;
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.chat-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin-block-start: 0.25rem;
+  padding-inline-end: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.chat-status svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.chat-theirs {
+  display: grid;
+  grid-template:
+    'avatar name' auto
+    'activity activity' auto
+    'bubble bubble' auto
+    'extra extra' auto
+    'foot foot' auto / 1.5rem minmax(0, 1fr);
+  gap: 0.375rem 0.5rem;
+  align-items: center;
+  min-width: 0;
+  margin-block-start: 0.875rem;
+}
+
+.chat-avatar {
+  display: grid;
+  grid-area: avatar;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 9999px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+}
+
+.chat-avatar svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.chat-name {
+  grid-area: name;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-foot {
+  display: flex;
+  grid-area: foot;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+
+.chat-foot-note {
+  padding-inline-start: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.chat-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.chat-extra {
+  grid-area: extra;
+  min-width: 0;
+}
+
+.chat-extra:empty {
+  display: none;
+}
+
+/* A record an answer cites, in the list its row opens. */
+.chat-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  /* Not a share of the row: a long title would take a whole row before it is cut. */
+  max-width: 14rem;
+  height: 1.75rem;
+  padding-inline: 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: 0.75rem;
+}
+
+.chat-source:hover,
+.chat-source[data-state$='open'] {
+  border-color: var(--ring);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.chat-source svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.chat-source-number {
+  flex: none;
+  min-width: 1.25rem;
+  padding-inline: 0.25rem;
+  border-radius: 9999px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+/* What the question kept out: a quiet line, whose names open their records. */
+.chat-left-out {
+  display: flex;
+  gap: 0.375rem;
+  width: 100%;
+  padding-inline: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chat-left-out svg {
+  flex: none;
+  width: 0.875rem;
+  height: 1.125rem;
+}
+
+.chat-left-out :is(button, a) {
+  color: var(--foreground);
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 0.2em;
+}
+
+.chat-left-out :is(button, a):hover {
+  text-decoration-color: currentColor;
+}
+
+.chat-left-out :is(button, a):focus-visible {
+  border-radius: 0.25rem;
+}
+
+/* A message shows its tools to whoever is at it: with the pointer, the keyboard or a touch, or while its menu is open or it
+   is read aloud. Their room is kept, so nothing moves, and a screen reader always finds them. */
+.chat-edit,
+.chat-actions {
+  opacity: 0;
+  /* A touch where a button would be shows it first, and does not press it unseen. */
+  pointer-events: none;
+}
+
+.chat-turn:not([data-last]) > .chat-time {
+  opacity: 0;
+}
+
+:is(.chat-mine, .chat-theirs):is([data-touched], :has(:focus-visible, [data-menu-open], [data-reading], .answer-row [data-state='open'])) :is(.chat-edit, .chat-actions) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.chat-turn:has(:focus-visible, [data-touched]) > .chat-time {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  :is(.chat-mine, .chat-theirs):hover :is(.chat-edit, .chat-actions) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .chat-turn:hover > .chat-time {
+    opacity: 1;
+  }
+}
+
+/* Composer */
+.chat-dock {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  max-width: 50rem;
+  margin-inline: auto;
+  padding: 0.25rem 1rem max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.chat-composer {
+  padding: 0.375rem;
+  border: 1px solid var(--input);
+  border-radius: 1.125rem;
+  background: var(--card);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+.chat-composer-bar,
+.chat-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+.chat-composer-actions {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+}
+.chat-model {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+.chat-model > button {
+  max-width: 24rem;
+}
+.chat-place {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.chat-place svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* Beside a short model name only the mark fits; its words stay for a screen reader. */
+@container (max-width: 34rem) {
+  .chat-composer [data-place-word] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+.chat-model [data-slot='popover-trigger'] {
+  height: 2rem;
+  gap: 0.375rem;
+  padding-inline: 0.5rem;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.chat-model button:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.chat-composer-actions button {
+  height: 2rem;
+  min-width: 2rem;
+  padding-inline: 0.5rem;
+}
+.chat-submit {
+  margin-inline-start: 0.25rem;
+  border-radius: 50%;
+}
+@media (pointer: coarse) {
+  .chat-actions [data-slot='button'],
+  .chat-actions [data-slot='dropdown-menu-trigger'],
+  .chat-edit [data-slot='button'],
+  .chat-edit > span,
+  .chat-composer-actions button {
+    min-width: 2.5rem;
+    height: 2.5rem;
+  }
+  .chat-left-out { line-height: 2.25; }
+  .chat-left-out svg { height: 1.6875rem; }
+  .chat-model button { min-height: 2.5rem; }
+}
+
+/* Beside a narrow bubble the tools would take its room. */
+@media (max-width: 639px) {
+  .chat-mine {
+    position: relative;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+}
+
+/* With a mouse they need no room there either: they come over the line below, and nothing moves. */
+@media (max-width: 639px) and (hover: hover) {
+  .chat-mine > .chat-edit {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 100%;
+    inset-inline-end: 2rem;
+    background: var(--background);
+  }
+
+  .chat-window .chat-mine > .chat-edit {
+    background: var(--popover);
+  }
+
+  .chat-mine > .chat-edit:last-child {
+    inset-inline-end: 0;
+  }
+}
+
+@media (min-width: 768px) {
+  .chat-log {
+    padding: 2rem 1.5rem;
+  }
+
+  .chat-dock {
+    padding: 0.25rem 1.5rem 1.25rem;
+  }
+
+  /* With room to spare, the mark sits beside the bubble's tail. */
+  .chat-theirs {
+    grid-template:
+      '. name' auto
+      '. activity' auto
+      'avatar bubble' auto
+      '. extra' auto
+      '. foot' auto / 1.75rem minmax(0, 1fr);
+    gap: 0.25rem 0.625rem;
+  }
+
+  .chat-theirs .chat-avatar {
+    align-self: end;
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .chat-theirs .chat-name {
+    padding-inline-start: 0.25rem;
+  }
+
+  .chat-bubble-theirs {
+    max-width: calc(100% - 2rem);
+  }
+}
+
+/* Shown until someone picks who answers, in the small window and above the message box. */
+.chat-choices {
+  flex: none;
+  max-height: 14rem;
+  padding: 0.75rem 0.875rem;
+  overflow-y: auto;
+  border-block-end: 1px solid var(--border);
+}
+
+.chat-choices > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-block-start: 0.5rem;
+}
+
+.chat-choices [data-model-choice] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: 0.875rem;
+}
+
+.chat-choices [data-model-choice]:hover {
+  border-color: var(--ring);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.chat-dock > .chat-choices {
+  padding: 0.5rem 0.5rem 0.75rem;
+  border: 0;
+}
+
+/* Takes what is typed while a chat loads. Nothing on the page moves for it. */
+.chat-early {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  resize: none;
+  opacity: 0;
+  pointer-events: none;
+}

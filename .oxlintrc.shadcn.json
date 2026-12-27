@@ -63,7 +63,6 @@
     "**/routeTree.gen.ts",
     "**/dist/**",
     "apps/backend/**",
-    "apps/desktop/app/**",
     "apps/easy-learning-center-react-native/**",
     "apps/lumen/app/**",
     "apps/mobile/**",

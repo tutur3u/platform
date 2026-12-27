@@ -2,8 +2,9 @@ import type { PageState } from '../main/this-mac/calls.ts';
 import { ask, type Page, read, type Screen, type View } from './api.ts';
 import { Calendar } from './calendar.ts';
 import type { Language } from './dates.ts';
-import { h, icon } from './dom.ts';
+import { h } from './dom.ts';
 import { Home } from './home.ts';
+import { PageSide } from './side.ts';
 import { Tasks } from './tasks.ts';
 import { textFor } from './text.ts';
 import { Undo } from './undo.ts';
@@ -13,9 +14,6 @@ const t = textFor(language);
 const SCREENS = ['home', 'tasks', 'calendar'] as const;
 
 const app = h('div', { class: 'app' });
-/** Only for someone signed in; otherwise the bar of the app has these three. */
-const row = h('div', { class: 'own-row', hidden: true });
-const top = h('header', { class: 'top' });
 
 const page: Page = {
   t,
@@ -26,49 +24,27 @@ const page: Page = {
     void go(kind === 'task' ? 'tasks' : 'calendar').then(() =>
       kind === 'task' ? tasks.open(id) : calendar.open(id)
     ),
+  showList: (id) => void go('tasks').then(() => tasks.show(id)),
   newEvent: () => void go('calendar').then(() => calendar.addNew()),
   showTrash: () => void go('tasks').then(() => tasks.show('trash')),
+  side: (list) => {
+    // Another screen may still get an answer after this one came.
+    if (list.app === state.screen) side.show(list);
+  },
 };
 const undo = new Undo(t);
 const home = new Home(page, undo);
 const tasks = new Tasks(page, undo);
-const calendar = new Calendar(page, undo, row);
+const calendar = new Calendar(page, undo);
 const views: Record<Screen, View> = { home, tasks, calendar };
 
 let state: PageState = { screen: 'home', signedIn: false, note: null };
 let shown: Screen | null = null;
 
-function drawRow(): void {
-  row.hidden = !state.signedIn;
-  row.replaceChildren(
-    h('span', { class: 'place' }, icon('mac'), t.thisMac),
-    h(
-      'nav',
-      { class: 'choice', 'aria-label': t.thisMac },
-      ...SCREENS.map((screen) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            'aria-current': screen === state.screen && 'page',
-            click: () => void go(screen),
-          },
-          t[screen]
-        )
-      )
-    )
-  );
-}
-
 /** Puts the screen on the page. What is open on the others stays there. */
 async function draw(): Promise<void> {
-  const { screen, signedIn } = state;
-  drawRow();
-  // The calendar has a row of its own, and the others need one only for this.
-  if (screen === 'calendar') calendar.parts()[0]?.prepend(row);
-  else top.replaceChildren(row);
+  const { screen } = state;
   const parts = views[screen].parts();
-  if (signedIn && screen !== 'calendar') parts.unshift(top);
   if (shown !== screen || app.firstChild !== parts[0]) {
     if (shown !== screen) undo.hide();
     app.replaceChildren(...parts);
@@ -87,13 +63,25 @@ async function go(screen: Screen): Promise<void> {
 }
 
 async function changed(): Promise<void> {
-  state = await read('state', {}, state);
+  const { hit, ...now } = await read<PageState>('state', {}, state);
+  state = now;
   await draw();
+  if (hit?.kind === 'list') await tasks.show(hit.id);
+  else if (hit?.kind === 'task') await tasks.open(hit.id);
+  else if (hit) await calendar.open(hit.id);
 }
+
+const side = new PageSide(
+  window.mac.side,
+  () => void views[state.screen].refresh(),
+  (event) => views[state.screen].done?.(event)
+);
 
 document.body.append(app);
 window.mac.onChange(() => void changed());
-window.mac.onSave(async () => {
+window.mac.onSave(async (updating) => {
+  // Inactive screens keep their drafts outside the document.
+  if (updating) return SCREENS.every((one) => views[one].canUpdate());
   const all = await Promise.all(SCREENS.map((one) => views[one].save()));
   return all.every(Boolean);
 });

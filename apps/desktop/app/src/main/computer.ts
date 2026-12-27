@@ -1,5 +1,6 @@
 import { totalmem } from 'node:os';
 import { app, nativeTheme, shell, systemPreferences } from 'electron';
+import { isLocked } from './lock/state.ts';
 
 /** All open apps together may use this share of the computer's memory. */
 const MEMORY_SHARE = 1 / 6;
@@ -13,14 +14,11 @@ export function spareMemory(): number {
 }
 
 export function openInSystemBrowser(url: string): void {
+  if (isLocked()) return;
   shell.openExternal(url).catch(() => {
     console.warn('[navigation] The system browser could not open a link');
   });
 }
-
-/** The background of the app's own screens. */
-export const ownColour = () =>
-  nativeTheme.shouldUseDarkColors ? '#18151c' : '#fffbfa';
 
 /** The background of the first page, which is another one. */
 export const firstColour = () =>

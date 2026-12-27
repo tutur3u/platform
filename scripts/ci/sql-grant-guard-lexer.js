@@ -3,10 +3,32 @@
 const ROUTINE_LITERAL =
   /(?:^|[^\w$"])(?:as|do(?:\s+language(?:\s+(?:[a-z_][\w$]*|"(?:[^"]|"")*"))?)?)\s*(?:e|u&)?$/i;
 
+function countNewlinesInSlice(text, start, end) {
+  let count = 0;
+  let pos = text.indexOf('\n', start);
+  while (pos !== -1 && pos < end) {
+    count++;
+    pos = text.indexOf('\n', pos + 1);
+  }
+  return count;
+}
+
+function blankSlice(text, start, end) {
+  const len = end - start;
+  if (len <= 0) return '';
+  if (text.indexOf('\n', start) === -1 || text.indexOf('\n', start) >= end) {
+    return ' '.repeat(len);
+  }
+  return text.slice(start, end).replace(/[^\n]/g, ' ');
+}
+
 function lexSql(sql) {
-  let code = '';
+  const codeParts = [];
   let line = 1;
   let index = 0;
+  let plainStart = 0;
+  let semiPartIndex = -1;
+  let semiOffset = -1;
   const comments = [];
   const bodies = [];
   const bodyLines = [];
@@ -15,28 +37,60 @@ function lexSql(sql) {
   // Quoted ('', E'', U&'') routine bodies are never decoded: each one is
   // recorded so the scanner refuses it instead of blanking executable code.
   const literalBodies = [];
-  const emit = (end, keep) => {
-    const chunk = sql.slice(index, end);
-    code += keep ? chunk : chunk.replace(/[^\n]/g, ' ');
-    for (const char of chunk) if (char === '\n') line++;
-    index = end;
+
+  const pushCode = (chunk) => {
+    if (!chunk) return;
+    const semi = chunk.lastIndexOf(';');
+    if (semi !== -1) {
+      semiPartIndex = codeParts.length;
+      semiOffset = semi;
+    }
+    codeParts.push(chunk);
   };
 
-  while (index < sql.length) {
+  const flushPlain = () => {
+    if (index > plainStart) {
+      pushCode(sql.slice(plainStart, index));
+      plainStart = index;
+    }
+  };
+
+  const emit = (end, keep) => {
+    flushPlain();
+    if (keep) {
+      pushCode(sql.slice(index, end));
+    } else {
+      pushCode(blankSlice(sql, index, end));
+    }
+    line += countNewlinesInSlice(sql, index, end);
+    index = end;
+    plainStart = end;
+  };
+
+  const currentStatementPrefix = () => {
+    flushPlain();
+    if (semiPartIndex === -1) return codeParts.join('');
+    const tail = codeParts[semiPartIndex].slice(semiOffset + 1);
+    if (semiPartIndex === codeParts.length - 1) return tail;
+    return tail + codeParts.slice(semiPartIndex + 1).join('');
+  };
+
+  const len = sql.length;
+  while (index < len) {
     const char = sql[index];
-    if (sql.startsWith('--', index)) {
-      const newline = sql.indexOf('\n', index);
-      const end = newline < 0 ? sql.length : newline;
+    if (char === '-' && sql[index + 1] === '-') {
+      const newline = sql.indexOf('\n', index + 2);
+      const end = newline < 0 ? len : newline;
       comments.push({ line, start: index, text: sql.slice(index + 2, end) });
       emit(end, false);
-    } else if (sql.startsWith('/*', index)) {
+    } else if (char === '/' && sql[index + 1] === '*') {
       let depth = 0;
       let cursor = index;
-      while (cursor < sql.length) {
-        if (sql.startsWith('/*', cursor)) {
+      while (cursor < len) {
+        if (sql[cursor] === '/' && sql[cursor + 1] === '*') {
           depth++;
           cursor += 2;
-        } else if (sql.startsWith('*/', cursor)) {
+        } else if (sql[cursor] === '*' && sql[cursor + 1] === '/') {
           depth--;
           cursor += 2;
           if (depth === 0) break;
@@ -44,11 +98,11 @@ function lexSql(sql) {
       }
       emit(cursor, false);
     } else if (char === "'") {
-      const escapes =
-        /[eE]/.test(sql[index - 1] ?? '') &&
-        !/[\w$]/.test(sql[index - 2] ?? '');
+      const prev = sql[index - 1] ?? '';
+      const prev2 = sql[index - 2] ?? '';
+      const escapes = (prev === 'e' || prev === 'E') && !/[\w$]/.test(prev2);
       let cursor = index + 1;
-      while (cursor < sql.length) {
+      while (cursor < len) {
         if (escapes && sql[cursor] === '\\') cursor += 2;
         else if (sql[cursor] !== "'") cursor++;
         else if (sql[cursor + 1] === "'") cursor += 2;
@@ -57,7 +111,7 @@ function lexSql(sql) {
           break;
         }
       }
-      const prefix = code.slice(code.lastIndexOf(';') + 1);
+      const prefix = currentStatementPrefix();
       const pathLiteral =
         /\bset\s+(?:"search_path"|search_path)\s*(?:=|to)\s*(?:[a-z_][a-z0-9_]*\s*,\s*)*$/i.test(
           prefix
@@ -73,13 +127,20 @@ function lexSql(sql) {
       )
         configurations.push({ name: literal.toLowerCase(), line });
       if (pathLiteral && /^[a-z_][a-z0-9_]*$/i.test(literal)) {
-        code += literal.padEnd(cursor - index, ' ');
+        flushPlain();
+        pushCode(literal.padEnd(cursor - index, ' '));
         index = cursor;
-      } else emit(Math.min(cursor, sql.length), false);
-    } else if (char === '"' || /^[uU]&"/.test(sql.slice(index, index + 3))) {
+        plainStart = cursor;
+      } else emit(Math.min(cursor, len), false);
+    } else if (
+      char === '"' ||
+      ((char === 'u' || char === 'U') &&
+        sql[index + 1] === '&' &&
+        sql[index + 2] === '"')
+    ) {
       const unicode = char !== '"';
       let cursor = index + (unicode ? 3 : 1);
-      while (cursor < sql.length) {
+      while (cursor < len) {
         if (sql[cursor] !== '"') cursor++;
         else if (sql[cursor + 1] === '"') cursor += 2;
         else {
@@ -90,24 +151,24 @@ function lexSql(sql) {
       if (unicode) {
         const skipTrivia = (start) => {
           let pos = start;
-          while (pos < sql.length) {
+          while (pos < len) {
             if (/\s/.test(sql[pos])) {
               pos++;
               continue;
             }
-            if (sql.startsWith('--', pos)) {
+            if (sql[pos] === '-' && sql[pos + 1] === '-') {
               const end = sql.indexOf('\n', pos + 2);
-              pos = end < 0 ? sql.length : end + 1;
+              pos = end < 0 ? len : end + 1;
               continue;
             }
-            if (!sql.startsWith('/*', pos)) break;
+            if (sql[pos] !== '/' || sql[pos + 1] !== '*') break;
             let depth = 1;
             pos += 2;
-            while (pos < sql.length && depth) {
-              if (sql.startsWith('/*', pos)) {
+            while (pos < len && depth) {
+              if (sql[pos] === '/' && sql[pos + 1] === '*') {
                 depth++;
                 pos += 2;
-              } else if (sql.startsWith('*/', pos)) {
+              } else if (sql[pos] === '*' && sql[pos + 1] === '/') {
                 depth--;
                 pos += 2;
               } else pos++;
@@ -116,50 +177,58 @@ function lexSql(sql) {
           return pos;
         };
         const keyword = skipTrivia(cursor);
-        const literal = /^uescape\b/i.test(sql.slice(keyword))
+        const literal = /^uescape\b/i.test(sql.slice(keyword, keyword + 16))
           ? skipTrivia(keyword + 7)
           : -1;
-        const value = literal >= 0 ? /^'(.)'/.exec(sql.slice(literal)) : null;
+        const value =
+          literal >= 0 ? /^'(.)'/.exec(sql.slice(literal, literal + 4)) : null;
         const clause = value
           ? [sql.slice(cursor, literal + value[0].length), value[1]]
           : null;
         if (clause) {
+          flushPlain();
           const identifier = sql.slice(index, cursor);
           const escapeChar = clause[1];
-          code +=
+          pushCode(
             identifier.slice(0, 3) +
-            identifier.slice(3, -1).split(escapeChar).join('\\') +
-            '"';
+              identifier.slice(3, -1).split(escapeChar).join('\\') +
+              '"'
+          );
           index = cursor;
+          plainStart = cursor;
           emit(cursor + clause[0].length, false);
           continue;
         }
       }
-      emit(Math.min(cursor, sql.length), true);
-    } else {
+      emit(Math.min(cursor, len), true);
+    } else if (
+      char === '$' &&
+      !/[a-z0-9_$\u0080-\uffff]/i.test(sql[index - 1] ?? '')
+    ) {
+      const nextDollar = sql.indexOf('$', index + 1);
       const tag =
-        char === '$' && !/[a-z0-9_$\u0080-\uffff]/i.test(sql[index - 1] ?? '')
+        nextDollar !== -1
           ? /^\$(?:[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*)?\$/.exec(
-              sql.slice(index)
+              sql.slice(index, nextDollar + 1)
             )
           : null;
       if (tag) {
         const close = sql.indexOf(tag[0], index + tag[0].length);
         bodyLines.push(line);
         bodyStarts.push(index);
-        bodies.push(
-          sql.slice(index + tag[0].length, close < 0 ? sql.length : close)
-        );
-        emit(close < 0 ? sql.length : close + tag[0].length, false);
+        bodies.push(sql.slice(index + tag[0].length, close < 0 ? len : close));
+        emit(close < 0 ? len : close + tag[0].length, false);
       } else {
-        code += char;
-        if (char === '\n') line++;
         index++;
       }
+    } else {
+      if (char === '\n') line++;
+      index++;
     }
   }
+  flushPlain();
   return {
-    code,
+    code: codeParts.join(''),
     comments,
     bodies,
     bodyLines,
@@ -190,6 +259,9 @@ function splitStatements(code) {
   return parts;
 }
 function foldSql(code) {
+  if (!code.includes('"')) {
+    return code.replace(/\s+/g, ' ').toLowerCase().trim();
+  }
   return (code.match(/"(?:[^"]|"")*"|[^"\s]+|\s+/g) ?? [])
     .map((token, index, tokens) =>
       token.startsWith('"')
@@ -205,7 +277,8 @@ function countNewlines(text) {
 
 // Splits lexed SQL into normalized (lowercase, single-spaced) statements.
 function parseStatements(sql) {
-  const { code, comments } = lexSql(sql);
+  const lexed = lexSql(sql);
+  const { code, comments } = lexed;
   const statements = [];
   let line = 1;
   let offset = 0;
@@ -213,30 +286,35 @@ function parseStatements(sql) {
     const startLine = line + countNewlines(/^\s*/.exec(part)[0]);
     const body = part.trim();
     if (body) {
+      const normalized =
+        body.includes('u&"') || body.includes('U&"')
+          ? body.replace(
+              /u&"((?:[^"]|"")*)"(?:\s+uescape\s+'(.)')?/gi,
+              (_, value, escapeChar = '\\') => {
+                const escaped = escapeChar.replace(
+                  /[.*+?^${}()|[\]\\]/g,
+                  '\\$&'
+                );
+                const pattern = new RegExp(
+                  `${escaped}(?:${escaped}|\\+([0-9a-f]{6})|([0-9a-f]{4}))`,
+                  'gi'
+                );
+                return (
+                  '"' +
+                  value.replace(pattern, (match, six, four) => {
+                    if (!six && !four) return escapeChar;
+                    const point = parseInt(six || four, 16);
+                    return point <= 0x10ffff
+                      ? String.fromCodePoint(point)
+                      : match;
+                  }) +
+                  '"'
+                );
+              }
+            )
+          : body;
       statements.push({
-        text: foldSql(
-          body.replace(
-            /u&"((?:[^"]|"")*)"(?:\s+uescape\s+'(.)')?/gi,
-            (_, value, escapeChar = '\\') => {
-              const escaped = escapeChar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-              const pattern = new RegExp(
-                `${escaped}(?:${escaped}|\\+([0-9a-f]{6})|([0-9a-f]{4}))`,
-                'gi'
-              );
-              return (
-                '"' +
-                value.replace(pattern, (match, six, four) => {
-                  if (!six && !four) return escapeChar;
-                  const point = parseInt(six || four, 16);
-                  return point <= 0x10ffff
-                    ? String.fromCodePoint(point)
-                    : match;
-                }) +
-                '"'
-              );
-            }
-          )
-        ),
+        text: foldSql(normalized),
         start: offset + part.indexOf(body),
         end: offset + part.length,
         startLine,
@@ -246,25 +324,27 @@ function parseStatements(sql) {
     line += countNewlines(part);
     offset += part.length + 1;
   }
+  let stmtIdx = 0;
+  const stmtCount = statements.length;
   for (const comment of comments) {
-    comment.statement = statements.find(
-      (statement) =>
-        comment.start >= statement.start && comment.start <= statement.end
-    );
-    if (comment.statement) continue;
-    const previous = statements
-      .filter((statement) => statement.end < comment.start)
-      .at(-1);
-    comment.statement =
-      previous?.endLine === comment.line
-        ? previous
-        : statements.find(
-            (statement) =>
-              statement.start > comment.start &&
-              statement.startLine === comment.line + 1
-          );
+    while (stmtIdx < stmtCount && statements[stmtIdx].end < comment.start) {
+      stmtIdx++;
+    }
+    const curr = stmtIdx < stmtCount ? statements[stmtIdx] : undefined;
+    if (curr && comment.start >= curr.start && comment.start <= curr.end) {
+      comment.statement = curr;
+      continue;
+    }
+    const previous = stmtIdx > 0 ? statements[stmtIdx - 1] : undefined;
+    if (previous?.endLine === comment.line) {
+      comment.statement = previous;
+    } else if (curr && curr.startLine === comment.line + 1) {
+      comment.statement = curr;
+    } else {
+      comment.statement = undefined;
+    }
   }
-  return { statements, comments };
+  return { statements, comments, lexed };
 }
 
 module.exports = { lexSql, parseStatements, splitStatements };

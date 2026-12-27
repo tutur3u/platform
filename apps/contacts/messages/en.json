@@ -10657,6 +10657,7 @@
     "invalid_duration": "Duration must be between 1 and 480 minutes",
     "lesson_notes_missing": "No lesson notes recorded for {dates}",
     "linked_content_not_stored": "Session completed, but the missed lesson notes could not be saved to it. Check its content.",
+    "loading_campus": "Checking each student's campus…",
     "loading_queue": "Loading support queue",
     "loading_sessions": "Loading tutoring sessions",
     "mark_cancelled": "Cancel session",

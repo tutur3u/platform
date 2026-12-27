@@ -40,6 +40,10 @@ fi
 
 bundle="$app/main.jsbundle"
 [ -s "$bundle" ] || fail "missing JavaScript bundle"
+if [[ $# = 4 ]]; then
+  [[ "$4" =~ ^[0-9a-f]{64}$ ]] || fail "missing launch digest"
+  same "tested JavaScript" "$(shasum -a 256 "$bundle" | cut -d ' ' -f 1)" "$4"
+fi
 demo=false
 if LC_ALL=C grep -aqF EASY_OFFLINE_FAMILY_V1 "$bundle"; then
   demo=true

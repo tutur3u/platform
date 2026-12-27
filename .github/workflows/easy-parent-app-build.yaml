@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
       - name: Skip a stale or held delivery before reading Apple
         id: early
-        if: github.event_name == 'schedule' || inputs.platform == 'ship-now'
+        if: github.event_name == 'push' || github.event_name == 'schedule' || inputs.platform == 'ship-now'
         env:
           GH_TOKEN: ${{ github.token }}
           EASY_RELEASE_HOLD: ${{ vars.EASY_RELEASE_HOLD }}
@@ -94,12 +94,14 @@ jobs:
         if: steps.early.outcome == 'skipped' || steps.early.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
+          EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
           SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs --wait
 
   allocate:
     name: Read the next internal build number from Apple
-    if: github.repository == 'tutur3u/platform' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main' && needs.admit.outputs.main_head != ''
+    if: github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main' && needs.admit.outputs.main_head != ''
     needs: [admit]
     environment: easy-testflight-internal
     runs-on: ubuntu-latest
@@ -161,7 +163,7 @@ jobs:
     needs: [admit, allocate, changes]
     if: >-
       !cancelled() && needs.admit.result == 'success' &&
-      (github.event_name == 'push' || (needs.allocate.result == 'success' && needs.changes.result == 'success' && needs.changes.outputs.changed == 'true') ||
+      ((needs.allocate.result == 'success' && needs.changes.result == 'success' && needs.changes.outputs.changed == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.platform == 'android'))
     env:
       BUILD_NUMBER: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
@@ -211,7 +213,7 @@ jobs:
     needs: [admit, allocate, changes]
     if: >-
       !cancelled() && needs.admit.result == 'success' &&
-      (github.event_name == 'push' || (needs.allocate.result == 'success' && needs.changes.result == 'success' && needs.changes.outputs.changed == 'true') ||
+      ((needs.allocate.result == 'success' && needs.changes.result == 'success' && needs.changes.outputs.changed == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios'))
     env:
       BUILD_NUMBER: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
@@ -233,6 +235,18 @@ jobs:
         with:
           cache-enabled: 'false'
           bun-version: 1.4.4
+      - name: Identify Apple toolchain
+        id: apple
+        run: echo "sdk=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore compiler and dependency downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/EASY-Xcode
+          key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
       - name: Install packages
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Compile
@@ -242,7 +256,6 @@ jobs:
           set -euo pipefail
           export EASY_BUILD_DIR="$RUNNER_TEMP/easy"
           bash distribution/build-ios.sh compile production "$BUILD_NUMBER"
-          bash distribution/launch-release.sh production "$BUILD_NUMBER"
           file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/unsigned.tar.gz"
           echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Hand over the unsigned archive
@@ -253,6 +266,138 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+      - name: Save compiler and dependency downloads
+        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compile.outputs.sha256 != '' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/EASY-Xcode
+          key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
+
+  compile-simulator:
+    name: Compile iPhone simulator and launch tests
+    needs: [admit, allocate, changes]
+    if: >-
+      !cancelled() && needs.admit.result == 'success' &&
+      ((needs.allocate.result == 'success' && needs.changes.result == 'success' && needs.changes.outputs.changed == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios'))
+    env:
+      BUILD_NUMBER: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs:
+      number: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
+      sha256: ${{ steps.compile.outputs.sha256 }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Select Xcode with the iOS 27 SDK
+        uses: ./.github/actions/select-xcode-ios-sdk
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun-with-retry
+        with:
+          cache-enabled: 'false'
+          bun-version: 1.4.4
+      - name: Identify Apple toolchain
+        id: apple
+        run: echo "sdk=$(xcodebuild -version | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - name: Restore compiler and dependency downloads
+        id: downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/EASY-Xcode
+          key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
+      - name: Install packages
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Compile
+        id: compile
+        working-directory: apps/easy-learning-center-react-native
+        run: |
+          set -euo pipefail
+          export EASY_BUILD_DIR="$RUNNER_TEMP/easy"
+          bash distribution/build-simulator.sh production "$BUILD_NUMBER"
+          file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/simulator.tar.gz"
+          echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Hand over the simulator and tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-simulator
+          path: ${{ runner.temp }}/easy/ios-production-${{ env.BUILD_NUMBER }}/simulator.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Save compiler and dependency downloads
+        if: success() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compile.outputs.sha256 != '' && steps.downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/EASY-Xcode
+          key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
+
+  launch-ios:
+    name: Check release startup on iOS 27
+    needs: [compile-ios, compile-simulator]
+    outputs:
+      tested_sha: ${{ steps.launch.outputs.tested_sha }}
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Select Xcode with the iOS 27 SDK
+        uses: ./.github/actions/select-xcode-ios-sdk
+      - name: Take the device archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-ios-unsigned
+          path: ${{ runner.temp }}/easy/ios-production-${{ env.BUILD_NUMBER }}
+      - name: Take the simulator and tests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-ios-simulator
+          path: ${{ runner.temp }}/easy/ios-production-${{ env.BUILD_NUMBER }}
+      - name: Verify iOS release launch
+        id: launch
+        env:
+          DEVICE_SHA: ${{ needs.compile-ios.outputs.sha256 }}
+          SIMULATOR_SHA: ${{ needs.compile-simulator.outputs.sha256 }}
+        working-directory: apps/easy-learning-center-react-native
+        timeout-minutes: 33
+        shell: bash
+        run: |
+          set -o pipefail
+          # Public artifact. Keep phase timings and fixed outcomes, never raw simulator output.
+          EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh production "$BUILD_NUMBER" 2>&1 |
+            awk '
+              BEGIN { print "EASY launch started"; fflush() }
+              /^EASY launch (shutdown|boot|install|start): [0-9]+s \(exit [0-9]+\)$/ { print; fflush() }
+              /^Initial Xcode launch timed out/ { print "Simulator retry"; fflush() }
+              /Test [Cc]ase .*testReleaseLaunch.* passed/ { print "Simulator test passed"; fflush() }
+              /Test [Cc]ase .*testReleaseLaunch.* failed/ { print "Simulator test failed"; fflush() }
+            ' | tee "$RUNNER_TEMP/easy-launch.log"
+      - name: Keep iOS launch diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-launch-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/easy-launch.log
+          retention-days: 3
+          if-no-files-found: warn
 
   # Manual signing requires approval. Internal iOS uses its own main-only environment.
   # Both sign jobs install no package, restore no cache and run only this
@@ -278,6 +423,8 @@ jobs:
       - name: Require the exact main commit and its release CI
         env:
           GH_TOKEN: ${{ github.token }}
+          EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
+          EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
           SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs
@@ -308,14 +455,14 @@ jobs:
           compression-level: 0
 
   sign-ios:
-    if: github.repository == 'tutur3u/platform' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')
+    if: github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')
     name: Sign iPhone
-    needs: [admit, compile-ios]
+    needs: [admit, compile-ios, launch-ios]
     env:
       BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
     runs-on: xcode-27
     timeout-minutes: 30
-    environment: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}
     outputs:
       number: ${{ needs.compile-ios.outputs.number }}
       certificate: ${{ steps.public.outputs.certificate }}
@@ -333,6 +480,8 @@ jobs:
       - name: Require the exact main commit and its release CI
         env:
           GH_TOKEN: ${{ github.token }}
+          EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
+          EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
           SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs
@@ -424,7 +573,7 @@ jobs:
       sha256: ${{ steps.verify.outputs.sha256 }}
     env:
       BUILD_NUMBER: ${{ needs.sign-ios.outputs.number }}
-    needs: [sign-ios]
+    needs: [sign-ios, launch-ios]
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
@@ -442,13 +591,14 @@ jobs:
         id: verify
         working-directory: apps/easy-learning-center-react-native
         env:
+          TESTED_SHA: ${{ needs.launch-ios.outputs.tested_sha }}
           EASY_APPLE_CERTIFICATE: ${{ needs.sign-ios.outputs.certificate }}
           EASY_APPLE_TEAM_ID: ${{ needs.sign-ios.outputs.team }}
         run: |
           set -euo pipefail
           file="$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa"
           mv "$RUNNER_TEMP/easy/signed.ipa" "$file"
-          bash distribution/verify-ipa.sh "$file" production "$BUILD_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
+          bash distribution/verify-ipa.sh "$file" production "$BUILD_NUMBER" "${TESTED_SHA:?}" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Keep the checked app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -461,7 +611,7 @@ jobs:
 
   upload-internal:
     name: EASY TestFlight ${{ needs.check-ios.outputs.number }} ${{ github.sha }}
-    if: github.repository == 'tutur3u/platform' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'
     needs: [admit, check-ios]
     outputs:
       delivered: ${{ steps.deliver.outcome }}
@@ -483,6 +633,8 @@ jobs:
       - name: Require the exact main commit and its release CI
         env:
           GH_TOKEN: ${{ github.token }}
+          EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
+          EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
           SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs

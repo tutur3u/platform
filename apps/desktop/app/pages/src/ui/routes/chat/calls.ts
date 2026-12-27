@@ -1,0 +1,116 @@
+import { type QueryClient, queryOptions } from '@tanstack/react-query';
+import { ApiError } from '../../api';
+import { call as callMac } from '../../this-mac';
+import type {
+  Chat,
+  Chosen,
+  Models,
+  OpenChat,
+  Running,
+  Search,
+  SoFar,
+} from './types';
+
+/** Asks the main process. Its own no comes as a short code. Without one nothing was done, unless the app was locked before the answer came. */
+async function call<Value>(name: string, values: object = {}): Promise<Value> {
+  const answer = await callMac(`chat.${name}`, values);
+  if (!answer.ok) {
+    const why: string = answer.why;
+    throw new ApiError(why === 'unknown' ? why : 'not_done');
+  }
+  const { value, code } = answer.value as { value: Value; code?: string };
+  if (code !== undefined) throw new ApiError(code);
+  return value;
+}
+
+/** Everything Chat asks of the main process. The names and their values are fixed there. */
+const KEY = 'chat-page';
+export const chatKeys = {
+  all: [KEY] as const,
+  lists: [KEY, 'list'] as const,
+  chat: (chat: string) => [KEY, 'chat', chat] as const,
+  running: [KEY, 'running'] as const,
+};
+
+export const chatsQuery = (q: string) =>
+  queryOptions({
+    queryKey: [...chatKeys.lists, q],
+    queryFn: () => call<Chat[]>('chats', q ? { q } : {}),
+  });
+export const chatQuery = (chat: string) =>
+  queryOptions({
+    queryKey: chatKeys.chat(chat),
+    queryFn: () => call<OpenChat>('chat', { chat }),
+    retry: false,
+  });
+export const modelsQuery = queryOptions({
+  queryKey: [KEY, 'models'],
+  queryFn: () => call<Models>('models'),
+  // Model discovery contacts each server. Only explicit reads and grouped
+  // changes while Chat is visible should refresh this list.
+  staleTime: Number.POSITIVE_INFINITY,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+});
+/** What is being written, also in chats that are not open. Asked often only while there is something. */
+export const runningQuery = queryOptions({
+  queryKey: chatKeys.running,
+  queryFn: () => call<Running[]>('running'),
+  refetchInterval: ({ state }) =>
+    state.data?.some(
+      (run) => run.state === 'waiting' || run.state === 'writing'
+    )
+      ? 2_000
+      : 30_000,
+});
+
+export interface Question extends Chosen {
+  chat: string;
+  question: string;
+  locale: 'en' | 'vi';
+  seen: string;
+  /** Where the search for fitting records runs, as the page has said it. */
+  search: Search['place'];
+  replace?: string;
+}
+export const ask = (question: Question) =>
+  call<{ run: string }>('ask', { ...question });
+export const next = (run: string, after: number) =>
+  call<SoFar>('next', { run, after });
+export const join = (chat: string, run: string) =>
+  call<{ run: string }>('join', { chat, run });
+export const stop = (chat: string, run: string) =>
+  call<unknown>('stop', { chat, run });
+export const seenAnswer = (chat: string) =>
+  call<unknown>('seenAnswer', { chat });
+/** When it isn't clear whether there is a new chat now, the list is read again. Nothing is tried twice. */
+export async function newChat(client: QueryClient) {
+  try {
+    return await call<Chat>('newChat');
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'unknown')
+      void client.invalidateQueries({ queryKey: chatKeys.lists });
+    throw error;
+  }
+}
+export const label = (
+  chat: string,
+  change: { title: string } | { pinned: boolean } | { archived: boolean }
+) => call<Chat>('label', { chat, ...change });
+export const deleteChat = (chat: string) =>
+  call<unknown>('deleteChat', { chat });
+/** Text that wasn't sent, of one chat. The app keeps it on this Mac. Null is the new chat, and an empty text takes it away. */
+export interface Unsent {
+  text: string;
+  whose: string;
+  aside: boolean;
+  isSaved: boolean;
+  /** How often the account has changed until now, and until this page first asked. */
+  accounts: number;
+  since: number;
+}
+export const readUnsent = (chat: string | null) =>
+  call<Unsent>('unsent', { chat });
+/** False if the app has the text but can't save it. */
+export const keepUnsent = (chat: string | null, text: string, whose: string) =>
+  call<boolean>('keepUnsent', { chat, text, whose });

@@ -1,10 +1,14 @@
-const { contextBridge, ipcRenderer } =
+const { contextBridge, ipcRenderer, webFrame } =
   require('electron') as typeof import('electron');
 
 /** Lets the web app recognise the desktop shell. It exposes no capability. */
 contextBridge.exposeInMainWorld(
   'tuturuuuDesktop',
-  Object.freeze({ channel: 'stable', platform: process.platform })
+  Object.freeze({
+    channel: 'nightly',
+    platform: process.platform,
+    browserOAuth: false,
+  })
 );
 
 const BESIDE = 'data-desktop-shell';
@@ -24,10 +28,26 @@ const documentChanges = new MutationObserver(markDocument);
 documentChanges.observe(document, { childList: true });
 markDocument();
 
+/**
+ * The sidebar names the library and changes it, so the page needs no switcher
+ * of its own. If the website calls it something else, it simply stays.
+ */
+webFrame.insertCSS(
+  `:root[${BESIDE}~='library'] [data-sidebar-workspace-select] { display: none !important; }`
+);
+
 ipcRenderer.on('page:beside', (_event, value: unknown) => {
   beside = value;
   markDocument();
 });
+
+/** A page that somebody sees may renew the sign-in, so the app waits for it. */
+function tellSeen(): void {
+  const isSeen = document.visibilityState === 'visible';
+  ipcRenderer.send('page:seen', isSeen && location.protocol === 'https:');
+}
+document.addEventListener('visibilitychange', tellSeen);
+tellSeen();
 
 const FIRST_PAINT = 'first-contentful-paint';
 /** The first picture is often half a page: wait until it stops changing. */

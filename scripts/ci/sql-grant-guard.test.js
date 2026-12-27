@@ -50,8 +50,14 @@ function definers(sql) {
   );
 }
 
+let cachedRepositoryResult;
+function getRepositoryResult() {
+  cachedRepositoryResult ??= checkRepository();
+  return cachedRepositoryResult;
+}
+
 test('the repository passes only exact diagnostic debt and retains the 11 remaining original findings', () => {
-  const result = checkRepository();
+  const result = getRepositoryResult();
   assert.deepEqual(result.violations, []);
   const original = new Set(
     result.legacy.map((f) => `${path.basename(f.file)}:${f.line}:${f.rule}`)
@@ -90,14 +96,14 @@ test('the 012300 rollback grants nothing to anon or PUBLIC and never restores TR
   }
   assert.doesNotMatch(code, /\btruncate\b/);
   assert.ok(
-    !checkRepository().legacy.some(
+    !getRepositoryResult().legacy.some(
       (finding) => finding.file === file && finding.rule === RULES.anonGrant
     )
   );
 });
 
 test('the historical debt report counts every explicitly baselined diagnostic', () => {
-  const { legacy } = checkRepository();
+  const { legacy } = getRepositoryResult();
   assert.ok(legacy.length > 0);
   const result = spawnSync(
     process.execPath,
@@ -659,7 +665,7 @@ test('quoted and FROM CURRENT duplicate path clauses cannot replace a safe first
 
 test('repository SQL grant enforcement has no findings outside shrink-only allowlist', () => {
   assert.deepEqual(
-    checkRepository().violations.map((finding) => finding.message),
+    getRepositoryResult().violations.map((finding) => finding.message),
     []
   );
 });

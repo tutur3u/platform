@@ -67,7 +67,7 @@ test('one coverage-enabled shard command owns both signals without retry', () =>
     /^node scripts\/ci\/run-test-shard\.js .* 4 --coverage$/
   );
   const shards = producer.jobs['test-shards'];
-  assert.equal(shards['timeout-minutes'], 20);
+  assert.equal(shards['timeout-minutes'], 30);
   assert.equal(shards.strategy['fail-fast'], false);
   assert.deepEqual(shards.strategy.matrix.shard, [0, 1, 2, 3]);
   assert.deepEqual(Object.keys(shards.env).sort(), [

@@ -40,7 +40,7 @@ test('the released app starts with the planner that is there', async (t) => {
   assert.equal(own.protocol.isProtocolHandled(), true);
 
   // Quitting folds everything into the one file again.
-  app.emit('will-quit');
+  app.emit('will-quit', { preventDefault() {} });
   assert.deepEqual(Object.keys(snapshot(mac.root)), before);
   assert.ok(before.some((name) => name.endsWith(join('mac.db'))));
 });

@@ -19,9 +19,9 @@ const READ = { actions: 'read', contents: 'read' };
 const ADMISSION = `node ${APP}/distribution/admit.mjs`;
 const INTERNAL = 'easy-testflight-internal';
 const IOS_ENV =
-  "${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}";
+  "${{ (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}";
 const TRAIN =
-  "github.repository == 'tutur3u/platform' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'";
+  "github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'";
 const PUBLIC = `[[ "$CERTIFICATE" =~ ^[A-Za-z0-9+/=]+$ && "$TEAM" = 8H6TTBD6T8 ]] || exit 1
 echo "certificate=$CERTIFICATE" >> "$GITHUB_OUTPUT"
 echo "team=$TEAM" >> "$GITHUB_OUTPUT"`;
@@ -105,16 +105,57 @@ function problems({ jobs, ...shared }) {
     'main only'
   );
 
-  const iosCompile = jobs['compile-ios'].steps.find(
-    ({ id }) => id === 'compile'
-  );
+  for (const [job, artifact, script, file] of [
+    [
+      'compile-ios',
+      'easy-ios-unsigned',
+      'build-ios.sh compile',
+      'unsigned.tar.gz',
+    ],
+    [
+      'compile-simulator',
+      'easy-ios-simulator',
+      'build-simulator.sh',
+      'simulator.tar.gz',
+    ],
+  ]) {
+    const steps = jobs[job].steps;
+    const [compile, archive, save] = steps.slice(-3);
+    const restore = steps.find((step) => step.id === 'downloads');
+    rule(
+      compile?.id === 'compile' &&
+        !compile.if &&
+        !compile['continue-on-error'] &&
+        compile.run?.includes(
+          `bash distribution/${script} production "$BUILD_NUMBER"\nfile="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/${file}"`
+        ) &&
+        archive?.uses === jobs.receipt.steps.at(-1).uses &&
+        archive.with?.name === artifact &&
+        archive.with?.['if-no-files-found'] === 'error' &&
+        !archive.if &&
+        !archive['continue-on-error'] &&
+        restore?.uses?.startsWith('actions/cache/restore@') &&
+        !restore.if &&
+        save?.uses === restore.uses.replace('/restore@', '/save@') &&
+        same(save.with, restore.with) &&
+        save.if ===
+          "success() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compile.outputs.sha256 != '' && steps.downloads.outputs.cache-hit != 'true'",
+      'archive before mandatory iOS launch'
+    );
+  }
+  const sim = jobs['compile-simulator'];
+  const proof = jobs['launch-ios'];
+  const { validLaunch } = require('./easy-launch-guard');
   rule(
-    iosCompile?.run?.includes(
-      'bash distribution/build-ios.sh compile production "$BUILD_NUMBER"\n' +
-        'bash distribution/launch-release.sh production "$BUILD_NUMBER"\n' +
-        'file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/unsigned.tar.gz"'
-    ),
-    'release launch before iOS handoff'
+    same(sim.needs, jobs['compile-ios'].needs) &&
+      sim.if === jobs['compile-ios'].if &&
+      same(proof.needs, ['compile-ios', 'compile-simulator']) &&
+      !proof.if &&
+      !proof['continue-on-error'] &&
+      !sim.permissions &&
+      !proof.permissions &&
+      validLaunch(proof),
+    'archive before mandatory iOS launch'
   );
   const alloc = jobs.allocate;
   rule(
@@ -136,10 +177,14 @@ function problems({ jobs, ...shared }) {
   rule(
     jobs.changes.steps[1].run === `node ${APP}/distribution/train.mjs` &&
       jobs.changes.outputs.changed === '${{ steps.plan.outputs.changed }}' &&
-      PLATFORMS.every((platform) =>
-        jobs[`compile-${platform}`].if.includes(
-          "needs.changes.outputs.changed == 'true'"
-        )
+      PLATFORMS.every(
+        (platform) =>
+          !jobs[`compile-${platform}`].if.includes(
+            "github.event_name == 'push'"
+          ) &&
+          jobs[`compile-${platform}`].if.includes(
+            "needs.changes.outputs.changed == 'true'"
+          )
       ),
     'no compilation for an empty train'
   );
@@ -203,6 +248,8 @@ function problems({ jobs, ...shared }) {
     'no automatic store signing'
   );
   for (const [name, job] of Object.entries(jobs)) {
+    if (!['compile-ios', 'compile-simulator'].includes(name))
+      rule(!text(job).includes('actions/cache'), 'no release cache');
     if (name === 'upload-internal' || name === 'allocate') continue;
     if (KEYS[name]) continue;
     rule(!job.environment, `${name}: no protected environment`);
@@ -226,7 +273,11 @@ function problems({ jobs, ...shared }) {
     );
     rule(same(sign.permissions, READ), `${platform}: signs read-only`);
     rule(
-      same(sign.needs, ['admit', `compile-${platform}`]),
+      same(sign.needs, [
+        'admit',
+        `compile-${platform}`,
+        ...(platform === 'ios' ? ['launch-ios'] : []),
+      ]),
       `${platform}: signs what this run compiled`
     );
     const names = sign.steps.map((step) => step.name);
@@ -277,7 +328,18 @@ function problems({ jobs, ...shared }) {
       (step) => step.with?.name === `easy-${platform}-checked`
     );
     rule(
-      same(check.needs, [`sign-${platform}`]) && checked > 0 && kept > checked,
+      same(check.needs, [
+        `sign-${platform}`,
+        ...(platform === 'ios' ? ['launch-ios'] : []),
+      ]) &&
+        checked > 0 &&
+        kept > checked &&
+        (platform !== 'ios' ||
+          (check.steps[checked].env.TESTED_SHA ===
+            '${{ needs.launch-ios.outputs.tested_sha }}' &&
+            check.steps[checked].run.includes(
+              'bash distribution/verify-ipa.sh "$file" production "$BUILD_NUMBER" "${TESTED_SHA:?}"'
+            ))),
       `${platform}: checked before it is kept`
     );
   }
@@ -303,12 +365,55 @@ const step = (jobs, job, name) => {
 };
 
 for (const [rule, change] of [
+  ...['compile-ios', 'compile-simulator'].flatMap((job) => [
+    [
+      'archive before mandatory iOS launch',
+      ({ jobs }) => {
+        jobs[job].steps.at(-1).if = 'success()';
+      },
+    ],
+    [
+      'archive before mandatory iOS launch',
+      ({ jobs }) => {
+        jobs[job].steps.at(-3)['continue-on-error'] = true;
+      },
+    ],
+    [
+      'archive before mandatory iOS launch',
+      ({ jobs }) => {
+        jobs[job].steps.at(-1).if =
+          "github.ref == 'refs/heads/main' && github.event_name == 'push'";
+      },
+    ],
+  ]),
   [
-    'release launch before iOS handoff',
+    'archive before mandatory iOS launch',
     ({ jobs }) => {
-      const compile = step(jobs, 'compile-ios', 'Compile');
-      compile.run = compile.run.replace('launch-release.sh', 'skip.sh');
+      const steps = jobs['compile-ios'].steps;
+      steps.splice(-3, 2, ...steps.slice(-3, -1).reverse());
     },
+  ],
+  [
+    'archive before mandatory iOS launch',
+    ({ jobs }) => {
+      step(jobs, 'launch-ios', 'Verify iOS release launch')[
+        'continue-on-error'
+      ] = true;
+    },
+  ],
+  [
+    'ios: checked before it is kept',
+    ({ jobs }) =>
+      delete step(
+        jobs,
+        'check-ios',
+        'Compare the app with what was meant to be built'
+      ).env.TESTED_SHA,
+  ],
+  [
+    'no release cache',
+    ({ jobs }) =>
+      jobs['sign-ios'].steps.push({ uses: 'actions/cache@' + 'a'.repeat(40) }),
   ],
   [
     'only Apple allocates internal numbers',
@@ -580,6 +685,21 @@ test('admission refuses forks, other refs, stale CI and substituted source', asy
   const admit = (overrides = {}, checks = verify) =>
     admitPush({ ...env, ...overrides }, head, gh, undefined, checks);
   assert.equal(admit(), head);
+  for (const binding of ['', 'b'.repeat(40) + ':chore/reviewed'])
+    assert.equal(
+      admit({ EASY_OFFLINE_DEMO: 'true', EASY_REVIEWED_BRANCH: binding }),
+      head
+    );
+  for (const binding of [
+    'invalid',
+    head + ':',
+    head + ':main',
+    'b'.repeat(40) + ':bad..ref',
+    head + ':wrong:name',
+  ])
+    assert.throws(() =>
+      admit({ EASY_OFFLINE_DEMO: 'true', EASY_REVIEWED_BRANCH: binding })
+    );
   assert.equal(admit({ GITHUB_EVENT_NAME: 'schedule' }), head);
   assert.equal(
     admit({
@@ -666,9 +786,9 @@ test('EASY holds require a reason and expire at an exact UTC second', async () =
   const { checkHold } = await train();
   const until = '2026-12-28T01:00:00Z';
   const hold = JSON.stringify({ until, reason: 'maintenance' });
-  assert.throws(() => checkHold(hold, Date.parse(until) - 1), /maintenance/u);
-  checkHold(hold, Date.parse(until));
-  checkHold('');
+  assert.equal(checkHold(hold, Date.parse(until) - 1), true);
+  assert.equal(checkHold(hold, Date.parse(until)), false);
+  assert.equal(checkHold(''), false);
   for (const value of [
     'oops',
     '{}',
@@ -676,6 +796,23 @@ test('EASY holds require a reason and expire at an exact UTC second', async () =
     JSON.stringify({ until: '2026-02-31T00:00:00Z', reason: 'hold' }),
   ])
     assert.throws(() => checkHold(value));
+});
+
+test('an active hold exits cleanly before admission, planning or reservation', () => {
+  const { execFileSync } = require('node:child_process');
+  const script = path.join(root, APP, 'distribution/train.mjs');
+  for (const args of [['--current'], [], ['--attempt']]) {
+    const result = execFileSync(process.execPath, [script, ...args], {
+      encoding: 'utf8',
+      env: {
+        EASY_RELEASE_HOLD: JSON.stringify({
+          until: '9999-12-31T23:59:59Z',
+          reason: 'maintenance',
+        }),
+      },
+    });
+    assert.match(result, /Skipping EASY delivery/u);
+  }
 });
 
 test('EASY receipt requires the correct main upload attempt and successful delivery step', async () => {
@@ -726,10 +863,13 @@ test('EASY receipt requires the correct main upload attempt and successful deliv
   };
   const get = (key) => rows[key];
   assert.equal(receipt('7', '', get), source);
+  run.event = 'push';
+  assert.equal(receipt('7', '', get), source);
+  run.event = 'schedule';
   for (const [target, key, value] of [
     [artifact, 'expired', true],
     [run, 'head_branch', 'dev'],
-    [run, 'event', 'push'],
+    [run, 'event', 'pull_request'],
     [run, 'path', 'other'],
     [job, 'conclusion', 'failure'],
     [job.steps[0], 'conclusion', 'skipped'],
@@ -844,4 +984,134 @@ test('EASY rejects unresolved Apple deliveries before planning or retry, even wi
   }
   assert.throws(() => unused('8', () => ({})));
   assert.throws(() => unused('', () => empty));
+});
+
+test('reviewed dispatch requires exact main revision, branch, origin and workflow', async () => {
+  const { reviewedRun } =
+    await import('../../apps/easy-learning-center-react-native/distribution/branch-ci.mjs');
+  const head = 'a'.repeat(40);
+  const workflow = 'security-checks.yaml';
+  const repository = { full_name: 'tutur3u/platform' };
+  const run = {
+    head_sha: head,
+    head_branch: 'chore/checked',
+    event: 'workflow_dispatch',
+    repository,
+    head_repository: repository,
+    path: '.github/workflows/' + workflow,
+    run_number: 10,
+    run_attempt: 1,
+  };
+  const pick = (patch) =>
+    reviewedRun(
+      { workflow_runs: [{ ...run, ...patch }] },
+      head,
+      workflow,
+      head + ':chore/checked'
+    );
+  assert.deepEqual(pick({}), run);
+  for (const patch of [
+    { head_sha: 'b'.repeat(40) },
+    { head_branch: 'main' },
+    { event: 'push' },
+    { path: 'other' },
+    { head_repository: { full_name: 'fork/platform' } },
+  ])
+    assert.equal(pick(patch), undefined);
+});
+
+test('reviewed Security requires all scanners and an exact known blocker set or subset', async () => {
+  const { verifyBranch, baselineIds, knownRegister } =
+    await import('../../apps/easy-learning-center-react-native/distribution/branch-ci.mjs');
+  const { createHash } = require('node:crypto');
+  const workflow = 'security-checks.yaml';
+  const run = {
+    id: 123,
+    head_sha: 'a'.repeat(40),
+    run_attempt: 1,
+    status: 'completed',
+    conclusion: 'failure',
+  };
+  const register = {
+    format: 'tuturuuu-security-register/v1',
+    sha: run.head_sha,
+    coverage: [
+      'bun-audit',
+      'gitleaks',
+      'code-scanning',
+      'risk-acceptances',
+    ].map((source) => ({ source, status: 'scanned' })),
+    blockers: ['known-0'],
+  };
+  const approved = JSON.stringify(
+    Array.from({ length: 8 }, (_, n) =>
+      createHash('sha256')
+        .update('known-' + n)
+        .digest('hex')
+    )
+  );
+  const jobs = [
+    'Resolve security scope',
+    'Workflow trust boundaries',
+    'Dependency audit',
+    'Secret scan',
+    'codeql / Resolve CodeQL scope',
+    'codeql / Analyze (python)',
+    'codeql / Analyze (actions)',
+    'codeql / Analyze (javascript-typescript)',
+  ].map((name) => ({ name, status: 'completed', conclusion: 'success' }));
+  jobs.push({
+    name: 'Findings register',
+    status: 'completed',
+    conclusion: 'failure',
+    steps: [
+      { name: 'Build findings register', conclusion: 'failure' },
+      { name: 'Keep redacted findings register', conclusion: 'success' },
+    ],
+  });
+  const check = (patch = {}) =>
+    verifyBranch(
+      workflow,
+      run,
+      () => ({ jobs, total_count: jobs.length }),
+      approved,
+      () => ({ ...register, ...patch })
+    );
+  const hashes = JSON.parse(approved).sort();
+  const pin = createHash('sha256').update(JSON.stringify(hashes)).digest('hex');
+  const ids = baselineIds(approved, pin);
+  knownRegister(register, run.head_sha, ids);
+  for (const replacement of [
+    true,
+    null,
+    'a'.repeat(64),
+    hashes[0],
+    'invalid',
+  ]) {
+    const changed = JSON.stringify([...hashes.slice(0, 7), replacement]);
+    assert.throws(() => baselineIds(changed, pin));
+  }
+  for (const patch of [
+    { blockers: ['known-0', 'unknown'] },
+    { sha: 'b'.repeat(40) },
+    { blockers: [] },
+    { coverage: [] },
+  ])
+    assert.throws(() =>
+      knownRegister({ ...register, ...patch }, run.head_sha, ids)
+    );
+  // Even a matching subset of a caller-chosen list fails the production pin.
+  assert.throws(() => check(), /Unexpected register baseline/u);
+  run.conclusion = 'success';
+  jobs.at(-1).conclusion = 'success';
+  verifyBranch(
+    workflow,
+    run,
+    () => ({ jobs, total_count: jobs.length }),
+    undefined
+  );
+  jobs[0].conclusion = 'failure';
+  assert.throws(() => check());
+  jobs.shift();
+  assert.throws(() => check());
 });

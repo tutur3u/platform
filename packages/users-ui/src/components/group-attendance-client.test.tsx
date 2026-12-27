@@ -82,14 +82,17 @@ function lesson(id: string, title: string, hour: string) {
   } as WorkspaceUserGroupSession;
 }
 
-const settle = () =>
-  act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
+const findButton = (name: string) =>
+  screen.findByRole<HTMLButtonElement>('button', { name });
 const tapDay = (day: string) => fireEvent.click(screen.getByText(day));
-const tapLesson = (title: string) => fireEvent.click(screen.getByText(title));
-const tapButton = (name: string) =>
-  fireEvent.click(screen.getByRole('button', { name }));
+async function tapLesson(title: string) {
+  fireEvent.click(await screen.findByText(title));
+  // A new lesson replaces the member controls with skeletons during its read.
+  await findButton('present');
+}
+async function tapButton(name: string) {
+  fireEvent.click(await findButton(name));
+}
 // The month arrows are the only buttons without text.
 const showNextMonth = () =>
   fireEvent.click(
@@ -124,10 +127,8 @@ async function openWithUnsavedMark() {
       />
     </QueryClientProvider>
   );
-  tapLesson('Morning lesson');
-  await screen.findByRole('button', { name: 'present' });
-  await settle();
-  tapButton('present');
+  await tapLesson('Morning lesson');
+  await tapButton('present');
   fireEvent.change(screen.getByLabelText('notes_placeholder'), {
     target: { value: 'Left early' },
   });
@@ -141,7 +142,7 @@ function expectMarkKept() {
 }
 
 async function expectSavedToMorningLesson() {
-  tapButton('save');
+  await tapButton('save');
   await waitFor(() => expect(api.save).toHaveBeenCalled());
   expect(api.save.mock.lastCall?.[2]).toEqual([
     {
@@ -152,7 +153,6 @@ async function expectSavedToMorningLesson() {
       user_id: 'student',
     },
   ]);
-  await settle();
 }
 
 describe('GroupAttendanceClient unsaved marks', () => {
@@ -169,8 +169,7 @@ describe('GroupAttendanceClient unsaved marks', () => {
   ])('stays when another %s is tapped', async (_target, tap) => {
     await openWithUnsavedMark();
 
-    tap();
-    await settle();
+    await tap();
 
     expect(toast.warning).toHaveBeenCalledExactlyOnceWith(WARNING);
     expectMarkKept();
@@ -189,13 +188,14 @@ describe('GroupAttendanceClient unsaved marks', () => {
     await expectSavedToMorningLesson();
 
     tapDay('18');
-    await settle();
     expect(toast.warning).toHaveBeenCalledExactlyOnceWith(WARNING);
     expectMarkKept();
 
     await act(async () => finishSave());
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    await settle();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'reset' })).toBeNull()
+    );
     tapDay('18');
 
     expect(await screen.findByText('18/10/2026')).toBeDefined();
@@ -206,13 +206,12 @@ describe('GroupAttendanceClient unsaved marks', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     api.save.mockRejectedValueOnce(new Error('offline'));
     await openWithUnsavedMark();
-    tapButton('save');
+    await tapButton('save');
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    await settle();
+    await findButton('save');
 
     tapDay('18');
-    tapLesson('Evening lesson');
-    await settle();
+    await tapLesson('Evening lesson');
 
     expect(toast.warning).toHaveBeenCalledTimes(2);
     expectMarkKept();
@@ -233,22 +232,21 @@ describe('GroupAttendanceClient unsaved marks', () => {
       screen.getByRole<HTMLButtonElement>('button', { name });
     expect(button('save').disabled).toBe(true);
     expect(button('present').disabled).toBe(true);
-    tapButton('save');
+    await tapButton('save');
     expect(api.save).not.toHaveBeenCalled();
     api.sessions.mockResolvedValue({
       data: [lesson('morning', 'Morning lesson', '02')],
     });
-    tapButton('retry');
+    await tapButton('retry');
     await waitFor(() => expect(button('save').disabled).toBe(false));
     await expectSavedToMorningLesson();
   });
 
   it('switches lesson and day after a reset', async () => {
     await openWithUnsavedMark();
-    tapButton('reset');
-    await settle();
+    await tapButton('reset');
 
-    tapLesson('Evening lesson');
+    await tapLesson('Evening lesson');
     await waitFor(() =>
       expect(api.read).toHaveBeenLastCalledWith('workspace', 'group', {
         date: '2026-10-17',
@@ -265,8 +263,7 @@ describe('GroupAttendanceClient unsaved marks', () => {
     await openWithUnsavedMark();
 
     tapDay('17');
-    tapLesson('Morning lesson');
-    await settle();
+    await tapLesson('Morning lesson');
 
     expect(toast.warning).not.toHaveBeenCalled();
     expectMarkKept();
@@ -297,7 +294,6 @@ describe('GroupAttendanceClient unsaved marks', () => {
         type: 'active',
       });
     });
-    await settle();
 
     for (const month of [9, 10]) {
       expect(api.sessions).toHaveBeenCalledWith(
@@ -339,7 +335,7 @@ it('still shows the phone number after the members were reloaded', async () => {
       />
     </QueryClientProvider>
   );
-  tapLesson('Morning lesson');
+  await tapLesson('Morning lesson');
   await screen.findByText('0900000123');
 
   await act(async () => {
@@ -411,8 +407,7 @@ describe('GroupAttendanceClient choice of lesson', () => {
     api.sessions.mockResolvedValue({ data: lessons });
     const { client, page } = pageWith(lessons, props);
     render(page);
-    await screen.findByRole('button', { name: 'present' });
-    await settle();
+    await findButton('present');
     /** Loads the day's lessons again, as the page does in the background. */
     return async (next: WorkspaceUserGroupSession[]) => {
       api.sessions.mockResolvedValue({ data: next });
@@ -422,7 +417,6 @@ describe('GroupAttendanceClient choice of lesson', () => {
           type: 'active',
         });
       });
-      await settle();
     };
   }
 
@@ -431,10 +425,9 @@ describe('GroupAttendanceClient choice of lesson', () => {
 
   /** Marks the student and saves; returns the lesson the mark went to. */
   async function saveMark() {
-    tapButton('present');
-    tapButton('save');
+    await tapButton('present');
+    await tapButton('save');
     await waitFor(() => expect(api.save).toHaveBeenCalled());
-    await settle();
     return api.save.mock.lastCall?.[2][0].session_id;
   }
 
@@ -507,8 +500,7 @@ describe('GroupAttendanceClient choice of lesson', () => {
     await open([classAt('17:30', '19:00'), classAt('19:00', '20:30')]);
 
     expectNothingChosen();
-    tapLesson('Lesson 19:00');
-    await settle();
+    await tapLesson('Lesson 19:00');
     expect(screen.queryByText(CHOOSE)).toBeNull();
     expect(await saveMark()).toBe('2026-12-26 19:00');
   });
@@ -524,7 +516,7 @@ describe('GroupAttendanceClient choice of lesson', () => {
 
   it('says that the chosen lesson is cancelled', async () => {
     await open([early, evening, cancelled]);
-    tapLesson('Lesson 19:00');
+    await tapLesson('Lesson 19:00');
     await waitFor(() => expect(isLocked()).toBe(true));
     expect(screen.getByText(CANCELLED)).toBeDefined();
     expect(screen.queryByText(CHOOSE)).toBeNull();
@@ -539,15 +531,13 @@ describe('GroupAttendanceClient choice of lesson', () => {
 
   it('keeps the chosen lesson on the same day, a reload and later', async () => {
     const reload = await open([early, evening, cancelled]);
-    tapLesson('Lesson 07:00');
-    await settle();
+    await tapLesson('Lesson 07:00');
 
     tapDay('26');
-    await settle();
     setClock('18:30');
     await reload([early, { ...evening, title: 'Lesson 17:45 new' }, cancelled]);
 
-    expect(screen.getByText('Lesson 17:45 new')).toBeDefined();
+    expect(await screen.findByText('Lesson 17:45 new')).toBeDefined();
     expect(await saveMark()).toBe(early.id);
   });
 
@@ -558,7 +548,7 @@ describe('GroupAttendanceClient choice of lesson', () => {
     setClock('20:05');
     await reload([evening, { ...next, title: 'Lesson 20:00 new' }]);
 
-    expect(screen.getByText('Lesson 20:00 new')).toBeDefined();
+    expect(await screen.findByText('Lesson 20:00 new')).toBeDefined();
     expect(await saveMark()).toBe(evening.id);
   });
 
@@ -574,10 +564,11 @@ describe('GroupAttendanceClient choice of lesson', () => {
 
   it('chooses nothing after the chosen lesson disappeared', async () => {
     const reload = await open([early, evening]);
-    tapLesson('Lesson 07:00');
-    await settle();
+    await tapLesson('Lesson 07:00');
     await reload([evening]);
 
+    await screen.findByText(CHOOSE);
+    await findButton('present');
     expect(screen.queryByText('Lesson 07:00')).toBeNull();
     expectNothingChosen();
   });
@@ -587,29 +578,32 @@ describe('GroupAttendanceClient choice of lesson', () => {
     ['is cancelled', [{ ...early, status: 'cancelled' as const }, evening]],
   ])('keeps an unsaved mark when its lesson %s', async (_, next) => {
     const reload = await open([early, evening]);
-    tapLesson('Lesson 07:00');
-    await settle();
-    tapButton('present');
+    await tapLesson('Lesson 07:00');
+    await tapButton('present');
     await reload(next);
 
+    await expectBlockedDraft();
     expect(isMarkedPresent()).toBe(true);
     expect(screen.queryByText(CHOOSE)).toBeNull();
-    expectBlockedDraft();
     await reload([early, evening]);
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: 'save' }).disabled
+      ).toBe(false)
+    );
     expect(isMarkedPresent()).toBe(true);
-    tapButton('save');
+    await tapButton('save');
     await waitFor(() => expect(api.save).toHaveBeenCalled());
     expect(api.save.mock.lastCall?.[2][0].session_id).toBe(early.id);
-    await settle();
   });
 
-  function expectBlockedDraft() {
-    expect(screen.getByText('schedule_changed_draft')).toBeDefined();
+  async function expectBlockedDraft() {
+    expect(await screen.findByText('schedule_changed_draft')).toBeDefined();
     expect(
       screen.getByRole<HTMLButtonElement>('button', { name: 'save' }).disabled
     ).toBe(true);
     expect(isLocked()).toBe(true);
-    tapButton('save');
+    await tapButton('save');
     expect(api.save).not.toHaveBeenCalled();
   }
 
@@ -617,13 +611,14 @@ describe('GroupAttendanceClient choice of lesson', () => {
     'keeps a day draft when a $status lesson appears',
     async (lesson) => {
       const reload = await open([]);
-      tapButton('present');
+      await tapButton('present');
       await reload([lesson]);
+      await expectBlockedDraft();
       expect(isMarkedPresent()).toBe(true);
-      expectBlockedDraft();
-      tapButton('reset');
-      await settle();
-      expect(screen.queryByText('schedule_changed_draft')).toBeNull();
+      await tapButton('reset');
+      await waitFor(() =>
+        expect(screen.queryByText('schedule_changed_draft')).toBeNull()
+      );
       expect(api.save).not.toHaveBeenCalled();
     }
   );
@@ -631,16 +626,20 @@ describe('GroupAttendanceClient choice of lesson', () => {
   it('preserves a day draft when a stale linked lesson reappears', async () => {
     address.session = early.id;
     const reload = await open([]);
-    tapButton('present');
+    await tapButton('present');
     await reload([early]);
+    await expectBlockedDraft();
     expect(isMarkedPresent()).toBe(true);
-    expectBlockedDraft();
     await reload([]);
+    await waitFor(() =>
+      expect(
+        screen.getByRole<HTMLButtonElement>('button', { name: 'save' }).disabled
+      ).toBe(false)
+    );
     expect(isMarkedPresent()).toBe(true);
-    tapButton('save');
+    await tapButton('save');
     await waitFor(() => expect(api.save).toHaveBeenCalledOnce());
     expect(api.save.mock.lastCall?.[2][0].session_id).toBeNull();
-    await settle();
   });
 
   it('gives no advice to someone who may not mark attendance', async () => {

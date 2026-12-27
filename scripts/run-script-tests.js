@@ -86,6 +86,12 @@ function walkDirectory(directory, options, selected) {
   for (const entry of entries) {
     const entryPath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
+      // These tests require the staged layout assembled by the Canary builder.
+      if (
+        toRepoPath(options.repoRoot, entryPath) ===
+        'scripts/desktop-canary/template'
+      )
+        continue;
       if (!options.excludedDirectories.has(entry.name)) {
         walkDirectory(entryPath, options, selected);
       }
@@ -185,6 +191,12 @@ function planScriptShards(files) {
   return shards.map((shard) => shard.files);
 }
 
+function scriptTestConcurrency(env = process.env) {
+  const raw = (env.SCRIPT_TEST_CONCURRENCY ?? '').trim();
+  if (/^(?:[1-9]|1[0-6])$/.test(raw)) return Number(raw);
+  return Math.max(1, Math.min(8, availableParallelism()));
+}
+
 function runScriptTests({
   repoRoot = path.resolve(__dirname, '..'),
   listOnly = false,
@@ -219,7 +231,7 @@ function runScriptTests({
     { files: timingSensitive, concurrency: 1 },
     {
       files: parallel,
-      concurrency: Math.max(1, Math.min(4, availableParallelism())),
+      concurrency: scriptTestConcurrency(),
     },
   ];
   // Workflow fixtures can emit outputs of their own. Only this runner writes
@@ -286,4 +298,5 @@ module.exports = {
   main,
   planScriptShards,
   runScriptTests,
+  scriptTestConcurrency,
 };

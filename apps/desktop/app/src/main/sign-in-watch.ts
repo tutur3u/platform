@@ -10,11 +10,14 @@ const SETTLE_MS = 100;
 /** A renewal removes the cookie for a moment; look twice before believing it. */
 const SIGNED_OUT_RECHECK_MS = 500;
 
-type Options = {
-  read(): Promise<readonly CookieLike[]>;
+export type SignInNews = {
   /** The sign-in is changing; nothing about it is certain. */
   onChanging(): void;
   onSettled(next: Identity | null | undefined, previous?: Identity): void;
+};
+
+type Options = SignInNews & {
+  read(): Promise<readonly CookieLike[]>;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
 };

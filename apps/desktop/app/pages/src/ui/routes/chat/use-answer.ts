@@ -1,0 +1,154 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ask,
+  chatKeys,
+  chatQuery,
+  join,
+  next,
+  type Question,
+  runningQuery,
+  seenAnswer,
+  stop,
+} from './calls';
+import { drafts } from './drafts';
+import { follow } from './follow';
+import type { Running, SoFar } from './types';
+
+/** A question whose answer isn't in the chat yet. */
+export interface Pending {
+  /** Missing after the page was loaded again: then only the answer is known. */
+  question?: string;
+  /** The message it is asked in the place of. */
+  replace?: string;
+  run?: string;
+  far?: SoFar;
+  /** How it ended, when it brought no answer. */
+  failed?: string;
+}
+
+/** What was asked since the page was loaded, by chat. It stays while another chat is open. */
+const asked = new Map<
+  string,
+  Pick<Pending, 'question' | 'replace'> & { person: number }
+>();
+export const remember = (chat: string, question: string, replace?: string) =>
+  asked.set(chat, { question, replace, person: drafts.person() });
+
+const codeOf = (error: unknown) =>
+  error instanceof Error && 'code' in error
+    ? String(error.code)
+    : 'internal_error';
+
+/** The answer of one chat: asks, follows it while this chat is open, and picks it up again after another one was. */
+export function useAnswer(chat: string | undefined) {
+  const client = useQueryClient();
+  const [pending, setPending] = useState<Pending>();
+  const watching = useRef<AbortController>(undefined);
+
+  const settle = useCallback(
+    async (id: string, person: number) => {
+      if (person !== drafts.person()) return;
+      asked.delete(id);
+      drafts.release(id, person);
+      await client.fetchQuery({ ...chatQuery(id), staleTime: 0 });
+      void seenAnswer(id)
+        .catch(() => {})
+        .then(() => client.invalidateQueries({ queryKey: chatKeys.running }));
+      void client.invalidateQueries({ queryKey: chatKeys.lists });
+    },
+    [client]
+  );
+
+  const watch = useCallback(
+    async (id: string, run: string, joining: boolean) => {
+      watching.current?.abort();
+      const { signal } = (watching.current = new AbortController());
+      const person = drafts.person();
+      const saved = asked.get(id);
+      setPending({ ...(saved?.person === person ? saved : {}), run });
+      try {
+        if (joining) await join(id, run);
+        const end = await follow(
+          (after) => next(run, after),
+          (far) => setPending((now) => ({ ...now, far })),
+          signal
+        );
+        if (!end || signal.aborted) return;
+        if (end.state === 'failed')
+          return setPending((now) => ({
+            ...now,
+            run: undefined,
+            failed: end.code ?? 'internal_error',
+          }));
+        await settle(id, person);
+        if (!signal.aborted) setPending(undefined);
+      } catch (error) {
+        if (!signal.aborted)
+          setPending((now) => ({
+            ...now,
+            run: undefined,
+            failed: codeOf(error),
+          }));
+      }
+    },
+    [settle]
+  );
+
+  useEffect(() => {
+    if (!chat) return;
+    let left = false;
+    const person = drafts.person();
+    // An answer that began before this chat was opened, or before the page was loaded.
+    void client
+      .fetchQuery({ ...runningQuery, staleTime: 0 })
+      .then((list: Running[]) => {
+        const mine = list.find((item) => item.chat === chat);
+        if (left || !mine || person !== drafts.person()) return;
+        if (mine.state === 'done') return settle(chat, person);
+        return watch(chat, mine.run, true);
+      })
+      .catch(() => {});
+    return () => {
+      left = true;
+      watching.current?.abort();
+    };
+  }, [chat, client, settle, watch]);
+
+  /** Sends a question. Gives the code of a refusal, and then nothing was asked. */
+  const send = useCallback(
+    async (question: Question): Promise<string | undefined> => {
+      const person = drafts.person();
+      remember(question.chat, question.question, question.replace);
+      setPending({ question: question.question, replace: question.replace });
+      try {
+        const { run } = await ask(question);
+        if (person !== drafts.person()) return 'cancelled';
+        void client.invalidateQueries({ queryKey: chatKeys.running });
+        // Another chat may be open by now. It is followed again when this one is opened.
+        if (question.chat === chat) void watch(question.chat, run, false);
+        return undefined;
+      } catch (error) {
+        if (person !== drafts.person()) return 'cancelled';
+        const code = codeOf(error);
+        if (code !== 'unknown') asked.delete(question.chat);
+        setPending(
+          code === 'unknown' ? (now) => ({ ...now, failed: code }) : undefined
+        );
+        return code;
+      }
+    },
+    [chat, client, watch]
+  );
+
+  const end = useCallback(() => {
+    if (chat && pending?.run) void stop(chat, pending.run).catch(() => {});
+  }, [chat, pending?.run]);
+
+  const forget = useCallback(() => {
+    if (chat) asked.delete(chat);
+    setPending(undefined);
+  }, [chat]);
+
+  return { pending, send, stop: end, forget };
+}

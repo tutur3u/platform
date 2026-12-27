@@ -10,6 +10,8 @@ import {
 
 const folder = (path: string) => new URL(`../${path}`, import.meta.url);
 const get = (address: string, body = '') => answer(address, 'en', () => body);
+/** Its own files, and the two about the sidebar that all pages share. */
+const FROM_HERE = /^(?:\.\/[a-z]+|\.\.\/shared\/side\/(?:list|plain))\.ts$/;
 
 test('the page gets every module it has, and nothing beside them', async () => {
   const pages = readdirSync(folder('src/page')).map((name) =>
@@ -25,7 +27,7 @@ test('the page gets every module it has, and nothing beside them', async () => {
     // Types are gone before the page gets the file.
     const loaded = source.replace(/^import type [^;]*;/gm, '');
     for (const [, wanted = ''] of loaded.matchAll(/(?:from|import) '(.*?)'/g))
-      assert.match(wanted, /^\.\/[a-z]+\.ts$/, `${name} loads ${wanted}`);
+      assert.match(wanted, FROM_HERE, `${name} loads ${wanted}`);
   }
   for (const path of [
     'main.js',
@@ -38,6 +40,15 @@ test('the page gets every module it has, and nothing beside them', async () => {
   ])
     assert.equal((await get(`${PAGE_URL}${path}`)).status, 404, path);
   assert.equal((await get('tuturuuu-app://other/')).status, 404);
+  // They bring nothing else along, or the page would not start.
+  for (const name of ['list', 'plain']) {
+    const source = readFileSync(folder(`src/shared/side/${name}.ts`), 'utf8');
+    const loaded = source.replace(/^import type [^;]*;/gm, '');
+    for (const [, wanted] of loaded.matchAll(/(?:from|import) '(.*?)'/g))
+      assert.equal(wanted, './list.ts');
+    const { pathname } = new URL(`../shared/side/${name}.js`, PAGE_URL);
+    assert.equal(pathname, `/shared/side/${name}.js`);
+  }
 });
 
 test('no page may load, send or run anything from outside', async () => {

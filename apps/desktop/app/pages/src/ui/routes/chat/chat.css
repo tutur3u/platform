@@ -1,0 +1,570 @@
+/*
+  Chat: the list and the conversation. The place of the keyboard comes from focus.css, as everywhere in the app.
+  Unlayered, so it uses its own class names only.
+*/
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.chat-list > * {
+  flex: none;
+  min-width: 0;
+}
+
+.chat-line,
+.chat-row > a {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  height: 2rem;
+  min-width: 0;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.chat-line {
+  margin-bottom: 0.125rem;
+}
+.chat-line svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.chat-line kbd {
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.chat-line input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  outline: none;
+}
+.chat-line input::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+.chat-line input::-webkit-search-cancel-button {
+  display: none;
+}
+.chat-line button {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: -0.25rem;
+  border-radius: 0.375rem;
+}
+.chat-line:hover,
+.chat-line:focus-within,
+.chat-line[data-open],
+.chat-line button:hover,
+.chat-row:hover > a,
+.chat-row:focus-within > a,
+.chat-row[data-open] > a {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.chat-list h3,
+.chat-list summary {
+  padding: 1rem 0.625rem 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+}
+.chat-list summary {
+  cursor: default;
+  border-radius: 0.625rem;
+}
+
+.chat-row {
+  position: relative;
+  margin-bottom: 0.125rem;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2rem;
+}
+.chat-row-end {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.chat-row .chat-row-more {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.25rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  opacity: 0;
+}
+.chat-row:is(:hover, :focus-within, :has([aria-expanded="true"]))
+  .chat-row-more {
+  opacity: 1;
+}
+.chat-row:is(:hover, :focus-within, :has([aria-expanded="true"])):has(
+    .chat-row-more
+  )
+  .chat-row-end {
+  opacity: 0;
+}
+
+.chat-dot,
+.chat-ring {
+  display: inline-block;
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+.chat-dot {
+  background: var(--foreground);
+}
+.chat-ring {
+  border: 2px solid var(--muted-foreground);
+}
+.chat-doing .chat-dot,
+.chat-ring {
+  animation: chat-breathes 1.6s ease-in-out infinite;
+}
+@keyframes chat-breathes {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.chat-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.625rem;
+  color: var(--muted-foreground);
+}
+.chat-icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+.chat-icon:hover,
+.chat-icon[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.chat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 3.25rem;
+  flex: none;
+  padding: 0 1rem 0 0.875rem;
+}
+.chat-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+/* In a narrow window the name gives way first, then who runs it. Where it runs is always whole. */
+.chat-model :is(b, i) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-model b {
+  flex-shrink: 1000;
+  color: var(--foreground);
+  font-weight: 600;
+}
+.chat-model i {
+  font-style: normal;
+}
+.chat-model span {
+  flex: none;
+}
+.chat-model svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.chat-model:hover,
+.chat-model[aria-expanded="true"] {
+  background: var(--accent);
+}
+
+/* 640 px of text at the usual size, and the same room for the field. */
+.chat-column {
+  width: 100%;
+  max-width: 43rem;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+@media (max-width: 640px) {
+  .chat-column {
+    padding-inline: 1rem;
+  }
+}
+
+.chat-turn + .chat-turn {
+  margin-top: 1.5rem;
+}
+.chat-later {
+  opacity: 0.5;
+}
+.chat-asked {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.chat-asked-more {
+  display: flex;
+  opacity: 0;
+}
+.chat-asked:is(:hover, :focus-within) .chat-asked-more {
+  opacity: 1;
+}
+.chat-bubble-own {
+  min-width: 0;
+  max-width: 85%;
+  padding: 0.625rem 1rem;
+  border-radius: 1.125rem 1.125rem 0.375rem 1.125rem;
+  background: color-mix(in oklab, var(--primary) 15%, var(--background));
+  font-size: 1rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.chat-answer {
+  min-width: 0;
+  width: fit-content;
+  max-width: min(94%, 47rem);
+  margin-top: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 1.125rem 1.125rem 1.125rem 0.375rem;
+  background: var(--card);
+  color: var(--card-foreground);
+  padding: 0.75rem 1rem 0.375rem;
+}
+.chat-answer:has(pre, table, .chat-sources),
+.chat-answer[data-writing] {
+  width: 100%;
+}
+.chat-answer .lumen-markdown {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.chat-answer .lumen-markdown > * {
+  margin-block: 0;
+}
+.chat-answer .lumen-markdown > * + * {
+  margin-top: 0.75rem;
+}
+.chat-answer .lumen-markdown li {
+  padding-block: 0;
+}
+.chat-answer .lumen-markdown li + li {
+  margin-top: 0.25rem;
+}
+.chat-answer .lumen-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 700;
+}
+.chat-answer .lumen-markdown > * + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 1.375rem;
+}
+.chat-answer .lumen-markdown > :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0.375rem;
+}
+
+/* A source stays on its line and keeps the line as high as the others. */
+.chat-answer .lumen-cite {
+  display: inline;
+  height: auto;
+  margin: 0;
+  padding: 0.125rem 0.375rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+  top: -0.0625rem;
+  vertical-align: baseline;
+}
+.chat-answer .lumen-cite + .lumen-cite {
+  margin-inline-start: 0.1875rem;
+}
+.chat-answer :is(a, button).lumen-cite:is(:hover, :focus-visible) {
+  background: var(--foreground);
+  color: var(--background);
+}
+
+.chat-answer [data-streamdown="code-block"] {
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--muted);
+}
+.chat-answer [data-streamdown="code-block-header"] {
+  display: none;
+}
+.chat-answer [data-streamdown="code-block-body"] {
+  padding: 0.875rem 1rem;
+  border: 0;
+  background: none;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  overflow-x: auto;
+}
+.chat-code {
+  position: relative;
+}
+.chat-code .chat-code-copy {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  background: var(--muted);
+}
+.chat-answer [data-streamdown="table-wrapper"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow-x: auto;
+}
+.chat-answer .lumen-markdown table {
+  border: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.chat-answer .lumen-markdown :is(th, td) {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+}
+.chat-answer .lumen-markdown th {
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.chat-answer .lumen-markdown tr:last-child td {
+  border-bottom: 0;
+}
+.chat-answer .lumen-markdown :is(thead, tbody, tr) {
+  background: none;
+}
+
+.chat-under {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  margin: 0.5rem -0.5rem 0 -0.625rem;
+  color: var(--muted-foreground);
+}
+.chat-under-more {
+  display: flex;
+  margin-left: auto;
+}
+.chat-under-more[data-first="true"] {
+  margin-left: 0.125rem;
+}
+.chat-sources-open {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.chat-sources-open:hover {
+  background: var(--accent);
+}
+.chat-sources-open svg {
+  width: 1rem;
+  height: 1rem;
+}
+.chat-sources-open[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.chat-sources {
+  margin: 0.25rem -0.625rem 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.chat-sources li > * {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 100%;
+  height: 2.25rem;
+  padding: 0 0.625rem;
+  border-radius: 0.625rem;
+  text-align: start;
+}
+.chat-sources .lumen-cite {
+  flex: none;
+  top: 0;
+}
+.chat-sources li > :is(a, button):hover,
+.chat-sources li[data-marked] > * {
+  background: var(--muted);
+}
+.chat-sources li > :is(a, button):hover .lumen-cite,
+.chat-sources li[data-marked] .lumen-cite {
+  background: var(--background);
+  color: var(--muted-foreground);
+}
+
+.chat-doing {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 1.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.chat-answer[data-writing] .lumen-markdown > :last-child:is(p)::after {
+  content: "";
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: 0.375rem;
+  border-radius: 50%;
+  background: var(--foreground);
+}
+.chat-failed,
+.chat-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+:is(.chat-failed, .chat-note) > svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.chat-note {
+  padding: 0 0 0.5rem 0.625rem;
+}
+.chat-note > svg {
+  color: var(--muted-foreground);
+}
+
+/* The only outline on the page. */
+.chat-field {
+  padding: 0.4375rem;
+  border: 1px solid var(--input);
+  border-radius: 1.375rem;
+  background: var(--card);
+}
+.chat-field textarea {
+  display: block;
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  max-height: 12.75rem;
+  padding: 0.375rem 0.25rem 0.375rem 0.75rem;
+  resize: none;
+  background: none;
+  outline: none;
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+.chat-field textarea::placeholder {
+  color: var(--muted-foreground);
+}
+.chat-go {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--foreground);
+  color: var(--background);
+}
+.chat-go svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.chat-go .fill-current {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.chat-go[aria-disabled="true"] {
+  background: var(--accent);
+  color: var(--muted-foreground);
+}
+.chat-to-end {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 50%;
+  translate: -50%;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-doing .chat-dot,
+  .chat-ring {
+    animation: none;
+  }
+}
+@media (hover: none) {
+  .chat-asked-more {
+    opacity: 1;
+  }
+}
+
+.chat-under {
+  flex-wrap: wrap;
+}
+@media (hover: hover) {
+  .chat-under-more {
+    opacity: 0;
+  }
+  .chat-answer:is(:hover, :focus-within) .chat-under-more {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-under-more,
+  .chat-asked-more {
+    transition: opacity 120ms ease-out;
+  }
+}

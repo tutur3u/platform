@@ -60,6 +60,31 @@ test('a link to one exact page loads it in the kept app', async () => {
   assert.equal(finance.loads.at(-1), at('/finance/personal/transactions/7'));
 });
 
+test('the profile and the accounts open over Home from another app', async () => {
+  const over = (tab: string) =>
+    at(`/personal?settingsDialog=open&settingsTab=${tab}`);
+  const { front, click, pages } = setUp();
+  const home = front();
+  for (const address of [over('profile'), over('accounts')]) {
+    await click(launch('/mail/personal'));
+    assert.notEqual(front(), home);
+    await click(address);
+    assert.equal(front(), home);
+    assert.equal(home.loads.at(-1), address);
+  }
+  // It is still open there, so nothing loads.
+  const { length } = home.loads;
+  await click(launch('/mail/personal'));
+  await click(over('accounts'));
+  assert.equal(front(), home);
+  assert.equal(home.loads.length, length);
+  // Home itself comes back as it was left, and so does an app with a filter.
+  await click(launch('/mail/personal'));
+  await click(launch('/personal'));
+  assert.equal(home.loads.length, length);
+  assert.equal(pages.length, 2);
+});
+
 test('signing out closes every kept app and reloads the one in front', async () => {
   const { apps, front, click, pages } = setUp();
   await click(launch('/finance/personal'));
@@ -166,16 +191,18 @@ test('apps make room when memory is short, but unsaved text keeps its page', asy
 });
 
 test('an app that made room comes back where it was, with its last look', async () => {
-  const { apps, front, click, pages, pictures, settle } = setUp();
+  const { apps, front, click, pages, pictures, settle } = setUp(
+    at('/docs/personal')
+  );
   const { look } = front();
-  front().moveTo(at('/personal/settings'));
+  front().moveTo(at('/docs/personal/7'));
   for (const app of ['finance', 'drive', 'calendar', 'tasks'])
     await click(launch(`/${app}/personal`));
   await settle();
   assert.equal(pages[0]?.closed, true);
   pictures.length = 0;
-  apps.open(launch('/personal'));
-  assert.equal(pages.at(-1)?.url(), at('/personal/settings'));
+  apps.open(launch('/docs/personal'));
+  assert.equal(pages.at(-1)?.url(), at('/docs/personal/7'));
   assert.deepEqual(pictures, [look]);
   await pages.at(-1)?.draw();
   assert.equal(front(), pages.at(-1));
@@ -195,8 +222,10 @@ test('a last look never outlives the sign-in or the workspace', async () => {
       apps.arrived(front, true);
     },
   ]) {
-    const { apps, front, click, pages, pictures, settle } = setUp();
-    front().moveTo(at('/personal/settings'));
+    const { apps, front, click, pages, pictures, settle } = setUp(
+      at('/docs/personal')
+    );
+    front().moveTo(at('/docs/personal/7'));
     for (const app of ['finance', 'drive', 'calendar', 'tasks'])
       await click(launch(`/${app}/personal`));
     await settle();
@@ -205,8 +234,8 @@ test('a last look never outlives the sign-in or the workspace', async () => {
     change(apps, front());
     apps.identitySettled(anna);
     apps.arrived(front(), true);
-    apps.open(launch('/personal'));
-    assert.equal(pages.at(-1)?.url(), launch('/personal'));
+    apps.open(launch('/docs/personal'));
+    assert.equal(pages.at(-1)?.url(), launch('/docs/personal'));
     assert.deepEqual(
       pictures.filter((picture) => picture),
       []
@@ -352,4 +381,84 @@ test('only the last link the pointer rested on goes on loading', async () => {
   runTimers();
   assert.equal(pages[2]?.closed, false);
   assert.equal(pages[2]?.hidden, true);
+});
+
+test('nothing loads ahead while this Mac is chosen, and the list goes on after it', async () => {
+  const ahead = ['drive', 'docs', 'finance', 'forms', 'mail', 'contacts'].map(
+    (app) => launch(`/${app}/personal`)
+  );
+  const { apps, front, click, pages, settle } = setUp(
+    at('/personal'),
+    ahead,
+    20
+  );
+  await click(launch('/tasks/personal'));
+  const opened = pages.slice(0, 2);
+  for (const page of opened) page.unsaved = true;
+  await settle();
+  assert.equal(pages.length, 2 + 4);
+  // One of them is ready, and the others are on their way.
+  await pages[2]?.finishLoading();
+  apps.leave();
+  assert.deepEqual(
+    pages.map(({ closed }) => closed),
+    [false, false, true, true, true, true]
+  );
+  for (const page of pages.slice(3)) await page.finishLoading();
+  await settle();
+  apps.hover(front(), launch('/drive/personal'));
+  await settle();
+  apps.identitySettled({ ...anna }, anna);
+  await settle();
+  assert.equal(pages.length, 6);
+
+  apps.comeBack(null);
+  await settle();
+  assert.equal(front(), opened[1]);
+  assert.deepEqual(
+    pages.slice(6).map((page) => page.url()),
+    ahead.slice(0, 4)
+  );
+  assert.ok(opened.every(({ closed }) => !closed));
+});
+
+test('an app still opening stops when this Mac is chosen', async () => {
+  const { apps, front, pages, settle, waiting } = setUp();
+  const home = front();
+  apps.navigate(home, launch('/drive/personal'));
+  apps.navigate(home, launch('/finance/personal'));
+  apps.leave();
+  assert.deepEqual(
+    pages.map(({ closed }) => closed),
+    [false, true, true]
+  );
+  assert.equal(waiting.at(-1), false);
+  await settle();
+  assert.equal(pages.length, 3);
+  apps.comeBack(launch('/drive/personal'));
+  await pages[3]?.draw();
+  assert.equal(front(), pages[3]);
+  assert.deepEqual(front().loads, [launch('/drive/personal')]);
+});
+
+test('short memory still closes an app while this Mac is chosen', async () => {
+  const { apps, front, click, pages, settle } = setUp(at('/personal'), [], 1);
+  await click(launch('/drive/personal'));
+  apps.leave();
+  await settle();
+  assert.equal(pages[0]?.closed, true);
+  assert.equal(front(), pages[1]);
+  assert.equal(front().closed, false);
+});
+
+test('apps load ahead again once the person stays on a page of the website', async () => {
+  const ahead = [launch('/drive/personal')];
+  const { apps, front, pages, settle } = setUp(at('/personal'), ahead);
+  await front().draw();
+  apps.leave();
+  await settle();
+  assert.equal(pages.length, 1);
+  apps.stayOn(front());
+  await settle();
+  assert.equal(pages.length, 2);
 });

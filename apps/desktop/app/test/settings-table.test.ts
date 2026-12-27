@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import test from 'node:test';
+import { createOwnCalls } from '../src/main/pages/own-calls.ts';
+import { settingsTable } from '../src/main/settings/table.ts';
+import { TIMES } from '../src/shared/lock.ts';
+import { CHANGES } from '../src/shared/news/changes.ts';
+import { type AppFacts, LUMEN_PAGES } from '../src/shared/settings.ts';
+
+const page = { project: null, isCurrent: () => true };
+const clicked = { wasClicked: () => true, page };
+const notClicked = { wasClicked: () => false, page };
+const fine = { ok: true, value: null };
+const failed = { ok: false, why: 'failed' };
+const notAllowed = { ok: false, why: 'not-allowed' };
+
+function theTable(isOpen = () => true) {
+  const done: unknown[] = [];
+  const table = settingsTable({
+    facts: () => ({ version: '1.0.1' }) as AppFacts,
+    close: () => void done.push('close'),
+    go: (way) => void done.push(way),
+    checkForUpdate: () => void done.push('check'),
+  });
+  return { calls: createOwnCalls([table], isOpen), done };
+}
+const later = () => new Promise((resolve) => setImmediate(resolve));
+
+test('a click in Settings leads to a named place and nowhere else', async () => {
+  const { calls, done } = theTable();
+  const ways = [
+    { to: 'apps' },
+    { to: 'app', app: 'notes' },
+    { to: 'app', app: 'chat' },
+    { to: 'sign-in' },
+  ];
+  for (const way of ways) {
+    assert.deepEqual(await calls('settings.go', way, notClicked), failed);
+    assert.deepEqual(await calls('settings.go', way, clicked), fine);
+    await later();
+  }
+  assert.deepEqual(done, ways);
+  for (const way of [
+    { to: 'app', app: 'lumen' },
+    ...LUMEN_PAGES.map((page) => ({ to: 'lumen', page })),
+    ...[null, undefined, 'apps', [], {}, { to: 'lumen' }, { to: 'app' }],
+    ...[
+      { to: 'apps', page: 'about' },
+      { to: 'app', app: 'nothing' },
+    ],
+    ...[
+      { to: 'app', app: '/notes' },
+      { to: 'app', app: 'toString' },
+    ],
+    ...[{ to: 'app', app: 'notes', page: 'about' }, { to: 'mac' }],
+    ...[
+      { to: 'lumen', page: 'usage' },
+      { to: 'lumen', page: "about'" },
+    ],
+    ...[{ to: 'https://tuturuuu.com' }, { page: 'about' }],
+  ]) {
+    assert.deepEqual(await calls('settings.go', way, notClicked), failed);
+    assert.deepEqual(
+      await calls('settings.go', way, clicked),
+      notAllowed,
+      JSON.stringify(way)
+    );
+  }
+  await later();
+  assert.deepEqual(done, ways);
+});
+
+test('a lock or a replaced page cancels a queued native destination', async () => {
+  for (const reason of ['lock', 'page']) {
+    let open = true;
+    let current = true;
+    const { calls, done } = theTable(() => open);
+    const request = {
+      ...clicked,
+      page: { project: null, isCurrent: () => current },
+    };
+    const way = { to: 'app', app: 'chat' };
+    assert.deepEqual(await calls('settings.go', way, request), fine);
+    if (reason === 'lock') open = false;
+    else current = false;
+    await later();
+    assert.deepEqual(done, []);
+  }
+});
+
+test('it closes and reads without a click, and looks for updates with one', async () => {
+  const { calls, done } = theTable();
+  const facts = await calls('settings.facts', null, notClicked);
+  assert.deepEqual(facts, { ok: true, value: { version: '1.0.1' } });
+  assert.deepEqual(await calls('settings.check', null, notClicked), failed);
+  assert.deepEqual(done, []);
+  assert.deepEqual(await calls('settings.check', null, clicked), fine);
+  assert.deepEqual(await calls('settings.close', null, notClicked), fine);
+  // The page gets its answer before it ends.
+  assert.deepEqual(done, ['check']);
+  await later();
+  assert.deepEqual(done, ['check', 'close']);
+});
+
+test('every change that leads somewhere leads to a place that Settings knows', () => {
+  for (const { id, open } of CHANGES)
+    assert.ok(
+      !open ||
+        open === 'app' ||
+        open === '/apps' ||
+        open.startsWith('/settings/'),
+      id
+    );
+});
+
+test('the page of the lock says it in the words of the menu', async () => {
+  registerHooks({
+    resolve: (specifier, context, next) =>
+      specifier === 'electron'
+        ? {
+            url: 'data:text/javascript,export const app = {}',
+            format: 'module',
+            shortCircuit: true,
+          }
+        : next(specifier, context),
+  });
+  const { lockText } = await import('../src/main/lock/text.ts');
+  const words = await import('../pages/src/ui/app/texts/frame.ts');
+  for (const language of ['en', 'vi'] as const) {
+    const menu = lockText(language);
+    const here: Record<string, string> = words[language];
+    assert.equal(here['lock.title'], menu.lock);
+    assert.equal(here['lock.on'], menu.on);
+    // An English menu writes "Lock Now", and a page writes "Lock now".
+    const plain = (words = '') =>
+      language === 'en' ? words.toLowerCase() : words;
+    assert.equal(plain(here['lock.now']), plain(menu.now));
+    for (const time of TIMES) {
+      assert.ok(menu.times[time], `${time}`);
+      assert.equal(
+        plain(here[`lock.after${time}`]),
+        plain(menu.times[time]),
+        `${time}`
+      );
+    }
+  }
+});
+
+test('the refused legacy pages cover every Lumen settings tab', () => {
+  const path = '../pages/src/ui/settings-navigation.ts';
+  const text = readFileSync(new URL(path, import.meta.url), 'utf8');
+  const groups = [...text.matchAll(/^ {2}\{ id: '\w+', tabs: \[(.*)\] \},$/gm)];
+  const tabs = groups.flatMap(([, names = '']) =>
+    [...names.matchAll(/'(\w+)'/g)].map(([, name]) => name)
+  );
+  assert.deepEqual(tabs, [...LUMEN_PAGES]);
+});

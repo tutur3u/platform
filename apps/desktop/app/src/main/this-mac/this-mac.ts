@@ -1,14 +1,18 @@
 import { type Db, memoryDatabase, meta, setMeta } from './database.ts';
 import { exportText } from './export.ts';
+import { NotAllowed } from './fields.ts';
 import type { Refusal } from './gate.ts';
 import {
+  bringsNewKind,
   type Choices,
   type Counts,
   countImport,
   type Incoming,
   importFile,
+  readExport,
 } from './import.ts';
 import type { Keychain } from './keys.ts';
+import { BadFile, StoreFull } from './leaf.ts';
 import type { Earlier, Place } from './place.ts';
 import type { OtherPlace, Places } from './places.ts';
 import { firstLists, Store, type StoreOptions } from './store.ts';
@@ -33,6 +37,8 @@ export type ThisMacOptions = {
   /** Null if the store may open in this app. */
   refused(): Promise<Refusal | null>;
   copyFailed(error: unknown): void;
+  /** The place is about to go, and once more when it is gone. */
+  letGo?(): void;
 };
 
 export type Setting = 'exported_at' | 'remind' | 'closed_notes';
@@ -126,7 +132,7 @@ export class ThisMac {
 
   /** Another place, beside this one. Nothing is moved or deleted. */
   openOther(id: string): Promise<Situation> {
-    return this.#change(() => {
+    return this.#leave(() => {
       const place = this.#options.places.open(id);
       this.close();
       this.#options.places.use(place);
@@ -136,7 +142,7 @@ export class ThisMac {
 
   /** A new place. It exists from its first entry on, so a look costs nothing. */
   startNew(): Promise<Situation> {
-    return this.#change(() => {
+    return this.#leave(() => {
       this.close();
       this.#others = this.#options.places.withData();
       return this.#ready();
@@ -155,7 +161,7 @@ export class ThisMac {
   }
 
   goBack(to: Earlier): Promise<Situation> {
-    return this.#change(() => {
+    return this.#leave(() => {
       const from = this.#open ?? this.#stuck;
       if (!from) throw new Error('No place is open');
       try {
@@ -184,13 +190,37 @@ export class ThisMac {
     }
   }
 
+  /**
+   * Throws if the file is bad. False: it is whole, but too large for a new
+   * place, which begins with two lists of its own.
+   */
+  canImport = (path: string): boolean => {
+    const db = memoryDatabase();
+    try {
+      const all = { broughtBack: true, copies: true };
+      // Not only counted: the room is checked when all of it is in.
+      importFile(this.#firstStore(db), readExport(path), all, () => {});
+      return true;
+    } catch (error) {
+      if (error instanceof StoreFull) return false;
+      if (error instanceof BadFile && error.why === 'too-large') return false;
+      // The file is written, so it is no question of the disk.
+      if (error instanceof NotAllowed)
+        throw new BadFile('damaged', error.message);
+      throw error;
+    } finally {
+      db.close();
+    }
+  };
+
   /** Into the open place, or into a new one if none is open. */
   import(file: Incoming, choices: Choices): Promise<Counts> {
     return this.#change(() => {
       if (!this.#open) return this.#importNew(file, choices);
       const { place, key, store } = this.#open;
       return importFile(store, file, choices, () => {
-        place.copy(store.db, key, 'before');
+        const isNew = bringsNewKind(store, file);
+        place.copy(store.db, key, isNew ? 'format' : 'before');
       });
     });
   }
@@ -200,7 +230,7 @@ export class ThisMac {
    * so a failure leaves the place in use as it was, and no empty one beside it.
    */
   importNew(file: Incoming, choices: Choices): Promise<Counts> {
-    return this.#change(() => this.#importNew(file, choices));
+    return this.#leave(() => this.#importNew(file, choices));
   }
   async #importNew(file: Incoming, choices: Choices): Promise<Counts> {
     let counts: Counts | null = null;
@@ -215,11 +245,17 @@ export class ThisMac {
   }
 
   deleteAll(): Promise<Situation> {
-    return this.#change(() => {
+    return this.#leave(() => {
       this.close();
       this.#options.places.deleteAll();
       return this.situation();
     });
+  }
+
+  /** Whoever shows something of the place hears of it before the wait. */
+  #leave<T>(run: () => T | Promise<T>): Promise<T> {
+    this.#options.letGo?.();
+    return this.#change(run);
   }
 
   /** Folds the log in and lets go of the files. */
@@ -230,6 +266,7 @@ export class ThisMac {
     this.#looking = null;
     this.#isKnown = false;
     this.#closings++;
+    this.#options.letGo?.();
   }
 
   /**

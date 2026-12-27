@@ -1,0 +1,257 @@
+{
+  "version": "1.0.1",
+  "number": 7,
+  "at": "2026-12-25T13:05:00Z",
+  "changes": [
+    {
+      "id": "new-sidebar",
+      "about": "tuturuuu",
+      "kind": "new",
+      "headline": {
+        "en": "A new sidebar",
+        "vi": "Thanh bên mới"
+      },
+      "text": {
+        "en": "At the top, choose between your account and what’s only on this Mac. Home, Tasks and Calendar then open there.",
+        "vi": "Ở trên cùng, bạn chọn giữa tài khoản và những gì chỉ có trên máy này. Trang chủ, Công việc và Lịch sẽ mở theo lựa chọn đó."
+      },
+      "picture": "sidebar",
+      "shows": {
+        "en": "The sidebar with “Only on this Mac” chosen, beside the page “Apps”",
+        "vi": "Thanh bên đang chọn “Chỉ trên máy này”, bên cạnh là trang “Ứng dụng”"
+      },
+      "open": "/apps"
+    },
+    {
+      "id": "sidebar-workspaces",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "The sidebar names your workspace. Click the name to go to another one.",
+        "vi": "Thanh bên hiện tên không gian làm việc của bạn. Bấm vào tên để chuyển sang nơi khác."
+      }
+    },
+    {
+      "id": "sidebar-says-where",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "The bottom of the sidebar says whether the open app saves on this Mac or needs internet.",
+        "vi": "Cuối thanh bên cho biết ứng dụng đang mở lưu trên máy này hay cần có mạng."
+      }
+    },
+    {
+      "id": "sidebar-rows",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "The sidebar shows two rows of apps. Choose one, three or all of them in Settings.",
+        "vi": "Thanh bên hiện hai hàng ứng dụng. Bạn có thể chọn một, ba hoặc tất cả trong Cài đặt."
+      },
+      "open": "/settings/appearance"
+    },
+    {
+      "id": "sidebar-folds",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Fold the sidebar to leave more room for your work.",
+        "vi": "Thu gọn thanh bên để có thêm chỗ làm việc."
+      }
+    },
+    {
+      "id": "settings-over-all",
+      "about": "tuturuuu",
+      "kind": "new",
+      "headline": {
+        "en": "Settings in one place",
+        "vi": "Mọi cài đặt ở một nơi"
+      },
+      "text": {
+        "en": "Settings opens over what you’re doing, and closes back to it. Every page is in one list that you can search.",
+        "vi": "Cài đặt mở ngay trên việc bạn đang làm, đóng lại là bạn quay về đúng chỗ đó. Mọi trang nằm trong một danh sách có thể tìm kiếm."
+      },
+      "picture": "settings",
+      "shows": {
+        "en": "Settings at the page Appearance, with the list of all pages beside it",
+        "vi": "Cài đặt đang mở trang Giao diện, bên cạnh là danh sách mọi trang"
+      },
+      "open": "/settings/appearance"
+    },
+    {
+      "id": "whats-new-by-build",
+      "about": "tuturuuu",
+      "kind": "new",
+      "headline": {
+        "en": "See what each update brought",
+        "vi": "Xem mỗi bản cập nhật có gì mới"
+      },
+      "text": {
+        "en": "This page lists the updates by day, with the newest at the top. Large changes have a picture. Click it to see it larger.",
+        "vi": "Trang này xếp các bản cập nhật theo ngày, bản mới nhất ở trên cùng. Thay đổi lớn có hình. Bấm vào hình để xem lớn hơn."
+      },
+      "picture": "whats-new",
+      "shows": {
+        "en": "The page “What’s new” with an update, its picture and two smaller changes",
+        "vi": "Trang “Có gì mới” với một bản cập nhật, hình của nó và hai thay đổi nhỏ"
+      }
+    },
+    {
+      "id": "tasks-calendar-settings",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Settings has a page for Tasks and one for Calendar.",
+        "vi": "Cài đặt có một trang cho Công việc và một trang cho Lịch."
+      },
+      "open": "/settings/tasks"
+    },
+    {
+      "id": "contacts-settings",
+      "about": "contacts",
+      "kind": "new",
+      "text": {
+        "en": "Choose in Settings how your list of users opens, and the color of names that need attention.",
+        "vi": "Chọn trong Cài đặt cách danh sách người dùng mở ra và màu của những tên cần chú ý."
+      },
+      "open": "/settings/contacts"
+    },
+    {
+      "id": "storage-page",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Settings says where each app saves, and which ones need the internet.",
+        "vi": "Cài đặt cho biết mỗi ứng dụng lưu ở đâu và ứng dụng nào cần có mạng."
+      },
+      "open": "/settings/storage"
+    },
+    {
+      "id": "app-lock-page",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "App Lock has its own page in Settings.",
+        "vi": "Khóa ứng dụng có trang riêng trong Cài đặt."
+      },
+      "open": "/settings/privacy"
+    },
+    {
+      "id": "about-page",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "“About” shows the version and build you have, and copies them for you.",
+        "vi": "Mục “Giới thiệu” cho biết phiên bản và bản dựng bạn đang dùng, và sao chép giúp bạn."
+      },
+      "open": "/settings/about"
+    },
+    {
+      "id": "notifications-page",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Choose in Settings which emails and phone messages your account sends you.",
+        "vi": "Chọn trong Cài đặt những email và thông báo điện thoại mà tài khoản gửi cho bạn."
+      },
+      "open": "/settings/notifications"
+    },
+    {
+      "id": "notes-page",
+      "about": "notes",
+      "kind": "new",
+      "text": {
+        "en": "Notes has a page here. What you write is saved on this Mac.",
+        "vi": "Ghi chú có trang riêng ở đây. Những gì bạn viết được lưu trên máy Mac này."
+      },
+      "open": "app"
+    },
+    {
+      "id": "apps-name",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“All apps” is now called “Apps”.",
+        "vi": "Mục “Tất cả” nay có tên là “Ứng dụng”."
+      },
+      "open": "/apps"
+    },
+    {
+      "id": "contacts-page",
+      "about": "contacts",
+      "kind": "new",
+      "text": {
+        "en": "Contacts has a page here. The people you add are saved on this Mac.",
+        "vi": "Danh bạ có trang riêng ở đây. Những người bạn thêm được lưu trên máy Mac này."
+      },
+      "open": "app"
+    },
+    {
+      "id": "apps-no-web-button",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“Apps” no longer has a button to the website.",
+        "vi": "Trang “Ứng dụng” không còn nút mở trang web."
+      },
+      "open": "/apps"
+    },
+    {
+      "id": "chat-page",
+      "about": "chat",
+      "kind": "new",
+      "text": {
+        "en": "Chat has a page here, where you can ask Lumen.",
+        "vi": "Trò chuyện có trang riêng ở đây để bạn hỏi Lumen."
+      },
+      "open": "app"
+    },
+    {
+      "id": "dock-icon-chosen",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "text": {
+        "en": "The Dock shows the app icon you chose.",
+        "vi": "Dock hiện đúng biểu tượng ứng dụng bạn đã chọn."
+      },
+      "open": "/settings/appearance"
+    },
+    {
+      "id": "window-place",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "The window opens again with the size and place it had.",
+        "vi": "Cửa sổ mở lại đúng kích thước và vị trí lần trước."
+      }
+    },
+    {
+      "id": "icon-badge",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Choose in Settings whether the app icon has a badge.",
+        "vi": "Chọn trong Cài đặt có hiện huy hiệu trên biểu tượng ứng dụng hay không."
+      },
+      "open": "/settings/appearance"
+    },
+    {
+      "id": "link-says-next",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "If a link can’t be opened, the page says what you can do next.",
+        "vi": "Nếu không mở được một liên kết, trang sẽ cho biết bạn có thể làm gì tiếp theo."
+      }
+    },
+    {
+      "id": "lock-only-by-you",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "App Lock turns on only when you choose it.",
+        "vi": "Khóa ứng dụng chỉ bật khi bạn chọn bật."
+      }
+    }
+  ]
+}

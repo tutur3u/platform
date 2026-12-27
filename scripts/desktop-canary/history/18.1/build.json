@@ -1,0 +1,56 @@
+{
+  "version": "1.0.1",
+  "number": 18.1,
+  "at": "2026-12-26T20:42:00Z",
+  "changes": [
+    {
+      "id": "models-and-keys-back",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "The settings for AI models are back, now in Settings. There you choose the model for new chats. This version can’t save or change keys yet; that comes later. What you choose for Chat changes nothing for work that Lumen does by itself.",
+        "vi": "Cài đặt mô hình AI đã trở lại, nay nằm trong Cài đặt. Tại đó, bạn chọn mô hình cho cuộc trò chuyện mới. Phiên bản này chưa lưu hay thay đổi được khóa; phần đó sẽ có sau. Lựa chọn cho Trò chuyện không thay đổi các việc mà Lumen tự làm."
+      },
+      "open": "/settings/models"
+    },
+    {
+      "id": "home-overdue-first",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“New Home”, an experiment you can turn on in Settings, under Labs, now lists overdue tasks before the others and shows the titles of up to three recent chats.",
+        "vi": "“Trang chủ mới”, một thử nghiệm bạn có thể bật trong Cài đặt, mục Thử nghiệm, nay hiện công việc quá hạn trước các công việc khác và hiện tiêu đề của tối đa ba cuộc trò chuyện gần đây."
+      },
+      "open": "/settings/labs"
+    },
+    {
+      "id": "closing-says-unknown",
+      "about": "chat",
+      "kind": "fixed",
+      "text": {
+        "en": "If Chat doesn’t respond when you close the app, the question now says so. Before, it said that Chat was still writing an answer.",
+        "vi": "Nếu Trò chuyện không phản hồi khi bạn đóng ứng dụng, câu hỏi nay nói rõ điều đó. Trước đây, câu hỏi báo rằng Trò chuyện vẫn đang viết câu trả lời."
+      }
+    },
+    {
+      "id": "lock-options-when-on",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "In Settings, the options of the app lock now show only while “Lock Tuturuuu” is on.",
+        "vi": "Trong Cài đặt, các tùy chọn khóa ứng dụng nay chỉ hiện khi bạn bật “Khóa Tuturuuu”."
+      },
+      "open": "/settings/privacy"
+    },
+    {
+      "id": "about-versions",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“About” in the menu now opens in Settings. It shows which versions the app is made of, and you can copy them.",
+        "vi": "Mục “Giới thiệu” trong menu nay mở trong Cài đặt. Tại đó, bạn xem được ứng dụng gồm những phiên bản nào và có thể sao chép."
+      },
+      "open": "/settings/about"
+    }
+  ]
+}

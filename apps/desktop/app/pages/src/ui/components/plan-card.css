@@ -1,0 +1,141 @@
+/* A card with several steps: one column on every width, each step with its box in front. */
+.plan-card {
+  align-items: stretch;
+}
+
+.plan-steps,
+.plan-left {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.plan-group {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding-block: 0.5rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.plan-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.plan-step > [role='checkbox'] {
+  flex: none;
+  margin-block-start: 0.1875rem;
+}
+
+.plan-step[data-late] .plan-line {
+  color: var(--muted-foreground);
+}
+
+.plan-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.375rem;
+  min-width: 0;
+}
+
+.plan-line > span {
+  min-width: 0;
+}
+
+.plan-line > svg {
+  align-self: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted-foreground);
+}
+
+.plan-part {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--border);
+}
+
+.plan-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.75rem;
+  min-width: 0;
+}
+
+.plan-suggested {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.plan-warn {
+  color: var(--warning);
+}
+
+.plan-from {
+  color: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.plan-from:hover {
+  color: var(--foreground);
+}
+
+.plan-from:focus-visible {
+  border-radius: 0.25rem;
+}
+
+.plan-left {
+  display: grid;
+  gap: 0.125rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.plan-left > p {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.plan-left > p > svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.plan-left > ul {
+  display: grid;
+  gap: 0.125rem;
+  padding-inline-start: 1.25rem;
+  list-style: disc;
+}
+
+.plan-left strong {
+  font-weight: 500;
+}
+
+/* The fields of a new dataset, in the order they will have. */
+.setup-fields {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  margin-block-start: 0.25rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--border);
+}
+
+.setup-open {
+  justify-self: start;
+  height: auto;
+  max-width: 100%;
+  margin-inline-start: -0.625rem;
+  text-align: start;
+  white-space: normal;
+}

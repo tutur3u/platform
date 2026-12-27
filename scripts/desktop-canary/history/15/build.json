@@ -1,0 +1,17 @@
+{
+  "version": "1.0.1",
+  "number": 15,
+  "at": "2026-12-26T07:12:00Z",
+  "changes": [
+    {
+      "id": "chat-own-start",
+      "about": "chat",
+      "kind": "better",
+      "text": {
+        "en": "Chat now opens on its own, with the chats saved on this Mac. Its list in the sidebar has only been tried here so far, not yet with a signed-in account. Records, the graph and memory are pages beside it, for reading so far. Lumen’s own page is gone for now, and with it these parts: editing, import, usage and history, libraries, voice, and the settings for models and keys. They come back in the next updates. Until then, Autopilot and other work that Lumen does by itself is paused. So recordings and the trash are kept longer than usual, and files that could not be read are not tried again. Your data is kept.",
+        "vi": "Trò chuyện nay tự mở, với các cuộc trò chuyện đã lưu trên máy Mac này. Danh sách ở thanh bên mới chỉ được thử tại đây, chưa thử với tài khoản đã đăng nhập. Bản ghi, đồ thị và ghi nhớ là các trang ở bên cạnh, hiện chỉ để xem. Trang riêng của Lumen tạm thời không còn, cùng với các phần sau: chỉnh sửa, nhập dữ liệu, mức sử dụng và lịch sử, thư viện, giọng nói, cài đặt mô hình và khóa. Các phần này sẽ trở lại trong những bản cập nhật tới. Cho đến lúc đó, Tự động và các việc khác mà Lumen tự làm đều tạm dừng. Vì vậy, bản ghi âm và thùng rác được giữ lâu hơn thường lệ, và những tệp chưa đọc được sẽ không được thử lại. Dữ liệu của bạn vẫn được giữ nguyên."
+      },
+      "open": "app"
+    }
+  ]
+}
