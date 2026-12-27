@@ -76,7 +76,7 @@ for (const file of [
   'previews/kinds.ts',
 ]) {
   LINE_EXEMPTIONS.set(
-    `apps/desktop/canary/pages/src/${file}`,
+    `apps/desktop/app/pages/src/${file}`,
     LINE_EXEMPTIONS.get(`apps/lumen/app/src/${file}`)
   );
 }

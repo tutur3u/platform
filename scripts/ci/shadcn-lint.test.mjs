@@ -135,13 +135,14 @@ test('baseline lists only scoped sources, known rules and exact totals', () => {
   assert.deepEqual(raw.totals, totals(raw.files));
 });
 
-test('the shadcn config ignores the standalone desktop apps', () => {
+test('the shared desktop source stays covered by shadcn lint', () => {
   const { ignorePatterns } = JSON.parse(
     readFileSync(join(ROOT, CONFIG_PATH), 'utf8')
   );
-  for (const pattern of ['apps/lumen/app/**', 'apps/desktop/app/**']) {
-    assert.ok(ignorePatterns.includes(pattern), pattern);
-  }
+  assert.ok(ignorePatterns.includes('apps/lumen/app/**'));
+  assert.ok(
+    !ignorePatterns.some((pattern) => pattern.startsWith('apps/desktop/'))
+  );
 });
 
 test('live @shadcn/lint config catches restyle, raw color, arbitrary value and inline style violations', () => {

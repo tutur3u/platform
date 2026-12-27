@@ -16,7 +16,14 @@ export class Notes {
   /** Closed for as long as the app runs. */
   readonly #closed = new Set<Note['is']>();
 
-  constructor(mac: ThisMac, now: () => number) {
+  readonly #banner?: { dismissed(): boolean; dismiss(): void };
+
+  constructor(
+    mac: ThisMac,
+    now: () => number,
+    banner?: { dismissed(): boolean; dismiss(): void }
+  ) {
+    this.#banner = banner;
     this.#mac = mac;
     this.#now = now;
   }
@@ -55,7 +62,10 @@ export class Notes {
     const reminder = entries > 0 ? this.#reminder() : null;
     if (reminder) return reminder;
     if (signedIn) return this.#isOpen('stays') ? { is: 'stays' } : null;
-    if (entries === 0) return { is: 'first' };
+    if (entries === 0)
+      return this.#banner?.dismissed() || this.#closed.has('first')
+        ? null
+        : { is: 'first' };
     return this.#isOpen('here') ? { is: 'here' } : null;
   }
 
@@ -66,6 +76,7 @@ export class Notes {
     if (note.is === 'imported') this.#imported = null;
     else if (note.is === 'never' || note.is === 'old') this.reminds = false;
     else this.#closed.add(note.is);
+    if (note.is === 'first') this.#banner?.dismiss();
     // These two say the same every time, so once is enough for good.
     if (note.is === 'here' || note.is === 'stays') {
       const names = new Set([...this.#closedForGood(), note.is]);

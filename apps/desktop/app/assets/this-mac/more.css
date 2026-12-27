@@ -2,14 +2,6 @@
 [hidden] {
   display: none !important;
 }
-.own-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.top:has(> .own-row:not([hidden])) {
-  flex-wrap: wrap;
-}
 .day,
 .cell {
   cursor: default;
@@ -63,6 +55,84 @@
 /* Wide enough for "12:59 PM", where the Mac has a 12-hour clock. */
 .when {
   grid-template-columns: 1fr 124px;
+}
+
+/* Search on Home */
+.find {
+  flex: none;
+}
+.find svg {
+  color: var(--mute);
+}
+.found li {
+  border-bottom: 1px solid var(--line);
+}
+.found li:last-child {
+  border-bottom: 0;
+}
+.found button {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mute);
+}
+.found button:hover {
+  background: var(--hover);
+}
+.found button:focus-visible {
+  border-radius: 8px;
+}
+.found svg,
+.found button > span {
+  flex: none;
+}
+.found button > .what {
+  flex: 1;
+  min-width: 0;
+}
+.found .list {
+  max-width: 30%;
+}
+.found b,
+.found small,
+.found .list {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.found b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.found small {
+  font-size: 13px;
+  line-height: 18px;
+}
+.found .done b {
+  color: var(--mute);
+}
+@media (max-width: 720px) {
+  .found button > .list {
+    display: none;
+  }
+}
+
+/* A thin edge that nobody sees moves the window. See window-top.ts. */
+:root::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483647;
+  height: 8px;
+  app-region: drag;
 }
 
 /* The first page */
@@ -170,4 +240,51 @@
 }
 .ways .button.main {
   border-color: var(--ink);
+}
+/* A line inside a box that is filled would hardly be seen. */
+:is(.check, .switch):checked:focus-visible {
+  outline-offset: 2px;
+}
+
+/* Top row */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 8px 16px;
+  app-region: drag;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.top button {
+  app-region: no-drag;
+}
+.top > strong,
+.top h1 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.top .right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 960px) {
+  .top {
+    overflow-x: auto;
+    scrollbar-width: none;
+    app-region: no-drag;
+  }
+  .top > * {
+    flex-shrink: 0;
+  }
+  .top > strong {
+    position: sticky;
+    left: 0;
+    background: var(--page);
+  }
 }

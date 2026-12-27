@@ -15,9 +15,9 @@ const EXEMPT_FILES = [
   'apps/lumen/app/src/data/sheet-cell.ts',
   'apps/lumen/app/src/previews/kinds.ts',
   'apps/lumen/app/src/previews/read-table.ts',
-  'apps/desktop/canary/pages/src/data/document-parse.ts',
-  'apps/desktop/canary/pages/src/data/sheet-cell.ts',
-  'apps/desktop/canary/pages/src/previews/kinds.ts',
+  'apps/desktop/app/pages/src/data/document-parse.ts',
+  'apps/desktop/app/pages/src/data/sheet-cell.ts',
+  'apps/desktop/app/pages/src/previews/kinds.ts',
 ];
 
 /** The real file with `extra` appended, so every exempt line is present. */

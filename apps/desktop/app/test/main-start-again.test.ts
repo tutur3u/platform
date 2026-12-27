@@ -6,7 +6,7 @@ import { seen, started } from './fake-electron.ts';
 import { startMain } from './main-help.ts';
 
 test('a start that macOS explains when asked again opens the planner of the person', async (t) => {
-  const { asked } = await startMain(t, {}, 1);
+  const { asked } = await startMain(t, {}, undefined, 1);
   assert.equal(started.name, DATA_NAME);
   await sleep(200);
   assert.deepEqual(asked, [

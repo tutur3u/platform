@@ -4,6 +4,7 @@ import { lstat, open, readdir, rm, writeFile } from 'node:fs/promises';
 import path, { join } from 'node:path';
 import { readRegularFile } from '../safe-fs.js';
 import { codesignDiagnostic } from './codesign-diagnostic.mjs';
+import { computerUseGuard } from './computer-use-signature.mjs';
 
 const identityOutputLimit = 65536;
 function hasAsciiControl(value) {
@@ -338,8 +339,14 @@ export async function withMacosSigning(
     // Sign real Mach-O files first, then nested bundles from the inside out.
     // Frameworks and libraries never receive the executables' entitlements.
     // `own` names programs that get their own entitlements and signing name.
-    const signNested = async (app, executableEntitlements, own = new Map()) => {
+    const signNested = async (
+      app,
+      executableEntitlements,
+      own = new Map(),
+      preserved
+    ) => {
       async function visit(path) {
+        if (path === preserved) return;
         const stat = await lstat(path);
         if (stat.isSymbolicLink()) return;
         if (stat.isDirectory()) {
@@ -387,7 +394,7 @@ export async function withMacosSigning(
       // macOS keeps saved keys for that name, so it must not depend on a file.
       async signStandaloneApp(
         app,
-        { identifier, entitlements, programs = {} }
+        { identifier, entitlements, programs = {}, computerUse }
       ) {
         verified = false;
         stage = 'standalone-signing-input';
@@ -416,7 +423,15 @@ export async function withMacosSigning(
           own.set(path, program);
           requested.set(path, await keysOf(program.entitlements));
         }
-        await signNested(app, entitlements, own);
+        stage = 'signature-verification';
+        const helper = await computerUseGuard(
+          app,
+          computerUse,
+          identifier,
+          identity,
+          inspect
+        );
+        await signNested(app, entitlements, own, helper.root);
         sign(app, 'application', entitlements);
         exec(
           'codesign',
@@ -447,6 +462,8 @@ export async function withMacosSigning(
           )
             throw new Error('Signed entitlements differ');
         }
+        stage = 'signature-verification';
+        await helper.verify();
         verified = true;
       },
       // Notarizing a disk image also issues tickets for the app inside it.
@@ -489,6 +506,8 @@ export async function withMacosSigning(
         await writePrivateInput(rendered, xml);
         await writeFile(embedded, bytes, { flag: 'wx', mode: 0o644 });
 
+        stage = 'signature-verification';
+        await computerUseGuard(app);
         await signNested(app);
         sign(app, 'application', rendered);
         exec(

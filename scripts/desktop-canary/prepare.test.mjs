@@ -9,6 +9,9 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { stableInput } from '../desktop-nightly/stable-input.mjs';
+import { engine } from './ci-pin.mjs';
 import { prepare } from './prepare.mjs';
 
 test('stage the Canary template once without replacing an existing app', (t) => {
@@ -73,3 +76,78 @@ function assertExternalInputs(folder) {
     'missing Lettin routes'
   );
 }
+
+test('distribution identities stay separate when building the private app', async (t) => {
+  const temp = mkdtempSync(join(tmpdir(), 'desktop-channels-'));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const folder = join(temp, 'copy');
+  prepare(folder);
+  const staged = join(folder, 'apps/desktop/app');
+  const stable = dirname(stableInput('package.json'));
+  async function check(root, channel, id, product, data, switched, feed) {
+    const url = pathToFileURL(join(root, 'src/main/config.ts'));
+    // Nightly and Canary occupy the same staging path at different times.
+    url.searchParams.set('channel', channel);
+    const config = await import(url.href);
+    const read = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
+    const builder = read('packaging/electron-builder.json');
+    assert.equal(config.PRODUCT_NAME, product);
+    assert.equal(builder.productName, product);
+    const pkg =
+      channel === 'stable' ? stableInput('package.json') : 'package.json';
+    assert.equal(
+      JSON.parse(readFileSync(resolve(root, pkg), 'utf8')).productName,
+      product
+    );
+    assert.equal(config.BUNDLE_ID, id);
+    assert.equal(builder.appId, id);
+    assert.equal(config.PROTOCOL_SCHEME, id);
+    assert.deepEqual(
+      builder.protocols.flatMap((p) => p.schemes),
+      [id]
+    );
+    assert.equal(config.dataName(true, true), data);
+    assert.equal(config.dataName(true, false), switched);
+    assert.notEqual(config.dataName(false, true), data);
+    assert.equal(config.UPDATE_FEED_URL, feed);
+    assert.equal(config.BROWSER_SIGN_IN_READY, false);
+  }
+  await check(
+    stable,
+    'stable',
+    'com.tuturuuu.desktop',
+    'Tuturuuu',
+    'Tuturuuu Desktop',
+    'Tuturuuu Desktop Test',
+    'https://tuturuuu.com/desktop/download/latest/releases.json'
+  );
+  await check(
+    staged,
+    'nightly',
+    'com.tuturuuu.desktop.nightly',
+    'Tuturuuu (Nightly)',
+    'Tuturuuu Nightly',
+    'Tuturuuu Desktop Test',
+    'https://github.com/tutur3u/platform/releases/download/desktop-preview-latest/releases.json'
+  );
+  const { makeCanary } = await import(
+    pathToFileURL(join(folder, 'scripts/desktop-canary/make.mjs')).href
+  );
+  await makeCanary({
+    ...engine,
+    id: 'com.tuturuuu.desktop.canary',
+    certificate: 'developer-id',
+    folder,
+    engine: null,
+    source: 'a'.repeat(40),
+  });
+  await check(
+    staged,
+    'canary',
+    'com.tuturuuu.desktop.canary',
+    'Tuturuuu (Canary)',
+    'Tuturuuu Canary',
+    'Tuturuuu Canary Test',
+    null
+  );
+});

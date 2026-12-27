@@ -12,6 +12,7 @@ export const ben: Identity = { person: 'ben', session: '2/aal1' };
 export class FakePage implements AppPage {
   loads: string[] = [];
   reloads = 0;
+  settled = true;
   closed = false;
   unsaved = false;
   hidden = false;
@@ -24,7 +25,9 @@ export class FakePage implements AppPage {
     this.#draw = resolve;
   });
   url = () => this.#url;
+  isSettled = () => this.settled;
   load(url: string) {
+    this.settled = true;
     this.loads.push(url);
     this.#url = url;
   }

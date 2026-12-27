@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+  EXPORT_VERSION,
   calendarText,
   exportText,
   saveExport,
@@ -273,11 +274,11 @@ test('a file that is not whole, not ours or not valid changes nothing', async (t
     ['not-ours', ''],
     ['not-ours', 'hello'],
     ['not-ours', '{"kind":"other"}'],
-    ['too-new', '{"kind":"tuturuuu-this-mac","version":2}'],
+    ['too-new', `{"kind":"tuturuuu-this-mac","version":${EXPORT_VERSION + 1}}`],
     [
       'too-new',
       edit(0, (row) => {
-        row.version = 2;
+        row.version = EXPORT_VERSION + 1;
       }),
     ],
     ...['1', 0, 1.5, null].map((version): [BadFile['why'], string] => [
@@ -310,8 +311,9 @@ test('a file that is not whole, not ours or not valid changes nothing', async (t
       }),
     ],
     ['damaged', [...lines.slice(0, -1), lines.at(-2)].join('\n')],
+    // It may come from an app that has more kinds.
     [
-      'damaged',
+      'too-new',
       edit(3, (row) => {
         row.meta = row.task;
         delete row.task;

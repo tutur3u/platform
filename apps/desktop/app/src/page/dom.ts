@@ -1,4 +1,13 @@
+import type { Kind } from '../main/this-mac/store.ts';
 import type { Icon } from './icons.ts';
+
+export const KIND_ICONS = {
+  list: 'list',
+  task: 'tasks',
+  event: 'calendar',
+  note: 'file',
+  contact: 'people',
+} as const satisfies Record<Kind, Icon>;
 
 type Child = Node | string | null | false | undefined;
 type Props = Record<string, unknown>;
