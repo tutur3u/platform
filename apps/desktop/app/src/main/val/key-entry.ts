@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { type BaseWindow, BrowserWindow, session } from 'electron';
 import { appLanguage } from '../language.ts';
 
-const token = /^[A-Za-z0-9._~+\/-]+=*$/;
+const token = /^[A-Za-z0-9._~+/-]+=*$/;
 
 function keyDocument() {
   const language = appLanguage();
