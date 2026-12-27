@@ -114,8 +114,8 @@ describe('evaluatePush', () => {
     });
     expect(on('tutur3u/platform', 'production')).toMatchObject({
       allowed: false,
-      code: 'release-only',
-      overridable: true,
+      code: 'no-direct-push',
+      overridable: false,
     });
     // A custom list, or a wide allowlist, does not open either branch.
     for (const loose of [
@@ -147,6 +147,42 @@ describe('evaluatePush', () => {
       code: 'branch-rewrite',
       overridable: true,
     });
+  });
+
+  it('guards every rewrite with pull requests, whatever the lists say', () => {
+    const on = (
+      repo: string,
+      ref: string,
+      [localSha, remoteSha]: [string, string],
+      overrides = {}
+    ) =>
+      evaluatePush(
+        { ...config, ...overrides },
+        [update(`refs/heads/${ref}`, localSha, remoteSha)],
+        ancestor,
+        repo
+      )[0]!;
+    const own = 'tutur3u/platform';
+    const release = 'release-please--branches--main';
+    const loose = { allowBranches: ['*'], existingBranches: 'allow' };
+    for (const ref of ['feat/y', release])
+      for (const overrides of [{}, loose]) {
+        expect(on(own, ref, [A, B], overrides)).toMatchObject({
+          code: 'branch-rewrite',
+          overridable: true,
+        });
+        expect(on(own, ref, [B, A], overrides).allowed).toBe(true);
+        expect(on(own, ref, [Z, A], overrides).code).toBe('delete-allowed');
+      }
+    for (const ref of ['main', 'production'])
+      expect(on(own, ref, [Z, A], { ffOnlyBranches: [] })).toMatchObject({
+        code: 'protected-delete',
+        overridable: false,
+      });
+    expect(on(own, release, [A, Z]).code).toBe('existing-only');
+    const upskii = 'upskii/platform';
+    expect(on(upskii, release, [A, B]).code).toBe('existing-allowed');
+    expect(on(upskii, 'feat/y', [A, B], loose).allowed).toBe(true);
   });
 
   it('refuses deleting or creating a protected branch', () => {

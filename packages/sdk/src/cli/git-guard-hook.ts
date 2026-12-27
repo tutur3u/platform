@@ -9,6 +9,7 @@ import {
 import { appendGuardLog, consumeOverride } from './git-guard-log';
 import {
   evaluatePush,
+  isDeletion,
   parsePrePushInput,
   refusalMessage,
 } from './git-guard-policy';
@@ -59,6 +60,9 @@ export async function runPrePushGuard(options: {
       repo: repo!,
       ref: decision.ref,
       code: decision.code,
+      ...(isDeletion(decision.update)
+        ? { sha: decision.update.remoteSha }
+        : {}),
       cwd,
     };
     if (decision.allowed) {

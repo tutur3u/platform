@@ -9,6 +9,7 @@ import {
 } from './git-guard-config';
 import { parseGhApi } from './gh-read-args';
 import { appendGuardLog, consumeOverride } from './git-guard-log';
+import { DIRECT_PUSH_CLOSED } from './git-guard-policy';
 
 export interface GhClassification {
   createsPr: boolean;
@@ -115,6 +116,32 @@ export function classifyGh(argv: string[]): GhClassification {
   return { createsPr: false };
 }
 
+/** The branch a `gh api` call would delete, with the repo when the path has it. */
+export function classifyRefDelete(argv: string[]) {
+  if (positionalsOf(argv)[0] !== 'api') return null;
+  const api = parseGhApi(argv.slice(argv.indexOf('api') + 1));
+  if (api.method !== 'DELETE' || !api.positionals[0]) return null;
+  let path = api.positionals[0]
+    .replace(/^https?:\/\/api\.github\.com/iu, '')
+    .replace(/^\/+/u, '')
+    .replace(/[?#].*$/u, '');
+  try {
+    path = decodeURIComponent(path);
+  } catch {
+    // Keep the raw path; GitHub rejects a malformed one.
+  }
+  const match =
+    /^(?:repos\/([^/]+)\/([^/]+)|repositories\/\d+)\/git\/refs\/+heads\/+(.+?)\/*$/iu.exec(
+      path
+    );
+  if (!match) return null;
+  const named = match[1] && !/[{:]/u.test(`${match[1]}${match[2]}`);
+  return {
+    repo: named ? `${match[1]}/${match[2]}`.toLowerCase() : null,
+    branch: match[3]!,
+  };
+}
+
 export function cwdRemoteSlugs(cwd: string) {
   const output = spawnSync('git', ['remote', '-v'], {
     cwd,
@@ -133,7 +160,8 @@ export function cwdRemoteSlugs(cwd: string) {
 /**
  * Decide whether a gh invocation may run. Returns `null` when allowed, or the
  * guarded repo that refused it. Repositories whose `main` changes through pull
- * requests allow creating them. GraphQL mutations name a repository id, not a
+ * requests allow creating them, except through GraphQL, where the target cannot
+ * be told from the working directory. GraphQL mutations name a repository id, not a
  * slug, so a GraphQL PR creation without an explicit repo is checked against
  * every remote of the working directory and refused when the repo is unknown.
  */
@@ -151,6 +179,36 @@ export async function checkGhInvocation(options: {
   const stderr = options.stderr ?? ((text) => process.stderr.write(text));
   const config = await readGitGuardConfig(home);
   if (!config?.enabled) return null;
+  const deletion = classifyRefDelete(options.argv);
+  // `{branch}` is the checked-out branch, which may be one of the closed ones.
+  if (
+    deletion &&
+    [...DIRECT_PUSH_CLOSED, '{branch}'].includes(deletion.branch)
+  ) {
+    const named = deletion.repo ?? repoSlugFromRemote(env.GH_REPO);
+    const repo = (
+      named ? [named] : (options.remotes ?? cwdRemoteSlugs(cwd))
+    ).find(
+      (slug) => isGuardedRepo(config, slug) && takesPullRequests(config, slug)
+    );
+    if (!repo) return null;
+    await appendGuardLog(
+      {
+        event: 'refused',
+        kind: 'push',
+        machine: config.machine,
+        repo,
+        ref: deletion.branch,
+        code: 'protected-delete',
+        cwd,
+      },
+      home
+    );
+    stderr(
+      `ttr git guard: ${deletion.branch} on ${repo} cannot be deleted, also not through gh api.\n`
+    );
+    return repo;
+  }
   const classification = classifyGh(options.argv);
   if (!classification.createsPr) return null;
 
@@ -165,7 +223,10 @@ export async function checkGhInvocation(options: {
       : [];
   const guarded = [
     ...candidates.filter(
-      (slug) => isGuardedRepo(config, slug) && !takesPullRequests(config, slug)
+      (slug) =>
+        isGuardedRepo(config, slug) &&
+        (classification.via === 'api graphql' ||
+          !takesPullRequests(config, slug))
     ),
     ...unknown,
   ];
@@ -195,6 +256,12 @@ export async function checkGhInvocation(options: {
     },
     home
   );
+  if (takesPullRequests(config, repo)) {
+    stderr(
+      `ttr git guard: a GraphQL call does not show which repository gets the pull request; run gh pr create -R ${repo} instead.\n`
+    );
+    return repo;
+  }
   stderr(
     [
       `ttr git guard: pull request creation (${classification.via}) on ${repo} refused on ${config.machine}.`,

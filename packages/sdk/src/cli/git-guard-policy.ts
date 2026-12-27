@@ -24,7 +24,7 @@ export type PushDecisionCode =
   | 'branch-rewrite'
   | 'non-ff'
   | 'pull-request-only'
-  | 'release-only'
+  | 'no-direct-push'
   | 'protected-delete'
   | 'protected-create'
   | 'existing-only'
@@ -38,6 +38,11 @@ export interface PushDecision {
   /** Whether a logged one-shot override may allow this refusal. */
   overridable: boolean;
 }
+
+export const isDeletion = (update: PushUpdate) => ZERO.test(update.localSha);
+
+/** Branches no direct push reaches where main takes pull requests. */
+export const DIRECT_PUSH_CLOSED = ['main', 'production'];
 
 export function parsePrePushInput(input: string): PushUpdate[] {
   return input
@@ -89,25 +94,31 @@ function decide(
     return result(remoteRef, 'non-branch-ref', false);
 
   const branch = remoteRef.slice(11);
-  const deleting = ZERO.test(update.localSha);
+  const deleting = isDeletion(update);
   const creating = ZERO.test(update.remoteSha);
 
-  const releaseBranch =
-    pullRequests && (branch === 'main' || branch === 'production');
-  if (releaseBranch || config.ffOnlyBranches.includes(branch)) {
+  const closed = pullRequests && DIRECT_PUSH_CLOSED.includes(branch);
+  if (closed || config.ffOnlyBranches.includes(branch)) {
     // Protected history: no override may delete, create or rewrite it.
     if (deleting) return result(branch, 'protected-delete', false, false);
     if (creating) return result(branch, 'protected-create', false, false);
-    // GitHub refuses this push as well, so an override could not help.
-    if (pullRequests && branch === 'main')
-      return result(branch, 'pull-request-only', false, false);
-    if (!isAncestor(update.remoteSha, update.localSha))
-      return result(branch, 'non-ff', false, false);
-    return releaseBranch
-      ? result(branch, 'release-only', false)
-      : result(branch, 'ff-allowed', true);
+    if (closed) {
+      // GitHub refuses the push to main as well, so an override could not help.
+      const code = branch === 'main' ? 'pull-request-only' : 'no-direct-push';
+      return result(branch, code, false, false);
+    }
+    return isAncestor(update.remoteSha, update.localSha)
+      ? result(branch, 'ff-allowed', true)
+      : result(branch, 'non-ff', false, false);
   }
   if (deleting) return result(branch, 'delete-allowed', true);
+  // Before the lists below: none of them opens a rewrite here.
+  if (
+    pullRequests &&
+    !creating &&
+    !isAncestor(update.remoteSha, update.localSha)
+  )
+    return result(branch, 'branch-rewrite', false);
   if (config.allowBranches.some((pattern) => globMatch(pattern, branch)))
     return result(branch, 'allowlisted', true);
   if (config.existingOnlyPrefixes.some((prefix) => branch.startsWith(prefix)))
@@ -115,12 +126,7 @@ function decide(
       ? result(branch, 'existing-only', false)
       : result(branch, 'existing-allowed', true);
   if (creating) return result(branch, 'new-branch', true);
-  // Work on a pull request adds commits to its branch; a rewrite stays guarded.
-  if (pullRequests && config.existingBranches !== 'allow')
-    return isAncestor(update.remoteSha, update.localSha)
-      ? result(branch, 'existing-allowed', true)
-      : result(branch, 'branch-rewrite', false);
-  return config.existingBranches === 'allow'
+  return pullRequests || config.existingBranches === 'allow'
     ? result(branch, 'existing-allowed', true)
     : result(branch, 'existing-branch', false);
 }
@@ -137,7 +143,7 @@ const reasons: Record<PushDecisionCode, string> = {
     'is not a fast-forward (fetch and add commits instead of rewriting it)',
   'non-ff': 'is not a fast-forward (fetch, rebase onto the remote, retry)',
   'pull-request-only': 'changes only through squash-merged pull requests',
-  'release-only': 'takes no direct pushes without a logged permission',
+  'no-direct-push': 'takes no direct pushes',
   'protected-delete': 'would delete a protected branch',
   'protected-create': 'would create a protected branch',
   'existing-only': 'may only update an existing release branch',

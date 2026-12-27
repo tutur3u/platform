@@ -407,8 +407,33 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
       expect(refused.status).not.toBe(0);
       expect(refused.stderr).toContain('feat/change: is not a fast-forward');
       expect(refused.stderr).toContain('allow-once --kind push');
+      const lease = git(
+        ['push', '--force-with-lease', 'origin', 'HEAD:feat/change'],
+        clean
+      );
+      expect(lease.stderr).toContain('feat/change: is not a fast-forward');
       expect(git(['rev-parse', 'feat/change'], bare).stdout).toBe(tip);
       git(['checkout', 'main'], clean);
+
+      expect(git(['push', 'origin', ':feat/change'], clean).status).toBe(0);
+      expect(remoteHas(bare, 'feat/change')).toBe(false);
+      expect(log().at(-1)).toMatchObject({
+        ref: 'feat/change',
+        code: 'delete-allowed',
+        sha: tip.trim(),
+      });
+    });
+
+    it.each([
+      ['--delete', ['--delete', 'origin', 'main']],
+      ['an empty source', ['origin', ':main']],
+      ['the full ref', ['origin', ':refs/heads/main']],
+    ])('refuses deleting main through %s', (_name, args) => {
+      const push = git(['push', ...args], clean);
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain('would delete a protected branch');
+      expect(push.stderr).not.toContain('allow-once');
+      expect(remoteHas(bare, 'main')).toBe(true);
     });
   });
 
