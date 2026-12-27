@@ -489,7 +489,7 @@
       "uses": 10,
       "gap": "opennext-web-families",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/129ec039cd38f96fed845e374fff71bbd6ad5b42",
+        "decision": "https://github.com/tutur3u/platform/commit/9a8e2448b26636d7038f423910f241c23379486e",
         "reason": "Gateway family inventory uses the project cf CLI. Config filenames and the existing OpenNext family publisher remain until the corresponding build-output qualification."
       },
       "digest": "cef5cecf40e997a1e02a538db816b4bfb70954ee26764f276965dd877bed0988"
@@ -2947,7 +2947,7 @@
       "uses": 4,
       "gap": "opennext-web-families",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/129ec039cd38f96fed845e374fff71bbd6ad5b42",
+        "decision": "https://github.com/tutur3u/platform/commit/9a8e2448b26636d7038f423910f241c23379486e",
         "reason": "Gateway family inventory uses the project cf CLI. Config filenames and the existing OpenNext family publisher remain until the corresponding build-output qualification."
       },
       "digest": "9e9ab7d6381e2fe481a535e7350f6963508539aea5cca86804ace0eade62ade9"
@@ -3999,7 +3999,6 @@
     ".github/workflows/rust-backend.yml": 1,
     ".github/workflows/web-opennext.yaml": 1,
     "apps/colab/package.json": 1,
-    "apps/lettin/package.json": 1,
     "apps/meet/package.json": 1,
     "apps/tanstack-web/package.json": 1,
     "scripts/ci/meet-release-operations.sh": 1,
