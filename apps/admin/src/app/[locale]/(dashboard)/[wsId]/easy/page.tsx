@@ -41,7 +41,5 @@ export default async function EasyPage({
       };
     })
   );
-  return (
-    <EasyOverview environments={environments} snapshot={snapshot} t={t} />
-  );
+  return <EasyOverview environments={environments} snapshot={snapshot} t={t} />;
 }

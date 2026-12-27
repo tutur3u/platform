@@ -142,11 +142,9 @@ it('never reports zero when a count is unavailable', async () => {
   mocks.from.mockReturnValue({
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
-    maybeSingle: vi
-      .fn()
-      .mockResolvedValue({
-        data: { ws_id: 'fixture', enabled: false, push_enabled: true },
-      }),
+    maybeSingle: vi.fn().mockResolvedValue({
+      data: { ws_id: 'fixture', enabled: false, push_enabled: true },
+    }),
     is: vi.fn().mockResolvedValue({ count: null }),
   });
   const html = renderToStaticMarkup(await page());

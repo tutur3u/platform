@@ -61,9 +61,7 @@ function Details({ state, t }: { state: Environment; t: Translate }) {
             <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-start">
               <dt className="text-muted-foreground">{t('families')}</dt>
               <dd className="font-semibold text-base tabular-nums">
-                {state.families ?? (
-                  <span role="alert">{t('count_error')}</span>
-                )}
+                {state.families ?? <span role="alert">{t('count_error')}</span>}
               </dd>
             </div>
           </dl>
@@ -82,7 +80,7 @@ export function EasyOverview({
   t: Translate;
 }) {
   return (
-    <div className="settings-surface mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <h1 className="font-semibold text-2xl tracking-tight">EASY</h1>
       {snapshot === 'reauth' && (
         <p className="text-muted-foreground text-sm">
@@ -117,26 +115,25 @@ export function EasyOverview({
             <SettingsSectionMessage>{t('no_changes')}</SettingsSectionMessage>
           )}
           {snapshot.audit.map((event) => (
-            <SettingsSectionBlock
-              className="space-y-1 break-all text-sm"
-              key={event.version}
-            >
-              <p className="font-medium">
-                {t(event.partner === 'easy' ? 'production' : 'test')} ·{' '}
-                {t(event.action)}
-              </p>
-              <p>
-                {event.old_ws_id && event.old_ws_id !== event.ws_id
-                  ? `${event.old_ws_id} → `
-                  : null}
-                {event.ws_id}
-              </p>
-              <p className="text-muted-foreground">
-                {t('operator')} · {event.actor} ·{' '}
-                <time dateTime={event.occurred_at}>
-                  {new Date(event.occurred_at).toISOString()}
-                </time>
-              </p>
+            <SettingsSectionBlock className="break-all" key={event.version}>
+              <div className="space-y-1 text-sm">
+                <p className="font-medium">
+                  {t(event.partner === 'easy' ? 'production' : 'test')} ·{' '}
+                  {t(event.action)}
+                </p>
+                <p>
+                  {event.old_ws_id && event.old_ws_id !== event.ws_id
+                    ? `${event.old_ws_id} → `
+                    : null}
+                  {event.ws_id}
+                </p>
+                <p className="text-muted-foreground">
+                  {t('operator')} · {event.actor} ·{' '}
+                  <time dateTime={event.occurred_at}>
+                    {new Date(event.occurred_at).toISOString()}
+                  </time>
+                </p>
+              </div>
             </SettingsSectionBlock>
           ))}
         </SettingsSection>

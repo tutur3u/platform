@@ -84,8 +84,8 @@ export function LinkControls({ link }: { link: EasyLink }) {
   return (
     <>
       {current && (
-        <SettingsSectionBlock className="wrap-anywhere text-sm">
-          {matched && name ? name : current}
+        <SettingsSectionBlock className="wrap-anywhere">
+          <span className="text-sm">{matched && name ? name : current}</span>
         </SettingsSectionBlock>
       )}
       {blocked || !target ? (
@@ -94,7 +94,7 @@ export function LinkControls({ link }: { link: EasyLink }) {
         </SettingsSectionMessage>
       ) : status === 'idle' || status === 'selected' || status === 'saving' ? (
         <SettingsSectionFooter className="items-center justify-between">
-          <Label className="flex min-w-0 items-center gap-2" htmlFor={id}>
+          <Label className="flex min-w-0 items-center" htmlFor={id}>
             <Checkbox
               checked={status !== 'idle'}
               disabled={status === 'saving'}
