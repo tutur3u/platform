@@ -421,7 +421,6 @@ describe('release ancestry token', () => {
     assert.deepEqual(direct.sort(), [
       'satellite-workers-production.yaml#publish: node scripts/ci/satellite-workers-production.mjs publish',
       'serving-worker-publish.yaml#publish: node scripts/ci/serving-workers.mjs publish "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-cf"',
-      'wave1-native-production.yaml#publish: node scripts/ci/wave1-native-production.mjs "$APP" "$SOURCE_SHA" upload',
     ]);
   });
 

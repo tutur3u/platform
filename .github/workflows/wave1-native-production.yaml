@@ -534,8 +534,6 @@ jobs:
           WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN: ${{ secrets.WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
-          GH_TOKEN: ${{ github.token }}
-          DC_RELEASE_READ_TOKEN: 'true'
         run: node scripts/ci/wave1-native-production.mjs "$APP" "$SOURCE_SHA" upload
       # A killed, cancelled or crashed upload step can leave the new version
       # staged or serving without its rollback. This step holds only the

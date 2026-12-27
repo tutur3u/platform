@@ -71,7 +71,7 @@ export function productionInputs({ app, sha, mode, env, appRoot, mark }) {
     assert.ok(!token, 'Deploy credential forbidden in read-only step');
   if (mode === 'upload')
     assert.ok(
-      !topologyToken && !env.GITHUB_TOKEN,
+      !topologyToken && !env.GITHUB_TOKEN && !env.GH_TOKEN,
       'Read credentials forbidden in upload step'
     );
   mark('sealed production artifact kind', 'Wave-1 version-only artifact');

@@ -513,7 +513,8 @@ The client therefore sends the job's own `GITHUB_TOKEN` in the
   runs. For a release tag, the job opts in with the deploy-coordinator action's
   `release-read-token: 'true'` input on its begin and check steps, and a step
   that repeats the check before each write sets `DC_RELEASE_READ_TOKEN: 'true'`
-  with `GH_TOKEN`;
+  with `GH_TOKEN`. The wave-1 upload step refuses GitHub tokens, so its own
+  repeated checks stay anonymous;
 - the coordinator uses it only for that request's reads of the fixed
   `tutur3u/platform` repository on `api.github.com`, refuses redirects, and
   never stores, logs or returns it. A token GitHub refuses fails the check; it
