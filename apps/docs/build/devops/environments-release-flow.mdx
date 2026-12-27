@@ -18,31 +18,23 @@ This page explains how Tuturuuu moves from code to running environments.
 
 ## Generated Release Formatting
 
-Release Please initially pushes generated manifests, then amends that commit
-with Oxc formatting before approval. Oxc cancels superseded runs per Git ref
-so the intermediate unformatted commit cannot keep running beside its replacement.
-Inspect the run for the current release PR head when diagnosing a failure.
-Cancelled or skipped runs do not publish PR reports. Generated release branches
-use the release workflow's formatter rather than separate automatic formatting
-PRs; their final commits still receive the normal format and lint checks.
+The automated Release Please PR job is disabled. Its formatting and release
+note normalization steps run only when that job is enabled. Check the intended
+release diff before submission and preserve published changelog entries.
 
-After formatting, `scripts/ci/normalize-release-description.js` also consolidates
-identical bullets in each component section of the generated PR description. It
-preserves source references, distinct wording, component summaries, and review
-bot content. This runs even when generated files need no formatting changes.
+The release helpers preserve source links and distinct entries.
+`scripts/ci/normalize-release-notes.js` combines duplicate descriptions
+within each unpublished release section and stops if the published boundary
+is missing. `scripts/ci/normalize-release-description.js` deduplicates bullets
+within each component of the PR description. Neither helper changes versions
+or dependency resolutions.
 
-Before formatting, `scripts/ci/normalize-release-notes.js` combines repeated
-descriptions within each new release section, retaining every distinct commit
-and PR link. It excludes narrowly identified integration-only merge commits.
-The existing production release heading marks the immutable published boundary;
-if that boundary is missing, normalization fails instead of rewriting history.
-The generated release commit is amended using the existing exact-SHA lease.
-No package version, dependency resolution or published changelog is rewritten.
+## Version Pull Requests
 
-## Direct Version Commits
-
-The Release Please pull-request job is off, so package versions, changelogs and
-`.release-please-manifest.json` change through a reviewed direct commit. Every
+For an authorized release, the release owner puts the generated versions,
+changelogs and `.release-please-manifest.json` on a work branch. Follow the
+[guarded PR procedure](/build/development-tools/git-guard#open-a-required-pull-request)
+and squash-merge the reviewed PR into `main` after required checks pass. Every
 workspace's version is also recorded in `bun.lock`, and the TypeScript Type
 Check lockfile gate (`bun install --lockfile-only --ignore-scripts`, then a
 clean `git status -- bun.lock`) fails every later main head when the two

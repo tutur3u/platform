@@ -41,23 +41,43 @@ Credentials in a URL are never logged.
 The ancestry check runs locally (`git merge-base --is-ancestor`). A stale clone
 that lacks the remote commit is refused until you fetch and rebase.
 
-On guarded repositories the gh guard refuses the following operations.
+Check the installed guard before submitting. On versions that require an
+override for PR creation, the following operations are refused by default.
 
 - `gh pr create` (and its alias `gh pr new`)
 - `gh api` POSTs to `repos/<owner>/<repo>/pulls`
 - `gh api graphql` with `createPullRequest`
-- `gh stack submit`
+- `gh stack submit` and `gh stack push`
 
 The repository comes from `-R/--repo`, `GH_REPO`, the REST path, or the
 working directory's remotes. A GraphQL creation whose repository cannot be
 resolved is refused. Every other `gh` command passes straight to the real `gh`
 without starting Bun.
 
+### Open a required pull request
+
+After independent review, push the named work branch and verify its remote
+head. Check for an existing PR from that branch before creating one. If the
+installed guard permits PRs on `tutur3u/platform`, run the final command
+directly. If it refuses creation, obtain approval for that specific PR and
+use the matching branch name for the single-use grant and the PR head.
+
+```bash
+ttr git guard allow-once --kind pr --repo tutur3u/platform \
+  --ref "$branch" --reason "$reason" --approved-by "$approver"
+gh pr create --repo tutur3u/platform --base main --head "$branch"
+```
+
+The grant covers one creation attempt. Verify the PR and the guard log before
+retrying an uncertain result. Push permissions and merge protections still apply.
+For a dependent change, use the verified parent branch as the base.
+
 ### Generated release changes
 
-Release Please and Dependabot changes enter `tutur3u/platform` through the
-same protected squash pull requests. Local commands that merge into or push
-directly to main cannot publish these changes.
+The Release Please PR job is disabled. Release owners submit generated
+version files on a reviewed work branch using the
+[version PR procedure](/build/devops/environments-release-flow#version-pull-requests).
+Squash-merge these and Dependabot PRs through the same protected path.
 
 ## Install and operate
 
@@ -97,14 +117,14 @@ shell files, and keeps the log.
 
 ## Exceptions
 
-There is no environment-variable bypass. A real exception (release-please,
-Dependabot, a USER-approved stack) uses an explicit override:
+A guarded operation requires a logged grant when the installed policy
+refuses it. Use the exact work branch for a push or PR creation.
 
 ```bash
 ttr git guard allow-once --kind push --repo tutur3u/platform \
   --ref <branch> --reason "<why>" --approved-by <who>
 ttr git guard allow-once --kind pr --repo tutur3u/platform \
-  --reason "<why>" --approved-by <who>
+  --ref <branch> --reason "<why>" --approved-by <who>
 ```
 
 Each override has these limits.
