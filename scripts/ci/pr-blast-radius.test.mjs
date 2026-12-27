@@ -158,7 +158,9 @@ test('root and shared CI inputs use the affected build plan without app source r
     ['research', 'research-native-artifact.py'],
   ]) {
     const workflow =
-      app === 'drive' ? 'drive-cloudflare-artifact.yaml' : `${app}-cloudflare.yaml`;
+      app === 'drive'
+        ? 'drive-cloudflare-artifact.yaml'
+        : `${app}-cloudflare.yaml`;
     assert.ok(
       workflowsForChanges(sources, [`scripts/ci/${helper}`]).includes(workflow),
       helper
