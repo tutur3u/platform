@@ -9,7 +9,7 @@ final class EASYLaunchTests: XCTestCase {
 
     let controls = app.descendants(matching: .any)
     #if EASY_DEMO
-    let entry = app.buttons["Explore sample family"]
+    let entry = controls["demoEnter"]
     XCTAssertTrue(entry.waitForExistence(timeout: 30), "The demo landing screen did not open")
     entry.tap()
     let screen = controls["childSwitcher"]

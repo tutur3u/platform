@@ -11,6 +11,7 @@ const serialized = [
   'desktop-store-draft.yaml',
   'devbox-control-cloudflare.yaml',
   'discord-modal-deploy.yml',
+  'easy-parent-app-build.yaml',
   'main-follow-driver.yaml',
   'meet-cloudflare.yaml',
   'mobile-deploy-stores.yaml',
@@ -58,6 +59,8 @@ const prExceptions = {
 };
 const mainExceptions = {
   ...prExceptions,
+  'easy-parent-app-build.yaml':
+    'One queue keeps TestFlight build numbers increasing and lets each upload finish',
   'supabase-staging.yaml':
     'The migration job serializes exact-SHA marker evidence',
   'release-sdk-dev.yaml':
