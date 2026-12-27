@@ -215,7 +215,14 @@ describe('operation accounting', () => {
     expect(bucket.ops.get).toBe(4);
     expect(budget.fetches).toBe(4);
     expect(bucket.controlOps).toEqual({ get: 0, head: 0, put: 0 });
-    expect(storage.values.size).toBe(1);
+    expect([...storage.values.keys()].sort()).toEqual([
+      BUDGET_STORAGE_KEY,
+      'snapshot-operations-v1',
+    ]);
+    expect(await storage.get('snapshot-operations-v1')).toEqual({
+      month: '2026-10',
+      count: 5,
+    });
   });
 
   it('answers events and status without artifact operations or reservations', async () => {
