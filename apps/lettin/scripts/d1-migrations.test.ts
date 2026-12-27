@@ -56,12 +56,9 @@ it('pins the migration target and shares the E2E Worker’s local state', () => 
   expect(scripts['db:migrate:local']).toBe(
     'node scripts/d1-migrations.mjs --local'
   );
-  expect(scripts['db:migrate:remote']).toBe(
-    'node scripts/d1-migrations.mjs --remote'
-  );
+  expect(scripts).not.toHaveProperty('db:migrate:remote');
   const local = ['--local', '--persist-to', '.void'];
-  expect(migrationArgs(['--local'], undefined)).toEqual([...apply, ...local]);
-  expect(migrationArgs(['--remote'], 'a'.repeat(32))).toEqual(apply);
+  expect(migrationArgs(['--local'])).toEqual([...apply, ...local]);
   expect(localFixtureArgs(['SELECT 1', 'SELECT 2'])).toEqual([
     'd1',
     'raw',
@@ -72,16 +69,9 @@ it('pins the migration target and shares the E2E Worker’s local state', () => 
   ]);
 });
 
-it('rejects implicit remote mode, conflicting flags and missing accounts', () => {
-  for (const args of [
-    [],
-    ['--other'],
-    ['--local', '--remote'],
-    ['--remote', '--dir', '.'],
-  ])
-    expect(() => migrationArgs(args, 'b'.repeat(32))).toThrow(/exactly one/);
-  for (const account of [undefined, '', 'wrong-account'])
-    expect(() => migrationArgs(['--remote'], account)).toThrow(/ACCOUNT_ID/);
+it('rejects implicit and explicit remote mode and conflicting flags', () => {
+  for (const args of [[], ['--remote'], ['--other'], ['--local', '--remote']])
+    expect(() => migrationArgs(args)).toThrow(/Only --local/);
 });
 
 it('requires successful migration receipts, including the no-op case', () => {
@@ -108,7 +98,7 @@ it('applies each migration once and shares local state with fixture batches', ()
     const files = readdirSync(app('migrations')).filter((f) =>
       f.endsWith('.sql')
     );
-    const args = migrationArgs(['--local'], undefined);
+    const args = migrationArgs(['--local']);
     expect(appliedMigrations(run(args))).toBe(files.length);
     expect(existsSync(join(cwd, '.void', 'v3'))).toBe(true);
     const rows = JSON.parse(
