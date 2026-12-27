@@ -9,6 +9,7 @@ import {
   takesPullRequests,
 } from './git-guard-config';
 import { parseGhApi } from './gh-read-args';
+import { githubApiPath } from './git-guard-gh-path';
 import { appendGuardLog, consumeOverride } from './git-guard-log';
 import { DIRECT_PUSH_CLOSED } from './git-guard-policy';
 
@@ -96,14 +97,15 @@ export function classifyGh(argv: string[]): GhClassification {
   const api = parseGhApi(argv.slice(argv.indexOf('api') + 1));
   const endpoint = api.positionals[0] ?? sub;
   if (!endpoint) return { createsPr: false };
-  if (endpoint === 'graphql') {
+  const path = githubApiPath(endpoint);
+  if (typeof path !== 'string') return { createsPr: false };
+  if (path.toLowerCase() === 'graphql') {
     const body = `${argv.join(' ')} ${readInputFile(api.one('input'))}`;
     return /createPullRequest/u.test(body)
       ? { createsPr: true, via: 'api graphql', explicitRepo }
       : { createsPr: false };
   }
-  const path = endpoint.replace(/^\/+/u, '').split('?')[0]!;
-  const match = /^repos\/([^/]+)\/([^/]+)\/pulls\/?$/u.exec(path);
+  const match = /^repos\/([^/]+)\/([^/]+)\/pulls$/iu.exec(path);
   if (api.method === 'POST' && match) {
     const pathRepo = match[1]!.startsWith('{')
       ? null
@@ -122,17 +124,10 @@ export function classifyRefDelete(argv: string[]) {
   if (positionalsOf(argv)[0] !== 'api') return null;
   const api = parseGhApi(argv.slice(argv.indexOf('api') + 1));
   if (api.method !== 'DELETE' || !api.positionals[0]) return null;
-  let path = api.positionals[0]
-    .replace(/^https?:\/\/api\.github\.com/iu, '')
-    .replace(/^\/+/u, '')
-    .replace(/[?#].*$/u, '');
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // Keep the raw path; GitHub rejects a malformed one.
-  }
+  const path = githubApiPath(api.positionals[0]);
+  if (typeof path !== 'string') return null;
   const match =
-    /^(?:repos\/([^/]+)\/([^/]+)|repositories\/(\d+))\/git\/refs\/+heads\/+(.+?)\/*$/iu.exec(
+    /^(?:repos\/([^/]+)\/([^/]+)|repositories\/(\d+))\/git\/refs\/+heads\/+(.+)$/iu.exec(
       path
     );
   if (!match) return null;
@@ -148,6 +143,18 @@ export function classifyRefDelete(argv: string[]) {
     repo: named ? `${owner}/${repo}`.toLowerCase() : null,
     branch: branch!,
   };
+}
+
+/** A writing `gh api` call whose address the rules here cannot read. */
+export function hasUnreadableAddress(argv: string[]) {
+  if (positionalsOf(argv)[0] !== 'api') return false;
+  const api = parseGhApi(argv.slice(argv.indexOf('api') + 1));
+  const endpoint = api.positionals[0];
+  return (
+    !!endpoint &&
+    !['GET', 'HEAD'].includes(api.method) &&
+    githubApiPath(endpoint) === undefined
+  );
 }
 
 export function cwdRemoteSlugs(cwd: string) {
@@ -187,6 +194,23 @@ export async function checkGhInvocation(options: {
   const stderr = options.stderr ?? ((text) => process.stderr.write(text));
   const config = await readGitGuardConfig(home);
   if (!config?.enabled) return null;
+  if (hasUnreadableAddress(options.argv)) {
+    await appendGuardLog(
+      {
+        event: 'refused',
+        kind: 'push',
+        machine: config.machine,
+        repo: 'unknown',
+        code: 'unreadable-address',
+        cwd,
+      },
+      home
+    );
+    stderr(
+      'ttr git guard: this gh api address cannot be read, so the call is refused; use a path such as repos/<owner>/<repo>/...\n'
+    );
+    return 'unknown';
+  }
   const deletion = classifyRefDelete(options.argv);
   // `{branch}` is the checked-out branch, which may be one of the closed ones.
   if (

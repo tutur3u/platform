@@ -122,6 +122,79 @@ describe('checkGhInvocation', () => {
     ).toBeNull();
   });
 
+  it('reads the host and path of a full gh api address', async () => {
+    const repo = 'tutur3u/platform';
+    const ref = `repos/${repo}/git/refs/heads/main`;
+    const remove = (address: string) =>
+      check(['api', '-X', 'DELETE', address], []);
+    for (const address of [
+      ref,
+      `/${ref}?x=1`,
+      `https://api.github.com/${ref}`,
+      `https://api.github.com:443/${ref}`,
+      `https://api.github.com:8443/${ref}`,
+      `http://api.github.com/${ref}`,
+      `HTTPS://API.GitHub.com/${ref}`,
+      `https://api.github.com./${ref}`,
+      `https://name@api.github.com/${ref}`,
+      `https://name:word@api.github.com:443/${ref}/`,
+      `https://api.github.com//${ref}#x`,
+      `https://api.github.com/repos/a/../tutur3u/platform/git/refs/heads/main`,
+    ])
+      expect(await remove(address), address).toBe(repo);
+    // Other hosts never reach the guarded repository.
+    for (const address of [
+      `https://api.github.com.example.org/${ref}`,
+      `https://api.github.com@example.org/${ref}`,
+      `https://example.org/api.github.com/${ref}`,
+    ])
+      expect(await remove(address), address).toBeNull();
+    expect(
+      await remove(`https://api.github.com:443/repos/${repo}/git/refs/heads/x`)
+    ).toBeNull();
+  });
+
+  it('refuses a writing gh api call with an unreadable address', async () => {
+    for (const address of [
+      'https://',
+      'https://api.github.com:port/repos/a/b/pulls',
+      'https://example.org\\@api.github.com/repos/a/b/pulls',
+      'https://api.github.com/repos/a/b/pulls/%zz',
+    ]) {
+      for (const method of ['DELETE', 'POST', 'PATCH'])
+        expect(await check(['api', '-X', method, address], []), address).toBe(
+          'unknown'
+        );
+      expect(await check(['api', address], []), address).toBeNull();
+    }
+  });
+
+  it('keeps ordinary writes with a space in the path open', async () => {
+    const label = 'repos/tutur3u/platform/labels/good first issue';
+    expect(await check(['api', '-X', 'DELETE', label], [])).toBeNull();
+    const colon = 'repos/tutur3u/platform/labels/area:web';
+    expect(await check(['api', '-X', 'DELETE', colon], [])).toBeNull();
+  });
+
+  it('reads full addresses for PR creation as well', async () => {
+    const post = (address: string, ...rest: string[]) =>
+      check(['api', '-X', 'POST', address, ...rest], []);
+    const pulls = 'repos/upskii/platform/pulls';
+    for (const address of [
+      pulls,
+      `https://api.github.com/${pulls}`,
+      `https://api.github.com:443/${pulls}/`,
+    ])
+      expect(await post(address), address).toBe('upskii/platform');
+    expect(await post(`https://example.org/${pulls}`)).toBeNull();
+    expect(
+      await post('https://api.github.com/repos/tutur3u/platform/pulls')
+    ).toBeNull();
+    const query = 'query=mutation{createPullRequest(input:{}){}}';
+    for (const address of ['/graphql', 'https://api.github.com:443/graphql'])
+      expect(await post(address, '-f', query), address).toBe('unknown');
+  });
+
   it('refuses GraphQL PR creation when the repository is unknown', async () => {
     expect(
       await check(
