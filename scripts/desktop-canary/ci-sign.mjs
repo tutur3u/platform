@@ -23,6 +23,7 @@ import { engine } from './ci-pin.mjs';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { assertFiles, ENGINE } from './verify/contents.mjs';
 import { embed, signingInput } from './driver/bundle.mjs';
+import { readPlain } from './driver/release.mjs';
 import { TEAM } from './verify/signature.mjs';
 
 const temp = process.env.RUNNER_TEMP;
@@ -73,9 +74,7 @@ try {
     ])
       assert.ok(lstatSync(join(app, name)).isDirectory());
     check = 'engine';
-    const input = join(temp, 'lumen');
-    assert.ok(lstatSync(input).isFile());
-    const bytes = readFileSync(input);
+    const bytes = readPlain(join(temp, 'lumen'));
     assert.equal(bytes.length, engine.size);
     assert.equal(hash(bytes), engine.sha256);
     writeFileSync(join(app, ENGINE), bytes, { flag: 'wx', mode: 0o755 });
