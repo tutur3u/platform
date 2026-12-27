@@ -5,6 +5,7 @@ import { availableParallelism, homedir, totalmem } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { budgetSchema } from './resources-budget';
+import { diskBandsSchema, normalizeDiskBands } from './resources-disk-bands';
 import { priorityAgingSchema } from './resources-priority';
 
 const resourceConfigSchema = z
@@ -23,6 +24,9 @@ const resourceConfigSchema = z
     budget: budgetSchema.optional(),
     priorityAging: priorityAgingSchema.optional(),
     allowIgnoreDisk: z.boolean().optional(),
+    // Optional disk levels that slow heavy jobs down instead of refusing
+    // them; see resources-disk-bands.ts.
+    diskBands: diskBandsSchema.optional(),
   })
   .refine(
     (config) =>
@@ -56,6 +60,8 @@ const fieldExpectations: Record<string, string> = {
   version: 'must be 1',
   enabled: 'must be true or false',
   allowIgnoreDisk: 'must be true or false',
+  diskBands:
+    'must be an object with positive numbers for fullGiB, lowGiB, resumeGiB and maxWaitMinutes',
   roots: 'must be a list of absolute paths',
   repositories: 'must be a list of absolute paths',
   budget:
@@ -106,6 +112,10 @@ export function normalizeResourceConfig(
     );
     input.maxValidationLanes = lanes;
   }
+  // Unusable bands stay as they are, so the schema names the field.
+  if (input.diskBands !== undefined)
+    input.diskBands =
+      normalizeDiskBands(input.diskBands, warn) ?? input.diskBands;
   const parsed = resourceConfigSchema.safeParse(input);
   if (parsed.success) return parsed.data;
   const field = String(parsed.error.issues[0]?.path[0] ?? 'config');

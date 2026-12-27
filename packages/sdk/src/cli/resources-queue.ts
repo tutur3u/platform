@@ -30,6 +30,13 @@ import {
   type ValidationLanes,
 } from './resources-config';
 import { memoryPressure } from './resources-diagnostics';
+import {
+  type BandedDisk,
+  diskWaitPoll,
+  hostWithRoom,
+  localTime,
+  nextDiskWait,
+} from './resources-disk-bands';
 import { diskGate } from './resources-disk-gate';
 import {
   effectiveTicketPriority,
@@ -131,7 +138,8 @@ export async function spawnResourceCommand(
   args: string[],
   env: NodeJS.ProcessEnv,
   owned = false,
-  onSpawn?: (pid: number, isExited?: () => boolean) => Promise<boolean | void>
+  onSpawn?: (pid: number, isExited?: () => boolean) => Promise<boolean | void>,
+  gentle = false
 ) {
   return new Promise<number>((resolve, reject) => {
     // An owned group waits on fd 3 until its PID receipt is durable. If the
@@ -179,7 +187,12 @@ export async function spawnResourceCommand(
     child.once('spawn', () => {
       if (owned && child.pid) {
         try {
-          setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
+          setPriority(
+            child.pid,
+            gentle
+              ? constants.priority.PRIORITY_LOW
+              : constants.priority.PRIORITY_BELOW_NORMAL
+          );
         } catch {
           /* Advisory priority. */
         }
@@ -268,6 +281,8 @@ export function chooseTicket(
   owners: ResourceOwner[],
   now = Date.now()
 ) {
+  // A job waiting for disk space must not hold up jobs on other volumes.
+  live = live.filter((entry) => !entry.owner.diskWait);
   // A waiter unable to read telemetry stays first for base capacity, but
   // cannot reserve a burst lane it has no evidence to use.
   if (owners.length >= resourceLanes(config))
@@ -296,6 +311,11 @@ async function nextTicket(home: string) {
     await tickets(home),
     (await occupancy(home)).owners
   );
+}
+// Host disk levels, read each round so a changed setting reaches waiters.
+async function bandedDisk(home: string): Promise<BandedDisk | undefined> {
+  const bands = (await readResourceConfig(home))?.diskBands;
+  return bands && { bands, home };
 }
 // How long a waiter with an unverifiable ancestor marker waits before failing.
 export const ancestryWait = { ms: 60_000 };
@@ -328,6 +348,7 @@ export async function queuedResourceCommand(
   let slot: string | undefined;
   let stopSampler: (() => Promise<void>) | undefined;
   let launchArgs = originalArgs;
+  let gentle: string | undefined;
   const signalCodes = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
   const waiting = new AbortController();
   let cancelled: keyof typeof signalCodes | undefined;
@@ -366,6 +387,7 @@ export async function queuedResourceCommand(
       () => Boolean(cancelled)
     );
     let announced = 0;
+    let diskAnnounced = 0;
     let pressureReason: string | null = null;
     let ancestryCheckedAt = Date.now();
     let unverifiedSince: number | undefined;
@@ -414,10 +436,67 @@ export async function queuedResourceCommand(
       // Dequeue-time disk check, bounded and taken outside the admission
       // mutex so a hung volume cannot stall other admissions. Only the FIFO
       // head probes; a round without a fresh result never claims.
+      const banded = await bandedDisk(home);
       const disk =
-        (await nextTicket(home)) === ticket
-          ? await diskCheck(commandCwd(originalArgs), env)
+        owner.diskWait || (await nextTicket(home)) === ticket
+          ? await diskCheck(commandCwd(originalArgs), env, undefined, banded)
           : undefined;
+      if (disk && (owner.diskWait || (banded && !disk.admit))) {
+        // Low disk on a host with bands: wait outside the queue order, visibly
+        // and for a limited time.
+        const waited = owner.diskWait;
+        owner.diskWait =
+          banded && !disk.admit
+            ? nextDiskWait(waited, disk, banded.bands)
+            : undefined;
+        if (banded && !disk.admit && !owner.diskWait) {
+          process.stderr.write(
+            `[ttr resources] gave up after waiting ${Math.round(banded.bands.maxWaitMinutes)} minutes for disk space: ${disk.reason}. Free space (ttr storage suggest) or use another host, then run the command again.\n`
+          );
+          return 75;
+        }
+        await withAdmission(
+          home,
+          () => atomicJson(ticket, owner),
+          () => Boolean(cancelled)
+        );
+        const wait = owner.diskWait;
+        if (wait) {
+          if (Date.now() - diskAnnounced >= diskWaitPoll.reminderMs) {
+            diskAnnounced = Date.now();
+            process.stderr.write(
+              `[ttr resources] waiting for disk space: ${wait.reason}. It starts by itself and gives up at ${localTime(wait.until)}. Cancel with Ctrl-C or kill ${process.pid}. Preview what can be freed: ttr storage reclaim\n`
+            );
+          }
+          if (!waited)
+            void hostWithRoom(home, command, originalArgs)
+              .then((host) => {
+                if (host && owner.diskWait)
+                  process.stderr.write(
+                    `[ttr resources] host ${host} has room; the job stays here unless you start it there.\n`
+                  );
+              })
+              .catch(() => undefined);
+          await sleep(
+            Math.min(
+              diskWaitPoll.ms,
+              Math.max(1, Date.parse(wait.until) - Date.now())
+            ),
+            undefined,
+            { signal: waiting.signal }
+          ).catch((error: unknown) => {
+            if (!(error instanceof Error && error.name === 'AbortError'))
+              throw error;
+          });
+          continue;
+        }
+        if (waited) {
+          diskAnnounced = 0;
+          process.stderr.write(
+            `[ttr resources] disk space is back${disk.admit && disk.freeGiB !== undefined ? ` (${disk.freeGiB.toFixed(1)} GiB free)` : ''}; the job is in the queue again\n`
+          );
+        }
+      }
       slot = await withAdmission(
         home,
         async () => {
@@ -486,6 +565,12 @@ export async function queuedResourceCommand(
             diskReason = disk.reason;
             return undefined;
           }
+          if (disk.gentle && current.occupied.length) {
+            pressureBlocked = true;
+            diskReason = disk.gentle;
+            return undefined;
+          }
+          gentle = disk.gentle;
           if (cancelled) return undefined;
           // Under a budget the declared tokens are the job's worker caps (its
           // whole fan-out, so Turbo stays at one task); otherwise lanes split
@@ -543,7 +628,11 @@ export async function queuedResourceCommand(
       }
     }
     if (cancelled) return signalCodes[cancelled];
-    process.stderr.write(`[ttr resources] running PID ${process.pid}\n`);
+    process.stderr.write(
+      gentle
+        ? `[ttr resources] running PID ${process.pid} gently: ${gentle}. Preview what can be freed: ttr storage reclaim\n`
+        : `[ttr resources] running PID ${process.pid}\n`
+    );
     const ownedSlot = slot;
     const code = await spawnResourceCommand(
       command,
@@ -582,7 +671,8 @@ export async function queuedResourceCommand(
         }
         await onSpawn?.(pid);
         return true;
-      }
+      },
+      Boolean(gentle)
     );
     process.stderr.write(`[ttr resources] finished; exit ${code}\n`);
     return cancelled ? signalCodes[cancelled] : code;

@@ -1,4 +1,6 @@
+import type { BandedDisk } from './resources-disk-bands';
 import {
+  diskGate,
   resourceDiskEnvironment,
   resourceDiskFloorGiB,
 } from './resources-disk-gate';
@@ -29,6 +31,35 @@ export interface DiskAdmission {
   pressure: StoragePressure | 'unknown';
   refuse: boolean;
   message: string | null;
+  /** Low disk on a host with bands: the job is accepted and waits. */
+  waits?: string;
+}
+
+/**
+ * Admission on a host with disk bands. Low disk never refuses a job here: the
+ * queue makes it wait. Nothing is reclaimed automatically. Only a volume that
+ * cannot be read is still refused.
+ */
+export async function bandedDiskAdmission(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  banded: BandedDisk,
+  probe?: Parameters<typeof diskGate>[2]
+): Promise<DiskAdmission> {
+  const gate = await diskGate(cwd, env, probe, banded);
+  if (gate.admit) return { pressure: 'ok', refuse: false, message: null };
+  if (gate.unknown)
+    return {
+      pressure: 'unknown',
+      refuse: true,
+      message: `refusing a heavy command: ${gate.reason}. Check the path and run ttr storage status, then run the command again.`,
+    };
+  return {
+    pressure: 'critical',
+    refuse: false,
+    message: null,
+    waits: gate.reason,
+  };
 }
 
 type Reclaimer = (input: {
@@ -195,9 +226,19 @@ export async function diskAdmission({
 export async function bypassDiskBlocked(
   cwd: string,
   env: NodeJS.ProcessEnv,
-  args: string[]
+  args: string[],
+  banded?: { disk: BandedDisk; heavy: boolean }
 ) {
-  const disk = await diskAdmission({ cwd, env });
+  let disk = banded
+    ? await bandedDiskAdmission(cwd, env, banded.disk)
+    : await diskAdmission({ cwd, env });
+  // A bypass leaves the queue, so it has no place to wait.
+  if (disk.waits && banded?.heavy)
+    disk = {
+      ...disk,
+      refuse: true,
+      message: `${disk.waits}. TTR_RESOURCES_BYPASS=1 skips the queue, so this heavy command cannot wait; run it without the bypass.`,
+    };
   if (
     disk.refuse &&
     (await authorizeDiskException([

@@ -8,6 +8,7 @@ import {
 } from './resources-activity';
 import type { AdmissionIssue, StaleSlot } from './resources-admission-fence';
 import type { budgetStatus } from './resources-budget';
+import { localTime } from './resources-disk-bands';
 import {
   defaultPriorityAging,
   effectiveTicketPriority,
@@ -99,6 +100,7 @@ export async function resourceStatusDetails(
       priority,
       effectivePriority,
       waitedSeconds: Math.round(since(ticket.queuedAt, now)),
+      ...(ticket.diskWait ? { diskWait: ticket.diskWait } : {}),
     };
   });
   return { ownerDetails, waitingDetails, warnings };
@@ -111,6 +113,7 @@ export function renderResourceStatus(result: {
     admit: boolean;
     freeGiB?: number;
     reason?: string;
+    zone?: string;
   };
   enabled: boolean;
   machine: { memoryGiB: number; cpus: number };
@@ -136,7 +139,9 @@ export function renderResourceStatus(result: {
   ];
   if (result.disk)
     lines.push(
-      `Disk: floor ${result.disk.floorGiB === null ? 'invalid' : `${result.disk.floorGiB} GiB`}; ${result.disk.admit ? `${result.disk.freeGiB?.toFixed(1) ?? 'unknown'} GiB free, admitted` : (result.disk.reason ?? 'unavailable')}`
+      result.disk.zone
+        ? `Disk: ${result.disk.reason}`
+        : `Disk: floor ${result.disk.floorGiB === null ? 'invalid' : `${result.disk.floorGiB} GiB`}; ${result.disk.admit ? `${result.disk.freeGiB?.toFixed(1) ?? 'unknown'} GiB free, admitted` : (result.disk.reason ?? 'unavailable')}`
     );
   if (result.budget) {
     const { ceiling, used } = result.budget;
@@ -176,6 +181,10 @@ export function renderResourceStatus(result: {
     lines.push(
       `  PID ${ticket.pid} ${priority} waited ${formatDuration(ticket.waitedSeconds)}: ${ticket.command} (${ticket.cwd})`
     );
+    if (ticket.diskWait)
+      lines.push(
+        `    waiting for disk space: ${ticket.diskWait.reason}; gives up at ${localTime(ticket.diskWait.until)}. Cancel with kill ${ticket.pid}`
+      );
   }
   for (const warning of result.warnings) lines.push(`WARNING: ${warning}`);
   return `${lines.join('\n')}\n`;
