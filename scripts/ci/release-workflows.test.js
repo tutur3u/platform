@@ -154,7 +154,13 @@ test('Codecov workflow runs workspace package tests with coverage', () => {
   );
   assert.match(testJob, /family: unit-tests/u);
   assert.match(testJob, /github\.event_name != 'pull_request'/u);
-  assert.match(testJob, /github\.actor != 'dependabot\[bot\]'/u);
+  assert.doesNotMatch(testJob, /secrets\.TURBO_/u);
+  const publisher = readWorkflowJobBlock(
+    'turbo-unit-tests.yaml',
+    'publish-snapshots'
+  );
+  assert.match(publisher, /github\.actor != 'dependabot\[bot\]'/u);
+  assert.match(publisher, /github\.triggering_actor != 'dependabot\[bot\]'/u);
   assert.doesNotMatch(
     testJob,
     /CI_RETRY_MAX_ATTEMPTS|run-with-backoff\.sh node/u

@@ -218,7 +218,10 @@ jobs:
           SNAPSHOT_SIGNING_KEY: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_SIGNING_KEY || '' }}
         run: node scripts/ci/turbo-snapshot.js
       - name: Save verified baseline for GitHub runners
-        if: steps.signed.outputs.ready == 'true'
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.signed.outputs.ready == 'true'
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
