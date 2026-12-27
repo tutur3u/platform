@@ -10,6 +10,7 @@ import {
   runScheduleFastExit,
 } from './main-follow-enqueue.mjs';
 
+import { readTrain } from './main-follow-hourly.mjs';
 import { interlock } from './main-follow-interlock.mjs';
 
 const SHA_A = 'a'.repeat(40);
@@ -256,16 +257,18 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
     other = {},
     failedRead = '',
     recovery = '',
-    publisher = ''
+    publisher = '',
+    scheduled = null
   ) =>
     runPlanAndEnqueue({
-      train: { app },
+      train: scheduled ? readTrain(scheduled) : { app },
       diffRange: () => [],
       env: {
         MAIN_FOLLOW_RESOLVED: resolved,
         GITHUB_EVENT_NAME: 'workflow_dispatch',
         RECOVER_RUN: recovery,
         RECOVER_PUBLISHER: publisher,
+        ...scheduled,
         GITHUB_SHA: SHA_C,
         DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
         ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
@@ -472,8 +475,25 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
     false
   );
   assert.deepEqual(state.queued, initial);
-  assert.equal((await run('')).hasWork, false);
+  const scheduled = {
+    GITHUB_EVENT_NAME: 'schedule',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_REPOSITORY: 'tutur3u/platform',
+    GITHUB_REF: 'refs/heads/main',
+    MAIN_FOLLOW_DRIVER: 'enabled',
+  };
+  interlock(scheduled, (path) => {
+    const reply = history(path);
+    for (const previous of reply.workflow_runs) {
+      previous.id = 12;
+      previous.conclusion = 'success';
+    }
+    return reply;
+  });
+  const nextHour = () => run('', {}, '', '', '', scheduled);
+  assert.equal((await nextHour()).hasWork, false);
+  assert.deepEqual(state.queued, initial);
   state.queued.nextAttemptAt = Date.now() - 1;
-  assert.equal((await run('')).hasWork, true);
+  assert.equal((await nextHour()).hasWork, true);
   assert.equal(state.queued.sha, SHA_C);
 });
