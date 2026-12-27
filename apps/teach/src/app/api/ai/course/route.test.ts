@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 
 const mocks = vi.hoisted(() => ({
-  capOutput: vi.fn(),
   checkAiCredits: vi.fn(),
   checkRateLimit: vi.fn(),
   commit: vi.fn(),
@@ -12,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   deductAiCredits: vi.fn(),
   generateObject: vi.fn(),
   google: vi.fn(() => 'google-model'),
+  readPrices: vi.fn(),
   release: vi.fn(),
   requireTeachWorkspaceAccess: vi.fn(),
   serverLogger: {
@@ -42,9 +42,11 @@ vi.mock('@tuturuuu/ai/chat/ai-data-consent', () => ({
   enforceAiDataConsent: async () => null,
 }));
 
-vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
-  capMaxOutputTokensByCredits: (...args: Parameters<typeof mocks.capOutput>) =>
-    mocks.capOutput(...args),
+vi.mock('@tuturuuu/ai/credits/cap-output-tokens', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/ai/credits/cap-output-tokens')
+  >()),
+  readModelTokenPrices: () => mocks.readPrices(),
 }));
 
 vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
@@ -164,11 +166,11 @@ describe('course generation route', () => {
       },
       usage: { inputTokens: 900, outputTokens: 300 },
     });
-    // 2.5 US dollars per million tokens are 40 tokens per credit.
-    mocks.capOutput.mockImplementation(
-      async (_client, _model, limit: number, credits: number) =>
-        Math.min(limit, credits * 40)
-    );
+    // One credit pays 333 input tokens or 40 output tokens.
+    mocks.readPrices.mockResolvedValue({
+      inputPricePerToken: 0.000_000_3,
+      outputPricePerToken: 0.000_002_5,
+    });
     mocks.checkRateLimit.mockResolvedValue({ allowed: true, headers: {} });
     mocks.commit.mockResolvedValue(100);
     mocks.release.mockResolvedValue(undefined);
@@ -522,7 +524,10 @@ describe('course generation route', () => {
     'names the credits when they end a %s answer',
     async (kind) => {
       const insertModules = mockWorkspace(SAVED);
-      mocks.capOutput.mockResolvedValue(5000);
+      mocks.checkAiCredits.mockResolvedValue({
+        allowed: true,
+        remainingCredits: 125,
+      });
       using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
       if (kind === 'shortened') {
         mocks.generateObject.mockResolvedValue({
@@ -552,15 +557,21 @@ describe('course generation route', () => {
     }
   );
 
-  it('caps the output by the credits and charges what was used', async () => {
+  it('leaves room for the input in the balance and charges what was used', async () => {
     mockWorkspace(SAVED);
-    mocks.capOutput.mockResolvedValue(5000);
+    mocks.checkAiCredits.mockResolvedValue({
+      allowed: true,
+      remainingCredits: 125,
+    });
     const { POST } = await import('./route');
     expect((await POST(createCourseRequest())).status).toBe(200);
 
-    expect(mocks.generateObject).toHaveBeenCalledWith(
-      expect.objectContaining({ maxOutputTokens: 5000 })
-    );
+    // The whole balance would pay 5,000 output tokens.
+    const { maxOutputTokens, prompt, system } =
+      mocks.generateObject.mock.calls[0]![0];
+    const inputCredits = (system + prompt).length / 3 / 333;
+    expect(maxOutputTokens).toBeGreaterThan(4000);
+    expect(maxOutputTokens / 40 + inputCredits).toBeLessThan(125);
     expect(mocks.deductAiCredits).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         inputTokens: 900,
@@ -572,16 +583,30 @@ describe('course generation route', () => {
     );
   });
 
-  it('keeps a saved course when its AI step cannot be charged', async () => {
-    mockWorkspace(SAVED);
-    mocks.deductAiCredits.mockRejectedValue(new Error('unavailable'));
-    using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { POST } = await import('./route');
-    const response = await POST(createCourseRequest());
+  it.each(['refused', 'unavailable'])(
+    'keeps a saved course when the charge for its AI step is %s',
+    async (kind) => {
+      mockWorkspace(SAVED);
+      if (kind === 'refused') {
+        mocks.deductAiCredits.mockResolvedValue({
+          creditsDeducted: 0,
+          errorCode: 'INSUFFICIENT_CREDITS',
+          success: false,
+        });
+      } else {
+        mocks.deductAiCredits.mockRejectedValue(new Error(kind));
+      }
+      using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { POST } = await import('./route');
+      const response = await POST(createCourseRequest());
 
-    expect(response.status).toBe(200);
-    expect((await response.json()).metadata.creditsCharged).toBe(100);
-  });
+      expect(response.status).toBe(200);
+      expect((await response.json()).metadata.creditsCharged).toBe(100);
+      expect(logged).toHaveBeenCalledWith(
+        'Failed to charge the course AI step'
+      );
+    }
+  );
 
   it.each([
     ['CREDITS_EXHAUSTED', 403, 'COURSE_CREDITS_INSUFFICIENT'],
@@ -606,20 +631,41 @@ describe('course generation route', () => {
     }
   );
 
-  it.each([null, 999])(
-    'stops before the AI when the credits allow %s tokens',
-    async (tokens) => {
-      mockWorkspace(SAVED);
-      mocks.capOutput.mockResolvedValue(tokens);
-      const { POST } = await import('./route');
-      const response = await POST(createCourseRequest());
+  it.each([
+    ['a balance below one module', 20, '# Source syllabus'],
+    ['a document that uses up the balance', 100, 'a'.repeat(600_000)],
+  ])('stops before the AI for %s', async (_, remainingCredits, markdown) => {
+    mockWorkspace(SAVED);
+    mocks.checkAiCredits.mockResolvedValue({ allowed: true, remainingCredits });
+    mocks.convertFile.mockResolvedValue({
+      charge: { commit: mocks.commit, release: mocks.release },
+      markdown,
+      ok: true,
+    });
+    const { POST } = await import('./route');
+    const response = await POST(createCourseRequest());
 
-      expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({
-        code: 'COURSE_CREDITS_INSUFFICIENT',
-      });
-      expect(mocks.generateObject).not.toHaveBeenCalled();
-      expect(mocks.release).toHaveBeenCalledOnce();
-    }
-  );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      code: 'COURSE_CREDITS_INSUFFICIENT',
+    });
+    expect(mocks.generateObject).not.toHaveBeenCalled();
+    expect(mocks.release).toHaveBeenCalledOnce();
+  });
+
+  it('does not name the credits when the price cannot be read', async () => {
+    mockWorkspace(SAVED);
+    mocks.readPrices.mockResolvedValue({
+      inputPricePerToken: null,
+      outputPricePerToken: null,
+    });
+    using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { POST } = await import('./route');
+    const response = await POST(createCourseRequest());
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ code: 'COURSE_NOT_CREATED' });
+    expect(mocks.generateObject).not.toHaveBeenCalled();
+    expect(mocks.release).toHaveBeenCalledOnce();
+  });
 });

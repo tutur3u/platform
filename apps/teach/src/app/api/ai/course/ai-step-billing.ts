@@ -1,4 +1,8 @@
-import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
+import {
+  capMaxOutputTokensByCredits,
+  estimateTokenCredits,
+  readModelTokenPrices,
+} from '@tuturuuu/ai/credits/cap-output-tokens';
 import {
   checkAiCredits,
   deductAiCredits,
@@ -20,14 +24,20 @@ const BALANCE_CODES: ReadonlySet<string> = new Set([
 
 type Payer = { userId: string; wsId: string };
 
+/** Rather too many than too few: two characters each, plus the answer schema. */
+const estimateInputTokens = (text: string) =>
+  Math.ceil(text.length / 2) + 2_000;
+
 /**
  * The output limit for one course, or null when the credits are too few.
  * A course is longer than one chat answer, so its own limit replaces the
- * plan's limit per request. The balance still caps it.
+ * plan's limit per request. The balance still caps it, after the input is
+ * paid, because a charge above the balance would be refused as a whole.
  */
 export async function admitCourseAiStep(
   sbAdmin: TypedSupabaseClient,
-  { userId, wsId }: Payer
+  { userId, wsId }: Payer,
+  input: string
 ): Promise<number | null> {
   const credits = await checkAiCredits(
     wsId,
@@ -41,11 +51,24 @@ export async function admitCourseAiStep(
     throw new Error('Course AI step refused');
   }
 
+  const { inputPricePerToken, outputPricePerToken } =
+    await readModelTokenPrices(sbAdmin, PLATFORM_LANGUAGE_MODEL_ID);
+  if (inputPricePerToken === null || !outputPricePerToken) {
+    throw new Error('Course AI step has no price');
+  }
+  const inputCredits = estimateTokenCredits({
+    inputPricePerToken,
+    inputTokens: estimateInputTokens(input),
+    outputPricePerToken,
+  });
+
   const maxOutputTokens = await capMaxOutputTokensByCredits(
     sbAdmin,
     PLATFORM_LANGUAGE_MODEL_ID,
     COURSE_MAX_OUTPUT_TOKENS,
-    credits.remainingCredits
+    credits.remainingCredits - inputCredits,
+    1,
+    outputPricePerToken
   );
   return maxOutputTokens !== null && maxOutputTokens >= COURSE_MIN_OUTPUT_TOKENS
     ? maxOutputTokens

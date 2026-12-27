@@ -1121,8 +1121,10 @@
         "title": "Drop a file here or click to browse"
       },
       "errors": {
+        "consentNeeded": "You haven't agreed to the use of AI yet, so we couldn't create the course. You weren't charged.",
         "fileNotRead": "We couldn't read this file. You weren't charged. Please try another file, or try again in a few minutes.",
         "fileTooLarge": "File is too large ({fileSize}). Maximum size is {maxSize} MB.",
+        "notAllowed": "You don't have permission to create a course here. You weren't charged. Please ask an admin of this workspace.",
         "notCreated": "We couldn't create the course. You weren't charged. Please try again in a few minutes.",
         "notEnoughCredits": "You don't have enough AI credits to create this course. You weren't charged.",
         "tooLong": "The course from this file got too long or took too long to create. You weren't charged. Please try a shorter file.",

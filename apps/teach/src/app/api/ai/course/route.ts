@@ -392,7 +392,12 @@ export const POST = withSessionAuth(
         ? `\n\nTeacher Context:\n${trimmedTeacherContext}`
         : '';
       const payer = { userId: context.user.id, wsId: normalizedWsId };
-      const maxOutputTokens = await admitCourseAiStep(sbAdmin, payer);
+      const prompt = `Analyze the following document and create structured course modules with quizzes and flashcards.${contextPrompt}\n\nDocument Content:\n${converted.markdown}`;
+      const maxOutputTokens = await admitCourseAiStep(
+        sbAdmin,
+        payer,
+        COURSE_GENERATION_PROMPT + prompt
+      );
       if (maxOutputTokens === null) {
         return courseFailure('COURSE_CREDITS_INSUFFICIENT');
       }
@@ -413,7 +418,7 @@ export const POST = withSessionAuth(
         model,
         schema: CourseGenerationSchema,
         system: COURSE_GENERATION_PROMPT,
-        prompt: `Analyze the following document and create structured course modules with quizzes and flashcards.${contextPrompt}\n\nDocument Content:\n${converted.markdown}`,
+        prompt,
       }).catch((error: unknown) => {
         if (isCourseTooLong(error, abortSignal)) return null;
         throw error;

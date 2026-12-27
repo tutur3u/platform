@@ -1121,8 +1121,10 @@
         "title": "Thả tệp vào đây hoặc bấm để chọn"
       },
       "errors": {
+        "consentNeeded": "Bạn chưa đồng ý cho phép sử dụng AI nên chưa tạo được khóa học. Bạn không bị trừ tín dụng.",
         "fileNotRead": "Không đọc được tệp này. Bạn không bị trừ tín dụng. Vui lòng thử tệp khác hoặc thử lại sau vài phút.",
         "fileTooLarge": "Tệp quá lớn ({fileSize}). Kích thước tối đa là {maxSize} MB.",
+        "notAllowed": "Bạn không có quyền tạo khóa học ở đây. Bạn không bị trừ tín dụng. Vui lòng liên hệ quản trị viên của không gian làm việc này.",
         "notCreated": "Chưa tạo được khóa học. Bạn không bị trừ tín dụng. Vui lòng thử lại sau vài phút.",
         "notEnoughCredits": "Bạn không đủ tín dụng AI để tạo khóa học này. Bạn không bị trừ tín dụng.",
         "tooLong": "Khóa học từ tệp này quá dài hoặc mất quá nhiều thời gian để tạo. Bạn không bị trừ tín dụng. Vui lòng thử một tệp ngắn hơn.",
