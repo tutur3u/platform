@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -21,7 +28,11 @@ import {
   normalizeDiskBands,
 } from './resources-disk-bands';
 import { parseDiskCommand, runDiskCommand } from './resources-disk-command';
-import { type DiskGate, diskGate, resourceDiskStatus } from './resources-disk-gate';
+import {
+  type DiskGate,
+  diskGate,
+  resourceDiskStatus,
+} from './resources-disk-gate';
 import { queuedResourceCommand, resourceQueueStatus } from './resources-queue';
 import {
   renderResourceStatus,
@@ -156,7 +167,12 @@ describe('disk gate with levels', () => {
   it('refuses only heavy commands that skip the queue on a low volume', async () => {
     // The real volume of the test machine is far above this low line or far
     // below it, whichever is asked for.
-    const low = { ...bands, lowGiB: 90_000, resumeGiB: 90_001, fullGiB: 90_002 };
+    const low = {
+      ...bands,
+      lowGiB: 90_000,
+      resumeGiB: 90_001,
+      fullGiB: 90_002,
+    };
     const blocked = (heavy: boolean) =>
       bypassDiskBlocked(home, {}, [], { disk: { bands: low, home }, heavy });
     expect(await blocked(false)).toBe(false);
@@ -211,7 +227,10 @@ describe('queue with disk levels', () => {
       const running = job(touch(marker), async () => gate);
       await until(async () => Boolean((await waiters())[0]?.diskWait));
       const waiting = await waiters();
-      expect(waiting[0]?.diskWait).toMatchObject({ freeGiB: 10, resumeGiB: 18 });
+      expect(waiting[0]?.diskWait).toMatchObject({
+        freeGiB: 10,
+        resumeGiB: 18,
+      });
       const { waitingDetails } = await resourceStatusDetails({
         owners: [],
         ownerSlots: [],
@@ -237,9 +256,9 @@ describe('queue with disk levels', () => {
       gate = { admit: true, freeGiB: 40 };
       expect(await running).toBe(0);
       expect(await waiters()).toEqual([]);
-      expect(output.filter((line) => line.includes('waiting for'))).toHaveLength(
-        1
-      );
+      expect(
+        output.filter((line) => line.includes('waiting for'))
+      ).toHaveLength(1);
     }
   );
 

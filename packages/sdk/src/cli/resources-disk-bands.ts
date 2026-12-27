@@ -54,9 +54,7 @@ export function normalizeDiskBands(
     if (value === bands[field]) return;
     // A default that follows a raised low line is no mistake.
     if (parsed.data[field] !== undefined)
-      warn(
-        `diskBands.${field} must be from ${min} to ${max}; using ${value}.`
-      );
+      warn(`diskBands.${field} must be from ${min} to ${max}; using ${value}.`);
     bands[field] = value;
   };
   clamp('lowGiB', minimumLowGiB, maximumGiB - 1);

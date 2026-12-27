@@ -202,8 +202,7 @@ function bandLines({ bands }: BandedDisk, env: NodeJS.ProcessEnv): DiskLines {
         resumeBytes
       ),
       percent: recover(
-        () =>
-          percent(env.TTR_STORAGE_RECOVER_FREE_PERCENT?.trim(), minPercent),
+        () => percent(env.TTR_STORAGE_RECOVER_FREE_PERCENT?.trim(), minPercent),
         minPercent
       ),
     },
@@ -355,7 +354,14 @@ async function bandedDiskStatus(
       lines,
       false
     );
-    return { floorGiB, admit: zone !== 'wait', freeGiB, resumeGiB, reason, zone };
+    return {
+      floorGiB,
+      admit: zone !== 'wait',
+      freeGiB,
+      resumeGiB,
+      reason,
+      zone,
+    };
   } catch (error) {
     return {
       floorGiB,
