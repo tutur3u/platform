@@ -21,7 +21,6 @@
   "ci-plan.yaml": ["diff-script"],
   "ci-reconciler.yaml": ["always"],
   "ci-register.yaml": ["always"],
-  "ci-summary-poster.yml": ["always"],
   "cms-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "cms-renderer-cloudflare.yaml": ["path-filters"],
   "codecov.yaml": ["always"],
