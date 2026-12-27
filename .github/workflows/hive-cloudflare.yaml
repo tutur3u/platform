@@ -265,7 +265,7 @@ jobs:
           EMITTED_CONFIG: ${{ steps.restored.outputs.config }}
         run: |
           test -n "$EMITTED_CONFIG"
-          bun x --no-install wrangler deploy --dry-run --config "$EMITTED_CONFIG" --outdir "$RUNNER_TEMP/hive-restored-dry-run"
+          node scripts/ci/cf-dry-worker.mjs --dry-run void "$EMITTED_CONFIG" "$RUNNER_TEMP/hive-restored-dry-run" "$SOURCE_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hive-cutover-${{ env.SOURCE_SHA }}

@@ -26,7 +26,7 @@ on:
         type: string
         required: true
       env-interface:
-        description: Interface name for emitted Wrangler binding types
+        description: Interface name for emitted cf binding types
         type: string
         required: true
       worker-environment-type:
@@ -221,7 +221,7 @@ jobs:
         working-directory: ${{ inputs.app-dir || format('apps/{0}', inputs.app) }}
         env:
           EMITTED_CONFIG: ${{ steps.output.outputs.config }}
-        run: bun x --no-install wrangler types --config "$EMITTED_CONFIG" --env-interface "$ENV_INTERFACE" --include-runtime=false "$RUNNER_TEMP/native-env.d.ts"
+        run: node ../../scripts/ci/cf-dry-types.mjs "$EMITTED_CONFIG" "$ENV_INTERFACE" "$RUNNER_TEMP/native-env.d.ts"
       - name: Check generated binding compatibility with the owning Worker
         # Scoped harness: the generated bindings become a module importing only
         # the Workers types they name, checked under the app's own tsconfig, so
@@ -235,11 +235,11 @@ jobs:
             --out "$RUNNER_TEMP/native-env-check")"
           trap 'rm -f "$config"' EXIT
           bun x --no-install tsc --project "$config"
-      - name: Qualify the emitted exact-artifact Wrangler adapter without publication
+      - name: Qualify the emitted exact-artifact cf adapter without publication
         working-directory: ${{ inputs.app-dir || format('apps/{0}', inputs.app) }}
         env:
           EMITTED_CONFIG: ${{ steps.output.outputs.config }}
-        run: bun x --no-install wrangler deploy --dry-run --config "$EMITTED_CONFIG" --outdir "$RUNNER_TEMP/native-dry-run"
+        run: node ../../scripts/ci/cf-dry-worker.mjs --dry-run void "$EMITTED_CONFIG" "$RUNNER_TEMP/native-dry-run" "$SOURCE_SHA"
       - name: Seal exact-source output before runtime acceptance
         run: python3 "$ARTIFACT_SCRIPT" seal "$APP_DIR" --receipt "$RUNNER_TEMP/native-artifact.json"
       - name: Install runtime prerequisites
@@ -310,11 +310,11 @@ jobs:
         id: restored_output
         working-directory: ${{ runner.temp }}/native-restore-workspace
         run: python3 "$ARTIFACT_SCRIPT" config "$APP_DIR"
-      - name: Recheck the Wrangler adapter on restored bytes without publication
+      - name: Recheck the cf adapter on restored bytes without publication
         working-directory: ${{ runner.temp }}/native-restore-workspace/${{ inputs.app-dir || format('apps/{0}', inputs.app) }}
         env:
           EMITTED_CONFIG: ${{ steps.restored_output.outputs.config }}
-        run: bun x --no-install wrangler deploy --dry-run --config "$EMITTED_CONFIG" --outdir "$RUNNER_TEMP/native-restored-dry-run"
+        run: node ../../scripts/ci/cf-dry-worker.mjs --dry-run void "$EMITTED_CONFIG" "$RUNNER_TEMP/native-restored-dry-run" "$SOURCE_SHA"
       - name: Repeat emitted runtime acceptance on restored output
         timeout-minutes: 4
         working-directory: ${{ runner.temp }}/native-restore-workspace/${{ inputs.app-dir || format('apps/{0}', inputs.app) }}
