@@ -130,7 +130,7 @@ exceptions are not admitted through the guard: schedule new work from Cloudflare
 
 ## Scoped GitHub Actions wake exception
 
-`.github/workflows/main-follow-driver.yaml` runs hourly on `17 * * * *`
+`.github/workflows/main-follow-driver.yaml` runs hourly on `0 * * * *`
 and accepts a manual single-app dispatch on main. GitHub Actions retains
 the credentials for tagging and dispatch. Before checkout, `check-due` reads
 `GET /v1/main-follow/state` through OIDC and skips idle runs. It is registered in
