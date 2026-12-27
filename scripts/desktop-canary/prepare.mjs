@@ -5,7 +5,10 @@ import { pathToFileURL } from 'node:url';
 
 export function prepare(destination) {
   const root = realpathSync(resolve(import.meta.dirname, '../..'));
-  const folder = join(realpathSync(dirname(resolve(destination))), basename(resolve(destination)));
+  const folder = join(
+    realpathSync(dirname(resolve(destination))),
+    basename(resolve(destination))
+  );
   if (folder === root || folder.startsWith(root + sep)) {
     throw new Error('Use an empty location outside the checkout');
   }
@@ -15,7 +18,8 @@ export function prepare(destination) {
       recursive: true,
       force: false,
       errorOnExist: true,
-      filter: (file) => !['node_modules', 'dist', '.git'].includes(basename(file)),
+      filter: (file) =>
+        !['node_modules', 'dist', '.git'].includes(basename(file)),
     });
   };
   copy('apps/desktop/canary', 'apps/desktop/app');
@@ -29,12 +33,18 @@ export function prepare(destination) {
     'apps/lumen/app/src/find/match.ts',
     'apps/lumen/app/src/domain/words.ts',
     'apps/lumen/app/src/domain/unicode.ts',
-  ]) copy(file, file);
+  ])
+    copy(file, file);
   for (const page of globSync('apps/*/src/app/**/page.*', { cwd: root })) {
     copy(page, page);
   }
   copy('scripts/desktop-canary/template', 'scripts');
-  for (const file of ['ci.mjs', 'ci-pin.mjs', 'verify/contents.mjs', 'verify/electron-files.txt']) {
+  for (const file of [
+    'ci.mjs',
+    'ci-pin.mjs',
+    'verify/contents.mjs',
+    'verify/electron-files.txt',
+  ]) {
     const path = 'scripts/desktop-canary/' + file;
     copy(path, path);
   }
@@ -44,6 +54,7 @@ export function prepare(destination) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  if (process.argv.length !== 3) throw new Error('Expected one new output folder');
+  if (process.argv.length !== 3)
+    throw new Error('Expected one new output folder');
   prepare(process.argv[2]);
 }

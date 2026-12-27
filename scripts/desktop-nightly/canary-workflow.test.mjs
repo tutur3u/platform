@@ -7,12 +7,19 @@ import { buildNumber } from '../desktop-canary/ci-pin.mjs';
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = read('../../.github/workflows/desktop-nightly-release.yaml');
 const [nightly, canary] = workflow.split('\n  canary-admission:\n');
-const [admit, build, sign] = canary.split(/\n  canary-(?:build|sign|start):\n/u);
+const [admit, build, sign] = canary.split(
+  /\n  canary-(?:build|sign|start):\n/u
+);
 
 test('Canary and Nightly cannot run together or reuse a run number', () => {
-  assert.equal(nightly.match(/^    if: inputs\.canary != true &&/gmu)?.length, 3);
+  assert.equal(
+    nightly.match(/^    if: inputs\.canary != true &&/gmu)?.length,
+    3
+  );
   for (const job of [admit, build, sign]) {
-    const gate = job.split('\n').find((line) => line.includes('github.event_name'));
+    const gate = job
+      .split('\n')
+      .find((line) => line.includes('github.event_name'));
     for (const part of [
       "github.event_name == 'workflow_dispatch'",
       'inputs.canary && !inputs.update_test',
@@ -21,7 +28,8 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
       'github.sha == inputs.expected_sha',
       "github.repository == 'tutur3u/platform'",
       'github.run_attempt == 1',
-    ]) assert.ok(gate.includes(part));
+    ])
+      assert.ok(gate.includes(part));
     assert.ok(!gate.includes('||'));
   }
   assert.equal(buildNumber('123'), '144');
@@ -30,22 +38,38 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
 });
 
 test('only encrypted objects cross jobs and signing never launches the app', () => {
-  assert.doesNotMatch(canary, /release-files|releases\.json|personal-browser|contents: write|continue-on-error|canary-start|smoke\.mjs/u);
+  assert.doesNotMatch(
+    canary,
+    /release-files|releases\.json|personal-browser|contents: write|continue-on-error|canary-start|smoke\.mjs/u
+  );
   assert.match(build, /--publish never/u);
-  assert.ok(build.includes('scripts/desktop-canary/{prepare,ci-transport}.test.mjs'));
+  assert.ok(
+    build.includes('scripts/desktop-canary/{prepare,ci-transport}.test.mjs')
+  );
   assert.match(build, /node --test scripts\/desktop-canary\/\*\.test\.mjs/u);
   assert.doesNotMatch(build, /secrets\.|LUMEN_ENGINE|ENGINE_URL/u);
   assert.match(sign, /^    environment: desktop-beta$/mu);
   assert.match(sign, /^    runs-on: macos-15$/mu);
   assert.match(sign, /package-manager-cache: false/u);
-  assert.doesNotMatch(sign, /prepare\.mjs|actions\/cache|node_modules|\b(?:npm|bun|yarn|pnpm|npx)\b/u);
-  const uploads = canary.split('      - uses: actions/upload-artifact@').slice(1);
+  assert.doesNotMatch(
+    sign,
+    /prepare\.mjs|actions\/cache|node_modules|\b(?:npm|bun|yarn|pnpm|npx)\b/u
+  );
+  const uploads = canary
+    .split('      - uses: actions/upload-artifact@')
+    .slice(1);
   assert.equal(uploads.length, 2);
   for (const [index, step] of uploads.entries()) {
-    assert.ok(step.includes('          path: ' + ['unsigned.age', 'Canary.zip.age'][index] + '\n'));
+    assert.ok(
+      step.includes(
+        '          path: ' + ['unsigned.age', 'Canary.zip.age'][index] + '\n'
+      )
+    );
     assert.match(step, /^          retention-days: 1$/mu);
   }
-  const privileged = sign.split('\n      - ').filter((step) => step.includes('secrets.'));
+  const privileged = sign
+    .split('\n      - ')
+    .filter((step) => step.includes('secrets.'));
   assert.equal(privileged.length, 3);
   const fetchStep = privileged.shift();
   assert.match(fetchStep, /CANARY_ENGINE_URL/u);
@@ -56,8 +80,13 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   assert.doesNotMatch(privileged[1], /CANARY_SIGNING_AGE_KEY/u);
   for (const field of ['manifest', 'size', 'sha256'])
     assert.ok(privileged[0].includes('needs.canary-build.outputs.' + field));
-  assert.ok(sign.indexOf('ci-transport.mjs decrypt') < sign.indexOf('ci-sign.mjs inspect'));
-  assert.ok(sign.indexOf('ci-sign.mjs inspect') < sign.indexOf('ci-sign.mjs sign'));
+  assert.ok(
+    sign.indexOf('ci-transport.mjs decrypt') <
+      sign.indexOf('ci-sign.mjs inspect')
+  );
+  assert.ok(
+    sign.indexOf('ci-sign.mjs inspect') < sign.indexOf('ci-sign.mjs sign')
+  );
 });
 
 test('require Developer ID checks for both app and engine', () => {
@@ -72,6 +101,9 @@ test('require Developer ID checks for both app and engine', () => {
   ];
   assertGate(gate.join('\n'));
   for (const line of gate)
-    assert.throws(() => assertGate(gate.filter((part) => part !== line).join('\n')), /Incomplete/u);
+    assert.throws(
+      () => assertGate(gate.filter((part) => part !== line).join('\n')),
+      /Incomplete/u
+    );
   assert.throws(() => assertGate(gate.join('\n') + '100.6.1.12]'));
 });

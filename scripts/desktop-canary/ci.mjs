@@ -1,5 +1,11 @@
 import { realpathSync } from 'node:fs';
-import { appendFileSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { packMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
 import { assertContents, assertFiles } from './verify/contents.mjs';
@@ -9,7 +15,8 @@ import { buildNumber, engine, manifest } from './ci-pin.mjs';
 
 const temp = process.env.RUNNER_TEMP;
 const folder = join(temp, 'canary');
-if (realpathSync(process.cwd()) !== realpathSync(folder)) throw new Error('Expected staged source');
+if (realpathSync(process.cwd()) !== realpathSync(folder))
+  throw new Error('Expected staged source');
 const root = 'apps/desktop/app';
 const build = buildNumber();
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
@@ -41,8 +48,13 @@ if (mode === 'make') {
   const transport = join(temp, 'Tuturuuu.app');
   renameSync(app, transport);
   const digest = await packMacosBundle(transport, join(temp, 'unsigned'));
-  const size = statSync(join(temp, 'unsigned/Tuturuuu-macos-unsigned.tar')).size;
-  appendFileSync(process.env.GITHUB_OUTPUT, 'manifest=' + manifest(size, digest) + '\n');
+  const size = statSync(
+    join(temp, 'unsigned/Tuturuuu-macos-unsigned.tar')
+  ).size;
+  appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    'manifest=' + manifest(size, digest) + '\n'
+  );
   appendFileSync(process.env.GITHUB_OUTPUT, 'size=' + size + '\n');
   appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + digest + '\n');
 } else throw new Error('Unknown Canary build stage');

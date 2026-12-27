@@ -3,9 +3,43 @@
   "number": 2,
   "at": "2026-12-25T07:14:00Z",
   "changes": [
-    { "id": "bar-starts-small", "about": "tuturuuu", "kind": "better", "text": { "en": "The bar starts with Tasks and Calendar. The other apps, Lumen too, are under “All apps”, and you can add them to the bar there. A bar that you had arranged yourself stays as it is.", "vi": "Thanh ứng dụng bắt đầu với Công việc và Lịch. Các ứng dụng khác, cả Lumen, nằm trong mục “Tất cả” và bạn có thể thêm lên thanh từ đó. Thanh mà bạn đã tự sắp xếp vẫn giữ nguyên." }, "open": "/apps" },
-    { "id": "mail-worlds-logos", "about": "mail", "kind": "better", "text": { "en": "Mail and Worlds have their own logos.", "vi": "Thư và Worlds có logo riêng." } },
-    { "id": "bar-scrolls", "about": "tuturuuu", "kind": "fixed", "text": { "en": "Settings and “All apps” stay in view when the bar holds many apps.", "vi": "Cài đặt và mục “Tất cả” luôn hiển thị khi thanh có nhiều ứng dụng." } },
-    { "id": "tools-once", "about": "tools", "kind": "fixed", "text": { "en": "Tools is listed only once in “All apps”.", "vi": "Công cụ chỉ còn xuất hiện một lần trong trang “Tất cả”." }, "open": "app" }
+    {
+      "id": "bar-starts-small",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "The bar starts with Tasks and Calendar. The other apps, Lumen too, are under “All apps”, and you can add them to the bar there. A bar that you had arranged yourself stays as it is.",
+        "vi": "Thanh ứng dụng bắt đầu với Công việc và Lịch. Các ứng dụng khác, cả Lumen, nằm trong mục “Tất cả” và bạn có thể thêm lên thanh từ đó. Thanh mà bạn đã tự sắp xếp vẫn giữ nguyên."
+      },
+      "open": "/apps"
+    },
+    {
+      "id": "mail-worlds-logos",
+      "about": "mail",
+      "kind": "better",
+      "text": {
+        "en": "Mail and Worlds have their own logos.",
+        "vi": "Thư và Worlds có logo riêng."
+      }
+    },
+    {
+      "id": "bar-scrolls",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "text": {
+        "en": "Settings and “All apps” stay in view when the bar holds many apps.",
+        "vi": "Cài đặt và mục “Tất cả” luôn hiển thị khi thanh có nhiều ứng dụng."
+      }
+    },
+    {
+      "id": "tools-once",
+      "about": "tools",
+      "kind": "fixed",
+      "text": {
+        "en": "Tools is listed only once in “All apps”.",
+        "vi": "Công cụ chỉ còn xuất hiện một lần trong trang “Tất cả”."
+      },
+      "open": "app"
+    }
   ]
 }

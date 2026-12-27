@@ -28,7 +28,18 @@ const { LEFT_MS } = await import('../src/main/account-renewal.ts');
 const { setLocked } = await import('../src/main/lock/state.ts');
 const { useLanguage } = await import('../src/main/language.ts');
 
-import { ALL, ANNA, NOBODY, PLACE, PROFILE, UNKNOWN, UNREAD, json, minutes, settle } from './profile-fixtures.ts';
+import {
+  ALL,
+  ANNA,
+  NOBODY,
+  PLACE,
+  PROFILE,
+  UNKNOWN,
+  UNREAD,
+  json,
+  minutes,
+  settle,
+} from './profile-fixtures.ts';
 
 /** The cookie of somebody whose sign-in holds for this long. */
 const cookieOf = (person: string, lasts = minutes(50)) => {

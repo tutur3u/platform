@@ -1,5 +1,9 @@
 import type test from 'node:test';
-import { type EngineOptions, type Session, startEngine } from '../src/main/lumen/engine.ts';
+import {
+  type EngineOptions,
+  type Session,
+  startEngine,
+} from '../src/main/lumen/engine.ts';
 
 /** A test that fails must end its engine too, or the run would not finish. */
 export async function anEngine(

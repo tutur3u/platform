@@ -315,7 +315,9 @@ function preparePages(mac: ThisMac): OwnPages | null {
     calls: createOwnCalls(
       [
         storeTable(mac),
-        saveTable({ choose: (name, extensions) => chooseFile(appWindow, name, extensions) }),
+        saveTable({
+          choose: (name, extensions) => chooseFile(appWindow, name, extensions),
+        }),
         signInTable(() => appWindow?.openApp('user')),
         appsTable(() => appWindow?.apps ?? null, pins),
         boothsTable((address, options) => net.fetch(address, options)),

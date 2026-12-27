@@ -1,11 +1,24 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, lstatSync, writeFileSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import {
+  appendFileSync,
+  lstatSync,
+  writeFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { unpackMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
 import { withMacosSigning } from '../desktop-deployment/sign-macos.mjs';
 import { hash, inspect } from './ci-audit.mjs';
-import { ENGINE_ENTITLEMENTS, ENGINE_IDENTIFIER, ENTITLEMENTS, IDENTIFIER, PRODUCT } from './verify/app-info.mjs';
+import {
+  ENGINE_ENTITLEMENTS,
+  ENGINE_IDENTIFIER,
+  ENTITLEMENTS,
+  IDENTIFIER,
+  PRODUCT,
+} from './verify/app-info.mjs';
 import { engine } from './ci-pin.mjs';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { assertFiles, ENGINE } from './verify/contents.mjs';
@@ -16,23 +29,47 @@ const folder = join(temp, 'bundle');
 const app = join(folder, PRODUCT + '.app');
 const stage = process.argv[2];
 const signingStages = new Set([
-  'private-input-preparation', 'private-input-ownership', 'keychain-create',
-  'keychain-settings', 'keychain-unlock', 'certificate-import', 'keychain-partition',
-  'signing-identity-preflight', 'keychain-search-list', 'keychain-cleanup',
-  'keychain-command', 'signature-verification', 'artifact-signing', 'notarization',
-  'ticket-stapling', 'gatekeeper-assessment', 'signing-command', 'standalone-signing-input',
-  'signing-team-verification', 'signed-entitlements-verification', 'developer-id-profile',
-  'keychain-search-list-restoration', 'private-input-cleanup',
+  'private-input-preparation',
+  'private-input-ownership',
+  'keychain-create',
+  'keychain-settings',
+  'keychain-unlock',
+  'certificate-import',
+  'keychain-partition',
+  'signing-identity-preflight',
+  'keychain-search-list',
+  'keychain-cleanup',
+  'keychain-command',
+  'signature-verification',
+  'artifact-signing',
+  'notarization',
+  'ticket-stapling',
+  'gatekeeper-assessment',
+  'signing-command',
+  'standalone-signing-input',
+  'signing-team-verification',
+  'signed-entitlements-verification',
+  'developer-id-profile',
+  'keychain-search-list-restoration',
+  'private-input-cleanup',
 ]);
 let check = 'unpack';
 try {
   if (stage === 'inspect') {
-    const file = await unpackMacosBundle(join(temp, 'unsigned'), folder, process.env.BUNDLE_SHA256);
+    const file = await unpackMacosBundle(
+      join(temp, 'unsigned'),
+      folder,
+      process.env.BUNDLE_SHA256
+    );
     renameSync(file, app);
     check = 'files';
     await auditBundle(app);
     await assertFiles(app, { withoutEngine: true });
-    for (const name of ['Contents', 'Contents/Resources', 'Contents/Resources/lumen'])
+    for (const name of [
+      'Contents',
+      'Contents/Resources',
+      'Contents/Resources/lumen',
+    ])
       assert.ok(lstatSync(join(app, name)).isDirectory());
     check = 'engine';
     const input = join(temp, 'lumen');
@@ -49,30 +86,53 @@ try {
     const digest = await inspect(app, false);
     const image = join(temp, 'Canary.dmg');
     const zip = join(temp, 'Canary.zip');
-    await withMacosSigning(async ({ signStandaloneApp, notarize, stapleApp }) => {
-      await signStandaloneApp(app, {
-        identifier: IDENTIFIER,
-        entitlements: ENTITLEMENTS,
-        programs: { [ENGINE]: { identifier: ENGINE_IDENTIFIER, entitlements: ENGINE_ENTITLEMENTS } },
-      });
-      assert.equal(await inspect(app, true), digest);
-      check = 'image';
-      const dir = join(temp, 'image');
-      mkdirSync(dir);
-      execFileSync('/usr/bin/ditto', [app, join(dir, PRODUCT + '.app')]);
-      execFileSync('/usr/bin/hdiutil', ['create', '-volname', PRODUCT, '-srcfolder', dir, '-format', 'UDZO', image]);
-      await notarize(image);
-      stapleApp(app);
-      assert.equal(await inspect(app, true), digest);
-    });
+    await withMacosSigning(
+      async ({ signStandaloneApp, notarize, stapleApp }) => {
+        await signStandaloneApp(app, {
+          identifier: IDENTIFIER,
+          entitlements: ENTITLEMENTS,
+          programs: {
+            [ENGINE]: {
+              identifier: ENGINE_IDENTIFIER,
+              entitlements: ENGINE_ENTITLEMENTS,
+            },
+          },
+        });
+        assert.equal(await inspect(app, true), digest);
+        check = 'image';
+        const dir = join(temp, 'image');
+        mkdirSync(dir);
+        execFileSync('/usr/bin/ditto', [app, join(dir, PRODUCT + '.app')]);
+        execFileSync('/usr/bin/hdiutil', [
+          'create',
+          '-volname',
+          PRODUCT,
+          '-srcfolder',
+          dir,
+          '-format',
+          'UDZO',
+          image,
+        ]);
+        await notarize(image);
+        stapleApp(app);
+        assert.equal(await inspect(app, true), digest);
+      }
+    );
     check = 'image';
     execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
-    appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + hash(readFileSync(zip)) + '\n');
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      'sha256=' + hash(readFileSync(zip)) + '\n'
+    );
   } else throw new Error('Unknown signing stage');
 } catch (error) {
-  const failure = /^macOS signing failed at ([a-z-]+)\b/u.exec(error?.message ?? '')?.[1];
-  console.error(signingStages.has(failure)
-    ? `macOS signing failed at ${failure}`
-    : `Canary check failed at ${check}`);
+  const failure = /^macOS signing failed at ([a-z-]+)\b/u.exec(
+    error?.message ?? ''
+  )?.[1];
+  console.error(
+    signingStages.has(failure)
+      ? `macOS signing failed at ${failure}`
+      : `Canary check failed at ${check}`
+  );
   process.exitCode = 1;
 }

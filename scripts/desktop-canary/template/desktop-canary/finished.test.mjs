@@ -194,7 +194,11 @@ test('Canary requires both Developer ID rules and rejects mixed signing', () => 
   for (const part of [own, engine, ...RULE.split(' and ')]) {
     assert.throws(() => check(valid.replace(part, '')), /not got its rule/);
   }
-  for (const part of [APPLES, '113635.100.6.1.12', "signedAs('com.tuturuuu.desktop.canary.trial')"]) {
+  for (const part of [
+    APPLES,
+    '113635.100.6.1.12',
+    "signedAs('com.tuturuuu.desktop.canary.trial')",
+  ]) {
     assert.throws(() => check(valid + part), /another rule/);
   }
 });

@@ -42,7 +42,10 @@ test('only the shared Developer ID configuration can be built', async () => {
   const input = { id: CANARY, folder: tmpdir(), certificate: 'developer-id' };
   const expected = /Only the shared Developer ID build/;
   await assert.rejects(makeCanary({ ...input, browser: true }), expected);
-  await assert.rejects(makeCanary({ ...input, certificate: 'A'.repeat(40) }), expected);
+  await assert.rejects(
+    makeCanary({ ...input, certificate: 'A'.repeat(40) }),
+    expected
+  );
   assert.match(
     readFileSync(join(root, APP, 'src/main/config.ts'), 'utf8'),
     /export const BROWSER_SIGN_IN_READY: boolean = false;/
@@ -87,16 +90,15 @@ test('only Canary has the new window and no app saves AI keys, has the team tool
       'utf8'
     );
     assert.ok(
-      config.includes(
-        `export const BROWSER_SIGN_IN_READY: boolean = false;`
-      )
+      config.includes(`export const BROWSER_SIGN_IN_READY: boolean = false;`)
     );
     const preload = readFileSync(
       join(folder, APP, 'src/preload/preload.cts'),
       'utf8'
     );
     assert.ok(preload.includes(`browserOAuth: false`));
-    if (id === CANARY) assert.ok(config.includes(`PROTOCOL_SCHEME = '${CANARY}'`));
+    if (id === CANARY)
+      assert.ok(config.includes(`PROTOCOL_SCHEME = '${CANARY}'`));
   }
 });
 
@@ -122,7 +124,9 @@ test('the distribution copy binds the engine without shipping its bytes', async 
   }
   await makeCanary(input);
   assert.equal(existsSync(join(folder, APP, 'engine/lumen')), false);
-  const info = JSON.parse(readFileSync(join(folder, APP, 'packaging/engine.json'), 'utf8'));
+  const info = JSON.parse(
+    readFileSync(join(folder, APP, 'packaging/engine.json'), 'utf8')
+  );
   assert.equal(info.sha256['lumen-darwin-arm64'], pin.sha256);
   assert.equal(info.commit, pin.commit);
 });

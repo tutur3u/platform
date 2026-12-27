@@ -27,13 +27,51 @@ export class WindowState {
   }
 }
 
-export function attachWindow(context: ReturnType<typeof windowContext>): AppWindow {
+export function attachWindow(
+  context: ReturnType<typeof windowContext>
+): AppWindow {
   const {
-    options, state, window, curtain, over, covers, apps, bar, desk, pages, turns,
-    isAtOwnHome, toDesk, toOwnHome, openSignedOut, marked, openApp, layOut,
-    focus, showBar, closePages, stopSearchKey, placeBar, localLink, leaveCover,
-    toWeb, active, apply, openWeb, isHere, toOwnPage, startSignIn, coverChanged,
-    lumenInFront, uncover, openSearch, isCovered, atStart, goOnline, pageOf, isWanted,
+    options,
+    state,
+    window,
+    curtain,
+    over,
+    covers,
+    apps,
+    bar,
+    desk,
+    pages,
+    turns,
+    isAtOwnHome,
+    toDesk,
+    toOwnHome,
+    openSignedOut,
+    marked,
+    openApp,
+    layOut,
+    focus,
+    showBar,
+    closePages,
+    stopSearchKey,
+    placeBar,
+    localLink,
+    leaveCover,
+    toWeb,
+    active,
+    apply,
+    openWeb,
+    isHere,
+    toOwnPage,
+    startSignIn,
+    coverChanged,
+    lumenInFront,
+    uncover,
+    openSearch,
+    isCovered,
+    atStart,
+    goOnline,
+    pageOf,
+    isWanted,
   } = context;
   const { text, use, firstStart, home, lumen, pages: ownPages } = options;
   const stopSignIn = watchSignIn({
@@ -70,7 +108,8 @@ export function attachWindow(context: ReturnType<typeof windowContext>): AppWind
           .then(() => over.askAgain());
       } else if (state.initialUrl) askToSignIn(state.initialUrl);
       else openSignedOut('platform');
-      if (state.early && state.early !== 'settings' && state.early !== marked()) openApp(state.early);
+      if (state.early && state.early !== 'settings' && state.early !== marked())
+        openApp(state.early);
     },
   });
 
@@ -139,7 +178,8 @@ export function attachWindow(context: ReturnType<typeof windowContext>): AppWind
   layOut();
   return {
     window,
-    acceptsQuestions: () => !state.asking && !state.ownSaved && !state.closing && !state.quitting,
+    acceptsQuestions: () =>
+      !state.asking && !state.ownSaved && !state.closing && !state.quitting,
     recentLumen: () =>
       state.signedIn === true &&
       !!ownPages?.has('chat') &&
@@ -161,7 +201,14 @@ export function attachWindow(context: ReturnType<typeof windowContext>): AppWind
         pages.size === 0 &&
         !lumen &&
         (!ownPages || ['open', 'closed'].includes(ownPages.state));
-      if (state.asking || state.quitting || state.ownSaved || state.closing || !quiet()) return;
+      if (
+        state.asking ||
+        state.quitting ||
+        state.ownSaved ||
+        state.closing ||
+        !quiet()
+      )
+        return;
       state.asking = true;
       try {
         if (!(await desk.save()) || !quiet()) return;
@@ -260,7 +307,8 @@ export function attachWindow(context: ReturnType<typeof windowContext>): AppWind
     async inFront(contents) {
       const page = pageOf(contents);
       if (!page || !isWanted(page)) return false;
-      if (!context.atDesk && page === context.front && page === active()) return true;
+      if (!context.atDesk && page === context.front && page === active())
+        return true;
       return turns.wait(page);
     },
   };

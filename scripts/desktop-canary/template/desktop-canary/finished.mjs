@@ -64,7 +64,11 @@ export function assertRule(id, archive, files) {
     `signedAs('${name}')`,
     `signedAs('${engineOf(name)}')`,
   ];
-  if (!['desktop.canary', ...OF_RELEASE, ...rules(id)].every((text) => archive.includes(text)))
+  if (
+    !['desktop.canary', ...OF_RELEASE, ...rules(id)].every((text) =>
+      archive.includes(text)
+    )
+  )
     throw new Error('This app has not got its rule');
   if (
     [...OF_CANARY.slice(1), ...others.flatMap(rules)].some((text) =>

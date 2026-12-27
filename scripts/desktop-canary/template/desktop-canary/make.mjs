@@ -362,22 +362,24 @@ export async function makeCanary(given) {
     if (
       id !== CANARY ||
       !/^[a-f0-9]{40}$/u.test(given.source ?? '') ||
-      Object.entries(pinnedEngine).some(([key, value]) => given[key] !== value) ||
+      Object.entries(pinnedEngine).some(
+        ([key, value]) => given[key] !== value
+      ) ||
       existsSync(join(folder, APP, 'engine/lumen'))
-    ) throw new Error('Expected a clean Canary and the pinned engine manifest');
+    )
+      throw new Error('Expected a clean Canary and the pinned engine manifest');
   } else {
     if (!existsSync(engine)) throw new Error('There is no engine');
     program = readFileSync(engine);
     if (
       !/^[a-f0-9]{64}$/u.test(sha256) ||
       createHash('sha256').update(program).digest('hex') !== sha256
-    ) throw new Error('This is not the engine that was named');
+    )
+      throw new Error('This is not the engine that was named');
   }
   await assertPages(folder);
 
-  for (const [file, changes] of Object.entries(
-    changesFor(id, APPS[id])
-  )) {
+  for (const [file, changes] of Object.entries(changesFor(id, APPS[id]))) {
     const path = join(folder, file);
     let text = readFileSync(path, 'utf8');
     for (const change of changes) text = changeOnce(text, change, file);

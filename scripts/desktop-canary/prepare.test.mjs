@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, globSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  globSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
@@ -23,7 +29,8 @@ test('stage the Canary template once without replacing an existing app', (t) => 
     'scripts/desktop-nightly/app-info.mjs',
     'scripts/desktop-deployment/macos-bundle.mjs',
     'scripts/safe-fs.js',
-  ]) assert.ok(read(path).length, path);
+  ])
+    assert.ok(read(path).length, path);
   assertExternalInputs(folder);
   assert.throws(() => prepare(folder), { code: 'EEXIST' });
   assert.throws(() => prepare(import.meta.dirname), /outside the checkout/);
@@ -37,7 +44,8 @@ function assertExternalInputs(folder) {
     cwd: folder,
   });
   const pending = new Set(sources.map((file) => join(folder, file)));
-  const references = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\(\s*|\bnew URL\(\s*)['"`](\.\.?\/[^'"`\s]+)['"`]/g;
+  const references =
+    /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\(\s*|\bnew URL\(\s*)['"`](\.\.?\/[^'"`\s]+)['"`]/g;
   for (const file of pending) {
     for (const [, name] of readFileSync(file, 'utf8').matchAll(references)) {
       const path = resolve(dirname(file), name);
@@ -49,11 +57,19 @@ function assertExternalInputs(folder) {
         .find((candidate) => existsSync(candidate));
       assert.ok(found, label);
       // The selector and mount tests read raw source without loading imports.
-      if (!name.endsWith('/') && !name.includes('packages/ui/') &&
-          !name.endsWith('/app-mounts.ts')) pending.add(found);
+      if (
+        !name.endsWith('/') &&
+        !name.includes('packages/ui/') &&
+        !name.endsWith('/app-mounts.ts')
+      )
+        pending.add(found);
     }
   }
   const pages = globSync('apps/*/src/app/**/page.*', { cwd: folder });
-  assert.ok(pages.some((name) => name.includes('/lettin/src/app/') &&
-    name.includes('/worlds/')), 'missing Lettin routes');
+  assert.ok(
+    pages.some(
+      (name) => name.includes('/lettin/src/app/') && name.includes('/worlds/')
+    ),
+    'missing Lettin routes'
+  );
 }

@@ -467,7 +467,12 @@ export class Desk {
   }
 
   #welcome(): Shown {
-    return welcomeScreen(this.#t, this.#options, () => this.#address, () => this.show('home'));
+    return welcomeScreen(
+      this.#t,
+      this.#options,
+      () => this.#address,
+      () => this.show('home')
+    );
   }
 
   /** The page that takes the place of the screens, or null if they can work. */

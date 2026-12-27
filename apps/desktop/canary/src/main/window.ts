@@ -199,7 +199,8 @@ export function windowContext(options: AppWindowOptions) {
     state.signedIn === null
       ? !firstStart.isDone
       : desk.isFirst && (atDesk || !front) && !leaving && !covers.front;
-  const placeBar = () => bar.slide(atStart(), state.signedIn === false, arriving);
+  const placeBar = () =>
+    bar.slide(atStart(), state.signedIn === false, arriving);
 
   /** The person has chosen this Mac. The page of it may lie under a cover. */
   const isHere = () => state.signedIn === false || (atDesk && !arriving);
@@ -287,7 +288,12 @@ export function windowContext(options: AppWindowOptions) {
   const toOwnPage = (place: string) => {
     if (isSettingsPlace(place) && !desk.isFirst) return over.open(place);
     if (!desk.isFirst && place === '/chat') bar.showList('chat');
-    if (!desk.isFirst && state.signedIn && place === '/chat' && ownPages?.has('chat'))
+    if (
+      !desk.isFirst &&
+      state.signedIn &&
+      place === '/chat' &&
+      ownPages?.has('chat')
+    )
       use.opened('lumen', apps.workspace);
     if (!desk.isFirst) ownPages?.go(place);
     toCover(ownPages);
@@ -409,7 +415,8 @@ export function windowContext(options: AppWindowOptions) {
     if (state.signedIn === null) state.early = app;
     if (app === 'lumen') {
       if (lumen) return toCover(lumen);
-      if (state.signedIn !== null && ownPages?.has('chat')) return toOwnPage('/chat');
+      if (state.signedIn !== null && ownPages?.has('chat'))
+        return toOwnPage('/chat');
       return;
     }
     if (app === 'settings') return toOwnPage('/settings');
@@ -605,7 +612,8 @@ export function windowContext(options: AppWindowOptions) {
       const leave = askToLeave(window, text);
       if (!leave && isBehind) stay(page);
       else if (!leave) showBar();
-      else if (state.closing) state.closing = setTimeout(closePages, CLOSE_LIMIT_MS);
+      else if (state.closing)
+        state.closing = setTimeout(closePages, CLOSE_LIMIT_MS);
       else if (atDesk) bar.bringForward(desk.view);
       return leave;
     },
@@ -648,7 +656,9 @@ export function windowContext(options: AppWindowOptions) {
   const apps = new KeptApps({
     spareMemory,
     ahead: () =>
-      state.closing || window.isDestroyed() ? [] : use.addresses(apps.workspace),
+      state.closing || window.isDestroyed()
+        ? []
+        : use.addresses(apps.workspace),
     mayLoadAhead: (place) => use.mayLoadAhead(place),
     createPage() {
       const page = new WebPage({
@@ -680,12 +690,52 @@ export function windowContext(options: AppWindowOptions) {
   const isWanted = (page: WebPage) =>
     !isLocked() && apps.isWanted(page) && !isCovered() && (!atDesk || leaving);
   return {
-    options, state, window, curtain, over, covers, apps, bar, desk, pages, turns,
-    isAtOwnHome, toDesk, toOwnHome, openSignedOut, marked, openApp, layOut,
-    focus, showBar, closePages, stopSearchKey, placeBar, localLink, leaveCover,
-    toWeb, active, apply, openWeb, isHere, toOwnPage, startSignIn, coverChanged,
-    lumenInFront, uncover, openSearch, isCovered, atStart, goOnline, pageOf, isWanted,
-    get atDesk() { return atDesk; },
-    get front() { return front; },
+    options,
+    state,
+    window,
+    curtain,
+    over,
+    covers,
+    apps,
+    bar,
+    desk,
+    pages,
+    turns,
+    isAtOwnHome,
+    toDesk,
+    toOwnHome,
+    openSignedOut,
+    marked,
+    openApp,
+    layOut,
+    focus,
+    showBar,
+    closePages,
+    stopSearchKey,
+    placeBar,
+    localLink,
+    leaveCover,
+    toWeb,
+    active,
+    apply,
+    openWeb,
+    isHere,
+    toOwnPage,
+    startSignIn,
+    coverChanged,
+    lumenInFront,
+    uncover,
+    openSearch,
+    isCovered,
+    atStart,
+    goOnline,
+    pageOf,
+    isWanted,
+    get atDesk() {
+      return atDesk;
+    },
+    get front() {
+      return front;
+    },
   };
 }

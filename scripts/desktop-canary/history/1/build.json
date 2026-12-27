@@ -3,11 +3,62 @@
   "number": null,
   "at": "2026-12-24T23:39:00Z",
   "changes": [
-    { "id": "apps-page", "about": "tuturuuu", "kind": "new", "text": { "en": "“All apps” lists every app. You choose which ones stand in the bar.", "vi": "Mục “Tất cả” liệt kê mọi ứng dụng. Bạn chọn ứng dụng nào nằm trên thanh." }, "open": "/apps" },
-    { "id": "app-lock", "about": "tuturuuu", "kind": "new", "text": { "en": "You can lock the app with Touch ID or your Mac password. It’s off until you turn it on.", "vi": "Bạn có thể khóa ứng dụng bằng Touch ID hoặc mật khẩu máy Mac. Tính năng này tắt cho đến khi bạn bật." } },
-    { "id": "themes-and-icons", "about": "tuturuuu", "kind": "new", "text": { "en": "Settings has themes and app icons to choose from.", "vi": "Phần Cài đặt có nhiều giao diện và biểu tượng ứng dụng để bạn chọn." }, "open": "/settings/appearance" },
-    { "id": "tools-page", "about": "tools", "kind": "new", "text": { "en": "Tools makes QR codes, passwords and random IDs on this Mac.", "vi": "Công cụ tạo mã QR, mật khẩu và mã ngẫu nhiên ngay trên máy Mac này." }, "open": "app" },
-    { "id": "mac-search", "about": "tasks", "kind": "new", "text": { "en": "You can search the tasks, events and lists on this Mac.", "vi": "Bạn có thể tìm công việc, sự kiện và danh sách trên máy Mac này." } },
-    { "id": "lumen-data-reason", "about": "lumen", "kind": "better", "text": { "en": "If Lumen can’t open its data, it says why.", "vi": "Nếu không mở được dữ liệu, Lumen cho bạn biết lý do." } }
+    {
+      "id": "apps-page",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "“All apps” lists every app. You choose which ones stand in the bar.",
+        "vi": "Mục “Tất cả” liệt kê mọi ứng dụng. Bạn chọn ứng dụng nào nằm trên thanh."
+      },
+      "open": "/apps"
+    },
+    {
+      "id": "app-lock",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "You can lock the app with Touch ID or your Mac password. It’s off until you turn it on.",
+        "vi": "Bạn có thể khóa ứng dụng bằng Touch ID hoặc mật khẩu máy Mac. Tính năng này tắt cho đến khi bạn bật."
+      }
+    },
+    {
+      "id": "themes-and-icons",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Settings has themes and app icons to choose from.",
+        "vi": "Phần Cài đặt có nhiều giao diện và biểu tượng ứng dụng để bạn chọn."
+      },
+      "open": "/settings/appearance"
+    },
+    {
+      "id": "tools-page",
+      "about": "tools",
+      "kind": "new",
+      "text": {
+        "en": "Tools makes QR codes, passwords and random IDs on this Mac.",
+        "vi": "Công cụ tạo mã QR, mật khẩu và mã ngẫu nhiên ngay trên máy Mac này."
+      },
+      "open": "app"
+    },
+    {
+      "id": "mac-search",
+      "about": "tasks",
+      "kind": "new",
+      "text": {
+        "en": "You can search the tasks, events and lists on this Mac.",
+        "vi": "Bạn có thể tìm công việc, sự kiện và danh sách trên máy Mac này."
+      }
+    },
+    {
+      "id": "lumen-data-reason",
+      "about": "lumen",
+      "kind": "better",
+      "text": {
+        "en": "If Lumen can’t open its data, it says why.",
+        "vi": "Nếu không mở được dữ liệu, Lumen cho bạn biết lý do."
+      }
+    }
   ]
 }
