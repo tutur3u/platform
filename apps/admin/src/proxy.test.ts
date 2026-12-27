@@ -485,9 +485,12 @@ describe('Infra proxy', () => {
     });
   });
 
-  it('refuses client Authorization on Mira operator routes before any session work', async () => {
+  it('refuses client Authorization on cookie-only operator routes', async () => {
     mocks.hasAuthenticatedBearerToken.mockReturnValue(true);
     for (const [url, basePath] of [
+      ['https://infra.tuturuuu.localhost/api/v1/infrastructure/easy', ''],
+      ['https://infra.tuturuuu.localhost/api//v1/infrastructure/easy/', ''],
+      ['https://tuturuuu.com/admin/api/v1/infrastructure/easy', '/admin'],
       [
         'https://infra.tuturuuu.localhost/api/v1/infrastructure/mira/global-stop',
         '',

@@ -151,6 +151,7 @@
 {"file":"api/v1/infrastructure/devboxes/runners/[runnerId]/drain/route.ts","path":"/api/v1/infrastructure/devboxes/runners/[runnerId]/drain","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/devboxes/runners/[runnerId]/features/route.ts","path":"/api/v1/infrastructure/devboxes/runners/[runnerId]/features","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/devboxes/runs/reap-stale/route.ts","path":"/api/v1/infrastructure/devboxes/runs/reap-stale","methods":[{"method":"POST","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/easy/route.ts","path":"/api/v1/infrastructure/easy","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/email-blacklist/[entryId]/route.ts","path":"/api/v1/infrastructure/email-blacklist/[entryId]","methods":[{"method":"GET","classification":"ADMIN"},{"method":"PUT","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/email-blacklist/route.ts","path":"/api/v1/infrastructure/email-blacklist","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/entity-creation-limits/route.ts","path":"/api/v1/infrastructure/entity-creation-limits","methods":[{"method":"GET","classification":"ADMIN"}]}

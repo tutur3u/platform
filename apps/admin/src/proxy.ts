@@ -203,16 +203,16 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     ) {
       return mountedAuthorizationRefusal();
     }
-    // Mira operator routes take only the Admin cookie session. A client
+    // Mira and EASY operator routes take only the Admin cookie session. A client
     // Authorization header would skip the session refresh and its MFA,
     // sign-out and ban checks, so the only bearer these routes ever see is the
     // one the refresh below attaches.
+    // The endpoint registry drops empty segments.
+    const apiPath = request.nextUrl.pathname.replace(/\/{2,}/gu, '/');
     if (
-      // Repeated slashes are collapsed because the endpoint registry drops
-      // empty segments, so `/api//v1/...` still reaches these routes.
-      request.nextUrl.pathname
-        .replace(/\/{2,}/gu, '/')
-        .startsWith(MIRA_OPERATOR_API_PREFIX) &&
+      (apiPath.startsWith(MIRA_OPERATOR_API_PREFIX) ||
+        apiPath === '/api/v1/infrastructure/easy' ||
+        apiPath === '/api/v1/infrastructure/easy/') &&
       request.headers.has('authorization')
     ) {
       return mountedAuthorizationRefusal();

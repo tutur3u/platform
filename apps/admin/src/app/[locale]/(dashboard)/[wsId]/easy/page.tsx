@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { partners, readEnvironment } from '@/lib/easy';
+import { readLinks } from '@/lib/easy-links';
 import { authorizeInfrastructureAdminRequest } from '@/lib/infrastructure-admin-access';
 import { EasyOverview } from './overview';
 
@@ -27,11 +28,20 @@ export default async function EasyPage({
   }
 
   const t = await getTranslations('easy');
+  const snapshot = await readLinks(access.user.id);
   const environments = await Promise.all(
-    partners.map(async (partner) => ({
-      partner,
-      state: await readEnvironment(access.sbAdmin, partner),
-    }))
+    partners.map(async (partner) => {
+      const link =
+        typeof snapshot === 'string'
+          ? undefined
+          : snapshot.links.find((row) => row.partner === partner);
+      return {
+        partner,
+        state: await readEnvironment(access.sbAdmin, partner, link),
+      };
+    })
   );
-  return <EasyOverview environments={environments} t={t} />;
+  return (
+    <EasyOverview environments={environments} snapshot={snapshot} t={t} />
+  );
 }

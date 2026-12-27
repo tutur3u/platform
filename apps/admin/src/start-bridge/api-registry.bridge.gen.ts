@@ -81,6 +81,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/infrastructure/devboxes/runners/[runnerId]/drain", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/devboxes/runners/[runnerId]/drain/route'), ["POST"]) },
   { pattern: "/api/v1/infrastructure/devboxes/runners/[runnerId]/features", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/devboxes/runners/[runnerId]/features/route'), ["POST"]) },
   { pattern: "/api/v1/infrastructure/devboxes/runs/reap-stale", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/devboxes/runs/reap-stale/route'), ["POST"]) },
+  { pattern: "/api/v1/infrastructure/easy", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/easy/route'), ["POST"]) },
   { pattern: "/api/v1/infrastructure/email-blacklist/[entryId]", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/email-blacklist/[entryId]/route'), ["GET","PUT","DELETE"]) },
   { pattern: "/api/v1/infrastructure/email-blacklist", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/email-blacklist/route'), ["GET","POST"]) },
   { pattern: "/api/v1/infrastructure/entity-creation-limits", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/entity-creation-limits/route'), ["GET"]) },
