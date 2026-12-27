@@ -40,8 +40,32 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
     workflow.split('persist-credentials: false').length,
     workflow.split('actions/checkout@').length
   );
-  for (const [, reference] of workflow.matchAll(/uses: (\S+)/gu))
+  const wrapper = './.github/actions/run-with-turbo-remote-cache';
+  const unsigned = workflow
+    .split('\n  canary-build:\n')[1]
+    .split('\n  canary-sign:\n')[0];
+  const localSteps = unsigned
+    .split('\n      - ')
+    .filter((step) => step.includes('uses: ' + wrapper));
+  assert.equal(localSteps.length, 1);
+  const [step] = localSteps;
+  const [name, env, discovery, action, inputs, command, ...lines] =
+    step.split('\n');
+  assert.equal(name, 'name: Test app and pages and package without signing');
+  assert.equal(env, '        env:');
+  assert.equal(discovery, "          CSC_IDENTITY_AUTO_DISCOVERY: 'false'");
+  assert.equal(action, '        uses: ' + wrapper);
+  assert.equal(inputs, '        with:');
+  assert.equal(command, '          command: |');
+  assert.ok(
+    lines.length > 0 && lines.every((line) => line.startsWith('            '))
+  );
+  assert.doesNotMatch(step, /secrets\.|vars\.|environment:/u);
+  assert.equal(workflow.split('uses: ' + wrapper).length, 2);
+  for (const [, reference] of workflow.matchAll(/uses: (\S+)/gu)) {
+    if (reference === wrapper) continue;
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
+  }
 });
 
 test('credentials reach one step of a job that runs no dependency code', () => {
