@@ -47,11 +47,22 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
     for (const [, pin] of workflow.matchAll(/^\s*bun-version:\s*(\S+)/gm)) {
       assert.equal(pin, bunVersion, workflowFile);
     }
-    const compiler = lumenCompilers.has(workflowFile) ? '1.4.4' : bunVersion;
-    for (const [, pin] of workflow.matchAll(
+    const publicBuild =
+      workflowFile === 'desktop-nightly-release.yaml'
+        ? workflow.match(/^  build:\n[\s\S]*?(?=^  sign:)/m)?.[0]
+        : null;
+    if (publicBuild) {
+      assert.match(publicBuild, /ref: 0aa4517e500858741c9902c39f26bd05417c8e76/);
+    }
+    for (const match of workflow.matchAll(
       /(?:oven-sh\/bun\/releases\/download\/bun-v|bun --version\)" = )(\d+\.\d+\.\d+)/g
     )) {
-      assert.equal(pin, compiler, workflowFile);
+      const frozen =
+        lumenCompilers.has(workflowFile) ||
+        (publicBuild &&
+          match.index >= workflow.indexOf(publicBuild) &&
+          match.index < workflow.indexOf(publicBuild) + publicBuild.length);
+      assert.equal(match[1], frozen ? '1.4.4' : bunVersion, workflowFile);
     }
 
     if (workflow.includes('./.github/actions/setup-bun-with-retry')) {

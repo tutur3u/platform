@@ -284,6 +284,23 @@ function cfEnv(env) {
   return { ...env, CLOUDFLARE_ACCOUNT_ID };
 }
 
+function missingWorker(stderr) {
+  // In noninteractive cf, only the final nonempty line is the error record.
+  const line = stderr.trimEnd().split(/\r?\n/u).at(-1);
+  if (/^\[10007\](?:\s|$)/u.test(line)) return true;
+  try {
+    const { error } = JSON.parse(line);
+    return (
+      error?.kind === 'api' &&
+      error.status === 404 &&
+      error.errors?.length === 1 &&
+      error.errors[0]?.code === 10007
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Latest uploaded version's bindings, or null when the Worker is absent. */
 export function cfReadBindings({ worker, env, spawn = spawnSync }) {
   const result = spawn(
@@ -296,7 +313,7 @@ export function cfReadBindings({ worker, env, spawn = spawnSync }) {
       env: cfEnv(env),
     }
   );
-  if (result.status !== 0 && /\[10007\]/.test(result.stderr ?? '')) return null;
+  if (result.status > 0 && missingWorker(result.stderr ?? '')) return null;
   assert.equal(result.status, 0, `cf versions list on ${worker} failed`);
   let versions;
   try {
