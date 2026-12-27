@@ -20343,6 +20343,65 @@ export type Database = {
         };
         Relationships: [];
       };
+      parent_portal_admin_audit: {
+        Row: {
+          action: string;
+          actor: string;
+          enabled: boolean;
+          occurred_at: string;
+          old_enabled: boolean | null;
+          old_push_enabled: boolean | null;
+          old_ws_id: string | null;
+          partner: string;
+          version: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor: string;
+          enabled: boolean;
+          occurred_at?: string;
+          old_enabled?: boolean | null;
+          old_push_enabled?: boolean | null;
+          old_ws_id?: string | null;
+          partner: string;
+          version: string;
+          ws_id: string;
+        };
+        Update: {
+          action?: string;
+          actor?: string;
+          enabled?: boolean;
+          occurred_at?: string;
+          old_enabled?: boolean | null;
+          old_push_enabled?: boolean | null;
+          old_ws_id?: string | null;
+          partner?: string;
+          version?: string;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
+      parent_portal_admin_targets: {
+        Row: {
+          generation: string;
+          partner: string;
+          ws_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          generation?: string;
+          partner: string;
+          ws_id?: string | null;
+        };
+        Update: {
+          generation?: string;
+          partner?: string;
+          ws_id?: string | null;
+        };
+        Relationships: [];
+      };
       parent_portal_announcements: {
         Row: {
           body: string;
@@ -37204,6 +37263,18 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: Json;
+      };
+      parent_portal_admin_actor: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
+      };
+      parent_portal_admin_dependents: {
+        Args: { p_partner: string };
+        Returns: boolean;
+      };
+      parent_portal_admin_revision: {
+        Args: { p_partner: string };
+        Returns: string;
       };
       parent_portal_build_report_records: {
         Args: { p_report_id: string; p_verification_id: string };
@@ -65024,6 +65095,10 @@ export type Database = {
           window_started_at: string;
         }[];
       };
+      admin_parent_portal_links: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       admin_reset_rate_limits: {
         Args: Record<PropertyKey, never>;
         Returns: number;
@@ -65031,6 +65106,15 @@ export type Database = {
       admin_restore_finance_invoice: {
         Args: { p_actor_id: string; p_invoice_id: string; p_ws_id: string };
         Returns: boolean;
+      };
+      admin_set_parent_portal_link: {
+        Args: {
+          p_action: string;
+          p_partner: string;
+          p_version: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
       };
       admin_update_finance_invoice: {
         Args: {
