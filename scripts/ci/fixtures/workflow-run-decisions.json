@@ -7,7 +7,6 @@
   "app-builds-affected.yaml": ["diff-script"],
   "apps-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "auto-ready-for-ci.yaml": ["always"],
-  "branch-name-check.yaml": ["always"],
   "calendar-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "calendar-generation-contract.yaml": ["path-filters"],
   "chat-cloudflare.yaml": ["path-filters", "planner-affected-gate"],

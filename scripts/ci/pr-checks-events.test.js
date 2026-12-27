@@ -82,7 +82,7 @@ test('unrelated label events run only admission and the aggregate', () => {
     for (const action of ['labeled', 'unlabeled']) {
       const ctx = context(action, 'security-review-required', ready);
       assert.equal(runnable('scope', ctx), false);
-      assert.equal(runnable('branch-name', ctx), false);
+      assert.equal(runnable('commit-trailers', ctx), false);
       const results = { scope: { result: 'skipped', outputs: {} } };
       for (const id of callers)
         assert.equal(runnable(id, ctx, results), false, id);
@@ -109,7 +109,7 @@ test('ready-for-ci label changes retain full selection and readiness admission',
   ]) {
     const ctx = context(action, 'ready-for-ci', ready);
     assert.equal(runnable('scope', ctx), true);
-    assert.equal(runnable('branch-name', ctx), true);
+    assert.equal(runnable('commit-trailers', ctx), true);
     for (const id of ['oxc', 'i18n', 'docs'])
       assert.equal(runnable(id, ctx), ready, id);
     for (const id of ['migration-timestamps', 'migrations', 'mobile', 'plugin'])
@@ -117,10 +117,10 @@ test('ready-for-ci label changes retain full selection and readiness admission',
   }
 });
 
-test('a failed branch check leaves selected validation eligible but fails the aggregate', () => {
-  assert.ok(workflow.jobs['branch-name']);
+test('a failed commit trailer check leaves selected validation eligible but fails the aggregate', () => {
+  assert.ok(workflow.jobs['commit-trailers']);
   const ctx = context();
-  const results = { 'branch-name': { result: 'failure', outputs: {} } };
+  const results = { 'commit-trailers': { result: 'failure', outputs: {} } };
   for (const id of callers) assert.equal(runnable(id, ctx, results), true, id);
   const completed = Object.fromEntries(
     Object.keys(workflow.jobs)
@@ -128,7 +128,7 @@ test('a failed branch check leaves selected validation eligible but fails the ag
       .map((id) => [
         id,
         {
-          result: id === 'branch-name' ? 'failure' : 'success',
+          result: id === 'commit-trailers' ? 'failure' : 'success',
           outputs:
             id === 'scope'
               ? Object.fromEntries(categories.map((key) => [key, 'true']))

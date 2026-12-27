@@ -23,20 +23,8 @@ const {
   WORKFLOW_POLICY_TESTS,
 } = require('./plan-tests.js');
 
-// Keep in sync with .github/workflows/branch-name-check.yaml (tested).
-const BRANCH_NAME_PATTERN =
-  /^(feature|feat|fix|bugfix|hotfix|release|chore|docs|style|refactor|perf|dependabot|claude)\/.+|^release-please--branches--.+|^imgbot$/;
 const SCRIPT_FILE = /\.(?:[cm]?js|ts)$/;
 const TS_SOURCE = /\.(?:[cm]?tsx?|d\.ts)$/;
-function isBranchNameValid(branch) {
-  // main and production are published directly. The workflow regex stays feature-branch only.
-  return (
-    branch === 'main' ||
-    branch === 'production' ||
-    BRANCH_NAME_PATTERN.test(branch)
-  );
-}
-
 /**
  * Build the ordered step list. `changes` is [{ status, file }] relative to the
  * repository root; deleted files only affect path gating.
@@ -62,23 +50,6 @@ function planChecks(changes, context) {
       'shared-config',
       `not covered; CI only: root/shared configuration, except types (${sharedConfig.join(', ')})`,
     ]);
-
-  const branches =
-    context.pushedBranches ?? (context.branch ? [context.branch] : []);
-  if (branches.length) {
-    steps.push({
-      id: 'branch-name',
-      label: `branch name ${branches.join(', ')}${context.localBranch ? ` (tracking for ${context.localBranch})` : ''}`,
-      inline: () => branches.every(isBranchNameValid),
-      failureHint:
-        'Use a type/description branch, for example chore/<topic>; ci/ is rejected.',
-    });
-  } else {
-    skipped.push([
-      'branch-name',
-      context.pushedBranches ? 'no pushed branch refs' : 'detached HEAD',
-    ]);
-  }
 
   addGuardSteps({ changes, context, all, present, selected, steps, skipped });
   const { relatedTests, runnerOf, vitestContracts } = addRepositoryTests({
@@ -174,11 +145,9 @@ function planChecks(changes, context) {
 
 module.exports = {
   OXC_VERSION,
-  BRANCH_NAME_PATTERN,
   PINNED_CONTRACT_FILES,
   MIGRATION_CONTRACT_TESTS,
   WORKFLOW_POLICY_TESTS,
-  isBranchNameValid,
   isPausedPath,
   nodeScriptTests,
   planChecks,
