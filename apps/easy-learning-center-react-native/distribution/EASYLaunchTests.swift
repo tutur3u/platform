@@ -30,11 +30,12 @@ final class EASYLaunchTests: XCTestCase {
     #else
     XCTAssertTrue(entry().waitForExistence(timeout: 30), "Sign-in did not open")
     #endif
-    for _ in 0..<60 {
-      Thread.sleep(forTimeInterval: 1)
+    let until = ProcessInfo.processInfo.systemUptime + 15
+    repeat {
       XCTAssertEqual(app.state, .runningForeground)
-    }
-    XCTAssertTrue(screen().waitForExistence(timeout: 15), "Screen missing after a minute in foreground")
+      XCTAssertTrue(screen().waitForExistence(timeout: 3), "Screen disappeared in foreground")
+    } while ProcessInfo.processInfo.systemUptime < until
+    XCTAssertEqual(app.state, .runningForeground)
     XCUIDevice.shared.press(.home)
     XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
     app.activate()

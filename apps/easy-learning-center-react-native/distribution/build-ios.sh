@@ -45,7 +45,7 @@ compile() {
     [ "$internal_only" = true ] || fail "demo requires internal TestFlight"
     entry="$PWD/internal.tsx"
   fi
-  xcodebuild archive ENTRY_FILE="$entry" \
+  xcodebuild archive COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$HOME/Library/Caches/EASY-Xcode" ENTRY_FILE="$entry" \
     -workspace "${workspaces[0]}" \
     -scheme "$(basename "${workspaces[0]}" .xcworkspace)" \
     -configuration Release \

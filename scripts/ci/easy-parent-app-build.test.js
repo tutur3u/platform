@@ -19,9 +19,9 @@ const READ = { actions: 'read', contents: 'read' };
 const ADMISSION = `node ${APP}/distribution/admit.mjs`;
 const INTERNAL = 'easy-testflight-internal';
 const IOS_ENV =
-  "${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}";
+  "${{ (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}";
 const TRAIN =
-  "github.repository == 'tutur3u/platform' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'";
+  "github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'";
 const PUBLIC = `[[ "$CERTIFICATE" =~ ^[A-Za-z0-9+/=]+$ && "$TEAM" = 8H6TTBD6T8 ]] || exit 1
 echo "certificate=$CERTIFICATE" >> "$GITHUB_OUTPUT"
 echo "team=$TEAM" >> "$GITHUB_OUTPUT"`;
@@ -106,7 +106,10 @@ function problems({ jobs, ...shared }) {
   );
 
   const iosSteps = jobs['compile-ios'].steps;
-  const [iosCompile, archive, launch] = iosSteps.slice(-3);
+  const [iosCompile, archive] = iosSteps.slice(-2);
+  const sim = jobs['compile-simulator'];
+  const proof = jobs['launch-ios'];
+  const launch = proof.steps.at(-1);
   rule(
     iosCompile?.id === 'compile' &&
       iosCompile.run?.includes(
@@ -118,7 +121,19 @@ function problems({ jobs, ...shared }) {
       archive.with?.['if-no-files-found'] === 'error' &&
       !archive.if &&
       !archive['continue-on-error'] &&
+      same(sim.needs, jobs['compile-ios'].needs) &&
+      sim.if === jobs['compile-ios'].if &&
+      sim.steps.at(-1).with?.name === 'easy-ios-simulator' &&
+      same(proof.needs, ['compile-ios', 'compile-simulator']) &&
+      !proof.if &&
+      !proof['continue-on-error'] &&
+      !sim.permissions &&
+      !proof.permissions &&
       same(launch, {
+        env: {
+          DEVICE_SHA: '${{ needs.compile-ios.outputs.sha256 }}',
+          SIMULATOR_SHA: '${{ needs.compile-simulator.outputs.sha256 }}',
+        },
         name: 'Verify iOS release launch',
         'working-directory': APP,
         run: 'EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh production "$BUILD_NUMBER"',
@@ -145,10 +160,14 @@ function problems({ jobs, ...shared }) {
   rule(
     jobs.changes.steps[1].run === `node ${APP}/distribution/train.mjs` &&
       jobs.changes.outputs.changed === '${{ steps.plan.outputs.changed }}' &&
-      PLATFORMS.every((platform) =>
-        jobs[`compile-${platform}`].if.includes(
-          "needs.changes.outputs.changed == 'true'"
-        )
+      PLATFORMS.every(
+        (platform) =>
+          !jobs[`compile-${platform}`].if.includes(
+            "github.event_name == 'push'"
+          ) &&
+          jobs[`compile-${platform}`].if.includes(
+            "needs.changes.outputs.changed == 'true'"
+          )
       ),
     'no compilation for an empty train'
   );
@@ -212,6 +231,8 @@ function problems({ jobs, ...shared }) {
     'no automatic store signing'
   );
   for (const [name, job] of Object.entries(jobs)) {
+    if (!['compile-ios', 'compile-simulator'].includes(name))
+      rule(!text(job).includes('actions/cache'), 'no release cache');
     if (name === 'upload-internal' || name === 'allocate') continue;
     if (KEYS[name]) continue;
     rule(!job.environment, `${name}: no protected environment`);
@@ -235,7 +256,11 @@ function problems({ jobs, ...shared }) {
     );
     rule(same(sign.permissions, READ), `${platform}: signs read-only`);
     rule(
-      same(sign.needs, ['admit', `compile-${platform}`]),
+      same(sign.needs, [
+        'admit',
+        `compile-${platform}`,
+        ...(platform === 'ios' ? ['launch-ios'] : []),
+      ]),
       `${platform}: signs what this run compiled`
     );
     const names = sign.steps.map((step) => step.name);
@@ -322,10 +347,15 @@ for (const [rule, change] of [
   [
     'archive before mandatory iOS launch',
     ({ jobs }) => {
-      step(jobs, 'compile-ios', 'Verify iOS release launch')[
+      step(jobs, 'launch-ios', 'Verify iOS release launch')[
         'continue-on-error'
       ] = true;
     },
+  ],
+  [
+    'no release cache',
+    ({ jobs }) =>
+      jobs['sign-ios'].steps.push({ uses: 'actions/cache@' + 'a'.repeat(40) }),
   ],
   [
     'only Apple allocates internal numbers',
@@ -760,10 +790,13 @@ test('EASY receipt requires the correct main upload attempt and successful deliv
   };
   const get = (key) => rows[key];
   assert.equal(receipt('7', '', get), source);
+  run.event = 'push';
+  assert.equal(receipt('7', '', get), source);
+  run.event = 'schedule';
   for (const [target, key, value] of [
     [artifact, 'expired', true],
     [run, 'head_branch', 'dev'],
-    [run, 'event', 'push'],
+    [run, 'event', 'pull_request'],
     [run, 'path', 'other'],
     [job, 'conclusion', 'failure'],
     [job.steps[0], 'conclusion', 'skipped'],
@@ -878,4 +911,109 @@ test('EASY rejects unresolved Apple deliveries before planning or retry, even wi
   }
   assert.throws(() => unused('8', () => ({})));
   assert.throws(() => unused('', () => empty));
+});
+
+test('reviewed dispatch requires exact main revision, branch, origin and workflow', async () => {
+  const { reviewedRun } =
+    await import('../../apps/easy-learning-center-react-native/distribution/branch-ci.mjs');
+  const head = 'a'.repeat(40);
+  const workflow = 'security-checks.yaml';
+  const repository = { full_name: 'tutur3u/platform' };
+  const run = {
+    head_sha: head,
+    head_branch: 'chore/checked',
+    event: 'workflow_dispatch',
+    repository,
+    head_repository: repository,
+    path: '.github/workflows/' + workflow,
+    run_number: 10,
+    run_attempt: 1,
+  };
+  const pick = (patch) =>
+    reviewedRun(
+      { workflow_runs: [{ ...run, ...patch }] },
+      head,
+      workflow,
+      head + ':chore/checked'
+    );
+  assert.deepEqual(pick({}), run);
+  for (const patch of [
+    { head_sha: 'b'.repeat(40) },
+    { head_branch: 'main' },
+    { event: 'push' },
+    { path: 'other' },
+    { head_repository: { full_name: 'fork/platform' } },
+  ])
+    assert.equal(pick(patch), undefined);
+});
+
+test('reviewed Security requires all scanners and an exact known blocker set or subset', async () => {
+  const { verifyBranch } =
+    await import('../../apps/easy-learning-center-react-native/distribution/branch-ci.mjs');
+  const { createHash } = require('node:crypto');
+  const workflow = 'security-checks.yaml';
+  const run = {
+    id: 123,
+    head_sha: 'a'.repeat(40),
+    run_attempt: 1,
+    status: 'completed',
+    conclusion: 'failure',
+  };
+  const register = {
+    format: 'tuturuuu-security-register/v1',
+    sha: run.head_sha,
+    coverage: [
+      'bun-audit',
+      'gitleaks',
+      'code-scanning',
+      'risk-acceptances',
+    ].map((source) => ({ source, status: 'scanned' })),
+    blockers: ['known-0'],
+  };
+  const approved = JSON.stringify(
+    Array.from({ length: 8 }, (_, n) =>
+      createHash('sha256')
+        .update('known-' + n)
+        .digest('hex')
+    )
+  );
+  const jobs = [
+    'Resolve security scope',
+    'Workflow trust boundaries',
+    'Dependency audit',
+    'Secret scan',
+    'codeql / Resolve CodeQL scope',
+    'codeql / Analyze (python)',
+    'codeql / Analyze (actions)',
+    'codeql / Analyze (javascript-typescript)',
+  ].map((name) => ({ name, status: 'completed', conclusion: 'success' }));
+  jobs.push({
+    name: 'Findings register',
+    status: 'completed',
+    conclusion: 'failure',
+    steps: [
+      { name: 'Build findings register', conclusion: 'failure' },
+      { name: 'Keep redacted findings register', conclusion: 'success' },
+    ],
+  });
+  const check = (patch = {}) =>
+    verifyBranch(
+      workflow,
+      run,
+      () => ({ jobs, total_count: jobs.length }),
+      approved,
+      () => ({ ...register, ...patch })
+    );
+  check();
+  for (const patch of [
+    { blockers: ['known-0', 'unknown'] },
+    { sha: 'b'.repeat(40) },
+    { blockers: [] },
+    { coverage: [] },
+  ])
+    assert.throws(() => check(patch));
+  jobs[0].conclusion = 'failure';
+  assert.throws(() => check());
+  jobs.shift();
+  assert.throws(() => check());
 });

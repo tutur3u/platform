@@ -1,3 +1,4 @@
+import { reviewedRun, verifyBranch } from './branch-ci.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -33,35 +34,52 @@ export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
   assert.match(head, /^[a-f0-9]{40}$/u);
   assert.equal(head, env.GITHUB_SHA);
   assert.equal(head, env.SOURCE_SHA);
-  const latest = (workflow) =>
-    latestRun(
-      gh([
-        'api',
-        'repos/' +
-          repository +
-          '/actions/workflows/' +
-          workflow +
-          '/runs?head_sha=' +
-          head +
-          '&per_page=100',
-      ]),
-      head
-    );
-  if (wait) {
+  const runs = (workflow) =>
+    gh([
+      'api',
+      'repos/' +
+        repository +
+        '/actions/workflows/' +
+        workflow +
+        '/runs?head_sha=' +
+        head +
+        '&per_page=100',
+    ]);
+  const latest = (workflow) => latestRun(runs(workflow), head);
+  const binding = env.EASY_REVIEWED_BRANCH;
+  const branch =
+    env.EASY_OFFLINE_DEMO === 'true' && binding?.startsWith(head + ':');
+  if (branch) {
     for (const workflow of gates) {
-      const run = latest(workflow);
-      assert.ok(
-        run && Number.isSafeInteger(run.id),
-        'Missing main check ' + workflow
-      );
-      if (run.status !== 'completed') wait(run.id);
+      const run = reviewedRun(runs(workflow), head, workflow, binding);
+      assert.ok(run, 'Missing reviewed check ' + workflow);
+      verifyBranch(workflow, run, gh, env.EASY_REGISTER_BASELINE);
+      const current = reviewedRun(runs(workflow), head, workflow, binding);
+      assert.equal(current?.id, run.id);
+      assert.equal(current.run_attempt, run.run_attempt);
+      assert.equal(current.conclusion, run.conclusion);
     }
+  } else {
+    if (wait) {
+      for (const workflow of gates) {
+        const run = latest(workflow);
+        assert.ok(
+          run && Number.isSafeInteger(run.id),
+          'Missing main check ' + workflow
+        );
+        if (run.status !== 'completed') wait(run.id);
+      }
+    }
+    for (const workflow of gates) {
+      assert.ok(
+        succeeded(latest(workflow)),
+        workflow + ' must pass at ' + head
+      );
+    }
+    const evidence = verify({ appDir, source: head, gh });
+    for (const workflow of gates)
+      assert.equal(evidence[workflow]?.source, head);
   }
-  for (const workflow of gates) {
-    assert.ok(succeeded(latest(workflow)), workflow + ' must pass at ' + head);
-  }
-  const evidence = verify({ appDir, source: head, gh });
-  for (const workflow of gates) assert.equal(evidence[workflow]?.source, head);
   const ref = gh(['api', 'repos/' + repository + '/git/ref/heads/main']);
   assert.equal(ref.ref, 'refs/heads/main');
   const main = ref.object.sha;

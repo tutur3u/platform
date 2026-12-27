@@ -53,7 +53,7 @@ export function receipt(number, initial, get) {
   assert.equal(run.head_repository.full_name, repo);
   assert.equal(run.head_branch, 'main');
   assert.equal(run.path, workflow);
-  assert.ok(['schedule', 'workflow_dispatch'].includes(run.event));
+  assert.ok(['push', 'schedule', 'workflow_dispatch'].includes(run.event));
   assert.equal(run.head_sha, artifact.workflow_run.head_sha);
   assert.match(run.head_sha, sha);
   assert.ok(Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0);
@@ -241,7 +241,9 @@ async function plan() {
   }
   assert.equal(env.GITHUB_REPOSITORY, repo);
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
-  assert.ok(['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME));
+  assert.ok(
+    ['push', 'schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)
+  );
   const mode = process.argv[2];
   assert.ok([undefined, '--current', '--attempt'].includes(mode));
   if (mode === '--attempt') unused(env.BUILD_NUMBER, get);
