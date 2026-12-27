@@ -230,8 +230,8 @@ export function TutoringSupportPanel({
               {details.data.rows.map(
                 ({ learner, group, last, next, overdue, hasHistory }) => (
                   <TableRow key={learner.id + ':' + group.id}>
-                    <TableCell className="font-medium">
-                      {learner.name || '—'}
+                    <TableCell>
+                      <span className="font-medium">{learner.name || '—'}</span>
                     </TableCell>
                     <TableCell>{group.name}</TableCell>
                     <TableCell>
@@ -315,8 +315,7 @@ export function TutoringSupportPanel({
           <Button
             size="sm"
             variant="outline"
-            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            aria-disabled={loading || !start}
+            disabled={loading || !start}
             onClick={() => {
               if (!loading && start) setPage(start / PAGE_SIZE - 1);
             }}
@@ -326,8 +325,7 @@ export function TutoringSupportPanel({
           <Button
             size="sm"
             variant="outline"
-            className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-            aria-disabled={loading || start + PAGE_SIZE >= matches.length}
+            disabled={loading || start + PAGE_SIZE >= matches.length}
             onClick={() => {
               if (!loading && start + PAGE_SIZE < matches.length)
                 setPage(start / PAGE_SIZE + 1);
