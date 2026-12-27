@@ -2437,10 +2437,10 @@
       "uses": 1,
       "gap": "paused-runtime",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/8394",
-        "reason": "Paused-runtime Cloudflare checks retain gitignore rules and root shared CLI devDependency only; backend and TanStack config guardrails removed from the active path."
+        "decision": "https://github.com/tutur3u/platform/commit/818c6cad8f0988c8ce2458891b85a8e97181120d",
+        "reason": "ci: pin cf at the root and recognize Cloudflare writes in release checks"
       },
-      "digest": "1a231637348946a4b2425955f4fb18661b4fcba1647b067ef064f7110339dd6e"
+      "digest": "9021311fadc0d2c535cbdd48c2fbe59327028b8c019dda37e1271986fb29ecbd"
     },
     "scripts/check-meet-ai-containment.js": {
       "lines": 1,
@@ -3527,10 +3527,10 @@
       "uses": 9,
       "gap": "paused-runtime",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
+        "decision": "https://github.com/tutur3u/platform/commit/818c6cad8f0988c8ce2458891b85a8e97181120d",
+        "reason": "ci: pin cf at the root and recognize Cloudflare writes in release checks"
       },
-      "digest": "aba608d10a2c0b039da23ae11403319a8b3a87683a73ff47a572db78dd6de8fe"
+      "digest": "ba218fecaefd5d0ac10d9072911bbc20972ff9087b8c18f4880c78cb4af3c844"
     },
     "scripts/ci/satellite-upload-gate-assets.mjs": {
       "gap": "deployment-source-compatibility",
