@@ -205,7 +205,15 @@ export function createClient({
       ...options,
       sleep,
       send: (budget) =>
-        ciRequest(path, { method: 'POST', body: JSON.stringify(body) }, budget),
+        ciRequest(
+          path,
+          {
+            method: 'POST',
+            body: JSON.stringify(body),
+            headers: ancestryHeaders({ env, config }),
+          },
+          budget
+        ),
     });
   const casProof = () =>
     buildCasProof({

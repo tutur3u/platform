@@ -227,6 +227,131 @@ describe('release ancestry token', () => {
     assert.ok(!JSON.stringify(calls).includes(TOKEN));
   });
 
+  const TAG = {
+    ...ENVIRONMENT,
+    DEPLOY_COORDINATOR_MODE: 'enforce',
+    DC_PROJECT: 'roadmap',
+    DC_ENVIRONMENT: 'production',
+    DC_RELEASE_READ_TOKEN: 'true',
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_REF: 'refs/tags/release/roadmap/0123456789ab',
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://tokens.test/request',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request-token',
+  };
+
+  async function forward(reply, change = {}) {
+    const calls = [];
+    const logs = [];
+    let error;
+    let response;
+    const client = createClient({
+      env: { ...TAG, ...change },
+      fetch: async (url, init) => {
+        calls.push({ url, init });
+        return url.startsWith('https://tokens.test/')
+          ? Response.json({ value: 'oidc' })
+          : reply(calls);
+      },
+      sleep: async () => {},
+      log: (line) => logs.push(line),
+    });
+    try {
+      response = await client.forwardCheck(
+        `/deployments/${ID}/check`,
+        { requireLatest: true },
+        {
+          deadline: 600_000,
+          now: () => 0,
+          fenced: () => false,
+          log: (line) => logs.push(line),
+        }
+      );
+    } catch (caught) {
+      error = caught;
+    }
+    const checks = calls.filter(({ url }) => url.endsWith('/check'));
+    return { calls, checks, logs, response, error };
+  }
+
+  test('travels on a forward check only to the coordinator, in one header', async () => {
+    const run = await forward(() => Response.json({}));
+    assert.equal(run.response.ok, true);
+    assert.equal(run.checks.length, 1);
+    for (const { url, init } of run.calls) {
+      const check = url.startsWith('https://deploy.tuturuuu.com/');
+      assert.equal(
+        init.headers[ANCESTRY_TOKEN_HEADER],
+        check ? TOKEN : undefined,
+        url
+      );
+      assert.equal(init.redirect, 'error');
+      assert.ok(!`${url}${init.body ?? ''}`.includes(TOKEN));
+    }
+  });
+
+  test('stays in the job for a forward check that does not opt in', async () => {
+    for (const change of [
+      { DC_PROJECT: 'tasks' },
+      { DC_PROJECT: 'mastermind' },
+      { DC_ENVIRONMENT: 'staging' },
+      { DC_RELEASE_READ_TOKEN: 'false' },
+      { DC_RELEASE_READ_TOKEN: undefined },
+      { GITHUB_REF: 'refs/heads/main' },
+      { DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.tuturuuu.com.evil.test' },
+    ]) {
+      const run = await forward(() => Response.json({}), change);
+      assert.equal(run.checks.length, 1);
+      assert.ok(
+        !JSON.stringify(run.calls).includes(TOKEN),
+        JSON.stringify(change)
+      );
+    }
+  });
+
+  test('stays out of the log and the result when a forward check is refused', async () => {
+    const denial = { error: 'FORBIDDEN', message: 'GITHUB_API_403' };
+    const replies = {
+      refused: () => Response.json(denial, { status: 403 }),
+      echoed: () =>
+        Response.json({ error: TOKEN, message: TOKEN }, { status: 403 }),
+      stopped: () => Response.json({ error: 'STOPPED' }, { status: 503 }),
+      redirected: () => {
+        throw new TypeError('fetch failed', {
+          cause: new Error('unexpected redirect'),
+        });
+      },
+    };
+    for (const [label, reply] of Object.entries(replies)) {
+      const run = await forward(reply);
+      assert.equal(run.checks.length, 1, label);
+      assert.equal(run.response?.ok, false, label);
+      assert.ok(!run.logs.join().includes(TOKEN), label);
+      assert.ok(!String(run.error).includes(TOKEN), label);
+      if (label !== 'echoed')
+        assert.ok(!JSON.stringify(run.response).includes(TOKEN), label);
+    }
+  });
+
+  test('names the real reason when GitHub needs a longer wait than the check has', async () => {
+    const run = await forward(() =>
+      Response.json(
+        {
+          error: 'FORBIDDEN',
+          message: 'GITHUB_API_403',
+          reachability: 'unconfirmed',
+          retryAfterSeconds: 1800,
+        },
+        { status: 403 }
+      )
+    );
+    assert.equal(run.response.ok, false);
+    assert.equal(run.checks.length, 1);
+    assert.deepEqual(run.logs, [
+      'Deploy coordinator check: FORBIDDEN (GITHUB_API_403)',
+      'Deploy coordinator check: GITHUB_API_403 asks for a 1800s wait with 25s left; refusing this release.',
+    ]);
+  });
+
   // A job that names a live SHA sends its token, so that token must be
   // read-only unless its project stays anonymous.
   test('is read-only in every job that requests the ancestry check', () => {
@@ -260,10 +385,43 @@ describe('release ancestry token', () => {
       );
       assert.ok(!ANONYMOUS_ANCESTRY_PROJECTS.has(project), name);
     }
-    assert.deepEqual(optedIn.map(({ name }) => name).sort(), [
+    assert.deepEqual([...new Set(optedIn.map(({ name }) => name))].sort(), [
       'satellite-workers-production.yaml#publish',
       'serving-worker-publish.yaml#publish',
       'wave1-native-production.yaml#publish',
+    ]);
+  });
+
+  test('every lease check of an opted-in job sends the token', () => {
+    const workflows = readWorkflows();
+    const direct = [];
+    for (const [file, workflow] of Object.entries(workflows))
+      for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
+        const steps = job.steps ?? [];
+        const name = `${file}#${id}`;
+        const coordinator = steps.filter((step) =>
+          /actions\/deploy-coordinator(?:@|$)/u.test(step.uses ?? '')
+        );
+        const optedIn = coordinator.some(
+          (step) => step.with?.['release-read-token'] === 'true'
+        );
+        for (const step of coordinator)
+          if (optedIn && ['begin', 'check'].includes(step.with.phase))
+            assert.equal(step.with['release-read-token'], 'true', name);
+        for (const env of [workflow.env, job.env])
+          assert.equal(env?.DC_RELEASE_READ_TOKEN, undefined, name);
+        for (const step of steps) {
+          if (step.env?.DC_RELEASE_READ_TOKEN === undefined) continue;
+          assert.ok(optedIn, name);
+          assert.equal(step.env.DC_RELEASE_READ_TOKEN, 'true', name);
+          assert.equal(step.env.GH_TOKEN, '${{ github.token }}', name);
+          direct.push(`${name}: ${step.run}`);
+        }
+      }
+    assert.deepEqual(direct.sort(), [
+      'satellite-workers-production.yaml#publish: node scripts/ci/satellite-workers-production.mjs publish',
+      'serving-worker-publish.yaml#publish: node scripts/ci/serving-workers.mjs publish "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-cf"',
+      'wave1-native-production.yaml#publish: node scripts/ci/wave1-native-production.mjs "$APP" "$SOURCE_SHA" upload',
     ]);
   });
 
