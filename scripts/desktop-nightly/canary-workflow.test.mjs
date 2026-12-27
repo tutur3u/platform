@@ -423,6 +423,7 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
     'desktop-canary',
     'desktop-deployment',
     'desktop-nightly',
+    'safe-fs.js',
     workflow,
   ];
   const read = (changed) => async (path) => {
@@ -448,7 +449,7 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
       tree: ['apps', 'scripts', '.github', 'workflows', 'web', ...inputs].map(
         (name) => ({
           path: name,
-          type: name === workflow ? 'blob' : 'tree',
+          type: name === workflow || name === 'safe-fs.js' ? 'blob' : 'tree',
           sha: ['apps', 'scripts', '.github', 'workflows'].includes(name)
             ? revision
             : name === changed && revision === sha
@@ -458,6 +459,35 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
       ),
     };
   };
+  const timer = async (path) => {
+    if (path.includes('attempts/1/jobs'))
+      return {
+        total_count: 2,
+        jobs: [
+          { name: 'canary-admission', conclusion: 'success' },
+          { name: 'canary-build', conclusion: 'skipped' },
+        ],
+      };
+    const result = await read('web')(path);
+    if (result.workflow_runs)
+      Object.assign(result.workflow_runs[1], {
+        event: 'schedule',
+        conclusion: 'success',
+      });
+    return result;
+  };
+  assert.equal(await shouldBuild(env, timer), false);
+  const cutoff = async (path) =>
+    path.startsWith('actions/workflows/')
+      ? {
+          total_count: 101,
+          workflow_runs: Array.from({ length: 100 }, (_, n) => ({
+            id: 42 + n,
+            status: 'queued',
+          })),
+        }
+      : read('web')(path);
+  await assert.rejects(shouldBuild(env, cutoff), /Incomplete Canary history/u);
   assert.equal(await shouldBuild(env, read('web')), false);
   for (const path of inputs)
     assert.equal(await shouldBuild(env, read(path)), true, path);

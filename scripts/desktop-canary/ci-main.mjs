@@ -103,6 +103,7 @@ async function inputsAt(commit, read) {
     scripts('desktop-canary'),
     scripts('desktop-deployment'),
     scripts('desktop-nightly'),
+    scripts('safe-fs.js', 'blob'),
     workflows(workflow, 'blob'),
   ].join(':');
 }
