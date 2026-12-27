@@ -26,6 +26,7 @@ export const MODULES = [
   'side',
   'start',
   'tasklists',
+  'taskrow',
   'tasks',
   'text',
   'undo',

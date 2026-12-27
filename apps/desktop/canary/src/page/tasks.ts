@@ -1,4 +1,4 @@
-import { isLate, taskRow } from './task-row.ts';
+import { isLate, taskRow } from './taskrow.ts';
 import { watchDraft } from './draft.ts';
 import type { SideEvent } from '../shared/side/list.ts';
 import {
