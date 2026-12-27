@@ -13,6 +13,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { affectedResult, planFromEnv } from './ci-plan.mjs';
 import { decide, gate } from './affected-gate.mjs';
 
 const affected = (apps) => ({
@@ -401,6 +402,90 @@ test('utils unit tests do not select dependent app builds on main', () => {
     assert.equal(gate(env, { cwd: r.cwd, extraEdges: {} }).run, false);
     r.change('packages/utils/src/validation.ts');
     assert.equal(gate(env, { cwd: r.cwd, extraEdges: {} }).run, true);
+  } finally {
+    r.close();
+  }
+});
+
+test('PR and merge group builds skip package tests without narrowing Test or Type Check', () => {
+  const r = repo();
+  try {
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: r.cwd,
+      encoding: 'utf8',
+    }).trim();
+    const options = { cwd: r.cwd, extraEdges: {}, ownership: {} };
+    const review = { ...options, reviewBuild: true };
+    const pr = prEnv('alpha');
+    const queue = { EVENT_NAME: 'merge_group', QUEUE_BASE_SHA: base };
+    for (const file of [
+      'packages/utils/src/date.test.ts',
+      'packages/utils/vitest.config.ts',
+      'packages/core/src/card.spec.tsx',
+      'packages/core/src/test-fixtures/example.ts',
+      'packages/core/tests/fixtures/input.json',
+      'packages/core/src/__fixtures__/case.txt',
+    ])
+      r.change(file);
+    assert.equal(gate(pr, options).run, false);
+    for (const env of [pr, queue]) {
+      const result = affectedResult(planFromEnv(env, review));
+      assert.equal(result.packageTestsOnly, true);
+      assert.deepEqual(result.apps, []);
+      const full = planFromEnv(env, options);
+      for (const check of [full.test, full.typecheck]) {
+        assert.equal(check.run, true);
+        assert.ok(check.workspaces.includes('packages/core'));
+        assert.ok(check.workspaces.includes('packages/utils'));
+      }
+    }
+    const push = {
+      EVENT_NAME: 'push',
+      REF: 'refs/heads/main',
+      BEFORE_SHA: base,
+      APP: 'alpha',
+    };
+    assert.equal(gate(push, options).run, true);
+    r.change('apps/beta/index.js');
+    assert.deepEqual(affectedResult(planFromEnv(queue, review)).apps, [
+      'apps/beta',
+    ]);
+    r.change('packages/core/src/index.ts');
+    assert.equal(gate(pr, options).run, true);
+    assert.deepEqual(affectedResult(planFromEnv(queue, review)).apps, [
+      'apps/alpha',
+      'apps/beta',
+    ]);
+  } finally {
+    r.close();
+  }
+});
+
+test('unrecognized package inputs retain dependent app builds', () => {
+  const r = repo();
+  try {
+    for (const file of [
+      'packages/core/src/fixtures/data.json',
+      'packages/core/src/test-fixtures/unknown.bin',
+      'packages/core/vitest.custom.ts',
+      'packages/core/src/__fixtures__/Dockerfile.test.ts',
+    ]) {
+      const before = execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: r.cwd,
+        encoding: 'utf8',
+      }).trim();
+      r.change(file);
+      const result = affectedResult(
+        planFromEnv(
+          { EVENT_NAME: 'merge_group', QUEUE_BASE_SHA: before },
+          { cwd: r.cwd, extraEdges: {}, ownership: {}, reviewBuild: true }
+        )
+      );
+      assert.ok(
+        result.mode === 'all' || result.apps.includes('apps/alpha'),
+        file
+      );
+    }
   } finally {
     r.close();
   }

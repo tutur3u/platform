@@ -344,6 +344,28 @@ function graphAt(cwd, ref) {
   return { ...loaded, names };
 }
 
+// Only explicit test conventions are safe to remove from app builds. Plain
+// fixtures/ directories can contain runtime inputs and shared contracts.
+function packageTestInput(file, graph) {
+  const owner = ownerOf(file, graph.dirs);
+  if (
+    failSafePath(file) ||
+    !owner ||
+    !graph.names.has(owner) ||
+    !/^packages\/[^/]+$/u.test(owner)
+  )
+    return false;
+  const relative = file.slice(owner.length + 1);
+  return (
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(relative) ||
+    /^(?:vitest|jest)\.(?:config|setup)\.[cm]?[jt]s$/u.test(relative) ||
+    /(?:^|\/)(?:__fixtures__|test-fixtures|(?:__tests__|tests?)\/fixtures)\/.+\.(?:[cm]?[jt]sx?|json|txt|snap)$/u.test(
+      relative
+    ) ||
+    /(?:^|\/)__tests__\/.+\.fixture\.(?:[cm]?[jt]sx?|json)$/u.test(relative)
+  );
+}
+
 export function planFromGit({
   cwd = process.cwd(),
   base,
@@ -351,6 +373,7 @@ export function planFromGit({
   extraEdges,
   ownership,
   appQualification = false,
+  reviewBuild = false,
 }) {
   try {
     if (!base) return openPlan('diff base is missing', ownership ?? {});
@@ -365,12 +388,18 @@ export function planFromGit({
     }
     const headGraph = graphAt(cwd, head);
     const edges = extraEdges ?? loadExtraEdges();
-    return buildPlan({
-      files,
+    const buildFiles = reviewBuild
+      ? files.filter((file) => !packageTestInput(file, headGraph))
+      : files;
+    const plan = buildPlan({
+      files: buildFiles,
       graph: headGraph,
       extraEdges: edges,
       ownership: ownership ?? loadOwnership(cwd),
     });
+    if (files.length && !buildFiles.length && !plan.uncertain)
+      return { ...plan, packageTestsOnly: true, reason: 'package tests only' };
+    return plan;
   } catch (error) {
     return openPlan(
       `plan error: ${String(error?.message ?? error)
@@ -400,6 +429,7 @@ export function affectedResult(plan) {
     };
   return {
     mode: 'affected',
+    ...(plan.packageTestsOnly ? { packageTestsOnly: true } : {}),
     apps: [...plan.affected].filter((dir) => dir.startsWith('apps/')).sort(),
     reason: plan.reason,
   };
@@ -475,6 +505,9 @@ export function planFromEnv(env = process.env, options = {}) {
       head: env.HEAD_SHA || 'HEAD',
       extraEdges: options.extraEdges,
       appQualification: options.appQualification,
+      reviewBuild:
+        options.reviewBuild &&
+        ['pull_request', 'merge_group'].includes(env.EVENT_NAME),
       ownership,
     });
   } catch (error) {
@@ -548,7 +581,9 @@ function writeOutput(plan, selector) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (process.argv.includes('--affected-result')) {
-    process.stdout.write(`${JSON.stringify(affectedResult(planFromEnv()))}\n`);
+    process.stdout.write(
+      `${JSON.stringify(affectedResult(planFromEnv(process.env, { reviewBuild: true })))}\n`
+    );
   } else {
     writeOutput(planFromEnv(), process.env.SELECTOR || 'typecheck');
   }

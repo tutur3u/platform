@@ -13,6 +13,11 @@ On pull requests, the affected build plan handles root `package.json`, `bun.lock
 and common build scripts. App source workflows still watch their own files,
 workspace dependencies and app-specific helpers. A mixed change still runs the
 matching app workflow. Keep the full input list for main and release builds.
+For PR and merge group app builds, the planner excludes named packages’ test
+and spec files, root Vitest and Jest configs and setup files, and recognized
+test fixtures. Generic fixture folders and unfamiliar files retain normal
+build selection. Test and Type Check use the full diff. See
+`scripts/ci/affected-gate.test.mjs` for mixed changes and empty build lists.
 Check trigger selection with `scripts/ci/pr-blast-radius.test.mjs`.
 
 ## Validation and Delivery Evidence
