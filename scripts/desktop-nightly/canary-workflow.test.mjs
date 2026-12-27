@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { assertGate } from '../desktop-canary/ci-audit.mjs';
+import {
+  assertGate,
+  inspect,
+  inspectionFailure,
+} from '../desktop-canary/ci-audit.mjs';
+import { readInfo } from '../desktop-canary/verify/app-info.mjs';
 import { buildNumber } from '../desktop-canary/ci-pin.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -107,3 +122,74 @@ test('require Developer ID checks for both app and engine', () => {
     );
   assert.throws(() => assertGate(gate.join('\n') + '100.6.1.12]'));
 });
+
+test('inspect the unsigned app in the checkout before packing and transport', () => {
+  const pack = build.indexOf('run: node scripts/desktop-canary/ci-pack.mjs');
+  const encrypt = build.indexOf(
+    'node scripts/desktop-canary/ci-transport.mjs unsigned'
+  );
+  assert.ok(build.indexOf('node_modules/.bin/electron-builder') > 0);
+  assert.ok(build.indexOf('node_modules/.bin/electron-builder') < pack);
+  assert.ok(pack < encrypt);
+});
+
+test('bundle failure diagnostics expose only the failing check', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'canary-audit-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  assert.equal(inspectionFailure(new Error('untrusted value')), null);
+  for (const signed of [false, true]) {
+    await assert.rejects(
+      inspect(folder, signed),
+      (error) => inspectionFailure(error) === 'Canary check failed at bundle'
+    );
+  }
+  writeFileSync(join(folder, 'unexpected.txt'), 'fixture');
+  await assert.rejects(
+    inspect(folder, false),
+    (error) => inspectionFailure(error) === 'Canary check failed at files'
+  );
+});
+
+test(
+  'pack replaces the entire Electron transport exception before rejecting incomplete files',
+  { skip: process.platform !== 'darwin' },
+  (t) => {
+    const temp = mkdtempSync(join(tmpdir(), 'canary-pack-'));
+    t.after(() => rmSync(temp, { recursive: true, force: true }));
+    const app = join(
+      temp,
+      'canary/apps/desktop/app/release/mac-arm64/Tuturuuu (Canary).app'
+    );
+    mkdirSync(join(app, 'Contents'), { recursive: true });
+    writeFileSync(
+      join(app, 'Contents/Info.plist'),
+      `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>TuturuuuBuild</key><string>37</string>
+<key>NSAppTransportSecurity</key><dict>
+<key>NSAllowsArbitraryLoads</key><true/>
+<key>NSExceptionDomains</key><dict>
+<key>localhost</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+</dict></dict></dict></plist>`
+    );
+    const result = spawnSync(
+      process.execPath,
+      [
+        fileURLToPath(
+          new URL('../desktop-canary/ci-pack.mjs', import.meta.url)
+        ),
+      ],
+      {
+        env: { RUNNER_TEMP: temp, GITHUB_OUTPUT: join(temp, 'output') },
+        encoding: 'utf8',
+        timeout: 10000,
+      }
+    );
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr.trim(), 'Canary check failed at files');
+    assert.deepEqual(readInfo(app), {
+      TuturuuuBuild: '37',
+      NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
+    });
+  }
+);

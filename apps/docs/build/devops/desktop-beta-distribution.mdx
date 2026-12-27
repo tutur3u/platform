@@ -1,7 +1,7 @@
 ---
 title: "Desktop Beta Distribution"
 description: "Build, verify, and publish Windows, macOS, and Linux beta packages without exposing signing credentials."
-updatedAt: "2026-12-25"
+updatedAt: "2026-12-27"
 audience: developers
 ---
 
@@ -1008,3 +1008,16 @@ signature with `codesign -d --entitlements -`. Group presence proves packaging;
 a provisioned Keychain write and a completed provider login are separate checks.
 Xcode requires development signing for this entitlement; ad-hoc builds fail before
 emitting a signed app. Preserve the configured identity and provisioning boundary.
+
+## Private Canary package checks
+
+The macOS packer replaces Electron’s transport policy with
+`NSAllowsArbitraryLoads=false` and removes all domain exceptions before
+computing the archive digest. It inspects the staged app without the private
+engine. The protected signing job verifies the digest, adds the pinned engine
+and repeats the inspection before opening signing credentials.
+
+A failed inspection reports the check name only. For an `app-info` failure,
+compare the packaged property list with the expected app identity, versions,
+URL scheme and transport policy. Check the unsigned package before attempting
+another signing run. Keep archive contents and signing diagnostics private.

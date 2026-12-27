@@ -260,12 +260,9 @@ jobs:
             bun run build
             bun run build:pages
             node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
-      - name: Check the package and bind its digest
+      - name: Set transport policy, inspect Canary and bind its digest
         id: pack
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/canary"
-          node scripts/desktop-canary/ci.mjs pack
+        run: node scripts/desktop-canary/ci-pack.mjs
       - name: Encrypt for the protected signer
         run: |
           set -euo pipefail

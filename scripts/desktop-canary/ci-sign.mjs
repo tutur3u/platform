@@ -11,7 +11,7 @@ import {
 import { join } from 'node:path';
 import { unpackMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
 import { withMacosSigning } from '../desktop-deployment/sign-macos.mjs';
-import { hash, inspect } from './ci-audit.mjs';
+import { hash, inspect, inspectionFailure } from './ci-audit.mjs';
 import {
   ENGINE_ENTITLEMENTS,
   ENGINE_IDENTIFIER,
@@ -130,9 +130,10 @@ try {
     error?.message ?? ''
   )?.[1];
   console.error(
-    signingStages.has(failure)
-      ? `macOS signing failed at ${failure}`
-      : `Canary check failed at ${check}`
+    inspectionFailure(error) ??
+      (signingStages.has(failure)
+        ? `macOS signing failed at ${failure}`
+        : `Canary check failed at ${check}`)
   );
   process.exitCode = 1;
 }

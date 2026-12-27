@@ -26,6 +26,7 @@ const plistJson = (args, options) =>
   JSON.parse(
     execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', ...args], {
       encoding: 'utf8',
+      stdio: 'pipe',
       ...options,
     })
   );
