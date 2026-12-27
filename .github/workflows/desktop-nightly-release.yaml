@@ -6,14 +6,6 @@ run-name: ${{ (github.event_name != 'workflow_dispatch' || inputs.canary) && 'Pr
 on:
   schedule:
     - cron: '17 */4 * * *'
-  push:
-    branches: [main]
-    paths:
-      - 'apps/desktop/**'
-      - 'scripts/desktop-canary/**'
-      - 'scripts/desktop-deployment/**'
-      - 'scripts/desktop-nightly/**'
-      - '.github/workflows/desktop-nightly-release.yaml'
   workflow_dispatch:
     inputs:
       canary:
@@ -273,7 +265,7 @@ jobs:
     steps:
       - name: Refuse mixed modes, unprotected sources and reused build numbers
         env:
-          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule' || (github.event_name == 'push' && !github.event.deleted && github.event.after == github.sha)) }}
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') }}
         run: test "$ALLOWED" = true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -289,7 +281,7 @@ jobs:
 
   canary-build:
     needs: canary-admission
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule' || (github.event_name == 'push' && !github.event.deleted && github.event.after == github.sha)) && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true'
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true'
     runs-on: macos-15
     timeout-minutes: 45
     outputs:
@@ -365,7 +357,7 @@ jobs:
 
   canary-sign:
     needs: canary-build
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && (github.run_attempt == 1 || github.run_attempt == 2) && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule' || (github.event_name == 'push' && !github.event.deleted && github.event.after == github.sha)) && needs.canary-build.result == 'success'
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && (github.run_attempt == 1 || github.run_attempt == 2) && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-build.result == 'success'
     permissions:
       contents: read
       actions: read

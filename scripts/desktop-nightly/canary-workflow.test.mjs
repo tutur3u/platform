@@ -53,12 +53,8 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
   const group = nightly.match(/^  group: (.+)$/mu)[1];
   assert.match(nightly, /^  cancel-in-progress: false$/mu);
   assert.match(nightly, /schedule:\n    - cron: '17 \*\/4 \* \* \*'/u);
-  assert.ok(
-    nightly.includes(
-      "push:\n    branches: [main]\n    paths:\n      - 'apps/desktop/**'"
-    )
-  );
-  for (const event_name of ['push', 'schedule', 'workflow_dispatch']) {
+  assert.doesNotMatch(nightly, /^  push:/mu);
+  for (const event_name of ['schedule', 'workflow_dispatch']) {
     const github = { ...base, event_name };
     const inputs =
       event_name === 'workflow_dispatch'
@@ -80,12 +76,7 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
         { ref_protected: false },
         { run_attempt: 3 },
         { event_name: 'pull_request' },
-        ...(event_name === 'push'
-          ? [
-              { event: { after: 'bad' } },
-              { event: { after: 'abc', deleted: true } },
-            ]
-          : []),
+        { event_name: 'push' },
       ])
         assert.equal(
           evaluate(gate, { github: { ...github, ...change } }),
@@ -286,9 +277,7 @@ test('only a real Canary attempt consumes a protected main SHA', async () => {
       return { jobs, total_count: jobs.length };
     assert.equal(
       path,
-      'actions/workflows/desktop-nightly-release.yaml/runs?branch=main&head_sha=' +
-        sha +
-        '&per_page=100'
+      'actions/workflows/desktop-nightly-release.yaml/runs?branch=main&per_page=100'
     );
     return {
       total_count: 2,
@@ -314,6 +303,9 @@ test('only a real Canary attempt consumes a protected main SHA', async () => {
     true
   );
   assert.equal(await shouldBuild(env, read([])), true);
+  await assert.rejects(
+    shouldBuild({ ...env, GITHUB_EVENT_NAME: 'push' }, read([]))
+  );
   await checkMain(env, read([]));
   const tip = 'b'.repeat(40);
   const advanced = (comparison) => async (path) => {
@@ -411,4 +403,66 @@ test('only a signer that never acquired a Mac can reuse a successful build', asy
     ].map((change) => [admission, built, { ...unused, ...change }]),
   ])
     await assert.rejects(checkMain(env, history(jobs)));
+});
+
+test('the timer skips unrelated commits and detects each Desktop input', async () => {
+  const sha = 'a'.repeat(40);
+  const prior = 'b'.repeat(40);
+  const env = {
+    GITHUB_SHA: sha,
+    GITHUB_RUN_ID: '42',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_REPOSITORY: 'tutur3u/platform',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_REF_PROTECTED: 'true',
+    GITHUB_EVENT_NAME: 'schedule',
+  };
+  const workflow = 'desktop-nightly-release.yaml';
+  const inputs = [
+    'desktop',
+    'desktop-canary',
+    'desktop-deployment',
+    'desktop-nightly',
+    workflow,
+  ];
+  const read = (changed) => async (path) => {
+    if (path === 'branches/main')
+      return { name: 'main', protected: true, commit: { sha } };
+    if (path.startsWith('actions/workflows/'))
+      return {
+        total_count: 2,
+        workflow_runs: [
+          { id: 42 },
+          { id: 41, head_sha: prior, head_branch: 'main', status: 'completed' },
+        ],
+      };
+    if (path.includes('attempts/1/jobs'))
+      return {
+        total_count: 1,
+        jobs: [{ name: 'canary-build', conclusion: 'success' }],
+      };
+    assert.ok(path.startsWith('git/trees/'));
+    const revision = path.slice('git/trees/'.length);
+    return {
+      truncated: changed === 'truncated',
+      tree: ['apps', 'scripts', '.github', 'workflows', 'web', ...inputs].map(
+        (name) => ({
+          path: name,
+          type: name === workflow ? 'blob' : 'tree',
+          sha: ['apps', 'scripts', '.github', 'workflows'].includes(name)
+            ? revision
+            : name === changed && revision === sha
+              ? 'c'.repeat(40)
+              : 'd'.repeat(40),
+        })
+      ),
+    };
+  };
+  assert.equal(await shouldBuild(env, read('web')), false);
+  for (const path of inputs)
+    assert.equal(await shouldBuild(env, read(path)), true, path);
+  await assert.rejects(
+    shouldBuild(env, read('truncated')),
+    /Incomplete Desktop inputs/u
+  );
 });

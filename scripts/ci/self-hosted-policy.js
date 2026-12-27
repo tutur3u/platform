@@ -123,7 +123,7 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
     const exact =
       (triggers === 'workflow_dispatch' ||
         (file === 'desktop-nightly-release.yaml' &&
-          triggers === 'push,schedule,workflow_dispatch' &&
+          triggers === 'schedule,workflow_dispatch' &&
           job.if?.startsWith("inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' &&") &&
           !job.if.includes('||'))) &&
       input?.type === 'choice' &&

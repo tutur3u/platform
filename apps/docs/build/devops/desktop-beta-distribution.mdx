@@ -1025,9 +1025,9 @@ another signing run. Keep archive contents and signing diagnostics private.
 ### Automatic private Canary
 
 The Release Tuturuuu workflow checks protected `main` at minute 17 every four
-hours UTC and after pushes touching Desktop, its packaging scripts or the
-workflow. The timer also covers changes outside the push filters and missed
-push events. Manual Canary and automatic runs share one active slot and one
+hours UTC. Pushes never start releases. The timer compares the desktop app,
+packaging scripts and release workflow with the last Canary attempt. Unrelated
+changes do not consume a Mac. Manual Canary and automatic runs share one active slot and one
 replaceable pending slot. Nightly and update tests still require manual dispatch.
 
 Admission accepts the protected branch tip or a verified ancestor. The same
@@ -1035,7 +1035,7 @@ check runs before the private engine fetch and before signing. A fast-forward
 keeps the active build eligible. Diverged history, missing branch protection
 or an unreadable comparison stops it. A failed build or signing attempt
 consumes that commit for automation.
-The next commit is eligible independently. For a deliberate repeat, dispatch
+The next change to those inputs is eligible independently. For a deliberate repeat, dispatch
 a fresh manual Canary with the exact current SHA. Re-running a job cannot
 allocate a fresh build number.
 
