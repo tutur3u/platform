@@ -271,6 +271,7 @@ export async function smokeCandidate({
   timing = SMOKE_TIMING,
   limits,
   maxAssets = MAX_ASSET_CHECKS,
+  queueAsset,
 }) {
   if (!sealed)
     throw new Error('refusing: no sealed build output to attribute the smoke');
@@ -351,6 +352,7 @@ export async function smokeCandidate({
           break;
         }
         checked.add(url);
+        if (queueAsset?.(url)) continue;
         const result = await candidateAsset({
           get,
           url,
