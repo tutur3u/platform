@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { KnownAnswer } from '../known-answer.ts';
 import { isLocked, onLockNews } from '../lock/state.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
@@ -19,6 +21,20 @@ export type ProtectedVal = {
   hasKey(person: string): boolean;
   removeKey(person: string): Promise<boolean>;
 };
+
+/** Replace a decision that cannot be deleted, even on a signed-out launch. */
+export function clearValDecision(
+  path: string,
+  remove: (file: string) => void = (file) => rmSync(file, { force: true })
+) {
+  try {
+    remove(path);
+  } catch {
+    const next = path + '.' + randomUUID();
+    writeFileSync(next, '{}', { mode: 0o600, flag: 'wx' });
+    renameSync(next, path);
+  }
+}
 
 export function startVal(
   path: string,
@@ -57,7 +73,7 @@ export function startVal(
     return true;
   }
   const agreement = new ValAgreement({
-    known: new KnownAnswer(path, readAgreed),
+    known: new KnownAnswer(path, readAgreed, clearValDecision),
     saved: (person) => stored(path, person),
     stop: invalidate,
     hasKey: (person) => keys?.hasKey(person) ?? false,

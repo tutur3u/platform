@@ -11,13 +11,19 @@ const markOf = (person: string) =>
  */
 export class KnownAnswer<Answer> {
   readonly #path: string;
+  readonly #remove: (path: string) => void;
   #owner: string | null = null;
   #answer: Answer | null = null;
   /** What the file holds. An answer that nobody has seen yet is not in it. */
   #saved: Answer | null = null;
 
   /** `read` checks what the file holds, and gives null for anything else. */
-  constructor(path: string, read: (saved: unknown) => Answer | null) {
+  constructor(
+    path: string,
+    read: (saved: unknown) => Answer | null,
+    remove: (path: string) => void = (file) => rmSync(file, { force: true })
+  ) {
+    this.#remove = remove;
     this.#path = path;
     try {
       const saved: unknown = JSON.parse(readFileSync(path, 'utf8'));
@@ -69,7 +75,7 @@ export class KnownAnswer<Answer> {
     this.#owner = null;
     this.#answer = null;
     this.#saved = null;
-    this.#save(() => rmSync(this.#path, { force: true }));
+    this.#save(() => this.#remove(this.#path));
   }
 
   /** Without the file, the app only has to ask the account first. */
