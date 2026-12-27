@@ -1235,14 +1235,14 @@
       "digest": "48ca5c86212153d8453634f1858ce3959303f9191bbf8c6c7da6cc0663c4fc20"
     },
     "apps/lettin/package.json": {
-      "lines": 3,
-      "uses": 3,
+      "lines": 1,
+      "uses": 1,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/5411b42083e501427203f2d67d58fbf584846b70",
-        "reason": "Pinned Wrangler stays only for D1 migrations and the emitted-Worker runtime; the migrate scripts now name their own D1 config (Lettin E2E local-serve admission)."
+        "decision": "https://github.com/tutur3u/platform/commit/6bef3639a597bf10244a0c6b5587a1f7b820e818",
+        "reason": "feat(lettin): pin D1 migration targets and use cf for local fixtures and migrations"
       },
-      "digest": "62136f4cc4702462030fc2379c654e8316dabda722121c3f972dc31c3b1a76f1"
+      "digest": "1f6fc0c17236885fd25a391298f3d3c48d869ec8d057a0c47692394f921ace4b"
     },
     "apps/mail/cloudflare/acceptance/run.mjs": {
       "lines": 2,
@@ -2152,16 +2152,6 @@
       },
       "digest": "36a84742ad961b6df34f2fdf82514882e6fd6dc4b850309596e454d6318ad609"
     },
-    "apps/web/e2e/lettin-wiki.noauth.spec.ts": {
-      "lines": 2,
-      "uses": 2,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/5411b42083e501427203f2d67d58fbf584846b70",
-        "reason": "The browser suite's local D1 commands name Lettin's D1 config and state directory; one mention fewer than before (Lettin E2E local-serve admission)."
-      },
-      "digest": "cb12032a4b7e6be5585e2d5ae4ca865e00432c58395cdc19ba66eff2dc9225cb"
-    },
     "apps/web/package.json": {
       "lines": 2,
       "uses": 2,
@@ -2171,16 +2161,6 @@
         "reason": "The OpenNext family build script line only gained a JSON comma when vinext family scripts were added. The command is unchanged and does not invoke the Wrangler CLI. Token counts stay at two. The void-wave1-publication gap remains."
       },
       "digest": "c40958cfd7fa15f16d2bfc7034ed9702b1b943520176824878b09b20fc136ead"
-    },
-    "apps/web/src/__tests__/lettin-fixture-diagnostics.test.ts": {
-      "lines": 3,
-      "uses": 3,
-      "gap": "opennext-adapter",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
-      },
-      "digest": "1e59666371951ffd119241c49b99fde3d56ab48e3cb2c22f3810b9f0acb3c931"
     },
     "apps/whiteboards/.gitignore": {
       "lines": 1,
