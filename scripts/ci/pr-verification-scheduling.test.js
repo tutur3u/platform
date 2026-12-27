@@ -4,11 +4,13 @@ const {
   evaluateExpression,
   renderTemplate,
 } = require('./github-expression-test-helper');
-const { readAllWorkflows } = require('./workflow-yaml-test-helper');
+const {
+  readAllWorkflows,
+  readWorkflow,
+} = require('./workflow-yaml-test-helper');
 const workflows = readAllWorkflows();
 
 const heavy = {
-  'app-builds-affected.yaml': ['affected', 'build', 'App-builds-affected'],
   'apps-cloudflare.yaml': [
     'validate',
     'restore-acceptance',
@@ -129,6 +131,38 @@ test('retired mobile E2E stays off on drafts, ready PRs and dispatch', () => {
     context('workflow_dispatch'),
   ]) {
     assert.equal(admitted(workflow, 'mobile-e2e', scope), false);
+  }
+});
+
+test('affected app builds require both PR labels and run automatically in the queue', () => {
+  const workflow = readWorkflow('app-builds-affected.yaml', { raw: true });
+  assert.deepEqual(workflow.on.merge_group.types, ['checks_requested']);
+  assert.deepEqual(workflow.on.pull_request.types, [
+    'opened',
+    'synchronize',
+    'reopened',
+    'ready_for_review',
+    'labeled',
+    'converted_to_draft',
+  ]);
+  const both = ['ready-for-ci', 'build-apps'];
+  for (const id of ['check-ci', 'affected', 'build', 'App-builds-affected']) {
+    for (const labels of [[], ['ready-for-ci'], ['build-apps'], both]) {
+      for (const draft of [true, false]) {
+        assert.equal(
+          admitted(workflow, id, context('pull_request', draft, labels)),
+          !draft && labels.length === 2,
+          `${id}: draft=${draft} labels=${labels}`
+        );
+      }
+    }
+    for (const event of ['merge_group', 'schedule', 'workflow_dispatch']) {
+      assert.equal(
+        admitted(workflow, id, context(event)),
+        true,
+        `${id}: ${event}`
+      );
+    }
   }
 });
 

@@ -46,3 +46,101 @@ export function checkRequestBody({ attemptId, epoch, intent, recovery, env }) {
     ...(requireLatest && { requireLatest: true }),
   };
 }
+
+const knownCodes = new Set([
+  'FORBIDDEN',
+  'STOPPED',
+  'UNAUTHORIZED',
+  'BAD_EVENT',
+  'BAD_REF',
+  'BAD_REPOSITORY',
+  'BAD_WORKFLOW',
+  'BAD_SHA',
+  'BAD_RELEASE_TAG',
+  'TAG_REF_MISMATCH',
+  'TAG_OBJECT_INVALID',
+  'TAG_PEEL_LIMIT',
+  'TAG_SHA_PREFIX_MISMATCH',
+  'TAG_COMMIT_MISMATCH',
+  'NOT_REACHABLE_FROM_MAIN',
+  'RUN_MISMATCH',
+  'LEASE_EXPIRED',
+  'STALE_GRANT',
+  'INVALID_STATE',
+  'NOT_FOUND',
+  'CAPACITY',
+  'CONFLICT',
+  'BUDGET_EXHAUSTED',
+  'COORDINATOR_OFF',
+  'NO_ID_TOKEN',
+]);
+
+function safeCode(value) {
+  return knownCodes.has(value) ||
+    (typeof value === 'string' &&
+      /^GITHUB_API_(?:[1-5][0-9]{2}|ERROR|REDIRECT|MALFORMED)$/u.test(value))
+    ? value
+    : 'UNKNOWN';
+}
+
+// An unconfirmed reachability read precedes the write-intent transaction.
+// Never replay a check after an ambiguous write or a definitive refusal.
+export async function checkForwardLease({
+  send,
+  deadline,
+  fenced,
+  sleep,
+  now = Date.now,
+  log = console.error,
+}) {
+  const until = Math.min(deadline, now() + 25_000);
+  for (let attempt = 1; ; attempt++) {
+    const remaining = () => (fenced() ? 0 : until - now());
+    if (!(remaining() > 0))
+      throw new Error('Forward lease check fenced or expired');
+    const response = await send({ remaining });
+    if (response.ok) {
+      if (!(remaining() > 0))
+        throw new Error('Forward lease check fenced or expired');
+      return response;
+    }
+    const { error, message, reachability, retryAfterSeconds } =
+      response.body ?? {};
+    const reason = safeCode(message);
+    log(`Deploy coordinator check: ${safeCode(error)} (${reason})`);
+    const delay = Number.isSafeInteger(retryAfterSeconds)
+      ? retryAfterSeconds * 1000
+      : 0;
+    if (
+      attempt >= 3 ||
+      response.status !== 403 ||
+      error !== 'FORBIDDEN' ||
+      reachability !== 'unconfirmed' ||
+      response.incomplete ||
+      !/^GITHUB_API_(?:ERROR|403|429|5[0-9]{2})$/u.test(reason) ||
+      !Number.isSafeInteger(retryAfterSeconds) ||
+      retryAfterSeconds < 1 ||
+      !(now() + delay + 3000 < until) ||
+      fenced()
+    )
+      return response;
+    await sleep(delay);
+    if (fenced() || now() + 3000 >= until) return response;
+  }
+}
+
+// A heartbeat may extend the same grant but cannot replace its identity.
+export function leaseDeadline({ deploymentId, grant }, renewal) {
+  const original = Date.parse(grant.leaseDeadline);
+  if (
+    !validGrantRef(renewal) ||
+    renewal.jobId !== deploymentId ||
+    renewal.attemptId !== grant.attemptId ||
+    renewal.epoch !== grant.epoch ||
+    renewal.workerId !== grant.workerId ||
+    renewal.targetLockId !== grant.targetLockId
+  )
+    return original;
+  const next = Date.parse(renewal.leaseDeadline);
+  return next > original ? next : original;
+}

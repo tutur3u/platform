@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LIMITS } from './core';
 import { runOperation } from './environment-service';
+import type { MainReachabilityResult } from './github-reachability';
 import { handle, resetExhaustedForTests, type RouterEnv } from './http';
 import { MemoryStore } from './store';
 import { AUDIENCE, githubSigner, REPOSITORY_ID } from './test-support';
@@ -580,7 +581,7 @@ describe('router', () => {
       environment: 'cloudflare-release-production',
     });
     const toolsBase = '/v1/projects/tools/environments/production';
-    let reachabilityResult: { ok: true } | { ok: false; reason: string } = {
+    let reachabilityResult: MainReachabilityResult = {
       ok: false,
       reason: 'NOT_ON_MAIN',
     };
@@ -627,12 +628,41 @@ describe('router', () => {
     expect(checkedOk.status).toBe(200);
 
     // If reachability fails on re-check, forward check fails closed with 403.
-    reachabilityResult = { ok: false, reason: 'GITHUB_API_ERROR' };
+    reachabilityResult = { ok: false, reason: 'NOT_REACHABLE_FROM_MAIN' };
     const checkedDenied = await tagRequest(
       `${toolsBase}/deployments/${deployment.id}/check`,
       { grant: claimed.grant, requireLatest: true }
     );
     expect(checkedDenied.status).toBe(403);
+    expect(await checkedDenied.json()).toEqual({
+      error: 'FORBIDDEN',
+      message: 'NOT_REACHABLE_FROM_MAIN',
+    });
+
+    reachabilityResult = {
+      ok: false,
+      reason: 'GITHUB_API_503',
+      github: {
+        status: 503,
+        authenticated: false,
+        limit: null,
+        remaining: null,
+        resetAt: null,
+        retryAfter: null,
+      },
+      retryAfterSeconds: 5,
+    };
+    const unavailable = await tagRequest(
+      `${toolsBase}/deployments/${deployment.id}/check`,
+      { grant: claimed.grant, requireLatest: true }
+    );
+    expect(unavailable.status).toBe(403);
+    expect(await unavailable.json()).toEqual({
+      error: 'FORBIDDEN',
+      message: 'GITHUB_API_503',
+      reachability: 'unconfirmed',
+      retryAfterSeconds: 5,
+    });
 
     // Main-branch workflow_dispatch does not trigger unauthenticated GitHub reachability calls.
     let mainReachabilityCalls = 0;

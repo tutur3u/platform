@@ -260,7 +260,7 @@ test(
   }
 );
 
-test('only a real Canary attempt consumes a protected main SHA', async () => {
+test('only successful Canary signing consumes a protected main SHA', async () => {
   const sha = 'a'.repeat(40);
   const env = {
     GITHUB_SHA: sha,
@@ -274,7 +274,7 @@ test('only a real Canary attempt consumes a protected main SHA', async () => {
   const main = { name: 'main', protected: true, commit: { sha } };
   const read = (jobs) => async (path) => {
     if (path === 'branches/main') return main;
-    if (path === 'actions/runs/41/attempts/1/jobs?per_page=100')
+    if (path === 'actions/runs/41/jobs?filter=latest&per_page=100')
       return { jobs, total_count: jobs.length };
     assert.equal(
       path,
@@ -288,11 +288,21 @@ test('only a real Canary attempt consumes a protected main SHA', async () => {
       ],
     };
   };
-  for (const conclusion of ['success', 'failure', 'timed_out'])
+  const built = { name: 'canary-build', conclusion: 'success' };
+  for (const conclusion of [
+    'cancelled',
+    'skipped',
+    'failure',
+    'timed_out',
+    'success',
+  ]) {
+    const signed = { name: 'canary-sign', conclusion };
     assert.equal(
-      await shouldBuild(env, read([{ name: 'canary-build', conclusion }])),
-      false
+      await shouldBuild(env, read([built, signed])),
+      conclusion !== 'success'
     );
+  }
+  assert.equal(await shouldBuild(env, read([built])), true);
   assert.equal(
     await shouldBuild(
       env,
@@ -443,10 +453,10 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
           { id: 41, head_sha: prior, head_branch: 'main', status: 'completed' },
         ],
       };
-    if (path.includes('attempts/1/jobs'))
+    if (path.includes('/jobs?filter=latest'))
       return {
         total_count: 1,
-        jobs: [{ name: 'canary-build', conclusion: 'success' }],
+        jobs: [{ name: 'canary-sign', conclusion: 'success' }],
       };
     assert.ok(path.startsWith('git/trees/'));
     const revision = path.slice('git/trees/'.length).split('?')[0];
@@ -488,7 +498,7 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
     };
   };
   const timer = async (path) => {
-    if (path.includes('attempts/1/jobs'))
+    if (path.includes('/jobs?filter=latest'))
       return {
         total_count: 2,
         jobs: [
@@ -504,7 +514,7 @@ test('the timer skips unrelated commits and detects each Desktop input', async (
       });
     return result;
   };
-  assert.equal(await shouldBuild(env, timer), false);
+  assert.equal(await shouldBuild(env, timer), true);
   const cutoff = async (path) =>
     path.startsWith('actions/workflows/')
       ? {

@@ -29,6 +29,7 @@ async function readReply(response) {
     if (/"error"\s*:\s*"STOPPED"/u.test(text)) body = { error: 'STOPPED' };
   }
   return {
+    ...(!complete && { incomplete: true }),
     ok: response.ok && complete && (body !== null || text === ''),
     status: response.status,
     body,

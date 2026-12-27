@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import {
+  isWave1PublisherBranch,
+  wave1RunBranch,
+} from './wave1-independent-publication.mjs';
+import {
   historyReadCapMs,
   historyReader,
   originalExecutions,
@@ -354,12 +358,10 @@ async function walkPublicationHistory({
     const currentRun = String(run.id) === env.GITHUB_RUN_ID;
     if (currentRun)
       assert.ok(
-        run.head_sha === sha &&
-          run.head_branch ===
-            (env.WAVE1_INDEPENDENT_RELEASE === 'true' ? 'main' : 'production'),
+        run.head_sha === sha && run.head_branch === wave1RunBranch(env),
         'Current production run missing from history'
       );
-    if (!['main', 'production'].includes(run.head_branch)) return;
+    if (!isWave1PublisherBranch(run.head_branch)) return;
     if (!currentRun && !(await canPublishApp({ app, source, run, base, read })))
       return;
     return { currentRun, run };

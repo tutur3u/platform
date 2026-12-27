@@ -5,11 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { main } = require('./check-changed.js');
 
-function git(branch = 'fix/routing', upstream = '') {
+function git() {
   return (_command, args) => {
     if (args[0] === 'merge-base') return 'base';
-    if (args[0] === 'branch') return branch;
-    if (args[0] === 'for-each-ref') return upstream;
     if (args[0] === 'grep') return '';
     throw new Error(`Unexpected Git arguments: ${args.join(' ')}`);
   };
@@ -235,28 +233,6 @@ test('Bun runtime imports also ignore embedded Vitest fixtures', (t) => {
   assert.match(output, /bun-test:apps\/example: bun test .*native\.test\.mjs/);
   assert.doesNotMatch(output, /script-tests:|vitest:apps\/example/);
 });
-
-for (const { branch, upstream, expected } of [
-  { branch: 'tmp/agent', upstream: 'refs/heads/fix/routing', expected: 0 },
-  { branch: 'tmp/agent', upstream: '', expected: 1 },
-  { branch: 'tmp/agent', upstream: 'refs/heads/tmp/published', expected: 1 },
-  { branch: 'ci/invalid', upstream: 'refs/heads/fix/routing', expected: 1 },
-  { branch: 'fix/routing', upstream: 'refs/heads/tmp/published', expected: 0 },
-]) {
-  test(`branch policy ${branch} tracking ${upstream || 'nothing'} returns ${expected}`, () => {
-    const logs = [];
-    assert.equal(
-      main(['--no-ttr', '--only', 'branch-name', '--files', 'README.md'], {
-        execFile: git(branch, upstream),
-        log: (line) => logs.push(line),
-      }),
-      expected
-    );
-    if (branch.startsWith('tmp/') && upstream) {
-      assert.match(logs.join('\n'), /tracking/);
-    }
-  });
-}
 
 test('Playwright specs never run as Vitest unit tests', (t) => {
   const root = fixture(

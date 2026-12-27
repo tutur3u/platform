@@ -1,15 +1,14 @@
 name: SDK dev channel
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "packages/sdk/**"
-      - "scripts/ci/sdk-dev*"
-      - ".github/workflows/release-sdk-dev.yaml"
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Hourly main commit (leave empty for manual release)
+        type: string
+        required: false
 
-# Serialize dev-tag movement. A newer push never cancels an in-flight publish.
+# Serialize dev-tag movement.
 concurrency:
   group: sdk-dev-channel
   cancel-in-progress: false
@@ -35,6 +34,9 @@ jobs:
     outputs:
       package_version: ${{ steps.pack.outputs.package_version }}
     steps:
+      - name: Require the selected main commit
+        if: inputs.source_sha && inputs.source_sha != github.sha
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

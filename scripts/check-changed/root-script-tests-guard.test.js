@@ -117,7 +117,7 @@ test('default pre-push hook leaves heavy script-tests unchecked on restricted ho
   assert.equal(result.code, 0, result.logs);
   assert.match(result.logs, /INCOMPLETE, not a pass/);
   assert.match(result.logs, /script-tests: this host runs no heavy checks/);
-  // Branch name is inline; oxfmt and oxlint are not heavy, script-tests is heavy.
+  // Oxfmt and oxlint are not heavy, script-tests is heavy.
   assert.ok(
     spawned <= 2,
     `expected heavy script-tests not to spawn, got ${spawned}`
