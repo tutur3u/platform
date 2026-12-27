@@ -46,3 +46,75 @@ export function checkRequestBody({ attemptId, epoch, intent, recovery, env }) {
     ...(requireLatest && { requireLatest: true }),
   };
 }
+
+const knownCodes = new Set([
+  'FORBIDDEN',
+  'STOPPED',
+  'UNAUTHORIZED',
+  'BAD_EVENT',
+  'BAD_REF',
+  'BAD_REPOSITORY',
+  'BAD_WORKFLOW',
+  'BAD_SHA',
+  'BAD_RELEASE_TAG',
+  'TAG_REF_MISMATCH',
+  'TAG_OBJECT_INVALID',
+  'TAG_PEEL_LIMIT',
+  'TAG_SHA_PREFIX_MISMATCH',
+  'TAG_COMMIT_MISMATCH',
+  'NOT_REACHABLE_FROM_MAIN',
+  'RUN_MISMATCH',
+  'LEASE_EXPIRED',
+  'STALE_GRANT',
+  'INVALID_STATE',
+  'NOT_FOUND',
+  'CAPACITY',
+  'CONFLICT',
+  'BUDGET_EXHAUSTED',
+  'COORDINATOR_OFF',
+  'NO_ID_TOKEN',
+]);
+
+function safeCode(value) {
+  return knownCodes.has(value) ||
+    (typeof value === 'string' &&
+      /^GITHUB_API_(?:[1-5][0-9]{2}|ERROR|REDIRECT|MALFORMED)$/u.test(value))
+    ? value
+    : 'UNKNOWN';
+}
+
+// An unconfirmed reachability read precedes the write-intent transaction.
+// Never replay a check after an ambiguous write or a definitive refusal.
+export async function checkForwardLease({
+  send,
+  deadline,
+  fenced,
+  sleep,
+  now = Date.now,
+  log = console.error,
+}) {
+  const until = Math.min(deadline, now() + 25_000);
+  for (let attempt = 1; ; attempt++) {
+    const response = await send();
+    if (response.ok) return response;
+    const { error, message, reachability, retryAfterSeconds } =
+      response.body ?? {};
+    const reason = safeCode(message);
+    log(`Deploy coordinator check: ${safeCode(error)} (${reason})`);
+    const delay = retryAfterSeconds * 1000;
+    if (
+      attempt >= 3 ||
+      response.status !== 403 ||
+      error !== 'FORBIDDEN' ||
+      reachability !== 'unconfirmed' ||
+      !reason.startsWith('GITHUB_API_') ||
+      !Number.isSafeInteger(retryAfterSeconds) ||
+      retryAfterSeconds < 1 ||
+      !(now() + delay + 3000 < until) ||
+      fenced()
+    )
+      return response;
+    await sleep(delay);
+    if (fenced() || now() + 3000 >= until) return response;
+  }
+}

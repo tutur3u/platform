@@ -29,6 +29,7 @@ import {
 } from './deploy-coordinator-ancestry.mjs';
 import { coordinatorRequest } from './deploy-coordinator-request.mjs';
 import {
+  checkForwardLease,
   checkRequestBody,
   isClaimDecision,
   matchesProductionGrant,
@@ -619,15 +620,29 @@ async function main(phase) {
         const intent = env.DC_SATELLITE_WRITE
           ? JSON.parse(env.DC_SATELLITE_WRITE)
           : null;
-        const response = await client.post(
-          `/deployments/${state.deploymentId}/check`,
-          checkRequestBody({ attemptId, epoch, intent, recovery, env })
-        );
+        const body = checkRequestBody({
+          attemptId,
+          epoch,
+          intent,
+          recovery,
+          env,
+        });
+        const response = await checkForwardLease({
+          send: () =>
+            client.post(`/deployments/${state.deploymentId}/check`, body),
+          deadline: body.requireLatest
+            ? Date.parse(state.grant.leaseDeadline)
+            : 0,
+          fenced: () => existsSync(stoppedFile) || existsSync(fencedFile),
+          sleep,
+        });
         if (existsSync(stoppedFile))
           throw new AdmissionBlocked(
             'Deploy coordinator refused the lease (STOPPED); do not start a provider effect.'
           );
         if (allowTasksRecovery(phase, response)) return;
+        if (!recovery && existsSync(fencedFile))
+          throw new AdmissionBlocked('Deploy coordinator lease fenced.');
         const confirmed = response.body;
         if (
           !response.ok ||

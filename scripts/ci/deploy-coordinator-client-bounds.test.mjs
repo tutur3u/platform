@@ -7,6 +7,7 @@ import {
   LIMITS,
   qualifiedAncestry,
 } from './deploy-coordinator-client.mjs';
+import { checkForwardLease } from './deploy-coordinator-grant-policy.mjs';
 
 const candidateSha = 'a'.repeat(40);
 const liveSha = 'b'.repeat(40);
@@ -272,5 +273,87 @@ describe('coordinator client bounded retry matrix', () => {
     );
     assert.equal(attachCalls, 1);
     assert.deepEqual(slept, []);
+  });
+});
+
+describe('release tag lease checks', () => {
+  const denied = {
+    ok: false,
+    status: 403,
+    body: {
+      error: 'FORBIDDEN',
+      message: 'GITHUB_API_503',
+      reachability: 'unconfirmed',
+      retryAfterSeconds: 5,
+    },
+  };
+
+  async function check(replies, options = {}) {
+    let calls = 0;
+    let elapsed = 0;
+    const logs = [];
+    const response = await checkForwardLease({
+      send: async () => replies[calls++] ?? denied,
+      now: () => elapsed,
+      deadline: 600_000,
+      sleep: async (ms) => {
+        elapsed += ms;
+      },
+      log: (line) => logs.push(line),
+      fenced: () => false,
+      ...options,
+    });
+    return { calls, elapsed, response, logs };
+  }
+
+  test('requires a successful response even after a temporary refusal', async () => {
+    const success = { ok: true, status: 200 };
+    const result = await check([denied, denied, success]);
+    assert.equal(result.calls, 3);
+    assert.equal(result.elapsed, 10_000);
+    assert.equal(result.response, success);
+    assert.match(result.logs[0], /FORBIDDEN \(GITHUB_API_503\)/u);
+    const exhausted = await check([]);
+    assert.equal(exhausted.calls, 3);
+    assert.equal(exhausted.response, denied);
+  });
+
+  test('does not retry definitive refusals, ambiguous replies or long waits', async () => {
+    for (const body of [
+      { error: 'FORBIDDEN', message: 'NOT_REACHABLE_FROM_MAIN' },
+      { ...denied.body, error: 'STOPPED' },
+      { ...denied.body, retryAfterSeconds: 60 },
+      { ...denied.body, retryAfterSeconds: undefined },
+      { ...denied.body, reachability: undefined },
+      null,
+    ]) {
+      const refusal = { ...denied, body };
+      const result = await check([refusal]);
+      assert.equal(result.calls, 1);
+      assert.equal(result.response, refusal);
+    }
+  });
+
+  test('respects the lease, recovery mode and fences raised during sleep', async () => {
+    for (const deadline of [0, 5000, Number.NaN]) {
+      assert.equal((await check([], { deadline })).elapsed, 0);
+    }
+    let fenced = false;
+    const result = await check([], {
+      fenced: () => fenced,
+      sleep: async () => {
+        fenced = true;
+      },
+    });
+    assert.equal(result.calls, 1);
+    assert.equal(result.response, denied);
+  });
+
+  test('does not print arbitrary response fields', async () => {
+    const body = { error: 'PRIVATE_VALUE', message: 'token\n::warning::' };
+    const result = await check([{ ...denied, body }]);
+    assert.deepEqual(result.logs, [
+      'Deploy coordinator check: UNKNOWN (UNKNOWN)',
+    ]);
   });
 });
