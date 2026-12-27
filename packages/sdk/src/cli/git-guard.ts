@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
 export function gitGuardHelp() {
-  return `ttr git guard — check branch updates and guard pull request creation
+  return `ttr git guard — check branch updates and guard pull request and issue creation
 
 Usage: ttr git guard <install|refresh|uninstall|status|allow-once|log> [options]
 
@@ -18,7 +18,7 @@ Usage: ttr git guard <install|refresh|uninstall|status|allow-once|log> [options]
   refresh            rewrite hook and shim for the running CLI (ttr upgrade runs it)
   uninstall          restore the previous hooksPath and shell files
   status [--json] [--repo <path>]   hook, gh guard, clones, overrides, refusals
-  allow-once --kind <push|pr> --repo <owner/repo> [--ref <branch>]
+  allow-once --kind <push|pr|issue> --repo <owner/repo> [--ref <branch>]
              --reason "<why>" --approved-by <who> [--ttl-minutes 15]
                      one logged, single-use exception (no env-var bypass exists)
   log [--json] [--limit 20]        recent guard log entries
@@ -30,6 +30,7 @@ changes only through pull requests: creating one with gh pr create is allowed, a
 direct push to main or production is refused, and other branches accept
 fast-forward pushes. A forced push needs allow-once. Elsewhere use the landing
 queue for main.
+New GitHub issues on guarded repositories are refused; use ttr tasks create.
 Release-please branches may only be updated. Tags, non-protected branch deletions
 and configured branch exceptions retain their own rules.
 `;
@@ -98,8 +99,28 @@ export async function runGitCommand(args: string[]) {
     const real = process.env.TTR_GIT_GUARD_REAL_GH;
     if (!real) throw new Error('TTR_GIT_GUARD_REAL_GH is not set.');
     const { checkGhInvocation } = await import('./git-guard-gh.js');
-    if (await checkGhInvocation({ argv: ghArgs })) {
+    const { checkGhIssue, readsGraphqlFromStdin } =
+      await import('./git-guard-gh-issue.js');
+    // A GraphQL request on stdin is read once, checked, and passed on as is.
+    let input: Buffer | undefined;
+    if (readsGraphqlFromStdin(ghArgs)) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+      input = Buffer.concat(chunks);
+    }
+    if (
+      (await checkGhInvocation({ argv: ghArgs })) ||
+      (await checkGhIssue({ argv: ghArgs, stdin: input?.toString('utf8') }))
+    ) {
       process.exitCode = 1;
+      return;
+    }
+    if (input) {
+      const result = spawnSync(real, ghArgs, {
+        input,
+        stdio: ['pipe', 'inherit', 'inherit'],
+      });
+      process.exitCode = result.status ?? 1;
       return;
     }
     const { runCachedGhRead } = await import('./gh-read.js');
@@ -183,8 +204,10 @@ export async function runGitCommand(args: string[]) {
 
   if (action === 'allow-once') {
     const kind = one('kind');
-    if (kind !== 'push' && kind !== 'pr')
-      throw new Error('allow-once needs --kind push or --kind pr.');
+    if (kind !== 'push' && kind !== 'pr' && kind !== 'issue')
+      throw new Error(
+        'allow-once needs --kind push, --kind pr or --kind issue.'
+      );
     const repo = one('repo');
     if (!repo) throw new Error('allow-once needs --repo <owner/repo>.');
     const { readGitGuardConfig, repoSlugFromRemote } =

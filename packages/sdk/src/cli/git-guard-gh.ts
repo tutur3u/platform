@@ -34,7 +34,7 @@ function flagValue(argv: string[], names: string[]) {
   return undefined;
 }
 
-const positionalsOf = (argv: string[]) => {
+export const positionalsOf = (argv: string[]) => {
   // Flags that consume a value, so their values are not read as commands.
   const valued = new Set([
     '-R',
@@ -70,7 +70,7 @@ const positionalsOf = (argv: string[]) => {
   return result;
 };
 
-function readInputFile(path: string | undefined) {
+export function readInputFile(path: string | undefined) {
   if (!path || path === '-' || !existsSync(path)) return '';
   try {
     return readFileSync(path, 'utf8');
