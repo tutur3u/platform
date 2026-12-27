@@ -72,6 +72,31 @@ The grant covers one creation attempt. Verify the PR and the guard log before
 retrying an uncertain result. Push permissions and merge protections still apply.
 For a dependent change, use the verified parent branch as the base.
 
+If an older guard suggests `git push origin HEAD:main` after refusing a PR,
+ignore that advice. Direct pushes to `tutur3u/platform` main are prohibited.
+Use the approved one-use PR procedure above or upgrade to a guard that admits
+PRs for this repository.
+
+### Update a native stack
+
+`gh stack push` updates branch refs. `gh stack submit` also manages PRs.
+Older guards classify both as PR creation without a head branch. A branch-scoped
+PR grant cannot match either command. Prefer upgrading the guard. If an
+approver explicitly authorizes a repository-wide one-use PR grant for that
+stack operation, verify the active layers and their owners, then run the
+approved command immediately after the grant. For an existing stack update:
+
+```bash
+ttr git guard allow-once --kind pr --repo tutur3u/platform \
+  --reason "$reason" --approved-by "$approver"
+gh stack push
+```
+
+Omitting `--ref` lets any matching PR operation in the repository consume
+the grant. Coordinate exclusive use first. Each branch update still needs
+its own push authorization. Verify every remote head before retrying because
+a multi-ref push can partially succeed.
+
 ### Generated release changes
 
 The Release Please PR job is disabled. Release owners submit generated
@@ -117,8 +142,9 @@ shell files, and keeps the log.
 
 ## Exceptions
 
-A guarded operation requires a logged grant when the installed policy
-refuses it. Use the exact work branch for a push or PR creation.
+For an approved exception, use a logged grant scoped to the exact work
+branch for a push or ordinary PR creation. For a native stack, see
+[stack updates](#update-a-native-stack).
 
 ```bash
 ttr git guard allow-once --kind push --repo tutur3u/platform \
