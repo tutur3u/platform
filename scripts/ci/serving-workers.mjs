@@ -171,6 +171,7 @@ export async function publish(
     run: runIdentity,
     artifact,
     outcome: 'started',
+    providerWriteStarted: false,
     steps: [],
   };
   const record = (step, detail = {}) => {
@@ -395,6 +396,7 @@ export async function publish(
       `${app} ${sha}`,
       '--strict',
     ];
+    receipt.providerWriteStarted = true;
     const upload = uploadGate
       ? await uploadGate(args, {
           before,

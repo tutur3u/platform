@@ -522,6 +522,68 @@ describe.each(STORES)(
       }
     });
 
+    it('isolates only a confirmed pre-write failure from the bound publisher', () => {
+      for (const runId of [3001, 3002, undefined]) {
+        const store = makeStore();
+        const { call } = harness(store);
+        call(
+          {
+            op: 'enqueue',
+            sha: sha(1),
+            items: [
+              {
+                app: 'roadmap',
+                ancestry: {
+                  vsLive: 'none',
+                  vsInFlight: 'none',
+                  vsQueued: 'none',
+                },
+              },
+            ],
+          },
+          T0
+        );
+        const claim = call({ op: 'claim', maxCount: 1 }, T0 + 1).claimed[0];
+        call(
+          {
+            op: 'confirm',
+            app: 'roadmap',
+            dispatchId: claim.dispatchId,
+            runId: 3001,
+            driverRunId: '9000',
+          },
+          T0 + 2
+        );
+        call(
+          {
+            op: 'notifyEnvEvent',
+            app: 'roadmap',
+            kind: 'completed',
+            sha: sha(1),
+            outcome: 'failed',
+            failedBeforeWriteRunId: runId,
+          },
+          T0 + 3
+        );
+        const state = store.readApp('roadmap')!;
+        expect(state.inFlight).toBeNull();
+        expect(state.liveSha).toBeNull();
+        if (runId === 3001) {
+          expect(state.queued).toBeNull();
+          expect(state.preWriteFailure).toEqual({
+            sha: sha(1),
+            runId: 3001,
+            driverRunId: '9000',
+            count: 1,
+            at: T0 + 3,
+          });
+        } else {
+          expect(state.queued?.lastError).toBe('ENV_DEPLOY_FAILED');
+          expect(state.preWriteFailure).toBeUndefined();
+        }
+      }
+    });
+
     it('H4 & M4: event-driven notifyEnvEvent completes in-flight and clears env block on resume; 10m fallback alarm', () => {
       const { call } = harness(makeStore());
       call(

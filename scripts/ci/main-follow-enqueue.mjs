@@ -8,6 +8,12 @@ import {
   computePerAppAffectedPlan,
   MAIN_FOLLOW_ADMITTED_APPS,
 } from './main-follow-affected.mjs';
+import {
+  checkFailureWindow,
+  isolated,
+  retryAllowed,
+  acknowledgedRows,
+} from './main-follow-failure.mjs';
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
 
@@ -453,7 +459,11 @@ export async function runPlanAndEnqueue({
 
   let eligible;
   if (train) {
-    assertNoFailure(appStates, env.MAIN_FOLLOW_RESOLVED);
+    checkFailureWindow(appStates);
+    assertNoFailure(
+      acknowledgedRows(appStates, env, train),
+      env.MAIN_FOLLOW_RESOLVED
+    );
     if (appStates.some((entry) => entry.inFlight)) {
       log('Wait for active publisher');
       return { status: 'ok', hasWork: false };
@@ -478,8 +488,8 @@ export async function runPlanAndEnqueue({
         continue;
       }
       const live = await coordCall(fetchImpl, origin, token, '/live/' + app);
+      if (!live.ok) throw new Error('Coordinator unavailable for ' + app);
       if (
-        !live.ok ||
         live.body?.app !== app ||
         live.body.envStopped !== false ||
         !SHA.test(live.body.currentSha ?? '')
@@ -521,7 +531,9 @@ export async function runPlanAndEnqueue({
   let selected;
   if (train && newestGreen) {
     const candidates = trainCandidates({
-      states: eligible,
+      states: eligible
+        .filter((row) => retryAllowed(row, newestGreen, git))
+        .sort((a, b) => Number(isolated(a)) - Number(isolated(b))),
       sha: newestGreen,
       git,
       rootDir,

@@ -105,7 +105,9 @@ async function authenticate(
   request: Request,
   env: RouterEnv,
   options: { allowOperator: boolean; requireTaggerEnv: boolean }
-): Promise<{ kind: 'operator' | 'oidc'; actor: string } | Response> {
+): Promise<
+  { kind: 'operator' | 'oidc'; actor: string; driverRunId?: string } | Response
+> {
   const header = request.headers.get('authorization') ?? '';
   if (!header.startsWith('Bearer ')) return error(401, 'UNAUTHORIZED');
   const rawToken = header.slice(7);
@@ -141,7 +143,11 @@ async function authenticate(
     options.requireTaggerEnv
   );
   if (denied) return error(403, 'FORBIDDEN', denied);
-  return { kind: 'oidc', actor: `github:${verified.claims.actor}` };
+  return {
+    kind: 'oidc',
+    actor: `github:${verified.claims.actor}`,
+    driverRunId: verified.claims.run_id,
+  };
 }
 
 // N2 + H2 + HIGH-2: Reads authoritative currentSha AND meta.stopped from
@@ -418,6 +424,7 @@ export async function handleMainFollow(
           env,
           {
             op: 'confirm',
+            driverRunId: auth.driverRunId,
             app,
             dispatchId: parseDispatchId(body.dispatchId),
             runId: parseRunId(body.runId),

@@ -114,6 +114,7 @@ export type InFlightDeploy = {
   phase: InFlightPhase;
   dispatchedAt: number;
   confirmedAt?: number;
+  driverRunId?: string;
   confirmUntil: number;
   lastPolledAt: number;
   runId: number | null;
@@ -133,6 +134,7 @@ export type QueuedDeploy = {
 };
 
 export type OutcomeRecord = {
+  driverRunId?: string;
   sha: string;
   outcome: 'succeeded' | 'failed' | 'cancelled' | 'superseded';
   reason: string | null;
@@ -173,6 +175,14 @@ export type AppQueueState = {
   inFlight: InFlightDeploy | null;
   queued: QueuedDeploy | null;
   lastOutcome: OutcomeRecord | null;
+  preWriteFailure?: {
+    sha: string;
+    runId: number;
+    driverRunId: string;
+    count: number;
+    at: number;
+  };
+  lastPublisherFailureAt?: number;
   updatedAt: number;
 };
 
@@ -244,6 +254,7 @@ export type MainFollowOperation =
     }
   | {
       op: 'confirm';
+      driverRunId?: string;
       app: string;
       dispatchId: string;
       runId: number | null;
@@ -277,6 +288,7 @@ export type MainFollowOperation =
       op: 'notifyEnvEvent';
       app: string;
       kind: 'completed' | 'env_stopped' | 'env_resumed';
+      failedBeforeWriteRunId?: number;
       sha?: string;
       outcome?: 'succeeded' | 'failed';
     }
