@@ -14,6 +14,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { affectedResult, planFromEnv } from './ci-plan.mjs';
+import { verdict } from './affected-apps.mjs';
+import {
+  selectProgrammingApps,
+  suspiciousEmptySelection,
+} from './select-programming-apps.mjs';
 import { decide, gate } from './affected-gate.mjs';
 
 const affected = (apps) => ({
@@ -485,6 +490,49 @@ test('unrecognized package inputs retain dependent app builds', () => {
         result.mode === 'all' || result.apps.includes('apps/alpha'),
         file
       );
+    }
+  } finally {
+    r.close();
+  }
+});
+
+test('repository prose preserves the empty build verdict only for package tests', () => {
+  const r = repo();
+  try {
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: r.cwd,
+      encoding: 'utf8',
+    }).trim();
+    const events = [
+      prEnv('alpha'),
+      { EVENT_NAME: 'merge_group', QUEUE_BASE_SHA: base },
+    ];
+    const options = {
+      cwd: r.cwd,
+      extraEdges: {},
+      ownership: {},
+      reviewBuild: true,
+    };
+    r.change('packages/utils/vitest.config.ts');
+    r.change('README.md');
+    for (const env of events) {
+      const selection = affectedResult(planFromEnv(env, options));
+      assert.deepEqual(selection.apps, []);
+      assert.equal(
+        verdict({
+          mode: selection.mode,
+          apps: selectProgrammingApps(selection),
+          codeChanged: suspiciousEmptySelection(selection, true),
+          results: {},
+        }).pass,
+        true
+      );
+    }
+    r.change('packages/utils/src/index.ts');
+    for (const env of events) {
+      const selection = affectedResult(planFromEnv(env, options));
+      assert.deepEqual(selection.apps, ['apps/alpha']);
+      assert.equal(selection.packageTestsOnly, undefined);
     }
   } finally {
     r.close();

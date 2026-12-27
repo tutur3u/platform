@@ -397,8 +397,18 @@ export function planFromGit({
       extraEdges: edges,
       ownership: ownership ?? loadOwnership(cwd),
     });
-    if (files.length && !buildFiles.length && !plan.uncertain)
-      return { ...plan, packageTestsOnly: true, reason: 'package tests only' };
+    // Match the app-build workflow's CODE_CHANGED pathspec. Repository
+    // prose remains in the plan but does not count as a workspace change.
+    if (
+      !plan.uncertain &&
+      buildFiles.length < files.length &&
+      !buildFiles.some((file) => /^(?:apps|packages)\//u.test(file))
+    )
+      return {
+        ...plan,
+        packageTestsOnly: true,
+        reason: 'only package tests changed in workspaces',
+      };
     return plan;
   } catch (error) {
     return openPlan(
