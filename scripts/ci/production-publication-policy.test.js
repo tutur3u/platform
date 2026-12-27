@@ -67,15 +67,18 @@ const hasPublicationCommand = (publicationStepCommand) =>
     publicationStepCommand
   );
 
+const remoteMigration = /\bdb:migrate:remote\b|\bd1-migrations\.mjs\s+[^;|\n]*--remote\b/u;
+
 function publicationWrites(jobs) {
   return Object.entries(jobs).filter(([, value]) =>
     value.steps?.some((step) =>
       (step.run ?? step.with?.command ?? '')
         .replace(/\\\r?\n/g, ' ')
-        .split(/[;\n]|&&|\|\|/u)
+        .split(/[;\n|]|&&/u)
         .some((command) =>
-          hasPublicationCommand(command) &&
-          !/(?:^|\s)--dry-run(?:\s|$)/u.test(command)
+          remoteMigration.test(command) ||
+          (hasPublicationCommand(command) &&
+          !/(?:^|\s)--dry-run(?:\s|$)/u.test(command))
         )
     )
   );
@@ -103,6 +106,15 @@ test('a dry run cannot mask a separate publication in the same step', () => {
   for (const separator of ['\n', '; ', ' && ', ' || '])
     assert.equal(writes(dry + separator + 'cf workers versions create').length, 1);
   assert.equal(writes('cf deploy --dry-run=false').length, 1);
+  for (const command of [
+    'bun run db:migrate:remote',
+    'node apps/lettin/scripts/d1-migrations.mjs --remote',
+    'cf workers versions create',
+  ]) {
+    assert.equal(writes(dry + ' | ' + command).length, 1);
+    assert.equal(writes(command + ' | ' + dry).length, 1);
+  }
+  assert.deepEqual(writes('node scripts/d1-migrations.mjs --local'), []);
 });
 
 const mutations = {
