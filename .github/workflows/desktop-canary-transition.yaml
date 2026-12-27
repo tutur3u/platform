@@ -1,0 +1,55 @@
+name: Private Canary continuity
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Reviewed main revision
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-canary-continuity
+  cancel-in-progress: false
+
+jobs:
+  transition:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.sha == inputs.expected_sha
+    runs-on: macos-15
+    timeout-minutes: 16
+    environment: canary-signature-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare observer and pinned age
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          /usr/bin/xcrun swiftc -target arm64-apple-macos14.0 scripts/desktop-canary/hosted-ui.swift -o "$RUNNER_TEMP/observe"
+          node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Authenticate both encrypted archives
+        env:
+          CANARY_CHECK_OLD_URL: ${{ secrets.CANARY_CHECK_OLD_URL }}
+          CANARY_CHECK_NEW_URL: ${{ secrets.CANARY_CHECK_NEW_URL }}
+          CANARY_CHECK_AGE_KEY: ${{ secrets.CANARY_CHECK_AGE_KEY }}
+        run: node scripts/desktop-canary/continuity.mjs prepare
+      - name: Check continuity with invented data
+        run: node scripts/desktop-canary/continuity.mjs check
+      - name: Seal private observations
+        if: always() && !cancelled()
+        run: node scripts/desktop-canary/continuity.mjs seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && !cancelled()
+        with:
+          name: continuity-${{ github.run_id }}
+          path: ${{ runner.temp }}/observations.tar.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
