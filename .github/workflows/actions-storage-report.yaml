@@ -2,7 +2,7 @@ name: GitHub Actions Storage Report
 
 on:
   schedule:
-    - cron: "0 0 * * 1"
+    - cron: "15 0 * * 1"
   workflow_dispatch:
 
 permissions:

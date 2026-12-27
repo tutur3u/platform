@@ -241,9 +241,9 @@ test('mobile aggregate retains quality and parity and requires applicable tests'
 
 test('nightly, release and manual Apple/Windows checks retain platform builds', () => {
   for (const [platform, cron] of [
-    ['ios', '0 18 * * *'],
-    ['macos', '0 18 * * *'],
-    ['windows', '0 18 * * *'],
+    ['ios', '0 17 * * *'],
+    ['macos', '0 19 * * *'],
+    ['windows', '30 17 * * *'],
   ]) {
     const workflow = workflows[`mobile-build-${platform}.yaml`];
     assert.equal(workflow.on.push, undefined);

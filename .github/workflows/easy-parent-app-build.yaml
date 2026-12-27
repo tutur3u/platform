@@ -1,10 +1,10 @@
 name: EASY Parent App Build
 run-name: EASY Parent App Build (${{ inputs.platform || 'internal' }} ${{ github.run_number }})
 
-# 03:00, 07:00, 11:00, 15:00, 19:00 and 23:00 in Vietnam.
+# 01:30, 05:30, 09:30, 13:30, 17:30 and 21:30 in Vietnam.
 on:
   schedule:
-    - cron: '0 */4 * * *'
+    - cron: '30 2,6,10,14,18,22 * * *'
   push:
     branches: [main]
     paths:

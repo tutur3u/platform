@@ -5,7 +5,7 @@ name: Desktop Staged Package Cleanup
 # an approval can wait for 30 days.
 on:
   schedule:
-    - cron: "0 19 * * *"
+    - cron: "15 18 * * *"
   workflow_dispatch:
 
 permissions:

@@ -32,7 +32,7 @@ on:
     types: [upskii-production-deployed]
   # Daily orphan sweep only; the suites never run on a schedule.
   schedule:
-    - cron: "0 20 * * *"
+    - cron: "45 21 * * *"
 
 permissions:
   contents: read

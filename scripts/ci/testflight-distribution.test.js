@@ -184,7 +184,7 @@ test('review scheduler skips dispatch without repository opt-in or a waiting bui
 
 test('the review queue decides without store credentials before it dispatches', () => {
   const queue = readWorkflow('mobile-testflight-review-queue.yaml');
-  assert.deepEqual(queue.on.schedule, [{ cron: '0 * * * *' }]);
+  assert.deepEqual(queue.on.schedule, [{ cron: '45 * * * *' }]);
   assert.deepEqual(queue.jobs.dispatch.needs, ['check-ci', 'decide']);
   const decide = queue.jobs.decide;
   assert.deepEqual(decide.permissions, { actions: 'read', contents: 'read' });

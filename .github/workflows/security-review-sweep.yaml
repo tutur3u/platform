@@ -17,7 +17,7 @@ name: Security Review Sweep
 # content here.
 on:
   schedule:
-    - cron: "0 * * * *"
+    - cron: "30 * * * *"
 
 concurrency:
   group: security-review-sweep

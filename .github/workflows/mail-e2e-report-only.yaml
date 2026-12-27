@@ -2,7 +2,7 @@ name: Mail E2E report-only
 
 on:
   schedule:
-    - cron: '0 19 * * *'
+    - cron: '15 21 * * *'
   workflow_dispatch:
 
 permissions:
