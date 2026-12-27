@@ -4,6 +4,7 @@ const fs = require('node:fs');
 
 const {
   GITIGNORE_PATH,
+  HOSTED_UPLOAD_DEPENDENCY,
   PAUSED_CLOUDFLARE_SCRIPT,
   ROOT_CLI_DEV_DEPENDENCY,
   ROOT_PACKAGE_JSON_PATH,
@@ -34,7 +35,8 @@ test('root package.json retains the shared CLI devDependency and paused Cloudfla
   );
 
   assert.deepEqual(validateRootPackageJson(packageJson), []);
-  assert.ok(packageJson.devDependencies?.[ROOT_CLI_DEV_DEPENDENCY]);
+  assert.equal(ROOT_CLI_DEV_DEPENDENCY, 'cf');
+  assert.equal(packageJson.devDependencies.cf, '1.4.0');
   assert.equal(
     packageJson.scripts['check:cloudflare'],
     PAUSED_CLOUDFLARE_SCRIPT
@@ -46,7 +48,17 @@ test('root package.json retains the shared CLI devDependency and paused Cloudfla
   const withoutCli = structuredClone(packageJson);
   delete withoutCli.devDependencies[ROOT_CLI_DEV_DEPENDENCY];
   assert.match(validateRootPackageJson(withoutCli).join('\n'), /devDependency/);
-  packageJson.devDependencies[ROOT_CLI_DEV_DEPENDENCY] = '4.152.0';
+  const withoutUploader = structuredClone(packageJson);
+  delete withoutUploader.devDependencies[HOSTED_UPLOAD_DEPENDENCY];
+  assert.match(
+    validateRootPackageJson(withoutUploader).join('\n'),
+    /hosted uploader/
+  );
+  for (const version of ['1.0.0', '^1.4.0', 'latest']) {
+    const drift = structuredClone(packageJson);
+    drift.devDependencies.cf = version;
+    assert.match(validateRootPackageJson(drift).join('\n'), /pinned to 1\.4\.0/);
+  }
   assert.match(
     validateRootPackageJson({
       ...packageJson,
