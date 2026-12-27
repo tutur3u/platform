@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { appLogo, appSymbol, hasLogo } from '../src/main/app-logos.ts';
+import { appLogo, appSymbol, hasLogo } from '../src/shared/apps/logos.ts';
 import {
   BAR_APPS,
   barAddress,
   barAppAt,
   barPageUrl,
   drawnBeside,
-  inkOn,
   isBarApp,
-  isPinned,
-  PINNED_APPS,
+  savesOf,
 } from '../src/main/app-bar.ts';
 import { isLauncherLink, placeOf } from '../src/main/app-place.ts';
 import { stringsFor } from '../src/main/strings.ts';
+import type { AppId } from '../src/shared/apps/list.ts';
+import type { Pins } from '../src/shared/apps/pins.ts';
+import type { AppRows } from '../src/shared/apps/rows.ts';
 
 test('each button opens its own app, in the workspace now open', () => {
   for (const app of BAR_APPS) {
@@ -40,45 +41,90 @@ test('the bar page runs no script and asks for nothing', () => {
     const text = stringsFor(locale);
     const page = decodeURIComponent(barPageUrl(text, locale, false));
     assert.match(page, /default-src 'none'/);
-    assert.doesNotMatch(page, /<script|https?:|url\(/i);
-    for (const app of PINNED_APPS)
+    assert.doesNotMatch(page, /<script|https?:|url\((?!#)/i);
+    for (const app of BAR_APPS)
       assert.ok(page.includes(`data-app="${app}"`) && page.includes(text[app]));
     // Only an app with Lumen inside has its button.
     assert.doesNotMatch(page, /data-app="lumen"/);
     const withLumen = decodeURIComponent(barPageUrl(text, locale, true));
     assert.match(withLumen, /data-app="lumen"/);
-    assert.doesNotMatch(withLumen, /<script|https?:|url\(/i);
+    assert.doesNotMatch(withLumen, /<script|https?:|url\((?!#)/i);
+    // Settings needs the app's own pages.
+    assert.doesNotMatch(withLumen, /data-app="settings"/);
+    const withPages = decodeURIComponent(barPageUrl(text, locale, true, true));
+    assert.ok(withPages.includes(`<span>${text.settings}</span>`));
+    assert.doesNotMatch(withPages, /<script|https?:|url\((?!#)/i);
   }
 });
 
-test('the bar holds only a few apps, and each can be reached when it is low', () => {
-  const page = decodeURIComponent(barPageUrl(stringsFor('en'), 'en', true));
-  const items = [...page.matchAll(/ data-app="([^"]+)"/g)].map(
-    ([, item]) => item
-  );
-  assert.deepEqual(items, [
-    'mac',
-    'platform',
-    'tasks',
-    'calendar',
-    'lumen',
-    'apps',
-    'user',
-  ]);
-  assert.match(page, /nav \{[^}]*height: 100%;[^}]*overflow-y: auto;/);
-  assert.match(page, /button \{[^}]*flex: none;/);
-  // The others still open, and no button takes their mark.
-  assert.ok(isBarApp('mail') && !isPinned('mail'));
-  assert.equal(barAppAt('https://tuturuuu.com/mail/personal/inbox'), 'mail');
+test('the search stands above the apps, and only where the app has one', () => {
+  for (const [locale, word] of [
+    ['en', 'Search'],
+    ['vi', 'Tìm kiếm'],
+  ] as const) {
+    const pageOf = (hasSearch: boolean) =>
+      decodeURIComponent(
+        barPageUrl(
+          ...([stringsFor(locale), locale, true, true] as const),
+          ...([undefined, 2, hasSearch] as const)
+        )
+      );
+    assert.doesNotMatch(pageOf(false), /data-press="search"/);
+    const page = pageOf(true);
+    const [button = ''] =
+      /<button[^>]* data-press="search".*?<\/button>/s.exec(page) ?? [];
+    assert.ok(button.includes(`aria-label="${word}"`));
+    assert.doesNotMatch(button, /<span|<kbd/);
+    assert.doesNotMatch(page, /data-press="auto"/);
+    assert.equal(page.match(/data-press="fold"/g)?.length, 1);
+    // The key is said once, by the button itself.
+    assert.match(button, / aria-keyshortcuts="Meta\+K"/);
+    const places = ['class="workspace"', button, 'class="apps"'].map((part) =>
+      page.indexOf(part)
+    );
+    assert.ok(places.every((at) => at >= 0));
+    assert.deepEqual(
+      places,
+      places.toSorted((one, other) => one - other)
+    );
+    assert.doesNotMatch(page, /<script|https?:|url\((?!#)/i);
+  }
 });
 
-test('every app in the bar shows its own symbol', () => {
+test('only the pinned apps scroll in a folded sidebar', () => {
+  const url = barPageUrl(stringsFor('en'), 'en', true, true);
+  const [, before = '', scrolled = '', after = ''] =
+    /<div class="apps">(.*)<div class="pins">(.*?)<\/div>(.*?)<\/div>/s.exec(
+      decodeURIComponent(url)
+    ) ?? [];
+  const [first, all, last] = [before, scrolled, after].map((part) =>
+    [...part.matchAll(/data-app="([^"]+)"/g)].map(([, app]) => app)
+  );
+  assert.deepEqual([first, last], [['platform'], ['apps']]);
+  assert.equal(all?.length, BAR_APPS.length - 1);
+});
+
+test('an app that Tab reaches stops clear of where the list fades', () => {
   const page = decodeURIComponent(barPageUrl(stringsFor('en'), 'en', true));
-  const apps = ['lumen', ...PINNED_APPS.filter((app) => app !== 'apps')];
+  const [, room] = /scroll-padding-block: ([\d.]+)rem/.exec(page) ?? [];
+  const fades = [...page.matchAll(/--(above|more): ([\d.]+)rem; \}/g)];
+  assert.deepEqual(
+    fades.map(([, end]) => end),
+    ['more', 'above']
+  );
+  for (const [, end, height] of fades)
+    assert.ok(Number(room) >= Number(height), end);
+});
+
+test('every app in the bar shows its own logo and symbol', () => {
+  const page = decodeURIComponent(barPageUrl(stringsFor('en'), 'en', true));
+  const apps = ['lumen', ...BAR_APPS.filter((app) => app !== 'apps')];
   const symbols = apps.map((app) => {
     assert.ok(hasLogo(app), app);
     const symbol = appSymbol(app);
-    assert.ok(page.includes(`data-app="${app}" class="">${symbol}<span>`), app);
+    const logo = `<i class="logo">${appLogo(app)}</i>`;
+    const button = `data-app="${app}" class="">${logo}${symbol}<span>`;
+    assert.ok(page.includes(button), app);
     return symbol;
   });
   assert.equal(new Set(symbols).size, apps.length);
@@ -115,8 +161,109 @@ test('a page is told about the bar only while the bar is beside it', () => {
   assert.equal(drawnBeside('https://evil.example/personal', true), '');
 });
 
-test('the bar hides on sign-in pages and stays readable on any colour', () => {
+test('only Tasks and Calendar hear that the sidebar names their library', () => {
+  const isNamed = (word: string) => word === 'team-1';
+  const says = (path: string) =>
+    drawnBeside(`https://tuturuuu.com${path}`, false, isNamed);
+  assert.equal(says('/tasks/team-1'), 'apps library');
+  assert.equal(says('/vi/calendar/team-1/settings'), 'apps library');
+  for (const path of [
+    '/tasks/team-2',
+    '/tasks',
+    '/team-1',
+    '/drive/team-1',
+    '/finance/team-1',
+  ])
+    assert.equal(says(path), 'apps', path);
+  assert.equal(says('/login'), '');
+  assert.equal(
+    drawnBeside('https://evil.example/tasks/team-1', false, isNamed),
+    ''
+  );
+});
+
+test('the bar marks nothing on sign-in pages', () => {
   assert.equal(barAppAt('https://tuturuuu.com/login'), null);
-  assert.equal(inkOn('#1d1a22'), '246 239 244');
-  assert.equal(inkOn('#fffbfa'), '38 33 43');
+});
+
+test('only an app with something to save says where', () => {
+  assert.equal(savesOf('lumen', true), 'mac');
+  for (const app of ['platform', 'tasks', 'notes', 'contacts']) {
+    assert.equal(savesOf(app, true), 'mac');
+    assert.equal(savesOf(app, false), null);
+  }
+  // A page here only shows what is published online, or leads to the website.
+  for (const item of ['worlds', 'storefront'])
+    for (const isOwnPage of [true, false])
+      assert.equal(savesOf(item, isOwnPage), null, item);
+  for (const item of ['tools', 'lms', 'apps', 'settings', 'user', null])
+    for (const isOwnPage of [true, false])
+      assert.equal(savesOf(item, isOwnPage), null, `${item}`);
+});
+
+test('the location switcher stands alone without a duplicate footer', () => {
+  for (const [locale, words] of [
+    ['en', 'Saved on this Mac'],
+    ['vi', 'Lưu trên máy này'],
+  ] as const) {
+    const text = stringsFor(locale);
+    const page = decodeURIComponent(barPageUrl(text, locale, true));
+    assert.ok(!page.includes(words));
+    assert.doesNotMatch(page, /class="saves"/);
+    // The choice at the top keeps its own words.
+    assert.ok(page.includes(`<span class="here">${text.mac}</span>`));
+    assert.notEqual(text.mac, words);
+    // What can't open without internet says so on its own page.
+    assert.doesNotMatch(page, /internet|có mạng/i);
+  }
+});
+
+test('nothing in the sidebar moves when an app opens', () => {
+  const page = decodeURIComponent(barPageUrl(stringsFor('en'), 'en', true));
+  const [, style = ''] = /<style>(.*?)<\/style>/s.exec(page) ?? [];
+  // The mark of the open app changes its colours only.
+  const [, mark = ''] = /button\[aria-current\] \{([^}]*)\}/.exec(style) ?? [];
+  assert.deepEqual(
+    [...mark.matchAll(/([\w-]+):/g)].map(([, name]) => name),
+    ['background', 'color']
+  );
+  assert.doesNotMatch(style, /\.saves\b/);
+  assert.match(style, /\.foot \{ margin-top: auto;/);
+  // The number of the person's row has its room before there is one.
+  assert.match(style, /\n\.member b:empty \{ visibility: hidden; \}/);
+});
+
+test('home, the first pinned apps and Apps fill the rows that were chosen', () => {
+  const pins = {
+    in: [
+      ...['tasks', 'calendar', 'chat', 'meet', 'drive'],
+      ...['docs', 'forms', 'finance'],
+    ] as AppId[],
+    out: ['tasks', 'lumen'] as AppId[],
+  };
+  const shown = (side: keyof Pins, hasLumen = true, rows?: AppRows) => {
+    const url = barPageUrl(
+      ...([stringsFor('en'), 'en', hasLumen, true, pins, rows] as const)
+    );
+    const [, grid = ''] =
+      /<div class="apps">(.*?)<div class="foot">/s.exec(
+        decodeURIComponent(url)
+      ) ?? [];
+    return [...grid.matchAll(/data-app="([^"]+)" class="(\w*)"/g)]
+      .filter(([, , place]) => place === '' || place === side)
+      .map(([, app]) => app);
+  };
+  for (const [rows, count] of [
+    [undefined, 4],
+    [1, 1],
+    [2, 4],
+    [3, 7],
+    ['all', 8],
+  ] as const) {
+    const first = pins.in.slice(0, count);
+    assert.deepEqual(shown('in', true, rows), ['platform', ...first, 'apps']);
+  }
+  assert.deepEqual(shown('out'), ['platform', 'tasks', 'lumen', 'apps']);
+  // An app without Lumen inside leaves it out.
+  assert.deepEqual(shown('out', false), ['platform', 'tasks', 'apps']);
 });

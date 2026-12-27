@@ -7,7 +7,15 @@ import {
   createCalls,
 } from '../src/main/this-mac/calls.ts';
 import { ThisMac } from '../src/main/this-mac/this-mac.ts';
-import { aMac, event, NAMES, task } from './this-mac-help.ts';
+import {
+  aMac,
+  contact,
+  event,
+  NAMES,
+  note,
+  task,
+  written,
+} from './this-mac-help.ts';
 
 async function aPage(t: TestContext) {
   t.mock.method(console, 'warn', () => {});
@@ -175,10 +183,13 @@ test('anything the page may not ask is refused', async (t) => {
     ['read', { kind: 'event', id: `${row.id}'` }],
     ['read', { kind: 'event', id: [row.id] }],
     ['tasks', { show: 'open OR 1=1' }],
+    ['search', {}],
+    ['search', { typed: ['x'] }],
+    ['search', { typed: 'x'.repeat(1_001) }],
     ['add', { kind: 'event', fields: [] }],
     ['show', { screen: 'chat' }],
     ['copyText', { text: 5 }],
-    ['copyText', { text: 'x'.repeat(200_000) }],
+    ['copyText', { text: 'x'.repeat(600_000) }],
   ];
   for (const [name, value] of bad)
     assert.equal(why(await page.call(name, value)), 'failed', String(name));
@@ -215,7 +226,7 @@ test('the screen learns why something was not saved, and no more', async (t) => 
     [Object.assign(new Error('secret path'), { code: 'ENOSPC' }), 'disk-full'],
     [new Error('secret path'), 'failed'],
   ] as const) {
-    const broken = t.mock.method(store, 'write', () => {
+    const broken = t.mock.method(store, 'writeNew', () => {
       throw error;
     });
     assert.deepEqual(await add('x'), { ok: false, why: expected });
@@ -232,4 +243,129 @@ test('a page that asks without end is stopped for a while', async (t) => {
   assert.equal(why(await call('lists', {})), 'failed');
   now = 10_000;
   assert.equal(why(await call('lists', {})), 'ok');
+});
+
+test('notes: the one changed last comes first, named by its first line', async (t) => {
+  const page = await aPage(t);
+  assert.deepEqual(await page.ask('notes'), []);
+  const add = (title: string, text: string) => {
+    page.clock.now = new Date(page.clock.now.getTime() + 1000);
+    return page.ask('add', { kind: 'note', fields: note(title, text) });
+  };
+  const soup = await add('Phở', '\n## Beef\n- ginger');
+  await add('', '\n# Friday\n\n> *Call* Lan');
+  await add('  ', '');
+  assert.deepEqual(
+    (await page.ask('notes')).map(({ name, line }: Record<string, string>) => [
+      name,
+      line,
+    ]),
+    [
+      ['', ''],
+      ['Friday', 'Call* Lan'],
+      ['Phở', 'Beef'],
+    ]
+  );
+  page.clock.now = new Date(page.clock.now.getTime() + 1000);
+  const words = 'x'.repeat(5_000);
+  const fields = { content: written(words), archived: true };
+  await page.ask('change', { kind: 'note', id: soup.id, fields });
+  const [first] = await page.ask('notes');
+  assert.deepEqual(
+    [first.id, first.line.length, first.archived],
+    [soup.id, 120, 1]
+  );
+  assert.equal(
+    (await page.ask('read', { kind: 'note', id: soup.id })).text,
+    words
+  );
+
+  const [found] = await page.ask('search', { typed: 'lan' });
+  assert.deepEqual([found.kind, found.name], ['note', 'Friday']);
+  await page.ask('remove', { kind: 'note', id: found.id });
+  assert.deepEqual(await page.ask('search', { typed: 'lan' }), []);
+  const [gone] = await page.ask('trash');
+  assert.deepEqual(
+    [gone.kind, gone.name, gone.text],
+    ['note', 'Friday', undefined]
+  );
+  await page.ask('bringBack', { kind: 'note', id: found.id });
+  assert.equal((await page.ask('notes')).length, 3);
+
+  const long = note('', 'x'.repeat(1_000_000));
+  const refused = await page.call('add', { kind: 'note', fields: long });
+  assert.equal(why(refused), 'not-allowed');
+});
+
+test('contacts: by name, each with one line about them', async (t) => {
+  const page = await aPage(t);
+  assert.deepEqual(await page.ask('contacts'), []);
+  const add = (name: string, more = {}) =>
+    page.ask('add', { kind: 'contact', fields: contact(name, more) });
+  await add('Đức', { phones: '0901\n0902' });
+  await add('dung', { company: 'Hoa Sen', phones: '0903' });
+  const { id } = await add('', { emails: 'an@example.com\nan@example.org' });
+  await add('Em');
+  const rows = async () =>
+    (await page.ask('contacts')).map((row: Record<string, string>) => {
+      assert.deepEqual(Object.keys(row), ['id', 'name', 'line']);
+      return [row.name, row.line];
+    });
+  assert.deepEqual(await rows(), [
+    ['an@example.com', ''],
+    ['dung', 'Hoa Sen'],
+    ['Đức', '0901'],
+    ['Em', ''],
+  ]);
+  await page.ask('remove', { kind: 'contact', id });
+  assert.equal((await rows()).length, 3);
+  const [gone] = await page.ask('trash');
+  assert.deepEqual([gone.kind, gone.name], ['contact', 'an@example.com']);
+  const nobody = { kind: 'contact', fields: contact('') };
+  assert.equal(why(await page.call('add', nobody)), 'not-allowed');
+});
+
+test('a search among contacts finds them behind many other entries', async (t) => {
+  const page = await aPage(t);
+  for (let count = 0; count < 60; count++)
+    await page.ask('add', { kind: 'event', fields: event('Lan') });
+  await page.ask('add', {
+    kind: 'contact',
+    fields: contact('Minh', { note: 'Friend of Lan' }),
+  });
+  const kinds = async (name: string) =>
+    (await page.ask(name, { typed: 'lan' })).map(
+      ({ kind }: { kind: string }) => kind
+    );
+  assert.ok(!(await kinds('search')).includes('contact'));
+  assert.deepEqual(await kinds('findContacts'), ['contact']);
+  assert.equal(why(await page.call('findContacts', { typed: 1 })), 'failed');
+});
+
+test('a page can only give a new entry an ID that is random and free', async (t) => {
+  const page = await aPage(t);
+  const { list, id } = await page.ask('add', {
+    kind: 'task',
+    fields: task(null as never, 'Rice'),
+  });
+  const known = '00000000-0000-4000-8000-0000000000aa';
+  page.thisMac.store?.db
+    .prepare('INSERT INTO list_ids VALUES (?, ?)')
+    .run(known, list);
+  const add = (chosen: string) =>
+    page.call('add', { kind: 'note', fields: note('Phở'), id: chosen });
+  // An imported list is still known by it.
+  assert.equal(why(await add(known)), 'not-allowed');
+  assert.equal(why(await add(id)), 'not-allowed');
+  // An import would make this one for a copy.
+  assert.notEqual(why(await add('00000000-0000-8000-8000-0000000000ab')), 'ok');
+  assert.equal(why(await add('00000000-0000-4000-8000-0000000000ab')), 'ok');
+});
+
+test('a lock before the first save leaves nothing behind', async (t) => {
+  const page = await aPage(t);
+  const first = { kind: 'note', fields: note('Phở') };
+  assert.notEqual(why(await page.call('add', first, () => false)), 'ok');
+  assert.equal(existsSync(page.root), false);
+  assert.equal(why(await page.call('add', first, () => true)), 'ok');
 });

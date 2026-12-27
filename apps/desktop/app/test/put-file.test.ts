@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import child from 'node:child_process';
 import fs, {
   copyFileSync,
+  existsSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -20,6 +21,7 @@ import { app, BaseWindow, dialog, seen } from './fake-electron.ts';
 import { temporary } from './this-mac-help.ts';
 import './window-help.ts';
 
+const { setLocked } = await import('../src/main/lock/state.ts');
 const { saveDownload } = await import('../src/main/downloads.ts');
 const NOT_SAVED = 'The file wasn’t saved';
 const ANOTHER = 'There’s now a different file at the place you chose.';
@@ -72,6 +74,15 @@ function saving(t: TestContext, ...answers: (string | null)[]) {
   return { asked, begin, end, files, folder, kept, last, path, window };
 }
 
+/** Waits until a file with this text has its name. */
+async function isAt(path: string, text: string): Promise<void> {
+  for (let turn = 0; turn < 400; turn += 1) {
+    if (existsSync(path) && readFileSync(path, 'utf8') === text) return;
+    await sleep(5);
+  }
+  assert.fail(`${path} never came`);
+}
+
 const DISKS: [string, (t: TestContext) => unknown][] = [
   ['the same disk', () => {}],
   ['another disk', anotherDisk],
@@ -101,12 +112,10 @@ for (const [disk, use] of DISKS) {
           for (const which of order) {
             const download = both[which];
             assert.ok(download);
-            await end(download, `download ${which}`);
-            // On a busy Mac the copy to another disk takes longer than that.
-            const name = which === order[0] ? 'report.csv' : 'report 2.csv';
-            const last = Date.now() + 10_000;
-            while (files()[name] !== `download ${which}` && Date.now() < last)
-              await sleep(5);
+            const text = `download ${which}`;
+            await end(download, text);
+            // A copy to another disk takes as long as it takes.
+            if (which === order[0]) await isAt(path, text);
           }
           await allGone(kept);
           assert.deepEqual(files(), {
@@ -207,6 +216,41 @@ for (const [disk, use] of DISKS) {
       }
     );
 }
+
+for (const when of ['before', 'during'])
+  for (const opensAtOnce of [true, false])
+    test(`a lock ${when} the second question leaves the other file: ${opensAtOnce ? 'open again at once' : 'locked for longer'}`, async (t) => {
+      const { asked, begin, end, files, kept, last, path } = saving(
+        t,
+        'report.csv'
+      );
+      t.after(() => setLocked(false));
+      const lock = () => {
+        setLocked(true);
+        if (opensAtOnce) setLocked(false);
+      };
+      last.answers = async () => {
+        if (when === 'during') lock();
+        return { canceled: false, filePath: path };
+      };
+      const download = begin();
+      await sleep(20);
+      if (when === 'before') lock();
+      writeFileSync(path, 'of another program');
+      await end(download, 'new');
+      await allGone(kept);
+      // Who has unlocked the app since the first question may ask and answer.
+      const isAskedAgain = when === 'before' && opensAtOnce;
+      assert.deepEqual(files(), {
+        'report.csv': isAskedAgain ? 'new' : 'of another program',
+      });
+      assert.equal(asked.length, when === 'during' || isAskedAgain ? 2 : 1);
+      // The message never stands over the locked window.
+      assert.deepEqual(told(), opensAtOnce && !isAskedAgain ? [NOT_SAVED] : []);
+      setLocked(false);
+      await sleep(20);
+      assert.deepEqual(told(), isAskedAgain ? [] : [NOT_SAVED]);
+    });
 
 const fault = (code: string) => Object.assign(new Error(code), { code });
 

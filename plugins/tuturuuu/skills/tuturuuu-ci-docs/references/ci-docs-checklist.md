@@ -2,6 +2,8 @@
 
 Use this checklist when changing CI, validators, docs, or repo automation.
 
+For app workflow filters, follow [app build selection](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#app-build-selection) and check generated callers as well as the template.
+
 ## Rollback And Mixed-Version Recovery
 
 For Instant Rollback, incompatible satellite/API versions, or a rollout incident,

@@ -15,6 +15,7 @@ import { app, BaseWindow, dialog, seen } from './fake-electron.ts';
 import { temporary } from './this-mac-help.ts';
 import './window-help.ts';
 
+const { setLocked } = await import('../src/main/lock/state.ts');
 const { clearDownloads, saveDownload } =
   await import('../src/main/downloads.ts');
 
@@ -89,6 +90,78 @@ for (const [index, [stays, happen]] of CASES.entries())
     await allGone(kept);
     isAsBefore();
     assert.deepEqual(told(), window.isDestroyed() ? [] : [NOT_SAVED]);
+  });
+
+for (const isThere of [true, false])
+  for (const opensAtOnce of [true, false])
+    test(`a lock before "Save" ends a download: ${isThere ? 'all' : 'part'} of it there, ${opensAtOnce ? 'open again at once' : 'locked for longer'}`, async (t) => {
+      const { answers, isAsBefore, kept } = places(t, 'older');
+      aWindow(t);
+      t.after(() => setLocked(false));
+      const download = new FakeDownload();
+      const lock = () => {
+        if (isThere) download.finish();
+        setLocked(true);
+        if (opensAtOnce) setLocked(false);
+      };
+      answers(lock);
+      saveDownload(download.event, download.item);
+      await allGone(kept);
+      isAsBefore();
+      assert.equal(download.state, isThere ? 'completed' : 'cancelled');
+      await sleep(20);
+      // The message never stands over the locked window.
+      assert.deepEqual(told(), opensAtOnce ? [NOT_SAVED] : []);
+      setLocked(false);
+      await sleep(20);
+      assert.deepEqual(told(), [NOT_SAVED]);
+    });
+
+for (const opensAtOnce of [true, false])
+  test(`a lock after "Save" lets the download run to its end: ${opensAtOnce ? 'open again at once' : 'locked for longer'}`, async (t) => {
+    const { answers, folder, isAsBefore, kept, path } = places(t, 'older');
+    aWindow(t);
+    t.after(() => setLocked(false));
+    answers();
+    const download = new FakeDownload();
+    saveDownload(download.event, download.item);
+    await sleep(20);
+    setLocked(true);
+    if (opensAtOnce) setLocked(false);
+    assert.equal(download.state, 'progressing');
+    isAsBefore();
+    download.finish();
+    await allGone(kept);
+    assert.deepEqual(readdirSync(folder), ['report.csv']);
+    assert.equal(readFileSync(path, 'utf8'), 'new');
+    setLocked(false);
+    await sleep(20);
+    assert.deepEqual(told(), []);
+  });
+
+for (const [name, end] of [
+  ['quitting', () => void app.emit('before-quit')],
+  ['a lost connection', (download: FakeDownload) => download.fail()],
+] as [string, (download: FakeDownload) => void][])
+  test(`behind the lock, ${name} still ends a chosen download`, async (t) => {
+    const { answers, isAsBefore, kept } = places(t, 'older');
+    aWindow(t);
+    t.after(() => setLocked(false));
+    answers();
+    const download = new FakeDownload();
+    saveDownload(download.event, download.item);
+    await sleep(20);
+    setLocked(true);
+    end(download);
+    if (download.state === 'progressing') download.finish();
+    await allGone(kept);
+    isAsBefore();
+    await sleep(20);
+    // The message never stands over the locked window.
+    assert.deepEqual(told(), []);
+    setLocked(false);
+    await sleep(20);
+    assert.deepEqual(told(), [NOT_SAVED]);
   });
 
 test('a download goes where the person chose, once all of it is there', async (t) => {

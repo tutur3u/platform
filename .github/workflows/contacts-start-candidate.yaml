@@ -7,7 +7,6 @@ on:
       - "packages/start-bridge/**"
       - "packages/utils/src/abuse-protection/**"
       - "packages/utils/package.json"
-      - "bun.lock"
       - ".github/workflows/contacts-start-candidate.yaml"
   workflow_dispatch:
 permissions:

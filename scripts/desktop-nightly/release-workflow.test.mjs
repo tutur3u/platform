@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { isNewer } from '../../apps/desktop/app/src/main/update-notice.ts';
@@ -14,9 +16,14 @@ const [sign, smoke] = rest
 
 test('only a chosen commit on main is released, by hand and read-only', () => {
   const on = workflow.split('\non:\n')[1].split('\npermissions:')[0];
-  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), [
+    '  schedule',
+    '  workflow_dispatch',
+  ]);
   for (const job of [build, sign, smoke]) {
     const condition = job.match(/^ {4}if: (.+)$/mu)[1];
+    assert.ok(condition.includes("github.event_name == 'workflow_dispatch'"));
+    assert.ok(!condition.includes('||'));
     assert.match(condition, /^inputs\.canary != true && /u);
     assert.match(condition, /github\.repository == 'tutur3u\/platform'/u);
     assert.match(condition, /github\.ref == 'refs\/heads\/main'/u);
@@ -34,7 +41,12 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
     '    runs-on: ubuntu-latest',
     ...Array(2).fill('    runs-on: macos-15'),
   ]);
-  assert.equal(workflow.match(/permissions:/gu).length, 1);
+  assert.equal(workflow.match(/permissions:/gu).length, 3);
+  assert.match(
+    workflow,
+    /canary-admission:\n    if: [^\n]+\n    permissions:\n      contents: read\n      actions: read\n    outputs:/u
+  );
+  assert.doesNotMatch(workflow, /: write\b/u);
   assert.match(workflow, /^permissions:\n {2}contents: read\n\n/mu);
   assert.equal(
     workflow.split('persist-credentials: false').length,
@@ -68,6 +80,63 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
   }
 });
 
+test('public identity fixtures match the pinned app even in shallow checkouts', async () => {
+  const commit = '0aa4517e500858741c9902c39f26bd05417c8e76';
+  const git = (...args) => spawnSync('git', args, { cwd: import.meta.dirname });
+  const present = git('cat-file', '-e', commit).status === 0;
+  const files = {
+    'packaging/engine.json':
+      'a3ea9e4aa882687ee19ee5491a83416384be8ca52252d1745faf1f5737563b9e',
+    'packaging/electron-builder.json':
+      '0de2920b48979807de37088c4e29a3d041bb2b6172e00e8c67f02ac584874341',
+    'src/main/config.ts':
+      'c392ddfa7dc3115995e6e882032a4a847ded1916d49bfb2b87596056ffe4a087',
+    'package-pin.json':
+      'b287ea444b7f3d1ddaa06cf9f6c83d3abacc559619b0ef9934f18199255ea972',
+  };
+  for (const [name, digest] of Object.entries(files)) {
+    const bytes = await readFile(
+      new URL('./stable-inputs/' + name, import.meta.url)
+    );
+    assert.equal(
+      createHash('sha256').update(bytes).digest('hex'),
+      digest,
+      name
+    );
+    if (present) {
+      const path = name === 'package-pin.json' ? 'package.json' : name;
+      const original = git('show', commit + ':apps/desktop/app/' + path);
+      assert.equal(original.status, 0, path);
+      assert.deepEqual(bytes, original.stdout, path);
+    }
+  }
+});
+
+test('manual release jobs use the frozen public app before numbering or signing', () => {
+  for (const job of [build, sign, smoke]) {
+    assert.ok(job.includes('ref: 0aa4517e500858741c9902c39f26bd05417c8e76'));
+    const check = job.indexOf(
+      'git -C public-input rev-parse HEAD:apps/desktop/app)" = f24e0ccc6535886fd56174ced9ea32d82f252624'
+    );
+    const move = job.indexOf(
+      'mv public-input/apps/desktop/app apps/desktop/app'
+    );
+    const version = job.indexOf(
+      'test "$(plutil -extract version raw -o - apps/desktop/app/package.json)" = "$EXPECTED_VERSION"'
+    );
+    assert.ok(job.includes('EXPECTED_VERSION: ${{ inputs.public_version }}'));
+    assert.ok(
+      check > 0 &&
+        check < move &&
+        move < version &&
+        version < job.indexOf('actions/setup-node@')
+    );
+  }
+  assert.ok(
+    !workflow.split('\n  canary-admission:\n')[1].includes('public-input')
+  );
+});
+
 test('credentials reach one step of a job that runs no dependency code', () => {
   for (const job of [build, smoke])
     assert.doesNotMatch(job, /secrets\.|vars\.|environment:/u);
@@ -77,6 +146,7 @@ test('credentials reach one step of a job that runs no dependency code', () => {
     .filter((step) => /secrets\./u.test(step));
   assert.equal(privileged.length, 1);
   assert.deepEqual(sign.match(/^ {8}run: .+$/gmu), [
+    '        run: |',
     '        run: node scripts/desktop-nightly/old-app.mjs',
     '        run: node scripts/desktop-nightly/sign.mjs',
     '        run: |',

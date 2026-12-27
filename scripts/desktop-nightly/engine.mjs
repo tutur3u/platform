@@ -1,3 +1,4 @@
+import { stableInput } from './stable-input.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -6,10 +7,7 @@ import { ENGINE } from './contents.mjs';
 
 /** The released engine of Lumen that belongs in this version of the app. */
 const pinned = JSON.parse(
-  readFileSync(
-    join(import.meta.dirname, '../../apps/desktop/app/packaging/engine.json'),
-    'utf8'
-  )
+  readFileSync(stableInput('packaging/engine.json'), 'utf8')
 );
 
 export function engineAddress(name) {

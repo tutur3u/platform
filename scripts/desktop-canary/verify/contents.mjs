@@ -1,6 +1,8 @@
 import { open, readdir, readFile, readlink } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 
+import { paths, pin, root, signingInput } from '../driver/bundle.mjs';
+
 const MODULE = 'node_modules/better-sqlite3-multiple-ciphers';
 /** The encrypted database's program, the only file of ours outside the archive. */
 export const DATABASE_MODULE = `${MODULE}/prebuilds/darwin-arm64.node`;
@@ -70,6 +72,10 @@ export async function assertFiles(app, { withoutEngine = false } = {}) {
   );
   const wanted = new Set([...list.trimEnd().split('\n'), ...OURS]);
   if (withoutEngine) wanted.delete(ENGINE);
+  else if (pin) {
+    signingInput(app);
+    for (const name of paths) wanted.add(root + '/' + name);
+  }
   const found = (await filesIn(app)).filter((path) => !OF_SIGNING.test(path));
   const extra = found.filter((path) => !wanted.has(path));
   if (extra.length)

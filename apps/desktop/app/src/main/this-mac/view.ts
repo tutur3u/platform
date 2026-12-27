@@ -7,8 +7,14 @@ import {
   WebContentsView,
 } from 'electron';
 import type { Language } from '../../page/dates.ts';
+import { isLocked, whenOpen } from '../lock/state.ts';
+import { PAGES_SCHEME } from '../pages/files.ts';
 import type { Answer } from './calls.ts';
+import type { SideLists } from '../side/lists.ts';
+import { keepColours } from '../theme/live-style.ts';
+import { plannerColours } from '../theme/theme.ts';
 import { answer, MESSAGE_URL, OWN_ORIGIN, PAGE_URL, SCHEME } from './files.ts';
+import { PageSide } from './side.ts';
 
 /** Before the app is ready, or the address has none of these rights. */
 export function registerOwnScheme(): void {
@@ -17,6 +23,8 @@ export function registerOwnScheme(): void {
       scheme: SCHEME,
       privileges: { standard: true, secure: true, corsEnabled: true },
     },
+    // The app's own pages. No other origin may read them.
+    { scheme: PAGES_SCHEME, privileges: { standard: true, secure: true } },
   ]);
 }
 
@@ -81,6 +89,7 @@ function closedView(
     },
   });
   view.setBackgroundColor(colour);
+  keepColours(view.webContents, plannerColours);
   const { webContents: contents } = view;
   views.set(contents, address);
   contents.on('destroyed', () => views.delete(contents));
@@ -118,27 +127,61 @@ export function drawn({ webContents }: WebContentsView): Promise<void> {
 }
 
 export type OwnPage = {
+  ready(): boolean;
+  responsive(): Promise<boolean>;
   view: WebContentsView;
   /** Something changed; the page asks again. */
   changed(): void;
-  /** Loads it again, so that nothing stays open in it. */
-  again(): void;
+  /** The screen that the person sees. Null: none of this page. */
+  inFront(screen: string | null): void;
+  /**
+   * Loads it again, with nothing open. The one that goes is heard no more, and
+   * the next one gets its answers only after `change`.
+   */
+  again(change?: Promise<unknown>): void;
   /** False if something in it could not be saved. */
-  save(): Promise<boolean>;
+  save(updating?: boolean): Promise<boolean>;
 };
 
 /** Home, Tasks and Calendar. */
 export function createPageView(
   language: Language,
   colour: string,
-  call: (name: unknown, value: unknown) => Promise<Answer>
+  call: (
+    name: unknown,
+    value: unknown,
+    mayWrite: () => boolean
+  ) => Promise<Answer>,
+  lists: SideLists | undefined
 ): OwnPage {
   const view = closedView(language, PAGE_URL, 'this-mac.cjs', colour);
   const { webContents: contents } = view;
+  /** The document that is heard. Null while another one is on its way. */
+  let heard: object | null = {};
+  let changing: Promise<unknown> = Promise.resolve();
+  const side =
+    lists && new PageSide(contents, lists, (event) => isOwn(contents, event));
+  contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) side?.gone();
+  });
+  contents.on('destroyed', () => side?.at(null));
+  contents.on('did-navigate', () => {
+    heard = {};
+  });
   contents.ipc.handle(
     'this-mac:call',
-    async (event, name: unknown, value: unknown): Promise<Answer> =>
-      isOwn(contents, event) ? call(name, value) : { ok: false, why: 'failed' }
+    async (event, name: unknown, value: unknown): Promise<Answer> => {
+      const from = heard;
+      if (!from || !isOwn(contents, event)) return { ok: false, why: 'failed' };
+      // While the app is locked, nothing is read and nothing comes back.
+      await whenOpen();
+      await changing;
+      // A save that has begun before the lock is refused, and the text stays.
+      const mayWrite = () => !isLocked() && heard === from;
+      const answer = await call(name, value, mayWrite);
+      await whenOpen();
+      return answer;
+    }
   );
   let loaded = false;
   let missed = false;
@@ -151,21 +194,57 @@ export function createPageView(
     loaded = true;
     if (missed) changed();
     missed = false;
+    // Its list is of the next planner, so that one has to be there first.
+    const [from, change] = [heard, changing];
+    void change.then(() => {
+      if (from && heard === from && changing === change) side?.ready();
+    });
   });
   const load = () => void contents.loadURL(PAGE_URL).catch(() => {});
   // Everything saved is in the store, so a new page shows it all again.
-  const again = () => {
+  const again = (change?: Promise<unknown>) => {
+    side?.gone();
+    if (change) changing = change.catch(() => {});
     loaded = false;
+    heard = null;
     if (!contents.isDestroyed()) load();
   };
-  contents.on('render-process-gone', again);
+  contents.on('render-process-gone', () => again());
   load();
   return {
     view,
     changed,
+    ready: () =>
+      loaded &&
+      !contents.isDestroyed() &&
+      !contents.isCrashed() &&
+      !contents.isLoadingMainFrame() &&
+      contents.getURL() === PAGE_URL,
+    inFront: (screen) => side?.at(screen),
     again,
-    save() {
-      if (!loaded || contents.isDestroyed()) return Promise.resolve(true);
+    responsive() {
+      if (!loaded || contents.isDestroyed()) return Promise.resolve(false);
+      const nonce = performance.now();
+      return new Promise<boolean>((resolve) => {
+        const finish = (ok: boolean) => {
+          clearTimeout(timer);
+          contents.ipc.removeListener('this-mac:alive', answered);
+          resolve(ok);
+        };
+        const answered = (event: Electron.IpcMainEvent, id: unknown) => {
+          if (id === nonce && isOwn(contents, event)) finish(true);
+        };
+        const timer = setTimeout(finish, SAVE_LIMIT_MS, false);
+        contents.ipc.on('this-mac:alive', answered);
+        try {
+          contents.send('this-mac:health', nonce);
+        } catch {
+          finish(false);
+        }
+      });
+    },
+    save(updating = false) {
+      if (!loaded || contents.isDestroyed()) return Promise.resolve(!updating);
       return new Promise((resolve) => {
         const finish = (saved: boolean) => {
           clearTimeout(timer);
@@ -177,7 +256,7 @@ export function createPageView(
         };
         const timer = setTimeout(finish, SAVE_LIMIT_MS, false);
         contents.ipc.on('this-mac:saved', answered);
-        contents.send('this-mac:save');
+        contents.send('this-mac:save', updating);
       });
     },
   };
@@ -202,7 +281,8 @@ export function createMessageView(
   );
   const { webContents: contents } = view;
   contents.ipc.on('this-mac:do', (event, button: unknown, on: unknown) => {
-    if (!isOwn(contents, event) || typeof button !== 'string') return;
+    if (isLocked() || !isOwn(contents, event)) return;
+    if (typeof button !== 'string') return;
     const names = Array.isArray(on) ? on : [];
     clicked(
       button,

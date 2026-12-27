@@ -345,22 +345,24 @@ function evaluateChangedFiles(changes, base, options = {}) {
 
     checked += 1;
     const currentLines = countPhysicalLines(currentContent);
+    if (currentLines <= limit) {
+      continue;
+    }
+
     const baseContent = readBase(change.basePath);
 
     if (baseContent === null || isBinaryContent(baseContent)) {
-      if (currentLines > limit) {
-        violations.push({
-          baseLines: null,
-          currentLines,
-          path: change.currentPath,
-          reason: 'new',
-        });
-      }
+      violations.push({
+        baseLines: null,
+        currentLines,
+        path: change.currentPath,
+        reason: 'new',
+      });
       continue;
     }
 
     const baseLines = countPhysicalLines(baseContent);
-    if (currentLines > limit && currentLines > baseLines) {
+    if (currentLines > baseLines) {
       violations.push({
         baseLines,
         currentLines,

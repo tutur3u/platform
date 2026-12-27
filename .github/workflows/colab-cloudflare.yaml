@@ -24,8 +24,6 @@ on:
       - 'packages/ui/**'
       - 'packages/icons/**'
       - 'packages/utils/**'
-      - 'bun.lock'
-      - 'package.json'
       - 'tuturuuu.ci.ts'
       - 'tuturuuu.ts'
       - '.github/workflows/colab-cloudflare.yaml'

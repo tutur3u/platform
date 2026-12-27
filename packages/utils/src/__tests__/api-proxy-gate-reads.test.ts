@@ -25,13 +25,14 @@ type Binding = AbuseGuardBinding['run'];
 type Rpc = Parameters<Binding>[0];
 
 /** What each guard call asked for, in order. */
-const calls: string[] = [];
-const stored = new Map<string, string>();
+let calls: string[];
+let stored: Map<string, string>;
 /** The first limit of every charge. */
-const limits: number[] = [];
+let limits: number[];
 /** Answers a call in place of the store; `undefined` leaves it to the store. */
-let answer: (name: string, rpc: Rpc) => Promise<unknown> | undefined;
-let names: Map<string, string>;
+type Answer = (name: string, rpc: Rpc) => Promise<unknown> | undefined;
+let binding: AbuseGuardBinding & { answer: Answer };
+let fromStore: ReturnType<typeof createStore>['read'];
 
 const activeBlock = () =>
   JSON.stringify({
@@ -42,40 +43,53 @@ const activeBlock = () =>
     expiresAt: new Date(Date.now() + 60_000).toISOString(),
   });
 
-function fromStore(rpc: Rpc) {
-  return {
-    v: rpc.v,
-    steps: rpc.steps.map(({ cmds }) => ({
-      results: cmds.map((cmd) => {
-        if (cmd.op === 'kv.get')
+// A refusal can return before the trust read reaches its binding.
+// Keep late calls with the store that started the request.
+function createStore(names: Map<string, string>) {
+  const calls: string[] = [];
+  const stored = new Map<string, string>();
+  const limits: number[] = [];
+
+  function read(rpc: Rpc) {
+    return {
+      v: rpc.v,
+      steps: rpc.steps.map(({ cmds }) => ({
+        results: cmds.map((cmd) => {
+          if (cmd.op === 'kv.get')
+            return {
+              op: cmd.op,
+              v: stored.get(names.get(cmd.k) ?? 'trust') ?? null,
+            };
+          if (cmd.op !== 'win.hit') throw new Error(`Unexpected ${cmd.op}`);
+          const resetAt = Date.now() + 60_000;
+          limits.push(cmd.windows[0]!.limit);
           return {
             op: cmd.op,
-            v: stored.get(names.get(cmd.k) ?? 'trust') ?? null,
+            ok: true,
+            resetAt,
+            windows: cmd.windows.map(() => ({ remaining: 1, resetAt })),
           };
-        if (cmd.op !== 'win.hit') throw new Error(`Unexpected ${cmd.op}`);
-        const resetAt = Date.now() + 60_000;
-        limits.push(cmd.windows[0]!.limit);
-        return {
-          op: cmd.op,
-          ok: true,
-          resetAt,
-          windows: cmd.windows.map(() => ({ remaining: 1, resetAt })),
-        };
-      }),
-    })),
-  };
-}
+        }),
+      })),
+    };
+  }
 
-const run: Binding = async (rpc) => {
-  const name = rpc.steps
-    .flatMap(({ cmds }) => cmds)
-    .map((cmd) =>
-      cmd.op === 'kv.get' ? (names.get(cmd.k) ?? 'trust') : 'limit'
-    )
-    .join('+');
-  calls.push(name);
-  return (await answer(name, rpc)) ?? fromStore(rpc);
-};
+  const guard: AbuseGuardBinding & { answer: Answer } = {
+    answer: () => undefined,
+    async run(rpc) {
+      const name = rpc.steps
+        .flatMap(({ cmds }) => cmds)
+        .map((cmd) =>
+          cmd.op === 'kv.get' ? (names.get(cmd.k) ?? 'trust') : 'limit'
+        )
+        .join('+');
+      calls.push(name);
+      return (await guard.answer(name, rpc)) ?? read(rpc);
+    },
+  };
+
+  return { calls, stored, limits, binding: guard, read };
+}
 
 const never = () => new Promise<unknown>(() => {});
 const down = async () => ({ error: 'guard_unavailable' });
@@ -97,11 +111,11 @@ async function timeOut(times: number) {
   const { selectAbuseGuard } = await import('../abuse-guard/select.js');
   const guard = selectAbuseGuard('proxy');
   if (guard.kind !== 'durable-object') throw new Error('guard not selected');
-  const before = answer;
-  answer = never;
+  const before = binding.answer;
+  binding.answer = never;
   for (let i = 0; i < times; i += 1)
     await guard.client.get('synthetic').catch(() => {});
-  answer = before;
+  binding.answer = before;
   calls.length = 0;
 }
 
@@ -146,7 +160,11 @@ describe('proxy guard reads', () => {
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', undefined);
     vi.stubEnv('ABUSE_GUARD_BACKEND', undefined);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    names = new Map([
+    await installGuard();
+  });
+
+  async function installGuard() {
+    const names = new Map([
       [
         await hashGuardValue(
           PEPPER,
@@ -157,20 +175,19 @@ describe('proxy guard reads', () => {
       ],
       [await hashGuardValue(PEPPER, 'k:proxy', `ip:blocked:${IP}`), 'block'],
     ]);
-    stored.clear();
+    ({ calls, stored, limits, binding, read: fromStore } = createStore(names));
     stored.set('switches', JSON.stringify(ON));
-    calls.length = 0;
-    answer = () => undefined;
     const { configureAbuseGuardRuntime } =
       await import('../abuse-guard/select.js');
     configureAbuseGuardRuntime(null);
     configureAbuseGuardRuntime({
-      binding: { run },
+      binding,
       pepper: PEPPER,
       families: 'proxy',
       timeoutMs: '100',
     });
-  });
+  }
+
   afterEach(async () => {
     const { configureAbuseGuardRuntime } =
       await import('../abuse-guard/select.js');
@@ -204,13 +221,13 @@ describe('proxy guard reads', () => {
 
   it('refuses a blocked address when the trust lookup fails', async () => {
     stored.set('block', activeBlock());
-    answer = (name) => (name === 'block' ? undefined : down());
+    binding.answer = (name) => (name === 'block' ? undefined : down());
     expectBlocked(await request());
   });
 
   it('waits for a slow call and then refuses', async () => {
     stored.set('block', activeBlock());
-    answer = (name, rpc) =>
+    binding.answer = (name, rpc) =>
       name === TOGETHER
         ? new Promise((resolve) => {
             setTimeout(() => resolve(fromStore(rpc)), 40);
@@ -222,7 +239,7 @@ describe('proxy guard reads', () => {
 
   it('starts over in order when the call fails, and still refuses', async () => {
     stored.set('block', activeBlock());
-    answer = (name) => (name === TOGETHER ? down() : undefined);
+    binding.answer = (name) => (name === TOGETHER ? down() : undefined);
     expectBlocked(await request());
     expect(calls.slice(0, 2)).toEqual([TOGETHER, 'switches']);
     expect(calls).toContain('block');
@@ -249,7 +266,7 @@ describe('proxy guard reads', () => {
     ],
   ])('looks the block up again when its answer %s', async (_, damage) => {
     stored.set('block', activeBlock());
-    answer = async (name, rpc) => {
+    binding.answer = async (name, rpc) => {
       if (name !== TOGETHER) return undefined;
       const reply = fromStore(rpc);
       return { ...reply, steps: damage(reply.steps) };
@@ -260,7 +277,7 @@ describe('proxy guard reads', () => {
 
   it('keeps both protections on when the switches cannot be read', async () => {
     stored.set('block', activeBlock());
-    answer = (name) => (name.includes('switches') ? down() : undefined);
+    binding.answer = (name) => (name.includes('switches') ? down() : undefined);
     expectBlocked(await request());
     await trustAsked();
     stored.delete('block');
@@ -270,7 +287,7 @@ describe('proxy guard reads', () => {
   });
 
   it('still reaches the limiter when no lookup can be read', async () => {
-    answer = (name) => (name === 'limit' ? undefined : down());
+    binding.answer = (name) => (name === 'limit' ? undefined : down());
     expect(await request()).toBeNull();
     expect(calls.at(-1)).toBe('limit');
   });
@@ -301,7 +318,7 @@ describe('proxy guard reads', () => {
 
     it('does not count the stalled call, and starts over', async () => {
       const failures: (number | undefined)[] = [];
-      answer = async (name) => {
+      binding.answer = async (name) => {
         failures.push((await breaker())?.failures);
         return name === TOGETHER ? never() : undefined;
       };
@@ -322,7 +339,7 @@ describe('proxy guard reads', () => {
       ['with three requests at once', 3, 0],
       ['after two earlier timeouts', 1, 2],
     ])('refuses while trust hangs, %s', async (_, requests, timeouts) => {
-      answer = (name) => (name.includes('trust') ? never() : undefined);
+      binding.answer = (name) => (name.includes('trust') ? never() : undefined);
       await timeOut(timeouts);
       expect((await breaker())?.failures ?? 0).toBe(timeouts);
       const responses = await Promise.all(
@@ -333,7 +350,7 @@ describe('proxy guard reads', () => {
 
     it('refuses with the first request after an outage while trust hangs', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
-      answer = (name) => (name.includes('trust') ? never() : undefined);
+      binding.answer = (name) => (name.includes('trust') ? never() : undefined);
       await timeOut(3);
       expect((await breaker())?.openedAt).not.toBeNull();
       await request();
@@ -349,13 +366,21 @@ describe('proxy guard reads', () => {
 
     it('refuses when all calls of the first one and a half timeouts are lost', async () => {
       const recovers = Date.now() + 150;
-      answer = () => (Date.now() < recovers ? never() : undefined);
+      binding.answer = () => (Date.now() < recovers ? never() : undefined);
       expectBlocked(await request());
       expect(calls.slice(0, 2)).toEqual([TOGETHER, 'switches']);
     });
   });
 
   it('never takes a trust value for a block when no block is asked for', async () => {
+    // Deliver a late trust read after the next binding is ready.
+    const { selectAbuseGuard } = await import('../abuse-guard/select.js');
+    const previous = selectAbuseGuard('proxy');
+    if (previous.kind !== 'durable-object')
+      throw new Error('guard not selected');
+    await installGuard();
+    await previous.client.mget(['old-session', 'old-ip']);
+
     stored.set('trust', activeBlock());
     expect(
       await request({ cookie: 'sb-test-auth-token=synthetic' })
@@ -385,7 +410,7 @@ describe('proxy guard reads', () => {
     const { configureAbuseGuardRuntime } =
       await import('../abuse-guard/select.js');
     configureAbuseGuardRuntime({
-      binding: { run },
+      binding,
       pepper: PEPPER,
       families: 'ratelimit',
     });

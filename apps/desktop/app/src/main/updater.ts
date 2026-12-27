@@ -1,12 +1,19 @@
+import type { UpdateNow } from '../shared/settings.ts';
 import { UPDATE_RELEASES_URL } from './config.ts';
 
 /** The part of Electron's `autoUpdater` this app relies on. */
 export type UpdateBackend = {
   setFeedURL(options: { url: string; serverType: 'json' }): void;
   checkForUpdates(): void;
-  quitAndInstall(): void;
   on(event: 'error', listener: (error: Error) => void): unknown;
-  on(event: 'update-downloaded', listener: () => void): unknown;
+  on(
+    event:
+      | 'checking-for-update'
+      | 'update-available'
+      | 'update-not-available'
+      | 'update-downloaded',
+    listener: () => void
+  ): unknown;
 };
 
 export type UpdaterOptions = {
@@ -23,8 +30,8 @@ export type UpdaterOptions = {
    * yet. If this throws, the update is not installed.
    */
   unpacked: () => void;
-  /** An update is downloaded and can be installed. */
-  ready?: () => void;
+  /** `now` is another one. */
+  changed?: () => void;
 };
 
 export type Updater = {
@@ -35,20 +42,10 @@ export type Updater = {
     | 'unsupported-platform'
     | 'invalid-feed'
     | 'unavailable';
+  /** What it is doing. Null where it does nothing. */
+  readonly now: UpdateNow | null;
   check(): void;
-  /** Installs a downloaded update and opens the app again. */
-  install(): void;
 };
-
-/**
- * Where this account may not replace the app, macOS asks for the password of
- * an administrator once the update is downloaded. These are its codes for
- * "Cancel" and for no right password.
- */
-const REFUSED: readonly unknown[] = [-60006, -60005];
-
-const isRefused = (error: Error & { code?: unknown; domain?: unknown }) =>
-  error.domain === 'NSOSStatusErrorDomain' && REFUSED.includes(error.code);
 
 /** The normalized address must be the same text, so `..` cannot leave the path. */
 function isReleaseFeed(raw: string): boolean {
@@ -78,19 +75,28 @@ export function createUpdater({
   log = console.warn,
   unpacked,
   failed = () => {},
-  ready = () => {},
+  changed = () => {},
 }: UpdaterOptions): Updater {
   const inert = (status: Updater['status']): Updater => ({
     status,
+    now: null,
     check() {},
-    install() {},
   });
   if (feedUrl === null) return inert('no-feed');
   if (!isPackaged) return inert('development');
   if (platform !== 'darwin') return inert('unsupported-platform');
   if (!isReleaseFeed(feedUrl)) return inert('invalid-feed');
 
+  let now: UpdateNow = { is: 'idle', at: null };
+  const become = (is: UpdateNow['is']) => {
+    // A new version that is here already stays the news.
+    if (now.is === 'ready') return;
+    const isAnswer = is !== 'checking' && is !== 'loading';
+    now = { is, at: isAnswer ? Date.now() : now.at };
+    changed();
+  };
   const report = (error: unknown) => {
+    become('failed');
     log(
       `[updater] ${error instanceof Error ? error.message : 'Unknown error'}`
     );
@@ -98,14 +104,14 @@ export function createUpdater({
   };
   // macOS installs a downloaded update when the app quits.
   let downloaded = false;
-  // Another look would download it all and ask again. The next start may.
+  // Another look would download it all and fail again. The next start may.
   let refused = false;
   try {
     const backend = loadBackend();
-    backend.on('error', (error) => {
-      refused ||= isRefused(error);
-      report(error);
-    });
+    backend.on('error', report);
+    backend.on('checking-for-update', () => become('checking'));
+    backend.on('update-available', () => become('loading'));
+    backend.on('update-not-available', () => become('none'));
     backend.on('update-downloaded', () => {
       try {
         unpacked();
@@ -115,22 +121,18 @@ export function createUpdater({
         return;
       }
       downloaded = true;
-      ready();
+      become('ready');
     });
     backend.setFeedURL({ url: feedUrl, serverType: 'json' });
     return {
       status: 'enabled',
+      get now() {
+        return now;
+      },
       check() {
         if (downloaded || refused) return;
         try {
           backend.checkForUpdates();
-        } catch (error) {
-          report(error);
-        }
-      },
-      install() {
-        try {
-          backend.quitAndInstall();
         } catch (error) {
           report(error);
         }
