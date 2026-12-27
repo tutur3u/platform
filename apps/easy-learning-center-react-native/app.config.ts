@@ -84,6 +84,7 @@ const config: ExpoConfig = {
       : ['./plugins/with-no-push-entitlement.js']),
     './plugins/with-unsigned-release.js',
     './plugins/with-hidden-recents.js',
+    './plugins/with-ios-scene.js',
   ],
   // Public client values only. Release builds refuse sign-in while any is
   // missing or is not HTTPS; see src/config/env.ts.

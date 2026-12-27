@@ -52,6 +52,7 @@ compile() {
     -destination generic/platform=iOS \
     -archivePath "$out/EASY.xcarchive" \
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+  bash distribution/check-ios-scene.sh "$out/EASY.xcarchive/Products/Applications/EASYLearningCenter.app"
   COPYFILE_DISABLE=1 tar -czf "$compiled" -C "$out" EASY.xcarchive
   echo "Unsigned archive: $(sha256 "$compiled")"
 }

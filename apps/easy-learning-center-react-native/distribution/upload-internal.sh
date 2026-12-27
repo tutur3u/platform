@@ -23,6 +23,7 @@ shopt -s nullglob
 apps=(verify/Payload/*.app)
 [[ ${#apps[@]} = 1 ]]
 app="${apps[0]}"
+bash "$(dirname "$checker")/check-ios-scene.sh" "$app"
 value() { /usr/libexec/PlistBuddy -c "Print $1" "$app/Info.plist"; }
 # App Store Connect 6849739906. Never accept a bundle choice from the caller.
 [[ "$(value CFBundleIdentifier)" = com.tuturuuu.partner.easylearningcenter ]]

@@ -18,6 +18,7 @@ shopt -s nullglob
 apps=("$dir"/Payload/*.app)
 [ "${#apps[@]}" -eq 1 ] || fail "expected one app"
 app="${apps[0]}"
+bash distribution/check-ios-scene.sh "$app"
 
 # Name, ID, version and servers, as built in.
 configs=("$app"/EXConstants.bundle/app.config)
