@@ -110,7 +110,9 @@ export const readsGraphqlFromStdin = (argv: string[]) =>
 /** Everything a GraphQL call sends; undefined for any other call. */
 export function graphqlText(argv: string[], stdin = '') {
   const files = graphqlFiles(argv);
-  return files && [argv.join(' '), stdin, ...files.map(readInputFile)].join(' ');
+  return (
+    files && [argv.join(' '), stdin, ...files.map(readInputFile)].join(' ')
+  );
 }
 
 /** `owner/repo` of a REST path, or null when it holds a placeholder. */
@@ -148,7 +150,9 @@ export function classifyGh(argv: string[], stdin = ''): GhClassification {
   return {
     createsPr: true,
     via: 'api rest',
-    explicitRepo: id ? repoById(id) : (namedRepo(owner!, repo!) ?? explicitRepo),
+    explicitRepo: id
+      ? repoById(id)
+      : (namedRepo(owner!, repo!) ?? explicitRepo),
   };
 }
 

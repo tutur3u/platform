@@ -60,8 +60,7 @@ export function classifyGhIssue(
     return asksForHelp(argv)
       ? undefined
       : { via: 'issue create', repo: repoFlag(argv) };
-  if (command !== 'api' || apiArgs(argv).switches.has('help'))
-    return undefined;
+  if (command !== 'api' || apiArgs(argv).switches.has('help')) return undefined;
   const graphql = graphqlText(argv, stdin);
   if (graphql !== undefined)
     return /\bcreateIssue\b/iu.test(graphql)

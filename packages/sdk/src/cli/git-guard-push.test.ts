@@ -510,9 +510,9 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
         ]).status
       ).toBe(0);
       expect(tag('my-backup').status).toBe(0);
-      expect(git(['push', 'origin', ':refs/tags/my-backup'], clean).status).toBe(
-        0
-      );
+      expect(
+        git(['push', 'origin', ':refs/tags/my-backup'], clean).status
+      ).toBe(0);
     });
 
     it('refuses while the guard is broken, with one logged exception', () => {
