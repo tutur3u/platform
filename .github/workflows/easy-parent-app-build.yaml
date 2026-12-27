@@ -350,7 +350,7 @@ jobs:
     outputs:
       tested_sha: ${{ steps.launch.outputs.tested_sha }}
     runs-on: xcode-27
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
       BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
     steps:

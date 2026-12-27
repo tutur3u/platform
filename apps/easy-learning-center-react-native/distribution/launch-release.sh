@@ -2,6 +2,7 @@
 # Runs only in the credential-free compile job, after both compiles.
 set -euo pipefail
 source distribution/common.sh
+source distribution/launch-simulator.sh
 refuse_credentials
 read_build "$1" "$2"
 export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
@@ -53,11 +54,8 @@ import json,sys
 devices=json.load(sys.stdin)["devices"]
 print(next(d["udid"] for runtime, phones in devices.items() if ".iOS-27-" in runtime for d in phones if d["name"].startswith("iPhone")))
 ')"
-xcodebuild test-without-building -xctestrun "${tests[0]}" \
-  -destination "platform=iOS Simulator,id=$device" -parallel-testing-enabled NO \
-  -collect-test-diagnostics never -test-timeouts-enabled YES \
-  -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 240 \
-  -only-testing:EASYLaunchTests/EASYLaunchTests/testReleaseLaunch | tee "$out/launch.log"
-grep -Eq 'Test [Cc]ase .*testReleaseLaunch.* passed' "$out/launch.log" || fail "missing release launch result"
+bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$sim/Info.plist")"
+[[ -n "$bundle_id" ]] || fail "missing simulator app identifier"
+check_release_launch "$device" "$sim" "$bundle_id" "${tests[0]}"
 same_file "$sim/main.jsbundle" "$tested"
 echo "tested_sha=$tested" >> "${GITHUB_OUTPUT:?}"

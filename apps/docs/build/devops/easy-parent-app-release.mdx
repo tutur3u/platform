@@ -368,7 +368,12 @@ Device and simulator builds run in parallel. Only these credential-free jobs
 cache Bun downloads, CocoaPods and compiler results. Both artifacts remain
 available for one day. A separate job verifies both hashes and launches a Release simulator app on an
 iOS 27 iPhone. It uses the archived JavaScript and requires the same embedded
-configuration. The check opens the sample family in a preview or waits for
+configuration. Before XCTest, the job waits for simulator boot, installs and
+starts the app, then terminates and uninstalls it to clear warmup state.
+Check the boot, install and start durations in the job log. Only a single
+Xcode timeout at the initial launch allows one retry after a simulator restart.
+A crash, failed screen assertion or relaunch timeout stops the job.
+The check opens the sample family in a preview or waits for
 sign-in on the connected path. It then checks about 15 seconds in the foreground,
 a return from the background and a second cold start. A missing simulator,
 a missing result or a crash stops signing and delivery. The check isolates
