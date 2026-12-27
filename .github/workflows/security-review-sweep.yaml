@@ -1,20 +1,20 @@
 name: Security Review Sweep
 
-# Trusted backstop for review revocation. The review relay
-# (security-review-recheck.yaml) is defined by the pull request itself, so a
-# pull request can delete or rename it and a later dismissal would never be
-# signalled. This schedule runs only default-branch code and needs no
-# pull-request-owned workflow. scripts/ci/security-review-sweep.js evaluates
-# every open pull request whose number % 24 equals the UTC hour (each one at
-# least once per 24 scheduled runs; membership by changed paths, never by
-# label), then a bounded pass over pull requests updated since the last
-# successful sweep. It posts a check only when the decision changed, and
-# re-reads the head and reviews right before each post (it spans many pull
-# requests, so it cannot hold their per-PR concurrency groups).
-# GitHub may delay or drop scheduled runs, so this bounds staleness only
-# loosely; native code-owner review remains the primary revocation control
-# (see security-cadence.mdx). Never check out, install or execute pull request
-# content here.
+# Decides the Security review check for every open pull request. A schedule runs
+# only default-branch code and needs no pull-request-owned workflow, so a pull
+# request cannot switch it off. scripts/ci/security-review-sweep.js first
+# evaluates the open pull requests whose number % 8 equals this workflow's run
+# number % 8, then the other open ones, most recently updated first and bounded.
+# So 8 consecutive run numbers cover every open one, at whatever hours they
+# start, when each run completes its slice within the budget. Membership comes
+# from changed paths, never from the label. It posts a check when the decision
+# changed or the current head has none, adds a missing label, and re-reads the
+# head and reviews right before each post (it spans many pull requests, so it
+# cannot hold their per-PR concurrency groups). A new or dismissed review counts
+# sooner through security-review-recheck.yaml and security-review-reclassify.yaml.
+# GitHub may delay or drop scheduled runs, so a new pull request or commit can
+# wait for its check. A head without the check is never an approved one.
+# Never check out, install or execute pull request content here.
 on:
   schedule:
     - cron: "30 * * * *"
@@ -31,14 +31,11 @@ jobs:
     name: Recompute labeled security reviews
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Labels are cosmetic and never written here, so pull requests are
-    # read-only and issues need no access. actions: read finds the last
-    # successful sweep for the bounded fast path.
+    # pull-requests: write only adds the missing security-review-required label.
     permissions:
-      actions: read
       checks: write
       contents: read
-      pull-requests: read
+      pull-requests: write
     steps:
       # Scheduled runs always use the latest default-branch commit (GITHUB_SHA).
       - name: Check out the default-branch classifier only

@@ -167,7 +167,6 @@ test('drafts retain light PR checks and every security job', () => {
     'security-checks.yaml': ['scope', 'secrets'],
     'codeql.yml': ['scope', 'analyze'],
     'security-egress-contract.yaml': ['check-ci', 'contract'],
-    'security-review-classifier.yaml': ['classify'],
   })) {
     for (const id of ids) {
       assert.equal(

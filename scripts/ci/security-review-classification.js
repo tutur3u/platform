@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-// Runs from the default branch in security-review-classifier.yaml
-// (pull_request_target) and security-review-reclassify.yaml (workflow_run after
-// a review is submitted or dismissed); security-review-sweep.js reuses it for
-// the scheduled sweep of labeled open pull requests. It never reads or executes
+// Runs from the default branch in security-review-reclassify.yaml (workflow_run
+// after a review is submitted or dismissed); security-review-sweep.js reuses it
+// for the scheduled sweep of every open pull request. It never reads or runs
 // pull request content: it lists the PR's file names and current reviews
 // through the API, classifies them with the default branch's security-paths.js,
 // labels the PR and records a check run.
@@ -172,7 +171,7 @@ async function paginate(path, limit) {
 // A review relay carries only the head owner, branch and SHA of the reviewed
 // pull request. They are lookup keys: the open PR whose live head still matches
 // is re-read from the API, so a spoofed signal can only cause an honest
-// recomputation. A head that moved on was already reclassified on synchronize.
+// recomputation. A head that moved on is left to the scheduled sweep.
 async function resolveRelayedPullRequest(repo) {
   const owner = env.TRIGGER_HEAD_OWNER ?? '';
   const branch = env.TRIGGER_HEAD_BRANCH ?? '';
@@ -294,7 +293,7 @@ function failedDecision() {
     categories: [],
     conclusion: 'action_required',
     required: true,
-    title: 'Security review could not be evaluated; re-run the classifier',
+    title: 'Security review could not be evaluated; the next sweep retries it',
   };
 }
 
@@ -302,8 +301,10 @@ function failedDecision() {
 // request serialize on the repository-wide concurrency group
 // security-review-pr-<number>; the sweep cannot, so every writer also re-reads
 // the live head and reviews immediately before posting and stays silent when
-// the head moved (a newer run owns it). A success therefore always reflects
-// the reviews as they were just before the post. Any evaluation error posts
+// the head moved (a newer run owns it). Nothing is read between the reviews and
+// a success. GitHub has no conditional write, so a review dismissed in the
+// moment between that read and the post can still be followed by a success,
+// until the next evaluation revokes it. Any evaluation error posts
 // action_required first; deduplication (sweep only) and labels are
 // best-effort and can never suppress that post.
 async function reclassify(
@@ -312,14 +313,28 @@ async function reclassify(
   { applyLabels = true, onlyIfChanged = false } = {}
 ) {
   assertShape(repo, pr.number, pr.headSha);
+  // The recorded conclusion, or undefined when unknown (then always post).
+  const recorded = async () => {
+    try {
+      return await latestCheckConclusion(repo, pr.headSha);
+    } catch (error) {
+      console.log(
+        `::warning::#${pr.number}: check lookup failed (${error.message}); posting anyway.`
+      );
+      return undefined;
+    }
+  };
   let decision;
   let evaluationError;
+  let before;
   try {
     const input = await decisionInput(repo, pr);
+    // Looked up before the final reads, so it cannot delay a success.
+    if (onlyIfChanged) before = await recorded();
     // Final re-read inside the per-PR boundary, right before the post.
     if ((await liveHead(repo, pr.number)) !== pr.headSha) {
       console.log(
-        `#${pr.number}: the head moved or the pull request closed; a newer run classifies it.`
+        `#${pr.number}: the head moved or the pull request closed; the next sweep covers an open one.`
       );
       return { decision: null, posted: false };
     }
@@ -342,16 +357,11 @@ async function reclassify(
   const summary = evaluationError
     ? `### ${decision.title}`
     : summarize(decision);
-  let unchanged = false;
-  if (onlyIfChanged && !evaluationError) {
-    try {
-      unchanged =
-        (await latestCheckConclusion(repo, pr.headSha)) === decision.conclusion;
-    } catch (error) {
-      console.log(
-        `::warning::#${pr.number}: check lookup failed (${error.message}); posting anyway.`
-      );
-    }
+  let unchanged = !evaluationError && before === decision.conclusion;
+  // Another writer may have posted a success since the first lookup. Look again
+  // before leaving out a revocation.
+  if (unchanged && decision.conclusion !== 'success') {
+    unchanged = (await recorded()) === decision.conclusion;
   }
   if (!unchanged) await postCheck(repo, pr.headSha, decision, summary);
   if (evaluationError) throw evaluationError;
