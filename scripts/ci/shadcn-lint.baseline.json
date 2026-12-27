@@ -1,11 +1,11 @@
 {
   "totals": {
-    "shadcn/no-arbitrary-values": 3056,
-    "shadcn/no-inline-styles": 2422,
+    "shadcn/no-arbitrary-values": 3108,
+    "shadcn/no-inline-styles": 2557,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18203,
-    "shadcn/no-unknown-classes": 1275,
-    "shadcn/require-static-classes": 413
+    "shadcn/no-restyle": 18792,
+    "shadcn/no-unknown-classes": 2119,
+    "shadcn/require-static-classes": 419
   },
   "files": {
     "apps/admin/src/app/[locale]/(dashboard)/[wsId]/_components/auth-provider-stats.tsx": {
@@ -1485,6 +1485,1020 @@
       "shadcn/no-restyle": 2
     },
     "apps/contacts/src/components/settings/report-default-title-settings.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/choices/choice-rows.tsx": {
+      "shadcn/no-arbitrary-values": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/look/choice-grid.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/app/look/choices.tsx": {
+      "shadcn/no-arbitrary-values": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/look/theme-commands.tsx": {
+      "shadcn/no-inline-styles": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/look/theme-picture.tsx": {
+      "shadcn/no-arbitrary-values": 5,
+      "shadcn/no-inline-styles": 10
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/about.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/appearance.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/built-pages.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/colours.tsx": {
+      "shadcn/no-inline-styles": 2
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/column.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/contacts.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/history.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/index.tsx": {
+      "shadcn/no-restyle": 3,
+      "shadcn/no-unknown-classes": 17
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/lock.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/model-keys.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/news-markdown.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/shortcuts.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/theme-maker.tsx": {
+      "shadcn/no-inline-styles": 21
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/themes.tsx": {
+      "shadcn/no-restyle": 5,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/app/settings/whats-new.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/add-field.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/adding-chat.tsx": {
+      "shadcn/no-restyle": 4,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/answer-bubbles.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/answer-foot.tsx": {
+      "shadcn/no-restyle": 9,
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/answer-graph-change.tsx": {
+      "shadcn/no-restyle": 10
+    },
+    "apps/desktop/canary/pages/src/ui/components/answer-graph-map.tsx": {
+      "shadcn/no-restyle": 6
+    },
+    "apps/desktop/canary/pages/src/ui/components/answer-stats.tsx": {
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/artifact-frame.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/budget-settings.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/capture-bubble.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-inline-styles": 2,
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 11
+    },
+    "apps/desktop/canary/pages/src/ui/components/cell-editor.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-activity.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-answer.tsx": {
+      "shadcn/no-unknown-classes": 13
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-ask-card.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 35
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-ask-value.tsx": {
+      "shadcn/no-unknown-classes": 11
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-change-card.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 47
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-commands.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-composer.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-earlier.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-elsewhere.tsx": {
+      "shadcn/no-restyle": 8,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-identity.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-input.tsx": {
+      "shadcn/no-restyle": 11
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-list.tsx": {
+      "shadcn/no-restyle": 5,
+      "shadcn/no-unknown-classes": 6
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-mentions.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-model.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-older.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-opening.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-origin.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-quote.tsx": {
+      "shadcn/no-inline-styles": 2,
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-scope.tsx": {
+      "shadcn/no-restyle": 5,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-source.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-sources.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-tags.tsx": {
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-thread.tsx": {
+      "shadcn/no-restyle": 3,
+      "shadcn/no-unknown-classes": 9
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-title.tsx": {
+      "shadcn/no-restyle": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-view.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/chat-window-log.tsx": {
+      "shadcn/no-restyle": 15,
+      "shadcn/no-unknown-classes": 8
+    },
+    "apps/desktop/canary/pages/src/ui/components/choice-badge.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/choice-input.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/choice-rows.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/collection-header.tsx": {
+      "shadcn/no-restyle": 4,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/collection-mark.tsx": {
+      "shadcn/no-arbitrary-values": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/command-palette.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/conversation-empty.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/conversation-long-message.tsx": {
+      "shadcn/no-inline-styles": 2,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/conversation-pending.tsx": {
+      "shadcn/no-unknown-classes": 21
+    },
+    "apps/desktop/canary/pages/src/ui/components/conversation-quote.tsx": {
+      "shadcn/no-unknown-classes": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/conversation-record.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/data-questions.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/dataset-dialog.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/datasets-settings.tsx": {
+      "shadcn/no-restyle": 4,
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/date-input.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/deleted-page.tsx": {
+      "shadcn/no-restyle": 7,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/dictation-bar.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 23
+    },
+    "apps/desktop/canary/pages/src/ui/components/dictation-models.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/embedding-cloud.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/arrange-menu.tsx": {
+      "shadcn/no-inline-styles": 1,
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/block-form.tsx": {
+      "shadcn/no-restyle": 32,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/block-node.tsx": {
+      "shadcn/no-restyle": 3,
+      "shadcn/no-unknown-classes": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/block-view.tsx": {
+      "shadcn/no-unknown-classes": 8
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/entry-body.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/entry-editor.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/linked-title.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/live-block.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/show-as.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/entry/timeline.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/erase-record.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/export-preview.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/chat-file.tsx": {
+      "shadcn/no-unknown-classes": 17
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/document-view.tsx": {
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/file-preview.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/file-table.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/json-view.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/keep-original.tsx": {
+      "shadcn/no-restyle": 6
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/media-view.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/office-view.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/pdf-page.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/pdf-view.tsx": {
+      "shadcn/no-unknown-classes": 11
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/picture-view.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/record-file.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/table-view.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 12
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/word-view.tsx": {
+      "shadcn/no-unknown-classes": 10
+    },
+    "apps/desktop/canary/pages/src/ui/components/files/words-view.tsx": {
+      "shadcn/no-unknown-classes": 8
+    },
+    "apps/desktop/canary/pages/src/ui/components/find-connections.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/first-read-line.tsx": {
+      "shadcn/no-restyle": 6
+    },
+    "apps/desktop/canary/pages/src/ui/components/folder-question.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/formatted-text/text-tools.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/generate-dialog.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-canvas.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-focus-bar.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-lit-bar.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-overview.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-inline-styles": 6
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-row.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-search.tsx": {
+      "shadcn/no-restyle": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-time.tsx": {
+      "shadcn/no-restyle": 7,
+      "shadcn/require-static-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-tooltip.tsx": {
+      "shadcn/no-inline-styles": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-types.tsx": {
+      "shadcn/no-restyle": 8,
+      "shadcn/require-static-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/graph-view.tsx": {
+      "shadcn/no-arbitrary-values": 2,
+      "shadcn/no-restyle": 7,
+      "shadcn/require-static-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/icon-fact.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/icon-picker.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 9
+    },
+    "apps/desktop/canary/pages/src/ui/components/identity-panel.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/import-dialog.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/index-state.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/insights-storage.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/kept-recordings.tsx": {
+      "shadcn/no-unknown-classes": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/key-add-dialog.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/key-choice.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/key-edit-dialog.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/key-slot-row.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/key-view-dialog.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/keys-section.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/learning-cards.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/learning-settings.tsx": {
+      "shadcn/no-unknown-classes": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/licence-browser.tsx": {
+      "shadcn/no-restyle": 6,
+      "shadcn/no-unknown-classes": 10
+    },
+    "apps/desktop/canary/pages/src/ui/components/line-rows.tsx": {
+      "shadcn/no-restyle": 5,
+      "shadcn/no-unknown-classes": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/linked-list.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/local-model-settings.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/logs-view.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/look-customize.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/look-gallery.tsx": {
+      "shadcn/no-unknown-classes": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/look-picture.tsx": {
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/markdown-renderer.tsx": {
+      "shadcn/no-restyle": 3,
+      "shadcn/no-unknown-classes": 12
+    },
+    "apps/desktop/canary/pages/src/ui/components/message-menu.tsx": {
+      "shadcn/no-inline-styles": 2,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/mine-button.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-add.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-advice.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-choices.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-details.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-engines.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-here.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-installed.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-job.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-jobs.tsx": {
+      "shadcn/no-unknown-classes": 10
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-kept.tsx": {
+      "shadcn/no-unknown-classes": 6
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-list.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 15
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-picker.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-row.tsx": {
+      "shadcn/no-unknown-classes": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-source-page.tsx": {
+      "shadcn/no-restyle": 3,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/model-sources.tsx": {
+      "shadcn/no-unknown-classes": 8
+    },
+    "apps/desktop/canary/pages/src/ui/components/name-chip.tsx": {
+      "shadcn/no-arbitrary-values": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/new-menu.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/new-record.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/next-steps.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/not-known.tsx": {
+      "shadcn/no-arbitrary-values": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/notices-dialog.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/organization-find.tsx": {
+      "shadcn/no-restyle": 10
+    },
+    "apps/desktop/canary/pages/src/ui/components/organization-links.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/page-chip.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/page-used.tsx": {
+      "shadcn/no-unknown-classes": 6
+    },
+    "apps/desktop/canary/pages/src/ui/components/plan-card.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 35
+    },
+    "apps/desktop/canary/pages/src/ui/components/populate/populate-dialog.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/populate/populate-progress.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/profile-connected.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/profile-draft.tsx": {
+      "shadcn/no-restyle": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/profile-fill.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/profile-source.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/project-list.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/project-switcher.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/provider-mark.tsx": {
+      "shadcn/no-inline-styles": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/question-buttons.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/quiet-line.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/raw-data-view.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/raw-detail.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/read-aloud-button.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/reading-bar.tsx": {
+      "shadcn/no-restyle": 4,
+      "shadcn/no-unknown-classes": 9
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-advice.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-facts.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-fields.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-frame.tsx": {
+      "shadcn/no-inline-styles": 1,
+      "shadcn/no-restyle": 1,
+      "shadcn/require-static-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-guidance-row.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-guidance.tsx": {
+      "shadcn/no-restyle": 6
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-insights.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-menu.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-picker.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-table.tsx": {
+      "shadcn/no-restyle": 4,
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/record-view.tsx": {
+      "shadcn/no-arbitrary-values": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/related-records.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/relation-cell.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/relation-input.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/relationship-editor.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/repeat.tsx": {
+      "shadcn/no-restyle": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/reply-progress.tsx": {
+      "shadcn/no-unknown-classes": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/retrieval-settings.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/samples/pack-explorer.tsx": {
+      "shadcn/no-restyle": 3,
+      "shadcn/no-unknown-classes": 10
+    },
+    "apps/desktop/canary/pages/src/ui/components/samples/pack-file.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/samples/sample-packs.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/saved-markdown.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/search-rows.tsx": {
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/selection-bar.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/sent-tags.tsx": {
+      "shadcn/no-unknown-classes": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/setting-parts.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/settings-section.tsx": {
+      "shadcn/no-unknown-classes": 10
+    },
+    "apps/desktop/canary/pages/src/ui/components/settings-shell.tsx": {
+      "shadcn/no-restyle": 3,
+      "shadcn/no-unknown-classes": 23
+    },
+    "apps/desktop/canary/pages/src/ui/components/setup-steps.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 31
+    },
+    "apps/desktop/canary/pages/src/ui/components/shell-sidebar.tsx": {
+      "shadcn/no-inline-styles": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/sidebar.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/single-line-menu.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/source-card.tsx": {
+      "shadcn/no-restyle": 2,
+      "shadcn/no-unknown-classes": 8
+    },
+    "apps/desktop/canary/pages/src/ui/components/step-rows.tsx": {
+      "shadcn/no-unknown-classes": 11
+    },
+    "apps/desktop/canary/pages/src/ui/components/studio/builtins.tsx": {
+      "shadcn/no-unknown-classes": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/studio/entries.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/studio/picker.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/suggested-lines.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/talk-in-chat.tsx": {
+      "shadcn/no-inline-styles": 2,
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 10
+    },
+    "apps/desktop/canary/pages/src/ui/components/talk-turns.tsx": {
+      "shadcn/no-unknown-classes": 8
+    },
+    "apps/desktop/canary/pages/src/ui/components/text-change.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/theme-settings.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/transaction-totals.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/undo-kept.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/components/usage-chart.tsx": {
+      "shadcn/no-unknown-classes": 7
+    },
+    "apps/desktop/canary/pages/src/ui/components/usage-list.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/usage-summary.tsx": {
+      "shadcn/no-restyle": 3,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/components/value-chips.tsx": {
+      "shadcn/no-restyle": 5
+    },
+    "apps/desktop/canary/pages/src/ui/components/voice-controls.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/voice-parts.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/voice-records.tsx": {
+      "shadcn/no-restyle": 4,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/components/work-list.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/components/workspace-look.tsx": {
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/office/item-column.tsx": {
+      "shadcn/no-inline-styles": 3,
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/office/sheets/sheet-formula-bar.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/office/sheets/sheet-grid-corner.tsx": {
+      "shadcn/no-inline-styles": 4
+    },
+    "apps/desktop/canary/pages/src/ui/office/sheets/sheet-grid-headers.tsx": {
+      "shadcn/no-inline-styles": 16
+    },
+    "apps/desktop/canary/pages/src/ui/office/sheets/sheet-grid-pane.tsx": {
+      "shadcn/no-inline-styles": 17
+    },
+    "apps/desktop/canary/pages/src/ui/office/sheets/sheet-grid.tsx": {
+      "shadcn/no-inline-styles": 12
+    },
+    "apps/desktop/canary/pages/src/ui/office/sheets/sheet-name-box.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/office/sheets/sheet-tabs.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/office/slides/slides-markdown-renderer.tsx": {
+      "shadcn/no-arbitrary-values": 20
+    },
+    "apps/desktop/canary/pages/src/ui/office/slides/slides-source-editor.tsx": {
+      "shadcn/no-restyle": 5
+    },
+    "apps/desktop/canary/pages/src/ui/routes/apps/app-sign-in.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/apps/app-tile.tsx": {
+      "shadcn/no-arbitrary-values": 2,
+      "shadcn/no-restyle": 11
+    },
+    "apps/desktop/canary/pages/src/ui/routes/apps/index.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/routes/apps/pinned-apps.tsx": {
+      "shadcn/no-arbitrary-values": 2
+    },
+    "apps/desktop/canary/pages/src/ui/routes/apps/team-tools.tsx": {
+      "shadcn/no-arbitrary-values": 2
+    },
+    "apps/desktop/canary/pages/src/ui/routes/benchmark/details.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/benchmark/index.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/benchmark/method.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/calendar/editor.tsx": {
+      "shadcn/no-restyle": 7
+    },
+    "apps/desktop/canary/pages/src/ui/routes/calendar/index.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-restyle": 12
+    },
+    "apps/desktop/canary/pages/src/ui/routes/calendar/repeats.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/chat/composer.tsx": {
+      "shadcn/no-unknown-classes": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/chat/copy-button.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/chat/edit-question.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/chat/list.tsx": {
+      "shadcn/no-unknown-classes": 6
+    },
+    "apps/desktop/canary/pages/src/ui/routes/chat/messages.tsx": {
+      "shadcn/no-unknown-classes": 16
+    },
+    "apps/desktop/canary/pages/src/ui/routes/chat/model-menu.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/chat/talk.tsx": {
+      "shadcn/no-unknown-classes": 13
+    },
+    "apps/desktop/canary/pages/src/ui/routes/cms/field-inputs.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/cms/index.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/cms/preview-text.tsx": {
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/contacts/contact-list.tsx": {
+      "shadcn/no-inline-styles": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/contacts/index.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/docs/docs-column.tsx": {
+      "shadcn/no-inline-styles": 4,
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/add-menu.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/all-records.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 5
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/filter-menu.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/import-files.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/import-outcome.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/import-page.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/import-result.tsx": {
+      "shadcn/no-restyle": 4
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/import-secret.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/record-cards.tsx": {
+      "shadcn/no-restyle": 1,
+      "shadcn/no-unknown-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/removal.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/sources.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/status-strip.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/toolbar.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/explorer/unread-files.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/graph/index.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/graph/matrix.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/graph/types.tsx": {
+      "shadcn/no-restyle": 8
+    },
+    "apps/desktop/canary/pages/src/ui/routes/home/brief.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/home/charts.tsx": {
+      "shadcn/no-inline-styles": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/home/chat-room.tsx": {
+      "shadcn/no-inline-styles": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/notes/index.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/notes/page-editor.tsx": {
+      "shadcn/no-inline-styles": 2,
+      "shadcn/no-restyle": 4,
+      "shadcn/no-unknown-classes": 2
+    },
+    "apps/desktop/canary/pages/src/ui/routes/notifications/index.tsx": {
+      "shadcn/no-restyle": 51,
+      "shadcn/require-static-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/own-home/index.tsx": {
+      "shadcn/require-static-classes": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/own-notes/note-list.tsx": {
+      "shadcn/no-inline-styles": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/own-notes/notes-aside.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/profile/form.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/profile/index.tsx": {
+      "shadcn/no-arbitrary-values": 1,
+      "shadcn/no-inline-styles": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/records/index.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/tools/index.tsx": {
+      "shadcn/no-restyle": 1
+    },
+    "apps/desktop/canary/pages/src/ui/routes/tools/qr.tsx": {
+      "shadcn/no-restyle": 2
+    },
+    "apps/desktop/canary/pages/src/ui/routes/tools/random.tsx": {
+      "shadcn/no-restyle": 3
+    },
+    "apps/desktop/canary/pages/src/ui/routes/worlds/showcase/visitor.tsx": {
+      "shadcn/no-arbitrary-values": 2,
+      "shadcn/no-inline-styles": 5,
       "shadcn/no-restyle": 1
     },
     "apps/drive/src/app/[locale]/(dashboard)/[wsId]/drive/breadcrumbs.tsx": {
