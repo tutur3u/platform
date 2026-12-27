@@ -206,7 +206,7 @@ describe('FinanceDebtsScreen', () => {
     expect(screen.queryByTestId('finance-debt-sheet')).toBeNull();
   });
 
-  test('reads typed and pasted EN/VI amounts, rates 7,125/7.125, and saves stored debt unchanged in VI', async () => {
+  test('reads typed and pasted EN/VI amounts, rates 7,125/7.125, and preserves fractional input for correction in VI', async () => {
     const onSaveDebt = jest.fn().mockResolvedValue(undefined);
     const storedDebt: FinanceDebtItem = {
       ...debts[0]!,
@@ -237,7 +237,7 @@ describe('FinanceDebtsScreen', () => {
       </ThemeProvider>
     );
 
-    // Stored fractional principal and rate open with Vietnamese comma and save unchanged.
+    // A stored fractional amount stays visible until corrected.
     await fireEvent.press(screen.getByTestId('finance-debt-edit-debt-stored'));
     expect(screen.getByTestId('finance-debt-amount-input').props.value).toBe(
       '100,50'
@@ -246,10 +246,17 @@ describe('FinanceDebtsScreen', () => {
       '7,125'
     );
     await fireEvent.press(screen.getByTestId('finance-debt-save'));
+    expect(onSaveDebt).not.toHaveBeenCalled();
+    expect(screen.getByText(/Nhập số tiền nguyên/)).toBeOnTheScreen();
+    await fireEvent.changeText(
+      screen.getByTestId('finance-debt-amount-input'),
+      '101'
+    );
+    await fireEvent.press(screen.getByTestId('finance-debt-save'));
     expect(onSaveDebt).toHaveBeenLastCalledWith(
       expect.objectContaining({
         id: 'debt-stored',
-        principalAmount: '100.5',
+        principalAmount: '101',
         interestRate: '7.125',
       })
     );
@@ -275,20 +282,20 @@ describe('FinanceDebtsScreen', () => {
         'en',
         'USD',
         [
-          ['100.50', '100.5'],
-          ['100,50', '100.5'],
-          ['1.250,50', '1250.5'],
-          ['1,250.50', '1250.5'],
+          ['100.00', '100'],
+          ['100,00', '100'],
+          ['1.250,00', '1250'],
+          ['1,250.00', '1250'],
         ],
       ],
       [
         'vi',
         'USD',
         [
-          ['100.50', '100.5'],
-          ['100,50', '100.5'],
-          ['1.250,50', '1250.5'],
-          ['1,250.50', '1250.5'],
+          ['100.00', '100'],
+          ['100,00', '100'],
+          ['1.250,00', '1250'],
+          ['1,250.00', '1250'],
         ],
       ],
     ] as const) {
@@ -368,5 +375,76 @@ describe('FinanceDebtsScreen', () => {
     );
     await fireEvent.press(screen.getByTestId('finance-debt-save'));
     expect(onSaveDebt).toHaveBeenCalledTimes(callsBeforeRefusal);
+  });
+  test('validates dates, amounts and rates and keeps one ID through a failed create', async () => {
+    const save = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(undefined);
+    const pick = jest
+      .fn()
+      .mockResolvedValueOnce('2026-12-24')
+      .mockResolvedValueOnce('2026-12-25');
+    await render(
+      <ThemeProvider reducedMotion>
+        <FinanceDebtsScreen
+          status="ready"
+          todayIso="2026-12-25"
+          summary={summary}
+          debts={[]}
+          typeFilter="all"
+          statusFilter="all"
+          onTypeFilterChange={jest.fn()}
+          onStatusFilterChange={jest.fn()}
+          onSaveDebt={save}
+          onPickDueDate={pick}
+        />
+      </ThemeProvider>
+    );
+    const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+    const enter = (field: string, value: string) =>
+      fireEvent.changeText(
+        screen.getByTestId('finance-debt-' + field + '-input'),
+        value
+      );
+    await press('finance-debts-create');
+    await enter('name', 'Loan');
+    await enter('amount', '5.25');
+    await enter('interest', '100.001');
+    await press('finance-debt-due-date');
+    await press('finance-debt-save');
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByText(/whole amount/)).toBeOnTheScreen();
+    expect(screen.getByText(/0% to 100%/)).toBeOnTheScreen();
+    expect(screen.getByText(/on or after/)).toBeOnTheScreen();
+    await enter('amount', '5');
+    await enter('interest', '0.00');
+    await press('finance-debt-due-date');
+    await press('finance-debt-save');
+    const first = save.mock.calls[0][0];
+    save
+      .mockResolvedValueOnce({ replayed: first })
+      .mockRejectedValueOnce(new Error('offline'));
+    await enter('name', 'Corrected');
+    await press('finance-debt-save');
+    const id = save.mock.calls[0][0].client_debt_id;
+    expect(id).toMatch(/^[a-f0-9-]{36}$/);
+    expect(save.mock.calls[1][0]).toMatchObject({
+      client_debt_id: id,
+      interestRate: null,
+      interestType: null,
+      dueDate: '2026-12-25',
+    });
+    expect(save.mock.calls[2][0]).toMatchObject({ id, name: 'Corrected' });
+    expect(save.mock.calls[2][0]).not.toHaveProperty('client_debt_id');
+    await press('finance-debt-save');
+    expect(save.mock.calls[3][0]).toEqual(save.mock.calls[2][0]);
+    await press('finance-debts-create');
+    await enter('name', 'Second');
+    await enter('amount', '8');
+    await enter('interest', '100');
+    await press('finance-debt-save');
+    expect(save.mock.calls[4][0].client_debt_id).not.toBe(id);
+    expect(save.mock.calls[4][0].interestRate).toBe('100');
   });
 });

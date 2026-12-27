@@ -188,6 +188,7 @@ export interface FinanceDebtItem {
 }
 
 export interface FinanceDebtSavePayload {
+  client_debt_id?: string;
   id?: string;
   name: string;
   type: FinanceDebtType;
@@ -291,6 +292,12 @@ export interface FinanceTagSavePayload {
 
 export type FinanceStatsPeriod = 'day' | 'week' | 'month' | 'year';
 
+export interface FinanceBalanceTrend {
+  data: readonly { date: string; balance: number }[];
+  currency?: string;
+  hasSeveralCurrencies?: boolean;
+}
+
 export interface FinanceTrendPoint {
   key: string;
   label: string;
@@ -318,7 +325,7 @@ export interface FinanceStatsSummary {
   expenseLabel: string;
   isConverted?: boolean;
   hasMissingRates?: boolean;
-  trend: readonly FinanceTrendPoint[];
+  trend: readonly FinanceTrendPoint[] | FinanceBalanceTrend;
   categories: readonly FinanceCategoryBreakdownRow[];
   expenseCategories?: readonly FinanceCategoryBreakdownRow[];
   incomeCategories?: readonly FinanceCategoryBreakdownRow[];

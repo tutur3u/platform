@@ -60,7 +60,10 @@ export interface FinanceDebtsScreenProps {
   onToggleAmounts?: () => void;
   onTypeFilterChange: (type: FinanceDebtFilterType) => void;
   onStatusFilterChange: (status: FinanceDebtFilterStatus) => void;
-  onSaveDebt?: (payload: FinanceDebtSavePayload) => void | Promise<void>;
+  /** A replayed create returns the normalized fields already stored by Finance. */
+  onSaveDebt?: (
+    payload: FinanceDebtSavePayload
+  ) => void | Promise<void | { replayed: FinanceDebtSavePayload }>;
   onMarkPaid?: (debtId: string) => void | Promise<void>;
   onDeleteDebt?: (debtId: string) => void | Promise<void>;
   onPickStartDate?: (current: string | null) => Promise<string | null> | void;
@@ -113,11 +116,15 @@ export function FinanceDebtsScreen({
   const [errors, setErrors] = useState({
     name: null as string | null,
     amount: null as string | null,
+    due: null as string | null,
     rate: null as string | null,
     form: null as string | null,
     action: null as string | null,
   });
 
+  const saveTarget = useRef<{ client_debt_id: string } | { id: string } | null>(
+    null
+  );
   const scopeEpochRef = useRef(0);
   const fallbackTodayIso = useMemo(
     () => normalizeIsoDate(todayIso) ?? defaultTodayIso(),
@@ -134,6 +141,7 @@ export function FinanceDebtsScreen({
     setErrors({
       name: null,
       amount: null,
+      due: null,
       rate: null,
       form: null,
       action: null,
@@ -270,12 +278,14 @@ export function FinanceDebtsScreen({
 
   const openCreate = () => {
     if (!canManage || isNoPermission) return;
+    saveTarget.current = { client_debt_id: globalThis.expo.uuidv4() };
     setEditingId(null);
     setEditingSnapshot(null);
     setErrors((p) => ({
       ...p,
       name: null,
       amount: null,
+      due: null,
       rate: null,
       form: null,
     }));
@@ -284,12 +294,14 @@ export function FinanceDebtsScreen({
 
   const openEdit = (item: FinanceDebtItem) => {
     if (!canManage || isNoPermission) return;
+    saveTarget.current = { id: item.id };
     setEditingId(item.id);
     setEditingSnapshot(item);
     setErrors((p) => ({
       ...p,
       name: null,
       amount: null,
+      due: null,
       rate: null,
       form: null,
     }));
@@ -307,6 +319,8 @@ export function FinanceDebtsScreen({
 
   const handleSave = () => {
     if (!canManage || isNoPermission || !onSaveDebt) return;
+    const target = saveTarget.current;
+    if (!target) return;
     const submitted = latestRef.current;
     const trimmedName = submitted.name.trim();
     const parsedPrincipal = parseFinanceAmount(
@@ -316,32 +330,48 @@ export function FinanceDebtsScreen({
     );
     const rateTrimmed = submitted.interestRate.trim();
     const parsedRate =
-      rateTrimmed.length === 0 ? null : parseFinanceRate(rateTrimmed, locale);
+      rateTrimmed.length === 0
+        ? null
+        : parseFinanceRate(rateTrimmed, locale, { max: 100 });
     const rateInvalid = rateTrimmed.length > 0 && parsedRate === null;
     const startIso = normalizeIsoDate(submitted.startDate) ?? fallbackTodayIso;
     const dueIso = normalizeIsoDate(submitted.dueDate);
+    const dueInvalid = dueIso !== null && dueIso < startIso;
+    const fractional = parsedPrincipal?.includes('.');
 
     setErrors((p) => ({
       ...p,
       name: trimmedName.length === 0 ? m.financeDebtNameRequired : null,
-      amount: parsedPrincipal === null ? m.financeDebtAmountRequired : null,
-      rate: rateInvalid ? m.financeDebtAmountRequired : null,
+      amount:
+        parsedPrincipal === null
+          ? m.financeDebtAmountRequired
+          : fractional
+            ? m.financeDebtWholeAmount
+            : null,
+      rate: rateInvalid ? m.financeDebtRateRange : null,
+      due: dueInvalid ? m.financeDebtDueOrder : null,
       form: null,
     }));
-    if (trimmedName.length === 0 || parsedPrincipal === null || rateInvalid)
+    if (
+      trimmedName.length === 0 ||
+      parsedPrincipal === null ||
+      fractional ||
+      dueInvalid ||
+      rateInvalid
+    )
       return;
 
     const epoch = scopeEpochRef.current;
     saveLock.run(async () => {
-      await onSaveDebt({
-        id: editingDebt?.id,
+      const fields = {
         name: trimmedName,
         type: submitted.type,
         status: submitted.status,
         currency: submitted.currency,
         counterparty: submitted.counterparty.trim() || null,
         principalAmount: parsedPrincipal,
-        interestRate: parsedRate ? parsedRate.canonical : null,
+        interestRate:
+          parsedRate && !parsedRate.isZero ? parsedRate.canonical : null,
         interestType:
           parsedRate === null || parsedRate.isZero
             ? null
@@ -351,7 +381,23 @@ export function FinanceDebtsScreen({
         walletId:
           submitted.walletId === NO_WALLET_VALUE ? null : submitted.walletId,
         description: submitted.description.trim() || null,
-      });
+      };
+      const result = await onSaveDebt({ ...target, ...fields });
+      if (scopeEpochRef.current !== epoch || saveTarget.current !== target)
+        return;
+      if ('client_debt_id' in target) {
+        // An acknowledged create must never be retried, even if the correction fails.
+        const update = { id: target.client_debt_id };
+        saveTarget.current = update;
+        if (
+          result &&
+          (Object.keys(fields) as (keyof typeof fields)[]).some(
+            (key) => result.replayed[key] !== fields[key]
+          )
+        ) {
+          await onSaveDebt({ ...update, ...fields });
+        }
+      }
       if (scopeEpochRef.current === epoch && latestRef.current === submitted) {
         draft.reset(submitted);
         setSheetOpen(false);
@@ -523,11 +569,16 @@ export function FinanceDebtsScreen({
         walletOptions={walletOptions}
         nameError={errors.name}
         amountError={errors.amount}
+        dueError={errors.due}
         rateError={errors.rate}
         formError={errors.form}
         saving={saveLock.isLocked}
         onClose={handleCloseSheet}
-        onUpdateField={draft.updateField}
+        onUpdateField={(key, value) => {
+          if (key === 'dueDate' || key === 'startDate')
+            setErrors((p) => ({ ...p, due: null }));
+          draft.updateField(key, value);
+        }}
         onClearNameError={() => setErrors((p) => ({ ...p, name: null }))}
         onClearAmountError={() => setErrors((p) => ({ ...p, amount: null }))}
         onClearRateError={() => setErrors((p) => ({ ...p, rate: null }))}

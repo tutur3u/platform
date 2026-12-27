@@ -361,3 +361,18 @@ Compare the native mini app with the standalone web Finance dashboard in
 
 Mobile requests use the Finance repository and its bearer-authenticated endpoint
 mappings. Verify routes and response contracts before adding a new client call.
+
+## React Native preview
+
+The sample debt form accepts positive whole amounts until the debt service
+supports fractional principal. It keeps fractional input visible for correction
+and never rounds it. Interest ranges from 0% to 100%. Zero and blank both mean
+no interest. The due date can match the start date or come later.
+
+The balance trend uses the wallets' currency. When a response flags several
+currencies, the preview explains why the balances cannot be combined and keeps
+the other analytics visible. With no wallets, it omits the chart.
+
+The English and Vietnamese screen journeys in
+`FinanceDebtsScreen.test.tsx` and `FinanceStatsScreen.test.tsx` cover these
+rules. The preview does not save records to a live workspace.

@@ -49,32 +49,15 @@ export function buildScreensB1(locale: Locale): readonly ScreenEntry[] {
             netChangeLabel: '+$920.00',
             incomeLabel: '+$3,600.00',
             expenseLabel: '−$2,680.00',
-            trend: [
-              {
-                key: 'w1',
-                label: 'W1',
-                balanceLabel: '$4,450',
-                ratioPercent: 55,
-              },
-              {
-                key: 'w2',
-                label: 'W2',
-                balanceLabel: '$4,780',
-                ratioPercent: 72,
-              },
-              {
-                key: 'w3',
-                label: 'W3',
-                balanceLabel: '$4,620',
-                ratioPercent: 64,
-              },
-              {
-                key: 'w4',
-                label: 'W4',
-                balanceLabel: '$5,120',
-                ratioPercent: 92,
-              },
-            ],
+            trend: {
+              currency: 'USD',
+              data: [
+                { date: '2026-12-07', balance: 4450 },
+                { date: '2026-12-14', balance: 4780 },
+                { date: '2026-12-21', balance: 4620 },
+                { date: '2026-12-28', balance: 5120 },
+              ],
+            },
             categories: [
               {
                 id: 'cat-1',

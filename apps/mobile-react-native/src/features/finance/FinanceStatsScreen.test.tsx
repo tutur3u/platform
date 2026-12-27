@@ -124,3 +124,46 @@ describe('FinanceStatsScreen', () => {
     expect(screen.queryByTestId('finance-stats-toggle-amounts')).toBeNull();
   });
 });
+
+test('uses the wallet currency, masks balances and explains only mixed currencies', async () => {
+  const chart = (
+    trend: FinanceStatsSummary['trend'],
+    locale: 'en' | 'vi' = 'en',
+    showAmounts = true
+  ) => (
+    <ThemeProvider reducedMotion>
+      <FinanceStatsScreen
+        status="ready"
+        period="month"
+        periodHeading="December"
+        locale={locale}
+        summary={{ ...summary, trend }}
+        showAmounts={showAmounts}
+        onPeriodChange={jest.fn()}
+        onPreviousPeriod={jest.fn()}
+        onNextPeriod={jest.fn()}
+      />
+    </ThemeProvider>
+  );
+  const vnd = {
+    currency: 'VND',
+    data: [{ date: '2026-12-01', balance: 125000 }],
+  };
+  const mixed = { hasSeveralCurrencies: true, data: [] };
+  const { rerender } = await render(chart(vnd));
+  expect(screen.getByText('125.000 ₫')).toBeOnTheScreen();
+  await rerender(chart(vnd, 'en', false));
+  expect(screen.queryByText('125.000 ₫')).toBeNull();
+  await rerender(chart(mixed));
+  expect(
+    screen.getByText(/wallets use different currencies/)
+  ).toBeOnTheScreen();
+  expect(screen.queryByTestId('finance-stats-trend')).toBeNull();
+  expect(screen.getByText('Groceries')).toBeOnTheScreen();
+  await rerender(chart(mixed, 'vi'));
+  expect(
+    screen.getByText(/các ví sử dụng nhiều loại tiền tệ/)
+  ).toBeOnTheScreen();
+  await rerender(chart({ data: [] }));
+  expect(screen.queryByText('Balance trend')).toBeNull();
+});

@@ -228,6 +228,9 @@ export const viFinance2 = {
   financeDebtCounterparty: 'Đối tác',
   financeDebtCounterpartyPlaceholder: 'Cá nhân hoặc tổ chức',
   financeDebtAmountPlaceholder: '0',
+  financeDebtWholeAmount: 'Nhập số tiền nguyên, không có phần thập phân',
+  financeDebtRateRange: 'Nhập lãi suất từ 0% đến 100%',
+  financeDebtDueOrder: 'Chọn ngày đến hạn từ ngày bắt đầu trở đi',
   financeDebtAmountRequired: 'Nhập số tiền lớn hơn 0',
   financeDebtInterestRate: 'Lãi suất (%/năm)',
   financeDebtInterestType: 'Cách tính lãi',
@@ -251,6 +254,8 @@ export const viFinance2 = {
   financeAnalyticsClosing: 'Số dư cuối kỳ',
   financeAnalyticsOpening: 'Số dư đầu kỳ',
   financeAnalyticsNetChange: 'Thay đổi ròng',
+  financeAnalyticsSeveralCurrencies:
+    'Không thể hiển thị diễn biến số dư vì các ví sử dụng nhiều loại tiền tệ.',
   financeAnalyticsBalanceTrend: 'Diễn biến số dư',
   financeAnalyticsByCategory: 'Theo danh mục',
   financeAnalyticsShare: '{percent}% tổng',

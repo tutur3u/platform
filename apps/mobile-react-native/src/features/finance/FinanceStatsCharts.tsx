@@ -2,17 +2,33 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import { Card, EmptyState, Section, Tabs, Text, useTheme } from '../../ui';
-import { MASKED_AMOUNT } from './financeHelpers';
+import { formatMoney, MASKED_AMOUNT } from '../../logic/finance/decimal';
 import type {
   FinanceCategoryBreakdownRow,
   FinanceCategoryKind,
-  FinanceTrendPoint,
+  FinanceStatsSummary,
 } from './types';
+
+function trendPoints(trend: FinanceStatsSummary['trend']) {
+  if (!('data' in trend)) return trend;
+  const { currency, data } = trend;
+  if (!currency) return [];
+  const peak = data.reduce(
+    (max, point) => Math.max(max, Math.abs(point.balance)),
+    0
+  );
+  return data.map(({ date, balance }) => ({
+    key: date,
+    label: date,
+    balanceLabel: formatMoney(balance, currency),
+    ratioPercent: peak ? (Math.abs(balance) / peak) * 100 : 0,
+  }));
+}
 
 export interface FinanceStatsTrendSectionProps {
   locale: Locale;
   showAmounts: boolean;
-  trend: readonly FinanceTrendPoint[];
+  trend: FinanceStatsSummary['trend'];
 }
 
 export function FinanceStatsTrendSection({
@@ -24,13 +40,23 @@ export function FinanceStatsTrendSection({
   const m = getMessages(locale);
   const mask = (val: string) => (showAmounts ? val : MASKED_AMOUNT);
 
-  if (trend.length === 0) return null;
+  if ('data' in trend && trend.hasSeveralCurrencies) {
+    return (
+      <Section title={m.financeAnalyticsBalanceTrend}>
+        <Card testID="finance-stats-trend-currencies">
+          <Text tone="muted">{m.financeAnalyticsSeveralCurrencies}</Text>
+        </Card>
+      </Section>
+    );
+  }
+  const points = trendPoints(trend);
+  if (points.length === 0) return null;
 
   return (
     <Section title={m.financeAnalyticsBalanceTrend}>
       <Card testID="finance-stats-trend">
         <View style={{ gap: theme.space['2'] }}>
-          {trend.map((pt) => {
+          {points.map((pt) => {
             const pct = Math.max(4, Math.min(100, pt.ratioPercent));
             return (
               <View key={pt.key} style={{ gap: theme.space['1'] }}>

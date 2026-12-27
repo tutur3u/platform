@@ -46,6 +46,7 @@ export interface FinanceDebtSheetProps {
   walletOptions: readonly SelectOption<string>[];
   nameError: string | null;
   amountError: string | null;
+  dueError: string | null;
   rateError: string | null;
   formError: string | null;
   saving: boolean;
@@ -74,6 +75,7 @@ export function FinanceDebtSheet({
   walletOptions,
   nameError,
   amountError,
+  dueError,
   rateError,
   formError,
   saving,
@@ -88,7 +90,9 @@ export function FinanceDebtSheet({
 }: FinanceDebtSheetProps) {
   const theme = useTheme();
   const m = getMessages(locale);
-  const parsedRate = parseFinanceRate(values.interestRate, locale);
+  const parsedRate = parseFinanceRate(values.interestRate, locale, {
+    max: 100,
+  });
   const showInterestType = parsedRate !== null && !parsedRate.isZero;
 
   return (
@@ -231,6 +235,7 @@ export function FinanceDebtSheet({
               label={m.financeDebtDueDate}
               placeholder={m.placeholderSelectDate}
               disabled={saving}
+              errorText={dueError ?? undefined}
               value={values.dueDate}
               onPress={async () => {
                 const picked = await onPickDueDate(values.dueDate);

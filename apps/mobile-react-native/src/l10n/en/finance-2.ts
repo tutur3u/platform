@@ -227,6 +227,9 @@ export const enFinance2 = {
   financeDebtCounterparty: 'Counterparty',
   financeDebtCounterpartyPlaceholder: 'Person or organisation',
   financeDebtAmountPlaceholder: '0',
+  financeDebtWholeAmount: 'Enter a whole amount without cents',
+  financeDebtRateRange: 'Enter an interest rate from 0% to 100%',
+  financeDebtDueOrder: 'Choose a due date on or after the start date',
   financeDebtAmountRequired: 'Enter an amount above zero',
   financeDebtInterestRate: 'Interest rate (% a year)',
   financeDebtInterestType: 'Interest type',
@@ -250,6 +253,8 @@ export const enFinance2 = {
   financeAnalyticsClosing: 'Closing balance',
   financeAnalyticsOpening: 'Opening balance',
   financeAnalyticsNetChange: 'Net change',
+  financeAnalyticsSeveralCurrencies:
+    'The balance trend is unavailable because your wallets use different currencies.',
   financeAnalyticsBalanceTrend: 'Balance trend',
   financeAnalyticsByCategory: 'By category',
   financeAnalyticsShare: '{percent}% of total',
