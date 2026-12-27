@@ -10635,6 +10635,7 @@
     "export_range_required": "Chọn khoảng ngày để xuất",
     "export_ready": "Đã xuất {count} dòng",
     "export_scope": "Xuất theo bộ lọc hiện tại",
+    "export_support_unavailable": "Không tải được danh sách học sinh cần hỗ trợ. Vui lòng xuất tệp lại.",
     "feature_disabled_description": "Bật phụ đạo để lên lịch buổi học bù và phụ đạo cho không gian làm việc này.",
     "feature_disabled_description_member": "Hãy nhờ quản trị viên bật tính năng phụ đạo cho không gian làm việc này.",
     "feature_disabled_title": "Phụ đạo chưa được bật ở đây",

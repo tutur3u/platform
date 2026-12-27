@@ -39,24 +39,32 @@ export interface SupportRow {
 }
 
 const PAGE_SIZE = 100;
+type SupportReadOptions = [
+  options?: { signal: AbortSignal; maxRetries: number },
+];
 
 // Roster pages report the number on this page, not a total.
 export async function loadSupportRoster(
   wsId: string,
-  assertActive: () => void
+  assertActive: () => void,
+  ...options: SupportReadOptions
 ): Promise<SupportRoster> {
   assertActive();
-  const { policy } = await getTutoringPolicy(wsId);
+  const { policy } = await getTutoringPolicy(wsId, ...options);
   const { supportGroupIds, tutorGroupIds } = policy;
   const learners = new Map<string, Learner>();
   const supportIds: string[] = [];
   if (supportGroupIds.length) {
     assertActive();
-    const groups = await listWorkspaceUserGroups(wsId, {
-      ids: supportGroupIds,
-      status: 'active',
-      pageSize: 200,
-    });
+    const groups = await listWorkspaceUserGroups(
+      wsId,
+      {
+        ids: supportGroupIds,
+        status: 'active',
+        pageSize: 200,
+      },
+      ...options
+    );
     if (groups.count !== groups.data.length)
       throw new Error('Incomplete group list');
     for (const group of groups.data) {
@@ -69,7 +77,8 @@ export async function loadSupportRoster(
         const { data, next } = await listWorkspaceUserGroupMembers(
           wsId,
           group.id,
-          { offset, limit: PAGE_SIZE }
+          { offset, limit: PAGE_SIZE },
+          ...options
         );
         for (const member of data) {
           if (seen.has(member.id)) throw new Error('Support roster changed');
@@ -149,18 +158,23 @@ async function loadLearner(
   learner: Learner,
   roster: SupportRoster,
   today: string,
-  assertActive: () => void
+  assertActive: () => void,
+  ...options: SupportReadOptions
 ) {
   const classes = new Map<string, SupportRow>();
   const support = new Map<string, SupportRow>();
   await readPages(
     (page) =>
-      listWorkspaceUserGroups(wsId, {
-        userId: learner.id,
-        status: 'active',
-        page,
-        pageSize: PAGE_SIZE,
-      }),
+      listWorkspaceUserGroups(
+        wsId,
+        {
+          userId: learner.id,
+          status: 'active',
+          page,
+          pageSize: PAGE_SIZE,
+        },
+        ...options
+      ),
     (group) => {
       if (
         group.archived ||
@@ -184,11 +198,15 @@ async function loadLearner(
   const rows = classes.size ? classes : support;
   await readPages(
     (page) =>
-      listTutoringSessions(wsId, {
-        studentUserId: learner.id,
-        page,
-        pageSize: PAGE_SIZE,
-      }),
+      listTutoringSessions(
+        wsId,
+        {
+          studentUserId: learner.id,
+          page,
+          pageSize: PAGE_SIZE,
+        },
+        ...options
+      ),
     ({
       group_id,
       student_user_id,
@@ -230,10 +248,15 @@ export async function loadSupportPage(
   learners: Learner[],
   today: string,
   assertActive: () => void,
-  canManage = false
+  canManage = false,
+  ...options: SupportReadOptions
 ) {
+  const checkScope = () =>
+    options[0]
+      ? checkWorkspacePermission(wsId, 'view_payroll', undefined, options[0])
+      : checkWorkspacePermission(wsId, 'view_payroll');
   assertActive();
-  const scope = await checkWorkspacePermission(wsId, 'view_payroll');
+  const scope = await checkScope();
   assertActive();
   const restricted =
     canManage &&
@@ -258,7 +281,7 @@ export async function loadSupportPage(
       learners
         .slice(i, i + 4)
         .map((learner) =>
-          loadLearner(wsId, learner, roster, today, assertActive)
+          loadLearner(wsId, learner, roster, today, assertActive, ...options)
         )
     );
     rows.push(...batch.flat());
@@ -266,10 +289,7 @@ export async function loadSupportPage(
   assertActive();
   // The sessions endpoint enforces teacher scope. Never infer an empty history
   // from a result scoped to the signed-in teacher.
-  const { hasPermission } = await checkWorkspacePermission(
-    wsId,
-    'view_payroll'
-  );
+  const { hasPermission } = await checkScope();
   assertActive();
   if (scope.hasPermission !== hasPermission)
     throw new Error('Session access changed');

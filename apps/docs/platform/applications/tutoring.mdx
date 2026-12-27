@@ -1301,6 +1301,17 @@ Numbers display two decimals; spreadsheet totals retain full precision.
 Regression coverage: export `route.payroll.test.ts`, `route.access.test.ts`,
 the tutoring `read-scope.routes.test.ts` permission matrix, and Contacts `tutoring-filters.test.ts`.
 
+In Contacts, the Detailed XLSX workbook includes a Support sheet. The date
+filter applies to Detailed. Support shows the current authorized roster,
+including learners without a visible booking, with the last completed and
+next scheduled sessions. If Support cannot load within 30 seconds or a read
+fails, staff still receive Detailed. Support contains one line asking them
+to retry in their selected language. Changing accounts or workspaces cancels
+the download. CSV and payroll exports do not load the Support roster.
+
+Contacts covers these cases in `tutoring-export.test.ts` and
+`tutoring-export-range.test.tsx`.
+
 Session lists, the queue and exports show another person's email only with
 `view_users_private_info`; everyone can see their own. Without it, a person who
 has no name appears as a placeholder. Saved parent-message previews and

@@ -35,11 +35,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { scheduleCampuses } from './tutoring-campus';
 import { TutoringChangeTeacherDialog } from './tutoring-change-teacher-dialog';
 import { isTutoringContentRestricted } from './tutoring-errors';
@@ -164,6 +165,14 @@ export function TutoringSessionsCard({
 }: Props) {
   const t = useTranslations('ws-tutoring');
   const tCommon = useTranslations();
+  const actor = useWorkspaceActor();
+  const exportScope = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    exportScope.current = Symbol(wsId);
+    return () => {
+      exportScope.current = null;
+    };
+  }, [wsId]);
   const queryClient = useQueryClient();
   const optionRows = campusRows ?? sessions;
   const campuses = useMemo(
@@ -224,10 +233,21 @@ export function TutoringSessionsCard({
   });
 
   const handleExport = async (format: TutoringExportFormat) => {
+    const scope = exportScope.current;
     setIsExporting(true);
     try {
       const rowCount = await runTutoringExport({
         format,
+        ...(format === 'detailed-xlsx' && {
+          supportUnavailable: t('export_support_unavailable'),
+          assertActive: () => {
+            if (!actor) throw new Error('No signed-in user');
+            if (!scope || scope !== exportScope.current) {
+              throw new Error('Workspace changed');
+            }
+            actor.assertActive();
+          },
+        }),
         query: exportQuery as Record<string, string | number | undefined>,
         wsId,
       });

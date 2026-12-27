@@ -11,6 +11,13 @@ import {
 } from '@tuturuuu/utils/csv-safe';
 import { rowsToCsvBlob, rowsToWorkbook } from '@/lib/spreadsheet-export';
 
+import { toIsoDate } from './tutoring-filters';
+import {
+  loadSupportPage,
+  loadSupportRoster,
+  type SupportRow,
+} from './tutoring-support';
+
 export type TutoringExportFormat =
   | 'detailed-csv'
   | 'detailed-xlsx'
@@ -107,7 +114,8 @@ function workbookBytes(written: ArrayBuffer | ArrayBufferView) {
 
 // SheetJS community cannot write font colors; load the styled writer on export.
 export async function buildDetailedTutoringXlsx(
-  rows: TutoringDetailedExportRow[]
+  rows: TutoringDetailedExportRow[],
+  support: { rows: SupportRow[]; limited: boolean } | { unavailable: string }
 ) {
   const { Workbook } = await import('exceljs');
   const workbook = new Workbook();
@@ -129,31 +137,123 @@ export async function buildDetailedTutoringXlsx(
     }
   }
 
+  const roster = workbook.addWorksheet('Support');
+  if ('unavailable' in support) {
+    roster.getColumn(1).width = 90;
+    roster.addRow([escapeSpreadsheetFormula(support.unavailable)]);
+    return workbookBytes(await workbook.xlsx.writeBuffer());
+  }
+  roster.columns = [{ width: 32 }, { width: 32 }, { width: 28 }, { width: 28 }];
+  roster.views = [{ state: 'frozen', ySplit: 1 }];
+  const suffix = support.limited ? ' (my sessions only)' : '';
+  roster.addRow([
+    'Student',
+    'Class',
+    'Last completed' + suffix,
+    'Next session' + suffix,
+  ]).font = { bold: true };
+  const slot = (session: SupportRow['last']) =>
+    session
+      ? [session.session_date, session.start_time].filter(Boolean).join(' ')
+      : '';
+  // Sort the complete roster, not the individual request pages.
+  const names = new Intl.Collator('vi', { numeric: true });
+  const ordered = [...support.rows].sort(
+    (a, b) =>
+      names.compare(a.group.name, b.group.name) ||
+      names.compare(a.learner.name, b.learner.name) ||
+      a.learner.id.localeCompare(b.learner.id, 'en') ||
+      a.group.id.localeCompare(b.group.id, 'en')
+  );
+  for (const { learner, group, last, next } of ordered) {
+    roster.addRow(
+      [learner.name, group.name, slot(last), slot(next)].map((value) =>
+        escapeSpreadsheetFormula(value)
+      )
+    );
+  }
+
   return workbookBytes(await workbook.xlsx.writeBuffer());
+}
+
+async function exportSupport(
+  wsId: string,
+  assertActive: () => void,
+  unavailable: string
+) {
+  const controller = new AbortController();
+  const options = { signal: controller.signal, maxRetries: 0 };
+  const check = () => {
+    assertActive();
+    controller.signal.throwIfAborted();
+  };
+  const read = async () => {
+    const today = toIsoDate(new Date());
+    const roster = await loadSupportRoster(wsId, check, options);
+    return loadSupportPage(
+      wsId,
+      roster,
+      roster.learners,
+      today,
+      check,
+      false,
+      options
+    );
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('Support export timed out')),
+        30_000
+      );
+    });
+    return await Promise.race([read(), deadline]);
+  } catch {
+    // Never turn a workspace or actor change into a successful download.
+    assertActive();
+    return { unavailable };
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
 }
 
 async function writeDetailedXlsx(
   rows: TutoringDetailedExportRow[],
-  filename: string
+  wsId: string,
+  assertActive: () => void,
+  unavailable: string
 ) {
-  const bytes = await buildDetailedTutoringXlsx(rows);
+  const support = await exportSupport(wsId, assertActive, unavailable);
+  assertActive();
+  const bytes = await buildDetailedTutoringXlsx(rows, support);
+  assertActive();
   downloadBlob(
     new Blob([bytes], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }),
-    filename
+    'tutoring-detailed.xlsx'
   );
 }
 
 export async function runTutoringExport({
   format,
+  assertActive,
+  supportUnavailable,
   query,
   wsId,
 }: {
   format: TutoringExportFormat;
+  assertActive?: () => void;
+  supportUnavailable?: string;
   query: InternalApiQuery;
   wsId: string;
 }) {
+  if (format === 'detailed-xlsx') {
+    if (!assertActive) throw new Error('Missing workspace actor');
+    assertActive();
+  }
   const wantsPayroll = format.startsWith('payroll');
   const response = await exportTutoringSessions(wsId, {
     ...query,
@@ -183,6 +283,13 @@ export async function runTutoringExport({
     return rows.length;
   }
 
-  await writeDetailedXlsx(response.data, 'tutoring-detailed.xlsx');
+  if (!assertActive) throw new Error('Missing workspace actor');
+  if (!supportUnavailable) throw new Error('Missing Support sheet message');
+  await writeDetailedXlsx(
+    response.data,
+    wsId,
+    assertActive,
+    supportUnavailable
+  );
   return rows.length;
 }
