@@ -25,6 +25,7 @@ const sbAdmin = {
     const guests = { in: () => guests, eq: async () => ({ data: [] }) };
     const page = {
       eq: () => page,
+      order: () => page,
       range: async () => ({
         data: members.map((member) => ({
           workspace_users: member,
@@ -113,3 +114,53 @@ it.each([true, false])(
     }
   }
 );
+
+it('reads every membership once across ranges even when physical order changes', async () => {
+  const ids = Array.from({ length: 205 }, (_, i) => String(i).padStart(3, '0'));
+  const calls: number[] = [];
+  const client = {
+    ...sbAdmin,
+    from: () => {
+      let ordered = false;
+      const query = {
+        select: () => query,
+        eq: () => query,
+        order: (column: string, options: { ascending: boolean }) => {
+          ordered = column === 'user_id' && options.ascending;
+          return query;
+        },
+        range: async (from: number, to: number) => {
+          calls.push(from);
+          const physical = from === 100 ? [...ids].reverse() : [...ids];
+          const page = ordered ? physical.sort() : physical;
+          return {
+            error: null,
+            data: page
+              .slice(from, to + 1)
+              .map((id) => ({ workspace_users: { ...person, id } })),
+          };
+        },
+      };
+      return query;
+    },
+  } as unknown as TypedSupabaseClient;
+  const seen: string[] = [];
+  let offset: number | undefined = 0;
+  while (offset !== undefined && calls.length < 4) {
+    const result: Awaited<ReturnType<typeof getGroupMembersPage>> =
+      await getGroupMembersPage({
+        sbAdmin: client,
+        wsId: 'workspace-a',
+        groupId: 'group-a',
+        offset,
+        limit: 100,
+        canViewPersonalInfo: false,
+        canViewPublicInfo: false,
+        namesOnly: true,
+      });
+    seen.push(...result.data.map((row) => row.id));
+    offset = result.next;
+  }
+  expect(calls).toEqual([0, 100, 200]);
+  expect(seen).toEqual(ids);
+});

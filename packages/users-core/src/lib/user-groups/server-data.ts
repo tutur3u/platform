@@ -112,6 +112,8 @@ export async function getGroupMembersPage({
     .select(selectQuery, { count: 'exact' })
     .eq('group_id', groupId)
     .eq('workspace_users.ws_id', wsId)
+    // user_id is unique within this group. Offset pages need the same order.
+    .order('user_id', { ascending: true })
     .range(offset, offset + limit - 1);
 
   if (error) throw error;
