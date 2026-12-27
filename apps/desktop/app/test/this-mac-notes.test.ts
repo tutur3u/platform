@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { LookFile } from '../src/main/theme/look-file.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Notes } from '../src/main/this-mac/notes.ts';
@@ -112,4 +116,28 @@ test('a clock that was wrong once does not end the reminder', async (t) => {
   nextDay(31);
   await add('Salt');
   assert.deepEqual(home.current(false), { is: 'old', days: 31 });
+});
+
+test('closing the sign-in banner survives a restart before the first write and leaves other notices alone', async (t) => {
+  const { thisMac, add, clock } = await aHome(t);
+  const folder = mkdtempSync(join(tmpdir(), 'home-look-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const path = join(folder, 'look.json');
+  const restart = () => {
+    const file = new LookFile(path);
+    return new Notes(thisMac, () => clock.now.getTime(), {
+      dismissed: () => file.look.signInDismissed === true,
+      dismiss: () => file.dismissSignIn(),
+    });
+  };
+  const home = restart();
+  assert.deepEqual(home.current(false), { is: 'first' });
+  home.close(false);
+  assert.equal(home.current(false), null);
+  new LookFile(path).change({ mode: 'dark' });
+  const again = restart();
+  assert.deepEqual(again.current(true), { is: 'stays' });
+  assert.equal(again.current(false), null);
+  await add('Rice');
+  assert.deepEqual(restart().current(false), { is: 'here' });
 });

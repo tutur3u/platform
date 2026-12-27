@@ -1,0 +1,76 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { parseHTML } from 'linkedom';
+import { Activity } from 'react';
+import Models from '../src/ui/app/settings/models';
+import { I18nProvider } from '../src/ui/i18n';
+
+const asked: string[] = [];
+const { window, document } = parseHTML(
+  '<!doctype html><html><head></head><body><div id="root"></div></body></html>'
+);
+Object.assign(window, {
+  tuturuuu: {
+    call: async (name: string) => {
+      asked.push(name);
+      return { ok: true, value: { code: 'failed' } };
+    },
+  },
+});
+const before = new Map<string, PropertyDescriptor | undefined>();
+const page = {
+  window,
+  document,
+  navigator: { language: 'en', onLine: true, userAgent: '' },
+};
+beforeAll(() => {
+  for (const [name, value] of Object.entries(page)) {
+    before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+});
+afterAll(() => {
+  for (const [name, own] of before)
+    if (own) Object.defineProperty(globalThis, name, own);
+    else Reflect.deleteProperty(globalThis, name);
+});
+// React may keep back for 300 ms what comes after a wait.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+test('built ahead behind another page, it asks this Mac for nothing', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const client = new QueryClient();
+  const root = createRoot(document.getElementById('root') as never);
+  const show = async (mode: 'visible' | 'hidden') => {
+    root.render(
+      <I18nProvider>
+        <QueryClientProvider client={client}>
+          <Activity mode={mode}>
+            <Models />
+          </Activity>
+        </QueryClientProvider>
+      </I18nProvider>
+    );
+    await settle();
+  };
+  /** What the app does with every piece of news from this Mac. */
+  const news = async () => {
+    await client.invalidateQueries({ queryKey: ['settings-mac'] });
+    await settle();
+  };
+
+  await show('hidden');
+  // It is built, so the silence below is not that of a missing page.
+  expect(document.querySelector('[role="status"]')).not.toBeNull();
+  await news();
+  expect(asked).toEqual([]);
+
+  await show('visible');
+  expect(asked).toEqual(['models.state']);
+
+  await show('hidden');
+  await news();
+  expect(asked).toEqual(['models.state']);
+  root.unmount();
+  await settle();
+});

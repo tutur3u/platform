@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { protocolUrlFromArgv, resolveOpenLink } from '../src/main/deep-link.ts';
+import {
+  localDestination,
+  protocolUrlFromArgv,
+  resolveOpenLink,
+} from '../src/main/deep-link.ts';
 
 const open = (rest: string) =>
-  resolveOpenLink(`com.tuturuuu.desktop://open${rest}`);
+  resolveOpenLink(`com.tuturuuu.desktop.nightly://open${rest}`);
 
 for (const [rest, expected] of [
   ['', '/'],
@@ -25,7 +29,7 @@ for (const [rest, expected] of [
 
 test('the scheme and host are case-insensitive', () => {
   assert.equal(
-    resolveOpenLink('COM.Tuturuuu.Desktop://OPEN/tasks'),
+    resolveOpenLink('COM.Tuturuuu.Desktop.Nightly://OPEN/tasks'),
     'https://tuturuuu.com/tasks'
   );
 });
@@ -89,21 +93,42 @@ for (const rest of [
 for (const raw of [
   '',
   'https://tuturuuu.com/tasks',
-  'com.tuturuuu.desktop://login-callback?code=x',
-  'com.tuturuuu.desktop:/open/tasks',
-  'com.tuturuuu.desktop:open/tasks',
-  'com.tuturuuu.desktop://evil.example/open/tasks',
-  'com.tuturuuu.desktop://user@open/tasks',
+  'com.tuturuuu.desktop.nightly://login-callback?code=x',
+  'com.tuturuuu.desktop.nightly:/open/tasks',
+  'com.tuturuuu.desktop.nightly:open/tasks',
+  'com.tuturuuu.desktop.nightly://evil.example/open/tasks',
+  'com.tuturuuu.desktop.nightly://user@open/tasks',
   'com.tuturuuu.app.mobile://open/tasks',
-  ' com.tuturuuu.desktop://open/tasks',
+  ' com.tuturuuu.desktop.nightly://open/tasks',
 ])
   test(`rejects ${raw || '(empty)'}`, () => {
     assert.equal(resolveOpenLink(raw), null);
   });
 
 test('finds the protocol link among launch arguments', () => {
-  const url = 'com.tuturuuu.desktop://open/tasks';
+  const url = 'com.tuturuuu.desktop.nightly://open/tasks';
   assert.equal(protocolUrlFromArgv(['/app', '--flag', url]), url);
   assert.equal(protocolUrlFromArgv(['/app', `--url=${url}`]), null);
   assert.equal(protocolUrlFromArgv(['/app', 'https://tuturuuu.com']), null);
+});
+
+test('only first-party Lumen shortcuts name a local page, never team Chat', () => {
+  for (const path of ['/lumen', '/vi/research/', '/desktop/lab?from=apps'])
+    assert.equal(localDestination(open(path) ?? ''), 'lumen');
+  for (const url of [
+    'https://example.org/lumen',
+    'https://tuturuuu.com/chat',
+    'https://tuturuuu.com/tasks/lumen',
+  ])
+    assert.equal(localDestination(url), null);
+});
+
+test('old Git links open Apps without treating other sites as shortcuts', () => {
+  for (const path of [
+    '/git',
+    '/en/git/user/repo',
+    '/vi/git?source=sidebar-apps',
+  ])
+    assert.equal(localDestination(open(path) ?? ''), 'apps');
+  assert.equal(localDestination('https://example.org/git'), null);
 });

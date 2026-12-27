@@ -122,8 +122,15 @@ for (const [file, ids] of [
     assert.equal(runner.default, 'macos-latest');
     for (const id of ids)
       assert.equal(workflows[file].jobs[id]['runs-on'], '${{ inputs.runner }}');
+    const fixedMacs =
+      file === 'desktop-nightly-release.yaml'
+        ? ['canary-build', 'canary-sign']
+        : [];
+    for (const id of fixedMacs)
+      assert.equal(workflows[file].jobs[id]['runs-on'], 'macos-15');
     for (const [id, job] of Object.entries(workflows[file].jobs))
-      if (!ids.includes(id)) assert.equal(job['runs-on'], 'ubuntu-latest');
+      if (!ids.includes(id) && !fixedMacs.includes(id))
+        assert.equal(job['runs-on'], 'ubuntu-latest');
     for (const change of [
       (inputs) => inputs.runner.options.push('tuturuuu-protected'),
       (inputs) => inputs.runner.options.push('macos-14'),

@@ -13,15 +13,20 @@ import {
   type TutoringPolicy,
 } from '@tuturuuu/internal-api/tutoring-policy';
 
+import type { CampusConfirmations } from './tutoring-campus-cache';
+
+type CampusCache = ReturnType<CampusConfirmations['forSchedule']>;
 const PAGE_SIZE = 100;
-const BATCH_SIZE = 3;
+const PAGE_BATCH_SIZE = 3;
+const LEARNER_BATCH_SIZE = 12;
 
 // Web also returns null when its display-only lookup fails. Only an explicit
 // unset preference permits class fallback for a filtered schedule.
 async function confirmLearnerCampuses(
   wsId: string,
   rows: TutoringSessionRecord[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  cache?: CampusCache
 ) {
   const pending = new Set<string>();
   for (const row of rows) {
@@ -30,12 +35,17 @@ async function confirmLearnerCampuses(
     pending.add(row.student_user_id);
   }
 
-  const ids = [...pending];
   const confirmed = new Map<string, string | null>();
-  for (let start = 0; start < ids.length; start += BATCH_SIZE) {
+  const ids: string[] = [];
+  for (const id of pending) {
+    const label = cache?.read(id);
+    if (label === undefined) ids.push(id);
+    else confirmed.set(id, label);
+  }
+  for (let start = 0; start < ids.length; start += LEARNER_BATCH_SIZE) {
     signal.throwIfAborted();
     await Promise.all(
-      ids.slice(start, start + BATCH_SIZE).map(async (id) => {
+      ids.slice(start, start + LEARNER_BATCH_SIZE).map(async (id) => {
         const result = await getTutoringLearnerPreferences(wsId, id, {
           signal,
           maxRetries: 0,
@@ -47,6 +57,8 @@ async function confirmLearnerCampuses(
         ) {
           throw new Error('Incomplete tutoring learner campus');
         }
+        signal.throwIfAborted();
+        cache?.remember(id, label);
         confirmed.set(id, label);
       })
     );
@@ -62,7 +74,8 @@ async function confirmLearnerCampuses(
 export async function loadCampusSchedule(
   wsId: string,
   query: ListTutoringSessionsParams,
-  signal: AbortSignal
+  signal: AbortSignal,
+  cache?: CampusCache
 ) {
   const read = (page: number) =>
     listTutoringSessions(
@@ -95,15 +108,20 @@ export async function loadCampusSchedule(
     }
   }
   append(first);
-  for (let start = 2; start <= totalPages; start += BATCH_SIZE) {
+  for (let start = 2; start <= totalPages; start += PAGE_BATCH_SIZE) {
     signal.throwIfAborted();
-    const length = Math.min(BATCH_SIZE, totalPages - start + 1);
+    const length = Math.min(PAGE_BATCH_SIZE, totalPages - start + 1);
     const pages = await Promise.all(
       Array.from({ length }, (_, offset) => read(start + offset))
     );
     for (const page of pages) append(page);
   }
-  const data = await confirmLearnerCampuses(wsId, [...rows.values()], signal);
+  const data = await confirmLearnerCampuses(
+    wsId,
+    [...rows.values()],
+    signal,
+    cache
+  );
   return { ...first, data };
 }
 

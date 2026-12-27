@@ -1,11 +1,21 @@
 name: Release Tuturuuu
-run-name: ${{ inputs.update_test && 'Sign the older app for the update test' || 'Release Tuturuuu' }} from ${{ inputs.expected_sha }}
+run-name: ${{ (github.event_name != 'workflow_dispatch' || inputs.canary) && 'Private Canary' || inputs.update_test && 'Sign the older app for the update test' || 'Release Tuturuuu' }} from ${{ inputs.expected_sha || github.sha }}
 
 # Builds and signs one version of Tuturuuu. The verified files
 # are kept as an artifact and nothing is published.
 on:
+  schedule:
+    - cron: '17 */4 * * *'
   workflow_dispatch:
     inputs:
+      canary:
+        description: Build a private macOS Canary with encrypted artifacts
+        type: boolean
+        default: false
+      public_version:
+        description: Public version to verify before numbering (leave blank for private Canary)
+        type: string
+        required: false
       expected_sha:
         description: Full SHA of the commit on main to release
         required: true
@@ -27,13 +37,13 @@ permissions:
 
 concurrency:
   # Not the group of the version before it, so that both can be signed at once.
-  group: desktop-nightly-release-without-copy
+  group: ${{ (github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build without credentials
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     outputs:
@@ -42,6 +52,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Public fixes require a reviewed change to the frozen source pin.
+      - name: Read the frozen public app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0aa4517e500858741c9902c39f26bd05417c8e76
+          path: public-input
+          sparse-checkout: apps/desktop/app
+          persist-credentials: false
+      - name: Verify and stage the public app before any release step
+        env:
+          EXPECTED_VERSION: ${{ inputs.public_version }}
+        run: |
+          set -euo pipefail
+          test "$(git -C public-input rev-parse HEAD:apps/desktop/app)" = f24e0ccc6535886fd56174ced9ea32d82f252624
+          test ! -e "$RUNNER_TEMP/shared-app"
+          mv apps/desktop/app "$RUNNER_TEMP/shared-app"
+          mv public-input/apps/desktop/app apps/desktop/app
+          test -n "$EXPECTED_VERSION"
+          test "$(plutil -extract version raw -o - apps/desktop/app/package.json)" = "$EXPECTED_VERSION"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -93,7 +122,7 @@ jobs:
   sign:
     name: Sign and notarize the Mac app
     needs: build
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.runner)
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.runner)
     environment: desktop-beta
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
@@ -102,6 +131,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Public fixes require a reviewed change to the frozen source pin.
+      - name: Read the frozen public app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0aa4517e500858741c9902c39f26bd05417c8e76
+          path: public-input
+          sparse-checkout: apps/desktop/app
+          persist-credentials: false
+      - name: Verify and stage the public app before any release step
+        env:
+          EXPECTED_VERSION: ${{ inputs.public_version }}
+        run: |
+          set -euo pipefail
+          test "$(git -C public-input rev-parse HEAD:apps/desktop/app)" = f24e0ccc6535886fd56174ced9ea32d82f252624
+          test ! -e "$RUNNER_TEMP/shared-app"
+          mv apps/desktop/app "$RUNNER_TEMP/shared-app"
+          mv public-input/apps/desktop/app apps/desktop/app
+          test -n "$EXPECTED_VERSION"
+          test "$(plutil -extract version raw -o - apps/desktop/app/package.json)" = "$EXPECTED_VERSION"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -153,13 +201,32 @@ jobs:
   smoke:
     name: Start the signed app
     needs: sign
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success' && !inputs.update_test
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success' && !inputs.update_test
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Public fixes require a reviewed change to the frozen source pin.
+      - name: Read the frozen public app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 0aa4517e500858741c9902c39f26bd05417c8e76
+          path: public-input
+          sparse-checkout: apps/desktop/app
+          persist-credentials: false
+      - name: Verify and stage the public app before any release step
+        env:
+          EXPECTED_VERSION: ${{ inputs.public_version }}
+        run: |
+          set -euo pipefail
+          test "$(git -C public-input rev-parse HEAD:apps/desktop/app)" = f24e0ccc6535886fd56174ced9ea32d82f252624
+          test ! -e "$RUNNER_TEMP/shared-app"
+          mv apps/desktop/app "$RUNNER_TEMP/shared-app"
+          mv public-input/apps/desktop/app apps/desktop/app
+          test -n "$EXPECTED_VERSION"
+          test "$(plutil -extract version raw -o - apps/desktop/app/package.json)" = "$EXPECTED_VERSION"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -185,3 +252,175 @@ jobs:
       - name: Save an archive from Lumen
         continue-on-error: true
         run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-archive" archive
+
+  canary-admission:
+    if: github.event_name != 'workflow_dispatch' || inputs.canary
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      build: ${{ steps.main.outputs.build }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse mixed modes, unprotected sources and reused build numbers
+        env:
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') }}
+        run: test "$ALLOWED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-canary/ci-main.mjs admit
+
+  canary-build:
+    needs: canary-admission
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      size: ${{ steps.pack.outputs.size }}
+      manifest: ${{ steps.pack.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check workflow and stage Canary
+        run: |
+          set -euo pipefail
+          node --test scripts/desktop-canary/{prepare,ci-transport}.test.mjs scripts/desktop-nightly/{canary-workflow,release-workflow}.test.mjs
+          node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
+      - name: Fetch the pinned Bun and Electron
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          mkdir electron-dist
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
+          fetch electron-dist/electron-v45.8.2-darwin-arm64.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip
+          shasum -a 256 -c - <<'SUMS'
+          c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip
+          4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-dist/electron-v45.8.2-darwin-arm64.zip
+          SUMS
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Test scripts and make the distribution copy
+        working-directory: ${{ runner.temp }}/canary
+        run: |
+          set -euo pipefail
+          node --test scripts/desktop-canary/*.test.mjs
+          node scripts/desktop-canary/ci.mjs make
+      - name: Test app and pages and package without signing
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: |
+            set -euo pipefail
+            cd "$RUNNER_TEMP/canary/apps/desktop/app"
+            test "$(bun --version)" = 1.4.4
+            test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
+            bun install --frozen-lockfile --ignore-scripts
+            (cd pages && bun install --frozen-lockfile --ignore-scripts && bun run verify)
+            bun run verify
+            (cd "$RUNNER_TEMP/canary" && node scripts/desktop-canary/ci.mjs news)
+            bun run build
+            bun run build:pages
+            node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
+      - name: Set transport policy, inspect Canary and bind its digest
+        id: pack
+        run: node scripts/desktop-canary/ci-pack.mjs
+      - name: Encrypt for the protected signer
+        run: |
+          set -euo pipefail
+          node scripts/desktop-canary/ci-transport.mjs tool
+          node scripts/desktop-canary/ci-transport.mjs unsigned
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canary-unsigned-${{ github.run_id }}
+          path: unsigned.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  canary-sign:
+    needs: canary-build
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && (github.run_attempt == 1 || github.run_attempt == 2) && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-build.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    environment: desktop-beta
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      sha256: ${{ steps.sign.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: canary-unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming
+      - name: Fetch and verify pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Recheck protected main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-canary/ci-main.mjs
+      - name: Fetch the pinned encrypted engine
+        env:
+          CANARY_ENGINE_URL: ${{ secrets.CANARY_ENGINE_URL }}
+        run: node scripts/desktop-canary/ci-transport.mjs engine
+      - name: Authenticate and check both inputs before unpacking
+        env:
+          BUNDLE_SHA256: ${{ needs.canary-build.outputs.sha256 }}
+          BUNDLE_SIZE: ${{ needs.canary-build.outputs.size }}
+          BUNDLE_MANIFEST: ${{ needs.canary-build.outputs.manifest }}
+          CANARY_SIGNING_AGE_KEY: ${{ secrets.CANARY_SIGNING_AGE_KEY }}
+        run: node scripts/desktop-canary/ci-transport.mjs decrypt
+      - name: Validate the unsigned bundle before opening signing credentials
+        env:
+          BUNDLE_SHA256: ${{ needs.canary-build.outputs.sha256 }}
+        run: node scripts/desktop-canary/ci-sign.mjs inspect
+      - name: Recheck protected main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/desktop-canary/ci-main.mjs
+      - name: Sign, notarize and staple
+        id: sign
+        env:
+          MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
+          MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
+        run: node scripts/desktop-canary/ci-sign.mjs sign
+      - name: Encrypt the stapled ZIP for offline verification
+        run: node scripts/desktop-canary/ci-transport.mjs signed
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: canary-return-${{ github.run_id }}
+          path: Canary.zip.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error

@@ -10,6 +10,17 @@ function reply(status: number) {
   );
 }
 
+async function authorizeLinkChange() {
+  const access = await authorizeInfrastructureAdminRequest(
+    'manage_workspace_roles'
+  );
+  if (!access.ok) return access.response;
+  if (!access.permissions?.containsPermission('view_infrastructure')) {
+    return reply(403);
+  }
+  return access.user.id;
+}
+
 export async function POST(request: Request) {
   if (
     request.headers.get('origin') !== new URL(request.url).origin ||
@@ -30,14 +41,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const access = await authorizeInfrastructureAdminRequest(
-      'manage_workspace_roles'
-    );
-    if (!access.ok) return reply(access.response.status);
-    if (!access.permissions?.containsPermission('view_infrastructure')) {
-      return reply(403);
-    }
-    const client = await portalSession(access.user.id);
+    const actor = await authorizeLinkChange();
+    if (typeof actor !== 'string') return reply(actor.status);
+    const client = await portalSession(actor);
     if (!client) return reply(401);
 
     // The transaction checks the live allowlist, permissions and version
@@ -49,7 +55,7 @@ export async function POST(request: Request) {
       p_version: change.version,
     });
     if (!error) {
-      return reply(confirmsChange(data, change, access.user.id) ? 200 : 502);
+      return reply(confirmsChange(data, change, actor) ? 200 : 502);
     }
     switch (error.code) {
       case '42501':

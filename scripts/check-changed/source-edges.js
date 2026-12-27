@@ -49,20 +49,46 @@ function readImports(git) {
     ...['grep', '--untracked', '-I', '-E', '-o', '--full-name'],
     ...['-e', `['"\`](\\.\\.?/|@/|@tuturuuu/)[^'"\`]*`, '--', ...SOURCES],
   ]);
+  let lastFile = null;
+  let lastEntry = null;
+  let lastWorkspace = '';
+  let lastDir = '';
   for (const line of lines.split('\n')) {
     const split = line.indexOf(':');
     if (split < 0) continue;
     const file = line.slice(0, split);
-    const entry = imports.get(stem(file)) ?? { targets: [], packages: [] };
-    imports.set(stem(file), entry);
-    const reference = line.slice(split + 2).replace(/\?.*$/, '');
-    if (reference.startsWith('.')) entry.targets.push(target(file, reference));
-    else if (reference.startsWith('@/'))
-      for (const folder of ['src', '.'])
-        entry.targets.push(
-          path.posix.join(workspaceOf(file) ?? '', folder, reference.slice(2))
-        );
-    else entry.packages.push(reference.split('/').slice(0, 2).join('/'));
+    if (file !== lastFile) {
+      lastFile = file;
+      const key = stem(file);
+      lastEntry = imports.get(key);
+      if (!lastEntry) {
+        lastEntry = { targets: [], packages: [] };
+        imports.set(key, lastEntry);
+      }
+      lastWorkspace = workspaceOf(file) ?? '';
+      lastDir = path.posix.dirname(file);
+    }
+    let reference = line.slice(split + 2);
+    const queryIndex = reference.indexOf('?');
+    if (queryIndex !== -1) reference = reference.slice(0, queryIndex);
+    if (reference.startsWith('.')) {
+      lastEntry.targets.push(
+        path.posix.normalize(path.posix.join(lastDir, reference))
+      );
+    } else if (reference.startsWith('@/')) {
+      const sub = reference.slice(2);
+      lastEntry.targets.push(
+        path.posix.join(lastWorkspace, 'src', sub),
+        path.posix.join(lastWorkspace, sub)
+      );
+    } else {
+      const firstSlash = reference.indexOf('/');
+      const secondSlash =
+        firstSlash === -1 ? -1 : reference.indexOf('/', firstSlash + 1);
+      lastEntry.packages.push(
+        secondSlash === -1 ? reference : reference.slice(0, secondSlash)
+      );
+    }
   }
   return imports;
 }
@@ -119,8 +145,10 @@ function sourceGraph({ root, workspaces, git }) {
   const files = new Map();
   for (const file of imports.keys()) {
     const workspace = workspaceOf(file);
-    if (byWorkspace.has(workspace))
-      files.set(workspace, [...(files.get(workspace) ?? []), file]);
+    if (!byWorkspace.has(workspace)) continue;
+    let list = files.get(workspace);
+    if (!list) files.set(workspace, (list = []));
+    list.push(file);
   }
   const foreign = workspaces.flatMap((entry) =>
     foreignSource(

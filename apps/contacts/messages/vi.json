@@ -10657,6 +10657,7 @@
     "invalid_duration": "Thời lượng phải trong khoảng từ 1 đến 480 phút",
     "lesson_notes_missing": "Chưa có ghi chú bài học cho ngày {dates}",
     "linked_content_not_stored": "Đã hoàn thành buổi kèm nhưng chưa lưu được ghi chú của buổi học đã nghỉ. Hãy kiểm tra lại nội dung.",
+    "loading_campus": "Đang kiểm tra cơ sở của từng học viên…",
     "loading_queue": "Đang tải danh sách cần hỗ trợ",
     "loading_sessions": "Đang tải các buổi phụ đạo",
     "mark_cancelled": "Huỷ buổi",

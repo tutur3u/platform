@@ -24,6 +24,7 @@
     "apps/backend/**",
     "apps/tanstack-web/**",
     "apps/lumen/app/**",
+    "apps/desktop/app/pages/**",
     "apps/mobile/**",
     "**/routeTree.gen.ts",
     "**/*.bridge.gen.ts",

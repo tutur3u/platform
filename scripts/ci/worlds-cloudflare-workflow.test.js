@@ -21,7 +21,20 @@ test('Worlds validates affected pull requests and main pushes', () => {
     'workflow_dispatch',
   ]);
   assert.deepEqual(workflow.on.push.branches, ['main']);
-  assert.deepEqual(workflow.on.push.paths, workflow.on.pull_request.paths);
+  const prPaths = workflow.on.pull_request.paths;
+  for (const path of prPaths)
+    assert.ok(workflow.on.push.paths.includes(path), path);
+  for (const path of ['apps/worlds/**', 'scripts/ci/worlds-release-pin.mjs']) {
+    assert.ok(prPaths.includes(path), path);
+  }
+  for (const path of [
+    'package.json',
+    'bun.lock',
+    'scripts/ci/cf-worker-settings.mjs',
+  ]) {
+    assert.ok(workflow.on.push.paths.includes(path), path);
+    assert.ok(!prPaths.includes(path), path);
+  }
   assert.ok(workflow.on.push.paths.includes('apps/worlds/**'));
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs).sort(), [
     'release',

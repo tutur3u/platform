@@ -39,7 +39,6 @@ export const ENROLLED = Object.freeze([
   'sheets',
   'chat',
   'cms',
-  'pay',
   'forms',
   'inventory',
   'workspace',

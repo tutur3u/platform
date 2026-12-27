@@ -15,15 +15,12 @@ const app = 'apps/easy-learning-center-react-native';
 const workflow = '.github/workflows/easy-parent-app-build.yaml';
 const sha = /^[0-9a-f]{40}$/u;
 export function checkHold(value, now = Date.now()) {
-  if (!value) return;
+  if (!value) return false;
   const { reason, until } = JSON.parse(value);
   assert.ok(typeof reason === 'string' && reason.trim(), 'Missing hold reason');
   assert.match(until, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u);
   assert.equal(new Date(until).toISOString(), until.replace('Z', '.000Z'));
-  assert.ok(
-    now >= Date.parse(until),
-    'EASY held until ' + until + ' — ' + reason
-  );
+  return now < Date.parse(until);
 }
 
 // An artifact is only an index. A compile job could manufacture one. Require
@@ -56,7 +53,7 @@ export function receipt(number, initial, get) {
   assert.equal(run.head_repository.full_name, repo);
   assert.equal(run.head_branch, 'main');
   assert.equal(run.path, workflow);
-  assert.ok(['schedule', 'workflow_dispatch'].includes(run.event));
+  assert.ok(['push', 'schedule', 'workflow_dispatch'].includes(run.event));
   assert.equal(run.head_sha, artifact.workflow_run.head_sha);
   assert.match(run.head_sha, sha);
   assert.ok(Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0);
@@ -204,11 +201,55 @@ const git = (args) =>
   }).trim();
 const get = (path) => githubApi(['api', api + '/' + path]);
 
-export function current(source, main, now = Date.now()) {
+function remoteLock(ref, parse) {
+  assert.match(ref, sha);
+  const lock = parse(
+    execFileSync(
+      'gh',
+      [
+        'api',
+        '-H',
+        'Accept: application/vnd.github.raw+json',
+        api + '/contents/bun.lock?ref=' + ref,
+      ],
+      { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 20000 }
+    )
+  );
+  assert.ok(lock, 'Cannot read EASY workspace inputs');
+  return lock;
+}
+
+// Use the same input boundary for receipt-to-build and build-to-main.
+// Only the checked-out revision is local on a shallow runner.
+export function inputsChanged(base, tip, readLock, read = get, gh = githubApi) {
+  assertGitHubAncestor(base, tip, gh);
+  if (base === tip) return false;
+  const diff = read('compare/' + base + '...' + tip + '?per_page=1');
+  assert.equal(diff.base_commit.sha, base);
+  assert.ok(!('error' in diff || 'errors' in diff || 'message' in diff));
+  assert.ok(Number.isSafeInteger(diff.ahead_by) && diff.ahead_by > 0);
+  assert.equal(diff.behind_by, 0);
+  assert.equal(diff.total_commits, diff.ahead_by);
+  return affected(
+    base,
+    tip,
+    readLock(tip),
+    () => diff,
+    readLock,
+    (paths) => treeDiff(paths, base, tip, read)
+  );
+}
+
+export function current(source, main, train) {
   assert.match(source, sha);
   assert.match(main, sha);
   if (source === main) return true;
-  const time = new Date(now);
+  if (
+    train?.internal === true &&
+    !inputsChanged(source, main, train.readLock, train.read, train.gh)
+  )
+    return true;
+  const time = new Date();
   const hour = (time.getUTCHours() + 7) % 24;
   const offset = hour % 4 === 0 && time.getUTCMinutes() < 7 ? 0 : 4;
   const next = String((hour - (hour % 4) + offset) % 24).padStart(2, '0');
@@ -237,16 +278,35 @@ export function unused(number, read) {
 
 async function plan() {
   const env = process.env;
-  checkHold(env.EASY_RELEASE_HOLD);
+  if (checkHold(env.EASY_RELEASE_HOLD)) {
+    // Leave ready and changed unset at every gate, including reservation.
+    console.log('Skipping EASY delivery while the release hold is active.');
+    return;
+  }
   assert.equal(env.GITHUB_REPOSITORY, repo);
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
-  assert.ok(['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME));
+  assert.ok(
+    ['push', 'schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)
+  );
   const mode = process.argv[2];
   assert.ok([undefined, '--current', '--attempt'].includes(mode));
   if (mode === '--attempt') unused(env.BUILD_NUMBER, get);
   const main = get('git/ref/heads/main');
   assert.equal(main.ref, 'refs/heads/main');
-  if (!current(env.GITHUB_SHA, main.object.sha)) return;
+  const source = git(['rev-parse', 'HEAD']);
+  assert.equal(source, env.GITHUB_SHA);
+  const { parseBunLock } =
+    await import('../../../scripts/ci/lockfile-workspace-delta.ts');
+  const readLock = (ref) => {
+    if (ref !== source) return remoteLock(ref, parseBunLock);
+    const lock = parseBunLock(git(['show', source + ':bun.lock']));
+    assert.ok(lock, 'Cannot read EASY workspace inputs');
+    return lock;
+  };
+  const internal =
+    env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+    env.EASY_OFFLINE_DEMO === 'true';
+  if (!current(source, main.object.sha, { internal, readLock })) return;
   if (mode) {
     if (mode === '--attempt')
       writeFileSync(
@@ -268,33 +328,7 @@ async function plan() {
     env.EASY_INITIAL_RECEIPT,
     get
   );
-  const source = git(['rev-parse', 'HEAD']);
-  assert.equal(source, env.GITHUB_SHA);
-  assertGitHubAncestor(base, source);
-  const { parseBunLock } =
-    await import('../../../scripts/ci/lockfile-workspace-delta.ts');
-  const lock = parseBunLock(git(['show', source + ':bun.lock']));
-  assert.ok(lock, 'Cannot read EASY workspace inputs');
-  const changed = affected(
-    base,
-    source,
-    lock,
-    (from, to) => get('compare/' + from + '...' + to + '?per_page=1'),
-    (ref) =>
-      parseBunLock(
-        execFileSync(
-          'gh',
-          [
-            'api',
-            '-H',
-            'Accept: application/vnd.github.raw+json',
-            api + '/contents/bun.lock?ref=' + ref,
-          ],
-          { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 20000 }
-        )
-      ),
-    (paths) => treeDiff(paths, base, source, get)
-  );
+  const changed = inputsChanged(base, source, readLock);
   console.log('EASY inputs changed since ' + base + ': ' + changed);
   appendFileSync(env.GITHUB_OUTPUT, 'changed=' + changed + '\n');
 }

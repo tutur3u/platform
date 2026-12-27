@@ -1,3 +1,4 @@
+import { isHidden } from '../shared/apps/native-availability.ts';
 import { APP_ORIGIN, PROTOCOL_SCHEME } from './config.ts';
 import { fullyDecode, isCleanUrlText } from './url-text.ts';
 
@@ -32,7 +33,7 @@ function isSafeSuffix(rawSuffix: string): boolean {
 }
 
 /**
- * Resolves `com.tuturuuu.desktop://open/<path>` to a page on tuturuuu.com, or
+ * Resolves `com.tuturuuu.desktop.nightly://open/<path>` to a page on tuturuuu.com, or
  * null when the link is anything else.
  */
 export function resolveOpenLink(raw: string): string | null {
@@ -55,4 +56,14 @@ export function resolveOpenLink(raw: string): string | null {
 export function protocolUrlFromArgv(argv: readonly string[]): string | null {
   const prefix = `${PROTOCOL_SCHEME}://`;
   return argv.find((arg) => arg.toLowerCase().startsWith(prefix)) ?? null;
+}
+
+/** Validated first-party app links open a local destination, never a web sign-in. */
+export function localDestination(address: string): 'lumen' | 'apps' | null {
+  const url = URL.parse(address);
+  if (!url || url.origin !== APP_ORIGIN || url.username || url.password)
+    return null;
+  const path = url.pathname.replace(/^\/(?:en|vi)\//, '/');
+  if (isHidden(path.split('/')[1] ?? '')) return 'apps';
+  return /^\/(?:lumen|research|desktop\/lab)\/?$/.test(path) ? 'lumen' : null;
 }

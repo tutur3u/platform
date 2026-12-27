@@ -1,19 +1,26 @@
 import { fileURLToPath } from 'node:url';
 import { type WebContents, WebContentsView } from 'electron';
+import { pageGone, pageLoads, pageSeen } from './account-renewal.ts';
 import { drawnBeside } from './app-bar.ts';
 import { SESSION_PARTITION } from './config.ts';
+import { placeOf } from './app-place.ts';
+import { appLocale } from './language.ts';
 import type { AppPage, Picture } from './kept-apps.ts';
+import type { Libraries } from './libraries/libraries.ts';
 import {
   offlinePageUrl,
   retryTarget,
   shouldShowOfflinePage,
 } from './offline.ts';
 import { cssColour } from './page-colour.ts';
+import { styleWebPage } from './web-focus.ts';
 
 /** A page that never reports a drawing is shown after this long. */
 const DRAWN_LIMIT_MS = 10_000;
 /** A page loading ahead has this long before the next one starts. */
 const LOADED_LIMIT_MS = 15_000;
+/** Loading for longer than this counts as stuck when the person asks again. */
+const STUCK_AFTER_MS = 3_000;
 /** A page that comes back has this long to draw a new frame. */
 const SHOWN_LIMIT_MS = 100;
 /** A page that must make room does not wait longer for its picture. */
@@ -35,6 +42,8 @@ export type PageEvents = {
   failed(page: WebPage): boolean;
   /** The page holds unsaved text. True leaves it anyway. */
   mayDiscard(page: WebPage): boolean;
+  /** It did not go where it was sent, and shows what it showed before. */
+  stayed(page: WebPage): void;
   closed(page: WebPage): void;
 };
 
@@ -49,20 +58,30 @@ export class WebPage implements AppPage {
   askBeforeLeaving = false;
   readonly #events: PageEvents;
   readonly #bringToFront: (page: WebPage) => void;
-  readonly #locale: string;
   readonly #hasLumen: boolean;
+  readonly #libraries: Pick<Libraries, 'at' | 'onChange'> | null;
+  /** Decided once for each document, so nothing in it moves later. */
+  #hasSwitcher = true;
   /** The link under the pointer or the keyboard focus. */
   #hoveredUrl = '';
   /** The app moves the page: reload, history, menu. No link was clicked. */
   #moving = false;
+  /** A link of the page is loading. The address is still the one before. */
+  #isLeaving = false;
+  #hasCrashed = false;
+  #loadedAt = 0;
   /** The address shown or being opened; an offline page keeps its own out. */
   #address = '';
+  /** The address of the document that is really there. */
+  #arrivedAt = '';
   /** Set while the offline page is showing. */
   #retryUrl: string | null = null;
   /** Unsaved text must go too, because the page belongs to someone else. */
   #discard = false;
   /** The page was asked to close and has not answered. */
   #closing = false;
+  /** The document that said last that somebody sees it. */
+  #seenIn = '';
   #settleDrawn = () => {};
   #startDrawnLimit = () => {};
   #drawn: Promise<void> = Promise.resolve();
@@ -71,12 +90,14 @@ export class WebPage implements AppPage {
   constructor(options: {
     locale: string;
     hasLumen: boolean;
+    /** Those that the sidebar shows by their names. */
+    libraries?: Pick<Libraries, 'at' | 'onChange'> | null;
     colour: string;
     events: PageEvents;
     bringToFront(page: WebPage): void;
   }) {
-    this.#locale = options.locale;
     this.#hasLumen = options.hasLumen;
+    this.#libraries = options.libraries ?? null;
     this.#events = options.events;
     this.#bringToFront = options.bringToFront;
     this.view = new WebContentsView({
@@ -112,6 +133,34 @@ export class WebPage implements AppPage {
     return this.#address;
   }
 
+  #beside(url: string): string {
+    return drawnBeside(
+      url,
+      this.#hasLumen,
+      (word) => !this.#hasSwitcher && Boolean(this.#libraries?.at(word))
+    );
+  }
+
+  /**
+   * Without its names, the sidebar's list is no way to another library, so the
+   * page shows its switcher again. That one then stays for this document.
+   */
+  #namesChanged(): void {
+    const place = placeOf(this.#address);
+    if (this.#hasSwitcher || !place?.workspace) return;
+    if (this.#libraries?.at(place.workspace)) return;
+    this.#hasSwitcher = true;
+    this.contents.send('page:beside', this.#beside(this.#address));
+  }
+
+  isSettled(): boolean {
+    if (this.#isLeaving || this.#hasCrashed || this.#retryUrl) return false;
+    return (
+      !this.contents.isLoadingMainFrame() ||
+      Date.now() - this.#loadedAt < STUCK_AFTER_MS
+    );
+  }
+
   /** The link the page is leaving for, or '' when the app moves the page. */
   linkUrl(): string {
     return this.#moving ? '' : this.#hoveredUrl;
@@ -119,6 +168,9 @@ export class WebPage implements AppPage {
 
   load(url: string): void {
     this.#address = url;
+    this.#isLeaving = false;
+    this.#hasCrashed = false;
+    this.#loadedAt = Date.now();
     this.#moving = true;
     this.#expectDrawing();
     this.#open(url);
@@ -227,12 +279,21 @@ export class WebPage implements AppPage {
 
   // A failed load reaches did-fail-load; its promise carries nothing more.
   #open(url: string): void {
+    pageLoads(this, true);
     void this.contents.loadURL(url).catch(() => {
       const { contents } = this;
       // Stopped to keep unsaved text: the page is still where it was.
-      if (!contents.isDestroyed() && !contents.isLoadingMainFrame())
-        this.#address = this.#retryUrl ?? contents.getURL();
+      if (contents.isDestroyed() || contents.isLoadingMainFrame()) return;
+      pageLoads(this, false);
+      this.#stays();
     });
+  }
+
+  /** It did not go where it was sent, so that can be asked for again. */
+  #stays(): void {
+    this.#address = this.#retryUrl ?? this.#arrivedAt;
+    this.#settleDrawn();
+    this.#events.stayed(this);
   }
 
   #expectDrawing(): void {
@@ -261,14 +322,17 @@ export class WebPage implements AppPage {
   #moved(url: string, newDocument: boolean): void {
     if (url.startsWith('data:')) return;
     this.#address = url;
+    this.#arrivedAt = url;
     this.#events.arrived(this, newDocument);
   }
 
   #listen(): void {
     const { contents } = this;
     const events = this.#events;
+    styleWebPage(contents);
     contents.on('will-navigate', (event) => {
-      if (!events.mayNavigate(this, event.url)) event.preventDefault();
+      this.#isLeaving = events.mayNavigate(this, event.url);
+      if (!this.#isLeaving) event.preventDefault();
     });
     contents.on('will-redirect', (event) => {
       if (event.isMainFrame && !events.mayRedirect(this, event.url))
@@ -285,19 +349,27 @@ export class WebPage implements AppPage {
       events.hover(this, url);
     });
     // Unsaved text has been asked about by now.
-    contents.on('did-start-navigation', ({ isMainFrame }) => {
-      if (isMainFrame) this.#moving = false;
+    contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+      if (!isMainFrame) return;
+      this.#moving = false;
+      if (!isSameDocument) pageLoads(this, true);
     });
     contents.on('did-navigate', (_event, url) => {
+      // What came with the answer is stored by now, a new sign-in included.
+      pageLoads(this, false);
+      // The offline page says nothing about the page that was here before it.
+      if (url.startsWith('data:')) pageSeen(this, false);
       if (!url.startsWith('data:')) this.#retryUrl = null;
       this.#discard = false;
+      this.#isLeaving = false;
+      this.#hasCrashed = false;
       // The document that was asked is gone, and nobody has typed in this one.
       if (this.#closing) return contents.close();
       this.#moved(url, true);
     });
     contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       if (!isMainFrame) return;
-      contents.send('page:beside', drawnBeside(url, this.#hasLumen));
+      contents.send('page:beside', this.#beside(url));
       this.#moved(url, false);
     });
     contents.on(
@@ -306,26 +378,49 @@ export class WebPage implements AppPage {
         if (!shouldShowOfflinePage({ errorCode, isMainFrame })) return;
         if (!events.failed(this)) return;
         this.#retryUrl = retryTarget(failedUrl);
-        this.#open(offlinePageUrl(failedUrl, this.#locale));
+        this.#open(offlinePageUrl(failedUrl, appLocale()));
       }
     );
-    contents.on('render-process-gone', () => void events.failed(this));
+    contents.on('render-process-gone', () => {
+      pageGone(this);
+      this.#hasCrashed = true;
+      events.failed(this);
+    });
     contents.on('will-prevent-unload', (event) => {
       if (this.#discard || events.mayDiscard(this)) event.preventDefault();
+      // The load it was sent on may still count as running when it is given up.
+      else if (this.#moving) this.#stays();
       this.#moving = false;
       this.#closing = false;
     });
     contents.on('page-title-updated', () => events.title(this));
-    contents.on('did-stop-loading', () => this.#settleLoaded());
+    contents.on('did-stop-loading', () => {
+      // Also after a download or a load that was stopped.
+      if (!contents.isLoadingMainFrame()) pageLoads(this, false);
+      this.#isLeaving = false;
+      this.#settleLoaded();
+    });
+    const stopNames = this.#libraries?.onChange(() => this.#namesChanged());
     contents.on('destroyed', () => {
+      stopNames?.();
+      pageGone(this);
       this.#settleDrawn();
       this.#settleLoaded();
       events.closed(this);
     });
     // Asked before the page paints, so its first picture is right already.
     contents.ipc.on('page:beside', (event, url: unknown) => {
-      event.returnValue =
-        typeof url === 'string' ? drawnBeside(url, this.#hasLumen) : '';
+      this.#hasSwitcher = false;
+      const beside = typeof url === 'string' ? this.#beside(url) : '';
+      this.#hasSwitcher = !beside.split(' ').includes('library');
+      event.returnValue = beside;
+    });
+    contents.ipc.on('page:seen', ({ processId, frameId }, isSeen: unknown) => {
+      // The last word of the page before may come after the first of this one.
+      const saidIn = `${processId}/${frameId}`;
+      if (isSeen !== true && saidIn !== this.#seenIn) return;
+      this.#seenIn = saidIn;
+      pageSeen(this, isSeen === true);
     });
     contents.ipc.on('page:answering', () => {
       if (this.#closing) contents.close({ waitForBeforeUnload: true });

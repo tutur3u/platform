@@ -278,6 +278,9 @@ export function TutoringSessionsCard({
       tableT,
     });
 
+  const checkingCampus =
+    filters.campus && (isLoading || isRefreshing) && !error;
+
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -288,13 +291,17 @@ export function TutoringSessionsCard({
           <p className="text-muted-foreground text-sm">
             {t('schedule_description')}
           </p>
-          {isRefreshing ? (
+          {checkingCampus || isRefreshing ? (
             <p
               className="flex items-center gap-1 text-muted-foreground text-xs"
               role="status"
             >
               <Loader2 className="h-3 w-3 animate-spin" />
-              <span className="sr-only">{tCommon('common.loading')}</span>
+              {checkingCampus ? (
+                <span className="sr-only">{t('loading_campus')}</span>
+              ) : (
+                <span className="sr-only">{tCommon('common.loading')}</span>
+              )}
             </p>
           ) : null}
         </div>

@@ -19,6 +19,7 @@
   --mute: light-dark(#6b6170, #b3a8b5);
   --ring: light-dark(#2a55a8, #b5cdff);
   --hover: light-dark(rgb(38 33 43 / 0.05), rgb(246 239 244 / 0.06));
+  --focus-width: 0px;
   --blue: light-dark(#dce7ff, #22304f);
   --blue-ink: light-dark(#2a55a8, #b5cdff);
   --green: light-dark(#dcf3d6, #1f3a22);
@@ -96,10 +97,29 @@ svg.small {
 :focus {
   outline: none;
 }
+/* Where the keyboard is: a quiet tint over the part itself, never a ring. A
+   field has its cursor, so only its border gets a little stronger. */
 :focus-visible,
-.shows-focus {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+.event.chosen {
+  --here: color-mix(in srgb, currentColor 14%, transparent);
+  outline: var(--focus-width) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+:focus-visible:not(textarea, input:not([type="checkbox"], [type="radio"])),
+.event.chosen {
+  box-shadow: inset 0 0 0 100vmax var(--here);
+}
+:is(.button.main, .check:checked, .switch:checked):focus-visible {
+  --here: color-mix(in srgb, var(--page) 24%, transparent);
+}
+.field:focus,
+.add:focus-within {
+  border-color: color-mix(in srgb, var(--ink) 45%, var(--field));
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root {
+    --focus-width: 2px;
+  }
 }
 .unseen {
   position: absolute;
@@ -169,36 +189,6 @@ svg.small {
   text-underline-offset: 2px;
 }
 
-/* Top row */
-.top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 52px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  flex: none;
-}
-.top h1 {
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-.top .right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.place {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 800;
-  font-size: 16px;
-  white-space: nowrap;
-}
 .choice {
   display: flex;
   gap: 2px;
@@ -225,9 +215,6 @@ svg.small {
   background: light-dark(#ffffff, #544a5c);
   color: var(--ink);
   box-shadow: 0 1px 2px rgb(38 33 43 / 0.12);
-}
-.place + .choice {
-  margin-left: 8px;
 }
 
 /* Fields */
@@ -331,62 +318,11 @@ select.field {
   background: var(--page);
 }
 
-/* Page with a list beside it and an entry open on the right */
+/* Page with an entry open on the right */
 .work {
   flex: 1;
   display: flex;
   min-height: 0;
-}
-.side {
-  width: 208px;
-  flex: none;
-  border-right: 1px solid var(--line);
-  padding: 12px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  overflow-y: auto;
-}
-.side h2 {
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 800;
-  color: var(--mute);
-  padding: 14px 10px 4px;
-}
-.side .low {
-  margin-top: auto;
-}
-.side-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: 9px;
-  font-weight: 600;
-}
-.side-row span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.side-row small {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--mute);
-}
-.side-row svg {
-  color: var(--mute);
-}
-.side-row:hover {
-  background: var(--hover);
-}
-.side-row[aria-current] {
-  background: var(--chosen);
-  font-weight: 700;
 }
 .dot {
   width: 10px;
@@ -422,9 +358,6 @@ select.field {
   overflow-y: auto;
   padding: 16px 20px 24px;
 }
-.pick-list {
-  display: none;
-}
 
 /* Tasks */
 .add {
@@ -437,10 +370,9 @@ select.field {
   border-radius: 12px;
   background: var(--card);
 }
-.add:focus-within,
-.add.shows-focus {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
+.add:has(input[type="text"]:focus-visible) {
+  outline: var(--focus-width) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-width));
 }
 .add input[type="text"] {
   flex: 1;
@@ -522,7 +454,6 @@ select.field {
   white-space: nowrap;
 }
 .task .name:focus-visible {
-  outline-offset: -2px;
   border-radius: 8px;
 }
 .task .facts {
@@ -1126,8 +1057,6 @@ legend {
 }
 .event:focus-visible,
 .event.chosen {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
   z-index: 1;
 }
 .whole .event,
@@ -1238,18 +1167,8 @@ legend {
   .columns {
     grid-template-columns: 1fr;
   }
-  .top {
-    flex-wrap: wrap;
-  }
 }
 @media (max-width: 720px) {
-  .tasks > .side {
-    display: none;
-  }
-  .pick-list {
-    display: block;
-    margin-bottom: 12px;
-  }
   .home {
     padding: 20px;
   }
@@ -1312,7 +1231,6 @@ legend {
 @media (prefers-reduced-motion: no-preference) {
   .button,
   .icon,
-  .side-row,
   .task,
   .choice > * {
     transition:
@@ -1325,7 +1243,6 @@ legend {
   .switch:checked {
     background: Highlight;
   }
-  .side-row[aria-current],
   .choice > [aria-current],
   .choice > [aria-pressed="true"],
   .task.chosen {

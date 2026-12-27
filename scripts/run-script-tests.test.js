@@ -10,6 +10,7 @@ const {
   main,
   planScriptShards,
   runScriptTests,
+  scriptTestConcurrency,
 } = require('./run-script-tests.js');
 
 test('the root Node job owns the app suites that register with Node', () => {
@@ -45,6 +46,20 @@ test('discovers recursive JS and MJS tests in deterministic order', (t) => {
   assert.deepEqual(discoverScriptTests({ repoRoot, supplementalPaths: [] }), [
     'scripts/nested/a.test.js',
     'scripts/z.test.mjs',
+  ]);
+});
+
+test('only the staged Canary builder owns its template tests', (t) => {
+  const repoRoot = createFixture(t);
+  write(
+    repoRoot,
+    'scripts/desktop-canary/template/desktop-canary/news.test.mjs'
+  );
+  write(repoRoot, 'scripts/desktop-canary/prepare.test.mjs');
+  write(repoRoot, 'scripts/other/template/news.test.mjs');
+  assert.deepEqual(discoverScriptTests({ repoRoot, supplementalPaths: [] }), [
+    'scripts/desktop-canary/prepare.test.mjs',
+    'scripts/other/template/news.test.mjs',
   ]);
 });
 
@@ -156,7 +171,7 @@ test('passes spaced paths as arguments and propagates the child exit code', (t) 
   assert.deepEqual(invocation.args, [
     '--experimental-strip-types',
     '--test',
-    `--test-concurrency=${Math.max(1, Math.min(4, os.availableParallelism()))}`,
+    `--test-concurrency=${scriptTestConcurrency()}`,
     'scripts/space name.test.js',
   ]);
   assert.equal(invocation.options.cwd, repoRoot);
@@ -325,4 +340,12 @@ test('invalid, empty, failed and interrupted shards cannot report success', (t) 
     );
   }
   assert.equal(fs.existsSync(outputPath), false);
+});
+
+test('scriptTestConcurrency respects valid SCRIPT_TEST_CONCURRENCY overrides', () => {
+  assert.equal(scriptTestConcurrency({ SCRIPT_TEST_CONCURRENCY: '3' }), 3);
+  assert.equal(
+    scriptTestConcurrency({ SCRIPT_TEST_CONCURRENCY: 'invalid' }),
+    Math.max(1, Math.min(8, os.availableParallelism()))
+  );
 });

@@ -1,0 +1,81 @@
+/* What a person tagged, in the message it was sent with. */
+.chat-tag {
+  border-radius: 0.25rem;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentcolor 45%, transparent);
+  text-underline-offset: 0.2em;
+}
+
+a.chat-tag:hover {
+  text-decoration-color: currentcolor;
+}
+
+.chat-tag[data-gone] {
+  font-weight: 400;
+  text-decoration: none;
+  opacity: 0.75;
+}
+
+.chat-tag[data-gone] > span:first-child {
+  text-decoration: line-through;
+}
+
+.chat-sent-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  max-width: 100%;
+}
+
+.chat-sent-tags li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chat-sent-tags .chat-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  min-height: 1.75rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--muted);
+  color: var(--foreground);
+  font-weight: 400;
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.chat-sent-tags a.chat-tag:hover {
+  border-color: var(--ring);
+}
+
+.chat-sent-tags svg,
+.chat-tags-left svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.chat-tags-left {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.chat-tags-left svg {
+  align-self: center;
+}
+
+@media (pointer: coarse) {
+  .chat-sent-tags .chat-tag {
+    min-height: 2.25rem;
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "version": "1.0.1",
+  "number": 14,
+  "at": "2026-12-26T05:43:00Z",
+  "changes": [
+    {
+      "id": "chat-web-sources",
+      "about": "chat",
+      "kind": "new",
+      "text": {
+        "en": "Answers in Chat now show the web pages they used, and you can open them.",
+        "vi": "Câu trả lời trong Trò chuyện nay hiện các trang web đã dùng, và bạn có thể mở chúng."
+      },
+      "open": "app"
+    },
+    {
+      "id": "one-settings",
+      "about": "tuturuuu",
+      "kind": "fixed",
+      "text": {
+        "en": "When you open Settings, Lumen’s own settings close. They stay open if something you typed there isn’t saved yet.",
+        "vi": "Khi bạn mở Cài đặt, phần cài đặt riêng của Lumen sẽ đóng lại. Phần đó vẫn mở nếu bạn đã nhập nội dung ở đó mà chưa lưu."
+      }
+    },
+    {
+      "id": "person-menu-plan",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "The menu at your name opens your current plan.",
+        "vi": "Trình đơn ở tên của bạn mở được gói hiện tại."
+      }
+    },
+    {
+      "id": "open-source-licences",
+      "about": "tuturuuu",
+      "kind": "new",
+      "text": {
+        "en": "Settings, About now lists the open-source work in Tuturuuu with its licences. You can read it offline.",
+        "vi": "Cài đặt, mục Giới thiệu nay có danh sách các phần mềm nguồn mở trong Tuturuuu kèm giấy phép. Bạn có thể đọc khi không có mạng."
+      },
+      "open": "/settings/about"
+    }
+  ]
+}

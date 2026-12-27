@@ -1,7 +1,7 @@
 ---
 title: "Desktop Beta Distribution"
 description: "Build, verify, and publish Windows, macOS, and Linux beta packages without exposing signing credentials."
-updatedAt: "2026-12-25"
+updatedAt: "2026-12-27"
 audience: developers
 ---
 
@@ -1008,3 +1008,40 @@ signature with `codesign -d --entitlements -`. Group presence proves packaging;
 a provisioned Keychain write and a completed provider login are separate checks.
 Xcode requires development signing for this entitlement; ad-hoc builds fail before
 emitting a signed app. Preserve the configured identity and provisioning boundary.
+
+## Private Canary package checks
+
+The macOS packer replaces Electron’s transport policy with
+`NSAllowsArbitraryLoads=false` and removes all domain exceptions before
+computing the archive digest. It inspects the staged app without the private
+engine. The protected signing job verifies the digest, adds the pinned engine
+and repeats the inspection before opening signing credentials.
+
+A failed inspection reports the check name only. For an `app-info` failure,
+compare the packaged property list with the expected app identity, versions,
+URL scheme and transport policy. Check the unsigned package before attempting
+another signing run. Keep archive contents and signing diagnostics private.
+
+### Automatic private Canary
+
+The Release Tuturuuu workflow checks protected `main` at minute 17 every four
+hours UTC. Pushes never start releases. The timer compares the desktop app,
+packaging scripts, release workflow, shared source files and web route paths
+with the last Canary attempt. A page body edit alone leaves the route list intact.
+Unrelated changes do not consume a Mac. Manual Canary and automatic runs share one active slot and one
+replaceable pending slot. Nightly and update tests still require manual dispatch.
+
+Admission accepts the protected branch tip or a verified ancestor. The same
+check runs before the private engine fetch and before signing. A fast-forward
+keeps the active build eligible. Diverged history, missing branch protection
+or an unreadable comparison stops it. A failed build or signing attempt
+consumes that commit for automation.
+The next change to those inputs is eligible independently. For a deliberate repeat, dispatch
+a fresh manual Canary with the exact current SHA. Re-running a job cannot
+allocate a fresh build number.
+
+Check the actual `canary-build` and `canary-sign` jobs and the encrypted
+`canary-return-<run id>` artifact. A green workflow with skipped jobs proves
+no delivery. Admission reads up to 100 runs for that SHA and fails closed
+on incomplete history. Check the Actions schedule and run history if ticks
+are missing. Nothing is published or installed by this workflow.

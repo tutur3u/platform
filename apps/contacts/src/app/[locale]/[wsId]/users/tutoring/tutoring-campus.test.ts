@@ -6,6 +6,7 @@ import {
   loadCampusSchedule,
   scheduleCampuses,
 } from './tutoring-campus';
+import { CampusConfirmations } from './tutoring-campus-cache';
 
 const { list, preferences } = vi.hoisted(() => ({
   list: vi.fn(),
@@ -123,6 +124,85 @@ describe('tutoring campus schedule', () => {
     expect(local.data.map((item) => item.id)).toEqual(['201', '301']);
   });
 
+  it('reuses only verified labels and explicit nulls for five minutes within one workspace and account', async () => {
+    const cache = new CampusConfirmations();
+    const read = (
+      wsId = 'ws',
+      actorId = 'staff',
+      fromDate: string = query.fromDate
+    ) =>
+      loadCampusSchedule(
+        wsId,
+        { ...query, fromDate },
+        new AbortController().signal,
+        cache.forSchedule(wsId, actorId)
+      );
+    list.mockResolvedValue({
+      page: 1,
+      pageSize: 100,
+      totalPages: 1,
+      count: 2,
+      data: [row(1), row(2)],
+    });
+    preferences.mockResolvedValueOnce({
+      available: true,
+      preferences: { campusLabel: 'River' },
+    });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const start = Date.now();
+      await read();
+      vi.setSystemTime(start + 299999);
+      const next = await read('ws', 'staff', '2030-01-02');
+      expect(next.data.map((item) => item.learner_campus)).toEqual([
+        'River',
+        null,
+      ]);
+      expect(preferences).toHaveBeenCalledTimes(2);
+      await read('other');
+      expect(preferences).toHaveBeenCalledTimes(4);
+      const pending = cache.forSchedule('ws', 'staff');
+      cache.forget('ws', 'learner-2');
+      pending.remember('learner-2', 'River');
+      await read();
+      expect(preferences).toHaveBeenCalledTimes(5);
+      vi.setSystemTime(start + 300000);
+      await read();
+      expect(preferences).toHaveBeenCalledTimes(6);
+      await read('ws', 'other');
+      expect(preferences).toHaveBeenCalledTimes(8);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops after the first failed batch and retries unconfirmed learners', async () => {
+    const cache = new CampusConfirmations();
+    const read = () =>
+      loadCampusSchedule(
+        'ws',
+        query,
+        new AbortController().signal,
+        cache.forSchedule('ws', 'staff')
+      );
+    list.mockResolvedValue({
+      page: 1,
+      pageSize: 100,
+      totalPages: 1,
+      count: 13,
+      data: Array.from({ length: 13 }, (_, i) => row(i)),
+    });
+    preferences.mockRejectedValueOnce(new Error('offline'));
+    await expect(read()).rejects.toThrow('offline');
+    expect(preferences).toHaveBeenCalledTimes(12);
+    preferences.mockClear();
+    await read();
+    expect(preferences.mock.calls.map((call) => call[1])).toEqual([
+      'learner-0',
+      'learner-12',
+    ]);
+  });
+
   it('retries a failed late learner read even when both session pages look complete', async () => {
     const { signal } = new AbortController();
     const read = () => loadCampusSchedule('ws', query, signal);
@@ -174,7 +254,7 @@ describe('tutoring campus schedule', () => {
     await expect(loadCampusSchedule('ws', query, signal)).rejects.toThrow(
       'Incomplete tutoring learner campus'
     );
-    expect(preferences).toHaveBeenCalledTimes(3);
+    expect(preferences).toHaveBeenCalledTimes(12);
   });
 
   it('stops learner batches on cancellation even if a read returns late', async () => {
@@ -188,7 +268,7 @@ describe('tutoring campus schedule', () => {
     ).rejects.toMatchObject({
       name: 'AbortError',
     });
-    expect(preferences).toHaveBeenCalledTimes(3);
+    expect(preferences).toHaveBeenCalledTimes(12);
   });
 
   it('rejects failed, truncated and overlapping pages', async () => {

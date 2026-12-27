@@ -3,20 +3,15 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
+      - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
       - 'apps/devbox-control/**'
       - 'packages/sdk/src/cli/devbox-agent*'
       - 'packages/sdk/src/platform-devbox.ts'
       - 'packages/utils/src/devbox-control.ts'
       - '.github/workflows/devbox-control-cloudflare.yaml'
-      - 'scripts/ci/cf-worker-settings.mjs'
-      - 'scripts/ci/cf-vite-worker.mjs'
-      - 'scripts/ci/cf-worker-parity.mjs'
-      - 'scripts/ci/cf-build-output-tree.mjs'
-      - 'scripts/ci/cf-publication-command.mjs'
-      - 'scripts/ci/cf-build-output-account.mjs'
       - 'scripts/ci/fixtures/cf-worker-parity/devbox-control.json'
-      - 'bun.lock'
-      - 'package.json'
       - 'tuturuuu.ts'
   push:
     branches: [main]

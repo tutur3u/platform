@@ -71,6 +71,12 @@ test('a Meet frame inside another page gets no media', () => {
   );
 });
 
+test("Lumen's page gets nothing by the rule of the websites", () => {
+  const page = 'http://127.0.0.1:50000/';
+  for (const permission of ['media', 'fullscreen', 'clipboard-sanitized-write'])
+    assert.equal(ask(permission, page), false, permission);
+});
+
 test('missing context is denied', () => {
   assert.equal(
     isPermissionAllowed({

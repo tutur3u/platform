@@ -126,6 +126,54 @@ test('lockfile, root config, workflow and test files keep the full suite', () =>
   );
 });
 
+test('root and shared CI inputs use the affected build plan without app source runs', () => {
+  const sources = inventory.filter(({ file }) =>
+    /-cloudflare(?:-artifact)?\.yaml$|-start-candidate\.yaml$|^mail-calendar-tasks-builds\.yaml$/.test(
+      file
+    )
+  );
+  assert.ok(sources.length > 0);
+  for (const input of [
+    'package.json',
+    'bun.lock',
+    'scripts/ci/generate-build-metadata.ts',
+    'scripts/ci/apps-native-artifact.py',
+    'scripts/ci/check-workflow-config.ts',
+  ]) {
+    assert.deepEqual(workflowsForChanges(sources, [input]), [], input);
+    assert.ok(
+      workflowsForChanges(inventory, [input]).includes(
+        'app-builds-affected.yaml'
+      )
+    );
+  }
+  for (const [app, helper] of [
+    ['drive', 'drive-native-artifact.py'],
+    ['drive', 'satellite-upload-gate-drive-ack.mjs'],
+    ['drive', 'wave1-native-drive-profile.test.mjs'],
+    ['mail', 'wave1-mail-release-shell.test.mjs'],
+    ['mail', 'wave1-native-mail-profile.test.mjs'],
+    ['calendar', 'wave1-native-calendar-profile.test.mjs'],
+    ['lms', 'lms-native-artifact.py'],
+    ['research', 'research-native-artifact.py'],
+  ]) {
+    const workflow =
+      app === 'drive'
+        ? 'drive-cloudflare-artifact.yaml'
+        : `${app}-cloudflare.yaml`;
+    assert.ok(
+      workflowsForChanges(sources, [`scripts/ci/${helper}`]).includes(workflow),
+      helper
+    );
+  }
+  const mixed = workflowsForChanges(sources, [
+    'bun.lock',
+    'apps/finance/src/page.tsx',
+  ]);
+  assert.ok(mixed.includes('finance-cloudflare.yaml'));
+  assert.ok(!mixed.includes('calendar-cloudflare.yaml'));
+});
+
 test('a shared utils file still creates app runs the gate can skip', () => {
   const result = runsAvoided(inventory, [
     'packages/utils/src/internal-domains.ts',

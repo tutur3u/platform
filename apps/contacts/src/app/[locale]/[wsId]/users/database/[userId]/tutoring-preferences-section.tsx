@@ -28,6 +28,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { campusConfirmations } from '../../tutoring/tutoring-campus-cache';
 import {
   tutoringLearnerPreferencesKey,
   useTutoringLearnerPreferences,
@@ -146,6 +147,12 @@ function TutoringPreferencesForm({
     mutationFn: (preferences: TutoringLearnerPreferences) =>
       updateTutoringLearnerPreferences(wsId, userId, preferences),
     onSuccess: (result) => {
+      // Cancel before eviction so late replies cannot restore a prior campus.
+      void queryClient.cancelQueries({
+        queryKey: ['tutoring-sessions', wsId],
+        predicate: (query) => query.queryKey[3] === 'campus',
+      });
+      campusConfirmations.forget(wsId, userId);
       queryClient.setQueryData(
         tutoringLearnerPreferencesKey(wsId, userId),
         (current: TutoringLearnerPreferencesResponse | undefined) =>

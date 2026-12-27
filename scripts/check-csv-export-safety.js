@@ -106,6 +106,7 @@ const MIRRORS = [
   'packages/realtime/src/meet/csv-cell.ts',
   'packages/office-sheets-core/file-csv.ts',
   'apps/lumen/app/src/domain/export.ts',
+  'apps/desktop/app/pages/src/domain/export.ts',
 ];
 
 /** Any writer name; files without one need no code view. */

@@ -92,18 +92,33 @@ export function planners(
   return lines(title, rows, first);
 }
 
+function compatibility(copy: Earlier, language: Language, newest = false) {
+  if (language === 'vi') {
+    if (copy.format !== 1) return '1.0 không mở được';
+    return newest ? 'Bản mới nhất mở được bằng 1.0' : '1.0 mở được';
+  }
+  if (copy.format !== 1) return 'Requires a newer version than 1.0';
+  return newest ? 'Newest copy for 1.0' : 'Opens in 1.0';
+}
+
 /** The copies to go back to, the newest first. */
 export function copies(earlier: Earlier[], said: Said): string {
   const { t } = said;
+  const newest = earlier.find((copy) => copy.format === 1);
   return lines(
     '',
-    earlier.map(({ changed, entries }, at) => {
+    earlier.map((copy, at) => {
+      const { changed, entries } = copy;
+      const label = compatibility(copy, said.language, copy === newest);
       const strong = changed === null ? t.noEntries : dateTime(changed, said);
       return {
         above: t.lastChanged,
         strong,
-        below: t.entries(entries),
-        end: button([`copy:${at}`, t.use], `${t.useLabel} ${strong}`),
+        below: [t.entries(entries), label].join(' · '),
+        end: button(
+          [`copy:${at}`, t.use],
+          `${t.useLabel} ${strong} · ${label}`
+        ),
       };
     })
   );
@@ -118,12 +133,17 @@ export const copyFacts = (copy: Earlier, said: Said): string =>
       said.t.copyFrom,
       copy.changed === null ? said.t.noEntries : dateTime(copy.changed, said),
     ],
-    [said.t.holds, said.t.entries(copy.entries)],
+    [
+      said.t.holds,
+      [said.t.entries(copy.entries), compatibility(copy, said.language)].join(
+        ' · '
+      ),
+    ],
   ]);
 
 /** What an import would do, before anything is written. */
 export function importCheck(
-  file: { name: string; made: number | null },
+  file: { name: string; made: number | null; leftOut: number },
   counts: Counts,
   said: Said,
   fresh: boolean
@@ -134,7 +154,7 @@ export function importCheck(
       ? ''
       : `<li><div>${id ? `<label for="${id}">${escaped(name)}</label>` : `<strong>${escaped(name)}</strong>`}<small${id ? ` id="${id}-text"` : ''}>${id ? `<span class="when-on">${escaped(text)}</span><span class="when-off">${escaped(t.importOff)}</span>` : escaped(text)}</small></div><b>${number}</b>${id ? `<input class="switch" type="checkbox" role="switch" id="${id}" aria-describedby="${id}-text" checked>` : ''}</li>`;
   // Escaped by hand, because the name of a file may hold a "*".
-  const about = `<p><strong>${escaped(file.name)}</strong>${file.made === null ? '. ' : escaped(t.importMade(dateTime(file.made, said)))}${escaped(t.importNothingLost)}</p>`;
+  const about = `<p><strong>${escaped(file.name)}</strong>${file.made === null ? '. ' : escaped(t.importMade(dateTime(file.made, said)))}${escaped(t.importNothingLost)}</p>${file.leftOut > 0 ? `<p>${escaped(t.importLeftOut(file.leftOut))}</p>` : ''}`;
   const { added, copied, broughtBack, here, inTrash, moved, trash } = counts;
   const nothing = added + copied + broughtBack === 0;
   const table = `<ul class="counts" aria-label="${escaped(t.importCounts)}">${[
