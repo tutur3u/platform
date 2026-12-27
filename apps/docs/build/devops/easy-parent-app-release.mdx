@@ -299,6 +299,15 @@ them again before signing and uploading. The next number is one above the highes
 with 1 reserved for the original attempt. Reconcile an uncertain delivery in App Store Connect
 before attempting another upload. A full rerun reads Apple again. A partial rerun stops if its number was used.
 
+The internal entry opens a full-screen landing page. The gear opens Settings
+from there and from each family tab. The demo notice lives in Settings, where
+sign-in opens only the sample family. Language follows the device until a parent
+selects English or Vietnamese. Appearance defaults to System. Both choices
+survive sign-out and a cold launch on the same phone. Check the landing page,
+four tabs and Settings in both languages and themes, then restart with a
+non-default language and theme. See `test/preview.test.tsx` and
+`test/preview-layout.test.tsx` for the offline and safe-area checks.
+
 The internal entry uses fictional data in memory. It never creates the online
 services. The signed app must carry both the offline marker and Apple's
 internal-only distribution flag. Store verification rejects the marker. The

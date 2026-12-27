@@ -98,12 +98,11 @@ describe.each([
     expect(openURL.mock.calls).toEqual(urls);
   });
 
-  test('open from the account menu', async () => {
+  test('open from Settings', async () => {
     await renderApp({ language, auth: new FakeAuth(parent) });
     await screen.findByTestId(`report-${reportId}`);
     await press('accountMenu');
     await press('privacyItem');
-    await press('accountMenu');
     await press('termsItem');
     expect(openURL.mock.calls).toEqual(urls);
   });

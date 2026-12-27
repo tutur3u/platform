@@ -1,105 +1,253 @@
+import Constants from 'expo-constants';
 import { useEffect, useState } from 'react';
-import { BackHandler, Platform, StyleSheet } from 'react-native';
+import {
+  BackHandler,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import {
   Appbar,
   Button,
   Dialog,
   Divider,
-  Menu,
+  List,
   Portal,
   Text,
 } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStrings } from '../l10n/context';
-import type { Language } from '../l10n/strings';
 import { legalLinks, legalUrl } from './legal-links';
 import { openLink } from './open-link';
+import type { Preferences } from './preferences';
+import { useBrandTheme } from './theme';
 
-const languageNames: Record<Language, string> = {
-  en: 'English',
-  vi: 'Tiếng Việt',
-};
-
-export function AccountMenu(props: {
-  email: string | null;
-  onLanguage: (language: Language) => void;
-  onSignOut: () => void;
+export function SettingsAction({
+  onPress,
+  color,
+}: {
+  onPress: () => void;
+  color?: string;
 }) {
-  const { t, language: current } = useStrings();
-  const [open, setOpen] = useState(false);
-  const [openings, setOpenings] = useState(0);
-  const close = () => setOpen(false);
-  // Paper's own handler closes the menu but does not report the press as
-  // handled, so Android would leave the app as well.
-  useEffect(() => {
-    if (!open) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setOpen(false);
-      return true;
-    });
-    return () => back.remove();
-  }, [open]);
+  const { t } = useStrings();
   return (
-    // Paper unmounts a menu when its closing animation ends, even if it has been
-    // opened again since, so each opening gets a menu of its own.
-    <Menu
-      key={openings}
-      visible={open}
-      onDismiss={close}
-      anchorPosition="bottom"
-      overlayAccessibilityLabel={t('close')}
-      anchor={
-        <Appbar.Action
-          testID="accountMenu"
-          icon={Platform.OS === 'ios' ? 'more-horiz' : 'more-vert'}
-          accessibilityLabel={t('showMenu')}
-          onPress={() => {
-            setOpenings((count) => count + 1);
-            setOpen(true);
-          }}
-        />
-      }
-    >
-      <Text variant="bodyMedium" style={styles.account}>
-        {t('signedInAs', { email: props.email ?? '' })}
-      </Text>
-      <Divider />
-      {(Object.keys(languageNames) as Language[]).map((language) => (
-        <Menu.Item
-          key={language}
-          testID={`language-${language}`}
-          title={languageNames[language]}
-          onPress={() => {
-            close();
-            props.onLanguage(language);
-          }}
-        />
-      ))}
-      <Divider />
-      {legalLinks.map(({ id, label, path }) => (
-        <Menu.Item
-          key={id}
-          testID={`${id}Item`}
-          title={t(label)}
-          onPress={() => {
-            close();
-            const url = legalUrl(path, current);
-            void openLink(url, url);
-          }}
-        />
-      ))}
-      <Divider />
-      <Menu.Item
-        testID="signOutItem"
-        title={t('signOut')}
-        onPress={() => {
-          close();
-          props.onSignOut();
-        }}
-      />
-    </Menu>
+    <Appbar.Action
+      testID="accountMenu"
+      icon="settings"
+      color={color}
+      accessibilityLabel={t('settings')}
+      onPress={onPress}
+    />
   );
 }
 
+function Choice({
+  testID,
+  label,
+  selected,
+  onPress,
+}: {
+  testID: string;
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useBrandTheme();
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.choice,
+        {
+          backgroundColor: selected
+            ? colors.secondaryContainer
+            : colors.surface,
+          opacity: pressed ? 0.7 : 1,
+        },
+      ]}
+    >
+      <Text
+        variant="labelLarge"
+        style={{
+          textAlign: 'center',
+          color: selected
+            ? colors.onSecondaryContainer
+            : colors.onSurfaceVariant,
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function SettingsScreen(props: {
+  preferences: Preferences;
+  demo: boolean;
+  account?: { email: string | null };
+  onSignOut?: () => Promise<void>;
+  onSignIn?: () => void;
+  onBack: () => void;
+}) {
+  const { t, language } = useStrings();
+  const { colors } = useBrandTheme();
+  const { left, right, bottom } = useSafeAreaInsets();
+  const [confirming, setConfirming] = useState(false);
+  const { preferences, onBack } = props;
+  useEffect(() => {
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (confirming) setConfirming(false);
+      else onBack();
+      return true;
+    });
+    return () => back.remove();
+  }, [confirming, onBack]);
+  const config = Constants.expoConfig;
+  const build =
+    Platform.OS === 'ios'
+      ? config?.ios?.buildNumber
+      : config?.android?.versionCode;
+  return (
+    <View
+      testID="settingsPage"
+      style={[styles.fill, { backgroundColor: colors.background }]}
+    >
+      <Appbar.Header mode={Platform.OS === 'ios' ? 'center-aligned' : 'small'}>
+        <Appbar.BackAction
+          testID="settingsBack"
+          accessibilityLabel={t('back')}
+          onPress={onBack}
+        />
+        <Appbar.Content title={t('settings')} />
+      </Appbar.Header>
+      <ScrollView
+        contentInsetAdjustmentBehavior="never"
+        contentContainerStyle={{
+          paddingLeft: left + 16,
+          paddingRight: right + 16,
+          paddingBottom: bottom + 24,
+        }}
+      >
+        <View style={styles.column}>
+          <Text variant="titleSmall" style={{ color: colors.primary }}>
+            {t('account')}
+          </Text>
+          <View style={[styles.card, { backgroundColor: colors.surface }]}>
+            {props.account && (
+              <Text variant="bodyMedium" style={styles.account}>
+                {t('signedInAs', { email: props.account.email ?? '' })}
+              </Text>
+            )}
+            {props.demo && (
+              <Text
+                testID="demoNotice"
+                variant="bodyMedium"
+                style={[styles.account, { color: colors.onSurfaceVariant }]}
+              >
+                {t('demoNotice')}
+              </Text>
+            )}
+            {props.account ? (
+              <List.Item
+                testID="signOutItem"
+                title={t('signOut')}
+                titleStyle={{ color: colors.error }}
+                onPress={() => setConfirming(true)}
+                left={(p) => (
+                  <List.Icon {...p} color={colors.error} icon="logout" />
+                )}
+              />
+            ) : (
+              <List.Item
+                testID="demoSignIn"
+                title={t('signIn')}
+                onPress={props.onSignIn}
+                left={(p) => <List.Icon {...p} icon="login" />}
+              />
+            )}
+          </View>
+          <Text variant="titleSmall" style={{ color: colors.primary }}>
+            {t('language')}
+          </Text>
+          <View style={[styles.choices, { backgroundColor: colors.surface }]}>
+            {(['en', 'vi'] as const).map((id) => (
+              <Choice
+                key={id}
+                testID={`language-${id}`}
+                selected={language === id}
+                label={id === 'en' ? 'English' : 'Tiếng Việt'}
+                onPress={() => preferences.onLanguage(id)}
+              />
+            ))}
+          </View>
+          <Text variant="titleSmall" style={{ color: colors.primary }}>
+            {t('theme')}
+          </Text>
+          <View style={[styles.choices, { backgroundColor: colors.surface }]}>
+            {(['system', 'light', 'dark'] as const).map((id) => (
+              <Choice
+                key={id}
+                testID={`theme-${id}`}
+                selected={preferences.theme === id}
+                label={t(id)}
+                onPress={() => preferences.onTheme(id)}
+              />
+            ))}
+          </View>
+          {preferences.saveFailed && (
+            <Text accessibilityRole="alert" style={{ color: colors.error }}>
+              {t('preferenceFailed')}
+            </Text>
+          )}
+          <View
+            style={[
+              styles.card,
+              styles.links,
+              { backgroundColor: colors.surface },
+            ]}
+          >
+            {legalLinks.map(({ id, label, path }, index) => (
+              <View key={id}>
+                {index > 0 && <Divider />}
+                <List.Item
+                  testID={`${id}Item`}
+                  title={t(label)}
+                  onPress={() => {
+                    const url = legalUrl(path, language);
+                    void openLink(url, url);
+                  }}
+                  right={(p) => <List.Icon {...p} icon="open-in-new" />}
+                />
+              </View>
+            ))}
+          </View>
+          <Text
+            variant="bodySmall"
+            style={[styles.version, { color: colors.onSurfaceVariant }]}
+          >
+            {t('versionBuild', {
+              version: config?.version ?? '–',
+              build: String(build ?? '–'),
+            })}
+          </Text>
+        </View>
+      </ScrollView>
+      <SignOutDialog
+        visible={confirming}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void props.onSignOut?.();
+        }}
+      />
+    </View>
+  );
+}
 export function SignOutDialog(props: {
   visible: boolean;
   onCancel: () => void;
@@ -132,11 +280,32 @@ export function SignOutDialog(props: {
 }
 
 const styles = StyleSheet.create({
-  account: {
-    maxWidth: 280,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    opacity: 0.6,
+  fill: { flex: 1 },
+  column: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    paddingTop: 16,
+    gap: 10,
   },
+  card: { borderRadius: 16, overflow: 'hidden' },
+  account: { paddingHorizontal: 16, paddingTop: 12 },
+  choices: {
+    flexDirection: 'row',
+    borderRadius: 16,
+    padding: 4,
+    gap: 4,
+    flexWrap: 'wrap',
+  },
+  choice: {
+    minHeight: 44,
+    justifyContent: 'center',
+    padding: 4,
+    flexGrow: 1,
+    flexBasis: 80,
+    borderRadius: 12,
+  },
+  links: { marginTop: 8 },
+  version: { textAlign: 'center', paddingVertical: 6 },
   confirm: { paddingHorizontal: 16 },
 });

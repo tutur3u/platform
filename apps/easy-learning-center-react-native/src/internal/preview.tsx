@@ -1,6 +1,3 @@
-import { View } from 'react-native';
-import { Button, Text } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AuthResult, AuthService, ParentUser } from '../auth/auth-service';
 import { disabledSecurityChallenge } from '../auth/security-check';
 import { parseInvoiceDetails } from '../data/invoices';
@@ -94,37 +91,9 @@ export function createPreview(): AppServices {
     session,
     missingConfig: [],
     challenge: disabledSecurityChallenge,
-    preview: (language, signedIn, select) => {
-      const vi = language === 'vi';
-      return (
-        <SafeAreaView
-          testID="EASY_OFFLINE_FAMILY_V1"
-          edges={['top']}
-          style={{ backgroundColor: '#153451' }}
-        >
-          <Text style={{ textAlign: 'center', color: 'white', padding: 6 }}>
-            {vi
-              ? 'Bản thử nghiệm • Dữ liệu giả lập'
-              : 'Offline demo • Fictional family'}
-          </Text>
-          {!signedIn && (
-            <View style={{ padding: 24, gap: 16 }}>
-              <Text variant="headlineSmall" style={{ color: 'white' }}>
-                EASY Learning Center
-              </Text>
-              <Button mode="contained" onPress={() => change(parent)}>
-                {vi ? 'Xem gia đình mẫu' : 'Explore sample family'}
-              </Button>
-              <Button
-                textColor="white"
-                onPress={() => select(vi ? 'en' : 'vi')}
-              >
-                {vi ? 'English' : 'Tiếng Việt'}
-              </Button>
-            </View>
-          )}
-        </SafeAreaView>
-      );
+    preview: {
+      marker: 'EASY_OFFLINE_FAMILY_V1',
+      enter: () => change(parent),
     },
   };
 }
