@@ -88,26 +88,17 @@ function debtClass(file, diagnostic) {
   return null;
 }
 function collectDiagnostics({ files, readFile }) {
-  const {
-    scanSql,
-    scanExtensions,
-    parseStatements,
-    splitStatements,
-  } = require('./sql-grant-guard');
+  const { scanFile, splitStatements } = require('./sql-grant-guard');
   const fileSet = new Set(files);
   const findings = [];
   for (const file of files) {
     if (!SQL_DIRS.some((dir) => file.startsWith(`${dir}/`))) continue;
     const sql = readFile(file);
     const rollback = file.startsWith(`${SQL_DIRS[1]}/`);
-    const parsed = parseStatements(sql);
-    const diagnostics = [
-      ...scanSql(sql, {
-        definerRule: file.startsWith(`${SQL_DIRS[0]}/`),
-        parsed,
-      }),
-      ...scanExtensions(sql, { rollback, parsed }),
-    ];
+    const { diagnostics, code } = scanFile(sql, {
+      definerRule: file.startsWith(`${SQL_DIRS[0]}/`),
+      rollback,
+    });
     if (rollback) {
       const name = path.posix.basename(file);
       const stem = name.replace(
@@ -126,7 +117,7 @@ function collectDiagnostics({ files, readFile }) {
     const fileDigest = digest(sql);
     let offset = 0;
     let line = 1;
-    const blocks = splitStatements(parsed.lexed.code).map((part) => {
+    const blocks = splitStatements(code).map((part) => {
       const block = {
         start: line,
         end: line + part.split('\n').length - 1,

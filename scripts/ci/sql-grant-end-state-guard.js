@@ -202,8 +202,13 @@ function openGrantees(text) {
   return roleList(match[2]).filter((role) => OPEN_ROLES.includes(role));
 }
 
-function scanSql(
+function scanSql(sql, options) {
+  return scanParsed(sql, parseStatements(sql), options);
+}
+
+function scanParsed(
   sql,
+  { statements, comments, code },
   {
     definerRule,
     file = null,
@@ -213,7 +218,6 @@ function scanSql(
     onSatisfied = () => {},
   }
 ) {
-  const { statements, comments, code } = parseStatements(sql);
   const findings = [];
   const definers = [];
 
@@ -342,10 +346,13 @@ function evaluateSqlFiles({ files, readFile, cutoff = MIGRATION_CUTOFF }) {
     const enforced = version === null || version >= cutoff;
     const position = orderIndex.get(file) ?? -1;
     const sql = readFile(file);
-    const hasDefiner = definerRule && /\bsecurity\s+definer\b/i.test(sql);
+    const parsed = parseStatements(sql);
+    const hasDefiner =
+      definerRule &&
+      parsed.statements.some(({ text }) => /\bsecurity definer\b/.test(text));
     const withHistory = hasDefiner && enforced && position >= 0;
     const sameFileOnly = version === null || version > FROZEN_DEFINERS_CUTOFF;
-    for (const finding of scanSql(sql, {
+    for (const finding of scanParsed(sql, parsed, {
       definerRule,
       file,
       priorStatements:

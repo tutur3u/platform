@@ -1,10 +1,9 @@
-const { lexSql, parseStatements } = require('./sql-grant-guard-lexer');
+const { parseStatements } = require('./sql-grant-guard-lexer');
 
 const BODY_INTEREST = /\b(?:grant|uescape|as|do)\b|\$/i;
 
-function nestedBodyGrants(sql, parsed) {
+function nestedBodyGrants({ statements, lexed: outer }) {
   const findings = [];
-  const { statements, lexed: outer } = parsed ?? parseStatements(sql);
   const pending = outer.bodies.flatMap((text, index) => {
     const line = outer.bodyLines[index];
     const owner = statements.find(

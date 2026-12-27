@@ -182,10 +182,24 @@ function routineKey(name, types) {
 
 const { nestedBodyGrants } = require('./sql-grant-guard-body');
 
-function scanSql(sql, { definerRule, parsed } = {}) {
-  const resolved = parsed ?? parseStatements(sql);
-  const { statements, comments } = resolved;
-  const findings = nestedBodyGrants(sql, resolved);
+function scanFile(sql, { definerRule, rollback }) {
+  const parsed = parseStatements(sql);
+  return {
+    code: parsed.lexed.code,
+    diagnostics: [
+      ...scanRules(parsed, definerRule),
+      ...extensionRules(parsed, { rollback }),
+    ],
+  };
+}
+
+function scanSql(sql, { definerRule } = {}) {
+  return scanRules(parseStatements(sql), definerRule);
+}
+
+function scanRules(parsed, definerRule) {
+  const { statements, comments } = parsed;
+  const findings = nestedBodyGrants(parsed);
   const definers = [];
   const revoked = new Map();
 
@@ -351,12 +365,14 @@ function routineGrantFindings(statement, comments, reviewedExceptions) {
 }
 
 // Internal and trigger routines can explicitly declare that no grant is intended.
-function scanExtensions(
-  sql,
-  { rollback = false, reviewedExceptions = true, parsed } = {}
+function scanExtensions(sql, options = {}) {
+  return extensionRules(parseStatements(sql), options);
+}
+
+function extensionRules(
+  { statements, comments, lexed },
+  { rollback = false, reviewedExceptions = true }
 ) {
-  const resolved = parsed ?? parseStatements(sql);
-  const { statements, comments, lexed } = resolved;
   const noGrant = comments.some(({ text }) =>
     /^\s*tuturuuu:\s*no-grant\s*\((?:internal|trigger)\)\s*$/.test(text)
   );
@@ -661,6 +677,7 @@ module.exports = {
   formatLegacyReport,
   lexSql,
   scanSql,
+  scanFile,
   splitStatements,
   listSqlFiles,
   scanExtensions,
