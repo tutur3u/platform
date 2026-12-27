@@ -11,6 +11,17 @@ import {
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
 
+import {
+  assertNoFailure,
+  checkedApps,
+  executedGate,
+  operationalHold,
+  readTrain,
+  trainCandidates,
+  verifyMigrations,
+} from './main-follow-hourly.mjs';
+import { latestRun } from './independent-release-ci.mjs';
+
 const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[0-9a-f]{40}$/u;
 const RUN_ID = /^[1-9][0-9]{0,19}$/u;
@@ -20,6 +31,7 @@ export const REQUIRED_GATE_WORKFLOWS = Object.freeze([
   'turbo-unit-tests.yaml',
   'security-checks.yaml',
   'type-check.yaml',
+  'oxc-check.yaml',
 ]);
 
 const FINAL_STOP_ERRORS = new Set([
@@ -89,34 +101,18 @@ export function checkExactShaGates({ sha, gh = defaultGh }) {
     const runs = Array.isArray(payload?.workflow_runs)
       ? payload.workflow_runs
       : [];
-    const match = runs
-      .filter((r) => isMainPushSuccess(r, sha))
-      .sort(
-        (a, b) =>
-          (b.run_number ?? 0) - (a.run_number ?? 0) ||
-          (b.run_attempt ?? 0) - (a.run_attempt ?? 0)
-      )
-      .at(0);
-    if (!match) {
+    const match = latestRun({ workflow_runs: runs }, sha);
+    if (!isMainPushSuccess(match, sha)) {
       missing.push(workflow);
       continue;
     }
-    if (workflow === 'turbo-unit-tests.yaml') {
-      const jobsPayload = gh([
-        'api',
-        `repos/${REPOSITORY}/actions/runs/${match.id}/attempts/${match.run_attempt}/jobs?per_page=100`,
-      ]);
-      const jobs = Array.isArray(jobsPayload?.jobs) ? jobsPayload.jobs : [];
-      const hasCoverageJob = jobs.some(
-        (job) =>
-          job.name === 'Run tests and collect coverage' &&
-          job.status === 'completed' &&
-          job.conclusion === 'success'
-      );
-      if (!hasCoverageJob) {
-        missing.push(workflow);
-        continue;
-      }
+    const jobsPayload = gh([
+      'api',
+      `repos/${REPOSITORY}/actions/runs/${match.id}/attempts/${match.run_attempt}/jobs?per_page=100`,
+    ]);
+    if (!executedGate(workflow, jobsPayload)) {
+      missing.push(workflow);
+      continue;
     }
     evidence[workflow] = { id: match.id, attempt: match.run_attempt };
   }
@@ -306,11 +302,6 @@ function writeOutput(env, key, value) {
   }
 }
 
-/**
- * N3: Fast-exit check for scheduled wakes — makes a single 0-budget OIDC
- * GET /v1/main-follow/state before any checkout or setup, exiting cleanly
- * whenever nothing is due, stopped, or MAIN_FOLLOW_OFF.
- */
 export async function runScheduleFastExit({
   env = process.env,
   fetch: fetchImpl = globalThis.fetch,
@@ -336,13 +327,20 @@ export async function runScheduleFastExit({
       status: FINAL_STOP_ERRORS.has(code) ? 'off' : 'error',
     };
   }
-  const due = Boolean(res.body?.hasDueWork && !res.body?.meta?.stopped);
+  const due = Boolean(
+    !res.body?.meta?.stopped &&
+    (res.body?.hasDueWork ||
+      (SHA.test(env.GITHUB_SHA ?? '') &&
+        res.body?.apps?.some((app) => app.liveSha !== env.GITHUB_SHA)))
+  );
   writeOutput(env, 'due', String(due));
   log(`Schedule check: due=${due}`);
   return { due, status: 'ok' };
 }
 
 export async function runPlanAndEnqueue({
+  train,
+  migrationMarker,
   env = process.env,
   fetch: fetchImpl = globalThis.fetch,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -377,6 +375,7 @@ export async function runPlanAndEnqueue({
     const code = stateRes.body?.error ?? `HTTP_${stateRes.status}`;
     log(`Main-follow state answered ${stateRes.status} ${code}`);
     writeOutput(env, 'has_work', 'false');
+    if (train) throw new Error('Coordinator state unavailable ' + code);
     if (FINAL_STOP_ERRORS.has(code)) {
       return { status: 'off', hasWork: false };
     }
@@ -384,7 +383,11 @@ export async function runPlanAndEnqueue({
   }
 
   const state = stateRes.body;
-  let appStates = Array.isArray(state?.apps) ? state.apps : [];
+  let appStates = train
+    ? checkedApps(stateRes)
+    : Array.isArray(state?.apps)
+      ? state.apps
+      : [];
 
   // 2. Reconcile in-flight runs via tag-ref matching (H5). Note N2: /report
   //    decides slot release & retry/backoff ONLY; never mutates liveSha.
@@ -425,10 +428,13 @@ export async function runPlanAndEnqueue({
         runId: match.id,
         reason,
       });
+      if (train && (!reportRes.ok || reportRes.body?.applied !== true))
+        throw new Error('Unresolved publisher report for ' + entry.app);
       if (reportRes.ok && reportRes.body?.applied !== false) {
         reportedAny = true;
       }
     } catch (error) {
+      if (train) throw error;
       log(
         `Reconcile lookup failed for ${entry.app}: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -439,13 +445,66 @@ export async function runPlanAndEnqueue({
   // ancestry against the updated inFlight/queued/lastFailedSha snapshot.
   if (reportedAny) {
     const refreshed = await coordCall(fetchImpl, origin, token, '/state');
-    if (refreshed.ok && Array.isArray(refreshed.body?.apps)) {
+    if (train) appStates = checkedApps(refreshed);
+    else if (refreshed.ok && Array.isArray(refreshed.body?.apps)) {
       appStates = refreshed.body.apps;
+    }
+  }
+
+  let eligible;
+  if (train) {
+    assertNoFailure(appStates, env.MAIN_FOLLOW_RESOLVED);
+    if (appStates.some((entry) => entry.inFlight)) {
+      log('Wait for active publisher');
+      return { status: 'ok', hasWork: false };
+    }
+    const waiting = appStates.filter((row) => row.queued);
+    if (
+      waiting.length > 1 ||
+      waiting.some((row) => operationalHold(train, row.app))
+    ) {
+      throw new Error('Resolve existing queue before changing release scope');
+    }
+    eligible = [];
+    for (const app of MAIN_FOLLOW_ADMITTED_APPS) {
+      if (train.app && train.app !== app) continue;
+      if (waiting.length && waiting[0].app !== app) continue;
+      const policy = checkHold(app, {
+        sharedWorkflow: CATALOG_BY_APP[app]?.workflow,
+      });
+      const reason = operationalHold(train, app);
+      if (reason || policy?.held !== false) {
+        log(`${app}: ${reason || policy?.reason || 'policy unavailable'}`);
+        continue;
+      }
+      const live = await coordCall(fetchImpl, origin, token, '/live/' + app);
+      if (
+        !live.ok ||
+        live.body?.app !== app ||
+        live.body.envStopped !== false ||
+        !SHA.test(live.body.currentSha ?? '')
+      ) {
+        log('Held: live state unavailable or stopped for ' + app);
+        continue;
+      }
+      const entry = appStates.find((row) => row.app === app);
+      if (entry?.liveSha !== live.body.currentSha) {
+        throw new Error('Coordinator live source changed for ' + app);
+      }
+      eligible.push({ ...entry, app, liveSha: live.body.currentSha });
+    }
+    if (
+      !eligible.length ||
+      eligible.every((x) => x.liveSha === env.GITHUB_SHA)
+    ) {
+      log('No eligible app behind main');
+      return { status: 'ok', hasWork: false };
     }
   }
 
   // 3. Find newest green main SHA (single pass, no tight retry loop).
   const explicitDispatch =
+    !train &&
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
     SHA.test(env.MAIN_FOLLOW_INPUT_SHA ?? '');
   const targetSha = explicitDispatch
@@ -459,16 +518,37 @@ export async function runPlanAndEnqueue({
     sleep,
   });
 
+  let selected;
+  if (train && newestGreen) {
+    const candidates = trainCandidates({
+      states: eligible,
+      sha: newestGreen,
+      git,
+      rootDir,
+      log,
+    });
+    selected = candidates[0];
+    if (selected) {
+      const marker = await verifyMigrations(newestGreen, git, migrationMarker);
+      log('Migration tree matches ' + marker);
+      log(`Selected ${selected.app} ${selected.liveSha} -> ${newestGreen}`);
+    }
+    if (!selected) {
+      return { status: 'ok', hasWork: false, sha: newestGreen };
+    }
+  }
   if (newestGreen) {
     // 4. Per-app diff against each app's liveSha + dirty carry-forward,
     //    skipping any app held by productionPublicationHold(..., { automatic: true }).
-    const affectedApps = computePerAppAffectedPlan({
-      rootDir,
-      headSha: newestGreen,
-      appStates,
-      checkHold,
-      log,
-    });
+    const affectedApps = selected
+      ? [selected.app]
+      : computePerAppAffectedPlan({
+          rootDir,
+          headSha: newestGreen,
+          appStates,
+          checkHold,
+          log,
+        });
     const byApp = new Map(appStates.map((a) => [a.app, a]));
     const items = [];
     for (const app of affectedApps) {
@@ -498,6 +578,7 @@ export async function runPlanAndEnqueue({
       const vsInFlight = compareViaGitHub(expectedInFlightSha, newestGreen, gh);
       const vsQueued = compareViaGitHub(expectedQueuedSha, newestGreen, gh);
       if (
+        (train && vsLive !== 'ahead') ||
         vsLive === 'unknown' ||
         vsInFlight === 'unknown' ||
         vsQueued === 'unknown'
@@ -546,10 +627,12 @@ export async function runPlanAndEnqueue({
         sha: newestGreen,
         items,
       });
+      if (train && !enqRes.ok) throw new Error('Coordinator refused enqueue');
       log(
         `Enqueued ${items.length}/${MAIN_FOLLOW_ADMITTED_APPS.length} apps for ${newestGreen.slice(0, 12)}: status=${enqRes.status}`
       );
     }
+    if (train && !items.length) return { status: 'ok', hasWork: false };
   } else {
     await coordCall(fetchImpl, origin, token, '/enqueue', {
       noGreenSha: true,
@@ -559,6 +642,23 @@ export async function runPlanAndEnqueue({
 
   // 5. Re-read state (0 budget charge) to decide whether Job 2 has ready work.
   const finalState = await coordCall(fetchImpl, origin, token, '/state');
+  if (train) {
+    const rows = checkedApps(finalState);
+    assertNoFailure(rows, env.MAIN_FOLLOW_RESOLVED);
+    const queued = rows.filter((row) => row.queued);
+    if (
+      !selected ||
+      rows.some((row) => row.inFlight) ||
+      queued.length !== 1 ||
+      queued[0].app !== selected.app ||
+      queued[0].queued.sha !== newestGreen
+    ) {
+      log('No single matching queued release');
+      return { status: 'ok', hasWork: false };
+    }
+    writeOutput(env, 'selected', selected.app);
+    writeOutput(env, 'base', selected.liveSha);
+  }
   const hasWork = Boolean(
     finalState.ok &&
     !finalState.body?.meta?.stopped &&
@@ -585,9 +685,11 @@ if (invokedDirectly()) {
     if (process.argv.includes('--schedule-check')) {
       await runScheduleFastExit();
     } else {
-      await runPlanAndEnqueue();
+      const result = await runPlanAndEnqueue({ train: readTrain(process.env) });
+      if (result.status !== 'ok') process.exitCode = 1;
     }
   } catch (error) {
+    process.exitCode = 1;
     console.log(
       `main-follow enqueue error: ${error instanceof Error ? error.message : String(error)}`
     );

@@ -46,10 +46,13 @@ function routesAt(root, apps) {
   );
 }
 
-// Every route change is a reviewed edit of this table. The main-follow
-// driver is disabled in the checked-in coordinator configuration and the
-// planner publishes nothing, so every other app carries an exemption.
+// Each new automatic route needs a reviewed publisher.
 const AUTOMATIC_ROUTES = {
+  chat: 'main-dispatch',
+  forms: 'main-dispatch',
+  inventory: 'main-dispatch',
+  marketing: 'main-dispatch',
+  workspace: 'main-dispatch',
   admin: 'serving-workers',
   ai: 'serving-workers',
   contacts: 'serving-workers',
@@ -95,7 +98,7 @@ test('each app reports its pinned route or an exemption', () => {
   assertPinned(routesAt(rootDir), AUTOMATIC_ROUTES);
 });
 
-test('enabling the driver alone changes no route while its apps are exempt', (t) => {
+test('the enabled coordinator admits the reviewed automatic routes', (t) => {
   assertPinned(routesAt(fixtureRoot(t, { driver: true })), AUTOMATIC_ROUTES);
 });
 

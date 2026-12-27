@@ -597,3 +597,83 @@ describe.each(STORES)(
     });
   }
 );
+
+describe('GitHub stop after a lost publisher confirmation', () => {
+  it.each([sha(1), sha(3)])(
+    'blocks a second app after syncLive at %s',
+    async (liveSha) => {
+      const { interlock } =
+        await import('../../../scripts/ci/main-follow-interlock.mjs');
+      const store = new MemoryMainFollowStore();
+      const { call } = harness(store);
+      let now = T0;
+      const enqueue = (app: string, source: string) =>
+        call(
+          {
+            op: 'enqueue',
+            sha: source,
+            items: [
+              {
+                app,
+                ancestry: {
+                  vsLive: app === 'chat' ? 'ahead' : 'none',
+                  vsInFlight: 'none',
+                  vsQueued: 'none',
+                },
+              },
+            ],
+          },
+          now++
+        );
+      call(
+        { op: 'syncLive', app: 'chat', liveSha: sha(1), envStopped: false },
+        now++
+      );
+      enqueue('chat', sha(2));
+      for (let i = 0; i < MAIN_FOLLOW_LIMITS.maxRetries; i++) {
+        expect(call({ op: 'claim', maxCount: 1 }, now++).claimed).toHaveLength(
+          1
+        );
+        now += MAIN_FOLLOW_LIMITS.confirmWindowMs + 1;
+        call({ op: 'settleTimeouts' }, now++);
+      }
+      expect(store.readApp('chat')?.exhaustedSha).toBe(sha(2));
+      call(
+        { op: 'syncLive', app: 'chat', liveSha: sha(1), envStopped: true },
+        now++
+      );
+      call({ op: 'syncLive', app: 'chat', liveSha, envStopped: false }, now++);
+      enqueue('roadmap', sha(4));
+      const release = (manual: boolean) => {
+        interlock(
+          {
+            GITHUB_REF: 'refs/heads/main',
+            GITHUB_REPOSITORY: 'tutur3u/platform',
+            GITHUB_RUN_ATTEMPT: '1',
+            GITHUB_EVENT_NAME: manual ? 'workflow_dispatch' : 'schedule',
+            RECOVER_RUN: manual ? '17' : '',
+            RECOVER_REASON: manual ? 'Checked publisher and live version' : '',
+          },
+          (path) =>
+            path.includes('main-follow-driver')
+              ? {
+                  total_count: 1,
+                  workflow_runs: [
+                    {
+                      id: 17,
+                      head_branch: 'main',
+                      status: 'completed',
+                      conclusion: 'failure',
+                    },
+                  ],
+                }
+              : { total_count: 0, workflow_runs: [] }
+        );
+        return call({ op: 'claim', maxCount: 1 }, now++).claimed;
+      };
+      expect(() => release(false)).toThrow(/acknowledge driver run/);
+      expect(store.readApp('roadmap')?.inFlight).toBeNull();
+      expect(release(true)).toMatchObject([{ app: 'roadmap' }]);
+    }
+  );
+});

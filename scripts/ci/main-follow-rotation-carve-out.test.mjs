@@ -1,5 +1,3 @@
-// GH-446 step-4 carve-out: the main-follow driver never enqueues or dispatches
-// a Worker the signer switch targets until the switch is proven.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -124,17 +122,27 @@ test('every catalog app is either carved out or listed outside the target set', 
   }
 });
 
-test('the hold refuses every carved-out catalog app even when the policy admits it', () => {
-  const apps = rotationCarveOutApps();
-  for (const [app, { workflow }] of Object.entries(CATALOG_BY_APP)) {
-    if (!apps.has(app)) continue;
-    const res = checkAutomaticPublicationHold(app, {
-      sharedWorkflow: workflow,
+test('only deferred signers, web and database key holders remain frozen', () => {
+  const held = [];
+  for (const app of rotationCarveOutApps()) {
+    const options = {
+      sharedWorkflow: CATALOG_BY_APP[app]?.workflow,
       holdFn: admit,
-    });
-    assert.equal(res.held, true, `${app} must be held`);
-    assert.match(res.reason, /GH-446 step-4 rotation target/u);
+    };
+    if (checkAutomaticPublicationHold(app, options).held) held.push(app);
+    assert.equal(
+      checkAutomaticPublicationHold(app, { ...options, fullFreeze: true }).held,
+      true,
+      app
+    );
   }
+  assert.deepEqual(held.sort(), [
+    'cron-control',
+    'devbox-control',
+    'lettin',
+    'parley',
+    'web',
+  ]);
 });
 
 test('an app the carve-out has not classified is held', () => {
@@ -188,15 +196,15 @@ test('an unreadable inventory holds every app', () => {
 
 test('the carve-out turns off only on an explicit false', () => {
   for (const carveOutActive of [true, undefined, null, 0, '', 'false']) {
-    const res = checkAutomaticPublicationHold('learn', {
-      sharedWorkflow: CATALOG_BY_APP.learn.workflow,
+    const res = checkAutomaticPublicationHold('cron-control', {
+      sharedWorkflow: CATALOG_BY_APP['cron-control'].workflow,
       holdFn: admit,
       carveOutActive,
     });
     assert.equal(res.held, true, `carveOutActive=${String(carveOutActive)}`);
   }
-  const lifted = checkAutomaticPublicationHold('learn', {
-    sharedWorkflow: CATALOG_BY_APP.learn.workflow,
+  const lifted = checkAutomaticPublicationHold('cron-control', {
+    sharedWorkflow: CATALOG_BY_APP['cron-control'].workflow,
     holdFn: admit,
     carveOutActive: false,
   });
@@ -237,7 +245,7 @@ test('dispatch-time re-read skips a carved-out app before any tag or dispatch', 
     },
   };
   // roadmap, outside the target set, shows the stubs do reach dispatch.
-  const planned = ['learn', 'roadmap'].map((app) => ({
+  const planned = ['cron-control', 'roadmap'].map((app) => ({
     app,
     sha: SHA,
     dispatchId: `${app}:${SHA}:1:${'b'.repeat(12)}`,
@@ -247,6 +255,8 @@ test('dispatch-time re-read skips a carved-out app before any tag or dispatch', 
   const logs = [];
   const res = await executePlannedItems({
     planned,
+    checkPublicationHold: (app, options) =>
+      checkAutomaticPublicationHold(app, { ...options, holdFn: admit }),
     newestGreenSha: SHA,
     coordinator,
     tagger,
@@ -259,10 +269,12 @@ test('dispatch-time re-read skips a carved-out app before any tag or dispatch', 
     outcomes.some(
       (o) =>
         o.kind === 'fail' &&
-        o.payload.app === 'learn' &&
+        o.payload.app === 'cron-control' &&
         o.payload.reason === 'PRODUCTION_PUBLICATION_HELD'
     ),
     JSON.stringify(outcomes)
   );
-  assert.ok(logs.some((line) => /GH-446 step-4 rotation target/u.test(line)));
+  assert.ok(
+    logs.some((line) => /GH-446 cron-control database key holder/u.test(line))
+  );
 });

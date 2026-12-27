@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { greenJobs } from './main-follow-gate-fixture.mjs';
 import {
   checkExactShaGates,
   findNewestGreenMainSha,
@@ -30,25 +31,46 @@ function makeRun(sha, overrides = {}) {
   };
 }
 
-test('requires all three gate workflows (Test w/ coverage job, Security Checks, Type Check) on exact SHA', () => {
+test('requires all four gate workflows (Test w/ coverage job, Security Checks, Type Check, Oxc) on exact SHA', () => {
   assert.deepEqual(REQUIRED_GATE_WORKFLOWS, [
     'turbo-unit-tests.yaml',
     'security-checks.yaml',
     'type-check.yaml',
+    'oxc-check.yaml',
   ]);
   const ghAll = (args) =>
     args[1].includes('/jobs')
       ? {
-          jobs: [
-            {
-              name: 'Run tests and collect coverage',
-              status: 'completed',
-              conclusion: 'success',
-            },
-          ],
+          jobs: greenJobs(),
         }
       : { workflow_runs: [makeRun(SHA_C)] };
   assert.equal(checkExactShaGates({ sha: SHA_C, gh: ghAll }).green, true);
+
+  for (const name of [
+    'Run tests and collect coverage',
+    'Secret scan',
+    'Type Check',
+    'Oxlint Lint Check',
+    'Oxfmt Format Check',
+  ]) {
+    const gh = (args) =>
+      args[1].includes('/jobs')
+        ? { jobs: greenJobs().filter((job) => job.name !== name) }
+        : ghAll(args);
+    assert.equal(checkExactShaGates({ sha: SHA_C, gh }).green, false, name);
+  }
+  const rerun = (args) =>
+    args[1].includes('oxc-check.yaml')
+      ? {
+          workflow_runs: [
+            makeRun(SHA_C),
+            makeRun(SHA_C, { run_attempt: 2, conclusion: 'failure' }),
+          ],
+        }
+      : ghAll(args);
+  assert.deepEqual(checkExactShaGates({ sha: SHA_C, gh: rerun }).missing, [
+    'oxc-check.yaml',
+  ]);
 
   const ghMissing = (args) =>
     args[1].includes('security-checks.yaml')
@@ -59,19 +81,13 @@ test('requires all three gate workflows (Test w/ coverage job, Security Checks, 
   ]);
 });
 
-test('M8 + S0b: selects newest main SHA with all three green and re-checks before concluding not green', async () => {
+test('M8 + S0b: selects newest main SHA with all four green and re-checks before concluding not green', async () => {
   let checks = 0;
   const gh = (args) => {
     const endpoint = args[1];
     if (endpoint.includes('/jobs')) {
       return {
-        jobs: [
-          {
-            name: 'Run tests and collect coverage',
-            status: 'completed',
-            conclusion: 'success',
-          },
-        ],
+        jobs: greenJobs(),
       };
     }
     if (endpoint.includes('type-check.yaml')) {
@@ -138,13 +154,7 @@ test('LOW 1 & LOW 3: requests dedicated tuturuuu-main-follow OIDC audience and e
     gh: (args) =>
       args[1].includes('/jobs')
         ? {
-            jobs: [
-              {
-                name: 'Run tests and collect coverage',
-                status: 'completed',
-                conclusion: 'success',
-              },
-            ],
+            jobs: greenJobs(),
           }
         : { workflow_runs: [makeRun(SHA_C)] },
     git: () => `${SHA_C}\n`,
@@ -174,13 +184,7 @@ test('N1: treats cancelled Test runs as not green and picks newest SHA where Tes
     const endpoint = args[1];
     if (endpoint.includes('/jobs')) {
       return {
-        jobs: [
-          {
-            name: 'Run tests and collect coverage',
-            status: 'completed',
-            conclusion: 'success',
-          },
-        ],
+        jobs: greenJobs(),
       };
     }
     if (endpoint.includes('turbo-unit-tests.yaml')) {
@@ -232,4 +236,116 @@ test('N3: schedule fast-exit makes a single OIDC GET /state and returns due=fals
   });
   assert.equal(stateCalls, 1);
   assert.equal(idle.due, false);
+});
+
+test('hourly release resumes only for the acknowledged failure after reconciliation', async () => {
+  const app = 'roadmap';
+  const state = {
+    app,
+    liveSha: SHA_A,
+    lastOutcome: {
+      outcome: 'failed',
+      finishedAt: 42,
+      sha: SHA_B,
+    },
+  };
+  const run = (resolved, other = {}, failedRead = '') =>
+    runPlanAndEnqueue({
+      train: { app },
+      env: {
+        MAIN_FOLLOW_RESOLVED: resolved,
+        GITHUB_SHA: SHA_C,
+        DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
+        ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
+        ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'test',
+      },
+      migrationMarker: async () => SHA_A,
+      gh: ([, url]) => {
+        if (url.includes('/compare/'))
+          return {
+            status: 'ahead',
+            ahead_by: 1,
+            behind_by: 0,
+            merge_base_commit: { sha: SHA_A },
+          };
+        if (url.includes('/jobs')) return { jobs: greenJobs() };
+        return { workflow_runs: [makeRun(SHA_C)] };
+      },
+      git: (args) => {
+        if (args[0] === 'merge-base') return SHA_A;
+        if (args[0] === 'show') return '{}';
+        if (args[0] === 'diff')
+          return args.includes('--') ? '' : 'apps/roadmap/a.ts';
+        return SHA_C;
+      },
+      fetch: async (url) => {
+        const { hostname, pathname } = new URL(url);
+        if (hostname === 'oidc.test') return Response.json({ value: 'token' });
+        if (pathname.endsWith('/live/roadmap'))
+          return Response.json({
+            app,
+            currentSha: SHA_A,
+            envStopped: false,
+          });
+        if (
+          pathname.endsWith('/state') &&
+          failedRead &&
+          (new URL(url).search ? 'first' : 'last') === failedRead
+        )
+          return Response.json({ error: 'UNAVAILABLE' }, { status: 503 });
+        if (pathname.endsWith('/enqueue')) state.queued = { sha: SHA_C };
+        return Response.json({
+          meta: { stopped: false },
+          apps: [state, { app: 'chat', liveSha: SHA_A, ...other }],
+          readyCount: state.queued ? 1 : 0,
+        });
+      },
+      log: () => {},
+    });
+  const key = `roadmap:${SHA_B}:failed:42`;
+  await assert.rejects(run(''), /Resolve failed release/u);
+  assert.equal(state.queued, undefined);
+  await assert.rejects(run(key, {}, 'first'), /state unavailable/u);
+  for (const phase of ['dispatching', 'confirming', 'running']) {
+    const inFlight = {
+      phase,
+      workflow: 'satellite-workers-production.yaml',
+      sha: SHA_B,
+    };
+    assert.equal((await run(key, { inFlight })).hasWork, false);
+  }
+  await assert.rejects(run(key, { queued: { sha: SHA_B } }), /queue/u);
+  await assert.rejects(
+    run(key, {
+      queued: {
+        sha: SHA_B,
+        lastError: 'CONFIRM_WINDOW_EXPIRED',
+        attempts: 4,
+        enqueuedAt: 1,
+      },
+    }),
+    /Resolve failed release/u
+  );
+  await assert.rejects(
+    run(key, {
+      lastOutcome: { outcome: 'failed', sha: SHA_B, finishedAt: 42 },
+    }),
+    /Resolve failed release/u
+  );
+  const timeout = {
+    inFlight: null,
+    queued: null,
+    exhaustedSha: SHA_B,
+    lastOutcome: { outcome: 'succeeded', sha: SHA_A },
+  };
+  await assert.rejects(run(key, timeout), /exhausted publisher/u);
+  assert.equal(state.queued, undefined);
+  await assert.rejects(run(key, {}, 'last'), /unreadable/u);
+  assert.equal(
+    (await run(key, { ...timeout, exhaustedSha: null })).hasWork,
+    true
+  );
+  assert.equal(state.queued.sha, SHA_C);
+  state.lastOutcome.finishedAt = 43;
+  await assert.rejects(run(key), /Resolve failed release/u);
 });

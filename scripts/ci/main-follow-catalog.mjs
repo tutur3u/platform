@@ -158,7 +158,13 @@ export function buildCatalogDispatch(rawClaim) {
     stopRevision,
     workflow: entry.workflow,
     tag,
-    inputs: entry.inputs(sha),
+    inputs: {
+      ...entry.inputs(sha),
+      ...(observedCurrentSha &&
+      !['coordination', 'cron-control', 'devbox-control'].includes(app)
+        ? { [S2_OBSERVED_CURRENT_SHA_INPUT]: observedCurrentSha }
+        : {}),
+    },
   };
   assertAllowedDispatchTarget({
     app: built.app,

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import test from 'node:test';
+import { greenJobs } from './main-follow-gate-fixture.mjs';
 import { fileURLToPath } from 'node:url';
 import { productionPublicationExemptions } from '../../tuturuuu.ci.ts';
 import {
@@ -51,13 +52,7 @@ function makeGreenGh(sha1, sha2) {
     }
     if (endpoint.includes('/jobs')) {
       return {
-        jobs: [
-          {
-            name: 'Run tests and collect coverage',
-            status: 'completed',
-            conclusion: 'success',
-          },
-        ],
+        jobs: greenJobs(),
       };
     }
     if (endpoint.includes(`/compare/${sha1}...${sha2}`)) {
@@ -360,7 +355,11 @@ const noExemptions = (key, opts) =>
 const exemptionOnly = (app, opts) =>
   checkAutomaticPublicationHold(app, { ...opts, carveOutActive: false });
 const carveOutOnly = (app, opts) =>
-  checkAutomaticPublicationHold(app, { ...opts, holdFn: noExemptions });
+  checkAutomaticPublicationHold(app, {
+    ...opts,
+    holdFn: noExemptions,
+    fullFreeze: true,
+  });
 const releasableUnheld = (app) =>
   checkAutomaticPublicationHold(app, {
     sharedWorkflow: APP_WORKFLOWS[app],
