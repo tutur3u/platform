@@ -92,7 +92,7 @@ export default function SummarizedDepartments() {
   return (
     <section
       id="about-departments"
-      className="container mx-auto mt-12 p-6 sm:px-8"
+      className="container mx-auto mt-12 px-4 py-6 sm:px-8"
     >
       {/* Header */}
       <div className="mb-8 text-center">
@@ -123,27 +123,28 @@ export default function SummarizedDepartments() {
       </div>
 
       {/* Panel */}
-      <div className="rounded-3xl border border-border/50 bg-background/60 p-5 shadow-2xl backdrop-blur-xl sm:p-7 md:p-8">
-        <div className="grid gap-6 md:grid-cols-3">
+      <div className="rounded-3xl border border-border/50 bg-background/60 p-4 shadow-2xl backdrop-blur-xl sm:p-6 lg:p-8">
+        <div className="grid gap-5 sm:gap-6 lg:grid-cols-3">
           {deptCards.map((dept, index) => (
             <motion.div key={dept.name} {...reveal(index * 0.12)}>
               <Card
                 className={cn(
-                  'group flex h-full flex-col gap-0 overflow-hidden border py-0 transition-all duration-300 hover:-translate-y-1',
+                  // Stacked on phones, photo beside text on tablets, three columns on desktop.
+                  'group flex h-full flex-col gap-0 overflow-hidden border py-0 transition-all duration-300 hover:-translate-y-1 sm:flex-row lg:flex-col',
                   dept.cardAccent
                 )}
               >
-                <div className="relative aspect-video overflow-hidden">
+                <div className="relative aspect-video overflow-hidden sm:aspect-auto sm:w-1/2 lg:aspect-video lg:w-full">
                   <Image
                     src={dept.image}
                     alt={`${dept.name} department`}
                     fill
-                    sizes="(max-width: 767px) 100vw, 33vw"
+                    sizes="(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 33vw"
                     className="object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                 </div>
 
-                <div className="flex flex-1 flex-col gap-4 p-5">
+                <div className="flex min-w-0 flex-1 flex-col gap-4 p-5 sm:p-6 lg:p-5">
                   <div>
                     <h3
                       className={cn(
@@ -151,7 +152,10 @@ export default function SummarizedDepartments() {
                         dept.text
                       )}
                     >
-                      <dept.icon className="h-5 w-5" aria-hidden="true" />
+                      <dept.icon
+                        className="h-5 w-5 shrink-0"
+                        aria-hidden="true"
+                      />
                       {dept.name}
                     </h3>
                     <p className="mt-1 text-muted-foreground text-sm">

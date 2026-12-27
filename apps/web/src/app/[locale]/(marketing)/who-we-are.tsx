@@ -343,7 +343,7 @@ export default function WhoWeAre() {
         {/* Slogan + stats row, above the photo strip */}
         <motion.div
           {...reveal(0.1)}
-          className="mt-10 flex flex-col items-center justify-between gap-8 md:flex-row md:items-end"
+          className="mt-10 flex flex-col items-center justify-between gap-8 lg:flex-row lg:items-end"
         >
           {/* Slogan — staggered, two weights */}
           <div className="w-fit">
@@ -361,8 +361,8 @@ export default function WhoWeAre() {
           {/* Stats cluster */}
           <div className="flex gap-8 sm:gap-12">
             {aboutStats.map((stat) => (
-              <div key={stat.label} className="text-center md:text-right">
-                <div className="flex items-center justify-center gap-2 md:justify-end">
+              <div key={stat.label} className="text-center lg:text-right">
+                <div className="flex items-center justify-center gap-2 lg:justify-end">
                   <stat.icon
                     aria-hidden="true"
                     className={`h-5 w-5 sm:h-6 sm:w-6 ${stat.iconColor}`}

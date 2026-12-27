@@ -3030,5 +3030,17 @@
     "next_step": "Bước tiếp theo",
     "start_over": "Bắt đầu lại"
   },
+  "music-player": {
+    "title": "Trình phát nhạc",
+    "open": "Mở trình phát nhạc",
+    "play": "Phát",
+    "pause": "Tạm dừng",
+    "previous": "Bài trước",
+    "next": "Bài tiếp theo",
+    "playlist": "Danh sách phát",
+    "volume": "Âm lượng",
+    "seek": "Vị trí bài hát",
+    "error": "Không thể phát bài hát này"
+  },
   "benefits:": "Những lợi ích:"
 }

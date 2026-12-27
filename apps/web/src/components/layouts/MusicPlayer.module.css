@@ -1,0 +1,85 @@
+.wave {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 200%;
+  height: 100%;
+  /* Flat line while paused, like the howler.js demo. */
+  transform: scaleY(0.02);
+  transition: transform 0.5s ease;
+}
+
+.playing {
+  transform: scaleY(1);
+}
+
+.wave path {
+  animation: drift 6s linear infinite paused;
+}
+
+.wave path:nth-child(2) {
+  animation-duration: 4s;
+}
+
+.wave path:nth-child(3) {
+  animation-duration: 3s;
+}
+
+.playing path {
+  animation-play-state: running;
+}
+
+/* The wave repeats every half width, so this loop has no seam. */
+@keyframes drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave path {
+    animation: none;
+  }
+}
+
+/* Thin line with an amber fill up to --fill. */
+.range {
+  appearance: none;
+  cursor: pointer;
+  background:
+    linear-gradient(var(--color-nct-amber) 0 0) 0 50% / var(--fill) 2px
+    no-repeat,
+    linear-gradient(rgb(255 255 255 / 0.45) 0 0) 50% 50% / 100% 2px no-repeat;
+}
+
+.range:disabled {
+  cursor: default;
+}
+
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: white;
+}
+
+.range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 9999px;
+  background: white;
+}
+
+.range:disabled::-webkit-slider-thumb {
+  visibility: hidden;
+}
+
+.range:disabled::-moz-range-thumb {
+  visibility: hidden;
+}
+
+.range:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}

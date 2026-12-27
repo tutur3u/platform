@@ -1,5 +1,6 @@
 import type React from 'react';
 import Footer from '@/components/layouts/Footer';
+import MusicPlayer from '@/components/layouts/MusicPlayer';
 import SiteBackground from '@/components/layouts/SiteBackground';
 import Snowfall from '@/components/layouts/Snowfall';
 import Navbar from '../navbar';
@@ -14,10 +15,13 @@ export default function Layout({ children }: LayoutProps) {
       <SiteBackground />
       <Snowfall />
       <Navbar hideMetadata />
-      <div id="main-content" className="flex flex-col pt-16">
+      {/* Clip slide-in animations: they widen the page on phones, which shifts
+          fixed elements such as the music button. */}
+      <div id="main-content" className="flex flex-col overflow-x-clip pt-16">
         {children}
       </div>
       <Footer />
+      <MusicPlayer />
     </>
   );
 }
