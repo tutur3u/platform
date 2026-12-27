@@ -489,8 +489,8 @@
       "uses": 10,
       "gap": "opennext-web-families",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/9a8e2448b26636d7038f423910f241c23379486e",
-        "reason": "Gateway family inventory uses the project cf CLI. Config filenames and the existing OpenNext family publisher remain until the corresponding build-output qualification."
+        "decision": "https://github.com/tutur3u/platform/commit/37077f02bc10da27c32fdf817cdbdf69f7ea25d4",
+        "reason": "ci(web): qualify every OpenNext family upload with cf before admission"
       },
       "digest": "cef5cecf40e997a1e02a538db816b4bfb70954ee26764f276965dd877bed0988"
     },
