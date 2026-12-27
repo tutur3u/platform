@@ -82,6 +82,7 @@ const {
 const {
   CONCURRENCY_ENV,
   checkConcurrency,
+  defaultScanConcurrency,
 } = require('./check-changed/parallel-steps.js');
 const { notRun } = require('./check-changed/push-skip.js');
 const { sourceGraph } = require('./check-changed/source-edges.js');
@@ -587,7 +588,14 @@ function readStdin() {
 
 if (require.main === module) {
   (async () => {
-    process.exitCode = await main();
+    const cliEnv =
+      process.env[CONCURRENCY_ENV] === undefined
+        ? {
+            ...process.env,
+            [CONCURRENCY_ENV]: String(defaultScanConcurrency()),
+          }
+        : process.env;
+    process.exitCode = await main(process.argv.slice(2), { env: cliEnv });
   })().catch((error) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

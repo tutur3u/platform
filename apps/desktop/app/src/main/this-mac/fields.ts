@@ -1,3 +1,5 @@
+import { readDocument } from './document.ts';
+
 /** The colours the server knows, for lists and events. */
 export const COLOURS = [
   'GRAY',
@@ -54,6 +56,29 @@ export type EventFields = {
   zone: string;
 };
 
+export type NoteFields = {
+  title: string;
+  /** A formatted text, as JSON; see `document.ts`. */
+  content: string;
+  /** Put away, but not deleted: 0 or 1. */
+  archived: number;
+  /** What `content` says, without its form. The app itself takes it from there. */
+  text: string;
+};
+
+export type ContactFields = {
+  /** As one text, because names are not built alike everywhere. */
+  name: string;
+  company: string;
+  /** One on each line. */
+  phones: string;
+  emails: string;
+  /** "1990-04-15", or "--04-15" if the year is not known. */
+  birthday: string | null;
+  address: string;
+  note: string;
+};
+
 /** Refused before anything is written. The field tells the screen where. */
 export class NotAllowed extends Error {
   readonly field: string;
@@ -63,7 +88,7 @@ export class NotAllowed extends Error {
   }
 }
 
-const LONGEST = {
+export const LONGEST = {
   listName: 255,
   taskName: 1024,
   taskDescription: 100_000,
@@ -71,7 +96,18 @@ const LONGEST = {
   eventDescription: 10_000,
   location: 1024,
   zone: 64,
+  noteTitle: 255,
+  /** With its form, which takes more room than the words. */
+  noteContent: 1_000_000,
+  contactName: 255,
+  company: 255,
+  /** Of one number, and of one address of mail. */
+  phone: 64,
+  email: 320,
+  contactNote: 100_000,
 };
+/** Phone numbers, or addresses of mail, of one person. */
+export const MOST_LINES = 50;
 /** From the year 1 to 9999: JavaScript and the server both know these. */
 const LATEST = Date.UTC(9999, 11, 31);
 const EARLIEST = -62_135_596_800_000;
@@ -89,7 +125,12 @@ export function cleanText(value: string): string {
 
 type Given = Record<string, unknown>;
 
-function text(given: Given, field: string, longest: number, empty: boolean) {
+export function text(
+  given: Given,
+  field: string,
+  longest: number,
+  empty: boolean
+) {
   const value = given[field];
   if (typeof value !== 'string') throw new NotAllowed(field, 'not a text');
   if (value.length > 4 * longest) throw new NotAllowed(field, 'too long');
@@ -99,7 +140,7 @@ function text(given: Given, field: string, longest: number, empty: boolean) {
   return clean;
 }
 
-function oneOf<T extends string>(
+export function oneOf<T extends string>(
   given: Given,
   field: string,
   allowed: readonly T[]
@@ -109,7 +150,7 @@ function oneOf<T extends string>(
   return found;
 }
 
-function time(given: Given, field: string): number | null {
+export function time(given: Given, field: string): number | null {
   const value = given[field];
   if (value === null) return null;
   if (
@@ -121,7 +162,7 @@ function time(given: Given, field: string): number | null {
   return Number(value);
 }
 
-function date(given: Given, field: string): string {
+export function date(given: Given, field: string): string {
   const value = given[field];
   const match =
     typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -136,13 +177,15 @@ function date(given: Given, field: string): string {
   return String(value);
 }
 
+/**
+ * Only how it is written. The names themselves come with Electron, and one more
+ * there must not make an older app call a whole export damaged. So whoever
+ * counts with a zone has to be ready for one that this app doesn't know.
+ */
+const ZONE = /^[A-Za-z0-9+-][A-Za-z0-9_+:/-]*$/;
 function zone(given: Given): string {
   const value = text(given, 'zone', LONGEST.zone, false);
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: value });
-  } catch {
-    throw new NotAllowed('zone', 'not known');
-  }
+  if (!ZONE.test(value)) throw new NotAllowed('zone', 'not a zone');
   return value;
 }
 
@@ -196,6 +239,70 @@ export function eventFields(given: Given): EventFields {
   // The server refuses an event without a length.
   if (end <= start) throw new NotAllowed('end', 'not after the start');
   return { ...common, first: null, last: null, start, end };
+}
+
+export function flag(given: Given, field: string): number {
+  const value = given[field];
+  if (value === true || value === 1) return 1;
+  if (value === false || value === 0) return 0;
+  throw new NotAllowed(field, 'not yes or no');
+}
+
+function formatted(given: Given, field: string, longest: number) {
+  try {
+    return readDocument(given[field], longest, cleanText);
+  } catch (error) {
+    throw new NotAllowed(field, (error as Error).message);
+  }
+}
+
+/** Title and text may be empty: somebody may take back what they wrote. */
+export function noteFields(given: Given): NoteFields {
+  return {
+    title: text(given, 'title', LONGEST.noteTitle, true),
+    archived: flag(given, 'archived'),
+    ...formatted(given, 'content', LONGEST.noteContent),
+  };
+}
+
+/** A list as a person types it: one on each line, no line twice or empty. */
+function lines(given: Given, field: string, longest: number): string {
+  const all = text(given, field, MOST_LINES * (longest + 1), true)
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (all.some((line) => line.length > longest))
+    throw new NotAllowed(field, 'too long');
+  const different = [...new Set(all)];
+  if (different.length > MOST_LINES) throw new NotAllowed(field, 'too many');
+  return different.join('\n');
+}
+
+export function birthday(given: Given): string | null {
+  const { birthday: value } = given;
+  if (value === null) return null;
+  if (typeof value !== 'string' || !value.startsWith('--'))
+    return date(given, 'birthday');
+  // 2000 had a 29 February, so that one is a birthday too.
+  date({ birthday: `2000-${value.slice(2)}` }, 'birthday');
+  return value;
+}
+
+/** Whoever is kept can be recognised: by a name, or by a way to reach them. */
+export function contactFields(given: Given): ContactFields {
+  const fields = {
+    name: text(given, 'name', LONGEST.contactName, true),
+    company: text(given, 'company', LONGEST.company, true),
+    phones: lines(given, 'phones', LONGEST.phone),
+    emails: lines(given, 'emails', LONGEST.email),
+    birthday: birthday(given),
+    address: text(given, 'address', LONGEST.location, true),
+    note: text(given, 'note', LONGEST.contactNote, true),
+  };
+  const { name, company, phones, emails } = fields;
+  if (`${name}${company}${phones}${emails}`.trim() === '')
+    throw new NotAllowed('name', 'empty');
+  return fields;
 }
 
 /** Names are compared as the server does. */

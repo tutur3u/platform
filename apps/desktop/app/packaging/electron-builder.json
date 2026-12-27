@@ -1,11 +1,12 @@
 {
-  "appId": "com.tuturuuu.desktop",
-  "productName": "Tuturuuu",
-  "buildVersion": "10004",
+  "appId": "com.tuturuuu.desktop.nightly",
+  "productName": "Tuturuuu (Nightly)",
   "directories": { "output": "release", "buildResources": "packaging" },
   "files": [
     "dist/**/*",
+    "!dist/main/private-update/**",
     "assets/**/*",
+    "!assets/app-icons/!(nightly|plain)/**",
     "package.json",
     "!**/node_modules/node-addon-api/**",
     "!**/node_modules/better-sqlite3-multiple-ciphers/{deps,src}/**",
@@ -16,11 +17,12 @@
   "npmRebuild": false,
   "protocols": [
     {
-      "name": "Tuturuuu",
+      "name": "Tuturuuu (Nightly)",
       "role": "Viewer",
-      "schemes": ["com.tuturuuu.desktop"]
+      "schemes": ["com.tuturuuu.desktop.nightly"]
     }
   ],
+  "beforePack": "./packaging/pages-there.mjs",
   "afterPack": "./packaging/compiled-code.mjs",
   "electronFuses": {
     "runAsNode": false,
@@ -39,6 +41,7 @@
       { "from": "engine", "to": "lumen", "filter": ["lumen", "guardian.cjs"] }
     ],
     "extendInfo": {
+      "TuturuuuBuild": "21",
       "ElectronSquirrelPreventDowngrades": true,
       "LSFileQuarantineEnabled": true,
       "NSCameraUsageDescription": "Tuturuuu Meet uses the camera when you turn on video in a meeting.",

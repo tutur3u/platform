@@ -3,16 +3,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
-      - 'apps/coordination/**'
-      - 'packages/utils/src/coordination*'
-      - 'bun.lock'
-      - '.github/workflows/coordination-cloudflare.yaml'
-      - 'scripts/ci/cf-worker-settings.mjs'
-      - 'scripts/ci/cf-vite-worker.mjs'
-      - 'scripts/ci/cf-worker-parity.mjs'
       - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-publication-command.mjs'
       - 'scripts/ci/cf-build-output-account.mjs'
+      - 'apps/coordination/**'
+      - 'packages/utils/src/coordination*'
+      - '.github/workflows/coordination-cloudflare.yaml'
       - 'scripts/ci/fixtures/cf-worker-parity/coordination.json'
       - 'tuturuuu.ci.ts'
   push:

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import {
   LOGIN_URL,
@@ -6,15 +7,18 @@ import {
   OAUTH_CALLBACK_URL,
   OAUTH_START_URL,
 } from '../src/main/config.ts';
+import { setLocked } from '../src/main/lock/state.ts';
 import {
+  isManualLogin,
   PendingLogin,
   parseLoginCallback,
   prepareOAuthHandoff,
 } from '../src/main/oauth.ts';
+import { retryTarget } from '../src/main/offline.ts';
 import { decideNavigation } from '../src/main/url-policy.ts';
 
 const CHALLENGE = 'a'.repeat(43);
-const CODE = '4f0c1f3e-7c0c-4f3a-9a53-0d6d7a8f1b2c';
+const CODE = randomUUID();
 
 function startUrl(overrides: Record<string, string | null> = {}): string {
   const url = new URL(OAUTH_START_URL);
@@ -43,7 +47,7 @@ test('a provider sign-in leaves for the system browser', () => {
   const url = new URL(browserUrl);
   assert.equal(`${url.origin}${url.pathname}`, OAUTH_START_URL);
   assert.deepEqual(url.searchParams.getAll('redirect_to'), [
-    'com.tuturuuu.desktop://login-callback',
+    NATIVE_CALLBACK_URL,
   ]);
   assert.equal(url.searchParams.get('code_challenge'), CHALLENGE);
   assert.equal(url.searchParams.get('prompt'), 'select_account');
@@ -131,7 +135,7 @@ test('recognises a cancelled sign-in without keeping its text', () => {
   );
 });
 
-for (const suffix of [
+for (const [index, suffix] of [
   '',
   '?',
   '?code=',
@@ -152,22 +156,22 @@ for (const suffix of [
   `:80?code=${CODE}`,
   `?code=${CODE}\n`,
   `\\?code=${CODE}`,
-])
-  test(`rejects callback suffix ${JSON.stringify(suffix.slice(0, 60))}`, () => {
+].entries())
+  test(`rejects callback suffix case ${index}`, () => {
     assert.equal(
       parseLoginCallback(`${NATIVE_CALLBACK_URL}${suffix}`).kind,
       'rejected'
     );
   });
 
-for (const raw of [
+for (const [index, raw] of [
   `https://tuturuuu.com/api/auth/callback?code=${CODE}`,
   `com.tuturuuu.app.mobile://login-callback?code=${CODE}`,
-  `com.tuturuuu.desktop://user@login-callback?code=${CODE}`,
-  `com.tuturuuu.desktop:login-callback?code=${CODE}`,
-  `com.tuturuuu.desktop://open/login-callback?code=${CODE}`,
-])
-  test(`rejects a callback at another address: ${raw.slice(0, 50)}`, () => {
+  `com.tuturuuu.desktop.nightly://user@login-callback?code=${CODE}`,
+  `com.tuturuuu.desktop.nightly:login-callback?code=${CODE}`,
+  `com.tuturuuu.desktop.nightly://open/login-callback?code=${CODE}`,
+].entries())
+  test(`rejects a callback at another address, case ${index}`, () => {
     assert.equal(parseLoginCallback(raw).kind, 'rejected');
   });
 
@@ -204,4 +208,65 @@ test('a cancelled sign-in returns to the login page', () => {
     pending.resolve(`${NATIVE_CALLBACK_URL}?error=access_denied`),
     LOGIN_URL
   );
+});
+
+test('only the three browser providers start a handoff', () => {
+  for (const provider of ['apple', 'google', 'github'])
+    assert.equal(prepareOAuthHandoff(startUrl({ provider })).kind, 'handoff');
+  assert.equal(
+    prepareOAuthHandoff(startUrl({ provider: 'azure' })).kind,
+    'rejected'
+  );
+});
+
+test('a second click cannot extend the first attempt or replace its destination', () => {
+  const pending = new PendingLogin();
+  const first = pending.start(OAUTH_CALLBACK_URL, 0);
+  assert.ok(first);
+  assert.equal(pending.start(LOGIN_URL, 1), null);
+  assert.equal(pending.resolve(callback, 600000), null);
+  assert.ok(first.aborted);
+  const second = pending.start(OAUTH_CALLBACK_URL);
+  assert.ok(second);
+  pending.cancel(first);
+  assert.equal(second.aborted, false);
+  pending.cancel(second);
+  assert.equal(pending.resolve(callback), null);
+});
+
+test('locking invalidates the attempt even after unlocking', (t) => {
+  t.after(() => setLocked(false));
+  const pending = new PendingLogin();
+  pending.start(OAUTH_CALLBACK_URL);
+  setLocked(true);
+  assert.equal(pending.start(OAUTH_CALLBACK_URL), null);
+  setLocked(false);
+  assert.equal(pending.resolve(callback), null);
+  pending.start(OAUTH_CALLBACK_URL);
+  setLocked(true);
+  assert.equal(pending.resolve(callback), null);
+});
+
+test('only the manual first-party sign-in can start the browser', () => {
+  for (const path of ['/login', '/en/login?nextUrl=%2F', '/vi/login/'])
+    assert.ok(isManualLogin(new URL(path, LOGIN_URL).href));
+  for (const raw of [
+    LOGIN_URL + '?provider=google',
+    LOGIN_URL + '?%70rovider=apple',
+    LOGIN_URL + '?provider=&provider=github',
+    'https://example.org/login',
+    OAUTH_CALLBACK_URL,
+    '',
+  ])
+    assert.equal(isManualLogin(raw), false);
+});
+test('leaving the sign-in drops a return and offline retry starts over', () => {
+  const pending = new PendingLogin();
+  let current = true;
+  pending.start(OAUTH_CALLBACK_URL, 0, () => current);
+  current = false;
+  assert.ok(pending.resolve(callback, 1) === null);
+  current = true;
+  assert.ok(pending.resolve(callback, 2) === null);
+  assert.equal(retryTarget(OAUTH_CALLBACK_URL + '?nextUrl=/'), LOGIN_URL);
 });

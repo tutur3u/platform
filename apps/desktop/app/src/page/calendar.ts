@@ -1,3 +1,5 @@
+import { watchDraft } from './draft.ts';
+import type { SideEvent } from '../shared/side/list.ts';
 import { type Block, isWhole, planOf } from './agenda.ts';
 import {
   ask,
@@ -13,6 +15,7 @@ import {
   dayNames,
   dayOf,
   daysBetween,
+  fromIso,
   isoDate,
   monthOf,
   monthTitle,
@@ -20,6 +23,7 @@ import {
   weekTitle,
 } from './dates.ts';
 import { button, h, iconButton, redraw } from './dom.ts';
+import { aheadOf, calendarSide } from './nextdays.ts';
 import {
   type Draft,
   eventPanel,
@@ -47,6 +51,9 @@ export class Calendar implements View {
   /** Open the week at a sensible hour, once for each week. */
   #scrollTo = true;
   #round = 0;
+  #opening = 0;
+  #aheadDay = '';
+  #ahead: ListedEvent[] = [];
   readonly #page: Page;
   readonly #undo: Undo;
   readonly #top: HTMLElement;
@@ -56,11 +63,15 @@ export class Calendar implements View {
   readonly #month = h('div', { class: 'month' });
   readonly #work: HTMLElement;
 
-  constructor(page: Page, undo: Undo, signedInRow: HTMLElement) {
+  constructor(page: Page, undo: Undo) {
     this.#page = page;
     this.#undo = undo;
     this.#day = dayOf(page.now());
-    this.#top = h('header', { class: 'top' }, signedInRow);
+    this.#top = h(
+      'header',
+      { class: 'top' },
+      h('strong', null, page.t.calendar)
+    );
     this.#days = h('div', {
       class: 'days',
       tabindex: 0,
@@ -75,32 +86,50 @@ export class Calendar implements View {
     return [this.#top, this.#work];
   }
 
+  canUpdate(): boolean {
+    return !this.#panel;
+  }
+
   async save(): Promise<boolean> {
     return (await this.#panel?.save()) ?? true;
   }
 
-  /** Also from Home, for an event of today. */
+  /** Also from Home, and from the search, for an event of any day. */
   async open(id: string): Promise<void> {
+    const turn = ++this.#opening;
     if (this.#panel?.id === id) return this.#panel.focus();
     if (!(await this.#leave())) return;
+    const current = watchDraft(
+      () => this.#panel,
+      () => this.#opening
+    );
     const event = await read<EventRow | null>(
       'read',
       { kind: 'event', id },
       null
     );
+    if (turn !== this.#opening || !current() || this.#panel) return;
     if (!event || event.deleted_at !== null) return this.refresh();
+    // The person may have left the page at another week.
+    if (!this.#events.some((one) => one.id === id)) {
+      const { first, start } = event;
+      this.#day = first === null ? new Date(Number(start)) : fromIso(first);
+      this.#scrollTo = true;
+    }
     this.#show(event, event);
     await this.refresh();
   }
 
   async addNew(start?: Date): Promise<void> {
-    if (!(await this.#leave())) return;
+    const turn = ++this.#opening;
+    if (!(await this.#leave()) || turn !== this.#opening) return;
     this.#draft = newDraft(start ?? this.#freeHour());
     this.#show(null, this.#draft);
     this.#draw();
   }
 
   async close(): Promise<void> {
+    this.#opening++;
     const panel = this.#panel;
     if (!panel || !(await this.#leave())) return;
     await this.refresh();
@@ -109,8 +138,19 @@ export class Calendar implements View {
       ?.focus();
   }
 
-  /** The line for the present time moves on, without a question to the store. */
+  done(event: SideEvent): void {
+    if (event.is === 'do' && event.action === 'add') void this.addNew();
+    if (event.is === 'do' && event.action === 'retry') void this.refresh();
+    if (event.is === 'open' && this.#ahead.some(({ id }) => id === event.id))
+      void this.open(event.id);
+  }
+
+  /** Read the next seven days again after midnight, even on a different week. */
   tick(): void {
+    if (isoDate(this.#page.now()) !== this.#aheadDay) {
+      void this.refresh();
+      return;
+    }
     this.#draw();
   }
 
@@ -118,6 +158,9 @@ export class Calendar implements View {
     const round = ++this.#round;
     const { first, days } = this.#range();
     const to = dayOf(first, days);
+    const now = this.#page.now();
+    const ahead = aheadOf(now);
+    const future = read<ListedEvent[] | null>('events', ahead, null);
     const events = await read<ListedEvent[]>(
       'events',
       {
@@ -128,7 +171,22 @@ export class Calendar implements View {
       },
       []
     );
+    const upcoming = await future;
     if (round !== this.#round) return;
+    this.#aheadDay = ahead.first;
+    this.#ahead = upcoming ?? [];
+    const { t, language } = this.#page;
+    const side = calendarSide(
+      { events: this.#ahead, open: this.#panel?.id ?? null },
+      { t, language, now }
+    );
+    if (!upcoming)
+      side.message = {
+        text: t.eventsUnavailable,
+        isFault: true,
+        action: { id: 'retry', text: t.tryAgain },
+      };
+    this.#page.side(side);
     this.#events = events;
     this.#draw();
   }
@@ -155,22 +213,27 @@ export class Calendar implements View {
 
   #show(event: EventRow | null, draft: Draft): void {
     const { t } = this.#page;
-    const close = () => void this.close();
-    this.#panel = eventPanel(
+    const close = () => {
+      if (this.#panel === panel) void this.close();
+    };
+    const panel: Panel = eventPanel(
       {
         page: this.#page,
         saved: () => void this.refresh(),
         close,
         cancelled: () => {
+          if (this.#panel !== panel) return;
           this.#drop();
           this.#draw();
         },
         deleted: (id, name) => void this.#remove(id, name || t.noTitle),
         drafted: (changed) => {
+          if (this.#panel !== panel) return;
           this.#draft = changed;
           this.#draw();
         },
         added: () => {
+          if (this.#panel !== panel) return;
           this.#drop();
           void this.refresh();
         },
@@ -178,6 +241,7 @@ export class Calendar implements View {
       event,
       draft
     );
+    this.#panel = panel;
     this.#work.append(this.#panel.root);
     this.#work.classList.add('with-entry');
     this.#panel.focus();
@@ -187,7 +251,10 @@ export class Calendar implements View {
     const panel = this.#panel;
     if (!panel) return true;
     if (!(await panel.leave())) return false;
-    if (this.#panel === panel) this.#drop();
+    // Successful creation closes its own draft before leave() resolves.
+    if (!this.#panel && panel.id === null) return true;
+    if (this.#panel !== panel) return false;
+    this.#drop();
     return true;
   }
 
@@ -199,17 +266,24 @@ export class Calendar implements View {
   }
 
   async #remove(id: string, name: string): Promise<void> {
-    await this.#panel?.save();
+    const panel = this.#panel;
+    if (panel?.id !== id || !(await panel.leave()) || panel !== this.#panel)
+      return;
+    const current = watchDraft(
+      () => this.#panel,
+      () => this.#opening
+    );
+    panel.root.inert = true;
     const answer = await ask('remove', { kind: 'event', id });
+    panel.root.inert = false;
     if (!answer.ok) {
       const again = () => void this.#remove(id, name);
       return this.#undo.failed(answer.why, name, again);
     }
-    this.#drop();
-    this.#undo.show(this.#page.t.inTrash(name), name, async () => {
-      const back = await ask('bringBack', { kind: 'event', id });
+    if (current()) this.#drop();
+    this.#undo.show(this.#page.t.inTrash(name), async () => {
+      await ask('bringBack', { kind: 'event', id });
       await this.refresh();
-      return back;
     });
     await this.refresh();
   }
@@ -271,7 +345,7 @@ export class Calendar implements View {
     );
     redraw(
       this.#top,
-      this.#top.firstElementChild,
+      h('strong', null, t.calendar),
       iconButton(
         week ? t.weekBefore : t.monthBefore,
         'back',

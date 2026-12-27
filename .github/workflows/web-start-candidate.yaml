@@ -8,7 +8,6 @@ on:
       - "packages/legal/**"
       - "packages/utils/src/abuse-protection/**"
       - "packages/utils/package.json"
-      - "bun.lock"
       - ".github/workflows/web-start-candidate.yaml"
   workflow_dispatch:
 permissions:

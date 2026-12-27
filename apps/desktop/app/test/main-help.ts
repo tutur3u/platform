@@ -54,9 +54,11 @@ registerHooks({
 export async function startMain(
   t: TestContext,
   variables: Record<string, string> = {},
-  unanswered = 0,
-  folder = temporary(t)
+  prepare: (folder: string) => void = () => {},
+  unanswered = 0
 ) {
+  const folder = temporary(t);
+  prepare(folder);
   silent = unanswered;
   const mac = await aMac(t, folder);
   const { store } = await mac.begin();
@@ -64,18 +66,18 @@ export async function startMain(
   store.db.close();
   const before = Object.keys(snapshot(mac.root));
 
-  t.mock.method(globalThis, 'setInterval', () => 0);
+  t.mock.method(globalThis, 'setInterval', () => ({ unref() {} }));
   Object.defineProperty(process, 'platform', { value: 'darwin' });
-  // The test runner sets some of its own. A start by a person has none.
+  // The test runner, or a program around it, sets some of its own. A start by
+  // a person has none.
   for (const name of Object.keys(process.env))
-    if (name.startsWith('NODE_')) delete process.env[name];
+    if (/^(?:NODE|ELECTRON|DYLD)_/.test(name)) delete process.env[name];
   Object.assign(process.env, variables);
   Object.assign(app, { isPackaged: true, getPath: () => folder });
   Object.assign(safeStorage, mac.chain.keychain);
   await import('../src/main/main.ts');
   t.after(() => {
-    // Electron always names the event, and Lumen holds it until it has closed.
-    app.emit('will-quit', { defaultPrevented: false, preventDefault() {} });
+    app.emit('will-quit', { preventDefault() {} });
     for (const window of seen.windows) window.destroy();
     for (const contents of seen.contents) contents.close();
   });
