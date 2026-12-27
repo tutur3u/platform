@@ -184,7 +184,7 @@ export function attachWindow(
       state.signedIn === true &&
       !!ownPages?.has('chat') &&
       use.recentLumen(apps.workspace),
-    async quitForUpdate() {
+    async quitForUpdate(arm) {
       // Web pages can ask about unsaved text. Never start that sequence
       // without a person, or interrupt a question already on screen.
       // The system clock for input is rounded down to whole seconds. A
@@ -211,10 +211,11 @@ export function attachWindow(
         return;
       state.asking = true;
       try {
-        if (!(await desk.save()) || !quiet()) return;
-        if (ownPages && !(await ownPages.save())) return;
+        if (!(await desk.save(!!arm)) || !quiet()) return;
+        if (ownPages && !(await ownPages.save(!!arm))) return;
         if (!quiet()) return;
         if ((await options.mayClose?.(true)) === false || !quiet()) return;
+        if (arm && !arm()) return;
         state.ownSaved = true;
         state.quitting = true;
         window.close();

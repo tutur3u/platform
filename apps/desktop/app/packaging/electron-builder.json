@@ -4,6 +4,7 @@
   "directories": { "output": "release", "buildResources": "packaging" },
   "files": [
     "dist/**/*",
+    "!dist/main/private-update/**",
     "assets/**/*",
     "!assets/app-icons/!(nightly|plain)/**",
     "package.json",

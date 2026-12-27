@@ -42,9 +42,13 @@ if (process.isMainFrame) {
       },
     },
     /** The app asks before it closes or changes the planner. */
-    onSave: (run: () => Promise<boolean>) => {
-      ipcRenderer.on('this-mac:save', async () => {
-        const saved = await run().catch(() => false);
+    onSave: (run: (updating: boolean) => Promise<boolean>) => {
+      // This listener exists only after the planner registered its page API.
+      ipcRenderer.on('this-mac:health', (_event, nonce: unknown) => {
+        ipcRenderer.send('this-mac:alive', nonce);
+      });
+      ipcRenderer.on('this-mac:save', async (_event, updating?: boolean) => {
+        const saved = await run(updating === true).catch(() => false);
         ipcRenderer.send('this-mac:saved', saved === true);
       });
     },

@@ -95,6 +95,7 @@ const changesFor = (id, { bar }) => ({
   }),
   // Each version packs only the icons with its own sign, and those without.
   [`${APP}/packaging/electron-builder.json`]: [
+    ['"!dist/main/private-update/**"', '"!dist/main/no-private-update.js"'],
     [
       '"!assets/app-icons/!(nightly|plain)/**"',
       '"!assets/app-icons/!(canary|plain)/**"',
@@ -119,6 +120,7 @@ const changesFor = (id, { bar }) => ({
   ],
   // The app for a trial shows Lumen and nothing else, and reaches no website.
   [`${APP}/src/main/main.ts`]: [
+    ["'./no-private-update.ts'", "'./private-update/start.ts'"],
     // The finished app has one folder, whatever it was started with.
     [
       "if (!app.commandLine.hasSwitch('user-data-dir'))\n",

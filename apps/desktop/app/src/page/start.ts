@@ -79,7 +79,9 @@ const side = new PageSide(
 
 document.body.append(app);
 window.mac.onChange(() => void changed());
-window.mac.onSave(async () => {
+window.mac.onSave(async (updating) => {
+  // Inactive screens keep their drafts outside the document.
+  if (updating) return SCREENS.every((one) => views[one].canUpdate());
   const all = await Promise.all(SCREENS.map((one) => views[one].save()));
   return all.every(Boolean);
 });

@@ -240,6 +240,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       return why === null && session === asked;
     },
     async mayClose(unattended = false) {
+      if (unattended && opening) return false;
       if (!session) return true;
       const asked = session;
       const pending = sending(asked);

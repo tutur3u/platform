@@ -10,7 +10,7 @@ declare global {
     readonly mac: {
       call(name: string, value: object): Promise<Answer>;
       onChange(run: () => void): void;
-      onSave(run: () => Promise<boolean>): void;
+      onSave(run: (updating: boolean) => Promise<boolean>): void;
       readonly side: Pick<OwnSidebar, 'show' | 'onAsk' | 'onEvent'>;
     };
   }
@@ -74,6 +74,8 @@ export type View = {
   refresh(): Promise<void>;
   /** False if something could not be saved, or is not added yet. */
   save(): Promise<boolean>;
+  /** An unattended restart must never submit an unfinished form. */
+  canUpdate(): boolean;
   /** Something was done in its list in the sidebar. */
   done?(event: SideEvent): void;
 };

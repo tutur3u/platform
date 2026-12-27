@@ -82,6 +82,10 @@ export class Calendar implements View {
     return [this.#top, this.#work];
   }
 
+  canUpdate(): boolean {
+    return !this.#panel;
+  }
+
   async save(): Promise<boolean> {
     return (await this.#panel?.save()) ?? true;
   }

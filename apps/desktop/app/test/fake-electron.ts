@@ -155,6 +155,7 @@ export class FakeContents extends EventEmitter {
   isCurrentlyAudible = () => this.audible;
   isFocused = () => false;
   loading = false;
+  isCrashed = () => false;
   isLoadingMainFrame = () => this.loading;
   getURL = () => this.url;
   /** Electron throws when a closed page is used. */
@@ -177,6 +178,8 @@ export class FakeContents extends EventEmitter {
     // A test that needs a slow page takes `ipc` before it answers.
     if (channel === 'pages:draw' && !this.busy)
       setImmediate(() => this.ipc.emit('pages:drawn', asked, values[0]));
+    if (channel === 'this-mac:health' && !this.busy)
+      setImmediate(() => this.ipc.emit('this-mac:alive', asked, values[0]));
     if (channel === 'this-mac:save')
       setImmediate(() => this.ipc.emit('this-mac:saved', asked, !this.unsaved));
   }

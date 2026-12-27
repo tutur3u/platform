@@ -91,6 +91,20 @@ test('distribution identities stay separate when building the private app', asyn
     const config = await import(url.href);
     const read = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
     const builder = read('packaging/electron-builder.json');
+    if (channel !== 'stable') {
+      const main = readFileSync(join(root, 'src/main/main.ts'), 'utf8');
+      const canary = channel === 'canary';
+      assert.equal(main.includes("from './private-update/start.ts'"), canary);
+      assert.equal(main.includes("from './no-private-update.ts'"), !canary);
+      assert.equal(
+        builder.files.includes('!dist/main/private-update/**'),
+        !canary
+      );
+      assert.equal(
+        builder.files.includes('!dist/main/no-private-update.js'),
+        canary
+      );
+    }
     assert.equal(config.PRODUCT_NAME, product);
     assert.equal(builder.productName, product);
     const pkg =
