@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { executedGate } from './main-follow-hourly.mjs';
 import workspaces from './package-release-workspaces.js';
@@ -43,7 +44,12 @@ export async function published(name, version, request = fetch) {
     { redirect: 'error', signal: AbortSignal.timeout(15000) }
   );
   const record = await res.json();
-  if (res.status === 404 && typeof record.error === 'string') return false;
+  if (
+    res.status === 404 &&
+    (record === `version not found: ${version}` ||
+      record?.error === 'Not found')
+  )
+    return false;
   if (!res.ok || record.name !== name || record.version !== version) {
     throw new Error(
       `Unexpected registry response for ${name}@${version}: ${res.status}`
@@ -88,6 +94,10 @@ export async function schedule({
   dependencies,
   api,
   exists = published,
+  summary = (line) => {
+    if (process.env.GITHUB_STEP_SUMMARY)
+      appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);
+  },
 }) {
   const failures = [];
   const visible = new Map();
@@ -106,13 +116,34 @@ export async function schedule({
     }
     return true;
   };
-  const dispatch = (file) => {
+  const enabled = (file) => {
+    const { state } = api(`actions/workflows/${file}`);
+    if (state === 'active') return true;
+    if (!state?.startsWith('disabled_'))
+      throw new Error(`Unknown workflow state for ${file}`);
+    console.log(`${file}: disabled, skipping`);
+    return false;
+  };
+  const dispatch = (file, label) => {
     const path = `actions/workflows/${file}`;
     const { workflow_runs: runs } = api(
       `${path}/runs?branch=main&per_page=100`
     );
     if (runs.some((r) => r.status !== 'completed')) {
       console.log(`${file}: already active`);
+      return;
+    }
+    // A stable manifest version is immutable within one commit.
+    const attempts = runs.filter((run) => run.head_sha === sha);
+    if (
+      attempts.some(
+        (run) => run.conclusion === 'failure' || run.conclusion === 'timed_out'
+      ) &&
+      attempts.length >= 2
+    ) {
+      const line = `${label} at ${sha}: automatic retry limit reached (${file})`;
+      console.log(line);
+      summary(line);
       return;
     }
     if (api('commits/main').sha !== sha) throw new Error('Main moved');
@@ -130,15 +161,21 @@ export async function schedule({
   // Independent packages continue even when a lookup or dispatch fails.
   for (const [name, entry] of packages) {
     try {
-      if (await has(name, entry.version)) continue;
-      if (await ready(name, entry)) dispatch(entry.workflowName);
+      if (!enabled(entry.workflowName) || (await has(name, entry.version)))
+        continue;
+      if (await ready(name, entry))
+        dispatch(entry.workflowName, `${name}@${entry.version}`);
     } catch (error) {
       failures.push(new Error(name, { cause: error }));
     }
   }
   try {
-    if (devChanged(sha, api) && (await ready(dev, packages.get('tuturuuu')))) {
-      dispatch(dev);
+    if (
+      enabled(dev) &&
+      devChanged(sha, api) &&
+      (await ready(dev, packages.get('tuturuuu')))
+    ) {
+      dispatch(dev, 'tuturuuu@dev');
     }
   } catch (error) {
     failures.push(error);

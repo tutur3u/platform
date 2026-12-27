@@ -72,6 +72,7 @@ function fixture() {
       name === 'consumer' ? [{ packageName: 'dep' }] : [],
     exists: async (name) => name === 'tuturuuu',
     api(path, ...args) {
+      if (path.endsWith('.yaml')) return { state: 'active' };
       if (path === 'commits/main') return { sha };
       if (path.includes('status=success'))
         return { workflow_runs: [{ head_sha: sha }] };
@@ -117,7 +118,7 @@ test('active publishers are skipped and a moving main blocks dispatch', async ()
   const { sent, options } = fixture();
   const { api } = options;
   options.api = (path, ...args) =>
-    path.includes('release-dep-package')
+    path.includes('release-dep-package.yaml/runs')
       ? { workflow_runs: [{ status: 'queued' }] }
       : path === 'commits/main'
         ? { sha: other }
@@ -175,4 +176,62 @@ test('all four executed push checks admit the selected main commit', () => {
   assert.equal(green(sha, api), true);
   jobs.pop();
   assert.equal(green(sha, api), false);
+});
+
+test('npm version misses dispatch both scoped and unscoped packages', async () => {
+  const { options, sent } = fixture();
+  options.packages = new Map([
+    [
+      'tuturuuu',
+      { version: '1.2.3', workflowName: 'release-sdk-package.yaml' },
+    ],
+    [
+      '@tuturuuu/utils',
+      { version: '1.2.3', workflowName: 'release-utils-package.yaml' },
+    ],
+  ]);
+  options.exists = (name, version) =>
+    published(name, version, async (url) => {
+      assert.equal(
+        decodeURIComponent(url),
+        `https://registry.npmjs.org/${name}/1.2.3`
+      );
+      return Response.json('version not found: 1.2.3', { status: 404 });
+    });
+  await schedule(options);
+  assert.deepEqual(sent, [
+    'release-sdk-package.yaml',
+    'release-utils-package.yaml',
+  ]);
+  for (const body of ['version not found: 1.2.4', { error: 'offline' }, null]) {
+    await assert.rejects(
+      published('tuturuuu', '1.2.3', async () =>
+        Response.json(body, { status: 404 })
+      )
+    );
+  }
+});
+
+test('disabled workflows and exhausted retries leave other packages eligible', async () => {
+  const { options, sent } = fixture();
+  const { api } = options;
+  const summary = [];
+  options.summary = (line) => summary.push(line);
+  const failure = { head_sha: sha, status: 'completed', conclusion: 'failure' };
+  const runs = [{ ...failure, head_sha: other }, failure];
+  options.api = (path, ...args) => {
+    if (path.endsWith('release-sdk-dev.yaml'))
+      return { state: 'disabled_manually' };
+    if (path.includes('release-dep-package.yaml/runs'))
+      return { workflow_runs: runs };
+    return api(path, ...args);
+  };
+  await schedule(options);
+  assert.ok(sent.includes('release-dep-package.yaml'));
+  sent.length = 0;
+  runs.push(failure);
+  await schedule(options);
+  assert.deepEqual(sent, ['release-independent-package.yaml']);
+  assert.equal(summary.length, 1);
+  assert.match(summary[0], /dep@1\.0\.0/);
 });
