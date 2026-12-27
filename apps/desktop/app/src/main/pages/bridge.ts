@@ -19,6 +19,8 @@ export type { EngineNow };
 
 /** One loaded document. After a navigation, a crash or closing it is another. */
 export type Page = {
+  /** The route ends even if a shared document survives. */
+  readonly route?: AbortSignal;
   /** Null for the main address, else the project that the address names. */
   readonly project: string | null;
   isCurrent(): boolean;

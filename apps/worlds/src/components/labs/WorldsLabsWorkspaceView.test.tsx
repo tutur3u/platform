@@ -99,6 +99,27 @@ describe('WorldsLabsWorkspaceView', () => {
     ]);
     expect(filterSessions(sessions, '')).toHaveLength(2);
   });
+
+  it('disables import and skips auto-opening the dialog when no server is selected', () => {
+    const html = renderToStaticMarkup(
+      <WorldsLabsWorkspaceView
+        locale="en"
+        servers={[{ id: 'srv', name: 'Valley' }]}
+        selectedServerId={null}
+        onSelectServer={() => {}}
+        budget={null}
+        agents={[]}
+        sessions={[]}
+        importableBoards={[{ id: 'b1', title: 'Hall' }]}
+        initialImportBoardId="b1"
+        onImportBoard={noop}
+      />
+    );
+    expect(html).toMatch(
+      new RegExp(`<button[^>]*disabled=""[^>]*>${labsCopy.en.importBoard}`)
+    );
+    expect(html).not.toContain('role="dialog"');
+  });
 });
 
 describe('LabsBudgetBanner', () => {

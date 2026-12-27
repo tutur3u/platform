@@ -63,7 +63,7 @@ export function WorldsLabsWorkspaceView({
   const id = useId();
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState(
-    importAvailable && Boolean(initialImportBoardId)
+    importAvailable && Boolean(initialImportBoardId && selectedServerId)
   );
   const visibleSessions = filterSessions(sessions, query);
   const importButton = useRef<HTMLButtonElement>(null);
@@ -111,7 +111,7 @@ export function WorldsLabsWorkspaceView({
           <Button
             ref={importButton}
             type="button"
-            disabled={!importAvailable}
+            disabled={!importAvailable || !selectedServerId}
             aria-describedby={importAvailable ? undefined : `${id}-import-off`}
             onClick={() => setImporting(true)}
           >
@@ -193,7 +193,7 @@ export function WorldsLabsWorkspaceView({
       </div>
       <LabsMindImportDialog
         copy={copy}
-        open={importing}
+        open={Boolean(importing && selectedServerId)}
         onOpenChange={setImporting}
         boards={importableBoards}
         initialBoardId={initialImportBoardId}

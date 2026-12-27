@@ -8,6 +8,7 @@ import {
   Network,
 } from '@tuturuuu/icons/lucide';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+import { ValChoices } from './val';
 import { useI18n } from '../../i18n';
 import { modelsQuery } from './calls';
 import { makerOf, nameOf, PLACES, shortName } from './choose';
@@ -27,12 +28,14 @@ export function ModelMenu({
   open,
   onOpen: setOpen,
   onChoose,
+  onVal,
 }: {
   model: Model | undefined;
   /** The name of the one that was used before and isn't there now. */
   gone?: string;
   open: boolean;
   onOpen: (open: boolean) => void;
+  onVal?: (model: string, round: number) => void;
   onChoose: (model: Chosen) => void;
 }) {
   const { t } = useI18n();
@@ -144,6 +147,7 @@ export function ModelMenu({
             }
           );
         })}
+        {onVal && <ValChoices choose={onVal} />}
         {list?.more.length ? (
           <ul className="grid gap-1 border-t px-2 pt-2 pb-1 text-muted-foreground text-xs">
             {list.more.map(({ provider, label: who, need }) => (

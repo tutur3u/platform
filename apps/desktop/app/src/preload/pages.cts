@@ -122,9 +122,50 @@ if (process.isMainFrame) {
     };
     look();
   });
+  // Capture the form before page listeners run. A send can consume this
+  // snapshot once, synchronously during the trusted button activation.
+  let sendIntent: ((value: unknown) => boolean) | undefined;
+  addEventListener(
+    'click',
+    (event) => {
+      sendIntent = undefined;
+      if (!event.isTrusted || !(event.target instanceof Element)) return;
+      const button = event.target.closest('button#val-send');
+      if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+      const dialog = button.closest('[role="dialog"]');
+      const input = dialog?.querySelector('textarea#val-message');
+      if (!(input instanceof HTMLTextAreaElement) || input.disabled) return;
+      const text = input.value;
+      const { model, round, continuation } = button.dataset;
+      const matches = (value: unknown) =>
+        event.eventPhase !== 0 &&
+        !!value &&
+        typeof value === 'object' &&
+        'model' in value &&
+        value.model === model &&
+        'round' in value &&
+        value.round === Number(round) &&
+        'text' in value &&
+        value.text === text &&
+        ('continuation' in value ? value.continuation : undefined) ===
+          continuation;
+      sendIntent = matches;
+      setTimeout(() => {
+        if (sendIntent === matches) sendIntent = undefined;
+      }, 0);
+    },
+    true
+  );
   contextBridge.exposeInMainWorld('tuturuuu', {
-    call: (name: unknown, value: unknown) =>
-      ipcRenderer.invoke('pages:own', name, value),
+    call: (name: unknown, value: unknown) => {
+      if (name === 'val.review') {
+        const matches = sendIntent;
+        sendIntent = undefined;
+        if (!matches?.(value))
+          return Promise.resolve({ ok: false, why: 'not-allowed' });
+      }
+      return ipcRenderer.invoke('pages:own', name, value);
+    },
     onChange: changes.add,
     onClear: clears.add,
     onSave: saves.add,

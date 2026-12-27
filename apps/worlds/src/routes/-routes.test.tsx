@@ -28,9 +28,10 @@ import { WORLDS_THEME_INIT_SCRIPT } from '../lib/theme-script.ts';
 import {
   provideWorldsData,
   unavailableWorldsData,
+  WorldsDataRequestError,
 } from '../lib/worlds-data.ts';
 import { HomePage } from './index.tsx';
-import { LabsPage, Route as LabsRoute } from './labs.index.tsx';
+import { labsErrorIssue, LabsPage, Route as LabsRoute } from './labs.index.tsx';
 import { LabsAccessPage } from './labs.request-access.tsx';
 import { MindBoardPage } from './mind.$wsId.boards.$boardId.tsx';
 import { loadMindLibrary, MindLibraryPage } from './mind.$wsId.index.tsx';
@@ -329,24 +330,6 @@ describe('Mind handoff to Labs', () => {
   );
 });
 
-describe('Labs without access', () => {
-  it.each(['en', 'vi'] as const)('links to the %s access request', (locale) => {
-    const container = render(
-      <LabsPage
-        locale={locale}
-        consolidationEnabled
-        workspace="forbidden"
-        selectedServerId={null}
-        onSelectServer={noop}
-        onImportBoard={reject}
-      />
-    );
-    const link = container.querySelector('a');
-    expect(link?.textContent).toBe(labsCopy[locale].accessRequestLink);
-    expect(link?.getAttribute('href')).toContain('/worlds/labs/request-access');
-  });
-});
-
 describe('Mind board actions', () => {
   const pending = {
     id: 'p1',
@@ -417,5 +400,61 @@ describe('Mind board actions', () => {
         .find((link) => link.textContent === mindCopy.vi.sendToLabs)
         ?.getAttribute('href')
     ).toBe(`${labsHandoffHref('personal', 'b1')}&lang=vi`);
+  });
+
+  it('turns Labs 403 and unavailable errors into clear page states', () => {
+    expect(labsErrorIssue(new WorldsDataRequestError(401))).toBe('signed-out');
+    expect(labsErrorIssue(new WorldsDataRequestError(403))).toBe('forbidden');
+    expect(labsErrorIssue(new WorldsDataRequestError(404))).toBe('unavailable');
+    expect(labsErrorIssue(new Error('offline'))).toBe('unavailable');
+
+    const forbidden = render(
+      <LabsPage
+        locale="en"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="forbidden"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onImportBoard={reject}
+      />
+    );
+    expect(heading(forbidden)).toBe(labsCopy.en.accessRequiredTitle);
+    expect(forbidden.querySelector('a')?.getAttribute('href')).toBe(
+      '/worlds/labs/request-access?lang=en'
+    );
+
+    const signedOut = render(
+      <LabsPage
+        locale="en"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="signed-out"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onImportBoard={reject}
+      />
+    );
+    expect(heading(signedOut)).toBe(labsCopy.en.signInTitle);
+    expect(signedOut.querySelector('a')?.getAttribute('href')).toContain(
+      '/worlds/login?nextUrl='
+    );
+
+    const unavailable = render(
+      <LabsPage
+        locale="vi"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="unavailable"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onImportBoard={reject}
+        onRetry={noop}
+      />
+    );
+    expect(heading(unavailable)).toBe(labsCopy.vi.unavailableTitle);
+    expect(unavailable.querySelector('button')?.textContent).toBe(
+      labsCopy.vi.retry
+    );
   });
 });

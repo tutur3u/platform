@@ -71,6 +71,8 @@ import { vi as viAppearance } from '../app/texts/appearance';
 import { vi as viContacts } from '../app/texts/contacts';
 import { vi as viContactsSettings } from '../app/texts/contacts-settings';
 import { vi as viNotices } from '../app/texts/notices';
+import { vi as viValActions } from '../app/texts/val-actions';
+import { vi as viVal } from '../app/texts/val';
 import { vi as viLabs } from '../app/texts/labs';
 import { vi as viOwnHome } from '../app/texts/own-home';
 import { vi as viStorage } from '../app/texts/storage';
@@ -105,6 +107,8 @@ export const vi: Record<MessageKey, string> = {
   ...viNotifications,
   ...viStorage,
   ...viLabs,
+  ...viVal,
+  ...viValActions,
   ...viOwnHome,
   ...viContacts,
   ...viContactsSettings,

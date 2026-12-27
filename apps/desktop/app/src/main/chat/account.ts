@@ -12,12 +12,14 @@ import { type KeptHost, KeptText } from './kept-text.ts';
 function chatAccount(
   changed: () => void,
   changing: () => void,
-  settledAgain: () => void
+  settledAgain: () => void,
+  onExpiry?: (until: number) => void
 ) {
   const { cookies } = session.fromPartition(SESSION_PARTITION);
   let person: string | null | undefined;
   let settled: string | null | undefined;
   const signIn = watchSignIn({
+    onExpiry,
     read: () => cookies.get({ url: START_URL }),
     onChanging() {
       person = undefined;
@@ -42,6 +44,7 @@ export function keptForAccount(host: {
   /** Nobody can tell who is signed in until it has settled. */
   changing?(): void;
   renewed?(): void;
+  onExpiry?(until: number): void;
   restart?: KeptHost['restart'];
 }): KeptText {
   const kept = new KeptText({
@@ -52,7 +55,8 @@ export function keptForAccount(host: {
         host.changed();
       },
       () => host.changing?.(),
-      () => host.renewed?.()
+      () => host.renewed?.(),
+      host.onExpiry
     ),
     isOpen: () => !isLocked(),
   });

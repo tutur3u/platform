@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { registerDefaultAppBaseResolver } from '@tuturuuu/internal-api/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {

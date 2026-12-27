@@ -153,7 +153,7 @@ test('rejects missing, tampered and wrong-scope admissions before upgrading', as
   assert.equal(f.sockets.length, 0);
 });
 
-test('enforces actor uniqueness and room capacity across concurrent admission and wake', async () => {
+test('replaces a same-actor socket and enforces room capacity across concurrent admission and wake', async () => {
   const f = fixture();
   let room = f.wake();
   const token = await f.mint('duplicate-account');
@@ -161,7 +161,13 @@ test('enforces actor uniqueness and room capacity across concurrent admission an
     room.fetch(f.request(token)),
     room.fetch(f.request(token)),
   ]);
-  assert.deepEqual(duplicate.map((r) => r.status).sort(), [200, 409]);
+  assert.deepEqual(
+    duplicate.map((r) => r.status),
+    [200, 200]
+  );
+  assert.equal(f.sockets[0]?.code, 1000);
+  assert.equal(f.sockets[0]?.attachment, null);
+  assert.equal(f.sockets[1]?.readyState, 1);
   room = f.wake();
   const requests = await Promise.all(
     Array.from({ length: ROOM_CAPACITY + 1 }, (_, index) =>
@@ -179,13 +185,59 @@ test('enforces actor uniqueness and room capacity across concurrent admission an
     responses.filter((response) => response.status === 429).length,
     2
   );
-  assert.equal(f.sockets.length, ROOM_CAPACITY);
+  const live = f.sockets.filter((socket) => socket.readyState === 1);
+  assert.equal(live.length, ROOM_CAPACITY);
   assert.equal(f.writes(), 0);
-  for (const socket of f.sockets) {
+  for (const socket of live) {
     const [ready, ...updates] = socket.events;
     assert.ok(ready?.type === 'ready');
+    assert.ok(typeof ready.leaseSeconds === 'number' && ready.leaseSeconds > 0);
     assert.equal(ready.peers.length + updates.length, ROOM_CAPACITY - 1);
   }
+});
+
+test('reclaims only the same verified actor seat and never lets another actor push someone out', async () => {
+  const f = fixture();
+  const room = f.wake();
+  const { socket: observer, ready: observing } = await joinFixtureRoom(
+    f,
+    room,
+    'observer'
+  );
+  const first = await joinFixtureRoom(f, room, 'rejoining-account');
+  for (let i = 2; i < ROOM_CAPACITY; i += 1) {
+    await joinFixtureRoom(f, room, `occupant-${i}`);
+  }
+  observer.events.length = 0;
+
+  // Another verified actor cannot displace anyone when the room is full.
+  const intruderToken = await f.mint('intruder-account');
+  assert.equal((await room.fetch(f.request(intruderToken))).status, 429);
+  assert.equal(first.socket.readyState, 1);
+  assert.equal(observer.readyState, 1);
+  assert.deepEqual(observer.events, []);
+
+  // A newer verified admission for the same actor reclaims its own seat even at capacity.
+  const rejoinToken = await f.mint('rejoining-account');
+  assert.equal((await room.fetch(f.request(rejoinToken))).status, 200);
+  const replacement = f.sockets.at(-1);
+  const replacementReady = replacement?.events[0];
+  assert.ok(replacement && replacementReady?.type === 'ready');
+  assert.equal(first.socket.readyState, 3);
+  assert.equal(first.socket.code, 1000);
+  assert.equal(first.socket.attachment, null);
+  assert.equal(replacement.readyState, 1);
+  assert.equal(
+    f.sockets.filter((socket) => socket.readyState === 1).length,
+    ROOM_CAPACITY
+  );
+  assert.ok(
+    replacementReady.peers.some((peer) => peer.id === observing.self.id)
+  );
+  assert.deepEqual(observer.events, [
+    { type: 'leave', id: first.ready.self.id },
+    { type: 'peer', peer: replacementReady.self },
+  ]);
 });
 
 test('scopes peer updates in both directions after wake and hides account identifiers', async () => {
