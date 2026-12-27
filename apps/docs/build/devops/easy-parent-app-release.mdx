@@ -7,8 +7,7 @@ audience: developers
 
 The [EASY Parent App Build](https://github.com/tutur3u/platform/blob/main/.github/workflows/easy-parent-app-build.yaml)
 workflow builds, signs and checks the Android or iPhone app
-`com.tuturuuu.partner.easylearningcenter`. Manual runs keep the checked file for handoff.
-Main pushes automatically upload an internal iPhone preview.
+`com.tuturuuu.partner.easylearningcenter`. Main pushes compile unsigned builds. Scheduled runs and **ship-now** can deliver an internal iPhone preview. The manual **ios** and **android** choices keep a checked file for handoff.
 
 EASY has its own signing keys in dedicated GitHub environments. The workflow never
 contacts the [mobile deployment vault](/build/devops/mobile-store-deployment), so
@@ -36,7 +35,7 @@ after a day. The checked file stays 14 days. Anyone with a GitHub account can
 download files of a public repository's runs, so a build must contain public
 values only.
 
-**GitHub holds a key back until `@vhpx` approves that run.** This covers every
+**For file-only runs, GitHub holds a key back until `@vhpx` approves that run.** This covers every
 job of every workflow that names the environment, and administrators cannot skip
 it. It is a deliberate stop with a record. It does not stop someone who is signed
 in as `@vhpx`: that account can approve a run and change the setting.
@@ -293,11 +292,39 @@ Stop at the first error, note which steps finished, and undo only those.
 
 ## Automatic internal previews
 
-A push to main under `apps/easy-learning-center-react-native/` queues the
-EASY workflow. It waits for the four main checks on that commit and verifies
-them again before signing and uploading. The next number is one above the highest Apple build,
-with 1 reserved for the original attempt. Reconcile an uncertain delivery in App Store Connect
-before attempting another upload. A full rerun reads Apple again. A partial rerun stops if its number was used.
+At 00:07, 04:07, 08:07, 12:07, 16:07 and 20:07 Vietnam time, the workflow checks main for changes.
+To run early, select **Run workflow** on main and choose **ship-now**.
+Leave the build number and SHA blank. This follows the same checks and queue.
+Existing pull request checks stay in CI. Main app pushes compile without signing.
+One run finishes before the next starts. A red main commit blocks delivery.
+If main advances before upload, the notice gives the next scheduled attempt.
+
+Apple supplies the next unused number. For the preceding number the workflow
+looks up the matching `easy-ios-receipt-<number>` artifact and verifies the
+workflow, main revision, successful upload job and delivery step on GitHub.
+For the one delivery predating receipts, an administrator must verify its Apple
+number and successful main upload log, then set the repository variable
+`EASY_INITIAL_RECEIPT` to `<number>:<40-character-lowercase-main-sha>`.
+Remove it once the first indexed upload is visible in Apple. Missing, expired,
+ambiguous or mismatched evidence stops the run. Reconcile the original delivery
+before retrying. Never infer a receipt from the current tip or run counter.
+
+Before upload the workflow saves an immutable `easy-ios-attempt-<number>`
+artifact. Both planning and the final preflight refuse a number with an existing
+attempt or receipt, even on partial reruns. A later Android retry preserves the
+original successful iOS evidence. Both records have a 90-day retention request.
+Reconcile any unresolved attempt before expiry. If Apple accepted the build,
+verify the number and source and restore the receipt pin under review. Only
+after Apple confirms no upload and no transfer is active may an administrator
+clear an abandoned attempt. Expiry alone never proves a failed transfer.
+
+Changes anywhere in the app folder (including tests and distribution scripts),
+its workspace dependencies, their locked packages
+or their patches trigger compilation for delivery. Environment-only edits do not. To pause scheduled and
+ship-now runs, set repository variable `EASY_RELEASE_HOLD` to a JSON object
+such as `{"reason":"Maintenance","until":"2026-12-28T09:00:00Z"}`.
+Use UTC seconds. Delete the variable to resume early. A hold applies to new
+runs and never cancels an upload in progress.
 
 The internal entry opens a full-screen landing page. The gear opens Settings
 from there and from each family tab. The demo notice lives in Settings, where
@@ -311,8 +338,8 @@ non-default language and theme. See `test/preview.test.tsx` and
 The internal entry uses fictional data in memory. It never creates the online
 services. The signed app must carry both the offline marker and Apple's
 internal-only distribution flag. Store verification rejects the marker. The
-manual path keeps its reviewer and does not upload. Android pushes stop at the
-unsigned bundle until Play signing is available.
+manual file-only path keeps its reviewer and does not upload. Android stops at the
+unsigned bundle. The Google internal track handoff is disabled pending account approval.
 
 The main-only environment `easy-testflight-internal` holds the dedicated
 distribution and upload secrets. Keep its Apple certificate, profile, team,

@@ -1,9 +1,10 @@
 name: EASY Parent App Build
 run-name: EASY Parent App Build (${{ inputs.platform || 'internal' }} ${{ github.run_number }})
 
-# Pushes build a checked TestFlight-only preview and an unsigned Android bundle.
-# Manual builds keep the existing store reviewer and never upload.
+# Seven minutes past 00, 04, 08, 12, 16 and 20 in Vietnam.
 on:
+  schedule:
+    - cron: '7 1,5,9,13,17,21 * * *'
   push:
     branches: [main]
     paths:
@@ -11,19 +12,21 @@ on:
   workflow_dispatch:
     inputs:
       platform:
-        description: Which app to build
+        description: Ship green main now or prepare a reviewed file only
         required: true
         type: choice
+        default: ship-now
         options:
+          - ship-now
           - android
           - ios
       build_number:
-        description: Whole number, higher than every build the store has seen
-        required: true
+        description: File only (ios or android) — unused store number
+        required: false
         type: string
       expected_sha:
-        description: Approved full main SHA
-        required: true
+        description: File only (ios or android) — approved full main SHA
+        required: false
         type: string
 
 concurrency:
@@ -43,7 +46,7 @@ env:
   TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
   TURNSTILE_BASE_URL: https://tuturuuu.com
   BUILD_NUMBER: ${{ inputs.build_number }}
-  EASY_OFFLINE_DEMO: ${{ github.event_name == 'push' }}
+  EASY_OFFLINE_DEMO: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'ship-now' }}
   EASY_TESTFLIGHT_INTERNAL_ONLY: 'true'
 
 jobs:
@@ -59,7 +62,12 @@ jobs:
   admit:
     name: Admit the approved main commit
     needs: [check-ci]
-    if: github.repository == 'tutur3u/platform' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
+    if: >-
+      !cancelled() && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' &&
+      (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios' || inputs.platform == 'android') && inputs.expected_sha == github.sha && inputs.build_number != '') ||
+      github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now' && inputs.expected_sha == '' && inputs.build_number == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -74,16 +82,24 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Require the exact main commit and its release CI
-        id: admit
+      - name: Skip a stale or held delivery before reading Apple
+        id: early
+        if: github.event_name == 'schedule' || inputs.platform == 'ship-now'
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event_name == 'push' && github.sha || inputs.expected_sha }}
+          EASY_RELEASE_HOLD: ${{ vars.EASY_RELEASE_HOLD }}
+        run: node apps/easy-learning-center-react-native/distribution/train.mjs --current
+      - name: Require the exact main commit and its release CI
+        id: admit
+        if: steps.early.outcome == 'skipped' || steps.early.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs --wait
 
   allocate:
     name: Read the next internal build number from Apple
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main' && needs.admit.outputs.main_head != ''
     needs: [admit]
     environment: easy-testflight-internal
     runs-on: ubuntu-latest
@@ -108,21 +124,51 @@ jobs:
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
         run: node apps/easy-learning-center-react-native/distribution/asc-internal.mjs --next >> "$GITHUB_OUTPUT"
 
+  changes:
+    name: Compare EASY inputs with the last TestFlight delivery
+    needs: [allocate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      changed: ${{ steps.plan.outputs.changed }}
+    steps:
+      - name: Checkout release controls
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /bun.lock
+            /scripts/ci/
+            /apps/easy-learning-center-react-native/distribution/
+          persist-credentials: false
+      - name: Check receipt and release hold
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EASY_INITIAL_RECEIPT: ${{ vars.EASY_INITIAL_RECEIPT }}
+          EASY_RELEASE_HOLD: ${{ vars.EASY_RELEASE_HOLD }}
+          NEXT_BUILD: ${{ needs.allocate.outputs.number }}
+        run: node apps/easy-learning-center-react-native/distribution/train.mjs
+
   # Packages run their own code only in the two compile jobs. Those get no
   # environment, identity token or secret.
   compile-android:
     name: Compile Android without signing
-    needs: [admit, allocate]
+    needs: [admit, allocate, changes]
     if: >-
       !cancelled() && needs.admit.result == 'success' &&
-      ((github.event_name == 'push' && needs.allocate.result == 'success') ||
+      (github.event_name == 'push' || (needs.allocate.result == 'success' && needs.changes.result == 'success' && needs.changes.outputs.changed == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.platform == 'android'))
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || needs.allocate.outputs.number }}
+      BUILD_NUMBER: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      number: ${{ inputs.build_number || needs.allocate.outputs.number }}
+      number: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
       sha256: ${{ steps.compile.outputs.sha256 }}
     steps:
       - name: Checkout code
@@ -162,17 +208,17 @@ jobs:
 
   compile-ios:
     name: Compile iPhone without signing
-    needs: [admit, allocate]
+    needs: [admit, allocate, changes]
     if: >-
       !cancelled() && needs.admit.result == 'success' &&
-      ((github.event_name == 'push' && needs.allocate.result == 'success') ||
+      (github.event_name == 'push' || (needs.allocate.result == 'success' && needs.changes.result == 'success' && needs.changes.outputs.changed == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios'))
     env:
-      BUILD_NUMBER: ${{ inputs.build_number || needs.allocate.outputs.number }}
+      BUILD_NUMBER: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
     runs-on: xcode-27
     timeout-minutes: 90
     outputs:
-      number: ${{ inputs.build_number || needs.allocate.outputs.number }}
+      number: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
       sha256: ${{ steps.compile.outputs.sha256 }}
     steps:
       - name: Checkout code
@@ -213,7 +259,7 @@ jobs:
   # repository's scripts with Java or Apple's tools. Each sees one key, and only
   # in the step that signs.
   sign-android:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.platform == 'android'
     name: Sign Android
     needs: [admit, compile-android]
     runs-on: ubuntu-latest
@@ -232,7 +278,7 @@ jobs:
       - name: Require the exact main commit and its release CI
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event_name == 'push' && github.sha || inputs.expected_sha }}
+          SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs
       - name: Setup Java
@@ -262,13 +308,14 @@ jobs:
           compression-level: 0
 
   sign-ios:
+    if: github.repository == 'tutur3u/platform' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')
     name: Sign iPhone
     needs: [admit, compile-ios]
     env:
       BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
     runs-on: xcode-27
     timeout-minutes: 30
-    environment: ${{ github.event_name == 'push' && 'easy-testflight-internal' || 'easy-store-beta' }}
+    environment: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && 'easy-testflight-internal' || 'easy-store-beta' }}
     outputs:
       number: ${{ needs.compile-ios.outputs.number }}
       certificate: ${{ steps.public.outputs.certificate }}
@@ -286,7 +333,7 @@ jobs:
       - name: Require the exact main commit and its release CI
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event_name == 'push' && github.sha || inputs.expected_sha }}
+          SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs
       - name: Select Xcode with the iOS 27 SDK
@@ -413,9 +460,11 @@ jobs:
           compression-level: 0
 
   upload-internal:
-    name: Upload only the checked internal EASY preview
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: EASY TestFlight ${{ needs.check-ios.outputs.number }} ${{ github.sha }}
+    if: github.repository == 'tutur3u/platform' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'
     needs: [admit, check-ios]
+    outputs:
+      delivered: ${{ steps.deliver.outcome }}
     env:
       BUILD_NUMBER: ${{ needs.check-ios.outputs.number }}
     runs-on: xcode-27
@@ -434,7 +483,7 @@ jobs:
       - name: Require the exact main commit and its release CI
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ github.event_name == 'push' && github.sha || inputs.expected_sha }}
+          SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs
       - name: Select Xcode with the iOS 27 SDK
@@ -444,7 +493,24 @@ jobs:
         with:
           name: easy-ios-checked
           path: ${{ runner.temp }}/easy
+      - name: Confirm main immediately before delivery
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EASY_RELEASE_HOLD: ${{ vars.EASY_RELEASE_HOLD }}
+        run: node apps/easy-learning-center-react-native/distribution/train.mjs --attempt
+      - name: Reserve this Apple build before contacting the uploader
+        id: attempt
+        if: steps.current.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-attempt-${{ needs.check-ios.outputs.number }}
+          path: ${{ runner.temp }}/easy-attempt.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload to internal TestFlight
+        id: deliver
+        if: steps.current.outputs.ready == 'true' && steps.attempt.outcome == 'success' && steps.attempt.outputs.artifact-id != ''
         env:
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
@@ -453,3 +519,38 @@ jobs:
           EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
           EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}
         run: bash apps/easy-learning-center-react-native/distribution/upload-internal.sh "$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa" "$BUILD_NUMBER"
+
+  receipt:
+    if: needs.upload-internal.outputs.delivered == 'success'
+    needs: [admit, check-ios, upload-internal]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Record the delivered revision
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+        run: printf '%s\n' "$SOURCE_SHA" > receipt.txt
+      - name: Index the successful upload by Apple build number
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-receipt-${{ needs.check-ios.outputs.number }}
+          path: receipt.txt
+          if-no-files-found: error
+          retention-days: 90
+
+  google-beta:
+    # Requires separate approval, publisher identity and a signed, checked AAB.
+    if: ${{ false }}
+    needs: [check-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Stage the verified bundle for the internal track
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-android-checked
+      - name: Block publishing until Google account approval
+        run: exit 1

@@ -22,7 +22,12 @@ const gates = [
 ];
 
 export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
-  assert.equal(env.GITHUB_EVENT_NAME, 'push');
+  assert.ok(
+    env.GITHUB_EVENT_NAME === 'push' ||
+      env.GITHUB_EVENT_NAME === 'schedule' ||
+      (env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+        env.EASY_OFFLINE_DEMO === 'true')
+  );
   assert.equal(env.GITHUB_REPOSITORY, repository);
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
   assert.match(head, /^[a-f0-9]{40}$/u);
@@ -69,14 +74,17 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  if (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+  if (
+    process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+    process.env.EASY_OFFLINE_DEMO !== 'true'
+  ) {
     admitWorkflowRelease({ appDir, requireExplicitSource: true });
   } else {
     const head = execFileSync('git', ['rev-parse', 'HEAD'], {
       encoding: 'utf8',
     }).trim();
     const wait =
-      process.argv[2] === '--wait'
+      process.argv[2] === '--wait' && process.env.GITHUB_EVENT_NAME === 'push'
         ? (id) =>
             execFileSync(
               'gh',
