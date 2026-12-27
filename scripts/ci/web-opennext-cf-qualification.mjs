@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
+  lstatSync,
   mkdirSync,
+  readdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -12,7 +15,32 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILD_OUTPUT_PREFIX } from './cf-build-output-publisher.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
-import { emitVoidCfOutput } from './void-cf-output.mjs';
+import { assetIgnore, emitVoidCfOutput } from './void-cf-output.mjs';
+
+// Walk the input before conversion and the actual output afterwards. The
+// converter's receipt alone cannot detect an asset omitted during emission.
+export function assetInventory(root, source = false) {
+  assert.ok(lstatSync(root).isDirectory(), 'expected family asset directory');
+  const ignore = join(root, '.assetsignore');
+  const skip = source
+    ? assetIgnore(
+        existsSync(ignore) ? readFileSync(ignore, 'utf8').split(/\r?\n/u) : []
+      )
+    : () => false;
+  const files = new Map();
+  function visit(prefix) {
+    for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
+      const name = prefix + entry.name;
+      assert.ok(entry.isFile() || entry.isDirectory(), 'unexpected family asset');
+      if (entry.isDirectory()) visit(name + '/');
+      else if (!skip(name))
+        files.set(name, createHash('sha256').update(readFileSync(join(root, name))).digest('hex'));
+    }
+  }
+  visit('');
+  assert.ok(files.size > 0, 'empty family asset inventory');
+  return files;
+}
 
 const contentTypes = {
   'application/javascript+module': 'esm',
@@ -70,6 +98,8 @@ export async function qualifyFamilyOutput({
     'family must have no migrations'
   );
 
+  const assets = resolve(dirname(configPath), source.assets.directory);
+  const expectedAssets = assetInventory(assets, true);
   const { main, form } = await readUpload(uploadFile);
   assert.match(
     main,
@@ -108,7 +138,7 @@ export async function qualifyFamilyOutput({
         no_bundle: true,
         assets: {
           ...source.assets,
-          directory: resolve(dirname(configPath), source.assets.directory),
+          directory: assets,
         },
         upload_source_maps: true,
       }),
@@ -130,6 +160,11 @@ export async function qualifyFamilyOutput({
       )
     );
     assert.deepEqual(actual, expected, 'family upload inventory differs');
+    assert.deepEqual(
+      assetInventory(join(destination, BUILD_OUTPUT_PREFIX, 'workers/default/assets')),
+      expectedAssets,
+      'family asset inventory differs'
+    );
     return receipt;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
