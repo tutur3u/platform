@@ -168,6 +168,8 @@ for (const [file, label, reason] of [
         [github, 'event_name', 'pull_request'],
         [github.event.merge_group, 'base_sha', ''],
         [steps.check_config.outputs, 'should_run', 'false'],
+        [steps.release_relevance, 'outcome', undefined],
+        [steps.release_relevance, 'outcome', 'cancelled'],
         [steps.release_relevance, 'outcome', 'skipped'],
         [steps.release_relevance, 'outcome', 'failure'],
         [steps.release_relevance.outputs, 'run_checks', 'true'],
