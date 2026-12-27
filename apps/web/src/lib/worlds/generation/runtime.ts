@@ -52,9 +52,7 @@ const thinkingLevels = new Map([
   [PLATFORM_LANGUAGE_MODEL_ID, { thinkingLevel: 'minimal' as const }],
 ]);
 
-const hallObjectIds = edufestHall.objects
-  .map((object) => object.id)
-  .join(', ');
+const hallObjectIds = edufestHall.objects.map((object) => object.id).join(', ');
 
 const system = [
   'Generate a compact editable Worlds map. Return one raw JSON object only.',

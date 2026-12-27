@@ -31,12 +31,8 @@ import {
   WorldsDataRequestError,
 } from '../lib/worlds-data.ts';
 import { HomePage } from './index.tsx';
-import {
-  LabsPage,
-  loadLabsWorkspace,
-  Route as LabsRoute,
-} from './labs.index.tsx';
-import { LabsAccessPage, loadLabsAccess } from './labs.request-access.tsx';
+import { labsErrorIssue, LabsPage, Route as LabsRoute } from './labs.index.tsx';
+import { LabsAccessPage } from './labs.request-access.tsx';
 import { MindBoardPage } from './mind.$wsId.boards.$boardId.tsx';
 import { loadMindLibrary, MindLibraryPage } from './mind.$wsId.index.tsx';
 import { StudioPage } from './studio.$wsId.tsx';
@@ -407,34 +403,10 @@ describe('Mind board actions', () => {
     ).toBe(`${labsHandoffHref('personal', 'b1')}&lang=vi`);
   });
 
-  it('turns Labs 403 and unavailable errors into clear page states', async () => {
-    const restoreForbidden = provideWorldsData({
-      ...unavailableWorldsData,
-      getLabsWorkspace: () => Promise.reject(new WorldsDataRequestError(403)),
-    });
-    try {
-      await expect(loadLabsWorkspace(null, null)).resolves.toEqual({
-        status: 'forbidden',
-      });
-    } finally {
-      restoreForbidden();
-    }
-
-    const restoreUnavailable = provideWorldsData({
-      ...unavailableWorldsData,
-      getLabsWorkspace: () => Promise.reject(new WorldsDataRequestError(404)),
-      getLabsAccess: () => Promise.reject(new WorldsDataRequestError(404)),
-    });
-    try {
-      await expect(loadLabsWorkspace(null, null)).resolves.toEqual({
-        status: 'unavailable',
-      });
-      await expect(loadLabsAccess()).resolves.toEqual({
-        status: 'unavailable',
-      });
-    } finally {
-      restoreUnavailable();
-    }
+  it('turns Labs 403 and unavailable errors into clear page states', () => {
+    expect(labsErrorIssue(new WorldsDataRequestError(403))).toBe('forbidden');
+    expect(labsErrorIssue(new WorldsDataRequestError(404))).toBe('unavailable');
+    expect(labsErrorIssue(new Error('offline'))).toBe('unavailable');
 
     const forbidden = render(
       <LabsPage

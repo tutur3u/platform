@@ -1,4 +1,8 @@
-import { createFileRoute, useRouter } from '@tanstack/react-router';
+import {
+  createFileRoute,
+  type ErrorComponentProps,
+  useRouter,
+} from '@tanstack/react-router';
 import { Button } from '@tuturuuu/ui/button';
 import {
   labsAccessHref,
@@ -19,29 +23,14 @@ type LabsSearch = { server?: string; mindBoard?: string; mindWs?: string };
 
 export type LabsLoadIssue = 'forbidden' | 'unavailable';
 
-export type LabsLoadResult =
-  | { status: 'ready'; workspace: LabsWorkspaceSnapshot }
-  | { status: LabsLoadIssue };
-
 const optionalText = (value: unknown) =>
   typeof value === 'string' && value ? value : undefined;
 
-/** Turns missing Labs access or unavailable Hive routes into clear page states. */
-export async function loadLabsWorkspace(
-  serverId: string | null,
-  mindWs: string | null
-): Promise<LabsLoadResult> {
-  try {
-    return {
-      status: 'ready',
-      workspace: await worldsData().getLabsWorkspace(serverId, mindWs),
-    };
-  } catch (error) {
-    if (error instanceof WorldsDataRequestError && error.status === 403) {
-      return { status: 'forbidden' };
-    }
-    return { status: 'unavailable' };
-  }
+/** Maps Labs route load errors into clear localized page states. */
+export function labsErrorIssue(error: unknown): LabsLoadIssue {
+  return error instanceof WorldsDataRequestError && error.status === 403
+    ? 'forbidden'
+    : 'unavailable';
 }
 
 export const Route = createFileRoute('/labs/')({
@@ -57,9 +46,10 @@ export const Route = createFileRoute('/labs/')({
   ssr: false,
   loader: ({ context, deps }) =>
     context.consolidationEnabled
-      ? loadLabsWorkspace(deps.server, deps.mindWs)
+      ? worldsData().getLabsWorkspace(deps.server, deps.mindWs)
       : null,
   component: LabsRoute,
+  errorComponent: LabsRouteError,
 });
 
 export type LabsPageProps = {
@@ -127,14 +117,12 @@ function LabsRoute() {
   const { server, mindBoard, mindWs } = Route.useSearch();
   const navigate = Route.useNavigate();
   const router = useRouter();
-  const loaded = Route.useLoaderData();
   const selectedServerId = server ?? null;
   return (
     <LabsPage
       locale={useWorldsLocale()}
       consolidationEnabled={useConsolidationEnabled()}
-      workspace={loaded?.status === 'ready' ? loaded.workspace : null}
-      loadIssue={loaded && loaded.status !== 'ready' ? loaded.status : null}
+      workspace={Route.useLoaderData()}
       selectedServerId={selectedServerId}
       initialImportBoardId={mindBoard}
       onSelectServer={(next) =>
@@ -145,6 +133,21 @@ function LabsRoute() {
         await worldsData().importMindBoard(selectedServerId, boardId, mindWs);
         await router.invalidate();
       }}
+    />
+  );
+}
+
+function LabsRouteError({ error }: ErrorComponentProps) {
+  const router = useRouter();
+  return (
+    <LabsPage
+      locale={useWorldsLocale()}
+      consolidationEnabled={useConsolidationEnabled()}
+      workspace={null}
+      loadIssue={labsErrorIssue(error)}
+      selectedServerId={null}
+      onSelectServer={() => {}}
+      onImportBoard={async () => {}}
       onRetry={() => void router.invalidate()}
     />
   );

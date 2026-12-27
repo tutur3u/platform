@@ -14,23 +14,12 @@ import {
 } from '../lib/route-state.ts';
 import { worldsData } from '../lib/worlds-data.ts';
 
-export type LabsAccessLoadResult =
-  | { status: 'ready'; access: LabsAccessStatus }
-  | { status: 'unavailable' };
-
-export async function loadLabsAccess(): Promise<LabsAccessLoadResult> {
-  try {
-    return { status: 'ready', access: await worldsData().getLabsAccess() };
-  } catch {
-    return { status: 'unavailable' };
-  }
-}
-
 export const Route = createFileRoute('/labs/request-access')({
   ssr: false,
   loader: ({ context }) =>
-    context.consolidationEnabled ? loadLabsAccess() : null,
+    context.consolidationEnabled ? worldsData().getLabsAccess() : null,
   component: LabsAccessRoute,
+  errorComponent: LabsAccessError,
 });
 
 export type LabsAccessPageProps = {
@@ -86,18 +75,30 @@ export function LabsAccessPage({
 
 function LabsAccessRoute() {
   const router = useRouter();
-  const loaded = Route.useLoaderData();
   return (
     <LabsAccessPage
       locale={useWorldsLocale()}
       consolidationEnabled={useConsolidationEnabled()}
-      status={loaded?.status === 'ready' ? loaded.access : null}
-      unavailable={loaded?.status === 'unavailable'}
+      status={Route.useLoaderData()}
       onSubmit={async (note) => {
         await worldsData().requestLabsAccess(note);
         await router.invalidate();
       }}
       onRefresh={() => router.invalidate()}
+    />
+  );
+}
+
+function LabsAccessError() {
+  const router = useRouter();
+  return (
+    <LabsAccessPage
+      locale={useWorldsLocale()}
+      consolidationEnabled={useConsolidationEnabled()}
+      status={null}
+      unavailable
+      onSubmit={async () => {}}
+      onRefresh={async () => {}}
       onRetry={() => void router.invalidate()}
     />
   );
