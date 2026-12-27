@@ -7,6 +7,9 @@ on:
         required: true
         type: string
     outputs:
+      decision:
+        description: Explicit selector output before fallback defaults
+        value: ${{ jobs.plan.outputs.decision }}
       run:
         description: Whether the selector should run
         value: ${{ jobs.plan.outputs.run }}
@@ -33,6 +36,7 @@ jobs:
       actions: read
       contents: read
     outputs:
+      decision: ${{ steps.select.outcome == 'success' && steps.select.outputs.planned == 'true' && steps.select.outputs.run || '' }}
       run: ${{ steps.select.outputs.run || 'true' }}
       reason: ${{ steps.select.outputs.reason || 'plan output missing' }}
       filters: "${{ steps.select.outputs.filters || '--filter=!@tuturuuu/tanstack-web' }}"
@@ -65,7 +69,9 @@ jobs:
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           SELECTOR: ${{ inputs.selector }}
         run: |
-          if ! node scripts/ci/ci-plan.mjs; then
+          if node scripts/ci/ci-plan.mjs; then
+            echo "planned=true" >> "$GITHUB_OUTPUT"
+          else
             echo "run=true" >> "$GITHUB_OUTPUT"
             echo "reason=plan script failed" >> "$GITHUB_OUTPUT"
             echo 'filters=--filter=!@tuturuuu/tanstack-web' >> "$GITHUB_OUTPUT"

@@ -187,6 +187,17 @@ The separate token is required because labels written with `GITHUB_TOKEN` do not
 
 Public pull-request jobs use GitHub-hosted runners. Self-hosted CI is restricted to trusted `push` or `workflow_dispatch` jobs on `main`; it must not execute fork PR code or receive production secrets. Machine admission and production-host headroom remain mandatory.
 
+### Merge queue results
+
+Require the unique GitHub Actions checks `Queue verdict: Test` and
+`Queue verdict: Types` on non-draft pull requests and merge groups. The
+reporters have no checkout or token permissions. A missing label leaves the
+heavy jobs skipped and the verdicts red. Check the plan and its dependencies
+before retrying. A failed planner cannot authorize a skip. Documentation-only
+test plans still require the root script tests. The Types verdict checks the
+compiler step unless the plan explicitly finds no affected TypeScript workspace.
+Merge groups compile planned work even for version-only changes.
+
 ## Authorized CI Queue Cleanup
 
 Cancellation needs explicit authorization for its scope. Identify each run and its source before acting, preserve required release and deployment work, and record the observed outcome. A branch name alone does not establish that a run is redundant.

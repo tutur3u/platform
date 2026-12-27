@@ -73,9 +73,34 @@ test('unit shards and Oxc take no planner filter', () => {
   );
 });
 
-test('planner outputs other than run reach these workflows only main-pinned', () => {
+// The reporters inspect the decision but never run on a release or main push.
+function withoutReviewVerdict(file) {
+  const source = workflow(file);
+  if (!['type-check.yaml', 'turbo-unit-tests.yaml'].includes(file))
+    return source;
+  const verdict = readWorkflowJobBlock(file, 'queue-verdict');
+  assert.deepEqual(
+    verdict.split('\n').filter((line) => line.startsWith('    if:')),
+    [
+      "    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}",
+    ]
+  );
+  const fields = [
+    ...verdict.matchAll(/needs\.plan\.outputs\.([a-zA-Z0-9_-]+)/gu),
+  ];
+  assert.deepEqual([...new Set(fields.map(([, name]) => name))].sort(), [
+    'decision',
+    'reason',
+    'run',
+    'uncertain',
+  ]);
+  assert.doesNotMatch(verdict, /toJSON\(needs|needs\.plan\.outputs\[/iu);
+  return source.replace(verdict, '');
+}
+
+test('planner outputs outside review verdicts remain main-pinned', () => {
   for (const file of EQUIVALENT_WORKFLOWS) {
-    for (const line of workflow(file).split('\n')) {
+    for (const line of withoutReviewVerdict(file).split('\n')) {
       const uses = [...line.matchAll(/needs\.plan\.outputs\.([a-z_]+)/gu)].map(
         ([, name]) => name
       );

@@ -25,6 +25,15 @@ const {
 } = require('./workflow-yaml-test-helper');
 
 const workflows = readAllWorkflows(undefined, { raw: true });
+// Only the permissionless result reporter runs before admission. Without the
+// label its plan is skipped and the required check must report failure.
+function isQueueVerdict(file, id) {
+  return (
+    id === 'queue-verdict' &&
+    ['turbo-unit-tests.yaml', 'type-check.yaml'].includes(file)
+  );
+}
+
 const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // Trigger digests on origin/main when the gate landed. Update a digest only
 // with a reviewed push, schedule or manual trigger change.
@@ -362,6 +371,14 @@ for (const file of [...HEAVY_PR_WORKFLOWS, ...REUSABLE_GATED_WORKFLOWS]) {
     }
     for (const [id, job] of Object.entries(workflow.jobs)) {
       const condition = String(job.if ?? '');
+      if (isQueueVerdict(file, id)) {
+        assert.deepEqual(job.permissions, {});
+        assert.equal(job.steps.length, 1);
+        assert.equal(job.steps[0].uses, undefined);
+        assert.equal(job['runs-on'], 'ubuntu-latest');
+        assert.doesNotMatch(JSON.stringify(job), /secrets\.|github\.token/u);
+        continue;
+      }
       if (PAUSED_JOB.test(condition)) continue;
       assert.ok(
         condition === PR_LABEL_GATE ||
@@ -517,7 +534,7 @@ test('heavy job conditions reject unlabelled events for humans, bots, fleet and 
             const context = `${file}/${id}: ${actor}, ${action}, base=${base}`;
             assert.equal(
               Boolean(evaluateExpression(job.if, scope)),
-              false,
+              isQueueVerdict(file, id),
               context
             );
             const original = withoutPrLabelGate(job.if);
