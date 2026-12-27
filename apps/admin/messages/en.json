@@ -6923,6 +6923,17 @@
   "dworkspace-mail": {
     "destination-addresses": "Destination Addresses"
   },
+  "easy": {
+    "entry": "Portal entry",
+    "error": "Could not load settings. Reload the page to try again.",
+    "families": "Verified parent–student links",
+    "missing": "Not set up yet",
+    "off": "Off",
+    "on": "On",
+    "production": "Production workspace",
+    "push": "Push notifications",
+    "test": "Test workspace"
+  },
   "email_service": {
     "emails_already_sent": "Emails were already sent to these recipients.",
     "emails_blocked_count": "Emails blocked: {count}. Rate limits may apply.",
@@ -9681,6 +9692,7 @@
     "costs": "Costs",
     "desktop_deployment": "Desktop deployment",
     "devboxes": "Devboxes",
+    "easy": "EASY",
     "email_audit": "Email Audit",
     "email_blacklist": "Email Blacklist",
     "email_templates": "Email Templates",

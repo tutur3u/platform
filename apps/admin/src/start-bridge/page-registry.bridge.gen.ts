@@ -28,6 +28,7 @@ export const pages = [
   { pattern: "/[wsId]/deployments", file: "src/app/[locale]/(dashboard)/[wsId]/deployments/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/desktop-deployment", file: "src/app/[locale]/(dashboard)/[wsId]/desktop-deployment/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/devboxes", file: "src/app/[locale]/(dashboard)/[wsId]/devboxes/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/easy", file: "src/app/[locale]/(dashboard)/[wsId]/easy/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/email-audit", file: "src/app/[locale]/(dashboard)/[wsId]/email-audit/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/email-blacklist", file: "src/app/[locale]/(dashboard)/[wsId]/email-blacklist/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/email-templates", file: "src/app/[locale]/(dashboard)/[wsId]/email-templates/page.tsx", defaults: { "locale": "en" } },

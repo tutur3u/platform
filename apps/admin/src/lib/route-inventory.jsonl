@@ -24,6 +24,7 @@
 {"file":"[locale]/(dashboard)/[wsId]/deployments/page.tsx","path":"/[wsId]/deployments","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/desktop-deployment/page.tsx","path":"/[wsId]/desktop-deployment","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/devboxes/page.tsx","path":"/[wsId]/devboxes","methods":[{"method":"GET","classification":"ADMIN"}]}
+{"file":"[locale]/(dashboard)/[wsId]/easy/page.tsx","path":"/[wsId]/easy","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/email-audit/page.tsx","path":"/[wsId]/email-audit","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/email-blacklist/page.tsx","path":"/[wsId]/email-blacklist","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"[locale]/(dashboard)/[wsId]/email-templates/page.tsx","path":"/[wsId]/email-templates","methods":[{"method":"GET","classification":"ADMIN"}]}

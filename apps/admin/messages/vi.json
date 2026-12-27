@@ -6923,6 +6923,17 @@
   "dworkspace-mail": {
     "destination-addresses": "Địa chỉ đích"
   },
+  "easy": {
+    "entry": "Truy cập cổng phụ huynh",
+    "error": "Không thể tải cài đặt. Hãy tải lại trang để thử lại.",
+    "families": "Liên kết phụ huynh và học sinh đã xác minh",
+    "missing": "Chưa thiết lập",
+    "off": "Tắt",
+    "on": "Bật",
+    "production": "Không gian làm việc chính thức",
+    "push": "Thông báo đẩy",
+    "test": "Không gian làm việc thử nghiệm"
+  },
   "email_service": {
     "emails_already_sent": "Email đã được gửi đến những người nhận này.",
     "emails_blocked_count": "Đã chặn {count} email. Có thể áp dụng giới hạn tần suất.",
@@ -9681,6 +9692,7 @@
     "costs": "Chi phí",
     "desktop_deployment": "Triển khai máy tính",
     "devboxes": "Devbox",
+    "easy": "EASY",
     "email_audit": "Nhật ký email",
     "email_blacklist": "Danh sách đen email",
     "email_templates": "Mẫu Email",

@@ -71,6 +71,7 @@ function href(wsId: string, path = '') {
 function getTopLevelNavigation({
   canGrantAiCredits,
   canManageAccess,
+  canManageEasy,
   canManageInternalAccounts,
   canManageMeetEventRooms,
   canOperateMira,
@@ -80,6 +81,7 @@ function getTopLevelNavigation({
 }: {
   canGrantAiCredits: boolean;
   canManageAccess: boolean;
+  canManageEasy: boolean;
   canManageInternalAccounts: boolean;
   canManageMeetEventRooms: boolean;
   canOperateMira: boolean;
@@ -449,6 +451,15 @@ function getTopLevelNavigation({
       icon: icon(Users),
       title: t('infrastructure-navigation.groups.platform_admin.title'),
       children: [
+        ...(canManageEasy
+          ? [
+              {
+                href: href(wsId, '/easy'),
+                icon: icon(Building2),
+                title: t('infrastructure-tabs.easy'),
+              },
+            ]
+          : []),
         // Granting Admin access needs root membership plus `admin`.
         ...(canManageAccess
           ? [
@@ -531,6 +542,7 @@ function getTopLevelNavigation({
 export async function getNavigationLinks({
   canGrantAiCredits = false,
   canManageAccess = false,
+  canManageEasy = false,
   canManageInternalAccounts = false,
   canManageMeetEventRooms = false,
   canOperateMira = false,
@@ -539,6 +551,7 @@ export async function getNavigationLinks({
 }: {
   canGrantAiCredits?: boolean;
   canManageAccess?: boolean;
+  canManageEasy?: boolean;
   canManageInternalAccounts?: boolean;
   canManageMeetEventRooms?: boolean;
   canOperateMira?: boolean;
@@ -549,6 +562,7 @@ export async function getNavigationLinks({
   return getTopLevelNavigation({
     canGrantAiCredits,
     canManageAccess,
+    canManageEasy,
     canManageInternalAccounts,
     canManageMeetEventRooms,
     canOperateMira,

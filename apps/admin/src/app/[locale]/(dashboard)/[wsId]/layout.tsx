@@ -129,6 +129,9 @@ export default async function Layout({ children, params }: LayoutProps) {
                     user.id,
                     permissions
                   ),
+                  canManageEasy:
+                    permissions.membershipType === 'MEMBER' &&
+                    permissions.containsPermission('manage_workspace_roles'),
                   canManageAccess:
                     permissions.membershipType === 'MEMBER' &&
                     permissions.containsPermission('admin'),
