@@ -190,6 +190,7 @@ describe('WorldsLabsAccessRequestView', () => {
       );
     const pending = render('pending');
     expect(pending).toContain(labsCopy.en.accessPending);
+    expect(pending).toContain('Request saved.');
     expect(pending).toContain(labsCopy.en.refresh);
     expect(pending).not.toContain('<textarea');
     expect(render('approved')).toContain('href="/worlds/labs"');
