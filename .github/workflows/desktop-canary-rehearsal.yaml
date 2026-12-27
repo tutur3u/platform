@@ -4,6 +4,7 @@ name: Private Canary continuity rehearsal
 # throwaway keychain and invented data. No secret or environment is available.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
       - .github/workflows/desktop-canary-rehearsal.yaml
       - scripts/desktop-canary/continuity.mjs
@@ -14,12 +15,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-canary-rehearsal-${{ github.ref }}
+  group: ${{ format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) }}
   cancel-in-progress: true
 
 jobs:
   rehearse:
-    if: github.repository == 'tutur3u/platform' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false
+    if: (github.repository == 'tutur3u/platform' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: macos-15
     timeout-minutes: 12
     steps:
