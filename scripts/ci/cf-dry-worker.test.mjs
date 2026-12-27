@@ -65,6 +65,16 @@ test('prebuilt dry run keeps credentials out, propagates errors and rejects muta
   mkdirSync(tree, { recursive: true });
   const file = join(tree, 'config.json');
   writeFileSync(file, '{}');
+  const success = { status: 0, stdout: '', stderr: '--dry-run: exiting now.' };
+  for (const stderr of ['', 'Dry run: no traffic changes.'])
+    assert.throws(
+      () => checkPrebuilt(root, () => ({ ...success, stderr })),
+      /missing cf dry-run completion/
+    );
+  assert.throws(
+    () => checkPrebuilt(root, () => ({ ...success, status: 1 })),
+    /cf rejected/
+  );
   let home;
   checkPrebuilt(root, (node, args, options) => {
     assert.equal(node, process.execPath);
@@ -75,6 +85,7 @@ test('prebuilt dry run keeps credentials out, propagates errors and rejects muta
     home = options.env.HOME;
     assert.ok(existsSync(home));
     assert.deepEqual(Object.keys(options.env).sort(), ['CF_SEND_TELEMETRY', 'CI', 'HOME', 'PATH']);
+    return success;
   });
   assert.equal(existsSync(home), false);
   assert.throws(() => checkPrebuilt(root, () => { throw new Error('tool failed'); }), /tool failed/);
@@ -114,4 +125,12 @@ test('cf checks an isolated bundle and proves its standalone environment without
   const { env } = JSON.parse(readFileSync(join(worker, 'worker.config.json'), 'utf8'));
   assert.deepEqual(env.LETTIN_DB, { type: 'd1', id: database.database_id });
   assert.deepEqual(env.LETTIN_MEDIA, { type: 'r2', name: 'fixture' });
+  // Repeat the same real command with a deliberately broken Worker.
+  // Only a CLI rejection counts, not an adapter error or silent exit.
+  writeFileSync(join(worker, 'worker.config.json'), '{broken');
+  assert.throws(
+    () => checkPrebuilt(output),
+    (error) => error.message.includes('cf rejected prebuilt output') &&
+      Number.isInteger(error.actual) && error.actual > 0
+  );
 });

@@ -221,7 +221,7 @@ jobs:
           set -euo pipefail
           node ../../scripts/ci/web-opennext-cf-qualification.mjs api-identity \
             cloudflare/opennext/*.api-identity.jsonc "$RUNNER_TEMP/family-upload.multipart" "$RUNNER_TEMP/cf-family"
-          node ../../scripts/ci/void-cf-publisher.mjs dry-run --build "$RUNNER_TEMP/cf-family"
+          node ../../scripts/ci/cf-dry-worker.mjs --dry-run prebuilt "$RUNNER_TEMP/cf-family"
       - name: Exercise and restore the sealed OpenNext Worker
         run: |
           node scripts/ci/web-opennext-smoke.mjs api-identity "$GITHUB_SHA"
@@ -339,7 +339,7 @@ jobs:
           set -euo pipefail
           node ../../scripts/ci/web-opennext-cf-qualification.mjs "$FAMILY" \
             cloudflare/opennext/*."$FAMILY".jsonc "$RUNNER_TEMP/family-upload.multipart" "$RUNNER_TEMP/cf-family"
-          node ../../scripts/ci/void-cf-publisher.mjs dry-run --build "$RUNNER_TEMP/cf-family"
+          node ../../scripts/ci/cf-dry-worker.mjs --dry-run prebuilt "$RUNNER_TEMP/cf-family"
       - name: Local emitted-Worker smoke
         timeout-minutes: 5
         run: node scripts/ci/web-opennext-smoke.mjs "$FAMILY" "$GITHUB_SHA"

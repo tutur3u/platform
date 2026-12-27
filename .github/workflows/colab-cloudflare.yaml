@@ -140,7 +140,7 @@ jobs:
           node scripts/bake-build-commit.mjs
           bun x --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/colab-upload"
           node ../../scripts/ci/colab-cf-qualification.mjs ./*.jsonc "$RUNNER_TEMP/colab-upload" "$RUNNER_TEMP/colab-cf"
-          node ../../scripts/ci/void-cf-publisher.mjs dry-run --build "$RUNNER_TEMP/colab-cf"
+          node ../../scripts/ci/cf-dry-worker.mjs --dry-run prebuilt "$RUNNER_TEMP/colab-cf"
           node ../../scripts/ci/cf-build-output-tree.mjs verify "$RUNNER_TEMP/colab-cf" "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
