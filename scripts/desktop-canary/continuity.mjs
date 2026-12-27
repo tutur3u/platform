@@ -294,7 +294,10 @@ try {
   assert.ok(['prepare', 'check', 'seal'].includes(mode));
   await { prepare, check, seal }[mode]();
 } catch (error) {
-  const line = /continuity\.mjs:(\d+)/u.exec(String(error?.stack))?.[1] ?? '?';
+  const line =
+    [...String(error?.stack).matchAll(/continuity\.mjs:(\d+)/gu)]
+      .map((match) => match[1])
+      .join(' < ') || '?';
   console.error(
     `Continuity check incomplete at line ${line}${failed}. Keep the installed build.`
   );
