@@ -15,7 +15,11 @@ import {
 import { join } from 'node:path';
 import test from 'node:test';
 import Database from 'better-sqlite3-multiple-ciphers';
-import { openDatabase, setMeta } from '../src/main/this-mac/database.ts';
+import {
+  FORMAT,
+  openDatabase,
+  setMeta,
+} from '../src/main/this-mac/database.ts';
 import { moveNew } from '../src/main/this-mac/disk.ts';
 import { KeychainRefused, newKey, sealKey } from '../src/main/this-mac/keys.ts';
 import type { Place } from '../src/main/this-mac/place.ts';
@@ -250,11 +254,18 @@ test('a file from a newer app is left alone', async (t) => {
   const mac = await aMac(t);
   const { place, key } = await used(mac);
   const opened = openDatabase(db(place), key);
-  setMeta(opened, 'format', 2);
+  setMeta(opened, 'format', FORMAT + 1);
   opened.close();
   const before = snapshot(place.folder);
   assert.equal((await mac.look(place)).state, 'too-new');
   assert.deepEqual(snapshot(place.folder), before);
+
+  // A table that this app doesn't know is reason enough, whatever the number.
+  const once = openDatabase(db(place), key);
+  setMeta(once, 'format', FORMAT);
+  setMeta(once, 'tables', 'from-tomorrow');
+  once.close();
+  assert.equal((await mac.look(place)).state, 'too-new');
 
   // Damaged, and the newest copy is from the newer app: older ones would
   // silently lose what was written since.
@@ -328,6 +339,89 @@ test('daily copies: one a day, the newest seven and four of the weekly', async (
   assert.equal(kinds.filter((kind) => kind === 'daily').length, 7);
   assert.equal(kinds.filter((kind) => kind === 'weekly').length, 4);
   assert.equal(kinds.length, 11);
+});
+
+test('every copy before a new format stays', async (t) => {
+  const mac = await aMac(t);
+  const { store, place, key } = await mac.begin();
+  store.add('task', task(store.lists()[0]?.id ?? '', 'Rice'));
+  for (let n = 0; n < 5; n++) assert.ok(place.copy(store.db, key, 'format'));
+  const kept = copies(place).map((name) => Number(name.slice(0, 8)));
+  assert.deepEqual(kept, [1, 2, 3, 4, 5]);
+});
+
+test('a copy of an empty planner pushes out no other one', async (t) => {
+  const mac = await aMac(t);
+  const { place, key, list } = await used(mac, 40);
+  const before = copies(place);
+  const sums = snapshot(join(place.folder, 'copies'));
+  const { store } = await mac.start(place);
+  for (const { id } of store.tasks(list)) store.remove('task', id);
+  store.emptyTrash();
+  assert.equal(store.used().entries, 0);
+  const now = copies(place);
+  // Only the one before a new format is made without an entry.
+  for (const kind of ['daily', 'weekly', 'before'] as const)
+    assert.equal(place.copy(store.db, key, kind), false);
+  assert.deepEqual(copies(place), now);
+  for (let n = 0; n < 9; n++) assert.ok(place.copy(store.db, key, 'format'));
+  const after = copies(place);
+  assert.equal(after.length, now.length + 9);
+  assert.deepEqual(after.slice(0, now.length), now);
+  // Those from before the planner was emptied hold what they held.
+  const last = snapshot(join(place.folder, 'copies'));
+  const still = before.filter((name) => now.includes(name));
+  assert.ok(still.length >= 10);
+  for (const name of still) assert.equal(last[name], sums[name], name);
+  const full = place.earlier(key).filter(({ entries }) => entries > 0);
+  assert.equal(full.length, now.length);
+});
+
+test('an empty copy is in the menu, and never the way out of damage', async (t) => {
+  const mac = await aMac(t);
+  const { store, place, key } = await mac.begin();
+  assert.ok(place.copy(store.db, key, 'format'));
+  const [empty, ...none] = place.earlier(key);
+  assert.ok(empty);
+  assert.deepEqual([empty.entries, empty.changed, none.length], [0, null, 0]);
+  store.db.close();
+  const good = readFileSync(db(place));
+  truncateSync(db(place), 0);
+  let found = await mac.look(place);
+  assert.ok(found.state === 'gone');
+  assert.deepEqual(found.earlier, []);
+
+  // Beside one that holds something, only that one is offered.
+  writeFileSync(db(place), good);
+  let open = await mac.start(place);
+  open.store.add('task', task(open.store.lists()[0]?.id ?? '', 'Rice'));
+  assert.ok(place.copy(open.store.db, key, 'before'));
+  for (const { id } of open.store.all('task')) open.store.remove('task', id);
+  open.store.emptyTrash();
+  assert.ok(place.copy(open.store.db, key, 'format'));
+  assert.equal(place.earlier(key)[0]?.entries, 0);
+  open.store.db.close();
+  const whole = readFileSync(db(place));
+  truncateSync(db(place), 0);
+  found = await mac.look(place);
+  assert.ok(found.state === 'gone');
+  assert.ok(found.earlier.length > 0);
+  assert.ok(found.earlier.every(({ entries }) => entries === 1));
+
+  // Whoever chose it, and was stopped on the way, still gets it first.
+  rmSync(db(place));
+  writeFileSync(join(place.folder, 'going-back'), `copy ${empty.number}`);
+  found = await mac.look(place);
+  assert.ok(found.state === 'gone');
+  assert.deepEqual(found.earlier[0], empty);
+  assert.equal(found.earlier.filter(({ entries }) => entries === 0).length, 1);
+  rmSync(join(place.folder, 'going-back'));
+
+  writeFileSync(db(place), whole);
+  open = await mac.start(place);
+  place.goBack(empty, key, open.store.db);
+  open = await mac.start(place);
+  assert.deepEqual([open.store.lists().length, names(open)], [2, []]);
 });
 
 test('a second change on the same day makes no second copy', async (t) => {

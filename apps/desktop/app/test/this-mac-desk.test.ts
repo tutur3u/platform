@@ -13,9 +13,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { readExport } from '../src/main/this-mac/import.ts';
 import { MOST, StoreFull } from '../src/main/this-mac/store.ts';
-import { own as ownSession, seen } from './fake-electron.ts';
+import { own as ownSession, seen, started } from './fake-electron.ts';
 import {
   aMac,
+  contact,
   event,
   type Opened,
   snapshot,
@@ -54,15 +55,12 @@ async function atDesk(t: test.TestContext, mac?: Opened) {
       .map(({ name }) => name)
       .sort();
   const boxes = () => seen.boxes.splice(0).map(({ message }) => message);
-  /** How often the screens loaded since the last look. Then nothing is open. */
-  const loads = () => own()[0]?.seenAtLoad.splice(0).length;
   return {
     ...opened,
     add,
     boxes,
     buttons,
     desk: app.desk(),
-    loads,
     names,
     press,
     shown,
@@ -91,15 +89,40 @@ test('an export says what it holds; another format says what it is not', async (
     seen.file = join(folder, `copy.${kind}`);
     await desk.exportCopy(kind);
     assert.match(seen.boxes[0]?.detail ?? '', /cannot import it again/);
+    assert.equal(seen.boxes[0]?.message, 'Exported');
     boxes();
     assert.match(readFileSync(seen.file, 'utf8'), found);
     // Only a full copy ends the reminder.
     assert.equal(thisMac.setting('exported_at'), null);
   }
+  store.add('contact', contact('Lan'));
+  seen.file = join(folder, 'copy.vcf');
+  await desk.exportCopy('vcf');
+  assert.match(seen.boxes[0]?.detail ?? '', /Anyone who opens it can read/);
+  boxes();
+  assert.match(readFileSync(seen.file, 'utf8'), /FN:Lan/);
+  assert.equal(thisMac.setting('exported_at'), null);
   seen.file = join(folder, 'copy.jsonl');
   await desk.exportCopy();
   assert.match(seen.boxes[0]?.detail ?? '', /everything in this planner/);
+  assert.equal(seen.boxes[0]?.message, 'Exported and checked');
   assert.ok(Number(thisMac.setting('exported_at')) > 0);
+
+  // Whole, but nobody should find out only later that it doesn't fit.
+  boxes();
+  thisMac.setSetting('exported_at', 1);
+  const { entries } = MOST;
+  t.after(() => Object.assign(MOST, { entries }));
+  // Rice, the event and Lan. Lists don't count.
+  MOST.entries = 2;
+  await desk.exportCopy();
+  MOST.entries = entries;
+  assert.match(seen.boxes[0]?.detail ?? '', /too large to import/);
+  // It was not read to its end, so nothing says that it was checked.
+  assert.equal(seen.boxes[0]?.message, 'Exported');
+  // It can't come back, so it doesn't end the reminder.
+  assert.equal(Number(thisMac.setting('exported_at')), 1);
+  assert.match(readFileSync(seen.file, 'utf8'), /Rice/);
 
   // A place that can't be written says so and leaves no half file.
   boxes();
@@ -111,6 +134,7 @@ test('an export says what it holds; another format says what it is not', async (
     'copy.csv',
     'copy.ics',
     'copy.jsonl',
+    'copy.vcf',
   ]);
 });
 
@@ -139,9 +163,7 @@ test('a planner that is still opening is never called empty', async (t) => {
   assert.deepEqual(boxes(), []);
   look();
   await Promise.all(asked);
-  const calledEmpty = boxes().filter(
-    (text) => text.includes('nothing') || text.endsWith('empty')
-  );
+  const calledEmpty = boxes().filter((text) => /nothing|empty$/.test(text));
   assert.deepEqual(calledEmpty, []);
   assert.match(readFileSync(seen.file, 'utf8'), /Salt/);
   assert.equal(thisMac.store?.trash().tasks.length, 0);
@@ -192,6 +214,26 @@ test('an import shows its counts first and follows the switches', async (t) => {
   assert.equal(await shown(), '');
 });
 
+test('contacts of another program come in after a look at them', async (t) => {
+  const { boxes, desk, press, shown, thisMac } = await atDesk(t);
+  seen.file = join(temporary(t), 'People.VCF');
+  const card = 'BEGIN:VCARD\nFN:Lan\nPHOTO:abc\nEND:VCARD\n';
+  writeFileSync(seen.file, card);
+  await desk.importCopy();
+  await tick();
+  assert.match(await shown(), /People\.VCF/);
+  assert.match(await shown(), /One contact has a picture/);
+  assert.equal(thisMac.store?.all('contact').length ?? 0, 0);
+  await press('import', ['copies', 'back']);
+  assert.deepEqual(
+    thisMac.store?.all('contact').map(({ name }) => name),
+    ['Lan']
+  );
+  writeFileSync(seen.file, card.replace('END', 'NOT'));
+  await desk.importCopy();
+  assert.deepEqual(boxes(), ['Nothing was imported']);
+});
+
 test('deleting everything needs two yeses', async (t) => {
   const { add, boxes, desk, mac, names, thisMac } = await atDesk(t);
   await add('Rice');
@@ -221,21 +263,25 @@ test('the trash is emptied after one yes', async (t) => {
 });
 
 test('what cannot be saved is asked about before the menu goes on', async (t) => {
-  const { add, boxes, desk, own, title } = await atDesk(t);
+  const { add, boxes, desk, names, own, title } = await atDesk(t);
   await add('Rice');
   const [screens] = own();
   assert.ok(screens);
   screens.unsaved = true;
-  seen.answer = 0;
-  await desk.goBack();
-  await desk.openAnother();
   await desk.exportCopy();
   await desk.emptyTrash();
-  assert.equal(seen.questions, 4);
   // Nobody leaves here, so it does not ask about leaving.
-  assert.equal(seen.asked, 'Go on without the unsaved changes?');
+  const asked = 'Go on without the unsaved changes?';
+  assert.deepEqual(boxes(), [asked, asked]);
+  // Another planner would take away the page that holds it.
+  await desk.goBack();
+  await desk.openAnother();
+  await desk.importCopy();
+  await desk.deleteAll();
+  const stays = 'Something is not saved yet';
+  assert.deepEqual(boxes(), [stays, stays, stays, stays]);
+  assert.deepEqual(names(), ['Rice']);
   assert.equal(await title(), '');
-  assert.deepEqual(boxes(), []);
 });
 
 test('another planner and an earlier copy open from their lists', async (t) => {
@@ -271,7 +317,7 @@ test('another planner and an earlier copy open from their lists', async (t) => {
 });
 
 test('no entry stays open once another planner or copy is in use', async (t) => {
-  const { add, desk, loads, mac, own, press, thisMac } = await atDesk(t);
+  const { add, desk, mac, own, press, thisMac } = await atDesk(t);
   await add('Monday');
   await thisMac.startNew();
   await add('Second');
@@ -279,6 +325,8 @@ test('no entry stays open once another planner or copy is in use', async (t) => 
   await add('Tuesday');
   const [screens] = own();
   assert.ok(screens);
+  /** A page that loads again has nothing open and nothing to save. */
+  const loads = () => screens.seenAtLoad.splice(0).length;
   loads();
 
   await desk.goBack();
@@ -335,19 +383,17 @@ test('each state of the disk has its page, and nothing changes by itself', async
     assert.deepEqual(snapshot(mac.root), before, name);
   }
 
-  const { add, loads, names, press, title } = await atDesk(t, mac);
+  const { add, names, press, title } = await atDesk(t, mac);
   await press('old-key');
   assert.equal(await title(), 'Get the old key back');
   await press('files');
   assert.equal(seen.folder, mac.root);
   await press('cancel');
   assert.equal(await title(), 'The key on this Mac does not fit');
-  seen.restarts = 0;
   await press('restart');
-  assert.equal(seen.restarts, 1);
-  loads();
+  // Its own start brings no argument, or the planner would stay closed.
+  assert.deepEqual(started.again, []);
   await press('new');
-  assert.equal(loads(), 1);
   assert.equal(await title(), '');
   await add('Fresh start');
   assert.deepEqual(names(), ['Fresh start']);
@@ -429,7 +475,7 @@ async function aDamagedMac(t: test.TestContext) {
 
 test('an import that fails leaves the page and the planner from before', async (t) => {
   const { mac, opened, place } = await aDamagedMac(t);
-  const { boxes, buttons, desk, loads, names, press, title } = opened;
+  const { boxes, buttons, desk, names, press, title } = opened;
   assert.equal(await title(), 'Your planner is damaged');
   assert.deepEqual(await buttons(), ['new', 'import', 'time-machine']);
   await press('import');
@@ -451,9 +497,7 @@ test('an import that fails leaves the page and the planner from before', async (
   mac.chain.allow();
   await desk.importCopy();
   await tick();
-  loads();
   await press('import');
-  assert.equal(loads(), 1);
   assert.deepEqual(boxes(), []);
   assert.equal(await title(), '');
   assert.deepEqual(names(), ['From the file']);
@@ -529,13 +573,13 @@ test('the help for Time Machine stays open and can start the app again', async (
   rmSync(mac.root, { recursive: true });
   await press('files');
   assert.equal(seen.folder, `inside ${join(mac.root, '..')}`);
-  seen.restarts = 0;
+  started.again = null;
   await press('restart');
-  assert.equal(seen.restarts, 1);
+  assert.deepEqual(started.again, []);
 });
 
 test('a deletion that stops halfway says so and goes on later', async (t) => {
-  const { add, boxes, desk, loads, mac, title } = await atDesk(t);
+  const { add, boxes, desk, mac, title } = await atDesk(t);
   await add('Rice');
   const places = join(mac.root, 'places');
   chmodSync(places, 0o500);
@@ -544,12 +588,10 @@ test('a deletion that stops halfway says so and goes on later', async (t) => {
       if (existsSync(join(root, 'places')))
         chmodSync(join(root, 'places'), 0o700);
   });
-  loads();
   seen.button = 1;
   await desk.deleteAll();
   await tick();
   assert.deepEqual(boxes().slice(2), ['Not everything is deleted yet']);
-  assert.equal(loads(), 1);
   // The files that are left keep nobody from starting anew.
   assert.equal(await title(), '');
   assert.equal(existsSync(mac.root), false);
@@ -562,33 +604,36 @@ test('a deletion that stops halfway says so and goes on later', async (t) => {
   assert.equal(existsSync(mac.root), false);
 });
 
-test('a deletion that fails leaves the planner and what is open in it', async (t) => {
-  const { add, boxes, desk, loads, mac, names, own } = await atDesk(t);
+test('a deletion that fails leaves the planner as it was', async (t) => {
+  const { add, boxes, desk, mac, names, own, thisMac, title } = await atDesk(t);
   await add('Rice');
   // What an earlier deletion left is in the way, and can't be removed.
   const left = join(`${mac.root}.deleting`, 'left');
   mkdirSync(left, { recursive: true });
   writeFileSync(join(left, 'file'), '');
   chmodSync(left, 0o500);
-  t.after(() => existsSync(left) && chmodSync(left, 0o700));
   const [screens] = own();
   assert.ok(screens);
-  screens.told.length = 0;
-  loads();
+  screens.seenAtLoad.length = 0;
   seen.button = 1;
-  await desk.deleteAll();
+  try {
+    await desk.deleteAll();
+  } finally {
+    // Before any check: a locked folder can't be cleaned up afterwards.
+    if (existsSync(left)) chmodSync(left, 0o700);
+  }
+  await thisMac.situation();
   await tick();
   assert.deepEqual(boxes().slice(2), ['That did not work']);
-  assert.equal(loads(), 0);
-  // The page asks again, and can still save into the same planner.
-  assert.ok(screens.told.includes('this-mac:change'));
+  assert.equal(await title(), '');
+  // The page has loaded again, on the same planner, and can write into it.
+  assert.equal(screens.seenAtLoad.length, 1);
   assert.deepEqual(names(), ['Rice']);
   await add('Salt');
   assert.deepEqual(names(), ['Rice', 'Salt']);
 
-  chmodSync(left, 0o700);
   await desk.deleteAll();
   await tick();
-  assert.equal(loads(), 1);
+  assert.deepEqual(boxes().slice(2), []);
   assert.equal(existsSync(mac.root), false);
 });

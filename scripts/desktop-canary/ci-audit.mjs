@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
+import { pin as driverPin } from './driver/bundle.mjs';
 import { buildNumber, engine } from './ci-pin.mjs';
 import {
   assertInfo,
@@ -110,6 +111,10 @@ async function inspectBundle(app, phase) {
       'BROWSER_SIGN_IN_READY = false',
     ])
       assert.ok(config.includes(setting), 'Canary configuration differs');
+    stage = 'computer-use';
+    const driver = read('dist/main/labs/computer-use.js');
+    const expected = driverPin ? `'${driverPin.cdHash}'` : 'null';
+    assert.ok(driver.includes('const HELPER_CDHASH = ' + expected + ';'));
     stage = 'preload';
     assert.match(read('dist/preload/preload.cjs'), /browserOAuth:\s*false/u);
     stage = 'source';

@@ -1,5 +1,6 @@
 import type { Answer, PageState } from '../main/this-mac/calls.ts';
-import type { Event, List, Task } from '../main/this-mac/store.ts';
+import type { Event, Kind, List, Task } from '../main/this-mac/store.ts';
+import type { OwnSidebar, SideEvent, SideList } from '../shared/side/list.ts';
 import type { Language } from './dates.ts';
 import type { Text } from './text.ts';
 
@@ -10,6 +11,7 @@ declare global {
       call(name: string, value: object): Promise<Answer>;
       onChange(run: () => void): void;
       onSave(run: () => Promise<boolean>): void;
+      readonly side: Pick<OwnSidebar, 'show' | 'onAsk' | 'onEvent'>;
     };
   }
 }
@@ -24,7 +26,7 @@ export type ListRow = Pick<List, 'id' | 'name' | 'status' | 'colour'> & {
   open: number;
 };
 export type TrashRow = {
-  kind: 'list' | 'task' | 'event';
+  kind: Kind;
   id: string;
   name: string;
   deleted_at: number;
@@ -57,8 +59,11 @@ export type Page = {
   go(screen: Screen): void;
   /** Opens an entry on its own screen. */
   open(kind: 'task' | 'event', id: string): void;
+  showList(id: string): void;
   newEvent(): void;
   showTrash(): void;
+  /** The list of the screen in front, for the sidebar of the window. */
+  side(list: SideList): void;
 };
 
 /** One of Home, Tasks and Calendar. */
@@ -69,4 +74,6 @@ export type View = {
   refresh(): Promise<void>;
   /** False if something could not be saved, or is not added yet. */
   save(): Promise<boolean>;
+  /** Something was done in its list in the sidebar. */
+  done?(event: SideEvent): void;
 };

@@ -1,33 +1,26 @@
-export const PRODUCT_NAME = 'Tuturuuu';
+export const PRODUCT_NAME = 'Tuturuuu (Nightly)';
 /**
  * The data folder and the keychain entry that protects the sign-in keep this
  * name, so a new name of the app signs nobody out. Each of our apps has its
- * own. "Tuturuuu Desktop Nightly" belongs to previews before 0.1.7, which had
- * this bundle ID, and "Tuturuuu Nightly" to the later ones; this app never
- * opens those folders or their entries.
+ * own. "Tuturuuu Desktop Nightly" belongs to the versions before 0.1.7, which
+ * had another bundle ID; this app never opens that folder or its entry.
  */
-export const DATA_NAME = 'Tuturuuu Desktop';
-/** The name says which releases this app gets. Only those for all have none. */
-export const channelOf = (product: string): string | null =>
-  product.match(/\((.+)\)$/)?.[1] ?? null;
+export const DATA_NAME = 'Tuturuuu Nightly';
 /** Websites know the app by this name, which has nothing to do with its data. */
-const BROWSER_NAME = 'TuturuuuDesktop';
+const BROWSER_NAME = 'TuturuuuDesktopNightly';
 /** A run from source never opens the data or the keychain entry of the app. */
 const SOURCE_DATA_NAME = 'Tuturuuu Desktop Development';
 
-/**
- * Nor does a start with a switch: see plain-start.ts. It follows the name
- * above, so two of our apps never share this folder or its entry either.
- */
-const SWITCHED_DATA_NAME = `${DATA_NAME} Test`;
+/** Nor does a start with a switch: see plain-start.ts. */
+const SWITCHED_DATA_NAME = 'Tuturuuu Desktop Test';
 
 export function dataName(isPackaged: boolean, isPlain: boolean): string {
   if (!isPackaged) return SOURCE_DATA_NAME;
   return isPlain ? DATA_NAME : SWITCHED_DATA_NAME;
 }
 
-export const BUNDLE_ID = 'com.tuturuuu.desktop';
-export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop';
+export const BUNDLE_ID = 'com.tuturuuu.desktop.nightly';
+export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop.nightly';
 
 export const APP_ORIGIN = 'https://tuturuuu.com';
 export const MEET_ORIGIN = 'https://meet.tuturuuu.com';
@@ -63,23 +56,40 @@ export const OAUTH_START_URL =
 export const OAUTH_CALLBACK_URL = `${APP_ORIGIN}/api/auth/callback`;
 /** A link to exactly this address opens Lumen in an app that has it. */
 export const LAB_URL = `${APP_ORIGIN}/desktop/lab`;
+/**
+ * Whether Lumen's page may ask for the microphone, for Dictate and Talk. Off
+ * as long as the engine that comes with this app has neither.
+ */
+export const LUMEN_MICROPHONE: boolean = false;
+/**
+ * Whether Lumen's engine starts with the window once somebody has used Lumen,
+ * so that its work in the background goes on. Off: it starts with a click.
+ */
+export const LUMEN_STARTS_ALONG: boolean = false;
+/**
+ * Whether the window keeps its place, and Lumen's page may choose how it opens,
+ * check spelling and watch the memory of a PDF, with its shortcuts in the menu.
+ */
+export const LUMEN_WINDOW: boolean = false;
+/**
+ * Whether Lumen's engine reaches no other computer. It hears this before it
+ * starts, because its work in the background begins with it.
+ */
+export const LUMEN_OFFLINE: boolean = false;
 export const LOGIN_URL = `${APP_ORIGIN}/login`;
 /** The web app sends signed-out people from here to sign-in and back. */
 export const START_URL = `${APP_ORIGIN}/personal`;
 
-/** Must be listed in the Supabase Auth redirect allowlist. */
 export const NATIVE_CALLBACK_URL = `${PROTOCOL_SCHEME}://login-callback`;
-/**
- * Set to true once production lists that address. Until then a browser sign-in
- * cannot return here, so the app points to email and password instead.
- */
+/** Browser sign-in is off in this version. */
 export const BROWSER_SIGN_IN_READY: boolean = false;
 
 /**
  * Releases of this app alone. The updater refuses a feed anywhere else, and
  * macOS refuses an update that is not signed by us for this bundle ID.
  */
-export const UPDATE_RELEASES_URL = 'https://tuturuuu.com/desktop/download/';
+export const UPDATE_RELEASES_URL =
+  'https://github.com/tutur3u/platform/releases/download/desktop-preview-';
 /** Null turns updates off. */
 export const UPDATE_FEED_URL: string | null =
   `${UPDATE_RELEASES_URL}latest/releases.json`;

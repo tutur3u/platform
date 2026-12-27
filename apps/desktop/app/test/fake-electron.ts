@@ -11,16 +11,28 @@ export const seen = {
   contents: [] as FakeContents[],
   windows: [] as BaseWindow[],
   /** What the app asked or told in a box, and the button pressed there. */
-  boxes: [] as { message: string; detail?: string }[],
+  boxes: [] as {
+    message: string;
+    detail?: string;
+    buttons?: string[];
+    defaultId?: number;
+    cancelId?: number;
+  }[],
   button: 0,
-  /** How often a button of the app asked for a restart. */
-  restarts: 0,
   /** The file a person chooses, or null for "Cancel". */
   file: null as string | null,
   copied: '',
   folder: '',
+  /** What macOS says to Touch ID or the password, for each time it asks. */
+  proofs: [] as ((yes: boolean) => void)[],
+  /** What each of them says, after "is trying to". */
+  reasons: [] as string[],
+  hasTouchId: true,
+  idle: 0,
   /** The system is asked for less motion. */
   lessMotion: false,
+  /** The menu that is open over the window. */
+  menu: null as FakeMenu | null,
 };
 
 class FakeIpc extends EventEmitter {
@@ -30,7 +42,9 @@ class FakeIpc extends EventEmitter {
   }
 }
 
+let made = 0;
 export class FakeContents extends EventEmitter {
+  readonly id = (made += 1);
   ipc = new FakeIpc();
   mainFrame = { framesInSubtree: [], url: '' };
   /** The channels of what the app told this page. */
@@ -71,11 +85,12 @@ export class FakeContents extends EventEmitter {
     });
     return allowed;
   }
-  #leave(go: () => void): void {
-    if (!this.mayLeave()) return;
+  #leave(go: () => void): boolean {
+    if (!this.mayLeave()) return false;
     this.unsaved = false;
     this.emit('did-start-navigation', { isMainFrame: true });
     go();
+    return true;
   }
   arrive(url: string): void {
     this.url = url;
@@ -108,7 +123,8 @@ export class FakeContents extends EventEmitter {
   async loadURL(url: string): Promise<void> {
     this.seenAtLoad.push(this.visible);
     await null;
-    this.#leave(() => this.arrive(url));
+    // As in Electron, when the page keeps its unsaved text.
+    if (!this.#leave(() => this.arrive(url))) throw new Error('ERR_FAILED');
   }
   reload(): void {
     this.#leave(() => this.emit('did-navigate', {}, this.url));
@@ -130,8 +146,16 @@ export class FakeContents extends EventEmitter {
     this.emit('destroyed');
   }
   isDestroyed = () => this.destroyed;
+  tools = false;
+  isDevToolsOpened = () => this.tools;
+  closeDevTools() {
+    this.tools = false;
+  }
+  audible = false;
+  isCurrentlyAudible = () => this.audible;
   isFocused = () => false;
-  isLoadingMainFrame = () => false;
+  loading = false;
+  isLoadingMainFrame = () => this.loading;
   getURL = () => this.url;
   /** Electron throws when a closed page is used. */
   #mustExist(): void {
@@ -150,6 +174,9 @@ export class FakeContents extends EventEmitter {
     const asked = { senderFrame: this.mainFrame };
     if (channel === 'this-mac:draw')
       setImmediate(() => this.ipc.emit('this-mac:drawn', asked));
+    // A test that needs a slow page takes `ipc` before it answers.
+    if (channel === 'pages:draw' && !this.busy)
+      setImmediate(() => this.ipc.emit('pages:drawn', asked, values[0]));
     if (channel === 'this-mac:save')
       setImmediate(() => this.ipc.emit('this-mac:saved', asked, !this.unsaved));
   }
@@ -158,6 +185,7 @@ export class FakeContents extends EventEmitter {
     this.focused += 1;
   }
   capturePage = async () => new FakeImage();
+  insertCSS = async (_css: string) => '';
   setWebRTCIPHandlingPolicy = (policy: string) => {
     this.webRtcPolicy = policy;
   };
@@ -174,13 +202,16 @@ export class FakeContents extends EventEmitter {
 
 class FakeImage {
   isEmpty = () => false;
-  getSize = () => ({ width: 1280 - 72, height: 860 });
+  getSize = () => ({ width: 1280 - 256, height: 860 });
 }
 
 export class View {
   children: View[] = [];
   bounds = { x: 0, y: 0, width: 0, height: 0 };
   shown = true;
+  get pictures(): number {
+    return this.children.filter((child) => child instanceof ImageView).length;
+  }
   addChildView(view: View, at = this.children.length) {
     this.children = this.children.filter((child) => child !== view);
     this.children.splice(at, 0, view);
@@ -221,22 +252,44 @@ export class WebContentsView extends View {
 export class BaseWindow extends EventEmitter {
   static getAllWindows = () => seen.windows;
   destroyed = false;
-  contentView = new (class extends View {
-    get pictures(): number {
-      return this.children.filter((child) => child instanceof ImageView).length;
-    }
-  })();
-  constructor() {
+  static getFocusedWindow = () =>
+    seen.windows.find(({ destroyed, focused }) => !destroyed && focused) ??
+    null;
+  focused = true;
+  minimized = false;
+  hidden = false;
+  title = '';
+  contentView = new View();
+  /** What the app shows while it is not locked. */
+  get stage(): View {
+    return this.contentView.children[0] as View;
+  }
+  options: Record<string, unknown>;
+  constructor(options: Record<string, unknown> = {}) {
     super();
+    this.options = options;
     seen.windows.push(this);
   }
   getContentBounds = () => ({ width: 1280, height: 860 });
-  isFocused = () => true;
-  isMinimized = () => false;
-  restore() {}
-  show() {}
+  isFocused = () => this.focused;
+  isMinimized = () => this.minimized;
+  full = false;
+  isFullScreen = () => this.full;
+  restore() {
+    this.minimized = false;
+  }
+  show() {
+    this.hidden = false;
+    this.focused = true;
+    this.emit('focus');
+  }
+  hide() {
+    this.hidden = true;
+  }
   isDestroyed = () => this.destroyed;
-  setTitle() {}
+  setTitle(title: string) {
+    this.title = title;
+  }
   colour = '';
   setBackgroundColor(colour: string) {
     this.colour = colour;
@@ -253,6 +306,15 @@ export class BaseWindow extends EventEmitter {
     if (this.destroyed) return;
     this.destroyed = true;
     this.emit('closed');
+  }
+}
+
+/** A window with one page of its own, such as a sheet. */
+export class BrowserWindow extends BaseWindow {
+  readonly webContents: FakeContents;
+  constructor(options: { webPreferences: Record<string, unknown> }) {
+    super();
+    this.webContents = new FakeContents(options.webPreferences);
   }
 }
 
@@ -279,11 +341,21 @@ export const contextBridge = {
 };
 export const ipcMain = new EventEmitter();
 export const ipcRenderer = {
+  /** What a page told the app, in order. */
+  sent: [] as unknown[][],
+  send(...given: unknown[]): void {
+    ipcRenderer.sent.push(given);
+  },
   sendSync: (_channel: string, ..._given: unknown[]): unknown => undefined,
   on() {},
 };
+export const webFrame = {
+  css: [] as string[],
+  insertCSS: (css: string) => webFrame.css.push(css),
+};
 export const nativeTheme = Object.assign(new EventEmitter(), {
   shouldUseDarkColors: false,
+  themeSource: 'system',
 });
 export const clipboard = {
   writeText(text: string) {
@@ -303,12 +375,6 @@ export const shell = {
     return '';
   },
 };
-/** Only the packed app makes a copy in a process of its own. */
-export const utilityProcess = {
-  fork() {
-    throw new Error('No test starts one');
-  },
-};
 /** What the start of the app has set up, in order. */
 export const started = {
   name: '',
@@ -321,12 +387,11 @@ export const started = {
   checkedFirst: false,
   scripts: [] as string[],
   switches: [] as string[],
-  /** What the window "About" says. */
-  about: {} as object,
   /** The arguments of a start that the app asked for itself. */
   again: null as string[] | null,
 };
 export const app = Object.assign(new EventEmitter(), {
+  isActive: () => true,
   quit() {},
   exit() {},
   isPackaged: false,
@@ -348,9 +413,6 @@ export const app = Object.assign(new EventEmitter(), {
   },
   getPath: () => '/dev/null',
   getVersion: () => '0.1.7',
-  setAboutPanelOptions(about: object) {
-    started.about = about;
-  },
   getAppPath: () => '/dev/null/app.asar',
   getLocale: () => 'en',
   enableSandbox() {},
@@ -362,9 +424,28 @@ export const app = Object.assign(new EventEmitter(), {
   used: 1e9,
   getAppMetrics: () => [{ memory: { workingSetSize: app.used * 1024 } }],
 });
+export const screen = {
+  getPrimaryDisplay: () => ({
+    id: 1,
+    workArea: { x: 0, y: 25, width: 1440, height: 875 },
+  }),
+  getAllDisplays: () => [screen.getPrimaryDisplay()],
+};
 /** No update is there. */
 export const net = { fetch: async () => ({ ok: false }) };
+export const powerMonitor = Object.assign(new EventEmitter(), {
+  getSystemIdleTime: () => seen.idle,
+});
+export const webContents = {
+  getAllWebContents: () => seen.contents.filter((page) => !page.destroyed),
+};
 export const systemPreferences = {
+  canPromptTouchID: () => seen.hasTouchId,
+  promptTouchID: (reason: string) =>
+    new Promise<void>((resolve, reject) => {
+      seen.reasons.push(reason);
+      seen.proofs.push((yes) => (yes ? resolve() : reject(new Error('No'))));
+    }),
   askForMediaAccess: async () => true,
   getAnimationSettings: () => ({ prefersReducedMotion: seen.lessMotion }),
 };
@@ -375,51 +456,70 @@ const cookies = Object.assign(new EventEmitter(), {
     cookies.value ? [{ name: 'sb-test-auth-token', value: cookies.value }] : [],
 });
 /** The session of the app's own screens. */
-export const own = Object.assign(new EventEmitter(), {
-  name: 'this-mac',
-  protocol: {
-    answer: null as ((request: { url: string }) => Promise<Response>) | null,
-    isProtocolHandled: (): boolean => own.protocol.answer !== null,
-    handle(
-      _scheme: string,
-      answer: (request: { url: string }) => Promise<Response>
-    ) {
-      own.protocol.answer = answer;
+type Decide = (
+  _who: null,
+  _name: string,
+  reply: (yes: boolean) => void
+) => void;
+const ownSession = (name: string) => {
+  const made = Object.assign(new EventEmitter(), {
+    name,
+    protocol: {
+      answer: null as ((request: { url: string }) => Promise<Response>) | null,
+      isProtocolHandled: (): boolean => made.protocol.answer !== null,
+      handle(
+        _scheme: string,
+        answer: (request: { url: string }) => Promise<Response>
+      ) {
+        made.protocol.answer = answer;
+      },
     },
-  },
-  webRequest: {
-    ask: null as
-      | ((details: object, reply: (answer: object) => void) => void)
-      | null,
-    onBeforeRequest(
-      ask: (details: object, reply: (answer: object) => void) => void
-    ) {
-      own.webRequest.ask = ask;
+    webRequest: {
+      ask: null as
+        | ((details: object, reply: (answer: object) => void) => void)
+        | null,
+      onBeforeRequest(
+        ask: (details: object, reply: (answer: object) => void) => void
+      ) {
+        made.webRequest.ask = ask;
+      },
     },
-  },
-  proxy: {} as object,
-  async setProxy(proxy: object) {
-    own.proxy = proxy;
-  },
-  /** What it says to anybody who asks for a permission. */
-  allows: {
-    check: (): boolean => true,
-    device: (): boolean => true,
-    request: (_who: null, _name: string, reply: (yes: boolean) => void) =>
-      reply(true),
-  },
-  setPermissionCheckHandler(decide: () => boolean) {
-    own.allows.check = decide;
-  },
-  setPermissionRequestHandler(decide: (typeof own.allows)['request']) {
-    own.allows.request = decide;
-  },
-  setDevicePermissionHandler(decide: () => boolean) {
-    own.allows.device = decide;
-  },
-});
+    proxy: {} as object,
+    async setProxy(proxy: object) {
+      made.proxy = proxy;
+    },
+    /** What it says to anybody who asks for a permission. */
+    allows: {
+      check: (): boolean => true,
+      device: (): boolean => true,
+      request: ((_who, _name, reply) => reply(true)) as Decide,
+    },
+    setPermissionCheckHandler(decide: () => boolean) {
+      made.allows.check = decide;
+    },
+    setPermissionRequestHandler(decide: Decide) {
+      made.allows.request = decide;
+    },
+    setDevicePermissionHandler(decide: () => boolean) {
+      made.allows.device = decide;
+    },
+    /** How often everything in it was deleted. */
+    cleared: 0,
+    async clearStorageData() {
+      made.cleared += 1;
+    },
+  });
+  return made;
+};
+export const own = ownSession('this-mac');
+/** Settings has one of its own. */
+export const ownOfSettings = ownSession('tuturuuu-settings');
+/** And so has the search box. */
+export const ownOfSearch = ownSession('tuturuuu-search');
 export const session = {
-  fromPartition: (name: string) => (name === own.name ? own : website),
+  fromPartition: (name: string) =>
+    [own, ownOfSettings, ownOfSearch].find((one) => one.name === name) ??
+    website,
 };
 export const website = Object.assign(new EventEmitter(), {
   cookies,
@@ -440,9 +540,36 @@ export const website = Object.assign(new EventEmitter(), {
 export const autoUpdater = Object.assign(new EventEmitter(), {
   setFeedURL() {},
   checkForUpdates() {},
-  quitAndInstall() {},
 });
-export const Menu = { setApplicationMenu() {}, buildFromTemplate: () => ({}) };
+class FakeMenu {
+  readonly items: Electron.MenuItemConstructorOptions[];
+  #closed: () => void = () => {};
+  constructor(items: Electron.MenuItemConstructorOptions[]) {
+    this.items = items;
+  }
+  at = { x: 0, y: 0 };
+  popup(options: { callback(): void; x: number; y: number }) {
+    seen.menu = this;
+    this.at = { x: options.x, y: options.y };
+    this.#closed = options.callback;
+  }
+  closePopup() {
+    if (seen.menu !== this) return;
+    seen.menu = null;
+    this.#closed();
+  }
+  /** Someone clicks this item, which also closes the menu. */
+  choose(label: string) {
+    const item = this.items.find((other) => other.label === label);
+    this.closePopup();
+    (item?.click as (() => void) | undefined)?.();
+  }
+}
+export const Menu = {
+  setApplicationMenu() {},
+  buildFromTemplate: (items: Electron.MenuItemConstructorOptions[]) =>
+    new FakeMenu(items),
+};
 
 /** Signs a person in, as the sign-in cookie would, or out. */
 export async function signIn(person: string | null): Promise<void> {

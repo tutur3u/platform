@@ -22,7 +22,7 @@ export function prepare(destination) {
         !['node_modules', 'dist', '.git'].includes(basename(file)),
     });
   };
-  copy('apps/desktop/canary', 'apps/desktop/app');
+  copy('apps/desktop/app', 'apps/desktop/app');
   // The desktop tests compare real web routes and shared implementations.
   for (const file of [
     'packages/worlds/src/edufest-hall.ts',
@@ -42,6 +42,8 @@ export function prepare(destination) {
   for (const file of [
     'ci.mjs',
     'ci-pin.mjs',
+    'driver/bundle.mjs',
+    'driver/release.mjs',
     'verify/contents.mjs',
     'verify/electron-files.txt',
   ]) {

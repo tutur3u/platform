@@ -29,8 +29,12 @@ import {
   sealKey,
 } from './keys.ts';
 
-/** Why a copy was made decides how long it is kept. */
-const KEPT = { daily: 7, weekly: 4, before: 3, format: 2 } as const;
+/**
+ * Why a copy was made decides how many are kept. Those from before a new format
+ * all stay: only they are sure to open in an older app, and no later one takes
+ * their place. Only the first entry of a new kind makes one, so there are few.
+ */
+const KEPT = { daily: 7, weekly: 4, before: 3, format: Infinity } as const;
 export type CopyKind = keyof typeof KEPT;
 
 /** A state to go back to: a copy, or files that were moved aside. */
@@ -40,6 +44,7 @@ export type Earlier = {
   /** The last change in it. Null: it has no entries. */
   changed: number | null;
   entries: number;
+  format: number;
 };
 
 /** What the app found at the start, before it opened anything. */
@@ -182,11 +187,13 @@ export class Place {
   /**
    * Makes a copy, checks it and only then lets an old one go. Returns false
    * for a database without entries: it must never push out one with entries.
+   * Before a new format it is copied all the same. Those copies push out none,
+   * and without it nothing would be left that an older app can open.
    */
   copy(db: Db, key: Buffer, kind: CopyKind): boolean {
     const now = examine(db, this.id);
     if (now.state !== 'good') throw new Error('The database is damaged');
-    if (now.entries === 0) return false;
+    if (now.entries === 0 && kind !== 'format') return false;
     const number = this.#nextNumber(db);
     makeFolder(this.#copies);
     const partial = join(this.#copies, 'copy.partial');
@@ -318,19 +325,29 @@ export class Place {
       }
       if (result.state === 'too-new' && good.length === 0) return 'too-new';
       if (result.state === 'good')
-        good.push({ ...one, changed: result.changed, entries: result.entries });
+        good.push({
+          ...one,
+          format: result.format,
+          changed: result.changed,
+          entries: result.entries,
+        });
     }
     return good;
   }
 
-  /** If going back was interrupted, the state the person chose comes first. */
-  #wanted(earlier: Earlier[], there: boolean): Earlier[] {
+  /**
+   * If going back was interrupted, the state the person chose comes first. An
+   * empty copy is no way out of damage, so only who chose it gets it here. The
+   * menu shows it always.
+   */
+  #wanted(all: Earlier[], there: boolean): Earlier[] {
     const wish = join(this.folder, 'going-back');
+    const earlier = all.filter(
+      ({ from, entries }) => from === 'aside' || entries > 0
+    );
     if (there || !isThere(wish)) return earlier;
     const chosen = readFileSync(wish, 'utf8');
-    const first = earlier.filter(
-      (one) => `${one.from} ${one.number}` === chosen
-    );
+    const first = all.filter((one) => `${one.from} ${one.number}` === chosen);
     return [...first, ...earlier.filter((one) => !first.includes(one))];
   }
 

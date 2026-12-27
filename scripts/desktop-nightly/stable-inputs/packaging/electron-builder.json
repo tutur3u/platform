@@ -1,0 +1,48 @@
+{
+  "appId": "com.tuturuuu.desktop",
+  "productName": "Tuturuuu",
+  "buildVersion": "10004",
+  "directories": { "output": "release", "buildResources": "packaging" },
+  "files": [
+    "dist/**/*",
+    "assets/**/*",
+    "package.json",
+    "!**/node_modules/node-addon-api/**",
+    "!**/node_modules/better-sqlite3-multiple-ciphers/{deps,src}/**",
+    "!**/node_modules/better-sqlite3-multiple-ciphers/prebuilds/!(${platform}-${arch}.node)"
+  ],
+  "asar": { "smartUnpack": false },
+  "asarUnpack": ["**/*.node"],
+  "npmRebuild": false,
+  "protocols": [
+    {
+      "name": "Tuturuuu",
+      "role": "Viewer",
+      "schemes": ["com.tuturuuu.desktop"]
+    }
+  ],
+  "afterPack": "./packaging/compiled-code.mjs",
+  "electronFuses": {
+    "runAsNode": false,
+    "enableCookieEncryption": true,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "onlyLoadAppFromAsar": true,
+    "grantFileProtocolExtraPrivileges": false,
+    "resetAdHocDarwinSignature": true
+  },
+  "mac": {
+    "category": "public.app-category.productivity",
+    "identity": null,
+    "extraResources": [
+      { "from": "engine", "to": "lumen", "filter": ["lumen", "guardian.cjs"] }
+    ],
+    "extendInfo": {
+      "ElectronSquirrelPreventDowngrades": true,
+      "LSFileQuarantineEnabled": true,
+      "NSCameraUsageDescription": "Tuturuuu Meet uses the camera when you turn on video in a meeting.",
+      "NSMicrophoneUsageDescription": "Tuturuuu Meet uses the microphone when you speak in a meeting."
+    }
+  }
+}

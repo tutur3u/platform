@@ -1,5 +1,7 @@
 import type { BaseWindow } from 'electron';
 import type { Language } from '../../page/dates.ts';
+import type { OwnPages } from '../pages/own-pages.ts';
+import type { SideLists } from '../side/lists.ts';
 import type { FirstStart } from './first-start.ts';
 import type { Notes } from './notes.ts';
 import type { ThisMac } from './this-mac.ts';
@@ -12,6 +14,10 @@ export type DeskOptions = {
   mac: ThisMac;
   notes: Notes;
   firstStart: FirstStart;
+  /** The apps' own pages show this planner too. Null in an app without them. */
+  pages: Pick<OwnPages, 'save' | 'renew'> | null;
+  /** Where Tasks and Calendar show their lists. */
+  side?: SideLists | undefined;
   language: Language;
   colour: string;
   window: BaseWindow;
@@ -20,10 +26,8 @@ export type DeskOptions = {
   signIn(address?: string): void;
   /** A sign-in page waits as it was left. */
   hasBegun(): boolean;
-  /** Null in an app without Lumen. */
+  /** Null when there is no Lumen page, even if its service is running. */
   openLumen: (() => void) | null;
-  /** Quits the app and opens it again. */
-  restart(): void;
   /** Another screen shows, so the bar marks another item. */
   changed(): void;
 };

@@ -156,3 +156,28 @@ export const event = (title: string, more = {}) => ({
   zone: 'Asia/Ho_Chi_Minh',
   ...more,
 });
+
+export const contact = (name: string, more = {}) => ({
+  name,
+  company: '',
+  phones: '',
+  emails: '',
+  birthday: null,
+  address: '',
+  note: '',
+  ...more,
+});
+
+/** A formatted text with a paragraph for each line. */
+export const written = (text: string) => ({
+  type: 'doc',
+  content: text.split('\n').map((line) => ({
+    type: 'paragraph',
+    ...(line && { content: [{ type: 'text', text: line }] }),
+  })),
+});
+export const note = (title: string, text = '') => ({
+  title,
+  content: written(text),
+  archived: false,
+});

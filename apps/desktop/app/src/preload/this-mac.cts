@@ -25,6 +25,22 @@ if (process.isMainFrame) {
     onChange: (run: () => void) => {
       ipcRenderer.on('this-mac:change', () => run());
     },
+    /** The sidebar of the window. The main process checks all of it again. */
+    side: {
+      show: (list: unknown, number: unknown) =>
+        ipcRenderer.send('this-mac:side', list, number),
+      // Null: the sidebar needs the list. No copy of it is kept here.
+      onAsk: (run: (number: unknown) => void) => {
+        ipcRenderer.on('this-mac:side', (_event, event, number: unknown) => {
+          if (event === null) run(number);
+        });
+      },
+      onEvent: (run: (event: unknown, number: unknown) => void) => {
+        ipcRenderer.on('this-mac:side', (_event, event, number: unknown) => {
+          if (event !== null) run(event, number);
+        });
+      },
+    },
     /** The app asks before it closes or changes the planner. */
     onSave: (run: () => Promise<boolean>) => {
       ipcRenderer.on('this-mac:save', async () => {

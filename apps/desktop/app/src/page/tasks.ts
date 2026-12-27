@@ -1,3 +1,6 @@
+import { isLate, taskRow } from './taskrow.ts';
+import { watchDraft } from './draft.ts';
+import type { SideEvent } from '../shared/side/list.ts';
 import {
   ask,
   type ListedTask,
@@ -8,110 +11,20 @@ import {
   type TrashRow,
   type View,
 } from './api.ts';
-import { clock, daysBetween, dueAt, hasDueTime, shortDate } from './dates.ts';
-import {
-  button,
-  choice,
-  h,
-  icon,
-  onEnter,
-  type Option,
-  redraw,
-} from './dom.ts';
-import { NameField } from './naming.ts';
-import { hueOf, type Panel, priorityOptions, taskPanel } from './panel.ts';
+import { daysBetween, dueAt, shortDate } from './dates.ts';
+import { button, choice, h, icon, iconButton, KIND_ICONS, onEnter, redraw } from './dom.ts';
+import { type Panel, priorityOptions, taskPanel } from './panel.ts';
+import { MOST, Room } from './room.ts';
 import { notSaved } from './saver.ts';
+import { isFixed, tasksSide } from './tasklists.ts';
 import type { Undo } from './undo.ts';
 
 /** As many as the app sends at once. */
 const MOST_ROWS = 2_000;
+const LIST_COLOURS = ['BLUE', 'GREEN', 'PURPLE', 'ORANGE', 'RED', 'GRAY'];
 
-type RowOptions = {
-  lists: ListRow[];
-  chosen?: string | null;
-  open(id: string): void;
-  tick(task: ListedTask, done: boolean): void;
-};
+export { taskRow };
 
-const isLate = (task: ListedTask, now: Date) =>
-  task.end !== null && task.end < now.getTime();
-
-function dueText(task: ListedTask, page: Page): string {
-  const { t, language } = page;
-  const now = page.now();
-  if (task.completed !== null) {
-    const at = new Date(task.completed);
-    const ago = daysBetween(at, now);
-    if (ago === 0) return t.today;
-    return ago === 1 ? t.yesterday : shortDate(at, language, now);
-  }
-  if (task.end === null) return '';
-  const at = new Date(task.end);
-  if (daysBetween(now, at) !== 0) return shortDate(at, language, now);
-  return hasDueTime(task.end) ? clock(at) : t.today;
-}
-
-/** One line with a box to tick. Home shows the same ones. */
-export function taskRow(
-  task: ListedTask,
-  page: Page,
-  { lists, chosen, open, tick }: RowOptions
-): HTMLElement {
-  const { t } = page;
-  const list = lists.find(({ id }) => id === task.list);
-  const done = task.completed !== null;
-  const due = dueText(task, page);
-  const { priority } = task;
-  const flag = priority && priority !== 'normal' && !done;
-  const box = h('input', {
-    type: 'checkbox',
-    class: 'check',
-    checked: done,
-    'data-key': `box-${task.id}`,
-    'aria-label': `${t.done}: ${task.name}`,
-    change: () => tick(task, box.checked),
-  });
-  return h(
-    'li',
-    {
-      class: `task${chosen === task.id ? ' chosen' : ''}${done ? ' done' : ''}`,
-    },
-    box,
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'name',
-        'data-key': task.id,
-        ...(chosen === task.id && { 'aria-expanded': 'true' }),
-        click: () => open(task.id),
-      },
-      task.name
-    ),
-    h(
-      'span',
-      { class: 'facts' },
-      flag &&
-        h(
-          'span',
-          { class: priority === 'critical' ? 'urgent' : priority },
-          icon('flag', true),
-          t[priority]
-        ),
-      list &&
-        h(
-          'span',
-          { class: 'list' },
-          h('i', { class: `dot ${hueOf(list.colour)}` }),
-          list.name
-        ),
-      due !== '' &&
-        h('span', { class: !done && isLate(task, page.now()) && 'late' }, due)
-    )
-  );
-}
-
-/** The list a new task goes to when nobody names one. */
 const firstList = (lists: ListRow[]) =>
   lists.find(({ status }) => status !== 'done' && status !== 'closed') ??
   lists[0];
@@ -123,6 +36,7 @@ export class AddTask {
   readonly #added: () => void;
   readonly #name: HTMLInputElement;
   readonly #message = h('div', { hidden: true });
+  readonly #room: Room;
   readonly #line: HTMLElement;
   readonly #more = h('span', { hidden: true });
   readonly #due: HTMLInputElement;
@@ -139,12 +53,15 @@ export class AddTask {
     this.#page = page;
     this.#added = added;
     const { t } = page;
+    this.#room = new Room(t, MOST.taskName);
     this.#name = h('input', {
       type: 'text',
-      maxlength: 1024,
       'aria-label': t.addTask,
       placeholder: t.addTask,
-      input: () => this.#showMore(),
+      input: () => {
+        this.#fits();
+        this.#showMore();
+      },
       keydown: onEnter(() => void this.add()),
     });
     this.#due = h('input', {
@@ -165,19 +82,16 @@ export class AddTask {
       JSON.stringify(this.#lists.map(({ id, name }) => [id, name]));
     const before = [this.#goesTo(), names()].join();
     this.#lists = lists;
-    // Out of sight, a task that somebody began stays in the list it was for.
-    if (!isOpen || !this.root.hidden) this.#list = list;
+    this.#list = list;
     // The other fields stay as they are: somebody is filling them in.
     if (isOpen && before !== [this.#goesTo(), names()].join())
       this.#drawChoice();
   }
 
   #goesTo(): string | null {
-    const isThere = (list: string | null) =>
-      this.#lists.some(({ id }) => id === list);
-    if (isThere(this.#chosen)) return this.#chosen;
-    if (isThere(this.#list)) return this.#list;
-    return firstList(this.#lists)?.id ?? null;
+    const isThere = this.#lists.some(({ id }) => id === this.#chosen);
+    const chosen = isThere ? this.#chosen : null;
+    return chosen ?? this.#list ?? firstList(this.#lists)?.id ?? null;
   }
 
   #drawChoice(): void {
@@ -196,11 +110,22 @@ export class AddTask {
     before.replaceWith(this.#choice);
   }
 
+  /** A name that is too long stays in the field, and a message says so. */
+  #fits(): boolean {
+    const fits = this.#room.fitsIn(this.#message, this.#name.value);
+    if (this.#room.message.isConnected) this.#message.hidden = fits;
+    return fits;
+  }
+
+  focus(): void {
+    this.#name.focus();
+  }
+
   /** True when nothing is left to add. */
   async add(): Promise<boolean> {
     const name = this.#name.value;
     if (!name.trim()) return true;
-    if (this.#adding) return false;
+    if (this.#adding || !this.#fits()) return false;
     this.#adding = true;
     const fields = {
       name,
@@ -211,8 +136,21 @@ export class AddTask {
       end: dueAt(this.#due.value, ''),
       completed: null,
     };
+    const current = watchDraft(
+      () => this.root,
+      () =>
+        JSON.stringify([
+          this.#name.value,
+          this.#due.value,
+          this.#chosen,
+          this.#priority,
+        ])
+    );
+    this.root.inert = true;
     const answer = await ask('add', { kind: 'task', fields });
+    this.root.inert = false;
     this.#adding = false;
+    if (!current()) return false;
     this.#message.hidden = answer.ok;
     if (!answer.ok) {
       const { t } = this.#page;
@@ -263,31 +201,37 @@ export class Tasks implements View {
   #at = 'open';
   #lists: ListRow[] = [];
   #panel: Panel | null = null;
-  /** The name of a list, while somebody writes it. */
-  #naming: NameField | null = null;
   readonly #page: Page;
   readonly #undo: Undo;
   readonly #add: AddTask;
-  readonly #side = h('nav', { class: 'side' });
-  readonly #pick = h('div', { class: 'pick-list' });
   readonly #head = h('div', null);
   readonly #rows = h('div', null);
   readonly #scroll: HTMLElement;
+  readonly #top: HTMLElement;
   readonly #work: HTMLElement;
   /** Only the last question counts when several are on their way. */
   #round = 0;
+  #opening = 0;
 
   constructor(page: Page, undo: Undo) {
     this.#page = page;
     this.#undo = undo;
     const { t } = page;
     this.#add = new AddTask(page, () => void this.refresh());
-    this.#side.setAttribute('aria-label', t.lists);
+    this.#top = h(
+      'header',
+      { class: 'top' },
+      h('h1', null, t.tasks),
+      h(
+        'div',
+        { class: 'right' },
+        iconButton(t.trash, 'trash', page.showTrash),
+        iconButton(t.addTask, 'plus', () => void this.#begin())
+      )
+    );
     this.#scroll = h(
       'div',
       { class: 'scroll' },
-      h('h1', { class: 'unseen' }, t.tasks),
-      this.#pick,
       this.#head,
       this.#add.root,
       this.#rows
@@ -295,36 +239,79 @@ export class Tasks implements View {
     this.#work = h(
       'div',
       { class: 'work tasks' },
-      this.#side,
       h('main', { class: 'content' }, this.#scroll, undo.place('tasks'))
     );
   }
 
   parts(): HTMLElement[] {
-    return [this.#work];
+    return [this.#top, this.#work];
   }
 
   async save(): Promise<boolean> {
     const saved = (await this.#panel?.save()) ?? true;
-    const named = (await this.#naming?.save()) ?? true;
-    return (await this.#add.add()) && saved && named;
+    const isAdded = await this.#add.add();
+    return isAdded && saved && !this.#unfinishedName();
+  }
+
+  /** A draft or an unanswered write must survive both navigation and quit. */
+  #unfinishedName(): HTMLInputElement | null {
+    const field = this.#head.querySelector('input');
+    if (!field) return null;
+    return field.readOnly || field.value !== field.dataset.original
+      ? field
+      : null;
   }
 
   async show(at: string): Promise<void> {
-    // A name that was typed is saved before another list shows.
-    if (at !== this.#at && !((await this.#naming?.leave()) ?? true)) return;
+    const unfinished = at === this.#at ? null : this.#unfinishedName();
+    if (unfinished) {
+      // Another list would take its place, and the whole name would be gone.
+      return unfinished.focus();
+    }
     if (at !== this.#at) this.#scroll.scrollTop = 0;
     this.#at = at;
     await this.refresh();
-    if (at === 'new') this.#naming?.focus();
+    if (at === 'new') this.#head.querySelector('input')?.focus();
+  }
+
+  /** Something was done in the list beside the page. */
+  done(event: SideEvent): void {
+    const name = this.#unfinishedName();
+    if (name) return name.focus();
+    if (event.is === 'open') return void this.show(event.id);
+    if (event.is === 'do') return void this.#begin();
+    if (event.is !== 'menu') return;
+    const list = this.#lists.find(({ id }) => id === event.id);
+    if (!list) return;
+    if (event.action === 'delete')
+      return void this.#remove('list', list.id, list.name);
+    if (event.action !== 'rename') return;
+    void this.show(list.id).then(() => {
+      if (this.#at === list.id && !this.#head.querySelector('input'))
+        this.#nameField(list);
+    });
+  }
+
+  /** A new task goes to the list that is showing, or where all are. */
+  async #begin(): Promise<void> {
+    if (this.#at !== 'open' && isFixed(this.#at)) await this.show('open');
+    this.#add.focus();
   }
 
   async open(id: string): Promise<void> {
+    const turn = ++this.#opening;
     if (this.#panel?.id === id) return this.#panel.focus();
     if (!(await this.#leave())) return;
+    const current = watchDraft(
+      () => this.#panel,
+      () => this.#opening
+    );
     const task = await read<TaskRow | null>('read', { kind: 'task', id }, null);
+    if (turn !== this.#opening) return;
     if (!task || task.deleted_at !== null) return this.refresh();
-    this.#lists = await read<ListRow[]>('lists', {}, []);
+    const lists = await read<ListRow[]>('lists', {}, []);
+    if (turn !== this.#opening || !current() || this.#panel) return;
+    this.#lists = lists;
     const page = this.#page;
     this.#panel = taskPanel(
       {
@@ -343,6 +330,7 @@ export class Tasks implements View {
   }
 
   async close(): Promise<void> {
+    this.#opening++;
     const id = this.#panel?.id;
     if (!id || !(await this.#leave())) return;
     await this.refresh();
@@ -366,11 +354,8 @@ export class Tasks implements View {
     this.#lists = lists;
     const isList = lists.some(({ id }) => id === at);
     // The list was deleted, or is part of another planner.
-    if (!isList && !['open', 'done', 'trash', 'new'].includes(at)) {
-      this.#stopNaming();
-      return this.show('open');
-    }
-    this.#drawSide(counts);
+    if (!isList && !isFixed(at)) return this.show('open');
+    this.#page.side(tasksSide({ lists, counts, at }, this.#page.t));
     this.#add.root.hidden = at !== 'open' && !isList;
     this.#add.update(lists, isList ? at : null);
     this.#drawHead(lists.find(({ id }) => id === at));
@@ -382,7 +367,8 @@ export class Tasks implements View {
     const panel = this.#panel;
     if (!panel) return true;
     if (!(await panel.leave())) return false;
-    if (this.#panel === panel) this.#drop();
+    if (this.#panel !== panel) return false;
+    this.#drop();
     return true;
   }
 
@@ -392,77 +378,24 @@ export class Tasks implements View {
     this.#work.classList.remove('with-entry');
   }
 
-  /** The app's own "Done" list holds nothing here: a done task stays put. */
-  #shownLists(): ListRow[] {
-    return this.#lists.filter(
-      ({ id, status, open }) =>
-        (status !== 'done' && status !== 'closed') ||
-        open > 0 ||
-        id === this.#at
-    );
-  }
-
-  #drawSide(counts: { open: number; done: number }): void {
-    const { t } = this.#page;
-    const item = (at: string, text: string, before: Node, count = 0) =>
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'side-row',
-          'data-key': at,
-          ...(at === this.#at && { 'aria-current': 'page' }),
-          click: () => void this.show(at),
-        },
-        before,
-        h('span', { class: at === 'new' && 'quiet' }, text),
-        count > 0 && h('small', null, String(count))
-      );
-    const lists = this.#shownLists();
-    redraw(
-      this.#side,
-      item('open', t.allOpen, icon('tasks', true), counts.open),
-      item('done', t.done, icon('check', true), counts.done),
-      h('h2', null, t.lists),
-      ...lists.map(({ id, name, colour, open }) =>
-        item(id, name, h('i', { class: `dot ${hueOf(colour)}` }), open)
-      ),
-      item('new', t.newList, icon('plus', true)),
-      h('div', { class: 'low' }),
-      item('trash', t.trash, icon('trash', true))
-    );
-    const options: Option[] = [
-      ['open', t.allOpen],
-      ['done', t.done],
-      ...lists.map(({ id, name }) => [id, name] as Option),
-      ['new', `${t.newList}…`],
-      ['trash', t.trash],
-    ];
-    redraw(
-      this.#pick,
-      choice(options, this.#at, (at) => void this.show(at), {
-        'aria-label': t.lists,
-        'data-key': 'pick',
-      })
-    );
-  }
-
   /** Above a list: its name, to change or delete it. */
   #drawHead(list: ListRow | undefined): void {
     const { t } = this.#page;
+    if (this.#at === 'new') {
+      if (!this.#head.querySelector('input')) this.#nameField(null);
+      return;
+    }
     // Someone is writing the name now.
-    const id = this.#at === 'new' ? null : list?.id;
-    if (this.#naming && this.#naming.id === id) return;
-    if (this.#at === 'new') return this.#startNaming(null);
-    if (!list) return this.#stopNaming();
-    this.#naming = null;
+    if (list && this.#head.querySelector('input')?.dataset.list === list.id)
+      return;
+    if (!list) return this.#head.replaceChildren();
     redraw(
       this.#head,
       h(
         'div',
         { class: 'head list-head' },
         h('h2', null, list.name),
-        button(t.rename, () => this.#startNaming(list), {
+        button(t.rename, () => this.#nameField(list), {
           kind: 'plain',
           'data-key': 'rename',
         }),
@@ -475,24 +408,100 @@ export class Tasks implements View {
     );
   }
 
-  #startNaming(list: ListRow | null): void {
-    const naming = new NameField({
-      page: this.#page,
-      list,
-      count: this.#lists.length,
-      done: (at) => {
-        this.#stopNaming();
-        void this.show(at);
+  #nameField(list: ListRow | null): void {
+    const { t } = this.#page;
+    // A late add may have created a list even though this editor now has
+    // newer text. Save the next edit to that list instead of adding twice.
+    let target = list?.id;
+    let revision = 0;
+    const message = h('p', { class: 'quiet empty', role: 'alert' });
+    const room = new Room(t, MOST.listName, () => end(target ?? 'open'));
+    /** The store looks at the name without the spaces around it. */
+    const fits = () => room.fitsIn(message, field.value.trim());
+    const save = async () => {
+      const name = field.value.trim();
+      if (field.readOnly || this.#head.querySelector('input') !== field) return;
+      if (target && name === field.dataset.original) return end(target);
+      if (!name || !fits()) return;
+      const current = watchDraft(
+        () => this.#head.querySelector('input'),
+        () => revision
+      );
+      const sent = field.value;
+      field.readOnly = true;
+      const colour = LIST_COLOURS[this.#lists.length % LIST_COLOURS.length];
+      const answer = await (target
+        ? ask('change', { kind: 'list', id: target, fields: { name } })
+        : ask('add', {
+            kind: 'list',
+            fields: { name, status: 'not_started', colour },
+          }));
+      field.readOnly = false;
+      if (this.#head.querySelector('input') !== field) return;
+      if (answer.ok) {
+        const saved = answer.value as { id: string; name?: string };
+        target = saved.id;
+        field.setAttribute('data-original', saved.name ?? name);
+        if (current() && sent === field.value) end(target);
+        return;
+      }
+      if (!current() || sent !== field.value) return;
+      if (answer.why === 'not-allowed') message.textContent = t.nameTaken;
+      else
+        message.replaceChildren(
+          notSaved(
+            t,
+            answer.why,
+            () => name,
+            () => void save()
+          )
+        );
+      field.focus();
+    };
+    const end = (at: string) => {
+      if (field.readOnly || this.#head.querySelector('input') !== field) return;
+      this.#head.replaceChildren();
+      void this.show(at);
+    };
+    const field = h('input', {
+      class: 'field',
+      type: 'text',
+      value: list?.name ?? '',
+      'aria-label': t.listName,
+      placeholder: t.listName,
+      'data-list': list?.id ?? '',
+      'data-original': list?.name ?? '',
+      input: () => {
+        revision++;
+        fits();
       },
+      keydown: (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && !event.isComposing)
+          return end(target ?? 'open');
+        onEnter(() => void save())(event);
+      },
+      ...(list && {
+        blur: (event: FocusEvent) => {
+          if (event.relatedTarget !== cancel) void save();
+        },
+      }),
     });
-    this.#naming = naming;
-    this.#head.replaceChildren(naming.root);
-    naming.focus();
-  }
-
-  #stopNaming(): void {
-    this.#naming = null;
-    this.#head.replaceChildren();
+    const cancel = button(t.cancel, () => end(target ?? 'open'), {
+      'data-key': 'cancel-list',
+      mousedown: (event: MouseEvent) => event.preventDefault(),
+    });
+    this.#head.replaceChildren(
+      h(
+        'div',
+        { class: 'head list-head' },
+        field,
+        !list && button(t.add, () => void save(), { kind: 'main' }),
+        cancel
+      ),
+      message
+    );
+    field.focus();
+    field.select();
   }
 
   #row(task: ListedTask): HTMLElement {
@@ -563,7 +572,6 @@ export class Tasks implements View {
       if (ago === 1) return t.deletedYesterday;
       return t.deletedOn(shortDate(at, language, now));
     };
-    const kinds = { list: 'list', task: 'tasks', event: 'calendar' } as const;
     redraw(
       this.#rows,
       h('p', { class: 'quiet' }, rows.length > 0 ? t.trashKept : t.trashEmpty),
@@ -574,24 +582,23 @@ export class Tasks implements View {
           h(
             'ul',
             { class: 'rows' },
-            ...rows.map((row) => {
-              const { kind, id, name, deleted_at } = row;
-              return h(
+            ...rows.map(({ kind, id, name, deleted_at }) =>
+              h(
                 'li',
                 { class: 'task' },
-                icon(kinds[kind]),
+                icon(KIND_ICONS[kind] ?? 'file'),
                 h('span', { class: 'name name-only' }, name || t.noTitle),
                 h(
                   'span',
                   { class: 'facts' },
                   h('span', { class: 'list' }, when(new Date(deleted_at)))
                 ),
-                button(t.putBack, () => void this.#putBack(row), {
+                button(t.putBack, () => void this.#putBack(kind, id), {
                   'aria-label': `${t.putBack}: ${name || t.noTitle}`,
                   'data-key': id,
                 })
-              );
-            })
+              )
+            )
           )
         ),
       rows.length >= MOST_ROWS &&
@@ -599,12 +606,9 @@ export class Tasks implements View {
     );
   }
 
-  #putBack({ kind, id, name }: TrashRow): Promise<void> {
-    return this.#undo.attempt(name || this.#page.t.noTitle, async () => {
-      const back = await ask('bringBack', { kind, id });
-      await this.refresh();
-      return back;
-    });
+  async #putBack(kind: string, id: string): Promise<void> {
+    await ask('bringBack', { kind, id });
+    await this.refresh();
   }
 
   async #tick(task: ListedTask, done: boolean): Promise<void> {
@@ -615,10 +619,9 @@ export class Tasks implements View {
       return this.refresh();
     }
     if (done)
-      this.#undo.show(this.#page.t.isDone(name), name, async () => {
-        const back = await ask('done', { id, done: false });
+      this.#undo.show(this.#page.t.isDone(name), async () => {
+        await ask('done', { id, done: false });
         await this.refresh();
-        return back;
       });
     await this.refresh();
   }
@@ -628,23 +631,33 @@ export class Tasks implements View {
     id: string,
     name: string
   ): Promise<void> {
-    // What was typed last goes into the trash with it.
-    if (kind === 'task') await this.#panel?.save();
+    // What was typed last goes into the trash with it. If that can't be saved,
+    // the entry stays open and says why.
+    const panel = this.#panel;
+    if (panel && !(await panel.leave())) return;
+    if (panel !== this.#panel) return;
+    const affected =
+      panel && (kind === 'task' ? panel.id === id : panel.inList?.(id));
+    const current = watchDraft(
+      () => this.#panel,
+      () => this.#opening
+    );
+    if (affected) panel.root.inert = true;
     const answer = await ask('remove', { kind, id });
+    if (affected) panel.root.inert = false;
     if (!answer.ok) {
       const again = () => void this.#remove(kind, id, name);
       return this.#undo.failed(answer.why, name, again);
     }
-    if (kind === 'task' || this.#panel) this.#drop();
+    if (affected && current()) this.#drop();
     const { t } = this.#page;
     const tasks = Number(answer.value);
     const text = tasks > 0 ? t.listInTrash(name, tasks) : t.inTrash(name);
-    this.#undo.show(text, name, async () => {
-      const back = await ask('bringBack', { kind, id });
+    this.#undo.show(text, async () => {
+      await ask('bringBack', { kind, id });
       await this.refresh();
-      return back;
     });
-    if (kind === 'list') this.#at = 'open';
+    if (id === this.#at) this.#at = 'open';
     await this.refresh();
   }
 }
