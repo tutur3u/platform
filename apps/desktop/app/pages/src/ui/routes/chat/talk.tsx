@@ -25,6 +25,7 @@ import { IconButton } from './copy-button';
 import { drafts } from './drafts';
 import { EditQuestion } from './edit-question';
 import { Message, Unfinished } from './messages';
+import { ValMessage } from './val';
 import { ModelMenu } from './model-menu';
 import { replyDraft } from './reply';
 import { SearchLine } from './search-line';
@@ -90,6 +91,7 @@ export function Talk({
     draft
   );
   const [notice, setNotice] = useState('');
+  const [val, setVal] = useState<{ model: string; round: number }>();
   const [sending, setSending] = useState(false);
   const [isChoosing, setChoosing] = useState(false);
   const [isAway, setAway] = useState(false);
@@ -284,6 +286,14 @@ export function Talk({
               gone={gone}
               open={isChoosing}
               onOpen={setChoosing}
+              onVal={
+                !chat && !pending && !sending && !text && isOnLine
+                  ? (model, round) => {
+                      setChoosing(false);
+                      setVal({ model, round });
+                    }
+                  : undefined
+              }
               onChoose={(next) => {
                 setNotice('');
                 onPick(next);
@@ -293,6 +303,9 @@ export function Talk({
           {actions}
         </div>
       </TitleActions>
+      {val && !chat && !samples && (
+        <ValMessage {...val} close={() => setVal(undefined)} />
+      )}
       {/* A new chat has its field a little above the middle. It is the same field, so nothing that is typed is lost when it moves. */}
       <div
         className={`relative min-h-0 ${isEmpty ? 'flex-[0_1_34%]' : 'flex-1'}`}
