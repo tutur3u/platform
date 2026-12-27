@@ -40,7 +40,8 @@ export const homeTable = (
       const row = fields(value, 'what', 'key');
       const place = fields(value, 'see');
       // The website's Home needs nothing of what this one knows.
-      if (place?.see === 'habits') return openHabits() ? { ok: true, value: null } : FAILED;
+      if (place?.see === 'habits')
+        return openHabits() ? { ok: true, value: null } : FAILED;
       const seen = place?.see === 'website' ? place.see : home.see(place?.see);
       const target = row ? home.target(row.what, row.key) : seen;
       return target && open(target) ? { ok: true, value: null } : FAILED;

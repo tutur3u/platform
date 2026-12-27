@@ -26,9 +26,11 @@ export function requirement(id) {
 }
 
 export function verify(path, id, run = execFileSync) {
-  run('/usr/bin/codesign', [
-    '--verify', '--deep', '--strict', '-R', '=' + requirement(id), path,
-  ], { stdio: 'pipe' });
+  run(
+    '/usr/bin/codesign',
+    ['--verify', '--deep', '--strict', '-R', '=' + requirement(id), path],
+    { stdio: 'pipe' }
+  );
 }
 
 function once(text, pattern, replacement) {
@@ -39,27 +41,38 @@ function once(text, pattern, replacement) {
 
 // Keep the exact leaf pin as well as the Developer ID and bundle requirements.
 function swiftRule(id) {
-  return JSON.stringify(requirement(id)).slice(0, -1) +
-    String.raw` and certificate leaf = H\"\(Signer.certificate)\""`;
+  return (
+    JSON.stringify(requirement(id)).slice(0, -1) +
+    String.raw` and certificate leaf = H\"\(Signer.certificate)\""`
+  );
 }
 
 export function releaseSource(name, bytes) {
   const text = () => bytes.toString('utf8');
   switch (name) {
     case 'Sources/Shared/Unlocked.swift':
-      return once(text(), /^        let rule = .*$/gm,
-        '        let rule = ' + swiftRule(parent));
+      return once(
+        text(),
+        /^        let rule = .*$/gm,
+        '        let rule = ' + swiftRule(parent)
+      );
     case 'Sources/Act/Parent.swift':
-      return once(text(), /^    \/\/\/ Apple's chain,[^\n]*\n    static let rule = [^\n]*\n        \+ [^\n]*\n        \+ [^\n]*$/gm,
-        '    static let rule = ' + swiftRule(helper));
+      return once(
+        text(),
+        /^    \/\/\/ Apple's chain,[^\n]*\n    static let rule = [^\n]*\n        \+ [^\n]*\n        \+ [^\n]*$/gm,
+        '    static let rule = ' + swiftRule(helper)
+      );
     case 'packaging/sign-helper.sh':
     case 'packaging/sign-libraries.sh':
       return once(text(), /--timestamp=none/g, '--timestamp');
     case 'packaging/check-helper.sh':
-      return once(text(), /  grep -q '\^Authority=Apple Development: .*$/gm,
+      return once(
+        text(),
+        /  grep -q '\^Authority=Apple Development: .*$/gm,
         `  grep -q '^Authority=Developer ID Application: ' <<< "$d" || bad "certificate of $1"
   grep -q '^Timestamp=' <<< "$d" || bad "timestamp of $1"
-  codesign --verify --strict -R '=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$1" || bad "Developer ID of $1"`);
+  codesign --verify --strict -R '=anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' "$1" || bad "Developer ID of $1"`
+      );
     default:
       return bytes;
   }
@@ -68,21 +81,29 @@ export function releaseSource(name, bytes) {
 export function prepareRelease(source, manifest, destination) {
   const list = readFileSync(manifest);
   assert.equal(digest(list), manifestHash, 'Unreviewed helper manifest');
-  const files = list.toString('utf8').trimEnd().split('\n').slice(1).map((line) => {
-    const [hash, name] = line.split('\t');
-    assert.ok(name && !name.split('/').some((part) => !part || part === '..'));
-    const path = join(source, name);
-    assert.ok(lstatSync(path).isFile());
-    const bytes = readFileSync(path);
-    assert.equal(digest(bytes), hash, name);
-    return [name, releaseSource(name, bytes)];
-  });
+  const files = list
+    .toString('utf8')
+    .trimEnd()
+    .split('\n')
+    .slice(1)
+    .map((line) => {
+      const [hash, name] = line.split('\t');
+      assert.ok(
+        name && !name.split('/').some((part) => !part || part === '..')
+      );
+      const path = join(source, name);
+      assert.ok(lstatSync(path).isFile());
+      const bytes = readFileSync(path);
+      assert.equal(digest(bytes), hash, name);
+      return [name, releaseSource(name, bytes)];
+    });
   mkdirSync(destination, { mode: 0o700 });
   for (const [name, bytes] of files) {
     const path = join(destination, name);
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     writeFileSync(path, bytes, {
-      flag: 'wx', mode: name.endsWith('.sh') ? 0o700 : 0o600,
+      flag: 'wx',
+      mode: name.endsWith('.sh') ? 0o700 : 0o600,
     });
   }
 }

@@ -28,15 +28,15 @@ export const paths = [
   'Resources/licences/EXTERNAL-WORK.txt',
   'Resources/licences/SKYFALL-MIT.txt',
   '_CodeSignature/CodeResources',
-].map((name) => 'Contents/' + name).sort();
+]
+  .map((name) => 'Contents/' + name)
+  .sort();
 
 export function identity(result) {
   assert.equal(result.status, 0, 'Unreadable helper signature');
   const lines = result.stderr.split('\n');
-  for (const expected of [
-    'Identifier=' + helper,
-    'TeamIdentifier=' + teamId,
-  ]) assert.ok(lines.includes(expected), 'Wrong helper identity');
+  for (const expected of ['Identifier=' + helper, 'TeamIdentifier=' + teamId])
+    assert.ok(lines.includes(expected), 'Wrong helper identity');
   assert.match(result.stderr, /^Authority=Developer ID Application: /mu);
   assert.match(result.stderr, /^Timestamp=.+$/mu);
   const hashes = lines.filter((line) => line.startsWith('CDHash='));
@@ -71,12 +71,20 @@ export function inventory(folder) {
 function describe(folder) {
   const files = inventory(folder);
   verify(folder, helper);
-  const cdHash = identity(spawnSync('/usr/bin/codesign', [
-    '-d', '--verbose=4', folder,
-  ], { encoding: 'utf8' }));
-  const manifest = Buffer.from(JSON.stringify({
-    version: 1, identifier: helper, teamId, cdHash, files,
-  }));
+  const cdHash = identity(
+    spawnSync('/usr/bin/codesign', ['-d', '--verbose=4', folder], {
+      encoding: 'utf8',
+    })
+  );
+  const manifest = Buffer.from(
+    JSON.stringify({
+      version: 1,
+      identifier: helper,
+      teamId,
+      cdHash,
+      files,
+    })
+  );
   return { cdHash, manifest, sha256: digest(manifest) };
 }
 
@@ -95,7 +103,9 @@ export function embed(app, source) {
   assert.ok(lstatSync(join(app, 'Contents')).isDirectory());
   mkdirSync(dirname(destination), { mode: 0o755 });
   cpSync(source, destination, {
-    recursive: true, force: false, errorOnExist: true,
+    recursive: true,
+    force: false,
+    errorOnExist: true,
   });
   checked(destination);
 }

@@ -14,7 +14,6 @@ const element = (selector: string) =>
 const isShown = (button: HTMLElement) => button.offsetParent !== null;
 const visible = (selector: string) =>
   [...document.querySelectorAll<HTMLElement>(selector)].filter(isShown);
-
 const buttonOf = (event: Event) =>
   event.target instanceof Element ? event.target.closest('button') : null;
 
@@ -38,7 +37,8 @@ addEventListener('click', (event) => {
 addEventListener('pointerover', (event) => {
   const button = buttonOf(event);
   ipcRenderer.send('bar:hover', button?.dataset.app ?? null);
-  const name = button?.matches('[data-app], .library') &&
+  const name =
+    button?.matches('[data-app], .library') &&
     [...button.querySelectorAll('span')].find(isShown);
   // The whole name, where the sidebar shows none or only its beginning.
   if (button && name)
@@ -51,7 +51,6 @@ addEventListener('pointerover', (event) => {
 addEventListener('pointerout', () => ipcRenderer.send('bar:hover', null));
 
 let state: State | null = null;
-
 function drawProfile(row: HTMLElement, { profile, folded }: State): void {
   const { name = '', initials = '', badge = '' } = profile ?? {};
   const { you = '', unread = '' } = row.dataset;
@@ -65,7 +64,6 @@ function drawProfile(row: HTMLElement, { profile, folded }: State): void {
   row.ariaLabel = badge ? `${label}, ${badge} ${unread}` : label;
   row.title = folded ? label : '';
 }
-
 function mark(press: string, name: string, value: boolean) {
   element(`[data-press=${press}]`)?.setAttribute(`aria-${name}`, String(value));
 }
@@ -147,19 +145,16 @@ let selected: string | undefined;
 let clears = 0;
 let typing: ReturnType<typeof setTimeout> | undefined;
 const TYPING_MS = 200;
-
 const inSide = <T extends HTMLElement>(where: string) =>
   document.querySelector<T>(`.side ${where}`);
 const say = (event: SideEvent) =>
   ipcRenderer.send('side:event', side?.number, event);
-
 function make(tag: string, kind: string, words = ''): HTMLElement {
   const node = document.createElement(tag);
   node.className = kind;
   node.textContent = words;
   return node;
 }
-
 function shape(name: string): SVGElement {
   const space = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(space, 'svg');
@@ -252,7 +247,6 @@ function theName(group: SideGroup): HTMLElement {
   if (menu) node.append(dots());
   return node;
 }
-
 function theAction({ id, text, isOff }: SideAction, icon?: string) {
   const node = make('button', 'side-act');
   node.dataset.action = id;
@@ -265,7 +259,9 @@ function theAction({ id, text, isOff }: SideAction, icon?: string) {
 
 /** The rows and names that the keyboard goes through. */
 const stops = () => [
-  ...document.querySelectorAll<HTMLElement>('.side-list :is([data-row], [data-group])'),
+  ...document.querySelectorAll<HTMLElement>(
+    '.side-list :is([data-row], [data-group])'
+  ),
 ];
 const idOf = (node: HTMLElement | undefined) =>
   node?.dataset.row ?? node?.dataset.group;
@@ -277,7 +273,6 @@ function setStop(to?: HTMLElement): void {
     to ?? all.find((one) => one.dataset.row === side?.list?.selected) ?? all[0];
   for (const one of all) one.tabIndex = one === stop ? 0 : -1;
 }
-
 const searchField = () => inSide<HTMLInputElement>('input');
 function drawFind(list: SideList, place: HTMLElement): void {
   const { search } = list;
@@ -366,8 +361,12 @@ function drawList(list: SideList, place: HTMLElement, isNew: boolean): void {
   const id = had ? idOf(active) : undefined;
   const nodes = nodesOf(list);
   const first = list.groups[0];
-  const links = list.app === 'chat' && first &&
-    (first.id === 'library' || modules.has(first.id)) ? first.rows.length : 0;
+  const links =
+    list.app === 'chat' &&
+    first &&
+    (first.id === 'library' || modules.has(first.id))
+      ? first.rows.length
+      : 0;
   if (nav) reconcile(nav, nodes.splice(0, links));
   reconcile(place, nodes);
   if (isNew && side?.app) place.scrollTop = scrolled.get(scrollKey(list)) ?? 0;
@@ -475,7 +474,9 @@ ipcRenderer.on('side:focus', (_event, where: unknown) => {
   togglePicker(false);
   const field = searchField();
   if (where !== 'search' || !field)
-    return (stops().find((row) => row.tabIndex === 0) ?? inSide('.side-nav button'))?.focus();
+    return (
+      stops().find((row) => row.tabIndex === 0) ?? inSide('.side-nav button')
+    )?.focus();
   field.focus();
   field.select();
 });

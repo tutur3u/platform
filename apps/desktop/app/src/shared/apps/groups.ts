@@ -30,7 +30,8 @@ export function groupsOf(
   }
 ): readonly Needs[] {
   if (isPartId(app)) return ['account'];
-  if (app === 'lumen' || app === 'habits') return own.includes(app) ? ['mac'] : [];
+  if (app === 'lumen' || app === 'habits')
+    return own.includes(app) ? ['mac'] : [];
   if (here && (needsOf(app) === 'mac' || own.includes(app))) return ['mac'];
   const needs = signedIn ? 'account' : needsOf(app);
   if (needs === 'mac') return ['mac'];

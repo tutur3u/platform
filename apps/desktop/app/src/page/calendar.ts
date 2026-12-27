@@ -67,7 +67,11 @@ export class Calendar implements View {
     this.#page = page;
     this.#undo = undo;
     this.#day = dayOf(page.now());
-    this.#top = h('header', { class: 'top' }, h('strong', null, page.t.calendar));
+    this.#top = h(
+      'header',
+      { class: 'top' },
+      h('strong', null, page.t.calendar)
+    );
     this.#days = h('div', {
       class: 'days',
       tabindex: 0,

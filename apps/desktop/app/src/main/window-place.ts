@@ -189,7 +189,10 @@ export class WindowPlace {
   }
 }
 
-export function openPlace(file: string, screen: Pick<Electron.Screen, 'getPrimaryDisplay' | 'getAllDisplays'>): WindowPlace {
+export function openPlace(
+  file: string,
+  screen: Pick<Electron.Screen, 'getPrimaryDisplay' | 'getAllDisplays'>
+): WindowPlace {
   return new WindowPlace(file, () => {
     const main = screen.getPrimaryDisplay();
     const others = screen.getAllDisplays().filter(({ id }) => id !== main.id);

@@ -281,8 +281,14 @@ async function pictures() {
       console.log(`ok    ${file}`);
     };
     await hasRows(chats.length);
-    assert.equal(await inSide("document.querySelectorAll('.side-nav button svg').length"), 4);
-    assert.equal(await inSide("document.querySelectorAll('.side .letters').length"), 0);
+    assert.equal(
+      await inSide("document.querySelectorAll('.side-nav button svg').length"),
+      4
+    );
+    assert.equal(
+      await inSide("document.querySelectorAll('.side .letters').length"),
+      0
+    );
     if (mode === 'dark') await newChat();
     const geometry = async () => {
       const shell = await run(`(() => {
@@ -296,7 +302,8 @@ async function pictures() {
         return [box('[data-app-title]'), box('[data-app-title] > span'),
           box('main[data-shell=chat]'), viewport.slice(0, 4), scroller[4]];
       })()`);
-      const nav = await inSide(`[...document.querySelectorAll('.side-nav button')].map(node => {
+      const nav =
+        await inSide(`[...document.querySelectorAll('.side-nav button')].map(node => {
         const { x, y, width, height } = node.getBoundingClientRect();
         return [x, y, width, height];
       })`);
@@ -306,11 +313,19 @@ async function pictures() {
     const before = await geometry();
     assert.equal(before.shell[0][3], 52);
     for (const part of ['records', 'graph', 'memory', 'chat']) {
-      await inSide(`document.querySelector('[data-row="library-${part}"]').click()`);
-      await has(part === 'chat' ? '[data-app-title] .chat-model' : `[data-lumen-part="${part}"]`);
+      await inSide(
+        `document.querySelector('[data-row="library-${part}"]').click()`
+      );
+      await has(
+        part === 'chat'
+          ? '[data-app-title] .chat-model'
+          : `[data-lumen-part="${part}"]`
+      );
       const group = part === 'chat' ? 'library' : 'nav-' + part;
       await until(() => pages.side.now?.list?.groups[0]?.id === group, part);
-      await run('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      await run(
+        'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+      );
       const after = await geometry();
       console.log('Lumen', mode, part, JSON.stringify(after));
       assert.deepEqual(after, before);

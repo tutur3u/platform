@@ -81,7 +81,14 @@ export const NOTIFICATIONS: readonly string[] = [
  * or the box. A new name needs a security review.
  */
 export const HOME: readonly string[] = [
-  ...['home.state', 'home.refresh', 'home.open', 'home.cards', 'home.arrange', 'home.log'],
+  ...[
+    'home.state',
+    'home.refresh',
+    'home.open',
+    'home.cards',
+    'home.arrange',
+    'home.log',
+  ],
 ];
 
 /**

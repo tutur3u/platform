@@ -22,7 +22,11 @@ const online = (en: string, vi: string): Tile => ({
  */
 const tiles: Record<AppId, Tile> = {
   lumen: both('Chat, records and graph', 'Trò chuyện, bản ghi và đồ thị'),
-  habits: { connection: 'offline', en: 'Track daily goals', vi: 'Theo dõi mục tiêu mỗi ngày' },
+  habits: {
+    connection: 'offline',
+    en: 'Track daily goals',
+    vi: 'Theo dõi mục tiêu mỗi ngày',
+  },
   tasks: both('Plan tasks', 'Lên kế hoạch'),
   calendar: both('Plan events', 'Xếp lịch'),
   notes: both('Write notes', 'Ghi ý tưởng'),

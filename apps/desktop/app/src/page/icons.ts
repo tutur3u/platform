@@ -1,9 +1,13 @@
 /** Shapes from Lucide 1.61.0 (ISC licence), the icon set of the web apps. */
 export const ICONS = {
-  conversation: '<path d="M21 11.5a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.4-5a9 9 0 1 1 16.6-4.5Z"/>',
-  records: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
-  graph: '<circle cx="6" cy="7" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="13" cy="18" r="3"/><path d="m8 9 3 6m3-1 3-5M9 7l6-1"/>',
-  memory: '<path d="M12 5a3 3 0 0 0-6 0 4 4 0 0 0-2 7 4 4 0 0 0 2 7 3 3 0 0 0 6 0V5a3 3 0 0 1 6 0 4 4 0 0 1 2 7 4 4 0 0 1-2 7 3 3 0 0 1-6 0M8 10a4 4 0 0 0 4-4m4 9a4 4 0 0 1-4-4"/>',
+  conversation:
+    '<path d="M21 11.5a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.4-5a9 9 0 1 1 16.6-4.5Z"/>',
+  records:
+    '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/>',
+  graph:
+    '<circle cx="6" cy="7" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="13" cy="18" r="3"/><path d="m8 9 3 6m3-1 3-5M9 7l6-1"/>',
+  memory:
+    '<path d="M12 5a3 3 0 0 0-6 0 4 4 0 0 0-2 7 4 4 0 0 0 2 7 3 3 0 0 0 6 0V5a3 3 0 0 1 6 0 4 4 0 0 1 2 7 4 4 0 0 1-2 7 3 3 0 0 1-6 0M8 10a4 4 0 0 0 4-4m4 9a4 4 0 0 1-4-4"/>',
   mac: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
   tasks: '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',
   calendar:

@@ -133,8 +133,16 @@ async function all() {
     await until(() => pages.state === 'open', 'open');
     await until(async () => (await tiles()) > 20, 'the apps');
     assert.equal(pages.item, 'apps');
-    assert.equal(await run(`document.querySelector('[data-app-title] > span').textContent`), await run('document.title'));
-    assert.equal(await run(`document.querySelector('[data-app-title]').offsetHeight`), 52);
+    assert.equal(
+      await run(
+        `document.querySelector('[data-app-title] > span').textContent`
+      ),
+      await run('document.title')
+    );
+    assert.equal(
+      await run(`document.querySelector('[data-app-title]').offsetHeight`),
+      52
+    );
     assert.equal(await run('location.origin'), 'tuturuuu-pages://app');
   });
   await check('the page has no way to write a file by itself', async () => {
@@ -200,7 +208,10 @@ async function all() {
     });
     contents.sendInputEvent({ type: 'keyUp', keyCode: 'B' });
     await until(async () => (await wide()) === 72, 'folded');
-    assert.equal(await run(`document.querySelector('[data-app-title]').offsetHeight`), 52);
+    assert.equal(
+      await run(`document.querySelector('[data-app-title]').offsetHeight`),
+      52
+    );
     await picture('column-folded');
     contents.sendInputEvent({
       type: 'keyDown',

@@ -1,6 +1,12 @@
 // Offline intake only. These pins grant no permission to package or run Cua.
 import assert from 'node:assert/strict';
-import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { digest } from './release.mjs';
@@ -34,7 +40,11 @@ export function verifyCua(directory) {
       const info = fstatSync(file);
       assert.ok(info.isFile() && info.nlink === 1, 'Expected a private file');
       assert.equal(info.size, size, 'Unexpected size for ' + name);
-      assert.equal(digest(readFileSync(file)), sha256, 'Wrong SHA-256 for ' + name);
+      assert.equal(
+        digest(readFileSync(file)),
+        sha256,
+        'Wrong SHA-256 for ' + name
+      );
     } finally {
       closeSync(file);
     }

@@ -10,10 +10,19 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
-  embed, identity, inventory, paths, pin, signingInput,
+  embed,
+  identity,
+  inventory,
+  paths,
+  pin,
+  signingInput,
 } from './bundle.mjs';
 import {
-  helper, parent, releaseSource, requirement, verify,
+  helper,
+  parent,
+  releaseSource,
+  requirement,
+  verify,
 } from './release.mjs';
 
 test('absent release pin leaves the ordinary package alone', () => {
@@ -25,38 +34,54 @@ test('absent release pin leaves the ordinary package alone', () => {
 test('both Swift callers require the exact parent, team, leaf and Developer ID chain', () => {
   const cases = [
     ['Sources/Shared/Unlocked.swift', parent, '        let rule = "old"'],
-    ['Sources/Act/Parent.swift', helper, [
-      "    /// Apple's chain, development",
-      '    static let rule = "old"',
-      '        + "old"',
-      '        + "old"',
-    ].join('\n')],
+    [
+      'Sources/Act/Parent.swift',
+      helper,
+      [
+        "    /// Apple's chain, development",
+        '    static let rule = "old"',
+        '        + "old"',
+        '        + "old"',
+      ].join('\n'),
+    ],
   ];
   for (const [file, id, before] of cases) {
     const after = releaseSource(file, Buffer.from(before));
     assert.ok(after.includes(JSON.stringify(requirement(id)).slice(1, -1)));
-    assert.ok(after.includes(String.raw`certificate leaf = H\"\(Signer.certificate)\"`));
+    assert.ok(
+      after.includes(String.raw`certificate leaf = H\"\(Signer.certificate)\"`)
+    );
     assert.ok(!after.includes('old'));
     assert.throws(() => releaseSource(file, Buffer.from('unexpected')));
-    assert.throws(() => releaseSource(file, Buffer.from(before + '\n' + before)));
+    assert.throws(() =>
+      releaseSource(file, Buffer.from(before + '\n' + before))
+    );
   }
   assert.throws(() => requirement(parent + '.trial'));
 });
 
 test('a broken signature fails even when the app name is correct', () => {
   for (const id of [parent, helper]) {
-    assert.throws(() => verify('fixture.app', id, (file, args) => {
-      assert.equal(file, '/usr/bin/codesign');
-      assert.deepEqual(args, [
-        '--verify', '--deep', '--strict', '-R',
-        '=anchor apple generic and identifier "' + id +
-        '" and certificate 1[field.1.2.840.113635.100.6.2.6] exists' +
-        ' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' +
-        ' and certificate leaf[subject.OU] = "8H6TTBD6T8"',
-        'fixture.app',
-      ]);
-      throw new Error('invalid signature');
-    }), /invalid signature/u);
+    assert.throws(
+      () =>
+        verify('fixture.app', id, (file, args) => {
+          assert.equal(file, '/usr/bin/codesign');
+          assert.deepEqual(args, [
+            '--verify',
+            '--deep',
+            '--strict',
+            '-R',
+            '=anchor apple generic and identifier "' +
+              id +
+              '" and certificate 1[field.1.2.840.113635.100.6.2.6] exists' +
+              ' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists' +
+              ' and certificate leaf[subject.OU] = "8H6TTBD6T8"',
+            'fixture.app',
+          ]);
+          throw new Error('invalid signature');
+        }),
+      /invalid signature/u
+    );
   }
 });
 
@@ -76,7 +101,8 @@ test('reject wrong helper ID, team, development certificate and failed inspectio
     stderr.replace('Developer ID Application', 'Apple Development'),
     stderr.replace('Timestamp=', 'Other='),
     stderr.replace(hash, 'bad'),
-  ]) assert.throws(() => identity({ status: 0, stderr: wrong }));
+  ])
+    assert.throws(() => identity({ status: 0, stderr: wrong }));
   assert.throws(() => identity({ status: 1, stderr }));
 });
 
