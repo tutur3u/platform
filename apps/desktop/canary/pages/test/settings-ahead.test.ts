@@ -34,11 +34,22 @@ async function call(name: string, given: Given) {
   return { ok: true, value: given.app ? { known, failed: [] } : known };
 }
 const soon = () => new Promise((resolve) => setTimeout(resolve, 1));
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+const idle = (client: QueryClient) =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      if (client.isFetching()) return;
+      unsubscribe();
+      resolve();
+    };
+    const unsubscribe = client.getQueryCache().subscribe(done);
+    done();
+  });
+
+// Each listener awaits its own account refresh, including any new answers.
+const notify = () => Promise.all(mac.changed.map((run) => run()));
 const signIn = async (person: string | null) => {
   Object.assign(mac, { person, known: {} });
-  for (const run of mac.changed) run();
-  await settle();
+  await notify();
 };
 
 const before = Object.getOwnPropertyDescriptor(globalThis, 'window');
@@ -81,7 +92,7 @@ function started() {
 
 test('the account is asked once, and only when the first page is there', async () => {
   const { client, has } = started();
-  await settle();
+  await idle(client);
   expect(mac.asked).toEqual([]);
   await askAhead(client);
   await askAhead(client);
@@ -116,8 +127,7 @@ test('nothing of one person is left for the next, or for nobody', async () => {
 test('another change on this Mac asks nobody again', async () => {
   const { client } = started();
   await askAhead(client);
-  for (const run of mac.changed) run();
-  await settle();
+  await notify();
   expect(mac.asked.length).toBe(ALL.length);
 });
 
@@ -131,7 +141,7 @@ test('what failed leaves nothing behind, and the page asks itself', async () => 
 
 test('a page that opens meanwhile is asked for as an open page', async () => {
   const { client } = started();
-  await settle();
+  await idle(client);
   const ahead = askAhead(client);
   await soon();
   // What the page does when it opens, with the question that is under way.
@@ -155,9 +165,10 @@ test('nothing of one person stays on a page that was open', async () => {
   // What the answer itself holds says nobody's name, so it is marked here.
   const page = new QueryObserver(client, { queryKey, queryFn });
   const leave = page.subscribe(() => {});
-  await settle();
+  await idle(client);
   client.setQueryData(queryKey, ['of anna']);
   await signIn(null);
+  await idle(client);
   expect(inside()).not.toContain('anna');
   leave();
   await signIn('ben');
