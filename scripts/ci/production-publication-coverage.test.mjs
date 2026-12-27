@@ -373,15 +373,21 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
   for (const driver of [false, true]) {
     const root = fixtureRoot(t, { driver });
     const before = productionPublicationCoverage(root, undefined, {});
+    const expectedProblems = driver
+      ? []
+      : ['chat', 'forms', 'inventory', 'marketing', 'workspace'].map(
+          (app) =>
+            `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; no automatic production publisher exists)`
+        );
+    const problems = () =>
+      productionPublicationCoverageProblems({ rootDir: root });
+    assert.deepEqual(problems(), expectedProblems);
     rmSync(join(root, '.github/workflows/vercel-production.yaml'));
     assert.deepEqual(
       productionPublicationCoverage(root, undefined, {}),
       before
     );
-    assert.deepEqual(
-      productionPublicationCoverageProblems({ rootDir: root }),
-      []
-    );
+    assert.deepEqual(problems(), expectedProblems);
   }
 });
 
