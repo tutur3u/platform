@@ -66,6 +66,10 @@ describe('worlds paths', () => {
     expect(withWorldsLocale('/worlds/explore?booth=b2', 'vi')).toBe(
       '/worlds/explore?booth=b2&lang=vi'
     );
+    // After the skip link the current URL carries its fragment.
+    expect(
+      withWorldsLocale('/worlds/explore?lang=en&booth=5#worlds-main', 'vi')
+    ).toBe('/worlds/explore?lang=vi&booth=5');
   });
 });
 

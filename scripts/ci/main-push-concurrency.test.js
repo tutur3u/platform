@@ -51,7 +51,7 @@ test('Desktop Canary runs on its schedule or by dispatch and preserves an active
     'schedule',
     'workflow_dispatch',
   ]);
-  assert.deepEqual(desktop.on.schedule, [{ cron: '17 */4 * * *' }]);
+  assert.deepEqual(desktop.on.schedule, [{ cron: '30 */4 * * *' }]);
   assert.equal(pushesMain(desktop), false);
   assert.equal(desktop.concurrency['cancel-in-progress'], false);
 });

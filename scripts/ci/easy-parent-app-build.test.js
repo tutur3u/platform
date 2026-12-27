@@ -47,7 +47,7 @@ function problems({ jobs, ...shared }) {
 
   rule(
     same(Object.keys(on), ['schedule', 'push', 'workflow_dispatch']) &&
-      same(on.schedule, [{ cron: '7 1,5,9,13,17,21 * * *' }]) &&
+      same(on.schedule, [{ cron: '30 2,6,10,14,18,22 * * *' }]) &&
       same(on.push, { branches: ['main'], paths: [APP + '/**'] }),
     'Vietnam timer, main app pushes and manual dispatch'
   );

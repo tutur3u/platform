@@ -2,6 +2,7 @@ import type { World } from '@tuturuuu/worlds';
 import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
 import {
   isRoomScope,
+  ROOM_LEASE_SECONDS,
   type RoomScope,
   roomName,
   verifyRoomAdmission,
@@ -22,7 +23,13 @@ import {
 export const EDUFEST_HALL_REVISION = 'edufest-hall-v1';
 
 export type RoomEvent =
-  | { type: 'ready'; self: Peer; peers: Peer[]; leaseUntil: number }
+  | {
+      type: 'ready';
+      self: Peer;
+      peers: Peer[];
+      leaseUntil: number;
+      leaseSeconds?: number;
+    }
   | { type: 'peer'; peer: Peer }
   | { type: 'leave'; id: string }
   | { type: 'position'; self: Peer };
@@ -218,24 +225,41 @@ export function createWorldRoom(
       if (admission.expiresAt * 1000 <= now)
         return new Response(null, { status: 401 });
       const entries = this.activePlayers(now);
-      if (entries.some(({ player }) => player.actorId === admission.actorId))
-        return new Response(null, { status: 409 });
+      const replaced: SocketEntry[] = [];
+      const remaining: SocketEntry[] = [];
+      for (const entry of entries) {
+        if (entry.player.actorId === admission.actorId) replaced.push(entry);
+        else remaining.push(entry);
+      }
       const spawn = room.world.spawns[0];
-      if (entries.length >= ROOM_CAPACITY)
+      if (remaining.length >= ROOM_CAPACITY)
         return new Response(null, { status: 429 });
       if (!spawn) return new Response(null, { status: 503 });
+
+      for (const stale of replaced) {
+        stale.socket.serializeAttachment(null);
+        stale.socket.close(1000, 'Replaced by newer admission');
+        this.notifyDeparture(stale.player, remaining);
+      }
 
       const player = createPlayer(admission, spawn, now);
       const { server, response } = options.upgrade();
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment(player);
-      const neighbors = entries.filter((entry) => nearby(player, entry.player));
+      const neighbors = remaining.filter((entry) =>
+        nearby(player, entry.player)
+      );
       const self = publicPeer(player);
+      const leaseSeconds = Math.max(
+        0,
+        Math.min(ROOM_LEASE_SECONDS, player.leaseUntil - Math.floor(now / 1000))
+      );
       send(server, {
         type: 'ready',
         self,
         peers: neighbors.map((entry) => publicPeer(entry.player)),
         leaseUntil: player.leaseUntil,
+        leaseSeconds,
       });
       for (const { socket } of neighbors)
         send(socket, { type: 'peer', peer: self });

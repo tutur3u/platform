@@ -71,6 +71,8 @@ import { en as enAppearance } from '../app/texts/appearance';
 import { en as enContacts } from '../app/texts/contacts';
 import { en as enContactsSettings } from '../app/texts/contacts-settings';
 import { en as enNotices } from '../app/texts/notices';
+import { en as enValActions } from '../app/texts/val-actions';
+import { en as enVal } from '../app/texts/val';
 import { en as enLabs } from '../app/texts/labs';
 import { en as enOwnHome } from '../app/texts/own-home';
 import { en as enStorage } from '../app/texts/storage';
@@ -103,6 +105,8 @@ export const en = {
   ...enNotifications,
   ...enStorage,
   ...enLabs,
+  ...enVal,
+  ...enValActions,
   ...enOwnHome,
   ...enContacts,
   ...enContactsSettings,
