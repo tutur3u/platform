@@ -528,10 +528,10 @@ test(
   '148 historical GitHub runs with scaled REST reads finish below the scaled time cap',
   { timeout: 15_000 },
   async (t) => {
-    // 100x time scale: 10ms simulated REST read represents a 1,000ms call,
-    // exercising identical 148-run / 6-slot concurrency math without 45s sleep.
-    const unitMs = 10;
-    const capMs = 60 * unitMs * 5;
+    // 50x proportional time scale: 20ms simulated REST read represents a 1,000ms
+    // call with an exact 60x proportional cap (1,200ms for 60s) and no extra slack.
+    const unitMs = 20;
+    const capMs = 60 * unitMs;
     const candidates = Array.from({ length: 148 }, (_, index) =>
       runOf(currentRun - index)
     );
