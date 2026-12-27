@@ -14,8 +14,8 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { boundedJson } from './wave1-native-publish.mjs';
 import {
+  assertWave1ReleaseRef,
   wave1EffectFence,
-  wave1ReleaseRef,
 } from './wave1-independent-publication.mjs';
 import { readAllDeployments } from './wave1-native-production-guards.mjs';
 import {
@@ -53,7 +53,7 @@ export async function recoverPublication({
   fetcher = fetch,
   sleep,
 }) {
-  assert.equal(env.GITHUB_REF, wave1ReleaseRef(env, sha));
+  assertWave1ReleaseRef(env, sha);
   assert.equal(env.PUBLICATION_ENVIRONMENT, `wave1-${app}-production`);
   assert.equal(env.GITHUB_SHA, sha);
   const token = env.WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN;

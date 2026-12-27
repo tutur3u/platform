@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { productionPublicationHold } from './production-publication-policy.ts';
-import { wave1ReleaseRef } from './wave1-independent-publication.mjs';
+import { assertWave1ReleaseRef } from './wave1-independent-publication.mjs';
 import { publicInputsDigest, verify } from './wave1-native-artifact.mjs';
 import { assertRouteFree } from './wave1-native-production-topology.mjs';
 
@@ -26,7 +26,7 @@ export function productionInputs({ app, sha, mode, env, appRoot, mark }) {
     'Production publication is held'
   );
   mark('GitHub release ref', 'ref admitted for this release');
-  assert.equal(env.GITHUB_REF, wave1ReleaseRef(env, sha));
+  assertWave1ReleaseRef(env, sha);
   mark('GitHub publication event', 'push or workflow_dispatch');
   // A planner push calls the publisher; a manual dispatch is recovery.
   assert.ok(
