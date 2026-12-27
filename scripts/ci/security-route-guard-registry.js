@@ -101,17 +101,11 @@ const RESULT_GUARDS = {
     denials: ['ok'],
   },
   requireHiveAccess: {
-    files: [
-      'apps/hive/src/app/api/v1/hive/_shared.ts',
-      'packages/auth/src/hive-access.ts',
-    ],
+    files: ['apps/hive/src/app/api/v1/hive/_shared.ts'],
     denials: ['ok'],
   },
   requireHiveAdmin: {
-    files: [
-      'apps/hive/src/app/api/v1/hive/_shared.ts',
-      'packages/auth/src/hive-access.ts',
-    ],
+    files: ['apps/hive/src/app/api/v1/hive/_shared.ts'],
     denials: ['ok'],
   },
   requireLabsAccess: {

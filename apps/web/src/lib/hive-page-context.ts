@@ -1,15 +1,10 @@
-import {
-  resolveWebHiveAccess,
-  type WebHiveAccessResolution,
-} from '@tuturuuu/auth/hive-access';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
-
-export { resolveWebHiveAccess, type WebHiveAccessResolution };
 
 export type WebHiveWorkspace = NonNullable<
   Awaited<ReturnType<typeof getWorkspace>>
@@ -32,6 +27,53 @@ export interface WebHivePageContext {
   };
   workspace: WebHiveWorkspace;
   wsId: string;
+}
+
+export type WebHiveAccessResolution =
+  | {
+      error: true;
+    }
+  | {
+      hasAccess: boolean;
+      isAdmin: boolean;
+      isMember: boolean;
+    };
+
+export async function resolveWebHiveAccess({
+  userId,
+  sbAdmin,
+}: {
+  userId: string;
+  sbAdmin: TypedSupabaseClient;
+}): Promise<WebHiveAccessResolution> {
+  const [
+    { data: member, error: memberError },
+    { data: role, error: roleError },
+  ] = await Promise.all([
+    sbAdmin
+      .from('hive_members')
+      .select('enabled')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    sbAdmin
+      .from('platform_user_roles')
+      .select('enabled, allow_role_management')
+      .eq('user_id', userId)
+      .maybeSingle(),
+  ]);
+
+  if (memberError || roleError) {
+    return { error: true };
+  }
+
+  const isAdmin = !!role?.enabled && !!role.allow_role_management;
+  const isMember = !!member?.enabled;
+
+  return {
+    isAdmin,
+    isMember,
+    hasAccess: isAdmin || isMember,
+  };
 }
 
 export async function getWebHivePageContext(

@@ -129,7 +129,7 @@
       "accessDescription": "Labs chạy mô phỏng tác nhân cho các nhà nghiên cứu được duyệt. Hãy cho chúng tôi biết bạn định nghiên cứu gì.",
       "accessNone": "Chưa yêu cầu",
       "accessPending": "Đang chờ duyệt",
-      "accessPendingHint": "Đã lưu yêu cầu. Chúng tôi sẽ báo khi quyền truy cập được mở.",
+      "accessPendingHint": "Đã lưu yêu cầu.",
       "accessRejected": "Chưa được duyệt",
       "accessRejectedHint": "Bạn có thể gửi yêu cầu mới kèm thêm chi tiết.",
       "accessRequestLink": "Yêu cầu quyền truy cập",

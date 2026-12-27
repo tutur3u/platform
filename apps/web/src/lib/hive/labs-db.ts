@@ -6,6 +6,9 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 const EVENT_LIMIT = 100;
+// The REST layer returns at most `max_rows` rows per request.
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 20;
 
 export function isHiveUuid(value: string) {
   return UUID_REGEX.test(value);
@@ -23,6 +26,25 @@ async function read<T>(
   const { data, error } = await query;
   if (error) throw new Error(`Labs query failed: ${error.message}`);
   return data as T;
+}
+
+/** Reads every row of an ordered query, failing instead of truncating. */
+async function readAll<T>(
+  query: () => {
+    range: (
+      from: number,
+      to: number
+    ) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+  }
+) {
+  const rows: T[] = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const from = page * PAGE_SIZE;
+    const next = await read<T[]>(query().range(from, from + PAGE_SIZE - 1));
+    rows.push(...next);
+    if (next.length < PAGE_SIZE) return rows;
+  }
+  throw new Error('Labs query returned too many rows');
 }
 
 /** The REST layer returns `bytea` columns as `\\x`-prefixed hex text. */
@@ -267,10 +289,12 @@ export async function upsertHiveAccessRequest(input: {
 
 export async function listHiveServers(isAdmin: boolean) {
   const db = await labsDb();
-  const query = db.from('worlds_labs_servers').select(SERVER_COLUMNS);
-  return read<HiveServerRow[]>(
-    (isAdmin ? query : query.eq('enabled', true)).order('created_at')
-  );
+  return readAll<HiveServerRow>(() => {
+    const query = db.from('worlds_labs_servers').select(SERVER_COLUMNS);
+    return (isAdmin ? query : query.eq('enabled', true))
+      .order('created_at')
+      .order('id');
+  });
 }
 
 export async function getHiveServer(serverId: string) {
@@ -301,38 +325,41 @@ export async function getHiveSnapshot(serverId: string) {
       read<HiveWorldEventRow[]>(
         forServer(
           'worlds_labs_world_events',
-          'id, server_id, actor_user_id, op_seq, revision, event_type, payload, created_at'
+          'id, server_id, actor_user_id, op_seq, revision, event_type, payload, research_session_id, created_at'
         )
           .order('op_seq', { ascending: false })
           .limit(EVENT_LIMIT)
       ),
-      read<HiveNpcRow[]>(
+      readAll<HiveNpcRow>(() =>
         forServer(
           'worlds_labs_npcs',
           'id, server_id, name, role, model, backstory, system_prompt, memory_enabled, backstory_enabled, custom_prompt_enabled, position, settings, status, created_at'
-        ).order('created_at')
+        )
+          .order('created_at')
+          .order('id')
       ),
-      read<unknown[]>(
-        forServer(
-          'worlds_labs_warehouses',
-          'id, name, position, capacity'
-        ).order('created_at')
+      readAll<unknown>(() =>
+        forServer('worlds_labs_warehouses', 'id, name, position, capacity')
+          .order('created_at')
+          .order('id')
       ),
-      read<unknown[]>(
+      readAll<unknown>(() =>
         forServer(
           'worlds_labs_crop_instances',
           'id, crop_type, position, growth_stage, max_growth_stage, needs_water, health, watered_at, ready_at, harvested_at'
         )
           .is('harvested_at', null)
           .order('planted_at')
+          .order('id')
       ),
-      read<unknown[]>(
+      readAll<unknown>(() =>
         forServer(
           'worlds_labs_inventory_items',
           'owner_type, owner_id, item_type, quantity'
         )
           .order('owner_type')
           .order('item_type')
+          .order('id')
       ),
     ]);
 
@@ -349,7 +376,7 @@ export async function getHiveSnapshot(serverId: string) {
 
 export async function listHiveResearchSessions(input: { serverId: string }) {
   const db = await labsDb();
-  const sessions = await read<HiveResearchSessionRow[]>(
+  const sessions = await readAll<HiveResearchSessionRow>(() =>
     db
       .from('worlds_labs_research_sessions')
       .select(
@@ -358,6 +385,7 @@ export async function listHiveResearchSessions(input: { serverId: string }) {
       .eq('server_id', input.serverId)
       .neq('status', 'archived')
       .order('started_at', { ascending: false })
+      .order('id')
   );
 
   // The running session leads; the rest stay newest first.

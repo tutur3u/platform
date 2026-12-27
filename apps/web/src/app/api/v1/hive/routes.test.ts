@@ -1,3 +1,8 @@
+import {
+  APP_LOGOUT_COOKIE_NAME,
+  APP_SESSION_COOKIE_NAME,
+  createAppSessionToken,
+} from '@tuturuuu/auth/app-session';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,12 +13,31 @@ const mocks = vi.hoisted(() => ({
   getMember: vi.fn(),
   getServer: vi.fn(),
   getSnapshot: vi.fn(),
+  isSuspended: vi.fn(),
   listResearchSessions: vi.fn(),
   listServers: vi.fn(),
   upsertAccessRequest: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
+  resolveAuthenticatedSessionUser: async (client: {
+    auth: { getUser: () => Promise<{ data: { user: unknown } }> };
+  }) => ({
+    user: (await client.auth.getUser()).data.user,
+    authError: null,
+  }),
+}));
+vi.mock('@tuturuuu/utils/abuse-protection/user-suspension', () => ({
+  checkUserSuspension: async () => ({ suspended: false }),
+  isUserCurrentlySuspended: (...args: unknown[]) => mocks.isSuspended(...args),
+}));
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: async () => ({ allowed: true }),
+}));
+
 vi.mock('@tuturuuu/supabase/next/server', () => ({
+  getBearerAccessToken: () => null,
   createAdminClient: (...args: unknown[]) => mocks.createAdminClient(...args),
   createClient: (...args: unknown[]) => mocks.createClient(...args),
 }));
@@ -101,14 +125,18 @@ function stubAuth(role: 'none' | 'no-hive' | 'member' | 'admin') {
 function nextReq(
   path: string,
   method: 'GET' | 'POST' = 'GET',
-  body?: unknown
+  body?: unknown,
+  cookies: string[] = []
 ): NextRequest {
   return new NextRequest(`https://tuturuuu.com${path}`, {
     method,
     ...(body !== undefined && {
       body: JSON.stringify(body),
-      headers: { 'content-type': 'application/json' },
     }),
+    headers: {
+      'content-type': 'application/json',
+      ...(cookies.length > 0 && { cookie: cookies.join('; ') }),
+    },
   });
 }
 
@@ -118,6 +146,9 @@ function serverParams(serverId = SERVER_ID) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'fixture-coordination-secret');
+  vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://labs-fixture.supabase.co');
+  mocks.isSuspended.mockResolvedValue(false);
   mocks.getMember.mockResolvedValue(null);
   mocks.getAccessRequest.mockResolvedValue(null);
   mocks.upsertAccessRequest.mockResolvedValue({
@@ -269,6 +300,51 @@ describe('Web Labs Hive routes — access boundaries', () => {
       });
     }
     expect(mocks.upsertAccessRequest).not.toHaveBeenCalled();
+  });
+
+  it('keeps a website session that carries another app cookie', async () => {
+    stubAuth('member');
+    const foreign = createAppSessionToken({
+      targetApp: 'mail',
+      userId: USER_ID,
+    }).token;
+
+    const res = await serversRoute.GET(
+      nextReq('/api/v1/hive/servers', 'GET', undefined, [
+        'sb-labs-fixture-auth-token=session',
+        `${APP_SESSION_COOKIE_NAME}=${foreign}`,
+      ])
+    );
+
+    expect(res.status).toBe(200);
+  });
+
+  it('refuses a signed-out browser with a leftover app token', async () => {
+    stubAuth('member');
+    const leftover = createAppSessionToken({
+      targetApp: 'hive',
+      userId: USER_ID,
+    }).token;
+
+    const res = await serversRoute.GET(
+      nextReq('/api/v1/hive/servers', 'GET', undefined, [
+        `${APP_LOGOUT_COOKIE_NAME}=1`,
+        `${APP_SESSION_COOKIE_NAME}=${leftover}`,
+      ])
+    );
+
+    expect(res.status).toBe(401);
+    expect(mocks.listServers).not.toHaveBeenCalled();
+  });
+
+  it('refuses a suspended member', async () => {
+    stubAuth('member');
+    mocks.isSuspended.mockResolvedValue(true);
+
+    const res = await serversRoute.GET(nextReq('/api/v1/hive/servers'));
+
+    expect(res.status).toBe(403);
+    expect(mocks.listServers).not.toHaveBeenCalled();
   });
 
   it('returns bytea CRDT columns as base64', async () => {

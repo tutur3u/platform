@@ -1,7 +1,15 @@
+import {
+  getAppSessionTokenFromRequest,
+  verifyAppSessionToken,
+} from '@tuturuuu/auth/app-session';
 import { getHiveObjectStateFootprintValidationError } from '@tuturuuu/realtime/hive';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types/db';
-import type { NextRequest } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import type {
   HiveAccessRequestRow,
@@ -11,14 +19,8 @@ import type {
   HiveServerRow,
   HiveWorldEventRow,
 } from '@/lib/hive/types';
+import { resolveWebHiveAccess } from '@/lib/hive-page-context';
 import { withRequestLogDrain } from '@/lib/infrastructure/log-drain';
-
-export {
-  type HiveAccess,
-  requireHiveAccess,
-  requireHiveAdmin,
-  resolveHiveRequestUser,
-} from '@tuturuuu/auth/hive-access';
 
 export {
   signHiveRealtimeToken,
@@ -299,6 +301,57 @@ export const hivePairQueueRunSchema = z.object({
   world: hiveWorldSchema,
 });
 
+export type HiveAccess = {
+  isAdmin: boolean;
+  isMember: boolean;
+  sbAdmin: TypedSupabaseClient;
+  user: {
+    email?: string | null;
+    id: string;
+  };
+};
+
+export async function resolveHiveRequestUser(request: NextRequest) {
+  const appSessionToken = getAppSessionTokenFromRequest(request);
+
+  if (appSessionToken) {
+    const verification = verifyAppSessionToken(appSessionToken, {
+      targetApp: 'hive',
+    });
+
+    if (!verification.ok) {
+      return {
+        error: new Error(verification.error),
+        user: null,
+      };
+    }
+
+    return {
+      error: null,
+      user: {
+        email: verification.claims.email ?? null,
+        id: verification.claims.sub,
+      },
+    };
+  }
+
+  const supabase = await createClient(request);
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+
+  return {
+    error,
+    user: user?.id
+      ? {
+          email: user.email ?? null,
+          id: user.id,
+        }
+      : null,
+  };
+}
+
 export async function syncSupabaseHiveMember(
   sbAdmin: TypedSupabaseClient,
   input: {
@@ -326,6 +379,78 @@ export function withHiveRoute(
   handler: () => Promise<Response>
 ) {
   return withRequestLogDrain({ request, route }, handler);
+}
+
+export async function requireHiveAccess(request: NextRequest) {
+  const { error, user } = await resolveHiveRequestUser(request);
+
+  if (error || !user?.id) {
+    return {
+      ok: false as const,
+      response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const accessResult = await resolveWebHiveAccess({
+    sbAdmin,
+    userId: user.id,
+  });
+
+  if ('error' in accessResult) {
+    console.error('Failed to resolve Hive access', {
+      userId: user.id,
+    });
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: 'Failed to resolve Hive access' },
+        { status: 500 }
+      ),
+    };
+  }
+
+  const access = {
+    isAdmin: accessResult.isAdmin,
+    isMember: accessResult.isMember,
+    sbAdmin,
+    user,
+  };
+
+  if (!(access.isAdmin || access.isMember)) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: 'Hive access required' },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return {
+    access,
+    ok: true as const,
+  };
+}
+
+export async function requireHiveAdmin(request: NextRequest) {
+  const result = await requireHiveAccess(request);
+
+  if (!result.ok) {
+    return result;
+  }
+
+  if (!result.access.isAdmin) {
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: 'Hive admin access required' },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return result;
 }
 
 export function slugifyHiveServerName(name: string) {

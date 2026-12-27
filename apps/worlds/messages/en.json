@@ -129,7 +129,7 @@
       "accessDescription": "Labs runs agent simulations for approved researchers. Tell us what you plan to study.",
       "accessNone": "Not requested",
       "accessPending": "Pending review",
-      "accessPendingHint": "Request saved. We'll let you know once access is open.",
+      "accessPendingHint": "Request saved.",
       "accessRejected": "Not approved",
       "accessRejectedHint": "You can send a new request with more detail.",
       "accessRequestLink": "Request access",
