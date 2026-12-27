@@ -104,6 +104,14 @@ test('distribution identities stay separate when building the private app', asyn
         builder.files.includes('!dist/main/no-private-update.js'),
         canary
       );
+      assert.equal(main.includes("from './val/account.ts'"), canary);
+      assert.equal(main.includes("from './no-val.ts'"), !canary);
+      assert.equal(builder.files.includes('!dist/main/val/**'), !canary);
+      assert.equal(
+        builder.files.includes('!dist/preload/val-key.cjs'),
+        !canary
+      );
+      assert.equal(builder.files.includes('!dist/main/no-val.js'), canary);
     }
     assert.equal(config.PRODUCT_NAME, product);
     assert.equal(builder.productName, product);

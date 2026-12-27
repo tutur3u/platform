@@ -3,6 +3,7 @@ import {
   type Identity,
   identityOf,
   isAuthCookie,
+  signInLastsMs,
 } from './identity.ts';
 
 /** One sign-in change arrives as several cookie events. */
@@ -17,6 +18,7 @@ export type SignInNews = {
 };
 
 type Options = SignInNews & {
+  onExpiry?(until: number): void;
   read(): Promise<readonly CookieLike[]>;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
@@ -26,6 +28,7 @@ type Options = SignInNews & {
 export function watchSignIn({
   read,
   onChanging,
+  onExpiry,
   onSettled,
   setTimer = setTimeout,
   clearTimer = (timer) => clearTimeout(timer as NodeJS.Timeout),
@@ -35,7 +38,8 @@ export function watchSignIn({
   let timer: unknown = null;
 
   const settle = async (mine: number, sure: boolean) => {
-    const next = await read().then(identityOf, () => undefined);
+    const cookies = await read().catch(() => undefined);
+    const next = cookies && identityOf(cookies);
     if (mine !== round) return;
     if (next === null && known && !sure) {
       timer = setTimer(() => void settle(mine, true), SIGNED_OUT_RECHECK_MS);
@@ -43,6 +47,11 @@ export function watchSignIn({
     }
     const previous = known;
     if (next !== undefined) known = next ?? undefined;
+    if (onExpiry) {
+      const now = Date.now();
+      const left = next && cookies ? signInLastsMs(cookies, now) : 0;
+      onExpiry(left > 0 ? now + left : 0);
+    }
     onSettled(next, previous);
   };
 

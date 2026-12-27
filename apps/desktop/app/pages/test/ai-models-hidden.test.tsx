@@ -13,6 +13,8 @@ Object.assign(window, {
   tuturuuu: {
     call: async (name: string) => {
       asked.push(name);
+      if (name === 'val.keyState')
+        return { ok: true, value: { on: false, saved: true, round: 1 } };
       return { ok: true, value: { code: 'failed' } };
     },
   },
@@ -66,11 +68,12 @@ test('built ahead behind another page, it asks this Mac for nothing', async () =
   expect(asked).toEqual([]);
 
   await show('visible');
-  expect(asked).toEqual(['models.state']);
+  expect(document.body.textContent).toContain('Delete key');
+  expect([...asked].sort()).toEqual(['models.state', 'val.keyState']);
 
   await show('hidden');
   await news();
-  expect(asked).toEqual(['models.state']);
+  expect([...asked].sort()).toEqual(['models.state', 'val.keyState']);
   root.unmount();
   await settle();
 });

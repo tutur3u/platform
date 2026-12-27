@@ -3,6 +3,7 @@ import {
   isApart,
   isApartApp,
   type Named,
+  SHARED_APPS,
 } from '../../shared/apps/apart.ts';
 import { TEAM_SCREENS } from '../../shared/team/screens.ts';
 import type { Kind } from './view.ts';
@@ -44,6 +45,8 @@ export const SETTINGS: readonly string[] = [
   ...['choices.state', 'choices.load', 'choices.set'],
   ...['appLock', 'changeAppLock', 'lockNow'],
   ...['notices.state', 'notices.load', 'notices.set'],
+  ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
+  ...['val.switch', 'val.accept', 'val.withdraw'],
   ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
   // A key is typed in a window of the app itself, and no answer holds one.
   ...['models.state', 'models.turnOn', 'models.choose'],
@@ -205,6 +208,22 @@ export function mayAsk(
   at: Named | null = app
 ): boolean {
   if (typeof name !== 'string' || app === null) return false;
+  if (name.startsWith('val.')) {
+    if (view === 'settings' && app === 'settings')
+      return SETTINGS.includes(name);
+    return (
+      view === 'apps' &&
+      at === 'chat' &&
+      SHARED_APPS.some((one) => one === app) &&
+      [
+        'val.catalogue',
+        'val.review',
+        'val.cancel',
+        'val.progress',
+        'val.forget',
+      ].includes(name)
+    );
+  }
   if (isTeams(name))
     return view === 'apps' && app === 'team' && TEAM.includes(name);
   // Only Settings asks about them, and only by the names in its list.
