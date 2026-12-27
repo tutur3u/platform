@@ -158,6 +158,25 @@ const exemptions = [
     reason:
       'Explicit Python tooling download-cache exemption, scoped to the hash-pinned MCP requirements lock; no SDK/build outputs.',
   },
+  {
+    file: '.github/actions/setup-turbo-fallback-cache/snapshot/action.yml',
+    job: 'composite',
+    uses: 'actions/cache/save@',
+    if: "inputs.phase == 'save' && startsWith(steps.plan.outputs.scope, 'pr-') && steps.snapshot.outputs.ready == 'true'",
+    with: {
+      path: `.turbo/snapshot-${expression('steps.plan.outputs.scope')}`,
+      key: [
+        'turbo-v3',
+        expression('runner.os'),
+        expression('runner.arch'),
+        expression('inputs.family'),
+        expression('steps.plan.outputs.scope'),
+        expression('github.sha'),
+      ].join('-'),
+    },
+    reason:
+      'At most 16 MiB of task results per family from a same-repository pull request, saved in its own GitHub ref where main cannot restore them.',
+  },
   ...[
     'lint',
     'type-check',
@@ -186,6 +205,7 @@ function exemptWriter(file, job, step) {
       entry.file === file &&
       entry.job === job &&
       step.uses?.startsWith(entry.uses) &&
+      (!entry.if || step.if === entry.if) &&
       isDeepStrictEqual(step.with, entry.with)
   );
 }
@@ -212,8 +232,13 @@ test('cache inventory includes explicit saves, lookup-only post saves, and setup
     false
   );
   for (const entry of exemptions) {
-    const step = { uses: `${entry.uses}sha`, with: entry.with };
+    const step = { uses: `${entry.uses}sha`, if: entry.if, with: entry.with };
     assert.equal(exemptWriter(entry.file, entry.job, step), entry);
+    if (entry.if)
+      assert.equal(
+        exemptWriter(entry.file, entry.job, { ...step, if: 'always()' }),
+        undefined
+      );
     assert.equal(
       exemptWriter(entry.file, entry.job, {
         ...step,

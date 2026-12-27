@@ -85,6 +85,42 @@ function holdsCredentials(job, workflow = {}) {
   );
 }
 
+const SNAPSHOT_ACTIONS =
+  /^actions\/(?:checkout|download-artifact|cache\/save)@/u;
+const SNAPSHOT_COMMANDS = new Set([
+  'node scripts/ci/turbo-snapshot.js',
+  'node scripts/ci/turbo-snapshot-transfer.js',
+]);
+
+/**
+ * A job that signs, moves or checks cache snapshots holds only the snapshot
+ * credentials and never runs Turbo. It either runs the two reviewed scripts
+ * from its checkout, or uses no action, so no other code reaches it.
+ */
+function handlesSnapshotsOnly(job, workflow) {
+  const steps = job.steps ?? [];
+  const permissions = job.permissions ?? workflow.permissions;
+  return (
+    job.environment === 'turbo-cache-main' &&
+    permissions != null &&
+    typeof permissions === 'object' &&
+    Object.entries(permissions).every(
+      ([scope, access]) => scope === 'contents' && access === 'read'
+    ) &&
+    [...secretNames(job), ...secretNames(workflow.env)].every((name) =>
+      /^TURBO_SNAPSHOT_(?:SIGNING_KEY|ACCESS_ID|ACCESS_SECRET|WORKER_TOKEN)$/u.test(
+        name
+      )
+    ) &&
+    (steps.every((step) => !step.uses) ||
+      steps.every((step) =>
+        step.uses
+          ? SNAPSHOT_ACTIONS.test(step.uses)
+          : SNAPSHOT_COMMANDS.has(step.run?.trim())
+      ))
+  );
+}
+
 /** Why a step may restore a cache, or undefined. */
 function cacheRestore(step) {
   const text = JSON.stringify(step);
@@ -105,7 +141,8 @@ function violations(workflows) {
       const turbo = [...secretNames(job), ...secretNames(workflow.env)].find(
         (secret) => /^TURBO_/iu.test(secret)
       );
-      if (turbo) found.push(`${file} ${name}: Turbo remote cache (${turbo})`);
+      if (turbo && !handlesSnapshotsOnly(job, workflow))
+        found.push(`${file} ${name}: Turbo remote cache (${turbo})`);
       for (const env of [workflow.env, job.env]) {
         const reason = cacheRestore({ env });
         if (reason) found.push(`${file} ${name}: ${reason}`);
@@ -192,6 +229,43 @@ test('the check sees each way a cache comes back', () => {
     job([{ uses: 'actions/setup-python@abc', with: { cache: 'pip' } }]),
   ])
     assert.equal(violations(workflows).length, 1, JSON.stringify(workflows));
+});
+
+test('snapshot credentials are admitted only where no other code runs', () => {
+  const steps = [
+    { uses: 'actions/checkout@abc' },
+    {
+      run: 'node scripts/ci/turbo-snapshot-transfer.js',
+      env: { T: '${{ secrets.TURBO_SNAPSHOT_WORKER_TOKEN }}' },
+    },
+  ];
+  const reviewed = {
+    environment: 'turbo-cache-main',
+    permissions: { contents: 'read' },
+    steps,
+  };
+  const check = (job) => violations({ w: { jobs: { j: job } } }).length;
+  assert.equal(check(reviewed), 0);
+  assert.equal(
+    check({
+      ...reviewed,
+      permissions: {},
+      steps: [{ ...steps[1], run: 'curl https://example.com' }],
+    }),
+    0
+  );
+  for (const change of [
+    { environment: 'production' },
+    { permissions: undefined },
+    { permissions: 'read-all' },
+    { permissions: { contents: 'read', 'id-token': 'write' } },
+    { env: { T: '${{ secrets.TURBO_TOKEN }}' } },
+    { env: { K: '${{ secrets.DEPLOY_KEY }}' } },
+    { steps: [...steps, { run: 'bun turbo run build' }] },
+    { steps: [...steps, { run: 'node scripts/ci/other.js' }] },
+    { steps: [...steps, { uses: 'actions/setup-node@abc' }] },
+  ])
+    assert.equal(check({ ...reviewed, ...change }), 1, JSON.stringify(change));
 });
 
 test('a secret, an environment or id-token makes a job hold credentials', () => {
