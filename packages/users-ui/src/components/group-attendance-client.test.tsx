@@ -274,10 +274,23 @@ describe('GroupAttendanceClient unsaved marks', () => {
   });
 
   it('keeps the mark when only the month shown changes', async () => {
+    // Both months refetch. Only the October range contains the marked lesson.
+    const lessons = [
+      lesson('morning', 'Morning lesson', '02'),
+      lesson('evening', 'Evening lesson', '11'),
+    ];
+    api.sessions.mockImplementation(
+      async (_wsId: string, { from, to }: { from: string; to: string }) => ({
+        data: lessons.filter(
+          ({ startsAt }) =>
+            Date.parse(from) <= Date.parse(startsAt) &&
+            Date.parse(startsAt) < Date.parse(to)
+        ),
+      })
+    );
     const client = await openWithUnsavedMark();
 
     showNextMonth();
-    // The list for the new month does not contain the marked lesson.
     await act(async () => {
       await client.refetchQueries({
         queryKey: ['workspace-user-group-sessions'],
@@ -286,7 +299,14 @@ describe('GroupAttendanceClient unsaved marks', () => {
     });
     await settle();
 
-    expect(api.sessions).toHaveBeenCalled();
+    for (const month of [9, 10]) {
+      expect(api.sessions).toHaveBeenCalledWith(
+        'workspace',
+        expect.objectContaining(
+          attendanceSessionRange(new Date(2026, month, 1))
+        )
+      );
+    }
     expect(screen.getByText('2026 / 11')).toBeDefined();
     expect(toast.warning).not.toHaveBeenCalled();
     expectMarkKept();
@@ -505,9 +525,7 @@ describe('GroupAttendanceClient choice of lesson', () => {
   it('says that the chosen lesson is cancelled', async () => {
     await open([early, evening, cancelled]);
     tapLesson('Lesson 19:00');
-    await settle();
-
-    expect(isLocked()).toBe(true);
+    await waitFor(() => expect(isLocked()).toBe(true));
     expect(screen.getByText(CANCELLED)).toBeDefined();
     expect(screen.queryByText(CHOOSE)).toBeNull();
   });

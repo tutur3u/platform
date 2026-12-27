@@ -146,12 +146,14 @@ export async function buildDetailedTutoringXlsx(
   roster.columns = [{ width: 32 }, { width: 32 }, { width: 28 }, { width: 28 }];
   roster.views = [{ state: 'frozen', ySplit: 1 }];
   const suffix = support.limited ? ' (my sessions only)' : '';
-  roster.addRow([
-    'Student',
-    'Class',
-    'Last completed' + suffix,
-    'Next session' + suffix,
-  ]).font = { bold: true };
+  roster.addRow(
+    [
+      'Student',
+      'Class',
+      'Last completed' + suffix,
+      'Next session' + suffix,
+    ].map((value) => escapeSpreadsheetFormula(value))
+  ).font = { bold: true };
   const slot = (session: SupportRow['last']) =>
     session
       ? [session.session_date, session.start_time].filter(Boolean).join(' ')
