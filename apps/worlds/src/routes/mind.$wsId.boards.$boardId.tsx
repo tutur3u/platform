@@ -99,9 +99,13 @@ function MindBoardRoute() {
         await data.proposeMindPatch(wsId, boardId, prompt);
         await router.invalidate();
       }}
-      onApplyPatch={(patchId) =>
-        data.applyMindPatch(wsId, patchId).finally(() => router.invalidate())
-      }
+      onApplyPatch={async (patchId) => {
+        try {
+          await data.applyMindPatch(wsId, patchId);
+        } finally {
+          void router.invalidate().catch(() => undefined);
+        }
+      }}
       // Discard is not connected; a failure leaves the proposal listed.
       onDiscardPatch={(patchId) =>
         void data
