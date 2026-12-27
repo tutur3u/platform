@@ -654,3 +654,25 @@ test('every planner caller asks the policy for automatic admission', () => {
     assert.match(run, new RegExp(`${app}-cloudflare\\.yaml .* --automatic$`));
   }
 });
+
+test('policy CLI entrypoint writes GITHUB_OUTPUT and summary for both admitted and held workflows', async (t) => {
+  const root = fixture(t);
+  const admitted = await runPolicy(
+    root,
+    'calendar-cloudflare.yaml',
+    `"${process.execPath}" scripts/ci/production-publication-policy.ts calendar-cloudflare.yaml "$GITHUB_STEP_SUMMARY"`
+  );
+  assert.equal(admitted.output, 'allowed=true\n');
+  assert.match(admitted.stdout, /publication admitted by source policy/);
+  assert.match(admitted.summary, /## Production publication policy/);
+
+  const heldRoot = fixture(t, heldPolicy);
+  const held = await runPolicy(
+    heldRoot,
+    'calendar-cloudflare.yaml',
+    `"${process.execPath}" scripts/ci/production-publication-policy.ts calendar-cloudflare.yaml "$GITHUB_STEP_SUMMARY"`
+  );
+  assert.equal(held.output, 'allowed=false\n');
+  assert.match(held.stdout, heldReason);
+  assert.match(held.summary, heldReason);
+});
