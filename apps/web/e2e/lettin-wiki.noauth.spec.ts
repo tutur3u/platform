@@ -5,6 +5,10 @@ import { createAppSessionToken } from '@tuturuuu/auth/app-session';
 import { startRuntimeHeartbeat } from '../../../scripts/ci/e2e-runtime-heartbeat';
 import { prewarmProfileRoute } from '../../../scripts/ci/mail-profile-prewarm.mjs';
 import {
+  localFixtureArgs,
+  migrationArgs,
+} from '../../lettin/scripts/d1-migrations.mjs';
+import {
   assertSafeE2EEnvironment,
   LOCAL_E2E_APP_COORDINATION_SECRET,
 } from './helpers/environment';
@@ -65,22 +69,9 @@ const draft = (title: string, kind = 'page') => ({
   links: [],
   content: { type: 'doc', content: [{ type: 'paragraph' }] },
 });
-function localSql(sql: string) {
+function localSql(...statements: string[]) {
   runLettinFixtureCommand(
-    [
-      '--no-install',
-      'wrangler',
-      'd1',
-      'execute',
-      'LETTIN_DB',
-      '--local',
-      '--config',
-      'cloudflare/d1-migrations.json',
-      '--persist-to',
-      '.void',
-      '--command',
-      sql,
-    ],
+    ['--no-install', 'cf', ...localFixtureArgs(statements)],
     appDirectory
   );
 }
@@ -115,19 +106,7 @@ test.describe.serial('Tulletin authenticated wiki and guest publishing', () => {
     // These commands and Lettin's E2E server share the D1 state in .void.
     await lettinFixturePhase('apply D1 migrations', () =>
       runLettinFixtureCommand(
-        [
-          '--no-install',
-          'wrangler',
-          'd1',
-          'migrations',
-          'apply',
-          'LETTIN_DB',
-          '--local',
-          '--config',
-          'cloudflare/d1-migrations.json',
-          '--persist-to',
-          '.void',
-        ],
+        ['--no-install', 'cf', ...migrationArgs(['--local'], undefined)],
         appDirectory
       )
     );
@@ -166,7 +145,11 @@ test.describe.serial('Tulletin authenticated wiki and guest publishing', () => {
     if (d1Ready)
       await lettinFixturePhase('delete D1 fixtures', () =>
         localSql(
-          `DELETE FROM import_previews WHERE ws_id='${workspaceId}'; DELETE FROM creator_blacklist WHERE ws_id='${workspaceId}'; DELETE FROM worlds WHERE ws_id='${workspaceId}'; DELETE FROM creator_profiles WHERE user_id='${creatorId}'; DELETE FROM creators WHERE user_id='${creatorId}'`
+          `DELETE FROM import_previews WHERE ws_id='${workspaceId}'`,
+          `DELETE FROM creator_blacklist WHERE ws_id='${workspaceId}'`,
+          `DELETE FROM worlds WHERE ws_id='${workspaceId}'`,
+          `DELETE FROM creator_profiles WHERE user_id='${creatorId}'`,
+          `DELETE FROM creators WHERE user_id='${creatorId}'`
         )
       );
     await lettinFixturePhase('delete fixture workspace', () =>
