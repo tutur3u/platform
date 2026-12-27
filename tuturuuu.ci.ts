@@ -10,7 +10,6 @@ export const ci = {
   'employee-schema-contract.yaml': true,
   'actions-storage-report.yaml': true,
   'oxc-check.yaml': true,
-  'branch-name-check.yaml': true,
   'calendar-generation-contract.yaml': true,
   'periodic-report-delivery-contract.yaml': true,
   'security-egress-contract.yaml': true,

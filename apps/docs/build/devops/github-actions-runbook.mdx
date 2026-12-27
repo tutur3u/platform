@@ -13,6 +13,11 @@ On pull requests, the affected build plan handles root `package.json`, `bun.lock
 and common build scripts. App source workflows still watch their own files,
 workspace dependencies and app-specific helpers. A mixed change still runs the
 matching app workflow. Keep the full input list for main and release builds.
+For PR and merge group app builds, the planner excludes named packages’ test
+and spec files, root Vitest and Jest configs and setup files, and recognized
+test fixtures. Generic fixture folders and unfamiliar files retain normal
+build selection. Test and Type Check use the full diff. See
+`scripts/ci/affected-gate.test.mjs` for mixed changes and empty build lists.
 Check trigger selection with `scripts/ci/pr-blast-radius.test.mjs`.
 
 ## Validation and Delivery Evidence
@@ -181,9 +186,9 @@ in the admission verifier through the security review process.
 
 Heavy PR workflows require the `ready-for-ci` label. Non-draft pull requests from the same repository are eligible on `opened` and `ready_for_review`; forks are excluded from automatic admission. Independent review and green exact-head CI remain separate merge requirements. Run focused pre-push checks on an admitted development machine to reduce avoidable first-run failures. Skipped checks are not executed verification.
 
-`auto-ready-for-ci.yaml` labels eligible pull requests using live pull-request metadata. It runs hosted metadata-only code from the base branch, without checking out or executing PR code. It is always-on admission automation rather than an affected-path validation job. Configure `CI_ADMISSION_TOKEN` as a token scoped only to this repository, with issues write and pull requests read permissions. A GitHub App installation token requires an existing rotation supplier; a fine-grained token requires expiry and renewal ownership. No token is created or installed by the workflow. Do not reuse the release administrator token.
+`auto-ready-for-ci.yaml` reads live pull request metadata on a hosted runner without checking out PR code. It uses the CI admission GitHub App to apply the label because labels written with `GITHUB_TOKEN` do not trigger the `labeled` CI event. Already-labelled PRs are unchanged.
 
-The separate token is required because labels written with `GITHUB_TOKEN` do not trigger the `labeled` CI event. A missing admission token fails visibly; there is no fallback that adds a label without starting CI. Already-labelled PRs are unchanged. Before activation, the token supplier and independent workflow review must be accepted. An operator may add the label through the existing authenticated GitHub route while that supplier is unavailable.
+Install the App on `tutur3u/platform` with Issues and Pull requests write permissions. Set the repository variable `CI_ADMISSION_APP_ID` and Actions secret `CI_ADMISSION_APP_PRIVATE_KEY`. The workflow creates a repository-scoped installation token and fails if either setting is missing. An operator can still apply the label manually.
 
 Public pull-request jobs use GitHub-hosted runners. Self-hosted CI is restricted to trusted `push` or `workflow_dispatch` jobs on `main`; it must not execute fork PR code or receive production secrets. Machine admission and production-host headroom remain mandatory.
 
@@ -197,6 +202,13 @@ before retrying. A failed planner cannot authorize a skip. Documentation-only
 test plans still require the root script tests. The Types verdict checks the
 compiler step unless the plan explicitly finds no affected TypeScript workspace.
 Merge groups compile planned work even for version-only changes.
+
+The merge queue automatically builds affected apps in the Web, Learn, Admin,
+Mail, Contacts and Tasks matrix. For an earlier build, add both `ready-for-ci`
+and `build-apps` to a non-draft pull request. Keep both labels for subsequent
+pushes. Scheduled runs, manual dispatches and separate Cloudflare qualification
+workflows retain their own triggers. CodeQL runs on sensitive pull request
+paths and scans every merge group.
 
 ## Authorized CI Queue Cleanup
 
@@ -718,9 +730,7 @@ existing cache behavior. Hosted restore acceptance is separate from static tests
 
 Workflow dependency installs use `bun install --frozen-lockfile`, and the retry helper adds the flag to project installs. Deliberate lockfile regeneration and pinned global CLI installs must match an exact workflow file, step name and full command in `scripts/ci/frozen-bun-install-exceptions.json`, and every exception disables lifecycle scripts. Run `node --test scripts/ci/frozen-bun-install-guard.test.js` to check the policy. Release credentials are scoped to the steps that push; operator details are maintained privately.
 
-## CI summary
-
-### Core workflow layout
+## Core workflows
 
 - **Test** keeps four hosted unit contexts and the root script gate.
   Four [root script shards](/build/development-tools/ci-cd-pipelines#hosted-root-script-qualification)
@@ -754,19 +764,6 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
 - **CodeQL Manual Fallback** starts on every protected push and path-filtered PRs. Security Checks runs the nightly full baseline.
   The production planner path (no other publisher) proves only that the exact SHA adds no high/critical result within the analyzed scope (diff-scoped languages and workspaces plus direct dependents, up to the root ceiling), compared with the full main analysis that was newest when its gate ran, which can be a later main commit. It depends on reserved tag names in ruleset `25693984`, whose changes need Security Desk approval.
   Before any CodeQL Manual Fallback dispatch, CodeQL rerun or production promotion, apply the full [CodeQL promotion rule](/build/devops/codeql-promotion-rule) to the promoted SHA S: wait for a run at S in flight and never replace it; never dispatch or rerun while a later main CodeQL run or the nightly is in flight or due within 30 minutes, when main has an analysis newer than S, or when any attempt at or after S failed its new high/critical step (a failed gate reports `unsuccessful-run`); check that every gate line's baseline is a strict ancestor of S (or `none` with 0 results at head), and that no new open high/critical alert in the promotion range lacks a fix or Desk ruling. Otherwise revert or fix forward, and hold promotion. The error's dispatch hint is not authority to dispatch.
-
-The `CI summary` check is one check run on the pull request head. `.github/workflows/ci-summary-poster.yml` computes it from the default branch. The workflow token is `contents: read`. It is not a `workflow_run` consumer. The dedicated CI admission App installation token posts the check. The job checks out the default branch only and does not run pull request code.
-
-The check stays in progress while the pull request is a draft, an expected workflow has not started, or a run or check is still open. A completed workflow fails the summary when its conclusion is not success, including skipped and neutral. A completed check fails the summary unless its conclusion is success, skipped, or neutral. The summary succeeds only when every expected run is success and no other completed run or check on that head is failing. Expected workflows are the active default-branch workflows whose `pull_request` trigger matches the base branch, labels, and changed paths. An unreadable trigger stays expected. The summary's own check and workflow run are ignored. Path matching can over-match, which waits for more workflows instead of going green early.
-
-`pull_request_target` posts the current picture. A schedule at minutes 7, 22, 37, and 52 refreshes every open pull request. GitHub may delay or drop a scheduled run, so a settled result can lag.
-
-When `vars.CI_ADMISSION_APP_ID` and `secrets.CI_ADMISSION_APP_PRIVATE_KEY` are both absent, the poster job skips and logs "App not configured". It posts nothing and does not borrow another app's credentials. A partial or malformed configuration still fails closed, and the poster script refuses an installation token that lacks Checks write permission:
-
-- `vars.CI_ADMISSION_APP_ID`: the dedicated CI admission App's numeric id.
-- `secrets.CI_ADMISSION_APP_PRIVATE_KEY`: that app's PEM private key.
-
-Create the app for this repository, not as a grant of `checks: write` on the shared Actions token. Install it on `tutur3u/platform` with Actions read, Checks read and write, Contents read, Metadata read, and Pull requests read. Store `CI_ADMISSION_APP_ID` as a repository variable and `CI_ADMISSION_APP_PRIVATE_KEY` as an Actions secret. The deleted workflow id `407998590` stays deleted; this poster is a different file.
 
 ### Test and Type Check draft admission
 

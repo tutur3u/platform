@@ -25,7 +25,6 @@ const {
   pushedCommitIds,
   resolveBase,
   tryGit,
-  validationBranch,
 } = require('./check-changed/git-inputs.js');
 const {
   runChecks,
@@ -255,7 +254,6 @@ function main(argv = process.argv.slice(2), deps = {}) {
     if (!decision.full && !options.only.length) {
       usedDefaultHookOnly = true;
       options.only = [
-        'branch-name',
         ...FORMAT_CHECKS,
         'shadcn-lint',
         ...(decision.types ? ['type-check', ...SCRIPT_TEST_STEP_IDS] : []),
@@ -385,7 +383,6 @@ function main(argv = process.argv.slice(2), deps = {}) {
     sourceOwners: sources ? [...sources.affected(sources.changed)] : [],
     base,
     oxfmtBinary: localOxfmt(root),
-    ...validationBranch(execFile, pushes),
     exists,
     root,
     readMeetDurableRoomTests: () => readMeetDurableRoomTests(root),

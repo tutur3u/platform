@@ -37,18 +37,27 @@ export function selectProgrammingApps(selection, hiveStripChange) {
   return apps;
 }
 
+export function suspiciousEmptySelection(selection, changed) {
+  // Empty affected output is suspicious only when code changed and the calculator
+  // returned no workspaces. A change outside these six apps selects nothing.
+  return (
+    changed &&
+    selection.mode !== 'all' &&
+    selection.packageTestsOnly !== true &&
+    selection.apps.length === 0
+  );
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const selection = JSON.parse(process.env.SELECTION ?? '');
   const apps = selectProgrammingApps(selection, process.env.HIVE_STRIP_CHANGE);
-  // Empty affected output is suspicious only when code changed and the calculator
-  // returned no workspaces. A change outside these six apps selects nothing.
-  const codeChanged =
-    process.env.CODE_CHANGED === 'true' &&
-    selection.mode !== 'all' &&
-    selection.apps.length === 0;
+  const codeChanged = suspiciousEmptySelection(
+    selection,
+    process.env.CODE_CHANGED === 'true'
+  );
   const body = `mode=${selection.mode}\napps=${JSON.stringify(apps)}\ncode_changed=${codeChanged}\n`;
   if (process.env.GITHUB_OUTPUT)
     appendFileSync(process.env.GITHUB_OUTPUT, body);

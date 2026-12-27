@@ -87,7 +87,6 @@ test('external app validation supersedes main and preserves production evidence'
 
 test('CI workflows use main instead of retired staging branch filters', () => {
   const workflowsWithoutStagingBranchFilters = [
-    'branch-name-check.yaml',
     'codeql.yml',
     'docker-setup-check.yaml',
     'supabase-production.yaml',
@@ -296,15 +295,6 @@ test('Docker-backed E2E remains paused for push and manual dispatch', () => {
       /if: \$\{\{ false \}\}/
     );
   }
-});
-
-test('branch name check allows release-please generated branches', () => {
-  const workflow = fs.readFileSync(
-    path.join(repoRoot, '.github', 'workflows', 'branch-name-check.yaml'),
-    'utf8'
-  );
-
-  assert.match(workflow, /\^release-please--branches--\.\+/);
 });
 
 test('Release Please workflow is production-scoped and prefers bot token', () => {
