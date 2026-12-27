@@ -14,11 +14,15 @@ import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import type { GroupPostRecipientRow } from '@tuturuuu/users-core/lib/group-post-recipient-types';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import UserCard from './card';
 import { CheckAll } from './check-all';
 import { HomeworkEditor } from './homework-editor';
+import HomeworkCheck from './page';
 
 const api = vi.hoisted(() => ({
+  post: vi.fn(),
+  recipients: vi.fn(),
   clear: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
@@ -50,7 +54,29 @@ vi.stubGlobal(
   }
 );
 vi.mock('@tuturuuu/users-ui/components/post-approval-actions', () => ({
-  PostApprovalActions: () => null,
+  PostApprovalActions: ({ reviewed }: { reviewed: string }) => (
+    <span>review:{reviewed}</span>
+  ),
+}));
+vi.mock('next/server', () => ({ connection: async () => undefined }));
+vi.mock('next-intl/server', () => ({
+  getTranslations: async () => (key: string) => key,
+}));
+vi.mock('@/lib/workspace', () => ({
+  getContactsWorkspace: async (id: string) => ({ id }),
+  getContactsWorkspacePermissions: async () => ({
+    containsPermission: () => true,
+  }),
+}));
+vi.mock('./data', () => ({
+  getGroupData: async () => ({ name: 'Class' }),
+  getPostData: api.post,
+  getPostStatus: async () => ({ approvals: {}, completed: 0, count: 1 }),
+  getRecipientRows: api.recipients,
+}));
+vi.mock('./check-history', () => ({ PostCheckHistory: () => null }));
+vi.mock('@tuturuuu/ui/custom/feature-summary', () => ({
+  default: ({ form }: { form?: ReactElement }) => form ?? null,
 }));
 
 // Synthetic identifiers only.
@@ -113,6 +139,71 @@ describe('class post homework', () => {
     for (const mock of Object.values(api)) {
       mock.mockReset().mockResolvedValue({ message: 'ok' });
     }
+  });
+
+  async function showPost(items: unknown[]) {
+    api.post.mockResolvedValue({ id: postId, homework_content: items });
+    api.recipients.mockResolvedValue([
+      {
+        has_check: true,
+        homework_results: {
+          [workbook.id]: { completed: true, score: 7 },
+        },
+        is_completed: false,
+        notes: 'Saved note',
+        recipient: 'Synthetic student',
+        review_stage: 'missing_check',
+        user_id: userId,
+      },
+    ]);
+    const page = await HomeworkCheck({
+      params: Promise.resolve({ groupId, locale: 'en', postId, wsId }),
+      searchParams: Promise.resolve({}),
+    });
+    if (!page) throw new Error('Missing class post');
+    show(page);
+  }
+
+  it('keeps ordinary checks and notes without offering homework', async () => {
+    expect(CONTACTS_EDUCATION_EXTRAS).toBe(false);
+    await showPost([]);
+    expect(api.recipients.mock.calls[0]?.[4]).toBe(false);
+    expect(screen.queryByRole('button', { name: 'add' })).toBeNull();
+    expect(screen.queryByText('empty')).toBeNull();
+    for (const name of [
+      'common.completed',
+      'common.incomplete',
+      'common.save',
+      'ws_post_details.reset_check',
+      'ws_post_details.check_all',
+    ]) {
+      expect(screen.getByRole('button', { name })).toBeTruthy();
+    }
+  });
+
+  it('prevents resets when a stored item cannot be read', async () => {
+    await showPost([{ id: workbook.id }]);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('shows saved marks and approval without write controls', async () => {
+    await showPost([workbook, reading]);
+    expect(api.recipients.mock.calls[0]?.[4]).toBe(true);
+    expect(screen.getByText('marked_out_of:10')).toBeTruthy();
+    expect(screen.getByText('homeworkMark:10,7')).toBeTruthy();
+    expect(screen.getByText('homeworkUnchecked')).toBeTruthy();
+    expect(screen.getByText(/^review:[a-f0-9]{64}$/)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    const notes = screen.getByDisplayValue('Saved note');
+    expect(notes.hasAttribute('disabled')).toBe(true);
+    submit(notes);
+    await Promise.resolve();
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.update).not.toHaveBeenCalled();
+    expect(api.clear).not.toHaveBeenCalled();
+    expect(api.updatePost).not.toHaveBeenCalled();
   });
 
   it('lists items for the class, with a highest mark only where given', async () => {

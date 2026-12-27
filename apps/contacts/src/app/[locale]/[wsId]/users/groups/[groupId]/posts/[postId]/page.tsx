@@ -13,6 +13,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import { getContactsWorkspacePermissions } from '@/lib/workspace';
 import { CheckAll } from './check-all';
 import { PostCheckHistory } from './check-history';
@@ -84,9 +85,14 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
           }) as WorkspaceUser
       );
 
-      const canUpdateUserGroupsPosts = containsPermission(
-        'update_user_groups_posts'
-      );
+      // Bulk and individual resets would also discard saved homework marks.
+      // An unreadable list also parses as empty, so check the stored value.
+      const stored = post.homework_content;
+      const ordinaryPost =
+        stored == null || (Array.isArray(stored) && stored.length === 0);
+      const canUpdateUserGroupsPosts =
+        containsPermission('update_user_groups_posts') &&
+        (CONTACTS_EDUCATION_EXTRAS || ordinaryPost);
       const canApprovePosts = containsPermission('approve_posts');
 
       return (
@@ -146,6 +152,7 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             form={
               canUpdateUserGroupsPosts ? (
                 <CheckAll
+                  canApprovePosts={canApprovePosts}
                   wsId={wsId}
                   groupId={groupId}
                   postId={postId}
@@ -247,14 +254,18 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             </div>
           </div>
           <Separator className="my-4" />
-          <HomeworkEditor
-            canUpdate={canUpdateUserGroupsPosts}
-            groupId={groupId}
-            items={homework}
-            postId={postId}
-            wsId={wsId}
-          />
-          <Separator className="my-4" />
+          {(CONTACTS_EDUCATION_EXTRAS || homework.length > 0) && (
+            <>
+              <HomeworkEditor
+                canUpdate={canUpdateUserGroupsPosts}
+                groupId={groupId}
+                items={homework}
+                postId={postId}
+                wsId={wsId}
+              />
+              <Separator className="my-4" />
+            </>
+          )}
           <UsersList
             homework={homework}
             recipients={recipients.map((recipient) => ({

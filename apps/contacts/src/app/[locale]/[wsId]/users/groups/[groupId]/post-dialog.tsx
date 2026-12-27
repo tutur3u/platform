@@ -1,5 +1,7 @@
 'use client';
 
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
+
 import { Button } from '@tuturuuu/ui/button';
 import {
   Dialog,
@@ -85,6 +87,11 @@ export function PostDialog({
               ? t('ws-user-groups.edit_post_description')
               : t('ws-user-groups.add_post_description')}
           </DialogDescription>
+          {CONTACTS_EDUCATION_EXTRAS && post?.id && (
+            <p className="w-full px-4 pb-2 text-dynamic-orange text-sm">
+              {t('ws_post_details.post_approval_warning')}
+            </p>
+          )}
         </DialogHeader>
         <fieldset
           disabled={isSubmitting && !post?.id}

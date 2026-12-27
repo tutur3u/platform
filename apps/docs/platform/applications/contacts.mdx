@@ -48,6 +48,21 @@ parent visibility immediately. Staff cannot verify, comment for or publish to a
 family they belong to; the page says so and asks for a colleague instead
 (refusal code `own_family`).
 
+### Contacts release controls
+
+`CONTACTS_EDUCATION_EXTRAS` in `packages/users-core/src/lib/education-extras.ts`
+defaults to false. Staff can verify families, preview ordinary items, share
+them and withdraw access. Expanded report records, invoice details, exam
+comments and announcements below require the flag. Class posts without
+homework retain ordinary checks and notes. Existing homework and marks are
+read-only, including individual and bulk resets. Approval still checks the
+content shown. With the switch off, editing a post or a student result preserves
+its approval and queued emails. With it on, Contacts warns before edits that
+require another review and cancel affected queued emails.
+
+Regression coverage lives in `parent-portal-client.basic.test.tsx` and
+`homework.test.tsx` alongside the respective Contacts pages.
+
 ### Class records in a monthly report
 
 The parent app's **Report** (**Báo cáo**) tab lists the published reports of the
@@ -87,8 +102,8 @@ selected child and opens each one with its class records.
   empty messages of the parent app, with the score change and chart drawn from
   the reports this family can read.
 - **Approval:** a class post appears once it is approved, or once this student's
-  result on it is, because the approvals page decides on both together. When post
-  approval is on and the editor lacks `approve_posts`, changing a post puts it and
+  result on it is, because the approvals page decides on both together. When expanded editing and post
+  approval are on and the editor lacks `approve_posts`, changing a post puts it and
   its results back to pending; changing one student's comment or homework puts
   back that result only. Reports the family already has keep their copy.
 - **What an approver decides on:** the approvals page shows each homework item
@@ -291,7 +306,7 @@ occurrence. Use the Contacts web schedule editor for changes to a series.
 
 Open a group row's actions and choose **Group posts** if you have permission to view
 group posts. Editing also requires group-post update permission. Saving a post
-updates its text. It keeps its approval state unless post approval is on and you
+updates its text. It keeps its approval state unless expanded editing and post approval are on and you
 cannot approve posts; then it waits for approval again. It does not change messages
 that were already sent. If a save cannot be confirmed, refresh before editing
 again. The mobile session-editor, group-posts, and CRM workspace tests cover

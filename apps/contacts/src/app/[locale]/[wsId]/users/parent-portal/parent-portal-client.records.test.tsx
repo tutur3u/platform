@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   digest1,
   digest2,
@@ -12,6 +12,10 @@ import {
   readyToPublish,
   renderClient,
 } from './parent-portal-client.fixtures';
+
+vi.mock('@/lib/education-extras', () => ({
+  CONTACTS_EDUCATION_EXTRAS: true,
+}));
 
 const heading = {
   className: 'English A2',

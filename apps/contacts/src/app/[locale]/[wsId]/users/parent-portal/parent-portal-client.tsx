@@ -11,6 +11,7 @@ import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import {
   isFamilyUnavailableError,
   isGuardianLimitError,
@@ -215,7 +216,9 @@ function FamilyPreview({
   });
   // A ticked report or invoice always shows what it will share.
   const shown = (
-    preview.isPlaceholderData ? [] : (preview.data?.items ?? [])
+    !CONTACTS_EDUCATION_EXTRAS || preview.isPlaceholderData
+      ? []
+      : (preview.data?.items ?? [])
   ).filter(
     (item) => selected.has(selectionKey(item)) || opened.has(item.source_id)
   );
@@ -394,11 +397,13 @@ function FamilyPreview({
   const chosen = selectable.filter((item) => selected.has(selectionKey(item)));
   // Staff share an invoice only with the details they can see; a report can go
   // without its class records once staff are told so.
-  const notReady = chosen.some((item) =>
-    item.kind === 'invoice'
-      ? invoices.get(item.source_id)?.status !== 'ready'
-      : records.get(item.source_id)?.status === 'loading'
-  );
+  const notReady =
+    CONTACTS_EDUCATION_EXTRAS &&
+    chosen.some((item) =>
+      item.kind === 'invoice'
+        ? invoices.get(item.source_id)?.status !== 'ready'
+        : records.get(item.source_id)?.status === 'loading'
+    );
   const capacityBlockedItems = selectable.filter(
     (item) =>
       !selected.has(selectionKey(item)) &&

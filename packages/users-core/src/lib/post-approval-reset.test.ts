@@ -1,10 +1,23 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   withCheckApprovalReset,
   withPostApprovalReset,
 } from './post-approval-reset';
 import { upsertPostChecks } from './post-check-write';
+
+const extras = vi.hoisted(() => ({ enabled: false }));
+vi.mock('./education-extras', async (original) => {
+  const defaults = await original<typeof import('./education-extras')>();
+  return {
+    get CONTACTS_EDUCATION_EXTRAS() {
+      return extras.enabled || defaults.CONTACTS_EDUCATION_EXTRAS;
+    },
+  };
+});
+beforeEach(() => {
+  extras.enabled = true;
+});
 
 type Row = Record<string, unknown>;
 
@@ -98,6 +111,7 @@ function database(approval?: 'true' | 'false') {
       from,
       schema: () => ({ from }),
     } as unknown as TypedSupabaseClient,
+    post: () => tables.user_group_posts?.[0],
     check: (user: string) =>
       tables.user_group_post_checks?.find((row) => row.user_id === user),
     emails: () => tables.post_email_queue?.map((row) => row.status),
@@ -106,6 +120,43 @@ function database(approval?: 'true' | 'false') {
 
 const teacher = { canApprove: false, postId: POST, wsId: WS };
 const approver = { ...teacher, canApprove: true };
+
+it('preserves approval and queued mail when a teacher edits with extras disabled', async () => {
+  extras.enabled = false;
+  const db = database('true');
+  const patch = await withPostApprovalReset(db.client, teacher, {
+    content: 'Numbers',
+  });
+  await db.client
+    .schema('private')
+    .from('user_group_posts')
+    .update(patch)
+    .eq('id', POST);
+  expect(db.post()).toMatchObject({
+    content: 'Numbers',
+    post_approval_status: 'APPROVED',
+    ...DECIDED,
+  });
+  expect(db.check('an')).toMatchObject({
+    approval_status: 'APPROVED',
+    ...DECIDED,
+  });
+  expect(db.emails()).toEqual(['queued', 'sent']);
+  const writes = await withCheckApprovalReset(db.client, teacher, [
+    { user_id: 'an', is_completed: false, notes: 'Try again' },
+  ]);
+  await upsertPostChecks(
+    db.client,
+    writes.map((row) => ({ ...row, post_id: POST }))
+  );
+  expect(db.check('an')).toMatchObject({
+    is_completed: false,
+    notes: 'Try again',
+    approval_status: 'APPROVED',
+    ...DECIDED,
+  });
+  expect(db.emails()).toEqual(['queued', 'sent']);
+});
 
 describe('post edits', () => {
   it('put the post and every decided result back to pending', async () => {
