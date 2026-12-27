@@ -13,7 +13,7 @@ export const PROGRAMMING_APPS = [
   'tasks',
 ];
 
-export function selectProgrammingApps(selection) {
+export function selectProgrammingApps(selection, hiveStripChange) {
   if (
     !selection ||
     typeof selection !== 'object' ||
@@ -28,8 +28,13 @@ export function selectProgrammingApps(selection) {
     );
   }
   const names = selection.apps.map((dir) => String(dir).replace(/^apps\//, ''));
-  if (selection.mode === 'all') return [...PROGRAMMING_APPS];
-  return PROGRAMMING_APPS.filter((name) => names.includes(name));
+  const apps = PROGRAMMING_APPS.filter(
+    (name) => selection.mode === 'all' || names.includes(name)
+  );
+  // Hive's native workflow owns app changes. Shared CI scripts bypass its PR paths.
+  if (hiveStripChange === 'scripts/ci/strip-server-source-maps.sh')
+    apps.push('hive');
+  return apps;
 }
 
 if (
@@ -37,7 +42,7 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const selection = JSON.parse(process.env.SELECTION ?? '');
-  const apps = selectProgrammingApps(selection);
+  const apps = selectProgrammingApps(selection, process.env.HIVE_STRIP_CHANGE);
   // Empty affected output is suspicious only when code changed and the calculator
   // returned no workspaces. A change outside these six apps selects nothing.
   const codeChanged =

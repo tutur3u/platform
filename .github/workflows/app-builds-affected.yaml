@@ -47,6 +47,7 @@ jobs:
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
+          range=""
           code=('apps/**' 'packages/**')
           # The caller's git path settings must not change what these patterns match.
           unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
@@ -63,11 +64,17 @@ jobs:
               echo "::error::The merge group base commit is missing or invalid; refusing to select affected apps."
               exit 1
             fi
+            range="$QUEUE_BASE_SHA..HEAD"
             json=$(EVENT_NAME=merge_group QUEUE_BASE_SHA="$QUEUE_BASE_SHA" HEAD_SHA="$GITHUB_SHA" node scripts/ci/ci-plan.mjs --affected-result)
             changed=$(git diff --quiet "$QUEUE_BASE_SHA" HEAD -- "${code[@]}" && echo false || echo true)
           else
+            range="origin/$BASE_REF...HEAD"
             json=$(EVENT_NAME=pull_request BASE_REF="$BASE_REF" HEAD_SHA="$GITHUB_SHA" node scripts/ci/ci-plan.mjs --affected-result)
             changed=$(git diff --quiet "origin/$BASE_REF...HEAD" -- "${code[@]}" && echo false || echo true)
+          fi
+          if [ -n "$range" ]; then
+            export HIVE_STRIP_CHANGE
+            HIVE_STRIP_CHANGE=$(git diff --no-renames --name-only "$range" -- scripts/ci/strip-server-source-maps.sh)
           fi
           SELECTION="$json" CODE_CHANGED="$changed" node scripts/ci/select-programming-apps.mjs
   build:
@@ -93,7 +100,7 @@ jobs:
           APP: ${{ matrix.app }}
         run: |
           case "$APP" in
-            web|learn|admin|mail|contacts|tasks) echo "Building @tuturuuu/$APP" ;;
+            web|learn|admin|mail|contacts|tasks|hive) echo "Building @tuturuuu/$APP" ;;
             *) echo "::error::Unexpected app: $APP"; exit 1 ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -107,7 +114,23 @@ jobs:
         with:
           node-version: 24
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Build Hive shared dependencies
+        if: matrix.app == 'hive'
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: bun turbo:local run build --concurrency=2 --filter='@tuturuuu/hive^...'
+          token: ''
+          team: ''
+      - name: Exercise source map removal on the Hive Worker
+        if: matrix.app == 'hive'
+        env:
+          NEXT_PUBLIC_APP_URL: https://hive.tuturuuu.com
+          TUTURUUU_NOINDEX: '1'
+        run: |
+          bun run --cwd apps/hive build:cloudflare
+          scripts/ci/strip-server-source-maps.sh apps/hive/dist/server
       - name: Build application and shared dependencies without deployment
+        if: matrix.app != 'hive'
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: bun turbo:local run build --concurrency=2 --filter=@tuturuuu/${{ matrix.app }}

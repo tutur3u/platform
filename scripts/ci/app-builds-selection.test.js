@@ -1,5 +1,5 @@
 // Runs the real selection step against a throwaway repository. The planner and
-// the selector are replaced; only the step's own git decision is under test.
+// the selector can be stubbed for the Git path setting cases.
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -12,7 +12,7 @@ const step = readWorkflow('app-builds-affected.yaml').jobs.affected.steps.find(
   ({ id }) => id === 'selection'
 );
 
-function select(t, changed, { env = {}, event, removed = [] }) {
+function select(t, changed, { env = {}, event, removed = [], real = false }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'app-builds-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const run = (args, input) =>
@@ -36,8 +36,25 @@ function select(t, changed, { env = {}, event, removed = [] }) {
   const base = commit(['apps/web/a.ts', 'packages/ui/b.ts', 'README.md']);
   git('update-ref', 'refs/remotes/origin/main', base);
   for (const file of removed) git('rm', '--quiet', '-r', '--', file);
+  if (real) {
+    git('remote', 'add', 'origin', root);
+    git('switch', '-q', '-c', 'candidate');
+  }
   commit(changed);
   const bin = path.join(root, '.git', 'bin');
+  if (real) {
+    const ci = path.join(root, 'scripts/ci');
+    fs.mkdirSync(ci, { recursive: true });
+    for (const file of [
+      'affected-apps.mjs',
+      'ci-plan.mjs',
+      'select-programming-apps.mjs',
+      'ci-plan-catalog.json',
+      'affected-apps.extra-edges.json',
+    ]) {
+      fs.copyFileSync(path.join(__dirname, file), path.join(ci, file));
+    }
+  }
   fs.mkdirSync(bin);
   fs.writeFileSync(
     path.join(bin, 'node'),
@@ -48,17 +65,31 @@ function select(t, changed, { env = {}, event, removed = [] }) {
     cwd: root,
     encoding: 'utf8',
     env: {
-      PATH: `${bin}:${process.env.PATH}`,
+      PATH: real ? process.env.PATH : `${bin}:${process.env.PATH}`,
       EVENT_NAME: event,
       BASE_REF: 'main',
       QUEUE_BASE_SHA: base,
-      GITHUB_SHA: 'HEAD',
+      GITHUB_SHA: git('rev-parse', 'HEAD'),
       ...env,
     },
   });
 }
 
 for (const event of ['pull_request', 'merge_group']) {
+  test(`${event}: only the shared stripping script adds the Hive Worker to the matrix`, (t) => {
+    for (const file of [
+      'scripts/ci/strip-server-source-maps.sh',
+      'scripts/ci/other.sh',
+    ]) {
+      const result = select(t, [file], { event, real: true });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        JSON.parse(result.stdout).includes('hive'),
+        file === 'scripts/ci/strip-server-source-maps.sh'
+      );
+    }
+  });
+
   test(`${event}: git path settings do not change the code decision`, (t) => {
     for (const env of [
       {},
