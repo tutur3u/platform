@@ -16,13 +16,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check the cache address without credentials
+      - name: Verify the source of the cache refusal
         shell: bash
         run: |
           set -euo pipefail
-          date -u
           sleep 150
-          code=$(curl -sS --max-time 15 --output /dev/null --dump-header "$RUNNER_TEMP/headers" --write-out '%{http_code}' https://cache.tuturuuu.com/v8/artifacts/status)
-          date -u
-          grep -Ei '^(HTTP/|cf-ray:)' "$RUNNER_TEMP/headers"
-          test "$code" = 403
+          python3 - <<'PY'
+          import http.client, re, urllib.parse
+          conn = http.client.HTTPSConnection("cache.tuturuuu.com", timeout=15)
+          conn.request("GET", "/v8/artifacts/status")
+          response = conn.getresponse()
+          ray = response.getheader("cf-ray", "")
+          valid = bool(re.fullmatch(r"[0-9a-f]{16}-[A-Z]{3}", ray))
+          print("Status", response.status, "Ray", ray if valid else "missing")
+          location = urllib.parse.urlsplit(response.getheader("location", ""))
+          path = location.path.strip("/").split("/")[0]
+          print("Redirect", location.scheme or "none", location.hostname or "none",
+                path if re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", path) else "none")
+          print("Content type", response.headers.get_content_type())
+          names = sorted({name.lower() for name in response.headers
+                          if name.lower().startswith("cf-access-")})
+          print("Access headers", ", ".join(names) or "none")
+          conn.close()
+          login = (response.status == 302 and location.scheme == "https" and
+                   location.netloc == "tuturuuuhq.cloudflareaccess.com" and
+                   location.path.startswith("/cdn-cgi/access/login/"))
+          if not valid or not (response.status in (401, 403) or login):
+              raise SystemExit(1)
+          PY
