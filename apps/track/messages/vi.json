@@ -12613,6 +12613,8 @@
     "available": "Có sẵn",
     "available_stock": "Kho Có Sẵn",
     "checkout": "Thanh Toán",
+    "class_end_notice": "Lớp {name} có buổi học sau ngày kết thúc đã lưu ({date}). Các buổi đó không được tính vào hóa đơn.",
+    "class_settings": "Chỉnh sửa ngày học của lớp {name}",
     "combined_attendance_for_month": "Điểm danh tổng hợp từ {count} nhóm cho {month}",
     "completed": "Hoàn Thành",
     "confirm_delete_invoice": "Bạn có chắc chắn muốn xóa hóa đơn này không? Hành động này không thể hoàn tác.",

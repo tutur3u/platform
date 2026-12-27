@@ -10,12 +10,17 @@ const mocks = vi.hoisted(() => ({
   resolveFinanceRouteAuthContext: vi.fn(),
   serverError: vi.fn(),
   plannedDates: vi.fn(),
+  readScope: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/users-core/lib/user-groups/planned-session-dates', () => ({
   listPlannedUserGroupSessionDatesByGroupIds: (
     ...args: Parameters<typeof mocks.plannedDates>
   ) => mocks.plannedDates(...args),
+}));
+
+vi.mock('@tuturuuu/users-core/lib/user-groups/contacts-read-scope', () => ({
+  getContactsGroupReadScope: mocks.readScope,
 }));
 
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
@@ -481,6 +486,8 @@ describe('subscription invoice context route', () => {
       );
       const body = await response.json();
 
+      expect(body.classEndDates).toEqual({ g1: '2026-08-01' });
+      expect(body.editableGroupIds).toEqual([]);
       expect(body.scheduledSessionsByGroupId).toEqual({
         g1: ['2026-08-01'],
         g2: days,
@@ -496,6 +503,48 @@ describe('subscription invoice context route', () => {
       );
     }
   );
+
+  it('links only excluded classes the teacher can read', async () => {
+    mocks.readScope.mockResolvedValue(['g1']);
+    mocks.plannedDates.mockResolvedValue(
+      new Map([
+        ['g1', ['2026-08-04']],
+        ['g2', ['2026-09-01']],
+        ['g3', ['2026-08-05']],
+      ])
+    );
+    const tables: Record<string, unknown> = {
+      finance_invoice_user_groups: rows([]),
+      user_group_attendance: rows([]),
+      workspace_user_groups_users: rows([
+        validGroup('g1', '2026-07-31'),
+        validGroup('g2', '2026-07-31'),
+        validGroup('g3', '2026-07-31'),
+      ]),
+      workspaces: rows({ timezone: 'Asia/Ho_Chi_Minh' }),
+    };
+    mocks.getFinanceRouteContext.mockResolvedValue({
+      context: {
+        normalizedWsId: 'ws-1',
+        user: { id: 'teacher' },
+        permissions: withPermissions(['create_invoices', 'update_user_groups']),
+        sbAdmin: { from: vi.fn((table: string) => tables[table]) },
+      },
+    });
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(
+        'http://localhost/api?userId=u1&month=2026-08&groupIds=g1&groupIds=g2&groupIds=g3'
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+    const body = await response.json();
+    expect(body.classEndDates).toEqual({ g1: '2026-07-31', g3: '2026-07-31' });
+    expect(body).toMatchObject({
+      editableGroupIds: ['g1'],
+      scheduledSessionsByGroupId: { g1: [], g2: [], g3: [] },
+    });
+  });
 
   // pending-tuition-class-days.sql has the same days and the same numbers, so the
   // form and the Pending tab agree.

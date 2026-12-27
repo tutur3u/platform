@@ -24,6 +24,9 @@ export interface SubscriptionInvoiceContextResponse {
     valid_until?: string | null;
     covered_months?: string[] | null;
   }>;
+  /** Only classes with lessons excluded after their last day in this period. */
+  classEndDates?: Record<string, string>;
+  editableGroupIds?: string[];
   scheduledSessionsByGroupId: Record<string, string[]>;
 }
 

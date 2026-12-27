@@ -1,5 +1,6 @@
 import { getFinanceRouteContext } from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
+import { getContactsGroupReadScope } from '@tuturuuu/users-core/lib/user-groups/contacts-read-scope';
 import { listCountedMarks } from '@tuturuuu/users-core/lib/user-groups/counted-marks';
 import { listPlannedUserGroupSessionDatesByGroupIds } from '@tuturuuu/users-core/lib/user-groups/planned-session-dates';
 import {
@@ -287,6 +288,7 @@ export async function GET(req: Request, { params }: Params) {
   const to = new Date(
     Date.parse(`${monthDateRange.endDate}T00:00:00Z`) + 86_400_000
   ).toISOString();
+  const excludedLessons = new Map<string, string>();
   let attendance: { date: string; group_id: string; status: string }[];
   let scheduledSessionsByGroupId: Record<string, string[]>;
   try {
@@ -295,6 +297,18 @@ export async function GET(req: Request, { params }: Params) {
       normalizedWsId,
       attendanceResponse.data ?? []
     );
+    const noteExcludedLesson = (groupId: string, date: string) => {
+      const last = billedDays.get(groupId)?.last;
+      if (
+        last &&
+        date > last &&
+        date >= monthDateRange.startDate &&
+        date < monthDateRange.endDate
+      ) {
+        excludedLessons.set(groupId, last);
+      }
+    };
+    for (const mark of marks) noteExcludedLesson(mark.group_id, mark.date);
     attendance = marks
       .filter(({ date, group_id }) => isBilledDay(group_id, date))
       .map(({ date, group_id, status }) => ({ date, group_id, status }));
@@ -306,6 +320,9 @@ export async function GET(req: Request, { params }: Params) {
       to,
       wsId: normalizedWsId,
     });
+    for (const [groupId, dates] of plannedDates) {
+      for (const date of dates) noteExcludedLesson(groupId, date);
+    }
     scheduledSessionsByGroupId = Object.fromEntries(
       Array.from(plannedDates, ([groupId, dates]) => [
         groupId,
@@ -366,8 +383,32 @@ export async function GET(req: Request, { params }: Params) {
     }
   });
 
+  let editableGroupIds: string[] = [];
+  if (
+    excludedLessons.size &&
+    !permissions.withoutPermission('update_user_groups')
+  ) {
+    try {
+      const scope = await getContactsGroupReadScope(
+        permissions,
+        access.context.user.id
+      );
+      const readable = scope && new Set(scope);
+      editableGroupIds = [...excludedLessons.keys()].filter(
+        (id) => !readable || readable.has(id)
+      );
+    } catch {
+      // Schedule links are optional. Keep invoice details available without them.
+      console.warn('Could not determine readable class schedules');
+    }
+  }
+
   return NextResponse.json({
     attendance,
+    ...(excludedLessons.size > 0 && {
+      classEndDates: Object.fromEntries(excludedLessons),
+      editableGroupIds,
+    }),
     scheduledSessionsByGroupId,
     latestInvoices: [
       ...Array.from(latestInvoicesMap.values()),
