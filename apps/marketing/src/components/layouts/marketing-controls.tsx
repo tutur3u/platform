@@ -1,4 +1,5 @@
 'use client';
+import { signInUrl } from '@/lib/sign-in-url';
 import { MarketingActions } from '@tuturuuu/marketing-shell';
 import { persistLocalePreference } from '@tuturuuu/ui/custom/locale-preference';
 import { usePathname, useRouter } from '@/i18n/routing';
@@ -15,7 +16,7 @@ export function MarketingControls() {
       locale={locale}
       pathname={pathname}
       siteUrl=""
-      signInHref="/login"
+      signInHref={signInUrl(locale)}
       onLocaleChange={(next) => {
         persistLocalePreference(next);
         router.replace(

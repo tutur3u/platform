@@ -1,3 +1,4 @@
+import { signInUrl } from '@/lib/sign-in-url';
 import { MarketingShell } from '@tuturuuu/marketing-shell';
 import { TUTURUUU_LOCAL_LOGO_URL } from '@tuturuuu/ui/custom/tuturuuu-logo';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -13,7 +14,7 @@ export async function MarketingFrame({ children }: { children: ReactNode }) {
       logoSrc={TUTURUUU_LOCAL_LOGO_URL}
       pathname=""
       brandHref="/"
-      signInHref="/login"
+      signInHref={signInUrl(locale)}
       siteUrl=""
       t={(key) => t(key as never)}
       actions={<MarketingControls />}

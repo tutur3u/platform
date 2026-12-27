@@ -1,5 +1,6 @@
 'use client';
 
+import { signInUrl } from '@/lib/sign-in-url';
 import { LogIn, Send, Shield } from '@tuturuuu/icons/lucide';
 import { createSupportInquiry } from '@tuturuuu/internal-api';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
@@ -31,8 +32,7 @@ import {
   MAX_SUPPORT_INQUIRY_SUBJECT_LENGTH,
 } from '@tuturuuu/utils/constants';
 import { cn } from '@tuturuuu/utils/format';
-import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import * as z from 'zod';
 import { Panel } from '@/components/landing/shared/section-shell';
@@ -83,6 +83,7 @@ const fieldClass =
   'rounded-xl border-foreground/10 bg-foreground/[0.02] transition-colors hover:border-foreground/20';
 
 export function ContactForm() {
+  const locale = useLocale();
   const t = useTranslations('contact');
   const [isLoading, setIsLoading] = useState(false);
   const { data: profile } = useCurrentUserProfile();
@@ -163,10 +164,10 @@ export function ContactForm() {
                 size="sm"
                 variant="outline"
               >
-                <Link href="/login">
+                <a href={signInUrl(locale, true)}>
                   <LogIn className="mr-1.5 h-4 w-4" />
                   {t('form.authRequired.loginButton')}
-                </Link>
+                </a>
               </Button>
             </div>
           </div>
