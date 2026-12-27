@@ -252,6 +252,7 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
   const run = (resolved, other = {}, failedRead = '', recovery = '') =>
     runPlanAndEnqueue({
       train: { app },
+      diffRange: () => [],
       env: {
         MAIN_FOLLOW_RESOLVED: resolved,
         GITHUB_EVENT_NAME: 'workflow_dispatch',
@@ -282,7 +283,7 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
           return args.includes('--') ? '' : 'apps/roadmap/a.ts';
         return SHA_C;
       },
-      fetch: async (url) => {
+      fetch: async (url, init) => {
         const { hostname, pathname } = new URL(url);
         if (hostname === 'oidc.test') return Response.json({ value: 'token' });
         if (pathname.endsWith('/live/roadmap'))
@@ -298,6 +299,15 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
         )
           return Response.json({ error: 'UNAVAILABLE' }, { status: 503 });
         if (pathname.endsWith('/enqueue')) {
+          const payload = JSON.parse(init.body);
+          if (payload.deferRecovery) {
+            assert.equal(payload.driver, '9');
+            assert.equal(payload.publisher, 10);
+            state.lastOutcome.deferredBy = '12';
+            return Response.json({ applied: true });
+          }
+          if (state.lastFailedSha)
+            assert.equal(payload.items[0].affectedSinceLastFailure, false);
           if (failedRead === 'changed') state.lastOutcome.finishedAt++;
           if (state.queued?.sha !== SHA_C)
             state.queued = {
@@ -413,4 +423,15 @@ test('hourly release resumes only for the acknowledged failure after reconciliat
     assert.equal((await run('', {}, '', '9')).hasWork, true);
   }
   await assert.rejects(run('', {}, 'changed', '9'), /outcome changed/u);
+  state.lastOutcome.sha = SHA_B;
+  state.lastFailedSha = SHA_B;
+  state.queued.sha = SHA_B;
+  state.queued.nextAttemptAt = Date.now() + 900000;
+  const initial = { ...state.queued };
+  assert.equal((await run('', {}, '', '9')).hasWork, false);
+  assert.deepEqual(state.queued, initial);
+  assert.equal((await run('')).hasWork, false);
+  state.queued.nextAttemptAt = Date.now() - 1;
+  assert.equal((await run('')).hasWork, true);
+  assert.equal(state.queued.sha, SHA_C);
 });

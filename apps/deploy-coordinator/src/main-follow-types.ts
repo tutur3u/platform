@@ -134,6 +134,7 @@ export type QueuedDeploy = {
 };
 
 export type OutcomeRecord = {
+  deferredBy?: string;
   driverRunId?: string;
   sha: string;
   outcome: 'succeeded' | 'failed' | 'cancelled' | 'superseded';
@@ -242,6 +243,16 @@ export type MainFollowOperation =
       app: string;
       liveSha: string | null;
       envStopped?: boolean;
+    }
+  | {
+      op: 'deferRecovery';
+      app: string;
+      sha: string;
+      publisher: number;
+      driver: string;
+      recovery: string;
+      finishedAt: number;
+      nextAttemptAt: number;
     }
   | { op: 'observeNoGreenSha' }
   | { op: 'enqueue'; sha: string; items: EnqueueItem[] }

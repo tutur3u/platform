@@ -580,6 +580,49 @@ describe.each(STORES)(
         } else {
           expect(state.queued?.lastError).toBe('ENV_DEPLOY_FAILED');
           expect(state.preWriteFailure).toBeUndefined();
+          const until = state.queued!.nextAttemptAt;
+          const defer = {
+            op: 'deferRecovery',
+            app: 'roadmap',
+            sha: sha(1),
+            publisher: 3001,
+            driver: '9000',
+            recovery: '9001',
+            finishedAt: T0 + 3,
+            nextAttemptAt: until,
+          } as const;
+          expect(call({ ...defer, driver: '9002' }, T0 + 4).applied).toBe(
+            false
+          );
+          expect(call(defer, T0 + 5).applied).toBe(true);
+          expect(call(defer, T0 + 6).applied).toBe(false);
+          expect(store.readApp('roadmap')!.queued).toEqual(state.queued);
+          expect(
+            call({ op: 'claim', maxCount: 1 }, until - 1).claimed
+          ).toHaveLength(0);
+          call(
+            {
+              op: 'enqueue',
+              sha: sha(2),
+              items: [
+                {
+                  app: 'roadmap',
+                  affectedSinceLastFailure: false,
+                  ancestry: {
+                    vsLive: 'none',
+                    vsInFlight: 'none',
+                    vsQueued: 'ahead',
+                    expectedQueuedSha: sha(1),
+                  },
+                },
+              ],
+            },
+            until + 1
+          );
+          const next = store.readApp('roadmap')!;
+          expect(next.lastOutcome?.deferredBy).toBe('9001');
+          expect(next.queued?.sha).toBe(sha(2));
+          expect(next.queued?.lastError).toBeNull();
         }
       }
     });

@@ -79,11 +79,15 @@ export function acknowledgedRows(rows, env, train) {
     const result = row.lastOutcome;
     const queued = row.queued;
     if (
-      env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
-      !train.app ||
-      train.app !== row.app ||
-      !RUN.test(env.RECOVER_RUN ?? '') ||
-      result?.driverRunId !== env.RECOVER_RUN ||
+      !result ||
+      !(
+        RUN.test(result.deferredBy ?? '') ||
+        (env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+          train.app &&
+          train.app === row.app &&
+          RUN.test(env.RECOVER_RUN ?? '') &&
+          result.driverRunId === env.RECOVER_RUN)
+      ) ||
       result.outcome !== 'failed' ||
       result.reason !== 'ENV_DEPLOY_FAILED' ||
       !Number.isSafeInteger(result.runId) ||

@@ -289,6 +289,34 @@ export async function handleMainFollow(
       const body = await v.readJson(request, MAIN_FOLLOW_LIMITS.maxBodyBytes);
 
       if (route === 'enqueue') {
+        if (body.deferRecovery === true) {
+          if (
+            auth.kind !== 'oidc' ||
+            !auth.driverRunId ||
+            typeof body.driver !== 'string' ||
+            !/^[1-9][0-9]+$/u.test(body.driver) ||
+            typeof body.app !== 'string' ||
+            !findMainFollowTarget(body.app)
+          )
+            throw new v.InvalidInput('Invalid recovery');
+          const publisher = parseRunId(body.publisher);
+          if (
+            !publisher ||
+            typeof body.finishedAt !== 'number' ||
+            typeof body.nextAttemptAt !== 'number'
+          )
+            throw new v.InvalidInput('Invalid recovery identity');
+          return invokeOp(env, {
+            op: 'deferRecovery',
+            app: body.app,
+            sha: v.sha(body.sha),
+            publisher,
+            driver: body.driver,
+            recovery: auth.driverRunId,
+            finishedAt: body.finishedAt,
+            nextAttemptAt: body.nextAttemptAt,
+          });
+        }
         if (body.noGreenSha === true) {
           return invokeOp(env, { op: 'observeNoGreenSha' });
         }

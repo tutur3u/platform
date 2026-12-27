@@ -52,7 +52,10 @@ Two independent switches gate execution.
   After reconciliation, dispatch the affected app with `recover_run` set to
   the last failed driver and a single-line `recover_reason`. A matching
   coordinator record binds the original failed publisher and its queue to
-  that driver. A single named recovery covers both checks. Wait for a
+  that driver. A single named recovery covers both checks. If the retry
+  delay is active and the app has no new changes, the coordinator records
+  that acknowledgment and keeps the original queue and deadline. The next
+  eligible hour can continue after the delay. Wait for a
   two-app failure window to expire first. For older records without a
   driver ID, use the exact incident key printed after `Resolve failed release`
   in `MAIN_FOLLOW_RESOLVED`. Separate multiple keys with commas and remove

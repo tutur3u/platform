@@ -346,6 +346,7 @@ export async function runScheduleFastExit({
 }
 
 export async function runPlanAndEnqueue({
+  diffRange,
   train,
   migrationMarker,
   env = process.env,
@@ -604,6 +605,7 @@ export async function runPlanAndEnqueue({
       let affectedSinceLastFailure = true;
       if (cur?.lastFailedSha && cur.lastFailedSha !== newestGreen) {
         const sinceFailure = computePerAppAffectedPlan({
+          diffRange,
           rootDir,
           headSha: newestGreen,
           appStates: [
@@ -615,6 +617,34 @@ export async function runPlanAndEnqueue({
           ],
         });
         affectedSinceLastFailure = sinceFailure.includes(app);
+      }
+      // Keep the failed queue intact until its delay has elapsed. Only the
+      // exact named recovery may record an acknowledgment for a later hour.
+      if (
+        train &&
+        cur?.queued?.lastError === 'ENV_DEPLOY_FAILED' &&
+        cur.queued.nextAttemptAt > Date.now() &&
+        (cur.queued.sha === newestGreen || !affectedSinceLastFailure)
+      ) {
+        const result = cur.lastOutcome;
+        if (
+          !result?.deferredBy &&
+          acknowledgedRows([cur], env, train)[0] !== cur
+        ) {
+          const saved = await coordCall(fetchImpl, origin, token, '/enqueue', {
+            deferRecovery: true,
+            app,
+            sha: result.sha,
+            driver: result.driverRunId,
+            publisher: result.runId,
+            finishedAt: result.finishedAt,
+            nextAttemptAt: cur.queued.nextAttemptAt,
+          });
+          if (!saved.ok || saved.body?.applied !== true)
+            throw new Error('Recovery acknowledgment refused');
+        }
+        log('Waiting for the original retry delay for ' + app);
+        return { status: 'ok', hasWork: false };
       }
       items.push({
         app,
