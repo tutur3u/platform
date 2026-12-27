@@ -25,7 +25,7 @@ const tiles: Record<AppId, Tile> = {
   habits: {
     connection: 'offline',
     en: 'Track daily goals',
-    vi: 'Theo dõi mục tiêu mỗi ngày',
+    vi: 'Mục tiêu hằng ngày',
   },
   tasks: both('Plan tasks', 'Lên kế hoạch'),
   calendar: both('Plan events', 'Xếp lịch'),
