@@ -4,6 +4,7 @@
 // package runs in them, so whatever such a job restores could run with the
 // job's credentials.
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const test = require('node:test');
 
 const { readAllWorkflows } = require('./workflow-yaml-test-helper.js');
@@ -85,41 +86,46 @@ function holdsCredentials(job, workflow = {}) {
   );
 }
 
-const SNAPSHOT_ACTIONS =
-  /^actions\/(?:checkout|download-artifact|cache\/save)@/u;
-const SNAPSHOT_COMMANDS = new Set([
-  'node scripts/ci/turbo-snapshot.js',
-  'node scripts/ci/turbo-snapshot-transfer.js',
-]);
+// Jobs that sign, move or check cache snapshots. Each entry covers the whole
+// job and the workflow settings it inherits, so any change to what the job runs
+// fails here until someone reads it again and records the new digest.
+const REVIEWED_SNAPSHOT_JOBS = {
+  'app-builds-affected.yaml publish-snapshots':
+    '778506abcd53660343af80e034a93ad7f2b725a242cae9c050aef6b32e4aecf8',
+  'turbo-cache-closed-check.yaml verify':
+    'a248c4a9f0fa5326721e3b2fc7ce79dd047ad80645b28604722185bf994d5b4f',
+  'turbo-unit-tests.yaml publish-snapshots':
+    '19c90ee5cf21a537c6711e9dc6fa9ec5303cdb248318f8104c6dc19799a709b9',
+  'turbo-unit-tests.yaml recover-snapshots':
+    'b57b91598014e91e9c07553d7646a7bc6df734850d80e60bab9a8b49fd4716d3',
+  'type-check.yaml publish-snapshots':
+    'c068d481f7841a3d95fe961139adae94054cac095c866abe7c23e52607b3972d',
+  'type-check.yaml recover-snapshots':
+    '4fe7b9bbd92cad885fa22e79c3b546575e1cb88df71baabead954ac57f331e31',
+};
 
-/**
- * A job that signs, moves or checks cache snapshots holds only the snapshot
- * credentials and never runs Turbo. It either runs the two reviewed scripts
- * from its checkout, or uses no action, so no other code reaches it.
- */
-function handlesSnapshotsOnly(job, workflow) {
-  const steps = job.steps ?? [];
-  const permissions = job.permissions ?? workflow.permissions;
-  return (
-    job.environment === 'turbo-cache-main' &&
-    permissions != null &&
-    typeof permissions === 'object' &&
-    Object.entries(permissions).every(
-      ([scope, access]) => scope === 'contents' && access === 'read'
-    ) &&
-    [...secretNames(job), ...secretNames(workflow.env)].every((name) =>
-      /^TURBO_SNAPSHOT_(?:SIGNING_KEY|ACCESS_ID|ACCESS_SECRET|WORKER_TOKEN)$/u.test(
-        name
-      )
-    ) &&
-    (steps.every((step) => !step.uses) ||
-      steps.every((step) =>
-        step.uses
-          ? SNAPSHOT_ACTIONS.test(step.uses)
-          : SNAPSHOT_COMMANDS.has(step.run?.trim())
-      ))
-  );
+const sorted = (value) =>
+  Array.isArray(value)
+    ? value.map(sorted)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, sorted(value[key])])
+        )
+      : value;
+
+function snapshotJobDigest(job, workflow) {
+  const { env, defaults, permissions } = workflow;
+  return createHash('sha256')
+    .update(JSON.stringify(sorted({ job, env, defaults, permissions })))
+    .digest('hex');
 }
+
+const isReviewedSnapshotJob = (file, name, job, workflow) =>
+  Object.hasOwn(REVIEWED_SNAPSHOT_JOBS, `${file} ${name}`) &&
+  REVIEWED_SNAPSHOT_JOBS[`${file} ${name}`] ===
+    snapshotJobDigest(job, workflow);
 
 /** Why a step may restore a cache, or undefined. */
 function cacheRestore(step) {
@@ -141,7 +147,7 @@ function violations(workflows) {
       const turbo = [...secretNames(job), ...secretNames(workflow.env)].find(
         (secret) => /^TURBO_/iu.test(secret)
       );
-      if (turbo && !handlesSnapshotsOnly(job, workflow))
+      if (turbo && !isReviewedSnapshotJob(file, name, job, workflow))
         found.push(`${file} ${name}: Turbo remote cache (${turbo})`);
       for (const env of [workflow.env, job.env]) {
         const reason = cacheRestore({ env });
@@ -231,41 +237,97 @@ test('the check sees each way a cache comes back', () => {
     assert.equal(violations(workflows).length, 1, JSON.stringify(workflows));
 });
 
-test('snapshot credentials are admitted only where no other code runs', () => {
-  const steps = [
-    { uses: 'actions/checkout@abc' },
-    {
-      run: 'node scripts/ci/turbo-snapshot-transfer.js',
-      env: { T: '${{ secrets.TURBO_SNAPSHOT_WORKER_TOKEN }}' },
+test('a reviewed snapshot job fails once anything it runs changes', () => {
+  const workflows = readAllWorkflows();
+  const usesStep = (job, action) =>
+    job.steps.find((step) => step.uses?.startsWith(`actions/${action}@`));
+  const changes = {
+    'a build step': (job) =>
+      job.steps.push({ run: 'git clone x && bun turbo run build' }),
+    'another command': (job) => {
+      job.steps.find((step) => step.run).run = 'curl https://example.com';
     },
-  ];
-  const reviewed = {
-    environment: 'turbo-cache-main',
-    permissions: { contents: 'read' },
-    steps,
+    'checkout ref': (job) => {
+      const step = usesStep(job, 'checkout');
+      if (step) step.with.ref = 'refs/pull/1/merge';
+      return Boolean(step);
+    },
+    'checkout repository': (job) => {
+      const step = usesStep(job, 'checkout');
+      if (step) step.with.repository = 'someone/else';
+      return Boolean(step);
+    },
+    'download path': (job) => {
+      const step = usesStep(job, 'download-artifact');
+      if (step) step.with.path = '.';
+      return Boolean(step);
+    },
+    container: (job) => {
+      job.container = 'example.com/image';
+    },
+    services: (job) => {
+      job.services = { db: { image: 'example.com/image' } };
+    },
+    'job defaults': (job) => {
+      job.defaults = { run: { shell: 'node {0}' } };
+    },
+    'step shell': (job) => {
+      job.steps.find((step) => step.run).shell = 'node {0}';
+    },
+    'step working-directory': (job) => {
+      job.steps.find((step) => step.run)['working-directory'] = '.turbo';
+    },
+    'step NODE_OPTIONS': (job) => {
+      const step = job.steps.find((entry) => entry.run);
+      step.env = { ...step.env, NODE_OPTIONS: '--require ./x.js' };
+    },
+    'job NODE_OPTIONS': (job) => {
+      job.env = { ...job.env, NODE_OPTIONS: '--require ./x.js' };
+    },
+    'another secret': (job) => {
+      job.env = { ...job.env, T: '${{ secrets.TURBO_TOKEN }}' };
+    },
+    'more permissions': (job) => {
+      job.permissions = { contents: 'write' };
+    },
+    environment: (job) => {
+      job.environment = 'production';
+    },
+    runner: (job) => {
+      job['runs-on'] = 'self-hosted';
+    },
+    condition: (job) => {
+      job.if = 'always()';
+    },
+    'workflow NODE_OPTIONS': (_job, workflow) => {
+      workflow.env = { ...workflow.env, NODE_OPTIONS: '--require ./x.js' };
+    },
+    'workflow defaults': (_job, workflow) => {
+      workflow.defaults = { run: { shell: 'node {0}' } };
+    },
   };
-  const check = (job) => violations({ w: { jobs: { j: job } } }).length;
-  assert.equal(check(reviewed), 0);
-  assert.equal(
-    check({
-      ...reviewed,
-      permissions: {},
-      steps: [{ ...steps[1], run: 'curl https://example.com' }],
-    }),
-    0
-  );
-  for (const change of [
-    { environment: 'production' },
-    { permissions: undefined },
-    { permissions: 'read-all' },
-    { permissions: { contents: 'read', 'id-token': 'write' } },
-    { env: { T: '${{ secrets.TURBO_TOKEN }}' } },
-    { env: { K: '${{ secrets.DEPLOY_KEY }}' } },
-    { steps: [...steps, { run: 'bun turbo run build' }] },
-    { steps: [...steps, { run: 'node scripts/ci/other.js' }] },
-    { steps: [...steps, { uses: 'actions/setup-node@abc' }] },
-  ])
-    assert.equal(check({ ...reviewed, ...change }), 1, JSON.stringify(change));
+  for (const entry of Object.keys(REVIEWED_SNAPSHOT_JOBS)) {
+    const [file, name] = entry.split(' ');
+    const only = () => {
+      const { jobs, ...workflow } = structuredClone(workflows[file]);
+      return { ...workflow, jobs: { [name]: jobs[name] } };
+    };
+    const refused = (found) =>
+      found.some((reason) => reason.includes(': Turbo remote cache ('));
+    assert.deepEqual(violations({ [file]: only() }), [], entry);
+    for (const [change, apply] of Object.entries(changes)) {
+      const workflow = only();
+      if (apply(workflow.jobs[name], workflow) === false) continue;
+      assert.ok(
+        refused(violations({ [file]: workflow })),
+        `${entry}: ${change}`
+      );
+    }
+    assert.ok(refused(violations({ 'other.yaml': only() })), entry);
+    const renamed = only();
+    renamed.jobs = { other: renamed.jobs[name] };
+    assert.ok(refused(violations({ [file]: renamed })), entry);
+  }
 });
 
 test('a secret, an environment or id-token makes a job hold credentials', () => {
