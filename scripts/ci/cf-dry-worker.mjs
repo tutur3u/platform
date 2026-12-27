@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   lstatSync,
@@ -72,11 +72,11 @@ async function convert(configPath, destination, sourceSha) {
   }
 }
 
-export function checkPrebuilt(build, execute = execFileSync) {
+export function checkPrebuilt(build, execute = spawnSync) {
   const before = buildOutputTreeDigest(build);
   const home = mkdtempSync(join(dirname(build), 'cf-offline-'));
   try {
-    execute(
+    const result = execute(
       process.execPath,
       [
         cfCli(),
@@ -95,11 +95,22 @@ export function checkPrebuilt(build, execute = execFileSync) {
           CI: 'true',
           CF_SEND_TELEMETRY: 'false',
         },
-        stdio: ['ignore', 'inherit', 'inherit'],
+        stdio: ['ignore', 'pipe', 'pipe'],
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
         timeout: 120_000,
       }
     );
     assert.equal(buildOutputTreeDigest(build), before, 'dry run changed output');
+    if (result.error) throw result.error;
+    assert.equal(result.status, 0, 'cf rejected prebuilt output');
+    // cf 1.4 logs progress to stderr in non-interactive mode. Its opening
+    // no-traffic notice alone does not mean the bundle was processed.
+    assert.match(
+      [result.stdout, result.stderr].join('\n'),
+      /--dry-run: exiting now\./u,
+      'missing cf dry-run completion'
+    );
     return before;
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -109,6 +120,10 @@ export function checkPrebuilt(build, execute = execFileSync) {
 export async function dryRun([flag, mode, input, out, sourceSha, ...extra]) {
   assert.equal(flag, '--dry-run');
   assert.equal(extra.length, 0);
+  if (mode === 'prebuilt') {
+    assert.equal(out, undefined);
+    return { tree: checkPrebuilt(realpathSync(input)), dryRun: true };
+  }
   assert.match(sourceSha, /^[0-9a-f]{40}$/u);
   const destination = resolve(out);
   const source = realpathSync(input);
