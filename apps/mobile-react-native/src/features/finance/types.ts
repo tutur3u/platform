@@ -302,7 +302,7 @@ export interface FinanceTrendPoint {
   key: string;
   label: string;
   balanceLabel: string;
-  /** Clamped 0..100 normalized bar ratio from domain logic. */
+  /** Signed share of peak magnitude, from -100 to 100. Zero has no fill. */
   ratioPercent: number;
 }
 

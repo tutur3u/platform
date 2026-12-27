@@ -17,12 +17,14 @@ function trendPoints(trend: FinanceStatsSummary['trend']) {
     (max, point) => Math.max(max, Math.abs(point.balance)),
     0
   );
-  return data.map(({ date, balance }) => ({
-    key: date,
-    label: date,
-    balanceLabel: formatMoney(balance, currency),
-    ratioPercent: peak ? (Math.abs(balance) / peak) * 100 : 0,
-  }));
+  return [...data]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(({ date, balance }) => ({
+      key: date,
+      label: date,
+      balanceLabel: formatMoney(balance, currency),
+      ratioPercent: peak ? (balance / peak) * 100 : 0,
+    }));
 }
 
 export interface FinanceStatsTrendSectionProps {
@@ -57,42 +59,62 @@ export function FinanceStatsTrendSection({
       <Card testID="finance-stats-trend">
         <View style={{ gap: theme.space['2'] }}>
           {points.map((pt) => {
-            const pct = Math.max(4, Math.min(100, pt.ratioPercent));
+            const pct = Math.max(-100, Math.min(100, pt.ratioPercent));
+            const amount = showAmounts
+              ? pt.balanceLabel
+              : m.financeBalanceHidden;
             return (
-              <View key={pt.key} style={{ gap: theme.space['1'] }}>
+              <View
+                key={pt.key}
+                style={{ gap: theme.space['1'] }}
+                accessible
+                accessibilityRole="text"
+                accessibilityLabel={`${pt.label}, ${amount}`}
+                testID={`finance-trend-row-${pt.key}`}
+              >
                 <View style={styles.rowBetween}>
                   <Text variant="small" tone="muted">
                     {pt.label}
                   </Text>
                   <Text variant="numeric">{mask(pt.balanceLabel)}</Text>
                 </View>
-                <View
-                  accessibilityRole="progressbar"
-                  accessibilityLabel={pt.label}
-                  accessibilityValue={{
-                    min: 0,
-                    max: 100,
-                    now: Math.round(pct),
-                  }}
-                  style={[
-                    styles.track,
-                    {
-                      backgroundColor: theme.colors.surfaceSunken,
-                      borderRadius: theme.radius.full,
-                    },
-                  ]}
-                >
+                {showAmounts ? (
                   <View
+                    testID={`finance-trend-track-${pt.key}`}
                     style={[
-                      styles.fill,
+                      styles.track,
                       {
-                        width: `${pct}%`,
-                        backgroundColor: theme.colors.primary,
+                        backgroundColor: theme.colors.surfaceSunken,
                         borderRadius: theme.radius.full,
                       },
                     ]}
-                  />
-                </View>
+                  >
+                    {pct !== 0 ? (
+                      <View
+                        testID={`finance-trend-fill-${pt.key}`}
+                        style={[
+                          styles.fill,
+                          {
+                            position: 'absolute',
+                            left: `${50 + Math.min(0, pct) / 2}%`,
+                            width: `${Math.abs(pct) / 2}%`,
+                            backgroundColor: theme.colors.primary,
+                            borderRadius: theme.radius.full,
+                          },
+                        ]}
+                      />
+                    ) : null}
+                    <View
+                      style={{
+                        position: 'absolute',
+                        left: '50%',
+                        height: '100%',
+                        width: 1,
+                        backgroundColor: theme.colors.border,
+                      }}
+                    />
+                  </View>
+                ) : null}
               </View>
             );
           })}

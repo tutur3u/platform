@@ -1,5 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { ThemeProvider } from '../../ui';
 import { FinanceStatsScreen } from './FinanceStatsScreen';
 import type { FinanceStatsSummary } from './types';
@@ -125,26 +130,27 @@ describe('FinanceStatsScreen', () => {
   });
 });
 
+const chart = (
+  trend: FinanceStatsSummary['trend'],
+  locale: 'en' | 'vi' = 'en',
+  showAmounts = true
+) => (
+  <ThemeProvider reducedMotion>
+    <FinanceStatsScreen
+      status="ready"
+      period="month"
+      periodHeading="December"
+      locale={locale}
+      summary={{ ...summary, trend }}
+      showAmounts={showAmounts}
+      onPeriodChange={jest.fn()}
+      onPreviousPeriod={jest.fn()}
+      onNextPeriod={jest.fn()}
+    />
+  </ThemeProvider>
+);
+
 test('uses the wallet currency, masks balances and explains only mixed currencies', async () => {
-  const chart = (
-    trend: FinanceStatsSummary['trend'],
-    locale: 'en' | 'vi' = 'en',
-    showAmounts = true
-  ) => (
-    <ThemeProvider reducedMotion>
-      <FinanceStatsScreen
-        status="ready"
-        period="month"
-        periodHeading="December"
-        locale={locale}
-        summary={{ ...summary, trend }}
-        showAmounts={showAmounts}
-        onPeriodChange={jest.fn()}
-        onPreviousPeriod={jest.fn()}
-        onNextPeriod={jest.fn()}
-      />
-    </ThemeProvider>
-  );
   const vnd = {
     currency: 'VND',
     data: [{ date: '2026-12-01', balance: 125000 }],
@@ -167,3 +173,47 @@ test('uses the wallet currency, masks balances and explains only mixed currencie
   await rerender(chart({ data: [] }));
   expect(screen.queryByText('Balance trend')).toBeNull();
 });
+
+test.each(['en', 'vi'] as const)(
+  'shows signed balances in date order and hides their values and bars (%s)',
+  async (locale) => {
+    const trend = {
+      currency: 'VND',
+      data: [
+        { date: '2026-12-03', balance: 100 },
+        { date: '2026-12-02', balance: 0 },
+        { date: '2026-12-01', balance: -100 },
+      ],
+    };
+    const { rerender } = await render(chart(trend, locale));
+    const section = () => within(screen.getByTestId('finance-stats-trend'));
+    const labels = () =>
+      section()
+        .getAllByTestId(/^finance-trend-row-/)
+        .map((row) => row.props.accessibilityLabel);
+    expect(labels()).toEqual([
+      '2026-12-01, −100 ₫',
+      '2026-12-02, 0 ₫',
+      '2026-12-03, 100 ₫',
+    ]);
+    expect(section().queryByRole('progressbar')).toBeNull();
+    expect(screen.getByTestId('finance-trend-fill-2026-12-01')).toHaveStyle({
+      left: '0%',
+      width: '50%',
+    });
+    expect(screen.queryByTestId('finance-trend-fill-2026-12-02')).toBeNull();
+    expect(screen.getByTestId('finance-trend-fill-2026-12-03')).toHaveStyle({
+      left: '50%',
+      width: '50%',
+    });
+    await rerender(chart(trend, locale, false));
+    expect(
+      section().queryAllByTestId(/^finance-trend-(track|fill)-/)
+    ).toHaveLength(0);
+    expect(section().queryByText(/₫/)).toBeNull();
+    const hidden = locale === 'en' ? 'Balance hidden' : 'Số dư bị ẩn';
+    expect(labels()).toEqual(
+      ['01', '02', '03'].map((day) => `2026-12-${day}, ${hidden}`)
+    );
+  }
+);

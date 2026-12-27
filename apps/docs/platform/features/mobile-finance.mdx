@@ -369,7 +369,10 @@ supports fractional principal. It keeps fractional input visible for correction
 and never rounds it. Interest ranges from 0% to 100%. Zero and blank both mean
 no interest. The due date can match the start date or come later.
 
-The balance trend uses the wallets' currency. When a response flags several
+The balance trend orders dates from earliest to latest and uses the wallets'
+currency. Negative balances extend left of zero and positive balances extend
+right. Zero has no bar. Screen readers announce the date and balance. Hiding
+amounts removes the bars and replaces the spoken balance with a hidden label. When a response flags several
 currencies, the preview explains why the balances cannot be combined and keeps
 the other analytics visible. With no wallets, it omits the chart.
 

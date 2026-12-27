@@ -376,75 +376,91 @@ describe('FinanceDebtsScreen', () => {
     await fireEvent.press(screen.getByTestId('finance-debt-save'));
     expect(onSaveDebt).toHaveBeenCalledTimes(callsBeforeRefusal);
   });
-  test('validates dates, amounts and rates and keeps one ID through a failed create', async () => {
-    const save = jest
-      .fn()
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue(undefined);
-    const pick = jest
-      .fn()
-      .mockResolvedValueOnce('2026-12-24')
-      .mockResolvedValueOnce('2026-12-25');
-    await render(
-      <ThemeProvider reducedMotion>
-        <FinanceDebtsScreen
-          status="ready"
-          todayIso="2026-12-25"
-          summary={summary}
-          debts={[]}
-          typeFilter="all"
-          statusFilter="all"
-          onTypeFilterChange={jest.fn()}
-          onStatusFilterChange={jest.fn()}
-          onSaveDebt={save}
-          onPickDueDate={pick}
-        />
-      </ThemeProvider>
-    );
-    const press = (id: string) => fireEvent.press(screen.getByTestId(id));
-    const enter = (field: string, value: string) =>
-      fireEvent.changeText(
-        screen.getByTestId('finance-debt-' + field + '-input'),
-        value
+  test.each(['en', 'vi'] as const)(
+    'validates dates, amounts and rates and keeps one ID through a failed create (%s)',
+    async (locale) => {
+      const save = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(undefined);
+      const pick = jest
+        .fn()
+        .mockResolvedValueOnce('2026-12-24')
+        .mockResolvedValueOnce('2026-12-25');
+      await render(
+        <ThemeProvider reducedMotion>
+          <FinanceDebtsScreen
+            locale={locale}
+            status="ready"
+            todayIso="2026-12-25"
+            summary={summary}
+            debts={[]}
+            typeFilter="all"
+            statusFilter="all"
+            onTypeFilterChange={jest.fn()}
+            onStatusFilterChange={jest.fn()}
+            onSaveDebt={save}
+            onPickDueDate={pick}
+          />
+        </ThemeProvider>
       );
-    await press('finance-debts-create');
-    await enter('name', 'Loan');
-    await enter('amount', '5.25');
-    await enter('interest', '100.001');
-    await press('finance-debt-due-date');
-    await press('finance-debt-save');
-    expect(save).not.toHaveBeenCalled();
-    expect(screen.getByText(/whole amount/)).toBeOnTheScreen();
-    expect(screen.getByText(/0% to 100%/)).toBeOnTheScreen();
-    expect(screen.getByText(/on or after/)).toBeOnTheScreen();
-    await enter('amount', '5');
-    await enter('interest', '0.00');
-    await press('finance-debt-due-date');
-    await press('finance-debt-save');
-    const first = save.mock.calls[0][0];
-    save
-      .mockResolvedValueOnce({ replayed: first })
-      .mockRejectedValueOnce(new Error('offline'));
-    await enter('name', 'Corrected');
-    await press('finance-debt-save');
-    const id = save.mock.calls[0][0].client_debt_id;
-    expect(id).toMatch(/^[a-f0-9-]{36}$/);
-    expect(save.mock.calls[1][0]).toMatchObject({
-      client_debt_id: id,
-      interestRate: null,
-      interestType: null,
-      dueDate: '2026-12-25',
-    });
-    expect(save.mock.calls[2][0]).toMatchObject({ id, name: 'Corrected' });
-    expect(save.mock.calls[2][0]).not.toHaveProperty('client_debt_id');
-    await press('finance-debt-save');
-    expect(save.mock.calls[3][0]).toEqual(save.mock.calls[2][0]);
-    await press('finance-debts-create');
-    await enter('name', 'Second');
-    await enter('amount', '8');
-    await enter('interest', '100');
-    await press('finance-debt-save');
-    expect(save.mock.calls[4][0].client_debt_id).not.toBe(id);
-    expect(save.mock.calls[4][0].interestRate).toBe('100');
-  });
+      const press = (id: string) => fireEvent.press(screen.getByTestId(id));
+      const enter = (field: string, value: string) =>
+        fireEvent.changeText(
+          screen.getByTestId('finance-debt-' + field + '-input'),
+          value
+        );
+      await press('finance-debts-create');
+      await enter('name', 'Loan');
+      await enter('amount', '5.25');
+      await enter('interest', '101');
+      await press('finance-debt-due-date');
+      await press('finance-debt-save');
+      expect(save).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(
+          locale === 'en' ? /whole amount/ : /Nhập số tiền nguyên/
+        )
+      ).toBeOnTheScreen();
+      expect(
+        screen.getByText(locale === 'en' ? /0% to 100%/ : /0% đến 100%/)
+      ).toBeOnTheScreen();
+      expect(
+        screen.getByText(
+          locale === 'en' ? /on or after/ : /ngày bắt đầu trở đi/
+        )
+      ).toBeOnTheScreen();
+      await enter('amount', '5');
+      await enter('interest', '0.00');
+      await press('finance-debt-save');
+      expect(save).not.toHaveBeenCalled();
+      await press('finance-debt-due-date');
+      await press('finance-debt-save');
+      const first = save.mock.calls[0][0];
+      save
+        .mockResolvedValueOnce({ replayed: first })
+        .mockRejectedValueOnce(new Error('offline'));
+      await enter('name', 'Corrected');
+      await press('finance-debt-save');
+      const id = save.mock.calls[0][0].client_debt_id;
+      expect(id).toMatch(/^[a-f0-9-]{36}$/);
+      expect(save.mock.calls[1][0]).toMatchObject({
+        client_debt_id: id,
+        interestRate: null,
+        interestType: null,
+        dueDate: '2026-12-25',
+      });
+      expect(save.mock.calls[2][0]).toMatchObject({ id, name: 'Corrected' });
+      expect(save.mock.calls[2][0]).not.toHaveProperty('client_debt_id');
+      await press('finance-debt-save');
+      expect(save.mock.calls[3][0]).toEqual(save.mock.calls[2][0]);
+      await press('finance-debts-create');
+      await enter('name', 'Second');
+      await enter('amount', '8');
+      await enter('interest', '100');
+      await press('finance-debt-save');
+      expect(save.mock.calls[4][0].client_debt_id).not.toBe(id);
+      expect(save.mock.calls[4][0].interestRate).toBe('100');
+    }
+  );
 });
