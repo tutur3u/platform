@@ -8,6 +8,7 @@ const {
   findRetiredModels,
   isScannedFile,
   readCandidates,
+  SCRIPT,
   searchStems,
 } = require('./check-retired-ai-models.js');
 const list = require('../packages/ai/src/credits/retired-models.json');
@@ -115,6 +116,15 @@ test('the search finds tracked and new files', () => {
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
+});
+
+test('this repository names no switched-off model', () => {
+  const root = path.resolve(__dirname, '..');
+  const { status, stderr } = spawnSync(process.execPath, [SCRIPT], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  assert.equal(status, 0, stderr);
 });
 
 test('the list is complete and consistent', () => {
