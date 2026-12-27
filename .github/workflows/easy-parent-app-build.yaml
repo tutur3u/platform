@@ -350,7 +350,7 @@ jobs:
     outputs:
       tested_sha: ${{ steps.launch.outputs.tested_sha }}
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
     steps:
@@ -377,7 +377,27 @@ jobs:
           DEVICE_SHA: ${{ needs.compile-ios.outputs.sha256 }}
           SIMULATOR_SHA: ${{ needs.compile-simulator.outputs.sha256 }}
         working-directory: apps/easy-learning-center-react-native
-        run: EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh production "$BUILD_NUMBER"
+        timeout-minutes: 33
+        shell: bash
+        run: |
+          set -o pipefail
+          # Public artifact. Keep phase timings and fixed outcomes, never raw simulator output.
+          EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh production "$BUILD_NUMBER" 2>&1 |
+            awk '
+              BEGIN { print "EASY launch started"; fflush() }
+              /^EASY launch (shutdown|boot|install|start): [0-9]+s \(exit [0-9]+\)$/ { print; fflush() }
+              /^Initial Xcode launch timed out/ { print "Simulator retry"; fflush() }
+              /Test [Cc]ase .*testReleaseLaunch.* passed/ { print "Simulator test passed"; fflush() }
+              /Test [Cc]ase .*testReleaseLaunch.* failed/ { print "Simulator test failed"; fflush() }
+            ' | tee "$RUNNER_TEMP/easy-launch.log"
+      - name: Keep iOS launch diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-launch-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/easy-launch.log
+          retention-days: 3
+          if-no-files-found: warn
 
   # Manual signing requires approval. Internal iOS uses its own main-only environment.
   # Both sign jobs install no package, restore no cache and run only this

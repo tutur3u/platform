@@ -145,7 +145,7 @@ function problems({ jobs, ...shared }) {
   }
   const sim = jobs['compile-simulator'];
   const proof = jobs['launch-ios'];
-  const launch = proof.steps.at(-1);
+  const { validLaunch } = require('./easy-launch-guard');
   rule(
     same(sim.needs, jobs['compile-ios'].needs) &&
       sim.if === jobs['compile-ios'].if &&
@@ -154,17 +154,7 @@ function problems({ jobs, ...shared }) {
       !proof['continue-on-error'] &&
       !sim.permissions &&
       !proof.permissions &&
-      proof.outputs.tested_sha === '${{ steps.launch.outputs.tested_sha }}' &&
-      require('node:util').isDeepStrictEqual(launch, {
-        id: 'launch',
-        env: {
-          DEVICE_SHA: '${{ needs.compile-ios.outputs.sha256 }}',
-          SIMULATOR_SHA: '${{ needs.compile-simulator.outputs.sha256 }}',
-        },
-        name: 'Verify iOS release launch',
-        'working-directory': APP,
-        run: 'EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/launch-release.sh production "$BUILD_NUMBER"',
-      }),
+      validLaunch(proof),
     'archive before mandatory iOS launch'
   );
   const alloc = jobs.allocate;
