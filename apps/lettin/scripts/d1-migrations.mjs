@@ -25,12 +25,9 @@ function database() {
 
 // cf defaults to remote and does not accept a binding name. No caller-supplied
 // option may change the database, history table or persistence directory.
-export function migrationArgs(args, accountId) {
-  const [mode] = args;
-  if (args.length !== 1 || !['--local', '--remote'].includes(mode))
-    throw new Error('Choose exactly one of --local or --remote');
-  if (mode === '--remote' && !/^[a-f0-9]{32}$/i.test(accountId ?? ''))
-    throw new Error('Remote migrations require CLOUDFLARE_ACCOUNT_ID');
+export function migrationArgs(args) {
+  if (args.length !== 1 || args[0] !== '--local')
+    throw new Error('Only --local is supported');
   return [
     'd1',
     'migrations',
@@ -40,7 +37,7 @@ export function migrationArgs(args, accountId) {
     'migrations',
     '--table',
     'd1_migrations',
-    ...(mode === '--local' ? local : []),
+    ...local,
   ];
 }
 
@@ -69,10 +66,7 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const args = migrationArgs(
-    process.argv.slice(2),
-    process.env.CLOUDFLARE_ACCOUNT_ID
-  );
+  const args = migrationArgs(process.argv.slice(2));
   const result = spawnSync(resolve(app, 'node_modules/.bin/cf'), args, {
     cwd: app,
     encoding: 'utf8',

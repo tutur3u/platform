@@ -5,6 +5,7 @@ import { createAppSessionToken } from '@tuturuuu/auth/app-session';
 import { startRuntimeHeartbeat } from '../../../scripts/ci/e2e-runtime-heartbeat';
 import { prewarmProfileRoute } from '../../../scripts/ci/mail-profile-prewarm.mjs';
 import {
+  appliedMigrations,
   localFixtureArgs,
   migrationArgs,
 } from '../../lettin/scripts/d1-migrations.mjs';
@@ -104,12 +105,14 @@ test.describe.serial('Tulletin authenticated wiki and guest publishing', () => {
     creatorId = (await account.json()).id;
     expect(creatorId).toMatch(/^[0-9a-f-]{36}$/);
     // These commands and Lettin's E2E server share the D1 state in .void.
-    await lettinFixturePhase('apply D1 migrations', () =>
-      runLettinFixtureCommand(
-        ['--no-install', 'cf', ...migrationArgs(['--local'], undefined)],
+    await lettinFixturePhase('apply D1 migrations', () => {
+      const receipt = runLettinFixtureCommand(
+        ['--no-install', 'cf', ...migrationArgs(['--local'])],
         appDirectory
-      )
-    );
+      );
+      if (!Buffer.isBuffer(receipt)) throw new Error('Missing D1 receipt');
+      appliedMigrations(receipt.toString('utf8'));
+    });
     d1Ready = true;
     await lettinFixturePhase('seed D1 creator', () =>
       localSql(

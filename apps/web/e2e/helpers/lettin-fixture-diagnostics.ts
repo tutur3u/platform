@@ -55,5 +55,5 @@ export function runLettinFixtureCommand(
   execute: FixtureCommandRunner = execFileSync
 ) {
   // CI installs Bun itself; use its package runner through the normal Bun shim.
-  execute('bun', ['x', ...args], { ...LETTIN_FIXTURE_COMMAND_OPTIONS, cwd });
+  return execute('bun', ['x', ...args], { ...LETTIN_FIXTURE_COMMAND_OPTIONS, cwd });
 }
