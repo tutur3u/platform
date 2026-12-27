@@ -10,7 +10,10 @@ const bundle = 'Tuturuuu Computer Use.app';
 const programs = new Map([
   ['Contents/Helpers/act', '.act'],
   ['Contents/Helpers/model', '.model'],
-  ['Contents/Frameworks/libLiteRtDispatch_AppleCoreAI.dylib', '.litert-dispatch'],
+  [
+    'Contents/Frameworks/libLiteRtDispatch_AppleCoreAI.dylib',
+    '.litert-dispatch',
+  ],
   ['Contents/Frameworks/liblitert-lm.dylib', '.litert-lm'],
 ]);
 const files = [

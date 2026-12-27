@@ -37,7 +37,12 @@ export type Book = {
 export type Snapshot = { book: Book; revision: string };
 export type Action =
   | { type: 'rewards'; enabled: boolean }
-  | { type: 'create'; kind: Exclude<Kind, 'rating'>; name: string; goal: number }
+  | {
+      type: 'create';
+      kind: Exclude<Kind, 'rating'>;
+      name: string;
+      goal: number;
+    }
   | { type: 'start' | 'stop' | 'cancel' }
   | { type: 'undo' | 'add'; habit: string; day: string }
   | { type: 'set'; habit: string; day: string; value: number };
@@ -90,10 +95,21 @@ function requireValid(valid: unknown): asserts valid {
 }
 
 const limit = (kind: Kind) =>
-  kind === 'check' ? 1 : kind === 'rating' ? 5 : kind === 'time' ? 1440 : 999999;
+  kind === 'check'
+    ? 1
+    : kind === 'rating'
+      ? 5
+      : kind === 'time'
+        ? 1440
+        : 999999;
 
 /** The host supplies the time and operation ID. A correction retains its predecessor. */
-export function change(book: Book, action: Action, now: Date, id: string): Book {
+export function change(
+  book: Book,
+  action: Action,
+  now: Date,
+  id: string
+): Book {
   const today = localDay(now);
   const occurred_at = now.toISOString();
   if (action.type === 'rewards') {
@@ -129,29 +145,48 @@ export function change(book: Book, action: Action, now: Date, id: string): Book 
     const days = totals(book, 'focus');
     for (const [day, value] of minutes) {
       requireValid((days.get(day) ?? 0) + value <= 1440);
-      entries.push({ id: id + '-' + day, habit: 'focus', day, occurred_at, value, operation: 'add' });
+      entries.push({
+        id: id + '-' + day,
+        habit: 'focus',
+        day,
+        occurred_at,
+        value,
+        operation: 'add',
+      });
     }
     return { ...book, entries, started: null };
   }
-  requireValid(action.type === 'undo' || action.type === 'add' || action.type === 'set');
+  requireValid(
+    action.type === 'undo' || action.type === 'add' || action.type === 'set'
+  );
   const { habit, day } = action;
   const spec = book.habits.find((item) => item.id === habit);
-  requireValid(spec && typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day));
+  requireValid(
+    spec && typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day)
+  );
   requireValid(day >= '1900-01-01' && day <= today && shiftDay(day, 0) === day);
   if (action.type === 'undo') {
-    const index = book.entries.findLastIndex((e) => e.day === day && e.habit === habit);
+    const index = book.entries.findLastIndex(
+      (e) => e.day === day && e.habit === habit
+    );
     requireValid(index >= 0);
     return { ...book, entries: book.entries.filter((_, i) => i !== index) };
   }
   const value = action.type === 'set' ? action.value : spec.step;
-  const operation = action.type === 'set' || spec.kind === 'check' ? 'set' : 'add';
+  const operation =
+    action.type === 'set' || spec.kind === 'check' ? 'set' : 'add';
   requireValid(action.type === 'set' || spec.kind !== 'rating');
   const before = totals(book, habit).get(day) ?? 0;
   const next = operation === 'set' ? value : before + value;
-  requireValid(Number.isInteger(value) && value >= 0 && next <= limit(spec.kind));
+  requireValid(
+    Number.isInteger(value) && value >= 0 && next <= limit(spec.kind)
+  );
   requireValid(next !== before);
   return {
     ...book,
-    entries: [...book.entries, { id, habit, day, occurred_at, value, operation }],
+    entries: [
+      ...book.entries,
+      { id, habit, day, occurred_at, value, operation },
+    ],
   };
 }

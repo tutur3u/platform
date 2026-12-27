@@ -144,7 +144,6 @@ export class Desk {
       this.#wanted ?? (this.#screen === 'home' ? 'platform' : this.#screen)
     );
   }
-
   setBounds(bounds: Electron.Rectangle): void {
     this.view.setBounds(bounds);
     const { width, height } = bounds;
@@ -156,17 +155,14 @@ export class Desk {
   drawn(): Promise<void> {
     return drawn(this.#front);
   }
-
   setColour(colour: string): void {
     this.#page.view.setBackgroundColor(colour);
     this.#message?.view.setBackgroundColor(colour);
   }
-
   focus(): void {
     if (!this.#front.webContents?.isDestroyed())
       this.#front.webContents?.focus();
   }
-
   close(): void {
     this.#closed = true;
     for (const view of [this.#page.view, this.#message?.view])
@@ -236,11 +232,16 @@ export class Desk {
     this.#isNew = false;
   }
 
-  ready(): boolean { return this.#page.ready(); }
-  async healthy(): Promise<boolean> {
-    return (await this.#options.mac.situation()).is === 'ready' && this.ready() && this.#page.responsive();
+  ready(): boolean {
+    return this.#page.ready();
   }
-
+  async healthy(): Promise<boolean> {
+    return (
+      (await this.#options.mac.situation()).is === 'ready' &&
+      this.ready() &&
+      this.#page.responsive()
+    );
+  }
   save(updating = false): Promise<boolean> {
     return this.#page.save(updating);
   }
@@ -275,7 +276,6 @@ export class Desk {
   }
 
   // The menu. Each of these starts with what is typed being saved.
-
   async exportCopy(kind: 'jsonl' | ForOthers = 'jsonl'): Promise<void> {
     const t = this.#t;
     if (!(await this.#settled())) return;

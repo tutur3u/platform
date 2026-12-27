@@ -175,7 +175,7 @@ export function HabitsPage() {
       {book && <fieldset disabled={busy} className="min-w-0 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Create send={send} />
-          <label className="flex items-center gap-2 text-sm">
+          <label data-focus-frame="" className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={!book.rewardsOff}
               onChange={(event) => send({ type: 'rewards', enabled: event.target.checked })} />
             {t.garden}

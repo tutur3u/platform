@@ -146,7 +146,8 @@ def Open3.capture3(*args)
   def status.success?; true; end
   ['', 'source=' + source, status]
 end
-def sleep(*); end
+# Skip only the helper's polling delays. Timeout needs real sleep on its thread.
+def self.sleep(*); end
 def Process.kill(*); raise Errno::ESRCH; end
 def Process.waitpid(*); ENV['CASE'] == 'crash' ? 42 : nil; end
 def Process.spawn(env, *)

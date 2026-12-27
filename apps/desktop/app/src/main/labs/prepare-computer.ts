@@ -2,7 +2,7 @@ import { app, dialog } from 'electron';
 import { CHANNEL } from '../../shared/news/entries.ts';
 import { BUNDLE_ID } from '../config.ts';
 import { appLanguage } from '../language.ts';
-import { hasQuestion } from '../lock/state.ts';
+import { hasQuestion, whileOpenNow } from '../lock/state.ts';
 import { computerUse } from './computer-use.ts';
 
 export function prepareComputer(
@@ -22,12 +22,14 @@ export function prepareComputer(
     changed,
     failed() {
       const vi = appLanguage() === 'vi';
-      dialog.showErrorBox(
-        vi ? 'Sử dụng máy tính' : 'Computer use',
-        vi
-          ? 'Không thể xác nhận trạng thái. Hãy thoát Tuturuuu rồi mở lại.'
-          : 'Could not confirm the session status. Quit and reopen Tuturuuu.'
-      );
+      whileOpenNow(() => {
+        dialog.showErrorBox(
+          vi ? 'Sử dụng máy tính' : 'Computer use',
+          vi
+            ? 'Không thể xác nhận trạng thái. Hãy thoát Tuturuuu rồi mở lại.'
+            : 'Could not confirm the session status. Quit and reopen Tuturuuu.'
+        );
+      }, undefined);
     },
   });
   if (computer) app.on('will-quit', computer.close);

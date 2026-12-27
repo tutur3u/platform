@@ -135,12 +135,16 @@ export function startHome(
   turned();
   return {
     ...{ isOn, turned },
-    table: homeTable(() => part?.home ?? null, open, () => {
-      const apps = now().window?.apps;
-      if (!apps?.own().includes('habits')) return false;
-      apps.showHere('habits');
-      return true;
-    }),
+    table: homeTable(
+      () => part?.home ?? null,
+      open,
+      () => {
+        const apps = now().window?.apps;
+        if (!apps?.own().includes('habits')) return false;
+        apps.showHere('habits');
+        return true;
+      }
+    ),
     at(next, isSeen) {
       const isOther = (next ?? 'personal') !== word;
       word = next ?? 'personal';

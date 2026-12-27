@@ -27,7 +27,7 @@ const BASE: AppsState = {
   pins: ['tasks', 'calendar'],
   open: null,
   hasOwn: false,
-  own: ['notes', 'lumen', 'tools', 'storefront', 'worlds'],
+  own: ['notes', 'lumen', 'habits', 'tools', 'storefront', 'worlds'],
   kept: [],
   offline: false,
 };
@@ -118,6 +118,12 @@ const hintOf = (tile: ReturnType<typeof tilesOf>[number] | undefined) => {
 const shows = (html: string, app: string) =>
   tilesOf(html, app).map((tile) => visibleText(tile));
 
+test('Habits has no tile without its local page', () => {
+  const own = BASE.own.filter((app) => app !== 'habits');
+  const html = draw(<AppsPage />, 'en', { signedIn: true, own });
+  expect(tilesOf(html, 'habits')).toHaveLength(0);
+});
+
 test('with the account chosen, no name stands there twice, and there are no groups', () => {
   for (const [language, words] of LANGUAGES) {
     const html = draw(<AppsPage />, language, { signedIn: true });
@@ -136,6 +142,7 @@ test('with the account chosen, no name stands there twice, and there are no grou
     );
     expect([...new Set(ids)]).toEqual(expected);
     expect(ids).toContain('lumen');
+    expect(ids).toContain('habits');
     expect(new Set(names).size).toBe(names.length);
     expect(shows(html, 'notes')).toEqual([
       `${appName('notes', language)} ${language === 'en' ? 'Write notes' : 'Ghi ý tưởng'}`,

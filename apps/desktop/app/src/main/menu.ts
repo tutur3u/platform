@@ -146,7 +146,15 @@ export function menuTemplate(
     : [];
   return [
     // Only macOS has a menu for the app itself.
-    ...(isMac ? [appMenu(about, [...settings, ...(actions.computer ?? []), ...actions.lock])] : []),
+    ...(isMac
+      ? [
+          appMenu(about, [
+            ...settings,
+            ...(actions.computer ?? []),
+            ...actions.lock,
+          ]),
+        ]
+      : []),
     fileMenu(t, settings, actions, isMac),
     { role: 'editMenu' },
     {

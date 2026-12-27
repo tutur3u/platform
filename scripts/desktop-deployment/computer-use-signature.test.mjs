@@ -76,7 +76,9 @@ async function exercise(options = {}) {
       {
         execute(command, args) {
           if (args[0] === 'find-identity')
-            return identityRow(undefined, identity) + '\n1 valid identities found\n';
+            return (
+              identityRow(undefined, identity) + '\n1 valid identities found\n'
+            );
           if (command === 'codesign' && args.includes('--force')) {
             const target = args.at(-1);
             signed.push(target);
@@ -160,11 +162,16 @@ for (const [name, options] of Object.entries({
     },
   },
   'empty directory': { prepare: (root) => mkdir(join(root, 'extra')) },
-  'extra sibling': { prepare: (root) => mkdir(join(dirname(root), 'Other.app')) },
-  'linked program': {
-    prepare: (root) => link(join(root, act), join(dirname(dirname(root)), 'alias')),
+  'extra sibling': {
+    prepare: (root) => mkdir(join(dirname(root), 'Other.app')),
   },
-  'changed program': { prepare: (root) => writeFile(join(root, act), 'changed') },
+  'linked program': {
+    prepare: (root) =>
+      link(join(root, act), join(dirname(dirname(root)), 'alias')),
+  },
+  'changed program': {
+    prepare: (root) => writeFile(join(root, act), 'changed'),
+  },
   'changed during signing': {
     duringSign: (root) => writeFileSync(join(root, act), 'changed'),
   },
@@ -173,10 +180,12 @@ for (const [name, options] of Object.entries({
   'failed initial deep check': { rejectDeep: () => true },
   'failed final deep check': { rejectDeep: (sealed) => sealed },
   'development certificate': {
-    details: (text) => text.replace('Developer ID Application', 'Apple Development'),
+    details: (text) =>
+      text.replace('Developer ID Application', 'Apple Development'),
   },
   'changed CDHash': {
-    details: (text, sealed) => (sealed ? text.replace(cdHash, 'b'.repeat(40)) : text),
+    details: (text, sealed) =>
+      sealed ? text.replace(cdHash, 'b'.repeat(40)) : text,
   },
   'ambiguous team': { details: (text) => text + '\nTeamIdentifier=OTHER12345' },
   'wrong signed team': {
