@@ -1,12 +1,11 @@
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import {
   app,
   autoUpdater,
   dialog,
   Menu,
   net,
-  powerMonitor,
   safeStorage,
   screen,
   session,
@@ -29,7 +28,6 @@ import {
   browserName,
   dataName,
   DOWNLOAD_URL,
-  LUMEN_OFFLINE,
   LUMEN_WINDOW,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
@@ -45,7 +43,7 @@ import { createGraphTable } from './graph/table.ts';
 import { type HomePart, startHome } from './home/start.ts';
 import { LabsFile, labsTable } from './labs/labs-file.ts';
 import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
-import { mustUnlockFirst } from './lock/ask-first.ts';
+import { lumenFolder, prepareLumen, STAY } from './lumen-start.ts';
 import { type PreparedLock, prepareLock } from './lock/prepare.ts';
 import { lockTable } from './lock/table.ts';
 import {
@@ -57,7 +55,7 @@ import {
 } from './lock/state.ts';
 import type { Libraries } from './libraries/libraries.ts';
 import { startLibraries } from './libraries/start.ts';
-import { createLumenService, type LumenService } from './lumen/service.ts';
+import type { LumenService } from './lumen/service.ts';
 import { menuTemplate } from './menu.ts';
 import { NEWS_PLACE, NewsOnce } from './news/news-once.ts';
 import { startNotices } from './notices/start.ts';
@@ -87,7 +85,7 @@ import { engineControl, passive } from './settings/engine.ts';
 import { settingsProfile } from './settings/profile.ts';
 import { settingsTable } from './settings/table.ts';
 import { SideLists } from './side/lists.ts';
-import { whileHere } from './still-here.ts';
+import { chooseFile } from './choose-file.ts';
 import {
   appLanguage,
   appLocale,
@@ -165,7 +163,7 @@ function showWindow(initialUrl?: string): void {
   if (lock?.holds(initialUrl)) return lock.showBare();
   planner ??= openPlanner();
   if (LUMEN_WINDOW) place ??= openPlace();
-  if (lumen === undefined) lumen = prepareLumen();
+  if (lumen === undefined) lumen = prepareLumen(() => appWindow, refused);
   pages ??= preparePages(planner.thisMac);
   // The planner is only for the Mac so far.
   const firstStart = new FirstStart(
@@ -247,12 +245,6 @@ const refused = async (): Promise<Refusal | null> =>
       })
     : 'arguments';
 
-/** Longer than Lumen may take, so a fault in it can't keep the app open. */
-const LUMEN_LIMIT_MS = 7_000;
-
-/** The first button goes back, also with Return and Escape. */
-const STAY = { type: 'question', defaultId: 0, cancelId: 0 } as const;
-
 /** The links of our own pages leave the app, also to our website. */
 const leadsOut = (url: string): string | null => {
   const decision = decideNavigation(url);
@@ -267,78 +259,6 @@ function openPlace(): WindowPlace {
     const others = screen.getAllDisplays().filter(({ id }) => id !== main.id);
     return [main, ...others].map(({ workArea }) => workArea);
   });
-}
-
-/** This app's own, never that of a separate Lumen. */
-const lumenFolder = () => join(app.getPath('userData'), 'Lumen');
-
-function prepareLumen(): LumenService | null {
-  const { isPackaged } = app;
-  // Beside the archive, or in the folder the packager takes it from.
-  const folder = isPackaged
-    ? join(dirname(app.getAppPath()), 'lumen')
-    : join(app.getAppPath(), 'engine');
-  const program = process.platform === 'win32' ? 'lumen.exe' : 'lumen';
-  const engine = join(folder, program);
-  if (!existsSync(engine)) return null;
-  const made = createLumenService({
-    nativeChatOnly: true,
-    folder: lumenFolder(),
-    engine,
-    get language() {
-      return appLanguage();
-    },
-    idleSeconds: () => powerMonitor.getSystemIdleTime(),
-    report: (reason, ms) => console.info('[chat-close]', reason, ms),
-    keychain: isPackaged,
-    offline: LUMEN_OFFLINE,
-    refused: async () => (isPackaged ? refused() : null),
-    // Without a window nobody can answer, so the first button counts.
-    async ask(question) {
-      const window = appWindow?.window;
-      if (!window || mustUnlockFirst(window)) return 0;
-      return whileOpen(async (signal) => {
-        const box = { ...STAY, ...question, signal };
-        return (await dialog.showMessageBox(window, box)).response;
-      }, 0);
-    },
-  });
-  let gone = false;
-  app.on('will-quit', (event) => {
-    if (gone) return;
-    event.preventDefault();
-    const late = new Promise((resolve) => setTimeout(resolve, LUMEN_LIMIT_MS));
-    void Promise.race([made.close(), late])
-      .catch(() => {})
-      .then(() => {
-        gone = true;
-        // With Lumen closed already, Electron is still calling the first quit
-        // off here, and would ignore this one.
-        setImmediate(() => app.quit());
-      });
-  });
-  return made;
-}
-
-/** Where to save what a page made. macOS itself asks before it replaces a file. */
-async function chooseFile(
-  name: string,
-  extensions: string[]
-): Promise<string | null> {
-  const window = appWindow?.window;
-  if (!window) return null;
-  return whileOpen(async () => {
-    const ask = () =>
-      dialog.showSaveDialog(window, {
-        defaultPath: join(app.getPath('downloads'), name),
-        filters: [{ name: extensions[0]?.toUpperCase() ?? '', extensions }],
-        properties: ['createDirectory', 'showOverwriteConfirmation'],
-      });
-    const answer = await whileHere(window, ask, null);
-    // The page then says that nothing was saved, if it is still there.
-    if (!answer) throw new Error('The window has begun to close');
-    return answer.filePath || null;
-  }, null);
 }
 
 /** Something changed on this Mac, so whatever page is there asks again. */
@@ -395,7 +315,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
     calls: createOwnCalls(
       [
         storeTable(mac),
-        saveTable({ choose: chooseFile }),
+        saveTable({ choose: (name, extensions) => chooseFile(appWindow, name, extensions) }),
         signInTable(() => appWindow?.openApp('user')),
         appsTable(() => appWindow?.apps ?? null, pins),
         boothsTable((address, options) => net.fetch(address, options)),
@@ -606,7 +526,7 @@ function start(): void {
   });
 
   const { thisMac, notes } = (planner ??= openPlanner());
-  if (lumen === undefined) lumen = prepareLumen();
+  if (lumen === undefined) lumen = prepareLumen(() => appWindow, refused);
   pages ??= preparePages(thisMac);
   openLibraries();
   lock = prepareLock({

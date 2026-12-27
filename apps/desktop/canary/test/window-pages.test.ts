@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AppsRefused } from '../src/main/apps/calls.ts';
 import { appsTable } from '../src/main/apps/table.ts';
-import { PinFile } from '../src/main/apps/pin-file.ts';
+import { somePins, withApps } from './window-apps-help.ts';
 import { createOwnCalls, storeTable } from '../src/main/pages/own-calls.ts';
 import { FirstStart } from '../src/main/this-mac/first-start.ts';
 import {
@@ -206,22 +206,6 @@ test('until somebody has chosen how to start, the Apps page leads nowhere', asyn
 });
 
 /** Never written: its folder does not exist. */
-const somePins = () => new PinFile('/no/such/folder/bar.json');
-
-/** The window with the calls of the Apps page, as main.ts connects them. */
-async function withApps(t: test.TestContext, person: string | null) {
-  const pins = somePins();
-  const opened = await withBoth(t, person, undefined, pins);
-  const table = appsTable(() => opened.app.apps, pins);
-  const ask = async (name: string, value: unknown = {}) => {
-    const page = { project: null, isCurrent: () => true };
-    const answer = table.run(`apps.${name}`, value, () => true, page);
-    await tick();
-    return answer;
-  };
-  return { ...opened, ask, pins, table };
-}
-
 const openIn = (
   { ask }: { ask(name: string, value: unknown): Promise<unknown> },
   app: string
@@ -684,80 +668,4 @@ test('what saves on this Mac says so, and the chosen library stays', async (t) =
   await tick();
   assert.match(web().at(-1)?.url ?? '', /\/mail\//);
   assert.deepEqual(library(), [false, null]);
-});
-
-const shopAt = (name: string) => at(`/storefront/${name}`);
-
-test('a named shop opens, also over another shop that is open', async (t) => {
-  for (const person of ['anna', null])
-    for (const from of [null, 'apps', 'drive', 'mac'] as const) {
-      const what = `${person} from ${from}`;
-      const out = await withApps(t, person);
-      out.pages.has = (app) => app === 'storefront';
-      const shops = () =>
-        out
-          .web()
-          .filter((page) => !page.destroyed)
-          .filter(({ url }) => url.includes('/storefront/'));
-      const opened = async (name: string) => {
-        assert.ok((await out.ask('openShop', { shop: name })).ok, what);
-        const [page, ...others] = shops();
-        assert.ok(page, what);
-        assert.deepEqual([page.url, others.length], [shopAt(name), 0], what);
-        await page.draw();
-        await tick();
-        assert.equal(out.front(), page, what);
-        assert.equal(out.holds(out.pages), false, what);
-        assert.equal(out.marked().active, 'storefront', what);
-      };
-      await opened('shop-a');
-      if (from) out.press(from);
-      await tick();
-      if (from === 'drive' && person) {
-        await out.web().at(-1)?.draw();
-        await tick();
-        assert.equal(out.marked().active, 'drive');
-      }
-      await opened('shop-b');
-      // The bar leads to the page of this Mac. The shop stays as it was.
-      out.press('storefront');
-      await tick();
-      assert.equal(out.pages.places.at(-1), '/storefront', what);
-      assert.equal(shops()[0]?.url, shopAt('shop-b'), what);
-    }
-});
-
-test('another shop asks first if the open one has unsaved text', async (t) => {
-  t.after(() => {
-    seen.answer = 1;
-  });
-  for (const from of [null, 'drive'] as const) {
-    const out = await withApps(t, 'anna');
-    await out.ask('openShop', { shop: 'shop-a' });
-    const shop = out.page(1);
-    assert.equal(shop.url, shopAt('shop-a'));
-    await shop.draw();
-    await tick();
-    shop.unsaved = true;
-    if (from) {
-      out.press(from);
-      await tick();
-      await out.page(2).draw();
-      await tick();
-    }
-    const before = seen.questions;
-    seen.answer = 0;
-    await out.ask('openShop', { shop: 'shop-b' });
-    await tick();
-    assert.equal(seen.questions, before + 1, `${from}`);
-    assert.deepEqual([shop.url, shop.unsaved], [shopAt('shop-a'), true]);
-    // It comes to the front with its next frame.
-    await shop.draw();
-    await tick();
-    assert.equal(out.front(), shop);
-    seen.answer = 1;
-    await out.ask('openShop', { shop: 'shop-b' });
-    await tick();
-    assert.equal(shop.url, shopAt('shop-b'), `${from}`);
-  }
 });

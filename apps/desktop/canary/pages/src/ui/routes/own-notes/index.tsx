@@ -24,7 +24,6 @@ import { useEntryAddress } from '../../app/use-entry-address';
 import { EmptyState } from '../../components/empty-state';
 import {
   FormattedText,
-  type JSONContent,
   textSchema,
   toPage,
 } from '../../components/formatted-text';
@@ -50,36 +49,11 @@ import { onceAtATime } from './once';
 import { foundKey, rowsOf, shouldFocusAfterClose, type Tab } from './rows';
 import { Saver, type SaverState } from './saver';
 import { sideOf } from './side-list';
+import { isLocked, NOTHING } from './sheet';
 
-/** The note that is open. `key` tells one from the next, also before the first save. */
-interface Sheet {
-  key: number;
-  title: string;
-  page: JSONContent | null;
-  archived: boolean;
-  locked: boolean;
-  at: number;
-}
-const NOTHING: Sheet = {
-  key: 0,
-  title: '',
-  page: null,
-  archived: false,
-  locked: false,
-  at: 0,
-};
 const schema = textSchema();
 const TRY_AGAIN = 5_000;
 const FOUND_PAUSE = 400;
-
-/** Locked on the web: the text stands there encrypted, and only the web can open it. */
-function isLocked(content: string): boolean {
-  try {
-    return Boolean((JSON.parse(content) as JSONContent).attrs?.tuturuuuLock);
-  } catch {
-    return false;
-  }
-}
 
 /** The list on the left, one note on the right. Everything saves by itself, on this Mac. */
 export function OwnNotesView() {

@@ -48,7 +48,7 @@ import {
   type MessagePage,
   type OwnPage,
 } from './view.ts';
-import { welcome } from './welcome.ts';
+import { welcomeScreen } from './welcome.ts';
 
 /** Home, Tasks and Calendar of this Mac, with the messages in their place. */
 export class Desk {
@@ -467,16 +467,7 @@ export class Desk {
   }
 
   #welcome(): Shown {
-    const { firstStart, openLumen, signIn } = this.#options;
-    const choose = (open: () => void) => () => {
-      firstStart.done();
-      open();
-    };
-    return welcome(this.#t, {
-      signIn: () => signIn(this.#address),
-      start: firstStart.hasPlanner ? choose(() => this.show('home')) : null,
-      openLumen: openLumen && choose(openLumen),
-    });
+    return welcomeScreen(this.#t, this.#options, () => this.#address, () => this.show('home'));
   }
 
   /** The page that takes the place of the screens, or null if they can work. */

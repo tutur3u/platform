@@ -1,6 +1,6 @@
 import type { Icon } from '../../page/icons.ts';
 import { appLogo, type LogoApp } from '../../shared/apps/logos.ts';
-import type { Shown } from './desk-options.ts';
+import type { DeskOptions, Shown } from './desk-options.ts';
 import type { MessageText } from './message-text.ts';
 import { button, escaped } from './messages.ts';
 
@@ -61,4 +61,21 @@ export function welcome(
     button(['sign-in', signIn, 'main'])
   )}${without}</div></main></div>`;
   return { body, actions };
+}
+
+export function welcomeScreen(
+  text: MessageText,
+  { firstStart, openLumen, signIn }: DeskOptions,
+  address: () => string | undefined,
+  home: () => void
+): Shown {
+  const choose = (open: () => void) => () => {
+    firstStart.done();
+    open();
+  };
+  return welcome(text, {
+    signIn: () => signIn(address()),
+    start: firstStart.hasPlanner ? choose(home) : null,
+    openLumen: openLumen && choose(openLumen),
+  });
 }

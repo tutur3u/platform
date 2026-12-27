@@ -28,21 +28,7 @@ const { LEFT_MS } = await import('../src/main/account-renewal.ts');
 const { setLocked } = await import('../src/main/lock/state.ts');
 const { useLanguage } = await import('../src/main/language.ts');
 
-const PROFILE = 'https://tuturuuu.com/api/v1/users/me/profile';
-const UNREAD = 'https://tuturuuu.com/api/v1/notifications/unread-count';
-const PLACE = { x: 8, y: 700, width: 200, height: 38 };
-const ALL = { news: true, settings: true };
-const NOBODY = { name: '', picture: '', unread: null };
-const UNKNOWN = { ...NOBODY, name: 'Your account', nameless: true };
-const ANNA = { name: 'Anna Lê', picture: '', unread: 2 };
-const minutes = (count: number) => count * 60_000;
-
-const settle = async () => {
-  for (let i = 0; i < 20; i += 1)
-    await new Promise((resolve) => setImmediate(resolve));
-};
-const json = (value: unknown, init?: ResponseInit) =>
-  new Response(JSON.stringify(value), init);
+import { ALL, ANNA, NOBODY, PLACE, PROFILE, UNKNOWN, UNREAD, json, minutes, settle } from './profile-fixtures.ts';
 
 /** The cookie of somebody whose sign-in holds for this long. */
 const cookieOf = (person: string, lasts = minutes(50)) => {

@@ -1,5 +1,5 @@
 // Materialize the Canary build in an empty directory, leaving Stable untouched.
-import { cpSync, mkdirSync, realpathSync } from 'node:fs';
+import { cpSync, globSync, mkdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -19,6 +19,20 @@ export function prepare(destination) {
     });
   };
   copy('apps/desktop/canary', 'apps/desktop/app');
+  // The desktop tests compare real web routes and shared implementations.
+  for (const file of [
+    'packages/worlds/src/edufest-hall.ts',
+    'packages/worlds/src/runtime.ts',
+    'packages/worlds/src/sections.ts',
+    'packages/utils/src/app-mounts.ts',
+    'packages/ui/src/components/ui/custom/satellite-workspace-section.tsx',
+    'apps/lumen/app/src/find/match.ts',
+    'apps/lumen/app/src/domain/words.ts',
+    'apps/lumen/app/src/domain/unicode.ts',
+  ]) copy(file, file);
+  for (const page of globSync('apps/*/src/app/**/page.*', { cwd: root })) {
+    copy(page, page);
+  }
   copy('scripts/desktop-canary/template', 'scripts');
   for (const file of ['ci.mjs', 'ci-pin.mjs', 'verify/contents.mjs', 'verify/electron-files.txt']) {
     const path = 'scripts/desktop-canary/' + file;
