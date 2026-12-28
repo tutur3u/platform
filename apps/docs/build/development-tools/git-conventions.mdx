@@ -227,16 +227,10 @@ npm rejects trusted publishes with `E422`. For example,
 `release-types-package.yaml` triggers from main changes to
 `packages/types/package.json`:
 
-When bringing the generated release PR branch back to `main`, run
-`bun git-release-please` from a clean `main` checkout. The helper fetches the
-latest `release-please--branches--production` branch, merges it without
-committing, syncs `platform-version.txt` into the platform badge constant and
-test expectation, runs `bun ff`, stages the resolved merge, then runs `bun validate`
-directly before the merge commit lands. When the staged release merge includes
-`apps/mobile` paths, the helper also runs `bun check:mobile`. If you are already
-inside a manual merge, run
-`bun release:sync-platform-version` to resolve the recurring
-`TUTURUUU_PLATFORM_VERSION` conflict before staging the merge.
+Follow the [version PR procedure](/build/devops/environments-release-flow#version-pull-requests).
+If `platform-version.txt` changes, run `bun release:sync-platform-version` on
+the work branch and verify the badge constant and test expectation before
+submitting the release PR.
 
 ```yaml
 on:

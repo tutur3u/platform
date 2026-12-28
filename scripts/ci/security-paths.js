@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Classifies changed paths for security CI. Pure functions are exported for the
-// PR scan scope (security-checks.yaml, codeql.yml) and for the base-branch
-// security review classifier (security-review-classifier.yaml).
+// PR scan scope (security-checks.yaml) and for the default-branch
+// security review scripts (security-review-classification.js and its sweep).
 const fs = require('node:fs');
 
 const { env } = process;
@@ -160,12 +160,6 @@ const dependencyPatterns = [
   /(?:^|\/)package-lock\.json$/u,
 ];
 
-const codeqlLanguages = {
-  actions: [/^\.github\/(?:workflows|actions)\/.+\.ya?ml$/u],
-  'javascript-typescript': [/\.(?:c|m)?[jt]sx?$/u, /\.vue$/u, /\.html?$/u],
-  python: [/\.py$/u, /(?:^|\/)(?:uv\.lock|pyproject\.toml)$/u],
-};
-
 // Matches GitHub's per-PR file listing ceiling; beyond it the list is partial.
 const maxListedFiles = 3000;
 
@@ -218,17 +212,11 @@ function classifyScope(paths, { full = false } = {}) {
   const files = (paths ?? []).map(normalize).filter(Boolean);
   if (full || files.length === 0) {
     return {
-      codeqlLanguages: Object.keys(codeqlLanguages),
       dependencies: true,
       workflows: true,
     };
   }
   return {
-    codeqlLanguages: Object.entries(codeqlLanguages)
-      .filter(([, patterns]) =>
-        files.some((file) => matchesAny(patterns, file))
-      )
-      .map(([language]) => language),
     dependencies: files.some((file) => matchesAny(dependencyPatterns, file)),
     workflows: files.some((file) => /^(?:\.github|scripts\/ci)\//u.test(file)),
   };
@@ -250,8 +238,6 @@ function main(argv = process.argv.slice(2)) {
     full,
   });
   const output = [
-    `codeql_languages=${JSON.stringify(scope.codeqlLanguages)}`,
-    `codeql=${scope.codeqlLanguages.length > 0}`,
     `dependencies=${scope.dependencies}`,
     `workflows=${scope.workflows}`,
   ];

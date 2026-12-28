@@ -3,7 +3,7 @@ const path = require('node:path');
 const { readAllWorkflows } = require('./workflow-yaml-test-helper');
 const ROOT = path.resolve(__dirname, '../..');
 const RESERVED =
-  /^(discord-modal-deploy|supabase-staging|supabase-production|release-please-transient-retry|security-checks|security-review-classifier)\./;
+  /^(discord-modal-deploy|supabase-staging|supabase-production|release-please-transient-retry|security-checks)\./;
 const SIGNAL =
   /(?:\bgh\b|TOKEN|\bPAT\b|workflow_dispatch|release-please|createComment|updateComment|auto.?merge)/i;
 function inventory() {

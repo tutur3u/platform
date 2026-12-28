@@ -1,0 +1,72 @@
+name: Desktop app tests
+
+# The Desktop app and its pages are outside the root workspaces, so no other pull
+# request check runs their tests. No secret or environment is available.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths:
+      - .github/workflows/desktop-app-tests.yaml
+      - apps/desktop/**
+      - scripts/desktop-canary/**
+      - scripts/desktop-deployment/**
+      - scripts/safe-fs.js
+      # Sources the Canary build shares with other apps (see prepare.mjs).
+      - apps/lumen/app/src/domain/unicode.ts
+      - apps/lumen/app/src/domain/words.ts
+      - apps/lumen/app/src/find/match.ts
+      - packages/ui/src/components/ui/custom/satellite-workspace-section.tsx
+      - packages/utils/src/app-mounts.ts
+      - packages/worlds/src/edufest-hall.ts
+      - packages/worlds/src/runtime.ts
+      - packages/worlds/src/sections.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: (github.repository == 'tutur3u/platform' && github.event.pull_request.draft == false) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Stage Canary
+        run: node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
+      - name: Fetch the pinned Bun
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o bun.zip \
+            https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
+          echo 'c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip' | shasum -a 256 -c -
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Make the distribution copy
+        working-directory: ${{ runner.temp }}/canary
+        run: node scripts/desktop-canary/ci.mjs make
+      - name: Install
+        working-directory: ${{ runner.temp }}/canary/apps/desktop/app
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile --ignore-scripts
+          (cd pages && bun install --frozen-lockfile --ignore-scripts)
+      - name: Test pages
+        working-directory: ${{ runner.temp }}/canary/apps/desktop/app/pages
+        run: bun run verify
+      # Runs after failing page tests too, so one run shows everything red.
+      - name: Test app
+        if: ${{ !cancelled() }}
+        working-directory: ${{ runner.temp }}/canary/apps/desktop/app
+        run: bun run verify

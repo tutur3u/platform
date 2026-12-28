@@ -350,21 +350,7 @@ test('every bounded workflow owns a distinct main-ci-<workflow> concurrency grou
   }
 });
 
-test('CodeQL coalesces pending main pushes without breaking planner evidence, and report-only E2E runs off-peak without main pushes', () => {
-  const codeql = workflows['codeql.yml'];
-  assert.deepEqual(events(codeql).push?.branches, ['main']);
-  const codeqlFirst = concurrencyRun(codeql.concurrency, {
-    ...context('refs/heads/main', 'a'.repeat(40), 11),
-    workflow: codeql.name,
-  });
-  const codeqlNext = concurrencyRun(codeql.concurrency, {
-    ...context('refs/heads/main', 'b'.repeat(40), 12),
-    workflow: codeql.name,
-  });
-  assert.equal(codeqlFirst.group, 'main-ci-codeql');
-  assert.equal(codeqlNext.group, 'main-ci-codeql');
-  assert.equal(codeqlFirst.cancel, false);
-  assert.equal(codeqlNext.cancel, false);
+test('report-only E2E runs off-peak without main pushes', () => {
   const reportOnly = Object.keys(workflows).filter((file) =>
     file.endsWith('-report-only.yaml')
   );
@@ -590,12 +576,9 @@ test('main supersession restricts environments to read-only main cache jobs', ()
   for (const file of mainSupersession) {
     let source = fs.readFileSync(path.join(workflowRoot, file), 'utf8');
     assertCacheEnvironments(file, workflows[file].jobs);
-    // i18n comments only on PRs. CodeQL writes findings only in register mode,
-    // which is reserved for schedules and dispatches.
+    // i18n comments only on PRs.
     if (file === 'main-fast-checks.yaml')
       source = source.replace(/^      pull-requests: write$/m, '');
-    if (file === 'security-checks.yaml')
-      source = source.replace(/^      security-events: write$/m, '');
     assert.doesNotMatch(source, /:\s*write\b/, file);
   }
 });

@@ -31,6 +31,21 @@ const cliRegistryImports = [
 ];
 
 module.exports = {
+  'apps/web/src/legacy-api-routes/auth/logout/route.ts': {
+    reviewer: 'independent reviewer (Web identity)',
+    reviewed: '2026-12-28',
+    review_by: '2027-01-22',
+    digest: '5bd764c9e782fb89acbdf4f03b5f968d342cbc0de462e8bef8ee483ca6a8df0f',
+    scope:
+      'POST accepts an approved origin or an absent Origin with same-origin Fetch Metadata. Revocation uses the resolved caller and sign-out is local.',
+    imports: [
+      ...supabaseCookieImports,
+      'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
+      'packages/utils/src/first-party-cors.ts',
+      'apps/web/src/lib/auth/sign-out-credentials.ts',
+      'packages/supabase/src/next/auth-session-user.ts',
+    ],
+  },
   'apps/web/src/app/api/cli/auth/refresh/route.ts': {
     ...review,
     reviewer: 'independent reviewer (session renewal)',

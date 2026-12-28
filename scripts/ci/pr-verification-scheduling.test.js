@@ -199,9 +199,7 @@ test('drafts retain light PR checks and every security job', () => {
     'i18n-validation.yaml': ['validate'],
     'docs-seo-check.yaml': ['validate'],
     'security-checks.yaml': ['scope', 'secrets'],
-    'codeql.yml': ['scope', 'analyze'],
     'security-egress-contract.yaml': ['check-ci', 'contract'],
-    'security-review-classifier.yaml': ['classify'],
   })) {
     for (const id of ids) {
       assert.equal(
@@ -214,10 +212,7 @@ test('drafts retain light PR checks and every security job', () => {
 });
 
 test('conversion to draft replaces superseded security runs with admitted security jobs', () => {
-  for (const [file, job] of [
-    ['codeql.yml', 'analyze'],
-    ['security-egress-contract.yaml', 'contract'],
-  ]) {
+  for (const [file, job] of [['security-egress-contract.yaml', 'contract']]) {
     const workflow = workflows[file];
     assert.ok(workflow.on.pull_request.types.includes('converted_to_draft'));
     const run = (draft, action, runId) => {

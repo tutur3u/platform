@@ -5,7 +5,10 @@ import {
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import { resolveWorkspaceId } from './constants';
-import { verifyWorkspaceMembershipType } from './workspace-helper';
+import {
+  resolveWorkspaceIdForPrincipal,
+  verifyWorkspaceMembershipType,
+} from './workspace-helper';
 
 export interface WorkspaceUserLink {
   platform_user_id: string;
@@ -172,4 +175,33 @@ export async function getUserGroupRoles(
     .flatMap((link) => link.workspace_users?.workspace_user_groups_users ?? [])
     .map(({ group_id, role }) => `${group_id}:${role ?? ''}`)
     .sort();
+}
+
+/**
+ * The workspace's id when the person is confirmed to be outside it: neither a
+ * member, a guest nor its creator. `null` when they belong to it or a lookup
+ * failed, so callers cannot take a failure for "outside".
+ */
+export async function getOutsiderWorkspaceId(
+  wsId: string,
+  userId: string
+): Promise<string | null> {
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const id = await resolveWorkspaceIdForPrincipal({
+    authorizationClient: sbAdmin,
+    principal: { email: null, id: userId },
+    wsId,
+  });
+  const [membership, workspace] = await Promise.all([
+    verifyWorkspaceMembershipType({
+      requiredType: 'ANY',
+      supabase: sbAdmin,
+      userId,
+      wsId: id,
+    }),
+    sbAdmin.from('workspaces').select('creator_id').eq('id', id).single(),
+  ]);
+  if (membership.ok || membership.error !== 'membership_missing') return null;
+  if (workspace.error || !workspace.data) return null;
+  return workspace.data.creator_id === userId ? null : id;
 }

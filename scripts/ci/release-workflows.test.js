@@ -88,7 +88,6 @@ test('external app validation supersedes main and preserves production evidence'
 
 test('CI workflows use main instead of retired staging branch filters', () => {
   const workflowsWithoutStagingBranchFilters = [
-    'codeql.yml',
     'docker-setup-check.yaml',
     'supabase-production.yaml',
     'supabase-staging.yaml',
@@ -189,7 +188,6 @@ test('Docker setup workflow pre-pulls the BuildKit image before Buildx setup', (
   assert.match(verifyJob, /docker builder prune -af/u);
   assert.match(verifyJob, /\/usr\/share\/dotnet/u);
   assert.match(verifyJob, /\/usr\/local\/lib\/android/u);
-  assert.match(verifyJob, /\/opt\/hostedtoolcache\/CodeQL/u);
   assert.match(verifyJob, /docker pull moby\/buildkit:buildx-stable-1/u);
   assert.match(verifyJob, /driver-opts: image=moby\/buildkit:buildx-stable-1/u);
   assert.match(workflow, /scripts\/run-tanstack-e2e-docker\.js/u);

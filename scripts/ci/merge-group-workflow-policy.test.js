@@ -22,7 +22,6 @@ const {
 
 const TARGETS = [
   'app-builds-affected.yaml',
-  'codeql.yml',
   'security-checks.yaml',
   'turbo-unit-tests.yaml',
   'type-check.yaml',
@@ -31,9 +30,7 @@ const TARGETS = [
 // exact path so no other workflow can gain the trigger unnoticed.
 const PREEXISTING = ['required-account-mfa-contract.yaml'];
 // Reusable workflows a target may call on merge_group, by exact path.
-const REUSABLE = ['ci-check.yml', 'ci-plan.yaml', 'codecov.yaml', 'codeql.yml'];
-// The only write scope a merge group may hold: CodeQL uploading its results.
-const CODEQL_WRITERS = ['codeql.yml:analyze', 'security-checks.yaml:codeql'];
+const REUSABLE = ['ci-check.yml', 'ci-plan.yaml', 'codecov.yaml'];
 
 const workflows = readAllWorkflows(workflowsDir, { raw: true });
 const text = (file) => fs.readFileSync(path.join(workflowsDir, file), 'utf8');
@@ -102,13 +99,9 @@ test('exactly the selected workflows run for merge queue checks', () => {
     });
 });
 
-test('no pull_request_target workflow, such as the classifier, gains merge_group', () => {
+test('no pull_request_target workflow gains merge_group', () => {
   const targets = Object.entries(workflows).filter(
     ([, workflow]) => 'pull_request_target' in triggers(workflow)
-  );
-  assert.ok(
-    targets.some(([file]) => file === 'security-review-classifier.yaml'),
-    'expected the security review classifier to stay pull_request_target'
   );
   for (const [file, workflow] of targets)
     assert.equal('merge_group' in triggers(workflow), false, file);
@@ -192,7 +185,7 @@ test('merge group jobs stay on GitHub-hosted runners with read-only tokens', () 
         );
     }
   }
-  assert.deepEqual(writers.sort(), CODEQL_WRITERS);
+  assert.deepEqual(writers.sort(), []);
 });
 
 test('no job that can run for a merge group names a secret', () => {
@@ -289,27 +282,12 @@ test('merge group ranges come from the queue payload and gates from base B', () 
       );
   }
 
-  const codeql = workflows['codeql.yml'].jobs.analyze.steps.find(
-    (step) => step.name === 'Fail on new high or critical results'
-  );
-  assert.match(codeql.if, /github\.event_name == 'merge_group'/);
-  assert.equal(
-    codeql.env.QUEUE_BASE_SHA,
-    '${{ github.event.merge_group.base_sha }}'
-  );
-  assert.match(codeql.run, /trusted="\$QUEUE_BASE_SHA"/);
-  assert.match(
-    codeql.run,
-    /git show "\$trusted:scripts\/ci\/codeql-new-alerts\.js"/
-  );
-
   const guard = workflows['security-checks.yaml'].jobs['definer-guard'];
   assert.match(guard.if, /github\.event_name == 'merge_group'/);
 
   // A missing queue base fails closed wherever the fallback would trust M:
   // a merge_group branch must reach the error and exit 1 within three lines.
   for (const [file, message] of [
-    ['codeql.yml', 'refusing to gate'],
     ['security-checks.yaml', 'refusing to load the definer guard'],
     ['security-checks.yaml', 'refusing to scan with untrusted config'],
     ['security-checks.yaml', 'refusing to audit'],

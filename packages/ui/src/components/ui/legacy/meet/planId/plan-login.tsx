@@ -79,7 +79,7 @@ export default function PlanLogin({
       if (result.data) {
         // Save guest name to localStorage if checkbox is checked
         // Note: password is intentionally NOT stored to avoid clear-text
-        // storage of sensitive information (CodeQL js/clear-text-storage-of-sensitive-data)
+        // storage of sensitive information.
         if (values.saveCredentials) {
           try {
             localStorage.setItem(

@@ -1,5 +1,16 @@
 [
   {
+    "scope": "Web identity checks and session transitions.",
+    "reviewer": "independent reviewer (Web identity)",
+    "reviewed": "2026-12-28",
+    "review_by": "2027-01-22",
+    "files": [
+      "17921ac7403510cd566647bc8996fc23e6597375dc7bc281f6c19d019c547dcc  packages/utils/src/first-party-cors.ts",
+      "8478c3a1ad961902220a1460d56f9d72198d8cb3c68df5e95477bb57d381163f  apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts",
+      "d1819876e3cac465123e90c291eeb4fa72dd56904d1f1664f66945d8ba304a60  apps/web/src/lib/auth/sign-out-credentials.ts"
+    ]
+  },
+  {
     "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
     "reviewer": "Codex",
     "review_by": "2027-01-08",

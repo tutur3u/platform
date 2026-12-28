@@ -262,12 +262,10 @@ Declare `permissions: contents: read` (or `{}`); grant writes per job. The repo
 default token is write-all. `check-ci` callers need `{contents: read, deployments: read}`.
 `workflow-permissions.test.js` checks defaults, write allowlists and callee grants.
 
-CodeQL PR uploads are diff-filtered; zero uploaded results do not clear the
-local SARIF gate. Triage at the analyzed SHA and current main: trace validation
+Triage at the analyzed SHA and current main: trace validation
 rejections, same-descriptor reads and directory-only fsync before calling an alert real.
 Keep optional-reader defects distinct from default production reachability; test
-replacement negatives without enabling collection. The gate prints escaped rule IDs
-and locations, omits messages, and fails closed without a baseline. See [`security-cadence.mdx`](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/devops/security-cadence.mdx). Definer policy, read-only daily inventory, historical exceptions and focused checks live in the internal security scans runbook (org/lanes/internal-docs).
+replacement negatives without enabling collection.
 
 ## Bun runtime pins
 
@@ -613,15 +611,10 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   the owned disposable Redis fixture ([`scripts/fleet-ci/with-redis.sh`](../../../../../scripts/fleet-ci/with-redis.sh)) for
   Web units outside hosted CI. The changed-file gate selects related checks
   and can miss repository-wide enrollment and route-registry assertions.
-- Use `bun git-release-please` from a clean `main` checkout to merge the latest
-  `release-please--branches--production` branch. The helper fetches the bot
-  branch, merges without committing, syncs the platform badge version files from
-  `platform-version.txt`, runs `bun ff`, stages the resolved merge, then runs
-  `bun validate` directly before the merge commit lands. If the staged release
-  merge includes `apps/mobile` paths, the helper also runs `bun check:mobile`.
-  If a manual merge is already in progress, run
-  `bun release:sync-platform-version` before staging the resolved
-  `TUTURUUU_PLATFORM_VERSION` files.
+- For an authorized release, follow the [version PR procedure](../../../../../apps/docs/build/devops/environments-release-flow.mdx#version-pull-requests).
+  Prepare generated files on a work branch. When the platform version changes,
+  run `bun release:sync-platform-version` there and verify the badge and test
+  expectation before review. Squash-merge the checked PR into `main`.
 - A CI job that runs `bun validate` (or any turbo `test` task) on a fresh checkout
   must first build the dist-only packages, the way `codecov.yaml` and
   `release-please-auto-merge.yaml` do:
@@ -661,12 +654,9 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   planner and the next Release Please run. Gate any workflow that will push
   protected branches on the secret being present, before the expensive steps —
   discovering it after `bun validate` wastes ~40 minutes per run.
-- Any CI job that runs `bun git-release-please` needs a Flutter toolchain
-  (`subosito/flutter-action@v2`, pinned to the same version as `mobile.yaml`,
-  plus `flutter pub get` in `apps/mobile`). Release Please bumps
-  `apps/mobile/pubspec.yaml` on every release, so `touchesMobile()` is always
-  true and `bun check:mobile` always runs; `flutter pub get` also covers the
-  `generate: true` gen-l10n step that `flutter-analyze` needs.
+- When a version PR changes `apps/mobile`, use the pinned Flutter toolchain
+  from `mobile.yaml` and run `flutter pub get` in `apps/mobile` before
+  `bun check:mobile` so generated localizations are available.
 - Exclude `release-please--branches--**--release-notes` metadata branches from
   Oxc's native push trigger, while preserving validation for real release PR
   branches and manual dispatch. Overflow branch creation briefly reuses the
@@ -848,10 +838,6 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   is unreachable from a main push; [`scripts/ci/main-push-latest-wins.test.js`](../../../../../scripts/ci/main-push-latest-wins.test.js)
   proves it per job, and a workflow whose release reads its exact push run
   (Meet, Cron Control, artifact-pinned Workers) keeps a run per SHA.
-  `codeql.yml` keeps `push` on
-  `main`/`production` (for `vercel-production.yaml`, `beta-release`,
-  `meet-standalone-release`, and `codeql-push-scope`) and coalesces pending
-  `main` pushes under `main-ci-codeql` with `cancel-in-progress: false`.
   Report-only E2E workflows do not trigger on `main` pushes and run on off-peak
   schedules. The main-push inventory test requires each `main`-push workflow to
   appear in
@@ -884,7 +870,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   the App label event and required security classification. Verify with
   `test-type-draft-admission.test.js`.
 - Defer heavy PR validation on drafts before runner allocation, while keeping
-  light lint/type checks. Security jobs, including CodeQL analysis and the
+  light lint/type checks. Security jobs, including the
   security-egress contract/preflight, remain eligible on drafts. Heavy-only
   non-security workflows can gate `check-ci`;
   mixed workflows gate only heavy jobs and dependent summaries. Include
@@ -903,7 +889,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   pinned candidate lost a required check to supersession, restore that exact-SHA
   validation before promotion; do not credit a newer main SHA or weaken the gate.
   Use the runbook exact-run procedure (`gh run list --commit <sha>`, inspect,
-  then `gh run rerun <run-id>`; a CodeQL run only under the CodeQL promotion rule); reruns retain the original SHA/ref and workflow
+  then `gh run rerun <run-id>`); reruns retain the original SHA/ref and workflow
   revision. Older workflow revisions do not acquire this protection on rerun.
   Production deployment, migration and release workflows retain their locks.
 - Keep mutating jobs outside cancelling workflow parents. Oxc uses job-specific
@@ -930,26 +916,18 @@ Preserve primary errors; receipts or observed errors alone never establish closu
 - Reserve hosted runners for main, production and release work. Verify PRs
   primarily with exact-head local or remote-fleet runs, and batch pushes rather
   than pushing WIP. Path-filter heavy PR triggers only (append `'!**/*.md'` and
-  `'!**/*.mdx'` to PR `paths`, or use docs-only `paths-ignore`). CodeQL
-  starts on every push to `main` and `production`. The PR trigger retains
-  its security-sensitive path filter. The nightly `security-checks.yaml`
-  run publishes the full baseline. Protected push scans are diff-scoped
-  (`codeql-push-scope.js` scopes JavaScript/TypeScript to touched workspaces
-  and direct dependents within a 30-root ceiling). Unavailable scope history
-  selects the full scan. Protected pushes fail on new high/critical results.
-  Scoped analysis never uploads. Only the production planner path requires a passed new-alert gate
-  for the exact SHA: nothing new in scope against the full main analysis newest at gate time (possibly a later main commit).
-  Dispatch, rerun or promote only under the CodeQL promotion rule (`apps/docs/build/devops/codeql-promotion-rule.mdx`): wait for an in-flight run and never replace it; no fallback or rerun with a newer main analysis or a failed new-high step in any attempt at or after the SHA (reported as `unsuccessful-run`); otherwise hold promotion.
+  `'!**/*.mdx'` to PR `paths`, or use docs-only `paths-ignore`).
   Independent app admission uses app-relevant checks (`release-relevant-ci.mjs`).
   Check rulesets first, because a trigger-filtered required check never reports.
   Required checks need a job-level `check-ci` skip instead. Moving PR CI to
   self-hosted fleet runners is a follow-up and is not adopted. See the
   [runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#hosted-runner-reservation-and-pr-queue-pressure).
-- Lanes push once after exact-head local gates pass. Batch review fixes rather
-  than pushing many small commits during review loops. Heavy PR jobs require
-  `ready-for-ci`; add it only after independent review APPROVES and the PR is
-  merge-ready (`gh pr edit <n> --add-label ready-for-ci`). An exact-head local
-  pass still counts as green under the speed grant. A new push to a labelled PR
+- Batch review fixes. Follow the [CI admission rule](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#label-gated-heavy-pr-ci-ready-for-ci).
+  Apply `ready-for-ci` only to non-draft PRs from the same repository.
+  Follow the linked rule for internal and outside contributions. Both paths
+  require independent approval and green checks on the current revision before
+  squash merge. Keep the public-content review before each branch push.
+  A new push to a labelled PR
   reruns CI and supersedes the old run. Retrigger without a push by removing and
   re-adding the label; `gh run rerun` replays the original event, so a
   pre-label run stays skipped. Most heavy workflows admit by label presence.
@@ -1006,11 +984,6 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   cancellation. Any force phase needs explicit authorization, bounded remaining
   IDs and a bounded verification read, not polling or automatic batch expansion.
   Follow the [queue cleanup procedure](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#authorized-ci-queue-cleanup).
-- Use the repository-owned `codeql.yml` workflow for CodeQL scans. Protected
-  pushes start the workflow without path filtering. The PR admission and
-  scheduled full baseline use their own conditions. Keep GitHub default setup
-  disabled while the repository-owned workflow publishes the CodeQL baseline.
-  Review exact-SHA coverage before production publication.
 - E2E uses a `**` push-path catch-all so unknown runtime inputs reach the
   planner, with explicit exclusions for known non-runtime apps, docs, and agent
   tooling. Fingerprints cover runtime, specs, shared packages, database,
@@ -1069,8 +1042,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   maximum and retention, report prefix usage at 80/90/100 percent thresholds,
   and summarize artifact count/bytes/age without treating current public-repo
   storage discounts as an unlimited entitlement. Aim below 9 GB steady-state
-  inside the currently configured 10 GB cache limit, and never automatically
-  delete default-branch CodeQL caches.
+  inside the currently configured 10 GB cache limit.
 - Bound Gradle Actions caching to wrapper distributions and
   `caches/modules-2/files-2.1` downloads. Only the main-push Android build may
   save, after `gradle-cache-budget.js` admits at most 512 MiB including tar

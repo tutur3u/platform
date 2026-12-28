@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -422,6 +423,147 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
         code: 'delete-allowed',
         sha: tip.trim(),
       });
+    });
+
+    it('reads the texts of new commits only', () => {
+      // A credited commit that is already on GitHub, as from a squash merge.
+      const seed = clone(bare, 'credited');
+      git(['commit', '--allow-empty', '-m', 'old\n\nCo-authored-by: a'], seed);
+      git(['push', 'origin', 'HEAD:main'], seed, {
+        GIT_CONFIG_GLOBAL: '/dev/null',
+      });
+      git(['fetch', 'origin'], clean);
+      git(['checkout', '-b', 'feat/texts', 'origin/main'], clean);
+      const signed = 'fix: y\n\nSigned-off-by: vhpx <contact@vohoangphuc.com>';
+      git(['commit', '--allow-empty', '-m', signed], clean);
+      const push = ['push', 'origin', 'HEAD:feat/texts'];
+      expect(git(push, clean).status).toBe(0);
+
+      const line = 'Co-Authored-By: Someone <a@example.org>';
+      git(['commit', '--allow-empty', '-m', `fix: z\n\n${line}`], clean);
+      const sha = git(['rev-parse', '--short=12', 'HEAD'], clean).stdout.trim();
+      const refused = git(push, clean);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain(`${sha}: ${line}`);
+      expect(refused.stderr).not.toContain('Co-authored-by: a');
+      expect(log().at(-1)).toMatchObject({ code: 'commit-text' });
+      const fresh = git(['push', 'origin', 'HEAD:feat/texts-2'], clean);
+      expect(fresh.stderr).toContain(`${sha}: ${line}`);
+
+      git(['commit', '--amend', '--allow-empty', '-m', 'fix: z'], clean);
+      expect(git(push, clean).status).toBe(0);
+      git(['checkout', 'main'], clean);
+    });
+
+    it('names the rewrite when the clone lacks the remote commit', () => {
+      const push = ['push', '--force', 'origin', 'HEAD:feat/stale'];
+      git(['checkout', '-b', 'feat/stale', 'origin/main'], clean);
+      commit(clean, 'stale.txt');
+      expect(git(push, clean).status).toBe(0);
+      const mate = clone(bare, 'teammate');
+      git(['checkout', 'feat/stale'], mate);
+      commit(mate, 'newer.txt');
+      expect(git(['push', 'origin', 'HEAD:feat/stale'], mate).status).toBe(0);
+      const newer = git(['rev-parse', 'feat/stale'], bare).stdout;
+
+      commit(clean, 'mine.txt');
+      const refused = git(push, clean);
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('feat/stale: is not a fast-forward');
+      expect(refused.stderr).not.toContain('the guard failed');
+      expect(git(['rev-parse', 'feat/stale'], bare).stdout).toBe(newer);
+
+      ttr([
+        ...['git', 'guard', 'allow-once', '--kind', 'push'],
+        ...['--repo', 'tutur3u/platform', '--ref', 'feat/stale'],
+        ...['--reason', 'test', '--approved-by', 'USER'],
+      ]);
+      const allowed = git(push, clean);
+      expect(allowed.stderr).toContain('allowed once by override');
+      expect(allowed.status).toBe(0);
+      git(['checkout', 'main'], clean);
+    });
+
+    it('asks for a fetch when old commits cannot be told from new', () => {
+      const bareOnly = join(root, 'no-remote-branches');
+      git(['init', '-b', 'main', bareOnly], root);
+      git(['remote', 'add', 'origin', bare], bareOnly);
+      commit(bareOnly, 'x.txt');
+      const push = git(['push', 'origin', 'HEAD:feat/unknown'], bareOnly);
+      expect(push.status).not.toBe(0);
+      expect(push.stderr).toContain('run git fetch');
+    });
+
+    it('takes release and rollback tags and refuses others', () => {
+      const tag = (name: string) =>
+        git(['push', 'origin', `HEAD:refs/tags/${name}`], clean);
+      expect(tag('release/roadmap/0aa4517e5008').status).toBe(0);
+      expect(tag('wave1-baseline/finance').status).toBe(0);
+      const refused = tag('my-backup');
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain('my-backup: is a tag that no release');
+      expect(
+        ttr([
+          ...['git', 'guard', 'allow-once', '--kind', 'push'],
+          ...['--repo', 'tutur3u/platform', '--ref', 'my-backup'],
+          ...['--reason', 'test', '--approved-by', 'USER'],
+        ]).status
+      ).toBe(0);
+      expect(tag('my-backup').status).toBe(0);
+      expect(
+        git(['push', 'origin', ':refs/tags/my-backup'], clean).status
+      ).toBe(0);
+    });
+
+    it('refuses while the guard is broken, with one logged exception', () => {
+      const hook = join(guardHome, 'hooks', 'pre-push');
+      const working = readFileSync(hook, 'utf8');
+      const before = main();
+      const push = () => git(['push', 'origin', 'HEAD:feat/broken'], clean);
+      git(['branch', 'production', 'main'], bare);
+      const once = join(guardHome, 'allow-when-broken-push');
+      for (const [entryLine, problem] of [
+        [`entry='${join(root, 'gone.js')}'`, 'is missing'],
+        [`entry='${join(root, 'gitconfig')}'`, 'the guard failed'],
+      ] as const) {
+        writeFileSync(hook, working.replace(/^entry=.*$/mu, entryLine));
+        const refused = push();
+        expect(refused.status).not.toBe(0);
+        expect(refused.stderr).toContain(problem);
+        expect(refused.stderr).toContain(once);
+        writeFileSync(once, 'USER: "test" exception\n');
+        for (const closed of [
+          ['+HEAD:main'],
+          [':main'],
+          ['+HEAD:production'],
+          [':production'],
+          ['HEAD:feat/broken', '+HEAD:main'],
+          ['+HEAD^{/seed|a b}:refs/heads/main'],
+        ]) {
+          const push = git(['push', 'origin', ...closed], clean);
+          expect(push.status).not.toBe(0);
+          expect(push.stderr).toContain('Pushes to main and production wait');
+          expect(push.stderr).not.toContain(once);
+        }
+        // Git drops an update it rejects itself, so nothing is left to allow.
+        const behind = git(['push', 'origin', 'HEAD:main'], clean);
+        expect(behind.stderr).toContain('non-fast-forward');
+        expect(existsSync(once)).toBe(true);
+        expect(remoteHas(bare, 'production')).toBe(true);
+        expect(push().status).toBe(0);
+        expect(log().at(-1)).toMatchObject({
+          event: 'override-consumed',
+          code: 'guard-failed',
+          repo: 'tutur3u/platform',
+          ref: 'refs/heads/feat/broken',
+          reason: 'USER: test exception ',
+        });
+        commit(clean, `${problem.length}.txt`);
+        expect(push().status).not.toBe(0);
+      }
+      writeFileSync(hook, working);
+      expect(main()).toBe(before);
+      expect(push().status).toBe(0);
     });
 
     it.each([

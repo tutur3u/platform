@@ -8,6 +8,7 @@ import {
 import { classifyGh } from './git-guard-gh';
 import {
   evaluatePush,
+  parsePrePushInput,
   type PushUpdate,
   refusalMessage,
 } from './git-guard-policy';
@@ -72,6 +73,20 @@ describe('config', () => {
     expect(globMatch('hotfix/*', 'hotfix/a/b')).toBe(true);
     expect(globMatch('hotfix/*', 'xhotfix/a')).toBe(false);
     expect(globMatch('a.b', 'aXb')).toBe(false);
+  });
+});
+
+describe('parsePrePushInput', () => {
+  it('reads the remote branch after a local name with spaces', () => {
+    const line = `HEAD^{/a refs/heads/x} ${B} refs/heads/main ${A}\n`;
+    expect(parsePrePushInput(line)).toEqual([
+      {
+        localRef: 'HEAD^{/a refs/heads/x}',
+        localSha: B,
+        remoteRef: 'refs/heads/main',
+        remoteSha: A,
+      },
+    ]);
   });
 });
 
@@ -207,6 +222,35 @@ describe('evaluatePush', () => {
     ).toBe('allowlisted');
     expect(decide(update('refs/tags/v1.0.0', A, Z)).allowed).toBe(true);
     expect(decide(update('refs/heads/old', Z, A)).code).toBe('delete-allowed');
+  });
+
+  it.each([
+    ['release/roadmap/0aa4517e5008', true],
+    ['release/deploy-coordinator/1b7e40a7e8a9', true],
+    ['wave1-baseline/finance', true],
+    ['app-b2000', true],
+    ['app-release-status-ios-2000', true],
+    ['v1.2.3', true],
+    ['tasks-ui-v0.4.1', true],
+    ['desktop-v0.9.0-1a2b3c4d5e6f', true],
+    ['archive/pr-12-abc', false],
+    ['release/roadmap/latest', false],
+    ['main', false],
+    ['backup', false],
+  ])('tag %s where main takes pull requests: %s', (tag, allowed) => {
+    const push = (local: string, remote: string, repo: string) =>
+      evaluatePush(
+        config,
+        [update(`refs/tags/${tag}`, local, remote)],
+        ancestor,
+        repo
+      )[0]!;
+    const decision = push(A, Z, 'tutur3u/platform');
+    expect(decision.allowed).toBe(allowed);
+    expect(decision.overridable).toBe(!allowed);
+    // Removing an old tag and other repositories stay as they were.
+    expect(push(Z, A, 'tutur3u/platform').allowed).toBe(true);
+    expect(push(A, Z, 'upskii/platform').allowed).toBe(true);
   });
 
   it('only updates existing release-please branches', () => {

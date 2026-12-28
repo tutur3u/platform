@@ -13,7 +13,7 @@ const IMPORT_SPECIFIERS = [
 ];
 // scriptEntries reads a job one whitespace-separated token at a time, so its
 // cost is linear in the job text. One regular expression over the whole text
-// backtracked on long flag runs (CodeQL js/redos).
+// backtracked on long flag runs.
 // A command word ends its token and follows a non-word character, as the
 // old pattern's \b allowed, so `"node`, `$(node` and `a.js&&node` all start one.
 const COMMAND = /(?:^|\W)(node|bun)$/u;

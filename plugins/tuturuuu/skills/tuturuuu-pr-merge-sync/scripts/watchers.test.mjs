@@ -97,7 +97,11 @@ test('branch watcher accepts success, skipped, and neutral conclusions', () => {
   const runs = [
     { conclusion: 'success', status: 'completed', workflowName: 'Test' },
     { conclusion: 'skipped', status: 'completed', workflowName: 'Docs' },
-    { conclusion: 'neutral', status: 'completed', workflowName: 'CodeQL' },
+    {
+      conclusion: 'neutral',
+      status: 'completed',
+      workflowName: 'Static analysis',
+    },
   ];
 
   const state = evaluateRunState(runs, {
@@ -122,7 +126,7 @@ test('branch watcher blocks sync when main has pending or failed runs', () => {
       url: 'https://github.com/tutur3u/platform/actions/runs/1',
       workflowName: 'E2E',
     },
-    { conclusion: '', status: 'in_progress', workflowName: 'CodeQL' },
+    { conclusion: '', status: 'in_progress', workflowName: 'Static analysis' },
   ];
 
   const state = evaluateRunState(runs, {

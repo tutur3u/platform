@@ -4,13 +4,10 @@ import { appendFileSync } from 'node:fs';
  * Gates for a Meet release dispatched on `main` (standalone `release=true`).
  *
  * A `production`-ref release arrives through the Planner, which already holds
- * the exact promotion range, migration ordering and CodeQL coverage. A main
+ * the exact promotion range and migration ordering. A main
  * dispatch skips those holds, so admission re-establishes each one from
  * GitHub evidence and fails closed when any of it is missing or unreadable:
  *
- * - EP-2: a completed, successful CodeQL analysis on the exact source, or on
- *   an ancestor whose diff to the source touches only allowlisted
- *   non-executable files.
  * - EP-3: the source carries no migration that production has not confirmed.
  *   Production confirmation is the deployment marker that the gated
  *   `supabase-production.yaml` migration job records after it applies
@@ -25,7 +22,6 @@ export const SHA = /^[a-f0-9]{40}$/;
 export const REPOSITORY = 'tutur3u/platform';
 const API = `https://api.github.com/repos/${REPOSITORY}`;
 
-export const CODEQL_WORKFLOW = 'codeql.yml';
 // The repository's production migration marker: the deployment that
 // supabase-production.yaml records through record-deployment-marker.ts.
 export const MIGRATION_MARKER = {
@@ -37,34 +33,7 @@ export const MIGRATION_MARKER = {
 export const MIGRATION_PATHSPEC = ':(glob)**/supabase/migrations/**';
 // Git's id for the empty tree: a diff from it lists every file of a commit.
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
-// A CodeQL run on an ancestor only counts within this many commits.
-export const MAX_CODEQL_ANCESTOR_DISTANCE = 200;
-// At most this many ancestor candidates have their run's jobs read.
-const MAX_ANCESTOR_JOB_READS = 5;
-// Candidates whose diff is examined; a read is spent only on an allowlisted diff.
-const MAX_ANCESTOR_CANDIDATES = 20;
-const MAX_CANDIDATE_RUNS = 100;
 const MAX_LISTED_FILES = 10;
-
-/**
- * Files whose change cannot alter what CodeQL scans or what a Worker executes:
- * generated route registries (JSON data) and prose. Everything else, including
- * every other JSON file, forces the exact-source analysis. Keep this small.
- */
-export const NON_EXECUTABLE_FILES = [
-  'apps/gateway/src/api-path-families.generated.json',
-  'apps/gateway/src/web-routes.generated.json',
-  'apps/marketing/src/lib/seo/public-routes.generated.json',
-  'apps/web/src/lib/seo/public-routes.generated.json',
-  'apps/workspace/src/lib/seo/public-routes.generated.json',
-];
-const SEGMENT = '[A-Za-z0-9._-]+';
-export const NON_EXECUTABLE_PATTERNS = [
-  new RegExp(`^apps/docs(?:/${SEGMENT})*/${SEGMENT}\\.mdx?$`),
-  new RegExp(`^docs-internal(?:/${SEGMENT})*/${SEGMENT}\\.mdx?$`),
-  new RegExp(`^docs(?:/${SEGMENT})*/${SEGMENT}\\.mdx?$`),
-  new RegExp(`^${SEGMENT}\\.mdx?$`),
-];
 
 export function stop(code, detail) {
   throw Object.assign(new Error(code), {
@@ -130,31 +99,6 @@ export function parseRawDiff(output) {
 }
 
 /**
- * True when a diff entry is an add, modify or delete of a regular file on the
- * non-executable allowlist. Type changes, symlinks, submodules and renames
- * (disabled in the diff) never qualify.
- */
-export function isNonExecutableChange(entry) {
-  if (!['A', 'M', 'D'].includes(entry.status)) return false;
-  if (
-    entry.path
-      .split('/')
-      .some((segment) => ['.', '..', '.git'].includes(segment))
-  )
-    return false;
-  const modes = {
-    A: ['000000', '100644'],
-    M: ['100644', '100644'],
-    D: ['100644', '000000'],
-  }[entry.status];
-  if (entry.srcMode !== modes[0] || entry.dstMode !== modes[1]) return false;
-  return (
-    NON_EXECUTABLE_FILES.includes(entry.path) ||
-    NON_EXECUTABLE_PATTERNS.some((pattern) => pattern.test(entry.path))
-  );
-}
-
-/**
  * The environment for the gates' git commands: the caller's, without the
  * settings that change how git reads a path pattern.
  */
@@ -188,172 +132,8 @@ const listed = (entries) => ({
     .map((entry) => printable(entry.path)),
 });
 
-const CODEQL_LANGUAGES = new Set([
-  'actions',
-  'javascript-typescript',
-  'python',
-]);
 const succeeded = (entry) =>
   entry?.status === 'completed' && entry.conclusion === 'success';
-
-/**
- * True only when the run's analysis really ran on `run`'s commit: the scope
- * job and at least one `Analyze (<language>)` job succeeded, and each of those
- * jobs completed both `Perform CodeQL analysis` and the severity gate `Fail on
- * new high or critical results` (the Planner's coverage rule). A run whose
- * scope selected nothing skips every analysis and concludes green without
- * scanning, so it proves nothing about the source.
- */
-export function codeqlExecuted(run, payload) {
-  const jobs = payload?.jobs;
-  if (!Array.isArray(jobs)) stop('MEET_RELEASE_CI_RESPONSE');
-  if (payload.total_count !== jobs.length) return false;
-  const bound = (job) =>
-    job.run_id === run.id &&
-    job.head_sha === run.head_sha &&
-    (job.run_attempt === undefined || job.run_attempt === run.run_attempt);
-  const scope = jobs.filter((job) => job.name === 'Resolve CodeQL scope');
-  if (scope.length !== 1 || !bound(scope[0]) || !succeeded(scope[0]))
-    return false;
-  const analyzed = new Set();
-  for (const job of jobs) {
-    const language = /^Analyze \(([^()]+)\)$/u.exec(job.name ?? '')?.[1];
-    if (language === undefined) continue;
-    if (!CODEQL_LANGUAGES.has(language) || analyzed.has(language)) return false;
-    if (!bound(job) || !succeeded(job)) return false;
-    const steps = Array.isArray(job.steps) ? job.steps : [];
-    for (const name of [
-      'Perform CodeQL analysis',
-      'Fail on new high or critical results',
-    ]) {
-      const matching = steps.filter((step) => step.name === name);
-      if (matching.length !== 1 || !succeeded(matching[0])) return false;
-    }
-    analyzed.add(language);
-  }
-  // A full-scope run (main, manually dispatched) analyses every language; the
-  // diff-scoped runs of other refs legitimately analyse fewer.
-  const fullScope =
-    run.head_branch === 'main' && run.event === 'workflow_dispatch';
-  return fullScope
-    ? analyzed.size === CODEQL_LANGUAGES.size
-    : analyzed.size > 0;
-}
-
-const runsUrl = (query) =>
-  `${API}/actions/workflows/${CODEQL_WORKFLOW}/runs?${query}`;
-const jobsUrl = (run) =>
-  `${API}/actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`;
-
-async function exactCodeql({ source, runId, readJson }) {
-  const run = latestWorkflowRun(
-    await readJson(runsUrl(`head_sha=${source}&per_page=100`)),
-    source,
-    runId
-  );
-  if (!run) return undefined;
-  if (run.status !== 'completed') stop('MEET_RELEASE_CODEQL_INCOMPLETE');
-  if (run.conclusion !== 'success') stop('MEET_RELEASE_CODEQL_FAILED');
-  if (!codeqlExecuted(run, await readJson(jobsUrl(run)))) return undefined;
-  return { id: run.id, attempt: run.run_attempt };
-}
-
-/**
- * EP-2. Returns the receipt of the CodeQL evidence for `source`.
- */
-export async function admitCodeql({
-  source,
-  runId,
-  git,
-  readJson,
-  maxDistance = MAX_CODEQL_ANCESTOR_DISTANCE,
-}) {
-  const exact = await exactCodeql({ source, runId, readJson });
-  if (exact) return { mode: 'exact', source, run: exact };
-
-  const page = await readJson(
-    runsUrl(`branch=main&status=success&per_page=${MAX_CANDIDATE_RUNS}`)
-  );
-  if (!Array.isArray(page?.workflow_runs)) stop('MEET_RELEASE_CI_RESPONSE');
-  const seen = new Set();
-  const candidates = [];
-  for (const run of page.workflow_runs) {
-    const sha = run?.head_sha;
-    if (
-      !SHA.test(sha ?? '') ||
-      sha === source ||
-      seen.has(sha) ||
-      // Same provenance as latestWorkflowRun: this repository's main pushes
-      // and dispatches only (not schedules, fork or pull request runs).
-      run.repository?.full_name !== REPOSITORY ||
-      run.head_repository?.full_name !== REPOSITORY ||
-      run.head_branch !== 'main' ||
-      !['push', 'workflow_dispatch'].includes(run.event)
-    )
-      continue;
-    seen.add(sha);
-    try {
-      // A run for a commit this checkout does not hold is no evidence.
-      git(['cat-file', '-e', `${sha}^{commit}`]);
-    } catch {
-      continue;
-    }
-    try {
-      git(['merge-base', '--is-ancestor', sha, source]);
-    } catch (error) {
-      if (error.status === 1) continue;
-      throw error;
-    }
-    const distance = Number(git(['rev-list', '--count', `${sha}..${source}`]));
-    if (
-      Number.isSafeInteger(distance) &&
-      distance > 0 &&
-      distance <= maxDistance
-    )
-      candidates.push({ sha, distance });
-  }
-  candidates.sort((a, b) => a.distance - b.distance);
-  let refused;
-  let reads = 0;
-  for (const { sha, distance } of candidates.slice(
-    0,
-    MAX_ANCESTOR_CANDIDATES
-  )) {
-    if (reads >= MAX_ANCESTOR_JOB_READS) break;
-    const entries = rawDiff(git, sha, source);
-    const blocking = entries.filter((entry) => !isNonExecutableChange(entry));
-    if (blocking.length > 0) {
-      refused ??= { ancestor: sha, distance, executable: listed(blocking) };
-      continue;
-    }
-    let ancestor;
-    reads += 1;
-    try {
-      ancestor = await exactCodeql({ source: sha, runId, readJson });
-    } catch (error) {
-      // An ancestor whose newest run failed or is unfinished is not evidence.
-      if (
-        ![
-          'MEET_RELEASE_CODEQL_FAILED',
-          'MEET_RELEASE_CODEQL_INCOMPLETE',
-        ].includes(error.guardCode)
-      )
-        throw error;
-      continue;
-    }
-    if (!ancestor) continue;
-    return {
-      mode: 'ancestor',
-      source,
-      ancestor: sha,
-      distance,
-      run: ancestor,
-      changed: listed(entries),
-    };
-  }
-  return stop('MEET_RELEASE_CODEQL_MISSING', refused);
-}
-
 /**
  * The newest production migration marker whose newest status is a success,
  * with the predicate of `findLastSuccessfulDeploymentSha` (explicit
@@ -562,19 +342,16 @@ export async function admitMigrations({ source, git, readJson }) {
 }
 
 /**
- * Runs EP-2 and EP-3 for a main release. `gates` is filled as each gate
+ * Runs EP-3 for a main release. `gates` is filled as each gate
  * passes so a later stop still reports the earlier receipts.
  */
 export async function admitMainRelease({
   source,
-  runId,
   git,
   readJson,
   gates,
   setPhase,
 }) {
-  setPhase('codeql');
-  gates.codeql = await admitCodeql({ source, runId, git, readJson });
   setPhase('migrations');
   gates.migrations = await admitMigrations({ source, git, readJson });
   return gates;
@@ -597,7 +374,6 @@ export function summaryMarkdown({
 }) {
   const outcome = { guardCode, phase };
   const failure = guardCode !== 'MEET_RELEASE_ADMITTED';
-  const codeql = gates.codeql;
   const migrations = gates.migrations;
   const rows = [
     [
@@ -606,15 +382,6 @@ export function summaryMarkdown({
       gates.ancestry
         ? `\`${gates.ancestry.source}\` is an ancestor of origin/main \`${gates.ancestry.originMain}\``
         : '',
-    ],
-    [
-      'EP-2 CodeQL',
-      verdict(gates, 'codeql', outcome),
-      !codeql
-        ? ''
-        : codeql.mode === 'exact'
-          ? `exact source, run ${codeql.run.id} attempt ${codeql.run.attempt}`
-          : `ancestor \`${codeql.ancestor}\` (${codeql.distance} commits back), run ${codeql.run.id} attempt ${codeql.run.attempt}; ${codeql.changed.count === 0 ? 'the trees are identical' : `only non-executable files differ: ${codeql.changed.files.map((file) => `\`${file}\``).join(', ')}${codeql.changed.count > codeql.changed.files.length ? ` and ${codeql.changed.count - codeql.changed.files.length} more` : ''}`}`,
     ],
     [
       'EP-3 migrations confirmed in production',
