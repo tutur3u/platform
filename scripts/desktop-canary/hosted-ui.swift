@@ -112,15 +112,35 @@ if args[1] == "probe" {
 }
 let root = AXUIElementCreateApplication(pid)
 let system = AXUIElementCreateSystemWide()
-guard AXUIElementSetMessagingTimeout(root, 1) == .success else { stop("ax-timeout-setup") }
+guard AXUIElementSetMessagingTimeout(system, 1) == .success,
+      AXUIElementSetMessagingTimeout(root, 1) == .success else { stop("ax-timeout-setup") }
 let deadline = ProcessInfo.processInfo.systemUptime + 50
 func attr(_ element: Element, _ key: String) -> CFTypeRef? {
-    var result: CFTypeRef?
-    switch AXUIElementCopyAttributeValue(element, key as CFString, &result) {
-    case .success: return result
-    case .attributeUnsupported, .noValue: return nil
-    default: stop("ax-read")
+    // Only hard-coded attribute names enter the sealed diagnostic. Never
+    // retry a write, submit or quit, or continue after an accessibility denial.
+    let target = CFEqual(element,system) ? "system" : CFEqual(element,root) ? "app" : "view"
+    let point = "ax-read-" + target + "-" + key
+    for attempt in 0...2 {
+        guard AXIsProcessTrusted() else { stop(point + "-untrusted") }
+        guard ProcessInfo.processInfo.systemUptime < deadline else { stop(point + "-deadline") }
+        var result: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(element, key as CFString, &result) {
+        case .success: return result
+        case .attributeUnsupported, .noValue: return nil
+        case .apiDisabled: stop(point + "-disabled")
+        case .invalidUIElement: stop(point + "-invalid-element")
+        case .illegalArgument: stop(point + "-argument")
+        case .notImplemented: stop(point + "-unsupported")
+        case .failure: stop(point + "-failure")
+        case .cannotComplete:
+            guard attempt < 2, sameApp(), app.isActive,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+            else { stop(point + "-cannot-complete") }
+            RunLoop.current.run(until: Date(timeIntervalSinceNow:0.15))
+        default: stop(point + "-other")
+        }
     }
+    stop(point + "-exhausted")
 }
 func string(_ element: Element, _ key: String) -> String {
     (attr(element,key) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
