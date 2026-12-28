@@ -701,7 +701,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const policy = await import('./production-publication-policy.ts');
     const stale = (await plan(args[0], { only })).filter(
       (app) =>
-        !servingPublicationHold(app, policy, { ref: process.env.GITHUB_REF })
+        !servingPublicationHold(app, policy, {
+          ref: process.env.GITHUB_REF,
+          source: args[0],
+        })
     );
     console.log(`stale: ${stale.join(', ') || 'none'}`);
     // One matrix leg per app: every leg waits for every build, so all of them
@@ -727,6 +730,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       ...servingReleaseFences(process.env, sha),
       hold: servingPublicationHold(app, policy, {
         ref: process.env.GITHUB_REF,
+        source: sha,
       }),
       // RUNNER_TEMP is per-job; elsewhere use a private directory, never a
       // predictable path in the shared temp dir.

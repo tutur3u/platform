@@ -279,7 +279,42 @@ test('a switched-off build workflow holds the app it builds', () => {
   );
 });
 
-test('an app built only on main is held on every other ref', () => {
+test('Admin accepts only its own release tag for the selected source', () => {
+  const policy = {
+    productionPublicationHold: () => undefined,
+    switchboardHold: () => undefined,
+  };
+  const ref = 'refs/tags/release/admin/' + SHA.slice(0, 12);
+  assert.equal(
+    servingPublicationHold('admin', policy, { ref, source: SHA }),
+    undefined
+  );
+  for (const options of [
+    { ref },
+    { ref, source: LIVE },
+    { ref: ref + '0', source: SHA },
+    { ref: ref.replace('/admin/', '/track/'), source: SHA },
+  ]) {
+    assert.match(servingPublicationHold('admin', policy, options), /held:/);
+  }
+  assert.match(
+    servingPublicationHold('git', policy, {
+      ref: ref.replace('/admin/', '/git/'),
+      source: SHA,
+    }),
+    /held:/
+  );
+  assert.equal(
+    servingPublicationHold(
+      'admin',
+      { ...policy, switchboardHold: () => 'disabled' },
+      { ref, source: SHA }
+    ),
+    'disabled'
+  );
+});
+
+test('main builds reject other branches and missing refs', () => {
   const policy = {
     productionPublicationHold: () => undefined,
     switchboardHold: () => undefined,
