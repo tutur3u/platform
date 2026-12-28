@@ -510,7 +510,12 @@ export function checkFamilySecrets({ worker, required }, run = spawnSync) {
   const result = run(
     resolve(cwd, 'node_modules/.bin/cf'),
     ['workers', 'secrets', 'list', '--worker', worker],
-    { cwd, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] }
+    {
+      cwd,
+      encoding: 'utf8',
+      timeout: 30_000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
   );
   if (result.error || result.status !== 0)
     throw new Error(`${worker}: secret inventory failed`);

@@ -53,7 +53,10 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
         ? workflow.match(/^  build:\n[\s\S]*?(?=^  sign:)/m)?.[0]
         : null;
     if (publicBuild) {
-      assert.match(publicBuild, /ref: 0aa4517e500858741c9902c39f26bd05417c8e76/);
+      assert.match(
+        publicBuild,
+        /ref: 0aa4517e500858741c9902c39f26bd05417c8e76/
+      );
     }
     for (const match of workflow.matchAll(
       /(?:oven-sh\/bun\/releases\/download\/bun-v|setup-bun-with-backoff\.sh |bun --version\)" = )(\d+\.\d+\.\d+)/g

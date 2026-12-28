@@ -67,7 +67,8 @@ const hasPublicationCommand = (publicationStepCommand) =>
     publicationStepCommand
   );
 
-const remoteMigration = /\bdb:migrate:remote\b|\bd1-migrations\.mjs\s+[^;|\n]*--remote\b/u;
+const remoteMigration =
+  /\bdb:migrate:remote\b|\bd1-migrations\.mjs\s+[^;|\n]*--remote\b/u;
 
 function publicationWrites(jobs) {
   return Object.entries(jobs).filter(([, value]) =>
@@ -75,10 +76,11 @@ function publicationWrites(jobs) {
       (step.run ?? step.with?.command ?? '')
         .replace(/\\\r?\n/g, ' ')
         .split(/[;\n|]|&&/u)
-        .some((command) =>
-          remoteMigration.test(command) ||
-          (hasPublicationCommand(command) &&
-          !/(?:^|\s)--dry-run(?:\s|$)/u.test(command))
+        .some(
+          (command) =>
+            remoteMigration.test(command) ||
+            (hasPublicationCommand(command) &&
+              !/(?:^|\s)--dry-run(?:\s|$)/u.test(command))
         )
     )
   );
@@ -104,7 +106,10 @@ test('a dry run cannot mask a separate publication in the same step', () => {
   const dry = 'cf deploy --prebuilt \\\n  --dry-run';
   assert.deepEqual(writes(dry), []);
   for (const separator of ['\n', '; ', ' && ', ' || '])
-    assert.equal(writes(dry + separator + 'cf workers versions create').length, 1);
+    assert.equal(
+      writes(dry + separator + 'cf workers versions create').length,
+      1
+    );
   assert.equal(writes('cf deploy --dry-run=false').length, 1);
   for (const command of [
     'bun run db:migrate:remote',

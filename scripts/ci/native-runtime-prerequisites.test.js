@@ -484,7 +484,10 @@ test('native build identity records the environment its caller declares', () => 
 test('Workspace strips server maps before cf checks and seals both profiles', () => {
   const { jobs } = readWorkflow('workspace-cloudflare.yaml');
   for (const profile of ['native', 'production-artifact']) {
-    assert.equal(jobs[profile].uses, './.github/workflows/native-start-app.yaml');
+    assert.equal(
+      jobs[profile].uses,
+      './.github/workflows/native-start-app.yaml'
+    );
     assert.equal(jobs[profile].with['strip-server-source-maps'], true, profile);
   }
 

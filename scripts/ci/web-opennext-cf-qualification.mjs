@@ -29,12 +29,22 @@ export function assetInventory(root, source = false) {
     : () => false;
   const files = new Map();
   function visit(prefix) {
-    for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
+    for (const entry of readdirSync(join(root, prefix), {
+      withFileTypes: true,
+    })) {
       const name = prefix + entry.name;
-      assert.ok(entry.isFile() || entry.isDirectory(), 'unexpected family asset');
+      assert.ok(
+        entry.isFile() || entry.isDirectory(),
+        'unexpected family asset'
+      );
       if (entry.isDirectory()) visit(name + '/');
       else if (!skip(name))
-        files.set(name, createHash('sha256').update(readFileSync(join(root, name))).digest('hex'));
+        files.set(
+          name,
+          createHash('sha256')
+            .update(readFileSync(join(root, name)))
+            .digest('hex')
+        );
     }
   }
   visit('');
@@ -161,7 +171,9 @@ export async function qualifyFamilyOutput({
     );
     assert.deepEqual(actual, expected, 'family upload inventory differs');
     assert.deepEqual(
-      assetInventory(join(destination, BUILD_OUTPUT_PREFIX, 'workers/default/assets')),
+      assetInventory(
+        join(destination, BUILD_OUTPUT_PREFIX, 'workers/default/assets')
+      ),
       expectedAssets,
       'family asset inventory differs'
     );

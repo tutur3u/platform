@@ -12,7 +12,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { bindingTypes, generateTypes } from './cf-dry-types.mjs';
-import { cfCli, checkPrebuilt, deploymentConfig, dryRun } from './cf-dry-worker.mjs';
+import {
+  cfCli,
+  checkPrebuilt,
+  deploymentConfig,
+  dryRun,
+} from './cf-dry-worker.mjs';
 
 function workspace(t) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'cf-dry-test-')));
@@ -38,7 +43,10 @@ const config = {
 
 test('only the known local migration directory is excluded', () => {
   const before = structuredClone(config);
-  assert.deepEqual(deploymentConfig(config), { ...before, d1_databases: [database] });
+  assert.deepEqual(deploymentConfig(config), {
+    ...before,
+    d1_databases: [database],
+  });
   assert.deepEqual(config, before);
   for (const delta of [
     { name: 'another-worker' },
@@ -46,16 +54,24 @@ test('only the known local migration directory is excluded', () => {
     { migrations: [{ tag: 'v1' }] },
     { d1_databases: [{ ...database, migrations_dir: 'unexpected' }] },
     { d1_databases: [{ ...config.d1_databases[0], binding: 'OTHER' }] },
-  ]) assert.throws(() => deploymentConfig({ ...config, ...delta }));
+  ])
+    assert.throws(() => deploymentConfig({ ...config, ...delta }));
   assert.throws(() => bindingTypes({ ...config, vars: { ASSETS: 'text' } }));
   assert.deepEqual(
-    { ...bindingTypes({
-      assets: config.assets,
-      secrets: { required: ['KEY'] },
-      services: [{ binding: 'GUARD' }],
-      durable_objects: { bindings: [{ name: 'LIVE' }] },
-    }) },
-    { ASSETS: 'Fetcher', KEY: 'string', GUARD: 'Service', LIVE: 'DurableObjectNamespace' }
+    {
+      ...bindingTypes({
+        assets: config.assets,
+        secrets: { required: ['KEY'] },
+        services: [{ binding: 'GUARD' }],
+        durable_objects: { bindings: [{ name: 'LIVE' }] },
+      }),
+    },
+    {
+      ASSETS: 'Fetcher',
+      KEY: 'string',
+      GUARD: 'Service',
+      LIVE: 'DurableObjectNamespace',
+    }
   );
 });
 
@@ -79,17 +95,37 @@ test('prebuilt dry run keeps credentials out, propagates errors and rejects muta
   checkPrebuilt(root, (node, args, options) => {
     assert.equal(node, process.execPath);
     assert.deepEqual(args, [
-      cfCli(), 'deploy', '--prebuilt', '--mode', 'production', '--dry-run', '--no-provision',
+      cfCli(),
+      'deploy',
+      '--prebuilt',
+      '--mode',
+      'production',
+      '--dry-run',
+      '--no-provision',
     ]);
     assert.equal(options.cwd, root);
     home = options.env.HOME;
     assert.ok(existsSync(home));
-    assert.deepEqual(Object.keys(options.env).sort(), ['CF_SEND_TELEMETRY', 'CI', 'HOME', 'PATH']);
+    assert.deepEqual(Object.keys(options.env).sort(), [
+      'CF_SEND_TELEMETRY',
+      'CI',
+      'HOME',
+      'PATH',
+    ]);
     return success;
   });
   assert.equal(existsSync(home), false);
-  assert.throws(() => checkPrebuilt(root, () => { throw new Error('tool failed'); }), /tool failed/);
-  assert.throws(() => checkPrebuilt(root, () => writeFileSync(file, 'changed')), /changed output/);
+  assert.throws(
+    () =>
+      checkPrebuilt(root, () => {
+        throw new Error('tool failed');
+      }),
+    /tool failed/
+  );
+  assert.throws(
+    () => checkPrebuilt(root, () => writeFileSync(file, 'changed')),
+    /changed output/
+  );
 });
 
 test('cf checks an isolated bundle and proves its standalone environment without editing the source', async (t) => {
@@ -109,20 +145,28 @@ test('cf checks an isolated bundle and proves its standalone environment without
   await assert.rejects(dryRun(['--dry-run=false', ...args.slice(1)]));
   const types = join(root, 'env.d.ts');
   generateTypes([path, 'FixtureGeneratedEnv', types]);
-  assert.equal(readFileSync(types, 'utf8'), `interface FixtureGeneratedEnv {
+  assert.equal(
+    readFileSync(types, 'utf8'),
+    `interface FixtureGeneratedEnv {
   ASSETS: Fetcher;
   TUTURUUU_NOINDEX: "1";
   LETTIN_MEDIA: R2Bucket;
   LETTIN_DB: D1Database;
 }
-`);
+`
+  );
   const receipt = await dryRun(args);
   assert.equal(receipt.name, config.name);
   assert.equal(readFileSync(path, 'utf8'), JSON.stringify(config));
   const worker = join(output, '.cloudflare/output/v1/workers/default');
   assert.equal(readFileSync(join(worker, 'bundle/index.js'), 'utf8'), code);
-  assert.equal(readFileSync(join(worker, 'assets/asset.txt'), 'utf8'), 'unchanged');
-  const { env } = JSON.parse(readFileSync(join(worker, 'worker.config.json'), 'utf8'));
+  assert.equal(
+    readFileSync(join(worker, 'assets/asset.txt'), 'utf8'),
+    'unchanged'
+  );
+  const { env } = JSON.parse(
+    readFileSync(join(worker, 'worker.config.json'), 'utf8')
+  );
   assert.deepEqual(env.LETTIN_DB, { type: 'd1', id: database.database_id });
   assert.deepEqual(env.LETTIN_MEDIA, { type: 'r2', name: 'fixture' });
   // Repeat the same real command with a deliberately broken Worker.
@@ -130,7 +174,9 @@ test('cf checks an isolated bundle and proves its standalone environment without
   writeFileSync(join(worker, 'worker.config.json'), '{broken');
   assert.throws(
     () => checkPrebuilt(output),
-    (error) => error.message.includes('cf rejected prebuilt output') &&
-      Number.isInteger(error.actual) && error.actual > 0
+    (error) =>
+      error.message.includes('cf rejected prebuilt output') &&
+      Number.isInteger(error.actual) &&
+      error.actual > 0
   );
 });
