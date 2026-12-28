@@ -100,7 +100,11 @@ export function checkPrebuilt(build, execute = spawnSync) {
         timeout: 120_000,
       }
     );
-    assert.equal(buildOutputTreeDigest(build), before, 'dry run changed output');
+    assert.equal(
+      buildOutputTreeDigest(build),
+      before,
+      'dry run changed output'
+    );
     if (result.error) throw result.error;
     assert.equal(result.status, 0, 'cf rejected prebuilt output');
     // cf 1.4 logs progress to stderr in non-interactive mode. Its opening
@@ -140,17 +144,27 @@ export async function dryRun([flag, mode, input, out, sourceSha, ...extra]) {
       force: false,
       errorOnExist: true,
     });
-    assert.equal(buildOutputTreeDigest(destination), buildOutputTreeDigest(source));
+    assert.equal(
+      buildOutputTreeDigest(destination),
+      buildOutputTreeDigest(source)
+    );
     name = receipt.target;
   } else {
     assert.equal(mode, 'void');
     const receipt = await convert(source, destination, sourceSha);
     assert.equal(receipt.worker, receipt.sourceWorker);
-    assert.equal(receipt.sourceMaps?.droppedCount ?? 0, 0, 'source maps dropped');
+    assert.equal(
+      receipt.sourceMaps?.droppedCount ?? 0,
+      0,
+      'source maps dropped'
+    );
     name = receipt.worker;
   }
   return { name, sourceSha, tree: checkPrebuilt(destination) };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
   console.log(JSON.stringify(await dryRun(process.argv.slice(2))));

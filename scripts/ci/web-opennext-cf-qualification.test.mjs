@@ -14,7 +14,10 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readJsonc } from './gateway-deploy-config.mjs';
-import { assetInventory, qualifyFamilyOutput } from './web-opennext-cf-qualification.mjs';
+import {
+  assetInventory,
+  qualifyFamilyOutput,
+} from './web-opennext-cf-qualification.mjs';
 
 const configDir = fileURLToPath(
   new URL('../../apps/web/cloudflare/opennext/', import.meta.url)
@@ -164,7 +167,10 @@ test('rejects upload parts that escape the bundle directory', async (t) => {
 test('an empty or fully ignored family asset tree cannot qualify', async (t) => {
   const { options, put } = await fixture(t);
   put('.open-next/assets/.assetsignore', '*.txt');
-  await assert.rejects(qualifyFamilyOutput(options), /empty family asset inventory/);
+  await assert.rejects(
+    qualifyFamilyOutput(options),
+    /empty family asset inventory/
+  );
 });
 
 test('asset inventory distinguishes changed, missing and additional files', async (t) => {

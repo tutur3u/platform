@@ -269,7 +269,10 @@ function assertCalendarActors(jobs) {
       for (const command of (step.run ?? '').split('\n')) {
         assert.doesNotMatch(command, /\b(?:wrangler|cf)\s+deploy\b/u);
         if (command.includes('cf-dry-worker.mjs'))
-          assert.match(command, /^node \.\.\/\.\.\/scripts\/ci\/cf-dry-worker\.mjs --dry-run calendar /u);
+          assert.match(
+            command,
+            /^node \.\.\/\.\.\/scripts\/ci\/cf-dry-worker\.mjs --dry-run calendar /u
+          );
       }
     }
   }
@@ -472,7 +475,10 @@ test('Calendar actor guards reject missing, moved, duplicate and forged source e
     if (kind === 'build-step-continue')
       build.steps[0]['continue-on-error'] = true;
     if (kind === 'unsafe-dry-run') {
-      const step = calendarActor(job, 'Validate actual Worker bundle without publication');
+      const step = calendarActor(
+        job,
+        'Validate actual Worker bundle without publication'
+      );
       step.run = step.run.replace('--dry-run', '--dry-run=false');
     }
     if (kind === 'build-deploy')

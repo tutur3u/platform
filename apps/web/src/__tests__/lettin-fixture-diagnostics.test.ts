@@ -86,11 +86,7 @@ describe('Lettin fixture diagnostics', () => {
       throw error;
     });
     expect(() =>
-      runLettinFixtureCommand(
-        ['--no-install', 'cf'],
-        '/owned/lettin',
-        execute
-      )
+      runLettinFixtureCommand(['--no-install', 'cf'], '/owned/lettin', execute)
     ).toThrow(error);
     expect(execute).toHaveBeenCalledTimes(1);
   });

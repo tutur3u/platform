@@ -30,7 +30,8 @@ export function bindingTypes(config) {
   for (const key of config.secrets?.required ?? []) add(key, 'string');
   for (const entry of config.services ?? []) add(entry.binding, 'Service');
   for (const entry of config.r2_buckets ?? []) add(entry.binding, 'R2Bucket');
-  for (const entry of config.d1_databases ?? []) add(entry.binding, 'D1Database');
+  for (const entry of config.d1_databases ?? [])
+    add(entry.binding, 'D1Database');
   for (const entry of config.durable_objects?.bindings ?? [])
     add(entry.name, 'DurableObjectNamespace');
   return types;
@@ -84,10 +85,21 @@ export default defineConfig({ worker: {
     );
     execFileSync(
       process.execPath,
-      [cfCli(), 'workers', 'types', '--no-include-runtime', '--mode', 'production'],
+      [
+        cfCli(),
+        'workers',
+        'types',
+        '--no-include-runtime',
+        '--mode',
+        'production',
+      ],
       {
         cwd: stage,
-        env: { PATH: process.env.PATH, CF_SEND_TELEMETRY: 'false', HOME: stage },
+        env: {
+          PATH: process.env.PATH,
+          CF_SEND_TELEMETRY: 'false',
+          HOME: stage,
+        },
         timeout: 120_000,
       }
     );
@@ -95,7 +107,10 @@ export default defineConfig({ worker: {
     const ts = JSON.parse(readFileSync(tsPath, 'utf8'));
     qualifyDeclarations({
       stage,
-      generated: readFileSync(join(stage, '.cloudflare/types/index.d.ts'), 'utf8'),
+      generated: readFileSync(
+        join(stage, '.cloudflare/types/index.d.ts'),
+        'utf8'
+      ),
       candidate: `${candidate}type CloudflareEnv = ${name};\n`,
       expectedBindings,
       compiler: resolve(dirname(tsPath), ts.bin.tsc),
@@ -108,5 +123,8 @@ export default defineConfig({ worker: {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
   generateTypes(process.argv.slice(2));

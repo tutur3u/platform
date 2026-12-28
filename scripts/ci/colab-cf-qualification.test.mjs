@@ -10,10 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import {
-  checkColabSource,
-  qualifyColab,
-} from './colab-cf-qualification.mjs';
+import { checkColabSource, qualifyColab } from './colab-cf-qualification.mjs';
 import { readJsonc } from './gateway-deploy-config.mjs';
 
 const app = fileURLToPath(new URL('../../apps/colab/', import.meta.url));
@@ -24,7 +21,9 @@ const source = readJsonc(app + configs[0]);
 test('Colab protects its domain, SQLite history and SPA routes', () => {
   checkColabSource(source);
   for (const mutate of [
-    (c) => { c.account_id = '0'.repeat(32); },
+    (c) => {
+      c.account_id = '0'.repeat(32);
+    },
     (c) => c.routes.pop(),
     (c) => c.migrations.push({ tag: 'v2' }),
     (c) => c.migrations[0].new_sqlite_classes.pop(),

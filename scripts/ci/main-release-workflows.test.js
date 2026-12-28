@@ -219,7 +219,9 @@ test('Web OpenNext family job checks live Worker SHA ancestry and carries OBSERV
     step.run?.includes('web-opennext-cf-qualification.mjs "$FAMILY"')
   );
   assert.ok(bundle >= 0 && qualify > bundle && qualify < coordIndex);
-  assert.ok(family.steps[qualify].run.includes('cf-dry-worker.mjs --dry-run prebuilt'));
+  assert.ok(
+    family.steps[qualify].run.includes('cf-dry-worker.mjs --dry-run prebuilt')
+  );
   assert.equal(family.steps[qualify].env.CLOUDFLARE_API_TOKEN, undefined);
   assert.equal(family.steps[qualify].env.GH_TOKEN, undefined);
   assert.ok(coordIndex >= 0 && captureIndex > coordIndex);

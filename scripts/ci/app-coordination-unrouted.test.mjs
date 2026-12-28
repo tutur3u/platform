@@ -72,7 +72,8 @@ const workflow = (app) => `.github/workflows/${app}-cloudflare.yaml`;
 
 // Hive validates its restored artifact offline. Exempt exactly one complete
 // line in that workflow. Keep scanning every other command and credential.
-const HIVE_DRY_RUN = '          node scripts/ci/cf-dry-worker.mjs --dry-run void "$EMITTED_CONFIG" "$RUNNER_TEMP/hive-restored-dry-run" "$SOURCE_SHA"';
+const HIVE_DRY_RUN =
+  '          node scripts/ci/cf-dry-worker.mjs --dry-run void "$EMITTED_CONFIG" "$RUNNER_TEMP/hive-restored-dry-run" "$SOURCE_SHA"';
 function publicationSource(file, text) {
   if (file !== workflow('hive')) return text;
   const lines = text.split('\n');

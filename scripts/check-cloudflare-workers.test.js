@@ -57,7 +57,10 @@ test('root package.json retains the shared CLI devDependency and paused Cloudfla
   for (const version of ['1.0.0', '^1.4.0', 'latest']) {
     const drift = structuredClone(packageJson);
     drift.devDependencies.cf = version;
-    assert.match(validateRootPackageJson(drift).join('\n'), /pinned to 1\.4\.0/);
+    assert.match(
+      validateRootPackageJson(drift).join('\n'),
+      /pinned to 1\.4\.0/
+    );
   }
   assert.match(
     validateRootPackageJson({
