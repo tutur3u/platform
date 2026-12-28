@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readWithin } from './disk.ts';
 import { escaped, folded } from './export.ts';
 import {
   birthday as asBirthday,
@@ -315,8 +315,8 @@ function idOf(uid: string, content: string): string {
 }
 
 function textOf(path: string): string {
-  if (statSync(path).size > LARGEST_FILE) throw new BadFile('too-large');
-  const bytes = readFileSync(path);
+  const bytes = readWithin(path, LARGEST_FILE);
+  if (!bytes) throw new BadFile('too-large');
   const [first, second] = bytes;
   if (first === 0xff && second === 0xfe) return decode(bytes, 'utf-16le');
   if (first === 0xfe && second === 0xff) return decode(bytes, 'utf-16be');

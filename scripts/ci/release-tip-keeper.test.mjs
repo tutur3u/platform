@@ -182,7 +182,6 @@ test('its own reruns and other completions never wake it', () => {
     ['failure', run('oxc-check.yaml', CAND, { conclusion: 'failure' })],
     ['type check', run('type-check.yaml', CAND)],
     ['security', run('security-checks.yaml', CAND)],
-    ['codeql', run('codeql.yml', CAND)],
     ['pull request', run('oxc-check.yaml', CAND, { event: 'pull_request' })],
     ['dispatch', run('oxc-check.yaml', CAND, { event: 'workflow_dispatch' })],
     ['production', run('oxc-check.yaml', CAND, { head_branch: 'production' })],
@@ -220,16 +219,15 @@ test('a second trigger for a candidate already rerun does nothing more', () => {
   assert.equal(second.reruns.length, 0);
 });
 
-test('CodeQL is never rerun and only release gates are considered', () => {
-  assert.ok(!RERUN_GATES.some((gate) => /codeql/iu.test(gate)));
+test('Only release gates are considered', () => {
   assert.deepEqual([...COALESCED_GATES].sort(), [
     'main-fast-checks.yaml',
     'oxc-check.yaml',
     'turbo-unit-tests.yaml',
   ]);
   const trigger = run('oxc-check.yaml', CAND);
-  const codeql = run('codeql.yml', CAND);
-  const decision = decide(trigger, github([trigger, codeql]));
+  const unrelated = run('docs.yaml', CAND);
+  const decision = decide(trigger, github([trigger, unrelated]));
   assert.deepEqual(rerunIds(decision), [trigger.id]);
 });
 

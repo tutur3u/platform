@@ -410,6 +410,22 @@ for (const [description, contradict] of contradictions) {
   });
 }
 
+test('a cutoff may be a release-tag run, but not a run of another branch', async () => {
+  const cut = (head_branch) =>
+    fixture({
+      runs: [runOf(currentRun), runOf(cutoff, { head_branch })],
+      intercept: (url) =>
+        url.pathname.endsWith(`/actions/runs/${cutoff}`)
+          ? Response.json(runOf(cutoff, { head_branch }))
+          : undefined,
+    });
+  await cut(`release/calendar/${cutoffSha.slice(0, 12)}`).run();
+  await assert.rejects(
+    cut('feature').run(),
+    baselineError('cutoff-identity-mismatch')
+  );
+});
+
 test('a cutoff must be the exact completed run and attempt in both reads', async () => {
   const wrong = fixture({
     runs: [runOf(currentRun), runOf(cutoff, { run_attempt: 2 })],

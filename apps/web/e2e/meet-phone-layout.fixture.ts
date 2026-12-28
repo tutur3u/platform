@@ -280,17 +280,19 @@ test.describe('in the call', () => {
           document.documentElement.style.fontSize = size;
           window.dispatchEvent(new Event('resize'));
         }, text);
-        const gaps = async () => gapsOf(await barButtons(page));
-        await expect
-          .poll(async () => Math.min(...(await gaps())))
-          .toBeGreaterThan(3.9);
-        const all = await gaps();
-        expect(Math.max(...all) - Math.min(...all)).toBeLessThan(0.5);
-        expect(Math.max(...all)).toBeLessThanOrEqual(8.5);
-        const boxes = await barButtons(page);
-        expect(boxes[0]!.left).toBeGreaterThanOrEqual(0);
-        expect(boxes.at(-1)!.right).toBeLessThanOrEqual(width);
-        expect((await pageOverflow(page)).x).toBe(0);
+        // The minimum gap can already fit while ResizeObserver is still
+        // moving controls into More. Check one row snapshot per attempt.
+        await expect(async () => {
+          const boxes = await barButtons(page);
+          expect(boxes.length).toBeGreaterThanOrEqual(3);
+          const gaps = gapsOf(boxes);
+          expect(Math.min(...gaps)).toBeGreaterThan(3.9);
+          expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.5);
+          expect(Math.max(...gaps)).toBeLessThanOrEqual(8.5);
+          expect(boxes[0]!.left).toBeGreaterThanOrEqual(0);
+          expect(boxes.at(-1)!.right).toBeLessThanOrEqual(width);
+          expect((await pageOverflow(page)).x).toBe(0);
+        }).toPass({ timeout: 5000 });
       });
 
   test('a tablet keeps Leave at the trailing edge', async ({ page }) => {

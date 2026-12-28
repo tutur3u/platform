@@ -1,4 +1,4 @@
-import { isStoppedHere, LumenError, NotSent } from '../errors';
+import { isOfflineOn, isStoppedHere, LumenError, NotSent } from '../errors';
 import { type Fetch, secureInit } from '../net/pinned-fetch';
 import { isLoopbackBaseURL } from '../local-ai/catalog';
 import { failedResponseCode } from './local-errors';
@@ -42,7 +42,7 @@ export function localFetch(baseURL: string, base: Fetch = fetch, reply?: LocalRe
     try {
       response = await base(input, { ...secureInit(init), ...way });
     } catch (error) {
-      if (isStoppedHere(error)) throw error;
+      if (isStoppedHere(error) || isOfflineOn(error)) throw error;
       if (error instanceof NotSent) {
         if (reply) reply.cause = error.code;
         throw error;

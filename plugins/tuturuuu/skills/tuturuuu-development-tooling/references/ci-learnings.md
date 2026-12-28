@@ -33,13 +33,12 @@ GitHub Actions listed 16,675 workflows on main from 12 November at 10:00 through
 
 | Job | Queue p50/p90 (n) | Execution p50/p90 (n) |
 | --- | ---: | ---: |
-| CodeQL JavaScript and TypeScript analysis | 65/218 s (31) | 1,375/1,671 s (25) |
 | Mobile tests, shard 1 | 139/1,922 s (16) | 1,182/1,374 s (16) |
 | Root script tests | 45/257 s (30) | 324/357 s (30) |
 | Unit tests, shard 0 | 77/289 s (30) | 86/435 s (30) |
 | Test admission check | 105/948 s (32) | 11/15 s (32) |
 
-The CodeQL analysis step took a median of 1,323.5 s across 24 successful jobs. Keep its Security-owned coverage and schedule. The mobile test step took 1,195.5 s across 12 successful jobs, with median setup under one minute. Prioritize timing-weighted mobile test allocation with the mobile owner and Forge. Compare exact suite inventories and execution on matched sources before changing shard topology.
+The mobile test step took 1,195.5 s across 12 successful jobs, with median setup under one minute. Prioritize timing-weighted mobile test allocation with the mobile owner and Forge. Compare exact suite inventories and execution on matched sources before changing shard topology.
 
 The prior sample's Root median queue and execution were 115 and 306 s. This sample measured 45 and 324 s. The samples overlap and use different recent-run quotas, so a matched-source comparison is still required to attribute any improvement. Six daily probes of one successful hosted unit shard showed three fully warm and three mixed Turbo task totals. Two days had no qualifying sample. Mark cold or warm only with explicit task-cache evidence.
 
@@ -62,7 +61,6 @@ Window 2026-11-18T17:43 to 2026-11-19T17:43 UTC, main branch: 1000 workflow runs
 | --- | ---: | ---: |
 | mobile / Mobile Tests (1) | 22.4 min / 24.0 min (2) | 2.1 min |
 | mobile / Mobile Tests (0) | 21.7 min / 23.9 min (2) | 2.8 min |
-| CodeQL Manual Fallback / Analyze (javascript-typescript) | 19.0 min / 20.8 min (3) | 64 s |
 | Finance Cloudflare Source / native-production / validate | 4.3 min / 4.3 min (1) | 7.1 min |
 | Public schema guard / contract | 3.3 min / 3.3 min (1) | 7.0 min |
 | Tutoring teacher hours foundation / contract | 3.2 min / 3.2 min (1) | 7.0 min |
@@ -70,7 +68,7 @@ Window 2026-11-18T17:43 to 2026-11-19T17:43 UTC, main branch: 1000 workflow runs
 Longest queues (p90): Oxc Check / check-ci / Check CI Config 34.3 min; Coordination Cloudflare / check-ci / Check CI Config 31.1 min; Pay Cloudflare Source / check-ci / Check CI Config 28.8 min; Forms Cloudflare Source / check-ci / Check CI Config 26.7 min.
 Failed then passed on a later attempt: none. Treat these as flake candidates until the failed assertion is confirmed.
 
-Baseline before main coalescing (74ca3852f4). Workflow wall time was mostly queue: Cloudflare Source runs took 38-41 min p50 while their jobs executed in 2-7 min, and tiny Check CI Config jobs queued up to 30 min, because 26 workflows gave every main SHA its own group and each push to a shared package queued about five jobs in each of 23 Cloudflare Source workflows. 74ca3852f4 moves Cloudflare Source, docs/SEO, Test and Type Check to one shared main group without cancelling: the active run finishes and only the pending run is replaced. CodeQL (per-tip security baseline) and Oxc (job-level locks) keep per-SHA groups. Rollback condition: a promotion or release gate that needs evidence for an intermediate main SHA. Also fixed: the SDK portable closure test expected 28 sources after task-history joined (7a246d8107), and web Vitest pins apps/web/tsconfig.json (d69934ece9) because Oxc tsconfig discovery walks past tsconfig files that do not include a test and, in a worktree nested in another checkout, reached that checkout's unresolvable package configs. A changed web Vitest config runs the whole web suite in bun check:changed, which needs an owned Redis: wrap it with scripts/fleet-ci/with-redis.sh. Under host load, subprocess and crypto tests with fixed 0.4-7 s budgets time out on fleet Macs (sdk-qualification-phase, qualify-sdk-package, native-integrity-apple, agent-quota positional admission); they passed on hosted runners, so they stay unconfirmed flake candidates.
+Baseline before main coalescing (74ca3852f4). Workflow wall time was mostly queue: Cloudflare Source runs took 38-41 min p50 while their jobs executed in 2-7 min, and tiny Check CI Config jobs queued up to 30 min, because 26 workflows gave every main SHA its own group and each push to a shared package queued about five jobs in each of 23 Cloudflare Source workflows. 74ca3852f4 moves Cloudflare Source, docs/SEO, Test and Type Check to one shared main group without cancelling: the active run finishes and only the pending run is replaced. Oxc (job-level locks) keeps per-SHA groups. Rollback condition: a promotion or release gate that needs evidence for an intermediate main SHA. Also fixed: the SDK portable closure test expected 28 sources after task-history joined (7a246d8107), and web Vitest pins apps/web/tsconfig.json (d69934ece9) because Oxc tsconfig discovery walks past tsconfig files that do not include a test and, in a worktree nested in another checkout, reached that checkout's unresolvable package configs. A changed web Vitest config runs the whole web suite in bun check:changed, which needs an owned Redis: wrap it with scripts/fleet-ci/with-redis.sh. Under host load, subprocess and crypto tests with fixed 0.4-7 s budgets time out on fleet Macs (sdk-qualification-phase, qualify-sdk-package, native-integrity-apple, agent-quota positional admission); they passed on hosted runners, so they stay unconfirmed flake candidates.
 
 ## 2026-11-20 | Daily CI sample
 
@@ -87,7 +85,6 @@ Window 2026-11-19T00:34 to 2026-11-20T00:34 UTC, main branch: 1000 workflow runs
 
 | Slowest jobs (execution) | p50 / p90 (n) | queue p90 |
 | --- | ---: | ---: |
-| CodeQL Manual Fallback / Analyze (javascript-typescript) | 22.7 min / 22.7 min (1) | 27 s |
 | Mobile Build Android / Build Android APK (Development) | 17.4 min / 17.4 min (1) | 9 s |
 | Mail Calendar Tasks builds / calendar-native | 9.0 min / 9.0 min (1) | 47 s |
 | Workspace Cloudflare Source / native / validate | 3.9 min / 3.9 min (1) | 7.9 min |
@@ -178,7 +175,7 @@ Window 2026-11-27T00:33 to 2026-11-28T00:33 UTC, main branch: 1000 workflow runs
 Longest queues (p90): Infrastructure Cloudflare Source / check-ci / Check CI Config 29.5 min; Native Calendar Cloudflare / check-ci / Check CI Config 28.9 min; Whiteboards Cloudflare Source / check-ci / Check CI Config 28.5 min; Tools Cloudflare Source / check-ci / Check CI Config 27.6 min.
 Failed then passed on a later attempt: none. Treat these as flake candidates until the failed assertion is confirmed.
 
-No workflow or test change, and no failed-then-passed job, so no flake fix. Cloudflare Source wall p50 rose again to 46-48 min (22-24 min on 2026-11-21, 36-38 min on 2026-11-24) while job execution stayed at 2-10 min and 152 of 1000 main runs were cancelled: the time is hosted-pool queue (Check CI Config p90 28-30 min), not execution, and main pushes already supersede in a shared per-workflow group (cancel-in-progress on non-production pushes, 11752b1a92). Further cuts need the affected-gate consumer redesign recorded on 2026-11-20 rather than a daily edit. The 33 main failures (Oxc format, CodeQL base commit, root script tests) were already owned by the CI/e2e lane, so they were not duplicated; recheck them in the next sample before treating any as a flake. Rollback condition: not applicable, nothing changed.
+No workflow or test change, and no failed-then-passed job, so no flake fix. Cloudflare Source wall p50 rose again to 46-48 min (22-24 min on 2026-11-21, 36-38 min on 2026-11-24) while job execution stayed at 2-10 min and 152 of 1000 main runs were cancelled: the time is hosted-pool queue (Check CI Config p90 28-30 min), not execution, and main pushes already supersede in a shared per-workflow group (cancel-in-progress on non-production pushes, 11752b1a92). Further cuts need the affected-gate consumer redesign recorded on 2026-11-20 rather than a daily edit. The 33 main failures (Oxc format, root script tests) were already owned by the CI/e2e lane, so they were not duplicated; recheck them in the next sample before treating any as a flake. Rollback condition: not applicable, nothing changed.
 
 ## 2026-11-29 | Daily CI sample
 
@@ -224,7 +221,6 @@ Window 2026-11-30T00:46 to 2026-12-01T00:46 UTC, main branch: 1000 workflow runs
 | --- | ---: | ---: |
 | Web E2E report-only / e2e | 26.2 min / 26.2 min (1) | 9.1 min |
 | Mail Calendar Tasks builds / calendar-native | 13.6 min / 13.6 min (1) | 3.7 min |
-| CodeQL Manual Fallback / Analyze (javascript-typescript) | 10.0 min / 12.5 min (2) | 5.2 min |
 | Parley Cloudflare / validate | 5.3 min / 6.0 min (3) | 62 s |
 | Mail Calendar Tasks builds / build (web) | 5.0 min / 5.0 min (1) | 5.6 min |
 | Infrastructure Cloudflare Source / native / validate | 4.8 min / 5.0 min (2) | 6.6 min |

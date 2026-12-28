@@ -17,14 +17,6 @@ export const imageToolDefinitions = {
         .enum(['1:1', '3:4', '4:3', '9:16', '16:9'])
         .optional()
         .describe('Aspect ratio (default 1:1)'),
-      model: z
-        .enum([
-          'google/imagen-4.0-fast-generate-001',
-          'google/imagen-4.0-generate-001',
-          'google/gemini-2.5-flash-image',
-        ])
-        .optional()
-        .describe('Image model (auto-selected by plan if omitted)'),
     }),
   }),
   create_qr_code: tool({

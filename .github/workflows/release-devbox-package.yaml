@@ -1,5 +1,7 @@
 name: Release @tuturuuu/devbox package
 
+run-name: npm source ${{ inputs.source_sha || github.sha }}
+
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +19,16 @@ permissions:
   contents: read
 
 jobs:
+  verify-source:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/npm-source.yaml
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      publisher: release-devbox-package.yaml
+
   reject-non-main-ref:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -38,8 +50,8 @@ jobs:
       workflow_name: release-devbox-package.yaml
 
   check-version-bump:
-    needs: [check-ci]
-    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true' && (!inputs.source_sha || inputs.source_sha == github.sha)
+    needs: [check-ci, verify-source]
+    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     outputs:
       should_release: ${{ steps.check.outputs.should_release }}
@@ -63,6 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -86,6 +99,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
@@ -123,6 +139,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:

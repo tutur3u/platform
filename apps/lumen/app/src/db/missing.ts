@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { LumenError } from '../errors';
 import { databasePath, systemFile } from '../paths';
@@ -22,7 +22,7 @@ const names = (folder: string) => {
 };
 
 /** What only gets into a data folder once there is a database. `logs.db` can come before it, in an upgrade. */
-const usedBefore = (home: string) => ['session-token', 'key-generations.json'].some((name) => existsSync(join(home, name)))
+export const usedBefore = (home: string) => ['session-token', 'key-generations.json', 'lumen.pid', 'secrets.json'].some((name) => lstatSync(join(home, name), { throwIfNoEntry: false }))
   || ([['projects', /^[0-9a-f-]{36}$/], ['raw', /^[0-9a-f]{64}$/], ['backups', /\.db$/], ['uploads', /\.zip$/], ['voice', /\.(?:kept|sound)$/]] as const)
     .some(([folder, name]) => names(join(home, folder)).some((item) => name.test(item)))
   || size(`${databasePath(home)}-wal`) > 0;
@@ -32,7 +32,7 @@ const usedBefore = (home: string) => ['session-token', 'key-generations.json'].s
  * and it looks as if nothing had ever been written. A folder that nobody has used yet still begins.
  */
 export function refuseMissing(home: string) {
-  if (!size(databasePath(home)) && usedBefore(home)) throw new LumenError(MAIN, 409, databasePath(home));
+  if (lstatSync(join(home, '.restore-pending'), { throwIfNoEntry: false }) || (!size(databasePath(home)) && usedBefore(home))) throw new LumenError(MAIN, 409, databasePath(home));
 }
 
 function begun(db: Database): string[] {

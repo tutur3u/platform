@@ -209,6 +209,7 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: ${{ inputs.app }}
           environment: production
+          release-read-token: 'true'
       - name: Publish or rehearse the sealed Worker
         if: steps.coordinator.outputs.publish != 'false'
         env:
@@ -220,6 +221,8 @@ jobs:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           DC_PROJECT: ${{ inputs.app }}
           DC_ENVIRONMENT: production
+          GH_TOKEN: ${{ github.token }}
+          DC_RELEASE_READ_TOKEN: 'true'
         run: node scripts/ci/serving-workers.mjs publish "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-cf"
       - name: Record an unpublished leg
         if: always() && ((steps.coordinator.outcome == 'success' && steps.coordinator.outputs.publish == 'false') || steps.restore.outcome == 'failure')

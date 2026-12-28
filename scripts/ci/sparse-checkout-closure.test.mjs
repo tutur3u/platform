@@ -74,8 +74,7 @@ test('script entries skip flags and parse hostile text in linear time', () => {
     ]
   );
   // A whole-text regular expression took exponential or quadratic time on
-  // these: a dash that could open a flag or belong to its name (CodeQL
-  // js/redos), long flag runs with no script, and flag values that restarted
+  // these: a dash that could open a flag or belong to its name, long flag runs with no script, and flag values that restarted
   // the scan. A child process bounds a regression that would hang the runner.
   const module = new URL('./sparse-checkout-closure.mjs', import.meta.url).href;
   const run = spawnSync(

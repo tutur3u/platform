@@ -493,6 +493,7 @@ export function setup(
     assert.equal(versionOnly, !args.includes('--dry-run'));
     assert.equal(options.cwd, appRoot);
     assert.equal(options.env.GITHUB_TOKEN, undefined);
+    assert.equal(options.env.GH_TOKEN, undefined);
     assertRouteFree(
       JSON.parse(
         readFileSync(join(appRoot, 'dist/wave1/wrangler.json'), 'utf8')

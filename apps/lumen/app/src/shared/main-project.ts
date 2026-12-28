@@ -31,8 +31,16 @@ export class MainProject {
     const { shared } = this.root;
     if (!shared || shared.settled()) return [];
     const { root } = this.catalog;
-    const others = this.projects().filter(({ id }) => id !== root && this.choseIn(id));
+    let unavailable = false;
+    const others = this.projects().filter(({ id }) => {
+      if (id === root) return false;
+      const choice = this.look(id, chose);
+      if (choice === undefined) unavailable = true;
+      return choice === true;
+    });
     if (others.length && (this.catalog.firstDeleted() || !chose(this.root.db))) return others;
+    // An unreadable project may hold the only choice. Leave the decision open for recovery.
+    if (unavailable && (this.catalog.firstDeleted() || !chose(this.root.db))) return [];
     this.limits();
     if (this.catalog.firstDeleted()) shared.settle();
     else {
@@ -49,20 +57,15 @@ export class MainProject {
 
   /** Read without opening the project, which may still be from an older Lumen. Nothing when it cannot be read. */
   private look<T>(id: string, see: (db: Database) => T): T | undefined {
-    let db: Database | undefined;
     try {
       const file = databasePath(this.catalog.folder(id));
       if (!existsSync(file)) return;
       if (id === this.catalog.root) return see(this.root.db);
-      db = new Database(file, { readonly: true });
-      return see(db);
+      return this.catalog.readFile(file, see);
     } catch {
       return;
-    } finally {
-      db?.close();
     }
   }
-  private choseIn(id: string) { return this.look(id, chose) ?? false; }
   private projects() { return this.catalog.list().workspaces.flatMap((workspace) => workspace.projects.map(({ id, name }) => ({ id, name, workspace: workspace.name }))); }
 
   /** The projects where background AI is off, for the page that turns it on in one of them. */
@@ -80,6 +83,9 @@ export class MainProject {
    * The project keeps its entry for an older Lumen, and uses the one for all from now on.
    */
   async choose(id: unknown, open: (id: string) => OpenedProject, all: SecretStore) {
+    if (typeof id === 'string' && !this.root.shared?.settled() && !this.look(id, () => true)) {
+      throw new LumenError('workspace_missing', 404);
+    }
     const choices = this.decide();
     if (!choices.length) throw new LumenError('ai_main_settled', 409);
     const root = this.root.shared!;

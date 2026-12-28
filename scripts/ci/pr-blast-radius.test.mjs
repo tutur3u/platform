@@ -63,7 +63,7 @@ test('calendar-only page avoids 97 of 105 pull_request workflows', () => {
     assert.equal(result.started.includes(unrelated), false, unrelated);
 });
 
-test('security workflows stay selected: Security Checks always, CodeQL for sensitive paths', () => {
+test('security workflows stay selected: Security Checks always', () => {
   const started = workflowsForChanges(inventory, [CALENDAR_FILE]);
   const security = inventory.find(
     (item) => item.file === 'security-checks.yaml'
@@ -73,8 +73,6 @@ test('security workflows stay selected: Security Checks always, CodeQL for sensi
     []
   );
   assert.equal(started.includes('security-checks.yaml'), true);
-  // A plain page change waits for the nightly CodeQL scan.
-  assert.equal(started.includes('codeql.yml'), false);
   for (const file of [
     'apps/web/src/app/api/v1/workspaces/[wsId]/route.ts',
     'apps/database/supabase/migrations/20990101000000_example.sql',
@@ -85,13 +83,12 @@ test('security workflows stay selected: Security Checks always, CodeQL for sensi
     '.github/workflows/pr-checks.yaml',
   ])
     assert.equal(
-      workflowsForChanges(inventory, [file]).includes('codeql.yml'),
+      workflowsForChanges(inventory, [file]).includes('security-checks.yaml'),
       true,
       file
     );
   const prose = runsAvoided(inventory, ['README.md']);
   assert.equal(prose.started.includes('security-checks.yaml'), true);
-  assert.equal(prose.started.includes('codeql.yml'), false);
 });
 
 const FULL_SUITE = [

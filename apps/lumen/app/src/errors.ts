@@ -22,3 +22,8 @@ export const NOT_HERE: ReadonlySet<string> = new Set(['local_model_elsewhere', '
 const STOPPED_HERE = 'stays_here_stopped';
 export const stoppedHere = () => new LumenError(STOPPED_HERE, 409);
 export const isStoppedHere = (error: unknown) => error instanceof LumenError && error.code === STOPPED_HERE;
+
+/** Refused before anything left, because all of Lumen was started offline. The last two are programs on this computer that could pass the words on. */
+export const OFFLINE_CODES = ['offline_on', 'offline_lmstudio', 'offline_unproven'] as const;
+export const offlineOn = (code: (typeof OFFLINE_CODES)[number] = 'offline_on') => new LumenError(code, 409);
+export const isOfflineOn = (error: unknown) => error instanceof LumenError && (OFFLINE_CODES as readonly string[]).includes(error.code);
