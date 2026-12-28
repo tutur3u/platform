@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { execFileSync } = require('node:child_process');
-const { zstdCompressSync } = require('node:zlib');
+const { zstdCompressSync, zstdDecompressSync } = require('node:zlib');
 const { policy, pack, restore, codeDigest } = require('./turbo-snapshot');
 const { safeArchive } = require('./turbo-snapshot-archive');
 
@@ -16,6 +16,15 @@ function archive(name = 'out.txt', size = 1, type = '0', link = '') {
   header.write(size.toString(8).padStart(11, '0'), 124);
   header.write(type, 156);
   header.write(link, 157);
+  header.write('ustar\x0000', 257);
+  header.fill(32, 148, 156);
+  header.write(
+    header
+      .reduce((n, b) => n + b, 0)
+      .toString(8)
+      .padStart(7, '0') + '\0',
+    148
+  );
   const data = Buffer.alloc(Math.ceil(size / 512) * 512);
   return zstdCompressSync(Buffer.concat([header, data, Buffer.alloc(1024)]));
 }
@@ -182,7 +191,16 @@ test('only archives of plain files inside the workspace are signed', (t) => {
   const file = path.join(save.source, a + '.tar.zst');
   for (const [bytes, safe] of [
     [archive('dist/a'), true],
-    [archive('dist/a', 0, '2', 'b'), true],
+    [archive('dist/a', 0, '2', 'b'), false],
+    [archive('extended', 20, 'x'), false],
+    [archive('long', 20, 'L'), false],
+    [zstdCompressSync(zstdDecompressSync(archive()).subarray(0, -1)), false],
+    [
+      zstdCompressSync(
+        Buffer.concat([zstdDecompressSync(archive()), Buffer.from('truncated')])
+      ),
+      false,
+    ],
     [archive('../a'), false],
     [archive('/a'), false],
     [archive('dist/a', 0, '2', '../../a'), false],
@@ -329,7 +347,13 @@ test('the baseline download verifies one bundle before writing it', async (t) =>
     /Invalid snapshot entry/
   );
   assert.equal(fs.existsSync(dir), false);
-  assert.ok(await download(env, dir, send(run), () => bundle));
+  fs.writeFileSync(path.join(root, 'snapshot.json'), bundle);
+  const zip = execFileSync('zip', ['-q', '-', 'snapshot.json'], { cwd: root });
+  assert.ok(
+    await download(env, dir, async (url) =>
+      url.endsWith('/zip') ? new Response(zip) : send(run)(url)
+    )
+  );
   assert.deepEqual(restore({ ...load, source: dir }), new Set([a]));
 });
 
@@ -419,4 +443,116 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
     false
   );
   assert.equal(calls, 4);
+});
+
+test('repacking after 71 hours cannot renew an inherited task', (t) => {
+  const { write, save, load } = fixture(t);
+  const hour = 3600000;
+  write(a);
+  assert.ok(pack({ ...save, now: 0 }));
+  const inherited = restore({ ...load, now: 71 * hour });
+  write(b);
+  const target = fs.mkdtempSync(save.target + '-next-');
+  assert.ok(pack({ ...save, target, inherited, stageOnly: true }));
+  assert.deepEqual(fs.readdirSync(target).sort(), [
+    b + '-meta.json',
+    b + '.tar.zst',
+  ]);
+  const signed = fs.mkdtempSync(save.target + '-signed-');
+  assert.ok(pack({ ...save, source: target, target: signed, now: 71 * hour }));
+  assert.throws(() => restore({ ...load, now: 73 * hour }), /Expired/);
+  assert.deepEqual(
+    restore({
+      ...load,
+      source: signed,
+      target: load.target + '-new',
+      now: 73 * hour,
+    }),
+    new Set([b])
+  );
+});
+
+test('a failed directory exchange preserves existing entries', (t) => {
+  const { save, load, write } = fixture(t);
+  write(a);
+  assert.ok(pack(save));
+  fs.mkdirSync(load.target);
+  const sentinel = path.join(load.target, 'existing');
+  fs.writeFileSync(sentinel, 'old');
+  const oldPath = process.env.PATH;
+  t.mock.method(fs, 'renameSync', () => {
+    throw new Error('rename failed');
+  });
+  try {
+    process.env.PATH = load.target;
+    assert.throws(() => restore(load), /rename failed|ENOENT/);
+  } finally {
+    process.env.PATH = oldPath;
+  }
+  assert.equal(fs.readFileSync(sentinel, 'utf8'), 'old');
+  assert.deepEqual(fs.readdirSync(load.target), ['existing']);
+});
+
+test('unsigned additions must pass the same inner archive checks', (t) => {
+  const { save, load, write } = fixture(t);
+  write(a, archive('link', 0, '2', 'local'));
+  assert.ok(pack({ ...save, stageOnly: true }));
+  const files = {};
+  for (const name of fs.readdirSync(save.target))
+    files[name] = require('node:crypto')
+      .createHash('sha256')
+      .update(fs.readFileSync(path.join(save.target, name)))
+      .digest('hex');
+  const body = JSON.stringify({
+    scope: 'pr-7',
+    family: save.family,
+    version: 2,
+    code: save.code,
+    expires: Date.now() + 60000,
+    files,
+  });
+  fs.writeFileSync(
+    path.join(save.target, 'index.json'),
+    JSON.stringify({ body })
+  );
+  assert.throws(() => restore({ ...load, scope: 'pr-7' }), /Incomplete/);
+  assert.equal(fs.existsSync(load.target), false);
+});
+
+test('different trees exclude tests that directly read external files', (t) => {
+  const { write, save, load } = fixture(t);
+  write(a, archive('packages/feature-flags/.turbo/turbo-test.log'));
+  write(b, archive('packages/fixture-pure/.turbo/turbo-test.log'));
+  const family = 'unit-tests-0';
+  assert.ok(pack({ ...save, family, tree: 'source' }));
+  assert.deepEqual(restore({ ...load, family, tree: 'other' }), new Set([b]));
+  assert.deepEqual(
+    restore({ ...load, family, tree: 'source', target: load.target + '-same' }),
+    new Set([a, b])
+  );
+});
+
+test('task jobs cannot read unrelated artifacts or retain checkout credentials', () => {
+  const { readWorkflow } = require('./workflow-yaml-test-helper');
+  for (const [file, ids] of [
+    ['type-check.yaml', ['type-check', 'type-check-pr']],
+    ['turbo-unit-tests.yaml', ['test-shards', 'test-shards-pr']],
+    ['app-builds-affected.yaml', ['build']],
+  ]) {
+    const { jobs } = readWorkflow(file);
+    for (const id of ids) {
+      const job = jobs[id];
+      assert.equal(job.permissions.actions, undefined);
+      assert.equal(
+        job.steps.find((step) => step.uses?.startsWith('actions/checkout@'))
+          .with['persist-credentials'],
+        false
+      );
+      assert.ok(job.needs.includes('fetch-snapshots'));
+    }
+    const fetchJob = jobs['fetch-snapshots'];
+    assert.equal(fetchJob.permissions.actions, 'read');
+    assert.equal(fetchJob.steps[0].with.ref, 'refs/heads/main');
+    assert.match(fetchJob.if, /TURBO_SNAPSHOT_PUBLIC_KEY != ''/);
+  }
 });

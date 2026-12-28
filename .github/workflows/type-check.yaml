@@ -35,12 +35,11 @@ jobs:
   # Push, dispatch and generated-branch variant: keeps the Turbo credentials and
   # always runs on a hosted runner, never the PR pool.
   type-check:
-    needs: [plan]
+    needs: [fetch-snapshots, plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
     timeout-minutes: 20
     permissions:
-      actions: read
       contents: read
     runs-on: ubuntu-latest
     steps:
@@ -53,7 +52,7 @@ jobs:
           # lazily. Self-hosted runs persist no credentials, so keep a full fetch.
           filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
           clean: true
-          persist-credentials: ${{ runner.environment != 'self-hosted' }}
+          persist-credentials: false
       - name: Isolate persistent runner state
         if: runner.environment == 'self-hosted'
         uses: ./.github/actions/pr-runner-hygiene
@@ -208,12 +207,11 @@ jobs:
   type-check-pr:
     outputs:
       compile: ${{ steps.compile.outcome }}
-    needs: [plan]
+    needs: [fetch-snapshots, plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name == 'pull_request' || github.event_name == 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
     timeout-minutes: 20
     permissions:
-      actions: read
       contents: read
     runs-on: ubuntu-latest
     steps:
@@ -226,7 +224,7 @@ jobs:
           # lazily. Self-hosted runs persist no credentials, so keep a full fetch.
           filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
           clean: true
-          persist-credentials: ${{ runner.environment != 'self-hosted' }}
+          persist-credentials: false
       - name: Isolate persistent runner state
         if: runner.environment == 'self-hosted'
         uses: ./.github/actions/pr-runner-hygiene
@@ -521,3 +519,43 @@ jobs:
           retention-days: 3
           include-hidden-files: true
           if-no-files-found: error
+  fetch-snapshots:
+    if: >-
+      (vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      github.repository == 'tutur3u/platform' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [type-check]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/ci/turbo-snapshot*.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Retrieve signed main baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_FAMILY: ${{ matrix.family }}
+          SNAPSHOT_PHASE: fetch
+          SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        run: node scripts/ci/turbo-snapshot.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turbo-baseline-${{ matrix.family }}-${{ github.run_attempt }}
+          path: .turbo/snapshot-main/snapshot.json
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: ignore

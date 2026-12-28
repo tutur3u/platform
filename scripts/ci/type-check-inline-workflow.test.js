@@ -56,6 +56,7 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     'queue-verdict',
     'publish-snapshots',
     'recover-snapshots',
+    'fetch-snapshots',
   ]);
   assert.equal(job.name, 'Type Check');
   assert.equal(prJob.name, 'Type Check');
@@ -81,8 +82,8 @@ test('singleton keeps the Type Check context, event surface and runner with a re
   );
   assert.equal(job.concurrency, undefined);
   assert.deepEqual(workflow.permissions, { contents: 'read' });
-  assert.deepEqual(job.permissions, { actions: 'read', contents: 'read' });
-  assert.deepEqual(job.needs, ['plan']);
+  assert.deepEqual(job.permissions, { contents: 'read' });
+  assert.deepEqual(job.needs, ['fetch-snapshots', 'plan']);
   assert.equal(workflow.jobs.plan.uses, './.github/workflows/ci-plan.yaml');
   assert.equal(workflow.jobs.plan.with.selector, 'typecheck');
   // The plan reads the last green main run of a superseding main push.

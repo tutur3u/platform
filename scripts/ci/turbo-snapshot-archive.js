@@ -12,66 +12,55 @@ function text(block, start, length) {
   return field.toString('utf8', 0, end < 0 ? length : end);
 }
 
-function inside(name) {
-  const clean = path.posix.normalize(name);
-  return (
-    !path.posix.isAbsolute(name) && clean !== '..' && !clean.startsWith('../')
-  );
-}
-
-function paxRecords(data) {
-  const records = {};
-  for (const line of data.toString('utf8').split('\n')) {
-    const match = /^\d+ ([^=]+)=(.*)$/.exec(line);
-    if (match) records[match[1]] = match[2];
-  }
-  return records;
-}
-
-function safeTar(tar) {
+// Accept only ordinary tar members. Extended headers can override both paths
+// and sizes, so never try to interpret a subset of their records.
+function safeTar(tar, members) {
+  if (tar.length % 512) return false;
   let offset = 0;
-  let long = {};
-  while (offset + 512 <= tar.length) {
+  while (offset + 1024 <= tar.length) {
     const header = tar.subarray(offset, offset + 512);
-    offset += 512;
-    if (header.every((byte) => byte === 0)) continue;
-    const size = Number.parseInt(text(header, 124, 12).trim() || '0', 8);
-    if (!Number.isSafeInteger(size) || size < 0 || offset + size > tar.length)
+    if (header.every((byte) => byte === 0))
+      return offset > 0 && tar.subarray(offset).every((byte) => byte === 0);
+    const checksum = text(header, 148, 8).trim();
+    const sum = header.reduce(
+      (total, byte, i) => total + (i >= 148 && i < 156 ? 32 : byte),
+      0
+    );
+    if (!/^[0-7]+$/.test(checksum) || Number.parseInt(checksum, 8) !== sum)
       return false;
-    const data = tar.subarray(offset, offset + size);
-    offset += Math.ceil(size / 512) * 512;
-    const type = String.fromCharCode(header[156] || 48);
-    if (type === 'g') return false;
-    if (type === 'x') {
-      const { path: name, linkpath } = paxRecords(data);
-      long = { ...long, ...(name && { name }), ...(linkpath && { linkpath }) };
-      continue;
-    }
-    if (type === 'L' || type === 'K') {
-      long[type === 'L' ? 'name' : 'linkpath'] = text(data, 0, data.length);
-      continue;
-    }
-    const prefix = text(header, 345, 155);
-    const name =
-      long.name ?? (prefix ? prefix + '/' : '') + text(header, 0, 100);
-    const link = long.linkpath ?? text(header, 157, 100);
-    long = {};
-    if (!name || !inside(name)) return false;
-    if (type === '0' || type === '5') continue;
+    const type = header[156];
+    if (![0, 48, 53].includes(type)) return false;
+    // GNU tar uses the POSIX prefix area for timestamps and sparse metadata.
+    const magic = header.toString('latin1', 257, 265);
+    const gnu = magic === 'ustar  \0';
+    if (!gnu && magic !== 'ustar\x0000') return false;
+    if (gnu && header.subarray(369).some(Boolean)) return false;
+    const prefix = gnu ? '' : text(header, 345, 155);
+    const name = (prefix ? prefix + '/' : '') + text(header, 0, 100);
     if (
-      type !== '2' ||
-      path.posix.isAbsolute(link) ||
-      !inside(path.posix.join(path.posix.dirname(name), link))
+      !name ||
+      name.includes('\\') ||
+      path.posix.isAbsolute(name) ||
+      name.split('/').includes('..') ||
+      name.includes('�') ||
+      text(header, 157, 100)
     )
       return false;
+    members?.push(name);
+    const raw = text(header, 124, 12).trim();
+    if (!/^[0-7]+$/.test(raw)) return false;
+    const size = Number.parseInt(raw, 8);
+    if (type === 53 && size !== 0) return false;
+    offset += 512 + Math.ceil(size / 512) * 512;
   }
-  return true;
+  return false;
 }
 
-function safeArchive(file, limit = maxExpanded) {
+function safeArchive(file, limit = maxExpanded, members) {
   try {
     return safeTar(
-      zstdDecompressSync(fs.readFileSync(file), { maxOutputLength: limit })
+      zstdDecompressSync(fs.readFileSync(file), { maxOutputLength: limit }),
+      members
     );
   } catch {
     return false;

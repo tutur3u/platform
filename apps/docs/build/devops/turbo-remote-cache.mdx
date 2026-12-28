@@ -83,9 +83,16 @@ The baseline travels as one artifact file. A job checks its signature before
 writing any of its content, and installs the cache only after every entry
 passes. A baseline expires after 72 hours and applies only where scripts,
 database files and root configuration match the producing commit, because Turbo
-task hashes do not cover files that tasks read outside their workspace. Only
-task archives made of plain files, directories and links inside the archive are
-signed. Jobs that fetch a baseline need `actions: read`. Without
+task hashes do not cover files that tasks read outside their workspace. The mobile flag registry and generated Dart enum also participate in the
+feature flag test hash. Only newly computed tasks are published, so packing a
+later run cannot renew an older result. Archives with links, extended headers
+or incomplete records are skipped. Linux runners atomically exchange existing
+cache directories using Python 3 and renameat2. If unavailable, the existing
+cache remains in place. Only a separate job running main's download helper has `actions: read` for
+snapshot retrieval. Task jobs consume a same-run bundle and verify it again.
+When source trees differ, unit tests that directly read files may depend on
+other workspaces. The restore step skips these workspaces and any test archive
+without a recognizable task log. This trades some reuse for fresh checks. Without
 `TURBO_SNAPSHOT_PUBLIC_KEY`, Type Check and unit tests run uncached; they never
 restore an unsigned archive.
 

@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, sign, verify } = require('node:crypto');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { safeArchive } = require('./turbo-snapshot-archive');
 
 const entry = /^([0-9a-f]{16})(\.tar\.zst|-meta\.json|-manifest\.json)$/;
@@ -23,8 +23,58 @@ function codeDigest(cwd = process.cwd()) {
       .split('\n')
       .filter((line) => line && !/\t(apps|packages)$/.test(line));
   return createHash('sha256')
-    .update([...list(), ...list('apps/database')].join('\n'))
+    .update(
+      [
+        ...list(),
+        ...list(
+          'apps/database',
+          'apps/mobile/lib/core/feature_flags/mobile_flag.dart'
+        ),
+      ].join('\n')
+    )
     .digest('hex');
+}
+
+// A test reading files directly can bypass the workspace dependency graph.
+// On a different source tree, only reuse identifiable tests without such reads.
+function filesystemTests(cwd = process.cwd()) {
+  const result = spawnSync(
+    'git',
+    [
+      'grep',
+      '-l',
+      '-E',
+      'node:fs|readFile|readDir|readdir|existsSync|globSync|Bun[.]file|from .fs',
+      'HEAD',
+      '--',
+      '*.ts',
+      '*.tsx',
+      '*.js',
+      '*.jsx',
+      '*.mjs',
+      '*.cjs',
+      '*.mts',
+      '*.cts',
+    ],
+    { cwd, encoding: 'utf8', maxBuffer: 8 * MiB }
+  );
+  if (![0, 1].includes(result.status))
+    throw new Error('Cannot classify test inputs');
+  const workspaces = new Set();
+  for (const line of result.stdout.split('\n')) {
+    const match =
+      /^HEAD:((?:apps|packages)\/[^/]+)\/.*(?:[.]test[.]|[.]spec[.]|__tests__\/|tests?\/)/.exec(
+        line
+      );
+    if (match) workspaces.add(match[1]);
+  }
+  return workspaces;
+}
+
+function treeId() {
+  return execFileSync('git', ['rev-parse', 'HEAD^{tree}'], {
+    encoding: 'utf8',
+  }).trim();
 }
 
 function policy(env, event) {
@@ -78,8 +128,7 @@ function budget(scope) {
   return (scope === 'main' ? 64 : 16) * MiB;
 }
 
-// Keep complete tasks together. Prefer newly computed results and never
-// duplicate inherited entries in a pull request's private archive.
+// Re-signing inherited results would extend their original lifetime.
 function pack({
   source,
   target,
@@ -90,12 +139,13 @@ function pack({
   inherited = new Set(),
   limit = budget(scope),
   code,
+  tree,
   now = Date.now(),
 }) {
   const groups = new Map();
   for (const name of fs.readdirSync(source)) {
     const hash = entry.exec(name)?.[1];
-    if (!hash || (scope !== 'main' && inherited.has(hash))) continue;
+    if (!hash || inherited.has(hash)) continue;
     const stat = fs.lstatSync(path.join(source, name));
     if (!stat.isFile()) continue;
     const group = groups.get(hash) ?? { hash, files: [], bytes: 0, time: 0 };
@@ -107,9 +157,7 @@ function pack({
   const files = {};
   let changed = false;
   for (const { hash, files: names, bytes } of [...groups.values()].sort(
-    (a, b) =>
-      Number(inherited.has(a.hash)) - Number(inherited.has(b.hash)) ||
-      b.time - a.time
+    (a, b) => b.time - a.time
   )) {
     if (
       bytes > limit ||
@@ -118,7 +166,7 @@ function pack({
       (!stageOnly && !safeArchive(path.join(source, hash + '.tar.zst')))
     )
       continue;
-    if (!inherited.has(hash)) changed = true;
+    changed = true;
     limit -= bytes;
     for (const name of names) {
       const dest = path.join(target, name);
@@ -135,6 +183,7 @@ function pack({
   if (!code) throw new Error('Missing code digest');
   const body = JSON.stringify({
     version: 2,
+    tree,
     scope,
     family,
     code,
@@ -161,6 +210,7 @@ function restore({
   publicKey,
   skip = new Set(),
   code,
+  tree,
   now = Date.now(),
 }) {
   const index = path.join(source, 'index.json');
@@ -203,14 +253,36 @@ function restore({
       throw new Error('Invalid snapshot entry');
     hashes.add(hash);
   }
+  const restricted =
+    tree && tree !== manifest.tree && family.startsWith('unit-tests-')
+      ? filesystemTests()
+      : null;
   for (const hash of hashes) {
+    const members = restricted ? [] : undefined;
     if (
       !manifest.files[hash + '.tar.zst'] ||
-      !manifest.files[hash + '-meta.json']
+      !manifest.files[hash + '-meta.json'] ||
+      !safeArchive(path.join(source, hash + '.tar.zst'), undefined, members)
     )
       throw new Error('Incomplete snapshot');
+    if (restricted) {
+      const logs = members.filter((name) =>
+        name.endsWith('/.turbo/turbo-test.log')
+      );
+      const workspace =
+        logs.length === 1 &&
+        /^((?:apps|packages)\/[^/]+)\/[.]turbo\/turbo-test[.]log$/.exec(
+          logs[0]
+        )?.[1];
+      if (!workspace || restricted.has(workspace)) hashes.delete(hash);
+    }
   }
-  install(source, target, Object.keys(manifest.files), skip);
+  install(
+    source,
+    target,
+    Object.keys(manifest.files).filter((name) => hashes.has(name.slice(0, 16))),
+    skip
+  );
   return hashes;
 }
 
@@ -230,14 +302,31 @@ function install(source, target, names, skip) {
           fs.constants.COPYFILE_EXCL
         );
     }
-    fs.rmSync(target, { recursive: true, force: true });
-    fs.renameSync(staged, target);
+    replaceDirectory(staged, target);
   } finally {
     fs.rmSync(staged, { recursive: true, force: true });
   }
 }
 
-module.exports = { policy, pack, restore, codeDigest };
+function replaceDirectory(staged, target) {
+  if (!fs.existsSync(target)) return fs.renameSync(staged, target);
+  // Linux CI can exchange nonempty directories in one atomic operation.
+  // If the filesystem lacks support, leave the original directory intact.
+  execFileSync('python3', [
+    '-c',
+    `
+import ctypes, os, sys
+libc = ctypes.CDLL(None, use_errno=True)
+if libc.renameat2(-100, os.fsencode(sys.argv[1]), -100, os.fsencode(sys.argv[2]), 2):
+    error = ctypes.get_errno()
+    raise OSError(error, os.strerror(error))
+`,
+    staged,
+    target,
+  ]);
+}
+
+module.exports = { policy, pack, restore, codeDigest, replaceDirectory };
 
 function run(env) {
   const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -279,6 +368,24 @@ function run(env) {
       );
       break;
     case 'restore': {
+      const bundle = path.join('.turbo', 'incoming', 'snapshot.json');
+      if (fs.existsSync(bundle)) {
+        const { decode, maxBytes } = require('./turbo-snapshot-transfer');
+        try {
+          if (fs.lstatSync(bundle).size <= maxBytes) {
+            const data = fs.readFileSync(bundle);
+            decode(
+              data,
+              JSON.parse(data).index.signature,
+              dir('main'),
+              family,
+              publicKey
+            );
+          }
+        } catch {
+          console.warn('Ignoring unusable main baseline');
+        }
+      }
       const main = new Set();
       const all = new Set();
       for (const area of scope.startsWith('pr-') ? ['main', scope] : ['main']) {
@@ -292,6 +399,7 @@ function run(env) {
             publicKey,
             skip: main,
             code: codeDigest(),
+            tree: treeId(),
           });
           for (const hash of result) {
             if (area === 'main') main.add(hash);
@@ -324,6 +432,7 @@ function run(env) {
           scope,
           key: env.SNAPSHOT_SIGNING_KEY,
           code: codeDigest(),
+          tree: treeId(),
         })
       )
         return;
@@ -365,8 +474,9 @@ function run(env) {
           family,
           scope,
           stageOnly: scope === 'main',
+          tree: treeId(),
           code: scope === 'main' ? undefined : codeDigest(),
-          inherited: new Set(saved.main),
+          inherited: previous,
         })
       )
         return;

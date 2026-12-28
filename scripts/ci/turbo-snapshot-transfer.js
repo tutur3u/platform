@@ -1,7 +1,7 @@
 const { createHash, verify } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { policy, restore } = require('./turbo-snapshot');
+const { policy, restore, replaceDirectory } = require('./turbo-snapshot');
 
 const maxBytes = 96 * 1024 * 1024;
 const worker = 'https://cache.tuturuuu.com/v8/artifacts/';
@@ -104,8 +104,7 @@ function decode(buffer, tag, dir, family, publicKey) {
       path.join(checked, 'index.json')
     );
     fs.writeFileSync(path.join(checked, 'snapshot.json'), buffer);
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.renameSync(checked, dir);
+    replaceDirectory(checked, dir);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }
