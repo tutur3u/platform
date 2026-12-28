@@ -340,7 +340,15 @@ test('withdrawal is explicit, tip-bound and sticky', (t) => {
   const { env, incoming } = release(t);
   const store = memory(new Map());
   const withdraw = {
-    ...env,
+    GITHUB_REPOSITORY: env.GITHUB_REPOSITORY,
+    GITHUB_REF: env.GITHUB_REF,
+    GITHUB_REF_PROTECTED: env.GITHUB_REF_PROTECTED,
+    GITHUB_WORKFLOW_REF: env.GITHUB_WORKFLOW_REF,
+    GITHUB_RUN_ATTEMPT: env.GITHUB_RUN_ATTEMPT,
+    GITHUB_RUN_ID: env.GITHUB_RUN_ID,
+    GITHUB_RUN_NUMBER: env.GITHUB_RUN_NUMBER,
+    GITHUB_SHA: env.GITHUB_SHA,
+    CANARY_FEED_REPLACE: 'true',
     GITHUB_JOB: 'canary-withdraw',
     GITHUB_EVENT_NAME: 'workflow_dispatch',
     CANARY_WITHDRAW: 'true',
