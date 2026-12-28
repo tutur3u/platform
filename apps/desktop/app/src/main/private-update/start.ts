@@ -169,13 +169,18 @@ export function privateUpdates(plain: boolean, host: Host) {
       pending = undefined;
       due = Date.now() + 4 * 3600000;
       try {
+        if (await host.refused()) return;
+        const current = await verify(live);
+        if (!unchanged()) return;
         const offer = await latest(root, feed);
         if (!unchanged()) return;
         save(root, 'checked', Date.now());
-        const current = await verify(live);
         if (!eligible(offer.record, current.TuturuuuBuild)) return;
         const candidate = offer.record.pin;
-        if (!unchanged() || existsSync(join(slot(root, candidate), 'attempted')))
+        if (
+          !unchanged() ||
+          existsSync(join(slot(root, candidate), 'attempted'))
+        )
           return;
         if (prefs.autoDownload)
           await receive(root, current, offer, unchanged, source(feed));
@@ -210,16 +215,24 @@ export function privateUpdates(plain: boolean, host: Host) {
       !isLocked() &&
       !hasQuestion() &&
       BaseWindow.getAllWindows().every((w) => w === window.window) &&
-      webContents.getAllWebContents().every(
-        (page) => !page.isDestroyed() && !isMeetPage(page.getURL()) && !page.isCurrentlyAudible()
-      );
+      webContents
+        .getAllWebContents()
+        .every(
+          (page) =>
+            !page.isDestroyed() &&
+            !isMeetPage(page.getURL()) &&
+            !page.isCurrentlyAudible()
+        );
     const key = authority.tip + settings;
     if (!clear()) return;
     if (prefs.prompt && accepted !== key) {
       if (asked === key) return;
       compatible(
         await info(live),
-        await verify(join(staged ? folder : cache(root, candidate), NAME), candidate),
+        await verify(
+          join(staged ? folder : cache(root, candidate), NAME),
+          candidate
+        ),
         candidate
       );
       if (!clear()) return;
@@ -242,7 +255,11 @@ export function privateUpdates(plain: boolean, host: Host) {
     );
     if (JSON.stringify(stagedPin) !== JSON.stringify(candidate)) return;
     const oldHash = await codeHash(live, process.arch);
-    compatible(installed, await verify(join(folder, NAME), candidate), candidate);
+    compatible(
+      installed,
+      await verify(join(folder, NAME), candidate),
+      candidate
+    );
     if (!idle()) return;
     try {
       await stillOffered(authority);

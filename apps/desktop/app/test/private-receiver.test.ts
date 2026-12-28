@@ -1,16 +1,43 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { registerHooks } from 'node:module';
 import { setImmediate as turn } from 'node:timers/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { approved, CHUNK, eligible } from '../src/main/private-update/approval.ts';
-import { ACCESS, type Offer, ownerFeed } from '../src/main/private-update/github.ts';
-import { ID, NAME, OFF, PRODUCT, switches } from '../src/main/private-update/policy.ts';
-import { cache, receive, received, type Source } from '../src/main/private-update/receive.ts';
+import {
+  approved,
+  CHUNK,
+  eligible,
+} from '../src/main/private-update/approval.ts';
+import {
+  ACCESS,
+  type Offer,
+  ownerFeed,
+} from '../src/main/private-update/github.ts';
+import {
+  ID,
+  NAME,
+  OFF,
+  PRODUCT,
+  switches,
+} from '../src/main/private-update/policy.ts';
+import {
+  cache,
+  receive,
+  received,
+  type Source,
+} from '../src/main/private-update/receive.ts';
 import { items, overdue, save } from '../src/main/private-update/settings.ts';
 import { preferences } from '../src/main/private-update/stage.ts';
 
@@ -44,8 +71,17 @@ const offer: Offer = {
     expires: now + 3600000,
     size: zip.length,
     archive: hash(zip),
-    pin: { build: '48', arch: 'arm64', cdHash: 'c'.repeat(40), sha256: hash('sealed') },
-    cipher: { size: cipher.length, sha256: hash(cipher), chunks: [hash(cipher)] },
+    pin: {
+      build: '48',
+      arch: 'arm64',
+      cdHash: 'c'.repeat(40),
+      sha256: hash('sealed'),
+    },
+    cipher: {
+      size: cipher.length,
+      sha256: hash(cipher),
+      chunks: [hash(cipher)],
+    },
   },
 };
 
@@ -93,7 +129,10 @@ function rootFor(t: test.TestContext) {
 test('no activation by default or by legacy switches, and stale checks are visible in both languages', (t) => {
   const root = rootFor(t);
   assert.equal(ownerFeed(), null);
-  assert.deepEqual(switches({ prompt: false, autoStage: true, autoInstall: true }), OFF);
+  assert.deepEqual(
+    switches({ prompt: false, autoStage: true, autoInstall: true }),
+    OFF
+  );
   const prefs = { ...OFF, autoDownload: true };
   save(root, 'switches', prefs);
   assert.deepEqual(preferences(root), prefs);
@@ -112,8 +151,17 @@ test('no activation by default or by legacy switches, and stale checks are visib
 });
 
 for (const outcome of [
-  'accepted', 'withdrawn', 'replaced', 'short', 'cipher', 'chunk',
-  'plaintext', 'identity', 'revoked', 'expired', 'extra',
+  'accepted',
+  'withdrawn',
+  'replaced',
+  'short',
+  'cipher',
+  'chunk',
+  'plaintext',
+  'identity',
+  'revoked',
+  'expired',
+  'extra',
 ]) {
   test('private download and preparation: ' + outcome, async (t) => {
     const root = rootFor(t);
@@ -160,14 +208,21 @@ for (const outcome of [
       assert.equal(received(root, target.record.pin), true);
       assert.ok(existsSync(join(cache(root, target.record.pin), NAME)));
       await run();
-      assert.deepEqual(calls, ['download', 'decrypt', 'unpack', 'assess', 'confirm']);
+      assert.deepEqual(calls, [
+        'download',
+        'decrypt',
+        'unpack',
+        'assess',
+        'confirm',
+      ]);
     } else {
       await assert.rejects(run());
       assert.deepEqual(readdirSync(root), []);
       assert.equal(calls[0], 'download');
       if (['short', 'cipher', 'chunk', 'replaced'].includes(outcome))
         assert.deepEqual(calls, ['download']);
-      if (outcome === 'plaintext') assert.deepEqual(calls, ['download', 'decrypt']);
+      if (outcome === 'plaintext')
+        assert.deepEqual(calls, ['download', 'decrypt']);
       if (['withdrawn', 'revoked', 'expired'].includes(outcome))
         assert.equal(calls.at(-1), 'confirm');
     }
@@ -204,19 +259,25 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
       isPackaged: true,
       commandLine: { hasSwitch: () => false },
       getPath: () => home,
-      once(_event: string, fn: () => void) { quit = fn; },
+      once(_event: string, fn: () => void) {
+        quit = fn;
+      },
     },
     BaseWindow: { getAllWindows: () => [window.window] },
     powerMonitor: {
       getSystemIdleTime: () => idle,
-      on(_event: string, fn: () => void) { resume = fn; },
+      on(_event: string, fn: () => void) {
+        resume = fn;
+      },
     },
     webContents: {
-      getAllWebContents: () => [{
-        isDestroyed: () => false,
-        getURL: () => call ? 'meeting' : 'home',
-        isCurrentlyAudible: () => false,
-      }],
+      getAllWebContents: () => [
+        {
+          isDestroyed: () => false,
+          getURL: () => (call ? 'meeting' : 'home'),
+          isCurrentlyAudible: () => false,
+        },
+      ],
     },
     latest() {
       log.push('latest');
@@ -247,29 +308,37 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
     }),
   };
   Object.assign(globalThis, { receiverFixture: fake });
-  const restore = ['arch', 'platform', 'execPath'].map((key) =>
-    [key, Object.getOwnPropertyDescriptor(process, key)!] as const
+  const restore = ['arch', 'platform', 'execPath'].map(
+    (key) => [key, Object.getOwnPropertyDescriptor(process, key)!] as const
   );
   t.after(() => {
-    for (const [key, descriptor] of restore) Object.defineProperty(process, key, descriptor);
+    for (const [key, descriptor] of restore)
+      Object.defineProperty(process, key, descriptor);
     Reflect.deleteProperty(globalThis, 'receiverFixture');
   });
   Object.defineProperties(process, {
     arch: { value: 'arm64' },
     platform: { value: 'darwin' },
-    execPath: { value: join(home, 'Applications', NAME, 'Contents/MacOS', PRODUCT) },
+    execPath: {
+      value: join(home, 'Applications', NAME, 'Contents/MacOS', PRODUCT),
+    },
   });
 
   const overrides: Record<string, string> = {
-    electron: 'export const {app, BaseWindow, powerMonitor, webContents, dialog}=receiverFixture',
+    electron:
+      'export const {app, BaseWindow, powerMonitor, webContents, dialog}=receiverFixture',
     '../../shared/news/entries.ts': "export const CHANNEL='canary'",
     '../config.ts': "export const BUNDLE_ID='com.tuturuuu.desktop.canary'",
     '../language.ts': "export const appLanguage=()=> 'en'",
-    '../lock/state.ts': 'export const isLocked=()=>false, hasQuestion=isLocked, whileOpen=null',
+    '../lock/state.ts':
+      'export const isLocked=()=>false, hasQuestion=isLocked, whileOpen=null',
     '../permissions.ts': "export const isMeetPage=url=>url==='meeting'",
-    './github.ts': 'export const {latest,stillOffered}=receiverFixture, ownerFeed=()=>({})',
-    './receive.ts': 'export const {receive}=receiverFixture, source=()=>({}), received=()=>true, cache=()=>null',
-    './stage.ts': "export const {slot,stage,verify,preferences,read}=receiverFixture, info=verify, directory=()=>{}, codeHash=()=> 'old'",
+    './github.ts':
+      'export const {latest,stillOffered}=receiverFixture, ownerFeed=()=>({})',
+    './receive.ts':
+      'export const {receive}=receiverFixture, source=()=>({}), received=()=>true, cache=()=>null',
+    './stage.ts':
+      "export const {slot,stage,verify,preferences,read}=receiverFixture, info=verify, directory=()=>{}, codeHash=()=> 'old'",
     './helper.ts': 'export const {prepare}=receiverFixture,receipt=null',
   };
   const hooks = registerHooks({
@@ -285,7 +354,8 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
     },
   });
   t.after(() => hooks.deregister());
-  const { privateUpdates } = await import('../src/main/private-update/start.ts');
+  const { privateUpdates } =
+    await import('../src/main/private-update/start.ts');
   t.mock.timers.enable({ apis: ['Date'], now });
   t.mock.method(globalThis, 'setTimeout', (fn: () => void) => {
     first = fn;
@@ -293,7 +363,8 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
   });
   t.mock.method(globalThis, 'setInterval', () => ({ unref() {} }));
   privateUpdates(true, {
-    current: () => window as unknown as import('../src/main/app-window.ts').AppWindow,
+    current: () =>
+      window as unknown as import('../src/main/app-window.ts').AppWindow,
     menu() {},
     blocked: () => blocked,
     refused: async () => null,
@@ -325,7 +396,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
   resume();
   await turn();
   assert.deepEqual(log.slice(4), ['latest', 'download', 'confirm', 'cancel']);
-  assert.ok(!Boolean(quit));
+  assert.equal(Boolean(quit), false);
   save(root, 'switches', on);
   veto = false;
   resume();
@@ -347,9 +418,10 @@ def Open3.capture3(*args)
   value = case args.first
   when '/usr/bin/security'
     raise unless args[-2] == 'github-read'
-    Base64.strict_encode64('-----BEGIN OPENSSH PRIVATE KEY-----' + 'fixture')
+    label = 'OPENSSH PRIVATE KEY'
+    Base64.strict_encode64("-----BEGIN #{label}-----\nZml4dHVyZQ==\n-----END #{label}-----\n")
   when '/usr/bin/ssh-add'
-    raise unless args.last[:stdin_data].end_with?('fixture')
+    raise unless args.last[:stdin_data].lines[1].chomp == 'Zml4dHVyZQ=='
     ''
   when '/usr/bin/git'
     if args.include?('ls-remote')
@@ -380,23 +452,41 @@ def system(*args)
 end
 `;
 
-test('transport reads only main, rejects a replaced tip, and names the final short chunk', {
-  skip: process.platform !== 'darwin',
-}, (t) => {
-  const root = rootFor(t);
-  const tip = 'a'.repeat(40);
-  const run = (...args: string[]) =>
-    spawnSync('/usr/bin/ruby', [
-      '--disable-gems', '-e', transport + ACCESS, '--', 'example/owner',
-      'ssh-ed25519 ' + 'b'.repeat(68), ...args,
-    ], { encoding: 'utf8', env: { LC_ALL: 'C' }, timeout: 10000 });
-  const read = run('offer', root);
-  assert.equal(read.status, 0, read.stderr);
-  assert.equal(read.stdout, tip + '\n');
-  assert.deepEqual(readdirSync(root).sort(), ['offer.json', 'offer.sig']);
-  const old = run('tip', root, 'b'.repeat(40));
-  assert.equal(old.status, 1, old.stderr);
-  const chunks = run('chunks', root, tip, 'c'.repeat(64), String(CHUNK + 1));
-  assert.equal(chunks.status, 0, chunks.stderr);
-  assert.deepEqual(readdirSync(root).sort(), ['0', '1', 'offer.json', 'offer.sig']);
-});
+test(
+  'transport reads only main, rejects a replaced tip, and names the final short chunk',
+  {
+    skip: process.platform !== 'darwin',
+  },
+  (t) => {
+    const root = rootFor(t);
+    const tip = 'a'.repeat(40);
+    const run = (...args: string[]) =>
+      spawnSync(
+        '/usr/bin/ruby',
+        [
+          '--disable-gems',
+          '-e',
+          transport + ACCESS,
+          '--',
+          'example/owner',
+          'ssh-ed25519 ' + 'b'.repeat(68),
+          ...args,
+        ],
+        { encoding: 'utf8', env: { LC_ALL: 'C' }, timeout: 10000 }
+      );
+    const read = run('offer', root);
+    assert.equal(read.status, 0, read.stderr);
+    assert.equal(read.stdout, tip + '\n');
+    assert.deepEqual(readdirSync(root).sort(), ['offer.json', 'offer.sig']);
+    const old = run('tip', root, 'b'.repeat(40));
+    assert.equal(old.status, 1, old.stderr);
+    const chunks = run('chunks', root, tip, 'c'.repeat(64), String(CHUNK + 1));
+    assert.equal(chunks.status, 0, chunks.stderr);
+    assert.deepEqual(readdirSync(root).sort(), [
+      '0',
+      '1',
+      'offer.json',
+      'offer.sig',
+    ]);
+  }
+);

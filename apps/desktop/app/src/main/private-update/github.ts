@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { type Approval, approved, requireUpdate } from './approval.ts';
+import { ownerMaterial, signedAgeDigest } from './material.ts';
+import { ID, requirement } from './policy.ts';
 import { directory } from './stage.ts';
 
 export type OwnerFeed = {
@@ -16,7 +17,11 @@ export type OwnerFeed = {
 // This is a build input in the signed owner app. Never read trust anchors
 // from the profile, update repository, command line or process environment.
 export function ownerFeed(): OwnerFeed | null {
-  return null;
+  try {
+    return ownerMaterial(process.resourcesPath);
+  } catch {
+    return null;
+  }
 }
 
 export type Authorisation = {
@@ -67,7 +72,7 @@ Timeout.timeout(mode == 'chunks' ? 480 : 35) do
       '-s', 'com.tuturuuu.desktop.canary.updates', '-a', 'github-read', '-w')
     raise unless status.success? && data.size <= 4096
     key = Base64.strict_decode64(data.strip)
-    raise unless key.start_with?('-----BEGIN OPENSSH PRIVATE KEY-----')
+    raise unless key =~ /\A-{5}BEGIN OPENSSH PRIVATE KEY-{5}\n[a-zA-Z0-9+\/=\n]+\n-{5}END OPENSSH PRIVATE KEY-{5}\n?\z/
     _, _, status = Open3.capture3('/usr/bin/ssh-add', '-t', mode == 'chunks' ? '480' : '35',
       '-', stdin_data: key)
     key.clear
@@ -191,10 +196,16 @@ export async function decrypt(
   cipher: string,
   zip: string
 ) {
-  requireUpdate(
-    createHash('sha256').update(await readFile(age)).digest('hex') === expected
-  );
   const env = { LC_ALL: 'C', PATH: '/usr/bin:/bin' };
+  requireUpdate(
+    age === join(process.resourcesPath, 'updates/age') &&
+      signedAgeDigest(age) === expected
+  );
+  await execute(
+    '/usr/bin/codesign',
+    ['--verify', '--strict', '-R', requirement(ID + '.age'), age],
+    { env, timeout: 20_000, maxBuffer: 4096 }
+  );
   const { stdout } = await execute(
     '/usr/bin/security',
     [
@@ -209,6 +220,7 @@ export async function decrypt(
   );
   try {
     requireUpdate(/^AGE-SECRET-KEY-1[A-Z0-9]{58}\n$/.test(stdout.toString()));
+    requireUpdate(signedAgeDigest(age) === expected);
     await new Promise<void>((resolve, reject) => {
       const child = execFile(
         age,
