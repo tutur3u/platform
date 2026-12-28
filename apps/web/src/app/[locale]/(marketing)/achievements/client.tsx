@@ -116,12 +116,13 @@ export function OtherAchievements({
 }: {
   achievements: Achievement[];
 }) {
+  // No viewport amount: 20% of this list is taller than a phone screen.
   return (
     <motion.div
       variants={container}
       initial="hidden"
       whileInView="show"
-      viewport={{ once: true, amount: 0.2 }}
+      viewport={{ once: true }}
       className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"
     >
       {achievements.map((achievement) => (
@@ -136,6 +137,22 @@ export function OtherAchievements({
         />
       ))}
     </motion.div>
+  );
+}
+
+function TeamLine({ achievement }: { achievement: Achievement }) {
+  const { teamName, teamMembers } = achievement;
+
+  return (
+    <>
+      {teamName && <span className="font-medium">{teamName}</span>}
+      {teamName && teamMembers.length > 0 && <span>•</span>}
+      {teamMembers.length > 0 && (
+        <span className="shrink-0">
+          {teamMembers.length} {teamMembers.length === 1 ? 'member' : 'members'}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -167,18 +184,10 @@ function SpecialAchievementCard({ achievement }: { achievement: Achievement }) {
 
       {/* Content Overlay */}
       <div className="relative z-10 flex h-full flex-col p-6 transition-all duration-200 group-hover:opacity-90">
-        {/* Top section with badges */}
-        <div className="flex justify-end">
-          <span className="flex items-center gap-2 font-medium text-sm text-white/90">
-            <CalendarIcon className="h-4 w-4" />
-            {achievement.year}
-          </span>
-        </div>
-
-        {/* Center section with main headers */}
-        <div className="flex flex-1 items-center justify-center">
+        {/* Main headers, kept low so they stay clear of faces */}
+        <div className="flex flex-1 items-end justify-center pb-4">
           <div className="space-y-2 text-center sm:space-y-4">
-            <h2 className="font-extrabold text-2xl text-white leading-tight sm:text-3xl md:text-4xl lg:text-5xl">
+            <h2 className="text-balance font-extrabold text-2xl text-white leading-tight sm:text-3xl md:text-4xl lg:text-5xl">
               {achievement.name}
             </h2>
             <h3 className="font-semibold text-white/95 text-xl sm:text-2xl md:text-3xl lg:text-4xl">
@@ -187,12 +196,16 @@ function SpecialAchievementCard({ achievement }: { achievement: Achievement }) {
           </div>
         </div>
 
-        {/* Bottom section with team information */}
-        <div className="flex items-center justify-center gap-2 text-white/80">
-          <UsersIcon className="h-5 w-5" />
-          <span className="font-medium">{achievement.teamName}</span>
-          <span>•</span>
-          <span>{achievement.teamMembers.length} members</span>
+        {/* Bottom section with team information and year */}
+        <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-white/80">
+          <span className="flex items-center gap-2">
+            <UsersIcon className="h-5 w-5" />
+            <TeamLine achievement={achievement} />
+          </span>
+          <span className="flex items-center gap-2">
+            <CalendarIcon className="h-5 w-5" />
+            {achievement.year}
+          </span>
         </div>
       </div>
     </Card>
@@ -243,9 +256,7 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
       <CardContent>
         <div className="flex items-center gap-2 text-muted-foreground text-sm">
           <UsersIcon className="h-4 w-4" />
-          <span className="font-medium">{achievement.teamName}</span>
-          <span>•</span>
-          <span>{achievement.teamMembers.length} members</span>
+          <TeamLine achievement={achievement} />
         </div>
       </CardContent>
     </Card>

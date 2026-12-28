@@ -76,48 +76,50 @@ export default function AchievementDialog({
 
         <div className="space-y-6">
           <div>
-            <h4 className="mb-3 flex items-center gap-2 font-semibold text-foreground">
+            <h4 className="flex items-center gap-2 font-semibold text-foreground">
               <UsersIcon className="h-4 w-4" />
               {achievement.teamName
                 ? `Team: ${achievement.teamName}`
                 : 'Members'}
             </h4>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {achievement.teamMembers.map((member) => (
-                <div
-                  key={member.name}
-                  className="flex items-center gap-3 rounded-lg bg-muted/50 p-3"
-                >
-                  <Avatar className="h-12 w-12">
-                    <AvatarImage src={member.avatar} alt={member.name} />
-                    <AvatarFallback>
-                      {member.name
-                        .split(' ')
-                        .map((n) => n[0])
-                        .join('')}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate font-medium text-foreground text-xs md:text-base">
-                        {member.name}
+            {achievement.teamMembers.length > 0 && (
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {achievement.teamMembers.map((member) => (
+                  <div
+                    key={member.name}
+                    className="flex items-center gap-3 rounded-lg bg-muted/50 p-3"
+                  >
+                    <Avatar className="h-12 w-12">
+                      <AvatarImage src={member.avatar} alt={member.name} />
+                      <AvatarFallback>
+                        {member.name
+                          .split(' ')
+                          .map((n) => n[0])
+                          .join('')}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate font-medium text-foreground text-xs md:text-base">
+                          {member.name}
+                        </p>
+                        {member.isNctMember && (
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 border-brand-light-blue/50 px-1.5 py-0.5 text-[10px] text-brand-light-blue"
+                          >
+                            NCT
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="truncate text-muted-foreground text-xs">
+                        {member.role}
                       </p>
-                      {member.isNctMember && (
-                        <Badge
-                          variant="outline"
-                          className="shrink-0 border-brand-light-blue/50 px-1.5 py-0.5 text-[10px] text-brand-light-blue"
-                        >
-                          NCT
-                        </Badge>
-                      )}
                     </div>
-                    <p className="truncate text-muted-foreground text-xs">
-                      {member.role}
-                    </p>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>
