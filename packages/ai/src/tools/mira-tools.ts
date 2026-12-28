@@ -11,6 +11,7 @@ import {
   MIRA_TOOL_ACCESS_POLICY,
   MIRA_TOOL_DIRECTORY,
   MIRA_TOOL_PERMISSIONS,
+  MIRA_UNAVAILABLE_TOOLS,
 } from './mira-tool-metadata';
 import type { MiraToolName } from './mira-tool-names';
 import {
@@ -58,7 +59,8 @@ export function createMiraStreamTools(
     options?.allowGoogleSearch === false &&
     (name === 'google_search' || name === 'run_parallel_checks');
   for (const [name, def] of definitionEntries) {
-    if (disabledBySearchPolicy(name)) continue;
+    if (disabledBySearchPolicy(name) || MIRA_UNAVAILABLE_TOOLS.has(name))
+      continue;
     // A client that cannot apply a UI effect never sees its tool.
     if (!isMiraToolAvailableToClient(name, ctx.clientCapabilities)) continue;
     const requiredPerm = MIRA_TOOL_PERMISSIONS[name];
@@ -92,6 +94,7 @@ export function createMiraStreamTools(
             if (!isMiraToolAvailableToClient(candidate, ctx.clientCapabilities))
               continue;
             if (disabledBySearchPolicy(candidate)) continue;
+            if (MIRA_UNAVAILABLE_TOOLS.has(candidate)) continue;
             const policy = MIRA_TOOL_ACCESS_POLICY[candidate];
             if (!policy) continue;
             const permission = MIRA_TOOL_PERMISSIONS[candidate];

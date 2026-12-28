@@ -153,7 +153,7 @@ function printResult(
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   // Loaded only when a CI step asks for main supersession, so trusted-scope
-  // copies of this resolver (Security Checks, CodeQL) need no extra files.
+  // copies of this resolver (Security Checks) need no extra files.
   const supersession =
     process.env.MAIN_SUPERSESSION_CHECK === 'true'
       ? await import('./main-supersession.mjs')

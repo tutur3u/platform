@@ -91,94 +91,7 @@ function isCacheWriter(step) {
   return cacheControls(step).length > 0;
 }
 
-const expression = (body) => `\${{ ${body} }}`;
-// Exact input sets prevent these exceptions from admitting new paths or keys.
-const exemptions = [
-  ...[
-    ['rust-backend.yml', 'docker', undefined],
-    [
-      'docker-setup-check.yaml',
-      'verify',
-      { 'driver-opts': 'image=moby/buildkit:buildx-stable-1' },
-    ],
-    ...['prepare-e2e-images', 'e2e', 'migration-e2e'].map((job) => [
-      'e2e-tests.yaml',
-      job,
-      undefined,
-    ]),
-  ].map(([file, job, inputs]) => ({
-    file,
-    job,
-    uses: 'docker/setup-buildx-action@',
-    with: inputs,
-    reason:
-      'Explicit Buildx executable-only cache exemption; the action defaults cache-binary to true, independently of Docker layer exports.',
-  })),
-  ...['verify'].map((job) => ({
-    file: 'rust-backend.yml',
-    job,
-    uses: 'Swatinem/rust-cache@',
-    with: {
-      'shared-key': 'backend',
-      key: 'native-and-worker',
-      workspaces: 'apps/backend -> target',
-      'save-if': expression(
-        "github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production'"
-      ),
-    },
-    paused: true,
-    reason:
-      'Retained Cargo source is disabled by the Rust workflow switchboard; reactivation requires reviewing this source-only classification.',
-  })),
-
-  ...['e2e', 'inventory-storefront-cache-e2e'].map((job) => ({
-    file: 'e2e-tests.yaml',
-    job,
-    uses: 'actions/cache/save@',
-    with: {
-      path: 'tmp/e2e-proof-receipt.json',
-      key: expression(
-        job === 'e2e'
-          ? 'matrix.cache_key'
-          : 'needs.relevance.outputs.inventory_key'
-      ),
-    },
-    reason:
-      'Small sanitized E2E proof JSON, not dependency or Docker payloads; receipt validation has separate coverage.',
-  })),
-  {
-    file: 'codex-plugin.yaml',
-    job: 'validate',
-    uses: 'actions/setup-python@',
-    with: {
-      'python-version': '3.13',
-      cache: 'pip',
-      'cache-dependency-path': 'plugins/tuturuuu/mcp/requirements.lock',
-    },
-    reason:
-      'Explicit Python tooling download-cache exemption, scoped to the hash-pinned MCP requirements lock; no SDK/build outputs.',
-  },
-  ...[
-    'lint',
-    'type-check',
-    'test',
-    'test-coverage',
-    'build-check',
-    'security',
-    'matrix-test',
-  ].map((job) => ({
-    file: 'discord-python-ci.yml',
-    job,
-    uses: 'astral-sh/setup-uv@',
-    with: {
-      'enable-cache': true,
-      'prune-cache': true,
-      'cache-dependency-glob': 'apps/discord/uv.lock',
-    },
-    reason:
-      'Explicit Discord uv download-cache exemption; pruned and keyed by its owning lockfile, with dedicated workflow tests.',
-  })),
-];
+const { expression, exemptions } = require('./cache-writer-exemptions');
 
 function exemptWriter(file, job, step) {
   return exemptions.find(
@@ -186,6 +99,7 @@ function exemptWriter(file, job, step) {
       entry.file === file &&
       entry.job === job &&
       step.uses?.startsWith(entry.uses) &&
+      (!entry.if || step.if === entry.if) &&
       isDeepStrictEqual(step.with, entry.with)
   );
 }
@@ -212,8 +126,13 @@ test('cache inventory includes explicit saves, lookup-only post saves, and setup
     false
   );
   for (const entry of exemptions) {
-    const step = { uses: `${entry.uses}sha`, with: entry.with };
+    const step = { uses: `${entry.uses}sha`, if: entry.if, with: entry.with };
     assert.equal(exemptWriter(entry.file, entry.job, step), entry);
+    if (entry.if)
+      assert.equal(
+        exemptWriter(entry.file, entry.job, { ...step, if: 'always()' }),
+        undefined
+      );
     assert.equal(
       exemptWriter(entry.file, entry.job, {
         ...step,

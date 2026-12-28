@@ -158,6 +158,39 @@ function resolveMarkitdownTimeoutMs(): number {
   return Math.max(MIN_MARKITDOWN_TIMEOUT_MS, Math.floor(parsedTimeoutMs));
 }
 
+type ConversionFailure = {
+  ok: false;
+  code?: 'INSUFFICIENT_CREDITS';
+  error: string;
+};
+
+type HeldConversion = {
+  ok: true;
+  conversion: {
+    markdown: string;
+    title: string | null;
+    fileName: string | null;
+    storagePath: string | null;
+    url: string | null;
+    truncated: boolean;
+  };
+  requestId: string;
+  status: number;
+  commit: () => ReturnType<typeof commitMarkitdownCredits>;
+  release: (reason: string) => Promise<void>;
+};
+
+/** The held conversion credits. The caller must settle them exactly once. */
+export type HeldConversionCharge = {
+  /**
+   * Takes the held credits and returns how many were charged. If they cannot
+   * be taken they are given back and the result is 0. Never throws.
+   */
+  commit: () => Promise<number>;
+  /** Gives the held credits back. Never throws. */
+  release: (reason: string) => Promise<void>;
+};
+
 async function reserveMarkitdownCredits(
   sbAdmin: { rpc: unknown },
   billingWsId: string,
@@ -165,7 +198,7 @@ async function reserveMarkitdownCredits(
   metadata: Record<string, unknown>
 ): Promise<
   | { ok: true; reservationId: string; remainingCredits: number }
-  | { ok: false; error: string }
+  | ConversionFailure
 > {
   const result = await reserveFixedAiCredits(
     {
@@ -187,6 +220,7 @@ async function reserveMarkitdownCredits(
     if (result.errorCode === 'INSUFFICIENT_CREDITS') {
       return {
         ok: false,
+        code: 'INSUFFICIENT_CREDITS',
         error: `Insufficient credits. This conversion needs ${MARKITDOWN_COST_CREDITS} credits.`,
       };
     }
@@ -258,10 +292,11 @@ async function releaseMarkitdownCredits(
   }
 }
 
-export async function executeConvertFileToMarkdown(
+/** Converts the file and leaves its credits held for the caller to settle. */
+async function convertFileHoldingCredits(
   args: Record<string, unknown>,
   ctx: MiraToolContext
-) {
+): Promise<HeldConversion | ConversionFailure> {
   const billingWsId = ctx.creditWsId ?? ctx.wsId;
   const markitdownUrl =
     resolveConfiguredMarkitdownUrl() ?? resolveDiscordMarkitdownUrl();
@@ -451,15 +486,28 @@ export async function executeConvertFileToMarkdown(
     }
   );
 
-  if (!reservation.ok) {
-    return {
-      ok: false,
-      error: reservation.error,
-    };
-  }
+  if (!reservation.ok) return reservation;
 
   const reservationId = reservation.reservationId;
-  let shouldReleaseReservation = true;
+  const release = (reason: string) =>
+    releaseMarkitdownCredits(
+      sbAdmin,
+      reservationId,
+      {
+        wsId: ctx.wsId,
+        userId: ctx.userId,
+        ...(sourceUrl
+          ? { sourceType: 'youtube_url', sourceUrl }
+          : {
+              sourceType: 'storage_file',
+              targetPath,
+              selectedFileName: stripTimestampPrefix(selectedFileName),
+            }),
+        reason,
+      },
+      requestId
+    );
+  let converted = false;
 
   try {
     let signedReadUrl = '';
@@ -564,34 +612,11 @@ export async function executeConvertFileToMarkdown(
       ? `${markdown.slice(0, maxCharacters)}\n\n[...truncated for token safety...]`
       : markdown;
 
-    const deduction = await commitMarkitdownCredits(sbAdmin, reservationId, {
-      wsId: billingWsId,
-      userId: ctx.userId,
-      ...(sourceUrl
-        ? { sourceType: 'youtube_url', sourceUrl }
-        : {
-            sourceType: 'storage_file',
-            targetPath,
-            selectedFileName: stripTimestampPrefix(selectedFileName),
-          }),
-      markdownLength: markdown.length,
-      maxCharacters,
-      truncated: wasTruncated,
-    });
-
-    if (!deduction.ok) {
-      console.error(
-        'MarkItDown: conversion succeeded but reserved credit commit failed:',
-        {
-          category: 'credit commit failed',
-          status: conversionResponse.status,
-          requestId,
-        }
-      );
-
-      return {
-        ok: false,
-        error: deduction.error,
+    converted = true;
+    return {
+      ok: true,
+      conversion: {
+        markdown: finalMarkdown,
         title: typeof payload.title === 'string' ? payload.title : null,
         fileName: sourceUrl
           ? fileNameArg || null
@@ -599,32 +624,12 @@ export async function executeConvertFileToMarkdown(
         storagePath: sourceUrl ? null : targetPath,
         url: sourceUrl,
         truncated: wasTruncated,
-        creditDeductionError: deduction.error,
-      };
-    }
-
-    shouldReleaseReservation = false;
-
-    return {
-      ok: true,
-      markdown: finalMarkdown,
-      title: typeof payload.title === 'string' ? payload.title : null,
-      fileName: sourceUrl
-        ? fileNameArg || null
-        : stripTimestampPrefix(selectedFileName),
-      storagePath: sourceUrl ? null : targetPath,
-      url: sourceUrl,
-      creditsCharged: MARKITDOWN_COST_CREDITS,
-      remainingCredits: deduction.remainingCredits,
-      truncated: wasTruncated,
-    };
-  } finally {
-    if (shouldReleaseReservation) {
-      await releaseMarkitdownCredits(
-        sbAdmin,
-        reservationId,
-        {
-          wsId: ctx.wsId,
+      },
+      requestId,
+      status: conversionResponse.status,
+      commit: () =>
+        commitMarkitdownCredits(sbAdmin, reservationId, {
+          wsId: billingWsId,
           userId: ctx.userId,
           ...(sourceUrl
             ? { sourceType: 'youtube_url', sourceUrl }
@@ -633,10 +638,104 @@ export async function executeConvertFileToMarkdown(
                 targetPath,
                 selectedFileName: stripTimestampPrefix(selectedFileName),
               }),
-          reason: 'markitdown_execution_failed',
-        },
-        requestId
-      );
-    }
+          markdownLength: markdown.length,
+          maxCharacters,
+          truncated: wasTruncated,
+        }),
+      release,
+    };
+  } finally {
+    if (!converted) await release('markitdown_execution_failed');
   }
+}
+
+function logFailedCommit({ requestId, status }: HeldConversion) {
+  console.error(
+    'MarkItDown: conversion succeeded but reserved credit commit failed:',
+    { category: 'credit commit failed', status, requestId }
+  );
+}
+
+export async function executeConvertFileToMarkdown(
+  args: Record<string, unknown>,
+  ctx: MiraToolContext
+) {
+  const held = await convertFileHoldingCredits(args, ctx);
+  if (!held.ok) return { ok: false, error: held.error };
+
+  const { markdown, title, fileName, storagePath, url, truncated } =
+    held.conversion;
+  let charged = false;
+  try {
+    const deduction = await held.commit();
+    if (!deduction.ok) {
+      logFailedCommit(held);
+      return {
+        ok: false,
+        error: deduction.error,
+        title,
+        fileName,
+        storagePath,
+        url,
+        truncated,
+        creditDeductionError: deduction.error,
+      };
+    }
+
+    charged = true;
+    return {
+      ok: true,
+      markdown,
+      title,
+      fileName,
+      storagePath,
+      url,
+      creditsCharged: MARKITDOWN_COST_CREDITS,
+      remainingCredits: deduction.remainingCredits,
+      truncated,
+    };
+  } finally {
+    if (!charged) await held.release('markitdown_execution_failed');
+  }
+}
+
+/**
+ * Converts a file for a caller whose own work decides whether the conversion
+ * is charged: the credits stay held until the caller commits or releases them.
+ * A hold nobody settles expires and returns to the balance.
+ */
+export async function convertFileToMarkdownWithHeldCharge(
+  args: Record<string, unknown>,
+  ctx: MiraToolContext
+): Promise<
+  | ({ ok: true; charge: HeldConversionCharge } & HeldConversion['conversion'])
+  | ConversionFailure
+> {
+  const held = await convertFileHoldingCredits(args, ctx);
+  if (!held.ok) return held;
+
+  const release = (reason: string) =>
+    held.release(reason).catch(() => undefined);
+  const tryCommit = () =>
+    held.commit().then(
+      ({ ok }) => ok,
+      () => false
+    );
+
+  return {
+    ok: true,
+    ...held.conversion,
+    charge: {
+      commit: async () => {
+        // Committing twice charges once, so a lost answer is safe to repeat.
+        if ((await tryCommit()) || (await tryCommit())) {
+          return MARKITDOWN_COST_CREDITS;
+        }
+        logFailedCommit(held);
+        await release('credit_commit_failed');
+        return 0;
+      },
+      release,
+    },
+  };
 }

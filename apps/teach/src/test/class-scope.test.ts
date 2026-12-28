@@ -148,6 +148,9 @@ vi.mock('@tuturuuu/education-core/education/revalidate-quiz-paths', () => ({
 }));
 vi.mock('@ai-sdk/google', () => ({ google: vi.fn() }));
 vi.mock('ai', () => ({ generateObject: vi.fn() }));
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: async () => ({ allowed: true, headers: {} }),
+}));
 vi.mock('@tuturuuu/ai/memory', () => ({ withAiMemory: vi.fn() }));
 vi.mock('@tuturuuu/ai/chat/ai-data-consent', () => ({
   enforceAiDataConsent: async () => null,
@@ -160,7 +163,7 @@ vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
   deductAiCredits: vi.fn(),
 }));
 vi.mock('@tuturuuu/ai/tools/executors/markitdown', () => ({
-  executeConvertFileToMarkdown: mocks.convertFile,
+  convertFileToMarkdownWithHeldCharge: mocks.convertFile,
 }));
 
 function answer(call: FakeQueryCall) {

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
+  currentPlannerJobs,
   checkCallerProducerAttempt,
   checkCallerProducerIdentity,
   checkDeploymentJob,
@@ -477,4 +478,34 @@ test('a long environment history is read through its first page only', async (t)
     requests.filter((route) => route === environmentRoute).length,
     2
   );
+});
+
+test('only reviewed historical planners can carry the retired successful job', () => {
+  const previous = {
+    name: 'codeql-coverage',
+    status: 'completed',
+    conclusion: 'success',
+  };
+  const plan = { name: 'plan' };
+  const all = [plan, previous];
+  assert.equal(
+    currentPlannerJobs('acaf36207750a1c66ad5006277bae1e2928f19b1', all),
+    all
+  );
+  for (const blob of [
+    '4c8314b6bb1e444727b7a33599e56fdef5462a8b',
+    '96d17ca871cdcf275b3e642db46b133f1300611f',
+  ]) {
+    assert.deepEqual(currentPlannerJobs(blob, all), [plan]);
+    for (const jobs of [
+      [plan],
+      [...all, previous],
+      [plan, { ...previous, conclusion: 'failure' }],
+      [plan, { ...previous, status: 'queued' }],
+    ])
+      assert.throws(
+        () => currentPlannerJobs(blob, jobs),
+        /historical-planner-job/u
+      );
+  }
 });

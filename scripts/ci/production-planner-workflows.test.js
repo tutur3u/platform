@@ -57,7 +57,6 @@ test('the serialized production planner calls only Cloudflare production workflo
     ),
     []
   );
-  assert.equal(planner.jobs.plan.needs, 'codeql-coverage');
   for (const [id, job] of deployJobs) {
     assert.deepEqual(
       job.needs,

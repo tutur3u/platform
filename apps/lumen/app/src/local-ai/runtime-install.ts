@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LumenError } from '../errors';
+import { isOffline, refuseOffline } from '../net/offline';
 import { ensurePrivateDir } from '../paths';
 import { MacLMStudio, type Run } from './mac-lm-studio';
 import { downloadVerified } from './download';
@@ -19,6 +20,9 @@ interface MacOptions {
   run: Run;
   download: typeof downloadVerified;
 }
+
+/** Another app looks for its own updates once it is open, and Lumen cannot keep it from that. */
+export function refuseApp() { if (isOffline()) throw new LumenError('offline_app', 409); }
 
 export class RuntimeSetup {
   private readonly directory: string;
@@ -77,6 +81,7 @@ export class RuntimeSetup {
   }
 
   async install(id: RuntimeId, job: JobContext, port?: string) {
+    refuseOffline();
     const artifact = runtimeArtifact(id);
     const target = this.target(id);
     if (!artifact || !target) throw new LumenError('local_install_unsupported', 409);
@@ -129,6 +134,7 @@ export class RuntimeSetup {
   }
 
   async start(id: RuntimeId, signal: AbortSignal, port?: string) {
+    if (id === 'lmstudio') refuseApp();
     if (id === 'lmstudio' && this.macStudio) return this.macStudio.start(signal, port);
     const launch = this.launchPath(id);
     if (!launch) throw new LumenError('local_runtime_missing', 409);
@@ -146,6 +152,7 @@ export class RuntimeSetup {
       if (exit !== null) throw new LumenError('local_start_failed', 502);
       return;
     }
+    refuseApp();
     if (launch.endsWith('.app')) {
       await checked(['/usr/bin/open', '-g', launch], signal, 'local_start_failed', this.mac?.run);
     } else if (executable !== launch) {
@@ -177,6 +184,7 @@ export class RuntimeSetup {
 
   /** Brings the engine's own app to the front. */
   async open(id: RuntimeId, signal: AbortSignal) {
+    refuseApp();
     if (id === 'lmstudio' && this.macStudio) return this.macStudio.open(signal, true);
     const launch = this.canOpen(id) ? this.launchPath(id) : undefined;
     if (!launch) throw new LumenError('local_runtime_missing', 409);

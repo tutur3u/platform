@@ -1,5 +1,6 @@
 import { dirname, join } from 'node:path';
 import { LumenError } from '../errors';
+import { OFFLINE } from '../net/offline';
 import { standalone } from '../standalone';
 import { awakeTimeout } from './awake';
 import { codeMime, languageOf, NOTEBOOK } from './code-types';
@@ -135,6 +136,8 @@ export async function readApart<T extends object>(bytes: Buffer, what: string, s
     // With Lumen's process number it can end when Lumen does, however that happens.
     const args = [what, String(limits.ms), String(limits.bytes), String(process.pid)];
     const env = Object.fromEntries(['TMPDIR', 'TEMP', 'TMP', 'SystemRoot'].flatMap((key) => process.env[key] ? [[key, process.env[key]]] : []));
+    // An empty value counts as on, so it goes along as well.
+    if (process.env[OFFLINE] !== undefined) env[OFFLINE] = process.env[OFFLINE];
     const child = Bun.spawn(standalone ? [process.execPath, READ_COMMAND, ...args] : [process.execPath, join(import.meta.dir, 'document-child.ts'), ...args], {
       cwd: standalone ? dirname(process.execPath) : import.meta.dir, env, windowsHide: true, stdin: bytes, stdout: 'pipe', stderr: 'ignore',
     });

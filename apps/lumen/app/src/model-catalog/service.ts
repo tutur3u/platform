@@ -1,5 +1,6 @@
 import { join } from 'node:path';
-import { LumenError } from '../errors';
+import { LumenError, offlineOn } from '../errors';
+import { isOffline } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 import { writePrivateFile } from '../server/token';
 import { parseGateway } from './gateway';
@@ -7,7 +8,7 @@ import { CATALOG_URL, CLOUD_CATALOG_PROVIDERS, type CatalogSnapshot } from './ty
 
 export const CATALOG_TTL_MS = 24 * 60 * 60_000;
 const MAX_BODY = 4 * 1024 * 1024;
-/** Until the first list is there. No model but the default and chosen ones is offered, and no price is known. */
+/** Until the first list is there no price is known. The packed list for the choice of a model is never put here. */
 const EMPTY: CatalogSnapshot = { updatedAt: 0, models: [] };
 /** How long a failed fetch is not tried again by itself. */
 const PAUSE_MS = 5 * 60_000, FIRST_PAUSE_MS = 30_000;
@@ -22,7 +23,7 @@ export class ModelCatalog {
   private lastAttempt = 0;
   private readonly over = new AbortController();
 
-  constructor(home: string, private readonly fetcher: Fetch = fetch) {
+  constructor(home: string, private readonly fetcher: Fetch = fetch, private readonly paused = false) {
     this.path = join(home, 'model-catalog.json');
     this.readCache = this.load();
   }
@@ -33,13 +34,19 @@ export class ModelCatalog {
       if (!(await cache.exists()) || cache.size > MAX_BODY) return;
       const stored = await cache.json() as CatalogSnapshot;
       if (Number.isSafeInteger(stored.updatedAt) && Array.isArray(stored.models) && stored.models.length
-        // A list saved by an earlier Lumen has no prices for cached input. The bundled one does.
+        // A list saved by an earlier Lumen has no prices for cached input.
         && stored.models.some((model) => model.cacheRead)) {
         this.current = stored;
       }
     } catch {
       // An interrupted write or unreadable cache counts as none.
     }
+  }
+
+  /** Wait for the first disk read without starting or scheduling a refresh. */
+  async forPicker() {
+    await this.readCache;
+    return this.get();
   }
 
   get(): CatalogSnapshot {
@@ -51,7 +58,7 @@ export class ModelCatalog {
    * The request does not wait for it, and a cost that is counted before it is there stays unknown.
    */
   wanted(provider: string) {
-    if (PRICED.has(provider)) void this.readCache.then(() => this.current ? undefined : this.list());
+    if (!this.paused && PRICED.has(provider)) void this.readCache.then(() => this.current ? undefined : this.list());
   }
 
   /** Ends a fetch that is under way, so that nothing waits for it and no file is written afterwards. */
@@ -59,7 +66,7 @@ export class ModelCatalog {
 
   async list() {
     await this.readCache;
-    const due = Date.now() - this.get().updatedAt >= CATALOG_TTL_MS && Date.now() - this.lastAttempt >= (this.current ? PAUSE_MS : FIRST_PAUSE_MS);
+    const due = !this.paused && Date.now() - this.get().updatedAt >= CATALOG_TTL_MS && Date.now() - this.lastAttempt >= (this.current ? PAUSE_MS : FIRST_PAUSE_MS);
     const fetched = (due ? this.refresh() : this.refreshing)?.catch(() => {});
     // An older list is shown at once. Without one, the answer waits for the first.
     if (!this.current) await fetched;
@@ -67,6 +74,7 @@ export class ModelCatalog {
   }
 
   refresh(): Promise<CatalogSnapshot> {
+    if (isOffline()) return Promise.reject(offlineOn());
     if (this.refreshing) return this.refreshing;
     this.lastAttempt = Date.now();
     this.refreshing = this.readCache.then(() => this.fetch()).finally(() => { this.refreshing = undefined; });

@@ -61,6 +61,7 @@ export async function recoverPublication({
   assert.ok(
     !env.WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN &&
       !env.GITHUB_TOKEN &&
+      !env.GH_TOKEN &&
       !env.CLOUDFLARE_API_TOKEN &&
       !env.CLOUDFLARE_STAGING_API_TOKEN,
     'Recovery holds only the deploy credential'

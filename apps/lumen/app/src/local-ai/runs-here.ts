@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { LumenError, NotSent } from '../errors';
+import { isOffline } from '../net/offline';
+import { LumenError, NotSent, offlineOn } from '../errors';
 import { localFetch, type LocalReply } from '../llm/local-fetch';
 import type { Fetch } from '../net/pinned-fetch';
 import { isLoopbackBaseURL } from './catalog';
@@ -59,11 +60,11 @@ export class RunsHere {
   constructor(private readonly staysHere: () => boolean, private readonly askLink?: AskLink, private readonly fetcher?: Fetch, private readonly proxied = throughProxy) {}
 
   /** Projects that may use the cloud go on without it. */
-  get needed() { return this.staysHere(); }
+  get needed() { return isOffline() || this.staysHere(); }
 
   /** Throws without proof. `at` is the address of the server without the path of a question. */
   async prove(provider: string, at: string, model: string, signal: AbortSignal) {
-    if (!isLoopbackBaseURL(at)) throw new LumenError('project_stays_here', 409);
+    if (!isLoopbackBaseURL(at)) throw isOffline() ? offlineOn() : new LumenError('project_stays_here', 409);
     if (this.proxied()) throw new LumenError('local_proxy', 409);
     if (provider === 'ollama') await this.ollama(at, model, signal);
     else if (provider === 'lmstudio') await this.studio(at, signal);
@@ -120,7 +121,7 @@ export class RunsHere {
     if (response.status >= 500) throw new LumenError('provider_error', 502, `HTTP ${response.status}`);
     const found = response.ok ? read(ollamaModel, await response.text()) : undefined;
     if (found && runsElsewhere(found)) throw new LumenError('local_model_elsewhere', 409);
-    if (!found?.details?.format) throw new LumenError('local_server_unknown', 409);
+    if (!found?.details?.format) throw isOffline() ? offlineOn('offline_unproven') : new LumenError('local_server_unknown', 409);
   }
 
   private async studio(at: string, signal: AbortSignal) {

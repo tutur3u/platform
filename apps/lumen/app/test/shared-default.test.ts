@@ -1,10 +1,12 @@
 // The default for every project: how it begins, what never follows it, and that no single project can take it along. Everything is invented.
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { type AppOptions, openApp } from '../src/app';
-import { openDatabase } from '../src/db/database';
+import { projectFiles } from '../src/desktop-service';
+import { listBackups } from '../src/db/upgrade-backup';
+import { MIGRATIONS, openDatabase } from '../src/db/database';
 import { Store } from '../src/db/store';
 import { termsOf } from '../src/mind/readers';
 import type { MindStatus } from '../src/mind/types';
@@ -306,3 +308,66 @@ test('a search model on the internet stays in the project it was saved in, which
   expect(await call<AiScope>(id, 'GET', 'ai-scope')).toEqual(before);
   expect(JSON.stringify([(await call<{ values: object }>(id, 'GET', 'settings')).values, (await call<{ values: object }>(await project('Later'), 'GET', 'settings')).values])).not.toContain('gemini-embedding');
 });
+
+for (const desktop of [false, true]) for (const version of [22, 24]) {
+  test(`default project checks format ${version} before sharing settings and keys, service=${desktop}`, async () => {
+    const ids = older({ first: {}, north: CLOUD, south: LOCAL });
+    const child = folder(ids.north!);
+    const path = databasePath(child);
+    for (const suffix of ['', '-wal', '-shm']) rmSync(path + suffix, { force: true });
+    const db = new Database(path, { create: true });
+    try {
+      for (const sql of MIGRATIONS.slice(0, version)) db.exec(sql);
+      db.run(`PRAGMA user_version = ${version}`);
+      for (const [name, value] of Object.entries(CLOUD)) {
+        db.query('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run('setting.' + name, value);
+      }
+    } finally { db.close(); }
+    const key = canaryKey();
+    await new SecretStore(child, keychain).set('openai', key);
+    const original = readFileSync(path);
+    app = openApp(temporary.home, { keychain, logsPath: ':memory:', ...(desktop && { projectFiles: projectFiles() }) });
+    const choose = () => call(undefined, 'POST', 'ai-main', { project: ids.north });
+    const copies = () => [...keychain.entries.values()].filter(value => value === key).length;
+    expect(copies()).toBe(1);
+    if (version === 24) {
+      const before = meta(temporary.home);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await expect(choose()).rejects.toMatchObject({ code: 'workspace_missing' });
+        expect(meta(temporary.home)).toEqual(before);
+        expect(readFileSync(path)).toEqual(original);
+        expect(copies()).toBe(1);
+      }
+      expect(listBackups(child)).toHaveLength(0);
+    } else {
+      await choose();
+      expect(listBackups(child)).toHaveLength(1);
+      const upgraded = new Database(path, { readonly: true });
+      try { expect(upgraded.query('PRAGMA user_version').get()).toEqual({ user_version: 23 }); }
+      finally { upgraded.close(); }
+      expect(copies()).toBe(2);
+    }
+  });
+}
+
+for (const desktop of [false, true]) {
+  test(`an unavailable sole choice stays undecided until restored, service=${desktop}`, async () => {
+    const ids = older({ first: {}, north: CLOUD });
+    const path = databasePath(folder(ids.north!));
+    const setVersion = (version: number) => {
+      const db = new Database(path, { readwrite: true, create: false });
+      try { db.run(`PRAGMA user_version = ${version}`); } finally { db.close(); }
+    };
+    setVersion(24);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      app = openApp(temporary.home, { keychain, logsPath: ':memory:', ...(desktop && { projectFiles: projectFiles() }) });
+      expect(app.store.shared!.settled()).toBe(false);
+      expect((await call<MainChoice>(undefined, 'GET', 'ai-main')).choices).toEqual([]);
+      expect(app.db.query('SELECT count(*) AS n FROM local_projects').get()).toEqual({ n: 2 });
+      shut();
+    }
+    setVersion(23);
+    app = openApp(temporary.home, { keychain, logsPath: ':memory:', ...(desktop && { projectFiles: projectFiles() }) });
+    expect((await call<MainChoice>(undefined, 'GET', 'ai-main')).choices.map(choice => choice.id)).toEqual([ids.north!]);
+  });
+}

@@ -1,6 +1,10 @@
 import type { enSharedAi } from './en-shared-ai';
 
 export const viSharedAi: Record<keyof typeof enSharedAi, string> = {
+  'error.offline_on': 'Chế độ Ngoại tuyến đang bật nên không có gì được gửi đi. Hãy chọn mô hình trên máy, hoặc tắt chế độ Ngoại tuyến.',
+  'error.offline_app': 'Chế độ Ngoại tuyến đang bật nên Lumen không mở ứng dụng khác, vì các ứng dụng đó có thể tự dùng internet. Hãy tự mở ứng dụng, hoặc tắt chế độ Ngoại tuyến.',
+  'error.offline_lmstudio': 'Chế độ Ngoại tuyến đang bật, mà LM Studio có thể chuyển việc sang máy khác, nên Lumen không gửi gì cho ứng dụng này. Hãy chọn mô hình của Ollama, hoặc tắt chế độ Ngoại tuyến.',
+  'error.offline_unproven': 'Chế độ Ngoại tuyến đang bật, mà chương trình ở địa chỉ này không cho thấy mô hình chạy trên máy này, nên không có gì được gửi đi. Hãy chọn mô hình của Ollama, hoặc tắt chế độ Ngoại tuyến.',
   'scope.title': 'Áp dụng cho',
   'scope.default': 'Dùng cài đặt chung',
   'scope.own': 'Chỉ cho dự án này',

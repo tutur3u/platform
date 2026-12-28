@@ -25,16 +25,6 @@ const checks = {
     step('Unit Tests (24)'),
     step('Run tests and collect coverage'),
   ],
-  'codeql.yml': [
-    step('Resolve CodeQL scope'),
-    {
-      ...step('Analyze (actions)'),
-      steps: [
-        step('Perform CodeQL analysis'),
-        step('Fail on new high or critical results'),
-      ],
-    },
-  ],
 };
 
 function fixture() {
@@ -107,6 +97,26 @@ function fixture() {
     },
   };
 }
+
+test('each required workflow must supply exact main evidence', () => {
+  const required = [
+    'cron-control-cloudflare.yaml',
+    'main-fast-checks.yaml',
+    'oxc-check.yaml',
+    'required-account-mfa-contract.yaml',
+    'security-checks.yaml',
+    'turbo-unit-tests.yaml',
+    'type-check.yaml',
+  ];
+  assert.deepEqual(REQUIRED_WORKFLOWS, required);
+  for (const file of required) {
+    const data = fixture();
+    data.runs.splice(required.indexOf(file), 1);
+    assert.throws(() => qualifyBeta(data), {
+      message: 'Missing or unsuccessful exact main evidence for ' + file,
+    });
+  }
+});
 
 test('the same exact main and passing attempts survive an approval delay', () => {
   const data = fixture();
@@ -208,17 +218,6 @@ test('missing, untrusted, skipped and superseded validation is never green', () 
   }
 });
 
-test('both CodeQL execution and the severity gate must pass on this attempt', () => {
-  for (const index of [0, 1]) {
-    const data = fixture();
-    data.jobs['codeql.yml'][1].steps[index].conclusion = 'skipped';
-    assert.throws(() => qualifyBeta(data), /CodeQL/);
-  }
-  const data = fixture();
-  data.jobs['codeql.yml'].pop();
-  assert.throws(() => qualifyBeta(data), /CodeQL/);
-});
-
 test('incomplete responses and changes during evidence collection fail closed', () => {
   for (const failure of ['inventory', 'attempt', 'tip', 'rerun']) {
     const data = fixture();
@@ -237,18 +236,6 @@ test('incomplete responses and changes during evidence collection fail closed', 
     };
     assert.throws(() => qualifyBeta({ ...data, gh }));
   }
-});
-
-test('a manually dispatched CodeQL scan must cover every language', () => {
-  const data = fixture();
-  data.runs[REQUIRED_WORKFLOWS.indexOf('codeql.yml')].event =
-    'workflow_dispatch';
-  const jobs = data.jobs['codeql.yml'];
-  for (const language of ['javascript-typescript', 'python']) {
-    assert.throws(() => qualifyBeta(data), /CodeQL/);
-    jobs.push({ ...jobs[1], name: 'Analyze (' + language + ')' });
-  }
-  assert.doesNotThrow(() => qualifyBeta(data));
 });
 
 test('manual security evidence includes the successful findings register', () => {
