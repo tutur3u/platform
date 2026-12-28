@@ -8,6 +8,7 @@ vi.mock('../required-mfa-request', () => ({ checkRequiredAccountMfa: check }));
 
 import {
   guardRequiredAccountMfa,
+  isAccountAssuranceExemptPath,
   isAccountAssuranceRecoveryPath,
 } from '../required-mfa-proxy';
 
@@ -82,6 +83,11 @@ describe('required MFA proxy responses', () => {
     '/api/v1/auth/mfa/mobile/challenges/00000000-0000-4000-8000-000000000001/approve',
     '/api/v1/auth/accounts/logout',
     '/api/v1/auth/accounts/logout-all',
+    '/api/auth/callback',
+    '/api/auth/logout',
+    '/api/v1/auth/cross-app-return',
+    '/api/v1/auth/login-view',
+    '/api/v1/auth/recovery/consume',
   ])('allows assurance establishment/recovery route %s', async (path) => {
     expect(
       await guardRequiredAccountMfa(request(path), dependencies, {
@@ -96,10 +102,17 @@ describe('required MFA proxy responses', () => {
     '/api/v1/auth/mfa/devices/anything',
     '/api/v1/auth/mfa/mobile/challenges/invalid',
     '/api/v1/auth/mfa/mobile/challenges/00000000-0000-4000-8000-000000000001/approve/anything',
+    '/api/auth/callback/anything',
+    '/api/auth/logout/anything',
+    '/api/auth/generate-app-tokens',
+    '/api/auth/mfa/totp/factors',
+    '/api/v1/auth/accounts/switch',
+    '/api/v1/auth/cross-app-return/anything',
     '/api/v1/infrastructure/internal-accounts',
     '/api/v1/users/me',
     '/api/v1/workspaces',
   ])('does not exempt protected or unknown route %s', (path) => {
     expect(isAccountAssuranceRecoveryPath(path)).toBe(false);
+    expect(isAccountAssuranceExemptPath(path)).toBe(false);
   });
 });

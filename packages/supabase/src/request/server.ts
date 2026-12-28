@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@tuturuuu/types';
 import {
   APP_LOGOUT_COOKIE_NAME,
+  readBearerToken,
+  readCookieHeader,
   requestCarriesAppSessionCredential,
 } from '../app-session-credentials';
 import { resolveTrustedForwardedHost } from '../forwarded-host';
@@ -99,14 +101,6 @@ function createAppSessionIsolatedRequestClient<T = Database>(
   );
 }
 
-function getBearerAccessToken(request: Pick<Request, 'headers'>) {
-  const authHeader =
-    request.headers.get('authorization') ??
-    request.headers.get('Authorization');
-
-  return /^Bearer\s+(\S+)$/iu.exec(authHeader?.trim() ?? '')?.[1];
-}
-
 /** Reads the same credential list as the `@tuturuuu/auth` resolver. */
 function requestHasAppSessionAuth(request: Pick<Request, 'headers'>) {
   return (
@@ -116,31 +110,6 @@ function requestHasAppSessionAuth(request: Pick<Request, 'headers'>) {
       .some((part) => part.trim() === `${APP_LOGOUT_COOKIE_NAME}=1`) ||
     requestCarriesAppSessionCredential(request)
   );
-}
-
-function parseCookieHeader(cookieHeader: string | null) {
-  if (!cookieHeader) {
-    return [] as { name: string; value: string }[];
-  }
-
-  return cookieHeader
-    .split(';')
-    .map((part) => part.trim())
-    .map((part) => {
-      const separatorIndex = part.indexOf('=');
-
-      if (separatorIndex <= 0) {
-        return null;
-      }
-
-      return {
-        name: part.slice(0, separatorIndex).trim(),
-        value: part.slice(separatorIndex + 1),
-      };
-    })
-    .filter((cookie): cookie is { name: string; value: string } =>
-      Boolean(cookie?.name)
-    );
 }
 
 function createRequestCookieHandler(
@@ -156,7 +125,9 @@ function createRequestCookieHandler(
   return {
     getAll() {
       return sanitizeSupabaseAuthCookies(
-        parseCookieHeader(request.headers.get('cookie')),
+        [...readCookieHeader(request.headers.get('cookie'))].map(
+          ([name, value]) => ({ name, value })
+        ),
         authCookieUrls
       );
     },
@@ -176,7 +147,7 @@ export async function createRequestClient<T = Database>(
     return createAppSessionIsolatedRequestClient<T>(options);
   }
 
-  const accessToken = getBearerAccessToken(request);
+  const accessToken = readBearerToken(request.headers);
 
   if (accessToken) {
     const { url, key } = checkEnvVariables({ useSecretKey: false });

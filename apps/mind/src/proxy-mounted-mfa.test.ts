@@ -5,6 +5,7 @@ import { createFunctionProxy } from './runtime/function-proxy';
 
 const mocks = vi.hoisted(() => ({
   updateSession: vi.fn(),
+  getClaims: vi.fn(),
   getUser: vi.fn(),
   functionDispatch: vi.fn(),
 }));
@@ -17,7 +18,18 @@ vi.mock('@tuturuuu/supabase/next/proxy', () => ({
   updateSession: mocks.updateSession,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({ auth: { getUser: mocks.getUser } }),
+  createAdminClient: async () => {
+    // No approval on the phone.
+    const query: Record<string, unknown> = {
+      maybeSingle: async () => ({ data: null, error: null }),
+    };
+    for (const method of ['select', 'eq', 'not', 'order', 'limit'])
+      query[method] = () => query;
+    return {
+      auth: { getClaims: mocks.getClaims, getUser: mocks.getUser },
+      from: () => query,
+    };
+  },
   createClient: vi.fn(),
 }));
 vi.mock('@tuturuuu/utils/api-proxy-guard', () => ({
@@ -105,18 +117,18 @@ describe('mounted Mind provider assurance', () => {
     'applies %s to both a page and server function',
     async (aal, status) => {
       const now = Math.floor(Date.now() / 1000);
+      const claims = {
+        sub: user.id,
+        exp: now + 600,
+        aal,
+        session_id: 'fixture-session',
+        amr: [{ method: aal === 'aal2' ? 'totp' : 'password', timestamp: now }],
+      };
       mocks.updateSession.mockImplementation(async () => ({
         res: NextResponse.next(),
-        claims: {
-          sub: user.id,
-          exp: now + 600,
-          aal,
-          session_id: 'fixture-session',
-          amr: [
-            { method: aal === 'aal2' ? 'totp' : 'password', timestamp: now },
-          ],
-        },
+        claims,
       }));
+      mocks.getClaims.mockResolvedValue({ data: { claims }, error: null });
 
       const page = await proxy(request('/boards'));
       const runFunction = createFunctionProxy({ targetApp: 'mind' });

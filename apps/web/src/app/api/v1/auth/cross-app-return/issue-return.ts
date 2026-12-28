@@ -337,7 +337,11 @@ export async function createCrossAppReturn(
     }
   }
 
-  const mfaTransfer = createMfaTransfer(user.id, target.targetApp, proof);
+  const mfaTransfer = createMfaTransfer(
+    user.id,
+    target.targetApp,
+    proof ?? assurance.approvalProof ?? null
+  );
   // The handed-off session's own aal/amr, signed so exchange can trust it.
   const assuranceTransfer = createSessionAssuranceTransfer(
     user.id,

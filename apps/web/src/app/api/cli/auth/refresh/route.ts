@@ -14,10 +14,7 @@ import {
 import { guardSourceBucket } from '@tuturuuu/utils/abuse-guard/source';
 import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
 import { AI_CONSENT_REQUIRED_SCOPE } from '@tuturuuu/utils/ai-consent-session';
-import {
-  readRequiredMfaPolicy,
-  satisfiesRequiredMfaPolicy,
-} from '@tuturuuu/utils/required-mfa-policy';
+import { allowsSessionRenewal } from '@tuturuuu/utils/required-mfa-policy';
 import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -90,6 +87,28 @@ async function consumeRefreshTokenOnce({
     return 'replayed';
   } catch {
     return 'unavailable';
+  }
+}
+
+/** Undoes the consumption when nothing was issued, so a retry of the same
+ * refresh token isn't taken for a replay. */
+async function releaseRefreshToken({
+  ip,
+  jti,
+  sub,
+}: {
+  ip: string;
+  jti: string;
+  sub: string;
+}) {
+  try {
+    const redis = await getUpstashRestRedisClient({
+      family: 'replay',
+      fairness: { principal: sub, source: guardSourceBucket(ip) },
+    });
+    await redis?.del(`${REFRESH_REPLAY_KEY_PREFIX}:${sub}:${jti}`);
+  } catch {
+    console.warn('CLI refresh token release failed');
   }
 }
 
@@ -200,6 +219,13 @@ export async function POST(request: NextRequest) {
   const authLookup = await readAuthUser(verification.claims.sub);
 
   if (!authLookup || authLookup.error) {
+    if (consumeResult === 'consumed') {
+      await releaseRefreshToken({
+        ip: extractIPFromRequest(request.headers),
+        jti: verification.claims.jti,
+        sub: verification.claims.sub,
+      });
+    }
     return NextResponse.json(
       {
         code: 'AUTH_IDENTITY_UNAVAILABLE',
@@ -217,12 +243,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (
-    !satisfiesRequiredMfaPolicy(
-      readRequiredMfaPolicy(data.user.app_metadata),
-      verification.claims.mfa ?? null
-    )
-  ) {
+  if (!allowsSessionRenewal(data.user, verification.claims.mfa ?? null)) {
     return NextResponse.json(
       { code: 'MFA_REQUIRED', error: 'MFA verification required' },
       { status: 403 }

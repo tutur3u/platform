@@ -106,7 +106,7 @@ it('centralized page routes to enrollment without clearing the authenticated ses
   const response = await proxy(request());
   expect(response.status).toBe(307);
   expect(response.headers.get('location')).toContain('/login?');
-  expect(response.headers.get('location')).toContain('mfa=required');
+  expect(response.headers.get('location')).toContain('mfa=totp');
   expect(response.headers.get('set-cookie')).toBeNull();
 });
 it('centralized page fails closed without a redirect loop during policy outage', async () => {

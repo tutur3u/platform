@@ -19,6 +19,21 @@ function credentialKey(token: string) {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/** Whether an Auth lookup failed because the service could not answer: no
+ * connection (status 0), a rate limit or a server error. A refused or missing
+ * session is not retryable. */
+export function isRetryableAuthError(error: unknown) {
+  const { name, status } = (error ?? {}) as {
+    name?: unknown;
+    status?: unknown;
+  };
+  return (
+    name === 'AuthRetryableFetchError' ||
+    (typeof status === 'number' &&
+      (status === 0 || status === 429 || status >= 500))
+  );
+}
+
 function isVerified(result: VerifiedUserResult) {
   return !result.error && Boolean(result.data?.user);
 }

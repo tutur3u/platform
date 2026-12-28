@@ -590,7 +590,7 @@ describe('mounted Mail handoff return', () => {
       });
       const response = await proxy(mounted(path));
       const login = new URL(response.headers.get('location') ?? '');
-      expect(login.searchParams.get('mfa')).toBe('required');
+      expect(login.searchParams.get('mfa')).toBe('totp');
       expect(response.headers.getSetCookie()).toEqual([]);
     }
   );

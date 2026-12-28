@@ -57,6 +57,7 @@ describe('reduceSupabaseSessionValue', () => {
     const session = decode(reduced as string);
     expect(session.access_token).toBe('access.fixture.jwt');
     expect(session.refresh_token).toBe('');
+    expect(session.expires_at).toBe(0);
     expect(session).not.toHaveProperty('provider_token');
     expect(session).not.toHaveProperty('provider_refresh_token');
     expect(session.user.user_metadata.name).toBe('Nguyễn Văn A');

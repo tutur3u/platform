@@ -5,12 +5,14 @@ import type { RequestCookie } from 'next/dist/compiled/@edge-runtime/cookies';
 import type { ReadonlyRequestCookies } from 'next/dist/server/web/spec-extension/adapters/request-cookies';
 import {
   APP_LOGOUT_COOKIE_NAME,
+  readBearerToken,
   requestCarriesAppSessionCredential,
 } from '../app-session-credentials';
 import { resolveTrustedForwardedHost } from '../forwarded-host';
 import {
   getSupabaseAuthCookieSession,
   sanitizeSupabaseAuthCookies,
+  withoutAccessOnlySession,
 } from './auth-cookie-sanitizer';
 import {
   checkEnvVariables,
@@ -80,7 +82,11 @@ function createCookieHandler(
     },
     setAll(cookiesToSet: SupabaseCookie[]) {
       try {
-        cookiesToSet.forEach(({ name, value, options }) => {
+        withoutAccessOnlySession(
+          cookiesToSet,
+          cookieStore.getAll(),
+          authCookieUrls
+        ).forEach(({ name, value, options }) => {
           cookieStore.set(name, value, options);
         });
       } catch {
@@ -268,19 +274,12 @@ function createNoCookieAnonProxyClient<T = Database>(): SupabaseClient<T> {
 }
 
 /**
- * The access token a request client is built from: an Authorization header
- * that starts with exactly `Bearer `. Code that reads the same credential by
- * name (to verify its claims, say) uses this, so that it can never read a
- * header value the client itself did not authenticate with.
+ * The access token a request client is built from. Code that reads the same
+ * credential by name (to verify its claims, say) uses this, so that it can
+ * never read a header value the client itself did not authenticate with.
  */
 export function getBearerAccessToken(request: Pick<Request, 'headers'>) {
-  const authHeader =
-    request.headers.get('authorization') ??
-    request.headers.get('Authorization');
-
-  return authHeader?.startsWith('Bearer ')
-    ? authHeader.replace('Bearer ', '').trim()
-    : undefined;
+  return readBearerToken(request.headers) ?? undefined;
 }
 
 /**

@@ -5,7 +5,9 @@ import { isAccountAssuranceRecoveryPath } from './required-mfa-proxy';
 
 /** Refresh browser provider cookies before checking assurance, and propagate
  * rotated cookies even when policy redirects/rejects the subsequent request.
- * Explicit credentials and refresh/handoff handlers retain their own lifecycle.
+ * Any handler can read those cookies, so this does not depend on the
+ * Authorization header, which stays as sent. Refresh/handoff handlers retain
+ * their own lifecycle.
  */
 export async function guardBrowserApiSession(
   request: NextRequest,
@@ -15,12 +17,12 @@ export async function guardBrowserApiSession(
     .getAll()
     .some(({ name }) => /^sb-[a-z0-9-]+-auth-token(?:\.\d+)?$/i.test(name));
   const session =
-    !request.headers.has('authorization') &&
     hasProviderCookie &&
     !isAccountAssuranceRecoveryPath(request.nextUrl.pathname)
       ? await updateSession(request)
       : null;
-  if (session?.claims) discardAppCookiesForVerifiedProvider(request);
+  if (session?.claims && !request.headers.has('authorization'))
+    discardAppCookiesForVerifiedProvider(request);
   const response =
     (await guard()) ??
     NextResponse.next({ request: { headers: request.headers } });

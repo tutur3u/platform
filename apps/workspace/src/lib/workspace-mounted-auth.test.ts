@@ -107,7 +107,7 @@ describe('workspace mounted shared-session auth', () => {
     const redirectUrl = new URL(location!);
     expect(redirectUrl.origin).toBe('https://tuturuuu.com');
     expect(redirectUrl.pathname).toBe('/login');
-    expect(redirectUrl.searchParams.get('mfa')).toBe('required');
+    expect(redirectUrl.searchParams.get('mfa')).toBe('totp');
 
     const returnUrl = new URL(redirectUrl.searchParams.get('returnUrl') ?? '');
     expect(returnUrl.origin).toBe('https://tuturuuu.com');

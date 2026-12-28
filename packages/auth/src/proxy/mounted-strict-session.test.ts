@@ -354,7 +354,7 @@ describe('mounted verify-token requires a shared session before redirecting', ()
     );
     const location = new URL(response!.headers.get('location')!);
     expect(location.pathname).toBe('/login');
-    expect(location.searchParams.get('mfa')).toBe('required');
+    expect(location.searchParams.get('mfa')).toBe('totp');
     expect(mocks.signedRefresh).not.toHaveBeenCalled();
   });
 });

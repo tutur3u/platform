@@ -190,6 +190,19 @@ function withDirectVerifyTarget(req: NextRequest) {
   );
 }
 
+function isLoginPath(pathname: string) {
+  return getPathSegmentsWithoutLocale(pathname).join('/') === 'login';
+}
+
+/** The mounted page a person opens, or the one a mounted login leads to. */
+function mountedPagePath(req: NextRequest) {
+  const { pathname, search, searchParams } = req.nextUrl;
+  const next = isLoginPath(pathname)
+    ? (searchParams.get('next') ?? searchParams.get('nextUrl'))
+    : `${pathname}${search}`;
+  return normalizeAuthRedirectPath(next, MEET_CANONICAL_ORIGIN, '/');
+}
+
 // Create the centralized auth middleware
 // MFA is disabled because satellite apps delegate auth to the web app.
 // Sessions here are created via cross-app tokens that already require aal2 on web.
@@ -431,22 +444,18 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     return mountedSessionFailureResponse(
       req,
       mountedSession.error,
-      mountedSession.response
+      mountedSession.response,
+      mountedPagePath(req)
     );
   }
   const pathname = req.nextUrl.pathname;
-  const mountedLogin =
-    mounted && getPathSegmentsWithoutLocale(pathname).join('/') === 'login';
+  const mountedLogin = mounted && isLoginPath(pathname);
   const mountedPublic =
     isRootPathOrLocaleRoot(pathname) ||
     AUTH_PUBLIC_PATHS.includes(pathname) ||
     isPublicMeetPath(pathname);
   if (mounted && (mountedLogin || (!mountedPublic && !mountedSession?.ok))) {
-    const next = mountedLogin
-      ? (req.nextUrl.searchParams.get('next') ??
-        req.nextUrl.searchParams.get('nextUrl'))
-      : `${pathname}${req.nextUrl.search}`;
-    const path = normalizeAuthRedirectPath(next, MEET_CANONICAL_ORIGIN, '/');
+    const path = mountedPagePath(req);
     if (mountedSession?.ok && req.nextUrl.searchParams.get('refresh') !== '1') {
       const response = sessionRedirect(
         new URL(withRequestBasePath(req, path), MEET_CANONICAL_ORIGIN)
@@ -487,9 +496,9 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     : hasSupabaseSession || Boolean(appSession && hasWebAppSession);
   const pathSegments = getPathSegments(req.nextUrl.pathname);
   const loginSegmentIndex = isLocaleSegment(pathSegments[0]) ? 1 : 0;
-  const isLoginPath = pathSegments[loginSegmentIndex] === 'login';
+  const onLoginPage = pathSegments[loginSegmentIndex] === 'login';
 
-  if (isLoginPath && hasSatelliteSession) {
+  if (onLoginPage && hasSatelliteSession) {
     const nextPath = normalizeAuthRedirectPath(
       req.nextUrl.searchParams.get('next') ??
         req.nextUrl.searchParams.get('nextUrl'),

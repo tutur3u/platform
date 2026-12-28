@@ -89,7 +89,8 @@ export function navigateLoginReturn(
   router: { push(path: string): void; refresh(): void },
   path: string
 ) {
-  if (path.startsWith('/api/cli/auth/start?')) {
+  // An API path answers with its own redirect or page, not with app data.
+  if (path.startsWith('/api/')) {
     window.location.assign(path);
     return;
   }

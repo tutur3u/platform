@@ -70,8 +70,18 @@ function sessionFailureResponse(
   refreshed?: Response
 ) {
   return isMounted(request)
-    ? mountedSessionFailureResponse(request, error, refreshed)
-    : appSessionFailureResponse(request, error, refreshed);
+    ? mountedSessionFailureResponse(
+        request,
+        error,
+        refreshed,
+        `/mind${request.nextUrl.pathname}${request.nextUrl.search}`
+      )
+    : appSessionFailureResponse(
+        request,
+        error,
+        refreshed,
+        LOCALE_COOKIE_ORIGINS
+      );
 }
 
 function localeResponse(request: NextRequest) {

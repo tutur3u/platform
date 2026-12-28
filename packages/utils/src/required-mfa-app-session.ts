@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { AppCoordinationTokenClaims } from './app-coordination-token';
 import { bindCurrentMfaFactor } from './required-mfa-lineage';
 import {
+  allowsSessionRenewal,
   type MfaSessionProof,
   readRequiredMfaPolicy,
   satisfiesRequiredMfaPolicy,
@@ -41,10 +42,22 @@ export async function isRequiredMfaProofAllowed(
   );
 }
 
+/** Whether a signed session with this proof may be renewed. Throws when the
+ * account can't be read, so the caller can answer with a retryable error. */
+export async function isSessionRenewalAllowed(
+  userId: string,
+  proof: MfaSessionProof | null
+) {
+  return (
+    (await resolveRequiredMfaProofAuthority(userId, proof, { renewal: true }))
+      .status === 'allowed'
+  );
+}
+
 async function resolveRequiredMfaProofAuthority(
   userId: string,
   proof: MfaSessionProof | null,
-  options: { now?: Date } = {}
+  options: { now?: Date; renewal?: boolean } = {}
 ): Promise<RequiredMfaAuthority> {
   const admin = await createAdminClient({ noCookie: true });
   const { data, error } = await admin.auth.admin.getUserById(userId);
@@ -56,7 +69,10 @@ async function resolveRequiredMfaProofAuthority(
   )
     return { status: 'denied' };
   const policy = readRequiredMfaPolicy(data.user.app_metadata);
-  if (!policy.required) return { status: 'allowed', required: false };
+  if (!policy.required)
+    return options.renewal && !allowsSessionRenewal(data.user, proof)
+      ? { status: 'denied' }
+      : { status: 'allowed', required: false };
   if (
     !proof ||
     !satisfiesRequiredMfaPolicy(

@@ -17,6 +17,7 @@ vi.mock('@/lib/app-coordination/workspace-session', () => ({
 }));
 vi.mock('@tuturuuu/utils/required-mfa-app-session', () => ({
   isRequiredMfaProofAllowed: boundary.mfa,
+  isSessionRenewalAllowed: boundary.mfa,
 }));
 const ws = 'a65cebd7-3a8c-4883-a3d9-82f9703d652f';
 const pending = {
