@@ -17,7 +17,8 @@ async function mount(
   path = '/alpha/timer',
   workspace = 'alpha',
   nativeIndex = false,
-  onMount?: () => void
+  onMount?: () => void,
+  resolveAccess?: () => Promise<string | undefined>
 ) {
   const visit = ++visitId;
   let refresh!: () => void;
@@ -55,7 +56,7 @@ async function mount(
         session: visit + '/' + session,
         workspace,
         capability: state.capability,
-        access: state.access,
+        access: resolveAccess ? await resolveAccess() : state.access,
       },
       head: { meta: [{ title: value }], links: [] },
       html: {},

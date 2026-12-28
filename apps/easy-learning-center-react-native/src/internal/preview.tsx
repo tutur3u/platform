@@ -6,16 +6,16 @@ import { parseNotices } from '../data/notices';
 import { parseReport, parseReports } from '../data/reports';
 import { AppSession } from '../state/app-session';
 import type { AppServices } from '../ui/app';
+import type { Language } from '../l10n/strings';
 import {
-  childA,
-  childrenJson,
-  detailJson,
-  invoiceJson,
-  noticesJson,
-  parent,
-  reportJson,
-  reportsJson,
-} from './family';
+  demoChildren,
+  demoDetail,
+  demoInvoice,
+  demoNotices,
+  demoRecords,
+  demoReports,
+} from './demo';
+import { parent } from './family';
 
 // This entry never constructs the online services or reads a stored account.
 export function createPreview(): AppServices {
@@ -43,44 +43,34 @@ export function createPreview(): AppServices {
       return true;
     },
   };
-  const notices = parseNotices(noticesJson());
+  let language: Language = 'en';
+  const read = new Set<string>();
+  const reportsOf = (id: string) => demoReports(id, language);
   const session = new AppSession(auth, {
-    children: async () => parseChildren(childrenJson()),
-    child: async (id) => {
-      const detail = detailJson(id);
-      if (id === childA)
-        for (const invoice of detail.invoices)
-          invoice.paidAmount = invoice.amount;
-      return parseChildDetail(detail);
-    },
-    reports: async (id) => parseReports(reportsJson(id)).reports,
+    children: async () => parseChildren(demoChildren()),
+    child: async (id) => parseChildDetail(demoDetail(id, language)),
+    reports: async (id) => parseReports(reportsOf(id)).reports,
     report: async (id, key) => {
-      const record = reportJson(id);
-      const summary = reportsJson(id).reports.find((item) => item.id === key);
+      const { child, reports } = reportsOf(id);
+      const summary = reports.find((item) => item.id === key);
       if (!summary) throw new Error('Unknown sample report');
       return parseReport({
-        ...record,
+        child,
         report: {
           ...summary,
-          records:
-            key === reportsJson(id).reports[0]?.id
-              ? record.report.records
-              : null,
+          records: summary === reports[0] ? demoRecords(id, language) : null,
         },
       }).report;
     },
     invoice: async (id) =>
-      parseInvoiceDetails(
-        invoiceJson(
-          id,
-          id === childA
-            ? { paidAmount: '150000', paidAt: '2026-01-04T00:00:00Z' }
-            : {}
-        )
-      ).invoice,
-    notices: async () => notices.map((item) => ({ ...item })),
+      parseInvoiceDetails(demoInvoice(id, language)).invoice,
+    notices: async () =>
+      parseNotices(demoNotices(language)).map((item) => ({
+        ...item,
+        read: item.read || read.has(item.id),
+      })),
     markNoticesRead: async (ids) => {
-      for (const item of notices) if (ids.includes(item.id)) item.read = true;
+      for (const id of ids) read.add(id);
     },
     saveDevice: async () => {},
     removeDevice: async () => {},
@@ -94,6 +84,11 @@ export function createPreview(): AppServices {
     preview: {
       marker: 'EASY_OFFLINE_FAMILY_V1',
       enter: () => change(parent),
+      setLanguage: (value) => {
+        const changed = value !== language;
+        language = value;
+        return changed;
+      },
     },
   };
 }

@@ -184,7 +184,14 @@ in the admission verifier through the security review process.
 
 ## Label-gated heavy PR CI (`ready-for-ci`)
 
-Heavy PR workflows require the `ready-for-ci` label. Label only non-draft pull requests from the same repository. Independent review and green exact-head CI remain separate merge requirements. Run focused pre-push checks on an admitted development machine to reduce avoidable first-run failures. Skipped checks are not executed verification.
+Heavy PR workflows require the `ready-for-ci` label. Apply it only to
+non-draft pull requests from the same repository. Authors may label ordinary
+internal changes immediately. Review outside contributions independently
+before admitting them through an eligible same-repository pull request.
+Use PR checks once per revision and avoid duplicate manual branch runs.
+Independent approval and successful checks on the current revision are both
+required before squash merge. Run focused pre-push checks on an admitted
+development machine. Skipped checks provide no verification.
 
 Add `ready-for-ci` by hand when a pull request is ready, for example with `gh pr edit <number> --add-label ready-for-ci`. No workflow adds it. GitHub blocks `pull_request_target` on public repositories by default, so do not add new workflows with that trigger. A label written with a workflow's `GITHUB_TOKEN` would not start the `labeled` CI event either.
 

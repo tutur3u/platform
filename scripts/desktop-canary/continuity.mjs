@@ -20,9 +20,17 @@ process.umask(0o077);
 const E = process.env;
 assert.equal(E.GITHUB_ACTIONS, 'true');
 assert.equal(E.RUNNER_ENVIRONMENT, 'github-hosted');
-assert.equal(E.GITHUB_EVENT_NAME, 'workflow_dispatch');
-assert.equal(E.GITHUB_REF, 'refs/heads/main');
-assert.equal(E.GITHUB_REF_PROTECTED, 'true');
+// A rehearsal runs from a pull request without secrets or builds. Every other
+// mode runs only from a manual dispatch on protected main.
+const rehearsal = process.argv[2] === 'rehearse';
+assert.equal(
+  E.GITHUB_EVENT_NAME,
+  rehearsal ? 'pull_request' : 'workflow_dispatch'
+);
+if (!rehearsal) {
+  assert.equal(E.GITHUB_REF, 'refs/heads/main');
+  assert.equal(E.GITHUB_REF_PROTECTED, 'true');
+}
 assert.equal(E.GITHUB_REPOSITORY, 'tutur3u/platform');
 assert.equal(process.arch, 'arm64');
 assert.equal(process.platform, 'darwin');
@@ -43,7 +51,8 @@ const pins = JSON.parse(
   readFileSync(new URL('./continuity-pins.json', import.meta.url), 'utf8')
 );
 const names = ['old', 'new'];
-// Named in the public log on failure: tool, first argument and exit status only.
+// Added to the public failure line. Holds tool and keychain call names, counts,
+// statuses and file names, never a secret, path or tool output.
 let failed = '';
 function run(file, args, options = {}) {
   const result = spawnSync(file, args, {
@@ -128,7 +137,8 @@ function seal() {
   const pub = recipient(
     readFileSync(new URL('./return.agepub', import.meta.url), 'utf8')
   );
-  const files = ['save.events', 'verify.events', 'result'].filter((name) => {
+  const logs = ['save.events', 'verify.events', 'rollback.events', 'result'];
+  const files = (rehearsal ? ['probe.events'] : logs).filter((name) => {
     const s = lstatSync(join(evidence, name), { throwIfNoEntry: false });
     return s?.isFile() && s.nlink === 1 && s.size < 16777216;
   });
@@ -143,11 +153,17 @@ const security = (...args) => run('/usr/bin/security', args);
 function selection() {
   for (const op of ['list-keychains', 'default-keychain']) {
     const value = security(op, '-d', 'user');
-    assert.ok(value === '"' + chain + '"' || value === chain);
+    const own = value === '"' + chain + '"' || value === chain;
+    // Entry count and file name only, both from the throwaway profile.
+    if (!own)
+      failed = ` (${op}: ${value ? value.split('\n').length : 0} entries, ${value.replaceAll('"', '').split('/').pop()})`;
+    assert.ok(own);
   }
 }
 function setup() {
   mkdirSync(join(profile, 'Library/Keychains'), { recursive: true });
+  // `security` saves the search list and default keychain here.
+  mkdirSync(join(profile, 'Library/Preferences'), { recursive: true });
   const password = randomBytes(24).toString('hex');
   security('create-keychain', '-p', password, chain);
   for (const op of ['list-keychains', 'default-keychain'])
@@ -277,6 +293,7 @@ async function check() {
   const first = await stage(old, 'save', marker);
   const second = await stage(next, 'verify', marker);
   assert.deepEqual(second, first);
+  assert.deepEqual(await stage(old, 'rollback', marker), first);
   writeFileSync(
     join(evidence, 'result'),
     JSON.stringify({
@@ -284,15 +301,115 @@ async function check() {
       run: E.GITHUB_RUN_ID,
       revision: E.GITHUB_SHA,
       taskRead: true,
+      rollbackRead: true,
       sealedFileUnchanged: true,
     }),
     { flag: 'wx' }
   );
 }
+// Use the same direct launch and isolated profile as the continuity job.
+// This disposable AppKit process has no UI actions or planner data.
+async function rehearseIdentity() {
+  const app = join(root, appName + '.app');
+  const contents = join(app, 'Contents');
+  const program = join(contents, 'MacOS', appName);
+  mkdirSync(join(contents, 'MacOS'), { recursive: true });
+  writeFileSync(
+    join(contents, 'Info.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.tuturuuu.desktop.canary</string>
+<key>CFBundleExecutable</key><string>${appName}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>`
+  );
+  const source = join(root, 'fixture.swift');
+  writeFileSync(
+    source,
+    `import AppKit
+let app = NSApplication.shared
+_ = app.setActivationPolicy(.regular)
+DispatchQueue.main.asyncAfter(deadline: .now() + 15) { app.terminate(nil) }
+app.run()
+`
+  );
+  run('/usr/bin/xcrun', ['swiftc', source, '-o', program], {
+    env: { ...env, CLANG_MODULE_CACHE_PATH: join(root, 'modules') },
+  });
+  const child = spawn(program, [], { cwd: root, env, stdio: 'ignore' });
+  assert.ok(child.pid);
+  const closed = new Promise((resolve) => child.once('exit', resolve));
+  await delay(6000);
+  quiet();
+  assert.equal(child.exitCode, null);
+  assert.equal(child.signalCode, null);
+  function probe(pid, dir) {
+    mkdirSync(dir);
+    const result = spawnSync(
+      join(temp, 'observe'),
+      ['probe', String(pid), app, 'Apricot 00000000', dir],
+      {
+        env: {
+          ...env,
+          GITHUB_ACTIONS: 'true',
+          RUNNER_ENVIRONMENT: E.RUNNER_ENVIRONMENT,
+        },
+        stdio: 'ignore',
+        timeout: 5000,
+      }
+    );
+    const line = readFileSync(join(dir, 'probe.events'), 'utf8').trim();
+    assert.ok(line.startsWith(`probe ${pid} `));
+    const event = line.split(' ').slice(2).join(' ');
+    failed = ` (observer: ${event})`;
+    return { status: result.status, event };
+  }
+  const negative = probe(process.pid, join(root, 'negative'));
+  assert.equal(negative.status, 1);
+  assert.equal(negative.event, 'STOP child-identity');
+  const positive = probe(child.pid, join(root, 'positive'));
+  assert.equal(positive.status, 0);
+  assert.ok(
+    ['kernel-identity', 'kernel-and-launch-date'].includes(positive.event)
+  );
+  failed = '';
+  console.log('Direct app launch:', positive.event);
+  assert.equal(await closed, 0);
+  quiet();
+  writeFileSync(join(evidence, 'probe.events'), positive.event);
+}
+async function rehearse() {
+  mkdirSync(root);
+  for (const dir of [profile, env.TMPDIR, evidence]) mkdirSync(dir);
+  // A throwaway identity and invented bytes stand in for the pinned builds.
+  run('/usr/bin/tar', [
+    '-xzf',
+    join(temp, 'age.tar.gz'),
+    '-C',
+    temp,
+    'age/age-keygen',
+  ]);
+  const identity = run(join(temp, 'age/age-keygen'), []);
+  const pub = /public key: (age1[a-z0-9]+)/u.exec(identity)[1];
+  const sample = join(root, 'sample');
+  writeFileSync(sample, randomBytes(64));
+  run(age, ['-r', pub, '-o', sample + '.age', sample]);
+  run(age, ['-d', '-i', '-', '-o', sample + '.out', sample + '.age'], {
+    input: identity + '\n',
+  });
+  assert.equal(await sum(sample + '.out'), await sum(sample));
+  setup();
+  selection();
+  quiet();
+  await rehearseIdentity();
+  seal();
+  assert.ok(existsSync(join(temp, 'observations.tar.age')));
+  console.log('Accepted the fixture and rejected the unrelated process.');
+}
 try {
   const mode = process.argv[2];
-  assert.ok(['prepare', 'check', 'seal'].includes(mode));
-  await { prepare, check, seal }[mode]();
+  assert.ok(['prepare', 'check', 'seal', 'rehearse'].includes(mode));
+  await { prepare, check, seal, rehearse }[mode]();
 } catch (error) {
   const line =
     [...String(error?.stack).matchAll(/continuity\.mjs:(\d+)/gu)]

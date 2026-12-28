@@ -37,11 +37,7 @@ function installSpyData() {
       agents: [],
       economy: null,
       sessions: [],
-      importableBoards: [],
     })),
-    importMindBoard: vi.fn(async () => {}),
-    getLabsAccess: vi.fn(async () => 'approved' as const),
-    requestLabsAccess: vi.fn(async () => {}),
     getStudioWorkspace: vi.fn(async () => ({
       draft: { revision: 1, world: edufestHall },
       canEdit: true,
@@ -94,19 +90,10 @@ const routeCases = [
     run: (consolidationEnabled: boolean) =>
       invokeLoader(LabsRoute.options.loader, {
         context: { consolidationEnabled },
-        deps: { server: SERVER_ID, mindWs: 'ws-staff' },
+        deps: { server: SERVER_ID },
       }),
     method: 'getLabsWorkspace' as const,
-    expectedArgs: [SERVER_ID, 'ws-staff'],
-  },
-  {
-    name: '/labs/request-access',
-    run: (consolidationEnabled: boolean) =>
-      invokeLoader(LabsAccessRoute.options.loader, {
-        context: { consolidationEnabled },
-      }),
-    method: 'getLabsAccess' as const,
-    expectedArgs: [],
+    expectedArgs: [SERVER_ID],
   },
   {
     name: '/studio/$wsId',
@@ -121,6 +108,23 @@ const routeCases = [
 ];
 
 describe('Worlds consolidated route loaders and redirects', () => {
+  it.each([false, true])(
+    'closes the request page with consolidation %s',
+    (consolidationEnabled) => {
+      const { data, restore } = installSpyData();
+      try {
+        expect(() =>
+          LabsAccessRoute.options.beforeLoad?.({
+            context: { consolidationEnabled },
+          } as never)
+        ).toThrow(expect.objectContaining({ isNotFound: true }));
+        for (const fn of Object.values(data)) expect(fn).not.toHaveBeenCalled();
+      } finally {
+        restore();
+      }
+    }
+  );
+
   it.each(routeCases)(
     'returns null without fetching platform data for $name when consolidation is off',
     async ({ run }) => {
@@ -159,7 +163,6 @@ describe('Worlds consolidated route loaders and redirects', () => {
         listMindBoards: deny,
         getMindBoard: deny,
         getLabsWorkspace: deny,
-        getLabsAccess: deny,
         getStudioWorkspace: deny,
       });
       try {

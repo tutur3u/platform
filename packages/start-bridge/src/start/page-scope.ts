@@ -126,9 +126,20 @@ async function workspaceGrants(wsId: string, userId: string) {
   try {
     const { getPermissions } = await import('@tuturuuu/utils/workspace-helper');
     const grants = await getPermissions({ user: { id: userId }, wsId });
-    if (!grants) return null;
-    const { getUserGroupRoles } =
+    const { getOutsiderWorkspaceId, getUserGroupRoles } =
       await import('@tuturuuu/utils/workspace-user-link');
+    if (!grants) {
+      // No rights is also the answer of a failed lookup, so confirm it first.
+      const outside = await getOutsiderWorkspaceId(wsId, userId);
+      if (!outside) return null;
+      return [
+        outside,
+        'outside',
+        false,
+        [],
+        await getUserGroupRoles(outside, userId),
+      ];
+    }
     return [
       grants.wsId,
       grants.membershipType,

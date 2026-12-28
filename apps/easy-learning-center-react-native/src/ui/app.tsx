@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -22,7 +22,12 @@ export type AppServices = {
   session: AppSession;
   challenge: SecurityChallenge;
   missingConfig: string[];
-  preview?: { marker: string; enter: () => void };
+  preview?: {
+    marker: string;
+    enter: () => void;
+    /** True when the sample text changed and has to be read again. */
+    setLanguage: (language: Language) => boolean;
+  };
 };
 
 export function App({
@@ -38,6 +43,14 @@ export function App({
   const preferences = usePreferences(deviceLanguage);
   const { language, scheme } = preferences;
   const inAppSwitcher = useInAppSwitcher();
+  const { preview } = services;
+
+  // The sample family is written in the app's language.
+  useEffect(() => {
+    if (!preview?.setLanguage(language)) return;
+    void controller?.refresh();
+    void notices?.refresh();
+  }, [preview, language, controller, notices]);
 
   return (
     <SafeAreaProvider
