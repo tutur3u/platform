@@ -491,7 +491,12 @@ test('sparse and full PR checks report the same additions and invalid renames', 
         encoding: 'utf8',
         env: { ...process.env, ...PR_ENV },
       });
-      return { added, status, stdout, stderr };
+      return {
+        added,
+        status,
+        stdout: stdout.replace(/^Current time: .*$/m, 'Current time: <clock>'),
+        stderr,
+      };
     };
     const full = check();
     assert.deepEqual(full.added, [MIGRATIONS_DIR + '/' + name]);
