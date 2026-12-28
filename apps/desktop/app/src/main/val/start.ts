@@ -7,7 +7,7 @@ import type { OwnTable } from '../pages/own-calls.ts';
 import { NOTICE_VERSION, type ValSwitch } from '../../shared/val/notice.ts';
 import { readAgreed, ValAgreement } from './agreement.ts';
 import { mark, review, stored } from './approval.ts';
-import { SIGNED_OUT_ID } from './personal.ts';
+import { EXPIRED, SIGNED_OUT_ID, type ValProfile } from './personal.ts';
 
 export type TrustedKeySession = {
   readonly keys: 'all';
@@ -68,7 +68,6 @@ export function startVal(
   let publicRound = 0;
   // string = signed-in account, null = signed-out local profile, undefined = unknown/paused
   let scope: string | null | undefined;
-  let hasSettled = false;
 
   const invalidate = () => {
     const previous = bound;
@@ -88,11 +87,10 @@ export function startVal(
       : typeof scope === 'string'
         ? { path, id: scope }
         : null;
+  /** Ends what is on screen or on its way. Neither agreement changes. */
   const pauseAll = () => {
     publicRound += 1;
     invalidate();
-    accountAgreement.pause();
-    localAgreement.pause();
     changed();
   };
   function lost() {
@@ -120,16 +118,17 @@ export function startVal(
   }
   const makeAgreement = (
     consentPath: string,
-    ownerFor: (id: string) => string | null
+    ownerFor: (id: string) => string | null,
+    isActive: () => boolean
   ) =>
     new ValAgreement({
       known: new KnownAnswer(consentPath, readAgreed, clearValDecision),
       saved: (id) => stored(consentPath, id),
-      stop: invalidate,
-      hasKey: (id) => {
-        const owner = ownerFor(id);
-        return owner === undefined ? false : (keys?.hasKey(owner) ?? false);
+      // The profile that is not in use may not stop the one that is.
+      stop() {
+        if (isActive()) invalidate();
       },
+      hasKey: (id) => keys?.hasKey(ownerFor(id)) ?? false,
       removeKey: async (id) => {
         const owner = ownerFor(id);
         return Boolean(
@@ -137,12 +136,21 @@ export function startVal(
         );
       },
       changed() {
+        if (!isActive()) return;
         publicRound += 1;
         changed();
       },
     });
-  const accountAgreement = makeAgreement(path, (id) => id);
-  const localAgreement = makeAgreement(localPath, () => null);
+  const accountAgreement = makeAgreement(
+    path,
+    (id) => id,
+    () => typeof scope === 'string'
+  );
+  const localAgreement = makeAgreement(
+    localPath,
+    () => null,
+    () => scope === null
+  );
 
   const publicState = (): ValSwitch => {
     if (scope === undefined) return { is: 'unavailable' };
@@ -157,31 +165,19 @@ export function startVal(
       : { is: 'off', round: publicRound, version: NOTICE_VERSION };
   };
 
-  const follow = (next: string | null | undefined) => {
-    if (hasSettled && next === scope) return;
-    hasSettled = true;
-    if (next === undefined) {
-      scope = undefined;
-      pauseAll();
-      return;
-    }
-    if (next === null) {
-      // Preserve existing account cleanup on sign-out or expiry.
-      // Signed-out consent lives in its own file and survives sign-in/out.
-      accountAgreement.belongsTo(null);
-      scope = null;
-      localAgreement.belongsTo(SIGNED_OUT_ID);
-      publicRound += 1;
-      invalidate();
-      changed();
-      return;
-    }
-    localAgreement.pause();
-    scope = next;
-    accountAgreement.belongsTo(next);
-    publicRound += 1;
-    invalidate();
-    changed();
+  /** True if another profile is in use now, so that nothing on screen counts. */
+  const follow = (next: ValProfile): boolean => {
+    const to = next === EXPIRED ? null : next;
+    const isOther = to !== scope;
+    scope = to;
+    // Only a confirmed sign-out ends what the account accepted, also when its
+    // session had ended before. An ended session alone leaves it for its return.
+    if (next === null) accountAgreement.belongsTo(null);
+    if (!isOther) return false;
+    if (to === null) localAgreement.belongsTo(SIGNED_OUT_ID);
+    else if (to !== undefined) accountAgreement.belongsTo(to);
+    pauseAll();
+    return true;
   };
 
   const mayUse = () => {
@@ -274,7 +270,6 @@ export function startVal(
       if (round !== publicRound) return false;
       const owner = scope;
       agreement.pause();
-      publicRound += 1;
       return (await keys.removeKey(owner)) && !keys.hasKey(owner);
     },
     async approve(

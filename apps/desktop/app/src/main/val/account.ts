@@ -33,9 +33,8 @@ export function accountServices(
     personalVal(join(app.getPath('userData'), 'val-private', 'owner.key'), {
       ...baseOptions,
       localPath: join(app.getPath('userData'), 'val-private', 'local.key'),
-      onExpired() {
-        val?.follow(null);
-        changed('account');
+      moved(profile) {
+        if (val?.follow(profile)) changed('account');
       },
     });
   const keys = personal?.api;
@@ -46,11 +45,10 @@ export function accountServices(
       localPath: join(app.getPath('userData'), 'val-signed-out.json'),
       onRetry: () => retrySignIn?.(),
     });
-  let expiry = 0;
-  const follow = (next: string | null | undefined) => {
-    if (!personal || !val) return;
-    val.follow(personal.follow(next, expiry));
-  };
+  let expiry = Number.NaN;
+  /** True if Val has another profile now. */
+  const follow = (next: string | null | undefined) =>
+    personal && val ? val.follow(personal.follow(next, expiry)) : false;
   const kept = unsentTexts({
     onExpiry: personal
       ? (until) => {
@@ -63,11 +61,11 @@ export function accountServices(
         }
       : undefined,
     renewed() {
-      if (val) {
-        follow(kept.person());
-        if (hooks?.renewed) hooks.renewed();
-        else changed();
-      } else hooks?.renewed?.();
+      // The same account can return after its session had ended. What stands in
+      // a page then belongs to the profile that was used in between.
+      if (follow(kept.person())) changed('account');
+      else if (hooks?.renewed) hooks.renewed();
+      else if (val) changed();
     },
     changing() {
       personal?.changing();

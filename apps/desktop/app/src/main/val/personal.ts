@@ -10,6 +10,15 @@ import { exchangeVal } from './transport.ts';
 /** Internal owner tag for the signed-out profile; stored in its own file. */
 export const SIGNED_OUT_ID = 'val-signed-out-local';
 
+/**
+ * The session of an account has ended, but nobody has signed out. The
+ * signed-out profile is used, and what the account accepted stays for its return.
+ */
+export const EXPIRED = Symbol('expired');
+
+/** An account, nobody, an ended session, or undefined while nobody can tell. */
+export type ValProfile = string | null | typeof EXPIRED | undefined;
+
 export type PersonalOptions = {
   encryption: Encryption;
   prepare(folder: string): Promise<boolean>;
@@ -17,7 +26,8 @@ export type PersonalOptions = {
   admit(): Promise<boolean>;
   enter(parent: BaseWindow, signal: AbortSignal): Promise<Buffer | null>;
   localPath?: string;
-  onExpired?: () => void;
+  /** The profile has changed by itself: a session ended, or a change took too long. */
+  moved?: (profile: ValProfile) => void;
 };
 
 export function personalVal(path: string, options: PersonalOptions) {
@@ -49,6 +59,7 @@ export function personalVal(path: string, options: PersonalOptions) {
       profileRev++;
       active?.cancelVal();
       settle();
+      options.moved?.(undefined);
     }, 2000);
     deadline.unref();
   }
@@ -61,7 +72,8 @@ export function personalVal(path: string, options: PersonalOptions) {
     return { slot: accountSlot, id: owner, path };
   };
   function expire() {
-    if (typeof person !== 'string') return;
+    // While the sign-in changes, the settled answer decides instead.
+    if (typeof person !== 'string' || pending) return;
     const remaining = expires - Date.now();
     if (remaining > 0) {
       timer = setTimeout(expire, Math.min(remaining, 2_147_483_647));
@@ -72,41 +84,33 @@ export function personalVal(path: string, options: PersonalOptions) {
     expires = 0;
     profileRev++;
     active?.cancelVal();
-    options.onExpired?.();
+    options.moved?.(EXPIRED);
   }
-  // Known signed-out or expired sessions use the isolated signed-out profile.
-  // Only unknown states (read errors or mid-change) pause Val.
-  const follow = (next: string | null | undefined, until: number) => {
+  // A known end of the session leads to the signed-out profile. An unknown
+  // person or end pauses Val, and neither opens nor deletes anything.
+  const follow = (
+    next: string | null | undefined,
+    until: number
+  ): ValProfile => {
     clearTimeout(timer);
-    if (next === undefined) {
-      if (person !== undefined) {
+    const isUnknown =
+      next === undefined ||
+      (typeof next === 'string' && !Number.isSafeInteger(until));
+    if (isUnknown || next === null || Date.now() >= until) {
+      const to = isUnknown ? undefined : null;
+      if (person !== to) {
         profileRev++;
         active?.cancelVal();
       }
       settle();
       expires = 0;
-      person = undefined;
-      return undefined;
-    }
-    const isExpired =
-      typeof next === 'string' &&
-      (!Number.isSafeInteger(until) || Date.now() >= until);
-    if (next === null || isExpired) {
-      const sameLocal = person === null;
-      if (!sameLocal) {
-        profileRev++;
-        active?.cancelVal();
-      }
-      settle();
-      expires = 0;
-      person = null;
-      return null;
+      person = to;
+      return isUnknown ? undefined : next === null ? null : EXPIRED;
     }
     const extendsSession =
       next === person &&
       typeof person === 'string' &&
       Date.now() < expires &&
-      Number.isSafeInteger(until) &&
       until > expires;
     if (!extendsSession) {
       profileRev++;

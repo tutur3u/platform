@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { EventEmitter } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import https from 'node:https';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -14,22 +18,7 @@ import { enrollment } from '../src/main/val/enroll.ts';
 import { personalVal } from '../src/main/val/personal.ts';
 import { startVal } from '../src/main/val/start.ts';
 import { NOTICE_VERSION } from '../src/shared/val/notice.ts';
-
-function fakeCrypto(name: string) {
-  return {
-    isEncryptionAvailable: () => true,
-    encryptStringAsync: async (clear: string) =>
-      Buffer.from(`sealed:${name}:${Buffer.from(clear).toString('base64')}`),
-    decryptStringAsync: async (sealed: Buffer) => {
-      const prefix = `sealed:${name}:`;
-      const text = sealed.toString('utf8');
-      assert.ok(text.startsWith(prefix), 'unexpected ciphertext');
-      return {
-        result: Buffer.from(text.slice(prefix.length), 'base64').toString('utf8'),
-      };
-    },
-  };
-}
+import { fakeCrypto, mockValHttps, replyTo } from './val-help.ts';
 
 function makeHarness(
   t: test.TestContext,
@@ -37,15 +26,6 @@ function makeHarness(
   options: {
     keys: Record<string, string>;
     onRetry?: () => void;
-    onRequest?: (
-      options: https.RequestOptions,
-      body: string | undefined,
-      respond: (
-        list: boolean,
-        send: (chunk: string) => void,
-        done: () => void
-      ) => void
-    ) => void;
   }
 ) {
   const ownerKey = join(root, 'val-private', 'owner.key');
@@ -61,7 +41,10 @@ function makeHarness(
   const personal = personalVal(ownerKey, {
     localPath: localKey,
     encryption: fakeCrypto('test'),
-    prepare: async () => true,
+    async prepare(folder) {
+      mkdirSync(folder, { recursive: true, mode: 0o700 });
+      return true;
+    },
     allowed: () => true,
     admit: async () => true,
     enter: async (_parent, signal) => {
@@ -69,17 +52,16 @@ function makeHarness(
       if (signal.aborted) return null;
       return Buffer.from(activeKey);
     },
-    onExpired() {
-      valRef?.follow(null);
-      changes++;
+    moved(profile) {
+      if (valRef?.follow(profile)) changes++;
     },
   });
-  const val = startVal(accountConsent, () => void (changes++), personal.api, {
+  const val = startVal(accountConsent, () => void changes++, personal.api, {
     localPath: localConsent,
     onRetry: options.onRetry,
   });
   valRef = val;
-  const actions = valActions(val, () => void (changes++), {
+  const actions = valActions(val, () => void changes++, {
     confirm: async () => true,
     permitted: () => personal.api.permitted(),
     generation: () => personal.api.generation(),
@@ -120,81 +102,13 @@ function makeHarness(
     watchSignal: () =>
       personal.api
         .session()
-        ?.signal.addEventListener('abort', () => void (abortCount++)),
+        ?.signal.addEventListener('abort', () => void abortCount++),
     close() {
       route.abort();
       personal.stop();
       val.dispose();
     },
   };
-}
-
-function mockValHttps(
-  t: test.TestContext,
-  model: string,
-  seenAuth: string[],
-  hooks?: {
-    onPostStart?: (finish: (text: string) => void, req: EventEmitter) => void;
-  }
-) {
-  t.mock.method(https, 'request', (options: https.RequestOptions) => {
-    assert.equal(options.hostname, 'val.rmit.edu.au');
-    const auth = String(Reflect.get(options.headers!, 'Authorization'));
-    seenAuth.push(auth);
-    let destroyed = false;
-    const req = Object.assign(new EventEmitter(), {
-      destroy() {
-        destroyed = true;
-        req.emit('close');
-      },
-      end(body?: string) {
-        const list = options.method === 'GET';
-        const res = Object.assign(new EventEmitter(), {
-          destroy() {
-            destroyed = true;
-          },
-          statusCode: 200,
-          headers: {
-            'content-type': list ? 'application/json' : 'text/event-stream',
-          },
-        });
-        req.emit('response', res);
-        if (list) {
-          assert.equal(body, undefined);
-          res.emit(
-            'data',
-            Buffer.from(
-              JSON.stringify({
-                data: [{ id: model, info: { base_model_id: null } }],
-              })
-            )
-          );
-          res.emit('end');
-          return;
-        }
-        assert.equal(JSON.parse(body!).model, model);
-        const send = (text: string) => {
-          if (destroyed) return;
-          res.emit(
-            'data',
-            Buffer.from(
-              'data: ' +
-                JSON.stringify({
-                  choices: [{ delta: { content: text }, finish_reason: 'stop' }],
-                }) +
-                '\n\ndata: [DONE]\n\n'
-            )
-          );
-        };
-        if (hooks?.onPostStart) {
-          hooks.onPostStart(send, req);
-          return;
-        }
-        send(`reply:${auth.slice(7)}`);
-      },
-    });
-    return req;
-  });
 }
 
 test('signed-out profile works end to end and persists across restart', async (t) => {
@@ -244,7 +158,7 @@ test('signed-out profile works end to end and persists across restart', async (t
     text: 'hello signed out',
   });
   assert.ok(sent.ok);
-  assert.equal((sent.value as { text: string }).text, `reply:${localSecret}`);
+  assert.equal((sent.value as { text: string }).text, replyTo(localSecret));
   first.close();
 
   // Restart while signed out: consent and key survive, no re-entry needed.
@@ -271,7 +185,7 @@ test('signed-out profile works end to end and persists across restart', async (t
   assert.ok(sentAgain.ok);
   assert.equal(
     (sentAgain.value as { text: string }).text,
-    `reply:${localSecret}`
+    replyTo(localSecret)
   );
   assert.equal(second.entries(), 0);
   // Explicit withdrawal deletes only the signed-out files.
@@ -349,11 +263,17 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
     text: 'from A',
   });
   assert.ok(replyA.ok);
-  assert.equal((replyA.value as { text: string }).text, `reply:${accountASecret}`);
+  assert.equal(
+    (replyA.value as { text: string }).text,
+    replyTo(accountASecret)
+  );
   const localConsentBefore = readFileSync(h.localConsent, 'utf8');
   const localKeyBefore = readFileSync(h.localKey);
 
-  // Already-expired session for Account A routes to signed-out profile and clears val.json.
+  const accountConsentBefore = readFileSync(h.accountConsent, 'utf8');
+  const ownerKeyBefore = readFileSync(h.ownerKey);
+
+  // The ended session of Account A leads to the signed-out profile and deletes nothing.
   h.val.follow(h.personal.follow('account-a', Date.now() - 10));
   const stateLocalAfterExpiry = await h.call('val.switch');
   assert.ok(stateLocalAfterExpiry.ok);
@@ -362,9 +282,8 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
     (stateLocalAfterExpiry.value as { is: string; hasKey: boolean }).hasKey,
     true
   );
-  // Existing account cleanup rule preserved: val.json cleared, owner.key kept.
-  assert.equal(existsSync(h.accountConsent), false);
-  assert.equal(existsSync(h.ownerKey), true);
+  assert.equal(readFileSync(h.accountConsent, 'utf8'), accountConsentBefore);
+  assert.deepEqual(readFileSync(h.ownerKey), ownerKeyBefore);
   // Signed-out profile survives untouched and uses its own key only.
   assert.equal(readFileSync(h.localConsent, 'utf8'), localConsentBefore);
   assert.deepEqual(readFileSync(h.localKey), localKeyBefore);
@@ -381,8 +300,43 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
   assert.ok(replyLocal.ok);
   assert.equal(
     (replyLocal.value as { text: string }).text,
-    `reply:${localSecret}`
+    replyTo(localSecret)
   );
+
+  // Account A renews its session: its own consent and key count again.
+  h.val.follow(h.personal.follow('account-a', Date.now() + 60_000));
+  assert.ok(h.val.mayUse());
+  assert.equal((await h.call('val.list', { round: localRound2 })).ok, false);
+  const roundA3 = await h.currentRound();
+  assert.deepEqual(await h.call('val.list', { round: roundA3 }), {
+    ok: true,
+    value: { kind: 'done' },
+  });
+  assert.equal(seenAuth.at(-1), `Bearer ${accountASecret}`);
+
+  // An end that nobody can tell is not an ended session: both profiles rest.
+  h.val.follow(h.personal.follow('account-a', Number.NaN));
+  assert.deepEqual(await h.call('val.switch'), {
+    ok: true,
+    value: { is: 'unavailable' },
+  });
+  assert.equal(h.val.mayUse(), false);
+  assert.equal(h.val.context(), null);
+  assert.equal(readFileSync(h.accountConsent, 'utf8'), accountConsentBefore);
+  assert.deepEqual(readFileSync(h.ownerKey), ownerKeyBefore);
+  assert.equal(readFileSync(h.localConsent, 'utf8'), localConsentBefore);
+  assert.deepEqual(readFileSync(h.localKey), localKeyBefore);
+
+  // Signing out after the session had ended still ends the consent of A, and
+  // does not disturb the signed-out profile, which is in use already.
+  h.val.follow(h.personal.follow('account-a', Date.now() - 10));
+  assert.ok(existsSync(h.accountConsent));
+  const localRound3 = await h.currentRound();
+  h.val.follow(h.personal.follow(null, Number.NaN));
+  assert.equal(existsSync(h.accountConsent), false);
+  assert.ok(existsSync(h.ownerKey));
+  assert.equal(await h.currentRound(), localRound3);
+  assert.ok(h.val.mayUse());
 
   // Switching to Account B removes Account A's owner.key but leaves signed-out files intact.
   h.val.follow(h.personal.follow('account-b', Date.now() + 60_000));
@@ -410,7 +364,8 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
   const afterTimer = await h.call('val.switch');
   assert.ok(afterTimer.ok);
   assert.equal((afterTimer.value as { is: string }).is, 'on');
-  assert.equal(existsSync(h.accountConsent), false);
+  assert.equal(h.val.context()?.saved, true);
+  assert.equal(existsSync(h.accountConsent), true);
   h.close();
 });
 
@@ -538,9 +493,6 @@ test('profile switch cancels an in-flight request and never delivers its reply t
   assert.ok(result.ok);
   assert.equal((result.value as { kind: string }).kind, 'uncertain');
   assert.equal(h.aborts(), 1);
-  assert.equal(
-    (await h.call('val.catalogue')).ok ? (await h.call('val.catalogue')).value : null,
-    null
-  );
+  assert.deepEqual(await h.call('val.catalogue'), { ok: true, value: null });
   h.close();
 });

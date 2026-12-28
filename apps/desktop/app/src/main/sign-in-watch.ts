@@ -3,7 +3,7 @@ import {
   type Identity,
   identityOf,
   isAuthCookie,
-  signInLastsMs,
+  signInEndsAt,
 } from './identity.ts';
 
 /** One sign-in change arrives as several cookie events. */
@@ -18,6 +18,7 @@ export type SignInNews = {
 };
 
 type Options = SignInNews & {
+  /** NaN while nobody can tell: that is neither valid nor expired. */
   onExpiry?(until: number): void;
   read(): Promise<readonly CookieLike[]>;
   setTimer?: (run: () => void, ms: number) => unknown;
@@ -50,11 +51,7 @@ export function watchSignIn({
     }
     const previous = known;
     if (next !== undefined) known = next ?? undefined;
-    if (onExpiry) {
-      const now = Date.now();
-      const left = next && cookies ? signInLastsMs(cookies, now) : 0;
-      onExpiry(left > 0 ? now + left : 0);
-    }
+    onExpiry?.(next && cookies ? signInEndsAt(cookies) : Number.NaN);
     onSettled(next, previous);
   };
 

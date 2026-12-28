@@ -35,6 +35,7 @@ import {
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
+import { accountPages } from './account-pages.ts';
 import { accountServices } from './no-val.ts';
 import { lumenSettings } from './lumen-settings/table.ts';
 import { createGraphTable } from './graph/table.ts';
@@ -293,25 +294,14 @@ function preparePages(mac: ThisMac): OwnPages | null {
     tellPages,
     () => appWindow,
     isPlain,
-    {
-      changing: () => {
-        settings?.changed('changing');
-        if (pages?.item === 'habits' || pages?.item === 'home')
-          pages.changed('changing');
-      },
-      renewed: () => {
-        settings?.changed('account');
-        pages?.changed();
-      },
-      changed: (person) => {
+    accountPages({
+      pages: () => pages,
+      settings: () => settings,
+      tell(reason) {
         display.reset();
-        if (person === undefined) {
-          settings?.changed('changing');
-          pages?.changed('account');
-          searchBox?.pages.close();
-        } else tellPages('account');
+        tellPages(reason);
       },
-    }
+    })
   );
   /** One list for all views. `pages/apart.ts` says which of them reaches what. */
   const host = {
