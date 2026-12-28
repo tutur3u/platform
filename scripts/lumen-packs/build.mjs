@@ -28,6 +28,8 @@ const config = (name, binding, bucket, [mainModule, ...others]) => ({
   },
 });
 
+const nightly = 'tuturuuu-desktop-nightly';
+
 export const workers = {
   packs: config('tuturuuu-lumen-packs', 'PACKS', BUCKET, [
     'worker.mjs',
@@ -36,6 +38,13 @@ export const workers = {
   ]),
   downloads: config('tuturuuu-lumen-downloads', 'DOWNLOADS', DOWNLOADS_BUCKET, [
     'downloads.worker.mjs',
+    'downloads.mjs',
+    'files.mjs',
+    'serve.mjs',
+  ]),
+  nightly: config(nightly, 'NIGHTLY', nightly, [
+    'nightly.worker.mjs',
+    'nightly.mjs',
     'downloads.mjs',
     'files.mjs',
     'serve.mjs',
@@ -57,7 +66,7 @@ export const rootConfig = {
 /** Writes the files that `cf deploy --prebuilt` publishes to a new folder. */
 export async function build(which, destination) {
   if (!Object.hasOwn(workers, which))
-    throw new Error('Name packs, downloads or desktop');
+    throw new Error('Name packs, downloads, desktop or nightly');
   const output = join(destination, '.cloudflare/output/v1');
   const worker = join(output, 'workers/default');
   await mkdir(destination);
@@ -79,6 +88,6 @@ if (
 ) {
   const [which, destination, ...rest] = process.argv.slice(2);
   if (!destination || rest.length)
-    throw new Error('Usage: build.mjs packs|downloads|desktop <folder>');
+    throw new Error('Usage: build.mjs packs|downloads|desktop|nightly <folder>');
   console.log(await build(which, resolve(destination)));
 }

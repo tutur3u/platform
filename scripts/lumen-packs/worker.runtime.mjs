@@ -252,3 +252,33 @@ test('the newest desktop app arrives whole without a redirect', async () => {
     await desktop.dispose();
   }
 });
+
+test('withdraw Nightly offers and retain the signed file path', async () => {
+  const nightly = await start('nightly', 'NIGHTLY');
+  try {
+    const to = await nightly.ready;
+    const from = (path, method = 'GET') =>
+      ask(path, {}, method, to, '/desktop/nightly/');
+    const bucket = await nightly.getR2Bucket('NIGHTLY');
+    const file = '1.2.3/Tuturuuu-Nightly-macos-arm64.zip';
+    await bucket.put(`fixed/${file}`, 'test-zip');
+    await bucket.put('current/releases.json', '{"currentRelease":"1.2.3"}');
+    await bucket.put('current/latest.json', '{"version":"1.2.3"}');
+    for (const [path, key] of [
+      ['latest/releases.json', 'current/releases.json'],
+      ['latest.json', 'current/latest.json'],
+    ]) {
+      const response = await from(path);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers['cache-control'], 'no-store');
+      await bucket.delete(key);
+      assert.equal((await from(path)).status, 404);
+      assert.equal((await from(path, 'HEAD')).status, 404);
+      assert.equal(String((await from(file)).body), 'test-zip');
+    }
+    const other = await ask('latest.json', {}, 'GET', to, '/desktop/download/');
+    assert.equal(other.status, 404);
+  } finally {
+    await nightly.dispose();
+  }
+});

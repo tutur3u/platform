@@ -76,7 +76,15 @@ export function stage(destination) {
   // Old previews may still ask for the retired feed under another bundle ID.
   const separate = (text) =>
     replaceOnce(text, "'Tuturuuu Desktop Test'", "'Tuturuuu Nightly Test'");
-  write(config, separate(replaceOnce(source, retired, updates)));
+  const ownFeed = separate(replaceOnce(source, retired, updates));
+  write(
+    config,
+    replaceOnce(
+      ownFeed,
+      'export const DOWNLOAD_URL = `${APP_ORIGIN}/download`;',
+      'export const DOWNLOAD_URL = UPDATE_RELEASES_URL;'
+    )
+  );
   for (const file of [
     'test/main-switched.test.ts',
     'test/main-start-unanswered.test.ts',

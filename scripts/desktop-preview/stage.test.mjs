@@ -47,6 +47,7 @@ test('Nightly isolates profiles and rejects other feeds', async (t) => {
     assert.equal(start(url), 'invalid-feed');
   const url = 'https://tuturuuu.com/desktop/nightly/latest/releases.json';
   assert.equal(config.UPDATE_FEED_URL, url);
+  assert.equal(config.DOWNLOAD_URL, 'https://tuturuuu.com/desktop/nightly/');
   assert.equal(start(config.UPDATE_FEED_URL), 'enabled');
   assert.deepEqual(bound, [{ url, serverType: 'json' }]);
 });
