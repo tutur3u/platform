@@ -733,6 +733,12 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   assert.ok(
     build.includes('ref: ${{ needs.canary-admission.outputs.source }}')
   );
+  for (const job of [build, sign, approval]) {
+    assert.ok(
+      job.includes('ref: ${{ needs.canary-admission.outputs.source }}')
+    );
+    assert.ok(job.includes('test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"'));
+  }
   for (const job of [build, sign, approval])
     assert.ok(
       job.includes(
@@ -742,4 +748,58 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   assert.equal(privileged(withdraw).length, 1);
   assert.match(withdraw, /secrets\.CANARY_EXPECTED_HEAD/u);
   assert.match(withdraw, /ci-approval\.mjs withdraw/u);
+});
+
+test('a sealed artifact without confirmed publication requires reconciliation', async () => {
+  const sha = 'f'.repeat(40);
+  const env = {
+    GITHUB_REPOSITORY: 'tutur3u/platform',
+    GITHUB_SHA: sha,
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_REF_PROTECTED: 'true',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_EVENT_NAME: 'schedule',
+    GITHUB_RUN_ID: '44',
+    CANARY_OWNER_ENABLED: 'true',
+  };
+  const read = (conclusion) => async (path) => {
+    if (path === 'branches/main')
+      return { name: 'main', protected: true, commit: { sha } };
+    if (path.startsWith('actions/workflows/'))
+      return {
+        total_count: 2,
+        workflow_runs: [
+          { id: 44 },
+          { id: 43, head_sha: sha, head_branch: 'main', status: 'completed' },
+        ],
+      };
+    return {
+      total_count: 2,
+      jobs: [
+        {
+          name: 'canary-sign',
+          conclusion: 'success',
+          steps: [
+            {
+              name: 'Verify the signed ZIP and encrypt for one device',
+              conclusion: 'success',
+            },
+          ],
+        },
+        {
+          name: 'canary-approval',
+          conclusion,
+          steps: [
+            {
+              name: 'Revalidate the offer and replace only the private feed snapshot',
+              conclusion,
+            },
+          ],
+        },
+      ],
+    };
+  };
+  for (const status of ['skipped', 'failure', 'cancelled'])
+    await assert.rejects(shouldBuild(env, read(status)), /Reconcile/);
+  assert.equal(await shouldBuild(env, read('success')), false);
 });

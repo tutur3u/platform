@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checks, greenSource } from './ci-green.mjs';
+import {
+  checks,
+  greenSource,
+  execution,
+  sameReleaseInputs,
+} from './ci-green.mjs';
 
 const tip = 'a'.repeat(40),
   base = 'b'.repeat(40),
@@ -26,6 +31,13 @@ function fixture(change = () => {}) {
       };
       const list = names.map((name) => ({
         name,
+        steps: execution
+          .get(name)
+          .map((step) => ({
+            name: step,
+            status: 'completed',
+            conclusion: 'success',
+          })),
         head_sha,
         run_id: id,
         run_attempt: 1,
@@ -84,4 +96,46 @@ test('a missing, skipped, stale or foreign job cannot qualify', async () => {
       tip
     )
   );
+});
+
+test('green wrappers cannot conceal skipped execution', async () => {
+  for (const step of [...execution.values()].flat()) {
+    const read = fixture((_, jobs) => {
+      for (const job of jobs)
+        for (const item of job.steps)
+          if (item.name === step) item.conclusion = 'skipped';
+    });
+    await assert.rejects(greenSource(read, tip, true));
+  }
+});
+test('an older candidate cannot inherit newer release code', async () => {
+  const compare = (files) =>
+    sameReleaseInputs(
+      async () => ({
+        status: 'ahead',
+        behind_by: 0,
+        merge_base_commit: { sha: base },
+        files,
+      }),
+      base,
+      tip
+    );
+  await compare([{ filename: 'apps/web/example.ts' }]);
+  for (const filename of [
+    'scripts/desktop-canary/ci-sign.mjs',
+    '.github/workflows/desktop-nightly-release.yaml',
+    'apps/desktop/app/src/main/private-update/owner.ts',
+  ]) {
+    await assert.rejects(compare([{ filename }]));
+    await assert.rejects(
+      compare([
+        {
+          filename: 'docs/other',
+          previous_filename: filename,
+          status: 'renamed',
+        },
+      ])
+    );
+  }
+  await assert.rejects(compare(Array(300).fill({ filename: 'docs/other' })));
 });

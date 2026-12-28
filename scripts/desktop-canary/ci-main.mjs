@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
-import { greenSource } from './ci-green.mjs';
+import { greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
 
@@ -171,6 +171,34 @@ export async function shouldBuild(env, read = get) {
     )
       continue;
     const signer = jobs.find((job) => job.name === 'canary-sign');
+    if (env.CANARY_OWNER_ENABLED === 'true') {
+      const approvals = jobs.filter((job) => job.name === 'canary-approval');
+      const seal = signer.steps?.find(
+        (step) =>
+          step.name === 'Verify the signed ZIP and encrypt for one device'
+      );
+      if (approvals.length !== 1 || !seal)
+        throw new Error('Reconcile unknown delivery status');
+      const [approval] = approvals;
+      if (seal.conclusion === 'success') {
+        if (
+          approval.conclusion !== 'success' ||
+          !approval.steps?.some(
+            (step) =>
+              step.name ===
+                'Revalidate the offer and replace only the private feed snapshot' &&
+              step.conclusion === 'success'
+          )
+        )
+          throw new Error(
+            'Reconcile incomplete owner delivery before another scheduled write'
+          );
+      } else if (
+        seal.conclusion !== 'skipped' ||
+        approval.conclusion !== 'skipped'
+      )
+        throw new Error('Inconsistent delivery status');
+    }
     const marker = signer.steps?.find((step) =>
       step.name.startsWith('Record Canary source ')
     );
@@ -216,6 +244,7 @@ if (
             env.GITHUB_EVENT_NAME !== 'schedule'
           )
         : env.GITHUB_SHA;
+    await sameReleaseInputs(get, source, env.GITHUB_SHA);
     const build = await shouldBuild({ ...env, GITHUB_SHA: source });
     appendFileSync(env.GITHUB_OUTPUT, 'source=' + source + '\n');
     appendFileSync(process.env.GITHUB_OUTPUT, `build=${build}\n`);
@@ -230,6 +259,7 @@ if (
       )
         throw new Error('Missing verified source');
       await checkMain({ ...process.env, GITHUB_SHA: source });
+      await sameReleaseInputs(get, source, process.env.GITHUB_SHA);
       await greenSource(get, source, true);
       const prior = process.env.CANARY_PREVIOUS_SOURCE;
       if (prior && prior !== 'empty') {

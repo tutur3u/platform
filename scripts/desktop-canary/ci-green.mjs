@@ -13,6 +13,46 @@ export const checks = new Map([
   ['oxc-check.yaml', ['Oxfmt Format Check', 'Oxlint Lint Check']],
 ]);
 
+export const execution = new Map([
+  ['Main Fast Checks', ['Require successful selected checks']],
+  [
+    'Unit Tests (24)',
+    ['Require every unit-test shard', 'Require root script tests'],
+  ],
+  ['Run tests and collect coverage', ['Require tests and coverage upload']],
+  ['Type Check', ['Run type check']],
+  ['Secret scan', ['Scan for secrets']],
+  ['Oxfmt Format Check', ['Check Oxc formatting']],
+  ['Oxlint Lint Check', ['Check Oxc linting']],
+]);
+
+export async function sameReleaseInputs(read, source, tip) {
+  assert.match(source, sha);
+  assert.match(tip, sha);
+  if (source === tip) return;
+  const result = await read('compare/' + source + '...' + tip);
+  assert.equal(result.status, 'ahead');
+  assert.equal(result.behind_by, 0);
+  assert.equal(result.merge_base_commit?.sha, source);
+  assert.ok(
+    Array.isArray(result.files) &&
+      result.files.length > 0 &&
+      result.files.length < 300
+  );
+  for (const entry of result.files) {
+    assert.equal(typeof entry.filename, 'string');
+    if (entry.status === 'renamed')
+      assert.equal(typeof entry.previous_filename, 'string');
+    for (const name of [entry.filename, entry.previous_filename].filter(
+      Boolean
+    ))
+      assert.doesNotMatch(
+        name,
+        /^(?:\.github\/|scripts\/(?:desktop-|safe-fs\.)|apps\/desktop\/app\/src\/main\/private-update\/)/
+      );
+  }
+}
+
 const ok = (result) =>
   result.status === 'completed' && result.conclusion === 'success';
 
@@ -58,7 +98,13 @@ async function passed(read, run, required) {
           job.head_sha === run.head_sha &&
           job.run_id === run.id &&
           job.run_attempt === run.run_attempt &&
-          ok(job)
+          ok(job) &&
+          execution.get(name)?.every((requiredStep) => {
+            const matches = job.steps?.filter(
+              (step) => step.name === requiredStep
+            );
+            return matches?.length === 1 && ok(matches[0]);
+          })
       ).length === 1
   );
 }
