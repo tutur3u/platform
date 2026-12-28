@@ -264,9 +264,9 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
   type-checks all dependents and may build package declarations; see
   [pre-push checks](apps/docs/build/development-tools/pre-push-checks.mdx).
 - Batch review fixes. Use PR checks on `tutur3u/platform` and avoid duplicate
-  manual branch runs for the same commit. Authors may add `ready-for-ci` to
-  ordinary internal PRs immediately so review and CI run in parallel. For
-  outside contributions, complete independent review before applying the label.
+  manual branch runs for the same commit. Apply `ready-for-ci` only to
+  non-draft PRs from the same repository. Authors may label ordinary internal
+  PRs immediately. Independently review outside contributions before admission.
   Merge only after independent approval and successful checks on the current
   revision. Keep the public-content review before each branch push. See the
   [label-gated PR CI runbook](apps/docs/build/devops/github-actions-runbook.mdx#label-gated-heavy-pr-ci-ready-for-ci).

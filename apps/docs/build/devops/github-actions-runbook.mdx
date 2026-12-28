@@ -184,9 +184,10 @@ in the admission verifier through the security review process.
 
 ## Label-gated heavy PR CI (`ready-for-ci`)
 
-Heavy PR workflows require the `ready-for-ci` label. Authors may apply it
-immediately to ordinary non-draft internal pull requests from the same
-repository. Review outside contributions before admitting them to heavy CI.
+Heavy PR workflows require the `ready-for-ci` label. Apply it only to
+non-draft pull requests from the same repository. Authors may label ordinary
+internal changes immediately. Review outside contributions independently
+before admitting them through an eligible same-repository pull request.
 Use PR checks once per revision and avoid duplicate manual branch runs.
 Independent approval and successful checks on the current revision are both
 required before squash merge. Run focused pre-push checks on an admitted

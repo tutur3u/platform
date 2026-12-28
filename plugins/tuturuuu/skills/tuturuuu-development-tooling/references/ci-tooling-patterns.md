@@ -938,8 +938,8 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   self-hosted fleet runners is a follow-up and is not adopted. See the
   [runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#hosted-runner-reservation-and-pr-queue-pressure).
 - Batch review fixes. Follow the [CI admission rule](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#label-gated-heavy-pr-ci-ready-for-ci).
-  Authors may add `ready-for-ci` immediately on ordinary internal PRs. Review
-  outside contributions independently before applying the label. Both paths
+  Apply `ready-for-ci` only to non-draft PRs from the same repository.
+  Follow the linked rule for internal and outside contributions. Both paths
   require independent approval and green checks on the current revision before
   squash merge. Keep the public-content review before each branch push.
   A new push to a labelled PR
