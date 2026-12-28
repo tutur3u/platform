@@ -5,7 +5,11 @@ import type { MenuItemConstructorOptions } from 'electron';
 import type { Switches } from './policy.ts';
 import { directory, preferences, read } from './stage.ts';
 
-export function save(root: string, name: 'switches' | 'checked', value: Switches | number) {
+export function save(
+  root: string,
+  name: 'switches' | 'checked',
+  value: Switches | number
+) {
   mkdirSync(root, { recursive: true, mode: 0o700 });
   directory(root);
   const file = join(root, name + '.json');
@@ -47,15 +51,25 @@ export function items(
   const submenu = [
     toggle('autoDownload', vi ? 'Tự động tải xuống' : 'Download automatically'),
     toggle('autoStage', vi ? 'Tự động chuẩn bị' : 'Prepare automatically'),
-    toggle('autoInstall', vi ? 'Cài đặt và khởi động lại khi rảnh' : 'Install and restart when idle'),
+    toggle(
+      'autoInstall',
+      vi ? 'Cài đặt và khởi động lại khi rảnh' : 'Install and restart when idle'
+    ),
     toggle('prompt', vi ? 'Hỏi trước khi cài đặt' : 'Ask before installing'),
   ];
-  if (error || (Object.values(prefs).some(Boolean) && overdue(root, Date.now()))) {
+  if (
+    error ||
+    (Object.values(prefs).some(Boolean) && overdue(root, Date.now()))
+  ) {
     submenu.unshift({
       enabled: false,
       label: error
-        ? vi ? 'Không thể lưu cài đặt' : 'Couldn’t save settings'
-        : vi ? 'Đã 3 ngày chưa kiểm tra được' : 'No successful check in three days',
+        ? vi
+          ? 'Không thể lưu cài đặt'
+          : 'Couldn’t save settings'
+        : vi
+          ? 'Đã 3 ngày chưa kiểm tra được'
+          : 'No successful check in three days',
     });
   }
   return [{ label: vi ? 'Cập nhật Canary' : 'Canary Updates', submenu }];

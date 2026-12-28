@@ -142,12 +142,12 @@ end
 def Open3.capture3(*args)
   if args.first == '/bin/ps'
     status = Object.new
-    def status.success?; true; end
-    return [ENV['CASE'] == 'reopened' ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other', '', status]
+    def status.success?; ENV['CASE'] != 'inventory failed'; end
+    return [['reopened', 'offline reopened'].include?(ENV['CASE']) ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other', '', status]
   end
   if args.first == '/usr/bin/ssh-agent'
     raise unless args.last == 'a' * 40 && args[-3] == 'tip'
-    raise if ENV['CASE'] == 'offline'
+    raise if ENV['CASE'].start_with?('offline')
     status = Object.new
     def status.success?; true; end
     tip = ENV['CASE'] == 'withdrawn' ? 'b' : 'a'
@@ -164,7 +164,10 @@ def self.sleep(*); end
 def Process.kill(*); raise Errno::ESRCH; end
 def Process.waitpid(*); ENV['CASE'] == 'crash' ? 42 : nil; end
 def Process.spawn(env, *)
-  return 43 if env.empty?
+  if env.empty?
+    File.write(File.join(File.dirname(ARGV[1]), 'fallback'), 'spawn')
+    return 43
+  end
   raise if ENV['CASE'] == 'launch'
   if ['healthy', 'wrong pid'].include?(ENV['CASE'])
     text = ENV['CASE'] == 'healthy' ? '42:101' : '43:101'
@@ -183,6 +186,8 @@ for (const outcome of [
   'withdrawn',
   'expired',
   'offline',
+  'offline reopened',
+  'inventory failed',
   'reopened',
   'launch',
   'crash',
@@ -248,6 +253,20 @@ for (const outcome of [
           timeout: 10_000,
         }
       );
+      assert.equal(
+        existsSync(join(folder, 'fallback')),
+        [
+          'signature',
+          'trust',
+          'checksum',
+          'revoked',
+          'launch',
+          'withdrawn',
+          'expired',
+          'offline',
+          'crash',
+        ].includes(outcome)
+      );
       const confirmed = join(folder, 'installed.json');
       assert.equal(existsSync(confirmed), outcome === 'healthy');
       if (outcome === 'healthy') {
@@ -259,9 +278,19 @@ for (const outcome of [
       assert.equal(result.stdout, 'ready\n', result.stderr);
       assert.equal(
         result.status,
-        ['signature', 'trust', 'checksum', 'revoked', 'launch', 'withdrawn', 'expired', 'offline', 'reopened'].includes(
-          outcome
-        )
+        [
+          'signature',
+          'trust',
+          'checksum',
+          'revoked',
+          'launch',
+          'withdrawn',
+          'expired',
+          'offline',
+          'offline reopened',
+          'inventory failed',
+          'reopened',
+        ].includes(outcome)
           ? 1
           : 0,
         result.stderr
@@ -276,15 +305,19 @@ for (const outcome of [
       );
       assert.equal(existsSync(join(folder, 'attempted')), outcome !== 'cancel');
       if (outcome !== 'cancel') {
-        assert.deepEqual(JSON.parse(readFileSync(join(folder, 'outcome.json'), 'utf8')), {
-          before: '99',
-          after: '101',
-          outcome: outcome === 'healthy'
-            ? 'healthy'
-            : ['launch', 'crash', 'timeout', 'wrong pid'].includes(outcome)
-              ? 'rollback'
-              : 'deferred',
-        });
+        assert.deepEqual(
+          JSON.parse(readFileSync(join(folder, 'outcome.json'), 'utf8')),
+          {
+            before: '99',
+            after: '101',
+            outcome:
+              outcome === 'healthy'
+                ? 'healthy'
+                : ['launch', 'crash', 'timeout', 'wrong pid'].includes(outcome)
+                  ? 'rollback'
+                  : 'deferred',
+          }
+        );
       }
     }
   );

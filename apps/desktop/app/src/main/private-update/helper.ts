@@ -58,7 +58,14 @@ launch = lambda do |env|
   exe = File.join(live, 'Contents/MacOS/Tuturuuu (Canary)')
   Process.spawn(env, [exe, exe], in: File::NULL, out: File::NULL, err: File::NULL)
 end
-swapped = healthy = reopened = false
+closed = lambda do
+  listing, _, status = Open3.capture3('/bin/ps', '-axww', '-o', 'comm=')
+  status.success? && !listing.strip.empty? &&
+    listing.lines.none? { |line| line.lstrip.start_with?(live + '/', next_app + '/') }
+rescue SystemCallError
+  false
+end
+swapped = healthy = false
 pid = nil
 begin
   File.open(attempt, 'wx') { |f| f.write(build) }
@@ -77,10 +84,7 @@ begin
     raise unless JSON.parse(File.read(config, 2049)) == JSON.parse(switches)
   end
   # The person may have opened Canary again while we verified the offer.
-  listing, _, status = Open3.capture3('/bin/ps', '-axww', '-o', 'comm=')
-  raise unless status.success? && !listing.empty?
-  reopened = listing.lines.any? { |line| line.lstrip.start_with?(live + '/', next_app + '/') }
-  raise if reopened
+  raise unless closed.call
   raise unless identity.call(live) == original && identity.call(next_app) == candidate
   raise unless auth['expires'] > (Time.now.to_f * 1000).to_i
   swap.call
@@ -110,9 +114,9 @@ ensure
     end
     # A stalled app may still own documents. Never kill it or launch two
     # copies against one profile. Its next normal launch uses the old bundle.
-    if !pid && !reopened && identity.call(live) == original
+    if !pid && identity.call(live) == original
       Timeout.timeout(120) { verify.call(live, old_rule) }
-      launch.call({})
+      launch.call({}) if closed.call
     end
   end
   File.open(File.join(folder, 'outcome.json'), 'wx') do |file|

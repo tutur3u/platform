@@ -62,7 +62,12 @@ export async function assemble(
   async function* chunks() {
     for (const [i, hash] of cipher.chunks.entries()) {
       const length = Math.min(CHUNK, cipher.size - i * CHUNK);
-      for await (const part of checked(join(dir, String(i)), length, hash, active)) {
+      for await (const part of checked(
+        join(dir, String(i)),
+        length,
+        hash,
+        active
+      )) {
         digest.update(part);
         yield part;
       }
@@ -70,7 +75,10 @@ export async function assemble(
     requireUpdate(digest.digest('hex') === cipher.sha256);
   }
   const target = join(dir, 'app.age');
-  await pipeline(chunks(), createWriteStream(target, { flags: 'wx', mode: 0o600 }));
+  await pipeline(
+    chunks(),
+    createWriteStream(target, { flags: 'wx', mode: 0o600 })
+  );
   return target;
 }
 
@@ -124,7 +132,10 @@ export async function receive(
   const expected = record.pin;
   const allowed = () => active() && Date.now() < record.expires;
   requireUpdate(allowed() && eligible(record, current.TuturuuuBuild));
-  if (received(root, expected) || lstatSync(slot(root, expected), { throwIfNoEntry: false }))
+  if (
+    received(root, expected) ||
+    lstatSync(slot(root, expected), { throwIfNoEntry: false })
+  )
     return;
   const { bsize, bavail } = await statfs(root);
   requireUpdate(bsize * bavail > 5 * record.cipher.size + 2 ** 30);
@@ -135,14 +146,23 @@ export async function receive(
     const zip = join(dir, 'app.zip');
     requireUpdate(allowed());
     await from.decrypt(cipher, zip);
-    for await (const _part of checked(zip, record.size, record.archive, allowed)) {
+    for await (const _part of checked(
+      zip,
+      record.size,
+      record.archive,
+      allowed
+    )) {
       // Read the entire plaintext before the extractor can see any of it.
     }
     const ready = join(dir, 'ready');
     await mkdir(ready, { mode: 0o700 });
     await from.unpack(zip, ready);
     requireUpdate((await readdir(ready)).join() === NAME);
-    compatible(current, await from.assess(join(ready, NAME), expected), expected);
+    compatible(
+      current,
+      await from.assess(join(ready, NAME), expected),
+      expected
+    );
     await writeFile(join(ready, 'manifest.json'), JSON.stringify(expected), {
       mode: 0o600,
       flag: 'wx',

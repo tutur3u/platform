@@ -66,10 +66,13 @@ if (process.isMainFrame) {
       const busy = () =>
         contextBridge.executeInMainWorld({
           func: () =>
-            window.dispatchEvent(new Event('tuturuuu:before-update', { cancelable: true })) &&
-            window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
-        }) !== true ||
-        hasDraft();
+            window.dispatchEvent(
+              new Event('tuturuuu:before-update', { cancelable: true })
+            ) &&
+            window.dispatchEvent(
+              new Event('beforeunload', { cancelable: true })
+            ),
+        }) !== true || hasDraft();
       const hasDraft = () =>
         Array.from(
           document.querySelectorAll('textarea, input, [contenteditable="true"]')

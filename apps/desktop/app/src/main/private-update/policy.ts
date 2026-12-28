@@ -25,7 +25,8 @@ export const OFF: Switches = {
 export function switches(value: unknown): Switches {
   if (!value || typeof value !== 'object' || Object.keys(value).length !== 4)
     return OFF;
-  const { autoDownload, prompt, autoStage, autoInstall } = value as Partial<Switches>;
+  const { autoDownload, prompt, autoStage, autoInstall } =
+    value as Partial<Switches>;
   if (
     typeof autoDownload !== 'boolean' ||
     typeof prompt !== 'boolean' ||
