@@ -512,10 +512,11 @@ test('no other part of the app can open the lock or go around it', () => {
   ]);
   assert.deepEqual(filesWith(/\bpromptTouchID\b/), ['lock/prepare.ts']);
   // Every window has the cover.
-  // The sheet for a key has none: the lock closes it, see ai-models-host.
+  // Locking closes the model key sheet and aborts Val enrollment.
   assert.deepEqual(filesWith(/new (?:BaseWindow|BrowserWindow)\b/), [
     'key-window/key-window.ts',
     'lock/curtain.ts',
+    'val/key-entry.ts',
   ]);
   assert.deepEqual(filesWith(/\.contentView\b/), ['lock/curtain.ts']);
   // Whoever adds one of these decides first what it shows while locked.
