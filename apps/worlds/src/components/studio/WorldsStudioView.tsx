@@ -40,7 +40,7 @@ export type WorldsStudioViewProps = {
   credits?: StudioCredits | null;
   onGenerate: (request: StudioGenerationRequest) => void;
   /** Writes the previewed draft at the loaded revision. */
-  onApplyPreview: (revision: number) => Promise<StudioSaveResult>;
+  onApplyPreview: (draft: StudioDraft) => Promise<StudioSaveResult>;
   onDiscardPreview: () => void;
   initialSaveState?: StudioSaveState;
 };
@@ -155,9 +155,7 @@ export function WorldsStudioView({
               credits={credits}
               disabled={!canEdit || isLocked(saveState)}
               onGenerate={onGenerate}
-              onApplyPreview={() =>
-                void run(() => onApplyPreview(draft.revision))
-              }
+              onApplyPreview={() => void run(() => onApplyPreview(draft))}
               onDiscardPreview={onDiscardPreview}
             />
           </div>

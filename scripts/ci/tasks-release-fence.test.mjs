@@ -381,7 +381,11 @@ function coordinatorFixture(t) {
     state,
     JSON.stringify({
       deploymentId: 'fixture-deployment',
-      grant: { attemptId: 'fixture-attempt', epoch: 1 },
+      grant: {
+        attemptId: 'fixture-attempt',
+        epoch: 1,
+        leaseDeadline: new Date(Date.now() + 60_000).toISOString(),
+      },
     })
   );
   const env = {

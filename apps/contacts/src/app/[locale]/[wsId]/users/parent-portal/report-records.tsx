@@ -153,7 +153,7 @@ function ScoreTrend({
   );
 }
 
-function Records({
+export function Records({
   records,
   visibility,
 }: {

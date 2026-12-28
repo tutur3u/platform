@@ -1,0 +1,264 @@
+import {
+  type ApartApp,
+  isApart,
+  isApartApp,
+  type Named,
+  SHARED_APPS,
+} from '../../shared/apps/apart.ts';
+import { TEAM_SCREENS } from '../../shared/team/screens.ts';
+import type { Kind } from './view.ts';
+
+/** Every page draws with the person's colours and text size. It only reads. */
+const LOOK = 'look.state';
+
+/**
+ * Everything that Settings reaches, name by name. The apps reach none of it,
+ * except how to draw. A new name needs a security review.
+ */
+export const SETTINGS: readonly string[] = [
+  LOOK,
+  'lumenSettings.projects',
+  'lumenSettings.datasets',
+  'lumenSettings.data',
+  'lumenSettings.history',
+  'lumenSettings.profile',
+  'memoryPreferences.learning',
+  'memoryPreferences.use',
+  'settings.chatDisplay',
+  'settings.expandActivity',
+  ...['look.icons', 'look.mode', 'look.theme', 'look.textSize', 'look.icon'],
+  ...[
+    'look.edit',
+    'look.cursor',
+    'look.calm',
+    'look.language',
+    'look.badge',
+    'look.appRows',
+    'look.save',
+    'look.remove',
+    'look.import',
+    'look.export',
+  ],
+  'settings.profile',
+  'settings.startEngine',
+  ...['settings.facts', 'settings.close', 'settings.go', 'settings.check'],
+  ...['choices.state', 'choices.load', 'choices.set'],
+  ...['appLock', 'changeAppLock', 'lockNow'],
+  ...['notices.state', 'notices.load', 'notices.set'],
+  ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
+  ...['val.switch', 'val.accept', 'val.withdraw'],
+  ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
+  // A key is typed in a window of the app itself, and no answer holds one.
+  ...['models.state', 'models.turnOn', 'models.choose'],
+  ...['keys.add', 'keys.use', 'keys.rename', 'keys.remove'],
+];
+
+/**
+ * Everything that the box over the whole app reaches. Its answers hold entries
+ * of every app, so no page of an app may reach one of them, and neither may
+ * Settings. A new name needs a security review.
+ */
+export const SEARCH: readonly string[] = [
+  LOOK,
+  ...['search.here', 'search.open', 'search.close'],
+  ...['search.pins', 'search.app'],
+];
+
+/**
+ * Everything that the Notifications page reaches, name by name. Its document is
+ * isolated from every other page, and no other page, Settings or Search may
+ * reach these calls. A new name needs a security review.
+ */
+export const NOTIFICATIONS: readonly string[] = [
+  LOOK,
+  'notifications.state',
+  'notifications.load',
+  'notifications.setRead',
+  'notifications.markAllRead',
+  'notifications.open',
+];
+
+/**
+ * Everything that Home reaches, besides how to draw. Its answers come from the
+ * account, so no page of an app may reach one of them, and neither may Settings
+ * or the box. A new name needs a security review.
+ */
+export const HOME: readonly string[] = [
+  ...[
+    'home.state',
+    'home.refresh',
+    'home.open',
+    'home.cards',
+    'home.arrange',
+    'home.log',
+  ],
+];
+
+/**
+ * The one call of the Apps page that Notifications has too: the usual sign-in,
+ * for no app by name. The window allows it only while nobody is signed in.
+ */
+const isPlainSignIn = (name: string, value: unknown): boolean =>
+  name === 'apps.signIn' &&
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.keys(value).join() === 'app' &&
+  appOf(value) === null;
+
+/** The view that an address belongs to. Settings and the box have their own. */
+export function kindAt(url: string): Kind {
+  const [, first] = /^[^#]*#\/(settings|search)(?:[/?]|$)/.exec(url) ?? [];
+  return first === 'settings' || first === 'search' ? first : 'apps';
+}
+
+/**
+ * Everything that the page of the team's screens reaches, beside how to draw.
+ * Nobody else reaches any of it. A new name needs a security review.
+ */
+export const TEAM: readonly string[] = [
+  'team.menu',
+  ...TEAM_SCREENS.map((id) => `team.${id}`),
+];
+/** Also a name that no list has yet. */
+const isTeams = (name: string): boolean => /^team(?:\.|$)/i.test(name);
+
+/** Only for the page Apps. It leads to those screens, and shows none of them. */
+const TO_TEAM: readonly string[] = ['apps.team', 'apps.openTeam'];
+
+/**
+ * Reads of Lumen's data. Only the page of Chat reaches them, whichever other
+ * page shares its document. A new name needs a security review.
+ */
+const LIBRARY = /^(?:records|graph|remembered)\./;
+
+/** What the page of one app may ask of this Mac. */
+type Own = {
+  /** Calls that are about this app only. */
+  calls: readonly string[];
+  /** Calls for entries of every app. They have to name one of `kinds`. */
+  entries: readonly string[];
+  kinds: readonly string[];
+  /**
+   * Kinds of files that it may offer with `saveFile`. Kept apart from `calls` and
+   * `kinds`, because those are closed to the other pages, which save files too.
+   */
+  files?: readonly string[];
+};
+
+const ENTRIES = ['read', 'add', 'changeSeen', 'remove', 'bringBack'];
+const office = (list: string, kind: string): Own => ({
+  calls: [list],
+  entries: [...ENTRIES, 'find'],
+  kinds: [kind],
+});
+
+/**
+ * Everything these pages reach. A document that was loaded for one of them asks
+ * for nothing else, whatever address it goes to. A new name or kind needs a
+ * security review.
+ */
+export const APART: Readonly<Record<ApartApp, Own>> = {
+  docs: { ...office('docs', 'doc'), files: ['md'] },
+  sheets: office('sheets', 'sheet'),
+  slides: office('presentations', 'slides'),
+  whiteboards: office('boards', 'board'),
+  cms: {
+    calls: ['cmsCollections', 'cmsEntries'],
+    entries: ENTRIES,
+    kinds: ['cms-collection', 'cms-entry'],
+  },
+  forms: { calls: ['forms'], entries: ENTRIES, kinds: ['form'] },
+  // Only the public list of booths. It reaches nothing that is kept on this Mac.
+  worlds: { calls: ['worlds.booths'], entries: [], kinds: [] },
+  habits: { calls: ['habits.read', 'habits.change'], entries: [], kinds: [] },
+  lms: { calls: [], entries: [], kinds: [] },
+  // It sends a name that somebody typed to the website, so it alone may ask that.
+  storefront: { calls: ['apps.openShop'], entries: [], kinds: [] },
+};
+
+/** AI models and keys. Also a name that no list has yet. */
+const isModels = (name: string): boolean =>
+  /^(?:models|keys)(?:\.|$)/i.test(name);
+
+const kindOf = (value: unknown): unknown =>
+  typeof value === 'object' && value !== null && 'kind' in value
+    ? value.kind
+    : undefined;
+
+const appOf = (value: unknown): unknown =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  'app' in value
+    ? value.app
+    : undefined;
+
+/**
+ * Whether a document in this view, loaded for this app, may ask this. Both
+ * rules hold: Settings, the box and the apps reach nothing of each other, and no
+ * app that stands alone shares anything with another one.
+ */
+export function mayAsk(
+  view: Kind,
+  app: Named | null,
+  name: unknown,
+  value: unknown,
+  /** What its address names now. Apps shares its document with other pages. */
+  at: Named | null = app
+): boolean {
+  if (typeof name !== 'string' || app === null) return false;
+  if (name.startsWith('val.')) {
+    if (view === 'settings' && app === 'settings')
+      return SETTINGS.includes(name);
+    return (
+      view === 'apps' &&
+      at === 'chat' &&
+      SHARED_APPS.some((one) => one === app) &&
+      [
+        'val.catalogue',
+        'val.review',
+        'val.cancel',
+        'val.progress',
+        'val.forget',
+      ].includes(name)
+    );
+  }
+  if (isTeams(name))
+    return view === 'apps' && app === 'team' && TEAM.includes(name);
+  // Only Settings asks about them, and only by the names in its list.
+  if (name.startsWith('lumenSettings.') && view !== 'settings') return false;
+  if (name.startsWith('memoryPreferences.') && view !== 'settings')
+    return false;
+  if (isModels(name) && view !== 'settings') return false;
+  const place = app === 'settings' || app === 'search' ? app : 'apps';
+  if (view !== place) return false;
+  if (view === 'settings') return SETTINGS.includes(name);
+  if (view === 'search') return SEARCH.includes(name);
+  if (app === 'notifications')
+    return NOTIFICATIONS.includes(name) || isPlainSignIn(name, value);
+  if (name === LOOK) return true;
+  if (app === 'home') return HOME.includes(name);
+  // Before the last lines, which let a name through that is in no list.
+  const others = [SETTINGS, SEARCH, HOME, NOTIFICATIONS];
+  if (others.some((list) => list.includes(name))) return false;
+  if (TO_TEAM.includes(name)) return at === 'apps' && !isApart(app);
+  if (name === 'chat.display') return at === 'chat' && !isApart(app);
+  if (LIBRARY.test(name)) return at === 'chat' && !isApart(app);
+  const kind = kindOf(value);
+  if (isApartApp(app)) {
+    const { calls, entries, kinds, files = [] } = APART[app];
+    return (
+      calls.includes(name) ||
+      (entries.includes(name) && kinds.some((one) => one === kind)) ||
+      (name === 'saveFile' && files.some((one) => one === kind))
+    );
+  }
+  // An app that is in no list has no page yet, so it reaches nothing.
+  if (isApart(app)) return false;
+  // The other pages keep their list, without what belongs to these.
+  return !Object.values(APART).some(
+    ({ calls, kinds }) =>
+      calls.includes(name) || kinds.some((one) => one === kind)
+  );
+}

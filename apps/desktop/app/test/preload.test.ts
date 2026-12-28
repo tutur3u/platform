@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire, registerHooks } from 'node:module';
 import { test } from 'node:test';
+import { webFrame } from './fake-electron.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -10,10 +12,14 @@ registerHooks({
       : next(specifier, context),
 });
 
+const { ipcRenderer } = await import('./fake-electron.ts');
 const require = createRequire(import.meta.url);
 
 /** Loads the preload script as Electron does for a new page. */
-function openPage(visibilityState: 'hidden' | 'visible') {
+function openPage(
+  visibilityState: 'hidden' | 'visible',
+  address = 'https://tuturuuu.com/finance/personal'
+) {
   const listeners = new Set<() => void>();
   const frames = new Map<number, (time: number) => void>();
   const document = {
@@ -38,7 +44,7 @@ function openPage(visibilityState: 'hidden' | 'visible') {
   Object.assign(globalThis, {
     document,
     window,
-    location: { href: 'https://tuturuuu.com/finance/personal' },
+    location: new URL(address),
     MutationObserver: Watcher,
     PerformanceObserver: Watcher,
   });
@@ -100,4 +106,42 @@ test('an endless animation in a page loading ahead is slowed down', async () => 
 test('a page in front keeps the drawing of the browser', () => {
   const { window } = openPage('visible');
   assert.match(window.requestAnimationFrame.toString(), /frames\.set/);
+});
+
+test('the hidden switcher has the name that the website gives it', () => {
+  webFrame.css.length = 0;
+  openPage('visible');
+  const [css = '', ...more] = webFrame.css;
+  assert.equal(more.length, 0);
+  assert.equal(
+    css,
+    ":root[data-desktop-shell~='library'] [data-sidebar-workspace-select] { display: none !important; }"
+  );
+  const section = new URL(
+    '../../../../packages/ui/src/components/ui/custom/satellite-workspace-section.tsx',
+    import.meta.url
+  );
+  assert.match(
+    readFileSync(section, 'utf8'),
+    /\sdata-sidebar-workspace-select\s/
+  );
+});
+
+test('a page says whether somebody sees it', () => {
+  const told = () => {
+    const last = ipcRenderer.sent.at(-1);
+    assert.equal(last?.[0], 'page:seen');
+    return last?.[1];
+  };
+  const { turn } = openPage('hidden');
+  assert.equal(told(), false);
+  turn('visible');
+  assert.equal(told(), true);
+  turn('hidden');
+  assert.equal(told(), false);
+  openPage('visible');
+  assert.equal(told(), true);
+  // What the app shows without the internet is no page of the website.
+  openPage('visible', 'data:text/html,offline');
+  assert.equal(told(), false);
 });

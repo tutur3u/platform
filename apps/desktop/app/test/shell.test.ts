@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import type { MenuItemConstructorOptions } from 'electron';
 import { BAR_APPS } from '../src/main/app-bar.ts';
 import {
   BUNDLE_ID,
@@ -14,7 +13,7 @@ import {
   UPDATE_FEED_URL,
   UPDATE_RELEASES_URL,
 } from '../src/main/config.ts';
-import { aboutText, type MenuActions, menuTemplate } from '../src/main/menu.ts';
+import { type MenuActions, menuTemplate } from '../src/main/menu.ts';
 import {
   offlinePageUrl,
   retryTarget,
@@ -29,8 +28,8 @@ const readJson = (path: string) =>
   JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 
 test('the package and the bundle carry the same identity as the code', () => {
-  assert.equal(PRODUCT_NAME, 'Tuturuuu');
-  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
+  assert.equal(PRODUCT_NAME, 'Tuturuuu (Nightly)');
+  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop.nightly');
   const builder = readJson('../packaging/electron-builder.json');
   assert.equal(builder.appId, BUNDLE_ID);
   assert.equal(builder.productName, PRODUCT_NAME);
@@ -41,72 +40,108 @@ test('the package and the bundle carry the same identity as the code', () => {
 // Changing any of these signs everyone out, because the session is stored under them.
 test('an update keeps the place where the sign-in is stored', () => {
   assert.equal(SESSION_PARTITION, 'persist:tuturuuu-desktop');
-  assert.equal(DATA_NAME, 'Tuturuuu Desktop');
-  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
+  assert.equal(DATA_NAME, 'Tuturuuu Nightly');
+  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop.nightly');
   assert.ok(isFirstPartyUrl(START_URL));
 });
 
-test('websites see one browser name, whatever the app is called', () => {
+test('websites see the same browser name as before the app was renamed', () => {
   assert.equal(
-    browserName('Mozilla/5.0 (X) Tuturuuu/1.0.0 Chrome/156.0.0.0'),
-    'Mozilla/5.0 (X) TuturuuuDesktop/1.0.0 Chrome/156.0.0.0'
+    browserName('Mozilla/5.0 (X) Tuturuuu(Nightly)/0.1.3 Chrome/156.0.0.0'),
+    'Mozilla/5.0 (X) TuturuuuDesktopNightly/0.1.3 Chrome/156.0.0.0'
   );
 });
 
-test('About names the channel and Lumen, whose version is the one packed', () => {
-  const { version } = readJson('../packaging/engine.json');
-  const about = (locale: string, product: string, hasLumen = true) =>
-    aboutText(stringsFor(locale), product, hasLumen);
-  assert.equal(about('en', 'Tuturuuu'), `Channel: Stable\nLumen ${version}`);
-  assert.equal(about('vi', 'Tuturuuu', false), 'Kênh: Ổn định');
-  assert.equal(about('en', 'Tuturuuu (Nightly)', false), 'Channel: Nightly');
-});
-
-test('the Lumen packed notices when its database is lost', () => {
-  const { version } = readJson('../packaging/engine.json');
-  // An older one begins empty without a word, and the app can't tell.
-  const order = version.localeCompare('0.7.1', 'en', { numeric: true });
-  assert.ok(order >= 0, `Lumen ${version} is older than 0.7.1`);
-});
-
-test('the Go menu opens each app, also those not in the bar, and each history action', () => {
+test('the Go menu opens each app of the bar and each history action', () => {
   const calls: string[] = [];
+  let lumenInFront = false;
   const actions: MenuActions = {
     withDesk: () => calls.push('planner'),
     hasLumen: true,
-    fromLumen: () => calls.push('from Lumen'),
+    hasPages: true,
     isChoosing: false,
-    restart: null,
+    openInLumen(part, byKeys) {
+      if (byKeys && !lumenInFront) return false;
+      calls.push(`${part} ${byKeys}`);
+      return true;
+    },
     reminds: { get: () => true, set: () => {} },
     open: (app) => calls.push(app),
     back: () => calls.push('back'),
     forward: () => calls.push('forward'),
     reload: () => calls.push('reload'),
+    lock: [],
+    search(byKeys) {
+      calls.push(`search ${byKeys}`);
+    },
   };
-  const itemsOf = (given: MenuActions) =>
-    menuTemplate(stringsFor('en'), messageText('en'), given).flatMap(
+  const itemsOf = (given: MenuActions, isMac = true) =>
+    menuTemplate(stringsFor('en'), messageText('en'), given, isMac).flatMap(
       ({ submenu }) => (Array.isArray(submenu) ? submenu : [])
     );
   const items = itemsOf(actions);
+  assert.equal(items[0]?.label, `About ${PRODUCT_NAME}`);
+  assert.ok(items.every((item) => item.role !== 'about'));
+  for (const state of [{ hasPages: false }, { isChoosing: true }]) {
+    const about = itemsOf({ ...actions, ...state })[0];
+    assert.equal(about?.enabled, false);
+    assert.equal(about?.click, undefined);
+    assert.equal(about?.role, undefined);
+  }
+  assert.ok(
+    !itemsOf(actions, false).some((item) => item.label === items[0]?.label)
+  );
+  const vi = menuTemplate(stringsFor('vi'), messageText('vi'), actions, true);
+  const submenu = vi[0]?.submenu;
+  assert.ok(Array.isArray(submenu));
+  assert.equal(submenu[0]?.label, `Giới thiệu ${PRODUCT_NAME}`);
   for (const item of items)
     (item.click as unknown as (item: object) => void)?.({ checked: true });
   assert.deepEqual(calls, [
-    // Export and import; then open another, go back, empty the trash, delete.
-    ...Array(2).fill('planner'),
-    'from Lumen',
-    ...Array(4).fill('planner'),
+    'about',
+    'settings',
+    // Export, import, open another, go back, empty the trash, delete.
+    ...Array(6).fill('planner'),
     'reload',
     'back',
     'forward',
+    'search false',
     'mac',
     'lumen',
+    'settings false',
+    'graph false',
     ...BAR_APPS,
   ]);
+  // Elsewhere Settings stands in the first menu, and without pages nowhere.
+  const labels = (given: MenuActions, isMac: boolean) =>
+    itemsOf(given, isMac).filter(({ label }) => label === 'Settings…').length;
+  assert.equal(labels(actions, false), 1);
+  assert.equal(labels({ ...actions, hasPages: false }, true), 0);
+  // Switched off, the search has no entry and no key.
+  const off = itemsOf({ ...actions, search: null });
+  assert.equal(off.length, items.length - 1);
+  assert.ok(off.every(({ accelerator }) => accelerator !== 'CmdOrCtrl+K'));
+  // The keys of Settings are for Lumen while Lumen is in front, and else for
+  // the app. Without pages of the app only Lumen has them.
+  const byKeys = (given: MenuActions, inFront: boolean) => {
+    lumenInFront = inFront;
+    const [item, more] = itemsOf(given).filter(
+      ({ accelerator }) => accelerator === 'CmdOrCtrl+,'
+    );
+    assert.equal(more, undefined);
+    calls.length = 0;
+    (item?.click as unknown as (...given: unknown[]) => void)?.(null, null, {
+      triggeredByAccelerator: true,
+    });
+    return calls.join();
+  };
+  assert.equal(byKeys(actions, true), 'settings true');
+  assert.equal(byKeys(actions, false), 'settings');
+  assert.equal(byKeys({ ...actions, hasPages: false }, true), 'settings true');
+  assert.equal(byKeys({ ...actions, hasPages: false }, false), '');
+  assert.equal(byKeys({ ...actions, openInLumen: null }, true), 'settings');
   const accelerators = items.flatMap(({ accelerator }) => accelerator ?? []);
   assert.equal(new Set(accelerators).size, accelerators.length);
-
-  const labels = itemsOf({ ...actions, fromLumen: null }).map((i) => i.label);
-  assert.ok(!labels.some((label) => label?.startsWith('Copy data')));
 
   // While somebody chooses how to start, only the look of the page can change.
   assert.ok(items.every(({ enabled }) => enabled !== false));
@@ -116,49 +151,28 @@ test('the Go menu opens each app, also those not in the bar, and each history ac
   assert.deepEqual(open, ['Reload']);
 });
 
-test('the menu of the app offers a restart once an update is ready', () => {
-  let restarts = 0;
-  const appMenu = (locale: string, restart: MenuActions['restart']) => {
-    const [first] = menuTemplate(
-      stringsFor(locale),
+test('no entry of the menu has the keys for a new chat or for the search in Chat', () => {
+  const run = () => {};
+  const entries = [true, false].flatMap((isMac) =>
+    menuTemplate(
+      stringsFor('en'),
       messageText('en'),
       {
-        withDesk() {},
-        hasLumen: false,
-        fromLumen: null,
-        isChoosing: true,
-        restart,
-        reminds: { get: () => true, set() {} },
-        open() {},
-        back() {},
-        forward() {},
-        reload() {},
+        ...{ withDesk: run, hasLumen: true, hasPages: true, isChoosing: false },
+        ...{ openInLumen: () => true, open: run, back: run, forward: run },
+        ...{ reminds: { get: () => true, set: run }, reload: run, lock: [] },
+        search: run,
       },
-      true
-    );
-    assert.equal(first?.role, 'appMenu');
-    return first.submenu as MenuItemConstructorOptions[] | undefined;
-  };
-  // macOS and Electron fill it in.
-  assert.equal(appMenu('en', null), undefined);
-  const items = appMenu('en', () => void (restarts += 1)) ?? [];
-  assert.deepEqual(
-    items.flatMap(({ role, label }) => role ?? label ?? []),
-    [
-      'about',
-      'Restart to Update',
-      'services',
-      'hide',
-      'hideOthers',
-      'unhide',
-      'quit',
-    ]
+      isMac
+    ).flatMap((menu) => [
+      menu,
+      ...(Array.isArray(menu.submenu) ? menu.submenu : []),
+    ])
   );
-  const click = items[1]?.click as (() => void) | undefined;
-  click?.();
-  assert.equal(restarts, 1);
-  const vietnamese = appMenu('vi', () => {})?.[1];
-  assert.equal(vietnamese?.label, 'Khởi động lại để cập nhật');
+  const keys = entries.flatMap(({ accelerator }) => accelerator ?? []);
+  assert.ok(keys.includes('CmdOrCtrl+K'));
+  for (const key of ['N', 'F'])
+    assert.ok(!keys.includes(`CmdOrCtrl+${key}`), key);
 });
 
 test('only a failed main-frame load shows the offline page', () => {
@@ -193,7 +207,6 @@ function fakeBackend(overrides: Partial<UpdateBackend> = {}) {
     setFeedURL: ({ url, serverType }) =>
       void calls.push(`feed ${serverType} ${url}`),
     checkForUpdates: () => void calls.push('check'),
-    quitAndInstall: () => void calls.push('install'),
     on: () => {},
     ...overrides,
   };
@@ -226,20 +239,6 @@ for (const [status, options] of [
         'https://github.com/tutur3u/platform/releases/download/lumen-latest/releases.json',
     },
   ],
-  [
-    'invalid-feed',
-    {
-      feedUrl:
-        'https://github.com/tutur3u/platform/releases/download/desktop-nightly-latest/releases.json',
-    },
-  ],
-  [
-    'invalid-feed',
-    {
-      feedUrl:
-        'https://github.com/tutur3u/platform/releases/download/desktop-preview-latest/releases.json',
-    },
-  ],
   ['invalid-feed', { feedUrl: 'nonsense' }],
 ] as const)
   test(`updates stay off without loading the backend: ${status} ${JSON.stringify(options)}`, () => {
@@ -260,28 +259,19 @@ test('a packaged macOS build binds its feed', () => {
   assert.deepEqual(calls, [`feed json ${UPDATE_FEED_URL}`, 'check']);
 });
 
-test('a downloaded update is told once and waits for the app to quit', () => {
+test('a downloaded update waits for the app to quit', () => {
   let finish = () => {};
-  let told = 0;
   const { backend, calls } = fakeBackend({
     on: (event: string, listener: (error: Error) => void) => {
       if (event === 'update-downloaded') finish = listener as () => void;
     },
   });
-  const updater = createUpdater({
-    ...feed,
-    loadBackend: () => backend,
-    ready: () => void (told += 1),
-  });
+  const updater = createUpdater({ ...feed, loadBackend: () => backend });
   updater.check();
   updater.check();
-  assert.equal(told, 0);
   finish();
   updater.check();
-  assert.equal(told, 1);
   assert.deepEqual(calls.slice(1), ['check', 'check']);
-  updater.install();
-  assert.equal(calls.at(-1), 'install');
 });
 
 test('an update that can not be made ready is neither offered nor asked for again', () => {
@@ -300,42 +290,13 @@ test('an update that can not be made ready is neither offered nor asked for agai
       throw new Error('still marked');
     },
     failed: () => void seen.push('failed'),
-    ready: () => void seen.push('ready'),
   });
   updater.check();
   finish();
   updater.check();
   assert.deepEqual(seen, ['[updater] still marked', 'failed']);
+  assert.equal(updater.now?.is, 'failed');
   assert.equal(calls.filter((call) => call === 'check').length, 1);
-});
-
-test('after a "no" to the password the updater rests until the next start', () => {
-  const looksAfter = (code: number, domain: string) => {
-    let fail = (_error: Error) => {};
-    let faults = 0;
-    const { backend, calls } = fakeBackend({
-      on: (event: string, listener: (error: Error) => void) => {
-        if (event === 'error') fail = listener;
-      },
-    });
-    const updater = createUpdater({
-      ...feed,
-      loadBackend: () => backend,
-      failed: () => void (faults += 1),
-    });
-    updater.check();
-    fail(Object.assign(new Error('refused'), { code, domain }));
-    updater.check();
-    // The download page can still be offered.
-    assert.equal(faults, 1);
-    return calls.filter((call) => call === 'check').length;
-  };
-  // Cancelled, and no right password.
-  assert.equal(looksAfter(-60006, 'NSOSStatusErrorDomain'), 1);
-  assert.equal(looksAfter(-60005, 'NSOSStatusErrorDomain'), 1);
-  // Any other fault, such as no connection, is tried again.
-  assert.equal(looksAfter(-1009, 'NSURLErrorDomain'), 2);
-  assert.equal(looksAfter(-60006, 'NSURLErrorDomain'), 2);
 });
 
 test('an unsigned build keeps running when macOS refuses updates', () => {

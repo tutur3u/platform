@@ -73,6 +73,8 @@ test('default pre-push includes the shadcn ratchet for ratchet inputs and skips 
   for (const file of [
     'apps/web/src/app/layout.tsx',
     'packages/ui/src/components/ui/button.tsx',
+    'apps/desktop/app/src/main/main.ts',
+    'apps/desktop/app/pages/src/main.tsx',
     'scripts/ci/shadcn-lint.baseline.json',
     '.oxlintrc.shadcn.json',
   ]) {
@@ -93,7 +95,6 @@ test('default pre-push includes the shadcn ratchet for ratchet inputs and skips 
     'apps/docs/build/development-tools/pre-push-checks.mdx',
     'apps/mobile/lib/main.dart',
     'apps/lumen/app/src/ui/main.tsx',
-    'apps/desktop/app/src/main/main.ts',
   ]) {
     let seenSteps = [];
     const { status, logs } = runDefaultPrePush(file, {
@@ -168,6 +169,8 @@ test('every input of the shadcn ratchet selects it', () => {
     'bun.lock',
     '.oxlintrc.shadcn.json',
     'scripts/ci/shadcn-lint.mjs',
+    'apps/desktop/app/src/main/main.ts',
+    'apps/desktop/app/pages/src/main.tsx',
     'scripts/ci/shadcn-lint.baseline.json',
   ]) {
     assert.ok(selectLocalChecks([file]).has('shadcn-lint'), file);
@@ -180,7 +183,6 @@ test('changes the ratchet does not read leave it out', () => {
     'apps/mobile/lib/main.dart',
     'apps/tanstack-web/src/router.tsx',
     'apps/lumen/app/src/ui/main.tsx',
-    'apps/desktop/app/src/main/main.ts',
     'apps/backend/scripts/tool.js',
     '.github/workflows/oxc-check.yaml',
     'scripts/check-changed.js',

@@ -1,10 +1,12 @@
 import {
+  APP_ORIGIN,
   LOGIN_URL,
   NATIVE_CALLBACK_URL,
   OAUTH_CALLBACK_URL,
   OAUTH_START_URL,
   PROTOCOL_SCHEME,
 } from './config.ts';
+import { isLocked, lockTurn } from './lock/state.ts';
 import { isCleanUrlText } from './url-text.ts';
 
 export type OAuthHandoff = {
@@ -44,8 +46,8 @@ const CALLBACK_PARAMS = new Set([
 ]);
 const CODE_PATTERN = /^[A-Za-z0-9._~-]{1,255}$/;
 const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
-const PROVIDER_PATTERN = /^[a-z0-9_:-]{1,64}$/;
-const PENDING_LOGIN_TTL_MS = 10 * 60 * 1000;
+const PROVIDERS = new Set(['google', 'apple', 'github']);
+export const PENDING_LOGIN_TTL_MS = 10 * 60 * 1000;
 
 function parseUrl(raw: string): URL | null {
   try {
@@ -79,7 +81,7 @@ function completionUrlFrom(redirectTo: string | null): string {
 /**
  * Turns a web OAuth start into a system-browser sign-in that returns through
  * the app's protocol. Only `redirect_to` changes: the PKCE verifier stays in
- * the window's cookies, so a code intercepted on the way back is useless.
+ * the window's cookies. This protects requests started by this window only.
  */
 export function prepareOAuthHandoff(raw: string): OAuthStart {
   const url = parseUrl(raw);
@@ -89,7 +91,7 @@ export function prepareOAuthHandoff(raw: string): OAuthStart {
     return { kind: 'rejected', reason: 'credentials-in-url' };
 
   const provider = single(url.searchParams, 'provider');
-  if (!provider || !PROVIDER_PATTERN.test(provider))
+  if (!provider || !PROVIDERS.has(provider))
     return { kind: 'rejected', reason: 'invalid-oauth-provider' };
 
   // Without PKCE the provider flow would return raw tokens to the protocol.
@@ -111,6 +113,20 @@ export function prepareOAuthHandoff(raw: string): OAuthStart {
     kind: 'handoff',
     handoff: { browserUrl: url.href, completionUrl },
   };
+}
+
+// A provider hint can cause an automatic start before the person presses
+// anything. A reload of such a page could also start a second attempt.
+export function isManualLogin(raw: string): boolean {
+  const url = parseUrl(raw);
+  return (
+    !!url &&
+    url.origin === APP_ORIGIN &&
+    !url.username &&
+    !url.password &&
+    /^\/(?:en\/|vi\/)?login\/?$/.test(url.pathname) &&
+    !url.searchParams.has('provider')
+  );
 }
 
 /** Accepts only the exact callback address with Supabase's own parameters. */
@@ -155,10 +171,40 @@ export function parseLoginCallback(raw: string): LoginCallback {
  * are dropped, so another app or page cannot steer the window through them.
  */
 export class PendingLogin {
-  #pending: { completionUrl: string; expiresAt: number } | null = null;
+  #pending: {
+    completionUrl: string;
+    expiresAt: number;
+    turn: number;
+    controller: AbortController;
+    current: () => boolean;
+  } | null = null;
 
-  start(completionUrl: string, now = Date.now()): void {
-    this.#pending = { completionUrl, expiresAt: now + PENDING_LOGIN_TTL_MS };
+  start(
+    completionUrl: string,
+    now = Date.now(),
+    current = () => true
+  ): AbortSignal | null {
+    if (isLocked() || !current()) return null;
+    const prior = this.#pending;
+    if (prior && prior.turn === lockTurn() && now < prior.expiresAt)
+      return null;
+    this.cancel();
+    const controller = new AbortController();
+    this.#pending = {
+      completionUrl,
+      expiresAt: now + PENDING_LOGIN_TTL_MS,
+      current,
+      turn: lockTurn(),
+      controller,
+    };
+    return controller.signal;
+  }
+
+  cancel(attempt?: AbortSignal): void {
+    const pending = this.#pending;
+    if (!pending || (attempt && pending.controller.signal !== attempt)) return;
+    this.#pending = null;
+    pending.controller.abort();
   }
 
   /** The URL that finishes the sign-in, or null when the callback is ignored. */
@@ -167,8 +213,14 @@ export class PendingLogin {
     if (callback.kind === 'rejected') return null;
     const pending = this.#pending;
     if (!pending) return null;
-    this.#pending = null;
-    if (now >= pending.expiresAt) return null;
+    this.cancel();
+    if (
+      !pending.current() ||
+      isLocked() ||
+      pending.turn !== lockTurn() ||
+      now >= pending.expiresAt
+    )
+      return null;
     if (callback.kind === 'error') return LOGIN_URL;
     const url = new URL(pending.completionUrl);
     url.searchParams.set('code', callback.code);

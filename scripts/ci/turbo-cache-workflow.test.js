@@ -19,8 +19,7 @@ test('cache changes and runtime harness changes select automatic Worker qualific
       'scripts/ci/run-with-backoff.sh',
       `.github/workflows/${name}`,
       'tuturuuu.ci.ts',
-      'bun.lock',
-      'package.json',
+      ...(event === 'push' ? ['bun.lock', 'package.json'] : []),
     ]) {
       assert.ok(
         workflow.on[event].paths.some((pattern) =>

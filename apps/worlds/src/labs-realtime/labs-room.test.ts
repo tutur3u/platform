@@ -349,3 +349,59 @@ it('clears orphaned and expired attachments before using room capacity after wak
   expect(f.persistence.loadSnapshot).not.toHaveBeenCalled();
   expect(f.persistence.appendUpdate).not.toHaveBeenCalled();
 });
+
+it('broadcasts presence.leave to remaining peers when an expired socket is closed', async () => {
+  const f = fixture();
+  const shortSocket = await f.connect(0);
+  f.advance(500_000);
+  const longGrant = await issueLabsAdmission(
+    SERVER,
+    async () => ({
+      id: actor(1),
+      role: 'member',
+      sessionExpiresAt: 3_000,
+    }),
+    SECRET,
+    () => 1_500_000,
+    'join'
+  );
+  expect((await f.room.fetch(f.request(longGrant))).ok).toBe(true);
+  const activePeer = f.sockets.at(-1);
+  if (!activePeer) throw new Error('Expected active peer socket');
+  activePeer.messages.length = 0;
+
+  // Expire shortSocket's lease while activePeer stays valid, then trigger via message.
+  f.advance(450_000);
+  await f.room.webSocketMessage(shortSocket, '{"type":"presence.join"}');
+  expect(shortSocket.closed).toBe(1008);
+  expect(activePeer.messages).toEqual([
+    {
+      type: 'presence.leave',
+      participant: { actorId: actor(0), role: 'member' },
+    },
+  ]);
+
+  // Also sweep an expired socket during activeConnections() without a client frame from it.
+  activePeer.messages.length = 0;
+  const secondShort = await issueLabsAdmission(
+    SERVER,
+    async () => ({
+      id: actor(2),
+      role: 'member',
+      sessionExpiresAt: 2_000,
+    }),
+    SECRET,
+    () => 1_950_000,
+    'join'
+  );
+  expect((await f.room.fetch(f.request(secondShort))).ok).toBe(true);
+  const sweptSocket = f.sockets.at(-1);
+  if (!sweptSocket) throw new Error('Expected swept socket');
+  f.advance(60_000);
+  await f.room.webSocketMessage(activePeer, '{"type":"presence.join"}');
+  expect(sweptSocket.closed).toBe(1008);
+  expect(activePeer.messages).toContainEqual({
+    type: 'presence.leave',
+    participant: { actorId: actor(2), role: 'member' },
+  });
+});

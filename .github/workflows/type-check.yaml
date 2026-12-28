@@ -109,7 +109,7 @@ jobs:
           BEFORE_SHA: ${{ steps.changed_files.outputs.changed_files_source == 'main-last-green' && steps.changed_files.outputs.base_sha || github.event.before || github.event.merge_group.base_sha }}
           CHANGED_SOURCE: ${{ steps.changed_files.outputs.changed_files_source }}
         run: |
-          if [ "$CHANGED_SOURCE" = main-last-green-unavailable ]; then
+          if [ "$GITHUB_EVENT_NAME" = merge_group ] || [ "$CHANGED_SOURCE" = main-last-green-unavailable ]; then
             echo "run_checks=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -175,6 +175,7 @@ jobs:
           team: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
 
       - name: Run type check
+        id: compile
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         env:
           TYPECHECK_FILTERS: "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && '--filter=!@tuturuuu/tanstack-web' || (needs.plan.result != 'success' && '--filter=!@tuturuuu/tanstack-web') || needs.plan.outputs.filters || '--filter=!@tuturuuu/tanstack-web' }}"
@@ -196,6 +197,8 @@ jobs:
   # secret (a guarded reference is still shipped to the runner). It shares the
   # `Type Check` context with the variant below; exactly one of them runs.
   type-check-pr:
+    outputs:
+      compile: ${{ steps.compile.outcome }}
     needs: [plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name == 'pull_request' || github.event_name == 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
@@ -270,7 +273,7 @@ jobs:
           BEFORE_SHA: ${{ steps.changed_files.outputs.changed_files_source == 'main-last-green' && steps.changed_files.outputs.base_sha || github.event.before || github.event.merge_group.base_sha }}
           CHANGED_SOURCE: ${{ steps.changed_files.outputs.changed_files_source }}
         run: |
-          if [ "$CHANGED_SOURCE" = main-last-green-unavailable ]; then
+          if [ "$GITHUB_EVENT_NAME" = merge_group ] || [ "$CHANGED_SOURCE" = main-last-green-unavailable ]; then
             echo "run_checks=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -334,6 +337,7 @@ jobs:
           command: bun turbo:local run build --concurrency=4 --filter=@tuturuuu/types --filter=@tuturuuu/supabase --filter=@tuturuuu/internal-api --filter=@tuturuuu/masonry
 
       - name: Run type check
+        id: compile
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         env:
           TYPECHECK_FILTERS: "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && '--filter=!@tuturuuu/tanstack-web' || (needs.plan.result != 'success' && '--filter=!@tuturuuu/tanstack-web') || needs.plan.outputs.filters || '--filter=!@tuturuuu/tanstack-web' }}"
@@ -347,3 +351,27 @@ jobs:
       - name: Report skipped type check
         if: (needs.plan.result == 'success' && needs.plan.outputs.run == 'false' && (github.event_name != 'push' || github.ref != 'refs/heads/main')) || steps.check_config.outputs.should_run != 'true' || steps.release_relevance.outputs.run_checks != 'true'
         run: echo "Type Check heavy steps skipped by CI configuration or release-only detection; no compilation was performed and inline preflight regression tests were not run." >> "$GITHUB_STEP_SUMMARY"
+
+  queue-verdict:
+    name: 'Queue verdict: Types'
+    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+    needs: [plan, type-check-pr]
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Require the planned Types checks
+        env:
+          PASSED: >-
+            ${{ needs.plan.result == 'success' &&
+                needs.plan.outputs.run == needs.plan.outputs.decision &&
+                needs.type-check-pr.result == 'success' &&
+                ((needs.plan.outputs.decision == 'true' && needs.type-check-pr.outputs.compile == 'success') ||
+                 (needs.plan.outputs.decision == 'false' && needs.plan.outputs.uncertain == 'false' &&
+                  needs.plan.outputs.reason == 'no TypeScript workspace is affected' &&
+                  needs.type-check-pr.outputs.compile == 'skipped')) }}
+        run: |
+          if [ "$PASSED" != true ]; then
+            echo "::error::Missing or unsuccessful Types checks for the selected plan."
+            exit 1
+          fi

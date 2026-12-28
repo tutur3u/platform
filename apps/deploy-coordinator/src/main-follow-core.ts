@@ -1,5 +1,6 @@
 import {
   budgetSummary,
+  chargeBudget,
   collectBlockerAlerts,
   computeHasDueWork,
   defaultAppState,
@@ -348,6 +349,41 @@ function dispatch(
         operation.envStopped,
         now
       );
+    case 'deferRecovery': {
+      const row = store.readApp(operation.app);
+      const result = row?.lastOutcome;
+      const queue = row?.queued;
+      if (
+        store.readMeta().stopped ||
+        !row ||
+        row.held ||
+        row.blockedByEnv ||
+        row.liveDiverged ||
+        row.inFlight ||
+        row.exhaustedSha ||
+        result?.outcome !== 'failed' ||
+        result.reason !== 'ENV_DEPLOY_FAILED' ||
+        result.driverRunId !== operation.driver ||
+        result.runId !== operation.publisher ||
+        result.sha !== operation.sha ||
+        result.finishedAt !== operation.finishedAt ||
+        result.deferredBy ||
+        queue?.sha !== result.sha ||
+        queue.attempts !== 0 ||
+        queue.infraRetries !== 0 ||
+        queue.lastError !== 'ENV_DEPLOY_FAILED' ||
+        queue.nextAttemptAt !== operation.nextAttemptAt ||
+        queue.nextAttemptAt <= now
+      )
+        return { applied: false };
+      chargeBudget(store, now);
+      store.writeApp({
+        ...row,
+        lastOutcome: { ...result, deferredBy: operation.recovery },
+        updatedAt: now,
+      });
+      return { applied: true };
+    }
     case 'observeNoGreenSha':
       return observeNoGreenSha(store, now);
     case 'enqueue':
@@ -373,7 +409,8 @@ function dispatch(
         operation.app,
         operation.dispatchId,
         operation.runId,
-        now
+        now,
+        operation.driverRunId
       );
     case 'fail':
       return failDispatch(store, operation, now);

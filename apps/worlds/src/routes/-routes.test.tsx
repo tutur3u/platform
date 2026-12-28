@@ -10,7 +10,7 @@ import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
 import { act, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { labsCopy } from '../components/labs/surface-copy.ts';
-import { labsHandoffHref, mindCopy } from '../components/mind/surface-copy.ts';
+import { mindCopy } from '../components/mind/surface-copy.ts';
 import { renderForTest } from '../components/shell/render-for-test.tsx';
 import { toggleWorldsTheme } from '../components/shell/WorldsPreferenceControls.tsx';
 import { studioCopy } from '../components/studio/surface-copy.ts';
@@ -28,10 +28,10 @@ import { WORLDS_THEME_INIT_SCRIPT } from '../lib/theme-script.ts';
 import {
   provideWorldsData,
   unavailableWorldsData,
+  WorldsDataRequestError,
 } from '../lib/worlds-data.ts';
 import { HomePage } from './index.tsx';
-import { LabsPage, Route as LabsRoute } from './labs.index.tsx';
-import { LabsAccessPage } from './labs.request-access.tsx';
+import { labsErrorIssue, LabsPage, Route as LabsRoute } from './labs.index.tsx';
 import { MindBoardPage } from './mind.$wsId.boards.$boardId.tsx';
 import { loadMindLibrary, MindLibraryPage } from './mind.$wsId.index.tsx';
 import { StudioPage } from './studio.$wsId.tsx';
@@ -77,7 +77,7 @@ const surfaces: Record<string, Surface> = {
         enabled ? { board: { id: 'b1', title: 'Roadmap' }, patches: [] } : null
       }
       onProposePatch={reject}
-      onApplyPatch={noop}
+      onApplyPatch={reject}
       onDiscardPatch={noop}
     />
   ),
@@ -93,22 +93,11 @@ const surfaces: Record<string, Surface> = {
               agents: [],
               economy: null,
               sessions: [],
-              importableBoards: [],
             }
           : null
       }
       selectedServerId={null}
       onSelectServer={noop}
-      onImportBoard={reject}
-    />
-  ),
-  '/labs/request-access': (locale, enabled) => (
-    <LabsAccessPage
-      locale={locale}
-      consolidationEnabled={enabled}
-      status={enabled ? 'none' : null}
-      onSubmit={reject}
-      onRefresh={reject}
     />
   ),
   '/studio/$wsId': (locale, enabled) => (
@@ -134,7 +123,6 @@ const titles = {
   '/mind/$wsId': (locale: 'en' | 'vi') => mindCopy[locale].libraryTitle,
   '/mind/$wsId/boards/$boardId': () => 'Roadmap',
   '/labs': (locale: 'en' | 'vi') => labsCopy[locale].title,
-  '/labs/request-access': (locale: 'en' | 'vi') => labsCopy[locale].accessTitle,
   '/studio/$wsId': (locale: 'en' | 'vi') => studioCopy[locale].title,
 } satisfies Record<keyof typeof surfaces, (locale: 'en' | 'vi') => string>;
 
@@ -267,10 +255,10 @@ describe('route state', () => {
 
 describe('Mind handoff to Labs', () => {
   it.each([undefined, 'team_workspace-1'])(
-    'loads and imports the preselected board for workspace %j',
+    'ignores an old board handoff from workspace %j',
     async (mindWs) => {
       const href = mindWs
-        ? labsHandoffHref(mindWs, 'b1')
+        ? `/worlds/labs?mindWs=${mindWs}&mindBoard=b1`
         : '/worlds/labs?mindBoard=b1';
       const url = new URL(href, 'https://worlds.test');
       url.searchParams.set('server', 's1');
@@ -301,31 +289,141 @@ describe('Mind handoff to Labs', () => {
         agents: [],
         economy: null,
         sessions: [],
-        importableBoards: [{ id: 'b1', title: 'Roadmap' }],
       }));
-      const importMindBoard = vi.fn(async () => {});
       const restore = provideWorldsData({
         ...unavailableWorldsData,
         getLabsWorkspace,
-        importMindBoard,
       });
       try {
         await router.load();
         render(<RouterProvider router={router} />);
-        expect(getLabsWorkspace).toHaveBeenCalledWith('s1', mindWs ?? null);
-        const confirm = document.querySelector<HTMLButtonElement>(
-          '[role="dialog"] button[type="submit"]'
+        expect(getLabsWorkspace).toHaveBeenCalledWith('s1');
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        const importButton = [...document.querySelectorAll('button')].find(
+          (button) => button.textContent === labsCopy.en.importBoard
         );
-        expect(confirm?.disabled).toBe(false);
-        await act(async () => confirm?.click());
-        expect(importMindBoard).toHaveBeenCalledExactlyOnceWith(
-          's1',
-          'b1',
-          mindWs
-        );
+        expect(importButton).toBeUndefined();
       } finally {
         restore();
       }
     }
   );
+});
+
+describe('Mind board actions', () => {
+  const pending = {
+    id: 'p1',
+    summary: 'Add two nodes',
+    additions: 2,
+    removals: 0,
+    state: 'pending' as const,
+  };
+
+  function board(onApplyPatch: (patchId: string) => Promise<void>) {
+    return render(
+      <MindBoardPage
+        locale="vi"
+        consolidationEnabled
+        wsId="personal"
+        detail={{
+          board: { id: 'b1', title: 'Roadmap' },
+          patches: [pending],
+        }}
+        onProposePatch={reject}
+        onApplyPatch={onApplyPatch}
+        onDiscardPatch={noop}
+      />
+    );
+  }
+
+  const applyButton = (container: HTMLElement, label: string) =>
+    [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === label
+    );
+
+  it('blocks a second apply while one runs and reports its failure', async () => {
+    let fail: (error: Error) => void = () => {};
+    const apply = vi.fn(
+      () =>
+        new Promise<void>((_, rejectApply) => {
+          fail = rejectApply;
+        })
+    );
+    const container = board(apply);
+    const copy = mindCopy.vi;
+
+    act(() => applyButton(container, copy.apply)?.click());
+    expect(applyButton(container, copy.applying)?.disabled).toBe(true);
+
+    await act(async () => fail(new Error('forbidden')));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      copy.patchFailed
+    );
+    expect(applyButton(container, copy.apply)?.disabled).toBe(false);
+    expect(apply).toHaveBeenCalledExactlyOnceWith('p1');
+  });
+
+  it('stays applied while the board reloads', async () => {
+    const container = board(async () => {});
+    const copy = mindCopy.vi;
+
+    await act(async () => applyButton(container, copy.apply)?.click());
+    // The detail prop still says pending until the background reload lands.
+    expect(container.textContent).toContain(copy.patchApplied);
+    expect(applyButton(container, copy.apply)).toBeUndefined();
+  });
+
+  it('offers no Mind handoff to Labs', () => {
+    expect(board(reject).textContent).not.toContain(mindCopy.vi.sendToLabs);
+  });
+
+  it('turns Labs 403 and unavailable errors into clear page states', () => {
+    expect(labsErrorIssue(new WorldsDataRequestError(401))).toBe('signed-out');
+    expect(labsErrorIssue(new WorldsDataRequestError(403))).toBe('forbidden');
+    expect(labsErrorIssue(new WorldsDataRequestError(404))).toBe('unavailable');
+    expect(labsErrorIssue(new Error('offline'))).toBe('unavailable');
+
+    const forbidden = render(
+      <LabsPage
+        locale="en"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="forbidden"
+        selectedServerId={null}
+        onSelectServer={noop}
+      />
+    );
+    expect(heading(forbidden)).toBe(labsCopy.en.accessRequiredTitle);
+    expect(forbidden.querySelector('a')).toBeNull();
+    const signedOut = render(
+      <LabsPage
+        locale="en"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="signed-out"
+        selectedServerId={null}
+        onSelectServer={noop}
+      />
+    );
+    expect(heading(signedOut)).toBe(labsCopy.en.signInTitle);
+    expect(signedOut.querySelector('a')?.getAttribute('href')).toContain(
+      '/worlds/login?nextUrl='
+    );
+
+    const unavailable = render(
+      <LabsPage
+        locale="vi"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="unavailable"
+        selectedServerId={null}
+        onSelectServer={noop}
+        onRetry={noop}
+      />
+    );
+    expect(heading(unavailable)).toBe(labsCopy.vi.unavailableTitle);
+    expect(unavailable.querySelector('button')?.textContent).toBe(
+      labsCopy.vi.retry
+    );
+  });
 });

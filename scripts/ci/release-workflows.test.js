@@ -87,7 +87,6 @@ test('external app validation supersedes main and preserves production evidence'
 
 test('CI workflows use main instead of retired staging branch filters', () => {
   const workflowsWithoutStagingBranchFilters = [
-    'branch-name-check.yaml',
     'codeql.yml',
     'docker-setup-check.yaml',
     'supabase-production.yaml',
@@ -296,15 +295,6 @@ test('Docker-backed E2E remains paused for push and manual dispatch', () => {
       /if: \$\{\{ false \}\}/
     );
   }
-});
-
-test('branch name check allows release-please generated branches', () => {
-  const workflow = fs.readFileSync(
-    path.join(repoRoot, '.github', 'workflows', 'branch-name-check.yaml'),
-    'utf8'
-  );
-
-  assert.match(workflow, /\^release-please--branches--\.\+/);
 });
 
 test('Release Please workflow is production-scoped and prefers bot token', () => {
@@ -948,9 +938,15 @@ test('package publish workflows release from main version bumps', () => {
       assertNeedsReferencesAreDeclared({ jobBlock, jobName, workflowName });
     }
 
-    assert.match(workflow, /\n {2}push:\n {4}branches:\s*\[main\]/);
-    assert.match(workflow, new RegExp(`"${packagePath}/package\\.json"`));
-    assert.match(workflow, new RegExp(`"\\.github/workflows/${workflowName}"`));
+    assert.doesNotMatch(workflow, /^  push:/m);
+    assert.match(workflow, /^  workflow_dispatch:/m);
+    assert.ok(
+      workflow.includes(`PACKAGE_MANIFEST: "${packagePath}/package.json"`)
+    );
+    assert.ok(checkVersionBumpJob.includes('inputs.source_sha == github.sha'));
+    assert.ok(
+      releaseGateJob.includes('HOURLY_SOURCE_SHA: ${{ inputs.source_sha }}')
+    );
     assert.match(
       workflow,
       /\nconcurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: false\n/

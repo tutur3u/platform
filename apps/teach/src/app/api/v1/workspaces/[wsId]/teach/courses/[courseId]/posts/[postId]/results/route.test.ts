@@ -11,6 +11,7 @@ const BINH = id(5);
 const OUTSIDER = id(6);
 
 const state = vi.hoisted(() => ({
+  conflict: false,
   can: true,
   deleted: [] as string[],
   emailed: [] as string[],
@@ -95,7 +96,24 @@ vi.mock('@/lib/api-auth', () => ({
 }));
 vi.mock('@tuturuuu/education-core/teach/api', () => ({
   requireTeachWorkspaceAccess: async () => {
-    const db = { from: table };
+    const db = { from: table, rpc: async (name: string, args: {
+      p_post_id: string;
+      p_can_approve: boolean;
+      p_changes: { user_id: string; expected: unknown; blank: boolean; patch: Record<string, unknown> }[];
+    }) => {
+      expect(name).toBe('save_teach_results');
+      expect(args.p_can_approve).toBe(state.can);
+      if (state.conflict) return { error: { code: 'PT409' } };
+      for (const change of args.p_changes) {
+        expect(change.expected).toEqual(state.saved.find(row => row.user_id === change.user_id) ?? null);
+        if (change.blank && !state.emailed.includes(change.user_id)) {
+          if (change.expected) state.deleted.push(change.user_id);
+        } else {
+          state.written.push({ ...change.patch, post_id: args.p_post_id });
+        }
+      }
+      return { error: null };
+    } };
     return {
       can: (permission: string) => permission !== 'approve_posts' || state.can,
       normalizedWsId: id(8),
@@ -129,6 +147,7 @@ async function save(...results: object[]) {
 
 beforeEach(() => {
   Object.assign(state, {
+    conflict: false,
     can: true,
     deleted: [],
     emailed: [],
@@ -152,14 +171,12 @@ it('saves a mark as homework done, waiting for approval', async () => {
   ]);
 });
 
-it('ends an approval when someone who cannot approve changes the mark', async () => {
-  state.can = false;
-  state.saved = [{ ...result(AN, 7), approval_status: 'APPROVED' }];
-  expect(await save(result(AN, 8))).toBe(200);
-  expect(state.written[0]).toMatchObject({
-    approval_status: 'PENDING',
-    approved_by: null,
-  });
+it('reports conflicts without retrying stale edits or deletions', async () => {
+  state.conflict = true;
+  state.saved = [result(AN, 7)];
+  expect(await save(result(AN, null))).toBe(409);
+  expect(state.written).toEqual([]);
+  expect(state.deleted).toEqual([]);
 });
 
 it('refuses a mark above the maximum before it removes anything', async () => {

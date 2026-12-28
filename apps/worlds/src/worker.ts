@@ -4,6 +4,7 @@ import {
   worldsBuild,
   worldsBuildInfoResponse,
 } from './build-info.ts';
+import { isLabsPagePath, serveLabsPage } from './labs-page.ts';
 import { handleWorldsDashboard } from './dashboard/server.ts';
 import {
   createLabsRoom,
@@ -126,6 +127,18 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
           status: 308,
           headers: { Location: labsPath + search },
         });
+      if (isLabsPagePath(pathname)) {
+        if (!isWorldsConsolidationEnabled(env)) {
+          // Only the canonical page can show the public, data-free feature gate.
+          if (/^\/worlds\/labs\/?$/u.test(pathname))
+            return handler.fetch(request);
+          return new Response(null, {
+            status: 404,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+        }
+        return serveLabsPage(request, () => handler.fetch(request));
+      }
       const dashboard = handleWorldsDashboard(request);
       if (dashboard) return dashboard;
       return handler.fetch(request);

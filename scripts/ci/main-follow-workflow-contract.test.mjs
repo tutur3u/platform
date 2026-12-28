@@ -130,7 +130,7 @@ test('N3 + N4 + N7: hourly or manual wake only, schedule fast-exit before checko
   const yaml = readWorkflow(DRIVER_FILE);
 
   // N3: Only an hourly timer and manual dispatch can start the driver
-  assert.match(yaml, /schedule:\s*\n\s*-\s*cron:\s*['"]17 \* \* \* \*['"]/u);
+  assert.match(yaml, /schedule:\s*\n\s*-\s*cron:\s*['"]0 \* \* \* \*['"]/u);
   assert.doesNotMatch(yaml, /^\s*deployment_status:/mu);
   // Fast-exit Job 0 (`check-due`) exists and runs BEFORE checkout on schedule
   assert.match(yaml, /^\s{2}check-due:/mu);

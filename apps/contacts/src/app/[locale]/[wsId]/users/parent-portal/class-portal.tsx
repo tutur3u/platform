@@ -40,6 +40,7 @@ import {
   GROUPS,
   type Group,
   isFiltered,
+  itemKey,
   linkOf,
   monthsOf,
   NO_FILTERS,
@@ -141,12 +142,15 @@ export function ClassPortal({
     return queryClient.invalidateQueries({ queryKey: base });
   };
   const send = useMutation({
-    mutationFn: ({ plan }: { plan: SendPlan; classIds: string[] }) =>
+    mutationFn: ({ plan, attachments }: { plan: SendPlan; classIds: string[]; attachments: Set<string> }) =>
       publishToFamilies(
         wsId,
         plan.families.map(({ family, items }) => ({
           verificationId: family.verificationId as string,
-          items,
+          items: items.map((item) => ({
+            ...item,
+            attachmentDigest: attachments.has(itemKey(family, item)) ? item.attachmentDigest ?? null : null,
+          })),
         })),
         true,
         setDone
@@ -159,28 +163,13 @@ export function ClassPortal({
       );
       const errorOf = (family: ClassFamily) =>
         errors.get(family.verificationId ?? '');
-      const written = new Map(
-        results.flatMap((result) =>
-          'published' in result
-            ? [[result.verificationId, result.published]]
-            : []
-        )
-      );
       const reached = plan.families.filter(({ family }) => !errorOf(family));
       setOutcome({
         classIds,
         sent: reached.reduce((total, { items }) => total + items.length, 0),
-        // Taking back an update would hide what the family read before it. When
-        // the server skipped an item, a colleague shared it first.
-        added: reached.flatMap(({ family, items }) =>
-          written.get(family.verificationId as string) === items.length
-            ? items
-                .filter((item) => item.release_state !== 'published')
-                .map(({ kind, source_id }) => ({
-                  verificationId: family.verificationId as string,
-                  kind,
-                  source_id,
-                }))
+        added: results.flatMap((result) =>
+          'added' in result
+            ? result.added.map((receipt) => ({ ...receipt, verificationId: result.verificationId }))
             : []
         ),
         parents: new Set(reached.map(({ family }) => family.parentId)).size,
@@ -198,40 +187,7 @@ export function ClassPortal({
     },
   });
   const undo = useMutation({
-    mutationFn: async ({ added, classIds }: SendOutcome) => {
-      // The release IDs exist only since the send, so read them back.
-      const fresh = await Promise.all(
-        classIds.map((id) => readPortalClass(wsId, id))
-      );
-      const wanted = new Set(
-        added.map((item) =>
-          [item.verificationId, item.kind, item.source_id].join('/')
-        )
-      );
-      const releases = new Map<string, string>();
-      for (const { families } of fresh) {
-        for (const { items, verificationId } of families) {
-          for (const item of items) {
-            const key = [verificationId, item.kind, item.source_id].join('/');
-            if (
-              wanted.has(key) &&
-              verificationId &&
-              item.release_id &&
-              item.release_state !== 'revoked'
-            ) {
-              releases.set(item.release_id, verificationId);
-            }
-          }
-        }
-      }
-      return withdrawReleases(
-        wsId,
-        [...releases].map(([releaseId, verificationId]) => ({
-          releaseId,
-          verificationId,
-        }))
-      );
-    },
+    mutationFn: ({ added }: SendOutcome) => withdrawReleases(wsId, added),
     onSuccess: (failed) => {
       if (failed > 0) {
         toast.error(t('by_class.undo_failed', { count: failed }));
@@ -521,7 +477,7 @@ export function ClassPortal({
           done={done}
           filtered={isFiltered(filters)}
           onClose={() => setAsking(null)}
-          onConfirm={() => send.mutate(asking)}
+          onConfirm={(attachments) => send.mutate({ ...asking, attachments })}
           open
           pending={send.isPending}
           plan={asking.plan}

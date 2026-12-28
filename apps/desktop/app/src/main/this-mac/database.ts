@@ -9,24 +9,17 @@ import {
   moveNew,
   remove,
 } from './disk.ts';
+import { FORMATS } from './formats.ts';
+import { COLUMNS } from './apps/columns.ts';
+import { APPS } from './apps/list.ts';
 
 export type Db = Database.Database;
 
 /** A higher one belongs to a newer app and is left untouched. */
-export const FORMAT = 1;
+export const FORMAT = Math.max(...FORMATS);
+/** A new store begins with this one, so an older app can read it as well. */
+const FIRST_FORMAT = 1;
 export const LOGS = ['-wal', '-shm'] as const;
-
-const COLUMNS = `
-  created_at INTEGER NOT NULL,
-  changed_at INTEGER NOT NULL,
-  deleted_at INTEGER,
-  -- How many days the app had been used at the deletion.
-  deleted_on INTEGER,
-  -- What was deleted in one step comes back in one step.
-  deletion TEXT,
-  state TEXT NOT NULL DEFAULT 'here' CHECK (state IN ('here', 'moved')),
-  CHECK ((deleted_at IS NULL) = (deleted_on IS NULL)),
-  CHECK ((deleted_at IS NULL) = (deletion IS NULL))`;
 
 /** The bytes of everything a person wrote in an entry. */
 const SIZE = {
@@ -34,17 +27,27 @@ const SIZE = {
     `octet_length(${row}.name) + octet_length(${row}.description)`,
   events: (row: string) =>
     `octet_length(${row}.title) + octet_length(${row}.description) + octet_length(${row}.location)`,
+  notes: (row: string) =>
+    `octet_length(${row}.title) + octet_length(${row}.content) + octet_length(${row}.text)`,
+  contacts: (row: string) =>
+    ['name', 'company', 'phones', 'emails', 'address', 'note']
+      .map((column) => `octet_length(${row}.${column})`)
+      .join(' + '),
 };
+type EntryTable = keyof typeof SIZE;
 
-const counting = (table: keyof typeof SIZE) => `
+const counting = (
+  table: string,
+  size: (row: string) => string = SIZE[table as EntryTable]
+) => `
   CREATE TRIGGER ${table}_added AFTER INSERT ON ${table} BEGIN
-    UPDATE totals SET entries = entries + 1, bytes = bytes + ${SIZE[table]('new')};
+    UPDATE totals SET entries = entries + 1, bytes = bytes + ${size('new')};
   END;
   CREATE TRIGGER ${table}_changed AFTER UPDATE ON ${table} BEGIN
-    UPDATE totals SET bytes = bytes - (${SIZE[table]('old')}) + ${SIZE[table]('new')};
+    UPDATE totals SET bytes = bytes - (${size('old')}) + ${size('new')};
   END;
   CREATE TRIGGER ${table}_removed AFTER DELETE ON ${table} BEGIN
-    UPDATE totals SET entries = entries - 1, bytes = bytes - (${SIZE[table]('old')});
+    UPDATE totals SET entries = entries - 1, bytes = bytes - (${size('old')});
   END;`;
 
 const TABLES = `
@@ -115,6 +118,57 @@ const TABLES = `
   ${counting('tasks')}
   ${counting('events')}`;
 
+/** `text` says the same as `content`, for the search and for lists. */
+const NOTES = `
+  CREATE TABLE notes (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    archived INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    ${COLUMNS}
+  ) STRICT;
+  CREATE INDEX notes_by_change ON notes (changed_at);
+  ${counting('notes')}`;
+
+/** A phone number or an address of mail stands on a line of its own. */
+const CONTACTS = `
+  CREATE TABLE contacts (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    company TEXT NOT NULL,
+    phones TEXT NOT NULL,
+    emails TEXT NOT NULL,
+    birthday TEXT,
+    address TEXT NOT NULL,
+    note TEXT NOT NULL,
+    ${COLUMNS}
+  ) STRICT;
+  ${counting('contacts')}`;
+
+/**
+ * The tables that came with each format, made together. Never change a
+ * released one.
+ */
+const STEPS: { format: number; tables: string[]; sql: string }[] = [
+  { format: 2, tables: ['notes'], sql: NOTES },
+  { format: 3, tables: ['contacts'], sql: CONTACTS },
+  ...APPS.map(({ format, kinds, sql, tables = [] }) => ({
+    format,
+    tables: [...kinds.map(({ table }) => table), ...tables],
+    sql: [
+      sql,
+      ...kinds.map(({ table, texts }) =>
+        counting(table, (row) =>
+          ['0', ...texts.map((name) => `octet_length(${row}.${name})`)].join(
+            ' + '
+          )
+        )
+      ),
+    ].join('\n'),
+  })),
+];
+
 /** What must hold while the store is open; read back at every opening. */
 const SETTINGS = {
   synchronous: 2,
@@ -159,11 +213,17 @@ function unlock(path: string, key: Buffer, create: boolean): Db {
 export const openDatabase = (path: string, key: Buffer): Db =>
   unlock(path, key, false);
 
+/** It is read for each entry of an import, so its command is kept. */
+const metaOf = new WeakMap<Db, ReturnType<Db['prepare']>>();
+
 /** The value of one line in `meta`. */
 export function meta(db: Db, name: string): string | null {
-  const row = db.prepare('SELECT value FROM meta WHERE name = ?').get(name) as
-    | { value: string }
-    | undefined;
+  let read = metaOf.get(db);
+  if (!read) {
+    read = db.prepare('SELECT value FROM meta WHERE name = ?');
+    metaOf.set(db, read);
+  }
+  const row = read.get(name) as { value: string } | undefined;
   return row?.value ?? null;
 }
 
@@ -198,9 +258,9 @@ export function createDatabase(
     db.transaction(() => {
       db.exec(TABLES);
       setMeta(db, 'place', place);
-      setMeta(db, 'format', FORMAT);
+      setMeta(db, 'format', FIRST_FORMAT);
       // The oldest format an app must know to read this file.
-      setMeta(db, 'readable_from', FORMAT);
+      setMeta(db, 'readable_from', FIRST_FORMAT);
       setMeta(db, 'copies', 0);
       fill(db);
     })();
@@ -216,6 +276,45 @@ export function createDatabase(
   flush(dirname(path));
 }
 
+const WITHOUT_KIND = new Set(APPS.flatMap(({ tables = [] }) => tables));
+
+/** The tables of a later format that this file has, by name. */
+const laterTables = (db: Db): string[] =>
+  (meta(db, 'tables') ?? '').split(' ').filter(Boolean);
+
+/** The tables of what a person writes and dates; lists are not among them. */
+export function entryTables(db: Db): string[] {
+  const here = new Set(laterTables(db));
+  // Always in the same order, whichever came first: some point to others.
+  const later = STEPS.flatMap(({ tables }) => tables);
+  return [
+    'tasks',
+    'events',
+    ...later.filter((table) => here.has(table) && !WITHOUT_KIND.has(table)),
+  ];
+}
+
+/** Lists, tasks and events are always there. */
+export const hasTable = (db: Db, table: string): boolean =>
+  ['lists', 'tasks', 'events', ...laterTables(db)].includes(table);
+
+/**
+ * Gives a store this table, and only this one. Only in the same step as the
+ * first entry in it: whoever writes none keeps a file that an older app can
+ * open.
+ */
+export function addTable(db: Db, table: string): void {
+  if (hasTable(db, table)) return;
+  if (!db.inTransaction) throw new Error('Only together with an entry');
+  const step = STEPS.find(({ tables }) => tables.includes(table));
+  if (!step) throw new Error('No format has this table');
+  db.exec(step.sql);
+  setMeta(db, 'tables', [...laterTables(db), ...step.tables].join(' '));
+  const format = Math.max(Number(meta(db, 'format')), step.format);
+  setMeta(db, 'format', format);
+  setMeta(db, 'readable_from', format);
+}
+
 /** In memory only: to count what an import into a new place would add. */
 export function memoryDatabase(): Db {
   const db = new Database(':memory:');
@@ -225,7 +324,7 @@ export function memoryDatabase(): Db {
 }
 
 export type Checked =
-  | { state: 'good'; entries: number; changed: number | null }
+  | { state: 'good'; format: number; entries: number; changed: number | null }
   | { state: 'too-new' | 'damaged' };
 
 const damaged = { state: 'damaged' } as const;
@@ -236,7 +335,7 @@ const isDamage = (error: unknown): boolean =>
     (error as { code?: string } | null)?.code ?? ''
   );
 
-const NAMES = 'meta lists list_ids tasks events moves days totals'.split(' ');
+const NAMES = 'meta lists list_ids moves days totals'.split(' ');
 
 /** SQLite calls an empty file a healthy database, so its word isn't enough. */
 export function examine(db: Db, place: string): Checked {
@@ -246,18 +345,27 @@ export function examine(db: Db, place: string): Checked {
   if (!found.has('meta') || meta(db, 'place') !== place) return damaged;
   const format = Number(meta(db, 'format'));
   if (!Number.isSafeInteger(format) || format < 1) return damaged;
-  if (format > FORMAT) return { state: 'too-new' };
-  if (!NAMES.every((name) => found.has(name))) return damaged;
+  // Whoever doesn't know a table would leave it out of an export.
+  const known = new Set(STEPS.flatMap(({ tables }) => tables));
+  if (format > FORMAT || laterTables(db).some((name) => !known.has(name)))
+    return { state: 'too-new' };
+  const names = [...NAMES, 'tasks', 'events', ...laterTables(db)];
+  if (!names.every((name) => found.has(name))) return damaged;
+  // Nobody would miss what stands in a table that the file doesn't name.
+  if ([...known].some((name) => found.has(name) && !names.includes(name)))
+    return damaged;
   if (db.pragma('integrity_check', { simple: true }) !== 'ok') return damaged;
   const facts = db
     .prepare(
-      `SELECT count(*) AS entries, max(at) AS changed FROM (
-        SELECT max(changed_at, coalesce(deleted_at, 0)) AS at FROM tasks
-        UNION ALL
-        SELECT max(changed_at, coalesce(deleted_at, 0)) FROM events)`
+      `SELECT count(*) AS entries, max(at) AS changed FROM (${entryTables(db)
+        .map(
+          (table) =>
+            `SELECT max(changed_at, coalesce(deleted_at, 0)) AS at FROM ${table}`
+        )
+        .join(' UNION ALL ')})`
     )
     .get() as { entries: number; changed: number | null };
-  return { state: 'good', ...facts };
+  return { state: 'good', format, ...facts };
 }
 
 /**

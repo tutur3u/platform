@@ -7,6 +7,9 @@ export const generationLimits = {
   assetCount: 256,
   mapExtent: 10_000,
   assetBytes: 8 * 1024 * 1024,
+  textAssetBytes: 16 * 1024,
+  imageAssetBytes: 1024 * 1024,
+  imageMaxSide: 1024,
   attempts: 3,
   attemptMs: 30_000,
 } as const;

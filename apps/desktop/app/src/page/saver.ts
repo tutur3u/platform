@@ -1,3 +1,4 @@
+import { watchDraft } from './draft.ts';
 import type { Failure } from '../main/this-mac/calls.ts';
 import { ask } from './api.ts';
 import { button, h, marked } from './dom.ts';
@@ -19,6 +20,7 @@ export function notSaved(
     'disk-full': [t.failDisk, t.failDiskText],
     full: [t.failFull, t.failFullText],
     'not-allowed': [t.failOther, t.failOtherText],
+    changed: [t.failOther, t.failOtherText],
     failed: [t.failOther, t.failOtherText],
   }[why] as [string, string];
   const copy = button(t.copyText, () => void ask('copyText', { text: text() }));
@@ -53,6 +55,11 @@ export class Saver {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #last: Promise<boolean> = Promise.resolve(true);
   #failed = false;
+  #revision = 0;
+  /** Fields whose text is too long. It waits here; the others are saved. */
+  readonly #held = new Set<string>();
+  /** What the store has taken so far. */
+  readonly #saved: Fields = {};
 
   constructor(options: SaverOptions) {
     this.#options = options;
@@ -61,6 +68,7 @@ export class Saver {
 
   /** While typing. */
   later(fields: Fields): void {
+    this.#revision++;
     Object.assign(this.#waiting, fields);
     this.#show(this.#options.t.saving);
     clearTimeout(this.#timer);
@@ -68,7 +76,31 @@ export class Saver {
   }
 
   now(fields: Fields): void {
+    this.#revision++;
     Object.assign(this.#waiting, fields);
+    void this.save();
+  }
+
+  /** Whether the text of a field is too long to be sent. */
+  hold(name: string, isHeld: boolean): void {
+    this.#revision++;
+    if (isHeld) this.#held.add(name);
+    // The long text itself must not go out now; the shorter one follows.
+    else if (this.#held.delete(name)) delete this.#waiting[name];
+  }
+
+  /** Gives up what was typed in a field. Only the same edit can be discarded. */
+  async drop(
+    name: string,
+    current: () => boolean,
+    restore: (value: unknown) => void
+  ): Promise<void> {
+    // A shorter text from before may still be on its way to the store.
+    await this.#last;
+    if (!current()) return;
+    this.#held.delete(name);
+    delete this.#waiting[name];
+    restore(this.#saved[name]);
     void this.save();
   }
 
@@ -79,24 +111,49 @@ export class Saver {
     return this.#last;
   }
 
-  /** Tries again. Who saw before that it can't be saved may leave anyway. */
+  /**
+   * Tries again. Who saw before that it can't be saved may leave anyway, but
+   * not from a text that is too long: that one can be shortened or given up.
+   */
   async leave(save: () => Promise<boolean>): Promise<boolean> {
     const seen = this.#failed;
-    return (await save()) || seen;
+    const pending = save();
+    const current = watchDraft(
+      () => this.#options,
+      () => this.#revision
+    );
+    const done = await pending;
+    return current() && (done || (seen && this.#held.size === 0));
   }
 
   async #send(): Promise<boolean> {
-    const fields = this.#waiting;
-    if (Object.keys(fields).length === 0) return true;
-    this.#waiting = {};
     const { t, kind, id, text, saved } = this.#options;
+    const fields: Fields = {};
+    const held: Fields = {};
+    for (const [name, value] of Object.entries(this.#waiting))
+      (this.#held.has(name) ? held : fields)[name] = value;
+    if (Object.keys(fields).length === 0) {
+      const isDone = Object.keys(held).length === 0;
+      this.#show(isDone ? t.saved : t.notSaved);
+      this.#failed = false;
+      this.message.hidden = true;
+      return isDone;
+    }
+    const current = watchDraft(
+      () => this.#options,
+      () => this.#revision
+    );
+    this.#waiting = held;
     const answer = await ask('change', { kind, id, fields });
     if (answer.ok) {
       this.#failed = false;
       this.message.hidden = true;
-      if (Object.keys(this.#waiting).length === 0) this.#show(t.saved);
+      Object.assign(this.#saved, fields);
+      const isHeld = this.#held.size > 0;
+      if (isHeld) this.#show(t.notSaved);
+      else if (Object.keys(this.#waiting).length === 0) this.#show(t.saved);
       saved();
-      return true;
+      return !isHeld && current();
     }
     // What was typed in the meantime is newer.
     this.#waiting = { ...fields, ...this.#waiting };

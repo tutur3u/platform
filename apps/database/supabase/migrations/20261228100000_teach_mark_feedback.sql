@@ -14,22 +14,48 @@ revoke select on table public.user_indicators from anon, authenticated;
 grant select (user_id, indicator_id, value, creator_id, created_at)
   on table public.user_indicators to authenticated;
 
--- One place holds the draft comment on a gradebook mark. Drafts written in the
--- Parent Portal move to their marks; the table keeps the drafts on tests.
-update public.user_indicators mark
-set feedback = note.comment
-from private.parent_portal_exam_comments note
-join public.workspace_user_linked_users link
-  on link.platform_user_id = note.student_id and link.ws_id = note.ws_id
-where note.metric_id = mark.indicator_id and link.virtual_user_id = mark.user_id;
-
-delete from private.parent_portal_exam_comments note
-using public.workspace_user_linked_users link, public.user_indicators mark
-where link.platform_user_id = note.student_id and link.ws_id = note.ws_id
-  and mark.indicator_id = note.metric_id and mark.user_id = link.virtual_user_id;
+-- Move only one-to-one bindings. Keep unresolved rows with their original
+-- identity and audit fields until staff reconcile them.
+lock table private.parent_portal_exam_comments in access exclusive mode;
+lock table public.workspace_user_linked_users in share mode;
+create view private.parent_portal_metric_bindings with (security_invoker = true) as
+  select ws_id, platform_user_id, virtual_user_id, created_at
+  from (
+    select l.*,
+      count(*) over (partition by ws_id, platform_user_id) as contacts,
+      count(*) over (partition by ws_id, virtual_user_id) as accounts
+    from public.workspace_user_linked_users l
+  ) links where contacts = 1 and accounts = 1;
+revoke all on private.parent_portal_metric_bindings from public, anon, authenticated, service_role;
 
 alter table private.parent_portal_exam_comments
   rename to parent_portal_attempt_comments;
+
+-- tuturuuu: no-grant (internal)
+create function private.move_unambiguous_mark_feedback() returns void
+language sql set search_path = pg_catalog, pg_temp as $$
+with moved as (
+  update public.user_indicators mark
+  set feedback = note.comment
+  from private.parent_portal_attempt_comments note
+  join private.parent_portal_metric_bindings link
+    on link.platform_user_id = note.student_id and link.ws_id = note.ws_id
+  join public.user_group_metrics metric on metric.id = note.metric_id and metric.ws_id = note.ws_id
+  join public.workspace_users contact on contact.id = link.virtual_user_id and contact.ws_id = note.ws_id
+  where mark.indicator_id = note.metric_id and mark.user_id = link.virtual_user_id
+    and mark.feedback is null and contact.archived is false and link.created_at <= note.updated_at
+  returning note.id
+)
+delete from private.parent_portal_attempt_comments note using moved where note.id = moved.id;
+
+$$;
+revoke all on function private.move_unambiguous_mark_feedback() from public,anon,authenticated,service_role;
+select private.move_unambiguous_mark_feedback();
+
+create view private.parent_portal_unresolved_feedback with (security_invoker = true) as
+  select id, ws_id, student_id, metric_id, updated_at
+  from private.parent_portal_attempt_comments where metric_id is not null;
+revoke all on private.parent_portal_unresolved_feedback from public, anon, authenticated, service_role;
 
 -- Every draft comment on a test or mark, by the account of the student.
 create view private.parent_portal_exam_comments
@@ -41,7 +67,7 @@ with (security_invoker = true) as
   select metric.ws_id, link.platform_user_id, null::uuid, metric.id, mark.feedback
   from public.user_indicators mark
   join public.user_group_metrics metric on metric.id = mark.indicator_id
-  join public.workspace_user_linked_users link
+  join private.parent_portal_metric_bindings link
     on link.virtual_user_id = mark.user_id and link.ws_id = metric.ws_id
   where mark.feedback is not null;
 revoke all on table private.parent_portal_exam_comments
@@ -88,6 +114,10 @@ begin
   end if;
 
   if p_kind = 'metric' then
+    if exists (select from private.parent_portal_unresolved_feedback where metric_id = p_source_id
+      and student_id = family.student_id and ws_id = p_ws_id) then
+      raise exception 'metric_feedback_pending' using errcode = 'PT409';
+    end if;
     update public.user_indicators mark set feedback = cleaned
     where mark.indicator_id = p_source_id and mark.user_id = family.contact_id;
   elsif cleaned is null then
@@ -148,6 +178,13 @@ begin
     return false;
   end if;
 
+  -- An edit to an existing mark need not take a lock on the column.
+  perform 1 from public.user_indicators mark
+  where mark.indicator_id = metric.id order by mark.user_id for update;
+
+  if exists (select from private.parent_portal_unresolved_feedback where metric_id = metric.id) then
+    raise exception 'metric_feedback_pending' using errcode = 'PT409';
+  end if;
   insert into private.removed_user_group_metrics (id, ws_id, group_id, name, removed_by, content)
   values (metric.id, metric.ws_id, metric.group_id, metric.name, p_actor, jsonb_build_object(
     'metric', to_jsonb(metric),
@@ -171,6 +208,7 @@ set search_path = pg_catalog, pg_temp
 as $$
 declare
   saved jsonb;
+  restored_id uuid := gen_random_uuid();
 begin
   delete from private.removed_user_group_metrics r
   where r.id = p_metric_id and r.ws_id = p_ws_id and r.group_id = p_group_id
@@ -182,19 +220,19 @@ begin
 
   insert into public.user_group_metrics
     (id, name, unit, ws_id, created_at, factor, group_id, is_weighted)
-  select m.id, m.name, m.unit, p_ws_id, m.created_at, m.factor, p_group_id, m.is_weighted
+  select restored_id, m.name, m.unit, p_ws_id, m.created_at, m.factor, p_group_id, m.is_weighted
   from jsonb_populate_record(null::public.user_group_metrics, saved -> 'metric') m;
   insert into public.user_indicators
     (user_id, indicator_id, value, creator_id, created_at, feedback)
-  select mark.user_id, p_metric_id, mark.value,
-    (select c.id from public.workspace_users c where c.id = mark.creator_id),
+  select mark.user_id, restored_id, mark.value,
+    (select c.id from public.workspace_users c where c.id = mark.creator_id and c.ws_id = p_ws_id),
     mark.created_at, mark.feedback
   from jsonb_populate_recordset(null::public.user_indicators, saved -> 'marks') mark
   join public.workspace_users student on student.id = mark.user_id and student.ws_id = p_ws_id;
   insert into private.user_group_metric_category_links (category_id, metric_id)
-  select category.id, p_metric_id
+  select category.id, restored_id
   from jsonb_array_elements_text(saved -> 'categories') kept(id)
-  join private.user_group_metric_categories category on category.id = kept.id::uuid;
+  join private.user_group_metric_categories category on category.id = kept.id::uuid and category.ws_id = p_ws_id;
   return true;
 end;
 $$;
@@ -248,3 +286,93 @@ grant execute on function private.remove_user_group_metric(uuid, uuid, uuid, uui
 grant execute on function private.restore_user_group_metric(uuid, uuid, uuid) to service_role;
 -- tuturuuu: reviewed(function-grant): private.user_group_post_marking_progress(uuid) review=service-role-teach-gradebook-read
 grant execute on function private.user_group_post_marking_progress(uuid) to service_role;
+
+-- The service validates marks and merges omitted homework fields against the
+-- snapshot supplied below. Any intervening edit invalidates the entire batch.
+create function private.save_teach_results(
+  p_ws_id uuid, p_group_id uuid, p_post_id uuid, p_actor uuid,
+  p_can_approve boolean, p_homework jsonb, p_changes jsonb
+) returns void language plpgsql security definer
+set search_path = pg_catalog, pg_temp
+set timezone = 'UTC' as $$
+declare
+  change jsonb;
+  pupil uuid;
+  saved private.user_group_post_checks%rowtype;
+  proposed private.user_group_post_checks%rowtype;
+  present boolean;
+  clear boolean;
+  reset_needed boolean;
+  needs_approval boolean;
+begin
+  perform 1 from private.user_group_posts p join public.workspace_user_groups g on g.id = p.group_id
+    where p.id = p_post_id and p.group_id = p_group_id and g.ws_id = p_ws_id
+      and to_jsonb(p.homework_content) is not distinct from p_homework for update of p;
+  if not found or p_actor is null or jsonb_array_length(p_changes) not between 1 and 200 then
+    raise exception 'post_changed' using errcode = 'PT409';
+  end if;
+  needs_approval := p_can_approve is not true and coalesce((select value from public.workspace_configs
+    where ws_id = p_ws_id and id = 'ENABLE_POST_APPROVAL'), 'true') = 'true';
+  for change in select value from jsonb_array_elements(p_changes) order by value->>'user_id' loop
+    pupil := (change->>'user_id')::uuid;
+    select * into saved from private.user_group_post_checks c
+      where c.post_id = p_post_id and c.user_id = pupil for update;
+    present := found;
+    if (case when present then jsonb_build_object('user_id',pupil,'notes',saved.notes,
+        'homework_results',saved.homework_results,'is_completed',saved.is_completed,
+        'approval_status',saved.approval_status,'email_id',saved.email_id,
+        'review_revision',saved.review_revision,'created_at',saved.created_at) else 'null'::jsonb end)
+        is distinct from change->'expected' then
+      raise exception 'result_changed' using errcode = 'PT409';
+    end if;
+    perform 1 from public.workspace_users where id = pupil and ws_id = p_ws_id for share;
+    if not found then raise exception 'invalid_participant' using errcode = 'PT409'; end if;
+    if not present then
+      perform 1 from public.workspace_user_groups_users where group_id = p_group_id and user_id = pupil for share;
+      if not found then raise exception 'invalid_participant' using errcode = 'PT409'; end if;
+    end if;
+    clear := (change->>'blank')::boolean and saved.email_id is null;
+    proposed := jsonb_populate_record(saved,change->'patch');
+    reset_needed := needs_approval and present and saved.approval_status is distinct from 'SKIPPED'
+      and (saved.notes,saved.is_completed,saved.homework_results) is distinct from
+          (proposed.notes,proposed.is_completed,proposed.homework_results);
+    if clear or reset_needed then
+      update public.post_email_queue set batch_id=null, cancelled_at=statement_timestamp(),
+        claimed_at=null, status='cancelled'
+        where post_id=p_post_id and user_id=pupil and status in ('queued','failed','blocked');
+    end if;
+    if clear then
+      if not present then continue; end if;
+      delete from private.user_group_post_checks where post_id=p_post_id and user_id=pupil;
+      proposed.is_completed := null;
+    elsif present then
+      if reset_needed then
+        proposed.approval_status := 'PENDING';
+        proposed.approved_at := null;
+        proposed.approved_by := null;
+        proposed.rejected_at := null;
+        proposed.rejected_by := null;
+        proposed.rejection_reason := null;
+      end if;
+      update private.user_group_post_checks set notes=proposed.notes, is_completed=proposed.is_completed,
+        homework_results=proposed.homework_results, approval_status=proposed.approval_status,
+        approved_at=proposed.approved_at, approved_by=proposed.approved_by,
+        rejected_at=proposed.rejected_at, rejected_by=proposed.rejected_by, rejection_reason=proposed.rejection_reason
+      where post_id=p_post_id and user_id=pupil;
+    else
+      insert into private.user_group_post_checks(post_id,user_id,is_completed,notes,homework_results)
+        values (p_post_id,pupil,proposed.is_completed,proposed.notes,coalesce(proposed.homework_results,'{}'::jsonb))
+        on conflict (post_id,user_id) do nothing;
+      if not found then raise exception 'result_changed' using errcode = 'PT409'; end if;
+    end if;
+    if saved.is_completed is distinct from proposed.is_completed then
+      insert into private.user_group_post_check_logs(post_id,user_id,changed_by,previous_is_completed,new_is_completed)
+        values (p_post_id,pupil,p_actor,saved.is_completed,proposed.is_completed);
+    end if;
+  end loop;
+end;
+$$;
+revoke all on function private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)
+  from public,anon,authenticated,service_role;
+-- tuturuuu: reviewed(function-grant): private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) review=service-role-parent-portal-staff-write
+grant execute on function private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) to service_role;

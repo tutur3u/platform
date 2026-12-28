@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleStaffClasses, type StaffClassAction } from './staff-classes';
 
 const deps = vi.hoisted(() => ({ getPermissions: vi.fn(), rpc: vi.fn() }));
+const gate = vi.hoisted(() => ({ CONTACTS_EDUCATION_EXTRAS: true }));
+vi.mock('@tuturuuu/users-core/lib/education-extras', () => gate);
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: deps.getPermissions,
 }));
@@ -142,6 +144,8 @@ describe('the parent portal by class', () => {
       p_include_invoices: true,
       p_include_reports: false,
       p_include_scores: false,
+      p_include_posts: false,
+      p_include_attendance: false,
     });
     expect(body.families[0].items).toHaveLength(1);
     expect(body).toMatchObject({
@@ -173,7 +177,7 @@ describe('the parent portal by class', () => {
 
   it('answers for each family, so one refusal holds back no other', async () => {
     const answers: Record<string, unknown> = {
-      [uuid(10)]: { data: 2, error: null },
+      [uuid(10)]: { data: { published: 2, added: [] }, error: null },
       [uuid(11)]: { data: null, error: { code: '40001' } },
       [uuid(12)]: { data: null, error: { code: '54000' } },
       [uuid(13)]: { data: null, error: { code: 'XX000' } },
@@ -183,7 +187,7 @@ describe('the parent portal by class', () => {
     });
     const families = Object.keys(answers).map((verificationId) => ({
       verificationId,
-      items: [item('report'), item('invoice', 8)],
+      items: [item('report'), { ...item('invoice', 8), attachmentDigest: 'b'.repeat(64) }],
     }));
     const response = await call(
       { type: 'publish' },
@@ -191,7 +195,7 @@ describe('the parent portal by class', () => {
     );
     expect(await response.json()).toEqual({
       results: [
-        { verificationId: uuid(10), published: 2 },
+        { verificationId: uuid(10), published: 2, added: [] },
         { verificationId: uuid(11), error: 'preview_stale' },
         { verificationId: uuid(12), error: 'guardian_limit' },
         { verificationId: uuid(13), error: 'unavailable' },
@@ -204,7 +208,7 @@ describe('the parent portal by class', () => {
         p_verification_id: uuid(10),
         p_actor: staff.id,
         p_items: families[0]?.items,
-        p_include_scores: true,
+        p_include_scores: false,
         p_include_posts: false,
         p_include_attendance: false,
       }
@@ -212,7 +216,7 @@ describe('the parent portal by class', () => {
   });
 
   it('publishes without details when they are switched off', async () => {
-    deps.rpc.mockResolvedValue({ data: 1, error: null });
+    deps.rpc.mockResolvedValue({ data: { published: 1, added: [] }, error: null });
     await call(
       { type: 'publish' },
       {
@@ -220,7 +224,7 @@ describe('the parent portal by class', () => {
         families: [{ verificationId: uuid(10), items: [item('metric')] }],
       }
     );
-    expect(deps.rpc.mock.calls[0]?.[0]).toBe('staff_parent_portal_publish');
+    expect(deps.rpc.mock.calls[0]?.[0]).toBe('staff_parent_portal_publish_with_details');
   });
 
   it('refuses a kind staff cannot see before anything is published', async () => {
@@ -289,15 +293,17 @@ describe('the parent portal by class', () => {
     const releases = [20, 21, 22].map((n) => ({
       verificationId: uuid(10),
       releaseId: uuid(n),
+      version: uuid(35),
     }));
     const response = await call({ type: 'withdraw' }, { releases });
     expect(await response.json()).toEqual({ failed: 1 });
     expect(deps.rpc).toHaveBeenCalledWith(
-      'staff_parent_portal_revoke_release',
+      'staff_parent_portal_undo_release',
       {
         ...base,
         p_verification_id: uuid(10),
         p_release_id: uuid(20),
+        p_version: uuid(35),
         p_actor: staff.id,
       }
     );
@@ -305,4 +311,15 @@ describe('the parent portal by class', () => {
       (await call({ type: 'withdraw' }, { releases: releases.slice(2) })).status
     ).toBe(503);
   });
+});
+
+it('refuses access before any database call when disabled', async () => {
+  gate.CONTACTS_EDUCATION_EXTRAS = false;
+  try {
+    deps.rpc.mockClear();
+    expect((await call({ type: 'classes' })).status).toBe(404);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  } finally {
+    gate.CONTACTS_EDUCATION_EXTRAS = true;
+  }
 });

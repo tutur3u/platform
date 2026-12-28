@@ -50,7 +50,6 @@ alter table private.parent_portal_announcements
   add column group_names text[] not null default '{}',
   add column chosen boolean not null default false;
 
-drop function private.parent_portal_recipients(text, uuid);
 -- A guardian of several children is listed once. A class reaches a guardian only
 -- through a verified child in that class.
 create function private.parent_portal_recipients(
@@ -99,6 +98,10 @@ revoke all on function private.parent_portal_message_guard(text, uuid, uuid, uui
 
 -- Gives a message to everyone chosen who does not have it yet, and adds the
 -- choice to its record. Returns how many got it now.
+-- NULL identifies old broadcasts. New notices keep only their qualifying
+-- verifications, even if a household gains another child later.
+alter table private.parent_portal_notices add column qualifying_links jsonb;
+
 create function private.parent_portal_deliver_message(
   p_partner text, p_ws_id uuid, p_announcement_id uuid,
   p_everyone boolean, p_group_ids uuid[], p_parent_ids uuid[]
@@ -109,9 +112,17 @@ as $$
 declare
   added integer;
 begin
-  insert into private.parent_portal_notices (partner, parent_id, kind, announcement_id)
-  select p_partner, r.parent_id, 'announcement', p_announcement_id
-  from private.parent_portal_recipients(p_partner, p_ws_id, p_everyone, p_group_ids, p_parent_ids) r
+  insert into private.parent_portal_notices (partner, parent_id, kind, announcement_id, qualifying_links)
+  select p_partner, v.parent_id, 'announcement', p_announcement_id,
+    jsonb_agg(jsonb_build_object('verification', v.id, 'link', v.link_id, 'contact', v.contact_id,
+      'group', case when p_everyone or v.parent_id = any(p_parent_ids) then null else c.group_id end))
+  from private.parent_portal_verifications v join public.users u on u.id = v.parent_id
+  left join lateral private.parent_portal_classes(p_ws_id, v.contact_id) c
+    on c.group_id = any(p_group_ids)
+  where v.partner = p_partner and v.ws_id = p_ws_id and v.revoked_at is null
+    and (p_everyone or v.parent_id = any(p_parent_ids) or c.group_id is not null)
+    and private.parent_portal_family_ready(v.id)
+  group by v.parent_id
   on conflict (announcement_id, parent_id) do nothing;
   get diagnostics added = row_count;
   if added > 0 then
@@ -135,7 +146,7 @@ $$;
 revoke all on function private.parent_portal_deliver_message(text, uuid, uuid, boolean, uuid[], uuid[])
   from public, anon, authenticated, service_role;
 
-create or replace function private.staff_parent_portal_announcements(p_partner text, p_ws_id uuid)
+create or replace function private.staff_parent_portal_announcements_v2(p_partner text, p_ws_id uuid)
 returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, pg_temp
@@ -170,10 +181,10 @@ begin
       '[]'::jsonb));
 end;
 $$;
-revoke all on function private.staff_parent_portal_announcements(text, uuid)
+revoke all on function private.staff_parent_portal_announcements_v2(text, uuid)
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_announcements(text,uuid) review=service-role-parent-portal-staff-preview
-grant execute on function private.staff_parent_portal_announcements(text, uuid) to service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_announcements_v2(text,uuid) review=service-role-parent-portal-staff-preview
+grant execute on function private.staff_parent_portal_announcements_v2(text, uuid) to service_role;
 
 -- Everyone a message could go to: one row per parent and child, with the child's
 -- classes. `ready` is false until staff verify the parent for that child. With a
@@ -254,7 +265,7 @@ begin
   end if;
   if exists (select 1 from private.parent_portal_announcements a
       where a.ws_id = p_ws_id and a.partner = p_partner and a.request_id = p_id) then
-    raise exception 'parent_portal_message_changed' using errcode = '40001';
+    raise exception 'parent_portal_message_changed' using errcode = 'PT409';
   end if;
   select * into draft from private.parent_portal_message_drafts d where d.id = p_id;
   if found then
@@ -264,7 +275,7 @@ begin
     if (draft.title, draft.body, draft.everyone, draft.group_ids, draft.parent_ids)
        is distinct from (btrim(p_title), btrim(p_body), p_everyone, p_group_ids, p_parent_ids) then
       if draft.revision <> p_revision then
-        raise exception 'parent_portal_message_changed' using errcode = '40001';
+        raise exception 'parent_portal_message_changed' using errcode = 'PT409';
       end if;
       update private.parent_portal_message_drafts d
       set title = btrim(p_title), body = btrim(p_body), everyone = p_everyone,
@@ -273,7 +284,7 @@ begin
       where d.id = p_id returning * into draft;
     end if;
   elsif p_revision <> 0 then
-    raise exception 'parent_portal_message_changed' using errcode = '40001';
+    raise exception 'parent_portal_message_changed' using errcode = 'PT409';
   else
     -- Every draft is listed at once, so their number stays bounded.
     if (select count(*) from private.parent_portal_message_drafts d
@@ -297,7 +308,7 @@ grant execute on function private.staff_parent_portal_save_draft(
   text, uuid, uuid, uuid, integer, text, text, boolean, uuid[], uuid[]) to service_role;
 
 create function private.staff_parent_portal_delete_draft(
-  p_partner text, p_ws_id uuid, p_id uuid
+  p_partner text, p_ws_id uuid, p_id uuid, p_revision integer
 ) returns void
 language plpgsql security definer
 set search_path = pg_catalog, pg_temp
@@ -306,21 +317,24 @@ begin
   if private.parent_portal_partner_state(p_partner, p_ws_id) <> 'ready' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
   end if;
+  perform 1 from private.parent_portal_partners where partner = p_partner and ws_id = p_ws_id for update;
   delete from private.parent_portal_message_drafts d
-  where d.id = p_id and d.ws_id = p_ws_id and d.partner = p_partner;
+  where d.id = p_id and d.ws_id = p_ws_id and d.partner = p_partner and d.revision = p_revision;
+  if not found then
+    raise exception 'parent_portal_message_changed' using errcode = 'PT409';
+  end if;
 end;
 $$;
-revoke all on function private.staff_parent_portal_delete_draft(text, uuid, uuid)
+revoke all on function private.staff_parent_portal_delete_draft(text, uuid, uuid, integer)
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_delete_draft(text,uuid,uuid) review=service-role-parent-portal-staff-write
-grant execute on function private.staff_parent_portal_delete_draft(text, uuid, uuid) to service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_delete_draft(text,uuid,uuid,integer) review=service-role-parent-portal-staff-write
+grant execute on function private.staff_parent_portal_delete_draft(text, uuid, uuid, integer) to service_role;
 
 -- Sends a message once per `p_request_id`, the ID of its draft, and drops the
 -- draft. `p_revision` is the revision staff see, 0 for a message never saved: a
 -- draft someone else saved or deleted since is refused. Repeating a request
 -- sends nothing twice; other words, or parents it did not reach, are refused.
-drop function private.staff_parent_portal_announce(text, uuid, uuid, uuid, text, text);
-create function private.staff_parent_portal_announce(
+create function private.staff_parent_portal_announce_v2(
   p_partner text, p_ws_id uuid, p_actor uuid, p_request_id uuid, p_revision integer,
   p_title text, p_body text, p_everyone boolean, p_group_ids uuid[], p_parent_ids uuid[]
 ) returns jsonb
@@ -346,13 +360,13 @@ begin
            p_partner, p_ws_id, p_everyone, p_group_ids, p_parent_ids) r
          where not exists (select 1 from private.parent_portal_notices n
            where n.announcement_id = message.id and n.parent_id = r.parent_id)) then
-      raise exception 'parent_portal_message_changed' using errcode = '40001';
+      raise exception 'parent_portal_message_changed' using errcode = 'PT409';
     end if;
   else
     if coalesce((select d.revision from private.parent_portal_message_drafts d
         where d.id = p_request_id and d.ws_id = p_ws_id and d.partner = p_partner), 0)
        <> p_revision then
-      raise exception 'parent_portal_message_changed' using errcode = '40001';
+      raise exception 'parent_portal_message_changed' using errcode = 'PT409';
     end if;
     insert into private.parent_portal_announcements
       (partner, ws_id, request_id, title, body, sent_by, everyone)
@@ -369,38 +383,125 @@ begin
     (select count(*) from private.parent_portal_notices n where n.announcement_id = message.id));
 end;
 $$;
-revoke all on function private.staff_parent_portal_announce(
+revoke all on function private.staff_parent_portal_announce_v2(
   text, uuid, uuid, uuid, integer, text, text, boolean, uuid[], uuid[])
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_announce(text,uuid,uuid,uuid,integer,text,text,boolean,uuid[],uuid[]) review=service-role-parent-portal-staff-write
-grant execute on function private.staff_parent_portal_announce(
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_announce_v2(text,uuid,uuid,uuid,integer,text,text,boolean,uuid[],uuid[]) review=service-role-parent-portal-staff-write
+grant execute on function private.staff_parent_portal_announce_v2(
   text, uuid, uuid, uuid, integer, text, text, boolean, uuid[], uuid[]) to service_role;
+
+create table private.parent_portal_send_receipts (
+  partner text not null, ws_id uuid not null, request_id uuid not null,
+  intent jsonb not null, result jsonb not null,
+  primary key (partner, ws_id, request_id),
+  foreign key (ws_id, partner) references private.parent_portal_partners(ws_id, partner) on delete cascade
+);
+alter table private.parent_portal_send_receipts enable row level security;
+revoke all on private.parent_portal_send_receipts from public, anon, authenticated, service_role;
 
 -- `recipients` counts only those who did not have the message before.
 create function private.staff_parent_portal_send_more(
-  p_partner text, p_ws_id uuid, p_actor uuid, p_announcement_id uuid,
+  p_partner text, p_ws_id uuid, p_actor uuid, p_announcement_id uuid, p_request_id uuid,
   p_everyone boolean, p_group_ids uuid[], p_parent_ids uuid[]
 ) returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog, pg_temp
 as $$
+declare
+  previous private.parent_portal_send_receipts%rowtype;
+  payload jsonb := jsonb_build_array(p_actor, p_announcement_id, p_everyone, p_group_ids, p_parent_ids);
+  answer jsonb;
 begin
   perform private.parent_portal_message_guard(
     p_partner, p_ws_id, p_actor, p_announcement_id, p_everyone, p_group_ids, p_parent_ids);
+  select * into previous from private.parent_portal_send_receipts
+  where partner = p_partner and ws_id = p_ws_id and request_id = p_request_id;
+  if found then
+    if previous.intent <> payload then
+      raise exception 'parent_portal_message_changed' using errcode = 'PT409';
+    end if;
+    return previous.result;
+  end if;
   perform 1 from private.parent_portal_announcements a
   where a.id = p_announcement_id and a.ws_id = p_ws_id and a.partner = p_partner
     and a.withdrawn_at is null for update;
   if not found then
     raise exception 'parent_portal_message_missing' using errcode = 'P0002';
   end if;
-  return jsonb_build_object('id', p_announcement_id, 'recipients',
+  answer := jsonb_build_object('id', p_announcement_id, 'recipients',
     private.parent_portal_deliver_message(
       p_partner, p_ws_id, p_announcement_id, p_everyone, p_group_ids, p_parent_ids));
+  insert into private.parent_portal_send_receipts values (p_partner, p_ws_id, p_request_id, payload, answer);
+  return answer;
 end;
 $$;
 revoke all on function private.staff_parent_portal_send_more(
-  text, uuid, uuid, uuid, boolean, uuid[], uuid[])
+  text, uuid, uuid, uuid, uuid, boolean, uuid[], uuid[])
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_send_more(text,uuid,uuid,uuid,boolean,uuid[],uuid[]) review=service-role-parent-portal-staff-write
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_send_more(text,uuid,uuid,uuid,uuid,boolean,uuid[],uuid[]) review=service-role-parent-portal-staff-write
 grant execute on function private.staff_parent_portal_send_more(
-  text, uuid, uuid, uuid, boolean, uuid[], uuid[]) to service_role;
+  text, uuid, uuid, uuid, uuid, boolean, uuid[], uuid[]) to service_role;
+
+-- Both the inbox and push claim use this read-time check.
+-- tuturuuu: no-grant (internal)
+create or replace function private.parent_portal_visible_notices(p_partner text, p_parent_id uuid)
+returns table (id uuid, created_at timestamptz, is_read boolean, body jsonb)
+language sql stable security definer
+set search_path = pg_catalog, pg_temp
+as $$
+  with recent as materialized (
+    select n.* from private.parent_portal_notices n
+    where n.partner = p_partner and n.parent_id = p_parent_id
+      and n.created_at > statement_timestamp() - interval '180 days'
+    order by n.created_at desc, n.id limit 100
+  ), children as materialized (
+    select (c ->> 'id')::uuid as id, c ->> 'name' as name
+    from jsonb_array_elements(case when exists (select 1 from recent)
+      then private.read_partner_parent_portal(p_partner, p_parent_id) -> 'children'
+      else '[]'::jsonb end) c
+  ), portals as materialized (
+    select c.id, private.read_partner_parent_portal(p_partner, p_parent_id, c.id) as portal
+    from children c where c.id in (select r.verification_id from recent r)
+  ), items as (
+    select p.id as child_id, (i ->> 'id')::uuid as id, i ->> 'title' as title,
+      null::text as amount, null::text as currency
+    from portals p, jsonb_array_elements(p.portal -> 'results') i
+    union all
+    select p.id, (i ->> 'id')::uuid, null, i ->> 'amount', i ->> 'currency'
+    from portals p, jsonb_array_elements(p.portal -> 'invoices') i
+  ), released as (
+    select r.id, r.created_at, r.read_at, r.kind, r.updated, c.id as child_id, c.name,
+      count(*) as total, min(i.id::text) as item_id, min(i.title) as title,
+      min(i.amount) as amount, min(i.currency) as currency
+    from recent r join children c on c.id = r.verification_id
+    join items i on i.child_id = r.verification_id and i.id = any(r.release_ids)
+    group by r.id, r.created_at, r.read_at, r.kind, r.updated, c.id, c.name
+  )
+  select r.id, r.created_at, r.read_at is not null, jsonb_build_object(
+    'kind', r.kind, 'updated', r.updated, 'childId', r.child_id, 'childName', r.name,
+    'count', r.total,
+    -- One item is named; several are only counted.
+    'itemId', case when r.total = 1 then r.item_id end,
+    'title', case when r.total = 1 then r.title end,
+    'amount', case when r.total = 1 then r.amount end,
+    'currency', case when r.total = 1 then r.currency end)
+  from released r
+  union all
+  select r.id, r.created_at, r.read_at is not null, jsonb_build_object(
+    'kind', 'announcement', 'title', a.title, 'body', a.body)
+  from recent r join private.parent_portal_announcements a on a.id = r.announcement_id
+  join private.parent_portal_partners p on p.partner = a.partner and p.ws_id = a.ws_id
+  where a.withdrawn_at is null and exists (
+    select 1 from children child
+    join private.parent_portal_verifications v on v.id = child.id
+    where v.ws_id = a.ws_id and v.partner = a.partner and v.parent_id = r.parent_id
+      and (r.qualifying_links is null or exists (
+        select from jsonb_array_elements(r.qualifying_links) q
+        where (q->>'verification')::uuid = v.id and (q->>'link')::uuid = v.link_id
+          and (q->>'contact')::uuid = v.contact_id and private.parent_portal_family_ready(v.id)
+          and (q->>'group' is null or exists (
+            select from private.parent_portal_classes(v.ws_id, v.contact_id) c
+            where c.group_id = (q->>'group')::uuid))
+      ))
+  )
+$$;

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const root = join(import.meta.dirname, '../../../apps/desktop/canary');
+const root = join(import.meta.dirname, '../../../apps/desktop/app');
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 const builder = readJson('packaging/electron-builder.json');
 
@@ -26,6 +26,7 @@ const plistJson = (args, options) =>
   JSON.parse(
     execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', ...args], {
       encoding: 'utf8',
+      stdio: 'pipe',
       ...options,
     })
   );

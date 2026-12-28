@@ -26,23 +26,24 @@ type GateLoader = () => Promise<WorldsConsolidationGate>;
 let browserGate: Promise<WorldsConsolidationGate> | undefined;
 
 async function readGate(load: GateLoader) {
-  try {
-    const gate = await load();
-    return { consolidationEnabled: gate?.consolidationEnabled === true };
-  } catch {
-    return WORLDS_CONSOLIDATION_DISABLED;
-  }
+  const gate = await load();
+  return { consolidationEnabled: gate?.consolidationEnabled === true };
 }
 
 /**
  * Resolves the gate once per browser page session and once per server
- * request, so client navigations do not repeat the server read.
+ * request, so client navigations do not repeat the server read. A failed read
+ * answers disabled and is not remembered, so the next navigation retries.
  */
 export function getWorldsConsolidationGate(
   load: GateLoader = loadWorldsConsolidationGate
 ): Promise<WorldsConsolidationGate> {
-  if (typeof window === 'undefined') return readGate(load);
-  browserGate ??= readGate(load);
+  if (typeof window === 'undefined')
+    return readGate(load).catch(() => WORLDS_CONSOLIDATION_DISABLED);
+  browserGate ??= readGate(load).catch(() => {
+    browserGate = undefined;
+    return WORLDS_CONSOLIDATION_DISABLED;
+  });
   return browserGate;
 }
 

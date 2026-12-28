@@ -68,7 +68,7 @@ export function InvoiceDetails({
   );
 }
 
-function Details({
+export function Details({
   childName,
   invoice,
 }: {

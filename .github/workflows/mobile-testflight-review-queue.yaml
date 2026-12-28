@@ -5,7 +5,7 @@ name: Mobile TestFlight Review Queue
 # three failed retries in a row (scripts/mobile-deployment/review-queue-decision.mjs).
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "45 * * * *"
   workflow_dispatch:
 
 permissions:

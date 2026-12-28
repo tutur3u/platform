@@ -29,7 +29,7 @@ create function pg_temp.revoke(p_link integer, p_source integer) returns void la
 $$;
 create function pg_temp.announce(p_request integer, p_title text default 'Holiday')
 returns jsonb language sql volatile as $$
-  select private.staff_parent_portal_announce('easy', pg_temp.pid(10), pg_temp.pid(1),
+  select private.staff_parent_portal_announce_v2('easy', pg_temp.pid(10), pg_temp.pid(1),
     pg_temp.pid(p_request), 0, p_title, ' Closed on Friday. ', true, '{}', '{}')
 $$;
 create function pg_temp.token(n integer) returns text language sql immutable as $$
@@ -58,8 +58,8 @@ insert into fns values
   ('private.mark_partner_parent_notices_read(text,uuid,uuid[])', true),
   ('private.save_partner_parent_device(text,uuid,text,text,text)', true),
   ('private.remove_partner_parent_device(text,uuid,text)', true),
-  ('private.staff_parent_portal_announcements(text,uuid)', true),
-  ('private.staff_parent_portal_announce(text,uuid,uuid,uuid,integer,text,text,boolean,uuid[],uuid[])', true),
+  ('private.staff_parent_portal_announcements_v2(text,uuid)', true),
+  ('private.staff_parent_portal_announce_v2(text,uuid,uuid,uuid,integer,text,text,boolean,uuid[],uuid[])', true),
   ('private.staff_parent_portal_withdraw_announcement(text,uuid,uuid,uuid)', true),
   ('private.claim_parent_portal_pushes(integer)', true),
   ('private.settle_parent_portal_pushes(uuid,uuid[],text[])', true),
@@ -169,7 +169,7 @@ select ok((select count(*) from private.parent_portal_notices) <= 3, 'republishi
 set local role service_role;
 
 -- Messages from staff.
-select is(private.staff_parent_portal_announcements('easy', pg_temp.pid(10)),
+select is(private.staff_parent_portal_announcements_v2('easy', pg_temp.pid(10)),
   '{"drafts":[],"announcements":[]}'::jsonb, 'nothing is written or sent yet');
 select throws_ok($$select pg_temp.announce(201, '  ')$$, '22023', null, 'a message needs a title');
 select is(pg_temp.announce(201) ->> 'recipients', '1', 'a guardian of two children gets the message once');
@@ -181,9 +181,9 @@ select is((select n - 'id' - 'createdAt' from jsonb_array_elements(pg_temp.notic
   '{"kind":"announcement","title":"Holiday","body":"Closed on Friday.","read":false}'::jsonb,
   'and is listed once with its text');
 select is(pg_temp.notices(3), '[]'::jsonb, 'an unverified parent does not get it');
-select throws_ok($$select private.staff_parent_portal_announcements('easy', pg_temp.pid(20))$$,
+select throws_ok($$select private.staff_parent_portal_announcements_v2('easy', pg_temp.pid(20))$$,
   '0A000', null, 'a second workspace cannot list the messages');
-select throws_ok($$select private.staff_parent_portal_announce('easy', pg_temp.pid(20), pg_temp.pid(1),
+select throws_ok($$select private.staff_parent_portal_announce_v2('easy', pg_temp.pid(20), pg_temp.pid(1),
   pg_temp.pid(212), 0, 'Holiday', 'Closed', true, '{}', '{}')$$, '0A000', null, 'or send one to these families');
 select throws_ok($$select private.staff_parent_portal_withdraw_announcement('easy', pg_temp.pid(20),
   pg_temp.pid(1), (select id from sent_message))$$, 'P0002', null, 'or withdraw one');

@@ -13,7 +13,9 @@ $$;
 
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r)
-cross join (values ('private.remove_user_group_metric(uuid,uuid,uuid,uuid)'),
+cross join (values ('private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)'),
+  ('private.move_unambiguous_mark_feedback()'),
+  ('private.remove_user_group_metric(uuid,uuid,uuid,uuid)'),
   ('private.restore_user_group_metric(uuid,uuid,uuid)'),
   ('private.user_group_post_marking_progress(uuid)')) fns(f);
 select ok(not has_column_privilege(r::name, 'public.user_indicators', 'feedback', 'select'),
@@ -62,26 +64,39 @@ select is((select count(*)::int from public.user_indicators where indicator_id =
 select is(private.restore_user_group_metric(pg_temp.pid(11), pg_temp.pid(30), pg_temp.pid(40)),
   false, 'another workspace cannot restore it');
 
+insert into private.user_group_metric_categories (id, ws_id, name) values
+  (pg_temp.pid(91), pg_temp.pid(10), 'Practice'),
+  (pg_temp.pid(92), pg_temp.pid(11), 'Other center');
+update private.removed_user_group_metrics
+set content = jsonb_set(content, '{categories}', jsonb_build_array(pg_temp.pid(91), pg_temp.pid(92)))
+where id = pg_temp.pid(40);
+
 -- The second pupil leaves the workspace before the column comes back.
 delete from public.workspace_users where id = pg_temp.pid(21);
 select is(private.restore_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40)),
   true, 'the column is restored');
-select results_eq($$select name, unit, factor::int from public.user_group_metrics where id = pg_temp.pid(40)$$,
+create temporary table restored on commit drop as
+  select id from public.user_group_metrics where group_id = pg_temp.pid(30) and name = 'Unit 6';
+select isnt((select id from restored), pg_temp.pid(40), 'report copies cannot match a restored mark by its former ID');
+select results_eq($$select category_id from private.user_group_metric_category_links
+  where metric_id = (select id from restored)$$, $$values (pg_temp.pid(91))$$,
+  'a restored column links only to categories of its workspace');
+select results_eq($$select name, unit, factor::int from public.user_group_metrics where id = (select id from restored)$$,
   $$values ('Unit 6', 'points', 2)$$, 'with its settings');
 select results_eq($$select user_id, value, creator_id, feedback from public.user_indicators
-  where indicator_id = pg_temp.pid(40)$$,
+  where indicator_id = (select id from restored)$$,
   $$values (pg_temp.pid(20), 8.5::numeric, pg_temp.pid(23), 'Clear progress.')$$,
   'with the marks and feedback of pupils who still exist');
 select is(private.restore_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40)),
   false, 'it is restored once');
 
-select private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40), pg_temp.pid(1));
+select private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), (select id from restored), pg_temp.pid(1));
 update private.removed_user_group_metrics set removed_at = statement_timestamp() - interval '31 days'
-where id = pg_temp.pid(40);
-select is(private.restore_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40)),
+where id = (select id from restored);
+select is(private.restore_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), (select id from restored)),
   false, 'a column cannot be restored after 30 days');
 select private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(99), pg_temp.pid(1));
-select is((select count(*)::int from private.removed_user_group_metrics where id = pg_temp.pid(40)), 0,
+select is((select count(*)::int from private.removed_user_group_metrics where id = (select id from restored)), 0,
   'and is erased by the next removal');
 
 insert into private.user_group_posts (id, group_id, title, homework_content) values
@@ -97,6 +112,40 @@ insert into private.user_group_post_checks (post_id, user_id, is_completed, note
 select results_eq($$select post_id, marked::int from private.user_group_post_marking_progress(pg_temp.pid(30)) order by 1$$,
   $$values (pg_temp.pid(50), 1), (pg_temp.pid(51), 0)$$,
   'progress counts a zero, and leaves out archived pupils and empty results');
+
+-- The same snapshot is used twice, as when two teachers open a result together.
+update private.user_group_post_checks set approval_status='APPROVED'
+  where post_id=pg_temp.pid(51) and user_id=pg_temp.pid(20);
+create temp table original_result on commit drop as
+  select jsonb_build_object('user_id',user_id,'notes',notes,'homework_results',homework_results,
+    'is_completed',is_completed,'approval_status',approval_status,'email_id',email_id,'review_revision',review_revision,'created_at',created_at) as snapshot
+  from private.user_group_post_checks where post_id=pg_temp.pid(51) and user_id=pg_temp.pid(20);
+create function pg_temp.edit_result(clear boolean) returns void language sql volatile as $$
+  select private.save_teach_results(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(51),pg_temp.pid(1),
+    false,'[]',jsonb_build_array(jsonb_build_object('expected',snapshot,'user_id',pg_temp.pid(20),
+    'blank',clear,'patch',jsonb_build_object('notes',case when not clear then 'New comment' end,
+      'is_completed',false)))) from original_result
+$$;
+select lives_ok('select pg_temp.edit_result(false)','first teacher saves');
+select throws_ok('select pg_temp.edit_result(false)','PT409',null,'second stale patch conflicts');
+select throws_ok('select pg_temp.edit_result(true)','PT409',null,'stale clear cannot erase a comment');
+select results_eq($$select notes, approval_status::text from private.user_group_post_checks
+  where post_id=pg_temp.pid(51) and user_id=pg_temp.pid(20)$$,
+  $$values ('New comment'::text,'PENDING'::text)$$,'changed feedback remains and requires approval');
+
+insert into public.users(id) values(pg_temp.pid(3)),(pg_temp.pid(4)) on conflict do nothing;
+insert into public.workspace_user_linked_users(ws_id,platform_user_id,virtual_user_id)
+values (pg_temp.pid(10),pg_temp.pid(3),pg_temp.pid(20)),(pg_temp.pid(10),pg_temp.pid(4),pg_temp.pid(20));
+insert into public.user_group_metrics(id,ws_id,group_id,name,unit,factor)
+values(pg_temp.pid(49),pg_temp.pid(10),pg_temp.pid(30),'Test','points',1);
+insert into public.user_indicators(user_id,indicator_id,value) values(pg_temp.pid(20),pg_temp.pid(49),6);
+insert into private.parent_portal_attempt_comments(ws_id,student_id,metric_id,comment)
+select pg_temp.pid(10),pg_temp.pid(n),pg_temp.pid(49),'Draft '||n from generate_series(3,4) n;
+select private.move_unambiguous_mark_feedback();
+select is((select count(*) from private.parent_portal_unresolved_feedback where metric_id=pg_temp.pid(49)),
+  2::bigint,'two drafts for one mark stay individually listed');
+select is((select feedback from public.user_indicators where indicator_id=pg_temp.pid(49)),null::text,
+  'ambiguous feedback is never merged');
 
 select * from finish();
 rollback;

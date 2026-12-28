@@ -29,10 +29,12 @@ language sql stable as $$
 $$;
 create function pg_temp.publish(p_link integer, p_sources integer[], p_scores boolean default true)
 returns integer language sql volatile as $$
-  select private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(10), pg_temp.fam(p_link),
-    pg_temp.pid(1), (select jsonb_agg(jsonb_build_object('kind', p.kind, 'id', p.source_id, 'digest', p.digest))
-      from private.staff_parent_portal_preview('easy', pg_temp.pid(10), pg_temp.fam(p_link)) p
-      where p.source_id in (select pg_temp.pid(n) from unnest(p_sources) n)), p_scores, true, true)
+  select (private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(10), pg_temp.fam(p_link),
+    pg_temp.pid(1), (select jsonb_agg(jsonb_build_object('kind', item->>'kind', 'id', item->>'source_id',
+      'digest', item->>'digest', 'attachmentDigest', item->>'attachmentDigest'))
+      from (select distinct on (n) n,item from (select * from pg_temp.items(50,p_link)
+        union all select * from pg_temp.items(51,p_link)) choices where n = any(p_sources)) chosen),
+      p_scores, false, false)->>'published')::integer
 $$;
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r)
@@ -40,14 +42,14 @@ cross join (values
   ('private.parent_portal_is_homework(text)'),
   ('private.parent_portal_classes(uuid,uuid)'),
   ('private.staff_parent_portal_classes(text,uuid)'),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean)'),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean)'),
   ('private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)')) fns(f);
 select is(has_function_privilege('service_role', f, 'execute'), callable, 'service role and ' || f)
 from (values
   ('private.parent_portal_is_homework(text)', false),
   ('private.parent_portal_classes(uuid,uuid)', false),
   ('private.staff_parent_portal_classes(text,uuid)', true),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean)', true),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean)', true),
   ('private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)', true))
   fns(f, callable);
 
@@ -162,6 +164,17 @@ select is((select jsonb_build_array(f -> 'pending', f -> 'learningUsed', f -> 'i
     from jsonb_array_elements(pg_temp.families(50, false, false, true)) f where f ->> 'childName' = 'Sam'),
   '[[],null,null]'::jsonb, 'along with their counts');
 
+select is(private.read_partner_parent_portal('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'results',
+  '[]'::jsonb, 'approval alone puts nothing on the family page');
+select is(private.read_partner_parent_reports('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'reports',
+  '[]'::jsonb, 'the approved report is absent from the report list before staff share it');
+select is(private.read_partner_parent_reports('easy', pg_temp.pid(2), pg_temp.fam(31), pg_temp.pid(60)) -> 'report',
+  'null'::jsonb, 'knowing the approved report ID gives no access before staff share it');
+
+select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(1),jsonb_build_array(jsonb_build_object('kind','invoice','id',pg_temp.pid(82),
+    'digest',item->>'digest','attachmentDigest',repeat('0',64))),false,false,false)
+  from pg_temp.items(51,31) where n=82$$,'40001',null,'stale details are rejected');
 select is(pg_temp.publish(31, array[60, 70, 82]), 3, 'an approved report goes out without an email');
 select is((select count(*) from jsonb_array_elements(
     private.read_partner_parent_portal('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'results')),
@@ -198,5 +211,10 @@ where verification_id = pg_temp.fam(31) and kind = 'report';
 select is((select item -> 'seen' from pg_temp.items(50, 31) where n = 60), 'true'::jsonb,
   'read once the parent read its notification');
 
+create temp table receipt on commit drop as select id, publication_version from private.parent_portal_releases
+  where verification_id = pg_temp.fam(31) and report_id = pg_temp.pid(60);
+update private.parent_portal_releases set published_by = published_by where id in (select id from receipt);
+select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+  id,pg_temp.pid(1),publication_version) from receipt$$,'PT409',null,'undo rejects a later publication');
 select * from finish();
 rollback;

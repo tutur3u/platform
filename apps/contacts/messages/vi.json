@@ -4321,6 +4321,7 @@
       "send_class": "{parents, plural, =0 {Gửi} other {Gửi cho # phụ huynh}}",
       "confirm_class": "{parents, plural, other {Gửi cho # phụ huynh lớp {name}?}}",
       "confirm_classes": "{parents, plural, other {Gửi cho # phụ huynh}} ở {count, plural, other {# lớp?}}",
+      "include_details": "Gửi kèm các chi tiết này",
       "send_items": "{count, plural, other {Gửi # mục}}",
       "sending": "Đang gửi… {done}/{total}",
       "filtered": "Đang lọc: chỉ gửi những mục đang hiện.",

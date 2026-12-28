@@ -175,7 +175,7 @@ const reportHeading = {
   periodStart: z.iso.date(),
   periodEnd: z.iso.date(),
 };
-const recordsPreview = z.strictObject({
+export const recordsPreview = z.strictObject({
   ...reportHeading,
   saved: z.boolean(),
   digest: digest.nullable(),

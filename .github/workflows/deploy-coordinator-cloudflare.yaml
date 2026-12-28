@@ -3,28 +3,22 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
+      - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
       - 'apps/deploy-coordinator/**'
       - '.github/workflows/deploy-coordinator-cloudflare.yaml'
       - '.github/workflows/ci-check.yml'
       - '.github/actions/deploy-coordinator/**'
       - '.github/actions/setup-bun-with-retry/**'
-      - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
       - 'scripts/ci/control-worker-release.mjs'
       - 'scripts/ci/independent-release-ci.mjs'
       - 'scripts/ci/deploy-coordinator-publication.test.js'
-      - 'scripts/ci/cf-worker-parity.mjs'
-      - 'scripts/ci/cf-build-output-tree.mjs'
-      - 'scripts/ci/cf-publication-command.mjs'
-      - 'scripts/ci/cf-build-output-account.mjs'
-      - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json'
-      - 'scripts/ci/run-with-backoff.sh'
       - 'tuturuuu.ts'
       - 'tuturuuu.ci.ts'
-      - 'bun.lock'
-      - 'package.json'
   push:
     branches: [main]
     paths:

@@ -7,22 +7,25 @@ import {
   renameSync,
   rmSync,
   truncateSync,
+  writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { exportText, saveExport } from '../src/main/this-mac/export.ts';
 import { type Refusal, refusal, run } from '../src/main/this-mac/gate.ts';
-import { readExport } from '../src/main/this-mac/import.ts';
+import { BadFile, readExport } from '../src/main/this-mac/import.ts';
 import { KeychainRefused } from '../src/main/this-mac/keys.ts';
-import { MOST, StoreFull } from '../src/main/this-mac/store.ts';
+import { MOST, type Store, StoreFull } from '../src/main/this-mac/store.ts';
 import { ThisMac } from '../src/main/this-mac/this-mac.ts';
-import { aMac, NAMES, task, temporary } from './this-mac-help.ts';
+import { aMac, NAMES, note, task, temporary } from './this-mac-help.ts';
 
 async function anApp(t: TestContext) {
   const mac = await aMac(t);
   let refused: Refusal | null = null;
   /** How often the start was checked, and how long that takes. */
   const check = { asked: 0, ms: 0 };
+  /** What was open each time a place was about to go, or was gone. */
+  const letGo: (Store | null)[] = [];
   const start = () => {
     const app = new ThisMac({
       places: mac.places,
@@ -35,6 +38,7 @@ async function anApp(t: TestContext) {
         return refused;
       },
       copyFailed: (error) => mac.warnings.push(error),
+      letGo: () => letGo.push(app.store),
     });
     t.after(() => app.close());
     return app;
@@ -42,7 +46,7 @@ async function anApp(t: TestContext) {
   const refuse = (why: Refusal | null) => {
     refused = why;
   };
-  return { ...mac, check, start, refuse };
+  return { ...mac, check, letGo, start, refuse };
 }
 const add = async (app: ThisMac, name: string) => {
   const store = await app.storeToWrite();
@@ -372,8 +376,69 @@ test('an import into a new Mac, and deleting everything', async (t) => {
   rmSync(path);
 });
 
+test('every way out of a planner is announced before and after it', async (t) => {
+  const mac = await anApp(t);
+  const app = mac.start();
+  await add(app, 'One');
+  const path = join(temporary(t), 'x.jsonl');
+  assert.ok(app.store);
+  saveExport(path, exportText(app.store.db, new Date()));
+  const [old] = mac.places.withData();
+  const choices = { broughtBack: true, copies: true };
+  // A look, an entry and an import into this one leave it open.
+  await app.situation();
+  await add(app, 'Two');
+  await app.import(readExport(path), choices);
+  assert.deepEqual(mac.letGo, []);
+
+  const ways: (() => Promise<unknown>)[] = [
+    () => app.startNew(),
+    () => app.openOther(old?.id ?? ''),
+    () => app.importNew(readExport(path), choices),
+    async () => {
+      mac.nextDay();
+      await app.import(readExport(path), choices);
+      const [copy] = (await app.earlier()) ?? [];
+      assert.ok(copy);
+      assert.equal(mac.letGo.length, 6);
+      await app.goBack(copy);
+    },
+    () => app.deleteAll(),
+  ];
+  for (const [before, way] of ways.entries()) {
+    const { store } = app;
+    await way();
+    // Nothing of it can be read any more the second time.
+    assert.deepEqual(mac.letGo.slice(before * 2), [store, null]);
+  }
+});
+
+test('an import with the first note keeps the file of the older format', async (t) => {
+  const mac = await anApp(t);
+  const app = mac.start();
+  await add(app, 'Rice');
+  app.store?.add('note', note('Phở'));
+  const path = join(temporary(t), 'x.jsonl');
+  saveExport(path, app.exportText());
+  const file = readExport(path);
+  await app.deleteAll();
+
+  await add(app, 'Tea');
+  const choices = { broughtBack: true, copies: true };
+  const kinds = () =>
+    readdirSync(mac.root, { recursive: true, encoding: 'utf8' })
+      .map((name) => /copies[\\/]\d+-(\w+)\.db$/.exec(name)?.[1])
+      .filter(Boolean);
+  await app.import(file, choices);
+  assert.ok(kinds().includes('format'));
+  assert.ok(!kinds().includes('before'));
+  // The table is there now, so the next one is an ordinary import.
+  await app.import(file, choices);
+  assert.ok(kinds().includes('before'));
+});
+
 const onlyMac = { skip: process.platform !== 'darwin' };
-const inside = 'Tuturuuu.app/Contents/MacOS/Tuturuuu';
+const inside = 'Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
 /** The answer for a process with this line. The real `ps` reads it. */
 function answerFor(t: TestContext, line: string, execPath: string) {
   const sleeping = spawn('/bin/sleep', ['60'], { argv0: line });
@@ -428,7 +493,8 @@ test('a path with one of two signs is refused', onlyMac, async (t) => {
 });
 
 test('only the released app without any argument may open the store', async () => {
-  const execPath = '/Applications/Tuturuuu.app/Contents/MacOS/Tuturuuu';
+  const execPath =
+    '/Applications/Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
   const asked: string[][] = [];
   // What a start from the Finder has, and names that only look alike.
   const env = { PATH: '/usr/bin', HOME: '/Users/x', MY_NODE_X: '', NODES: '' };
@@ -454,7 +520,7 @@ test('only the released app without any argument may open the store', async () =
   assert.equal(await answer(execPath, { code: null, killed: true }), 'slow');
   const [ps, codesign] = asked;
   assert.deepEqual(ps, ['/bin/ps', '-ww', '-o', 'args=', '-p', '7']);
-  assert.equal(codesign?.at(-1), '/Applications/Tuturuuu.app');
+  assert.equal(codesign?.at(-1), '/Applications/Tuturuuu (Nightly).app');
   assert.match(codesign?.at(-2) ?? '', /^=anchor apple generic .*8H6TTBD6T8"$/);
   for (const more of [
     ' ',
@@ -463,7 +529,7 @@ test('only the released app without any argument may open the store', async () =
     '  --remote-debugging-pipe',
     ' --user-data-dir=/tmp/x',
     ' --use-mock-keychain',
-    ' com.tuturuuu.desktop://open/tasks',
+    ' com.tuturuuu.desktop.nightly://open/tasks',
     '\n',
   ])
     assert.equal(await answer(execPath + more), 'arguments', more);
@@ -479,7 +545,7 @@ test('only the released app without any argument may open the store', async () =
 
   // Started in pieces from folders with these names, the system's line is the
   // same as the path, although the app was given a switch.
-  const inside = 'Tuturuuu.app/Contents/MacOS/Tuturuuu';
+  const inside = 'Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
   for (const [folder, why] of [
     ['/tmp/x --remote-debugging-port=9222 ', 'arguments'],
     ['/tmp/x -remote-debugging-port=9222 ', 'arguments'],
@@ -505,5 +571,26 @@ test('only the released app without any argument may open the store', async () =
   assert.equal(
     await refusal({ ...from, isPackaged: true, platform: 'darwin' }, broken),
     'arguments'
+  );
+});
+
+test('an export that is too large for a new place is whole all the same', async (t) => {
+  const mac = await anApp(t);
+  const app = mac.start();
+  await add(app, 'Rice');
+  const path = join(temporary(t), 'export.jsonl');
+  writeFileSync(path, app.exportText());
+  assert.equal(app.canImport(path), true);
+  const { bytes } = MOST;
+  t.after(() => {
+    MOST.bytes = bytes;
+  });
+  MOST.bytes = 1;
+  assert.equal(app.canImport(path), false);
+  // What really is damaged still is.
+  writeFileSync(path, app.exportText().replace('"Rice"', '7'));
+  assert.throws(
+    () => app.canImport(path),
+    (error) => error instanceof BadFile && error.why === 'damaged'
   );
 });

@@ -1,4 +1,5 @@
 import { type BaseWindow, dialog } from 'electron';
+import { whenOpen, whileOpen } from '../lock/state.ts';
 import type { MessageText } from './message-text.ts';
 
 /** What the screens of this Mac tell or ask in a box of the system. */
@@ -16,19 +17,33 @@ export class Boxes {
     detail = '',
     type: 'info' | 'error' = 'info'
   ): Promise<void> {
-    await dialog.showMessageBox(this.#window, { type, message: title, detail });
+    await whenOpen();
+    await whileOpen(
+      (signal) =>
+        dialog.showMessageBox(this.#window, {
+          ...{ type, message: title, detail, signal },
+        }),
+      null
+    );
   }
 
   async sure(title: string, detail: string, yes: string): Promise<boolean> {
     const box = this.#question(title, detail, yes);
-    return (await dialog.showMessageBox(this.#window, box)).response === 1;
+    return whileOpen(async (signal) => {
+      const asked = dialog.showMessageBox(this.#window, { ...box, signal });
+      return (await asked).response === 1;
+    }, false);
   }
 
   /** What was typed could not be saved. */
-  goOnUnsaved(): boolean {
+  goOnUnsaved(): Promise<boolean> {
     const { unsavedTitle, unsavedText, goOn } = this.#t;
-    const box = this.#question(unsavedTitle, unsavedText, goOn);
-    return dialog.showMessageBoxSync(this.#window, box) === 1;
+    return this.sure(unsavedTitle, unsavedText, goOn);
+  }
+
+  /** The same, where nothing may go on without it. */
+  stays(): Promise<void> {
+    return this.tell(this.#t.staysTitle, this.#t.staysText, 'error');
   }
 
   #question(message: string, detail: string, yes: string) {

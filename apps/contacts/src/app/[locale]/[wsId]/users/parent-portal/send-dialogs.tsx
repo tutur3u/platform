@@ -13,14 +13,16 @@ import {
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import type { ClassFamily } from './class-api';
-import { GROUPS, type Held, type SendPlan } from './class-model';
+import { Details } from './invoice-details';
+import { Records } from './report-records';
+import { itemKey, GROUPS, type Held, type SendPlan } from './class-model';
 
 export type SendOutcome = {
   classIds: string[];
   /** How many items reached a parent. */
   sent: number;
   /** Those the family could not read before, to take back in one step. */
-  added: { verificationId: string; kind: string; source_id: string }[];
+  added: { verificationId: string; releaseId: string; version: string }[];
   parents: number;
   failed: { family: ClassFamily; error: string }[];
   held: Held[];
@@ -137,13 +139,14 @@ export function SendDialog({
   done: number;
   filtered: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (attachments: Set<string>) => void;
   open: boolean;
   pending: boolean;
   plan: SendPlan;
   title: string;
 }) {
   const t = useTranslations('parent-portal.by_class');
+  const [attachments, setAttachments] = useState(new Set<string>());
   return (
     <ConfirmDialog
       confirm={
@@ -152,7 +155,7 @@ export function SendDialog({
           : t('send_items', { count: plan.total })
       }
       onClose={onClose}
-      onConfirm={onConfirm}
+      onConfirm={() => onConfirm(attachments)}
       open={open}
       pending={pending}
       title={title}
@@ -166,6 +169,39 @@ export function SendDialog({
           </div>
         ))}
       </dl>
+      <div className="max-h-64 space-y-3 overflow-y-auto">
+        {plan.families.flatMap(({ family, items }) => items.map((item) => {
+          const key = itemKey(family, item);
+          const copy = item.attachment;
+          return (
+            <section key={key} className="space-y-2 text-sm">
+              <p>{family.childName} · {family.parentName} · {item.title} {item.grade} {item.feedback}</p>
+              {copy && item.attachmentDigest && (
+                <>
+                  {'lines' in copy ? (
+                    <Details childName={family.childName ?? ''} invoice={{
+                      ...copy, amount: item.amount ?? '0', paidAmount: item.paid_amount ?? '0', currency: item.currency ?? '',
+                    }} />
+                  ) : (
+                    <Records records={copy} visibility={{
+                      canViewAttendance: copy.attendance !== null, canViewPosts: true, canViewScores: false,
+                    }} />
+                  )}
+                  <label>
+                    <input type="checkbox" disabled={pending} checked={attachments.has(key)}
+                      onChange={(event) => {
+                        const next = new Set(attachments);
+                        if (event.target.checked) next.add(key);
+                        else next.delete(key);
+                        setAttachments(next);
+                      }} /> {t('include_details')}
+                  </label>
+                </>
+              )}
+            </section>
+          );
+        }))}
+      </div>
       <HeldList held={plan.held} />
     </ConfirmDialog>
   );

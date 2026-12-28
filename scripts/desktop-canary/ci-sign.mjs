@@ -11,7 +11,7 @@ import {
 import { join } from 'node:path';
 import { unpackMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
 import { withMacosSigning } from '../desktop-deployment/sign-macos.mjs';
-import { hash, inspect } from './ci-audit.mjs';
+import { hash, inspect, inspectionFailure } from './ci-audit.mjs';
 import {
   ENGINE_ENTITLEMENTS,
   ENGINE_IDENTIFIER,
@@ -22,6 +22,7 @@ import {
 import { engine } from './ci-pin.mjs';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { assertFiles, ENGINE } from './verify/contents.mjs';
+import { embed, signingInput } from './driver/bundle.mjs';
 import { TEAM } from './verify/signature.mjs';
 
 const temp = process.env.RUNNER_TEMP;
@@ -78,18 +79,22 @@ try {
     assert.equal(bytes.length, engine.size);
     assert.equal(hash(bytes), engine.sha256);
     writeFileSync(join(app, ENGINE), bytes, { flag: 'wx', mode: 0o755 });
+    check = 'computer-use';
+    embed(app, join(temp, 'Tuturuuu Computer Use.app'));
     check = 'contents';
     await inspect(app, false);
   } else if (stage === 'sign') {
     check = 'signature';
     assert.equal(process.env.APPLE_TEAM_ID, TEAM);
     const digest = await inspect(app, false);
+    const computerUse = signingInput(app);
     const image = join(temp, 'Canary.dmg');
     const zip = join(temp, 'Canary.zip');
     await withMacosSigning(
       async ({ signStandaloneApp, notarize, stapleApp }) => {
         await signStandaloneApp(app, {
           identifier: IDENTIFIER,
+          ...(computerUse ? { computerUse } : {}),
           entitlements: ENTITLEMENTS,
           programs: {
             [ENGINE]: {
@@ -98,6 +103,7 @@ try {
             },
           },
         });
+        signingInput(app, true);
         assert.equal(await inspect(app, true), digest);
         check = 'image';
         const dir = join(temp, 'image');
@@ -115,6 +121,7 @@ try {
         ]);
         await notarize(image);
         stapleApp(app);
+        signingInput(app, true);
         assert.equal(await inspect(app, true), digest);
       }
     );
@@ -130,9 +137,10 @@ try {
     error?.message ?? ''
   )?.[1];
   console.error(
-    signingStages.has(failure)
-      ? `macOS signing failed at ${failure}`
-      : `Canary check failed at ${check}`
+    inspectionFailure(error) ??
+      (signingStages.has(failure)
+        ? `macOS signing failed at ${failure}`
+        : `Canary check failed at ${check}`)
   );
   process.exitCode = 1;
 }

@@ -140,7 +140,7 @@ const calls = () =>
     init?.method
       ? [
           [
-            `${init.method} ${to.slice(path.length)}`,
+            `${init.method} ${to.slice(path.length).replace('?version=2', '')}`,
             init.body && JSON.parse(init.body),
           ],
         ]
@@ -189,7 +189,7 @@ describe('messages to parents', () => {
       }),
     };
     mocks.json.mockImplementation(async (to: string, init?: Init) => {
-      const key = `${init?.method ?? 'GET'} ${to.slice(path.length)}`;
+      const key = `${init?.method ?? 'GET'} ${to.slice(path.length).replace('?version=2', '')}`;
       const answer =
         answers[key] ?? answers[key.replace(/\/drafts\/.*/u, '/drafts')];
       if (!answer) throw new Error(`unexpected ${key}`);
@@ -332,7 +332,7 @@ describe('messages to parents', () => {
     expect(calls()).toEqual([
       [
         `POST /${sent.id}/send`,
-        { everyone: false, classIds: [math], parentIds: [] },
+        { everyone: false, classIds: [math], parentIds: [], requestId: expect.any(String) },
       ],
     ]);
   });
@@ -358,6 +358,7 @@ describe('messages to parents', () => {
     await waitFor(() =>
       expect(mocks.toastSuccess).toHaveBeenCalledWith('messages.deleted')
     );
+    expect(calls()[1]?.[1]).toEqual({ revision: draft.revision });
     expect(calls().map(([call]) => call)).toEqual([
       `POST /${sent.id}/withdraw`,
       `DELETE /drafts/${draft.id}`,

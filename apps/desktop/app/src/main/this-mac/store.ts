@@ -1,15 +1,31 @@
 import { randomUUID } from 'node:crypto';
-import { type Db, meta, setMeta } from './database.ts';
+import { backWithin, removeWithin } from './apps/entries.ts';
+import { keepsIn, noteErased, withLists, withVersions } from './apps/kinds.ts';
+import { APPS } from './apps/list.ts';
+import { trimVersions, versionBytes } from './apps/version-room.ts';
 import {
+  addTable,
+  type Db,
+  entryTables,
+  hasTable,
+  meta,
+  setMeta,
+} from './database.ts';
+import {
+  type ContactFields,
+  contactFields,
   type EventFields,
   eventFields,
   type ListFields,
   listFields,
   NotAllowed,
+  type NoteFields,
+  noteFields,
   sameName,
   type TaskFields,
   taskFields,
 } from './fields.ts';
+import { StoreFull } from './leaf.ts';
 
 /**
  * One place holds this much, the trash included. Never lower these. Only
@@ -17,8 +33,8 @@ import {
  * that an own export always fits into the import.
  */
 export const MOST = {
-  entries: 100_000,
-  bytes: 100_000_000,
+  entries: 200_000,
+  bytes: 200_000_000,
   lists: 1_000,
   keptLists: 10_000,
   listIds: 100_000,
@@ -28,8 +44,15 @@ const WARN_AT = 0.8;
 const TRASH_DAYS = 30;
 const WEEK = 7;
 
-export type Kind = 'list' | 'task' | 'event';
-const TABLE = { list: 'lists', task: 'tasks', event: 'events' } as const;
+export type Kind = 'list' | 'task' | 'event' | 'note' | 'contact';
+/** Where each kind is kept. In this order they go into an export. */
+export const TABLE = {
+  list: 'lists',
+  task: 'tasks',
+  event: 'events',
+  note: 'notes',
+  contact: 'contacts',
+} as const;
 
 export type Kept = {
   id: string;
@@ -41,8 +64,22 @@ export type Kept = {
 export type List = Kept & ListFields & { position: number };
 export type Task = Kept & TaskFields & { position: number };
 export type Event = Kept & EventFields;
-export type Fields = { list: ListFields; task: TaskFields; event: EventFields };
-type Entry = { list: List; task: Task; event: Event };
+export type Note = Kept & NoteFields;
+export type Contact = Kept & ContactFields;
+export type Fields = {
+  list: ListFields;
+  task: TaskFields;
+  event: EventFields;
+  note: NoteFields;
+  contact: ContactFields;
+};
+type Entry = {
+  list: List;
+  task: Task;
+  event: Event;
+  note: Note;
+  contact: Contact;
+};
 
 export const COLUMNS = {
   list: ['name', 'status', 'colour'],
@@ -66,17 +103,42 @@ export const COLUMNS = {
     'end',
     'zone',
   ],
+  note: ['title', 'content', 'archived'],
+  contact: [
+    'name',
+    'company',
+    'phones',
+    'emails',
+    'birthday',
+    'address',
+    'note',
+  ],
 } as const;
-const CHECK = { list: listFields, task: taskFields, event: eventFields };
+/** Kept as well, but made from the others each time. No export has them. */
+const MADE: Partial<Record<Kind, readonly string[]>> = { note: ['text'] };
+const kept = (kind: Kind): string[] => [
+  ...COLUMNS[kind],
+  ...(MADE[kind] ?? []),
+];
+const CHECK = {
+  list: listFields,
+  task: taskFields,
+  event: eventFields,
+  note: noteFields,
+  contact: contactFields,
+};
 
-export class StoreFull extends Error {}
+export { StoreFull };
 
 export type StoreOptions = {
   now(): Date;
   /** The names of the two first lists, in the person's language. */
   names: { todo: string; done: string };
-  /** Copies the database. False: it has no entries, so there is no copy. */
-  copy(kind: 'daily' | 'weekly'): boolean;
+  /**
+   * Copies the database. False: it has no entries, so there is no copy. Before
+   * a new format there is always one, or it throws.
+   */
+  copy(kind: 'daily' | 'weekly' | 'format'): boolean;
   /** The daily copy failed. The change is saved all the same. */
   copyFailed(error: unknown): void;
 };
@@ -102,15 +164,28 @@ export function localDate(at: Date): string {
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 }
 
-/** Lists, tasks and events of the open place. Every change is one step. */
+/** Everything a person keeps in the open place. Every change is one step. */
 export class Store {
   readonly db: Db;
   readonly #options: StoreOptions;
+  readonly #ready = new Map<string, ReturnType<Db['prepare']>>();
 
   constructor(db: Db, options: StoreOptions) {
     this.db = db;
     this.#options = options;
     this.#countDay();
+  }
+
+  /**
+   * For what runs once for each entry. Made anew every time, the commands of
+   * a large import took several gigabytes.
+   */
+  again(sql: string): ReturnType<Db['prepare']> {
+    const known = this.#ready.get(sql);
+    if (known) return known;
+    const made = this.db.prepare(sql);
+    this.#ready.set(sql, made);
+    return made;
   }
 
   lists(): List[] {
@@ -150,42 +225,60 @@ export class Store {
       .all(range) as Event[];
   }
 
+  /** False until the first one of its kind, for those of a later format. */
+  has(kind: Kind): boolean {
+    return this.hasTable(TABLE[kind]);
+  }
+  hasTable(table: string): boolean {
+    return hasTable(this.db, table);
+  }
+
   read<K extends Kind>(kind: K, id: string): Entry[K] | null {
-    const row = this.db
-      .prepare(`SELECT * FROM ${TABLE[kind]} WHERE id = ? AND state = 'here'`)
-      .get(id);
+    if (!this.has(kind)) return null;
+    const row = this.again(
+      `SELECT * FROM ${TABLE[kind]} WHERE id = ? AND state = 'here'`
+    ).get(id);
     return (row as Entry[K] | undefined) ?? null;
   }
 
-  trash(): { lists: List[]; tasks: Task[]; events: Event[] } {
-    const of = (table: string) =>
-      this.db
-        .prepare(
-          `SELECT * FROM ${table} WHERE deleted_at IS NOT NULL AND state = 'here'
-           ORDER BY deleted_at DESC, id`
-        )
-        .all();
+  trash() {
+    const of = <K extends Kind>(kind: K): Entry[K][] =>
+      this.has(kind)
+        ? (this.db
+            .prepare(
+              `SELECT * FROM ${TABLE[kind]} WHERE deleted_at IS NOT NULL AND state = 'here'
+               ORDER BY deleted_at DESC, id`
+            )
+            .all() as Entry[K][])
+        : [];
     return {
-      lists: of('lists') as List[],
-      tasks: of('tasks') as Task[],
-      events: of('events') as Event[],
+      lists: of('list'),
+      tasks: of('task'),
+      events: of('event'),
+      notes: of('note'),
+      contacts: of('contact'),
     };
   }
 
-  used(): { entries: number; bytes: number; nearlyFull: boolean } {
-    const { entries, bytes } = this.db
-      .prepare('SELECT * FROM totals')
-      .get() as {
+  #totals() {
+    return this.db.prepare('SELECT entries, bytes FROM totals').get() as {
       entries: number;
       bytes: number;
     };
+  }
+  used(): { entries: number; bytes: number; nearlyFull: boolean } {
+    const { entries, bytes } = this.#totals();
+    const most = MOST.bytes * WARN_AT;
+    // Earlier versions make room by themselves, so they are no reason to warn.
     const nearlyFull =
-      entries >= MOST.entries * WARN_AT || bytes >= MOST.bytes * WARN_AT;
+      entries >= MOST.entries * WARN_AT ||
+      (bytes >= most && bytes - versionBytes(this, withVersions(this)) >= most);
     return { entries, bytes, nearlyFull };
   }
 
   /** Every entry outside the trash, for other programs. */
   all<K extends Kind>(kind: K): Entry[K][] {
+    if (!this.has(kind)) return [];
     return this.db
       .prepare(
         `SELECT * FROM ${TABLE[kind]} WHERE deleted_at IS NULL AND state = 'here'
@@ -198,8 +291,9 @@ export class Store {
   firstEntry(): number | null {
     return this.db
       .prepare(
-        `SELECT min(created_at) FROM (
-          SELECT created_at FROM tasks UNION ALL SELECT created_at FROM events)`
+        `SELECT min(created_at) FROM (${entryTables(this.db)
+          .map((table) => `SELECT created_at FROM ${table}`)
+          .join(' UNION ALL ')})`
       )
       .pluck()
       .get() as number | null;
@@ -209,17 +303,26 @@ export class Store {
   lastChange(): number | null {
     return this.db
       .prepare(
-        `SELECT max(at) FROM (
-          SELECT max(max(changed_at), max(coalesce(deleted_at, 0))) AS at FROM tasks
-          UNION ALL SELECT max(max(changed_at), max(coalesce(deleted_at, 0))) FROM events)`
+        `SELECT max(at) FROM (${entryTables(this.db)
+          .map(
+            (table) =>
+              `SELECT max(max(changed_at), max(coalesce(deleted_at, 0))) AS at FROM ${table}`
+          )
+          .join(' UNION ALL ')})`
       )
       .pluck()
       .get() as number | null;
   }
 
-  add<K extends Kind>(kind: K, given: Record<string, unknown>): Entry[K] {
-    return this.write((at) => {
-      const id = randomUUID();
+  add<K extends Kind>(
+    kind: K,
+    given: Record<string, unknown>,
+    id: string = randomUUID()
+  ): Entry[K] {
+    // Refused first, so that a mistake makes no copy and no new format.
+    this.#allowed(kind, given);
+    return this.writeNew((at) => {
+      this.makeRoom(kind);
       this.insert(kind, id, this.#allowed(kind, given), at);
       return this.read(kind, id) as Entry[K];
     });
@@ -234,7 +337,7 @@ export class Store {
     return this.write((at) => {
       const old = this.#active(kind, id);
       const fields = this.#allowed(kind, { ...old, ...given }, id);
-      const set = COLUMNS[kind]
+      const set = kept(kind)
         .map((name) => `"${name}" = @${name}`)
         .join(', ');
       this.db
@@ -274,6 +377,15 @@ export class Store {
       this.#toTrash(TABLE[kind], 'id', id, deletion, at);
       if (kind !== 'list') return 0;
       const tasks = this.#toTrash('tasks', 'list', id, deletion, at);
+      for (const [one, column] of withLists(this)) {
+        const inIt = this.db
+          .prepare(
+            `SELECT id FROM ${one.table} WHERE "${column}" = ? AND deleted_at IS NULL AND state = 'here'`
+          )
+          .pluck()
+          .all(id) as string[];
+        for (const which of inIt) removeWithin(this, one, which, deletion, at);
+      }
       // New tasks always need a list to go into.
       this.listFor('', at);
       return tasks;
@@ -293,6 +405,15 @@ export class Store {
            WHERE list = ? AND deletion = ? AND state = 'here'`
         )
         .run(at, id, row.deletion);
+      for (const [one, column] of withLists(this)) {
+        const inIt = this.db
+          .prepare(
+            `SELECT id FROM ${one.table} WHERE "${column}" = ? AND deletion = ? AND state = 'here'`
+          )
+          .pluck()
+          .all(id, row.deletion) as string[];
+        for (const which of inIt) backWithin(this, one, which, at);
+      }
     });
   }
 
@@ -303,25 +424,80 @@ export class Store {
 
   // The following are for this class and the import, inside one `write`.
 
+  /** A copy has to exist already, because this changes the file's format. */
+  makeRoom(kind: Kind): void {
+    this.makeTable(TABLE[kind]);
+  }
+  makeTable(table: string): void {
+    addTable(this.db, table);
+  }
+
   /** One step on the disk, after the daily copy and the clean-up of the day. */
   write<T>(change: (at: number) => T): T {
+    return this.#step(this.#begin(), change);
+  }
+
+  /**
+   * The same for a change that may make a new table. The file as it is goes
+   * into a copy before it gets one: the change is taken back at its end, and
+   * done again after the copy. So whatever refuses it leaves no copy. It may
+   * run twice, so it writes only into this file and changes nothing else.
+   */
+  writeNew<T>(change: (at: number) => T): T {
+    const start = this.#begin();
+    const before = this.#tables();
+    const isNew = new Error('It makes a new table');
+    try {
+      return this.#step(start, change, () => {
+        if (this.#tables() !== before) throw isNew;
+      });
+    } catch (error) {
+      if (error !== isNew) throw error;
+    }
+    this.#options.copy('format');
+    return this.#step(start, change);
+  }
+
+  #tables(): number {
+    return this.again(`SELECT count(*) FROM sqlite_schema WHERE type = 'table'`)
+      .pluck()
+      .get() as number;
+  }
+
+  #begin(): { now: Date; copied: boolean } {
     const now = this.#options.now();
     this.#countDay();
-    const copied = this.#dailyCopy(localDate(now));
+    return { now, copied: this.#dailyCopy(localDate(now)) };
+  }
+
+  /** If `last` throws, nothing of it stays. */
+  #step<T>(
+    { now, copied }: { now: Date; copied: boolean },
+    change: (at: number) => T,
+    last?: () => void
+  ): T {
     return this.db.transaction(() => {
       // Never without a copy from today: this deletes for good.
       if (copied) {
-        const days = this.#daysUsed() - TRASH_DAYS;
+        const days = this.daysUsed() - TRASH_DAYS;
         this.#forget('deleted_on IS NOT NULL AND deleted_on <= ?', days);
       }
       const result = change(now.getTime());
-      const { entries, bytes } = this.used();
+      // Earlier versions never take the room that something new needs.
+      const over = this.#totals().bytes - MOST.bytes;
+      if (over > 0) {
+        const kinds = withVersions(this);
+        const most = versionBytes(this, kinds) - over;
+        trimVersions(this, kinds, Math.max(0, most));
+      }
+      const { entries, bytes } = this.#totals();
       if (
         entries > MOST.entries ||
         bytes > MOST.bytes ||
         this.#count('lists') > MOST.keptLists
       )
         throw new StoreFull('This place is full');
+      last?.();
       return result;
     })();
   }
@@ -333,37 +509,34 @@ export class Store {
     at: number,
     more: { created?: number; trash?: boolean } = {}
   ): void {
-    const columns: string[] = [...COLUMNS[kind]];
+    const columns = kept(kind);
     const values: Record<string, unknown> = {
       ...fields,
       id,
       created_at: more.created ?? at,
       changed_at: at,
       deleted_at: more.trash ? at : null,
-      deleted_on: more.trash ? this.#daysUsed() : null,
+      deleted_on: more.trash ? this.daysUsed() : null,
       deletion: more.trash ? randomUUID() : null,
     };
-    if (kind !== 'event') {
+    if (kind === 'list' || kind === 'task') {
       columns.push('position');
       const [where, value] =
         kind === 'task'
           ? ['WHERE list = ?', [(fields as TaskFields).list]]
           : ['', []];
-      values.position = this.db
-        .prepare(
-          `SELECT coalesce(max(position), -1) + 1 FROM ${TABLE[kind]} ${where}`
-        )
+      values.position = this.again(
+        `SELECT coalesce(max(position), -1) + 1 FROM ${TABLE[kind]} ${where}`
+      )
         .pluck()
         .get(...value);
     }
     columns.push('id', 'created_at', 'changed_at');
     columns.push('deleted_at', 'deleted_on', 'deletion');
-    this.db
-      .prepare(
-        `INSERT INTO ${TABLE[kind]} (${columns.map((name) => `"${name}"`).join(', ')})
-         VALUES (${columns.map((name) => `@${name}`).join(', ')})`
-      )
-      .run(values);
+    this.again(
+      `INSERT INTO ${TABLE[kind]} (${columns.map((name) => `"${name}"`).join(', ')})
+       VALUES (${columns.map((name) => `@${name}`).join(', ')})`
+    ).run(values);
   }
 
   /** This entry alone. It never lands in a list that is in the trash. */
@@ -444,7 +617,7 @@ export class Store {
 
   #toTrash(
     table: string,
-    by: 'id' | 'list',
+    by: string,
     id: string,
     deletion: string,
     at: number
@@ -452,32 +625,44 @@ export class Store {
     return this.db
       .prepare(
         `UPDATE ${table} SET deleted_at = ?, deleted_on = ?, deletion = ?
-         WHERE ${by} = ? AND deleted_at IS NULL AND state = 'here'`
+         WHERE "${by}" = ? AND deleted_at IS NULL AND state = 'here'`
       )
-      .run(at, this.#daysUsed(), deletion, id).changes;
+      .run(at, this.daysUsed(), deletion, id).changes;
   }
 
   /** For good. A list stays while any of its tasks is still kept. */
   #forget(which: string, ...values: number[]): void {
-    for (const table of ['tasks', 'events'])
-      this.db
-        .prepare(`DELETE FROM ${table} WHERE ${which} AND state = 'here'`)
-        .run(...values);
+    // The last ones first: they may point to those before them.
+    for (const table of entryTables(this.db).reverse()) {
+      const keeps = keepsIn(table);
+      const ids = this.db
+        .prepare(
+          `DELETE FROM ${table} WHERE ${which} AND state = 'here'
+           ${keeps ? `AND NOT (${keeps})` : ''} RETURNING id`
+        )
+        .pluck()
+        .all(...values) as string[];
+      noteErased(this, table, ids);
+    }
     this.db
       .prepare(
         `DELETE FROM lists WHERE ${which} AND state = 'here'
-         AND NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.list = lists.id)`
+         AND NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.list = lists.id)
+         ${APPS.filter(
+           ({ keepsLists, kinds }) =>
+             keepsLists && this.hasTable(kinds[0]?.table ?? '')
+         )
+           .map(({ keepsLists }) => `AND NOT (${keepsLists})`)
+           .join(' ')}`
       )
       .run(...values);
   }
 
   #count(table: 'days' | 'lists' | 'list_ids'): number {
-    return this.db
-      .prepare(`SELECT count(*) FROM ${table}`)
-      .pluck()
-      .get() as number;
+    return this.again(`SELECT count(*) FROM ${table}`).pluck().get() as number;
   }
-  #daysUsed(): number {
+  /** How many days the app has been used here. The trash counts in them. */
+  daysUsed(): number {
     return this.#count('days');
   }
 

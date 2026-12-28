@@ -108,6 +108,10 @@ const RESULT_GUARDS = {
     files: ['apps/hive/src/app/api/v1/hive/_shared.ts'],
     denials: ['ok'],
   },
+  requireLabsAccess: {
+    files: ['apps/web/src/lib/hive/labs-access.ts'],
+    denials: ['ok'],
+  },
   requireMailboxAccess: {
     files: ['apps/mail/src/lib/mail/repository/bootstrap.ts'],
     denials: ['falsy'],

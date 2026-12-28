@@ -88,28 +88,24 @@ function debtClass(file, diagnostic) {
   return null;
 }
 function collectDiagnostics({ files, readFile }) {
-  const {
-    scanSql,
-    scanExtensions,
-    lexSql,
-    splitStatements,
-  } = require('./sql-grant-guard');
+  const { scanFile, splitStatements } = require('./sql-grant-guard');
+  const fileSet = new Set(files);
   const findings = [];
   for (const file of files) {
     if (!SQL_DIRS.some((dir) => file.startsWith(`${dir}/`))) continue;
     const sql = readFile(file);
     const rollback = file.startsWith(`${SQL_DIRS[1]}/`);
-    const diagnostics = [
-      ...scanSql(sql, { definerRule: file.startsWith(`${SQL_DIRS[0]}/`) }),
-      ...scanExtensions(sql, { rollback }),
-    ];
+    const { diagnostics, code } = scanFile(sql, {
+      definerRule: file.startsWith(`${SQL_DIRS[0]}/`),
+      rollback,
+    });
     if (rollback) {
       const name = path.posix.basename(file);
       const stem = name.replace(
         /\.(?:incident-rollback|rollback-validate|rollback|containment)\.sql$/,
         '.sql'
       );
-      if (stem === name || !files.includes(`${SQL_DIRS[0]}/${stem}`))
+      if (stem === name || !fileSet.has(`${SQL_DIRS[0]}/${stem}`))
         diagnostics.push({
           rule: 'rollback-name',
           line: 1,
@@ -117,9 +113,11 @@ function collectDiagnostics({ files, readFile }) {
             'rollback filename must match a migration and use an approved rollback suffix',
         });
     }
+    if (diagnostics.length === 0) continue;
+    const fileDigest = digest(sql);
     let offset = 0;
     let line = 1;
-    const blocks = splitStatements(lexSql(sql).code).map((part) => {
+    const blocks = splitStatements(code).map((part) => {
       const block = {
         start: line,
         end: line + part.split('\n').length - 1,
@@ -147,7 +145,7 @@ function collectDiagnostics({ files, readFile }) {
         ...(classification ? { class: classification } : {}),
         file,
         digest: digest(context),
-        fileDigest: digest(sql),
+        fileDigest,
         message: `${file}:${diagnostic.line} ${diagnostic.detail}. [${diagnostic.rule}] ${FIX_GUIDANCE[diagnostic.rule] ?? 'See the SQL grant guard documentation.'}`,
       });
     }
@@ -171,8 +169,9 @@ function evaluateSqlFiles({
   const hashes = new Map(
     diagnostics.map((finding) => [finding.file, finding.fileDigest])
   );
+  const fileSet = new Set(files);
   for (const [file, expected] of Object.entries(baseline.files)) {
-    if (!hashes.has(file) && files.includes(file))
+    if (!hashes.has(file) && fileSet.has(file))
       hashes.set(file, digest(readFile(file)));
     if (hashes.get(file) !== expected)
       violations.push({
@@ -196,10 +195,17 @@ function evaluateSqlFiles({
   }
 
   const verified = [];
-  const matchesVerified = (finding) =>
-    verifiedFindings.some(
+  const verifiedByPath = new Map();
+  for (const entry of verifiedFindings) {
+    let list = verifiedByPath.get(entry.path);
+    if (!list) verifiedByPath.set(entry.path, (list = []));
+    list.push(entry);
+  }
+  const matchesVerified = (finding) => {
+    const candidates = verifiedByPath.get(finding.file);
+    if (!candidates) return false;
+    return candidates.some(
       (entry) =>
-        entry.path === finding.file &&
         entry.line === finding.line &&
         entry.rule === finding.rule &&
         /^[a-f0-9]{64}$/.test(entry.fileDigest ?? '') &&
@@ -220,8 +226,9 @@ function evaluateSqlFiles({
               entry.requiredMigration
             ) &&
             entry.requiredMigration !== entry.path &&
-            files.includes(entry.requiredMigration)))
+            fileSet.has(entry.requiredMigration)))
     );
+  };
   diagnostics.forEach((finding, i) => {
     if (matchesVerified(finding)) {
       verified.push(finding);

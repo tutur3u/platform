@@ -2,7 +2,7 @@ import {
   encodePathSegment,
   getInternalApiClient,
 } from '@tuturuuu/internal-api/client';
-import type { ParentPortalItemKind, ParentPortalPreviewItem } from './api';
+import type { ParentPortalItemKind, ParentPortalPreviewItem, ParentPortalRecords, ParentPortalInvoiceDetails } from './api';
 
 /** The address of the families whose student is in no listed class. */
 export const NO_CLASS = 'none';
@@ -22,6 +22,8 @@ export type PortalClass = {
 export type ClassItem = ParentPortalPreviewItem & {
   /** The month it belongs to, as YYYY-MM. */
   month: string | null;
+  attachment?: ParentPortalRecords | ParentPortalInvoiceDetails | null;
+  attachmentDigest?: string | null;
   homework: boolean;
   /** The parent has read the notification about it. */
   seen: boolean;
@@ -59,7 +61,7 @@ export type ClassFamilies = {
 };
 
 export type SendResult =
-  | { verificationId: string; published: number }
+  | { verificationId: string; published: number; added: { releaseId: string; version: string }[] }
   | { verificationId: string; error: string };
 
 const api = getInternalApiClient();
@@ -127,7 +129,7 @@ export async function publishToFamilies(
   wsId: string,
   families: {
     verificationId: string;
-    items: { kind: ParentPortalItemKind; source_id: string; digest: string }[];
+    items: { kind: ParentPortalItemKind; source_id: string; digest: string; attachmentDigest?: string | null }[];
   }[],
   details: boolean,
   onProgress: (done: number) => void
@@ -145,6 +147,7 @@ export async function publishToFamilies(
               kind: item.kind,
               id: item.source_id,
               digest: item.digest,
+              ...(details && item.attachmentDigest ? { attachmentDigest: item.attachmentDigest } : {}),
             })),
           })),
         }
@@ -167,7 +170,7 @@ export async function publishToFamilies(
 /** Withdraws the given items and returns how many could not be withdrawn. */
 export async function withdrawReleases(
   wsId: string,
-  releases: { verificationId: string; releaseId: string }[]
+  releases: { verificationId: string; releaseId: string; version: string }[]
 ) {
   let failed = 0;
   for (const batch of parts(releases, RELEASES_PER_REQUEST)) {

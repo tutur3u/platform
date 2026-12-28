@@ -198,7 +198,7 @@ The `educator` and `learner` suites make at most one AI model call per run.
 | `workflow_dispatch` (`mode: sweep`) | Orphan cleanup only |
 | `workflow_run` after a successful `main` `workflow_dispatch` of `Cloudflare Web Production Marker` (its `Verify-Production` job succeeded) or `Meet Cloudflare` (its `deploy` job succeeded) | All suites |
 | `repository_dispatch` `upskii-production-deployed`, sent by Upskii's production deploy | All suites |
-| Daily schedule (20:43 UTC) | Orphan cleanup only; the suites never run on a schedule |
+| Daily schedule (21:45 UTC) | Orphan cleanup only; the suites never run on a schedule |
 
 - **Trusted triggers only.** A credential-free `gate` job re-proves every `workflow_run` completion with the canonical trust step (producer path, workflow ID, exact branch, event, conclusion and same repository) and applies the kill switch before the production job starts.
 - **One run at a time.** Runs share the concurrency group `upskii-production-e2e`, which never cancels a run that is cleaning up.

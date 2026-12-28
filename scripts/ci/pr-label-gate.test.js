@@ -25,6 +25,15 @@ const {
 } = require('./workflow-yaml-test-helper');
 
 const workflows = readAllWorkflows(undefined, { raw: true });
+// Only the permissionless result reporter runs before admission. Without the
+// label its plan is skipped and the required check must report failure.
+function isQueueVerdict(file, id) {
+  return (
+    id === 'queue-verdict' &&
+    ['turbo-unit-tests.yaml', 'type-check.yaml'].includes(file)
+  );
+}
+
 const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // Trigger digests on origin/main when the gate landed. Update a digest only
 // with a reviewed push, schedule or manual trigger change.
@@ -50,7 +59,7 @@ const PROTECTED_TRIGGERS = {
   'ai-cloudflare.yaml': 'd0c778175155574e',
   'api-cloudflare.yaml': '2610097053ef1dfd',
   'api-worker.yaml': '058d68d5d261d527',
-  'app-builds-affected.yaml': 'fcb6485f818aa571',
+  'app-builds-affected.yaml': '2795999b156f99b2',
   'apps-cloudflare.yaml': '257f752668dce766',
   'oxc-check.yaml': '6c39e758f15186ed',
   'calendar-cloudflare.yaml': 'e3e096233a6e8a60',
@@ -65,6 +74,7 @@ const PROTECTED_TRIGGERS = {
   'contacts-start-candidate.yaml': '0a3cc2c97958f5cd',
   'coordination-cloudflare.yaml': '2954ead7657fc735',
   'creator-identity-contract.yaml': '0a3cc2c97958f5cd',
+  'desktop-canary-rehearsal.yaml': '44136fa355b3678a',
   // Push paths include packages/edufest-ops; other protected trigger fields stay fixed.
   'cron-control-cloudflare.yaml': 'ca58363e3f7ebf84',
   'deploy-coordinator-cloudflare.yaml': '74b9141acabec63e',
@@ -72,8 +82,8 @@ const PROTECTED_TRIGGERS = {
   'devbox-control-cloudflare.yaml': '4abd0fecf963090f',
   'discord-python-ci.yml': 'df10679b45d420bb',
   'docs-seo-check.yaml': '3a4d66edbee91618',
-  'e2e-fixture-smoke-report-only.yaml': 'd79f35c42a77214f',
-  'e2e-framework-report-only.yaml': 'e54a54b3410f8abf',
+  'e2e-fixture-smoke-report-only.yaml': '140c0684b23f5a09',
+  'e2e-framework-report-only.yaml': 'f440ddf0eef5a02f',
   'external-internal-packages.yaml': '4d532cf88497bbd2',
   'external-project-page-versions-contract.yaml': '0a3cc2c97958f5cd',
   'external-project-storage-analytics-contract.yaml': '758af92233652dc0',
@@ -93,11 +103,11 @@ const PROTECTED_TRIGGERS = {
   'mastermind-cloudflare.yaml': 'b77e6a8a0d895a20',
   'meet-cloudflare.yaml': '8d6bfc721f550ffa',
   'mobile-build-android.yaml': 'ef27f9c72cee2485',
-  'mobile-build-ios.yaml': '1223a8396111881f',
+  'mobile-build-ios.yaml': 'f11831b2fbd770c6',
   'mobile-build-linux.yaml': '7469a02578f1c4c3',
-  'mobile-build-macos.yaml': 'cca5083fd78920dc',
-  'mobile-build-windows.yaml': 'ff0b86edd5297973',
-  'mobile-e2e-framework-report-only.yaml': '7db29e3c15028d1e',
+  'mobile-build-macos.yaml': '360889713c92f10c',
+  'mobile-build-windows.yaml': '50b2111122ed301c',
+  'mobile-e2e-framework-report-only.yaml': '6450a2a03439c251',
   // Mobile push and PR paths include the Bun inputs for realtime parity.
   'mobile.yaml': 'dfb0b568ae9f5a22',
   'nova-cloudflare.yaml': '5e9ce3c6b686961b',
@@ -362,6 +372,14 @@ for (const file of [...HEAVY_PR_WORKFLOWS, ...REUSABLE_GATED_WORKFLOWS]) {
     }
     for (const [id, job] of Object.entries(workflow.jobs)) {
       const condition = String(job.if ?? '');
+      if (isQueueVerdict(file, id)) {
+        assert.deepEqual(job.permissions, {});
+        assert.equal(job.steps.length, 1);
+        assert.equal(job.steps[0].uses, undefined);
+        assert.equal(job['runs-on'], 'ubuntu-latest');
+        assert.doesNotMatch(JSON.stringify(job), /secrets\.|github\.token/u);
+        continue;
+      }
       if (PAUSED_JOB.test(condition)) continue;
       assert.ok(
         condition === PR_LABEL_GATE ||
@@ -517,7 +535,7 @@ test('heavy job conditions reject unlabelled events for humans, bots, fleet and 
             const context = `${file}/${id}: ${actor}, ${action}, base=${base}`;
             assert.equal(
               Boolean(evaluateExpression(job.if, scope)),
-              false,
+              isQueueVerdict(file, id),
               context
             );
             const original = withoutPrLabelGate(job.if);

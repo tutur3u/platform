@@ -39,6 +39,31 @@ export function wave1ReleaseRef(env, sha) {
   return 'refs/heads/main';
 }
 
+/**
+ * Refuses a run whose ref is not the one its publication path admits. For an
+ * independent release wave1ReleaseRef itself admits only main or the app's own
+ * release tag for this SHA; it returns the branch the source must be on, not
+ * the dispatched ref.
+ */
+export function assertWave1ReleaseRef(env, sha) {
+  const branch = wave1ReleaseRef(env, sha);
+  if (branch !== 'refs/heads/main') assert.equal(env.GITHUB_REF, branch);
+}
+
+/** The name GitHub records as this publication run's `head_branch`. */
+export function wave1RunBranch(env) {
+  if (env.WAVE1_INDEPENDENT_RELEASE !== 'true') return 'production';
+  return parseReleaseTagRef(env.GITHUB_REF)?.tagName ?? 'main';
+}
+
+/** Whether a run on this branch or tag may have published a wave-1 app. */
+export function isWave1PublisherBranch(name) {
+  return (
+    ['main', 'production'].includes(name) ||
+    parseReleaseTagRef(`refs/tags/${name}`) !== null
+  );
+}
+
 export function wave1EffectFence(env, sha, { recovery = false } = {}) {
   if (wave1ReleaseRef(env, sha) !== 'refs/heads/main') return undefined;
   const coordinatorEnv = { ...env };

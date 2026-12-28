@@ -9,7 +9,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useLocale, useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   isDraftLimitError,
   isMessageChangedError,
@@ -101,16 +101,23 @@ export function MessageEditor({
     },
     onError: (error) => explain(error, 'save_failed'),
   });
+  const retry = useRef<{ key: string; id: string } | null>(null);
+  const requestId = () => {
+    const key = JSON.stringify([wsId, sent?.id, audience]);
+    if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
+    return retry.current.id;
+  };
   const send = useMutation({
     mutationFn: () =>
       sent
-        ? sendMessageToMore(wsId, sent.id, audience)
+        ? sendMessageToMore(wsId, sent.id, audience, requestId())
         : sendMessage(wsId, {
             ...message,
             title: title.trim(),
             body: body.trim(),
           }),
     onSuccess: ({ recipients }) => {
+      retry.current = null;
       toast.success(
         recipients === 0
           ? t('messages.already_have')
@@ -128,7 +135,7 @@ export function MessageEditor({
   const remove = useMutation({
     mutationFn: async () => {
       if (sent) await withdrawMessage(wsId, sent.id);
-      else if (message.revision > 0) await deleteMessageDraft(wsId, message.id);
+      else if (message.revision > 0) await deleteMessageDraft(wsId, message.id, message.revision);
     },
     onSuccess: () => {
       toast.success(t(sent ? 'messages.withdrawn' : 'messages.deleted'));

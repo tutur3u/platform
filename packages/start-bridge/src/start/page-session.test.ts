@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const LOGIN = 'sb-project-auth-token';
 const mocks = vi.hoisted(() => ({
+  getOutsiderWorkspaceId: vi.fn(),
   getPermissions: vi.fn(),
   getUserGroupRoles: vi.fn(),
   updateSession: vi.fn(),
@@ -43,6 +44,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: mocks.getPermissions,
 }));
 vi.mock('@tuturuuu/utils/workspace-user-link', () => ({
+  getOutsiderWorkspaceId: mocks.getOutsiderWorkspaceId,
   getUserGroupRoles: mocks.getUserGroupRoles,
 }));
 
@@ -193,6 +195,7 @@ beforeEach(() => {
   vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'page-session-test');
   mocks.getPermissions.mockImplementation(async () => grants());
   mocks.getUserGroupRoles.mockImplementation(async () => ['class-1:TEACHER']);
+  mocks.getOutsiderWorkspaceId.mockImplementation(async () => null);
   mocks.updateSession.mockImplementation(async (request: NextRequest) => {
     const received = decode(request.cookies.get(LOGIN)?.value ?? '');
     const value = received.replace('_expired_', '_renewed_');
@@ -310,6 +313,24 @@ describe('an address change only the page proxy verified', () => {
 });
 
 describe('workspace rights in the page label', () => {
+  it('stays the same for a person confirmed to be outside', async () => {
+    mocks.getPermissions.mockImplementation(async () => null);
+    mocks.getOutsiderWorkspaceId.mockImplementation(async () => 'alpha-id');
+    const first = await enter(login());
+    expect(first.access).toMatch(/^[a-f0-9]{64}$/u);
+    expect(await revisit(login())).toEqual(first);
+    expect(mocks.getOutsiderWorkspaceId).toHaveBeenLastCalledWith(
+      'alpha',
+      'ann'
+    );
+    for (const other of [
+      login('ben'),
+      login('ann', 's2'),
+      login('ann', 's1', 'c2', 'aal2'),
+    ])
+      expect((await revisit(other)).access).not.toBe(first.access);
+  });
+
   it('asks for the verified person, whatever the order of the answer', async () => {
     const first = await enter(login());
     mocks.getPermissions.mockImplementation(async () =>

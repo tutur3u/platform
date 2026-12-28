@@ -487,8 +487,6 @@ function prGroupExclusion(file) {
     'playground-runtime-acceptance.yaml': 'sandbox cleanup must finish',
     'e2e-tests.yaml': 'paused runtime',
     'tanstack-route-manifest.yaml': 'paused runtime',
-    'security-review-classifier.yaml':
-      'writers share a non-cancelling group per pull request',
     'security-review-recheck.yaml':
       'the review signal keeps its base non-cancelling slot',
   };
@@ -610,27 +608,9 @@ test('desktop beta pull requests supersede and publication stays serialized', ()
   assert.equal(publish.queue, 'max');
 });
 
-test('security review writers share one non-cancelling group per pull request', () => {
-  const classifier = workflows['security-review-classifier.yaml'];
+test('the review relay writer holds one non-cancelling group per pull request', () => {
   const recheck = workflows['security-review-recheck.yaml'];
   const reclassify = workflows['security-review-reclassify.yaml'];
-  const admit = workflows['auto-ready-for-ci.yaml'];
-  const admitRun = {
-    ...context('refs/heads/main', 'first', 1, 'pull_request_target', 99),
-    workflow: admit.name,
-  };
-  assert.equal(
-    render(admit.concurrency.group, admitRun),
-    `${admit.name}-pr-99`
-  );
-  assert.equal(render(admit.concurrency['cancel-in-progress'], admitRun), true);
-
-  assert.equal(
-    classifier.concurrency.group,
-    'security-review-pr-${{ github.event.pull_request.number }}'
-  );
-  assert.equal(classifier.concurrency['cancel-in-progress'], false);
-  assert.equal(classifier.concurrency.queue, 'max');
 
   const writer = reclassify.jobs.reclassify.concurrency;
   assert.equal(
