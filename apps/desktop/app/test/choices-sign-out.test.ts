@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
-  existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -35,6 +35,7 @@ test('signing out or somebody else removes what is known, without the page', asy
     rmSync(folder, { recursive: true });
   });
   const path = join(folder, 'app-choices.json');
+  const isKept = () => readdirSync(folder).includes('app-choices.json');
   await signIn('anna');
   new KnownAnswer(path, readKnown).keep('anna', { 'tasks.sounds': 'no' });
   startChoices(
@@ -43,7 +44,7 @@ test('signing out or somebody else removes what is known, without the page', asy
     () => false
   );
   await believed();
-  assert.ok(existsSync(path));
+  assert.ok(isKept());
 
   // A sign-in that can't be read is still somebody's.
   const before = readFileSync(path, 'utf8');
@@ -56,7 +57,7 @@ test('signing out or somebody else removes what is known, without the page', asy
 
   await signIn(null);
   await believed();
-  assert.equal(existsSync(path), false);
+  assert.equal(isKept(), false);
 
   // Somebody who was signed out while the app was closed counts too.
   writeFileSync(path, before);
@@ -66,7 +67,7 @@ test('signing out or somebody else removes what is known, without the page', asy
     () => false
   );
   await believed();
-  assert.equal(existsSync(path), false);
+  assert.equal(isKept(), false);
 
   // And so does another person.
   writeFileSync(path, before);
@@ -77,5 +78,5 @@ test('signing out or somebody else removes what is known, without the page', asy
     () => false
   );
   await believed();
-  assert.equal(existsSync(path), false);
+  assert.equal(isKept(), false);
 });

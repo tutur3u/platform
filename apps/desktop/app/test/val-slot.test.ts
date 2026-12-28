@@ -1,12 +1,19 @@
 import { prepareSlotFolder } from '../src/main/val/private-folder.ts';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  chmodSync,
+  closeSync,
+  fstatSync,
+  linkSync,
   mkdtempSync,
-  rmSync,
+  openSync,
   readFileSync,
+  renameSync,
+  rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -32,8 +39,13 @@ test('restart preserves one encrypted owner slot, missing identity retains it an
   const input = Buffer.from(token);
   assert.ok(await open().save('one', input, () => true));
   assert.ok(input.every((n) => n === 0));
-  assert.equal(statSync(path).mode & 0o777, 0o600);
-  assert.equal(readFileSync(path).includes(token), false);
+  const file = openSync(path, 'r');
+  try {
+    assert.equal(fstatSync(file).mode & 0o777, 0o600);
+    assert.equal(readFileSync(file).includes(token), false);
+  } finally {
+    closeSync(file);
+  }
   assert.equal((await open().open('one'))?.toString(), token);
   assert.equal(await open().open('two'), null);
   assert.ok(open().settle('two'));
@@ -42,6 +54,37 @@ test('restart preserves one encrypted owner slot, missing identity retains it an
   assert.ok(open().settle(null));
   assert.equal(open().exists(), true);
   assert.equal((await open().open('two'))?.toString(), token);
+});
+test('a link, a second name, a wider mode or a large file is refused', async (t) => {
+  const { open, path } = fixture(t);
+  const slot = open();
+  assert.ok(await slot.save('one', Buffer.from(randomUUID()), () => true));
+  assert.equal(slot.state('one'), 'present');
+  const refused = async () => {
+    assert.equal(slot.state('one'), 'damaged');
+    assert.equal(await slot.open('one'), null);
+  };
+
+  const other = path + '.other';
+  renameSync(path, other);
+  symlinkSync(other, path);
+  await refused();
+  rmSync(path);
+  linkSync(other, path);
+  await refused();
+  rmSync(other);
+  assert.equal(slot.state('one'), 'present');
+
+  chmodSync(path, 0o640);
+  await refused();
+  chmodSync(path, 0o600);
+  assert.equal(slot.state('one'), 'present');
+  // Its header and hash are right, so only its size speaks against it.
+  const head = readFileSync(path).subarray(0, 71);
+  const sealed = Buffer.alloc(32768, 1);
+  const sum = createHash('sha256').update(sealed).digest();
+  writeFileSync(path, Buffer.concat([head, sum, sealed]));
+  await refused();
 });
 test('corruption cannot authorize a send or an overwrite and can be removed', async (t) => {
   const { open, path } = fixture(t);
