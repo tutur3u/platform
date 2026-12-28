@@ -2,7 +2,8 @@ name: Cheap PR Checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    # Labeling a new PR emits its own event. Avoid starting the same checks twice.
+    types: [synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: read

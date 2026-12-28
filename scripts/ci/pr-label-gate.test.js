@@ -361,9 +361,9 @@ for (const file of [...HEAVY_PR_WORKFLOWS, ...REUSABLE_GATED_WORKFLOWS]) {
       events(workflow).pull_request ??
       events(workflows['pr-checks.yaml']).pull_request;
     assert.ok(pr, 'heavy workflows validate PRs through pull_request');
-    const labelFirst = ['type-check.yaml', 'turbo-unit-tests.yaml'].includes(
-      file
-    );
+    const labelFirst =
+      !events(workflow).pull_request ||
+      ['type-check.yaml', 'turbo-unit-tests.yaml'].includes(file);
     assert.equal(pr.types?.includes('opened'), !labelFirst, file);
     for (const type of [
       'synchronize',
