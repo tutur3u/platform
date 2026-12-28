@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { getPrivateDb, readVerifiedDevice } from './device-store';
 import { completeLogoutAll } from './logout-all';
 import { switchStoredAccount } from './switch-stored-account';
 import {
@@ -38,17 +39,6 @@ import {
 
 export { normalizeMultiAccountRedirectPath } from './routes';
 
-type PrivateDb = ReturnType<
-  Awaited<ReturnType<typeof createAdminClient>>['schema']
->;
-
-interface DeviceRow {
-  active_user_id: string | null;
-  id: string;
-  revoked_at: string | null;
-  secret_hash: string;
-}
-
 interface AccountRow {
   avatar_url: string | null;
   created_at: string;
@@ -59,12 +49,6 @@ interface AccountRow {
   last_workspace_id: string | null;
   session_ciphertext: string;
   user_id: string;
-}
-
-async function getPrivateDb() {
-  return (await createAdminClient({ noCookie: true })).schema(
-    'private'
-  ) as PrivateDb;
 }
 
 interface CanonicalProfile {
@@ -220,21 +204,12 @@ async function resolveDevice(
   const db = await getPrivateDb();
 
   for (const credential of credentials) {
-    const { data, error } = await db
-      .from('web_account_devices')
-      .select('id, secret_hash, active_user_id, revoked_at')
-      .eq('id', credential.deviceId)
-      .maybeSingle();
-    // A read-only lookup reports an unreadable device instead of treating it
-    // as one without saved accounts.
-    if (error && options.touch === false) throw new Error(error.message);
-    const row = data as DeviceRow | null;
-
-    if (
-      row &&
-      !row.revoked_at &&
-      row.secret_hash === hashDeviceSecret(credential.secret)
-    ) {
+    const row = await readVerifiedDevice(
+      db,
+      credential,
+      options.touch === false
+    );
+    if (row) {
       // last_seen_at doubles as the switch compare-and-set version, so a
       // read-only render must not bump it under a concurrent switch.
       if (options.touch !== false) {
@@ -683,17 +658,5 @@ async function signOutCurrentSession(request: Request) {
 export async function logoutAllWebAccounts(
   request: Request
 ): Promise<WebAccountMutationResponse> {
-  return completeLogoutAll(request, signOutCurrentSession, async () => {
-    const device = await resolveDevice(request, {
-      create: false,
-      touch: false,
-    });
-    if (!device) return;
-    const db = await getPrivateDb();
-    const { error } = await db
-      .from('web_account_devices')
-      .delete()
-      .eq('id', device.deviceId);
-    if (error) throw error;
-  });
+  return completeLogoutAll(request, signOutCurrentSession);
 }

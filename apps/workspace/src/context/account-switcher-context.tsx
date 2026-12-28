@@ -8,13 +8,13 @@ import type {
 } from '@tuturuuu/internal-api/auth';
 import {
   listWebAccountsWithInternalApi,
-  logoutAllWebAccountsWithInternalApi,
   logoutCurrentWebAccountWithInternalApi,
   removeWebAccountWithInternalApi,
   saveCurrentWebAccountWithInternalApi,
   switchWebAccountWithInternalApi,
   updateCurrentWebAccountWithInternalApi,
 } from '@tuturuuu/internal-api/auth';
+import { useLogoutAllRecovery } from '@tuturuuu/ui/custom/logout-all-recovery';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   createContext,
@@ -121,7 +121,11 @@ export function AccountSwitcherProvider({
     [currentRoute]
   );
 
+  const { logoutAll, recovery } = useLogoutAllRecovery(ACCOUNTS_QUERY_KEY, () =>
+    router.refresh()
+  );
   const accountsQuery = useQuery({
+    enabled: !recovery,
     queryFn: () => listWebAccountsWithInternalApi(),
     queryKey: ACCOUNTS_QUERY_KEY,
     refetchOnWindowFocus: 'always',
@@ -179,10 +183,6 @@ export function AccountSwitcherProvider({
   const logoutMutation = useMutation({
     mutationFn: () => logoutCurrentWebAccountWithInternalApi(),
   });
-  const logoutAllMutation = useMutation({
-    mutationFn: () => logoutAllWebAccountsWithInternalApi(),
-  });
-
   useEffect(() => {
     try {
       window.localStorage.removeItem(LEGACY_MULTI_SESSION_STORAGE_KEY);
@@ -195,6 +195,7 @@ export function AccountSwitcherProvider({
     const activeAccountId = accountsQuery.data?.activeAccountId;
 
     if (
+      recovery ||
       !activeAccountId ||
       !currentPersistableRoute ||
       lastSyncedRouteRef.current === currentPersistableRoute
@@ -207,6 +208,7 @@ export function AccountSwitcherProvider({
       route: currentPersistableRoute,
     });
   }, [
+    recovery,
     accountsQuery.data?.activeAccountId,
     currentPersistableRoute,
     updateCurrentMutation,
@@ -327,20 +329,11 @@ export function AccountSwitcherProvider({
     await navigateAfterMutation(toAccountOperationResult(response));
   }, [logoutMutation, navigateAfterMutation]);
 
-  const logoutAll = useCallback(async () => {
-    try {
-      window.localStorage.removeItem(LEGACY_MULTI_SESSION_STORAGE_KEY);
-    } catch {
-      // Storage can throw SecurityError. Server revocation still has to run.
-    }
-
-    const response = await logoutAllMutation.mutateAsync();
-    await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutAllMutation, navigateAfterMutation]);
-
   const refreshAccounts = useCallback(async () => {
     await invalidateAccounts();
   }, [invalidateAccounts]);
+
+  if (recovery) return recovery;
 
   const value: AccountSwitcherContextValue = {
     accounts: accountsQuery.data?.accounts ?? [],
@@ -353,8 +346,7 @@ export function AccountSwitcherProvider({
       updateCurrentMutation.isPending ||
       switchMutation.isPending ||
       removeMutation.isPending ||
-      logoutMutation.isPending ||
-      logoutAllMutation.isPending,
+      logoutMutation.isPending,
     logout,
     logoutAll,
     refreshAccounts,

@@ -57,6 +57,33 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('hides even cached saved accounts while logout is incomplete', () => {
+  const queryClient = new QueryClient();
+  const queryKey = ['auth', 'web-accounts'] as const;
+  queryClient.setQueryData(queryKey, {
+    accounts: [{ id: 'cached', email: 'cached@example.test', metadata: {} }],
+    activeAccountId: null,
+  });
+  document.cookie = 'tuturuuu_logout_all_pending.other.example=1; Path=/';
+  try {
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <SatelliteAccountSwitcherMenu
+          centralUrl="https://example.test"
+          currentRoute="/calendar/personal"
+          queryKey={queryKey}
+          t={(key) => key}
+        />
+      </QueryClientProvider>
+    );
+    expect(view.container.childElementCount).toBe(0);
+  } finally {
+    document.cookie =
+      'tuturuuu_logout_all_pending.other.example=; Max-Age=0; Path=/';
+    queryClient.clear();
+  }
+});
+
 it.each(['returned failure', 'rejected request'])(
   'reports %s and releases account controls without waiting for refetch',
   async (mode) => {

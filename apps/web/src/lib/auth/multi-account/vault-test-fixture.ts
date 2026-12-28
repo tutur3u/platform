@@ -51,7 +51,7 @@ export const store: {
   queried: string[];
   /** Upserts fail, as a constraint or connection error would. */
   rejectUpserts: boolean;
-  deviceFailure?: 'read' | 'delete' | 'throw';
+  deviceFailure?: 'read' | 'delete' | 'throw' | 'delete-first';
   deviceDeletes: number;
   cookies?: {
     get: NextRequest['cookies']['get'];
@@ -204,7 +204,10 @@ class FakeQuery implements PromiseLike<QueryResult> {
       if (this.rows === store.devices) {
         store.deviceDeletes++;
         if (store.deviceFailure === 'throw') throw new Error('delete failed');
-        if (store.deviceFailure === 'delete') {
+        if (
+          store.deviceFailure === 'delete' ||
+          (store.deviceFailure === 'delete-first' && store.deviceDeletes === 1)
+        ) {
           return { data: null, error: { message: 'delete failed' } };
         }
       }

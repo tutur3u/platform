@@ -23,6 +23,7 @@ import {
 } from '@tuturuuu/ui/dropdown-menu';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import { announceSessionEnding } from '@tuturuuu/utils/session-events';
+import { useLogoutAllPending } from './logout-all-recovery';
 import {
   AccountSwitcherAvatar,
   ManageAccountsItem,
@@ -87,7 +88,9 @@ export function SatelliteAccountSwitcherMenu({
 }: SatelliteAccountSwitcherMenuProps) {
   const queryClient = useQueryClient();
   const queryKey = hostQueryKey ?? accountQueryKey(centralUrl);
+  const logoutPending = useLogoutAllPending();
   const accountsQuery = useQuery({
+    enabled: !logoutPending,
     queryFn: () =>
       listWebAccountsWithInternalApi({ baseUrl: centralUrl || undefined }),
     queryKey,
@@ -141,6 +144,8 @@ export function SatelliteAccountSwitcherMenu({
   const accounts = accountsQuery.data?.accounts ?? [];
   const activeAccountId = accountsQuery.data?.activeAccountId ?? null;
   const isMutating = switchMutation.isPending || removeMutation.isPending;
+
+  if (logoutPending) return null;
 
   if (accountsQuery.isLoading) {
     return (

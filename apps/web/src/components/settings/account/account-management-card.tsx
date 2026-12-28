@@ -36,7 +36,6 @@ export function AccountManagementCard(): JSX.Element {
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
     null
   );
-  const [isLoggingOutAll, setIsLoggingOutAll] = useState(false);
 
   const sortedAccounts = [...accounts].sort(
     (a, b) => (b.metadata.lastActiveAt ?? 0) - (a.metadata.lastActiveAt ?? 0)
@@ -57,18 +56,6 @@ export function AccountManagementCard(): JSX.Element {
       });
     } finally {
       setSwitchingAccountId(null);
-    }
-  };
-
-  const handleLogoutAll = async () => {
-    setIsLoggingOutAll(true);
-    try {
-      await logoutAll();
-    } catch (error) {
-      toast.error(t('account_switcher.logout_all_error'), {
-        description: error instanceof Error ? error.message : undefined,
-      });
-      setIsLoggingOutAll(false);
     }
   };
 
@@ -200,14 +187,13 @@ export function AccountManagementCard(): JSX.Element {
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleLogoutAll}
-              disabled={isLoggingOutAll}
+              onClick={() => {
+                void logoutAll().catch(() => {
+                  // The provider replaces this card with the persistent retry screen.
+                });
+              }}
             >
-              {isLoggingOutAll ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <LogOut className="h-4 w-4 text-dynamic-red" />
-              )}
+              <LogOut className="h-4 w-4 text-dynamic-red" />
               {t('account_switcher.logout_all')}
             </Button>
           </SettingsSectionBlock>
