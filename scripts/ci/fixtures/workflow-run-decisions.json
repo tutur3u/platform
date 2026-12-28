@@ -42,6 +42,7 @@
   "desktop-app-tests.yaml": ["path-filters"],
   "desktop-canary-rehearsal.yaml": ["path-filters"],
   "desktop-canary-transition.yaml": ["always"],
+  "desktop-engine-check.yaml": ["always"],
   "desktop-nightly-network.yaml": ["always"],
   "desktop-nightly-planner.yaml": ["always"],
   "desktop-nightly-release.yaml": ["always"],

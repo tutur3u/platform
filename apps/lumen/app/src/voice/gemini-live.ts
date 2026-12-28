@@ -1,4 +1,5 @@
 import { LumenError } from '../errors';
+import { refuseOffline } from '../net/offline';
 import { type Fetch, pinnedFetch } from '../net/pinned-fetch';
 import { failedAt, liveFailure } from './live-failure';
 import { eventType, type LiveMessage, wireReader } from './live-wire';
@@ -101,6 +102,8 @@ const created = (status: number) => status === 401 || status === 403 ? 'provider
 export function geminiLive({ fetch: fetcher, address = GOOGLE, pauses = RETRY_MS }: { fetch?: Fetch; address?: string; pauses?: readonly number[] } = {}): LiveConnector {
   const secure = address.startsWith('https:') ? pinnedFetch((host) => host === new URL(address).host, fetcher) : fetcher ?? fetch;
   return async ({ apiKey, ...options }, callbacks) => {
+    // The SDK opens its connection with a library of its own.
+    refuseOffline();
     // The SDK is large and most runs of Lumen never talk, so it is loaded now, while Google makes the session.
     const sdk = import('@google/genai/node');
     sdk.catch(() => {});

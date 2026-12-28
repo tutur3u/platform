@@ -4,6 +4,7 @@ import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import { askedKey } from '../generate/asked-key';
 import { localDay } from '../guidance/facts';
+import { isOffline, refuseOffline } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 import { hostOf, type Networks, publicHost, publicUrl, type Resolve, resolvePublic } from '../net/public-address';
 import type { SecretStore } from '../secrets/store';
@@ -68,17 +69,18 @@ export class WebAccess {
   private get elsewhere() { return (this.options.platform ?? process.platform) !== 'darwin'; }
   private get enabled() { return !this.elsewhere && settingValues(this.options.store)['web.enabled'] === true; }
   /** A project that stays on this computer has no web. The switch keeps its place for later. */
-  get on() { return this.enabled && !this.options.store.staysHere; }
+  get on() { return this.enabled && !isOffline() && !this.options.store.staysHere; }
 
   /** Refuses where the web does not work, before anything is saved or sent. */
   works() { if (this.elsewhere) throw new LumenError('web_elsewhere', 409); }
   private open() {
     this.works();
+    refuseOffline();
     if (!this.on) throw new LumenError('web_off', 409);
   }
 
   /** Only a chat about everything uses the web. One that a person limited to some datasets or records stays with those. */
-  fits(scope: ChatScope) { return scope.kind === 'all' && !this.options.store.staysHere && !this.elsewhere; }
+  fits(scope: ChatScope) { return scope.kind === 'all' && !isOffline() && !this.options.store.staysHere && !this.elsewhere; }
   usable(scope: ChatScope) { return this.on && this.fits(scope); }
 
   /** They can be of a record that was deleted for good since. Nothing says of which one, so all of them go. */

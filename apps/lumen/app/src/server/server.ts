@@ -44,7 +44,7 @@ export interface ServerOptions {
   port: number;
   token: string;
   routes: Route[];
-  assets: Assets;
+  assets: Assets | null;
   rootProjectId?: string;
   /** Another address for the main page, asked at each visit. The browser keeps what follows the #, such as the session. */
   startPath?: () => string | undefined;
@@ -80,6 +80,7 @@ export function startServer({ port, token, routes, assets, logger, rootProjectId
 
       const { pathname } = new URL(request.url);
       if (!pathname.startsWith('/api/')) {
+        if (assets === null) return json({ error: 'not_found' }, 404);
         if (request.method === 'GET' && rootProjectId && pathname === '/project/' + rootProjectId) {
           return new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: '/' + new URL(request.url).search } });
         }

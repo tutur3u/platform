@@ -5,7 +5,7 @@ import { describeLocal, LOCAL_PROVIDERS, localBaseURL } from '../llm/local';
 import { isSafeLocalModelId } from '../local-ai/catalog';
 import { kindFromName } from '../local-ai/model-facts';
 import type { ModelCatalog } from '../model-catalog/service';
-import type { CatalogModel } from '../model-catalog/types';
+import type { CatalogModel, CatalogSnapshot } from '../model-catalog/types';
 import type { Fetch } from '../net/pinned-fetch';
 import type { FinderModel, Place } from '../review/types';
 import { timesNone } from '../settings';
@@ -21,15 +21,18 @@ interface Services { store: Store; generation: GenerationService; catalog: Model
 
 /** The models a person can pick for one action, and the check that a picked one is among them. */
 export class ModelChoices {
-  constructor(private readonly services: Services) {}
+  constructor(private readonly services: Services, private readonly desktopPicker?: CatalogSnapshot) {}
 
   /** Reads names only. No model is loaded and nothing is sent to one. */
   async list(): Promise<ModelList> {
     const { store, generation, catalog } = this.services;
+    const saved = this.desktopPicker ? await catalog.forPicker() : catalog.get();
+    const loaded = saved.updatedAt > 0 && saved.models.length > 0;
+    const list = this.desktopPicker && !loaded ? this.desktopPicker : saved;
+    const known = list.models;
     const usual = Object.fromEntries(MODEL_JOBS.map((job) => [job, savedModel(store, generation, job)])) as Record<ModelJob, FinderModel | null>;
     const chosen = Object.values(usual).flatMap((item) => item ?? []);
     const reads = [usual.suggest, usual.connect, usual.ask];
-    const known = catalog.get().models;
     const found = await Promise.all((await generation.providers()).filter((item) => item.canAnswer).map(async (source): Promise<{ models: ReadyModel[]; more?: UnreadySource }> => {
       const { id: provider, label } = source;
       const among = (list: readonly (FinderModel | null)[], model: string) => list.some((item) => item?.provider === provider && item.model === model);
@@ -50,12 +53,22 @@ export class ModelChoices {
         ...listed.filter(writes).map((item) => item.model)
           .sort((a, b) => b.localeCompare(a, 'en', { numeric: true })),
       ];
-      return { models: [...new Set(ids)].filter((model) => model && kindFromName(model) !== 'embedding').map((model) => {
-        const name = listed.find((item) => item.model === model)?.name.trim();
+      const offered = [...new Set(ids)].filter((model) => model && kindFromName(model) !== 'embedding');
+      const names = new Map(offered.map((model) => [model, listed.find((item) => item.model === model)?.name.trim().replace(/\s+/g, ' ')]));
+      const looks = [...names.values()].map((name) => name?.toLowerCase());
+      return { models: offered.map((model) => {
+        const found = names.get(model);
+        // Two models that look the same can differ in price, so both go by their own ids.
+        const name = looks.filter((other) => other === found?.toLowerCase()).length > 1 ? undefined : found;
         return { provider, label, model, place: 'cloud' as const, ...(name && { name }), ...mark(model) };
       }) };
     }));
-    return { models: found.flatMap((item) => item.models), more: found.flatMap((item) => item.more ?? []), usual };
+    const result: ModelList = { models: found.flatMap((item) => item.models), more: found.flatMap((item) => item.more ?? []), usual };
+    if (this.desktopPicker) {
+      result.catalogSource = loaded ? 'loaded' : known.length ? 'packed' : 'none';
+      result.catalogUpdatedAt = known.length ? list.updatedAt : 0;
+    }
+    return result;
   }
 
   private async installed(id: string) {
