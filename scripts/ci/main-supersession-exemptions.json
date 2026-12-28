@@ -8,6 +8,7 @@
   "e2e-tests.yaml": "The legacy E2E runtime is paused and coalesces pending main pushes under main-ci-e2e-tests.",
   "easy-parent-app-build.yaml": "One queue serializes TestFlight build number allocation through upload.",
   "external-internal-packages.yaml": "Path-filtered package compatibility coalesces pending main pushes under main-ci-external-internal-packages and has no dispatch entry point.",
+  "main-queue-audit.yaml": "Each push needs its own comparison of the landed tree with the tested merge group.",
   "mastermind-store-cloudflare.yaml": "Publication pins the exact artifact run.",
   "meet-cloudflare.yaml": "Production deployment and exact-SHA release admission share the workflow.",
   "mobile-build-android.yaml": "Path-filtered Android build evidence coalesces pending main pushes under main-ci-mobile-build-android and has no dispatch entry point.",

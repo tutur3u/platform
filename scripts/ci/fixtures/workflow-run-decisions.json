@@ -93,6 +93,7 @@
   "mail-profile-runtime-contract.yaml": ["path-filters"],
   "main-fast-checks.yaml": ["always"],
   "main-follow-driver.yaml": ["always"],
+  "main-queue-audit.yaml": ["always"],
   "marketing-cloudflare.yaml": ["path-filters"],
   "mastermind-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "mastermind-store-cloudflare.yaml": ["path-filters"],
