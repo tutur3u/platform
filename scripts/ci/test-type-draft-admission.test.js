@@ -66,6 +66,14 @@ for (const [file, label, reason] of [
   test(file + ' requires successful planned work or an explicit skip', () => {
     const workflow = readWorkflow(file, { raw: true });
     const job = workflow.jobs['queue-verdict'];
+    const triggers = workflow.on.pull_request.types;
+    assert.deepEqual(
+      ['opened', 'labeled'].filter((event) => triggers.includes(event)),
+      ['labeled']
+    );
+    assert.ok(triggers.includes('synchronize'));
+    assert.ok(triggers.includes('reopened'));
+    assert.match(job.if, /always\(\)/u);
     assert.equal(job.name, 'Queue verdict: ' + label);
     for (const event_name of [
       'pull_request',
@@ -88,6 +96,21 @@ for (const [file, label, reason] of [
         return [id, { result: 'success', outputs: {} }];
       })
     );
+    const github = {
+      event_name: 'pull_request',
+      event: {
+        action: 'synchronize',
+        pull_request: { draft: false, labels: [] },
+      },
+    };
+    assert.equal(evaluateExpression(workflow.jobs.plan.if, { github }), false);
+    assert.equal(evaluateExpression(job.if, { github }), true);
+    const unadmitted = structuredClone(needs);
+    unadmitted.plan.result = 'skipped';
+    assert.equal(
+      evaluateExpression(job.steps[0].env.PASSED, { needs: unadmitted }),
+      false
+    );
     const plan = needs.plan.outputs;
     const types = label === 'Types';
     const inner = types ? needs['type-check-pr'] : needs['test-shards-pr'];
@@ -103,6 +126,14 @@ for (const [file, label, reason] of [
       }
       dependency.result = 'success';
     }
+    // A successful replacement cannot change a cancelled attempt's own
+    // verdict. A pre-existing duplicate needs an explicit rerun.
+    const cancelled = structuredClone(needs);
+    cancelled.plan.result = 'cancelled';
+    const cancelledPassed = () =>
+      evaluateExpression(job.steps[0].env.PASSED, { needs: cancelled });
+    assert.equal(cancelledPassed(), false);
+    assert.deepEqual([cancelledPassed(), passed()], [false, true]);
     plan.decision = '';
     assert.equal(passed(), false);
     plan.decision = 'true';

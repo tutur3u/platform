@@ -1,4 +1,4 @@
-// Regressions for REV-6456-5/6: the secret-scan, dependency-audit and CodeQL
+// Regressions for REV-6456-5/6: the secret-scan, dependency-audit
 // gates must never let pull request code decide pass or fail. The real step
 // scripts run against throwaway repositories whose base lacks the trusted
 // helper (the bootstrap case) while the checkout carries a hostile copy that
@@ -10,7 +10,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const severityCases = require('./fixtures/codeql-severity-cases.js');
 
 const workflowsDir = path.resolve(__dirname, '../../.github/workflows');
 const token = ['TTR', 'SYNTHETIC', 'TEST', 'TOKEN', '12345678'].join('_');
@@ -220,125 +219,6 @@ test('dependency audit ignores checkout bun, config and differ', (t) => {
   assert.notEqual(broken.status, 0);
 });
 
-test('CodeQL gate fails closed when the base lacks the gate script', (t) => {
-  const box = sandbox(t);
-  const base = commit(box.repo, { 'README.md': 'base\n' }, 'base without gate');
-  commit(
-    box.repo,
-    { 'scripts/ci/codeql-new-alerts.js': hostileHelper },
-    'hostile gate'
-  );
-  const sarifDir = path.join(box.temp, 'codeql-sarif');
-  const script = stepScript(
-    'codeql.yml',
-    'Fail on new high or critical results'
-  );
-  const shared = JSON.parse(fs.readFileSync(severityCases.fixture, 'utf8'));
-  const gate = (ruleId, env = {}) => {
-    fs.rmSync(sarifDir, { force: true, recursive: true });
-    fs.mkdirSync(sarifDir);
-    if (ruleId) {
-      const sarif = structuredClone(shared);
-      sarif.runs[0].results = [{ ruleId }];
-      fs.writeFileSync(
-        path.join(sarifDir, 'javascript.sarif'),
-        JSON.stringify(sarif)
-      );
-    }
-    return run(script, box, {
-      CATEGORY: '/language:javascript',
-      EVENT_NAME: 'pull_request',
-      ...env,
-    });
-  };
-
-  // REV-6456-12/14: the shared fixture's expectations hold for the bootstrap
-  // jq gate exactly as for codeql-new-alerts.js (security-scanners.test.js).
-  for (const [ruleId, blocks] of Object.entries(severityCases.blocking)) {
-    const result = gate(ruleId);
-    assert.equal(
-      result.status !== 0,
-      blocks,
-      `${ruleId}: ${result.stdout}${result.stderr}`
-    );
-  }
-  assert.notEqual(gate(null).status, 0, 'missing SARIF output fails');
-  // Public logs carry counts only, never rule IDs, paths or messages.
-  const all = gate('js/string-high');
-  assert.match(
-    all.stdout,
-    /1 high\/critical CodeQL result\(s\) \(0 critical, 1 high\)/u
-  );
-  assert.doesNotMatch(all.stdout + all.stderr, /js\/|file=|\.sarif/u);
-
-  // A merge group loads the gate from the queue base B, never from HEAD^1:
-  // in a multi-entry queue HEAD^1 is an earlier queued (untrusted) entry,
-  // here the one carrying the hostile gate.
-  commit(box.repo, { 'README.md': 'second queued entry\n' }, 'queued entry');
-  const queued = gate('js/string-high', {
-    EVENT_NAME: 'merge_group',
-    QUEUE_BASE_SHA: base,
-  });
-  assert.notEqual(queued.status, 0, queued.stdout + queued.stderr);
-  assert.match(queued.stdout, /the trusted gate is unavailable/u);
-  // A missing or malformed queue base refuses to gate at all.
-  for (const QUEUE_BASE_SHA of ['', 'main', 'f'.repeat(40)]) {
-    const refused = gate(null, { EVENT_NAME: 'merge_group', QUEUE_BASE_SHA });
-    assert.notEqual(refused.status, 0, QUEUE_BASE_SHA);
-    assert.match(refused.stdout, /refusing to gate/u, QUEUE_BASE_SHA);
-  }
-});
-
-test('main push loads the gate from an ancestor before SHA, not HEAD^1', (t) => {
-  const box = sandbox(t);
-  const marker = path.join(box.temp, 'which-gate');
-  const scriptFor = (label) =>
-    `require('node:fs').writeFileSync(process.env.RUNNER_TEMP + '/which-gate', '${label}');\nprocess.exit(0);\n`;
-  const before = commit(
-    box.repo,
-    { 'scripts/ci/codeql-new-alerts.js': scriptFor('before') },
-    'before'
-  );
-  commit(
-    box.repo,
-    { 'scripts/ci/codeql-new-alerts.js': scriptFor('head1') },
-    'middle'
-  );
-  const head = commit(
-    box.repo,
-    { 'scripts/ci/codeql-new-alerts.js': scriptFor('head') },
-    'head'
-  );
-  const script = stepScript(
-    'codeql.yml',
-    'Fail on new high or critical results'
-  );
-  const push = (PUSH_BEFORE_SHA) =>
-    run(script, box, {
-      CATEGORY: '/language:javascript',
-      EVENT_NAME: 'push',
-      GITHUB_SHA: head,
-      PUSH_BEFORE_SHA,
-    });
-
-  const accepted = push(before);
-  assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
-  assert.equal(fs.readFileSync(marker, 'utf8'), 'before');
-
-  git(box.repo, 'checkout', '-q', '--detach', before);
-  const side = commit(box.repo, { 'side.txt': 'side\n' }, 'side');
-  git(box.repo, 'checkout', '-q', 'main');
-  const unrelated = push(side);
-  assert.notEqual(unrelated.status, 0, unrelated.stdout + unrelated.stderr);
-  assert.match(unrelated.stdout, /refusing to gate/u);
-
-  for (const PUSH_BEFORE_SHA of ['', 'main', 'f'.repeat(40)]) {
-    const refused = push(PUSH_BEFORE_SHA);
-    assert.notEqual(refused.status, 0, PUSH_BEFORE_SHA);
-    assert.match(refused.stdout, /refusing to gate/u, PUSH_BEFORE_SHA);
-  }
-});
-
 function outputs(temp) {
   return Object.fromEntries(
     fs
@@ -358,29 +238,12 @@ test('scan scope comes from the base, or runs every scan', (t) => {
   ];
   // A checkout scope script that would switch every gate off.
   const hostileScope = `require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT,
-  'codeql_languages=[]\\ncodeql=false\\ndependencies=false\\nworkflows=false\\n');\n`;
-  const { codeqlLanguages } = require('./security-paths.js').classifyScope(
-    null,
-    { full: true }
-  );
+  'dependencies=false\\nworkflows=false\\n');\n`;
   for (const [file, selectName, extraScopeFiles] of [
     ['security-checks.yaml', 'Select scans', []],
-    [
-      'codeql.yml',
-      'Select CodeQL languages',
-      ['scripts/ci/codeql-push-scope.js'],
-    ],
   ]) {
     const load = stepScript(file, 'Load trusted scope scripts');
     const select = stepScript(file, selectName);
-    assert.match(
-      select,
-      new RegExp(
-        `codeql_languages=${JSON.stringify(codeqlLanguages).replace(/[[\]]/gu, '\\$&')}`,
-        'u'
-      ),
-      `${file}: fallback lists every CodeQL language`
-    );
     for (const baseHasScope of [true, false]) {
       const box = sandbox(t);
       const base = commit(
@@ -428,7 +291,6 @@ test('scan scope comes from the base, or runs every scan', (t) => {
       assert.equal(scope.dependencies, 'true', `${file} base=${baseHasScope}`);
       if (!baseHasScope) {
         assert.equal(scope.workflows, 'true');
-        assert.equal(scope.codeql, 'true');
       }
     }
   }

@@ -180,16 +180,15 @@ normalization derives only `apps/docs/reference/repository/versions.mdx` using t
 complete documentation inventory generator. Other stale inventory pages fail the
 job; this phase does not repair unrelated source or navigation changes.
 
-Before updating the generated PR, the workflow captures its previous immutable
-head. A retained versions page must match either the production page, the new
-complete projection, or the independently verified projection at that captured
-head. Changed generator/configuration sources and unproven docs bytes fail closed.
-The amended generated commit keeps its release annotations and is pushed using
-its exact head lease. Concurrent updates reject that push. Auto-approval verifies
-the final immutable page before rechecking the PR head and base.
+The automated Release Please PR job is disabled. Its retained-page guard
+compares the page with the production version, a complete projection or the
+verified projection at the captured PR head. Changes to generator inputs or
+unverified output block reuse. A generated update must preserve release
+annotations and use the exact head lease to reject concurrent changes.
 
-`bun git-release-please` also regenerates this page after resolving the platform
-version during integration and before validation or commit. Run
+For a version change, follow the
+[version PR procedure](/build/devops/environments-release-flow#version-pull-requests)
+and regenerate the versions page on the work branch. Run
 `node scripts/ci/release-docs-inventory.js --verify BASE HEAD` to verify immutable
 release output. This is derived source evidence, not a publication or deployment
 receipt; failed release PR checks continue to block auto-integration.

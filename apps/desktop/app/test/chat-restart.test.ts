@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import {
+  chmodSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -202,4 +205,19 @@ test('a provider returning the plain input never reaches disk', async (t) => {
   });
   assert.throws(() => file.save('Only an edit'));
   assert.deepEqual(readdirSync(folder), []);
+});
+
+test('a snapshot behind a link or open to others is never decrypted', (t) => {
+  const { file, folder, state } = fixture(t);
+  file.save('[]');
+  const path = join(folder, String(readdirSync(folder)[0]));
+  assert.equal(file.read(), '[]');
+  const reads = state.reads;
+  chmodSync(path, 0o640);
+  assert.throws(() => file.read(), { message: 'Invalid draft file' });
+  chmodSync(path, 0o600);
+  renameSync(path, path + '.other');
+  symlinkSync(path + '.other', path);
+  assert.throws(() => file.read(), { code: 'ELOOP' });
+  assert.equal(state.reads, reads);
 });

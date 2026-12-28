@@ -102,10 +102,10 @@ export function ExploreHallView({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  function join() {
+  function join(binding: string) {
     connection.current?.dispose();
     setNotice(null);
-    connection.current = connect(setRoom);
+    connection.current = connect(setRoom, binding);
   }
 
   function openBooth(item: { id: string; number: number }) {

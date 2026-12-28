@@ -25,34 +25,49 @@ export function accountServices(
   }
 ) {
   const window = () => host()?.window ?? null;
-  const options = personalOptions(plain, service, host);
+  const baseOptions = personalOptions(plain, service, host);
+  let val: ReturnType<typeof startVal> | undefined;
+  let retrySignIn: (() => void) | undefined;
   const personal =
-    options &&
-    personalVal(
-      join(app.getPath('userData'), 'val-private', 'owner.key'),
-      options
-    );
+    baseOptions &&
+    personalVal(join(app.getPath('userData'), 'val-private', 'owner.key'), {
+      ...baseOptions,
+      localPath: join(app.getPath('userData'), 'val-private', 'local.key'),
+      // Settings waits for the end of a change, also when nothing is known after it.
+      moved(profile) {
+        val?.follow(profile);
+        changed('account');
+      },
+    });
   const keys = personal?.api;
   if (personal) app.once('will-quit', personal.stop);
-  const val =
-    keys && startVal(join(app.getPath('userData'), 'val.json'), changed, keys);
-  let expiry = 0;
-  const follow = (next: string | null | undefined) => {
-    if (!personal || !val) return;
-    val.follow(personal.follow(next, expiry));
-  };
+  val =
+    keys &&
+    startVal(join(app.getPath('userData'), 'val.json'), changed, keys, {
+      localPath: join(app.getPath('userData'), 'val-signed-out.json'),
+      onRetry: () => retrySignIn?.(),
+    });
+  let expiry = Number.NaN;
+  /** True if Val has another profile now. */
+  const follow = (next: string | null | undefined) =>
+    personal && val ? val.follow(personal.follow(next, expiry)) : false;
   const kept = unsentTexts({
     onExpiry: personal
       ? (until) => {
           expiry = until;
         }
       : undefined,
+    bindRetry: personal
+      ? (retry) => {
+          retrySignIn = retry;
+        }
+      : undefined,
     renewed() {
-      if (val) {
-        follow(kept.person());
-        if (hooks?.renewed) hooks.renewed();
-        else changed();
-      } else hooks?.renewed?.();
+      // The same account can return after its session had ended. What stands in
+      // a page then belongs to the profile that was used in between.
+      if (follow(kept.person())) changed('account');
+      else if (hooks?.renewed) hooks.renewed();
+      else if (val) changed();
     },
     changing() {
       personal?.changing();

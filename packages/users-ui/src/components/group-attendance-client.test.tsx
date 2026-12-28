@@ -1,5 +1,9 @@
 import { attendanceSessionRange } from './group-attendance-utils';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import {
   act,
   fireEvent,
@@ -158,6 +162,7 @@ async function expectSavedToMorningLesson() {
 describe('GroupAttendanceClient unsaved marks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    onlineManager.setOnline(true);
     api.read.mockReset().mockResolvedValue([]);
     api.save.mockReset().mockResolvedValue(undefined);
     api.sessions.mockReset().mockResolvedValue({ data: [] });
@@ -240,6 +245,37 @@ describe('GroupAttendanceClient unsaved marks', () => {
     await tapButton('retry');
     await waitFor(() => expect(button('save').disabled).toBe(false));
     await expectSavedToMorningLesson();
+  });
+
+  it('allows marks only after those of the lesson have loaded', async () => {
+    await openWithUnsavedMark();
+    await tapButton('reset');
+    api.read.mockResolvedValue([
+      {
+        notes: 'Stored note',
+        session_id: 'evening',
+        status: 'PRESENT',
+        user_id: 'student',
+      },
+    ]);
+    onlineManager.setOnline(false);
+    fireEvent.click(screen.getByText('Evening lesson'));
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: 'present' })).toBeNull();
+
+    await act(async () => onlineManager.setOnline(true));
+    await tapButton('late');
+    await tapButton('save');
+    await waitFor(() => expect(api.save).toHaveBeenCalled());
+    expect(api.save.mock.lastCall?.[2]).toEqual([
+      {
+        date: '2026-10-17',
+        notes: 'Stored note',
+        session_id: 'evening',
+        status: 'LATE',
+        user_id: 'student',
+      },
+    ]);
   });
 
   it('switches lesson and day after a reset', async () => {

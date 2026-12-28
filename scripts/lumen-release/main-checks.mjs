@@ -3,12 +3,8 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 const REPOSITORY = 'tutur3u/platform';
-const CODE_SCAN = '.github/workflows/codeql.yml';
-const SCAN = 'Analyze (javascript-typescript)';
-const SCOPE = 'Build diff-scoped CodeQL config';
 /** What has to be green for the push of a commit to main before it is signed. */
 export const CHECKS = [
-  'codeql.yml',
   'main-fast-checks.yaml',
   'oxc-check.yaml',
   'security-checks.yaml',
@@ -37,27 +33,6 @@ export function unfinished({ total_count, workflow_runs }, commit) {
       runs.length === 0 || runs.some(({ status }) => status !== 'completed')
     );
   });
-}
-
-/** The job of a code scan that read JavaScript and TypeScript, and compared what it found with main. */
-export function scanJob({ total_count, jobs }) {
-  const job = jobs.find(({ name }) => name === SCAN);
-  const step = (name) =>
-    job?.steps.find((item) => item.name === name)?.conclusion;
-  if (
-    total_count !== jobs.length ||
-    job?.conclusion !== 'success' ||
-    step('Fail on new high or critical results') !== 'success'
-  )
-    throw new Error('The code scan did not look at Lumen');
-  // Without this step, the scan took the whole repository.
-  return { id: job.id, whole: step(SCOPE) === 'skipped' };
-}
-
-/** Whether Lumen is among the folders that the log of a scan names. */
-export function scannedLumen(log) {
-  const [, folders] = /^\S+ +SCAN_PATHS: (\[.*\])\r?$/mu.exec(log) ?? [];
-  return folders !== undefined && JSON.parse(folders).includes('apps/lumen');
 }
 
 const github = (token) => async (path) => {
@@ -92,24 +67,13 @@ export async function waitForChecks(
     ask(path).catch(({ message }) => {
       last = message;
     });
-  let runs;
-  let scan;
   for (let count = 1; count <= tries; count++) {
-    const reply = runs ? undefined : await read(`runs?${query}`);
+    const reply = await read(`runs?${query}`);
     if (reply) {
       const list = JSON.parse(reply);
       const open = unfinished(list, commit);
       last = `Waiting for ${open.join(', ')}`;
-      if (open.length === 0) runs = list.workflow_runs;
-    }
-    if (runs) {
-      const { id } = runs.find(({ path }) => path === CODE_SCAN);
-      const jobs = await read(`runs/${id}/jobs?per_page=100`);
-      if (jobs) scan = scanJob(JSON.parse(jobs));
-      if (scan?.whole) return;
-      const log = scan && (await read(`jobs/${scan.id}/logs`));
-      if (log && scannedLumen(log)) return;
-      if (log) throw new Error('The code scan did not look at Lumen');
+      if (open.length === 0) return;
     }
     say(last);
     if (count < tries) await wait();

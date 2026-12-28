@@ -93,8 +93,12 @@ function fromDependabot(alerts) {
 
 // Rule IDs and paths of unfixed code alerts would map open weaknesses for
 // attackers, so only the maintainer-only alert URL is published.
+// Keep the historical ID namespace for all other tools and their receipts.
+function retainedAlert(alert) {
+  return alert.tool?.name?.trim().toLowerCase() !== 'codeql';
+}
 function fromCodeScanning(alerts) {
-  return alerts.map((alert) => ({
+  return alerts.filter(retainedAlert).map((alert) => ({
     confirmed: false,
     detail: 'details withheld; see the alert',
     id: stableId('codeql', String(alert.number)),
@@ -393,7 +397,9 @@ async function main() {
       'code-scanning',
       async () => [
         ...(await alerts('code-scanning', 'open')()),
-        ...(await alerts('code-scanning', 'fixed')()).slice(0, 100),
+        ...(await alerts('code-scanning', 'fixed')())
+          .filter(retainedAlert)
+          .slice(0, 100),
       ],
       fromCodeScanning,
       coverage

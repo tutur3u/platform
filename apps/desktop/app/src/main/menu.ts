@@ -32,6 +32,7 @@ export type MenuActions = {
   forward(): void;
   reload(): void;
   /** What the lock adds to the menu of the app. Empty without a lock. */
+  updates?: MenuItemConstructorOptions[];
   computer?: MenuItemConstructorOptions[];
   lock: MenuItemConstructorOptions[];
 };
@@ -150,6 +151,7 @@ export function menuTemplate(
       ? [
           appMenu(about, [
             ...settings,
+            ...(actions.updates ?? []),
             ...(actions.computer ?? []),
             ...actions.lock,
           ]),

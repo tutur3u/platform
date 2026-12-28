@@ -48,13 +48,6 @@ export function repository() {
   return { root, git, commit };
 }
 
-export const jobs = (analysis = 'success', scope = 'success') => ({
-  jobs: [
-    { name: 'Resolve CodeQL scope', conclusion: scope },
-    { name: 'Analyze (actions)', conclusion: analysis },
-    { name: 'Analyze (javascript-typescript)', conclusion: analysis },
-  ],
-});
 export const run = (sha, overrides = {}) => ({
   id: Number.parseInt(sha.slice(0, 6), 16),
   head_sha: sha,
@@ -69,20 +62,7 @@ export const run = (sha, overrides = {}) => ({
   ...overrides,
 });
 
-// Marker run ids sit above every CodeQL run id the fixture derives from a SHA.
 export const MARKER_RUN = 9_000_000_000;
-const ANALYSIS_STEPS = [
-  {
-    name: 'Perform CodeQL analysis',
-    status: 'completed',
-    conclusion: 'success',
-  },
-  {
-    name: 'Fail on new high or critical results',
-    status: 'completed',
-    conclusion: 'success',
-  },
-];
 export const MARKER_RECORDED_AT = '2026-12-07T10:00:30Z';
 const MARKER_STEPS = [
   {
@@ -100,19 +80,6 @@ const MARKER_STEPS = [
     completed_at: '2026-12-07T10:00:40Z',
   },
 ];
-
-// Fills the identity fields that GitHub's jobs API reports for a run.
-const hydrateJobs = ({ run: owner, jobs: payload }) => ({
-  total_count: payload.total_count ?? payload.jobs.length,
-  jobs: payload.jobs.map((job) => ({
-    status: 'completed',
-    run_id: owner.id,
-    head_sha: owner.head_sha,
-    run_attempt: owner.run_attempt,
-    ...(job.name.startsWith('Analyze (') ? { steps: ANALYSIS_STEPS } : {}),
-    ...job,
-  })),
-});
 
 /**
  * The deployment the recorder creates for a production migration marker, and
@@ -143,7 +110,6 @@ export function markerDeployment(item, index) {
 }
 
 /**
- * @param codeql sha -> { run, jobs } describing that commit's CodeQL run.
  * @param markers see markerDeployment.
  */
 export const markerStatus = (index, extra = {}) => ({
@@ -155,21 +121,10 @@ export const markerStatus = (index, extra = {}) => ({
   ...extra,
 });
 
-export function github({ codeql = {}, markers = [] } = {}) {
+export function github({ markers = [] } = {}) {
   const requests = [];
   const readJson = async (url) => {
     requests.push(url);
-    const exact = /workflows\/codeql\.yml\/runs\?head_sha=([a-f0-9]{40})/u.exec(
-      url
-    );
-    if (exact)
-      return { workflow_runs: codeql[exact[1]] ? [codeql[exact[1]].run] : [] };
-    if (url.includes('workflows/codeql.yml/runs?branch=main'))
-      return {
-        workflow_runs: Object.values(codeql)
-          .map((item) => item.run)
-          .filter((item) => item.conclusion === 'success'),
-      };
     const attempt = /actions\/runs\/(\d+)\/attempts\/1\/jobs/u.exec(url);
     if (attempt && Number(attempt[1]) >= MARKER_RUN) {
       const item = markers[Number(attempt[1]) - MARKER_RUN];
@@ -186,12 +141,6 @@ export function github({ codeql = {}, markers = [] } = {}) {
         ],
         ...item.jobsListing,
       };
-    }
-    if (attempt) {
-      const item = Object.values(codeql).find(
-        (value) => String(value.run.id) === attempt[1]
-      );
-      return hydrateJobs(item);
     }
     const marked = /actions\/runs\/(\d+)$/u.exec(url);
     if (marked)
@@ -265,7 +214,9 @@ export function admissionFixture() {
               refName: 'production',
               commitHash: live,
             }
-          : /workflows\/(?!codeql\.yml)[^/?]+\/runs\?head_sha=/u.test(url)
+          : /workflows\/(?:security-checks|meet-cloudflare|type-check|turbo-unit-tests|oxc-check)\.yaml\/runs\?head_sha=/u.test(
+                url
+              )
             ? { workflow_runs: [run(sha, { id: 9 })] }
             : await extra.readJson(url);
       return { ok: true, text: async () => JSON.stringify(payload) };

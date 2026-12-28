@@ -5,6 +5,7 @@ import {
   autoUpdater,
   dialog,
   Menu,
+  type MenuItemConstructorOptions,
   net,
   safeStorage,
   screen,
@@ -35,6 +36,7 @@ import {
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
+import { accountPages } from './account-pages.ts';
 import { accountServices } from './no-val.ts';
 import { lumenSettings } from './lumen-settings/table.ts';
 import { createGraphTable } from './graph/table.ts';
@@ -293,25 +295,14 @@ function preparePages(mac: ThisMac): OwnPages | null {
     tellPages,
     () => appWindow,
     isPlain,
-    {
-      changing: () => {
-        settings?.changed('changing');
-        if (pages?.item === 'habits' || pages?.item === 'home')
-          pages.changed('changing');
-      },
-      renewed: () => {
-        settings?.changed('account');
-        pages?.changed();
-      },
-      changed: (person) => {
+    accountPages({
+      pages: () => pages,
+      settings: () => settings,
+      tell(reason) {
         display.reset();
-        if (person === undefined) {
-          settings?.changed('changing');
-          pages?.changed('account');
-          searchBox?.pages.close();
-        } else tellPages('account');
+        tellPages(reason);
       },
-    }
+    })
   );
   /** One list for all views. `pages/apart.ts` says which of them reaches what. */
   const host = {
@@ -559,6 +550,7 @@ function start(): void {
     changed: () => showMenu(),
     chosen: tellPages,
   });
+  let canaryUpdateItems: () => MenuItemConstructorOptions[] = () => [];
   showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -595,6 +587,7 @@ function start(): void {
             back: () => appWindow?.back(),
             forward: () => appWindow?.forward(),
             reload: () => appWindow?.reload(),
+            updates: canaryUpdateItems(),
             computer: computer?.items(appLanguage()),
             lock: lock?.items() ?? [],
           })
@@ -612,6 +605,10 @@ function start(): void {
   else showWindow();
 
   privateUpdates(isPlain, {
+    menu(items) {
+      canaryUpdateItems = items;
+      showMenu();
+    },
     current: () => appWindow,
     blocked: updateBlocked,
     refused,

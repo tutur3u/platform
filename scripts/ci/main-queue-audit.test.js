@@ -1,0 +1,467 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const vm = require('node:vm');
+const { readWorkflow } = require('./workflow-yaml-test-helper');
+
+const workflow = readWorkflow('main-queue-audit.yaml', { raw: true });
+const [step] = workflow.jobs.audit.steps;
+const script = new vm.Script('(async () => {' + step.with.script + '})()');
+const before = 'a'.repeat(40);
+const first = 'b'.repeat(40);
+const after = 'c'.repeat(40);
+const head = 'd'.repeat(40);
+const tree = 'e'.repeat(40);
+const full_name = 'tutur3u/platform';
+const repository = { id: 42, full_name };
+const ref = 'refs/heads/main';
+const success = { status: 'completed', conclusion: 'success' };
+
+test('audit runs only inline on a hosted main push with read permissions', () => {
+  assert.deepEqual(workflow.on, { push: { branches: ['main'] } });
+  assert.deepEqual(workflow.permissions, {
+    actions: 'read',
+    checks: 'read',
+    contents: 'read',
+    'pull-requests': 'read',
+  });
+  assert.deepEqual(Object.keys(workflow.jobs), ['audit']);
+  assert.equal(workflow.jobs.audit['runs-on'], 'ubuntu-latest');
+  assert.equal(workflow.jobs.audit.steps.length, 1);
+  assert.match(step.uses, /^actions\/github-script@[a-f0-9]{40}$/);
+  const { concurrency, ...definition } = workflow;
+  assert.deepEqual(concurrency, {
+    group:
+      'main-queue-audit-${{ github.event_name }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}',
+    'cancel-in-progress': false,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(definition),
+    /\$\{\{|checkout|artifact|secrets/
+  );
+});
+
+function fixture(clock = {}) {
+  const payload = {
+    before,
+    after,
+    ref,
+    repository,
+    created: false,
+    deleted: false,
+    forced: false,
+    commits: [{ id: first }, { id: after }],
+    sender: { id: 118344674, type: 'Bot', login: 'github-merge-queue[bot]' },
+  };
+  const prs = [first, after].map((id, i) => ({
+    number: i + 1,
+    base: { repo: repository, ref: 'main' },
+    head: { sha: String(i + 1).repeat(40) },
+    merge_commit_sha: id,
+    created_at: '2026-01-01T00:00:00Z',
+    merged_at: '2026-01-03T00:00:00Z',
+  }));
+  const runs = ['turbo-unit-tests.yaml', 'type-check.yaml'].map((file, i) => ({
+    ...success,
+    id: i + 1,
+    check_suite_id: i + 10,
+    run_attempt: 1,
+    created_at: '2026-01-01T01:00:00Z',
+    event: 'merge_group',
+    path: '.github/workflows/' + file,
+    repository,
+    head_repository: repository,
+    head_sha: head,
+    head_branch: 'gh-readonly-queue/main/pr-2-' + before,
+    pull_requests: [],
+  }));
+  const checks = ['Test', 'Types'].map((label, i) => ({
+    ...success,
+    id: i + 20,
+    name: 'Queue verdict: ' + label,
+    app: { id: 15368 },
+    head_sha: head,
+    check_suite: { id: i + 10 },
+    completed_at: '2026-01-02T00:00:00Z',
+  }));
+  const jobs = checks.map((check, i) => ({
+    ...success,
+    name: check.name,
+    run_id: i + 1,
+    head_sha: head,
+    check_run_url:
+      'https://api.github.com/repos/' + full_name + '/check-runs/' + check.id,
+  }));
+  const commits = new Map(
+    [
+      [first, before],
+      [after, first],
+      [head, first],
+    ].map(([sha, parent]) => [
+      sha,
+      {
+        sha,
+        message: sha === first ? 'first (#1)' : 'last (#2)',
+        parents: [{ sha: parent }],
+        tree: { sha: sha === first ? first : tree },
+      },
+    ])
+  );
+  const page = (field, rows) => ({
+    data: { total_count: rows.length, [field]: rows },
+  });
+  const rest = {
+    git: { getCommit: ({ commit_sha }) => ({ data: commits.get(commit_sha) }) },
+    repos: {
+      listPullRequestsAssociatedWithCommit: ({ commit_sha }) => ({
+        data: prs.filter((p) => p.merge_commit_sha === commit_sha),
+      }),
+      getContent: () => ({ data: { type: 'file', sha: before } }),
+    },
+    actions: {
+      listWorkflowRuns: ({ workflow_id }) =>
+        page(
+          'workflow_runs',
+          runs.filter((r) => r.path.endsWith('/' + workflow_id))
+        ),
+      listJobsForWorkflowRunAttempt: ({ run_id }) =>
+        page('jobs', [jobs[run_id - 1]]),
+    },
+    checks: {
+      listForSuite: ({ check_suite_id }) =>
+        page(
+          'check_runs',
+          checks.filter((c) => c.check_suite.id === check_suite_id)
+        ),
+    },
+  };
+  return {
+    payload,
+    runs,
+    checks,
+    jobs,
+    commits,
+    rest,
+    audit: () =>
+      script.runInNewContext({
+        ...clock,
+        context: {
+          payload,
+          sha: after,
+          repo: { owner: 'tutur3u', repo: 'platform' },
+        },
+        github: { rest },
+        core: { info() {} },
+      }),
+  };
+}
+
+test('grouped squash uses the final tree despite distinct commit IDs', async () => {
+  await fixture().audit();
+});
+
+function separateGroups(clock) {
+  const f = fixture(clock);
+  for (let i = 0; i < 2; i++) {
+    const run = f.runs[i];
+    run.head_branch = 'gh-readonly-queue/main/pr-2-' + first;
+    f.runs.push({
+      ...run,
+      id: run.id + 2,
+      head_sha: first,
+      head_branch: 'gh-readonly-queue/main/pr-1-' + before,
+      check_suite_id: run.check_suite_id + 2,
+    });
+    const check = f.checks[i];
+    f.checks.push({
+      ...check,
+      id: check.id + 2,
+      head_sha: first,
+      check_suite: { id: check.check_suite.id + 2 },
+    });
+    f.jobs.push({
+      ...f.jobs[i],
+      run_id: run.id + 2,
+      head_sha: first,
+      check_run_url:
+        'https://api.github.com/repos/' +
+        full_name +
+        '/check-runs/' +
+        (check.id + 2),
+    });
+  }
+  return f;
+}
+
+test('one push can land two independently verified queue groups', async () => {
+  const f = separateGroups();
+  f.checks.push({
+    ...f.checks[1],
+    id: 99,
+    check_suite: { id: 98 },
+    conclusion: 'skipped',
+  });
+  await f.audit();
+});
+
+test('a passing last group cannot cover missing earlier proof', async () => {
+  const f = separateGroups();
+  f.runs.pop();
+  await assert.rejects(f.audit(), /ambiguous queue run for type-check/);
+});
+
+test('another suite cannot supply a missing queue verdict', async () => {
+  const f = fixture();
+  f.checks[1].check_suite.id = 98;
+  await assert.rejects(f.audit(), /duplicate Queue verdict: Types/);
+});
+
+test('matching final tree cannot hide a changed intermediate squash', async () => {
+  const f = fixture();
+  const other = 'f'.repeat(40);
+  f.commits.set(other, {
+    ...f.commits.get(first),
+    sha: other,
+    tree: { sha: tree },
+  });
+  f.commits.get(head).parents[0].sha = other;
+  await assert.rejects(f.audit(), /Landed tree differs/);
+});
+
+for (const [reason, change, diagnostic] of [
+  [
+    'direct merge',
+    (f) => {
+      f.payload.sender.type = 'User';
+    },
+    /Queue sender/,
+  ],
+  ['truncated push', (f) => f.payload.commits.shift(), /Broken push/],
+  [
+    'wrong base',
+    (f) => {
+      f.runs[0].head_branch += 'x';
+    },
+    /ambiguous queue/,
+  ],
+  [
+    'ambiguous candidate',
+    (f) => f.runs.push({ ...f.runs[0], id: 45 }),
+    /ambiguous queue/,
+  ],
+  [
+    'wrong parent',
+    (f) => {
+      f.commits.get(first).parents[0].sha = after;
+    },
+    /Broken push/,
+  ],
+  [
+    'unrelated queue base',
+    (f) => {
+      const unrelated = 'f'.repeat(40);
+      f.commits.set(unrelated, {
+        ...f.commits.get(first),
+        sha: unrelated,
+        parents: [{ sha: after }],
+      });
+      f.commits.get(head).parents[0].sha = unrelated;
+    },
+    /Wrong queue base/,
+  ],
+  [
+    'wrong squash hint',
+    (f) => {
+      f.commits.get(head).message = 'other (#8)';
+    },
+    /squash title/,
+  ],
+  [
+    'PR run',
+    (f) => {
+      f.runs[0].event = 'pull_request';
+    },
+    /Invalid queue/,
+  ],
+  [
+    'split heads',
+    (f) => {
+      f.runs[1].head_sha = after;
+    },
+    /Different queue/,
+  ],
+  ['missing check', (f) => f.checks.pop(), /duplicate Queue/],
+  ['duplicate check', (f) => f.checks.push(f.checks[0]), /duplicate Queue/],
+  [
+    'wrong app',
+    (f) => {
+      f.checks[1].app.id++;
+    },
+    /Unproven/,
+  ],
+  [
+    'wrong run',
+    (f) => {
+      f.jobs[0].run_id++;
+    },
+    /Unproven/,
+  ],
+  [
+    'failed verdict',
+    (f) => {
+      f.checks[1].conclusion = 'failure';
+    },
+    /Unproven/,
+  ],
+  [
+    'partial page',
+    (f) => {
+      f.rest.checks.listForSuite = () => ({
+        data: { total_count: 101, check_runs: f.checks },
+      });
+    },
+    /Incomplete/,
+  ],
+  [
+    'different tree',
+    (f) => {
+      f.commits.get(after).tree.sha = first;
+    },
+    /ambiguous queue/,
+  ],
+]) {
+  test('rejects ' + reason, async () => {
+    const f = fixture();
+    change(f);
+    await assert.rejects(f.audit(), diagnostic);
+  });
+}
+
+function finishingRun(states, make = fixture) {
+  let now = 0;
+  const delays = [];
+  let expire;
+  let watchdog = false;
+  const f = make({
+    // Refreshes arm a watchdog after creating a controller. Polls just sleep.
+    AbortController: class extends AbortController {
+      constructor() {
+        super();
+        watchdog = true;
+      }
+    },
+    clearTimeout() {
+      expire = undefined;
+    },
+    Date: class extends Date {
+      static now() {
+        return now;
+      }
+    },
+    setTimeout(resolve, ms) {
+      if (watchdog) {
+        watchdog = false;
+        expire = () => {
+          now += ms;
+          resolve();
+        };
+        return;
+      }
+      delays.push(ms);
+      now += ms;
+      resolve();
+    },
+  });
+  const original = { ...f.runs[0] };
+  Object.assign(f.runs[0], { status: 'queued', conclusion: null });
+  f.rest.actions.getWorkflowRun = ({ run_id }) => {
+    if (run_id !== original.id) return { data: f.runs[run_id - 1] };
+    return {
+      data: {
+        ...original,
+        ...(states.length ? states.shift() : original),
+      },
+    };
+  };
+  return { ...f, delays, expire: () => expire() };
+}
+
+test('waits for a late successful first attempt', async () => {
+  const f = finishingRun([
+    { status: 'in_progress', conclusion: null },
+    success,
+  ]);
+  await f.audit();
+  assert.deepEqual(f.delays, [20000, 20000]);
+});
+test('late failure is terminal even if a later response would be green', async () => {
+  const f = finishingRun([{ conclusion: 'failure' }, success]);
+  await assert.rejects(f.audit(), /Unsuccessful queue run/);
+  assert.deepEqual(f.delays, [20000]);
+});
+test('a completed failure never waits for a pending sibling', async () => {
+  const f = finishingRun([]);
+  f.runs[1].conclusion = 'failure';
+  await assert.rejects(f.audit(), /Unsuccessful queue run/);
+  assert.deepEqual(f.delays, []);
+});
+test('allows prompt completion and revalidation at 580 seconds', async () => {
+  const f = finishingRun([
+    ...Array(28).fill({ status: 'in_progress', conclusion: null }),
+    success,
+  ]);
+  await f.audit();
+  assert.deepEqual(f.delays, Array(29).fill(20000));
+});
+test('never finishing fails at the shared ten minute deadline', async () => {
+  const f = finishingRun(
+    Array(30).fill({ status: 'in_progress', conclusion: null })
+  );
+  await assert.rejects(f.audit(), /Queue completion timed out/);
+  assert.deepEqual(f.delays, Array(30).fill(20000));
+  assert.ok(workflow.jobs.audit['timeout-minutes'] > 10);
+});
+test('a new attempt or another suite cannot replace the selected run', async () => {
+  for (const change of [
+    { run_attempt: 2 },
+    { id: 42 },
+    { check_suite_id: 42 },
+    { head_sha: after },
+    { head_branch: 'another' },
+    { event: 'push' },
+    { path: 'wrong' },
+  ]) {
+    const f = finishingRun([change]);
+    await assert.rejects(f.audit(), /Invalid queue run identity/);
+    assert.deepEqual(f.delays, [20000]);
+  }
+});
+
+test('a stalled refresh is aborted at the shared deadline', async () => {
+  const f = finishingRun([]);
+  let signal;
+  f.rest.actions.getWorkflowRun = ({ request }) => {
+    signal = request.signal;
+    f.expire();
+    return new Promise(() => {});
+  };
+  await assert.rejects(f.audit(), /Queue completion timed out/);
+  assert.equal(signal.aborted, true);
+});
+test('an initially green sibling must still be on its first attempt', async () => {
+  const f = finishingRun([success]);
+  const get = f.rest.actions.getWorkflowRun;
+  f.rest.actions.getWorkflowRun = (args) =>
+    args.run_id === 2 ? { data: { ...f.runs[1], run_attempt: 2 } } : get(args);
+  await assert.rejects(f.audit(), /Invalid queue run identity/);
+});
+test('recheck an early finisher after waiting for a second group', async () => {
+  const f = finishingRun([success, { run_attempt: 2 }], separateGroups);
+  const get = f.rest.actions.getWorkflowRun;
+  const other = { ...f.runs[2] };
+  Object.assign(f.runs[2], { status: 'in_progress', conclusion: null });
+  let count = 0;
+  f.rest.actions.getWorkflowRun = (args) =>
+    args.run_id === 3 ? { data: ++count === 1 ? f.runs[2] : other } : get(args);
+  await assert.rejects(f.audit(), /Invalid queue run identity/);
+  assert.deepEqual(f.delays, [20000, 20000]);
+});

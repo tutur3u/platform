@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { checkout } from '../cli-instance';
 import { type CommandResult, checkForUpdate, readCurrentCommit } from '../cli-upgrade';
 import { LumenError } from '../errors';
+import { refuseOffline } from '../net/offline';
 import { launchUpgrade } from '../upgrade-launch';
 import type { Route } from './router';
 
@@ -80,6 +81,7 @@ export function updateRoutes(runner: UpdateRunner, options: UpdateRoutesOptions 
     let timer: ReturnType<typeof setTimeout> | undefined;
     let current = '';
     try {
+      refuseOffline();
       const check = async () => {
         if (!await runner.isCheckout(controller.signal)) throw new LumenError('upgrade_checkout');
         const git = { run: (_tool: 'git' | 'bun', args: string[]) => runner.git(args, controller.signal) };
@@ -126,6 +128,7 @@ export function updateRoutes(runner: UpdateRunner, options: UpdateRoutesOptions 
       optionalBody: true,
       handle: async ({ body }) => {
         if (Object.keys(body).length) throw new LumenError('invalid_request');
+        refuseOffline();
         if (launching) throw new LumenError('upgrade_busy', 409);
         launching = true;
         try {

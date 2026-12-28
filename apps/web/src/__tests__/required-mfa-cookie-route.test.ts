@@ -105,3 +105,50 @@ it('checks an internal provider-cookie alias before the cookie-only route', asyn
   expect(response.status).toBe(403);
   expect(mocks.adminRpc).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+  'checks assurance without refreshing the Worlds identity probe (required %s)',
+  async (required) => {
+    mocks.required = required;
+    const request = new NextRequest(
+      'https://tuturuuu.com/api/v1/auth/cross-app-return',
+      {
+        method: 'HEAD',
+        headers: {
+          cookie:
+            'sb-project-auth-token=' +
+            JSON.stringify({ access_token: 'eyJcookie' }),
+        },
+      }
+    );
+    const response = await guardBrowserApiSession(request, () =>
+      enforceRequiredMfaRequest(request)
+    );
+    expect(mocks.updateSession).not.toHaveBeenCalled();
+    expect(mocks.getUser).toHaveBeenCalledWith('eyJcookie');
+    expect(response.status).toBe(required ? 403 : 200);
+    expect(response.headers.getSetCookie()).toEqual([]);
+  }
+);
+
+it.each([
+  ['GET', '/api/v1/auth/cross-app-return'],
+  ['POST', '/api/v1/auth/cross-app-return'],
+  ['HEAD', '/api/v1/auth/cross-app-return-other'],
+])('keeps provider renewal on %s %s', async (method, path) => {
+  const request = new NextRequest('https://tuturuuu.com' + path, {
+    method,
+    headers: { cookie: 'sb-project-auth-token=fixture' },
+  });
+  mocks.updateSession.mockResolvedValueOnce({
+    claims: null,
+    res: new Response(null, {
+      headers: { 'set-cookie': 'sb-project-auth-token=new; Path=/' },
+    }),
+  });
+  const response = await guardBrowserApiSession(request, async () => null);
+  expect(mocks.updateSession).toHaveBeenCalledOnce();
+  expect(response.headers.getSetCookie()).toEqual([
+    'sb-project-auth-token=new; Path=/',
+  ]);
+});

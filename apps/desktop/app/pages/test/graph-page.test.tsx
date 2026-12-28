@@ -214,7 +214,7 @@ test('what stands in a record is text and never a part of the page', () => {
   );
   expect(html).toContain('&lt;img src=x');
   expect(html).toContain('&lt;b&gt;Bread');
-  expect(html).not.toMatch(/<(?:img|b|a|script)[ >]/);
+  expect(html).not.toMatch(/<(?:img|b|a|script)[\s/>]/i);
   expect(html).toContain(en.missing);
   expect(html).toContain('needs');
 });

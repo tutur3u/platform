@@ -2,7 +2,7 @@ import { preparingReader } from '../data/picture-run';
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import type { EmbeddingService } from '../embeddings/service';
-import { LumenError, NOT_HERE } from '../errors';
+import { isOfflineOn, LumenError, NOT_HERE } from '../errors';
 import { CHATS_SINCE, FactReader } from '../facts/suggest';
 import type { DailyLimit } from '../generate/opening';
 import type { GenerationService } from '../generate/service';
@@ -98,7 +98,8 @@ export class Autopilot {
 
   constructor(
     home: string, private readonly store: Store, relationships: RelationshipStore, readonly review: ReviewService,
-    private readonly generation: GenerationService, private readonly logger?: Logger, embeddings?: EmbeddingService, private readonly now: () => number = Date.now
+    private readonly generation: GenerationService, private readonly logger?: Logger, embeddings?: EmbeddingService, private readonly now: () => number = Date.now,
+    private readonly paused = false
   ) {
     this.timeline = new Timeline(store, now);
     this.improvements = new Improvements(store, relationships, this.timeline, review);
@@ -115,12 +116,13 @@ export class Autopilot {
     this.consent = new Consent(store, () => this.readers(), () => this.asked());
     this.identity = new IdentityService(store, relationships, () => this.locale, now);
     const share = store.shared;
-    if (share) share.changed = (group) => { if (!this.closed && (group === 'background' || group === 'models')) this.defaultChanged(); };
+    if (share) share.changed = (group) => { if (!this.paused && !this.closed && (group === 'background' || group === 'models')) this.defaultChanged(); };
     this.finder = new ConnectionFinder({
       store, relationships, generation, now, locale: () => this.locale,
       meaning: embeddings && ((id, limit) => embeddings.near(id, limit)),
       saved: (startedAt) => this.links.settle(searchRun(startedAt)),
     });
+    if (this.paused) return;
     this.consent.begin();
     if (!this.settings().ai) { this.consent.off(); this.noQuestions(); }
   }
@@ -234,6 +236,7 @@ export class Autopilot {
 
   /** Looks through all records once the answer to the request is out, even while background work is paused. */
   identify() {
+    if (this.paused) return;
     clearTimeout(this.checking);
     this.checking = setTimeout(() => {
       this.checking = undefined;
@@ -250,6 +253,7 @@ export class Autopilot {
   }
 
   start() {
+    if (this.paused) return;
     this.started = true;
     beginImports(this.store, this.now());
     try { this.sources.tidy(); } catch (error) {
@@ -259,7 +263,7 @@ export class Autopilot {
   }
 
   /** Something changed: look again shortly instead of at the next pass. `asked`: a source whose files a person asked for: also when a pass is under way, right after it. */
-  soon(asked?: string) { if (asked) this.wanted.add(asked); if (this.pass) this.hurry ||= Boolean(asked ?? this.pass.only); else if (this.started) this.schedule(SOON_MS); }
+  soon(asked?: string) { if (this.paused) return; if (asked) this.wanted.add(asked); if (this.pass) this.hurry ||= Boolean(asked ?? this.pass.only); else if (this.started) this.schedule(SOON_MS); }
 
   private schedule(ms: number) {
     if (this.closed || !this.started) return;
@@ -271,6 +275,7 @@ export class Autopilot {
 
   /** Runs one pass, or joins the one already running. While Autopilot is paused, only the files a person asked for are read. */
   run(force = false): Promise<void> {
+    if (this.paused) throw new LumenError('background_paused', 409);
     if (this.closed) return Promise.resolve();
     const now = this.pass;
     // A look at only some sources does not stand for a whole one, which then follows.
@@ -609,7 +614,7 @@ export class Autopilot {
         signal.throwIfAborted();
         const code = error instanceof LumenError ? error.code : 'generation_failed';
         // These do not pass by themselves, so the status says it.
-        if (NOT_HERE.has(code) || code === 'local_model_left_out') this.aiError = code;
+        if (NOT_HERE.has(code) || code === 'local_model_left_out' || isOfflineOn(error)) this.aiError = code;
         if (code === 'local_model_elsewhere') this.elsewhere.add(named(target));
         // Nothing was sent: the model was busy or changed, or the saved key was not there to use. The status says so.
         if (UNSENT.has(code) || stoppedByKey(code)) {

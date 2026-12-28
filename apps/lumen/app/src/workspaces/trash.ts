@@ -99,17 +99,14 @@ export class ProjectTrash {
     for (const project of this.members(id).projects) {
       const file = databasePath(this.catalog.folder(project.id));
       if (!existsSync(file)) continue;
-      const db = new Database(file, { readonly: true });
-      try {
+      this.catalog.readFile(file, db => {
         const count = (sql: string) => {
           try { return (db.query(sql).get() as { n: number }).n; } catch { return 0; }
         };
         total.records += count('SELECT count(*) n FROM records WHERE deleted = 0');
         total.chats += count('SELECT count(*) n FROM chat_threads');
         total.memories += count('SELECT count(*) n FROM studio_entries');
-      } finally {
-        db.close();
-      }
+      });
     }
     return total;
   }
@@ -121,14 +118,13 @@ export class ProjectTrash {
   untouched(id: string, made: string) {
     try {
       const folder = this.folderOf(this.find(id));
-      if (!folder || !existsSync(databasePath(folder))) return true;
-      const db = new Database(databasePath(folder), { readonly: true });
-      try {
+      if (!folder) return true;
+      this.catalog.checkStored(folder);
+      if (!existsSync(databasePath(folder))) return true;
+      return this.catalog.readFile(databasePath(folder), db => {
         return ['records', 'chat_threads', 'studio_entries', 'mind_sources', 'raw_inputs'].every((table) => !db.query(`SELECT 1 FROM ${table} LIMIT 1`).get())
           && !db.query("SELECT 1 FROM audit_events WHERE actor != 'system' AND action != ? LIMIT 1").get(made);
-      } finally {
-        db.close();
-      }
+      });
     } catch {
       return false;
     }
@@ -156,6 +152,7 @@ export class ProjectTrash {
       this.catalog.dropWorkspace(workspace.id);
       // Only now is it known what is left. A list of projects whose folders are gone is not enough to hide the first one.
       if (others.length < projects.length && !this.catalog.firstDeleted()) throw new LumenError('workspace_last', 409);
+      this.catalog.requireRemainingProject();
       return projects.map((project) => project.id);
     }).immediate();
   }

@@ -46,7 +46,8 @@ async function admit(
   state: HandlerState,
   operation: OperationClass,
   count: number,
-  bytes: number
+  bytes: number,
+  slot?: string
 ) {
   const now = state.now().getTime();
   if ((state.deniedUntil[operation] ?? 0) > now)
@@ -54,7 +55,7 @@ async function admit(
   try {
     const response = await budgetStub(env).fetch('https://budget/admit', {
       method: 'POST',
-      body: JSON.stringify({ operation, count, bytes }),
+      body: JSON.stringify({ operation, count, bytes, slot }),
     });
     const result: unknown = await response.json().catch(() => null);
     if (
@@ -109,14 +110,15 @@ async function handleArtifacts(
   env: Env,
   config: CacheConfig,
   token: TokenEntry,
-  state: HandlerState
+  state: HandlerState,
+  slot?: string
 ) {
   const { pathname } = new URL(request.url);
   const method = request.method;
 
   if (pathname === '/v8/artifacts/status' && method === 'GET') {
     const snapshot: unknown = await budgetStub(env)
-      .fetch('https://budget/state?status')
+      .fetch(`https://budget/state?status&reads=${token.read.length}`)
       .then((response) => (response.ok ? response.json() : null))
       .catch(() => null);
     const now = state.now();
@@ -171,7 +173,14 @@ async function handleArtifacts(
   if (!HASH.test(hash)) return error(400, 'invalid_hash');
 
   if (method === 'GET' || method === 'HEAD') {
-    const admission = await admit(env, state, 'class-b', token.read.length, 0);
+    const admission = await admit(
+      env,
+      state,
+      'class-b',
+      token.read.length,
+      0,
+      slot
+    );
     // A denied read is reported as a miss: Turbo then runs the task, which
     // can only cost time, never return a stale result.
     if (!admission.allowed)
@@ -194,7 +203,14 @@ async function handleArtifacts(
       return error(403, 'read_only');
     const upload = checkUpload(request, config);
     if (!upload.ok) return error(upload.status, upload.error);
-    const admission = await admit(env, state, 'class-a', 1, upload.length);
+    const admission = await admit(
+      env,
+      state,
+      'class-a',
+      1,
+      upload.length,
+      slot
+    );
     if (!admission.allowed)
       return error(503, 'cache_paused', {
         'x-turbo-cache-denied': admission.reason ?? 'paused',
@@ -220,6 +236,10 @@ export function createHandler(
     const config = readConfig(env);
     const { pathname } = new URL(request.url);
 
+    const pilot =
+      config.tokens.some((t) => t.id.startsWith('pilot-')) ||
+      new URL(request.url).hostname === 'cache.tuturuuu.com';
+    if (pilot && pathname.startsWith('/admin/')) return error(404, 'not_found');
     if (pathname.startsWith('/admin/'))
       return handleAdmin(request, env, config);
     if (!pathname.startsWith('/v8/artifacts')) return error(404, 'not_found');
@@ -237,12 +257,33 @@ export function createHandler(
     );
     if (!token) return error(401, 'unauthorized');
 
+    let slot: string | undefined;
+    if (pilot) {
+      const start = /^pilot-([0-9]{10})$/.exec(token.id);
+      const elapsed = state.now().getTime() - Number(start?.[1]) * 1000;
+      const number = request.headers.get('x-snapshot-slot') ?? '';
+      if (
+        !start ||
+        !(elapsed >= 0 && elapsed < 86400000) ||
+        config.tokens.length !== 1 ||
+        token.read.length !== 1 ||
+        token.read[0] !== 'pilot' ||
+        token.write !== 'pilot' ||
+        !/^(?:[0-9]|[1-4][0-9])$/.test(number) ||
+        !['GET', 'PUT'].includes(request.method) ||
+        request.url !==
+          'https://cache.tuturuuu.com/v8/artifacts/7b15ce9feebc1a92062a1f8c7c2bc23ff1af9f5abd1f5c3c28a188376c39751d'
+      )
+        return error(403, 'outside_window');
+      slot = number;
+    }
+
     if (env.REQUEST_LIMITER) {
       const { success } = await env.REQUEST_LIMITER.limit({ key: token.id });
       if (!success) return error(429, 'rate_limited', { 'Retry-After': '10' });
     }
 
-    return handleArtifacts(request, env, config, token, state);
+    return handleArtifacts(request, env, config, token, state, slot);
   };
 }
 

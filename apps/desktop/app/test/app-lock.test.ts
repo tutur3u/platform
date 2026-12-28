@@ -417,7 +417,6 @@ test('the setting is kept, and a damaged one locks', async (t) => {
   assert.equal(readLockSettings(file).on, false);
   writeLockSettings(file, { ...ON, after: 15 });
   assert.deepEqual(readLockSettings(file), { ...ON, after: 15 });
-  assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(readdirSync(folder), ['app-lock.json']);
 
   for (const text of [
@@ -432,6 +431,8 @@ test('the setting is kept, and a damaged one locks', async (t) => {
     writeFileSync(file, text);
     assert.equal(readLockSettings(file).on, true, text);
   }
+  // Writing into a file keeps the mode that it was made with.
+  assert.equal(statSync(file).mode & 0o777, 0o600);
   if (process.getuid?.() !== 0) {
     writeLockSettings(file, { ...ON, on: false });
     chmodSync(file, 0);
@@ -512,10 +513,11 @@ test('no other part of the app can open the lock or go around it', () => {
   ]);
   assert.deepEqual(filesWith(/\bpromptTouchID\b/), ['lock/prepare.ts']);
   // Every window has the cover.
-  // The sheet for a key has none: the lock closes it, see ai-models-host.
+  // Locking closes the model key sheet and aborts Val enrollment.
   assert.deepEqual(filesWith(/new (?:BaseWindow|BrowserWindow)\b/), [
     'key-window/key-window.ts',
     'lock/curtain.ts',
+    'val/key-entry.ts',
   ]);
   assert.deepEqual(filesWith(/\.contentView\b/), ['lock/curtain.ts']);
   // Whoever adds one of these decides first what it shows while locked.

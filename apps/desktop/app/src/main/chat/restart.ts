@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { lstatSync, readFileSync, renameSync, unlinkSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { flush, isThere, writeWhole } from '../this-mac/disk.ts';
 
@@ -16,17 +24,30 @@ const purpose = 'Tuturuuu native Chat unsent v1\n';
 /** A single private file outside the engine. Never scan backups or partials. */
 export function restartFile(folder: string, protection: DraftProtection) {
   const file = join(folder, 'native-chat-unsent-v1');
+  // The checks and the read share one descriptor. A link is refused, and a pipe
+  // cannot block the app.
+  const sealedIn = (path: string) => {
+    const opened = openSync(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+    try {
+      const info = fstatSync(opened);
+      if (
+        !info.isFile() ||
+        info.nlink !== 1 ||
+        info.size > LIMIT ||
+        info.size === 0 ||
+        (info.mode & 0o077) !== 0
+      )
+        throw new Error('Invalid draft file');
+      return readFileSync(opened);
+    } finally {
+      closeSync(opened);
+    }
+  };
   const decode = (path: string) => {
-    const info = lstatSync(path);
-    if (
-      !info.isFile() ||
-      info.nlink !== 1 ||
-      info.size > LIMIT ||
-      info.size === 0 ||
-      (info.mode & 0o077) !== 0
-    )
-      throw new Error('Invalid draft file');
-    const text = protection.open(readFileSync(path));
+    const text = protection.open(sealedIn(path));
     if (!text.startsWith(purpose)) throw new Error('Unknown draft format');
     return text.slice(purpose.length);
   };

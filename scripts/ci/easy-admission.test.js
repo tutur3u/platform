@@ -1,0 +1,254 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+
+const app = 'apps/easy-learning-center-react-native';
+const head = 'a'.repeat(40);
+const repository = { full_name: 'tutur3u/platform' };
+const pending = { status: 'in_progress', conclusion: null };
+const failed = { status: 'completed', conclusion: 'failure' };
+
+async function admit(event, states, wait) {
+  const { admitPush } =
+    await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
+  const env = {
+    GITHUB_EVENT_NAME: event,
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_SHA: head,
+    SOURCE_SHA: head,
+    GITHUB_REPOSITORY: repository.full_name,
+    EASY_OFFLINE_DEMO: 'true',
+  };
+  const gh = ([, url]) => {
+    if (url.includes('/git/ref/'))
+      return { ref: env.GITHUB_REF, object: { sha: head } };
+    const workflow = url.split('/workflows/')[1].split('/')[0];
+    return {
+      workflow_runs: [
+        {
+          id: 11,
+          run_attempt: 1,
+          run_number: 1,
+          head_sha: head,
+          head_branch: 'main',
+          event: 'push',
+          repository,
+          head_repository: repository,
+          status: 'completed',
+          conclusion: 'success',
+          ...states[workflow],
+        },
+      ],
+    };
+  };
+  return admitPush(
+    env,
+    head,
+    gh,
+    wait,
+    ({ source }) => new Proxy({}, { get: () => ({ source }) })
+  );
+}
+
+for (const event of ['schedule', 'workflow_dispatch', 'push']) {
+  test(
+    event + ' waits for pinned main checks and rechecks the result',
+    async () => {
+      const states = { 'turbo-unit-tests.yaml': pending };
+      assert.equal(
+        await admit(event, states, (id, timeout) => {
+          assert.equal(id, 11);
+          assert.ok(timeout > 0 && timeout <= 45 * 60 * 1000);
+          delete states['turbo-unit-tests.yaml'];
+        }),
+        head
+      );
+    }
+  );
+}
+
+test('only pending evidence produces a waiting line and no main output', async () => {
+  const { reportAdmission } =
+    await import('../../apps/easy-learning-center-react-native/distribution/admit.mjs');
+  const states = { 'turbo-unit-tests.yaml': pending };
+  const lines = [];
+  reportAdmission(
+    await admit('schedule', states, () => {}),
+    (line) => lines.push(line),
+    assert.fail
+  );
+  assert.deepEqual(lines, ['EASY_ADMISSION_WAITING']);
+  await assert.rejects(
+    admit('schedule', states, () => {
+      states['turbo-unit-tests.yaml'] = failed;
+    }),
+    /must pass/u
+  );
+  await assert.rejects(
+    admit(
+      'schedule',
+      { 'security-checks.yaml': pending, ...states },
+      assert.fail
+    ),
+    /must pass/u
+  );
+  await assert.rejects(
+    admit(
+      'schedule',
+      { 'security-checks.yaml': { head_sha: 'b'.repeat(40) } },
+      assert.fail
+    ),
+    /Missing main check/u
+  );
+});
+
+test('only receipt comparisons exclude admission files and still detect release inputs', async () => {
+  const { affected } =
+    await import('../../apps/easy-learning-center-react-native/distribution/train.mjs');
+  const lock = {
+    workspaces: {
+      [app]: { name: 'easy', dependencies: { shared: 'workspace:*' } },
+      'packages/shared': { name: 'shared', dependencies: { widget: '1' } },
+    },
+    packages: {
+      shared: ['shared@workspace:packages/shared'],
+      widget: ['widget@1'],
+    },
+  };
+  const files = ['admit', 'branch-ci', 'train'].map((name) => ({
+    filename: app + '/distribution/' + name + '.mjs',
+  }));
+  const changed = (extra = [], previous = lock, receipt = true) =>
+    affected(
+      'old',
+      'new',
+      lock,
+      () => ({
+        status: 'ahead',
+        merge_base_commit: { sha: 'old' },
+        files: [...files, ...extra],
+      }),
+      () => previous,
+      assert.fail,
+      receipt
+    );
+  assert.equal(changed(), false);
+  assert.equal(changed([], lock, false), true);
+  for (const filename of [
+    app + '/App.tsx',
+    app + '/app.config.ts',
+    app + '/ios/Info.plist',
+    app + '/distribution/sign.mjs',
+    'packages/shared/index.ts',
+  ])
+    assert.equal(changed([{ filename }]), true, filename);
+  assert.equal(
+    changed([
+      {
+        filename: files[0].filename,
+        status: 'renamed',
+        previous_filename: app + '/App.tsx',
+      },
+    ]),
+    true
+  );
+  const previous = structuredClone(lock);
+  previous.packages.widget = ['widget@0'];
+  assert.equal(changed([{ filename: 'bun.lock' }], previous), true);
+});
+
+test('wide receipt comparison expands distribution without dropping other files', async () => {
+  const { treeDiff } =
+    await import('../../apps/easy-learning-center-react-native/distribution/train.mjs');
+  const refs = 'abcdefgh'.split('').map((_, i) => String(i).repeat(40));
+  const trees = new Map();
+  for (const i of [0, 4]) {
+    trees.set(refs[i], [{ path: 'apps', sha: refs[i + 1] }]);
+    trees.set(refs[i + 1], [{ path: app.slice(5), sha: refs[i + 2] }]);
+    trees.set(refs[i + 2], [
+      { path: 'distribution', type: 'tree', sha: refs[i + 3] },
+    ]);
+    trees.set(refs[i + 3], [{ path: 'admit.mjs', sha: refs[i] }]);
+  }
+  const diff = () =>
+    treeDiff(
+      [app],
+      refs[0],
+      refs[4],
+      (url) => ({ truncated: false, tree: trees.get(url.split('/').at(-1)) }),
+      true
+    );
+  assert.deepEqual(diff(), []);
+  trees.get(refs[7]).push({ path: 'sign.mjs', sha: refs[2] });
+  assert.deepEqual(diff(), [app]);
+});
+
+test('schedule and ship-now wire --wait through the CLI without writing a pending head', () => {
+  const { execFileSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(
+    path.join(require('node:os').tmpdir(), 'easy-admit-')
+  );
+  try {
+    const output = path.join(dir, 'output');
+    fs.writeFileSync(output, '');
+    fs.writeFileSync(path.join(dir, 'git'), '#!/bin/sh\necho ' + head + '\n', {
+      mode: 0o700,
+    });
+    const payload = JSON.stringify({
+      workflow_runs: [
+        {
+          id: 12,
+          run_attempt: 1,
+          run_number: 1,
+          head_sha: head,
+          head_branch: 'main',
+          event: 'push',
+          repository,
+          head_repository: repository,
+          ...pending,
+        },
+      ],
+    });
+    fs.writeFileSync(
+      path.join(dir, 'gh'),
+      `#!/bin/sh
+if [ "$1" = api ]; then echo '${payload}'; exit 0; fi
+[ "$1 $2 $3" = "run watch 12" ] || exit 1
+echo watched >> "$GITHUB_OUTPUT.watches"
+`,
+      { mode: 0o700 }
+    );
+    for (const event of ['schedule', 'workflow_dispatch']) {
+      const result = execFileSync(
+        process.execPath,
+        [
+          path.resolve(__dirname, '../..', app, 'distribution/admit.mjs'),
+          '--wait',
+        ],
+        {
+          encoding: 'utf8',
+          timeout: 10000,
+          env: {
+            PATH: dir,
+            GITHUB_EVENT_NAME: event,
+            GITHUB_REF: 'refs/heads/main',
+            GITHUB_SHA: head,
+            SOURCE_SHA: head,
+            GITHUB_REPOSITORY: repository.full_name,
+            EASY_OFFLINE_DEMO: 'true',
+            GITHUB_OUTPUT: output,
+          },
+        }
+      );
+      assert.equal(result, 'EASY_ADMISSION_WAITING\n');
+      assert.equal(fs.readFileSync(output, 'utf8'), '');
+      assert.ok(
+        fs.readFileSync(output + '.watches', 'utf8').includes('watched')
+      );
+      fs.truncateSync(output + '.watches');
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

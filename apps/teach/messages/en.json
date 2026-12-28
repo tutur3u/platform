@@ -1115,13 +1115,22 @@
         "label": "Teacher context",
         "placeholder": "For example: Focus on beginner-friendly explanations and include review questions after each module."
       },
+      "cost": "Creating a course uses AI credits: 100 for reading the file, plus more for writing the course, depending on its length. You're charged only once the course is saved.",
       "description": "Upload a PDF, Word document, or text file. AI will create structured modules, quizzes, and flashcards.",
       "dropzone": {
         "description": "PDF, Word (.docx), or plain text · max {maxSize} MB",
         "title": "Drop a file here or click to browse"
       },
       "errors": {
+        "consentNeeded": "You haven't agreed to the use of AI yet, so we couldn't create the course. You weren't charged.",
+        "fileNotRead": "We couldn't read this file. You weren't charged. Please try another file, or try again in a few minutes.",
         "fileTooLarge": "File is too large ({fileSize}). Maximum size is {maxSize} MB.",
+        "notAllowed": "You don't have permission to create a course here. You weren't charged. Please ask an admin of this workspace.",
+        "notCreated": "We couldn't create the course. You weren't charged. Please try again in a few minutes.",
+        "notEnoughCredits": "You don't have enough AI credits to create this course. You weren't charged.",
+        "tooLong": "The course from this file got too long or took too long to create. You weren't charged. Please try a shorter file.",
+        "tooManyTries": "You've tried this too often in the last 10 minutes. You weren't charged. Please wait a few minutes and try again.",
+        "unknownOutcome": "We didn't get an answer. Check the module list before you try again.",
         "unsupportedFileType": "Unsupported file type. Please upload a PDF, Word document, or text file."
       },
       "status": {

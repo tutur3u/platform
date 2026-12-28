@@ -184,7 +184,22 @@ in the admission verifier through the security review process.
 
 ## Label-gated heavy PR CI (`ready-for-ci`)
 
-Heavy PR workflows require the `ready-for-ci` label. Label only non-draft pull requests from the same repository. Independent review and green exact-head CI remain separate merge requirements. Run focused pre-push checks on an admitted development machine to reduce avoidable first-run failures. Skipped checks are not executed verification.
+Heavy PR workflows require the `ready-for-ci` label. Apply it only to
+non-draft pull requests from the same repository. Authors may label ordinary
+internal changes immediately. Review outside contributions independently
+before admitting them through an eligible same-repository pull request.
+Use PR checks once per revision and avoid duplicate manual branch runs.
+Independent approval and successful checks on the current revision are both
+required before squash merge. Run focused pre-push checks on an admitted
+development machine. Skipped checks provide no verification.
+
+For Test and Types, opening a pull request does not start a run. Apply
+`ready-for-ci` once after the last push and after other labels. The label event
+starts both workflows. An unlabeled opening leaves the verdicts absent until
+another event. Any additional label retriggers both workflows. Further pushes to a labeled PR still run both checks.
+A cancelled attempt with a failing verdict still blocks the queue even when
+a second attempt on the same commit passes. Rerun the cancelled workflow on
+that commit and verify both verdicts before enqueueing.
 
 Add `ready-for-ci` by hand when a pull request is ready, for example with `gh pr edit <number> --add-label ready-for-ci`. No workflow adds it. GitHub blocks `pull_request_target` on public repositories by default, so do not add new workflows with that trigger. A label written with a workflow's `GITHUB_TOKEN` would not start the `labeled` CI event either.
 
@@ -207,8 +222,50 @@ The merge queue automatically builds affected apps in the Web, Learn, Admin,
 Mail, Contacts and Tasks matrix. For an earlier build, add both `ready-for-ci`
 and `build-apps` to a non-draft pull request. Keep both labels for subsequent
 pushes. Scheduled runs, manual dispatches and separate Cloudflare qualification
-workflows retain their own triggers. CodeQL runs on sensitive pull request
-paths and scans every merge group.
+workflows retain their own triggers.
+
+### Main queue audit
+
+Investigate a failed audit separately. It does not mark main as failed for release gates.
+
+`main-queue-audit.yaml` checks a completed main push. It cannot stop or
+authorize a merge. An authorized direct merge has no queue proof. Record
+the separate approval and exact landed range in the landing record and
+treat the queue audit as unverified. A human sender, missing queue bot
+identity or missing run never establishes a direct-merge exception.
+
+For a queue push, trace the linear squash commits from the push base to
+the final SHA. Each commit must identify one merged main PR. GitHub can
+return empty PR lists on queue runs. Starting at the last PR, match its
+queue ref against the verified parents in the remaining push range.
+Require one run per workflow with the landed tree and the same queue head.
+Trace its single-parent squashes back to the matched base, checking each
+PR number and tree in order. Repeat for any earlier groups in the push.
+Titles and ref names alone cannot establish a match.
+
+Both workflow files must match their base versions. Each verdict must belong
+to its run, job and check suite, come from GitHub Actions (15368) and succeed
+before the merge. Look up verdicts within the queue run’s suite because a
+push can add a skipped check with the same name on the same commit.
+Compare the two Git tree IDs in the log. Squashing can
+change commit IDs without changing files.
+
+The job accepts up to ten PRs per push and five candidate heads per group.
+A successful verdict can arrive before the workflow finishes. The audit
+checks pending first attempts every 20 seconds for up to ten minutes across
+all groups. Each must finish successfully with the original run and suite
+identity. A failed conclusion or timeout fails the audit.
+
+If only the timing caused a failure, verify that both original queue runs
+finished green on attempt one. Rerun only the advisory audit on the original
+push. Rerunning a queue workflow changes its attempt and invalidates proof.
+
+A full page, incomplete
+response, rerun, workflow change or ambiguous evidence requires manual
+investigation. Verify the bot sender and
+grouped squash format during rollout. This checks content equality only.
+It cannot independently attest the workflow or replace main CI. See the
+synthetic cases in `scripts/ci/main-queue-audit.test.js`.
 
 ## Authorized CI Queue Cleanup
 
@@ -306,11 +363,7 @@ branch and path-filtered triggers and rejects missing or duplicate entries.
   `release-candidate.yaml` where accepted. For `beta-release` (which requires exact-SHA `main` evidence without
   ancestor fallback), rerun the cancelled Test run or dispatch
   `turbo-unit-tests.yaml` directly on `main`.
-- **Bounded CodeQL and off-peak report-only E2E.** `codeql.yml` retains `push`
-  on `main` and `production` (required by `vercel-production.yaml`'s
-  `codeql-coverage` gate, `beta-release`, `meet-standalone-release`, and
-  `codeql-push-scope`) while coalescing pending `main` pushes under
-  `main-ci-codeql` with `cancel-in-progress: false`. Report-only E2E workflows
+- **Off-peak report-only E2E.** Report-only E2E workflows
   do not trigger on `main` pushes and run on off-peak schedules (18:00–22:59
   UTC) with scheduled cache saves enabled.
 - **Range.** Incremental validation in `scripts/ci/main-supersession.json`
@@ -326,8 +379,8 @@ branch and path-filtered triggers and rejects missing or duplicate entries.
   configured.
 - **Exemptions.** Publication, migration, release, and repository mutation
   workflows retain their existing locks. Oxc's branch cleanup closes PRs
-  and deletes refs under a serialized job lock. CodeQL keeps its running
-  audit and coalesces pending pushes. Exact-artifact consumers and paused
+  and deletes refs under a serialized job lock.
+  Exact-artifact consumers and paused
   or specialized workflows have individual reasons in the inventory.
 
 ### Release tip keeper
@@ -359,7 +412,7 @@ completes one candidate SHA:
   attempt 2 in its own `sha-run_id-run_attempt` group, which is never coalesced
   or cancelled, and release admission reads the newest attempt.
 - **Never.** Its only write is `gh run rerun <run id>`; every other GitHub call
-  is a GET. It never cancels, never dispatches, never reruns CodeQL or a
+  is a GET. It never cancels, never dispatches, never reruns a
   failed run, and ignores attempt-2+ completions, so its own reruns cannot
   wake it. It has `actions: write` and `contents: read` and no secrets.
   `scripts/ci/release-tip-keeper-policy.js` pins the whole workflow (triggers,
@@ -387,7 +440,7 @@ plans keep those paths. Broad GitHub path triggers can still start the small
 affected-gate job, which skips build jobs when the app has no relevant change.
 Manual dispatch and production publication still use full app qualification.
 Rerun a failed validation run or dispatch the owning workflow for a fresh
-qualification of that app. CodeQL runs follow the [CodeQL promotion rule](/build/devops/codeql-promotion-rule).
+qualification of that app.
 
 ### Recover Security Checks with an audited base
 
@@ -451,8 +504,7 @@ publishes through `meet-cloudflare-production`, which needs `main` on its
 deployment branch policy (otherwise the dispatch stops at environment approval)
 and requires one reviewer. Because it skips the
 `production` fast-forward, admission also requires, and prints in the run
-summary: a successful CodeQL analysis on the exact source (or on a nearby
-ancestor that differs only in allowlisted non-executable files), no
+summary, no
 `supabase/migrations` file beyond the last production migration marker, and a
 source that is an ancestor of `origin/main`. The reviewer approves only after
 reading those receipts. See
@@ -502,7 +554,7 @@ Web marker follow their separate workflows.
 ### Independent Meet Realtime releases
 
 Dispatch `meet-realtime-cloudflare.yaml` with `release=true` and the
-exact main tip in `source_sha`. It requires the same CodeQL, migration-marker
+exact main tip in `source_sha`. It requires the same migration-marker
 and `origin/main` ancestry receipts as a main standalone Meet release
 (`scripts/ci/meet-main-release-gates.mjs`, receipts in the run summary), then
 qualifies the realtime closure, seals
@@ -664,7 +716,7 @@ The report-only Web browser workflow runs smoke or broader browser verification 
 
 The job runs on GitHub-hosted Ubuntu and installs Chromium with its Linux system dependencies. The scoped launcher admits only the trusted main workflow on GitHub-hosted Linux. The launcher carries only allowlisted nonsecret admission fields through the synthetic BuildKit `web_env`. The build entrypoint rechecks those fields before selecting Turbo Web `build:docker` with dependency builds at concurrency 1; missing context retains the paused root alias and invalid context is rejected. Keep fleet verification static; Docker and browser execution belong to the hosted job.
 
-Report-only workflows are advisory. The Release Please main gate (`scripts/ci/wait-release-main.mjs`) skips only the workflow file paths in its `ADVISORY_WORKFLOW_PATHS` allowlist (`e2e-smoke-report-only.yaml`, `e2e-framework-report-only.yaml`, `e2e-fixture-smoke-report-only.yaml`, `mail-e2e-report-only.yaml` and `mobile-e2e-framework-report-only.yaml`) and waits on every other run, so a new or renamed workflow stays required until it is listed. A workflow id is advisory only when the paginated workflow listing maps it exactly once to an allowlisted path; malformed, duplicated or conflicting ids stay required. The gate reads every run page for the SHA and only settles on a listing whose row count matches GitHub's `total_count`, so a run past the first page can never be skipped. Independent app releases and the release-candidate allowlist do not wait on report-only workflows either, so a red or still-running report-only run never blocks promotion of an otherwise green exact SHA. Triage a failure as a follow-up task for its owner and fix it forward; do not rerun it to unblock a release. The Web E2E smoke (`e2e-smoke-report-only.yaml`) runs nightly and on manual dispatch, not on main pushes, because it holds a hosted runner for about 24 minutes and never gates promotion.
+Report-only workflows are advisory. The Release Please main gate (`scripts/ci/wait-release-main.mjs`) skips only the workflow file paths in its `ADVISORY_WORKFLOW_PATHS` allowlist (`e2e-smoke-report-only.yaml`, `e2e-framework-report-only.yaml`, `e2e-fixture-smoke-report-only.yaml`, `mail-e2e-report-only.yaml`, `main-queue-audit.yaml` and `mobile-e2e-framework-report-only.yaml`) and waits on every other run, so a new or renamed workflow stays required until it is listed. A workflow id is advisory only when the paginated workflow listing maps it exactly once to an allowlisted path; malformed, duplicated or conflicting ids stay required. The gate reads every run page for the SHA and only settles on a listing whose row count matches GitHub's `total_count`, so a run past the first page can never be skipped. Independent app releases and the release-candidate allowlist do not wait on report-only workflows either, so a red or still-running report-only run never blocks promotion of an otherwise green exact SHA. Triage a failure as a follow-up task for its owner and fix it forward; do not rerun it to unblock a release. The Web E2E smoke (`e2e-smoke-report-only.yaml`) runs nightly and on manual dispatch, not on main pushes, because it holds a hosted runner for about 24 minutes and never gates promotion.
 
 Inspect the Smoke or Nightly step and its reports for browser acceptance. A successful report-only workflow can contain a failed job, and a provisioning failure does not prove that browser tests ran. The dependency image must copy every workspace manifest and file-backed dependency before its frozen install; the focused CI dependency-context test checks that inventory.
 
@@ -749,6 +801,12 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   are configured. PR and merge queue jobs use read-only fallback restores
   without remote credentials. Inspect Turbo task counts to measure actual
   hits, and the workflow timeline to measure queue delay.
+- **Cheap PR Checks** starts with the `ready-for-ci` label or the next push.
+  It checks out only the feature flag catalog, lifecycle
+  script and supporting modules for the lifecycle report. Both migration
+  checks include the timestamp script and the complete migration directory.
+  Keep the history needed for comparisons with the base branch. The staging
+  host scan needs the full tree because it reads tracked files across the repo.
 - **Main Fast Checks** selects translation, docs, plugin, mobile API mappings,
   and migration timestamps through its shared path plan. The four translation
   commands share one hosted runner and report distinct step outcomes. The PR
@@ -761,9 +819,6 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   inputs. A first-attempt diff limited to the Bun lockfile and known Node-only
   package manifests may omit the Flutter matrix. Mobile analysis and native/web
   parity still run. Other admitted changes and reruns require all eight shards.
-- **CodeQL Manual Fallback** starts on every protected push and path-filtered PRs. Security Checks runs the nightly full baseline.
-  The production planner path (no other publisher) proves only that the exact SHA adds no high/critical result within the analyzed scope (diff-scoped languages and workspaces plus direct dependents, up to the root ceiling), compared with the full main analysis that was newest when its gate ran, which can be a later main commit. It depends on reserved tag names in ruleset `25693984`, whose changes need Security Desk approval.
-  Before any CodeQL Manual Fallback dispatch, CodeQL rerun or production promotion, apply the full [CodeQL promotion rule](/build/devops/codeql-promotion-rule) to the promoted SHA S: wait for a run at S in flight and never replace it; never dispatch or rerun while a later main CodeQL run or the nightly is in flight or due within 30 minutes, when main has an analysis newer than S, or when any attempt at or after S failed its new high/critical step (a failed gate reports `unsuccessful-run`); check that every gate line's baseline is a strict ancestor of S (or `none` with 0 results at head), and that no new open high/critical alert in the promotion range lacks a fix or Desk ruling. Otherwise revert or fix forward, and hold promotion. The error's dispatch hint is not authority to dispatch.
 
 ### Test and Type Check draft admission
 
@@ -791,9 +846,19 @@ keeps dependency type checks and builds its required package declarations.
 The root type-check graph test rejects executable app builds in the Type Check
 workflow's full Turbo scope.
 
+### Configuration checkout
+
+The shared `ci-check.yml` job allows ten minutes overall. Each checkout has
+two minutes. After a failed attempt on a GitHub-hosted runner, the job moves
+the incomplete workspace aside and tries once more with the same commit,
+full history and sparse paths. Cancellation stops recovery. A second failure
+or a different checked-out commit blocks configuration and release checks.
+
 ### Pull request runners
 
 PR validation uses GitHub-hosted runners across direct and reusable workflows.
+On a first main push, Test compares its fresh root shards with a single successful merge queue attempt for the same commit and parent. The job summary compares the shard plan, selected runner and tool versions, command and event inputs. Differences and unavailable evidence leave every check running fresh. The comparison is diagnostic only and gives no release credit.
+
 Each Test root script shard checks the runner routes with
 `scripts/ci/self-hosted-policy.js`.
 

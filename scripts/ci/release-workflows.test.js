@@ -1,3 +1,4 @@
+const { assertCoverageTask } = require('./snapshot-workflow-controls');
 const {
   assertStagingWorkflowControls,
 } = require('./fixtures/staging-workflow-fixture.cjs');
@@ -87,7 +88,6 @@ test('external app validation supersedes main and preserves production evidence'
 
 test('CI workflows use main instead of retired staging branch filters', () => {
   const workflowsWithoutStagingBranchFilters = [
-    'codeql.yml',
     'docker-setup-check.yaml',
     'supabase-production.yaml',
     'supabase-staging.yaml',
@@ -142,24 +142,7 @@ test('Codecov workflow runs workspace package tests with coverage', () => {
     path.join(repoRoot, '.github', 'workflows', 'codecov.yaml'),
     'utf8'
   );
-  const testJob = readWorkflowJobBlock('turbo-unit-tests.yaml', 'test-shards');
-
-  assert.match(
-    testJob,
-    /uses: \.\/\.github\/actions\/run-with-turbo-remote-cache/u
-  );
-  assert.match(
-    testJob,
-    /command: node scripts\/ci\/run-test-shard\.js .* 4 --coverage/u
-  );
-  assert.match(testJob, /family: unit-tests/u);
-  assert.match(testJob, /github\.event_name != 'pull_request'/u);
-  assert.match(testJob, /github\.actor != 'dependabot\[bot\]'/u);
-  assert.doesNotMatch(
-    testJob,
-    /CI_RETRY_MAX_ATTEMPTS|run-with-backoff\.sh node/u
-  );
-  assert.doesNotMatch(testJob, /^\s+run:.*turbo:local run test/mu);
+  assertCoverageTask();
   assert.doesNotMatch(workflow, /run: bun vitest run --coverage/u);
 });
 
@@ -205,7 +188,6 @@ test('Docker setup workflow pre-pulls the BuildKit image before Buildx setup', (
   assert.match(verifyJob, /docker builder prune -af/u);
   assert.match(verifyJob, /\/usr\/share\/dotnet/u);
   assert.match(verifyJob, /\/usr\/local\/lib\/android/u);
-  assert.match(verifyJob, /\/opt\/hostedtoolcache\/CodeQL/u);
   assert.match(verifyJob, /docker pull moby\/buildkit:buildx-stable-1/u);
   assert.match(verifyJob, /driver-opts: image=moby\/buildkit:buildx-stable-1/u);
   assert.match(workflow, /scripts\/run-tanstack-e2e-docker\.js/u);
@@ -943,7 +925,8 @@ test('package publish workflows release from main version bumps', () => {
     assert.ok(
       workflow.includes(`PACKAGE_MANIFEST: "${packagePath}/package.json"`)
     );
-    assert.ok(checkVersionBumpJob.includes('inputs.source_sha == github.sha'));
+    assert.ok(checkVersionBumpJob.includes('needs: [check-ci, verify-source]'));
+    assert.ok(workflow.includes('uses: ./.github/workflows/npm-source.yaml'));
     assert.ok(
       releaseGateJob.includes('HOURLY_SOURCE_SHA: ${{ inputs.source_sha }}')
     );

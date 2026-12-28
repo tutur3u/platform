@@ -1,3 +1,12 @@
+import {
+  getAppSessionClaimsFromRequest,
+  hasAppLogoutFence,
+  verifyAppSessionToken,
+} from '@tuturuuu/auth/app-session-core';
+import {
+  createAccountSwitchAuth,
+  createDetachedClient,
+} from '@tuturuuu/supabase/next/server';
 import { requiresWorkerRedeemProof } from '@tuturuuu/auth/app-redeem-proof';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import {
@@ -139,4 +148,47 @@ export async function GET(request: NextRequest) {
       continueSignedInReturn(request, fail)
     )
   );
+}
+
+// The apex Worker forwards the path-scoped cookie for this check only.
+// Never return an identifier or turn a HEAD into a GET that mints a handoff.
+export async function HEAD(request: NextRequest) {
+  await connection();
+  const answer = (status: number) =>
+    new NextResponse(null, { status, headers: HANDOFF_NO_STORE });
+  const token = request.cookies.get('__Secure-worlds_session')?.value;
+  if (
+    !token ||
+    hasAppLogoutFence(request) ||
+    request.headers.has('authorization')
+  )
+    return answer(401);
+  const session = verifyAppSessionToken(token, { targetApp: 'worlds' });
+  if (!session.ok) return answer(401);
+  const { sub } = session.claims;
+  const web = getAppSessionClaimsFromRequest(request, { targetApp: 'web' });
+  if (web && web.sub !== sub) return answer(401);
+  // A Worker subrequest cannot deliver rotated provider cookies to the
+  // browser. Read the sanitized session without refreshing, then ask the
+  // provider to verify its access token. Only Web navigation may renew it.
+  try {
+    const reader = await createAccountSwitchAuth(request);
+    const current = await reader.readOutgoing();
+    if (!current) return answer(401);
+    const { data, error } = await createDetachedClient().auth.getUser(
+      current.access_token
+    );
+    if (error)
+      return answer(
+        error.status === 400 ||
+          error.status === 401 ||
+          error.status === 403 ||
+          error.name === 'AuthSessionMissingError'
+          ? 401
+          : 503
+      );
+    return answer(data.user?.id === sub ? 204 : 401);
+  } catch {
+    return answer(503);
+  }
 }

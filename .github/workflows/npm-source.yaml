@@ -1,0 +1,42 @@
+name: Verify npm release source
+on:
+  workflow_call:
+    outputs:
+      ready:
+        value: ${{ jobs.verify.outputs.ready }}
+    inputs:
+      source_sha:
+        required: false
+        type: string
+      publisher:
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    outputs:
+      ready: ${{ steps.source.outputs.ready }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.21.0
+          package-manager-cache: false
+      - name: Verify hourly source against main and publication history
+        id: source
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          PUBLISHER: ${{ inputs.publisher }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/npm-hourly.mjs verify
+      - name: Newer npm source ready
+        if: steps.source.outputs.ready == 'false'
+        run: echo 'Newer npm source ready'

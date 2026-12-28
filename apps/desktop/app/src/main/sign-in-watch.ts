@@ -3,7 +3,7 @@ import {
   type Identity,
   identityOf,
   isAuthCookie,
-  signInLastsMs,
+  signInEndsAt,
 } from './identity.ts';
 
 /** One sign-in change arrives as several cookie events. */
@@ -18,6 +18,7 @@ export type SignInNews = {
 };
 
 type Options = SignInNews & {
+  /** NaN while nobody can tell: that is neither valid nor expired. */
   onExpiry?(until: number): void;
   read(): Promise<readonly CookieLike[]>;
   setTimer?: (run: () => void, ms: number) => unknown;
@@ -32,7 +33,10 @@ export function watchSignIn({
   onSettled,
   setTimer = setTimeout,
   clearTimer = (timer) => clearTimeout(timer as NodeJS.Timeout),
-}: Options): { changed(cookie: Omit<CookieLike, 'value'>): void } {
+}: Options): {
+  changed(cookie: Omit<CookieLike, 'value'>): void;
+  retry(): void;
+} {
   let known: Identity | undefined;
   let round = 0;
   let timer: unknown = null;
@@ -47,11 +51,7 @@ export function watchSignIn({
     }
     const previous = known;
     if (next !== undefined) known = next ?? undefined;
-    if (onExpiry) {
-      const now = Date.now();
-      const left = next && cookies ? signInLastsMs(cookies, now) : 0;
-      onExpiry(left > 0 ? now + left : 0);
-    }
+    onExpiry?.(next && cookies ? signInEndsAt(cookies) : Number.NaN);
     onSettled(next, previous);
   };
 
@@ -64,6 +64,13 @@ export function watchSignIn({
       onChanging();
       if (timer !== null) clearTimer(timer);
       timer = setTimer(() => void settle(mine, false), SETTLE_MS);
+    },
+    retry() {
+      round += 1;
+      const mine = round;
+      onChanging();
+      if (timer !== null) clearTimer(timer);
+      void settle(mine, false);
     },
   };
 }

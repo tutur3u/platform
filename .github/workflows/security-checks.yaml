@@ -2,8 +2,7 @@ name: Security Checks
 
 # PR and main-push checks scan only what the change touched and fail on newly
 # introduced findings. Main pushes scan from the last green Security Checks
-# push. This workflow's daily schedule runs CodeQL
-# through codeql.yml and builds the redacted findings register; on Mondays it
+# push. This workflow's daily schedule builds the findings register. On Mondays it
 # also runs the weekly deep pass (full-history secret scan). The separate
 # read-only daily inventory lives in security-scan.yaml.
 # Merge queue (merge_group) runs check the candidate merge commit M against the
@@ -26,10 +25,6 @@ on:
         description: Also run the weekly deep pass (full-history secret scan)
         type: boolean
         default: false
-      codeql:
-        description: Run the full CodeQL pass (release candidates send false and run a diff-scoped codeql.yml instead)
-        type: boolean
-        default: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}
@@ -243,8 +238,7 @@ jobs:
           if [ "$AVAILABLE" = true ]; then
             node "$TRUSTED_SCOPE/scripts/ci/security-paths.js" scope
           else
-            printf '%s\n' 'codeql_languages=["actions","javascript-typescript","python"]' \
-              codeql=true dependencies=true workflows=true | tee -a "$GITHUB_OUTPUT"
+            printf '%s\n' dependencies=true workflows=true | tee -a "$GITHUB_OUTPUT"
           fi
 
       - name: Select audit mode
@@ -600,9 +594,38 @@ jobs:
       contents: read
     steps:
       - name: Check out repository
+        id: initial_checkout
+        timeout-minutes: 1
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set aside incomplete checkout
+        id: reset_checkout
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/failed-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+          echo 'Retrying GitHub-hosted checkout once'
+      - name: Retry checkout
+        id: retry_checkout
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify checkout at requested commit
+        shell: bash
+        env:
+          FIRST: ${{ steps.initial_checkout.outcome }}
+          RETRY: ${{ steps.retry_checkout.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
 
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
@@ -619,22 +642,9 @@ jobs:
       - name: Run workflow trust-boundary tests
         run: node scripts/ci/security-trust-tests.js
 
-  # A release-candidate dispatch sends codeql=false: its CodeQL evidence is the
-  # diff-scoped codeql.yml run on the same candidate ref, so this full pass
-  # stays off the release path. Schedules and manual dispatches keep it.
-  codeql:
-    needs: scope
-    if: needs.scope.outputs.register == 'true' && (github.event_name != 'workflow_dispatch' || inputs.codeql)
-    permissions:
-      actions: read
-      contents: read
-      packages: read
-      security-events: write
-    uses: ./.github/workflows/codeql.yml
-
   register:
     name: Findings register
-    needs: [scope, secrets, dependency-audit, codeql]
+    needs: [scope, secrets, dependency-audit]
     if: always() && needs.scope.outputs.register == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10

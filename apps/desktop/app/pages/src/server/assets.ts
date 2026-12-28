@@ -4,7 +4,7 @@ import tailwind from 'bun-plugin-tailwind';
 import { sampleAssets } from '../samples/assets';
 import { FRAME_HTML, PDF_FRAME } from '../ui/files/pdf-frame';
 import { PDF_WORKER } from '../ui/files/pdf-limits';
-import { CANVAS_FILES } from '../ui/routes/whiteboards/place';
+import { canvasAddress } from './canvas-address';
 import { bundledStyles } from './bundled-styles';
 
 export interface Assets {
@@ -192,7 +192,7 @@ export async function compileAssets(
     ...new Bun.Glob('fonts/**/*.woff2').scanSync(canvas),
   ]) {
     if (!path.includes('Xiaolai'))
-      assets[`${CANVAS_FILES}${path}`] = {
+      assets[canvasAddress(path)] = {
         body: Bun.file(join(canvas, path)),
         type: types[path.split('.').at(-1)!]!,
       };

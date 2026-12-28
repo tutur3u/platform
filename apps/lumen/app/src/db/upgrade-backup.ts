@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
-import { constants, chmodSync, closeSync, copyFileSync, fsyncSync, linkSync, lstatSync, mkdtempSync, openSync, readdirSync, readSync, renameSync, rmSync } from 'node:fs';
+import { constants, chmodSync, closeSync, copyFileSync, fsyncSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { LumenError } from '../errors';
 import { databasePath, ensurePrivateDir } from '../paths';
@@ -80,6 +80,13 @@ export function backUpDatabase(home: string, now = new Date()) {
     try {
       db.run('PRAGMA busy_timeout = 5000');
       db.run('VACUUM INTO ?', [temporary]);
+      // A migration may begin only after the snapshot can be reopened independently.
+      const copy = new Database(temporary, { readonly: true });
+      try {
+        const format = (handle: Database) => (handle.query('PRAGMA user_version').get() as { user_version: number }).user_version;
+        const result = copy.query('PRAGMA integrity_check(1)').get() as { integrity_check: string };
+        if (format(copy) !== format(db) || result.integrity_check !== 'ok') throw new LumenError('upgrade_backup', 500);
+      } finally { copy.close(); }
     } finally {
       db.close();
     }
@@ -169,7 +176,9 @@ export function pruneUpgradeBackups(home: string, keep: string) {
 
 export function restoreUpgradeDatabase(home: string, backup: string | null) {
   const path = databasePath(home);
-  const scratch = mkdtempSync(join(home, `.restore-${process.pid}-`));
+  const scratch = join(home, '.restore-pending');
+  mkdirSync(scratch, { mode: 0o700 });
+  let keep = false;
   const temporary = join(scratch, 'snapshot.db');
   try {
     if (backup) {
@@ -179,12 +188,26 @@ export function restoreUpgradeDatabase(home: string, backup: string | null) {
     }
     // The migration process has exited and Lumen is stopped. These sidecars
     // belong to the file being replaced and must not be replayed on the copy.
-    rmSync(`${path}-wal`, { force: true });
-    rmSync(`${path}-shm`, { force: true });
-    if (backup) renameSync(temporary, path);
-    else rmSync(path, { force: true });
+    const moved: string[] = [];
+    try {
+      for (const suffix of ['-wal', '-shm', '-journal']) {
+        if (!statIfPresent(path + suffix)) continue;
+        renameSync(path + suffix, join(scratch, suffix));
+        moved.push(suffix);
+      }
+      flush(scratch);
+      flush(home);
+      if (backup) renameSync(temporary, path);
+      else rmSync(path, { force: true });
+    } catch (error) {
+      keep = true;
+      for (const suffix of moved.reverse()) renameSync(join(scratch, suffix), path + suffix);
+      flush(home);
+      keep = false;
+      throw error;
+    }
     flush(home);
   } finally {
-    rmSync(scratch, { recursive: true });
+    if (!keep) rmSync(scratch, { recursive: true });
   }
 }

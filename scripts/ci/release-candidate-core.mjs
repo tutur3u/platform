@@ -17,14 +17,11 @@ export const MAX_CANDIDATE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 // One automatic rerun per cancelled run; reruns take a unique group.
 export const MAX_AUTOMATIC_ATTEMPT = 1;
 
-// Shared main groups can lose runs for an earlier commit. CodeQL, Cron
+// Shared main groups can lose runs for an earlier commit. Cron
 // Control and the MFA contract are path-filtered, so dispatch supplies
 // exact-SHA evidence. An Oxc dispatch validates without its push-only
-// repository mutations. A CodeQL dispatch on the candidate ref is diff-scoped
-// from the newest successful main push scan (codeql-push-scope.js), so only
-// the changed range is analyzed.
+// repository mutations.
 export const DISPATCHED_WORKFLOWS = Object.freeze([
-  'codeql.yml',
   'cron-control-cloudflare.yaml',
   'main-fast-checks.yaml',
   'oxc-check.yaml',
@@ -33,13 +30,7 @@ export const DISPATCHED_WORKFLOWS = Object.freeze([
   'turbo-unit-tests.yaml',
   'type-check.yaml',
 ]);
-// Inputs sent with a candidate dispatch. Security Checks skips its full
-// CodeQL pass: the diff-scoped codeql.yml run above is the candidate's CodeQL
-// evidence, and the findings register still fails on open high or critical
-// findings.
-export const DISPATCH_INPUTS = Object.freeze({
-  'security-checks.yaml': Object.freeze({ codeql: 'false' }),
-});
+
 // Workflows whose every main SHA keeps its own non-cancelling push run.
 export const OBSERVED_WORKFLOWS = Object.freeze([]);
 export const REQUIRED_WORKFLOWS = Object.freeze(

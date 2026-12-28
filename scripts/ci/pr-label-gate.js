@@ -37,10 +37,10 @@ const HEAVY_PR_WORKFLOWS = [
   'chat-cloudflare.yaml',
   'cms-cloudflare.yaml',
   'cms-renderer-cloudflare.yaml',
-  'codeql.yml',
   'colab-cloudflare.yaml',
   'connected-mail-accounts-contract.yaml',
   'contacts-cloudflare.yaml',
+  'desktop-app-tests.yaml',
   'desktop-canary-rehearsal.yaml',
   'contacts-start-candidate.yaml',
   'coordination-cloudflare.yaml',
@@ -125,6 +125,7 @@ const HEAVY_PR_WORKFLOWS = [
   'workspace-cloudflare.yaml',
   'workspace-permission-scope-contract.yaml',
   'workspace-resource-grants-contract.yaml',
+  'worlds-browser-fixture.yaml',
   'worlds-cloudflare.yaml',
 ];
 
@@ -217,7 +218,70 @@ function protectedTriggerDigest(file, on) {
     .slice(0, 16);
 }
 
+// Desktop maintainers must remove these three temporary diagnostics and their exception by 15 January 2027.
+const DESKTOP_DIAGNOSTICS = Object.freeze({
+  'desktop-intel-diagnostic.yaml': 'intel',
+  'desktop-linux-diagnostic.yaml': 'package',
+  'desktop-windows-diagnostic.yaml': 'build',
+});
+
+// Apply desktop-diagnostic only before ready-for-ci. The reviewed steps
+// include checkout without credentials and have no upload or publish step.
+const diagnosticInputs = {
+  intel: [
+    'macos-26-intel',
+    'f7a55dfbc79188f2d342f21dd4e7ab9d8f85ca9554070a684f2837ab280bdd39',
+  ],
+  package: [
+    'ubuntu-24.04',
+    '77a506ae2f042f4e2371ac31acd9b39f54bd1396350825fee35c5ccc859c92b8',
+  ],
+  build: [
+    'windows-2025',
+    '037758cbf76e5c74e165c74ad7bacd953c1aef8c2fe22228f19233c685938b60',
+  ],
+};
+function isDesktopDiagnostic(file, workflow) {
+  if (!Object.hasOwn(DESKTOP_DIAGNOSTICS, file)) return false;
+  const id = DESKTOP_DIAGNOSTICS[file];
+  const job = workflow.jobs?.[id];
+  const events = workflow.on ?? {};
+  const pr = events.pull_request;
+  return (
+    !!job &&
+    Object.keys(workflow.jobs).length === 1 &&
+    Object.keys(events).length === 1 &&
+    Object.keys(job).every((key) =>
+      ['if', 'runs-on', 'timeout-minutes', 'steps'].includes(key)
+    ) &&
+    !Object.hasOwn(workflow, 'env') &&
+    !Object.hasOwn(workflow, 'defaults') &&
+    job['runs-on'] === diagnosticInputs[id][0] &&
+    require('node:crypto')
+      .createHash('sha256')
+      .update(JSON.stringify(job.steps ?? []))
+      .digest('hex') === diagnosticInputs[id][1] &&
+    JSON.stringify(pr?.types) === '["labeled"]' &&
+    JSON.stringify(pr?.paths) ===
+      JSON.stringify(['.github/workflows/' + file]) &&
+    job.if ===
+      `github.repository == 'tutur3u/platform' && github.run_attempt == '1' && github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.label.name == 'desktop-diagnostic' && contains(github.event.pull_request.labels.*.name, 'desktop-diagnostic') && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci')` &&
+    JSON.stringify(workflow.permissions) === '{"contents":"read"}' &&
+    !Object.hasOwn(job, 'permissions') &&
+    !Object.hasOwn(job, 'environment') &&
+    !Object.hasOwn(job, 'strategy') &&
+    !Object.hasOwn(job, 'uses') &&
+    job['timeout-minutes'] === 25 &&
+    workflow.concurrency?.group ===
+      (id === 'package' ? 'desktop-linux-x64-diagnostic' : file.slice(0, -5)) &&
+    workflow.concurrency?.['cancel-in-progress'] === false &&
+    !/\bsecrets\b|github\s*(?:\.\s*token|\[)/iu.test(JSON.stringify(workflow))
+  );
+}
+
 module.exports = {
+  DESKTOP_DIAGNOSTICS,
+  isDesktopDiagnostic,
   labelExpressionToJs,
   ADMISSION_PR_WORKFLOWS,
   REUSABLE_GATED_WORKFLOWS,

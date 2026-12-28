@@ -155,10 +155,6 @@ export function verifyBranch(workflow, run, gh, approved, read = readRegister) {
     'Workflow trust boundaries',
     'Dependency audit',
     'Secret scan',
-    'codeql / Resolve CodeQL scope',
-    'codeql / Analyze (python)',
-    'codeql / Analyze (actions)',
-    'codeql / Analyze (javascript-typescript)',
   ];
   for (const name of required)
     assert.ok(

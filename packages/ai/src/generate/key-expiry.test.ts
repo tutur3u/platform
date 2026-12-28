@@ -80,7 +80,7 @@ function expectNoBillingOrProvider() {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  mocks.plan.mockResolvedValue({ modelId: 'google/gemini-2.5-flash' });
+  mocks.plan.mockResolvedValue({ modelId: 'google/gemini-3.5-flash-lite' });
   mocks.credits.mockResolvedValue({ allowed: false, errorCode: 'SYNTHETIC' });
 });
 

@@ -137,7 +137,8 @@ function seal() {
   const pub = recipient(
     readFileSync(new URL('./return.agepub', import.meta.url), 'utf8')
   );
-  const files = ['save.events', 'verify.events', 'result'].filter((name) => {
+  const logs = ['save.events', 'verify.events', 'rollback.events', 'result'];
+  const files = (rehearsal ? ['probe.events'] : logs).filter((name) => {
     const s = lstatSync(join(evidence, name), { throwIfNoEntry: false });
     return s?.isFile() && s.nlink === 1 && s.size < 16777216;
   });
@@ -292,6 +293,7 @@ async function check() {
   const first = await stage(old, 'save', marker);
   const second = await stage(next, 'verify', marker);
   assert.deepEqual(second, first);
+  assert.deepEqual(await stage(old, 'rollback', marker), first);
   writeFileSync(
     join(evidence, 'result'),
     JSON.stringify({
@@ -299,10 +301,82 @@ async function check() {
       run: E.GITHUB_RUN_ID,
       revision: E.GITHUB_SHA,
       taskRead: true,
+      rollbackRead: true,
       sealedFileUnchanged: true,
     }),
     { flag: 'wx' }
   );
+}
+// Use the same direct launch and isolated profile as the continuity job.
+// This disposable AppKit process has no UI actions or planner data.
+async function rehearseIdentity() {
+  const app = join(root, appName + '.app');
+  const contents = join(app, 'Contents');
+  const program = join(contents, 'MacOS', appName);
+  mkdirSync(join(contents, 'MacOS'), { recursive: true });
+  writeFileSync(
+    join(contents, 'Info.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.tuturuuu.desktop.canary</string>
+<key>CFBundleExecutable</key><string>${appName}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+</dict></plist>`
+  );
+  const source = join(root, 'fixture.swift');
+  writeFileSync(
+    source,
+    `import AppKit
+let app = NSApplication.shared
+_ = app.setActivationPolicy(.regular)
+DispatchQueue.main.asyncAfter(deadline: .now() + 15) { app.terminate(nil) }
+app.run()
+`
+  );
+  run('/usr/bin/xcrun', ['swiftc', source, '-o', program], {
+    env: { ...env, CLANG_MODULE_CACHE_PATH: join(root, 'modules') },
+  });
+  const child = spawn(program, [], { cwd: root, env, stdio: 'ignore' });
+  assert.ok(child.pid);
+  const closed = new Promise((resolve) => child.once('exit', resolve));
+  await delay(6000);
+  quiet();
+  assert.equal(child.exitCode, null);
+  assert.equal(child.signalCode, null);
+  function probe(pid, dir) {
+    mkdirSync(dir);
+    const result = spawnSync(
+      join(temp, 'observe'),
+      ['probe', String(pid), app, 'Apricot 00000000', dir],
+      {
+        env: {
+          ...env,
+          GITHUB_ACTIONS: 'true',
+          RUNNER_ENVIRONMENT: E.RUNNER_ENVIRONMENT,
+        },
+        stdio: 'ignore',
+        timeout: 5000,
+      }
+    );
+    const line = readFileSync(join(dir, 'probe.events'), 'utf8').trim();
+    assert.ok(line.startsWith(`probe ${pid} `));
+    const event = line.split(' ').slice(2).join(' ');
+    failed = ` (observer: ${event})`;
+    return { status: result.status, event };
+  }
+  const negative = probe(process.pid, join(root, 'negative'));
+  assert.equal(negative.status, 1);
+  assert.equal(negative.event, 'STOP child-identity');
+  const positive = probe(child.pid, join(root, 'positive'));
+  assert.equal(positive.status, 0);
+  assert.ok(
+    ['kernel-identity', 'kernel-and-launch-date'].includes(positive.event)
+  );
+  failed = '';
+  console.log('Direct app launch:', positive.event);
+  assert.equal(await closed, 0);
+  quiet();
+  writeFileSync(join(evidence, 'probe.events'), positive.event);
 }
 async function rehearse() {
   mkdirSync(root);
@@ -327,38 +401,10 @@ async function rehearse() {
   setup();
   selection();
   quiet();
-  // With no app to find, the observer must pass its runner and Accessibility
-  // checks and then stop at the app identity.
-  const probe = join(root, 'probe');
-  mkdirSync(probe);
-  spawnSync(
-    join(temp, 'observe'),
-    [
-      'save',
-      String(process.pid),
-      join(root, appName + '.app'),
-      'Apricot 00000000',
-      probe,
-    ],
-    {
-      env: {
-        ...env,
-        GITHUB_ACTIONS: 'true',
-        RUNNER_ENVIRONMENT: E.RUNNER_ENVIRONMENT,
-      },
-      stdio: 'ignore',
-      timeout: 90000,
-    }
-  );
-  const events = readFileSync(join(probe, 'save.events'), 'utf8');
-  const last = events.trim().split('\n').at(-1).split(' ').slice(2).join(' ');
-  failed = ` (observer: ${last})`;
-  assert.equal(last, 'STOP app-identity');
-  failed = '';
-  writeFileSync(join(evidence, 'save.events'), events);
+  await rehearseIdentity();
   seal();
   assert.ok(existsSync(join(temp, 'observations.tar.age')));
-  console.log('Rehearsal reached the first app start.');
+  console.log('Accepted the fixture and rejected the unrelated process.');
 }
 try {
   const mode = process.argv[2];

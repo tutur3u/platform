@@ -13,8 +13,19 @@ import {
 } from '@tuturuuu/ui/custom/tuturuuu-logo';
 import type { LogoutTarget } from '@tuturuuu/utils/logout-target';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { navigateFromLogout } from './logout-navigation';
+
+const subscribe = () => () => {};
+
+/** False in the server's page, true once the buttons can answer a press. */
+function usePageReady() {
+  return useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false
+  );
+}
 
 export function LogoutChoices({
   target,
@@ -31,6 +42,8 @@ export function LogoutChoices({
   const [pending, setPending] = useState<'app' | 'browser' | null>(null);
   const [failed, setFailed] = useState(false);
   const [appLoggedOut, setAppLoggedOut] = useState(false);
+  const ready = usePageReady();
+  const disabled = !ready || pending !== null;
 
   const logout = async (scope: 'app' | 'browser') => {
     if (pending) return;
@@ -96,7 +109,7 @@ export function LogoutChoices({
           {target && !appLoggedOut && (
             <Button
               className="min-h-12 w-full whitespace-normal rounded-2xl font-bold"
-              disabled={pending !== null}
+              disabled={disabled}
               onClick={() => void logout('app')}
             >
               {pending === 'app' ? (
@@ -111,7 +124,7 @@ export function LogoutChoices({
             <Button
               variant="outline"
               className="min-h-12 w-full whitespace-normal rounded-2xl border-destructive/40 font-bold text-destructive hover:bg-destructive/10 hover:text-destructive"
-              disabled={pending !== null}
+              disabled={disabled}
               onClick={() => void logout('browser')}
             >
               {pending === 'browser' ? (
@@ -125,7 +138,7 @@ export function LogoutChoices({
           <Button
             variant="ghost"
             className="min-h-12 w-full whitespace-normal rounded-2xl font-bold"
-            disabled={pending !== null}
+            disabled={disabled}
             onClick={() =>
               navigateFromLogout(
                 appLoggedOut

@@ -309,6 +309,14 @@ export function privateFixtures(ignorePressure = false) {
   };
 }
 
+// Readers use the final name as a readiness barrier. Each child binds fs
+// and publishes only after the entire payload has been written and closed.
+export const publishMarkerScript = `function publishMarker(path, value) {
+  const pending = path + '.' + process.pid + '.tmp';
+  fs.writeFileSync(pending, value);
+  fs.renameSync(pending, path);
+}`;
+
 // These probes are lightweight executables named for classified tools. They
 // inspect actual argv/env and durable owner caps without running those tools.
 export async function workerProbe(
@@ -320,7 +328,9 @@ export async function workerProbe(
   await writeFile(
     path,
     `#!${realNode}
-const fs=require('node:fs');fs.writeFileSync(${jsLiteral(join(home, `${name}.json`))},JSON.stringify({args:process.argv.slice(2),vitest:process.env.VITEST_MAX_WORKERS,cargo:process.env.CARGO_BUILD_JOBS,turbo:process.env.TURBO_CONCURRENCY}));const timer=setInterval(()=>{if(fs.existsSync(${jsLiteral(join(home, `${name}.release`))})){clearInterval(timer)}},10);`
+const fs=require('node:fs');
+${publishMarkerScript}
+publishMarker(${jsLiteral(join(home, `${name}.json`))},JSON.stringify({args:process.argv.slice(2),vitest:process.env.VITEST_MAX_WORKERS,cargo:process.env.CARGO_BUILD_JOBS,turbo:process.env.TURBO_CONCURRENCY}));const timer=setInterval(()=>{if(fs.existsSync(${jsLiteral(join(home, `${name}.release`))})){clearInterval(timer)}},10);`
   );
   await chmod(path, 0o700);
   return path;

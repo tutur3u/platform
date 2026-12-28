@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type Action,
@@ -11,7 +10,7 @@ import {
 import { checkedLayout, forHome } from '../../shared/habit-home.ts';
 import type { OwnAnswer } from '../../shared/own-calls.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
-import { isThere, writeWhole } from '../this-mac/disk.ts';
+import { isThere, readWithin, writeWhole } from '../this-mac/disk.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 
 type Account = {
@@ -66,10 +65,9 @@ export function habitsTable(
           return failed;
         let state: Snapshot = { book: emptyBook(), revision: 'new' };
         if (isThere(path)) {
-          if (statSync(path).size > sizeLimit) return failed;
-          const { result } = await keychain.decryptStringAsync(
-            readFileSync(path)
-          );
+          const sealed = readWithin(path, sizeLimit);
+          if (!sealed) return failed;
+          const { result } = await keychain.decryptStringAsync(sealed);
           if (!valid()) return failed;
           const stored = JSON.parse(result);
           if (stored.version !== 1 || stored.owner !== owner) return failed;

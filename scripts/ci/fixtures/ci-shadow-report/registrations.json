@@ -18,7 +18,7 @@
           "closureKey": null
         },
         {
-          "workflow": "codeql.yml",
+          "workflow": "cron-control-cloudflare.yaml",
           "run": false,
           "reason": "no changed path matches the push filter",
           "closureKey": null
@@ -54,7 +54,7 @@
           "closureKey": null
         },
         {
-          "workflow": "codeql.yml",
+          "workflow": "cron-control-cloudflare.yaml",
           "run": false,
           "reason": "no changed path matches the push filter",
           "closureKey": null
