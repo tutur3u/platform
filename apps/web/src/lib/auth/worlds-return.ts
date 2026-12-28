@@ -29,9 +29,9 @@ export function resolveWorldsApexTarget(url: URL | null) {
       : url.pathname + url.search;
   const pathname = next.split('?', 1)[0] ?? '';
   if (
-    !isWorldsMountPath(pathname) ||
-    pathname === WORLDS_VERIFY_TOKEN ||
-    pathname.startsWith(`${WORLDS_VERIFY_TOKEN}/`) ||
+    !/^\/worlds(?:\/(?:explore|(?:mind|labs|hive|studio)(?:\/.*)?))?$/.test(
+      pathname
+    ) ||
     /%(?:25|2e|2f|5c)|[\\#]|\.\.|\/\//iu.test(pathname)
   )
     return null;

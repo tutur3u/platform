@@ -426,5 +426,8 @@ describe('Worlds Worker and Durable Object route gates', () => {
     );
     expect(memberExplore.status).toBe(101);
     expect(f.worldGet).toHaveBeenCalledTimes(1);
+    // A second explicit Join can reuse the binding while both identities match.
+    expect((await join(cookie, account.binding)).status).toBe(101);
+    expect(f.worldGet).toHaveBeenCalledTimes(2);
   });
 });

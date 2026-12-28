@@ -61,6 +61,8 @@ describe('the Worlds apex return without an active mount', () => {
     viaCallback('/worlds/%2f%2fevil.com'),
     viaCallback('/worlds/../admin'),
     viaCallback('/worldsX'),
+    viaCallback('/worlds/other'),
+    viaCallback('/worlds/explore/other'),
   ])('refuses %s', (returnUrl) => {
     withMounts('');
     expect(mapConfiguredUrlToApp(returnUrl)).toBeNull();

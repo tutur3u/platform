@@ -327,11 +327,28 @@ test('MFA, cross-tab switching, browser logout, saved-account return and logout-
   await joined(page, idA);
   await accountAction(page, 'current', idA);
 
-  await page.goto(
-    origin + '/en/login?multiAccount=true&returnUrl=%2Fen%2Fpersonal%2Ftasks'
-  );
+  const add = new URL('/en/login', origin);
+  add.searchParams.set('multiAccount', 'true');
+  const destination = new URL('/worlds/verify-token', origin);
+  destination.searchParams.set('nextUrl', '/worlds/explore');
+  add.searchParams.set('returnUrl', destination.href);
+  await page.goto(add.href);
   await password(page, b);
-  await page.waitForURL((url) => url.pathname.endsWith('/personal/tasks'));
+  await page.waitForURL(
+    (url) =>
+      url.origin === origin &&
+      url.pathname === destination.pathname &&
+      !url.searchParams.has('token')
+  );
+  await expect(
+    page.getByRole('heading', { name: 'Please start again' })
+  ).toBeVisible();
+  await expect(page.getByRole('button')).toHaveCount(1);
+  await Promise.all([
+    redemption(page),
+    page.getByRole('button', { name: 'Sign in again' }).click(),
+  ]);
+  await idle(page);
   const idB = await profile(page, b.email);
   expect(idA !== idB).toBe(true);
   await accountAction(page, 'current', idB);

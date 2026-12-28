@@ -275,19 +275,24 @@ export async function handleWorldsSession(
   }
 
   const token = url.searchParams.get('token');
-  const next = parseNextUrl(url.searchParams.get('nextUrl'), url.origin);
+  // Adding a saved account can return to this callback without a handoff.
+  // Offer a fresh sign-in, using only a validated destination.
+  const next =
+    parseNextUrl(url.searchParams.get('nextUrl'), url.origin) ??
+    (!token ? new URL('/worlds/explore', url.origin) : null);
   const [nonce, verifier, extra] = (
     readCookie(request, STATE_COOKIE) ?? ''
   ).split('.');
   if (
-    !token ||
-    !/^[a-f0-9]{64}$/.test(token) ||
-    url.searchParams.get('targetApp') !== TARGET ||
-    hasAppLogoutFence(request) ||
-    !next
+    !next ||
+    (token &&
+      (!/^[a-f0-9]{64}$/.test(token) ||
+        url.searchParams.get('targetApp') !== TARGET ||
+        hasAppLogoutFence(request)))
   )
     return reject(401);
   if (
+    !token ||
     next.searchParams.getAll('state').length !== 1 ||
     !nonce ||
     !/^[A-Za-z0-9_-]{22}$/.test(nonce) ||

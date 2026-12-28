@@ -406,3 +406,31 @@ test.each([
     expect(fetch).not.toHaveBeenCalled();
   }
 );
+
+test('adding an account without a handoff offers a safe restart without redeeming', async () => {
+  const { callback, cookie, state } = await begin('/worlds/explore');
+  callback.searchParams.delete('token');
+  callback.searchParams.delete('targetApp');
+  const { fetch } = stubRedemption();
+  for (const url of [
+    callback,
+    new URL('/worlds/verify-token', origin),
+    new URL('/worlds/verify-token?nextUrl=//example.invalid', origin),
+  ]) {
+    const result = await handleWorldsSession(
+      new Request(url, { headers: { cookie } }),
+      env
+    );
+    expect(result.status).toBe(401);
+    expect(result.headers.get('Location')).toBeNull();
+    const html = await result.text();
+    expect(html).toContain(
+      url === callback ? 'Vui lòng bắt đầu lại' : 'Please start again'
+    );
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain('value="/worlds/explore');
+    expect(html).not.toContain('example.invalid');
+    expect(html).not.toContain(state);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
