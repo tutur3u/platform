@@ -1,3 +1,4 @@
+import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import {
   readGoogleLoginFlow,
   recordGoogleLogin,
@@ -236,8 +237,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // Create Supabase client for auth operations
   const supabase = await createClient();
 
+  let sessionExchanged = false;
+  function redirectAfterExchange(destination: URL) {
+    const response = NextResponse.redirect(destination);
+    return sessionExchanged ? finishWebIdentityChange(response) : response;
+  }
   if (_code) {
-    let sessionExchanged = false;
     const clearLocalSession = async () => {
       try {
         const result = await supabase.auth.signOut({ scope: 'local' });
@@ -265,7 +270,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         await clearLocalSession();
         const loginUrl = new URL('/login', redirectOrigin);
         loginUrl.searchParams.set('error', 'azure_tenant_restricted');
-        return NextResponse.redirect(loginUrl);
+        return redirectAfterExchange(loginUrl);
       }
       const session = exchangeResult?.data?.session;
       if (googleActor && session?.user.id === googleActor) {
@@ -291,7 +296,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const loginUrl = new URL('/login', redirectOrigin);
       loginUrl.searchParams.set('error', 'auth_failed');
       loginUrl.searchParams.set('diagnosticCode', diagnosticCode);
-      return NextResponse.redirect(loginUrl);
+      return redirectAfterExchange(loginUrl);
     }
   }
 
@@ -308,7 +313,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         addAccountUrl.searchParams.set('returnUrl', validated.url);
       }
     }
-    return NextResponse.redirect(addAccountUrl);
+    return redirectAfterExchange(addAccountUrl);
   }
 
   // Handle returnUrl with cross-app token generation for external apps
@@ -334,7 +339,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             loginUrl.searchParams.set(consent, '1');
           }
         }
-        return NextResponse.redirect(loginUrl);
+        return redirectAfterExchange(loginUrl);
       }
 
       // Same-origin URL - redirect directly
@@ -342,7 +347,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         ? new URL(validated.url)
         : new URL(validated.url, redirectOrigin);
 
-      return NextResponse.redirect(
+      return redirectAfterExchange(
         replaceLegacyOnboardingDestination(redirectUrl)
       );
     }
@@ -357,5 +362,5 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     new URL(defaultPath, redirectOrigin)
   );
 
-  return NextResponse.redirect(redirectUrl);
+  return redirectAfterExchange(redirectUrl);
 }

@@ -111,7 +111,17 @@ uncached HEAD request to `/api/v1/auth/cross-app-return` with a four-second
 deadline and no retries. Only 204 admits the session. Publish Web first.
 
 Account changes and logout clear the scoped session, pending login and public
-generation marker. The hall closes a previous connection when its marker changes.
+generation marker. A pending apex sign-in keeps a ten-minute destination digest
+and optional join identifier without credentials. If Web removed the verifier,
+the Worker discards the handoff and starts one new S256 exchange for that exact
+destination. It consumes the restart cookie and never redeems the old code.
+
+The hall leaves when its marker changes. As a fallback for browser-only account
+changes such as passkey sign-in, an open hall checks session status every 30
+seconds, at most 30 times per 15-minute connection. A denied or unavailable
+check ends the connection. The browser check does not shorten the server lease.
+Web checks the provider access token without rotating it in a Worker subrequest.
+Only browser navigation through Web can renew an expired provider session.
 Automatic join requires the same tab's pending attempt, successful callback
 fragment and matching cookie. The fragment contains no credential.
 The code is still carried in the callback query. Worlds disables automatic
@@ -121,6 +131,8 @@ traffic before routing the callback. Never retain the raw URL as evidence.
 Regression coverage includes `form-mfa-step-up.test.tsx`, `route-pkce.test.ts`,
 `worker-route-gates.test.ts`, `session-limit.test.ts`, `ExploreHallSignIn.test.tsx`
 and the isolated browser journey in `apps/web/e2e/worlds-sign-in.noauth.spec.ts`.
+Use a two-minute provider access-token lifetime in the isolated renewal fixture.
+Keep the normal provider settings outside that fixture.
 
 ## Custom domain lifecycle
 

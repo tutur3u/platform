@@ -21,6 +21,7 @@ const env = {
   TUTURUUU_APP_COORDINATION_SECRET: secret,
 };
 const loginState = '__Secure-worlds_login_state';
+const restartCookie = '__Secure-worlds_restart';
 const sessionCookie = '__Secure-worlds_session';
 const cookieScope = 'Path=/worlds';
 const handoffToken = 'a'.repeat(64);
@@ -76,6 +77,9 @@ test('binds the mounted login and callback to S256 and redeems with the Worlds w
   expect(response.headers.get('Referrer-Policy')).toBe('no-referrer');
   expect(response.headers.getSetCookie()).toEqual([
     `${cookie}; ${cookieScope}; Max-Age=600; HttpOnly; Secure; SameSite=Lax`,
+    expect.stringMatching(
+      /^__Secure-worlds_restart=[A-Za-z0-9_-]{43}; Path=\/worlds; Max-Age=600; HttpOnly; Secure; SameSite=Lax$/
+    ),
   ]);
   expect(login.pathname).toBe('/api/v1/auth/cross-app-return');
   expect(login.searchParams.get('code_challenge_method')).toBe('S256');
@@ -316,6 +320,7 @@ test('logout requires a same-origin POST and clears all mount cookies', async ()
     `__Secure-worlds_join=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     `${sessionCookie}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     `${loginState}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
+    `${restartCookie}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
   ]);
 });
 
@@ -383,4 +388,50 @@ test('a join is completed only for a redeemed handoff with a matching Web accoun
       matches ? '__Secure-worlds_join=' + join : undefined
     );
   }
+});
+
+test('a lost verifier starts a fresh exchange only for the same pending destination', async () => {
+  const { response, login, callback, cookie } = await begin(
+    '/worlds/explore?booth=one'
+  );
+  const restart = cookieValue(response, restartCookie) ?? '';
+  const { fetch } = stubRedemption();
+  const run = (url: URL, value: string) =>
+    handleWorldsSession(new Request(url, { headers: { cookie: value } }), env);
+  const changed = new URL(callback);
+  changed.searchParams.set(
+    'nextUrl',
+    (callback.searchParams.get('nextUrl') ?? '').replace('one', 'two')
+  );
+  expect((await run(changed, restart)).status).toBe(401);
+  expect(
+    (await run(callback, restart + '; ' + cookie + '; ' + cookie)).status
+  ).toBe(401);
+  expect(
+    (await run(callback, restart + '; ' + APP_LOGOUT_COOKIE_NAME + '=1')).status
+  ).toBe(401);
+  const retry = await run(callback, restart);
+  expect(retry.status).toBe(303);
+  expect(cookieValue(retry, restartCookie)).toBe(restartCookie + '=');
+  const fresh = new URL(retry.headers.get('Location') ?? '');
+  expect(fresh.origin + fresh.pathname).toBe(
+    origin + '/api/v1/auth/cross-app-return'
+  );
+  expect(fresh.href).not.toContain(handoffToken);
+  expect(fresh.searchParams.get('code_challenge_method')).toBe('S256');
+  expect(fresh.searchParams.get('code_challenge')).not.toBe(
+    login.searchParams.get('code_challenge')
+  );
+  const next = new URL(fresh.searchParams.get('returnUrl') ?? '');
+  next.searchParams.set('targetApp', 'worlds');
+  next.searchParams.set('token', 'b'.repeat(64));
+  const freshCookie = cookieValue(retry, loginState) ?? '';
+  expect((await run(callback, freshCookie)).status).toBe(401);
+  expect((await run(next, restart)).status).toBe(401);
+  expect(fetch).not.toHaveBeenCalled();
+  const completed = await run(next, freshCookie);
+  expect(completed.headers.get('Location')).toBe(
+    '/worlds/explore?booth=one&lang=vi'
+  );
+  expect(fetch).toHaveBeenCalledOnce();
 });

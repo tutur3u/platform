@@ -1,3 +1,4 @@
+import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import type { NextRequest } from 'next/server';
 import {
   createAuthDiagnosticCode,
@@ -60,11 +61,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return jsonWithAuthRateLimitDiagnostics(result.body, {
+    const response = jsonWithAuthRateLimitDiagnostics(result.body, {
       policy: 'otp-verify',
       request,
       status: result.status,
     });
+    return result.status === 200 && parsed.data.client !== 'mobile'
+      ? finishWebIdentityChange(response)
+      : response;
   } catch (error) {
     const diagnosticCode = createAuthDiagnosticCode('otp_verify');
     logAuthDiagnostic({

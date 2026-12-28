@@ -24,6 +24,14 @@ import {
 import { isActorId, isRecord } from '../multiplayer/admission.ts';
 
 const TARGET = 'worlds';
+// No verifier, token or identity. The callback may start one fresh exchange
+// for this exact destination if Web cleared login state during account choice.
+const RESTART_COOKIE = '__Secure-worlds_restart';
+function restartKey(next: URL) {
+  return createHash('sha256')
+    .update(next.pathname + next.search)
+    .digest('base64url');
+}
 const STATE_COOKIE = '__Secure-worlds_login_state';
 export const WORLDS_SESSION_COOKIE = '__Secure-worlds_session';
 /**
@@ -192,6 +200,7 @@ export async function handleWorldsSession(
     setCookie(headers, '__Secure-worlds_join', '', 0);
     setCookie(headers, WORLDS_SESSION_COOKIE, '', 0);
     setCookie(headers, STATE_COOKIE, '', 0);
+    setCookie(headers, RESTART_COOKIE, '', 0);
     return redirect(WORLDS_BASE_PATH);
   }
   if (
@@ -207,15 +216,9 @@ export async function handleWorldsSession(
   const secrets = resolveCoordinationSecrets(env);
   if (!secrets) return reject(503);
 
-  if (pathname === WORLDS_LOGIN_PATH) {
+  function begin(next: URL, join: string | null, retry: boolean) {
     const nonce = randomBytes(16).toString('base64url');
     const verifier = randomBytes(32).toString('base64url');
-    const nextPath = url.searchParams.get('nextUrl');
-    const next =
-      nextPath !== null
-        ? parseNextUrl(nextPath, url.origin)
-        : new URL(WORLDS_BASE_PATH, url.origin);
-    if (!next) return reject(400);
     next.searchParams.set('state', nonce);
     if (url.searchParams.get('lang') === 'vi')
       next.searchParams.set('lang', 'vi');
@@ -234,38 +237,78 @@ export async function handleWorldsSession(
       createHash('sha256').update(verifier).digest('base64url')
     );
     login.searchParams.set('code_challenge_method', 'S256');
-    const join = url.searchParams.get('join');
+
     const suffix =
       next.pathname === '/worlds/explore' && join && /^[a-f0-9]{32}$/.test(join)
         ? '.' + join
         : '';
     setCookie(headers, STATE_COOKIE, `${nonce}.${verifier}${suffix}`, 600);
+    if (url.origin === WORLDS_APEX_ORIGIN) {
+      setCookie(
+        headers,
+        RESTART_COOKIE,
+        retry ? '' : restartKey(next) + suffix,
+        retry ? 0 : 600
+      );
+    }
     return redirect(login.href);
+  }
+  if (pathname === WORLDS_LOGIN_PATH) {
+    const nextPath = url.searchParams.get('nextUrl');
+    const next =
+      nextPath !== null
+        ? parseNextUrl(nextPath, url.origin)
+        : new URL(WORLDS_BASE_PATH, url.origin);
+    if (!next) return reject(400);
+    return begin(next, url.searchParams.get('join'), false);
   }
 
   const token = url.searchParams.get('token');
   const next = parseNextUrl(url.searchParams.get('nextUrl'), url.origin);
-  const [nonce, verifier, join, extra] = (
-    readCookie(request, STATE_COOKIE) ?? ''
-  ).split('.');
+  const state = readCookie(request, STATE_COOKIE);
+  const restart = readCookie(request, RESTART_COOKIE);
+  const [nonce, verifier, join, extra] = (state ?? '').split('.');
   if (
     !token ||
     !/^[a-f0-9]{64}$/.test(token) ||
     url.searchParams.get('targetApp') !== TARGET ||
     hasAppLogoutFence(request) ||
+    !next ||
+    next.searchParams.getAll('state').length !== 1
+  )
+    return reject(401);
+  if (
+    url.origin === WORLDS_APEX_ORIGIN &&
+    restart &&
+    !request.headers
+      .get('cookie')
+      ?.split(';')
+      .some((part) => part.trim().startsWith(STATE_COOKIE + '='))
+  ) {
+    const [key, pendingJoin, extraPart] = restart.split('.');
+    if (
+      key !== restartKey(next) ||
+      extraPart !== undefined ||
+      (pendingJoin !== undefined && !/^[a-f0-9]{32}$/.test(pendingJoin))
+    )
+      return reject(401);
+    // Discard the original handoff without redeeming it. No token or
+    // verifier is copied into the fresh authorization request.
+    return begin(next, pendingJoin ?? null, true);
+  }
+  if (
     !nonce ||
     !/^[A-Za-z0-9_-]{22}$/.test(nonce) ||
     !verifier ||
     !/^[A-Za-z0-9_-]{43}$/.test(verifier) ||
     (join !== undefined && !/^[a-f0-9]{32}$/.test(join)) ||
     extra !== undefined ||
-    !next ||
-    next.searchParams.getAll('state').length !== 1 ||
     next.searchParams.get('state') !== nonce
   )
     return reject(401);
 
   setCookie(headers, STATE_COOKIE, '', 0);
+  if (restart) setCookie(headers, RESTART_COOKIE, '', 0);
   try {
     const response = await fetch(
       new Request(

@@ -1,3 +1,4 @@
+import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import { Buffer } from 'node:buffer';
 import {
   createAdminClient,
@@ -309,7 +310,7 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({ success: true });
     mirrorLocalE2ESupabaseBrowserCookie(request, response, verifyData.session);
 
-    return response;
+    return finishWebIdentityChange(response);
   } catch (error) {
     console.error('[auth/dev-session] Unexpected error:', error);
     return NextResponse.json(

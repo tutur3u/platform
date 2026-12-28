@@ -501,3 +501,54 @@ it('clears app-session cookies on successful account logout but leaves them inta
   expect(conflictRes.status).toBe(409);
   expect(conflictRes.headers.getSetCookie()).toEqual([]);
 });
+
+it.each([
+  { accountId: 'user-2', redirectTo: '/personal', success: true },
+  { accountId: undefined, redirectTo: '/login', success: true },
+  { accountId: undefined, redirectTo: '/login', success: false },
+  { accountId: undefined, redirectTo: undefined, success: true },
+])(
+  'invalidates the mounted session only when DELETE replaces or ends the active account (%j)',
+  async (result) => {
+    mocks.removeWebAccount.mockResolvedValueOnce({
+      ...result,
+      accounts: [],
+      activeAccountId: result.accountId ?? null,
+      errorCode: result.success ? undefined : 'switch_conflict',
+    });
+    const response = await DELETE(
+      new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/user-1', {
+        method: 'DELETE',
+        headers: jsonHeaders,
+      }),
+      { params: Promise.resolve({ accountId: 'user-1' }) }
+    );
+    expect(response.status).toBe(result.success ? 200 : 409);
+    const writes = response.headers
+      .getSetCookie()
+      .filter((c) => c.startsWith('__Secure-worlds_'));
+    expect(writes).toHaveLength(result.redirectTo ? 3 : 0);
+  }
+);
+
+it('clears the room after a failed replacement signs the browser out', async () => {
+  mocks.logoutCurrentWebAccount.mockResolvedValueOnce({
+    accounts: [],
+    activeAccountId: null,
+    success: false,
+    errorCode: 'switch_conflict',
+    redirectTo: '/login',
+  });
+  const response = await logoutPOST(
+    new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/logout', {
+      method: 'POST',
+      headers: jsonHeaders,
+    })
+  );
+  expect(response.status).toBe(409);
+  expect(
+    response.headers
+      .getSetCookie()
+      .filter((c) => c.startsWith('__Secure-worlds_'))
+  ).toHaveLength(3);
+});

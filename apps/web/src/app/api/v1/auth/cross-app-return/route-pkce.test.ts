@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   getSatelliteAppSessionUser: vi.fn(),
   rpc: vi.fn(),
   resolveSession: vi.fn(),
+  readOutgoing: vi.fn(),
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -15,15 +16,13 @@ vi.mock('next/server', async (importOriginal) => ({
   connection: async () => undefined,
 }));
 
-vi.mock('@tuturuuu/auth/supabase-session-user', () => ({
-  resolveSupabaseSessionRequest: mocks.resolveSession,
-}));
-
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.getSatelliteAppSessionUser,
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAccountSwitchAuth: async () => ({ readOutgoing: mocks.readOutgoing }),
+  createDetachedClient: () => ({ auth: { getUser: mocks.resolveSession } }),
   createAdminClient: vi.fn(async () => ({})),
   createClient: vi.fn(async () => ({
     auth: {
@@ -106,6 +105,7 @@ describe('cross-app return PKCE binding', () => {
     ['user-1', 'user-2', 401],
     ['user-1', null, 401],
     ['user-1', 'offline', 503],
+    ['user-1', 'expired', 401],
     ['user-1', 'error-500', 503],
     ['user-1', 'stale-web-cookie', 401],
   ] as const)(
@@ -129,14 +129,19 @@ describe('cross-app return PKCE binding', () => {
             expiresInSeconds: 60,
           }).token
         : '';
+      mocks.readOutgoing.mockResolvedValue(
+        web ? { access_token: 'fixture-access' } : null
+      );
       mocks.resolveSession.mockResolvedValue({
-        user: web ? { id: stale ? userId : web } : null,
-        authError:
-          web === 'offline'
-            ? new Error('offline')
-            : web === 'error-500'
-              ? Object.assign(new Error('unavailable'), { status: 500 })
-              : null,
+        data: { user: web ? { id: stale ? userId : web } : null },
+        error:
+          web === 'expired'
+            ? Object.assign(new Error('expired'), { status: 401 })
+            : web === 'offline'
+              ? new Error('offline')
+              : web === 'error-500'
+                ? Object.assign(new Error('unavailable'), { status: 500 })
+                : null,
       });
       const response = await HEAD(
         new NextRequest('https://tuturuuu.com/api/v1/auth/cross-app-return', {
@@ -144,6 +149,9 @@ describe('cross-app return PKCE binding', () => {
           headers: { cookie: '__Secure-worlds_session=' + token + cookie },
         })
       );
+      if (web && !stale)
+        expect(mocks.resolveSession).toHaveBeenCalledWith('fixture-access');
+      else expect(mocks.resolveSession).not.toHaveBeenCalled();
       expect(response.status).toBe(expected);
       expect(response.headers.get('Cache-Control')).toContain('no-store');
       expect(response.body).toBeNull();

@@ -1,3 +1,4 @@
+import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import { MAX_LONG_TEXT_LENGTH } from '@tuturuuu/utils/constants';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -49,11 +50,13 @@ export async function POST(request: NextRequest) {
 
     await setAuthRecoverySessionCookies(request, result.session);
 
-    return jsonWithCors({
-      email: result.email,
-      redirectTo: result.redirectTo,
-      success: true,
-    });
+    return finishWebIdentityChange(
+      jsonWithCors({
+        email: result.email,
+        redirectTo: result.redirectTo,
+        success: true,
+      })
+    );
   } catch (error) {
     const diagnosticCode = createAuthDiagnosticCode('auth_recovery');
     logAuthDiagnostic({

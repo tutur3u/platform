@@ -1,4 +1,4 @@
-import { clearAppSessionCookie } from '@tuturuuu/auth/app-session';
+import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import { unstable_rethrow } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import {
@@ -25,8 +25,8 @@ export async function POST(request: NextRequest) {
     const response = accountCorsJson(request, result, {
       status: result.errorCode === 'switch_conflict' ? 409 : 200,
     });
-    if (result.success) {
-      clearAppSessionCookie(response);
+    if (result.success || result.redirectTo === '/login') {
+      finishWebIdentityChange(response);
     }
     return response;
   } catch (error) {

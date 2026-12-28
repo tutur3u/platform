@@ -3,7 +3,10 @@ import {
   hasAppLogoutFence,
   verifyAppSessionToken,
 } from '@tuturuuu/auth/app-session-core';
-import { resolveSupabaseSessionRequest } from '@tuturuuu/auth/supabase-session-user';
+import {
+  createAccountSwitchAuth,
+  createDetachedClient,
+} from '@tuturuuu/supabase/next/server';
 import { requiresWorkerRedeemProof } from '@tuturuuu/auth/app-redeem-proof';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import {
@@ -165,17 +168,27 @@ export async function HEAD(request: NextRequest) {
   const { sub } = session.claims;
   const web = getAppSessionClaimsFromRequest(request, { targetApp: 'web' });
   if (web && web.sub !== sub) return answer(401);
-  const { user, authError } = await resolveSupabaseSessionRequest();
-  if (authError) {
-    const status = 'status' in authError ? authError.status : undefined;
-    return answer(
-      status === 400 ||
-        status === 401 ||
-        status === 403 ||
-        authError.name === 'AuthSessionMissingError'
-        ? 401
-        : 503
+  // A Worker subrequest cannot deliver rotated provider cookies to the
+  // browser. Read the sanitized session without refreshing, then ask the
+  // provider to verify its access token. Only Web navigation may renew it.
+  try {
+    const reader = await createAccountSwitchAuth(request);
+    const current = await reader.readOutgoing();
+    if (!current) return answer(401);
+    const { data, error } = await createDetachedClient().auth.getUser(
+      current.access_token
     );
+    if (error)
+      return answer(
+        error.status === 400 ||
+          error.status === 401 ||
+          error.status === 403 ||
+          error.name === 'AuthSessionMissingError'
+          ? 401
+          : 503
+      );
+    return answer(data.user?.id === sub ? 204 : 401);
+  } catch {
+    return answer(503);
   }
-  return answer(user?.id === sub ? 204 : 401);
 }

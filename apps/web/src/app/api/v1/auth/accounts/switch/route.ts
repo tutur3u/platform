@@ -1,4 +1,4 @@
-import { clearAppSessionCookie } from '@tuturuuu/auth/app-session';
+import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import { unstable_rethrow } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
     // Drop any previous-account app-session cookies on the shared origin so
     // mounted apps and satellites re-derive claims from the newly switched
     // Supabase session instead of reading stale tokens.
-    clearAppSessionCookie(response);
+    finishWebIdentityChange(response);
     return response;
   } catch (error) {
     unstable_rethrow(error);
