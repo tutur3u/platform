@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, createPublicKey } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import {
@@ -47,12 +47,24 @@ export function feedTarget(env) {
 
 export function pinnedTarget(env, pin = OWNER_POLICY) {
   const target = feedTarget(env);
+  // Secret transport can remove the final LF. Accept only that difference
+  // from one canonical public SPKI, never a private key or extra PEM block.
+  const input = env.CANARY_APPROVAL_PUBLIC;
+  requireOwner(
+    typeof input === 'string' &&
+      input.startsWith('-----BEGIN PUBLIC KEY-----\n') &&
+      input.length <= 2048
+  );
+  const key = createPublicKey(input);
+  requireOwner(key.asymmetricKeyType === 'ed25519');
+  const approvalPem = key.export({ type: 'spki', format: 'pem' });
+  requireOwner(input === approvalPem || input + '\n' === approvalPem);
   publicFeed(
     Buffer.from(
       JSON.stringify({
         repository: env.CANARY_FEED_REPO,
         hostKey: env.CANARY_FEED_HOST_KEY,
-        approvalPem: env.CANARY_APPROVAL_PUBLIC,
+        approvalPem,
       })
     ),
     pin

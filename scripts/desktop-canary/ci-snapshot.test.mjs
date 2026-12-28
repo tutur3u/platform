@@ -86,6 +86,27 @@ test('use only the exact SSH feed, host key and signed receiver policy', () => {
     visibility: 'https://api.github.com/repos/example/owner',
     knownHosts: 'github.com ' + host + '\n',
   });
+  const pem = env.CANARY_APPROVAL_PUBLIC;
+  assert.deepEqual(
+    pinnedTarget({ ...env, CANARY_APPROVAL_PUBLIC: pem.trimEnd() }, pin),
+    pinnedTarget(env, pin)
+  );
+  for (const invalid of [
+    pem + pem,
+    pem + '\n',
+    fixture().env.CANARY_APPROVAL_PUBLIC,
+    generateKeyPairSync('x25519').publicKey.export({
+      type: 'spki',
+      format: 'pem',
+    }),
+    generateKeyPairSync('ed25519').privateKey.export({
+      type: 'pkcs8',
+      format: 'pem',
+    }),
+  ])
+    assert.throws(() =>
+      pinnedTarget({ ...env, CANARY_APPROVAL_PUBLIC: invalid }, pin)
+    );
   assert.throws(() => pinnedTarget(env, null));
   assert.throws(() =>
     pinnedTarget({ ...env, CANARY_FEED_REPO: 'example/other' }, pin)
