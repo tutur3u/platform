@@ -151,27 +151,50 @@ export async function shouldBuild(env, read = get) {
     !runs.some((run) => String(run.id) === env.GITHUB_RUN_ID)
   )
     throw new Error('Incomplete Canary history');
+  const owner = env.CANARY_OWNER_ENABLED === 'true';
   for (const run of runs) {
-    if (String(run.id) === env.GITHUB_RUN_ID || run.status !== 'completed')
-      continue;
+    if (String(run.id) === env.GITHUB_RUN_ID) continue;
+    if (run.status !== 'completed' && !(owner && run.run_attempt > 1)) continue;
     if (
       !/^[a-f0-9]{40}$/u.test(run.head_sha ?? '') ||
       run.head_branch !== 'main' ||
       !Number.isSafeInteger(run.id)
     )
       throw new Error('Unexpected Canary history');
+    // Only the original attempt can publish. A rerun can hide an uncertain write.
+    const query = owner ? 'attempts/1/jobs?' : 'jobs?filter=latest&';
     const { jobs, total_count: total } = await read(
-      `actions/runs/${run.id}/jobs?filter=latest&per_page=100`
+      `actions/runs/${run.id}/${query}per_page=100`
     );
     if (jobs.length !== total) throw new Error('Incomplete Canary jobs');
+    const signers = jobs.filter((job) => job.name === 'canary-sign');
+    const [signer] = signers;
     if (
-      !jobs.some(
-        (job) => job.name === 'canary-sign' && job.conclusion === 'success'
+      owner &&
+      (!jobs.length ||
+        signers.length > 1 ||
+        jobs.some(
+          (job) =>
+            job.run_id !== run.id ||
+            job.run_attempt !== 1 ||
+            job.head_sha !== run.head_sha ||
+            job.status !== 'completed'
+        ))
+    ) {
+      throw new Error('Reconcile original delivery history');
+    }
+    if (signer?.conclusion !== 'success') {
+      if (
+        owner &&
+        jobs.some(
+          (job) =>
+            job.name === 'canary-approval' && job.conclusion !== 'skipped'
+        )
       )
-    )
+        throw new Error('Reconcile missing signer');
       continue;
-    const signer = jobs.find((job) => job.name === 'canary-sign');
-    if (env.CANARY_OWNER_ENABLED === 'true') {
+    }
+    if (owner) {
       const approvals = jobs.filter((job) => job.name === 'canary-approval');
       const seal = signer.steps?.find(
         (step) =>

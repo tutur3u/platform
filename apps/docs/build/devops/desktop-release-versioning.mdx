@@ -148,6 +148,11 @@ signed, notarized package before encrypting it. Admission refuses an older
 source if the comparison reports 300 or more files or the release inputs
 differ. A later qualifying push can clear this hold.
 
+Owner delivery requires both CANARY_OWNER_RECEIVER and CANARY_OWNER_ENABLED.
+Check original attempts in the latest 100 workflow runs. If that window
+cannot establish a baseline and older runs exist, reconcile the feed before
+resuming. A rerun cannot replace missing or uncertain original evidence.
+
 Only confirmed publication establishes the delivery baseline. Assisted builds
 and attempts that skipped the write leave pending changes eligible for the
 next schedule. If a write started and its outcome is uncertain, compare the
