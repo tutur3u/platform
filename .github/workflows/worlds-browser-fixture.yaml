@@ -5,6 +5,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
       - ".github/workflows/worlds-browser-fixture.yaml"
+      - "scripts/ci/run-with-backoff.sh"
       - "scripts/ci/setup-bun-with-backoff.sh"
       - "apps/web/e2e/worlds-browser/**"
       - "apps/web/src/**/worlds/**"
@@ -38,7 +39,7 @@ jobs:
         run: bash scripts/ci/setup-bun-with-backoff.sh 1.4.4 > /dev/null 2>&1
 
       - name: Restore frozen dependencies
-        run: bun install --frozen-lockfile --ignore-scripts > /dev/null 2>&1
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts > /dev/null 2>&1
 
       - name: Verify signed-in Web returns and PKCE
         working-directory: apps/web

@@ -59,19 +59,21 @@ async function socket(page: Page, binding: string, expected: boolean) {
           'worlds-v1',
           value,
         ]);
-        const timer = setTimeout(() => {
+        const deadline = AbortSignal.timeout(5000);
+        const onTimeout = () => {
           resolve('timeout');
           channel.close();
-        }, 5000);
+        };
+        deadline.addEventListener('abort', onTimeout, { once: true });
         channel.onmessage = (event) => {
-          clearTimeout(timer);
+          deadline.removeEventListener('abort', onTimeout);
           resolve(
             channel.protocol === 'worlds-v1' ? event.data : 'wrong protocol'
           );
           channel.close();
         };
         channel.onerror = () => {
-          clearTimeout(timer);
+          deadline.removeEventListener('abort', onTimeout);
           resolve('rejected');
         };
       }),
