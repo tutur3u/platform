@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
+import { greenSource } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
 
@@ -169,9 +170,29 @@ export async function shouldBuild(env, read = get) {
       )
     )
       continue;
-    if (run.head_sha === sha) return false;
+    const signer = jobs.find((job) => job.name === 'canary-sign');
+    const marker = signer.steps?.find((step) =>
+      step.name.startsWith('Record Canary source ')
+    );
+    if (
+      marker &&
+      (marker.conclusion !== 'success' ||
+        !/^Record Canary source [0-9a-f]{40}$/.test(marker.name))
+    )
+      throw new Error('Invalid signed source');
+    const previous = marker ? marker.name.slice(-40) : run.head_sha;
+    if (previous === sha) return false;
+    if (env.CANARY_OWNER_RECEIVER === 'true') {
+      const comparison = await read('compare/' + previous + '...' + sha);
+      if (
+        comparison.status !== 'ahead' ||
+        comparison.merge_base_commit?.sha !== previous ||
+        comparison.behind_by !== 0
+      )
+        return false;
+    }
     const [before, current] = await Promise.all([
-      inputsAt(run.head_sha, read, { historical: true }),
+      inputsAt(previous, read, { historical: true }),
       inputsAt(sha, read),
     ]);
     return before !== current;
@@ -185,10 +206,43 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   if (process.argv[2] === 'admit') {
-    const build = await shouldBuild(process.env);
+    const env = process.env;
+    await checkMain(env);
+    const source =
+      env.CANARY_OWNER_RECEIVER === 'true'
+        ? await greenSource(
+            get,
+            env.GITHUB_SHA,
+            env.GITHUB_EVENT_NAME !== 'schedule'
+          )
+        : env.GITHUB_SHA;
+    const build = await shouldBuild({ ...env, GITHUB_SHA: source });
+    appendFileSync(env.GITHUB_OUTPUT, 'source=' + source + '\n');
     appendFileSync(process.env.GITHUB_OUTPUT, `build=${build}\n`);
     if (!build) console.log('Desktop inputs already checked');
   } else {
     await checkMain(process.env);
+    if (process.env.CANARY_OWNER_RECEIVER === 'true') {
+      const source = process.env.CANARY_SOURCE;
+      if (
+        process.env.GITHUB_RUN_ATTEMPT !== '1' ||
+        !/^[a-f0-9]{40}$/.test(source ?? '')
+      )
+        throw new Error('Missing verified source');
+      await checkMain({ ...process.env, GITHUB_SHA: source });
+      await greenSource(get, source, true);
+      const prior = process.env.CANARY_PREVIOUS_SOURCE;
+      if (prior && prior !== 'empty') {
+        if (!/^[0-9a-f]{40}$/.test(prior))
+          throw new Error('Invalid prior source');
+        const compared = await get('compare/' + prior + '...' + source);
+        if (
+          compared.status !== 'ahead' ||
+          compared.merge_base_commit?.sha !== prior ||
+          compared.behind_by !== 0
+        )
+          throw new Error('Offer must advance main');
+      }
+    }
   }
 }

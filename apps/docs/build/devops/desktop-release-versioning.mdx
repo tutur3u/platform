@@ -134,3 +134,31 @@ automatically.
 The receiver tests in `private-receiver.test.ts` and `private-update.test.ts`
 use fixtures. Verify the real signed update, withdrawal and rollback separately
 before enabling unattended delivery.
+
+### Automatic approval for an enrolled Canary
+
+On the scheduled owner route, admission follows the first parents of the event
+commit. It selects the newest main push with successful Test, TypeScript,
+Main Fast Checks, Security and Oxc runs and completed evidence jobs. The
+search is bounded to 100 commits and 100 recent pushes per workflow. Missing
+evidence blocks approval. A manual run must qualify at its exact requested
+commit. The package records the selected source even when the scheduler ran
+on a later commit. Protected jobs recheck the selected source and inspect the
+signed, notarized package before encrypting it.
+
+Keep owner delivery disabled until the pinned receiver has passed its assisted
+installation. Configure the approval environment for protected main only.
+The workflow signs the offer automatically on attempt one after verifying the
+prior signed source, increasing build, recipient and archive. The approval
+step has no feed write key. The publisher checks the tip again and replaces
+only that snapshot under a lease. A changed tip or uncertain write requires
+reconciliation. Never retry a write based only on a lost response.
+
+Check immutable repository identity, private visibility, disabled Actions and
+the scope of each deploy key at provisioning and after any access change.
+The sender pins the repository name and SSH host and refuses anonymously
+visible repositories. An anonymous 404 cannot establish repository identity
+or distinguish private from internal visibility. Disable publishing and revoke
+feed access if the scope changes. Withdrawal targets one verified tip and
+leaves a marker that blocks publication. Exercise selection and replacement
+with the ci-green, ci-approval and ci-snapshot tests before a signed trial.

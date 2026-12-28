@@ -127,7 +127,7 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   assert.match(build, /--publish never/u);
   assert.ok(
     build.includes(
-      'scripts/desktop-canary/{prepare,ci-transport,ci-approval}.test.mjs'
+      'scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot}.test.mjs'
     )
   );
   assert.match(build, /node --test scripts\/desktop-canary\/\*\.test\.mjs/u);
@@ -700,7 +700,7 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   );
   assert.doesNotMatch(
     sign + build + admit,
-    /CANARY_APPROVAL_KEY|CANARY_FEED_TOKEN/u
+    /CANARY_APPROVAL_KEY|CANARY_FEED_WRITE_KEY/u
   );
   assert.doesNotMatch(
     approval + withdraw,
@@ -713,20 +713,32 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   const privileged = (job) =>
     job.split('\n      - ').filter((step) => step.includes('secrets.'));
   const steps = privileged(approval);
-  assert.equal(steps.length, 2);
-  for (const step of steps)
+  assert.equal(steps.length, 3);
+  assert.doesNotMatch(workflow, /CANARY_RELEASE_RECEIPT|CANARY_FEED_TOKEN/);
+  assert.match(steps[0], /ci-approval\.mjs current/);
+  assert.match(steps[1], /secrets\.CANARY_APPROVAL_KEY/);
+  assert.doesNotMatch(steps[1], /CANARY_FEED_WRITE_KEY/);
+  assert.match(steps[1], /ci-approval\.mjs approve/);
+  for (const step of [steps[0], steps[2], withdraw]) {
+    assert.doesNotMatch(step, /CANARY_APPROVAL_KEY/);
+    assert.match(step, /secrets\.CANARY_FEED_WRITE_KEY/);
+    assert.match(step, /secrets\.CANARY_FEED_HOST_KEY/);
+  }
+  for (const step of steps.slice(1))
     assert.ok(
-      step.includes(
-        'CANARY_RELEASE_RECEIPT: ${{ secrets.CANARY_RELEASE_RECEIPT }}'
+      step.includes('CANARY_CHECKED_HEAD: ${{ steps.current.outputs.head }}')
+    );
+  assert.match(steps[2], /ci-approval\.mjs publish/);
+  assert.equal(approval.match(/ci-main\.mjs/gu).length, 3);
+  assert.ok(
+    build.includes('ref: ${{ needs.canary-admission.outputs.source }}')
+  );
+  for (const job of [build, sign, approval])
+    assert.ok(
+      job.includes(
+        'CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}'
       )
     );
-  assert.match(steps[0], /secrets\.CANARY_APPROVAL_KEY/u);
-  assert.doesNotMatch(steps[0], /CANARY_FEED_TOKEN/u);
-  assert.match(steps[0], /ci-approval\.mjs approve/u);
-  assert.doesNotMatch(steps[1], /CANARY_APPROVAL_KEY/u);
-  assert.match(steps[1], /secrets\.CANARY_FEED_TOKEN/u);
-  assert.match(steps[1], /ci-approval\.mjs publish/u);
-  assert.equal(approval.match(/ci-main\.mjs/gu).length, 2);
   assert.equal(privileged(withdraw).length, 1);
   assert.match(withdraw, /secrets\.CANARY_EXPECTED_HEAD/u);
   assert.match(withdraw, /ci-approval\.mjs withdraw/u);
