@@ -103,7 +103,12 @@ test('every protected push and dispatch runs the new-high gate', () => {
   for (const event_name of ['push', 'workflow_dispatch']) {
     for (const branch of ['main', 'production']) {
       const github = { event_name, ref: 'refs/heads/' + branch };
-      assert.equal(evaluateExpression(gate.if, { github }), true, branch);
+      const needs = { scope: { outputs: { manual: branch } } };
+      assert.equal(
+        evaluateExpression(gate.if, { github, needs }),
+        true,
+        branch
+      );
     }
   }
   assert.equal(gate['continue-on-error'], undefined);
@@ -128,8 +133,9 @@ test('protected analysis keeps SARIF local until the gate has checked the baseli
   for (const event_name of ['push', 'workflow_dispatch']) {
     for (const branch of ['main', 'production']) {
       const github = { event_name, ref: 'refs/heads/' + branch };
+      const needs = { scope: { outputs: { manual: branch } } };
       assert.equal(
-        renderTemplate(analysis.with.upload, { github }),
+        renderTemplate(analysis.with.upload, { github, needs }),
         'never',
         branch
       );
@@ -144,5 +150,95 @@ test('protected analysis keeps SARIF local until the gate has checked the baseli
         );
       }
     }
+  }
+});
+
+test('manual refs require exact spelling and candidate ancestry before selecting scripts', () => {
+  const { execFileSync } = require('node:child_process');
+  const { tmpdir } = require('node:os');
+  const jobs = workflows['codeql.yml'].jobs;
+  const loader = jobs.scope.steps.find((step) => step.id === 'trusted_scope');
+  const selector = jobs.scope.steps.find((step) => step.id === 'scope');
+  const report = jobs['manual-verdict'];
+  const [, , , analysis, gate, upload] = jobs.analyze.steps;
+  const sha = 'a'.repeat(40);
+  const candidate = 'refs/heads/release-candidate/' + sha;
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'manual-scan-'));
+  const output = path.join(dir, 'output');
+  try {
+    for (const [ref, ancestor, expected] of [
+      ['refs/heads/main', false, 'main'],
+      ['refs/heads/production', false, 'production'],
+      [candidate, true, 'candidate'],
+      [candidate, false, 'unjudged'],
+      [candidate.toUpperCase(), true, 'unjudged'],
+      ['refs/heads/release-candidate/' + 'b'.repeat(40), true, 'unjudged'],
+      ['refs/heads/release-candidate/test', true, 'unjudged'],
+      ['refs/heads/Main', false, 'unjudged'],
+      ['refs/heads/Production', false, 'unjudged'],
+      ['refs/heads/topic', false, 'unjudged'],
+      ['refs/tags/test', false, 'unjudged'],
+    ]) {
+      fs.writeFileSync(output, '');
+      const env = {
+        PATH: process.env.PATH,
+        GITHUB_REF: ref,
+        GITHUB_SHA: sha,
+        EVENT_NAME: 'workflow_dispatch',
+        RUNNER_TEMP: dir,
+        GITHUB_OUTPUT: output,
+      };
+      const stub = `git() {
+        if [ "$1" = merge-base ]; then
+          test "$*" = "merge-base --is-ancestor $GITHUB_SHA refs/remotes/origin/main" && ${ancestor}
+        else
+          echo attempted >> "$RUNNER_TEMP/access"
+          return 1
+        fi
+      }`;
+      fs.rmSync(path.join(dir, 'access'), { force: true });
+      execFileSync('bash', ['-c', stub + '\n' + loader.run], { env });
+      const lines = fs.readFileSync(output, 'utf8').split('\n');
+      assert.ok(lines.includes('manual=' + expected), ref);
+      const judged = expected !== 'unjudged';
+      if (!judged) {
+        assert.equal(fs.existsSync(path.join(dir, 'access')), false);
+        assert.ok(lines.includes('available=false'));
+        execFileSync('bash', ['-c', selector.run], {
+          env: { ...env, AVAILABLE: 'false' },
+        });
+        const matrix = fs.readFileSync(output, 'utf8');
+        assert.match(matrix, /^codeql=true$/m);
+        assert.ok(
+          matrix.includes(
+            'codeql_languages=["actions","javascript-typescript","python"]'
+          )
+        );
+      }
+      for (const run of [undefined, 'false', 'true']) {
+        const context = {
+          github: { event_name: 'workflow_dispatch', ref },
+          needs: { scope: { outputs: { manual: expected, run } } },
+          steps: { config: { outputs: { config: '' } } },
+        };
+        assert.equal(evaluateExpression(report.if, context), !judged);
+        assert.equal(evaluateExpression(gate.if, context), judged);
+        assert.equal(
+          renderTemplate(analysis.with.upload, context),
+          judged ? 'never' : 'always'
+        );
+        assert.equal(
+          evaluateExpression(upload.if, context),
+          expected === 'main'
+        );
+      }
+    }
+    assert.deepEqual(report.needs, ['scope', 'analyze']);
+    assert.match(report.if, /always\(\)/);
+    assert.equal(report['continue-on-error'], undefined);
+    assert.match(report.steps[0].run, /::error::CodeQL scan not judged/);
+    assert.match(report.steps[0].run, /exit 1\s*$/u);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

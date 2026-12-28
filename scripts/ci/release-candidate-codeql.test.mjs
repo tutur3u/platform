@@ -24,7 +24,10 @@ import { createGitHub } from './release-candidate.mjs';
 // gated on new high or critical results, and never uploads.
 const require = createRequire(import.meta.url);
 const { workflows } = require('./protected-workflow-concurrency-helpers.js');
-const { evaluateExpression } = require('./github-expression-test-helper.js');
+const {
+  evaluateExpression,
+  renderTemplate,
+} = require('./github-expression-test-helper.js');
 const SHA = 'c'.repeat(40);
 const codeql = workflows['codeql.yml'];
 const security = workflows['security-checks.yaml'];
@@ -165,17 +168,18 @@ test('a candidate dispatch is diff-scoped like a main push; other runs keep thei
 test('a candidate CodeQL run gates new high or critical results and never uploads', () => {
   const steps = codeql.jobs.analyze.steps;
   const analyze = steps.find((s) => s.name === 'Perform CodeQL analysis');
-  assert.match(
-    analyze.with.upload,
-    /startsWith\(github\.ref, 'refs\/heads\/release-candidate\/'\)/u
-  );
   const gate = steps.find(
     (s) => s.name === 'Fail on new high or critical results'
   );
-  assert.match(
-    gate.if,
-    /github\.event_name == 'workflow_dispatch' && startsWith\(github\.ref, 'refs\/heads\/release-candidate\/'\)/u
-  );
+  const candidate = {
+    github: {
+      event_name: 'workflow_dispatch',
+      ref: `refs/heads/${candidateBranch(SHA)}`,
+    },
+    needs: { scope: { outputs: { manual: 'candidate' } } },
+  };
+  assert.equal(evaluateExpression(gate.if, candidate), true);
+  assert.equal(renderTemplate(analyze.with.upload, candidate), 'never');
   // The candidate commit is on main, so its own gate script is trusted.
   const raw = readFileSync(
     new URL('../../.github/workflows/codeql.yml', import.meta.url),
@@ -192,6 +196,7 @@ test('a candidate CodeQL run gates new high or critical results and never upload
         event_name: 'workflow_dispatch',
         ref: `refs/heads/${candidateBranch(SHA)}`,
       },
+      needs: candidate.needs,
       steps: { config: { outputs: { config: '' } } },
     }),
     false

@@ -73,14 +73,14 @@ test('CodeQL runs on pull requests and protected pushes with the extended suite'
   assert.equal(init.with['build-mode'], 'none');
   assert.match(
     run.with.upload,
-    /github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'/u
+    /github\.event_name == 'push'.*github\.event_name == 'workflow_dispatch'/u
   );
   assert.match(run.with.upload, /head\.repo\.full_name != github\.repository/u);
   assert.match(run.with.upload, /'never'/u);
   assert.match(run.with.upload, /'always'/u);
   assert.equal(
     gate.if,
-    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))"
+    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && (needs.scope.outputs.manual == 'main' || needs.scope.outputs.manual == 'production' || needs.scope.outputs.manual == 'candidate'))"
   );
   // The PR merge commit's first parent, the merge group's queue base, or
   // the pre-push SHA on a protected push. A numeric fetch-depth of 0 is falsy in
@@ -113,7 +113,7 @@ test('CodeQL runs on pull requests and protected pushes with the extended suite'
   // so only whole-language main analyses upload.
   assert.equal(
     upload.if,
-    "(success() || failure()) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && steps.config.outputs.config == ''"
+    "(success() || failure()) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && needs.scope.outputs.manual == 'main')) && steps.config.outputs.config == ''"
   );
   assert.equal(upload.with.sarif_file, '${{ runner.temp }}/codeql-sarif');
   assert.equal(upload.with.category, '/language:${{ matrix.language }}');

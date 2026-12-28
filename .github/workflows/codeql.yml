@@ -83,6 +83,7 @@ jobs:
       actions: read
       contents: read
     outputs:
+      manual: ${{ steps.trusted_scope.outputs.manual }}
       languages: ${{ steps.scope.outputs.codeql_languages }}
       paths: ${{ steps.scope.outputs.codeql_paths }}
       run: ${{ steps.scope.outputs.codeql }}
@@ -116,6 +117,24 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            kind=unjudged
+            if [ "$GITHUB_REF" = refs/heads/main ]; then
+              kind=main
+            elif [ "$GITHUB_REF" = refs/heads/production ]; then
+              kind=production
+            elif [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]] &&
+                 [ "$GITHUB_REF" = "refs/heads/release-candidate/$GITHUB_SHA" ] &&
+                 git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+              kind=candidate
+            fi
+            echo "manual=$kind" >> "$GITHUB_OUTPUT"
+            # Force the full matrix without running a topic branch's selectors.
+            if [ "$kind" = unjudged ]; then
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           trusted="$GITHUB_SHA"
           if [ "$EVENT_NAME" = pull_request ] || [ "$EVENT_NAME" = push ] || [ "$EVENT_NAME" = merge_group ]; then
             trusted=""
@@ -232,7 +251,7 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/codeql-sarif
-          upload: ${{ (((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || startsWith(github.ref, 'refs/heads/release-candidate/') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'never' || 'always' }}
+          upload: ${{ ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && (needs.scope.outputs.manual == 'main' || needs.scope.outputs.manual == 'production' || needs.scope.outputs.manual == 'candidate')) || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'never' || 'always' }}
 
       # This gate checks for new high or critical findings against the
       # default-branch baseline. PRs, merge groups and protected pushes load
@@ -240,7 +259,7 @@ jobs:
       # candidate dispatches load it from the exact trusted checkout (HEAD).
       # A full main scan uploads only after the gate has read its baseline.
       - name: Fail on new high or critical results
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && (needs.scope.outputs.manual == 'main' || needs.scope.outputs.manual == 'production' || needs.scope.outputs.manual == 'candidate'))
         env:
           BASELINE_REF: refs/heads/${{ github.event.repository.default_branch }}
           CATEGORY: /language:${{ matrix.language }}
@@ -310,9 +329,21 @@ jobs:
       # outside the scanned workspaces until the nightly full scan.
       # The job permission security-events: write already covers this upload.
       - name: Upload main CodeQL results
-        if: (success() || failure()) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && steps.config.outputs.config == ''
+        if: (success() || failure()) && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && needs.scope.outputs.manual == 'main')) && steps.config.outputs.config == ''
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: ${{ runner.temp }}/codeql-sarif
           category: /language:${{ matrix.language }}
 
+
+  manual-verdict:
+    name: Manual scan not judged
+    needs: [scope, analyze]
+    if: (always() && github.event_name == 'workflow_dispatch' && needs.scope.outputs.manual != 'main' && needs.scope.outputs.manual != 'production' && needs.scope.outputs.manual != 'candidate') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: |
+          echo "::error::CodeQL scan not judged. Use a pull request scan for a trusted comparison against main."
+          exit 1
