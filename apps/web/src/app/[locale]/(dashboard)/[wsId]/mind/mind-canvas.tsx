@@ -56,7 +56,7 @@ function Graph({ graph }: { graph: MindBoardSnapshot }) {
               type="button"
               variant="ghost"
               aria-pressed={active?.id === node.id}
-              className="nodrag nopan h-auto w-full whitespace-normal px-2 py-1"
+              className="nodrag nopan pointer-events-auto h-auto w-full whitespace-normal px-2 py-1"
               onClick={() => setSelected(node.id)}
             >
               <span className="line-clamp-3 wrap-anywhere">
