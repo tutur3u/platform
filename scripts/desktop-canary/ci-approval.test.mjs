@@ -79,6 +79,8 @@ function release(t, number = 48, keys = signing(), now = time) {
     GITHUB_SHA: event.source,
     CANARY_SOURCE: event.source,
     CANARY_OWNER_ENABLED: 'true',
+    CANARY_OWNER_RECEIVER: 'true',
+    CANARY_FEED_REPLACE: 'true',
     CANARY_MINIMUM_BUILD: '47',
     CANARY_BUILD_RESULT: 'success',
     CANARY_ADMISSION_RESULT: 'success',
@@ -158,6 +160,11 @@ test('publication switches cannot seal a receiver-disabled successor', (t) => {
   assert.throws(() => authorizeSeal(signingJob, policy, null));
   assert.throws(() => authorizeSeal(signingJob, null, age));
   authorizeSeal(signingJob, policy, age);
+  for (const value of ['True', ' true', '1', 'false', '', undefined]) {
+    const bad = { CANARY_OWNER_RECEIVER: value };
+    assert.throws(() => authorizeSeal({ ...signingJob, ...bad }, policy, age));
+    assert.throws(() => authorize({ ...env, ...bad }, 'canary-approval'));
+  }
 });
 
 test('refuse missing approval, mismatched run, source, build, artifact or recipient', (t) => {
@@ -295,6 +302,7 @@ test('withdrawal is explicit, tip-bound and sticky', (t) => {
     GITHUB_JOB: 'canary-withdraw',
     GITHUB_EVENT_NAME: 'workflow_dispatch',
     CANARY_WITHDRAW: 'true',
+    CANARY_OWNER_WITHDRAW_ENABLED: 'true',
     CANARY_EXPECTED_HEAD: store.head,
   };
   assert.throws(() => prepareSnapshot(env, store, undefined, time));

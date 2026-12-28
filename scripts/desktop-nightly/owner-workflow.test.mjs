@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertSignerAbsent } from '../desktop-canary/signed-trial/run.mjs';
-import { shouldBuild } from '../desktop-canary/ci-main.mjs';
+import { checkMain, shouldBuild } from '../desktop-canary/ci-main.mjs';
 import test from 'node:test';
 import expressions from '../ci/github-expression-test-helper.js';
 
@@ -296,6 +296,52 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
         ],
       };
     };
+  for (const key of [
+    'CANARY_OWNER_ENABLED',
+    'CANARY_OWNER_RECEIVER',
+    'CANARY_FEED_REPLACE',
+    'CANARY_FEED_BOOTSTRAP',
+    'CANARY_OWNER_WITHDRAW_ENABLED',
+  ]) {
+    assert.ok(admit.includes(key + ': ${{ vars.' + key + ' }}'));
+    for (const value of ['True', ' true', '1', 'FALSE', 'true ']) {
+      for (const event of ['workflow_dispatch', 'schedule'])
+        await assert.rejects(
+          shouldBuild(
+            { ...env, GITHUB_EVENT_NAME: event, [key]: value },
+            assert.fail
+          ),
+          new RegExp('Invalid ' + key)
+        );
+    }
+  }
+  await assert.rejects(
+    checkMain(
+      {
+        ...env,
+        CANARY_OWNER_RECEIVER: 'True',
+        CANARY_PREVIOUS_SOURCE: sha,
+        CANARY_SOURCE: sha,
+        GITHUB_JOB: 'canary-approval',
+      },
+      assert.fail
+    ),
+    /Invalid CANARY_OWNER_RECEIVER/
+  );
+  for (const value of [undefined, '', 'false'])
+    assert.equal(
+      await shouldBuild(
+        {
+          ...env,
+          GITHUB_EVENT_NAME: 'workflow_dispatch',
+          CANARY_OWNER_ENABLED: value,
+          CANARY_OWNER_RECEIVER: value,
+          CANARY_FEED_REPLACE: value,
+        },
+        read('success')
+      ),
+      true
+    );
   for (const key of ['CANARY_OWNER_RECEIVER', 'CANARY_FEED_REPLACE'])
     await assert.rejects(
       shouldBuild({ ...env, [key]: 'false' }, read('success')),

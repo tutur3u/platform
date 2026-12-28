@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkOwnerSwitches } from './owner-switches.mjs';
 import {
   approved,
   CHUNK,
@@ -47,6 +48,7 @@ export function requireOwner(condition) {
 }
 
 export function authorize(env, job) {
+  checkOwnerSwitches(env);
   requireOwner(
     env.GITHUB_REPOSITORY === 'tutur3u/platform' &&
       env.GITHUB_REF === 'refs/heads/main' &&
@@ -63,6 +65,8 @@ export function authorize(env, job) {
     requireOwner(
       env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
         env.CANARY_WITHDRAW === 'true' &&
+        env.CANARY_OWNER_WITHDRAW_ENABLED === 'true' &&
+        env.CANARY_FEED_REPLACE === 'true' &&
         /^[a-f0-9]{40}$/.test(env.CANARY_EXPECTED_HEAD ?? '')
     );
     return;
@@ -70,6 +74,8 @@ export function authorize(env, job) {
   requireOwner(
     ['canary-sign', 'canary-approval'].includes(job) &&
       env.CANARY_OWNER_ENABLED === 'true' &&
+      env.CANARY_OWNER_RECEIVER === 'true' &&
+      env.CANARY_FEED_REPLACE === 'true' &&
       /^[a-f0-9]{40}$/.test(env.CANARY_SOURCE ?? '') &&
       env.CANARY_BUILD_RESULT === 'success' &&
       (env.GITHUB_EVENT_NAME === 'schedule' ||

@@ -3,6 +3,7 @@ import { matchesGlob } from 'node:path';
 import { greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
+import { checkOwnerSwitches } from './owner-switches.mjs';
 
 const repository = 'tutur3u/platform';
 const workflow = 'desktop-nightly-release.yaml';
@@ -54,6 +55,12 @@ async function checkUnusedSigner(env, read) {
 }
 
 export async function checkMain(env, read = get) {
+  checkOwnerSwitches(env);
+  if (
+    (env.GITHUB_JOB === 'canary-approval' || env.CANARY_PREVIOUS_SOURCE) &&
+    env.CANARY_OWNER_RECEIVER !== 'true'
+  )
+    throw new Error('Owner source verification requires the receiver');
   const sha = env.GITHUB_SHA;
   if (
     env.GITHUB_REPOSITORY !== repository ||
@@ -152,11 +159,6 @@ export async function shouldBuild(env, read = get) {
   )
     throw new Error('Incomplete Canary history');
   const owner = env.CANARY_OWNER_ENABLED === 'true';
-  if (
-    owner &&
-    (env.CANARY_OWNER_RECEIVER !== 'true' || env.CANARY_FEED_REPLACE !== 'true')
-  )
-    throw new Error('Incomplete owner delivery settings');
   for (const run of runs) {
     if (String(run.id) === env.GITHUB_RUN_ID) continue;
     if (run.status !== 'completed') {
