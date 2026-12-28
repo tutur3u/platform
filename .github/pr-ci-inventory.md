@@ -2,7 +2,7 @@
 
 Pinned baseline: `30a396356e534edafac76ef917d6a55cb26d1d8e`. Captured 2026-10-27 03:17 (GMT+7).
 
-All 65 `pull_request` workflows are listed below, plus the feature-branch push validator that also fans out on a PR update. Trigger selectors are exact; omitted paths mean every path. Required status checks are empty in all four repository rulesets (`19305210`, `8839175`, `25694462`, `25693984`); the legacy main-branch required-status endpoint returned 404. No ruleset update is needed.
+The 64 remaining `pull_request` workflows from this baseline are listed below, plus the feature-branch push validator that also fans out on a PR update. Trigger selectors are exact; omitted paths mean every path. Required status checks are empty in all four repository rulesets (`19305210`, `8839175`, `25694462`, `25693984`); the legacy main-branch required-status endpoint returned 404. No ruleset update is needed.
 
 Runtime is the median duration of the longest executed job in up to three recent successful runs, excluding skipped/cancelled jobs and runner queue time. It is a small historical sample, not a complete workflow latency or post-change throughput benchmark. Events and run IDs are recorded; paused runtimes remain paused regardless of historical samples.
 
