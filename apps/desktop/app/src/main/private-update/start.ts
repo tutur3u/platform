@@ -16,6 +16,11 @@ import { appLanguage } from '../language.ts';
 import { hasQuestion, isLocked, whileOpen } from '../lock/state.ts';
 import { isMeetPage } from '../permissions.ts';
 import { eligible } from './approval.ts';
+import {
+  enrollmentMessage,
+  enrollmentReason,
+  type UpdateBlock,
+} from './enrollment.ts';
 import { latest, type Offer, ownerFeed, stillOffered } from './github.ts';
 import { cache, receive, received, source } from './receive.ts';
 import { enrollDevice, items, save } from './settings.ts';
@@ -36,7 +41,7 @@ import {
 type Host = {
   menu(items: () => MenuItemConstructorOptions[]): void;
   current(): AppWindow | null;
-  blocked(): boolean;
+  blocked(): UpdateBlock | false;
   refused(): Promise<string | null>;
 };
 
@@ -138,17 +143,40 @@ export function privateUpdates(plain: boolean, host: Host) {
   let pending: Offer | undefined;
   let error = false;
 
+  let explaining = false;
   const enroll = () => {
+    if (explaining) return;
     const window = host.current();
-    if (
-      !window ||
-      busy ||
-      !proven ||
-      isLocked() ||
-      hasQuestion() ||
-      host.blocked()
-    )
+    const reason = enrollmentReason({
+      locked: isLocked(),
+      question: hasQuestion(),
+      window: !!window && !window.window.isDestroyed(),
+      busy,
+      proven,
+      blocked: () => host.blocked(),
+    });
+    if (reason || !window) {
+      // An app-level notice also works when the main window has closed.
+      explaining = true;
+      const explain = async (signal?: AbortSignal) => {
+        await dialog.showMessageBox({
+          signal,
+          type: 'info',
+          message: enrollmentMessage(
+            reason || 'window',
+            appLanguage() === 'vi'
+          ),
+        });
+      };
+      const notice =
+        reason === 'locked' ? explain() : whileOpen(explain, undefined);
+      void notice
+        .catch(() => console.error('Could not show the enrollment notice'))
+        .finally(() => {
+          explaining = false;
+        });
       return;
+    }
     busy = true;
     void enrollDevice(
       window.window,

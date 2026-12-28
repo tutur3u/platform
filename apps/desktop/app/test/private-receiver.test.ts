@@ -276,7 +276,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
   const folder = join(root, 'stage-' + offer.record.pin.cdHash);
   const on = { ...OFF, autoDownload: true, autoStage: true, autoInstall: true };
   save(root, 'switches', on);
-  let blocked = true;
+  let blocked: false | 'draft' = 'draft';
   let idle = 120;
   let veto = true;
   let offline = false;
