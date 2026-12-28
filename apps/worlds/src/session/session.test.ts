@@ -100,6 +100,9 @@ test('binds the mounted login and callback to S256 and redeems with the Worlds w
   expect(completed.headers.getSetCookie()).toEqual([
     `${loginState}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     expect.stringMatching(
+      /^__Secure-worlds_join=[a-f0-9]{32}; Path=\/worlds; Max-Age=\d+; Secure; SameSite=Lax$/
+    ),
+    expect.stringMatching(
       new RegExp(
         `^${sessionCookie}=${session.replaceAll('.', '\\.')}; Path=/worlds; Max-Age=\\d+; HttpOnly; Secure; SameSite=Lax$`
       )
@@ -287,7 +290,7 @@ test.each([
   }
 );
 
-test('logout requires a same-origin POST and clears both mount cookies', async () => {
+test('logout requires a same-origin POST and clears all mount cookies', async () => {
   const url = origin + '/worlds/logout';
   const deniedHeaders: HeadersInit[] = [
     {},
@@ -310,6 +313,7 @@ test('logout requires a same-origin POST and clears both mount cookies', async (
   expect(response.headers.get('Location')).toBe('/worlds');
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   expect(response.headers.getSetCookie()).toEqual([
+    `__Secure-worlds_join=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     `${sessionCookie}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     `${loginState}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
   ]);
@@ -349,4 +353,84 @@ test('enables consolidation only for the explicit flag value', () => {
   expect(
     isWorldsConsolidationEnabled({ WORLDS_CONSOLIDATION_ENABLED: 'true' })
   ).toBe(true);
+});
+
+test('a matched Web account returns to the hall without joining', async () => {
+  const { callback, cookie } = await begin('/worlds/explore');
+  stubRedemption();
+  for (const matches of [false, true]) {
+    const result = await handleWorldsSession(
+      new Request(callback, { headers: { cookie } }),
+      env,
+      async () => matches
+    );
+    expect(result.status).toBe(matches ? 303 : 401);
+    expect(result.headers.get('Location')).toBe(
+      matches ? '/worlds/explore?lang=vi' : null
+    );
+    expect(Boolean(cookieValue(result, sessionCookie))).toBe(matches);
+  }
+});
+
+test.each([
+  ['en', 'Please start again'],
+  ['vi', 'Vui lòng bắt đầu lại'],
+])(
+  'lost or stale state offers one explicit %s sign-in',
+  async (lang, title) => {
+    const { callback, cookie, state } = await begin('/worlds/explore');
+    callback.searchParams.set(
+      'nextUrl',
+      `/worlds/explore?lang=${lang}&state=${state}`
+    );
+    const { fetch } = stubRedemption();
+    for (const value of [
+      '',
+      cookie + '; ' + cookie,
+      cookie.replace(state, 'x'.repeat(22)),
+    ]) {
+      const result = await handleWorldsSession(
+        new Request(callback, { headers: { cookie: value } }),
+        env
+      );
+      expect(result.status).toBe(401);
+      expect(result.headers.get('Location')).toBeNull();
+      expect(result.headers.getSetCookie()).toEqual([]);
+      const html = await result.text();
+      expect(html).toContain(title);
+      expect(html.match(/<button/g)).toHaveLength(1);
+      expect(html).toContain('action="/worlds/login"');
+      expect(html).not.toContain(handoffToken);
+      expect(html).not.toContain(state);
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  }
+);
+
+test('adding an account without a handoff offers a safe restart without redeeming', async () => {
+  const { callback, cookie, state } = await begin('/worlds/explore');
+  callback.searchParams.delete('token');
+  callback.searchParams.delete('targetApp');
+  const { fetch } = stubRedemption();
+  for (const url of [
+    callback,
+    new URL('/worlds/verify-token', origin),
+    new URL('/worlds/verify-token?nextUrl=//example.invalid', origin),
+  ]) {
+    const result = await handleWorldsSession(
+      new Request(url, { headers: { cookie } }),
+      env
+    );
+    expect(result.status).toBe(401);
+    expect(result.headers.get('Location')).toBeNull();
+    const html = await result.text();
+    expect(html).toContain(
+      url === callback ? 'Vui lòng bắt đầu lại' : 'Please start again'
+    );
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain('value="/worlds/explore');
+    expect(html).not.toContain('example.invalid');
+    expect(html).not.toContain(state);
+  }
+  expect(fetch).not.toHaveBeenCalled();
 });
