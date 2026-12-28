@@ -34,8 +34,9 @@ function ruleSeverity(run, result) {
     ),
   ];
   const rule =
-    rules.find((candidate) => candidate.id === result.ruleId) ??
-    run.tool?.driver?.rules?.[result.ruleIndex ?? result.rule?.index];
+    rules.find(
+      (candidate) => candidate.id === (result.ruleId ?? result.rule?.id)
+    ) ?? run.tool?.driver?.rules?.[result.ruleIndex ?? result.rule?.index];
   return (
     parseSeverity(rule?.properties?.['security-severity']) ?? unresolvedSeverity
   );
@@ -47,7 +48,7 @@ function findings(sarif) {
       const location = result.locations?.[0]?.physicalLocation;
       const artifact = location?.artifactLocation;
       const uri =
-        artifact?.uri ?? run.artifacts?.[artifact?.index]?.location?.uri ?? '';
+        artifact?.uri || run.artifacts?.[artifact?.index]?.location?.uri || '';
       const fingerprint =
         result.partialFingerprints?.primaryLocationLineHash ??
         `${uri}:${result.message?.text ?? ''}`;
@@ -321,6 +322,7 @@ async function baselineSarif({ category, headSha, ref, repo, queueBase }) {
           api + '/repos/' + repo + '/code-scanning/analyses/' + candidate.id,
           'application/sarif+json'
         );
+        // A corrupt eligible report stops selection. Never hide it with an older baseline.
         const expected = receipt(candidate, sarif, false);
         if (!(await completedProducer(api, repo, candidate, expected)))
           continue;

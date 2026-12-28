@@ -449,6 +449,7 @@ function queueHarness(
     missingBase = false,
     broken = false,
     missingOnly = false,
+    proofAttempt = 1,
     proof = (value) => value,
   } = {}
 ) {
@@ -509,6 +510,7 @@ function queueHarness(
   if (value)
     jobs.push({
       ...jobs[0],
+      run_attempt: proofAttempt,
       steps: [],
       name: (nightly ? 'codeql / ' : '') + 'CodeQL counts ' + value,
     });
@@ -555,6 +557,11 @@ function queueHarness(
   return run;
 }
 for (const [label, options] of [
+  ['receipt from another attempt', { proofAttempt: 2 }],
+  [
+    'stored count mismatch',
+    { baseline: complete([result('py/high', 'extra')], false) },
+  ],
   ['missing receipt', { proof: () => null }],
   ['wrong receipt commit', { proof: (v) => v.replace(baseSha, queueSha) }],
   ['wrong receipt language', { proof: (v) => v.replace('python', 'actions') }],
@@ -690,6 +697,31 @@ test('runner and stored counts must match, including duplicate locations and sev
   );
 });
 
+test('receipt resolves nested rule IDs and indexed paths before hashing', () => {
+  const analysis = { commit_sha: baseSha, category, id: 23, results_count: 1 };
+  const item = result('py/high', 'a');
+  const report = complete([item], false);
+  const value = () => receipt(analysis, report, false);
+  const expected = value();
+  item.rule = { id: item.ruleId };
+  delete item.ruleId;
+  assert.equal(value(), expected);
+  const run = report.runs[0];
+  run.tool.extensions[0].rules = [
+    { id: 'py/high', properties: { 'security-severity': '9.8' } },
+  ];
+  assert.notEqual(value(), expected);
+  run.tool.extensions[0].rules = rules;
+  run.artifacts = [{ location: { uri: 'pkg/a.py' } }];
+  const loc = item.locations[0].physicalLocation;
+  loc.artifactLocation = { index: 0 };
+  assert.equal(value(), expected);
+  loc.artifactLocation.uri = '';
+  assert.equal(value(), expected);
+  run.artifacts[0].location.uri = 'pkg/b.py';
+  assert.notEqual(value(), expected);
+});
+
 test('record-main compares the actual upload against runner output before writing', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'report-proof-'));
   const env = {
@@ -727,19 +759,41 @@ test('record-main compares the actual upload against runner output before writin
   let stored;
   const lines = [];
   t.mock.method(console, 'log', (line) => lines.push(line));
-  t.mock.method(global, 'fetch', async (url) => ({
-    ok: true,
-    json: async () =>
-      String(url).endsWith('/analyses/23') ? stored : [analysis],
-  }));
+  const root =
+    'https://api.github.com/repos/example/platform/code-scanning/analyses';
+  let listed = analysis;
+  t.mock.method(global, 'fetch', async (url) => {
+    if (String(url) === root + '/23')
+      return { ok: true, json: async () => stored };
+    assert.equal(String(url), root + '?sarif_id=' + env.UPLOAD_ID);
+    return { ok: true, json: async () => [listed] };
+  });
   const execute = () => main([dir, category, '--record-main']);
+  for (const change of [
+    { sarif_id: 'b'.repeat(36) },
+    { commit_sha: baseSha },
+    { category: '/language:actions' },
+    { ref: 'refs/heads/other' },
+  ]) {
+    listed = { ...analysis, ...change };
+    await assert.rejects(execute, /Wrong analysis/);
+    assert.equal(fs.existsSync(env.GITHUB_OUTPUT), false);
+  }
+  listed = analysis;
+  const processed = (items) => {
+    const report = complete(items, false);
+    report.runs[0].versionControlProvenance = [
+      { revisionId: queueSha, branch: env.GITHUB_REF },
+    ];
+    return report;
+  };
   for (const subset of [[], results.slice(1), [results[0], results[0]]]) {
-    stored = complete(subset);
+    stored = processed(subset);
     await assert.rejects(execute);
     assert.equal(fs.existsSync(env.GITHUB_OUTPUT), false);
     assert.deepEqual(lines, []);
   }
-  stored = complete(results);
+  stored = processed(results);
   stored.runs[0].versionControlProvenance[0].branch = 'refs/heads/other';
   await assert.rejects(execute, /incomplete/i);
   assert.equal(fs.existsSync(env.GITHUB_OUTPUT), false);
