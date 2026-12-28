@@ -66,11 +66,7 @@ export async function resourceDiskEnvironment(
   floorGiB = defaultResourceFloor
 ) {
   const thresholds = [
-    [
-      'TTR_RESOURCES_MIN_FREE_GIB',
-      floorGiB,
-      () => resourceDiskFloorGiB(env),
-    ],
+    ['TTR_RESOURCES_MIN_FREE_GIB', floorGiB, () => resourceDiskFloorGiB(env)],
     [
       'TTR_STORAGE_MIN_FREE',
       defaultStorageBytes,

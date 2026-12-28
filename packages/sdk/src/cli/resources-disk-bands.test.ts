@@ -37,6 +37,7 @@ import {
   resourceDiskStatus,
 } from './resources-disk-gate';
 import { queuedResourceCommand, resourceQueueStatus } from './resources-queue';
+import { installResourceShims } from './resources-setup';
 import {
   renderResourceStatus,
   resourceStatusDetails,
@@ -251,7 +252,8 @@ describe('queue with disk levels', () => {
   const low: DiskGate = {
     admit: false,
     unknown: false,
-    reason: '10.0 GiB free on the job volume; heavy jobs start again at 18.0 GiB',
+    reason:
+      '10.0 GiB free on the job volume; heavy jobs start again at 18.0 GiB',
     freeGiB: 10,
     resumeGiB: 18,
   };
@@ -318,6 +320,7 @@ describe('queue with disk levels', () => {
     'reapplies the $request GiB floor after policy change (off=$off)',
     { timeout: 25_000 },
     async ({ low, request, blocked, ready, off }) => {
+      await installResourceShims(home);
       await configure({
         diskBands: {
           ...bands,
