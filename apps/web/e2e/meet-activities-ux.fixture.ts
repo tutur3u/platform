@@ -171,7 +171,7 @@ test('hosts see "Close for everyone" in the same menu and it closes the activity
   expect(closed).toEqual(['tool:live-qa']);
 });
 
-test('presence shows in every activity header, on the Activities dock, and on participant tiles', async ({
+test('activity headers and the dock show presence without duplicating activity chips on tiles', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -197,8 +197,15 @@ test('presence shows in every activity header, on the Activities dock, and on pa
     page.locator('[data-activities-dock-presence] [data-presence-avatar]')
   ).toHaveCount(2);
 
-  // Participant tile shows the activity the participant is in.
+  // The document header identifies its participant. The tile shows their name only.
   await expect(
-    page.locator('[data-participant-activity="Live document"]')
+    page.locator(
+      `${DOC_PANE} [data-activity-presence="document"] [aria-label="Player 2"]`
+    )
   ).toBeVisible();
+  const tile = page.getByTestId(
+    'participant-00000000-0000-4000-8000-000000000001-camera'
+  );
+  await expect(tile.getByText('Player 2', { exact: true })).toBeVisible();
+  await expect(tile.locator('[data-participant-activity]')).toHaveCount(0);
 });
