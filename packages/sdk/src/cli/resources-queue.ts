@@ -279,13 +279,10 @@ export function chooseTicket(
   config: ResourceConfig,
   live: { path: string; owner: ResourceOwner }[],
   owners: ResourceOwner[],
-  now = Date.now(),
-  readyTicket?: string
+  now = Date.now()
 ) {
   // A job waiting for disk space must not hold up jobs on other volumes.
-  live = live.filter(
-    (entry) => !entry.owner.diskWait || entry.path === readyTicket
-  );
+  live = live.filter((entry) => !entry.owner.diskWait);
   // A waiter unable to read telemetry stays first for base capacity, but
   // cannot reserve a burst lane it has no evidence to use.
   if (owners.length >= resourceLanes(config))
@@ -354,8 +351,10 @@ export async function queuedResourceCommand(
   let gentle: string | undefined;
   const signalCodes = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
   const waiting = new AbortController();
+  let diskWait: ResourceOwner['diskWait'];
+  const expired = () => !!diskWait && Date.now() >= Date.parse(diskWait.until);
   const pause = (ms: number) => {
-    const until = owner.diskWait?.until;
+    const until = diskWait?.until;
     if (until) ms = Math.min(ms, Math.max(1, Date.parse(until) - Date.now()));
     return sleep(ms, undefined, { signal: waiting.signal }).catch(
       (error: unknown) => {
@@ -449,8 +448,7 @@ export async function queuedResourceCommand(
       // Disk waiters and the selected ticket probe outside the mutex.
       const banded = await bandedDisk(home);
       if (banded && owner.diskWait) banded.waiting = true;
-      const waited = owner.diskWait;
-      const expired = () => waited && Date.now() >= Date.parse(waited.until);
+      const waited = diskWait;
       const disk =
         !expired() && (waited || (await nextTicket(home)) === ticket)
           ? await diskCheck(commandCwd(originalArgs), env, undefined, banded)
@@ -466,13 +464,14 @@ export async function queuedResourceCommand(
       if (disk && !disk.admit && (waited || banded)) {
         const wait = nextDiskWait(waited, disk, banded?.bands);
         if (!wait) return 75;
+        diskWait = wait;
         owner.diskWait = wait;
         await withAdmission(
           home,
           () => atomicJson(ticket, owner),
-          () => Boolean(cancelled)
+          () => Boolean(cancelled) || expired()
         );
-
+        if (expired()) continue;
         if (Date.now() - diskAnnounced >= diskWaitPoll.reminderMs) {
           diskAnnounced = Date.now();
           process.stderr.write(
@@ -491,8 +490,6 @@ export async function queuedResourceCommand(
         await pause(diskWaitPoll.ms);
         continue;
       }
-      // Only this admission attempt can use its fresh successful probe.
-      const ready = waited && disk?.admit ? ticket : undefined;
       slot = await withAdmission(
         home,
         async () => {
@@ -507,6 +504,16 @@ export async function queuedResourceCommand(
             JSON.stringify(config.diskBands) !== JSON.stringify(banded?.bands)
           )
             return undefined;
+          // Restore queue order for every selector, then probe again before claiming.
+          if (owner.diskWait && disk?.admit && !expired()) {
+            delete owner.diskWait;
+            await atomicJson(ticket, owner);
+            announced = Date.now();
+            process.stderr.write(
+              '[ttr resources] disk space is back; the job is in the queue again\n'
+            );
+            return undefined;
+          }
           const policy = resourcePolicyKey(config);
           laneResourceConfig(config);
           const maxLanes = effectiveResourceLanes(config);
@@ -516,8 +523,7 @@ export async function queuedResourceCommand(
             state.legacy ||
             state.initializing ||
             live.some((ticket) => ticket.owner.scheduler !== 2) ||
-            chooseTicket(config, live, state.owners, Date.now(), ready) !==
-              ticket ||
+            chooseTicket(config, live, state.owners) !== ticket ||
             state.occupied.length >= maxLanes
           )
             return undefined;
@@ -554,8 +560,7 @@ export async function queuedResourceCommand(
             current.legacy ||
             current.initializing ||
             current.occupied.length >= maxLanes ||
-            chooseTicket(latest, fresh, current.owners, Date.now(), ready) !==
-              ticket ||
+            chooseTicket(latest, fresh, current.owners) !== ticket ||
             fresh.some((ticket) => ticket.owner.scheduler !== 2) ||
             (current.occupied.length >= lanes && !burst?.eligible)
           )
@@ -605,7 +610,6 @@ export async function queuedResourceCommand(
             await rmdir(path);
             return undefined;
           }
-          delete owner.diskWait;
           owner.startedAt = new Date().toISOString();
           // Record the claim for cleanup even if writing metadata fails.
           slot = path;
@@ -613,7 +617,7 @@ export async function queuedResourceCommand(
           await rm(ticket, { force: true });
           return path;
         },
-        () => Boolean(cancelled)
+        () => Boolean(cancelled) || expired()
       );
       if (!slot) {
         if (Date.now() - announced > 30_000) {

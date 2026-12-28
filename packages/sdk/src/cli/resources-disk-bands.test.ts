@@ -37,6 +37,7 @@ import {
   resourceDiskStatus,
 } from './resources-disk-gate';
 import { queuedResourceCommand, resourceQueueStatus } from './resources-queue';
+import { withAdmission } from './resources-slots';
 import { installResourceShims } from './resources-setup';
 import {
   renderResourceStatus,
@@ -463,6 +464,115 @@ describe('queue with disk levels', () => {
     expect(await running).toBe(75);
     await expect(readFile(marker)).rejects.toThrow();
     expect(await waiters()).toEqual([]);
+  });
+
+  it.each(['first refusal', 'recovery'])(
+    'expires during admission lock contention on %s',
+    { timeout: 15000 },
+    async (phase) => {
+      await configure({ diskBands: bands });
+      const locked = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      let holder: Promise<unknown> | undefined;
+      let probes = 0;
+      const running = job('', async () => {
+        if (phase === 'recovery' && probes++ === 0) return low;
+        holder = withAdmission(home, async () => {
+          locked.resolve();
+          await release.promise;
+        });
+        await locked.promise;
+        return phase === 'recovery' ? { admit: true, freeGiB: 90 } : low;
+      });
+      try {
+        await locked.promise;
+        await sleep(100);
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 241 * 60_000);
+        expect(
+          await Promise.race([running, sleep(2000).then(() => 'blocked')])
+        ).toBe(75);
+        expect(await waiters()).toEqual([]);
+      } finally {
+        release.resolve();
+        await holder;
+        await running;
+      }
+    }
+  );
+
+  it(
+    'keeps a recovered gentle waiter ahead of a newer healthy follower',
+    { timeout: 30000 },
+    async () => {
+      await configure({
+        diskBands: bands,
+        validationLanes: 2,
+        maxValidationLanes: 2,
+        vitestWorkers: 1,
+        buildJobs: 1,
+      });
+      const started = join(home, 'busy');
+      const release = join(home, 'release');
+      const order = join(home, 'order');
+      const append = (name: string) =>
+        `require('node:fs').appendFileSync(${JSON.stringify(order)},'${name}')`;
+      const healthy = async () => ({ admit: true as const, freeGiB: 90 });
+      const busy = job(
+        `${touch(started)};const t=setInterval(()=>{if(require('node:fs').existsSync(${JSON.stringify(release)}))clearInterval(t)},20)`,
+        healthy,
+        2
+      );
+      let a: Promise<number> | undefined;
+      let b: Promise<number> | undefined;
+      try {
+        await until(() =>
+          readFile(started).then(
+            () => true,
+            () => false
+          )
+        );
+        let checks = 0;
+        a = job(
+          append('A'),
+          async () =>
+            ++checks === 1
+              ? low
+              : { admit: true, freeGiB: 20, gentle: 'gentle' },
+          2
+        );
+        await until(async () => checks >= 2 && !(await waiters())[0]?.diskWait);
+        b = job(append('B'), healthy, 2);
+        await sleep(500);
+        await expect(readFile(order)).rejects.toThrow();
+        await writeFile(release, '');
+        expect(await a).toBe(0);
+        expect(await b).toBe(0);
+        expect([...(await readFile(order, 'utf8'))].sort()).toEqual(['A', 'B']);
+      } finally {
+        await writeFile(release, '');
+        await Promise.all([busy, a, b]);
+      }
+    }
+  );
+
+  it('rechecks recovery before claim and keeps the original deadline on relapse', async () => {
+    await configure({ diskBands: bands });
+    let checks = 0;
+    let untilAt = '';
+    const running = job('', async () => {
+      checks++;
+      if (checks === 2) {
+        untilAt = (await waiters())[0]!.diskWait!.until;
+        return { admit: true, freeGiB: 90 };
+      }
+      if (checks === 4) {
+        expect((await waiters())[0]?.diskWait?.until).toBe(untilAt);
+        vi.spyOn(Date, 'now').mockReturnValue(Date.parse(untilAt));
+      }
+      return low;
+    });
+    expect(await running).toBe(75);
+    expect(checks).toBe(4);
   });
 
   it('can be cancelled while it waits', async () => {
