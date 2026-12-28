@@ -41,6 +41,7 @@ const HEAVY_PR_WORKFLOWS = [
   'colab-cloudflare.yaml',
   'connected-mail-accounts-contract.yaml',
   'contacts-cloudflare.yaml',
+  'desktop-canary-rehearsal.yaml',
   'contacts-start-candidate.yaml',
   'coordination-cloudflare.yaml',
   'creator-identity-contract.yaml',
