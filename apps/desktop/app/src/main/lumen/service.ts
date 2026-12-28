@@ -1,3 +1,4 @@
+import { watchRecovery, type Tell } from './recovery.ts';
 import { join } from 'node:path';
 import {
   answerProjects,
@@ -13,6 +14,7 @@ import {
   type Contract,
   type Engine,
   type Session,
+  EngineRefused,
   startEngine,
   throwAway,
 } from './engine.ts';
@@ -38,6 +40,7 @@ export type LumenService = {
 
 export type LumenServiceHost = {
   nativeChatOnly?: boolean;
+  notifyRecovery?: Tell;
   /** Lumen's folder of this app, inside its own data folder. */
   folder: string;
   /** The engine's program, outside the archive. */
@@ -136,6 +139,8 @@ const PACKED: Contract = { native: true, version: null, format: SOURCE.format };
 export function createLumenService(host: LumenServiceHost): LumenService {
   let engine: Engine | null = null;
   let session: Session | null = null;
+  let blocked = false;
+  let monitoring: AbortController | undefined;
   let opening: Promise<boolean> | null = null;
   /** Everything that is stopping. Nothing starts before it is gone. */
   let ending: Promise<unknown> = Promise.resolve();
@@ -157,6 +162,8 @@ export function createLumenService(host: LumenServiceHost): LumenService {
 
   let reportActiveRefusal: (() => void) | undefined;
   const stop = () => {
+    monitoring?.abort();
+    monitoring = undefined;
     reportActiveRefusal = undefined;
     const last = engine;
     engine = null;
@@ -184,6 +191,21 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       return why === null && !isOver();
     };
     if (!(await trusted())) return false;
+    const refusedData = (error: unknown) => {
+      if (
+        error instanceof EngineRefused &&
+        error.why !== 'folder-is-a-link' &&
+        !blocked &&
+        turn === mine
+      ) {
+        blocked = true;
+        try {
+          host.notifyRecovery?.(error.why, [], () => !isOver());
+        } catch {
+          /* A window can be closing. Never retry the service. */
+        }
+      }
+    };
     let made: Engine;
     try {
       // Samples that an older version left behind when it was killed.
@@ -227,16 +249,33 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         offline: host.offline,
         contract: host.contract ?? PACKED,
       });
-    } catch {
+    } catch (error) {
+      // A missing file may be put back before the next explicit open.
+      if (
+        error instanceof EngineRefused &&
+        error.why === 'data-missing-or-damaged' &&
+        !isOver()
+      ) {
+        try {
+          host.notifyRecovery?.(error.why, [], () => !isOver());
+        } catch {
+          /* Window closed. */
+        }
+      }
       return false;
     }
     engine = made;
     reportActiveRefusal = verificationFailed;
     // It crashed, or somebody ended it. The next call may start another.
     void made.gone.then(() => {
-      if (engine === made) stop();
+      if (engine !== made) return;
+      if (made.refusal) refusedData(new EngineRefused(made.refusal));
+      stop();
     });
-    const found = await made.ready.catch(() => null);
+    const found = await made.ready.catch((error) => {
+      refusedData(error);
+      return null;
+    });
     // The files may have changed while it started, and the lock may have come.
     const isFine = found !== null && (await trusted());
     if (engine !== made) {
@@ -251,6 +290,17 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     }
     if (host.nativeChatOnly) nativeSession(found);
     session = found;
+    if (found.launch && host.notifyRecovery) {
+      monitoring = new AbortController();
+      watchRecovery(
+        found,
+        found.launch.home,
+        host.offline,
+        () => session === found && !isLocked(),
+        host.notifyRecovery,
+        monitoring.signal
+      );
+    }
     return true;
   };
 
@@ -293,7 +343,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     },
     open() {
       if (session) return Promise.resolve(true);
-      if (isLocked()) return Promise.resolve(false);
+      if (blocked || isLocked()) return Promise.resolve(false);
       if (opening) return opening;
       const mine: Promise<boolean> = start().finally(() => {
         if (opening === mine) opening = null;

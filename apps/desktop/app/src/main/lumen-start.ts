@@ -1,3 +1,4 @@
+import { recoveryWindow } from './lumen/recovery-window.ts';
 import { signedIdentity } from './engine/identity.ts';
 import { run } from './this-mac/gate.ts';
 import { existsSync } from 'node:fs';
@@ -36,6 +37,7 @@ export function prepareLumen(
   if (!isPackaged && !existsSync(engine)) return null;
   const made = createLumenService({
     nativeChatOnly: true,
+    notifyRecovery: recoveryWindow(() => current()?.window, appLanguage),
     ...(isPackaged
       ? {
           signedIdentity: () => signedIdentity(engine, run),

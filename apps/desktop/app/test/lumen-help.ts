@@ -98,12 +98,7 @@ export function aFolder(t: test.TestContext): string {
 export function aProgram(t: test.TestContext, engine = STAND_IN): string {
   const folder = aFolder(t);
   const guardian = readFileSync(GUARDIAN, 'utf8');
-  const passing = guardian.replace(
-    "service.once('exit', () => {",
-    "service.once('exit', (code) => {\n  if (code === 74 && !closing) process.exit(74);"
-  );
-  assert.notEqual(passing, guardian);
-  writeFileSync(join(folder, 'guardian.cjs'), passing);
+  writeFileSync(join(folder, 'guardian.cjs'), guardian);
   writeFileSync(join(folder, 'stand-in.cjs'), engine);
   const program = join(folder, 'lumen');
   writeFileSync(

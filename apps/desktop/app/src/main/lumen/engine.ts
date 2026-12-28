@@ -1,3 +1,5 @@
+import { EngineRefused, REFUSALS, type Refusal } from './refusal.ts';
+export { EngineRefused, type Refusal } from './refusal.ts';
 import {
   admitsNativeService,
   nativeContract,
@@ -45,21 +47,6 @@ const LAST_WORDS_MS = 1_500;
 /** A busy computer needs a moment for a program that is ended by force. */
 const END_LIMIT_MS = 5_000;
 
-export type Refusal = 'data-missing-or-damaged' | 'folder-is-a-link';
-/** Why the engine opened nothing, by the number it ended with. */
-const REFUSALS = new Map<number | null, Refusal>([
-  [74, 'data-missing-or-damaged'],
-]);
-
-/** Nothing was changed. Only a person can help, so nobody starts it again. */
-export class EngineRefused extends Error {
-  readonly why: Refusal;
-  constructor(why: Refusal) {
-    super(why);
-    this.why = why;
-  }
-}
-
 export type Session = {
   origin: string;
   /** Goes to Lumen's own page and nowhere else, never to a log. */
@@ -67,13 +54,11 @@ export type Session = {
   /** What the running engine calls itself, for example 0.7.0. */
   version?: string;
   readonly contract?: unknown;
+  readonly launch?: { readonly home: string };
 };
 
 export type Engine = {
-  /**
-   * Resolves once the engine answers. Rejects if it ends before, with an
-   * `EngineRefused` if it said why. `gone` resolves before that.
-   */
+  readonly refusal: Refusal | undefined;
   ready: Promise<Session>;
   /** Resolves when the engine is gone, whatever the reason. */
   gone: Promise<void>;
@@ -699,5 +684,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     throw why ? new EngineRefused(why) : error;
   });
   ready.catch(() => void stop());
-  return { ready, gone, stop };
+  return {
+    ready,
+    gone,
+    stop,
+    get refusal() {
+      return REFUSALS.get(code);
+    },
+  };
 }

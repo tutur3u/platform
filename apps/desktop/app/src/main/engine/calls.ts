@@ -42,7 +42,10 @@ export type Ways = {
   sent?: () => void;
 };
 
-async function readLimited(response: Response, most: number): Promise<string> {
+export async function readLimited(
+  response: Response,
+  most: number
+): Promise<string> {
   if (Number(response.headers.get('content-length')) > most)
     throw new Failed('too_large');
   const parts: Uint8Array[] = [];
@@ -84,6 +87,14 @@ export const shaped = <Value>(read: () => Value): Value => {
   }
 };
 
+const observers = new WeakMap<EngineNow, (project: string) => void>();
+export function observeProjects(
+  engine: EngineNow,
+  opened: (project: string) => void
+) {
+  observers.set(engine, opened);
+}
+
 /** Sends one request, and gives the answer unread once the engine agreed. */
 export async function open(
   engine: EngineNow,
@@ -109,7 +120,10 @@ export async function open(
     },
     ...(text !== undefined && { body: text }),
   });
-  if (response.ok) return response;
+  if (response.ok) {
+    if (project !== null) observers.get(engine)?.(project);
+    return response;
+  }
   const { status } = response;
   const said = errorIn(parsed(await readLimited(response, ERROR_BYTES)));
   // After an error of its own the engine may have done the work or not.

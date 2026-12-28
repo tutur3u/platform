@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { send } from '../src/main/engine/calls.ts';
+import { nativeContract } from '../src/main/engine/contract.ts';
+import {
+  recoveryCopies,
+  type Tell,
+  refusals,
+} from '../src/main/lumen/recovery.ts';
+import { createLumenService } from '../src/main/lumen/service.ts';
+import { aFolder, aProgram, letSay, until } from './lumen-help.ts';
+
+const projectId = '8ccd4423-4b74-4974-9c6f-c14ea9294cea';
+const copyId = '2026-12-28T15-33-45.004Z-x3d8ZA';
+const child = { projectId, copyId };
+const noWindows = { skip: process.platform === 'win32', timeout: 60000 };
+function pair(home: string) {
+  const dir = join(home, 'crash-copies', copyId);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  for (const name of ['lumen.db', 'lumen.db-wal'])
+    writeFileSync(join(dir, name), 'sample', { mode: 0o600 });
+  return dir;
+}
+
+test(
+  'only complete, unchanged pairs in the named project can be revealed',
+  noWindows,
+  (t) => {
+    const home = aFolder(t);
+    const root = pair(home);
+    const nested = pair(join(home, 'projects', projectId));
+    const entries = [
+      child,
+      { projectId: null, copyId },
+      child,
+      {},
+      null,
+      { projectId: '../..', copyId },
+      { projectId, copyId: '../' + copyId },
+    ];
+    const actions = recoveryCopies(home, entries);
+    assert.deepEqual(
+      actions.map((action) => action()),
+      [nested, root]
+    );
+    renameSync(nested, nested + '.old');
+    pair(join(home, 'projects', projectId));
+    assert.equal(actions[0]?.(), null);
+    const wal = join(root, 'lumen.db-wal');
+    renameSync(wal, wal + '.old');
+    assert.equal(actions[1]?.(), null);
+    symlinkSync(wal + '.old', wal);
+    assert.deepEqual(recoveryCopies(home, [{ projectId: null, copyId }]), []);
+    renameSync(join(home, 'projects'), join(home, 'other'));
+    symlinkSync(join(home, 'other'), join(home, 'projects'));
+    assert.deepEqual(recoveryCopies(home, entries), []);
+  }
+);
+
+function fixture(t: test.TestContext, engine = aProgram(t)) {
+  const folder = join(aFolder(t), 'Lumen');
+  const data = join(folder, 'data');
+  const notices: Parameters<Tell>[] = [];
+  let starts = 0;
+  const service = createLumenService({
+    folder,
+    engine,
+    offline: true,
+    keychain: false,
+    language: 'en',
+    nativeChatOnly: true,
+    async refused() {
+      starts++;
+      return null;
+    },
+    async ask() {
+      return assert.fail('blocking dialog');
+    },
+    notifyRecovery(...args) {
+      notices.push(args);
+      return true;
+    },
+  });
+  t.after(() => service.close());
+  const meta = (extra: object) =>
+    letSay(data, 'meta.json', {
+      contract: nativeContract,
+      features: ['keys', 'offline'],
+      ...extra,
+    });
+  return { service, notices, data, meta, starts: () => starts };
+}
+
+test(
+  'each refused service exit explains the next step once and blocks auto-restart',
+  noWindows,
+  async (t) => {
+    for (const [code, kind] of [
+      [74, 'data-missing-or-damaged'],
+      [75, 'no-earlier-records'],
+      [76, 'copy-failed'],
+    ] as const) {
+      const { service, notices, starts } = fixture(
+        t,
+        aProgram(t, 'process.exit(' + code + ');')
+      );
+      assert.equal(await service.open(), false);
+      assert.equal(await service.open(), false);
+      assert.equal(starts(), 1);
+      assert.deepEqual(
+        notices.map(([why, list]) => [why, list.length]),
+        [[kind, 0]]
+      );
+      assert.ok(refusals[kind].en && refusals[kind].vi);
+    }
+  }
+);
+
+test(
+  'opening a child after startup triggers one notice, never a guess at the root',
+  noWindows,
+  async (t) => {
+    const { service, notices, data, meta } = fixture(t);
+    meta({});
+    assert.equal(await service.open(), true);
+    const session = service.session;
+    assert.ok(session);
+    const dir = pair(join(data, 'projects', projectId));
+    meta({ recovery: 'copy_kept', recoveries: [child] });
+    const open = () =>
+      send(
+        session,
+        { method: 'GET', path: '/api/chat/sample' },
+        projectId,
+        { sends: 128, takes: 65536 },
+        AbortSignal.timeout(3000)
+      );
+    await Promise.all([open(), open()]);
+    assert.ok(await until(() => notices.length === 1));
+    assert.equal(notices[0]?.[0], 'copy_kept');
+    assert.equal(notices[0]?.[1][0]?.(), dir);
+    await open();
+    await service.close();
+    assert.equal(notices[0]?.[2](), false);
+    assert.equal(notices.length, 1);
+    meta({ recovery: 'copy_kept' });
+    assert.equal(await service.open(), true);
+    assert.ok(await until(() => notices.length === 2));
+    assert.deepEqual(notices[1]?.[1], []);
+  }
+);
+
+test('both languages distinguish the three stops and only offer known copies', async (t) => {
+  const { registerHooks } = await import('node:module');
+  const hooks = registerHooks({
+    resolve(name, context, next) {
+      if (name === 'electron')
+        return {
+          url: new URL('./fake-electron.ts', import.meta.url).href,
+          format: 'module-typescript',
+          shortCircuit: true,
+        };
+      return next(name, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { noticePage } = await import('../src/main/lumen/recovery-window.ts');
+  for (const language of ['en', 'vi'] as const) {
+    assert.match(
+      noticePage('data-missing-or-damaged', language, 0),
+      /missing or damaged|bị thiếu hoặc hỏng/
+    );
+    assert.match(
+      noticePage('no-earlier-records', language, 0),
+      /lumen\.db .*lumen\.db-wal/
+    );
+    assert.match(
+      noticePage('copy-failed', language, 0),
+      /free space and folder permissions|dung lượng trống và quyền/
+    );
+    const warning = noticePage('copy_kept', language, 0);
+    assert.match(warning, /last change before the crash|Thay đổi cuối cùng/);
+    assert.match(warning, /Dismiss|Đóng/);
+    assert.doesNotMatch(warning, /Show the copy|Xem bản sao/);
+    const several = noticePage('copy_kept', language, 2);
+    assert.match(several, /Show the copy 2|Xem bản sao 2/);
+    assert.doesNotMatch(several, /lumen\.db|crash-copies|<script/);
+  }
+});

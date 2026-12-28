@@ -214,6 +214,10 @@ test('an engine that refuses its data says so', noWindows, async (t) => {
   for (const [engineCode, why] of [
     [early(74), 'data-missing-or-damaged'],
     [late(74), 'data-missing-or-damaged'],
+    [early(75), 'no-earlier-records'],
+    [late(75), 'no-earlier-records'],
+    [early(76), 'copy-failed'],
+    [late(76), 'copy-failed'],
     [early(1), null],
     [late(73), null],
   ] as const) {
