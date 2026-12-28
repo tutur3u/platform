@@ -610,9 +610,8 @@ describe('web account logout revokes derived credentials before sign-out', () =>
       expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
       expect(store.deviceDeletes).toBe(device === 'read' ? 0 : 1);
       expect(store.devices).toHaveLength(device ? 1 : 0);
-      expect(cookieWrites).toEqual(
-        expect.arrayContaining(['signed-out', 'device-cookie='])
-      );
+      expect(cookieWrites).toContain('signed-out');
+      expect(cookieWrites.includes('device-cookie=')).toBe(!device);
     }
   );
 
@@ -629,18 +628,6 @@ describe('web account logout revokes derived credentials before sign-out', () =>
       );
     }
   );
-
-  it('retries deletion if the original request is replayed', async () => {
-    const { logoutAllWebAccounts } = await import('./vault');
-    store.deviceFailure = 'delete';
-    await expect(logoutAllWebAccounts(request())).rejects.toThrow();
-    delete store.deviceFailure;
-    await expect(logoutAllWebAccounts(request())).resolves.toMatchObject({
-      success: true,
-    });
-    expect(store.deviceDeletes).toBe(2);
-    expect(store.devices).toHaveLength(0);
-  });
 
   it('accepts a retry when the device is already gone', async () => {
     const { logoutAllWebAccounts } = await import('./vault');

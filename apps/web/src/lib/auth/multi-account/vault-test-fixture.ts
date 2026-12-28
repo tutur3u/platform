@@ -1,4 +1,5 @@
 import 'server-only';
+import type { NextRequest, NextResponse } from 'next/server';
 import { vi } from 'vitest';
 import { BASE_URL } from '@/constants/common';
 
@@ -52,6 +53,11 @@ export const store: {
   rejectUpserts: boolean;
   deviceFailure?: 'read' | 'delete' | 'throw';
   deviceDeletes: number;
+  cookies?: {
+    get: NextRequest['cookies']['get'];
+    getAll: NextRequest['cookies']['getAll'];
+    set: NextResponse['cookies']['set'];
+  };
   cookieFailure?: 'session' | 'device';
   vaultConfigured: boolean;
 } = {
@@ -248,15 +254,17 @@ const cookieWrites = vi.hoisted(() => new Array<string>());
 const rpc = vi.hoisted(() => vi.fn());
 
 vi.mock('next/headers', () => ({
-  cookies: () =>
-    Promise.resolve({
+  cookies: async () => {
+    if (store.cookies) return store.cookies;
+    return {
       get: (name: string) =>
         name === 'device-cookie' ? { value: 'device-1.secret-1' } : undefined,
       set: (name: string, value: string) => {
         if (store.cookieFailure === 'device') throw new Error('cookie failed');
         cookieWrites.push(`${name}=${value}`);
       },
-    }),
+    };
+  },
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -266,7 +274,13 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       schema: () => ({ from: (table: string) => new FakeQuery(table) }),
     }),
   createClient: () => Promise.resolve({ auth, rpc }),
-  clearAccountSwitchSession: async () => {
+  clearAccountSwitchSession: async (request: Request) => {
+    if (store.cookies) {
+      const server = await vi.importActual<
+        typeof import('@tuturuuu/supabase/next/server')
+      >('@tuturuuu/supabase/next/server');
+      return server.clearAccountSwitchSession(request);
+    }
     if (store.cookieFailure === 'session') throw new Error('session failed');
     cookieWrites.push('signed-out');
   },

@@ -26,7 +26,8 @@ export async function completeLogoutAll(
   ]);
   const local = await Promise.allSettled([
     clearAccountSwitchSession(request),
-    clearDeviceCookie(request),
+    // A failed device lookup or deletion needs the original credential on retry.
+    remote[1].status === 'fulfilled' && clearDeviceCookie(request),
   ]);
   if ([...remote, ...local].some((result) => result.status === 'rejected')) {
     throw new Error('Account logout incomplete');
