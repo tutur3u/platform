@@ -100,29 +100,6 @@ export type HiveNpcRow = {
   server_id: string;
   settings: Json;
   status?: string;
-  system_prompt: string | null;
-};
-
-export type HiveMemberRow = {
-  created_at: string;
-  enabled: boolean;
-  id: string;
-  notes: string | null;
-  user_id: string;
-};
-
-export type HiveAccessRequestRow = {
-  created_at: string;
-  email: string | null;
-  id: string;
-  note: string | null;
-  requested_at: string;
-  resolution_note: string | null;
-  resolved_at: string | null;
-  resolved_by: string | null;
-  status: 'approved' | 'pending' | 'rejected';
-  updated_at: string;
-  user_id: string;
 };
 
 export type HiveResearchSessionRow = {
@@ -181,33 +158,7 @@ export function mapHiveNpc(row: HiveNpcRow) {
     serverId: row.server_id,
     settings: row.settings ?? {},
     status: row.status ?? 'active',
-    systemPrompt: row.system_prompt ?? '',
-  };
-}
-
-export function mapHiveMember(row: HiveMemberRow) {
-  return {
-    createdAt: row.created_at,
-    enabled: row.enabled,
-    id: row.id,
-    notes: row.notes,
-    userId: row.user_id,
-  };
-}
-
-export function mapHiveAccessRequest(row: HiveAccessRequestRow) {
-  return {
-    createdAt: row.created_at,
-    email: row.email,
-    id: row.id,
-    note: row.note,
-    requestedAt: row.requested_at,
-    resolutionNote: row.resolution_note,
-    resolvedAt: row.resolved_at,
-    resolvedBy: row.resolved_by,
-    status: row.status,
-    updatedAt: row.updated_at,
-    userId: row.user_id,
+    systemPrompt: '',
   };
 }
 
@@ -227,65 +178,8 @@ export function mapHiveResearchSession(row: HiveResearchSessionRow) {
   };
 }
 
-const MEMBER_COLUMNS = 'id, user_id, enabled, notes, created_at';
-const REQUEST_COLUMNS =
-  'id, user_id, email, note, status, requested_at, resolved_at, resolved_by, resolution_note, created_at, updated_at';
 const SERVER_COLUMNS =
   'id, name, slug, description, enabled, max_players, total_currency, settings, ollama_state, created_at';
-
-export async function getHiveMemberByUserId(userId: string) {
-  const db = await labsDb();
-  return read<HiveMemberRow | null>(
-    db
-      .from('worlds_labs_members')
-      .select(MEMBER_COLUMNS)
-      .eq('user_id', userId)
-      .maybeSingle()
-  );
-}
-
-export async function getHiveAccessRequestByUserId(userId: string) {
-  const db = await labsDb();
-  return read<HiveAccessRequestRow | null>(
-    db
-      .from('worlds_labs_access_requests')
-      .select(REQUEST_COLUMNS)
-      .eq('user_id', userId)
-      .maybeSingle()
-  );
-}
-
-export async function upsertHiveAccessRequest(input: {
-  email?: string | null;
-  note?: string | null;
-  userId: string;
-}) {
-  const current = await getHiveAccessRequestByUserId(input.userId);
-  const db = await labsDb();
-  const now = new Date().toISOString();
-
-  return read<HiveAccessRequestRow | null>(
-    db
-      .from('worlds_labs_access_requests')
-      .upsert(
-        {
-          email: input.email ?? current?.email ?? null,
-          note: input.note ?? null,
-          requested_at:
-            current?.status === 'pending' ? current.requested_at : now,
-          resolution_note: null,
-          resolved_at: null,
-          resolved_by: null,
-          status: 'pending',
-          updated_at: now,
-          user_id: input.userId,
-        },
-        { onConflict: 'user_id' }
-      )
-      .select(REQUEST_COLUMNS)
-      .maybeSingle()
-  );
-}
 
 export async function listHiveServers(isAdmin: boolean) {
   const db = await labsDb();
@@ -333,7 +227,7 @@ export async function getHiveSnapshot(serverId: string) {
       readAll<HiveNpcRow>(() =>
         forServer(
           'worlds_labs_npcs',
-          'id, server_id, name, role, model, backstory, system_prompt, memory_enabled, backstory_enabled, custom_prompt_enabled, position, settings, status, created_at'
+          'id, server_id, name, role, model, backstory, memory_enabled, backstory_enabled, custom_prompt_enabled, position, settings, status, created_at'
         )
           .order('created_at')
           .order('id')

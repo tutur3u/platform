@@ -1,3 +1,8 @@
+import { autoImplementMethods } from 'next/dist/server/route-modules/app-route/helpers/auto-implement-methods';
+import { routeFamily } from '../../../../../../gateway/src/web-route-table';
+import { manifest } from '../../../../../../gateway/src/manifest';
+import { createHandler, type Env } from '../../../../../../gateway/src/worker';
+import { serveLabsPage } from '../../../../../../worlds/src/labs-page';
 import {
   APP_LOGOUT_COOKIE_NAME,
   APP_SESSION_COOKIE_NAME,
@@ -80,7 +85,14 @@ const enabledServer = {
   total_currency: 100,
 };
 
-function stubAuth(role: 'none' | 'no-hive' | 'member' | 'admin') {
+type Role =
+  | 'none'
+  | 'ordinary'
+  | 'member'
+  | 'disabled'
+  | 'admin'
+  | 'lookup-error';
+function stubAuth(role: Role) {
   mocks.createClient.mockResolvedValue({
     auth: {
       getUser: vi.fn().mockResolvedValue({
@@ -95,7 +107,7 @@ function stubAuth(role: 'none' | 'no-hive' | 'member' | 'admin') {
     },
   });
   mocks.getMember.mockResolvedValue(
-    role === 'member'
+    role === 'member' || role === 'disabled'
       ? {
           created_at: '2026-12-28T00:00:00Z',
           enabled: true,
@@ -111,10 +123,13 @@ function stubAuth(role: 'none' | 'no-hive' | 'member' | 'admin') {
         eq: vi.fn(() => ({
           maybeSingle: vi.fn().mockResolvedValue({
             data:
-              role === 'admin'
-                ? { allow_role_management: true, enabled: true }
-                : null,
-            error: null,
+              role === 'admin' || role === 'disabled'
+                ? { allow_role_management: true, enabled: role === 'admin' }
+                : role === 'ordinary'
+                  ? { allow_role_management: false, enabled: true }
+                  : null,
+            error:
+              role === 'lookup-error' ? { message: 'fixture error' } : null,
           }),
         })),
       })),
@@ -151,19 +166,6 @@ beforeEach(() => {
   mocks.isSuspended.mockResolvedValue(false);
   mocks.getMember.mockResolvedValue(null);
   mocks.getAccessRequest.mockResolvedValue(null);
-  mocks.upsertAccessRequest.mockResolvedValue({
-    created_at: '2026-12-28T00:00:00Z',
-    email: 'no-hive@example.com',
-    id: 'req-1',
-    note: 'Research',
-    requested_at: '2026-12-28T00:00:00Z',
-    resolution_note: null,
-    resolved_at: null,
-    resolved_by: null,
-    status: 'pending',
-    updated_at: '2026-12-28T00:00:00Z',
-    user_id: USER_ID,
-  });
   mocks.listServers.mockResolvedValue([enabledServer]);
   mocks.getServer.mockResolvedValue(enabledServer);
   mocks.getSnapshot.mockResolvedValue({
@@ -198,112 +200,168 @@ beforeEach(() => {
   ]);
 });
 
-describe('Web Labs Hive routes — access boundaries', () => {
-  it('exposes only the methods Labs requires', () => {
-    expect('POST' in serversRoute).toBe(false);
-    expect('PATCH' in snapshotRoute).toBe(false);
-    expect('DELETE' in snapshotRoute).toBe(false);
-    expect('POST' in sessionsRoute).toBe(false);
+const accessPath = '/api/v1/hive/access-requests/me';
+const serversPath = '/api/v1/hive/servers';
+const snapshotPath = `${serversPath}/${SERVER_ID}`;
+const sessionsPath = `${snapshotPath}/research-sessions`;
+const apiRoutes = new Map([
+  [accessPath, autoImplementMethods(accessMeRoute)],
+  [serversPath, autoImplementMethods(serversRoute)],
+  [
+    snapshotPath,
+    autoImplementMethods({
+      ...snapshotRoute,
+      GET: (request) => snapshotRoute.GET(request, serverParams()),
+    }),
+  ],
+  [
+    sessionsPath,
+    autoImplementMethods({
+      ...sessionsRoute,
+      GET: (request) => sessionsRoute.GET(request, serverParams()),
+    }),
+  ],
+]);
+
+// Dispatch real route exports with Next's HEAD, OPTIONS and 405 defaults.
+// Only the database, identity and final Start render are fixtures.
+async function api(request: Request): Promise<Response> {
+  const methods = apiRoutes.get(new URL(request.url).pathname);
+  if (!methods) return new Response(null, { status: 404 });
+  const method = methods[request.method as keyof typeof methods];
+  const response = await method(new NextRequest(request), {});
+  if (!(response instanceof Response)) throw new Error('Invalid Labs response');
+  return response;
+}
+
+function setup(mode: 'direct' | 'gateway') {
+  const render = vi.fn(() => new Response('manager workspace'));
+  const gateway = createHandler({
+    manifest,
+    now: () => 0,
+    cache: () => ({
+      match: async () => undefined,
+      put: async () => {
+        throw new Error('unexpected cache write');
+      },
+    }),
   });
-
-  it('rejects unauthenticated requests with 401 across every route', async () => {
-    stubAuth('none');
-
-    const responses = await Promise.all([
-      accessMeRoute.GET(nextReq('/api/v1/hive/access-requests/me')),
-      accessMeRoute.POST(
-        nextReq('/api/v1/hive/access-requests/me', 'POST', { note: 'hi' })
+  const env: Env = {
+    PUBLIC_HOST: 'tuturuuu.com',
+    GATEWAY_WEB_FAMILIES: 'api-core',
+    WEB_FAMILY_API_CORE: { fetch: api },
+    WEB_FAMILY_WEB_REST: {
+      fetch: async () => new Response(null, { status: 404 }),
+    },
+    GATEWAY_MOUNTED_PATHS: '/worlds/*',
+    MOUNT_WORLDS: { fetch: page },
+  };
+  async function send(request: Request): Promise<Response> {
+    if (mode === 'gateway') return gateway(request, env);
+    return new URL(request.url).pathname.startsWith('/worlds/')
+      ? page(request)
+      : api(request);
+  }
+  async function page(request: Request): Promise<Response> {
+    return serveLabsPage(request, render, send);
+  }
+  return {
+    render,
+    call: (path: string, method = 'GET') =>
+      send(
+        new Request('https://tuturuuu.com' + path, {
+          method,
+          headers: { cookie: 'sb-labs-fixture-auth-token=session' },
+        })
       ),
-      serversRoute.GET(nextReq('/api/v1/hive/servers')),
-      snapshotRoute.GET(
-        nextReq(`/api/v1/hive/servers/${SERVER_ID}`),
-        serverParams()
-      ),
-      sessionsRoute.GET(
-        nextReq(`/api/v1/hive/servers/${SERVER_ID}/research-sessions`),
-        serverParams()
-      ),
-    ]);
+  };
+}
 
-    for (const res of responses) expect(res.status).toBe(401);
-    expect(mocks.listServers).not.toHaveBeenCalled();
-    expect(mocks.getSnapshot).not.toHaveBeenCalled();
-    expect(mocks.listResearchSessions).not.toHaveBeenCalled();
-  });
-
-  it('rejects a signed-in user without Hive access on server routes and allows self access-requests', async () => {
-    stubAuth('no-hive');
-
-    const [serversRes, snapRes, sessionsRes] = await Promise.all([
-      serversRoute.GET(nextReq('/api/v1/hive/servers')),
-      snapshotRoute.GET(
-        nextReq(`/api/v1/hive/servers/${SERVER_ID}`),
-        serverParams()
-      ),
-      sessionsRoute.GET(
-        nextReq(`/api/v1/hive/servers/${SERVER_ID}/research-sessions`),
-        serverParams()
-      ),
-    ]);
-    for (const res of [serversRes, snapRes, sessionsRes]) {
-      expect(res.status).toBe(403);
-    }
-
-    const meGet = await accessMeRoute.GET(
-      nextReq('/api/v1/hive/access-requests/me')
-    );
-    expect(meGet.status).toBe(200);
-    expect(await meGet.json()).toMatchObject({
-      hasAccess: false,
-      status: 'none',
-    });
-
-    const mePost = await accessMeRoute.POST(
-      nextReq('/api/v1/hive/access-requests/me', 'POST', { note: 'Research' })
-    );
-    expect(mePost.status).toBe(200);
-    expect(await mePost.json()).toMatchObject({
-      hasAccess: false,
-      status: 'pending',
-    });
-
-    const badPost = await accessMeRoute.POST(
-      nextReq('/api/v1/hive/access-requests/me', 'POST', { note: 123 })
-    );
-    expect(badPost.status).toBe(400);
-  });
-
-  it('lets an enabled Labs member and a platform admin read', async () => {
-    stubAuth('member');
-
-    for (const role of ['member', 'admin'] as const) {
-      stubAuth(role);
-      const responses = await Promise.all([
-        serversRoute.GET(nextReq('/api/v1/hive/servers')),
-        snapshotRoute.GET(
-          nextReq(`/api/v1/hive/servers/${SERVER_ID}`),
-          serverParams()
-        ),
-        sessionsRoute.GET(
-          nextReq(`/api/v1/hive/servers/${SERVER_ID}/research-sessions`),
-          serverParams()
-        ),
-      ]);
-      for (const res of responses) expect(res.status).toBe(200);
-
-      const me = await accessMeRoute.GET(
-        nextReq('/api/v1/hive/access-requests/me')
+describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
+  it.each([
+    ['none', 401],
+    ['ordinary', 403],
+    ['member', 403],
+    ['disabled', 403],
+    ['lookup-error', 500],
+    ['admin', 200],
+  ] as const)('checks every route and page for %s', async (role, status) => {
+    stubAuth(role);
+    const { call, render } = setup(mode);
+    for (const method of ['GET', 'HEAD']) {
+      for (const path of apiRoutes.keys()) {
+        const res = await call(path, method);
+        expect(res.status).toBe(status);
+        expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+        if (mode === 'gateway')
+          expect(res.headers.get('x-gateway-family')).toBe('api-core');
+        if (status !== 200)
+          expect(await res.text()).not.toMatch(
+            /Alpha|Run 1|systemPrompt|fixture error/
+          );
+      }
+      const page = await call('/worlds/labs', method);
+      expect(page.status).toBe(status === 500 ? 503 : status);
+      expect(page.headers.get('Cache-Control')).toContain('no-store');
+      expect((await call('/worlds/labs/request-access', method)).status).toBe(
+        404
       );
-      expect(await me.json()).toMatchObject({
-        hasAccess: true,
-        status: 'approved',
+    }
+    if (status !== 200) {
+      expect(render).not.toHaveBeenCalled();
+      expect(mocks.listServers).not.toHaveBeenCalled();
+      expect(mocks.getServer).not.toHaveBeenCalled();
+      expect(mocks.getSnapshot).not.toHaveBeenCalled();
+      expect(mocks.listResearchSessions).not.toHaveBeenCalled();
+    } else {
+      expect(render).toHaveBeenCalledTimes(2);
+      expect(await (await call(serversPath)).json()).toMatchObject({
+        isAdmin: true,
+        servers: [{ name: 'Alpha' }],
+      });
+      expect(await (await call(accessPath)).json()).toMatchObject({
+        isAdmin: true,
+        request: null,
+        member: null,
       });
     }
+    expect(mocks.getMember).not.toHaveBeenCalled();
+    expect(mocks.getAccessRequest).not.toHaveBeenCalled();
     expect(mocks.upsertAccessRequest).not.toHaveBeenCalled();
   });
 
+  it('does not offer writes, access requests or imports even to managers', async () => {
+    stubAuth('admin');
+    const { call } = setup(mode);
+    for (const path of apiRoutes.keys()) {
+      const options = await call(path, 'OPTIONS');
+      expect(options.status).toBe(204);
+      expect(options.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+      for (const method of ['POST', 'PATCH', 'PUT', 'DELETE'])
+        expect((await call(path, method)).status).toBe(405);
+    }
+    expect(
+      routeFamily(snapshotPath + '/mind-simulations', manifest.locales)
+    ).toBe('web-rest');
+    expect(
+      (await call(snapshotPath + '/mind-simulations', 'POST')).status
+    ).toBe(404);
+    for (const path of [
+      serversPath + '/%00',
+      serversPath + '/%zz',
+      serversPath + '/%2F',
+    ]) {
+      expect([400, 404]).toContain((await call(path)).status);
+    }
+    expect(mocks.upsertAccessRequest).not.toHaveBeenCalled();
+    expect(mocks.listServers).not.toHaveBeenCalled();
+    expect(mocks.getSnapshot).not.toHaveBeenCalled();
+  });
+});
+
+describe('Web Labs Hive routes — access boundaries', () => {
   it('keeps a website session that carries another app cookie', async () => {
-    stubAuth('member');
+    stubAuth('admin');
     const foreign = createAppSessionToken({
       targetApp: 'mail',
       userId: USER_ID,
@@ -320,7 +378,7 @@ describe('Web Labs Hive routes — access boundaries', () => {
   });
 
   it('refuses a signed-out browser with a leftover app token', async () => {
-    stubAuth('member');
+    stubAuth('admin');
     const leftover = createAppSessionToken({
       targetApp: 'hive',
       userId: USER_ID,
@@ -337,8 +395,8 @@ describe('Web Labs Hive routes — access boundaries', () => {
     expect(mocks.listServers).not.toHaveBeenCalled();
   });
 
-  it('refuses a suspended member', async () => {
-    stubAuth('member');
+  it('refuses a suspended manager', async () => {
+    stubAuth('admin');
     mocks.isSuspended.mockResolvedValue(true);
 
     const res = await serversRoute.GET(nextReq('/api/v1/hive/servers'));
@@ -347,13 +405,13 @@ describe('Web Labs Hive routes — access boundaries', () => {
     expect(mocks.listServers).not.toHaveBeenCalled();
   });
 
-  it('returns bytea CRDT columns as base64', async () => {
-    stubAuth('member');
+  it('returns bytea CRDT columns as base64 and omits NPC system instructions', async () => {
+    stubAuth('admin');
     mocks.getSnapshot.mockResolvedValueOnce({
       crops: [],
       events: [],
       inventories: [],
-      npcs: [],
+      npcs: [{ id: 'npc', system_prompt: 'sensitive fixture' }],
       server: enabledServer,
       state: {
         crdt_state: '\\x010203',
@@ -372,11 +430,12 @@ describe('Web Labs Hive routes — access boundaries', () => {
 
     expect(await res.json()).toMatchObject({
       crdt: { state: 'AQID', stateVector: '/wA=' },
+      npcs: [{ id: 'npc', systemPrompt: '' }],
     });
   });
 
-  it('rejects malformed, missing, and hidden server IDs with 404 before querying data', async () => {
-    stubAuth('member');
+  it('rejects malformed IDs before reads and returns 404 for missing servers', async () => {
+    stubAuth('admin');
 
     for (const badId of ['not-a-uuid', '../evil']) {
       expect(
@@ -404,7 +463,7 @@ describe('Web Labs Hive routes — access boundaries', () => {
       events: [],
       inventories: [],
       npcs: [],
-      server: { ...enabledServer, enabled: false },
+      server: null,
       state: null,
       warehouses: [],
     });
@@ -417,7 +476,7 @@ describe('Web Labs Hive routes — access boundaries', () => {
       ).status
     ).toBe(404);
 
-    mocks.getServer.mockResolvedValueOnce({ ...enabledServer, enabled: false });
+    mocks.getServer.mockResolvedValueOnce(null);
     expect(
       (
         await sessionsRoute.GET(

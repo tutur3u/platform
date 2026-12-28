@@ -1,12 +1,7 @@
-import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { LabsBudgetBanner } from './LabsBudgetBanner.tsx';
-import {
-  type LabsImportableBoard,
-  LabsMindImportDialog,
-} from './LabsMindImportDialog.tsx';
 import {
   type LabsEconomySummary,
   type LabsNpcAgent,
@@ -36,12 +31,6 @@ export type WorldsLabsWorkspaceViewProps = {
   agents: readonly LabsNpcAgent[];
   economy?: LabsEconomySummary | null;
   sessions: readonly ResearchSession[];
-  importableBoards: readonly LabsImportableBoard[];
-  /** A Mind handoff opens the import dialog with this board selected. */
-  initialImportBoardId?: string | null;
-  onImportBoard: (boardId: string) => Promise<void>;
-  /** False disables Mind import and says so beside the button. */
-  importAvailable?: boolean;
 };
 
 export function WorldsLabsWorkspaceView({
@@ -54,19 +43,11 @@ export function WorldsLabsWorkspaceView({
   agents,
   economy,
   sessions,
-  importableBoards,
-  initialImportBoardId,
-  onImportBoard,
-  importAvailable = true,
 }: WorldsLabsWorkspaceViewProps) {
   const copy = resolveLabsCopy(locale, overrides);
   const id = useId();
   const [query, setQuery] = useState('');
-  const [importing, setImporting] = useState(
-    importAvailable && Boolean(initialImportBoardId && selectedServerId)
-  );
   const visibleSessions = filterSessions(sessions, query);
-  const importButton = useRef<HTMLButtonElement>(null);
   const timelineMessage =
     sessions.length === 0
       ? copy.timelineEmpty
@@ -108,24 +89,7 @@ export function WorldsLabsWorkspaceView({
               </select>
             </div>
           )}
-          <Button
-            ref={importButton}
-            type="button"
-            disabled={!importAvailable || !selectedServerId}
-            aria-describedby={importAvailable ? undefined : `${id}-import-off`}
-            onClick={() => setImporting(true)}
-          >
-            {copy.importBoard}
-          </Button>
         </div>
-        {!importAvailable && (
-          <p
-            id={`${id}-import-off`}
-            className="w-full text-muted-foreground text-sm"
-          >
-            {copy.importUnavailable}
-          </p>
-        )}
       </header>
       {budget && (
         <LabsBudgetBanner copy={copy} locale={locale} budget={budget} />
@@ -191,15 +155,6 @@ export function WorldsLabsWorkspaceView({
           economy={economy}
         />
       </div>
-      <LabsMindImportDialog
-        copy={copy}
-        open={Boolean(importing && selectedServerId)}
-        onOpenChange={setImporting}
-        boards={importableBoards}
-        initialBoardId={initialImportBoardId}
-        onImport={onImportBoard}
-        returnFocusRef={importButton}
-      />
     </section>
   );
 }

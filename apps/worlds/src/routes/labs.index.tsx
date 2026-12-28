@@ -4,11 +4,7 @@ import {
   useRouter,
 } from '@tanstack/react-router';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  labsAccessHref,
-  labsHref,
-  resolveLabsCopy,
-} from '../components/labs/surface-copy.ts';
+import { labsHref, resolveLabsCopy } from '../components/labs/surface-copy.ts';
 import { WorldsLabsWorkspaceView } from '../components/labs/WorldsLabsWorkspaceView.tsx';
 import { withWorldsLocale } from '../components/shell/paths.ts';
 import { WorldsFlagGate } from '../components/shell/WorldsFlagGate.tsx';
@@ -21,7 +17,7 @@ import { type LabsWorkspaceSnapshot, worldsData } from '../lib/worlds-data.ts';
 import { WorldsDataRequestError } from '../lib/worlds-data-errors.ts';
 import { WORLDS_LOGIN_PATH } from '../mount.ts';
 
-type LabsSearch = { server?: string; mindBoard?: string; mindWs?: string };
+type LabsSearch = { server?: string };
 
 export type LabsLoadIssue = 'forbidden' | 'signed-out' | 'unavailable';
 
@@ -38,17 +34,14 @@ export function labsErrorIssue(error: unknown): LabsLoadIssue {
 export const Route = createFileRoute('/labs/')({
   validateSearch: (search: Record<string, unknown>): LabsSearch => ({
     server: optionalText(search.server),
-    mindBoard: optionalText(search.mindBoard),
-    mindWs: optionalText(search.mindWs),
   }),
   loaderDeps: ({ search }) => ({
     server: search.server ?? null,
-    mindWs: search.mindWs ?? null,
   }),
   ssr: false,
   loader: ({ context, deps }) =>
     context.consolidationEnabled
-      ? worldsData().getLabsWorkspace(deps.server, deps.mindWs)
+      ? worldsData().getLabsWorkspace(deps.server)
       : null,
   component: LabsRoute,
   errorComponent: LabsRouteError,
@@ -60,9 +53,7 @@ export type LabsPageProps = {
   workspace: LabsWorkspaceSnapshot | null;
   loadIssue?: LabsLoadIssue | null;
   selectedServerId: string | null;
-  initialImportBoardId?: string | null;
   onSelectServer: (serverId: string) => void;
-  onImportBoard: (boardId: string) => Promise<void>;
   onRetry?: () => void;
 };
 
@@ -85,12 +76,6 @@ export function LabsPage({
           <p className="text-muted-foreground text-sm">
             {copy.accessRequiredDescription}
           </p>
-          <a
-            href={withWorldsLocale(labsAccessHref, locale)}
-            className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-4 font-medium text-primary-foreground text-sm hover:bg-primary/90"
-          >
-            {copy.accessTitle}
-          </a>
         </section>
       ) : loadIssue === 'signed-out' ? (
         <section className="mx-auto max-w-lg space-y-4 rounded-xl border border-border bg-card p-6">
@@ -125,12 +110,7 @@ export function LabsPage({
         </section>
       ) : (
         workspace && (
-          <WorldsLabsWorkspaceView
-            locale={locale}
-            {...workspace}
-            {...props}
-            importAvailable={false}
-          />
+          <WorldsLabsWorkspaceView locale={locale} {...workspace} {...props} />
         )
       )}
     </WorldsFlagGate>
@@ -138,9 +118,8 @@ export function LabsPage({
 }
 
 function LabsRoute() {
-  const { server, mindBoard, mindWs } = Route.useSearch();
+  const { server } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const router = useRouter();
   const selectedServerId = server ?? null;
   return (
     <LabsPage
@@ -148,15 +127,9 @@ function LabsRoute() {
       consolidationEnabled={useConsolidationEnabled()}
       workspace={Route.useLoaderData()}
       selectedServerId={selectedServerId}
-      initialImportBoardId={mindBoard}
       onSelectServer={(next) =>
         void navigate({ search: (prev) => ({ ...prev, server: next }) })
       }
-      onImportBoard={async (boardId) => {
-        if (!selectedServerId) return;
-        await worldsData().importMindBoard(selectedServerId, boardId, mindWs);
-        await router.invalidate();
-      }}
     />
   );
 }
@@ -171,7 +144,6 @@ function LabsRouteError({ error }: ErrorComponentProps) {
       loadIssue={labsErrorIssue(error)}
       selectedServerId={null}
       onSelectServer={() => {}}
-      onImportBoard={async () => {}}
       onRetry={() => void router.invalidate()}
     />
   );

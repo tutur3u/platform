@@ -131,7 +131,7 @@
       "accessPendingHint": "Đã lưu yêu cầu.",
       "accessRejected": "Chưa được duyệt",
       "accessRejectedHint": "Bạn có thể gửi yêu cầu mới kèm thêm chi tiết.",
-      "accessRequiredDescription": "Labs mở cho các nhà nghiên cứu được duyệt. Hãy yêu cầu quyền truy cập để xem và chạy mô phỏng.",
+      "accessRequiredDescription": "Chỉ người có quyền quản lý vai trò trên nền tảng mới có thể mở Labs.",
       "accessRequiredTitle": "Cần quyền truy cập Labs",
       "accessTitle": "Yêu cầu quyền truy cập Labs",
       "agentActive": "Hoạt động",

@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 import {
   getHiveSnapshot,
   isHiveUuid,
@@ -7,7 +7,7 @@ import {
   mapHiveServer,
   toBase64,
 } from '@/lib/hive/labs-db';
-import { requireLabsAccess } from '@/lib/hive/labs-access';
+import { labsJson, requireLabsAccess } from '@/lib/hive/labs-access';
 
 type Params = {
   params: Promise<{
@@ -21,23 +21,17 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   const { serverId } = await params;
   if (!isHiveUuid(serverId)) {
-    return NextResponse.json(
-      { error: 'Hive server not found' },
-      { status: 404 }
-    );
+    return labsJson({ error: 'Hive server not found' }, 404);
   }
 
   const snapshot = await getHiveSnapshot(serverId);
   const { server, state, events, npcs } = snapshot;
 
   if (!server || (!server.enabled && !result.access.isAdmin)) {
-    return NextResponse.json(
-      { error: 'Hive server not found' },
-      { status: 404 }
-    );
+    return labsJson({ error: 'Hive server not found' }, 404);
   }
 
-  return NextResponse.json({
+  return labsJson({
     crdt: {
       state: toBase64(state?.crdt_state),
       stateVector: toBase64(state?.crdt_state_vector),

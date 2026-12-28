@@ -28,12 +28,14 @@ Tuturuuu Worlds unifies world exploration, spatial Mind boards, voxel and simula
   and the workspace's `manage_workspace_settings` permission. First-party
   surfaces call platform endpoints through `@tuturuuu/internal-api`.
 - **Labs data migration (`private.worlds_labs_*`)**: Labs persistence targets `private.worlds_labs_*` relations behind server-owned APIs. Production data migration from Hive tables is gated on read-only row-count verification and explicit release-authority approval prior to copying any production rows, and original Hive records are never deleted until the replacement store is durably confirmed.
-- **Labs access**: the Web Labs routes under `/api/v1/hive/**` read
-  `private.worlds_labs_*`. An enabled `worlds_labs_members` row or platform role
-  management grants access; everyone else can only request it. Mind board import
-  is disabled in `/worlds/labs` until one database function can write the
-  imported scenario atomically. `apps/hive` keeps its own access rule and data.
-  Coverage: `apps/web/src/app/api/v1/hive/routes.test.ts`.
+- **Labs access**: only an enabled platform role with `allow_role_management`
+  grants access to `/worlds/labs` and the four Web routes under `/api/v1/hive`.
+  Labs membership grants no access. The request page is closed, the status
+  endpoint checks the current role without reading requests, and submissions
+  are refused until the approval migration is available. Worlds does not offer
+  Mind imports or send NPC system prompts. The standalone Hive code is separate.
+  Coverage: `apps/web/src/app/api/v1/hive/routes.test.ts` and
+  `apps/worlds/src/lib/worlds-data.test.ts`.
 - **Cloudflare-first realtime and Durable Objects**: Live world rooms, spatial interest filtering, and simulation ticks run on Cloudflare Workers and SQLite-backed Durable Objects (`tuturuuu-worlds` / `WorldRoom`) with bounded message rates, bounded per-tick work, WebSocket hibernation recovery, and durable stop fences.
 
 ### Rollout gating, redirects, and off-apex UGC boundary

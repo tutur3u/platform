@@ -131,7 +131,7 @@
       "accessPendingHint": "Request saved.",
       "accessRejected": "Not approved",
       "accessRejectedHint": "You can send a new request with more detail.",
-      "accessRequiredDescription": "Labs is open to approved researchers. Request access to view and run simulations.",
+      "accessRequiredDescription": "Only platform role managers can open Labs.",
       "accessRequiredTitle": "Labs access required",
       "accessTitle": "Request Labs access",
       "agentActive": "Active",

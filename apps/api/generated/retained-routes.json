@@ -1914,7 +1914,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/hive/access-requests/me/route.ts",
-    "sourceSha256": "2237be4e2661ffd208d6c0079497781bb82a0ede2783202d529e6110fd38b423",
+    "sourceSha256": "f819e99d04286c2d2919833bb1a84afeb74f1415a279a40527a261a260dc5f2d",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -1924,7 +1924,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/research-sessions/route.ts",
-    "sourceSha256": "94452eba7aab53481df71c20b257be1321d333294347bbb942bab5a33af6e968",
+    "sourceSha256": "d21907efef96ea7482b2f1a43ad78c84dc557a041e750e04ad96f18509fdbed3",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -1934,7 +1934,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/route.ts",
-    "sourceSha256": "87fb14526b5bda48500c8e7d3f8d3d96bdc5c04773b7e69988b44c2b1f1c14ff",
+    "sourceSha256": "0bf6b76c0edbcb6c5387c8a89b0940f0803c684bcd2b2ad52e4fa407fa3a8251",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -1944,7 +1944,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/hive/servers/route.ts",
-    "sourceSha256": "7fd206ee40dc00a1e3744d7ea21355f2ed8d36a4bf27c5a576c1717d89e6aeef",
+    "sourceSha256": "0e8eb6045f1f04ae9c1ccd2a91d731f9160bb57a3ca8dad5052dca07401bfb73",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

@@ -1,10 +1,7 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { MindPatchProposal } from '../components/mind/MindPatchCard.tsx';
-import {
-  labsHandoffHref,
-  mindLibraryHref,
-} from '../components/mind/surface-copy.ts';
+import { mindLibraryHref } from '../components/mind/surface-copy.ts';
 import { WorldsMindBoardFrame } from '../components/mind/WorldsMindBoardFrame.tsx';
 import { withWorldsLocale } from '../components/shell/paths.ts';
 import { WorldsFlagGate } from '../components/shell/WorldsFlagGate.tsx';
@@ -73,10 +70,6 @@ export function MindBoardPage({
               (patch.state === 'pending' && applies[patch.id]) || patch.state,
           }))}
           libraryHref={withWorldsLocale(mindLibraryHref(wsId), locale)}
-          labsHref={withWorldsLocale(
-            labsHandoffHref(wsId, detail.board.id),
-            locale
-          )}
           onApplyPatch={(patchId) => void applyPatch(patchId)}
           {...actions}
         />
