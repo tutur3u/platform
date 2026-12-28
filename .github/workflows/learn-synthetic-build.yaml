@@ -17,6 +17,8 @@ jobs:
     timeout-minutes: 45
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
+      NEXT_PUBLIC_SUPABASE_URL: https://learn-ci.supabase.invalid
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_learn_ci_placeholder
       TURBO_TELEMETRY_DISABLED: '1'
       WRANGLER_SEND_METRICS: 'false'
     steps:
@@ -66,7 +68,6 @@ jobs:
             set -euo pipefail
             sha="$SOURCE_SHA"
             export SOURCE_SHA=$sha PLATFORM_BUILD_COMMIT_HASH=$sha PLATFORM_BUILD_REF_NAME=main PLATFORM_BUILD_ENVIRONMENT=production
-            export NEXT_PUBLIC_SUPABASE_URL=https://learn-ci.supabase.invalid NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_learn_ci_placeholder
             export NEXT_PUBLIC_APP_URL=https://learn.tuturuuu.com NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
             export NODE_OPTIONS=--max-old-space-size=8192
             bun run --silent scripts/ci/generate-build-metadata.ts
@@ -107,6 +108,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           python3 scripts/ci/learn-native-artifact.py --profile production config apps/learn
           python3 scripts/ci/learn-native-artifact.py --profile production seal apps/learn --receipt "$RUNNER_TEMP/learn-synthetic-receipt.json"
+          test "$(node -p "require(process.argv[1]).publicInputsSha256" "$RUNNER_TEMP/learn-synthetic-receipt.json")" = 1d0c229eadb6b52217e14997a7aeb8e306e1d3ef0a2f28b9eb2efa6623ec4fc8
           node --test apps/learn/cloudflare/cutover.runtime.mjs
           python3 scripts/ci/learn-native-artifact.py --profile production verify apps/learn --receipt "$RUNNER_TEMP/learn-synthetic-receipt.json"
           python3 scripts/ci/learn-native-artifact.py --profile production pack apps/learn --receipt "$RUNNER_TEMP/learn-synthetic-receipt.json" --archive "$RUNNER_TEMP/learn-synthetic-never-deploy.tar.gz"
