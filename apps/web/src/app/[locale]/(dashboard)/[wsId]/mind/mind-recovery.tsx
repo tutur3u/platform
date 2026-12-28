@@ -1,0 +1,135 @@
+'use client';
+
+import { useQuery } from '@tanstack/react-query';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
+import type { MindBoardSnapshot } from '@tuturuuu/types/db';
+import { Badge } from '@tuturuuu/ui/badge';
+import { Button } from '@tuturuuu/ui/button';
+import { Empty } from '@tuturuuu/ui/empty';
+import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
+import Link from 'next/link';
+import { useTranslations } from 'next-intl';
+import { lazy, Suspense } from 'react';
+import { type MindRoute, readMind } from './recovery-data';
+
+const MindCanvas = lazy(() => import('./mind-canvas'));
+
+function downloadGraph(graph: MindBoardSnapshot) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(graph, null, 2)], { type: 'application/json' })
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `mind-${graph.board.id}.json`;
+  link.click();
+  setTimeout(URL.revokeObjectURL.bind(URL, url), 1000);
+}
+
+export function MindRecovery({ wsId, boardId }: MindRoute) {
+  const t = useTranslations('mind');
+  const actor = useWorkspaceActor();
+  const query = useQuery({
+    queryKey: ['mind-recovery', actor?.actorId, wsId, boardId ?? null],
+    enabled: !!actor,
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    retry: false,
+    placeholderData: undefined,
+    queryFn: async ({ signal }) => {
+      actor?.assertActive();
+      const data = await readMind({ wsId, boardId }, signal);
+      actor?.assertActive();
+      return data;
+    },
+  });
+  const base = `/${encodeURIComponent(wsId)}/mind`;
+  const loading = (
+    <p role="status">{t(boardId ? 'loadingBoard' : 'loadingBoards')}</p>
+  );
+  const data = query.isSuccess && actor ? query.data : undefined;
+  const graph = data?.kind === 'graph' ? data.graph : undefined;
+  const denied =
+    !actor ||
+    (query.error instanceof InternalApiError &&
+      [400, 401, 403, 404, 422].includes(query.error.status));
+
+  return (
+    <div className="mx-auto min-w-0 max-w-6xl space-y-4 px-4 py-6 md:px-8">
+      {boardId && (
+        <Link className="text-sm underline underline-offset-4" href={base}>
+          {t('boards.title')}
+        </Link>
+      )}
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="min-w-0 wrap-anywhere text-2xl font-semibold tracking-tight">
+          {graph?.board.title || t('appName')}
+        </h1>
+        <Badge variant="secondary">{t('recovery.readOnly')}</Badge>
+        {graph && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              actor?.assertActive();
+              downloadGraph(graph);
+            }}
+          >
+            {t('recovery.download')}
+          </Button>
+        )}
+      </header>
+      {denied || query.isError ? (
+        <Empty
+          role="alert"
+          title={
+            denied
+              ? t('recovery.unavailable')
+              : t(boardId ? 'snapshotLoadErrorTitle' : 'boardLoadErrorTitle')
+          }
+          action={
+            actor && (
+              <Button variant="outline" onClick={() => void query.refetch()}>
+                {t('actions.retry')}
+              </Button>
+            )
+          }
+        />
+      ) : !data ? (
+        loading
+      ) : data.kind === 'list' ? (
+        data.boards.length ? (
+          <ul className="divide-y rounded-xl border bg-card">
+            {data.boards.map((board) => (
+              <li key={board.id}>
+                <Link
+                  href={`${base}/boards/${encodeURIComponent(board.id)}`}
+                  className="block space-y-1 rounded-lg p-4 wrap-anywhere hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <h2 className="font-medium">{board.title}</h2>
+                  {board.description && (
+                    <p className="line-clamp-2 text-sm">{board.description}</p>
+                  )}
+                  <p className="text-sm text-muted-foreground">
+                    {t('counts.nodes', { count: board.nodeCount })} ·{' '}
+                    {t('counts.edges', { count: board.edgeCount })}
+                  </p>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty announce title={t('emptyBoards')} />
+        )
+      ) : data.graph.nodes.length ? (
+        <Suspense fallback={loading}>
+          <MindCanvas
+            key={JSON.stringify([actor?.actorId, wsId, boardId])}
+            graph={data.graph}
+          />
+        </Suspense>
+      ) : (
+        <Empty announce title={t('recovery.empty')} />
+      )}
+    </div>
+  );
+}

@@ -12815,6 +12815,22 @@
       "searchBoards": "Tìm bảng",
       "tags": "nghiên cứu, lộ trình, tuyển dụng"
     },
+    "recovery": {
+      "choose": "Chọn nút",
+      "details": "Chi tiết nút",
+      "down": "Di chuyển xuống",
+      "download": "Tải tệp JSON",
+      "empty": "Bảng này chưa có nút nào.",
+      "fit": "Vừa khung",
+      "hiveUnavailable": "Hive hiện không khả dụng.",
+      "left": "Di chuyển sang trái",
+      "readOnly": "Chỉ đọc",
+      "right": "Di chuyển sang phải",
+      "unavailable": "Nội dung này không khả dụng hoặc bạn không có quyền truy cập.",
+      "up": "Di chuyển lên",
+      "zoomIn": "Phóng to",
+      "zoomOut": "Thu nhỏ"
+    },
     "relationships": {
       "children": "con",
       "in": "vào",

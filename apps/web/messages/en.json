@@ -12815,6 +12815,22 @@
       "searchBoards": "Search boards",
       "tags": "research, roadmap, hiring"
     },
+    "recovery": {
+      "choose": "Choose a node",
+      "details": "Node details",
+      "down": "Pan down",
+      "download": "Download JSON",
+      "empty": "This board has no nodes.",
+      "fit": "Fit board",
+      "hiveUnavailable": "Hive is currently unavailable.",
+      "left": "Pan left",
+      "readOnly": "Read only",
+      "right": "Pan right",
+      "unavailable": "This content is unavailable or you don’t have access.",
+      "up": "Pan up",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
+    },
     "relationships": {
       "children": "children",
       "in": "in",
