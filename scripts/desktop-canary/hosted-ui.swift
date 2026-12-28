@@ -70,7 +70,41 @@ func uniqueFront(_ rows: [[String:Any]], _ expected: pid_t) -> Bool {
     let windows = rows.filter { ($0["kCGWindowLayer"] as? Int) == 0 }
     return windows.count == 1 && windows.first?["kCGWindowOwnerPID"] as? Int32 == expected
 }
+// Only a read may be retried. A wait invalidates every earlier observation.
+func boundedRead(valid: () -> Bool, pause: () -> Void, read: () -> AXError) -> AXError? {
+    for attempt in 0...2 {
+        if attempt > 0 {
+            guard valid() else { return nil }
+            pause()
+            guard valid() else { return nil }
+        }
+        let status = read()
+        if status != .cannotComplete || attempt == 2 {
+            if attempt > 0 && !valid() { return nil }
+            return status
+        }
+    }
+    return nil
+}
+func retryControls() {
+    for loss in ["focus","child","trust","persistent","recovered"] {
+        var focus = true, child = true, trust = true
+        var reads = 0, actions = 0
+        let result = boundedRead(valid: { focus && child && trust }, pause: {
+            focus = loss != "focus"
+            child = loss != "child"
+            trust = loss != "trust"
+        }, read: {
+            reads += 1
+            return loss == "recovered" && reads == 3 ? .success : .cannotComplete
+        })
+        if result == .success { actions += 1 }
+        guard reads == (loss == "persistent" || loss == "recovered" ? 3 : 1),
+              actions == (loss == "recovered" ? 1 : 0) else { stop("retry-control") }
+    }
+}
 if args[1] == "probe" {
+    retryControls()
     let one: [String:Any] = ["kCGWindowLayer":0, "kCGWindowOwnerPID":pid]
     guard !unlocked(nil,desktop:false), unlocked(nil,desktop:true),
           !unlocked(true,desktop:true), !unlocked("false",desktop:true),
@@ -120,27 +154,30 @@ func attr(_ element: Element, _ key: String) -> CFTypeRef? {
     // retry a write, submit or quit, or continue after an accessibility denial.
     let target = CFEqual(element,system) ? "system" : CFEqual(element,root) ? "app" : "view"
     let point = "ax-read-" + target + "-" + key
-    for attempt in 0...2 {
+    var result: CFTypeRef?
+    let status = boundedRead(valid: {
+        AXIsProcessTrusted() && ProcessInfo.processInfo.systemUptime < deadline &&
+        sameApp() && app.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+    }, pause: {
+        RunLoop.current.run(until: Date(timeIntervalSinceNow:0.15))
+    }, read: {
         guard AXIsProcessTrusted() else { stop(point + "-untrusted") }
         guard ProcessInfo.processInfo.systemUptime < deadline else { stop(point + "-deadline") }
-        var result: CFTypeRef?
-        switch AXUIElementCopyAttributeValue(element, key as CFString, &result) {
-        case .success: return result
-        case .attributeUnsupported, .noValue: return nil
-        case .apiDisabled: stop(point + "-disabled")
-        case .invalidUIElement: stop(point + "-invalid-element")
-        case .illegalArgument: stop(point + "-argument")
-        case .notImplemented: stop(point + "-unsupported")
-        case .failure: stop(point + "-failure")
-        case .cannotComplete:
-            guard attempt < 2, sameApp(), app.isActive,
-                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
-            else { stop(point + "-cannot-complete") }
-            RunLoop.current.run(until: Date(timeIntervalSinceNow:0.15))
-        default: stop(point + "-other")
-        }
+        result = nil
+        return AXUIElementCopyAttributeValue(element,key as CFString,&result)
+    })
+    guard let status else { stop(point + "-retry-context") }
+    switch status {
+    case .success: return result
+    case .attributeUnsupported, .noValue: return nil
+    case .apiDisabled: stop(point + "-disabled")
+    case .invalidUIElement: stop(point + "-invalid-element")
+    case .illegalArgument: stop(point + "-argument")
+    case .notImplemented: stop(point + "-unsupported")
+    case .failure: stop(point + "-failure")
+    case .cannotComplete: stop(point + "-cannot-complete")
+    default: stop(point + "-other")
     }
-    stop(point + "-exhausted")
 }
 func string(_ element: Element, _ key: String) -> String {
     (attr(element,key) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -215,6 +252,7 @@ func window() -> Element {
 let mainWindow = window()
 func checkWindow() {
     guard CFEqual(window(),mainWindow) else { stop("window-changed") }
+    front()
 }
 func frame(_ element: Element) -> CGRect? {
     guard let pos = attr(element,"AXPosition"), let size = attr(element,"AXSize"),
