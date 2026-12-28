@@ -4,6 +4,8 @@ const supabaseCookieImports = [
   'packages/supabase/src/forwarded-host.ts',
   'packages/supabase/src/next/auth-cookie-sanitizer.ts',
   'packages/supabase/src/next/common.ts',
+  'packages/supabase/src/next/session-renewal.ts',
+  'packages/supabase/src/app-session-credentials.ts',
 ];
 
 const workspaceRolePermissionImports = [

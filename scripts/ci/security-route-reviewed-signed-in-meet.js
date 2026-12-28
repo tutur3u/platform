@@ -13,6 +13,7 @@ const appTokenImports = [
   'packages/utils/src/required-mfa-policy.ts',
   'packages/utils/src/app-coordination-token.ts',
   'packages/utils/src/session-assurance.ts',
+  'packages/supabase/src/app-session-credentials.ts',
 ];
 
 const workspaceRoleImports = [
