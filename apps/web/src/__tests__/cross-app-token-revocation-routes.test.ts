@@ -46,6 +46,13 @@ vi.mock('@/lib/api-auth', () => ({
   withSessionAuth: (handler: unknown) => handler,
 }));
 
+function logoutRequest() {
+  return new NextRequest('https://tuturuuu.com/api/auth/logout', {
+    method: 'POST',
+    headers: { origin: 'https://tuturuuu.com' },
+  });
+}
+
 function passwordRequest() {
   return new NextRequest('http://localhost/api/v1/users/me/password', {
     body: JSON.stringify({ password: 'Password1!' }),
@@ -67,7 +74,7 @@ describe('cross-app token revocation', () => {
     it('revokes AI temp auth and cross-app tokens before signing out', async () => {
       const { POST } = await import('@/legacy-api-routes/auth/logout/route');
 
-      const response = await POST();
+      const response = await POST(logoutRequest());
 
       expect(response.status).toBe(200);
       expect(mocks.rpc).toHaveBeenCalledWith('revoke_all_cross_app_tokens', {
@@ -83,7 +90,7 @@ describe('cross-app token revocation', () => {
       );
       const { POST } = await import('@/legacy-api-routes/auth/logout/route');
 
-      const response = await POST();
+      const response = await POST(logoutRequest());
 
       expect(response.status).toBe(200);
       expect(mocks.rpc).toHaveBeenCalled();
@@ -94,7 +101,7 @@ describe('cross-app token revocation', () => {
       mocks.rpc.mockResolvedValueOnce({ error: { message: 'unavailable' } });
       const { POST } = await import('@/legacy-api-routes/auth/logout/route');
 
-      const response = await POST();
+      const response = await POST(logoutRequest());
 
       expect(response.status).toBe(200);
       expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
@@ -104,7 +111,7 @@ describe('cross-app token revocation', () => {
       mocks.resolveAuthenticatedSessionUser.mockResolvedValue({ user: null });
       const { POST } = await import('@/legacy-api-routes/auth/logout/route');
 
-      await POST();
+      await POST(logoutRequest());
 
       expect(mocks.rpc).not.toHaveBeenCalled();
       expect(mocks.revokeUserAiTempAuthTokens).not.toHaveBeenCalled();
