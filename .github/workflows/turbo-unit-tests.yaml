@@ -51,6 +51,9 @@ jobs:
       code: ${{ needs.plan.result != 'success' && 'true' || (needs.plan.outputs.run == 'false' && 'false') || steps.classify.outputs.code }}
     steps:
       - name: Checkout change classifier and complete history
+        id: initial_checkout
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -58,6 +61,38 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/ci/test-docs-only-gate.js
           sparse-checkout-cone-mode: false
+      - name: Set aside incomplete checkout
+        id: reset_checkout
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/failed-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+          echo 'Retrying GitHub-hosted checkout once'
+      - name: Retry checkout
+        id: retry_checkout
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: scripts/ci/test-docs-only-gate.js
+          sparse-checkout-cone-mode: false
+      - name: Verify checkout at requested commit
+        shell: bash
+        env:
+          FIRST: ${{ steps.initial_checkout.outcome }}
+          RETRY: ${{ steps.retry_checkout.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
+
       - name: Classify complete PR diff; pushes always retain tests
         id: classify
         run: node scripts/ci/test-docs-only-gate.js
@@ -110,11 +145,43 @@ jobs:
       NODE_PATH: ${{ github.workspace }}/apps/web/node_modules
     steps:
       - name: Check out code
+        id: initial_checkout
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
+      - name: Set aside incomplete checkout
+        id: reset_checkout
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/failed-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+          echo 'Retrying GitHub-hosted checkout once'
+      - name: Retry checkout
+        id: retry_checkout
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
+      - name: Verify checkout at requested commit
+        shell: bash
+        env:
+          FIRST: ${{ steps.initial_checkout.outcome }}
+          RETRY: ${{ steps.retry_checkout.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
 
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
