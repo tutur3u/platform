@@ -25,13 +25,20 @@ export async function DELETE(
 
   const { accountId } = await params;
 
+  let endingSession = false;
   try {
-    const result = await removeWebAccount(request, accountId);
+    const result = await removeWebAccount(request, accountId, () => {
+      endingSession = true;
+    });
     const response = accountCorsJson(request, result, {
       status: result.errorCode === 'switch_conflict' ? 409 : 200,
     });
     // Only removal of the active account switches sessions or signs out.
-    if (result.accountId || result.redirectTo === '/login')
+    if (
+      endingSession ||
+      result.accountId ||
+      (!result.success && result.redirectTo === '/login')
+    )
       finishWebIdentityChange(response);
     return response;
   } catch (error) {
@@ -48,10 +55,11 @@ export async function DELETE(
       stage: 'account_remove',
     });
 
-    return accountCorsJson(
+    const response = accountCorsJson(
       request,
       { diagnosticCode, error: 'Failed to remove account' },
       { status: 500 }
     );
+    return endingSession ? finishWebIdentityChange(response) : response;
   }
 }

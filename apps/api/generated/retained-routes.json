@@ -1074,7 +1074,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/auth/accounts/[accountId]/route.ts",
-    "sourceSha256": "596e2431cb263f0854ac659f4d71fdc867587a2d93944c1ccfad4ab2b5a753d3",
+    "sourceSha256": "625fea536a3eb30932577fde20f5fcc24cbf36da533474dee8631591a31c81d0",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -1104,7 +1104,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/auth/accounts/logout/route.ts",
-    "sourceSha256": "e4b0794536ee44046c9493d78642fdc9f1ab0e2bd9b1da121c4823785a86b13f",
+    "sourceSha256": "be77c2b630001983a264bd761c8850d3e5ba50c128844dd34591345f4ea80176",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

@@ -20,8 +20,11 @@ export async function POST(request: NextRequest) {
   const rejection = guardAccountMutation(request);
   if (rejection) return rejection;
 
+  let endingSession = false;
   try {
-    const result = await logoutCurrentWebAccount(request);
+    const result = await logoutCurrentWebAccount(request, () => {
+      endingSession = true;
+    });
     const response = accountCorsJson(request, result, {
       status: result.errorCode === 'switch_conflict' ? 409 : 200,
     });
@@ -43,10 +46,11 @@ export async function POST(request: NextRequest) {
       stage: 'account_logout',
     });
 
-    return accountCorsJson(
+    const response = accountCorsJson(
       request,
       { diagnosticCode, error: 'Failed to log out account' },
       { status: 500 }
     );
+    return endingSession ? finishWebIdentityChange(response) : response;
   }
 }

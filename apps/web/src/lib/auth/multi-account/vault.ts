@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { signOutLocal } from './sign-out-local';
 import { switchStoredAccount } from './switch-stored-account';
 import {
   createAdminClient,
@@ -566,7 +567,8 @@ export async function updateCurrentWebAccount(
 
 export async function removeWebAccount(
   request: Request,
-  accountId: string
+  accountId: string,
+  onSignOut?: () => void
 ): Promise<WebAccountMutationResponse> {
   const device = await resolveDevice(request, { create: false });
 
@@ -583,13 +585,14 @@ export async function removeWebAccount(
     return { ...accounts, success: true };
   }
 
-  return removeAccountForDevice(request, device, accountId);
+  return removeAccountForDevice(request, device, accountId, onSignOut);
 }
 
 async function removeAccountForDevice(
   request: Request,
   device: WebAccountDevice,
-  accountId: string
+  accountId: string,
+  onSignOut?: () => void
 ): Promise<WebAccountMutationResponse> {
   const db = await getPrivateDb();
   const removed = await db
@@ -606,6 +609,7 @@ async function removeAccountForDevice(
   }
 
   const failClosed = async (result: WebAccountMutationResponse) => {
+    onSignOut?.();
     await clearAccountSwitchSession(request);
     try {
       await updateDeviceActiveUser(device.deviceId, null);
@@ -637,9 +641,7 @@ async function removeAccountForDevice(
     return failClosed(failure);
   }
 
-  const supabase = await createClient(request);
-  await revokeCurrentUserSignOutCredentials(supabase);
-  await supabase.auth.signOut({ scope: 'local' });
+  await signOutLocal(request, onSignOut);
   await updateDeviceActiveUser(device.deviceId, null);
 
   return {
@@ -650,19 +652,19 @@ async function removeAccountForDevice(
 }
 
 export async function logoutCurrentWebAccount(
-  request: Request
+  request: Request,
+  onSignOut?: () => void
 ): Promise<WebAccountMutationResponse> {
   const device = await resolveDevice(request, { create: false });
-  if (device?.activeUserId) {
+  const active = device?.activeUserId;
+  if (device && active) {
     const rows = await getAccountRows(device.deviceId).catch(() => []);
-    if (rows.some((row) => row.user_id === device.activeUserId)) {
-      return removeAccountForDevice(request, device, device.activeUserId);
+    if (rows.some((row) => row.user_id === active)) {
+      return removeAccountForDevice(request, device, active, onSignOut);
     }
   }
 
-  const supabase = await createClient(request);
-  await revokeCurrentUserSignOutCredentials(supabase);
-  await supabase.auth.signOut({ scope: 'local' });
+  await signOutLocal(request, onSignOut);
   return {
     ...(await listAccountsForDevice(device)),
     redirectTo: '/login',

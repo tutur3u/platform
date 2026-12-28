@@ -286,7 +286,11 @@ describe('web multi-account API routes', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(mocks.removeWebAccount).toHaveBeenCalledWith(request, 'user-2');
+    expect(mocks.removeWebAccount).toHaveBeenCalledWith(
+      request,
+      'user-2',
+      expect.any(Function)
+    );
   });
 
   describe.each([
@@ -510,11 +514,14 @@ it.each([
 ])(
   'invalidates the mounted session only when DELETE replaces or ends the active account (%j)',
   async (result) => {
-    mocks.removeWebAccount.mockResolvedValueOnce({
-      ...result,
-      accounts: [],
-      activeAccountId: result.accountId ?? null,
-      errorCode: result.success ? undefined : 'switch_conflict',
+    mocks.removeWebAccount.mockImplementationOnce(async (_req, _id, notify) => {
+      if (result.redirectTo === '/login') notify();
+      return {
+        ...result,
+        accounts: [],
+        activeAccountId: result.accountId ?? null,
+        errorCode: result.success ? undefined : 'switch_conflict',
+      };
     });
     const response = await DELETE(
       new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/user-1', {
@@ -569,3 +576,34 @@ it('ends the mounted session on partial logout-all failure without reporting suc
       .filter((c) => c.startsWith('__Secure-worlds_'))
   ).toHaveLength(3);
 });
+
+it.each(['remove', 'logout'])(
+  'keeps the 500 and ends the room when %s fails after sign-out',
+  async (action) => {
+    const remove = action === 'remove';
+    const request = new NextRequest(
+      'https://tuturuuu.com/api/v1/auth/accounts/' +
+        (remove ? 'user-1' : 'logout'),
+      { method: remove ? 'DELETE' : 'POST', headers: jsonHeaders }
+    );
+    const mutation = remove
+      ? mocks.removeWebAccount
+      : mocks.logoutCurrentWebAccount;
+    mutation.mockImplementationOnce(async (...args: unknown[]) => {
+      const notify = args.at(-1);
+      if (typeof notify === 'function') notify();
+      throw new Error('fixture account list unavailable');
+    });
+    const response = remove
+      ? await DELETE(request, {
+          params: Promise.resolve({ accountId: 'user-1' }),
+        })
+      : await logoutPOST(request);
+    expect(response.status).toBe(500);
+    expect(
+      response.headers
+        .getSetCookie()
+        .filter((c) => c.startsWith('__Secure-worlds_'))
+    ).toHaveLength(3);
+  }
+);
