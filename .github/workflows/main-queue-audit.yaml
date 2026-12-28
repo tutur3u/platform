@@ -210,7 +210,7 @@ jobs:
                 await new Promise(resolve => setTimeout(resolve, Math.min(20_000, remaining)));
                 for (const original of pending.values()) await refresh(original);
               }
-              // A sibling may have been rerun while another group was finishing.
+              // Another attempt may have started while a different group was finishing.
               for (const original of selected) await refresh(original);
               requireProof(!pending.size, 'Queue run no longer complete');
             }
