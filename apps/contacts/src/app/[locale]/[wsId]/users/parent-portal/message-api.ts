@@ -116,10 +116,17 @@ export const deleteMessageDraft = (wsId: string, id: string) =>
 /** Repeating a request with the same draft ID sends the message once. */
 export const sendMessage = (
   wsId: string,
-  message: { id: string; title: string; body: string; audience: Audience }
+  message: {
+    id: string;
+    revision: number;
+    title: string;
+    body: string;
+    audience: Audience;
+  }
 ) =>
   send<{ id: string; recipients: number }>('POST', messages(wsId), {
     requestId: message.id,
+    revision: message.revision,
     title: message.title,
     body: message.body,
     ...audienceOf(message.audience),

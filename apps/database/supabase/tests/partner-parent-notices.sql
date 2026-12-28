@@ -30,7 +30,7 @@ $$;
 create function pg_temp.announce(p_request integer, p_title text default 'Holiday')
 returns jsonb language sql volatile as $$
   select private.staff_parent_portal_announce('easy', pg_temp.pid(10), pg_temp.pid(1),
-    pg_temp.pid(p_request), p_title, ' Closed on Friday. ', true, '{}', '{}')
+    pg_temp.pid(p_request), 0, p_title, ' Closed on Friday. ', true, '{}', '{}')
 $$;
 create function pg_temp.token(n integer) returns text language sql immutable as $$
   select 'synthetic-device-token-' || n
@@ -59,7 +59,7 @@ insert into fns values
   ('private.save_partner_parent_device(text,uuid,text,text,text)', true),
   ('private.remove_partner_parent_device(text,uuid,text)', true),
   ('private.staff_parent_portal_announcements(text,uuid)', true),
-  ('private.staff_parent_portal_announce(text,uuid,uuid,uuid,text,text,boolean,uuid[],uuid[])', true),
+  ('private.staff_parent_portal_announce(text,uuid,uuid,uuid,integer,text,text,boolean,uuid[],uuid[])', true),
   ('private.staff_parent_portal_withdraw_announcement(text,uuid,uuid,uuid)', true),
   ('private.claim_parent_portal_pushes(integer)', true),
   ('private.settle_parent_portal_pushes(uuid,uuid[],text[])', true),
@@ -184,7 +184,7 @@ select is(pg_temp.notices(3), '[]'::jsonb, 'an unverified parent does not get it
 select throws_ok($$select private.staff_parent_portal_announcements('easy', pg_temp.pid(20))$$,
   '0A000', null, 'a second workspace cannot list the messages');
 select throws_ok($$select private.staff_parent_portal_announce('easy', pg_temp.pid(20), pg_temp.pid(1),
-  pg_temp.pid(212), 'Holiday', 'Closed', true, '{}', '{}')$$, '0A000', null, 'or send one to these families');
+  pg_temp.pid(212), 0, 'Holiday', 'Closed', true, '{}', '{}')$$, '0A000', null, 'or send one to these families');
 select throws_ok($$select private.staff_parent_portal_withdraw_announcement('easy', pg_temp.pid(20),
   pg_temp.pid(1), (select id from sent_message))$$, 'P0002', null, 'or withdraw one');
 select is((select count(*) from jsonb_array_elements(pg_temp.notices(2)) n

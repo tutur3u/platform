@@ -60,6 +60,9 @@ content shown. With the switch off, editing a post or a student result preserves
 its approval and queued emails. With it on, Contacts warns before edits that
 require another review and cancel affected queued emails.
 
+An approved report can be shared whether or not it was emailed, with the switch
+on or off. An unapproved report cannot be shared.
+
 Regression coverage lives in `parent-portal-client.basic.test.tsx` and
 `homework.test.tsx` alongside the respective Contacts pages.
 
@@ -91,7 +94,9 @@ classes or all of them in one step.
   report or month of invoices for the whole class.
 - **One family at a time:** each family is sent as a whole or not at all. A
   refusal is shown for that family and holds back no other. **Take back this
-  send** withdraws exactly what the last send shared.
+  send** withdraws what the last send newly shared. An update to something the
+  family could already read stays, and so does a family for which a colleague
+  shared one of the same items first.
 - **Limit:** a family reads at most 50 results and 50 invoices, so the newest
   items go first and the rest are named as held back.
 - **Seen** means the parent opened the notification about the item.
@@ -264,8 +269,8 @@ there, and messages from staff.
   chosen. Both need the same permissions as the page.
 - **Drafts:** a message can be saved unfinished and sent later. Every staff member
   with access to the page sees and edits the same drafts, at most 200 per
-  workspace. A draft that someone else changed or sent since it was opened is not
-  overwritten.
+  workspace. A draft that someone else changed, sent or deleted since it was
+  opened is neither overwritten nor sent.
 - **Who gets it:** all parents, classes, single parents or a mix. A parent gets a
   message once, however many children or classes match. Classes and **All
   parents** are looked up when the message is sent, not when the draft is saved.

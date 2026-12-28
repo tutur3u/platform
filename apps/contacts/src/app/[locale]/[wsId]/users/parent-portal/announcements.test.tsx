@@ -248,6 +248,8 @@ describe('messages to parents', () => {
     expect(saved).toBe(`PUT /drafts/${message.requestId}`);
     expect(message).toEqual({
       requestId: expect.any(String),
+      // The one just saved; the server refuses it once a colleague saves again.
+      revision: 1,
       title: 'Holiday',
       body: 'Closed.',
       everyone: false,

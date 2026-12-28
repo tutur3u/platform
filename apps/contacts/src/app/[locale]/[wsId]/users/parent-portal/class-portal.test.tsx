@@ -191,6 +191,57 @@ describe('the parent portal by class', () => {
     });
   });
 
+  it('takes back only what the send newly shared', async () => {
+    classes = {
+      [math]: [
+        family(10, 'Sam', [
+          item(50),
+          // The family reads this invoice; its details were edited since.
+          item(51, {
+            kind: 'invoice',
+            release_id: uuid(90),
+            release_state: 'published',
+            shared_details: 'edited',
+          }),
+        ]),
+        family(20, 'Mia', [item(52), item(53)]),
+      ],
+      [art]: [],
+    };
+    const answer = publish;
+    // A colleague shared one of Mia's marks first, so the server skips it.
+    publish = (body) => {
+      const { results } = answer(body) as {
+        results: { verificationId: string; published: number }[];
+      };
+      return {
+        results: results.map((result) =>
+          result.verificationId === uuid(23)
+            ? { ...result, published: 1 }
+            : result
+        ),
+      };
+    };
+    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    await screen.findByText(count('ready_to_send', { count: 4, parents: 2 }));
+    press('by_class.send_all');
+    press(nested('send_items', { count: 4 }));
+    await screen.findByText(count('result', { count: 4, parents: 2 }));
+    press('by_class.undo');
+    await waitFor(() =>
+      expect(posts(`${portal}/withdraw`)).toEqual([
+        {
+          releases: [
+            {
+              verificationId: uuid(13),
+              releaseId: uuid(50).replace('8c', '8d'),
+            },
+          ],
+        },
+      ])
+    );
+  });
+
   it('sends only the chosen classes', async () => {
     renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
     await screen.findByText(count('ready_to_send', { count: 4, parents: 3 }));

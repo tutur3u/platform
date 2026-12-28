@@ -21,10 +21,10 @@ returns jsonb language sql volatile as $$
     p_revision, p_title, ' Closed. ', false, pg_temp.pids(p_groups), pg_temp.pids(p_parents))
 $$;
 create function pg_temp.announce(p_id integer, p_everyone boolean, p_groups integer[] default '{}',
-  p_parents integer[] default '{}', p_title text default 'Holiday')
+  p_parents integer[] default '{}', p_title text default 'Holiday', p_revision integer default 0)
 returns integer language sql volatile as $$
   select (private.staff_parent_portal_announce('easy', pg_temp.pid(10), pg_temp.pid(1), pg_temp.pid(p_id),
-    p_title, 'Closed.', p_everyone, pg_temp.pids(p_groups), pg_temp.pids(p_parents)) ->> 'recipients')::integer
+    p_revision, p_title, 'Closed.', p_everyone, pg_temp.pids(p_groups), pg_temp.pids(p_parents)) ->> 'recipients')::integer
 $$;
 create function pg_temp.sent(p_id integer) returns uuid language sql stable as $$
   select id from private.parent_portal_announcements where request_id = pg_temp.pid(p_id)
@@ -115,10 +115,16 @@ select is((select count(*) from private.parent_portal_notices), 0::bigint, 'and 
 select ok(private.parent_portal_admin_dependents('easy'), 'a partner with a draft has dependents');
 
 -- Sending.
-select is(pg_temp.announce(101, false, '{50}', '{4}'), 3, 'a class and a single parent get it');
+select throws_ok($$select pg_temp.announce(101, true, '{}', '{}', 'Holiday', 1)$$, '40001', null,
+  'an older version of a draft is not sent');
+select throws_ok($$select pg_temp.announce(102, true, '{}', '{}', 'Holiday', 1)$$, '40001', null,
+  'nor is a draft someone deleted');
+select is((select revision from private.parent_portal_message_drafts where id = pg_temp.pid(101)), 2,
+  'and the newer draft stays');
+select is(pg_temp.announce(101, false, '{50}', '{4}', 'Holiday', 2), 3, 'a class and a single parent get it');
 select is(pg_temp.has(101), '{2,3,4}', 'but not the parent staff never verified');
 select is(jsonb_array_length(pg_temp.listing() -> 'drafts'), 0, 'the draft is gone');
-select is(pg_temp.announce(101, false, '{50}', '{4}'), 3, 'a repeated request sends nothing twice');
+select is(pg_temp.announce(101, false, '{50}', '{4}', 'Holiday', 2), 3, 'a repeated request sends nothing twice');
 select throws_ok($$select pg_temp.announce(101, true, '{}', '{}', 'Other words')$$, '40001', null,
   'a sent message keeps its words');
 select throws_ok($$select pg_temp.save(101, 2, 'Other words')$$, '40001', null, 'and is no draft again');
@@ -126,6 +132,8 @@ select is((pg_temp.listing() #> '{announcements,0}') - 'sentAt' - 'id',
   '{"title":"Holiday","body":"Closed.","withdrawn":false,"everyone":false,"classNames":["Math"],"chosen":true,"recipients":3,"read":0}'::jsonb,
   'the list says whom it was for');
 select is(pg_temp.announce(103, false, '{50,51}', '{2}'), 2, 'two classes and a tick reach a parent once');
+select throws_ok($$select pg_temp.announce(103, true)$$, '40001', null,
+  'a repeated request for parents it did not reach is not reported as sent');
 select is(pg_temp.announce(104, true), 3, 'everyone means every verified parent');
 select throws_ok($$select pg_temp.announce(105, false, '{52,54}')$$, '55000', null,
   'an archived class or another workspace''s class reaches nobody');
@@ -137,7 +145,7 @@ select is(pg_temp.sent(105), null, 'and no message is left behind');
 select isnt(pg_temp.save(106, 0, 'Holiday', '{51}'), null, 'a draft for Art');
 insert into public.workspace_user_groups_users (group_id, user_id, role)
 values (pg_temp.pid(51), pg_temp.pid(18), 'STUDENT');
-select is(pg_temp.announce(106, false, '{51}'), 2, 'reaches the student who joined since');
+select is(pg_temp.announce(106, false, '{51}', '{}', 'Holiday', 1), 2, 'reaches the student who joined since');
 
 -- More parents later.
 select is(pg_temp.announce(107, false, '{}', '{3}'), 1, 'one parent first');

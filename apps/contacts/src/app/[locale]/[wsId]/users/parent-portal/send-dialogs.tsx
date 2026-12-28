@@ -17,8 +17,10 @@ import { GROUPS, type Held, type SendPlan } from './class-model';
 
 export type SendOutcome = {
   classIds: string[];
-  /** What reached a parent, to take back in one step. */
-  sent: { verificationId: string; kind: string; source_id: string }[];
+  /** How many items reached a parent. */
+  sent: number;
+  /** Those the family could not read before, to take back in one step. */
+  added: { verificationId: string; kind: string; source_id: string }[];
   parents: number;
   failed: { family: ClassFamily; error: string }[];
   held: Held[];
@@ -204,7 +206,7 @@ export function SendResultNote({
 }) {
   const t = useTranslations('parent-portal');
   const [listing, setListing] = useState(false);
-  const { failed, held, parents, sent } = outcome;
+  const { added, failed, held, parents, sent } = outcome;
   const Icon = failed.length > 0 ? TriangleAlert : CircleCheck;
   return (
     <div
@@ -216,7 +218,7 @@ export function SendResultNote({
           className={`size-4 shrink-0 ${failed.length > 0 ? 'text-warning' : 'text-success'}`}
         />
         <p className="font-medium">
-          {t('by_class.result', { count: sent.length, parents })}
+          {t('by_class.result', { count: sent, parents })}
         </p>
         <div className="ml-auto flex flex-wrap gap-2">
           {held.length > 0 && (
@@ -229,7 +231,7 @@ export function SendResultNote({
               {t(listing ? 'by_class.hide_held' : 'by_class.show_held')}
             </Button>
           )}
-          {sent.length > 0 && (
+          {added.length > 0 && (
             <Button
               disabled={undoing}
               onClick={onUndo}

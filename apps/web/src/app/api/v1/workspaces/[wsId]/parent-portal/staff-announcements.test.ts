@@ -26,6 +26,7 @@ const audienceArgs = {
 };
 const message = {
   requestId: id,
+  revision: 2,
   title: ' Holiday ',
   body: 'Closed.',
   ...audience,
@@ -164,6 +165,7 @@ describe('staff messages to families', () => {
       ...base,
       p_actor: staff.id,
       p_request_id: id,
+      p_revision: 2,
       p_title: 'Holiday',
       p_body: 'Closed.',
       ...audienceArgs,

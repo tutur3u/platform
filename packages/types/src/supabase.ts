@@ -39384,6 +39384,7 @@ export type Database = {
           p_parent_ids: string[];
           p_partner: string;
           p_request_id: string;
+          p_revision: number;
           p_title: string;
           p_ws_id: string;
         };

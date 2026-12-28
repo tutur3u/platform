@@ -25,6 +25,8 @@ const text = z.string().trim().max(2000);
 const announceBody = z.strictObject({
   /** The draft's ID, so a repeated request sends once. */
   requestId: id,
+  /** The revision staff see; 0 for a message never saved. */
+  revision: count,
   title: title.min(1),
   body: text.min(1),
   ...audience,
@@ -231,6 +233,7 @@ export async function handleStaffAnnouncements(
     {
       p_actor: user.id,
       p_request_id: body.data.requestId,
+      p_revision: body.data.revision,
       p_title: body.data.title,
       p_body: body.data.body,
       ...audienceArgs(body.data),

@@ -316,11 +316,13 @@ revoke all on function private.staff_parent_portal_delete_draft(text, uuid, uuid
 grant execute on function private.staff_parent_portal_delete_draft(text, uuid, uuid) to service_role;
 
 -- Sends a message once per `p_request_id`, the ID of its draft, and drops the
--- draft. Repeating the same words sends nothing twice; other words are refused.
+-- draft. `p_revision` is the revision staff see, 0 for a message never saved: a
+-- draft someone else saved or deleted since is refused. Repeating a request
+-- sends nothing twice; other words, or parents it did not reach, are refused.
 drop function private.staff_parent_portal_announce(text, uuid, uuid, uuid, text, text);
 create function private.staff_parent_portal_announce(
-  p_partner text, p_ws_id uuid, p_actor uuid, p_request_id uuid, p_title text, p_body text,
-  p_everyone boolean, p_group_ids uuid[], p_parent_ids uuid[]
+  p_partner text, p_ws_id uuid, p_actor uuid, p_request_id uuid, p_revision integer,
+  p_title text, p_body text, p_everyone boolean, p_group_ids uuid[], p_parent_ids uuid[]
 ) returns jsonb
 language plpgsql security definer
 set search_path = pg_catalog, pg_temp
@@ -330,7 +332,7 @@ declare
 begin
   perform private.parent_portal_message_guard(
     p_partner, p_ws_id, p_actor, p_request_id, p_everyone, p_group_ids, p_parent_ids);
-  if coalesce(char_length(btrim(p_title)), 0) not between 1 and 120
+  if p_revision is null or coalesce(char_length(btrim(p_title)), 0) not between 1 and 120
      or coalesce(char_length(btrim(p_body)), 0) not between 1 and 2000 then
     raise exception 'parent_portal_message_invalid' using errcode = '22023';
   end if;
@@ -338,10 +340,20 @@ begin
   where a.ws_id = p_ws_id and a.partner = p_partner and a.request_id = p_request_id;
   if found then
     if message.withdrawn_at is not null
-       or (message.title, message.body) is distinct from (btrim(p_title), btrim(p_body)) then
+       or (message.title, message.body) is distinct from (btrim(p_title), btrim(p_body))
+       or exists (
+         select 1 from private.parent_portal_recipients(
+           p_partner, p_ws_id, p_everyone, p_group_ids, p_parent_ids) r
+         where not exists (select 1 from private.parent_portal_notices n
+           where n.announcement_id = message.id and n.parent_id = r.parent_id)) then
       raise exception 'parent_portal_message_changed' using errcode = '40001';
     end if;
   else
+    if coalesce((select d.revision from private.parent_portal_message_drafts d
+        where d.id = p_request_id and d.ws_id = p_ws_id and d.partner = p_partner), 0)
+       <> p_revision then
+      raise exception 'parent_portal_message_changed' using errcode = '40001';
+    end if;
     insert into private.parent_portal_announcements
       (partner, ws_id, request_id, title, body, sent_by, everyone)
     values (p_partner, p_ws_id, p_request_id, btrim(p_title), btrim(p_body), p_actor, false)
@@ -358,11 +370,11 @@ begin
 end;
 $$;
 revoke all on function private.staff_parent_portal_announce(
-  text, uuid, uuid, uuid, text, text, boolean, uuid[], uuid[])
+  text, uuid, uuid, uuid, integer, text, text, boolean, uuid[], uuid[])
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_announce(text,uuid,uuid,uuid,text,text,boolean,uuid[],uuid[]) review=service-role-parent-portal-staff-write
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_announce(text,uuid,uuid,uuid,integer,text,text,boolean,uuid[],uuid[]) review=service-role-parent-portal-staff-write
 grant execute on function private.staff_parent_portal_announce(
-  text, uuid, uuid, uuid, text, text, boolean, uuid[], uuid[]) to service_role;
+  text, uuid, uuid, uuid, integer, text, text, boolean, uuid[], uuid[]) to service_role;
 
 -- `recipients` counts only those who did not have the message before.
 create function private.staff_parent_portal_send_more(

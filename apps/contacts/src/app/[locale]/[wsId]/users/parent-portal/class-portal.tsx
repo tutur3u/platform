@@ -159,15 +159,29 @@ export function ClassPortal({
       );
       const errorOf = (family: ClassFamily) =>
         errors.get(family.verificationId ?? '');
+      const written = new Map(
+        results.flatMap((result) =>
+          'published' in result
+            ? [[result.verificationId, result.published]]
+            : []
+        )
+      );
       const reached = plan.families.filter(({ family }) => !errorOf(family));
       setOutcome({
         classIds,
-        sent: reached.flatMap(({ family, items }) =>
-          items.map(({ kind, source_id }) => ({
-            verificationId: family.verificationId as string,
-            kind,
-            source_id,
-          }))
+        sent: reached.reduce((total, { items }) => total + items.length, 0),
+        // Taking back an update would hide what the family read before it. When
+        // the server skipped an item, a colleague shared it first.
+        added: reached.flatMap(({ family, items }) =>
+          written.get(family.verificationId as string) === items.length
+            ? items
+                .filter((item) => item.release_state !== 'published')
+                .map(({ kind, source_id }) => ({
+                  verificationId: family.verificationId as string,
+                  kind,
+                  source_id,
+                }))
+            : []
         ),
         parents: new Set(reached.map(({ family }) => family.parentId)).size,
         failed: plan.families.flatMap(({ family }) => {
@@ -184,13 +198,13 @@ export function ClassPortal({
     },
   });
   const undo = useMutation({
-    mutationFn: async ({ classIds, sent }: SendOutcome) => {
+    mutationFn: async ({ added, classIds }: SendOutcome) => {
       // The release IDs exist only since the send, so read them back.
       const fresh = await Promise.all(
         classIds.map((id) => readPortalClass(wsId, id))
       );
       const wanted = new Set(
-        sent.map((item) =>
+        added.map((item) =>
           [item.verificationId, item.kind, item.source_id].join('/')
         )
       );
