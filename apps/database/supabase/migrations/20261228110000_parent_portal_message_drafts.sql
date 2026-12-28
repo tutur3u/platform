@@ -254,7 +254,7 @@ begin
   end if;
   if exists (select 1 from private.parent_portal_announcements a
       where a.ws_id = p_ws_id and a.partner = p_partner and a.request_id = p_id) then
-    raise exception 'parent_portal_message_changed' using errcode = '40001';
+    raise exception 'parent_portal_message_changed' using errcode = 'PT409';
   end if;
   select * into draft from private.parent_portal_message_drafts d where d.id = p_id;
   if found then
@@ -264,7 +264,7 @@ begin
     if (draft.title, draft.body, draft.everyone, draft.group_ids, draft.parent_ids)
        is distinct from (btrim(p_title), btrim(p_body), p_everyone, p_group_ids, p_parent_ids) then
       if draft.revision <> p_revision then
-        raise exception 'parent_portal_message_changed' using errcode = '40001';
+        raise exception 'parent_portal_message_changed' using errcode = 'PT409';
       end if;
       update private.parent_portal_message_drafts d
       set title = btrim(p_title), body = btrim(p_body), everyone = p_everyone,
@@ -273,7 +273,7 @@ begin
       where d.id = p_id returning * into draft;
     end if;
   elsif p_revision <> 0 then
-    raise exception 'parent_portal_message_changed' using errcode = '40001';
+    raise exception 'parent_portal_message_changed' using errcode = 'PT409';
   else
     -- Every draft is listed at once, so their number stays bounded.
     if (select count(*) from private.parent_portal_message_drafts d
@@ -346,13 +346,13 @@ begin
            p_partner, p_ws_id, p_everyone, p_group_ids, p_parent_ids) r
          where not exists (select 1 from private.parent_portal_notices n
            where n.announcement_id = message.id and n.parent_id = r.parent_id)) then
-      raise exception 'parent_portal_message_changed' using errcode = '40001';
+      raise exception 'parent_portal_message_changed' using errcode = 'PT409';
     end if;
   else
     if coalesce((select d.revision from private.parent_portal_message_drafts d
         where d.id = p_request_id and d.ws_id = p_ws_id and d.partner = p_partner), 0)
        <> p_revision then
-      raise exception 'parent_portal_message_changed' using errcode = '40001';
+      raise exception 'parent_portal_message_changed' using errcode = 'PT409';
     end if;
     insert into private.parent_portal_announcements
       (partner, ws_id, request_id, title, body, sent_by, everyone)

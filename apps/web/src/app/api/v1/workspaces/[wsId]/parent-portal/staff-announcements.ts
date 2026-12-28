@@ -257,6 +257,7 @@ const audienceArgs = (chosen: {
 function refuse(error: NonNullable<RpcError>) {
   switch (error.code) {
     case '40001':
+    case 'PT409':
       return reply({ error: 'message_changed', code: 'message_changed' }, 409);
     case '54000':
       return reply({ error: 'draft_limit', code: 'draft_limit' }, 409);

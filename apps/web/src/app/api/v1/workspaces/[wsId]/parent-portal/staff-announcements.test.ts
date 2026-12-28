@@ -230,6 +230,7 @@ describe('staff messages to families', () => {
 
   it.each([
     ['40001', 409, 'message_changed'],
+    ['PT409', 409, 'message_changed'],
     ['54000', 409, 'draft_limit'],
     ['55000', 409, 'no_recipients'],
     ['0A000', 403, 'portal_disabled'],
@@ -239,6 +240,14 @@ describe('staff messages to families', () => {
     const response = await call(announce, message);
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ error });
+  });
+
+  it('refuses a stale draft without making another save', async () => {
+    deps.rpc.mockResolvedValue({ data: null, error: { code: 'PT409' } });
+    const response = await call(save, draft);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ error: 'message_changed' });
+    expect(deps.rpc).toHaveBeenCalledTimes(1);
   });
 
   it('withdraws a message of this workspace', async () => {

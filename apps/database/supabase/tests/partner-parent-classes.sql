@@ -162,6 +162,13 @@ select is((select jsonb_build_array(f -> 'pending', f -> 'learningUsed', f -> 'i
     from jsonb_array_elements(pg_temp.families(50, false, false, true)) f where f ->> 'childName' = 'Sam'),
   '[[],null,null]'::jsonb, 'along with their counts');
 
+select is(private.read_partner_parent_portal('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'results',
+  '[]'::jsonb, 'approval alone puts nothing on the family page');
+select is(private.read_partner_parent_reports('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'reports',
+  '[]'::jsonb, 'the approved report is absent from the report list before staff share it');
+select is(private.read_partner_parent_reports('easy', pg_temp.pid(2), pg_temp.fam(31), pg_temp.pid(60)) -> 'report',
+  'null'::jsonb, 'knowing the approved report ID gives no access before staff share it');
+
 select is(pg_temp.publish(31, array[60, 70, 82]), 3, 'an approved report goes out without an email');
 select is((select count(*) from jsonb_array_elements(
     private.read_partner_parent_portal('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'results')),

@@ -101,9 +101,9 @@ select results_eq($$select x ->> 'childName', x ->> 'ready', jsonb_array_length(
 select is(pg_temp.save(101, 0, ' ', '{50}') ->> 'revision', '1', 'a draft needs no title yet');
 select is(pg_temp.save(101, 0, ' ', '{50}') ->> 'revision', '1', 'a repeated save changes nothing');
 select is(pg_temp.save(101, 1, 'Holiday', '{50}', '{4}') ->> 'revision', '2', 'an edit is saved');
-select throws_ok($$select pg_temp.save(101, 1, 'Other words')$$, '40001', null,
+select throws_ok($$select pg_temp.save(101, 1, 'Other words')$$, 'PT409', null,
   'an edit of an older version is refused');
-select throws_ok($$select pg_temp.save(102, 3)$$, '40001', null, 'and so is one of a deleted draft');
+select throws_ok($$select pg_temp.save(102, 3)$$, 'PT409', null, 'and so is one of a deleted draft');
 select throws_ok($$select pg_temp.save(102, 0, repeat('a', 121))$$, '22023', null, 'a long title is refused');
 select throws_ok($$select pg_temp.save(102, 0, 'Holiday', '{}', '{}', 20)$$, '0A000', null,
   'another workspace saves none');
@@ -115,9 +115,9 @@ select is((select count(*) from private.parent_portal_notices), 0::bigint, 'and 
 select ok(private.parent_portal_admin_dependents('easy'), 'a partner with a draft has dependents');
 
 -- Sending.
-select throws_ok($$select pg_temp.announce(101, true, '{}', '{}', 'Holiday', 1)$$, '40001', null,
+select throws_ok($$select pg_temp.announce(101, true, '{}', '{}', 'Holiday', 1)$$, 'PT409', null,
   'an older version of a draft is not sent');
-select throws_ok($$select pg_temp.announce(102, true, '{}', '{}', 'Holiday', 1)$$, '40001', null,
+select throws_ok($$select pg_temp.announce(102, true, '{}', '{}', 'Holiday', 1)$$, 'PT409', null,
   'nor is a draft someone deleted');
 select is((select revision from private.parent_portal_message_drafts where id = pg_temp.pid(101)), 2,
   'and the newer draft stays');
@@ -125,14 +125,14 @@ select is(pg_temp.announce(101, false, '{50}', '{4}', 'Holiday', 2), 3, 'a class
 select is(pg_temp.has(101), '{2,3,4}', 'but not the parent staff never verified');
 select is(jsonb_array_length(pg_temp.listing() -> 'drafts'), 0, 'the draft is gone');
 select is(pg_temp.announce(101, false, '{50}', '{4}', 'Holiday', 2), 3, 'a repeated request sends nothing twice');
-select throws_ok($$select pg_temp.announce(101, true, '{}', '{}', 'Other words')$$, '40001', null,
+select throws_ok($$select pg_temp.announce(101, true, '{}', '{}', 'Other words')$$, 'PT409', null,
   'a sent message keeps its words');
-select throws_ok($$select pg_temp.save(101, 2, 'Other words')$$, '40001', null, 'and is no draft again');
+select throws_ok($$select pg_temp.save(101, 2, 'Other words')$$, 'PT409', null, 'and is no draft again');
 select is((pg_temp.listing() #> '{announcements,0}') - 'sentAt' - 'id',
   '{"title":"Holiday","body":"Closed.","withdrawn":false,"everyone":false,"classNames":["Math"],"chosen":true,"recipients":3,"read":0}'::jsonb,
   'the list says whom it was for');
 select is(pg_temp.announce(103, false, '{50,51}', '{2}'), 2, 'two classes and a tick reach a parent once');
-select throws_ok($$select pg_temp.announce(103, true)$$, '40001', null,
+select throws_ok($$select pg_temp.announce(103, true)$$, 'PT409', null,
   'a repeated request for parents it did not reach is not reported as sent');
 select is(pg_temp.announce(104, true), 3, 'everyone means every verified parent');
 select throws_ok($$select pg_temp.announce(105, false, '{52,54}')$$, '55000', null,
