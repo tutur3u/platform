@@ -184,11 +184,11 @@ in the admission verifier through the security review process.
 
 ## Label-gated heavy PR CI (`ready-for-ci`)
 
-Heavy PR workflows require the `ready-for-ci` label. Non-draft pull requests from the same repository are eligible on `opened` and `ready_for_review`; forks are excluded from automatic admission. Independent review and green exact-head CI remain separate merge requirements. Run focused pre-push checks on an admitted development machine to reduce avoidable first-run failures. Skipped checks are not executed verification.
+Heavy PR workflows require the `ready-for-ci` label. Label only non-draft pull requests from the same repository. Independent review and green exact-head CI remain separate merge requirements. Run focused pre-push checks on an admitted development machine to reduce avoidable first-run failures. Skipped checks are not executed verification.
 
-`auto-ready-for-ci.yaml` reads live pull request metadata on a hosted runner without checking out PR code. It uses the CI admission GitHub App to apply the label because labels written with `GITHUB_TOKEN` do not trigger the `labeled` CI event. Already-labelled PRs are unchanged.
+Add `ready-for-ci` by hand when a pull request is ready, for example with `gh pr edit <number> --add-label ready-for-ci`. No workflow adds it. GitHub blocks `pull_request_target` on public repositories by default, so do not add new workflows with that trigger. A label written with a workflow's `GITHUB_TOKEN` would not start the `labeled` CI event either.
 
-Install the App on `tutur3u/platform` with Issues and Pull requests write permissions. Set the repository variable `CI_ADMISSION_APP_ID` and Actions secret `CI_ADMISSION_APP_PRIVATE_KEY`. The workflow creates a repository-scoped installation token and fails if either setting is missing. An operator can still apply the label manually.
+`security-review-sweep.yaml` records the `Security review` check for every open pull request. It runs on a schedule from the default branch and reads changed paths and reviews through the API. It never checks out or runs pull request code. GitHub may delay or drop scheduled runs, so a new pull request or commit can wait several hours for the check. Each run takes the pull requests whose number matches its run number modulo 8, then up to 40 others. Eight consecutive run numbers cover every open pull request when each run completes its part within the call budget. A submitted or dismissed review is recomputed sooner by `security-review-reclassify.yaml`. A review dismissed at the very moment a run posts can still be followed by a `success` until the next evaluation, so check the current reviews before relying on it. An approval counts only for the exact commit it was given on, from a configured reviewer who is not the author. When the author is the only configured reviewer in `SECURITY_REVIEWERS`, nobody else can approve: the sweep creates no check that asks for it and closes an open one as `neutral`. A second name in the variable, or an empty variable, ends this exception. `neutral` is not an approval, so the independent review is still needed before merge.
 
 Public pull-request jobs use GitHub-hosted runners. Self-hosted CI is restricted to trusted `push` or `workflow_dispatch` jobs on `main`; it must not execute fork PR code or receive production secrets. Machine admission and production-host headroom remain mandatory.
 
@@ -774,9 +774,9 @@ and starts a skipped run. Protected branch pushes retain validation. Check names
 and aggregate failure assertions remain stable. Regression coverage:
 `scripts/ci/test-type-draft-admission.test.js`.
 
-The trusted App admission path must keep `opened` and `ready_for_review`: its App
-label write generates the real `pull_request:labeled` event. Security classification
-continues on drafts and bot-authored PRs. Summary metadata events retain draft and
+Add the `ready-for-ci` label by hand, which generates the real
+`pull_request:labeled` event. The security review sweep also covers drafts and
+bot-authored PRs. Summary metadata events retain draft and
 label transitions so the displayed readiness state stays accurate.
 
 ### Type Check runtime budget

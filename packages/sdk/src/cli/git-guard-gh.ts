@@ -9,6 +9,7 @@ import {
   takesPullRequests,
 } from './git-guard-config';
 import { parseGhApi } from './gh-read-args';
+import { githubApiPath } from './git-guard-gh-path';
 import { appendGuardLog, consumeOverride } from './git-guard-log';
 import { DIRECT_PUSH_CLOSED } from './git-guard-policy';
 
@@ -33,7 +34,7 @@ function flagValue(argv: string[], names: string[]) {
   return undefined;
 }
 
-const positionalsOf = (argv: string[]) => {
+export const positionalsOf = (argv: string[]) => {
   // Flags that consume a value, so their values are not read as commands.
   const valued = new Set([
     '-R',
@@ -61,7 +62,11 @@ const positionalsOf = (argv: string[]) => {
       break;
     }
     if (arg.startsWith('-')) {
-      if (valued.has(arg)) index += 1;
+      // Until the command is known, gh takes the next word as the value of any
+      // flag but these, so `gh issue -b text create` creates an issue.
+      const early = result.length < 2 && /^(?:-[^-]|--[^=]+)$/u.test(arg);
+      if (early ? !/^(?:-h|--help|--version)$/u.test(arg) : valued.has(arg))
+        index += 1;
       continue;
     }
     result.push(arg);
@@ -69,8 +74,11 @@ const positionalsOf = (argv: string[]) => {
   return result;
 };
 
-function readInputFile(path: string | undefined) {
-  if (!path || path === '-' || !existsSync(path)) return '';
+const isStdin = (path: string) =>
+  /^(?:-|\/dev\/(?:stdin|fd\/0)|\/proc\/self\/fd\/0)$/u.test(path);
+
+function readInputFile(path: string) {
+  if (isStdin(path) || !existsSync(path)) return '';
   try {
     return readFileSync(path, 'utf8');
   } catch {
@@ -78,8 +86,41 @@ function readInputFile(path: string | undefined) {
   }
 }
 
+export const apiArgs = (argv: string[]) =>
+  parseGhApi(argv.slice(argv.indexOf('api') + 1));
+
+/** Files a `gh api graphql` call reads; undefined for any other call. */
+function graphqlFiles(argv: string[]) {
+  if (positionalsOf(argv)[0] !== 'api') return undefined;
+  const api = apiArgs(argv);
+  const endpoint = api.positionals[0];
+  if (!endpoint || githubApiPath(endpoint)?.toLowerCase() !== 'graphql')
+    return undefined;
+  return [
+    api.one('input'),
+    ...(api.values.get('field') ?? []).map(
+      (field) => /^[^=]*=@(.*)$/su.exec(field)?.[1]
+    ),
+  ].filter((file) => file !== undefined);
+}
+
+export const readsGraphqlFromStdin = (argv: string[]) =>
+  graphqlFiles(argv)?.some(isStdin) ?? false;
+
+/** Everything a GraphQL call sends; undefined for any other call. */
+export function graphqlText(argv: string[], stdin = '') {
+  const files = graphqlFiles(argv);
+  return (
+    files && [argv.join(' '), stdin, ...files.map(readInputFile)].join(' ')
+  );
+}
+
+/** `owner/repo` of a REST path, or null when it holds a placeholder. */
+export const namedRepo = (owner: string, repo: string) =>
+  /[{:]/u.test(`${owner}${repo}`) ? null : `${owner}/${repo}`.toLowerCase();
+
 /** Classify a gh invocation without running it. */
-export function classifyGh(argv: string[]): GhClassification {
+export function classifyGh(argv: string[], stdin = ''): GhClassification {
   const positionals = positionalsOf(argv);
   const [command, sub] = positionals;
   const explicitRepo = repoSlugFromRemote(flagValue(argv, ['-R', '--repo']));
@@ -93,61 +134,60 @@ export function classifyGh(argv: string[]): GhClassification {
   if (command === 'stack' && (sub === 'submit' || sub === 'push'))
     return { createsPr: true, via: 'stack submit', explicitRepo };
   if (command !== 'api') return { createsPr: false };
-  const api = parseGhApi(argv.slice(argv.indexOf('api') + 1));
-  const endpoint = api.positionals[0] ?? sub;
-  if (!endpoint) return { createsPr: false };
-  if (endpoint === 'graphql') {
-    const body = `${argv.join(' ')} ${readInputFile(api.one('input'))}`;
-    return /createPullRequest/u.test(body)
+  const graphql = graphqlText(argv, stdin);
+  if (graphql !== undefined)
+    return /createPullRequest/u.test(graphql)
       ? { createsPr: true, via: 'api graphql', explicitRepo }
       : { createsPr: false };
-  }
-  const path = endpoint.replace(/^\/+/u, '').split('?')[0]!;
-  const match = /^repos\/([^/]+)\/([^/]+)\/pulls\/?$/u.exec(path);
-  if (api.method === 'POST' && match) {
-    const pathRepo = match[1]!.startsWith('{')
-      ? null
-      : `${match[1]}/${match[2]}`.toLowerCase();
-    return {
-      createsPr: true,
-      via: 'api rest',
-      explicitRepo: pathRepo ?? explicitRepo,
-    };
-  }
-  return { createsPr: false };
+  const api = apiArgs(argv);
+  if (api.method !== 'POST' || !api.positionals[0]) return { createsPr: false };
+  const match =
+    /^(?:repos\/([^/]+)\/([^/]+)|repositories\/(\d+))\/pulls$/iu.exec(
+      githubApiPath(api.positionals[0]) ?? ''
+    );
+  if (!match) return { createsPr: false };
+  const [, owner, repo, id] = match;
+  return {
+    createsPr: true,
+    via: 'api rest',
+    explicitRepo: id
+      ? repoById(id)
+      : (namedRepo(owner!, repo!) ?? explicitRepo),
+  };
 }
+
+/** A number names its repository on its own, also when it is an unknown one. */
+const repoById = (id: string) => REPOSITORY_IDS[id] ?? `repositories/${id}`;
 
 /** The branch a `gh api` call would delete, with the repo when the path has it. */
 export function classifyRefDelete(argv: string[]) {
   if (positionalsOf(argv)[0] !== 'api') return null;
-  const api = parseGhApi(argv.slice(argv.indexOf('api') + 1));
+  const api = apiArgs(argv);
   if (api.method !== 'DELETE' || !api.positionals[0]) return null;
-  let path = api.positionals[0]
-    .replace(/^https?:\/\/api\.github\.com/iu, '')
-    .replace(/^\/+/u, '')
-    .replace(/[?#].*$/u, '');
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    // Keep the raw path; GitHub rejects a malformed one.
-  }
+  const path = githubApiPath(api.positionals[0]);
+  if (typeof path !== 'string') return null;
   const match =
-    /^(?:repos\/([^/]+)\/([^/]+)|repositories\/(\d+))\/git\/refs\/+heads\/+(.+?)\/*$/iu.exec(
+    /^(?:repos\/([^/]+)\/([^/]+)|repositories\/(\d+))\/git\/refs\/+heads\/+(.+)$/iu.exec(
       path
     );
   if (!match) return null;
   const [, owner, repo, id, branch] = match;
-  // A number names its repository on its own, also when it is an unknown one.
-  if (id)
-    return {
-      repo: REPOSITORY_IDS[id] ?? `repositories/${id}`,
-      branch: branch!,
-    };
-  const named = !/[{:]/u.test(`${owner}${repo}`);
   return {
-    repo: named ? `${owner}/${repo}`.toLowerCase() : null,
+    repo: id ? repoById(id) : namedRepo(owner!, repo!),
     branch: branch!,
   };
+}
+
+/** A writing `gh api` call whose address the rules here cannot read. */
+export function hasUnreadableAddress(argv: string[]) {
+  if (positionalsOf(argv)[0] !== 'api') return false;
+  const api = apiArgs(argv);
+  const endpoint = api.positionals[0];
+  return (
+    !!endpoint &&
+    !['GET', 'HEAD'].includes(api.method) &&
+    githubApiPath(endpoint) === undefined
+  );
 }
 
 export function cwdRemoteSlugs(cwd: string) {
@@ -175,6 +215,7 @@ export function cwdRemoteSlugs(cwd: string) {
  */
 export async function checkGhInvocation(options: {
   argv: string[];
+  stdin?: string;
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   home?: string;
@@ -187,6 +228,23 @@ export async function checkGhInvocation(options: {
   const stderr = options.stderr ?? ((text) => process.stderr.write(text));
   const config = await readGitGuardConfig(home);
   if (!config?.enabled) return null;
+  if (hasUnreadableAddress(options.argv)) {
+    await appendGuardLog(
+      {
+        event: 'refused',
+        kind: 'push',
+        machine: config.machine,
+        repo: 'unknown',
+        code: 'unreadable-address',
+        cwd,
+      },
+      home
+    );
+    stderr(
+      'ttr git guard: this gh api address cannot be read, so the call is refused; use a path such as repos/<owner>/<repo>/...\n'
+    );
+    return 'unknown';
+  }
   const deletion = classifyRefDelete(options.argv);
   // `{branch}` is the checked-out branch, which may be one of the closed ones.
   if (
@@ -217,7 +275,7 @@ export async function checkGhInvocation(options: {
     );
     return repo;
   }
-  const classification = classifyGh(options.argv);
+  const classification = classifyGh(options.argv, options.stdin);
   if (!classification.createsPr) return null;
 
   const explicit =

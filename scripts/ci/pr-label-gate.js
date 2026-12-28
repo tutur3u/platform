@@ -131,11 +131,10 @@ const HEAVY_PR_WORKFLOWS = [
 const ALWAYS_ON_PR_WORKFLOWS = [
   'route-permissions.yaml',
   'security-checks.yaml',
-  'security-review-classifier.yaml',
 ];
 
 // Admission controls run before label-gated validation can start.
-const ADMISSION_PR_WORKFLOWS = ['auto-ready-for-ci.yaml', 'pr-checks.yaml'];
+const ADMISSION_PR_WORKFLOWS = ['pr-checks.yaml'];
 const REUSABLE_GATED_WORKFLOWS = [
   'oxc-check.yaml',
   'docs-seo-check.yaml',
