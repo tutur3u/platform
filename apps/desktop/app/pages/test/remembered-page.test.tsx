@@ -119,7 +119,7 @@ test('what is remembered is text and never a part of the page', () => {
   expect(html).toContain('&lt;b&gt;T');
   expect(html).toContain('&lt;script&gt;');
   expect(html).toContain('&lt;i&gt;From');
-  expect(html).not.toMatch(/<(?:img|b|i|a|script)[ >]/);
+  expect(html).not.toMatch(/<(?:img|b|i|a|script)[\s/>]/i);
 });
 
 test('what waits shows only while chats may teach', () => {

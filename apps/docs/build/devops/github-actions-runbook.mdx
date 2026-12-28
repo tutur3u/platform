@@ -830,6 +830,8 @@ workflow's full Turbo scope.
 ### Pull request runners
 
 PR validation uses GitHub-hosted runners across direct and reusable workflows.
+On a first main push, Test compares its fresh root shards with a single successful merge queue attempt for the same commit and parent. The job summary compares the shard plan, selected runner and tool versions, command and event inputs. Differences and unavailable evidence leave every check running fresh. The comparison is diagnostic only and gives no release credit.
+
 Each Test root script shard checks the runner routes with
 `scripts/ci/self-hosted-policy.js`.
 

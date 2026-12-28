@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
-  existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -339,7 +339,7 @@ test('the bar is remembered on this Mac, also after a damaged file', (t) => {
   });
   file.pin('out', 'tasks', true);
   assert.equal(changes, 0);
-  assert.ok(!existsSync(path));
+  assert.deepEqual(readdirSync(folder), []);
   file.pin('out', 'mail', true);
   file.move('out', 'mail', 0);
   assert.equal(changes, 2);

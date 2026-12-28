@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import {
-  cpSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-} from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { digest, helper, parent, verify } from './release.mjs';
+import { digest, helper, parent, readPlain, verify } from './release.mjs';
 
 // Reviewed together with HELPER_CDHASH in the packaged main process. Never
 // derive either trust anchor from the incoming app or a runner setting.
@@ -53,13 +47,12 @@ export function inventory(folder) {
     for (const name of readdirSync(path).sort()) {
       const key = prefix + name;
       const full = join(path, name);
-      const info = lstatSync(full);
-      if (info.isDirectory()) {
+      if (lstatSync(full).isDirectory()) {
         assert.ok(paths.some((file) => file.startsWith(key + '/')));
         walk(full, key + '/');
       } else {
-        assert.ok(paths.includes(key) && info.isFile() && info.nlink === 1);
-        files[key] = digest(readFileSync(full));
+        assert.ok(paths.includes(key));
+        files[key] = digest(readPlain(full, { oneName: true }));
       }
     }
   }
