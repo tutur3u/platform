@@ -17,6 +17,7 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
 
   // Lumen's compiler checks the exact runtime binary before packaging.
   const lumenCompilers = new Set([
+    'desktop-engine-check.yaml',
     'lumen-linux-release.yaml',
     'lumen-release.yaml',
     'lumen-unsigned-build.yaml',
@@ -55,7 +56,7 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
       assert.match(publicBuild, /ref: 0aa4517e500858741c9902c39f26bd05417c8e76/);
     }
     for (const match of workflow.matchAll(
-      /(?:oven-sh\/bun\/releases\/download\/bun-v|bun --version\)" = )(\d+\.\d+\.\d+)/g
+      /(?:oven-sh\/bun\/releases\/download\/bun-v|setup-bun-with-backoff\.sh |bun --version\)" = )(\d+\.\d+\.\d+)/g
     )) {
       const frozen =
         lumenCompilers.has(workflowFile) ||
