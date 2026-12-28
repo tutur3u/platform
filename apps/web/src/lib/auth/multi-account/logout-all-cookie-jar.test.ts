@@ -204,7 +204,23 @@ it.each([false, true])(
       present(name + '=synthetic');
       expect(jar.getCookieStringSync(origin)).toContain(name + '=');
     }
+    const worlds = origin + '/worlds';
+    const worldsNames = [
+      '__Secure-worlds_session',
+      '__Secure-worlds_login_state',
+      '__Secure-worlds_join',
+    ];
+    for (const name of worldsNames) {
+      jar.setCookieSync(
+        name + '=synthetic; Path=/worlds; HttpOnly; Secure',
+        worlds
+      );
+      expect(jar.getCookieStringSync(worlds)).toContain(name + '=');
+      expect(jar.getCookieStringSync(origin)).not.toContain(name + '=');
+    }
     expect((await post()).status).toBe(200);
+    for (const name of worldsNames)
+      expect(jar.getCookieStringSync(worlds)).not.toContain(name + '=');
     if (!mixed) {
       expect(store.deviceDeletes).toBe(0);
       expect(store.devices).toHaveLength(2);
