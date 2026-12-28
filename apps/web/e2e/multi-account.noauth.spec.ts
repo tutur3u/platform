@@ -98,6 +98,11 @@ async function expectBrowserReadableAuthCookie(page: Page) {
   }
 }
 
+async function expectLoginInput(page: Page) {
+  const input = page.getByPlaceholder('Enter your email or username');
+  await expect(input).toBeVisible({ timeout: 30_000 });
+}
+
 async function waitForLoginSurfaceOrInvalidReturnUrl(page: Page) {
   const emailInput = page.getByPlaceholder('Enter your email or username');
   const clearReturnUrlButton = page.getByRole('button', {
@@ -145,11 +150,7 @@ async function clearInvalidReturnUrlIfShown(page: Page) {
       .catch(async () => {
         await page.goto(LOGIN_PATH, { waitUntil: 'domcontentloaded' });
       });
-    await expect(
-      page.getByPlaceholder('Enter your email or username')
-    ).toBeVisible({
-      timeout: 30_000,
-    });
+    await expectLoginInput(page);
   }
 }
 
@@ -391,13 +392,12 @@ async function browserSession(page: Page) {
 }
 
 async function expectSecondAccount(page: Page) {
-  await expect(accountTrigger(page)).toBeVisible();
-  expect((await currentProfile(page)).id).toBe(SECOND_USER.id);
-  await expectVault(page, SECOND_USER.id, [SECOND_USER.id]);
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(accountTrigger(page)).toBeVisible();
-  expect((await currentProfile(page)).id).toBe(SECOND_USER.id);
-  await expectVault(page, SECOND_USER.id, [SECOND_USER.id]);
+  for (const reload of [false, true]) {
+    if (reload) await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(accountTrigger(page)).toBeVisible();
+    expect((await currentProfile(page)).id).toBe(SECOND_USER.id);
+    await expectVault(page, SECOND_USER.id, [SECOND_USER.id]);
+  }
 }
 
 test.describe('Multi-account server vault', () => {
@@ -422,13 +422,14 @@ test.describe('Multi-account server vault', () => {
 
   for (const withSecond of [true, false]) {
     const outcome = withSecond
-      ? 'offers review without switching accounts'
+      ? 'keeps mismatched accounts separate'
       : 'checks the last browser session';
     test(`@smoke retry after a lost menu logout response ${outcome}`, async ({
       page,
       request,
     }) => {
       const { calls, item } = await openLogoutMenu(page, withSecond);
+      const saved = withSecond ? SECOND_USER.id : null;
       const original = await browserSession(page);
       expect(original.length).toBeGreaterThan(0);
       const { held, release } = await holdFirstAnswer(page, request);
@@ -443,14 +444,9 @@ test.describe('Multi-account server vault', () => {
         expect(elapsed).toBeLessThan(16_000);
         expect(held.success).toBe(true);
         expect(calls).toEqual([LOGOUT]);
-        // Compare the browser's
-        // original credentials without exposing their values in failures.
+        // Keep credentials out of assertion failures.
         expect((await browserSession(page)) === original).toBe(true);
-        await expectVault(
-          page,
-          withSecond ? SECOND_USER.id : null,
-          withSecond ? [SECOND_USER.id] : []
-        );
+        await expectVault(page, saved, saved ? [saved] : []);
       } finally {
         release();
       }
@@ -463,15 +459,14 @@ test.describe('Multi-account server vault', () => {
         await check.click();
         await expect(
           page.getByText(
-            'Another account is active. Reload the page to review your sign-in.'
+            'The saved account changed. You may still be signed in.'
           )
         ).toBeVisible();
         await expect(
           page.getByRole('button', { name: 'Reload page' })
-        ).toBeVisible();
+        ).toHaveCount(0);
+        await expect(check).toBeVisible();
         expect((await browserSession(page)) === original).toBe(true);
-        await expectVault(page, SECOND_USER.id, [SECOND_USER.id]);
-        expect(calls).toEqual([LOGOUT]);
       } else {
         const [profile] = await Promise.all([
           page.waitForResponse(
@@ -485,9 +480,9 @@ test.describe('Multi-account server vault', () => {
         await expect(
           page.getByPlaceholder('Enter your email or username')
         ).toBeVisible();
-        await expectVault(page, null, []);
-        expect(calls).toEqual([LOGOUT]);
       }
+      await expectVault(page, saved, saved ? [saved] : []);
+      expect(calls).toEqual([LOGOUT]);
     });
   }
 
@@ -509,11 +504,7 @@ test.describe('Multi-account server vault', () => {
         waitUntil: 'domcontentloaded',
       }
     );
-    await expect(
-      page.getByPlaceholder('Enter your email or username')
-    ).toBeVisible({
-      timeout: 30_000,
-    });
+    await expectLoginInput(page);
 
     await page.goto(
       `${LOGIN_PATH}?code=e2e-oauth-code&multiAccount=true&returnUrl=${encodeURIComponent(`/${DEFAULT_LOCALE}/personal/tasks`)}`,
@@ -527,11 +518,7 @@ test.describe('Multi-account server vault', () => {
       })
       .toBe(false);
     await clearInvalidReturnUrlIfShown(page);
-    await expect(
-      page.getByPlaceholder('Enter your email or username')
-    ).toBeVisible({
-      timeout: 30_000,
-    });
+    await expectLoginInput(page);
   });
 
   test('adds, switches, and logs out multiple accounts without localStorage sessions', async ({
@@ -592,11 +579,7 @@ test.describe('Multi-account server vault', () => {
         .toBe(SECOND_USER.id);
 
       await logoutAll(page);
-      await expect(
-        page.getByPlaceholder('Enter your email or username')
-      ).toBeVisible({
-        timeout: 30_000,
-      });
+      await expectLoginInput(page);
     } finally {
       if (previousOtpState !== null) {
         await setWebOtpEnabled(previousOtpState);

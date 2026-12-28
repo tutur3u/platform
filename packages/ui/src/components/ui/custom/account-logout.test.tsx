@@ -30,7 +30,7 @@ const copy = {
   failed: 'failed',
   retry: 'retry',
   signedIn: 'signed in',
-  changed: 'Another account is active',
+  changed: 'The saved account changed. You may still be signed in.',
   reload: 'reload',
 };
 const assign = vi.fn();
@@ -47,6 +47,7 @@ beforeEach(async () => {
   vi.resetAllMocks();
   logout.mockResolvedValue();
   active('first');
+  mocks.profile.mockResolvedValue({ id: 'first' });
   mocks.switchTo.mockResolvedValue({ success: true, redirectTo: '/next' });
   vi.stubGlobal('location', { assign, reload });
   // The module remembers what this page has started.
@@ -91,12 +92,13 @@ describe('runAccountLogout', () => {
   it.each([
     ['original account', 'first', 'first'],
     ['unknown original', null, 'second'],
+    ['matching successor', 'first', 'second'],
     ['browser session', 'first', null],
   ] as const)(
     'offers a deliberate reload for a remaining %s',
     async (_, original, current) => {
       logout.mockRejectedValueOnce(new Error('Interrupted'));
-      mocks.profile.mockResolvedValueOnce({ id: 'first' });
+      mocks.profile.mockResolvedValueOnce({ id: current ?? 'first' });
       await press(original);
       active(current);
       await press(original);
@@ -115,6 +117,26 @@ describe('runAccountLogout', () => {
       expect(mocks.switchTo).not.toHaveBeenCalled();
     }
   );
+
+  it('keeps Check available on a 401 when a saved account remains', async () => {
+    const { InternalApiError } = await import('@tuturuuu/internal-api/client');
+    logout.mockRejectedValueOnce(new Error('Interrupted'));
+    await press();
+    active('second');
+    mocks.profile.mockRejectedValueOnce(
+      new InternalApiError('Signed out', 401)
+    );
+    await press();
+    expect(mocks.error).toHaveBeenLastCalledWith(
+      copy.changed,
+      expect.objectContaining({
+        action: expect.objectContaining({ label: copy.retry }),
+      })
+    );
+    expect(assign).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(logout).toHaveBeenCalledOnce();
+  });
 
   it('keeps the warning after a failed profile check and bounds the wait', async () => {
     const { InternalApiError } = await import('@tuturuuu/internal-api/client');
@@ -220,7 +242,7 @@ describe('runAccountLogout', () => {
     expect(mocks.error).toHaveBeenLastCalledWith(
       copy.changed,
       expect.objectContaining({
-        action: expect.objectContaining({ label: copy.reload }),
+        action: expect.objectContaining({ label: copy.retry }),
       })
     );
   });
@@ -245,7 +267,8 @@ describe('runAccountLogout', () => {
     await press();
     active('second');
     await press();
-    expect(timeout.mock.calls).toEqual([[10_000]]);
+    expect(timeout.mock.calls).toEqual([[10_000], [10_000]]);
+    timeout.mockRestore();
     expect(mocks.list).toHaveBeenCalledExactlyOnceWith({
       signal: expect.any(AbortSignal),
     });

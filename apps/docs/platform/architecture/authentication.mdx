@@ -507,12 +507,13 @@ refusals and dispatch to the vault. The vault switch suite covers concurrent
 switches and credential restoration.
 
 In the Web and Workspace account menus, **Check sign-out** checks the outcome
-of an interrupted sign-out without sending another logout. If the saved account
-changed, the menu offers **Reload page** for explicit review. The check never
-switches accounts because a different tab or origin may have made a newer choice.
-Cancelling navigation restores **Check sign-out** after five seconds. With no active saved account, the menu opens sign-in only if the
-browser profile request returns 401. If an account remains signed in, **Reload page** lets the person check the
-account and start a new sign-out. A failed check keeps the warning visible.
+of an interrupted sign-out without sending another logout or switching accounts.
+A saved account can differ from the browser session after a lost response.
+The menu keeps **Check sign-out** available on a mismatch or a failed check.
+It offers **Reload page** only for a verified browser profile with a matching
+saved account or no active saved account. With no active saved account, a
+profile response of 401 opens sign-in. Cancelling navigation restores
+**Check sign-out** after five seconds.
 The separate logout page and sign-out of all accounts are unchanged. See
 `account-logout.test.tsx`, `account-logout-bridge.test.tsx` and
 `multi-account.noauth.spec.ts` for coverage.

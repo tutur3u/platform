@@ -54,7 +54,7 @@ const copy = {
   retry: 'Check sign-out',
   reload: 'Reload page',
   signedIn: 'Still signed in',
-  changed: 'Another account is active',
+  changed: 'The saved account changed. You may still be signed in.',
 };
 const retryButton = { name: copy.retry };
 let visit = 0;
@@ -189,6 +189,7 @@ describe('Workspace logout inside a private bridge page', () => {
       api.logout.mockReturnValueOnce(response.promise);
       const page = await mountPage(state);
       expect(api.list).toHaveBeenCalledTimes(state === 'failed' ? 2 : 1);
+      api.profile.mockResolvedValue({ id: 'second' });
       api.list.mockResolvedValue(accounts('second'));
       response.reject(new Error('Timeout'));
       const retry = await expectRetry(page);
@@ -226,13 +227,17 @@ describe('Workspace logout inside a private bridge page', () => {
   });
 
   it('offers review without switching when a different account is active', async () => {
+    api.profile.mockResolvedValue({ id: 'first' });
     const page = await retryAfterRefusal('second');
     expect(await screen.findByText(copy.changed)).toBeVisible();
     expectPending(page);
     expect(api.logout).toHaveBeenCalledOnce();
     expect(api.switchTo).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: copy.reload }));
-    expect(reload).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: copy.reload })).toBeNull();
+    fireEvent.click(screen.getByRole('button', retryButton));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(api.logout).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
   });

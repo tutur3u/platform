@@ -28,16 +28,21 @@ function reloadWhenRestored(event: PageTransitionEvent) {
 // cannot make a second call safe, even if the same account is still visible.
 async function checkOutcome(original: string | null) {
   const active = await readActiveAccount();
-  if (active && original && active !== original) return 'changed' as const;
-  if (active) return 'signed-in' as const;
-  if (active !== null) throw new Error('Account list unavailable');
+  if (active !== null && !active) throw new Error('Account list unavailable');
+  const changed = active && original && active !== original;
 
   // An empty saved-account list alone says nothing about browser sign-in.
   try {
-    await getCurrentUserProfile({ signal: AbortSignal.timeout(TIME_LIMIT_MS) });
+    const profile = await getCurrentUserProfile({
+      signal: AbortSignal.timeout(TIME_LIMIT_MS),
+    });
+    if (!profile.id || (active && active !== profile.id)) {
+      return changed ? ('changed' as const) : ('unknown' as const);
+    }
   } catch (error) {
     if (!(error instanceof InternalApiError) || error.status !== 401)
       throw error;
+    if (active) return changed ? ('changed' as const) : ('unknown' as const);
     announceSessionEnding();
     window.location.assign('/login');
     return;
@@ -64,9 +69,13 @@ export async function runAccountLogout(options: {
   try {
     if (attempt) {
       const outcome = await checkOutcome(attempt.accountId);
+      if (outcome === 'changed' || outcome === 'unknown') {
+        offerCheck(outcome === 'changed' ? copy.changed : copy.failed);
+        return;
+      }
       if (outcome) {
         running = false;
-        toast.error(outcome === 'changed' ? copy.changed : copy.signedIn, {
+        toast.error(copy.signedIn, {
           id: TOAST_ID,
           duration: Number.POSITIVE_INFINITY,
           action: {
@@ -97,9 +106,9 @@ export async function runAccountLogout(options: {
     offerCheck();
   }
 
-  function offerCheck() {
+  function offerCheck(message = copy.failed) {
     running = false;
-    toast.error(copy.failed, {
+    toast.error(message, {
       id: TOAST_ID,
       duration: Number.POSITIVE_INFINITY,
       action: {

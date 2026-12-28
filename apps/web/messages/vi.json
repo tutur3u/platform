@@ -507,7 +507,7 @@
     "logging_out": "Đang đăng xuất…",
     "logout_all": "Đăng xuất khỏi tất cả tài khoản",
     "logout_all_error": "Không thể đăng xuất khỏi tất cả tài khoản",
-    "logout_changed": "Một tài khoản khác đang hoạt động. Hãy tải lại trang để kiểm tra trạng thái đăng nhập.",
+    "logout_changed": "Tài khoản đã lưu đã thay đổi. Bạn có thể vẫn đang đăng nhập.",
     "logout_failed": "Chưa đăng xuất xong. Có thể bạn vẫn đang đăng nhập.",
     "logout_reload": "Tải lại trang",
     "logout_retry": "Kiểm tra đăng xuất",
