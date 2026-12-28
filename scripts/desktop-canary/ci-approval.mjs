@@ -241,7 +241,6 @@ export function candidate(env, cipher, now) {
       typeof event.archive === 'string' &&
       /^[a-f0-9]{64}$/.test(event.archive) &&
       event.archive === env.CANARY_ZIP_SHA256 &&
-      ['true', 'false'].includes(env.CANARY_FEED_BOOTSTRAP) &&
       (env.CANARY_FEED_BOOTSTRAP === 'true'
         ? env.CANARY_CHECKED_HEAD === 'empty'
         : /^[a-f0-9]{40}$/.test(env.CANARY_CHECKED_HEAD ?? '')) &&

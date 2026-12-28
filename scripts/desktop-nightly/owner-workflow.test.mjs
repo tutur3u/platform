@@ -3,7 +3,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertSignerAbsent } from '../desktop-canary/signed-trial/run.mjs';
-import { checkMain, shouldBuild } from '../desktop-canary/ci-main.mjs';
+import {
+  checkMain,
+  shouldBuild,
+  verifyProgression,
+} from '../desktop-canary/ci-main.mjs';
 import test from 'node:test';
 import expressions from '../ci/github-expression-test-helper.js';
 
@@ -551,4 +555,32 @@ test('a trial cannot displace a pending withdrawal or scheduled build', () => {
   assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
   assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
   assert.equal(select({}, 'schedule'), 'desktop-private-canary');
+});
+
+test('a verified receiver requires strict advancement from the prior source', async () => {
+  const prior = 'a'.repeat(40);
+  const source = 'b'.repeat(40);
+  const env = {
+    CANARY_OWNER_RECEIVER: 'true',
+    CANARY_PREVIOUS_SOURCE: prior,
+    CANARY_SOURCE: source,
+  };
+  const compare =
+    (status, base = prior, behind = 0) =>
+    async (path) => {
+      assert.equal(path, 'compare/' + prior + '...' + source);
+      return { status, merge_base_commit: { sha: base }, behind_by: behind };
+    };
+  await verifyProgression(env, compare('ahead'));
+  for (const read of [
+    compare('identical'),
+    compare('behind'),
+    compare('diverged'),
+    compare('ahead', source),
+    compare('ahead', prior, 1),
+  ])
+    await assert.rejects(
+      verifyProgression(env, read),
+      /Offer must advance main/
+    );
 });

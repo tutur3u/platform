@@ -283,6 +283,21 @@ export async function shouldBuild(env, read = get) {
   return true;
 }
 
+export async function verifyProgression(env, read) {
+  const source = env.CANARY_SOURCE;
+  const prior = env.CANARY_PREVIOUS_SOURCE;
+  if (prior && prior !== 'empty') {
+    if (!/^[0-9a-f]{40}$/.test(prior)) throw new Error('Invalid prior source');
+    const compared = await read('compare/' + prior + '...' + source);
+    if (
+      compared.status !== 'ahead' ||
+      compared.merge_base_commit?.sha !== prior ||
+      compared.behind_by !== 0
+    )
+      throw new Error('Offer must advance main');
+  }
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
@@ -315,18 +330,7 @@ if (
       await checkMain({ ...process.env, GITHUB_SHA: source });
       await sameReleaseInputs(get, source, process.env.GITHUB_SHA);
       await greenSource(get, source, true);
-      const prior = process.env.CANARY_PREVIOUS_SOURCE;
-      if (prior && prior !== 'empty') {
-        if (!/^[0-9a-f]{40}$/.test(prior))
-          throw new Error('Invalid prior source');
-        const compared = await get('compare/' + prior + '...' + source);
-        if (
-          compared.status !== 'ahead' ||
-          compared.merge_base_commit?.sha !== prior ||
-          compared.behind_by !== 0
-        )
-          throw new Error('Offer must advance main');
-      }
+      await verifyProgression(process.env, get);
     }
   }
 }

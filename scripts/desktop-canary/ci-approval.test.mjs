@@ -30,6 +30,8 @@ import {
 import { ownerRecipient } from './ci-transport.mjs';
 import {
   checkConfig,
+  currentHead,
+  requireCheckedHead,
   prepareSnapshot,
   replaceSnapshot,
 } from './ci-snapshot.mjs';
@@ -185,7 +187,6 @@ test('refuse missing approval, mismatched run, source, build, artifact or recipi
     CANARY_SIGN_RESULT: 'cancelled',
     CANARY_OWNER_ENABLED: 'false',
     CANARY_CHECKED_HEAD: '',
-    CANARY_FEED_BOOTSTRAP: 'true',
     CANARY_ZIP_SHA256: hash('other'),
     CANARY_OWNER_RECIPIENT: identity('d'),
     CANARY_MINIMUM_BUILD: '46',
@@ -257,6 +258,47 @@ test('chunk boundaries, links, oversized and empty input', (t) => {
   assert.equal(cipher.chunks[1], hash(Buffer.alloc(1)));
 });
 
+test('empty bootstrap updates an existing feed but cannot create one', async (t) => {
+  const keys = signing();
+  const first = release(t, 48, keys);
+  const initial = memory();
+  const start = {
+    ...first.env,
+    CANARY_FEED_BOOTSTRAP: 'true',
+    CANARY_CHECKED_HEAD: 'empty',
+  };
+  prepareSnapshot(start, initial, first.incoming, time);
+  const next = release(t, 49, keys);
+  for (const value of ['', undefined, 'false']) {
+    const env = { ...next.env, CANARY_FEED_BOOTSTRAP: value };
+    const store = memory(initial.files);
+    assert.throws(() => currentHead(env, memory(), time));
+    assert.throws(() =>
+      candidate({ ...env, CANARY_CHECKED_HEAD: 'empty' }, next.cipher, time)
+    );
+    const prior = currentHead(env, store, time);
+    assert.equal(prior.source, first.env.CANARY_SOURCE);
+    requireCheckedHead(env, prior.head);
+    const incoming = { file: next.file, ...approval(env, next.cipher, time) };
+    await replaceSnapshot(
+      env,
+      store,
+      incoming,
+      async () => {},
+      () => time
+    );
+    assert.equal(store.current(), 'b'.repeat(40));
+  }
+  for (const value of ['true', 'True', '1', ' true'])
+    assert.throws(() =>
+      candidate(
+        { ...next.env, CANARY_FEED_BOOTSTRAP: value },
+        next.cipher,
+        time
+      )
+    );
+});
+
 test('snapshot keeps only two verified releases even when prior has expired', (t) => {
   const keys = signing();
   let previous;
@@ -314,6 +356,11 @@ test('withdrawal is explicit, tip-bound and sticky', (t) => {
       time
     )
   );
+  for (const key of ['CANARY_OWNER_WITHDRAW_ENABLED', 'CANARY_FEED_REPLACE'])
+    for (const value of [undefined, '', 'false', 'True'])
+      assert.throws(() =>
+        authorize({ ...withdraw, [key]: value }, 'canary-withdraw')
+      );
   prepareSnapshot(withdraw, store, undefined, time);
   assert.deepEqual([...store.files.keys()], ['withdrawn']);
   assert.throws(() =>

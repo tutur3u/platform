@@ -152,6 +152,8 @@ Enable CANARY_OWNER_ENABLED only with CANARY_OWNER_RECEIVER and
 CANARY_FEED_REPLACE. Manual and scheduled admission reject incomplete settings before building.
 Use lowercase `true` to enable a switch and lowercase `false` or an empty
 value to disable it. Mixed case and whitespace are invalid.
+Only explicit `CANARY_FEED_BOOTSTRAP=true` permits creating the first offer.
+Clear it or set it to `false` for updates to an existing feed.
 A cancelled first attempt with a complete, empty job list never started
 delivery. Empty job lists on reruns still require reconciliation.
 Check original attempts in the latest 100 workflow runs. If that window
