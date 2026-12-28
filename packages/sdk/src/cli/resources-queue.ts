@@ -491,10 +491,10 @@ export async function queuedResourceCommand(
           });
           continue;
         }
-        if (waited) {
+        if (waited && disk.admit) {
           diskAnnounced = 0;
           process.stderr.write(
-            `[ttr resources] disk space is back${disk.admit && disk.freeGiB !== undefined ? ` (${disk.freeGiB.toFixed(1)} GiB free)` : ''}; the job is in the queue again\n`
+            `[ttr resources] disk space is back${disk.freeGiB !== undefined ? ` (${disk.freeGiB.toFixed(1)} GiB free)` : ''}; the job is in the queue again\n`
           );
         }
       }

@@ -24,7 +24,11 @@ import {
   diskAdmission,
 } from './resources-disk-admission';
 import { diskCommandOptions, runDiskCommand } from './resources-disk-command';
-import { diskGate, resourceDiskEnvironment } from './resources-disk-gate';
+import {
+  diskGate,
+  resourceDiskEnvironment,
+  resourceDiskFloorGiB,
+} from './resources-disk-gate';
 import {
   defaultResourcePriority,
   resolveTicketPriority,
@@ -422,10 +426,9 @@ async function dispatchResourcesCommand(argv: string[]) {
     // Keep the original request separate from the sanitized child environment.
     // A host policy change can make a previously lower floor more restrictive.
     const checkDisk: typeof diskGate = (path, current, probe, disk) => {
+      const floor = disk?.bands.lowGiB ?? resourceDiskFloorGiB({});
       const stricter =
-        disk &&
-        requestedFloor !== undefined &&
-        Number(requestedFloor) >= disk.bands.lowGiB;
+        requestedFloor !== undefined && Number(requestedFloor) >= floor;
       return diskGate(
         path,
         stricter

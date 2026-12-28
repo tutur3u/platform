@@ -311,16 +311,24 @@ describe('queue with disk levels', () => {
     }
   );
 
-  it(
-    'reapplies the requested floor when a live host lowers its bands',
+  it.each([
+    { low: 30, request: 25, blocked: 20, ready: 26, off: false },
+    { low: 60, request: 55, blocked: 52, ready: 55, off: true },
+  ])(
+    'reapplies the $request GiB floor after policy change (off=$off)',
     { timeout: 25_000 },
-    async () => {
+    async ({ low, request, blocked, ready, off }) => {
       await configure({
-        diskBands: { ...bands, fullGiB: 40, lowGiB: 30, resumeGiB: 33 },
+        diskBands: {
+          ...bands,
+          fullGiB: low + 10,
+          lowGiB: low,
+          resumeGiB: low + 3,
+        },
       });
       const previous = process.exitCode;
       vi.stubEnv('TTR_RESOURCES_HOME', home);
-      vi.stubEnv('TTR_RESOURCES_MIN_FREE_GIB', '25');
+      vi.stubEnv('TTR_RESOURCES_MIN_FREE_GIB', String(request));
       vi.stubEnv('TTR_RESOURCES_BYPASS', undefined);
       vi.stubEnv('TTR_RESOURCES_IGNORE_DISK', undefined);
       vi.stubEnv('TTR_STORAGE_RECOVER_FREE', undefined);
@@ -330,11 +338,12 @@ describe('queue with disk levels', () => {
       const decisions: boolean[] = [];
       vi.spyOn(gate, 'diskGate').mockImplementation(
         async (path, env, _probe, disk) => {
-          const changed = disk?.bands.lowGiB === 15;
-          const free = changed && decisions.length ? 26 : 20;
+          const changed = off ? !disk : disk?.bands.lowGiB === 15;
+          const free = changed && decisions.length ? ready : blocked;
           const result = await realGate(path, env, volume(free), disk);
           if (changed) decisions.push(result.admit);
-          if (disk?.waiting && !changed) await configure({ diskBands: bands });
+          if (disk?.waiting && !changed)
+            await configure(off ? {} : { diskBands: bands });
           return result;
         }
       );
