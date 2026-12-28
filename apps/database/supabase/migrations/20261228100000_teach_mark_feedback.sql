@@ -4,16 +4,72 @@ begin;
 set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 
--- Feedback sits on the mark, so it is moved, merged and removed with it. It is
--- for staff only: a guardian reads the copy staff share, and signed-in clients
--- cannot select the column.
-alter table public.user_indicators
-  add column feedback text,
-  add constraint user_indicators_feedback_check
-    check (btrim(feedback) <> '' and char_length(feedback) <= 2000) not valid;
-revoke select on table public.user_indicators from anon, authenticated;
-grant select (user_id, indicator_id, value, creator_id, created_at)
-  on table public.user_indicators to authenticated;
+-- Keep the existing learner and teacher mark policies intact. Feedback
+-- follows the composite key through merges and is never a public column.
+create table private.teach_mark_feedback (
+  user_id uuid not null,
+  indicator_id uuid not null,
+  feedback text not null check (btrim(feedback) <> '' and char_length(feedback) <= 2000),
+  primary key (user_id, indicator_id),
+  foreign key (user_id, indicator_id) references public.user_indicators(user_id, indicator_id)
+    on update cascade on delete cascade
+);
+create index teach_mark_feedback_indicator_idx on private.teach_mark_feedback(indicator_id);
+alter table private.teach_mark_feedback enable row level security;
+revoke all on private.teach_mark_feedback from public, anon, authenticated, service_role;
+
+create function private.read_teach_marks(p_group_id uuid)
+returns table(user_id uuid, indicator_id uuid, value numeric, feedback text)
+language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select m.user_id, m.indicator_id, m.value, f.feedback
+  from public.user_indicators m
+  join public.user_group_metrics g on g.id=m.indicator_id
+  left join private.teach_mark_feedback f using (user_id,indicator_id)
+  where g.group_id=p_group_id
+$$;
+revoke all on function private.read_teach_marks(uuid) from public,anon,authenticated,service_role;
+-- tuturuuu: reviewed(function-grant): private.read_teach_marks(uuid) review=service-role-teach-gradebook-read
+grant execute on function private.read_teach_marks(uuid) to service_role;
+
+-- Only batches containing feedback need the new interface. Missing fields
+-- preserve existing values, while an explicit null clears the field.
+create function private.save_teach_marks(p_ws_id uuid,p_group_id uuid,p_actor uuid,p_changes jsonb)
+returns void language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  item jsonb;
+  student uuid;
+  metric uuid;
+  note text;
+begin
+  for item in select e from jsonb_array_elements(p_changes) e order by e->>'indicator_id',e->>'user_id' loop
+    student := (item->>'user_id')::uuid;
+    metric := (item->>'indicator_id')::uuid;
+    perform 1 from public.user_group_metrics g
+      join public.workspace_user_groups_users m on m.group_id=g.group_id
+      join public.workspace_users u on u.id=m.user_id and u.ws_id=g.ws_id
+      where g.id=metric and g.group_id=p_group_id and g.ws_id=p_ws_id
+        and m.user_id=student and u.archived is false for share of g,m,u;
+    if not found then raise exception 'invalid mark target' using errcode='22023'; end if;
+    insert into public.user_indicators as old (user_id,indicator_id,value,creator_id)
+      values(student,metric,(item->>'value')::numeric,p_actor)
+      on conflict(user_id,indicator_id) do update set
+        value=case when item ? 'value' then excluded.value else old.value end,
+        creator_id=excluded.creator_id;
+    if item ? 'feedback' then
+      note := nullif(btrim(item->>'feedback'),'');
+      if note is null then
+        delete from private.teach_mark_feedback where user_id=student and indicator_id=metric;
+      else
+        insert into private.teach_mark_feedback values(student,metric,note)
+          on conflict(user_id,indicator_id) do update set feedback=excluded.feedback;
+      end if;
+    end if;
+  end loop;
+end;
+$$;
+revoke all on function private.save_teach_marks(uuid,uuid,uuid,jsonb) from public,anon,authenticated,service_role;
+-- tuturuuu: reviewed(function-grant): private.save_teach_marks(uuid,uuid,uuid,jsonb) review=service-role-teach-gradebook-write
+grant execute on function private.save_teach_marks(uuid,uuid,uuid,jsonb) to service_role;
 
 -- Move only one-to-one bindings. Keep unresolved rows with their original
 -- identity and audit fields until staff reconcile them.
@@ -36,18 +92,20 @@ alter table private.parent_portal_exam_comments
 create function private.move_unambiguous_mark_feedback() returns void
 language sql set search_path = pg_catalog, pg_temp as $$
 with moved as (
-  update public.user_indicators mark
-  set feedback = note.comment
+  insert into private.teach_mark_feedback(user_id,indicator_id,feedback)
+  select link.virtual_user_id,note.metric_id,note.comment
   from private.parent_portal_attempt_comments note
   join private.parent_portal_metric_bindings link
     on link.platform_user_id = note.student_id and link.ws_id = note.ws_id
   join public.user_group_metrics metric on metric.id = note.metric_id and metric.ws_id = note.ws_id
   join public.workspace_users contact on contact.id = link.virtual_user_id and contact.ws_id = note.ws_id
-  where mark.indicator_id = note.metric_id and mark.user_id = link.virtual_user_id
-    and mark.feedback is null and contact.archived is false and link.created_at <= note.updated_at
-  returning note.id
+  join public.user_indicators mark on mark.indicator_id=note.metric_id and mark.user_id=link.virtual_user_id
+  where contact.archived is false and link.created_at <= note.updated_at
+  on conflict do nothing returning user_id,indicator_id
 )
-delete from private.parent_portal_attempt_comments note using moved where note.id = moved.id;
+delete from private.parent_portal_attempt_comments note using moved, private.parent_portal_metric_bindings link
+where note.metric_id=moved.indicator_id and link.virtual_user_id=moved.user_id
+  and note.student_id=link.platform_user_id and note.ws_id=link.ws_id;
 
 $$;
 revoke all on function private.move_unambiguous_mark_feedback() from public,anon,authenticated,service_role;
@@ -66,7 +124,7 @@ with (security_invoker = true) as
   where note.attempt_id is not null
   union all
   select metric.ws_id, link.platform_user_id, null::uuid, metric.id, mark.feedback
-  from public.user_indicators mark
+  from private.teach_mark_feedback mark
   join public.user_group_metrics metric on metric.id = mark.indicator_id
   join private.parent_portal_metric_bindings link
     on link.virtual_user_id = mark.user_id and link.ws_id = metric.ws_id
@@ -119,8 +177,14 @@ begin
       and student_id = family.student_id and ws_id = p_ws_id) then
       raise exception 'metric_feedback_pending' using errcode = 'PT409';
     end if;
-    update public.user_indicators mark set feedback = cleaned
-    where mark.indicator_id = p_source_id and mark.user_id = family.contact_id;
+    perform 1 from public.user_indicators where indicator_id=p_source_id and user_id=family.contact_id for update;
+    if not found then raise exception 'parent_portal_source_unavailable' using errcode='P0002'; end if;
+    if cleaned is null then
+      delete from private.teach_mark_feedback where indicator_id=p_source_id and user_id=family.contact_id;
+    else
+      insert into private.teach_mark_feedback values(family.contact_id,p_source_id,cleaned)
+        on conflict(user_id,indicator_id) do update set feedback=excluded.feedback;
+    end if;
   elsif cleaned is null then
     delete from private.parent_portal_attempt_comments c
     where c.student_id = family.student_id and c.attempt_id = p_source_id;
@@ -189,7 +253,8 @@ begin
   insert into private.removed_user_group_metrics (id, ws_id, group_id, name, removed_by, content)
   values (metric.id, metric.ws_id, metric.group_id, metric.name, p_actor, jsonb_build_object(
     'metric', to_jsonb(metric),
-    'marks', coalesce((select jsonb_agg(to_jsonb(mark)) from public.user_indicators mark
+    'marks', coalesce((select jsonb_agg(to_jsonb(mark) || jsonb_build_object('feedback',f.feedback))
+      from public.user_indicators mark left join private.teach_mark_feedback f using(user_id,indicator_id)
       where mark.indicator_id = metric.id), '[]'::jsonb),
     'categories', coalesce((select jsonb_agg(link.category_id)
       from private.user_group_metric_category_links link
@@ -224,12 +289,17 @@ begin
   select restored_id, m.name, m.unit, p_ws_id, m.created_at, m.factor, p_group_id, m.is_weighted
   from jsonb_populate_record(null::public.user_group_metrics, saved -> 'metric') m;
   insert into public.user_indicators
-    (user_id, indicator_id, value, creator_id, created_at, feedback)
+    (user_id, indicator_id, value, creator_id, created_at)
   select mark.user_id, restored_id, mark.value,
     (select c.id from public.workspace_users c where c.id = mark.creator_id and c.ws_id = p_ws_id),
-    mark.created_at, mark.feedback
+    mark.created_at
   from jsonb_populate_recordset(null::public.user_indicators, saved -> 'marks') mark
   join public.workspace_users student on student.id = mark.user_id and student.ws_id = p_ws_id;
+  insert into private.teach_mark_feedback(user_id,indicator_id,feedback)
+  select m.user_id,restored_id,m.feedback
+  from jsonb_to_recordset(saved -> 'marks') m(user_id uuid, feedback text)
+  join public.user_indicators i on i.user_id=m.user_id and i.indicator_id=restored_id
+  where m.feedback is not null;
   insert into private.user_group_metric_category_links (category_id, metric_id)
   select category.id, restored_id
   from jsonb_array_elements_text(saved -> 'categories') kept(id)

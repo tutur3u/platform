@@ -250,8 +250,12 @@ it('says what a deleted column takes with it, and can undo', async () => {
 
 it('keeps the displayed version when another teacher saves during typing', async () => {
   const row = {
-    user_id: 'an', notes: 'Before', is_completed: false, homework_results: {},
-    approval_status: 'PENDING', mark_version: 'before',
+    user_id: 'an',
+    notes: 'Before',
+    is_completed: false,
+    homework_results: {},
+    approval_status: 'PENDING',
+    mark_version: 'before',
   };
   results = [row];
   const client = show(<PostMarkingPage {...CLASS} itemId="p" />);
@@ -261,13 +265,21 @@ it('keeps the displayed version when another teacher saves during typing', async
   await client.refetchQueries();
   await screen.findByDisplayValue('Changed elsewhere');
   fireEvent.blur(mark);
-  await waitFor(() => expect(api.saveWorkspaceCoursePostResults).toHaveBeenCalledWith(
-    'center', 'class-a', 'p', [expect.objectContaining({ version: 'before' })]
-  ));
+  await waitFor(() =>
+    expect(api.saveWorkspaceCoursePostResults).toHaveBeenCalledWith(
+      'center',
+      'class-a',
+      'p',
+      [expect.objectContaining({ version: 'before' })]
+    )
+  );
 });
 
 it('retains an unsaved mark while the database interface refreshes', async () => {
-  const pending = Object.assign(new Error('Unavailable'), { code: 'marking_pending', status: 503 });
+  const pending = Object.assign(new Error('Unavailable'), {
+    code: 'marking_pending',
+    status: 503,
+  });
   api.getWorkspaceCoursePost.mockRejectedValueOnce(pending);
   show(<PostMarkingPage {...CLASS} itemId="p" />);
   fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
@@ -278,41 +290,69 @@ it('retains an unsaved mark while the database interface refreshes', async () =>
   await screen.findByText(/Marking is temporarily unavailable/);
   expect((await field('Mark for An')).value).toBe('8');
   fireEvent.blur(mark);
-  await waitFor(() => expect(api.saveWorkspaceCoursePostResults).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(screen.queryByText(/Marking is temporarily unavailable/)).toBeNull());
+  await waitFor(() =>
+    expect(api.saveWorkspaceCoursePostResults).toHaveBeenCalledTimes(2)
+  );
+  await waitFor(() =>
+    expect(screen.queryByText(/Marking is temporarily unavailable/)).toBeNull()
+  );
 });
 
 it('shows the concurrent comment and only reapplies after explicit comparison', async () => {
   const row = {
-    user_id: 'an', notes: 'Before', is_completed: false, homework_results: {},
-    approval_status: 'PENDING', mark_version: 'initial',
+    user_id: 'an',
+    notes: 'Before',
+    is_completed: false,
+    homework_results: {},
+    approval_status: 'PENDING',
+    mark_version: 'initial',
   };
   results = [row];
   show(<PostMarkingPage {...CLASS} itemId="p" />);
   const feedback = await field('Feedback for An');
   type(feedback, 'My edit');
   results = [{ ...row, notes: 'Their edit', mark_version: 'new' }];
-  api.saveWorkspaceCoursePostResults.mockRejectedValueOnce(Object.assign(new Error('Conflict'), { status: 409 }));
+  api.saveWorkspaceCoursePostResults.mockRejectedValueOnce(
+    Object.assign(new Error('Conflict'), { status: 409 })
+  );
   fireEvent.blur(feedback);
   const apply = await screen.findByRole('button', { name: 'Apply my changes' });
   expect(apply.parentElement?.textContent).toContain('Their edit');
   expect((await field('Feedback for An')).value).toBe('My edit');
   expect(api.saveWorkspaceCoursePostResults).toHaveBeenCalledTimes(1);
   fireEvent.click(apply);
-  await waitFor(() => expect(api.saveWorkspaceCoursePostResults).toHaveBeenLastCalledWith(
-    'center', 'class-a', 'p', [{ user_id: 'an', notes: 'My edit', version: 'new' }]
-  ));
+  await waitFor(() =>
+    expect(api.saveWorkspaceCoursePostResults).toHaveBeenLastCalledWith(
+      'center',
+      'class-a',
+      'p',
+      [{ user_id: 'an', notes: 'My edit', version: 'new' }]
+    )
+  );
 });
 
 it('reviews a newer maximum and reapplies only the changed title', async () => {
   const original = {
-    content: 'Write', created_at: '2026-12-20', homework_content: [ITEM], id: 'p',
-    marked: 0, mark_version: 'original', post_approval_status: 'PENDING' as const, title: 'Essay',
+    content: 'Write',
+    created_at: '2026-12-20',
+    homework_content: [ITEM],
+    id: 'p',
+    marked: 0,
+    mark_version: 'original',
+    post_approval_status: 'PENDING' as const,
+    title: 'Essay',
   };
-  api.updateWorkspaceCoursePost.mockRejectedValueOnce(Object.assign(new Error('Conflict'), { status: 409 }))
+  api.updateWorkspaceCoursePost
+    .mockRejectedValueOnce(
+      Object.assign(new Error('Conflict'), { status: 409 })
+    )
     .mockResolvedValueOnce({});
   api.getWorkspaceCoursePost.mockResolvedValueOnce({
-    post: { ...original, mark_version: 'updated', homework_content: [{ ...ITEM, max_score: 20 }] },
+    post: {
+      ...original,
+      mark_version: 'updated',
+      homework_content: [{ ...ITEM, max_score: 20 }],
+    },
   });
   show(<PostDialog {...CLASS} onClose={() => {}} post={original} />);
   type(await screen.findByDisplayValue('Essay'), 'New title');
@@ -321,8 +361,12 @@ it('reviews a newer maximum and reapplies only the changed title', async () => {
   expect(screen.getByRole('alert').textContent).toContain('20');
   expect(screen.getByDisplayValue('New title')).toBeTruthy();
   fireEvent.click(apply);
-  await waitFor(() => expect(api.updateWorkspaceCoursePost).toHaveBeenCalledTimes(2));
-  expect(api.updateWorkspaceCoursePost.mock.calls.map(call => call[3])).toEqual([
+  await waitFor(() =>
+    expect(api.updateWorkspaceCoursePost).toHaveBeenCalledTimes(2)
+  );
+  expect(
+    api.updateWorkspaceCoursePost.mock.calls.map((call) => call[3])
+  ).toEqual([
     { title: 'New title', version: 'original' },
     { title: 'New title', version: 'updated' },
   ]);

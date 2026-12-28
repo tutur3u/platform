@@ -171,12 +171,16 @@ export function PostsPanel({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        {markingReady ? <Link
-                          className="wrap-anywhere rounded-sm font-medium underline-offset-4 hover:underline"
-                          href={href}
-                        >
-                          {nameOf(post)}
-                        </Link> : <span>{nameOf(post)}</span>}
+                        {markingReady ? (
+                          <Link
+                            className="wrap-anywhere rounded-sm font-medium underline-offset-4 hover:underline"
+                            href={href}
+                          >
+                            {nameOf(post)}
+                          </Link>
+                        ) : (
+                          <span>{nameOf(post)}</span>
+                        )}
                         {(post.post_approval_status === 'PENDING' ||
                           post.post_approval_status === 'REJECTED') && (
                           <Badge variant="secondary">
@@ -193,27 +197,29 @@ export function PostsPanel({
                         {post.content && ` · ${post.content}`}
                       </p>
                     </div>
-                    {markingReady && <>
-                    <span className="shrink-0 text-muted-foreground text-sm tabular-nums">
-                      {total > 0 && post.marked >= total
-                        ? t('all_marked')
-                        : t('progress', { marked: post.marked, total })}
-                    </span>
-                    <ItemMenu
-                      href={href}
-                      name={nameOf(post)}
-                      onDelete={
-                        permissions.delete
-                          ? () => setDialog({ kind: 'delete', post })
-                          : undefined
-                      }
-                      onEdit={
-                        permissions.update
-                          ? () => setDialog({ kind: 'edit', post })
-                          : undefined
-                      }
-                    />
-                    </>}
+                    {markingReady && (
+                      <>
+                        <span className="shrink-0 text-muted-foreground text-sm tabular-nums">
+                          {total > 0 && post.marked >= total
+                            ? t('all_marked')
+                            : t('progress', { marked: post.marked, total })}
+                        </span>
+                        <ItemMenu
+                          href={href}
+                          name={nameOf(post)}
+                          onDelete={
+                            permissions.delete
+                              ? () => setDialog({ kind: 'delete', post })
+                              : undefined
+                          }
+                          onEdit={
+                            permissions.update
+                              ? () => setDialog({ kind: 'edit', post })
+                              : undefined
+                          }
+                        />
+                      </>
+                    )}
                   </li>
                 );
               })}

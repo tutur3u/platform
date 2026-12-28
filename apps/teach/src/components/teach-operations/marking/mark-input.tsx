@@ -80,9 +80,17 @@ export function MarkInput({
         value={text}
       />
       {conflict && (
-        <span className="flex flex-col gap-1 whitespace-pre-wrap text-sm" role="alert">
+        <span
+          className="flex flex-col gap-1 whitespace-pre-wrap text-sm"
+          role="alert"
+        >
           {t('other_version')} {formatMark(value, locale) || '—'}
-          <Button type="button" variant="outline" size="sm" onClick={() => void reapply()}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void reapply()}
+          >
             {t('apply_changes')}
           </Button>
         </span>

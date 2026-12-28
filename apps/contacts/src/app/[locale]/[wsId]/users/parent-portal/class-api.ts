@@ -2,7 +2,12 @@ import {
   encodePathSegment,
   getInternalApiClient,
 } from '@tuturuuu/internal-api/client';
-import type { ParentPortalItemKind, ParentPortalPreviewItem, ParentPortalRecords, ParentPortalInvoiceDetails } from './api';
+import type {
+  ParentPortalItemKind,
+  ParentPortalPreviewItem,
+  ParentPortalRecords,
+  ParentPortalInvoiceDetails,
+} from './api';
 
 /** The address of the families whose student is in no listed class. */
 export const NO_CLASS = 'none';
@@ -62,7 +67,11 @@ export type ClassFamilies = {
 };
 
 export type SendResult =
-  | { verificationId: string; published: number; added: { releaseId: string; version: string }[] }
+  | {
+      verificationId: string;
+      published: number;
+      added: { releaseId: string; version: string }[];
+    }
   | { verificationId: string; error: string };
 
 const api = getInternalApiClient();
@@ -130,7 +139,13 @@ export async function publishToFamilies(
   wsId: string,
   families: {
     verificationId: string;
-    items: { kind: ParentPortalItemKind; source_id: string; digest: string; expectedVersion?: string | null; attachmentDigest?: string | null }[];
+    items: {
+      kind: ParentPortalItemKind;
+      source_id: string;
+      digest: string;
+      expectedVersion?: string | null;
+      attachmentDigest?: string | null;
+    }[];
   }[],
   details: boolean,
   onProgress: (done: number) => void
@@ -149,7 +164,9 @@ export async function publishToFamilies(
               id: item.source_id,
               digest: item.digest,
               expectedVersion: item.expectedVersion ?? null,
-              ...(details && item.attachmentDigest ? { attachmentDigest: item.attachmentDigest } : {}),
+              ...(details && item.attachmentDigest
+                ? { attachmentDigest: item.attachmentDigest }
+                : {}),
             })),
           })),
         }

@@ -20,7 +20,11 @@ export type StaffRpc = (
 
 // A missing migration may precede this Web release. Never retry a failed
 // transaction or a stale preview through the compatibility RPC.
-async function checkedRpc(rpc: StaffRpc, name: 'preview' | 'publish', args: Record<string, unknown>) {
+async function checkedRpc(
+  rpc: StaffRpc,
+  name: 'preview' | 'publish',
+  args: Record<string, unknown>
+) {
   const answer = await rpc(`staff_parent_portal_${name}_checked`, args);
   if (name === 'publish' || answer.error?.code !== 'PGRST202') return answer;
   return rpc('staff_parent_portal_preview_details', args);
@@ -309,7 +313,10 @@ export async function handleStaffParentPortal(
   action: StaffParentPortalAction,
   rpcFactory: () => Promise<StaffRpc> = defaultRpc
 ) {
-  if (!CONTACTS_EDUCATION_EXTRAS && ['records', 'invoice', 'comment'].includes(action.type)) {
+  if (
+    !CONTACTS_EDUCATION_EXTRAS &&
+    ['records', 'invoice', 'comment'].includes(action.type)
+  ) {
     return reply({ error: 'not_found' }, 404);
   }
   const permissions = await getPermissions({
@@ -345,7 +352,9 @@ export async function handleStaffParentPortal(
     'check_user_attendance'
   );
   const canComment =
-    CONTACTS_EDUCATION_EXTRAS && canSeeScores && permissions.containsPermission('update_user_groups_scores');
+    CONTACTS_EDUCATION_EXTRAS &&
+    canSeeScores &&
+    permissions.containsPermission('update_user_groups_scores');
   const canSeeKind = (value: z.infer<typeof kind>) =>
     value === 'invoice'
       ? canSeeInvoices
@@ -501,14 +510,16 @@ export async function handleStaffParentPortal(
       const items = parsed.data
         .filter((item) => canSeeKind(item.kind))
         .map((row) => previewItem.parse(row));
-      const copies = CONTACTS_EDUCATION_EXTRAS && items.some((item) => item.release_id !== null)
-        ? await rpc('staff_parent_portal_shared_copies', {
-            ...base,
-            p_verification_id: verificationId?.data,
-            p_include_scores: canSeeScores,
-            p_include_invoices: canSeeInvoices,
-          })
-        : { data: {}, error: null };
+      const copies =
+        CONTACTS_EDUCATION_EXTRAS &&
+        items.some((item) => item.release_id !== null)
+          ? await rpc('staff_parent_portal_shared_copies', {
+              ...base,
+              p_verification_id: verificationId?.data,
+              p_include_scores: canSeeScores,
+              p_include_invoices: canSeeInvoices,
+            })
+          : { data: {}, error: null };
       if (copies.error) return fail(copies.error);
       const shared = sharedCopies.safeParse(copies.data);
       if (!shared.success) return fail(null);
@@ -517,7 +528,10 @@ export async function handleStaffParentPortal(
           const copy = shared.data[item.release_id ?? ''];
           return {
             ...item,
-            feedback: item.kind === 'report' || CONTACTS_EDUCATION_EXTRAS ? item.feedback : null,
+            feedback:
+              item.kind === 'report' || CONTACTS_EDUCATION_EXTRAS
+                ? item.feedback
+                : null,
             shared_comment: copy && 'comment' in copy ? copy.comment : null,
             shared_details: copy && 'details' in copy ? copy.details : null,
           };
@@ -584,9 +598,13 @@ export async function handleStaffParentPortal(
     case 'publish': {
       const parsed = publishBody.safeParse(body);
       if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
-      if (!CONTACTS_EDUCATION_EXTRAS && parsed.data.items.some(
-        (item) => item.recordsDigest || item.detailsDigest
-      )) return reply({ error: 'not_found' }, 404);
+      if (
+        !CONTACTS_EDUCATION_EXTRAS &&
+        parsed.data.items.some(
+          (item) => item.recordsDigest || item.detailsDigest
+        )
+      )
+        return reply({ error: 'not_found' }, 404);
       if (parsed.data.items.some((item) => !canSeeKind(item.kind))) {
         return reply({ error: 'forbidden' }, 403);
       }

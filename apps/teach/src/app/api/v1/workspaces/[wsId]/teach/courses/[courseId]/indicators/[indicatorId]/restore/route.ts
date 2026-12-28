@@ -23,7 +23,10 @@ export const POST = withSessionAuth(async (_request, context, params) => {
   });
   if (scope instanceof NextResponse) return scope;
   if (!(await markingReady(scope.access.sbAdmin))) {
-    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+    return NextResponse.json(
+      { message: 'Marking unavailable' },
+      { status: 404 }
+    );
   }
 
   const { data, error } = await scope.access.sbAdmin

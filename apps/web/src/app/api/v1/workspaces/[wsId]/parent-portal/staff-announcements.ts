@@ -152,7 +152,9 @@ export async function handleStaffAnnouncements(
   }
   // Only the list of people takes a query: the message to compare with.
   const query = new URL(request.url).searchParams;
-  const v2 = query.get('version') === '2' && query.getAll('version').length === 1 &&
+  const v2 =
+    query.get('version') === '2' &&
+    query.getAll('version').length === 1 &&
     (action.type === 'list' || action.type === 'announce');
   if (v2) query.delete('version');
   const messageId = id
@@ -213,9 +215,9 @@ export async function handleStaffAnnouncements(
   if (action.type === 'delete_draft') {
     const draftId = id.safeParse(action.draftId);
     if (!draftId.success) return reply({ error: 'not_found' }, 404);
-    const body = z.strictObject({ revision: count.positive() }).safeParse(
-      await request.json().catch(() => undefined)
-    );
+    const body = z
+      .strictObject({ revision: count.positive() })
+      .safeParse(await request.json().catch(() => undefined));
     if (!body.success) return reply({ error: 'invalid_request' }, 400);
     const rpc = await rpcFactory();
     const { error } = await rpc('staff_parent_portal_delete_draft', {
@@ -265,12 +267,17 @@ export async function handleStaffAnnouncements(
   if (!v2) {
     const legacy = legacyBody.safeParse(input);
     if (!legacy.success) return reply({ error: 'invalid_request' }, 400);
-    return answer('staff_parent_portal_announce', {
-      p_actor: user.id,
-      p_request_id: legacy.data.requestId,
-      p_title: legacy.data.title,
-      p_body: legacy.data.body,
-    }, sent, 201);
+    return answer(
+      'staff_parent_portal_announce',
+      {
+        p_actor: user.id,
+        p_request_id: legacy.data.requestId,
+        p_title: legacy.data.title,
+        p_body: legacy.data.body,
+      },
+      sent,
+      201
+    );
   }
   const body = announceBody.safeParse(input);
   if (!body.success) return reply({ error: 'invalid_request' }, 400);

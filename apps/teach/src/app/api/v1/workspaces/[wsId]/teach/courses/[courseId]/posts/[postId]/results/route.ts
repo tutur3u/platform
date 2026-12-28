@@ -74,7 +74,10 @@ export const PUT = withSessionAuth(async (request, context, params) => {
   });
   if (scope instanceof NextResponse) return scope;
   if (!(await markingReady(scope.access.sbAdmin))) {
-    return NextResponse.json({ message: 'Marking unavailable', code: 'marking_pending' }, { status: 503 });
+    return NextResponse.json(
+      { message: 'Marking unavailable', code: 'marking_pending' },
+      { status: 503 }
+    );
   }
   const { access } = scope;
   const { courseId, postId } = scope.params;
@@ -113,7 +116,9 @@ export const PUT = withSessionAuth(async (request, context, params) => {
     const { data: rows, error: savedError } = await sbAdmin
       .schema('private')
       .from('user_group_post_checks')
-      .select('user_id, is_completed, notes, homework_results, approval_status, email_id, review_revision, created_at')
+      .select(
+        'user_id, is_completed, notes, homework_results, approval_status, email_id, review_revision, created_at'
+      )
       .eq('post_id', postId)
       .in('user_id', userIds);
     if (savedError) throw savedError;
@@ -160,26 +165,38 @@ export const PUT = withSessionAuth(async (request, context, params) => {
         .map((result) => result.user_id)
     );
     const db = sbAdmin.schema('private') as unknown as {
-      rpc: (name: 'save_teach_results', args: Record<string, unknown>) =>
-        PromiseLike<{ data: Record<string, string | null>; error: { code: string } | null }>;
+      rpc: (
+        name: 'save_teach_results',
+        args: Record<string, unknown>
+      ) => PromiseLike<{
+        data: Record<string, string | null>;
+        error: { code: string } | null;
+      }>;
     };
-    const { data: versions, error: writeError } = await db.rpc('save_teach_results', {
-      p_ws_id: wsId,
-      p_group_id: courseId,
-      p_post_id: postId,
-      p_actor: context.user.id,
-      p_can_approve: access.can('approve_posts'),
-      p_homework: post.homework_content,
-      p_changes: checks.map((patch) => ({
-        user_id: patch.user_id,
-        expected: saved.get(patch.user_id) ?? null,
-        version: body.data.find((row) => row.user_id === patch.user_id)?.version,
-        blank: blank.has(patch.user_id),
-        patch,
-      })),
-    });
+    const { data: versions, error: writeError } = await db.rpc(
+      'save_teach_results',
+      {
+        p_ws_id: wsId,
+        p_group_id: courseId,
+        p_post_id: postId,
+        p_actor: context.user.id,
+        p_can_approve: access.can('approve_posts'),
+        p_homework: post.homework_content,
+        p_changes: checks.map((patch) => ({
+          user_id: patch.user_id,
+          expected: saved.get(patch.user_id) ?? null,
+          version: body.data.find((row) => row.user_id === patch.user_id)
+            ?.version,
+          blank: blank.has(patch.user_id),
+          patch,
+        })),
+      }
+    );
     if (writeError?.code === 'PT409') {
-      return NextResponse.json({ message: 'Results changed. Reload before saving.' }, { status: 409 });
+      return NextResponse.json(
+        { message: 'Results changed. Reload before saving.' },
+        { status: 409 }
+      );
     }
     if (writeError) throw writeError;
     return NextResponse.json({ message: 'success', versions });

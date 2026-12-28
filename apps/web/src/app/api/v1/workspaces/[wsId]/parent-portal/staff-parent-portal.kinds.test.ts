@@ -573,13 +573,48 @@ describe('staff parent portal own family', () => {
 it('keeps expanded reads, comments and attachments off on the server', async () => {
   extras.CONTACTS_EDUCATION_EXTRAS = false;
   try {
-    allow('manage_users','view_users_private_info','view_user_groups_scores','view_user_groups_reports','view_invoices','update_user_groups_scores');
+    allow(
+      'manage_users',
+      'view_users_private_info',
+      'view_user_groups_scores',
+      'view_user_groups_reports',
+      'view_invoices',
+      'update_user_groups_scores'
+    );
     deps.rpc.mockClear();
-    expect((await call({ type: 'comment', verificationId: familyId }, '{}')).status).toBe(404);
-    expect((await call({ type: 'records', verificationId: familyId, reportId: sourceId })).status).toBe(404);
-    expect((await call({ type: 'invoice', verificationId: familyId, invoiceId: sourceId })).status).toBe(404);
-    for (const item of [{ kind: 'report', recordsDigest: digest }, { kind: 'invoice', detailsDigest: digest }]) {
-      expect((await call(publish, JSON.stringify({items:[{...item,id:sourceId,digest}]}))).status).toBe(404);
+    expect(
+      (await call({ type: 'comment', verificationId: familyId }, '{}')).status
+    ).toBe(404);
+    expect(
+      (
+        await call({
+          type: 'records',
+          verificationId: familyId,
+          reportId: sourceId,
+        })
+      ).status
+    ).toBe(404);
+    expect(
+      (
+        await call({
+          type: 'invoice',
+          verificationId: familyId,
+          invoiceId: sourceId,
+        })
+      ).status
+    ).toBe(404);
+    for (const item of [
+      { kind: 'report', recordsDigest: digest },
+      { kind: 'invoice', detailsDigest: digest },
+    ]) {
+      expect(
+        (
+          await call(
+            publish,
+            JSON.stringify({ items: [{ ...item, id: sourceId, digest }] })
+          )
+        ).status
+      ).toBe(404);
     }
     expect(deps.rpc).not.toHaveBeenCalled();
   } finally {
@@ -588,8 +623,10 @@ it('keeps expanded reads, comments and attachments off on the server', async () 
 });
 
 it('refuses publication while the checked database function is unavailable', async () => {
-  allow('manage_users','view_users_private_info','view_user_groups_reports');
-  const body = JSON.stringify({ items: [{ id: sourceId, kind: 'report', digest }] });
+  allow('manage_users', 'view_users_private_info', 'view_user_groups_reports');
+  const body = JSON.stringify({
+    items: [{ id: sourceId, kind: 'report', digest }],
+  });
   deps.rpc.mockReset().mockResolvedValueOnce({ error: { code: 'PGRST202' } });
   const pending = await call(publish, body);
   expect(pending.status).toBe(503);

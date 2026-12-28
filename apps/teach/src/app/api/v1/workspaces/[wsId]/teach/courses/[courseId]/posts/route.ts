@@ -51,9 +51,11 @@ export const GET = withSessionAuth(async (request, context, params) => {
   const ready = await markingReady(access.sbAdmin);
   const [{ count, data, error }, progress] = await Promise.all([
     query,
-    ready ? privateDb.rpc('user_group_post_marking_progress', {
-      p_group_id: courseId,
-    }) : { data: [], error: null },
+    ready
+      ? privateDb.rpc('user_group_post_marking_progress', {
+          p_group_id: courseId,
+        })
+      : { data: [], error: null },
   ]);
   if (error) return serverError('Error fetching posts', error);
   if (progress.error) {

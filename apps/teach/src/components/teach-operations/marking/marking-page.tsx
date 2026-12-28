@@ -247,8 +247,13 @@ export function PostMarkingPage({ courseId, itemId, wsId }: Props) {
   return (
     <Frame back="assignments" courseId={courseId} wsId={wsId}>
       {waiting && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border p-4" role="status">
-          <p className="text-muted-foreground text-sm">{t('marking_pending')}</p>
+        <div
+          className="flex items-center justify-between gap-3 rounded-lg border p-4"
+          role="status"
+        >
+          <p className="text-muted-foreground text-sm">
+            {t('marking_pending')}
+          </p>
           <Button variant="outline" onClick={() => void query.refetch()}>
             {t('check_again')}
           </Button>

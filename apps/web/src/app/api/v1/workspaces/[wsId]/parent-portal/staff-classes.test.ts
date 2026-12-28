@@ -21,7 +21,12 @@ const staff = { id: uuid(2), email: null };
 const classId = uuid(3);
 const digest = 'a'.repeat(64);
 const base = { p_partner: 'easy', p_ws_id: wsId };
-const item = (kind: string, n = 9) => ({ kind, id: uuid(n), digest, expectedVersion: null });
+const item = (kind: string, n = 9) => ({
+  kind,
+  id: uuid(n),
+  digest,
+  expectedVersion: null,
+});
 
 const required = ['manage_users', 'view_users_private_info'];
 const kinds = [
@@ -188,7 +193,10 @@ describe('the parent portal by class', () => {
     });
     const families = Object.keys(answers).map((verificationId) => ({
       verificationId,
-      items: [item('report'), { ...item('invoice', 8), attachmentDigest: 'b'.repeat(64) }],
+      items: [
+        item('report'),
+        { ...item('invoice', 8), attachmentDigest: 'b'.repeat(64) },
+      ],
     }));
     const response = await call(
       { type: 'publish' },
@@ -217,7 +225,10 @@ describe('the parent portal by class', () => {
   });
 
   it('publishes without details when they are switched off', async () => {
-    deps.rpc.mockResolvedValue({ data: { published: 1, added: [] }, error: null });
+    deps.rpc.mockResolvedValue({
+      data: { published: 1, added: [] },
+      error: null,
+    });
     await call(
       { type: 'publish' },
       {
@@ -225,7 +236,9 @@ describe('the parent portal by class', () => {
         families: [{ verificationId: uuid(10), items: [item('metric')] }],
       }
     );
-    expect(deps.rpc.mock.calls[0]?.[0]).toBe('staff_parent_portal_publish_with_details');
+    expect(deps.rpc.mock.calls[0]?.[0]).toBe(
+      'staff_parent_portal_publish_with_details'
+    );
   });
 
   it('refuses a kind staff cannot see before anything is published', async () => {
@@ -298,16 +311,13 @@ describe('the parent portal by class', () => {
     }));
     const response = await call({ type: 'withdraw' }, { releases });
     expect(await response.json()).toEqual({ failed: 1 });
-    expect(deps.rpc).toHaveBeenCalledWith(
-      'staff_parent_portal_undo_release',
-      {
-        ...base,
-        p_verification_id: uuid(10),
-        p_release_id: uuid(20),
-        p_version: uuid(35),
-        p_actor: staff.id,
-      }
-    );
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_undo_release', {
+      ...base,
+      p_verification_id: uuid(10),
+      p_release_id: uuid(20),
+      p_version: uuid(35),
+      p_actor: staff.id,
+    });
     expect(
       (await call({ type: 'withdraw' }, { releases: releases.slice(2) })).status
     ).toBe(503);

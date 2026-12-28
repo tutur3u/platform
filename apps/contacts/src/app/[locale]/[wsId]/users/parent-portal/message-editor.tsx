@@ -105,9 +105,18 @@ export function MessageEditor({
   const requestId = async () => {
     const actor = directory.data?.actorId;
     if (!actor) throw new Error('Missing message sender');
-    const intent = JSON.stringify([actor, wsId, sent?.id, audience.everyone,
-      [...audience.classIds].sort(), [...audience.parentIds].sort()]);
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(intent));
+    const intent = JSON.stringify([
+      actor,
+      wsId,
+      sent?.id,
+      audience.everyone,
+      [...audience.classIds].sort(),
+      [...audience.parentIds].sort(),
+    ]);
+    const bytes = await crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(intent)
+    );
     const key = 'portal-more-' + Array.from(new Uint8Array(bytes)).join('-');
     const id = sessionStorage.getItem(key) ?? crypto.randomUUID();
     sessionStorage.setItem(key, id);
@@ -146,7 +155,8 @@ export function MessageEditor({
   const remove = useMutation({
     mutationFn: async () => {
       if (sent) await withdrawMessage(wsId, sent.id);
-      else if (message.revision > 0) await deleteMessageDraft(wsId, message.id, message.revision);
+      else if (message.revision > 0)
+        await deleteMessageDraft(wsId, message.id, message.revision);
     },
     onSuccess: () => {
       toast.success(t(sent ? 'messages.withdrawn' : 'messages.deleted'));

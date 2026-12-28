@@ -427,29 +427,32 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
   it.each([
     [409, 'guardian_limit'],
     [503, 'publication_unavailable'],
-  ] as const)('explains a refused publication (%s)', async (status, message) => {
-    mocks.json.mockImplementation(async (path: string) => {
-      if (path.endsWith('/publish')) {
-        throw { status, code: status === 409 ? 'guardian_limit' : undefined };
-      }
-      if (path.startsWith(previewPath)) {
-        return { items: [previewItem()] };
-      }
-      return {
-        families: [familyRow()],
-        page: { limit: 50, offset: 0, total: 1 },
-      };
-    });
-    renderClient();
+  ] as const)(
+    'explains a refused publication (%s)',
+    async (status, message) => {
+      mocks.json.mockImplementation(async (path: string) => {
+        if (path.endsWith('/publish')) {
+          throw { status, code: status === 409 ? 'guardian_limit' : undefined };
+        }
+        if (path.startsWith(previewPath)) {
+          return { items: [previewItem()] };
+        }
+        return {
+          families: [familyRow()],
+          page: { limit: 50, offset: 0, total: 1 },
+        };
+      });
+      renderClient();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'open' }));
-    fireEvent.click(await screen.findByRole('checkbox'));
-    fireEvent.click(await readyToPublish(1));
-    await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith(message)
-    );
-    expect(mocks.toastError).not.toHaveBeenCalledWith('preview_stale');
-  });
+      fireEvent.click(await screen.findByRole('button', { name: 'open' }));
+      fireEvent.click(await screen.findByRole('checkbox'));
+      fireEvent.click(await readyToPublish(1));
+      await waitFor(() =>
+        expect(mocks.toastError).toHaveBeenCalledWith(message)
+      );
+      expect(mocks.toastError).not.toHaveBeenCalledWith('preview_stale');
+    }
+  );
 
   it('hides the invoice filter on non-empty and empty previews without view_invoices', async () => {
     mocks.json.mockImplementation(async (path: string) => {

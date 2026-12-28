@@ -66,5 +66,12 @@ export function useDraft<T>({
   });
   useEffect(() => () => void latest.current(), []);
 
-  return { commit, conflict, reapply: () => commit(draft, true), failed, setDraft, text };
+  return {
+    commit,
+    conflict,
+    reapply: () => commit(draft, true),
+    failed,
+    setDraft,
+    text,
+  };
 }

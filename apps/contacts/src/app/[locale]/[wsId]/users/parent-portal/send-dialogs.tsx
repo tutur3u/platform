@@ -150,8 +150,12 @@ export function SendDialog({
   const t = useTranslations('parent-portal.by_class');
   const [attachments, setAttachments] = useState(new Set<string>());
   const needsConfirmation = plan.families.some(({ family, items }) =>
-    items.some((item) => item.kind === 'invoice' && item.release_state === 'published' &&
-      !attachments.has(itemKey(family, item)))
+    items.some(
+      (item) =>
+        item.kind === 'invoice' &&
+        item.release_state === 'published' &&
+        !attachments.has(itemKey(family, item))
+    )
   );
   return (
     <ConfirmDialog
@@ -177,37 +181,58 @@ export function SendDialog({
         ))}
       </dl>
       <div className="max-h-64 space-y-3 overflow-y-auto">
-        {plan.families.flatMap(({ family, items }) => items.map((item) => {
-          const key = itemKey(family, item);
-          const copy = item.attachment;
-          return (
-            <section key={key} className="space-y-2 text-sm">
-              <p>{family.childName} · {family.parentName} · {item.title} {item.grade} {item.feedback}</p>
-              {copy && item.attachmentDigest && (
-                <>
-                  {'lines' in copy ? (
-                    <Details childName={family.childName ?? ''} invoice={{
-                      ...copy, amount: item.amount ?? '0', paidAmount: item.paid_amount ?? '0', currency: item.currency ?? '',
-                    }} />
-                  ) : (
-                    <Records records={copy} visibility={{
-                      canViewAttendance: copy.attendance !== null, canViewPosts: true, canViewScores: false,
-                    }} />
-                  )}
-                  <label>
-                    <input type="checkbox" disabled={pending} checked={attachments.has(key)}
-                      onChange={(event) => {
-                        const next = new Set(attachments);
-                        if (event.target.checked) next.add(key);
-                        else next.delete(key);
-                        setAttachments(next);
-                      }} /> {t('include_details')}
-                  </label>
-                </>
-              )}
-            </section>
-          );
-        }))}
+        {plan.families.flatMap(({ family, items }) =>
+          items.map((item) => {
+            const key = itemKey(family, item);
+            const copy = item.attachment;
+            return (
+              <section key={key} className="space-y-2 text-sm">
+                <p>
+                  {family.childName} · {family.parentName} · {item.title}{' '}
+                  {item.grade} {item.feedback}
+                </p>
+                {copy && item.attachmentDigest && (
+                  <>
+                    {'lines' in copy ? (
+                      <Details
+                        childName={family.childName ?? ''}
+                        invoice={{
+                          ...copy,
+                          amount: item.amount ?? '0',
+                          paidAmount: item.paid_amount ?? '0',
+                          currency: item.currency ?? '',
+                        }}
+                      />
+                    ) : (
+                      <Records
+                        records={copy}
+                        visibility={{
+                          canViewAttendance: copy.attendance !== null,
+                          canViewPosts: true,
+                          canViewScores: false,
+                        }}
+                      />
+                    )}
+                    <label>
+                      <input
+                        type="checkbox"
+                        disabled={pending}
+                        checked={attachments.has(key)}
+                        onChange={(event) => {
+                          const next = new Set(attachments);
+                          if (event.target.checked) next.add(key);
+                          else next.delete(key);
+                          setAttachments(next);
+                        }}
+                      />{' '}
+                      {t('include_details')}
+                    </label>
+                  </>
+                )}
+              </section>
+            );
+          })
+        )}
       </div>
       {needsConfirmation && <p role="status">{t('confirm_details')}</p>}
       <HeldList held={plan.held} />

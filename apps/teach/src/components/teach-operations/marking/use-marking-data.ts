@@ -111,7 +111,9 @@ export function resultOf(
 export function usePostMarking(wsId: string, courseId: string, postId: string) {
   const queryClient = useQueryClient();
   // Chain only saves made against the same optimistic row in this editor.
-  const pending = useRef(new WeakMap<TeachPostResult, Promise<string | null>>());
+  const pending = useRef(
+    new WeakMap<TeachPostResult, Promise<string | null>>()
+  );
   const queryKey = [...postsKey(wsId, courseId), 'detail', postId] as const;
   const query = useQuery({
     queryFn: () => getWorkspaceCoursePost(wsId, courseId, postId),
@@ -119,30 +121,49 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
   });
   const displayed = query.data;
   const { mutateAsync, error: saveError } = useMutation({
-    mutationFn: async ({ change, previous }: {
+    mutationFn: async ({
+      change,
+      previous,
+    }: {
       change: TeachPostResultChange;
       previous?: Promise<string | null>;
     }) => {
       if (previous) change = { ...change, version: await previous };
-      const response = await saveWorkspaceCoursePostResults(wsId, courseId, postId, [change]).catch(
-        async (error: unknown) => {
-          if (error instanceof Error && 'status' in error && error.status === 409) {
-            const refreshed = await queryClient.fetchQuery({
-              queryKey,
-              queryFn: () => getWorkspaceCoursePost(wsId, courseId, postId),
-              staleTime: 0,
-            });
-            queryClient.setQueryData(queryKey, refreshed);
-          }
-          throw error;
+      const response = await saveWorkspaceCoursePostResults(
+        wsId,
+        courseId,
+        postId,
+        [change]
+      ).catch(async (error: unknown) => {
+        if (
+          error instanceof Error &&
+          'status' in error &&
+          error.status === 409
+        ) {
+          const refreshed = await queryClient.fetchQuery({
+            queryKey,
+            queryFn: () => getWorkspaceCoursePost(wsId, courseId, postId),
+            staleTime: 0,
+          });
+          queryClient.setQueryData(queryKey, refreshed);
         }
+        throw error;
+      });
+      queryClient.setQueryData<TeachPostDetail>(
+        queryKey,
+        (current) =>
+          current && {
+            ...current,
+            results: current.results.map((row) =>
+              row.user_id === change.user_id
+                ? {
+                    ...row,
+                    mark_version: response.versions[row.user_id] ?? null,
+                  }
+                : row
+            ),
+          }
       );
-      queryClient.setQueryData<TeachPostDetail>(queryKey, (current) => current && ({
-        ...current,
-        results: current.results.map((row) => row.user_id === change.user_id
-          ? { ...row, mark_version: response.versions[row.user_id] ?? null }
-          : row),
-      }));
       return response;
     },
     mutationKey: markingKey(courseId),
@@ -189,7 +210,10 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
       change: { ...change, user_id: userId, version: shown.mark_version },
       previous: pending.current.get(shown),
     });
-    const optimistic = resultOf(queryClient.getQueryData<TeachPostDetail>(queryKey), userId);
+    const optimistic = resultOf(
+      queryClient.getQueryData<TeachPostDetail>(queryKey),
+      userId
+    );
     const version = operation.then((result) => result.versions[userId] ?? null);
     pending.current.set(optimistic, version);
     pending.current.set(shown, version);

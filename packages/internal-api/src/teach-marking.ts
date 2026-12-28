@@ -80,7 +80,10 @@ export interface TeachPostResult {
  * A result to save. An omitted field, or an item left out of
  * `homework_results`, keeps what is saved.
  */
-export type TeachPostResultChange = { version: string | null } & Pick<TeachPostResult, 'user_id'> &
+export type TeachPostResultChange = { version: string | null } & Pick<
+  TeachPostResult,
+  'user_id'
+> &
   Partial<Pick<TeachPostResult, 'homework_results' | 'is_completed' | 'notes'>>;
 
 export interface TeachPostDetail {

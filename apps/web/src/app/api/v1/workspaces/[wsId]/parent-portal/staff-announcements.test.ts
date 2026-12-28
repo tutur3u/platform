@@ -42,7 +42,11 @@ const allow = (...granted: string[]) =>
     containsPermission: (permission: string) => granted.includes(permission),
   });
 
-const call = (action: StaffAnnouncementAction, body?: unknown, query = ['list', 'announce'].includes(action.type) ? '?version=2' : '') =>
+const call = (
+  action: StaffAnnouncementAction,
+  body?: unknown,
+  query = ['list', 'announce'].includes(action.type) ? '?version=2' : ''
+) =>
   handleStaffAnnouncements(
     new Request(`https://example.test/x${query}`, {
       method: body === undefined ? 'GET' : 'POST',
@@ -86,7 +90,10 @@ describe('staff messages to families', () => {
     const data = { recipients: 1, announcements: [] };
     deps.rpc.mockResolvedValue({ data, error: null });
     expect(await (await call(list, undefined, '')).json()).toEqual(data);
-    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_announcements', base);
+    expect(deps.rpc).toHaveBeenCalledWith(
+      'staff_parent_portal_announcements',
+      base
+    );
     expect((await call(announce, message, '')).status).toBe(400);
     expect(deps.rpc).toHaveBeenCalledTimes(1);
   });
@@ -148,7 +155,10 @@ describe('staff messages to families', () => {
       received: [{ parentId: staff.id, read: false }],
     };
     deps.rpc.mockResolvedValue({ data, error: null });
-    expect(await (await call(people)).json()).toEqual({ ...data, actorId: staff.id });
+    expect(await (await call(people)).json()).toEqual({
+      ...data,
+      actorId: staff.id,
+    });
     expect(deps.rpc).toHaveBeenLastCalledWith(
       'staff_parent_portal_message_people',
       base

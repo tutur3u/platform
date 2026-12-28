@@ -38,7 +38,10 @@ export const GET = withSessionAuth(async (_request, context, params) => {
   });
   if (scope instanceof NextResponse) return scope;
   if (!(await markingReady(scope.access.sbAdmin))) {
-    return NextResponse.json({ message: 'Marking unavailable', code: 'marking_pending' }, { status: 503 });
+    return NextResponse.json(
+      { message: 'Marking unavailable', code: 'marking_pending' },
+      { status: 503 }
+    );
   }
   const { courseId, postId } = scope.params;
   const privateDb = scope.access.sbAdmin.schema('private');
@@ -56,7 +59,9 @@ export const GET = withSessionAuth(async (_request, context, params) => {
 
   const { data: results, error: resultsError } = await privateDb
     .from('user_group_post_checks')
-    .select('user_id, is_completed, notes, homework_results, approval_status, mark_version')
+    .select(
+      'user_id, is_completed, notes, homework_results, approval_status, mark_version'
+    )
     .eq('post_id', postId);
   if (resultsError) return serverError('Error fetching results', resultsError);
 
@@ -84,7 +89,10 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
   });
   if (scope instanceof NextResponse) return scope;
   if (!(await markingReady(scope.access.sbAdmin))) {
-    return NextResponse.json({ message: 'Marking unavailable', code: 'marking_pending' }, { status: 503 });
+    return NextResponse.json(
+      { message: 'Marking unavailable', code: 'marking_pending' },
+      { status: 503 }
+    );
   }
   const { access } = scope;
   const { courseId, postId } = scope.params;
@@ -101,7 +109,10 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
 
   const { max_score: maxScore, version, ...fields } = body.data;
   if (version !== saved.mark_version) {
-    return NextResponse.json({ message: 'Post changed', code: 'post_changed' }, { status: 409 });
+    return NextResponse.json(
+      { message: 'Post changed', code: 'post_changed' },
+      { status: 409 }
+    );
   }
   let items = readHomeworkItems(saved.homework_content);
   if (fields.title !== undefined && items[0]?.title === saved.title) {
@@ -112,7 +123,6 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
     const next = title ? withMaxScore(items, title, maxScore) : null;
     if (!next) return badRequest('This post has no single mark');
     items = next;
-
   }
 
   try {
@@ -121,7 +131,11 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
       platformUserId: context.user.id,
       wsId: access.normalizedWsId,
     });
-    if (!updatedBy) return NextResponse.json({ message: 'Teacher unavailable' }, { status: 403 });
+    if (!updatedBy)
+      return NextResponse.json(
+        { message: 'Teacher unavailable' },
+        { status: 403 }
+      );
     const { error: updateError } = await privateDb.rpc('edit_teach_post', {
       p_ws_id: access.normalizedWsId,
       p_group_id: courseId,
@@ -131,16 +145,23 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
       p_expected: version,
       p_patch: {
         ...fields,
-        ...(maxScore !== undefined || (fields.title !== undefined && items[0]?.title === fields.title)
+        ...(maxScore !== undefined ||
+        (fields.title !== undefined && items[0]?.title === fields.title)
           ? { homework_content: items }
           : {}),
       },
     });
     if (updateError?.code === 'PT409') {
-      return NextResponse.json({
-        code: updateError.message === 'mark_above_maximum' ? 'mark_above_maximum' : 'post_changed',
-        message: 'Post or marks changed. Reload before saving.',
-      }, { status: 409 });
+      return NextResponse.json(
+        {
+          code:
+            updateError.message === 'mark_above_maximum'
+              ? 'mark_above_maximum'
+              : 'post_changed',
+          message: 'Post or marks changed. Reload before saving.',
+        },
+        { status: 409 }
+      );
     }
     if (updateError) throw updateError;
     return NextResponse.json({ message: 'success' });
@@ -158,7 +179,10 @@ export const DELETE = withSessionAuth(async (_request, context, params) => {
   });
   if (scope instanceof NextResponse) return scope;
   if (!(await markingReady(scope.access.sbAdmin))) {
-    return NextResponse.json({ message: 'Marking unavailable', code: 'marking_pending' }, { status: 503 });
+    return NextResponse.json(
+      { message: 'Marking unavailable', code: 'marking_pending' },
+      { status: 503 }
+    );
   }
 
   const { data, error } = await scope.access.sbAdmin

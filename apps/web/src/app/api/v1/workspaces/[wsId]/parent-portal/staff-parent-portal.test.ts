@@ -170,13 +170,16 @@ describe('staff parent portal', () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ published: 1 });
-    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_publish_checked', {
-      p_partner: 'easy',
-      p_ws_id: wsId,
-      p_verification_id: familyId,
-      p_actor: staff.id,
-      p_items: items,
-    });
+    expect(deps.rpc).toHaveBeenCalledWith(
+      'staff_parent_portal_publish_checked',
+      {
+        p_partner: 'easy',
+        p_ws_id: wsId,
+        p_verification_id: familyId,
+        p_actor: staff.id,
+        p_items: items,
+      }
+    );
   });
 
   it('refuses empty, unbounded or undigested publications', async () => {

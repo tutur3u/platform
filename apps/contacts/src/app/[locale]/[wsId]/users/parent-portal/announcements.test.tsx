@@ -339,7 +339,12 @@ describe('messages to parents', () => {
     expect(calls()).toEqual([
       [
         `POST /${sent.id}/send`,
-        { everyone: false, classIds: [math], parentIds: [], requestId: expect.any(String) },
+        {
+          everyone: false,
+          classIds: [math],
+          parentIds: [],
+          requestId: expect.any(String),
+        },
       ],
     ]);
   });
@@ -398,7 +403,9 @@ describe('messages to parents', () => {
       await start('Parking');
       fireEvent.click(await box('Math'));
       confirm();
-      await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(attempt));
+      await waitFor(() =>
+        expect(mocks.toastError).toHaveBeenCalledTimes(attempt)
+      );
       cleanup();
     }
     const [first, second] = calls().map(([, body]) => body.requestId);
@@ -410,12 +417,16 @@ describe('messages to parents', () => {
     answers[`POST /${sent.id}/send`] = refuse();
     for (const attempt of [1, 2]) {
       answers[`GET /recipients?announcementId=${sent.id}`] = () => ({
-        ...people, actorId: 'staff-' + attempt, received: [{ parentId: bob, read: true }],
+        ...people,
+        actorId: 'staff-' + attempt,
+        received: [{ parentId: bob, read: true }],
       });
       await start('Parking');
       fireEvent.click(await box('Math'));
       confirm();
-      await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(attempt));
+      await waitFor(() =>
+        expect(mocks.toastError).toHaveBeenCalledTimes(attempt)
+      );
       cleanup();
     }
     expect(calls()[1]?.[1].requestId).not.toBe(calls()[0]?.[1].requestId);

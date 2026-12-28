@@ -109,7 +109,11 @@ async function validateIndicatorValueTargets({
 }
 
 /** Every mark of a class; the API answers at most `PAGE_SIZE` rows at once. */
-async function listMarks(db: TypedSupabaseClient, courseId: string, ready: boolean) {
+async function listMarks(
+  db: TypedSupabaseClient,
+  courseId: string,
+  ready: boolean
+) {
   const marks: {
     feedback: string | null;
     indicator_id: string;
@@ -117,20 +121,25 @@ async function listMarks(db: TypedSupabaseClient, courseId: string, ready: boole
     value: number | null;
   }[] = [];
   for (;;) {
-    const { data, error } = await db
-      .from('user_indicators')
-      .select(
-        ready ? 'user_id, indicator_id, value, feedback, user_group_metrics!inner(group_id)'
-          : 'user_id, indicator_id, value, user_group_metrics!inner(group_id)'
-      )
-      .eq('user_group_metrics.group_id', courseId)
+    const query = ready
+      ? db.schema('private').rpc('read_teach_marks', { p_group_id: courseId })
+      : db
+          .from('user_indicators')
+          .select(
+            'user_id, indicator_id, value, user_group_metrics!inner(group_id)'
+          )
+          .eq('user_group_metrics.group_id', courseId);
+    const { data, error } = await query
       .order('user_id')
       .order('indicator_id')
       .range(marks.length, marks.length + PAGE_SIZE - 1);
     if (error) return { data: null, error };
     marks.push(
       ...data.map((row) => ({
-        feedback: 'feedback' in row && typeof row.feedback === 'string' ? row.feedback : null,
+        feedback:
+          'feedback' in row && typeof row.feedback === 'string'
+            ? row.feedback
+            : null,
         indicator_id: row.indicator_id,
         user_id: row.user_id,
         value: row.value,
@@ -423,30 +432,31 @@ export const PATCH = withSessionAuth(
       wsId: access.normalizedWsId,
     });
 
-    // One write needs the same columns in every row, so rows that leave a field
-    // out are written apart and keep what is saved there.
-    const batches = new Map<string, UpdateIndicatorValue[]>();
-    if (parsedBody.data.some((row) => row.feedback !== undefined) && !(await markingReady(access.sbAdmin))) {
-      return NextResponse.json({ message: 'Feedback unavailable' }, { status: 404 });
-    }
-    for (const { feedback, indicator_id, user_id, value } of parsedBody.data) {
-      const row = {
-        indicator_id,
-        user_id,
-        ...(feedback === undefined ? {} : { feedback }),
-        ...(value === undefined ? {} : { value }),
-      };
-      const columns = Object.keys(row).join();
-      batches.set(columns, [...(batches.get(columns) ?? []), row]);
-    }
-    const saved = await Promise.all(
-      [...batches.values()].map((rows) =>
-        access.sbAdmin
-          .from('user_indicators')
-          .upsert(rows.map((row) => ({ ...row, creator_id: actorId })))
-      )
+    const hasFeedback = parsedBody.data.some(
+      (row) => row.feedback !== undefined
     );
-    const error = saved.find((result) => result.error)?.error;
+    if (hasFeedback && !(await markingReady(access.sbAdmin))) {
+      return NextResponse.json(
+        { message: 'Feedback unavailable' },
+        { status: 404 }
+      );
+    }
+    // Score-only writes keep the old endpoint during either rollout order.
+    const { error } = hasFeedback
+      ? await access.sbAdmin.schema('private').rpc('save_teach_marks', {
+          p_actor: actorId,
+          p_ws_id: access.normalizedWsId,
+          p_group_id: parsedParams.data.courseId,
+          p_changes: parsedBody.data,
+        })
+      : await access.sbAdmin.from('user_indicators').upsert(
+          parsedBody.data.map(({ indicator_id, user_id, value }) => ({
+            indicator_id,
+            user_id,
+            value,
+            creator_id: actorId,
+          }))
+        );
 
     if (error) {
       console.error('Failed to save Teach indicator values', { error });

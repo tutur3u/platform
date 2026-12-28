@@ -18,6 +18,7 @@ const person = (
 
 // Ann has a child in each class; Eve is not verified; Kai is in no class.
 const directory: MessagePeople = {
+  actorId: 'staff',
   classes: [
     { id: 'math', name: 'Toán' },
     { id: 'art', name: 'Art' },

@@ -25442,6 +25442,25 @@ export type Database = {
           },
         ];
       };
+      teach_mark_feedback: {
+        Row: {
+          feedback: string;
+          indicator_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          feedback: string;
+          indicator_id: string;
+          user_id: string;
+        };
+        Update: {
+          feedback?: string;
+          indicator_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       team_members: {
         Row: {
           team_id: string;
@@ -38599,6 +38618,15 @@ export type Database = {
           wrapped_dek: string;
         }[];
       };
+      read_teach_marks: {
+        Args: { p_group_id: string };
+        Returns: {
+          feedback: string;
+          indicator_id: string;
+          user_id: string;
+          value: number;
+        }[];
+      };
       read_time_tracker_control: {
         Args: { p_actor_id: string; p_ws_id: string };
         Returns: Json;
@@ -39109,6 +39137,15 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: Json;
+      };
+      save_teach_marks: {
+        Args: {
+          p_actor: string;
+          p_changes: Json;
+          p_group_id: string;
+          p_ws_id: string;
+        };
+        Returns: undefined;
       };
       save_teach_results: {
         Args: {
@@ -55254,7 +55291,6 @@ export type Database = {
         Row: {
           created_at: string;
           creator_id: string | null;
-          feedback: string | null;
           indicator_id: string;
           user_id: string;
           value: number | null;
@@ -55263,7 +55299,6 @@ export type Database = {
         Insert: {
           created_at?: string;
           creator_id?: string | null;
-          feedback?: string | null;
           indicator_id: string;
           user_id: string;
           value?: number | null;
@@ -55271,7 +55306,6 @@ export type Database = {
         Update: {
           created_at?: string;
           creator_id?: string | null;
-          feedback?: string | null;
           indicator_id?: string;
           user_id?: string;
           value?: number | null;

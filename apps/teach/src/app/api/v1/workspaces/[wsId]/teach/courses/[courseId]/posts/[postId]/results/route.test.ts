@@ -97,26 +97,47 @@ vi.mock('@/lib/api-auth', () => ({
 }));
 vi.mock('@tuturuuu/education-core/teach/api', () => ({
   requireTeachWorkspaceAccess: async () => {
-    const db = { from: table, rpc: async (name: string, args: {
-      p_post_id: string;
-      p_can_approve: boolean;
-      p_changes: { version: string | null; user_id: string; expected: unknown; blank: boolean; patch: Record<string, unknown> }[];
-    }) => {
-      expect(name).toBe('save_teach_results');
-      expect(args.p_can_approve).toBe(state.can);
-      if (state.conflict || args.p_changes.some((change) =>
-        change.version !== (state.saved.find(row => row.user_id === change.user_id)?.mark_version ?? null)
-      )) return { error: { code: 'PT409' } };
-      for (const change of args.p_changes) {
-        expect(change.expected).toEqual(state.saved.find(row => row.user_id === change.user_id) ?? null);
-        if (change.blank && !state.emailed.includes(change.user_id)) {
-          if (change.expected) state.deleted.push(change.user_id);
-        } else {
-          state.written.push({ ...change.patch, post_id: args.p_post_id });
+    const db = {
+      from: table,
+      rpc: async (
+        name: string,
+        args: {
+          p_post_id: string;
+          p_can_approve: boolean;
+          p_changes: {
+            version: string | null;
+            user_id: string;
+            expected: unknown;
+            blank: boolean;
+            patch: Record<string, unknown>;
+          }[];
         }
-      }
-      return { error: null };
-    } };
+      ) => {
+        expect(name).toBe('save_teach_results');
+        expect(args.p_can_approve).toBe(state.can);
+        if (
+          state.conflict ||
+          args.p_changes.some(
+            (change) =>
+              change.version !==
+              (state.saved.find((row) => row.user_id === change.user_id)
+                ?.mark_version ?? null)
+          )
+        )
+          return { error: { code: 'PT409' } };
+        for (const change of args.p_changes) {
+          expect(change.expected).toEqual(
+            state.saved.find((row) => row.user_id === change.user_id) ?? null
+          );
+          if (change.blank && !state.emailed.includes(change.user_id)) {
+            if (change.expected) state.deleted.push(change.user_id);
+          } else {
+            state.written.push({ ...change.patch, post_id: args.p_post_id });
+          }
+        }
+        return { error: null };
+      },
+    };
     return {
       can: (permission: string) => permission !== 'approve_posts' || state.can,
       normalizedWsId: id(8),

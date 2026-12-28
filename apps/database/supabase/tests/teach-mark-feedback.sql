@@ -13,7 +13,8 @@ $$;
 
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r)
-cross join (values ('private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)'),
+cross join (values ('private.read_teach_marks(uuid)'),('private.save_teach_marks(uuid,uuid,uuid,jsonb)'),
+  ('private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)'),
   ('private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)'),
   ('private.move_unambiguous_mark_feedback()'),
   ('private.remove_user_group_metric(uuid,uuid,uuid,uuid)'),
@@ -23,9 +24,17 @@ select ok(not has_table_privilege(r::name, v, 'select'),r || ' cannot read ' || 
 from (values ('anon'), ('authenticated'), ('service_role')) roles(r)
 cross join (values ('private.parent_portal_metric_bindings'),
   ('private.parent_portal_exam_comments'), ('private.parent_portal_unresolved_feedback')) views(v);
-select ok(not has_column_privilege(r::name, 'public.user_indicators', 'feedback', 'select'),
+select hasnt_column('public','user_indicators','feedback','old mark readers never receive feedback');
+select ok(not has_table_privilege(r::name, 'private.teach_mark_feedback', 'select'),
   r || ' cannot read feedback')
-from (values ('anon'), ('authenticated')) roles(r);
+from (values ('anon'), ('authenticated'), ('service_role')) roles(r);
+set local role anon;
+select throws_ok('select feedback from private.teach_mark_feedback','42501',null,'anonymous read refused');
+reset role;
+set local role authenticated;
+select throws_ok('select feedback from private.teach_mark_feedback','42501',null,'signed-in read refused');
+select throws_ok('select * from private.read_teach_marks(null)','42501',null,'signed-in RPC refused');
+reset role;
 select ok(has_column_privilege('authenticated', 'public.user_indicators', 'value', 'select'),
   'a mark stays readable under its row policy');
 select ok(not has_table_privilege(r::name, t, 'select'), r || ' cannot read ' || t)
@@ -49,13 +58,27 @@ insert into public.workspace_user_groups_users (group_id, user_id, role) values
   (pg_temp.pid(30), pg_temp.pid(22), 'STUDENT'), (pg_temp.pid(30), pg_temp.pid(23), 'TEACHER');
 insert into public.user_group_metrics (id, ws_id, group_id, name, unit, factor)
 values (pg_temp.pid(40), pg_temp.pid(10), pg_temp.pid(30), 'Unit 6', 'points', 2);
-insert into public.user_indicators (user_id, indicator_id, value, creator_id, feedback) values
-  (pg_temp.pid(20), pg_temp.pid(40), 8.5, pg_temp.pid(23), 'Clear progress.'),
-  (pg_temp.pid(21), pg_temp.pid(40), null, null, 'Was away.');
-
-select throws_ok($$update public.user_indicators set feedback = '  '
+grant execute on function pg_temp.pid(integer) to service_role;
+set local role service_role;
+insert into public.user_indicators(user_id,indicator_id,value,creator_id)
+values (pg_temp.pid(20),pg_temp.pid(40),8.5,pg_temp.pid(23));
+select private.save_teach_marks(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(23),
+  jsonb_build_array(jsonb_build_object('user_id',pg_temp.pid(20),'indicator_id',pg_temp.pid(40),'feedback','Clear progress.'),
+                    jsonb_build_object('user_id',pg_temp.pid(21),'indicator_id',pg_temp.pid(40),'feedback','Was away.')));
+select is((select value from private.read_teach_marks(pg_temp.pid(30)) where user_id=pg_temp.pid(20)),
+  8.5::numeric,'comment-only changes preserve the mark');
+select throws_ok($$select private.save_teach_marks(pg_temp.pid(10),pg_temp.pid(31),pg_temp.pid(23),
+  jsonb_build_array(jsonb_build_object('user_id',pg_temp.pid(20),'indicator_id',pg_temp.pid(40),'feedback','other')))$$,
+  '22023',null,'wrong class cannot change a mark');
+update public.user_indicators set value=9 where user_id=pg_temp.pid(20);
+select results_eq($$select value,feedback from private.read_teach_marks(pg_temp.pid(30)) where user_id=pg_temp.pid(20)$$,
+  $$values (9::numeric,'Clear progress.'::text)$$,'old score writer preserves new feedback');
+select private.save_teach_marks(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(23),
+  jsonb_build_array(jsonb_build_object('user_id',pg_temp.pid(20),'indicator_id',pg_temp.pid(40),'value',8.5)));
+reset role;
+select throws_ok($$update private.teach_mark_feedback set feedback = '  '
   where indicator_id = pg_temp.pid(40)$$, '23514', null, 'blank feedback is refused');
-select throws_ok($$update public.user_indicators set feedback = repeat('x', 2001)
+select throws_ok($$update private.teach_mark_feedback set feedback = repeat('x', 2001)
   where indicator_id = pg_temp.pid(40)$$, '23514', null, 'feedback has a limit');
 
 select is(private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(31), pg_temp.pid(40), pg_temp.pid(1)),
@@ -64,6 +87,8 @@ select is(private.remove_user_group_metric(pg_temp.pid(11), pg_temp.pid(30), pg_
   false, 'a column of another workspace is not removed');
 select is(private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40), pg_temp.pid(1)),
   true, 'the column is removed');
+select is((select count(*)::int from private.teach_mark_feedback where indicator_id=pg_temp.pid(40)),0,
+  'removed marks leave no live feedback');
 select is((select count(*)::int from public.user_indicators where indicator_id = pg_temp.pid(40)), 0,
   'its marks leave the gradebook');
 select is(private.restore_user_group_metric(pg_temp.pid(11), pg_temp.pid(30), pg_temp.pid(40)),
@@ -88,7 +113,7 @@ select results_eq($$select category_id from private.user_group_metric_category_l
   'a restored column links only to categories of its workspace');
 select results_eq($$select name, unit, factor::int from public.user_group_metrics where id = (select id from restored)$$,
   $$values ('Unit 6', 'points', 2)$$, 'with its settings');
-select results_eq($$select user_id, value, creator_id, feedback from public.user_indicators
+select results_eq($$select user_id, value, creator_id, feedback from public.user_indicators join private.teach_mark_feedback using(user_id,indicator_id)
   where indicator_id = (select id from restored)$$,
   $$values (pg_temp.pid(20), 8.5::numeric, pg_temp.pid(23), 'Clear progress.')$$,
   'with the marks and feedback of pupils who still exist');
@@ -154,14 +179,14 @@ select pg_temp.pid(10),pg_temp.pid(n),pg_temp.pid(49),'Draft '||n from generate_
 select private.move_unambiguous_mark_feedback();
 select is((select count(*) from private.parent_portal_unresolved_feedback where metric_id=pg_temp.pid(49)),
   2::bigint,'two drafts for one mark stay individually listed');
-select is((select feedback from public.user_indicators where indicator_id=pg_temp.pid(49)),null::text,
+select is((select feedback from private.teach_mark_feedback where indicator_id=pg_temp.pid(49)),null::text,
   'ambiguous feedback is never merged');
 
 select throws_ok($$select private.remove_user_group_metric(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(49),pg_temp.pid(1))$$,
   'PT409',null,'unresolved drafts prevent removal');
 delete from public.workspace_user_linked_users where ws_id=pg_temp.pid(10) and platform_user_id=pg_temp.pid(4);
 select private.move_unambiguous_mark_feedback();
-select is((select feedback from public.user_indicators where indicator_id=pg_temp.pid(49)),'Draft 3',
+select is((select feedback from private.teach_mark_feedback where indicator_id=pg_temp.pid(49)),'Draft 3',
   'the single unambiguous comment moves to its mark');
 select is((select count(*) from private.parent_portal_unresolved_feedback where metric_id=pg_temp.pid(49)),
   1::bigint,'unmatched comments remain available for reconciliation');

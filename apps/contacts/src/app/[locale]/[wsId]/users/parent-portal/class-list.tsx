@@ -3,6 +3,7 @@
 import { ChevronRight } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
 import { type ClassFamilies, NO_CLASS, type PortalClass } from './class-api';
 import {
@@ -203,7 +204,7 @@ function Row({
       ) : (
         <div className="col-start-2 text-sm md:col-span-3 md:col-start-auto">
           {state.status === 'loading' ? (
-            <span className="text-muted-foreground">{t('loading')}</span>
+            <Skeleton className="h-4 w-32" />
           ) : (
             <span className="flex flex-wrap items-center gap-2" role="alert">
               <span className="text-destructive">

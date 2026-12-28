@@ -65,9 +65,14 @@ export function PostDialog({
       };
       if (post) {
         const changed = {
-          ...(title.trim() !== (post.title ?? '') ? { title: payload.title } : {}),
-          ...(payload.content !== post.content ? { content: payload.content } : {}),
-          ...(hasOneMark && parsedMax.value !== (post.homework_content[0]?.max_score ?? null)
+          ...(title.trim() !== (post.title ?? '')
+            ? { title: payload.title }
+            : {}),
+          ...(payload.content !== post.content
+            ? { content: payload.content }
+            : {}),
+          ...(hasOneMark &&
+          parsedMax.value !== (post.homework_content[0]?.max_score ?? null)
             ? { max_score: parsedMax.value }
             : {}),
         };
@@ -155,12 +160,17 @@ export function PostDialog({
             </div>
           )}
           {latest && (
-            <div role="alert" className="space-y-1 rounded-md border p-3 text-sm">
+            <div
+              role="alert"
+              className="space-y-1 rounded-md border p-3 text-sm"
+            >
               <p>{t('other_version')}</p>
               <p>{latest.title}</p>
               <p className="whitespace-pre-wrap">{latest.content}</p>
               {latest.homework_content.map((item) => (
-                <p key={item.id}>{item.title} · {t('max_score')} {item.max_score ?? '—'}</p>
+                <p key={item.id}>
+                  {item.title} · {t('max_score')} {item.max_score ?? '—'}
+                </p>
               ))}
             </div>
           )}

@@ -108,10 +108,19 @@ export const saveMessageDraft = (
     }
   );
 
-export const deleteMessageDraft = (wsId: string, id: string, revision: number) =>
+export const deleteMessageDraft = (
+  wsId: string,
+  id: string,
+  revision: number
+) =>
   api.json<{ deleted: true }>(
     messages(wsId, `/drafts/${encodePathSegment(id)}`),
-    { cache: 'no-store', method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision }) }
+    {
+      cache: 'no-store',
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision }),
+    }
   );
 
 /** Repeating a request with the same draft ID sends the message once. */
@@ -125,13 +134,17 @@ export const sendMessage = (
     audience: Audience;
   }
 ) =>
-  send<{ id: string; recipients: number }>('POST', messages(wsId, '?version=2'), {
-    requestId: message.id,
-    revision: message.revision,
-    title: message.title,
-    body: message.body,
-    ...audienceOf(message.audience),
-  });
+  send<{ id: string; recipients: number }>(
+    'POST',
+    messages(wsId, '?version=2'),
+    {
+      requestId: message.id,
+      revision: message.revision,
+      title: message.title,
+      body: message.body,
+      ...audienceOf(message.audience),
+    }
+  );
 
 /** Answers how many parents got it who did not have it before. */
 export const sendMessageToMore = (

@@ -37,7 +37,18 @@ const publishBody = z.strictObject({
     .array(
       z.strictObject({
         verificationId: id,
-        items: z.array(z.strictObject({ kind, id, digest, expectedVersion: z.guid().nullable(), attachmentDigest: digest.optional() })).min(1).max(100),
+        items: z
+          .array(
+            z.strictObject({
+              kind,
+              id,
+              digest,
+              expectedVersion: z.guid().nullable(),
+              attachmentDigest: digest.optional(),
+            })
+          )
+          .min(1)
+          .max(100),
       })
     )
     .min(1)
@@ -257,17 +268,29 @@ export async function handleStaffClasses(
             p_actor: user.id,
             p_items: items,
           };
-          const { data, error } = await rpc('staff_parent_portal_publish_with_details', {
-            ...args,
-            p_items: details ? items : items.map(({ kind, id, digest, expectedVersion }) => ({ kind, id, digest, expectedVersion })),
-            p_include_scores: false,
-            p_include_posts: canSeePosts,
-            p_include_attendance: canSeeAttendance,
-          });
-          const published = z.strictObject({
-            published: count,
-            added: z.array(z.strictObject({ releaseId: id, version: id })),
-          }).safeParse(data);
+          const { data, error } = await rpc(
+            'staff_parent_portal_publish_with_details',
+            {
+              ...args,
+              p_items: details
+                ? items
+                : items.map(({ kind, id, digest, expectedVersion }) => ({
+                    kind,
+                    id,
+                    digest,
+                    expectedVersion,
+                  })),
+              p_include_scores: false,
+              p_include_posts: canSeePosts,
+              p_include_attendance: canSeeAttendance,
+            }
+          );
+          const published = z
+            .strictObject({
+              published: count,
+              added: z.array(z.strictObject({ releaseId: id, version: id })),
+            })
+            .safeParse(data);
           return error || !published.success
             ? { verificationId, error: await refusal(error) }
             : { verificationId, ...published.data };

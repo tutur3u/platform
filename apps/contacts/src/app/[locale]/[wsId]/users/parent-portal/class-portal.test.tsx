@@ -112,9 +112,18 @@ beforeEach(() => {
       for (const found of Object.values(classes).flat()) {
         if (found.verificationId !== verificationId) continue;
         found.items = found.items.map((one) => {
-          const { source_id, release_state } = one as { source_id: string; release_state: string };
-          if (items.some(({ id }) => id === source_id) && release_state !== 'published') {
-            added.push({ releaseId: source_id.replace('8c', '8d'), version: uuid(99) });
+          const { source_id, release_state } = one as {
+            source_id: string;
+            release_state: string;
+          };
+          if (
+            items.some(({ id }) => id === source_id) &&
+            release_state !== 'published'
+          ) {
+            added.push({
+              releaseId: source_id.replace('8c', '8d'),
+              version: uuid(99),
+            });
           }
           return items.some(({ id }) => id === source_id)
             ? {
@@ -180,7 +189,12 @@ describe('the parent portal by class', () => {
     expect(body.details).toBe(true);
     expect(body.families[0]).toEqual({
       verificationId: uuid(13),
-      items: [50, 51].map((n) => ({ kind: 'metric', id: uuid(n), digest, expectedVersion: null })),
+      items: [50, 51].map((n) => ({
+        kind: 'metric',
+        id: uuid(n),
+        digest,
+        expectedVersion: null,
+      })),
     });
     await screen.findByText('by_class.nothing_to_send');
 
@@ -233,12 +247,16 @@ describe('the parent portal by class', () => {
     renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
     await screen.findByText(count('ready_to_send', { count: 4, parents: 2 }));
     press('by_class.send_all');
-    const confirm = screen.getByRole('button', { name: nested('send_items', { count: 4 }) });
+    const confirm = screen.getByRole('button', {
+      name: nested('send_items', { count: 4 }),
+    });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('checkbox'));
     fireEvent.click(confirm);
     await screen.findByText(count('result', { count: 3, parents: 2 }));
-    expect(posts(`${portal}/publish`)[0].families[0].items[1].attachmentDigest).toBe(digest);
+    expect(
+      posts(`${portal}/publish`)[0].families[0].items[1].attachmentDigest
+    ).toBe(digest);
     press('by_class.undo');
     await waitFor(() =>
       expect(posts(`${portal}/withdraw`)).toEqual([
@@ -247,7 +265,7 @@ describe('the parent portal by class', () => {
             {
               verificationId: uuid(13),
               releaseId: uuid(50).replace('8c', '8d'),
-      version: uuid(99),
+              version: uuid(99),
             },
           ],
         },
@@ -289,7 +307,9 @@ describe('the parent portal by class', () => {
     expect(posts(`${portal}/publish`)[0].families).toEqual([
       {
         verificationId: uuid(13),
-        items: [{ kind: 'metric', id: uuid(50), digest, expectedVersion: null }],
+        items: [
+          { kind: 'metric', id: uuid(50), digest, expectedVersion: null },
+        ],
       },
     ]);
   });

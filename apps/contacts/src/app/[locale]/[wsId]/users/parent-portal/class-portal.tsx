@@ -142,14 +142,23 @@ export function ClassPortal({
     return queryClient.invalidateQueries({ queryKey: base });
   };
   const send = useMutation({
-    mutationFn: ({ plan, attachments }: { plan: SendPlan; classIds: string[]; attachments: Set<string> }) =>
+    mutationFn: ({
+      plan,
+      attachments,
+    }: {
+      plan: SendPlan;
+      classIds: string[];
+      attachments: Set<string>;
+    }) =>
       publishToFamilies(
         wsId,
         plan.families.map(({ family, items }) => ({
           verificationId: family.verificationId as string,
           items: items.map((item) => ({
             ...item,
-            attachmentDigest: attachments.has(itemKey(family, item)) ? item.attachmentDigest ?? null : null,
+            attachmentDigest: attachments.has(itemKey(family, item))
+              ? (item.attachmentDigest ?? null)
+              : null,
           })),
         })),
         true,
@@ -163,18 +172,30 @@ export function ClassPortal({
       );
       const errorOf = (family: ClassFamily) =>
         errors.get(family.verificationId ?? '');
-      const writes = new Map(results.map((result) => [
-        result.verificationId, 'published' in result ? result.published : 0,
-      ] as const));
-      const reached = plan.families.filter(({ family }) =>
-        (writes.get(family.verificationId ?? '') ?? 0) > 0
+      const writes = new Map(
+        results.map(
+          (result) =>
+            [
+              result.verificationId,
+              'published' in result ? result.published : 0,
+            ] as const
+        )
+      );
+      const reached = plan.families.filter(
+        ({ family }) => (writes.get(family.verificationId ?? '') ?? 0) > 0
       );
       setOutcome({
         classIds,
-        sent: Array.from(writes.values()).reduce((total, count) => total + count, 0),
+        sent: Array.from(writes.values()).reduce(
+          (total, count) => total + count,
+          0
+        ),
         added: results.flatMap((result) =>
           'added' in result
-            ? result.added.map((receipt) => ({ ...receipt, verificationId: result.verificationId }))
+            ? result.added.map((receipt) => ({
+                ...receipt,
+                verificationId: result.verificationId,
+              }))
             : []
         ),
         parents: new Set(reached.map(({ family }) => family.parentId)).size,

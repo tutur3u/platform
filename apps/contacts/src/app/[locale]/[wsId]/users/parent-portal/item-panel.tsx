@@ -156,10 +156,10 @@ export function ItemPanel({
           >
             {family ? (
               <FamilyItems
-                {...props}
-                family={family}
                 // A new student starts with everything closed.
                 key={family.verificationId}
+                {...props}
+                family={family}
                 onChanged={onChanged}
                 wsId={wsId}
               />
