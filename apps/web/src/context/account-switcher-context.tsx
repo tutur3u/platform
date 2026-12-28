@@ -185,11 +185,8 @@ export function AccountSwitcherProvider({
     networkMode: 'always',
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ['auth', 'login-view'] }),
-    onError: async () => {
-      await invalidateAccounts();
-      // Recheck the session even when only device cleanup failed.
-      router.refresh();
-    },
+    // Refresh the list without navigating away from the retry dialog.
+    onError: invalidateAccounts,
   });
 
   useEffect(() => {

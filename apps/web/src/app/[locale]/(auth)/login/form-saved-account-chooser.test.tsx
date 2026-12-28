@@ -119,6 +119,55 @@ describe('LoginForm saved-account chooser', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('waits for a click when another tab removes the last saved account', async () => {
+    const initialView = view();
+    const login = renderLoginFormSearch('?provider=google', { initialView });
+    await screen.findByText('Saved Person');
+    initialView.savedAccounts = [];
+    login.rerender();
+    await screen.findByText('account_switcher.no_accounts_found');
+    expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'login.use_another_account' })
+    );
+    await waitFor(() => expect(mocks.signInWithOAuth).toHaveBeenCalledTimes(1));
+  });
+
+  it.each(['', '?provider=google'])(
+    'keeps retry available after a lost response on /login%s',
+    async (search) => {
+      const initialView = view({ providerHint: search ? 'google' : null });
+      mocks.savedAccounts = [savedAccount];
+      mocks.logoutAll
+        .mockRejectedValueOnce(new Error('lost response'))
+        .mockResolvedValueOnce(undefined);
+      const login = renderLoginFormSearch(search, { initialView });
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'account_switcher.logout_all_remove',
+        })
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'account_switcher.logout_all' })
+      );
+      await screen.findByText('account_switcher.logout_all_error');
+      initialView.savedAccounts = [];
+      mocks.savedAccounts = [];
+      login.rerender();
+      expect(
+        screen.getByText('account_switcher.logout_all_error')
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'account_switcher.logout_all_retry',
+        })
+      );
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(mocks.logoutAll).toHaveBeenCalledTimes(2);
+      expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+    }
+  );
+
   it('shows the remaining saved accounts after partial cleanup on plain login', async () => {
     mocks.savedAccounts = [
       savedAccount,

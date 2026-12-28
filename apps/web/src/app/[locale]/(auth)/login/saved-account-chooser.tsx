@@ -39,7 +39,9 @@ export function SavedAccountChooser({
       {appName ? <CoBrandRow /> : null}
       <div className="flex flex-col gap-1.5 text-center">
         <h2 className="text-balance font-extrabold text-2xl tracking-[-0.02em]">
-          {t('login.choose_account_title')}
+          {accounts.length
+            ? t('login.choose_account_title')
+            : t('account_switcher.no_accounts_found')}
         </h2>
         {appName ? (
           <p className="text-balance text-muted-foreground text-sm">
@@ -70,6 +72,7 @@ export function SavedAccountChooser({
         logoutAll={logoutAll}
         disabled={disabled}
         savedAccounts
+        hideTrigger={!accounts.length}
       />
     </ConfirmationCard>
   );
@@ -82,8 +85,7 @@ export function DeviceList({ disabled }: { disabled: boolean }) {
   if (
     search.get('multiAccount') === 'true' ||
     search.has('provider') ||
-    search.has('returnUrl') ||
-    !accounts.length
+    search.has('returnUrl')
   )
     return null;
 
@@ -100,6 +102,7 @@ export function DeviceList({ disabled }: { disabled: boolean }) {
         logoutAll={logoutAll}
         disabled={disabled || isLoading}
         savedAccounts
+        hideTrigger={!accounts.length}
       />
     </div>
   );

@@ -18,10 +18,12 @@ export function LogoutAllButton({
   logoutAll,
   disabled,
   savedAccounts,
+  hideTrigger,
 }: {
   logoutAll: () => Promise<void>;
   disabled?: boolean;
   savedAccounts?: boolean;
+  hideTrigger?: boolean;
 }) {
   const t = useTranslations();
   const [open, setOpen] = useState(false);
@@ -43,18 +45,20 @@ export function LogoutAllButton({
 
   return (
     <AlertDialog open={open} onOpenChange={setOpen}>
-      <AlertDialogTrigger asChild>
-        <Button
-          type="button"
-          size="sm"
-          variant={savedAccounts ? 'link' : 'outline'}
-          disabled={disabled || pending}
-        >
-          {savedAccounts
-            ? t('account_switcher.logout_all_remove')
-            : t('account_switcher.logout_all')}
-        </Button>
-      </AlertDialogTrigger>
+      {!hideTrigger && (
+        <AlertDialogTrigger asChild>
+          <Button
+            type="button"
+            size="sm"
+            variant={savedAccounts ? 'link' : 'outline'}
+            disabled={disabled || pending}
+          >
+            {savedAccounts
+              ? t('account_switcher.logout_all_remove')
+              : t('account_switcher.logout_all')}
+          </Button>
+        </AlertDialogTrigger>
+      )}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>

@@ -1,6 +1,18 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { AccountManagementCard } from '@/components/settings/account/account-management-card';
+import en from '../../messages/en.json';
+import vietnamese from '../../messages/vi.json';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -9,6 +21,7 @@ import {
 } from '@/context/account-switcher-context';
 
 const mocks = vi.hoisted(() => ({
+  text: {} as Record<string, string>,
   listWebAccountsWithInternalApi: vi.fn(),
   logoutAllWebAccountsWithInternalApi: vi.fn(),
   logoutCurrentWebAccountWithInternalApi: vi.fn(),
@@ -32,8 +45,15 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 
+vi.mock('@/components/account-switcher', () => ({
+  AddAccountButton: () => null,
+}));
+vi.mock('@/components/settings/account/remove-account-dialog', () => ({
+  RemoveAccountDialog: () => null,
+}));
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string) =>
+    mocks.text[key.replace(/^account_switcher\./, '')] ?? key,
 }));
 
 vi.mock('@tuturuuu/ui/sonner', () => ({
@@ -65,6 +85,7 @@ function createWrapper(client?: QueryClient) {
 describe('AccountSwitcherProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.text = {};
     mocks.pathname = '/en/personal/tasks';
     mocks.search = 'view=board';
     window.localStorage.clear();
@@ -238,6 +259,55 @@ describe('AccountSwitcherProvider', () => {
       return hook;
     }
 
+    it.each([
+      ['en', en.account_switcher],
+      ['vi', vietnamese.account_switcher],
+    ] as const)(
+      'keeps the %s settings warning until retry succeeds after session loss',
+      async (locale, labels) => {
+        mocks.pathname = '/' + locale + '/personal/settings/account';
+        mocks.text = labels;
+        mocks.logoutAllWebAccountsWithInternalApi
+          .mockImplementationOnce(async () => {
+            mocks.listWebAccountsWithInternalApi.mockResolvedValue({
+              accounts: [],
+              activeAccountId: null,
+            });
+            throw new Error('device cleanup failed');
+          })
+          .mockResolvedValueOnce({
+            accounts: [],
+            activeAccountId: null,
+            success: true,
+          });
+        render(<AccountManagementCard />, { wrapper: createWrapper() });
+        await screen.findByText('local@tuturuuu.com');
+        fireEvent.click(
+          screen.getByRole('button', { name: labels.logout_all })
+        );
+        const dialog = within(await screen.findByRole('alertdialog'));
+        fireEvent.click(
+          dialog.getByRole('button', { name: labels.logout_all })
+        );
+        expect((await dialog.findByRole('alert')).textContent).toBe(
+          labels.logout_all_error
+        );
+        await waitFor(() =>
+          expect(screen.queryByText('local@tuturuuu.com')).toBeNull()
+        );
+        expect(mocks.routerRefresh).not.toHaveBeenCalled();
+        fireEvent.click(
+          dialog.getByRole('button', { name: labels.logout_all_retry })
+        );
+        await waitFor(() =>
+          expect(mocks.routerRefresh).toHaveBeenCalledTimes(1)
+        );
+        expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
+          2
+        );
+      }
+    );
+
     it('invalidates the separate login view after incomplete cleanup', async () => {
       const client = new QueryClient();
       const key = ['auth', 'login-view', 'google', null];
@@ -310,7 +380,7 @@ describe('AccountSwitcherProvider', () => {
         1
       );
       expect(mocks.listWebAccountsWithInternalApi).toHaveBeenCalledTimes(1);
-      expect(mocks.routerRefresh).toHaveBeenCalledTimes(1);
+      expect(mocks.routerRefresh).not.toHaveBeenCalled();
     });
   });
 });
