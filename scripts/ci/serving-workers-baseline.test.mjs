@@ -11,6 +11,8 @@ import {
   REHEARSAL,
   SERVING,
   SHA,
+  stamped,
+  stampOf,
 } from './serving-workers.fixture.mjs';
 import {
   handUploadedBaselineAccepted,
@@ -90,6 +92,40 @@ test('the observed commit must match the serving build or its exact version pin'
         env: { ...ENABLED, SERVING_OBSERVED_SHA: NEXT },
       },
       /Serving source differs/
+    );
+  }
+});
+
+test('observed build evidence must identify the serving version before upload', async () => {
+  for (const [status, stamp, error] of [
+    [200, stampOf('learn', OTHER), /Serving build stamp differs/],
+    [503, stampOf('learn', SERVING), /did not return HTTP 200/],
+    [200, null, /origin does not prove the active Worker/],
+  ]) {
+    const setup = unreadableHarness(() => false);
+    const fetchImpl = setup.options.fetchImpl;
+    await refused(
+      setup,
+      {
+        env: { ...ENABLED, SERVING_OBSERVED_SHA: LIVE },
+        fetchImpl: async (url, init) => {
+          if (url.endsWith('/api/build-info'))
+            return stamped(
+              JSON.stringify({ appName: 'learn', commitHash: LIVE }),
+              stamp,
+              { status }
+            );
+          if (url.endsWith('/versions/' + SERVING))
+            return Response.json({
+              success: true,
+              result: {
+                annotations: { 'workers/message': stamp ? LIVE : SHA },
+              },
+            });
+          return fetchImpl(url, init);
+        },
+      },
+      error
     );
   }
 });

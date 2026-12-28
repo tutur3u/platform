@@ -77,8 +77,7 @@ import {
   sameVersions,
   sourceDecision,
   handUploadedBaselineAccepted,
-  handUploadedSupersede,
-  otherAppDecision,
+  servingSourceDecision,
   unreadableBaseline,
 } from './serving-workers-baseline.mjs';
 import {
@@ -325,54 +324,22 @@ export async function publish(
       liveBuild: live,
       capturedAt: new Date().toISOString(),
     };
-    const servingMessageMatches =
-      !other &&
-      SHA.test(live ?? '') &&
-      Boolean(receipt.preimage.servingMessage?.split(/\s+/u).includes(live));
-    const unreadable = unreadableBaseline(config, live, serving, {
+    const decision = servingSourceDecision({
+      liveInfo,
+      servingMessage: receipt.preimage.servingMessage,
+      observedSha: env.SERVING_OBSERVED_SHA,
+      live,
+      other,
+      serving,
+      config,
       mode,
       supersede,
-      guarded: guardPublisherWrites,
+      guardPublisherWrites,
+      record,
+      requireMatchingOrigin,
+      sha,
+      isAncestor,
     });
-    if (unreadable)
-      record('unreadable-live-baseline-accepted', {
-        servingVersion: serving,
-        commit: unreadable.commit,
-        reason: unreadable.reason,
-      });
-    let pinned = '';
-    let accepted = false;
-    if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
-      const baseline = config.handUploadedBaseline;
-      pinned = handUploadedSupersede(baseline, live, serving, mode);
-      accepted = handUploadedBaselineAccepted(baseline, live, serving, other);
-      if (!accepted)
-        throw new Error(
-          'The verification origin does not prove the active Worker version'
-        );
-      record('hand-uploaded-baseline-accepted', {
-        live,
-        servingVersion: serving,
-        ...baseline,
-      });
-    }
-    // A pinned unreadable Worker is judged by its recorded source commit.
-    if (
-      env.SERVING_OBSERVED_SHA &&
-      (other ||
-        !SHA.test(env.SERVING_OBSERVED_SHA) ||
-        (unreadable?.commit ?? live) !== env.SERVING_OBSERVED_SHA)
-    ) {
-      throw new Error('Serving source differs from the observed live commit');
-    }
-    const decision = other
-      ? otherAppDecision(other, accepted)
-      : sourceDecision(
-          unreadable ? unreadable.commit : live,
-          sha,
-          isAncestor,
-          supersede || pinned
-        );
     record('source', { live, deployment: before.id, ...decision });
     if (decision.action === 'skip') {
       receipt.outcome = 'current';

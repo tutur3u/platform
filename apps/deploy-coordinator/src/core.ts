@@ -1,4 +1,8 @@
-import { assertForwardCas, resolveClaimCas } from './cas-guard';
+import {
+  assertForwardCas,
+  requireTaggedBaseline,
+  resolveClaimCas,
+} from './cas-guard';
 import {
   LIMITS,
   makeRoomForLane,
@@ -95,18 +99,7 @@ export class EnvironmentCore {
     }
     if (this.#qualifiedQueue() && input.kind === 'deploy')
       assertQualifiedCapacity(input, this.store);
-    if (
-      this.environment === 'production' &&
-      input.kind === 'deploy' &&
-      input.ref.startsWith('refs/tags/release/') &&
-      ['admin', 'contacts', 'track', 'learn', 'teach', 'inventory'].includes(
-        this.project
-      ) &&
-      (!input.cas?.observedCurrentSha ||
-        input.cas.observedCurrentSha === input.sha)
-    ) {
-      fail('STALE_GRANT', 'A release tag requires a distinct live source');
-    }
+    requireTaggedBaseline(this.project, this.environment, input);
     assertForwardCas(this.store, input);
     const lane = this.#lane(input.lane, now);
     const laneIsOpen =

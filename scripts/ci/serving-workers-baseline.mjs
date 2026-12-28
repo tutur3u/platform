@@ -1,3 +1,5 @@
+import { stampValue } from './serving-worker-stamp.mjs';
+
 // The one-time replacement rule for a serving Worker whose live build-info
 // cannot be read, split out of serving-workers.mjs to keep it reviewable.
 const SHA = /^[0-9a-f]{40}$/;
@@ -123,4 +125,84 @@ export function sameVersions(actual, expected) {
         .sort()
     );
   return shape(actual) === shape(expected);
+}
+
+export function servingSourceDecision({
+  liveInfo,
+  servingMessage,
+  observedSha,
+  live,
+  other,
+  serving,
+  config,
+  mode,
+  supersede,
+  guardPublisherWrites,
+  record,
+  requireMatchingOrigin,
+  sha,
+  isAncestor,
+}) {
+  const servingMessageMatches =
+    !other &&
+    SHA.test(live ?? '') &&
+    Boolean(servingMessage?.split(/\s+/u).includes(live));
+  const unreadable = unreadableBaseline(config, live, serving, {
+    mode,
+    supersede,
+    guarded: guardPublisherWrites,
+  });
+  if (unreadable)
+    record('unreadable-live-baseline-accepted', {
+      servingVersion: serving,
+      commit: unreadable.commit,
+      reason: unreadable.reason,
+    });
+  if (
+    observedSha &&
+    (other ||
+      !SHA.test(observedSha) ||
+      (unreadable?.commit ?? live) !== observedSha)
+  ) {
+    throw new Error('Serving source differs from the observed live commit');
+  }
+  if (observedSha) {
+    if (!unreadable && liveInfo.status !== 200)
+      throw new Error('Serving build-info did not return HTTP 200');
+    if (
+      liveInfo.build != null &&
+      liveInfo.build !== stampValue(config.worker, serving)
+    )
+      throw new Error(
+        'Serving build stamp differs from the active Worker version'
+      );
+  }
+  let pinned = '';
+  let accepted = false;
+  if (
+    (requireMatchingOrigin || (observedSha && liveInfo.build == null)) &&
+    !servingMessageMatches &&
+    !unreadable
+  ) {
+    const baseline = config.handUploadedBaseline;
+    pinned = handUploadedSupersede(baseline, live, serving, mode);
+    accepted = handUploadedBaselineAccepted(baseline, live, serving, other);
+    if (!accepted)
+      throw new Error(
+        'The verification origin does not prove the active Worker version'
+      );
+    record('hand-uploaded-baseline-accepted', {
+      live,
+      servingVersion: serving,
+      ...baseline,
+    });
+  }
+  return other
+    ? otherAppDecision(other, accepted)
+    : sourceDecision(
+        unreadable ? unreadable.commit : live,
+        sha,
+        isAncestor,
+        observedSha ? '' : supersede || pinned
+      );
 }
