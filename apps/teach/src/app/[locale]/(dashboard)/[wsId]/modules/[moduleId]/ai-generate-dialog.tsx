@@ -305,6 +305,8 @@ export function AiGenerateDialog({
                 </div>
               )}
 
+              <p className="text-muted-foreground text-xs">{t('cost')}</p>
+
               {/* Actions */}
               <div className="flex items-center justify-end gap-2">
                 <button
