@@ -1,4 +1,4 @@
-name: Desktop Windows x64 diagnostic
+name: Desktop Windows x64 asset diagnostic
 on:
   pull_request:
     types: [labeled]
