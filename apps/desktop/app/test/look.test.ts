@@ -227,9 +227,10 @@ test('the look is remembered on this Mac', async (t) => {
   assert.equal(changes(), 6);
   const { languageNow: _, ...kept } = await state();
   assert.deepEqual(new LookFile(path).look, kept);
-  assert.equal(statSync(path).mode & 0o777, 0o600);
   writeFileSync(path, '{"mode":"da');
   assert.equal(new LookFile(path).look.mode, 'system');
+  // Writing into a file keeps the mode that it was made with.
+  assert.equal(statSync(path).mode & 0o777, 0o600);
 });
 
 test('own themes are saved, changed, removed and brought back', async (t) => {

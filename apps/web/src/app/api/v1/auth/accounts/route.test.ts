@@ -14,6 +14,7 @@ import {
 import { OPTIONS as switchOPTIONS, POST as switchPOST } from './switch/route';
 
 const mocks = vi.hoisted(() => ({
+  readOutgoing: vi.fn(),
   connection: vi.fn(),
   createAuthDiagnosticCode: vi.fn(),
   listWebAccounts: vi.fn(),
@@ -25,6 +26,10 @@ const mocks = vi.hoisted(() => ({
   switchWebAccount: vi.fn(),
   unstable_rethrow: vi.fn(),
   updateCurrentWebAccount: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAccountSwitchAuth: async () => ({ readOutgoing: mocks.readOutgoing }),
 }));
 
 vi.mock('next/server', async (importOriginal) => {
@@ -423,15 +428,33 @@ it('clears stale app-session cookies on successful account switch without settin
     redirectTo: '/en/personal/inbox',
     success: true,
   });
+  mocks.readOutgoing
+    .mockResolvedValueOnce({ user: { id: 'user-1' } })
+    .mockResolvedValueOnce({ user: { id: 'user-2' } });
   const response = await switchPOST(
     new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/switch', {
       method: 'POST',
       body: JSON.stringify({ accountId: 'user-2' }),
-      headers: jsonHeaders,
+      headers: { ...jsonHeaders, cookie: 'session=fixture' },
     })
   );
   expect(response.status).toBe(200);
   const cookies = response.headers.getSetCookie();
+  for (const name of [
+    '__Secure-worlds_session',
+    '__Secure-worlds_login_state',
+    '__Secure-worlds_join',
+  ]) {
+    expect(
+      cookies.some(
+        (c) =>
+          c.startsWith(name + '=;') &&
+          c.includes('Path=/worlds') &&
+          c.includes('Max-Age=0') &&
+          c.includes('Secure')
+      )
+    ).toBe(true);
+  }
   for (const name of [
     'tuturuuu_app_session',
     'tuturuuu_web_app_session',
@@ -486,3 +509,125 @@ it('clears app-session cookies on successful account logout but leaves them inta
   expect(conflictRes.status).toBe(409);
   expect(conflictRes.headers.getSetCookie()).toEqual([]);
 });
+
+it.each([
+  {
+    accountId: 'user-2',
+    redirectTo: '/personal',
+    success: true,
+    after: 'user-2',
+  },
+  { accountId: undefined, redirectTo: '/login', success: true, after: null },
+  {
+    accountId: undefined,
+    redirectTo: '/login',
+    success: true,
+    after: 'user-1',
+  },
+  { accountId: undefined, redirectTo: '/login', success: false, after: null },
+  {
+    accountId: undefined,
+    redirectTo: undefined,
+    success: true,
+    after: 'user-1',
+  },
+])(
+  'invalidates the mounted session only when DELETE replaces or ends the active account (%j)',
+  async ({ after, ...result }) => {
+    mocks.readOutgoing
+      .mockResolvedValueOnce({ user: { id: 'user-1' } })
+      .mockResolvedValueOnce(after ? { user: { id: after } } : null);
+    mocks.removeWebAccount.mockResolvedValueOnce({
+      ...result,
+      accounts: [],
+      activeAccountId: result.accountId ?? null,
+      errorCode: result.success ? undefined : 'switch_conflict',
+    });
+    const response = await DELETE(
+      new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/user-1', {
+        method: 'DELETE',
+        headers: { ...jsonHeaders, cookie: 'session=fixture' },
+      }),
+      { params: Promise.resolve({ accountId: 'user-1' }) }
+    );
+    expect(response.status).toBe(result.success ? 200 : 409);
+    const writes = response.headers
+      .getSetCookie()
+      .filter((c) => c.startsWith('__Secure-worlds_'));
+    expect(writes).toHaveLength(after === 'user-1' ? 0 : 3);
+  }
+);
+
+it('clears the room after a failed replacement signs the browser out', async () => {
+  mocks.logoutCurrentWebAccount.mockResolvedValueOnce({
+    accounts: [],
+    activeAccountId: null,
+    success: false,
+    errorCode: 'switch_conflict',
+    redirectTo: '/login',
+  });
+  const response = await logoutPOST(
+    new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/logout', {
+      method: 'POST',
+      headers: jsonHeaders,
+    })
+  );
+  expect(response.status).toBe(409);
+  expect(
+    response.headers
+      .getSetCookie()
+      .filter((c) => c.startsWith('__Secure-worlds_'))
+  ).toHaveLength(3);
+});
+
+it('ends the mounted session on partial logout-all failure without reporting success', async () => {
+  mocks.logoutAllWebAccounts.mockRejectedValueOnce(new Error('fixture'));
+  const response = await logoutAllPOST(
+    new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/logout-all', {
+      method: 'POST',
+      headers: jsonHeaders,
+    })
+  );
+  expect(response.status).toBe(500);
+  expect((await response.json()).success).not.toBe(true);
+  expect(
+    response.headers
+      .getSetCookie()
+      .filter((c) => c.startsWith('__Secure-worlds_'))
+  ).toHaveLength(3);
+});
+
+it.each(['remove', 'logout'])(
+  'keeps the 500 and ends the room when %s fails after sign-out',
+  async (action) => {
+    const remove = action === 'remove';
+    const request = new NextRequest(
+      'https://tuturuuu.com/api/v1/auth/accounts/' +
+        (remove ? 'user-1' : 'logout'),
+      {
+        method: remove ? 'DELETE' : 'POST',
+        headers: { ...jsonHeaders, cookie: 'session=fixture' },
+      }
+    );
+    const mutation = remove
+      ? mocks.removeWebAccount
+      : mocks.logoutCurrentWebAccount;
+    mocks.readOutgoing
+      .mockResolvedValueOnce({ user: { id: 'user-1' } })
+      .mockResolvedValueOnce(null);
+    mutation.mockRejectedValueOnce(
+      new Error('fixture account list unavailable')
+    );
+    const response = remove
+      ? await DELETE(request, {
+          params: Promise.resolve({ accountId: 'user-1' }),
+        })
+      : await logoutPOST(request);
+    expect(response.status).toBe(500);
+    expect(
+      response.headers
+        .getSetCookie()
+        .filter((c) => c.startsWith('__Secure-worlds_'))
+    ).toHaveLength(3);
+  }
+);

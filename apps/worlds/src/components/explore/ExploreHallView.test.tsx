@@ -8,6 +8,7 @@ import {
   inputPlaceholders,
   pressKey,
   renderForTest,
+  settle,
   typeInto,
 } from '../shell/render-for-test.tsx';
 import {
@@ -25,12 +26,22 @@ let cleanup: (() => void) | undefined;
 afterEach(() => {
   cleanup?.();
   cleanup = undefined;
+  vi.unstubAllGlobals();
 });
 
 function render(props: ExploreHallViewProps) {
   const view = renderForTest(<ExploreHallView {...props} />);
   cleanup = view.unmount;
   return view.container;
+}
+
+async function join(container: HTMLElement) {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ label: 'a***@example.test', binding: 'a'.repeat(43) })
+  );
+  clickOn(button(container, 'Check account'));
+  await settle();
+  clickOn(button(container, 'Join as a***@example.test'));
 }
 
 function fakeRoom() {
@@ -138,14 +149,14 @@ describe('ExploreHallView', () => {
     expect(document.activeElement?.getAttribute('data-booth-id')).toBe('b12');
   });
 
-  it('joins the room, moves with the keyboard and explains blocked moves', () => {
+  it('joins the room, moves with the keyboard and explains blocked moves', async () => {
     const room = fakeRoom();
     const container = render({ locale: 'en', connect: room.connect });
     expect(signInHref(container)).toBe(
       '/worlds/login?nextUrl=%2Fworlds%2Fexplore%3Flang%3Den&lang=en'
     );
 
-    clickOn(button(container, 'Join room'));
+    await join(container);
     expect(room.connect).toHaveBeenCalledOnce();
     expect(container.textContent).toContain('Joining room…');
 
@@ -174,7 +185,7 @@ describe('ExploreHallView', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       'Không thể vào'
     );
-    expect(button(container, 'Thử lại')).toBeDefined();
+    expect(button(container, 'Kiểm tra tài khoản')).toBeDefined();
     cleanup?.();
 
     const expired = render({
@@ -204,12 +215,12 @@ describe('ExploreHallView', () => {
     expect(onBoothChange).toHaveBeenLastCalledWith(null);
   });
 
-  it('follows a new booth from the URL without leaving the room', () => {
+  it('follows a new booth from the URL without leaving the room', async () => {
     const room = fakeRoom();
     const props = { locale: 'en', connect: room.connect } as const;
     const view = renderForTest(<ExploreHallView {...props} boothId="b01" />);
     cleanup = view.unmount;
-    clickOn(button(view.container, 'Join room'));
+    await join(view.container);
     room.push(joined(21, 31.35));
 
     view.rerender(<ExploreHallView {...props} boothId="b07" />);

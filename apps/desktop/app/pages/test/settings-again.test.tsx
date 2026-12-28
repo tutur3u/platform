@@ -14,7 +14,10 @@ const { window, document } = parseHTML(
 /** What this Mac answers, one after the other. */
 const answers: OwnAnswer[] = [];
 let asked = 0;
-const call = (): Promise<OwnAnswer> => {
+const call = (name: string): Promise<OwnAnswer> => {
+  // The Val row of Labs asks for itself. It is not the page's own question.
+  if (name === 'val.switch')
+    return Promise.resolve({ ok: false, why: 'failed' });
   asked += 1;
   return Promise.resolve(answers.shift() ?? { ok: false, why: 'failed' });
 };

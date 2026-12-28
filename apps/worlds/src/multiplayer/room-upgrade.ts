@@ -4,7 +4,7 @@ import {
   type WorldsSessionEnv,
 } from '../session/session.ts';
 import { issueRoomAdmission, roomName } from './admission.ts';
-import { ROOM_SOCKET_PATH } from './room-protocol.ts';
+import { ROOM_PROTOCOL, ROOM_SOCKET_PATH } from './room-protocol.ts';
 import { EDUFEST_HALL_REVISION } from './room.ts';
 
 export { ROOM_SOCKET_PATH };
@@ -73,6 +73,7 @@ export async function handleRoomUpgrade(
       if (!grant) return reject(401);
       const headers = new Headers({
         upgrade: 'websocket',
+        'sec-websocket-protocol': ROOM_PROTOCOL,
         authorization: `Bearer ${grant}`,
       });
       for (const name of [

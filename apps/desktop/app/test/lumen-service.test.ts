@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import {
+  closeSync,
   existsSync,
+  fstatSync,
+  ftruncateSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -9,6 +13,7 @@ import {
   statSync,
   symlinkSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -355,10 +360,16 @@ test(
     symlinkSync(elsewhere, join(folder, 'engine.log'));
     assert.equal(await service.open(), true);
     const log = join(folder, 'engine.log');
-    assert.equal(statSync(log).mode & 0o777, 0o600);
-    assert.equal(existsSync(elsewhere), false);
-    await service.close();
-    writeFileSync(log, 'the last start');
+    const record = openSync(log, 'r+');
+    try {
+      assert.equal(fstatSync(record).mode & 0o777, 0o600);
+      assert.equal(existsSync(elsewhere), false);
+      await service.close();
+      ftruncateSync(record);
+      writeSync(record, 'the last start', 0);
+    } finally {
+      closeSync(record);
+    }
     assert.equal(await service.open(), true);
     assert.equal(
       readFileSync(join(folder, 'engine.previous.log'), 'utf8'),

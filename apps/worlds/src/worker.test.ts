@@ -144,6 +144,18 @@ test('dispatches auth, logout and room paths at the mount', async () => {
   ).toBe(426);
 });
 
+test('answers whether the page is signed in to Worlds', async () => {
+  const request = new Request(apex + '/worlds/api/session');
+  const env = { WORLDS_VIEWER_ORIGIN: apex };
+  expect((await worker.fetch(request, env)).status).toBe(503);
+  const response = await worker.fetch(request, {
+    ...env,
+    TUTURUUU_APP_COORDINATION_SECRET: 'synthetic-worlds-session-fixture-key',
+  });
+  expect(response.status).toBe(401);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+});
+
 test('routes the Labs socket through its consolidation gate', async () => {
   const request = new Request(apex + '/worlds/api/labs/room');
   expect(
