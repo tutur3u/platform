@@ -7308,7 +7308,7 @@
     },
     "macos": {
       "name": "macOS",
-      "requirements": "macOS 12 or later · Apple silicon and Intel"
+      "requirements": "macOS 13.5 or later · Apple silicon and Intel"
     },
     "mobile_invite": "The beta may require an invitation. Use the Apple or Google account you gave us for early access.",
     "navigation_description": "Windows, macOS, and Linux apps",

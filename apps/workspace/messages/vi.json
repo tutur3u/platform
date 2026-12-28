@@ -7308,7 +7308,7 @@
     },
     "macos": {
       "name": "macOS",
-      "requirements": "macOS 12 trở lên · Apple silicon và Intel"
+      "requirements": "macOS 13.5 trở lên · Apple silicon và Intel"
     },
     "mobile_invite": "Bản beta có thể cần lời mời. Hãy dùng tài khoản Apple hoặc Google bạn đã đăng ký truy cập sớm.",
     "navigation_description": "Ứng dụng cho Windows, macOS và Linux",
