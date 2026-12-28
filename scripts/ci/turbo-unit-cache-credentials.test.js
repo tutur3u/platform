@@ -192,3 +192,53 @@ test('the comparison reports setup separately and rejects incomplete measurement
   assert.throws(() => timing(env, 50, 250));
   assert.throws(() => timing(env, 150, 149));
 });
+
+test('disabled probes select exactly one credential set on the first main attempt', () => {
+  const { readWorkflow } = require('./workflow-yaml-test-helper');
+  const { evaluateExpression } = require('./github-expression-test-helper');
+  const job = readWorkflow('turbo-cache-closed-check.yaml').jobs.verify;
+  const github = {
+    event_name: 'workflow_dispatch',
+    ref: 'refs/heads/main',
+    repository: 'tutur3u/platform',
+    run_attempt: 1,
+    run_number: 42,
+  };
+  for (const [positive, negative, expected] of [
+    ['42', '', 'ACCESS_ID'],
+    ['', '42', 'EXPIRED_ID'],
+    ['42', '42', ''],
+    ['', '', ''],
+    ['', '41', ''],
+  ]) {
+    const vars = {
+      TURBO_SNAPSHOT_PROBE_RUN: positive,
+      TURBO_DENIAL_RUN: negative,
+      TURBO_PILOT_PUBLIC_KEY: '',
+      TURBO_SNAPSHOT_TRANSFER: '',
+    };
+    const selected = (context) =>
+      evaluateExpression(job.if, context)
+        ? job.steps
+            .filter((step) => step.env && evaluateExpression(step.if, context))
+            .map((step) => Object.keys(step.env)[0])
+        : [];
+    assert.deepEqual(selected({ github, vars }), expected ? [expected] : []);
+    for (const change of [
+      { run_attempt: 2 },
+      { ref: 'refs/heads/other' },
+      { event_name: 'pull_request' },
+    ])
+      assert.deepEqual(
+        selected({ github: { ...github, ...change }, vars }),
+        []
+      );
+    assert.deepEqual(
+      selected({
+        github,
+        vars: { ...vars, TURBO_SNAPSHOT_TRANSFER: 'enabled' },
+      }),
+      []
+    );
+  }
+});

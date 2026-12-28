@@ -93,7 +93,7 @@ const REVIEWED_SNAPSHOT_JOBS = {
   'app-builds-affected.yaml publish-snapshots':
     'd37462e9d89b92c9aff6cc4532a885d198740149721cb93d681a75b65e23d551',
   'turbo-cache-closed-check.yaml verify':
-    'd1560065cdce5ce54deffe9afd730a65aefef6b4d28071bd5b91ee20ca7efacd',
+    '96854b547b5a23004b3414d50d421d2158119481ecee8304d6210a5665c79693',
   'turbo-unit-tests.yaml publish-snapshots':
     '2f425746111a52ee8662ef901461e48fa9cb6df4f27fbdbada33c53866dcc6fa',
   'type-check.yaml mirror-snapshots':
