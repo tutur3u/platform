@@ -234,6 +234,10 @@ test('manual main migration markers require the exact first attempt', async () =
   }
   await assert.rejects(check({}, { ref: 'refs/heads/production' }), denied);
   await assert.rejects(
+    check({ run_attempt: 1 }, { runAttempt: '2' }, { run_attempt: 2 }),
+    denied
+  );
+  await assert.rejects(
     check({ run_attempt: 2 }, { runAttempt: '2' }, { run_attempt: 2 }),
     denied
   );
