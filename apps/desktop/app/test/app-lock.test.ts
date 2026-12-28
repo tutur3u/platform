@@ -417,7 +417,6 @@ test('the setting is kept, and a damaged one locks', async (t) => {
   assert.equal(readLockSettings(file).on, false);
   writeLockSettings(file, { ...ON, after: 15 });
   assert.deepEqual(readLockSettings(file), { ...ON, after: 15 });
-  assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.deepEqual(readdirSync(folder), ['app-lock.json']);
 
   for (const text of [
@@ -432,6 +431,8 @@ test('the setting is kept, and a damaged one locks', async (t) => {
     writeFileSync(file, text);
     assert.equal(readLockSettings(file).on, true, text);
   }
+  // Writing into a file keeps the mode that it was made with.
+  assert.equal(statSync(file).mode & 0o777, 0o600);
   if (process.getuid?.() !== 0) {
     writeLockSettings(file, { ...ON, on: false });
     chmodSync(file, 0);

@@ -54,8 +54,6 @@ const KNOWN = [
   '\\0',
   '\\^\\$',
   '\\\\',
-  '^(a*)*$',
-  '^(a|b*)*2',
   '(^|\\s)12',
   '^(?:0|\\+84)[\\d ]{9,12}$',
   '^.$',
@@ -74,6 +72,25 @@ test('what it knows it decides as JavaScript does', () => {
         new RegExp(pattern).test(text)
       );
 });
+
+test('nested repeats are evaluated only by the bounded matcher', () => {
+  // The only all-a inputs in TEXTS are the empty string and "a".
+  for (const text of TEXTS) {
+    expect(matches('^(a*)*$', text)).toBe(text === '' || text === 'a');
+    expect(matches('^(a|b*)*2', text)).toBe(false);
+  }
+  for (const [text, onlyA, throughTwo] of [
+    ['aaaa', true, false],
+    ['2', false, true],
+    ['abb2rest', false, true],
+    ['ab!2', false, false],
+    ['a'.repeat(1_999) + '!', false, false],
+  ] as const) {
+    expect(matches('^(a*)*$', text)).toBe(onlyA);
+    expect(matches('^(a|b*)*2', text)).toBe(throughTwo);
+  }
+});
+
 test('patterns made up by chance are decided as JavaScript does, too', () => {
   let seed = 7;
   const chance = (most: number) => {
