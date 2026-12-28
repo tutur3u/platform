@@ -1,5 +1,5 @@
 // Observe one isolated arm64 macOS GitHub-hosted GUI session.
-// hosted-ui save|verify PID ABSOLUTE_APP_PATH TASK_MARKER PRIVATE_EVIDENCE_DIR
+// hosted-ui save|verify|rollback|probe PID ABSOLUTE_APP_PATH TASK_MARKER PRIVATE_EVIDENCE_DIR
 // Marker: Apricot followed by a space and 8–32 lowercase hex characters.
 // Outer owner pins both artifacts, launches one foreground app at a time,
 // validates synthetic storage, watches prompts throughout and checks wait status.
@@ -10,7 +10,7 @@ import Darwin
 
 typealias Element = AXUIElement
 let args = CommandLine.arguments
-guard args.count == 6, ["save","verify"].contains(args[1]),
+guard args.count == 6, ["save","verify","rollback","probe"].contains(args[1]),
       let pid = Int32(args[2]), pid > 1, args[3].hasPrefix("/"),
       args[4].range(of: #"\AApricot [0-9a-f]{8,32}\z"#, options: .regularExpression) != nil,
       args[5].hasPrefix("/") else { exit(64) }
@@ -44,9 +44,44 @@ let path = URL(fileURLWithPath: args[3], isDirectory: true)
 let name = "Tuturuuu (Canary)"
 let bundle = "com.tuturuuu.desktop.canary"
 guard path.resolvingSymlinksInPath().path == args[3],
-      path.lastPathComponent == name + ".app",
-      let app = NSRunningApplication(processIdentifier: pid),
-      let started = app.launchDate else { stop("app-identity") }
+      path.lastPathComponent == name + ".app" else { stop("app-path") }
+
+// Directly spawned apps can lack a Launch Services date. Pin the kernel
+// birth time as well as the child relationship and executable on every check.
+struct Birth: Equatable {
+    let seconds: UInt64
+    let micros: UInt64
+}
+func childBirth() -> Birth {
+    var info = proc_bsdinfo()
+    let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+    guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+          info.pbi_pid == UInt32(pid), info.pbi_ppid == UInt32(getppid()),
+          info.pbi_uid == geteuid(), info.pbi_ruid == getuid(),
+          info.pbi_start_tvsec > 0 else { stop("child-identity") }
+    var bytes = [CChar](repeating: 0, count: 4096)
+    let count = bytes.withUnsafeMutableBytes { buffer in
+        proc_pidpath(pid, buffer.baseAddress, UInt32(buffer.count))
+    }
+    guard count > 0, String(cString: bytes) == path.path + "/Contents/MacOS/" + name
+    else { stop("child-executable") }
+    return Birth(seconds:info.pbi_start_tvsec, micros:info.pbi_start_tvusec)
+}
+let birth = childBirth()
+guard let app = NSRunningApplication(processIdentifier: pid) else { stop("app-registration") }
+let started = app.launchDate
+guard childBirth() == birth else { stop("child-replaced") }
+func sameApp() -> Bool {
+    !app.isTerminated && childBirth() == birth && app.launchDate == started &&
+        app.bundleIdentifier == bundle && app.bundleURL?.path == path.path &&
+        app.executableURL?.path == path.path + "/Contents/MacOS/" + name &&
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundle).count == 1
+}
+if args[1] == "probe" {
+    guard sameApp() else { stop("probe-registration") }
+    note(started == nil ? "kernel-identity" : "kernel-and-launch-date")
+    exit(0)
+}
 let root = AXUIElementCreateApplication(pid)
 let system = AXUIElementCreateSystemWide()
 guard AXUIElementSetMessagingTimeout(root, 1) == .success else { stop("ax-timeout-setup") }
@@ -84,10 +119,7 @@ func session() {
 }
 func front() {
     session()
-    guard AXIsProcessTrusted(), !app.isTerminated, app.launchDate == started,
-          app.bundleIdentifier == bundle, app.bundleURL?.path == path.path,
-          app.executableURL?.path == path.path + "/Contents/MacOS/" + name,
-          NSRunningApplication.runningApplications(withBundleIdentifier: bundle).count == 1,
+    guard AXIsProcessTrusted(), sameApp(),
           app.isActive, same(attr(system,"AXFocusedApplication"),root)
     else { stop("identity-focus-or-prompt") }
     guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],
