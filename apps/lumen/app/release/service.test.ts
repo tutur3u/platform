@@ -464,16 +464,63 @@ function storedChat(path: string) {
   return id;
 }
 
-async function makeChild(address: string, token: string) {
+async function makeChild(address: string, token: string, name = 'Estuary') {
   const response = await ask(address, '/api/workspaces', token, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Estuary', project: 'Island' }),
+    body: JSON.stringify({ name, project: 'Island' }),
   });
   expect(response.status).toBe(200);
   const { id } = await response.json() as { id: string };
   expect(/^[0-9a-f-]{36}$/.test(id)).toBe(true);
   return id;
 }
+
+test('authenticated recovery entries follow each child opened after startup', () => fixture(async dir => {
+  const home = join(dir, 'data');
+  const ids: string[] = [];
+  await session(dir, async (address, token) => {
+    for (const name of ['Island', 'Mountain']) ids.push(await makeChild(address, token, name));
+  });
+  const children = ids.map(projectId => {
+    const folder = join(home, 'projects', projectId);
+    const path = join(folder, 'lumen.db');
+    const chat = storedChat(path);
+    const main = readFileSync(path), wal = Buffer.alloc(128, 77);
+    writeFileSync(path + '-wal', wal);
+    return { projectId, folder, chat, main, wal, before: snapshot(folder) };
+  });
+  await session(dir, async (address, token) => {
+    const meta = async () => {
+      const reply = await ask(address, '/api/meta', token);
+      expect(reply.status).toBe(200);
+      return await reply.json() as { recovery?: string; recoveries?: unknown };
+    };
+    expect((await meta()).recovery).toBeUndefined();
+    expect((await ask(address, '/api/workspaces', token)).status).toBe(200);
+    expect((await meta()).recoveries).toBeUndefined();
+    const expected: { projectId: string; copyId: string }[] = [];
+    for (const { projectId, folder, chat, main, wal, before } of children) {
+      expect(snapshot(folder)).toEqual(before);
+      const open = () => ask(address, '/api/chat/' + chat, token, { headers: { 'x-lumen-project': projectId } });
+      const reply = await open();
+      expect(reply.status).toBe(200);
+      expect((await reply.json() as ChatDetail).turns[0]!.answer).toBe('At noon.');
+      const root = join(folder, 'crash-copies');
+      const copies = readdirSync(root);
+      expect(copies).toHaveLength(1);
+      const copyId = copies[0]!;
+      expect(copyId).toMatch(/^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z-[a-zA-Z0-9]{6}$/);
+      expected.push({ projectId, copyId });
+      expect((await meta()).recovery).toBe('copy_kept');
+      expect((await meta()).recoveries).toEqual(expected);
+      expect((await open()).status).toBe(200);
+      expect((await meta()).recoveries).toEqual(expected);
+      expect(readFileSync(join(root, copyId, 'lumen.db')).equals(main)).toBe(true);
+      expect(readFileSync(join(root, copyId, 'lumen.db-wal')).equals(wal)).toBe(true);
+    }
+    expect(existsSync(join(home, 'crash-copies'))).toBe(false);
+  });
+}), 90000);
 
 for (const side of ['absent', 'empty WAL', 'shm only']) {
   test('stored root and child chats survive ' + side + ' with URI characters', () => fixture(async parent => {
@@ -962,6 +1009,9 @@ for (const kind of ['empty', 'header only', 'broken header', 'first checksum', '
       expect(readdirSync(root)).toEqual([]);
       rmSync(root, { recursive: true });
       symlinkSync(dir, root);
+      const reported: string[] = [];
+      expect(() => checked.reserve(id => reported.push(id))).toThrow('recovery_copy_failed');
+      expect(reported).toEqual([]);
       await refused(dir, 76);
     } else {
       checked.reserve().close();
@@ -989,7 +1039,9 @@ for (const kind of ['empty', 'header only', 'broken header', 'first checksum', '
       symlinkSync(dir, link);
       await session(dir, async (address, token) => {
         const meta = await (await ask(address, '/api/meta', token)).json();
-        expect(meta).toMatchObject({ recovery: 'copy_kept' });
+        const current = readdirSync(root).filter(name => !previous.includes(name) && name !== 'unknown' && name !== '2000-01-01T00-00-00.000Z-ABCDEF');
+        expect(current).toHaveLength(1);
+        expect(meta).toMatchObject({ recovery: 'copy_kept', recoveries: [{ projectId: null, copyId: current[0] }] });
       });
       const after = readdirSync(root).filter(name => !['unknown', '2000-01-01T00-00-00.000Z-ABCDEF'].includes(name)).sort();
       expect(after).toHaveLength(3);

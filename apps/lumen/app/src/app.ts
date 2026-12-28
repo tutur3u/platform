@@ -144,7 +144,7 @@ export interface AppOptions {
   desktopPicker?: CatalogSnapshot;
   projectFiles?: ProjectFiles;
   checkedRoot?: ReturnType<typeof checkedFile>;
-  onRecovery?: () => void;
+  onRecovery?: (projectId: string | null, copyId: string) => void;
   pauseBackground?: boolean;
   /** Replaced in tests. */
   keychain?: Keychain;
@@ -191,8 +191,8 @@ export interface AppOptions {
   speech?: LocalSpeech;
 }
 
-function openProjectDatabase(home: string, checked: ReturnType<typeof checkedFile>, migrated?: (from: number, to: number) => void) {
-  const verify = checked.reserve();
+function openProjectDatabase(home: string, checked: ReturnType<typeof checkedFile>, onCopy: (copyId: string) => void, migrated?: (from: number, to: number) => void) {
+  const verify = checked.reserve(onCopy);
   return openDatabase(databasePath(home), migrated, () => {
     const backup = backUpDatabase(home);
     if (!backup) throw new LumenError('upgrade_backup', 500);
@@ -200,9 +200,8 @@ function openProjectDatabase(home: string, checked: ReturnType<typeof checkedFil
   }, true, verify);
 }
 
-function warnRecovery(logger: Logger, options: AppOptions) {
+function warnRecovery(logger: Logger) {
   logger.log('warn', 'app', 'database.recovery', 'The last change before the crash may be missing. A copy was kept in crash-copies.');
-  options.onRecovery?.();
 }
 
 /** Opens the local data and wires up everything the CLI and server share. */
@@ -240,8 +239,8 @@ export function openApp(home: string, options: AppOptions = {}) {
       }
       return catalog.using(folder, () => {
         const checked = checkedFile(databasePath(folder), false, !!options.projectFiles);
-        const db = openProjectDatabase(folder, checked);
-        if (checked.recovery) warnRecovery(root.logger, options);
+        const db = openProjectDatabase(folder, checked, copyId => options.onRecovery?.(folder === home ? null : basename(folder), copyId));
+        if (checked.recovery) warnRecovery(root.logger);
         const settings = new SharedSettings(db, root.db, root.store.shared);
         return { shared: settings, secrets: new SecretStore(folder, options.keychain), close: () => { settings.close(); db.close(); } };
       });
@@ -278,7 +277,8 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   let migration: { from: number; to: number } | undefined;
   const mayCreate = !project || (!options.projectFiles && !!fresh);
   const checked = back ? undefined : (!project && options.checkedRoot) || checkedFile(databasePath(home), mayCreate, !!options.projectFiles);
-  const db = back?.store.db ?? openProjectDatabase(home, checked!, (from, to) => {
+  const db = back?.store.db ?? openProjectDatabase(home, checked!,
+    copyId => options.onRecovery?.(project ? basename(home) : null, copyId), (from, to) => {
     migration = { from, to };
   });
   if (project) noteDatabases(project.store.db, project.home, [basename(home)]);
@@ -293,7 +293,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     manualRetention: true,
     verbose: () => store.getSetting('logs.verbose') === 'true',
   });
-  if (checked?.recovery) warnRecovery(logger, options);
+  if (checked?.recovery) warnRecovery(logger);
   if (migration) logger.log('info', 'migration', 'schema', 'Migrated the database', migration);
   /** What may be under way to a model on another computer. A server of the person's own counts as one unless it is on this one. */
   const outgoing = new Outgoing(() => shared.staysHere);
