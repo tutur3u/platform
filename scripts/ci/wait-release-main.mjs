@@ -9,6 +9,7 @@ export const ADVISORY_WORKFLOW_PATHS = new Set([
   '.github/workflows/e2e-framework-report-only.yaml',
   '.github/workflows/e2e-smoke-report-only.yaml',
   '.github/workflows/mail-e2e-report-only.yaml',
+  '.github/workflows/main-queue-audit.yaml',
   '.github/workflows/mobile-e2e-framework-report-only.yaml',
 ]);
 
