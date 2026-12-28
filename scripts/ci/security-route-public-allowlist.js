@@ -149,7 +149,7 @@ const REVIEWED_PUBLIC_ROUTES = {
     returns: 'A status message and the task id.',
   },
   'apps/web/src/app/api/auth/callback/route.ts': {
-    digest: 'c313c7a170514ef43d89b3c905c1afdd1e67179dae1ef8f062736789907f726a',
+    digest: 'fc5842a8676fea8ae2dae9c5a512dbbebb815920afa55d56ad7b0f03449d745e',
     also: [
       'apps/web/src/lib/auth/web-identity.ts',
       'apps/web/src/lib/auth/worlds-return.ts',
