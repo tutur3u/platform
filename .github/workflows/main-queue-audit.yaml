@@ -76,6 +76,7 @@ jobs:
 
             // A push can contain several independently tested groups. Peel off
             // one proven suffix at a time, using only bases in the validated chain.
+            const selected = [];
             const pending = new Map();
             const reports = [];
             function inspect(run, original) {
@@ -123,6 +124,7 @@ jobs:
                   sha(run.head_sha) && Number.isSafeInteger(run.id) && Number.isSafeInteger(run.check_suite_id) &&
                   run.run_attempt === 1,
                   'Invalid queue run for ' + file);
+                selected.push(run);
                 inspect(run, run);
                 runs.push(run);
               }
@@ -179,15 +181,37 @@ jobs:
 
             // Verdicts can precede workflow completion. Share one deadline across all groups.
             const deadline = Date.now() + 600_000;
-            while (pending.size) {
+            async function refresh(original) {
               const remaining = deadline - Date.now();
               requireProof(remaining > 0, 'Queue completion timed out');
-              await new Promise(resolve => setTimeout(resolve, Math.min(20_000, remaining)));
-              for (const original of pending.values()) {
-                requireProof(Date.now() < deadline, 'Queue completion timed out');
-                const { data } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: original.id });
+              const controller = new AbortController();
+              let timer;
+              try {
+                const timeout = new Promise((_, reject) => {
+                  timer = setTimeout(() => {
+                    reject(new Error('Queue completion timed out'));
+                    controller.abort();
+                  }, remaining);
+                });
+                const request = github.rest.actions.getWorkflowRun({
+                  ...repo, run_id: original.id, request: { signal: controller.signal }
+                });
+                const { data } = await Promise.race([request, timeout]);
                 requireProof(Date.now() < deadline, 'Queue completion timed out');
                 inspect(data, original);
+              } finally {
+                clearTimeout(timer);
               }
+            }
+            if (pending.size) {
+              while (pending.size) {
+                const remaining = deadline - Date.now();
+                requireProof(remaining > 0, 'Queue completion timed out');
+                await new Promise(resolve => setTimeout(resolve, Math.min(20_000, remaining)));
+                for (const original of pending.values()) await refresh(original);
+              }
+              // A sibling may have been rerun while another group was finishing.
+              for (const original of selected) await refresh(original);
+              requireProof(!pending.size, 'Queue run no longer complete');
             }
             for (const report of reports) core.info(report);
