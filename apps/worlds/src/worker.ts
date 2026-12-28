@@ -119,9 +119,10 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
         resolveWorldsActor(request, env)
       ) {
         const token = readCookie(request, WORLDS_SESSION_COOKIE);
-        if (!token || !(await checkAccount(request, token)))
+        const match = token ? await checkAccount(request, token) : false;
+        if (match !== true)
           return new Response(null, {
-            status: 401,
+            status: match === false ? 401 : 503,
             headers: { 'Cache-Control': 'no-store' },
           });
       }

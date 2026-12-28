@@ -288,6 +288,14 @@ describe('Worlds Worker and Durable Object route gates', () => {
       expect(response.status).toBe(401);
     }
     expect(checkAccount).toHaveBeenCalledTimes(3);
+    const offline = createWorldsWorker({ checkAccount: async () => null });
+    const status = await offline.fetch(
+      new Request(ORIGIN + '/worlds/api/session', {
+        headers: { cookie: sessionCookie(MEMBER_ID) },
+      }),
+      f.env
+    );
+    expect(status.status).toBe(503);
     expect(f.verifyAccess).not.toHaveBeenCalled();
     expect(f.worldGet).not.toHaveBeenCalled();
     expect(f.labsGet).not.toHaveBeenCalled();

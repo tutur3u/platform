@@ -164,7 +164,7 @@ function setCookie(
 export async function handleWorldsSession(
   request: Request,
   env: WorldsSessionEnv,
-  checkAccount?: (request: Request, token: string) => Promise<boolean>
+  checkAccount?: (request: Request, token: string) => Promise<boolean | null>
 ) {
   const url = new URL(request.url);
   const headers = privateHeaders();
@@ -301,12 +301,10 @@ export async function handleWorldsSession(
     const now = Date.now();
     const actor = verifyWorldsActor(body.appSessionToken, secrets, now);
     if (!actor || actor.id !== body.userId) return reject(401);
-    if (
-      url.origin === WORLDS_APEX_ORIGIN &&
-      checkAccount &&
-      !(await checkAccount(request, body.appSessionToken))
-    )
-      return reject(401);
+    if (url.origin === WORLDS_APEX_ORIGIN && checkAccount) {
+      const match = await checkAccount(request, body.appSessionToken);
+      if (match !== true) return reject(match === false ? 401 : 503);
+    }
     // This public generation marker grants no access. A switch or logout removes
     // it so an open hall in another tab can close its old socket as well.
     const generation = join ?? randomBytes(16).toString('hex');
