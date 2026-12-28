@@ -4,6 +4,24 @@
 // it up; security-route-shared-reviews.json pins that file. An edit to a pinned
 // file flags it for another review.
 const REVIEWED_PUBLIC_ROUTES = {
+  'apps/web/src/legacy-api-routes/v1/auth/accounts/logout-all/route.ts': {
+    digest: 'ffd8580e923476985ea17ed4337a7c76f1ee0aa5722578c95bb73175d93cd435',
+    also: [
+      'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
+      'apps/web/src/lib/auth/multi-account/crypto.ts',
+      'apps/web/src/lib/auth/multi-account/device-cookies.ts',
+      'apps/web/src/lib/auth/multi-account/device-store.ts',
+      'apps/web/src/lib/auth/multi-account/logout-all.ts',
+      'apps/web/src/lib/auth/multi-account/vault.ts',
+      'apps/web/src/lib/auth/sign-out-credentials.ts',
+      'packages/auth/src/app-session.ts',
+      'packages/supabase/src/next/server.ts',
+    ],
+    reason:
+      'First-party JSON POST clears the current session and verified devices presented by this browser, including after session expiry. No caller-selected account. App cookies expire on success.',
+    returns:
+      'An empty account list, null active account and login redirect, or a generic error. OPTIONS only handles preflight.',
+  },
   'apps/web/src/app/api/v1/workspaces/[wsId]/external-projects/delivery/credits/route.ts':
     {
       digest:

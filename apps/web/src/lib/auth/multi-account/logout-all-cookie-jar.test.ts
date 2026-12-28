@@ -192,6 +192,8 @@ it.each([false, true])(
   'retires app credentials on successful logout (mixed: %s)',
   async (mixed) => {
     const { jar, post, present } = await setup(mixed);
+    if (!mixed)
+      auth.getUser.mockReset().mockResolvedValue({ data: { user: null } });
     const names = [
       'tuturuuu_app_session',
       'tuturuuu_web_app_session',
@@ -203,6 +205,10 @@ it.each([false, true])(
       expect(jar.getCookieStringSync(origin)).toContain(name + '=');
     }
     expect((await post()).status).toBe(200);
+    if (!mixed) {
+      expect(store.deviceDeletes).toBe(0);
+      expect(store.devices).toHaveLength(2);
+    }
     for (const name of names)
       expect(jar.getCookieStringSync(origin)).not.toContain(name + '=');
   }
