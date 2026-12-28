@@ -134,3 +134,19 @@ automatically.
 The receiver tests in `private-receiver.test.ts` and `private-update.test.ts`
 use fixtures. Verify the real signed update, withdrawal and rollback separately
 before enabling unattended delivery.
+
+### Isolated signing trial
+
+Use only a reviewed protected main revision on the first manual attempt.
+Select only `signed_trial` and supply the exact main commit. Leave the
+public version blank. The signing job checks the protected source, builds
+two minimal app versions with the Canary identifier and grants, and signs
+them without a provisioning profile or notarization key. A separate step
+uses an isolated file Keychain and a third signing identity. Both approved
+versions must read the same synthetic pair before and after macOS refuses the
+other identity. A lookup failure or a locked store fails the trial.
+
+Require a successful cleanup step even on failure. The trial publishes no
+artifact and its distinct job name cannot suppress a scheduled Canary.
+The workflow test covers isolation and scheduling. Verify the packaged
+Electron module and the device's login Keychain separately before activation.
