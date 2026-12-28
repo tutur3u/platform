@@ -509,6 +509,10 @@ describe('canonical profile identity', () => {
 
 describe('web account logout revokes derived credentials before sign-out', () => {
   beforeEach(() => {
+    cookieWrites.length = 0;
+    store.deviceDeletes = 0;
+    delete store.deviceFailure;
+    delete store.cookieFailure;
     vi.clearAllMocks();
     store.devices = [
       {
@@ -565,9 +569,75 @@ describe('web account logout revokes derived credentials before sign-out', () =>
   it('signing out of every account (logout-all)', async () => {
     const { logoutAllWebAccounts } = await import('./vault');
 
-    await logoutAllWebAccounts(request());
-
+    await expect(logoutAllWebAccounts(request())).resolves.toEqual({
+      accounts: [],
+      activeAccountId: null,
+      redirectTo: '/login',
+      success: true,
+    });
+    expect(store.devices).toHaveLength(0);
+    expect(cookieWrites).toEqual(
+      expect.arrayContaining(['signed-out', 'device-cookie='])
+    );
     await expectRevokedThenSignedOut();
+  });
+
+  it.each([
+    ['error', null],
+    ['throw', null],
+    [null, 'delete'],
+    [null, 'throw'],
+    ['throw', 'throw'],
+    [null, 'read'],
+    ['lookup', null],
+  ] as const)(
+    'rejects incomplete logout (provider %s, device %s)',
+    async (provider, device) => {
+      const { logoutAllWebAccounts } = await import('./vault');
+      if (provider === 'error')
+        auth.signOut.mockResolvedValueOnce({
+          error: { message: 'provider failed' },
+        });
+      if (provider === 'throw')
+        auth.signOut.mockRejectedValueOnce(new Error('provider failed'));
+      if (provider === 'lookup')
+        auth.getUser.mockRejectedValueOnce(new Error('lookup failed'));
+      if (device) store.deviceFailure = device;
+
+      await expect(logoutAllWebAccounts(request())).rejects.toThrow(
+        /^Account logout incomplete$/
+      );
+      expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
+      expect(store.deviceDeletes).toBe(device === 'read' ? 0 : 1);
+      expect(store.devices).toHaveLength(device ? 1 : 0);
+      expect(cookieWrites).toContain('signed-out');
+      expect(cookieWrites.includes('device-cookie=')).toBe(!device);
+    }
+  );
+
+  it.each(['session', 'device'] as const)(
+    'still clears the other cookie when %s cleanup fails',
+    async (failure) => {
+      const { logoutAllWebAccounts } = await import('./vault');
+      store.cookieFailure = failure;
+      await expect(logoutAllWebAccounts(request())).rejects.toThrow(
+        /^Account logout incomplete$/
+      );
+      expect(cookieWrites).toContain(
+        failure === 'session' ? 'device-cookie=' : 'signed-out'
+      );
+    }
+  );
+
+  it('accepts a retry when the device is already gone', async () => {
+    const { logoutAllWebAccounts } = await import('./vault');
+    auth.signOut.mockRejectedValueOnce(new Error('provider failed'));
+    await expect(logoutAllWebAccounts(request())).rejects.toThrow();
+    await expect(logoutAllWebAccounts(request())).resolves.toMatchObject({
+      success: true,
+    });
+    expect(auth.signOut).toHaveBeenCalledTimes(2);
+    expect(store.deviceDeletes).toBe(1);
   });
 
   it('disables saved-account operations but still signs out the current session', async () => {

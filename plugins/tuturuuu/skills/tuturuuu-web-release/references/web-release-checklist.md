@@ -19,9 +19,10 @@ does not authorize promotion.
 - Keep the `x-release-please-version` annotations on both platform version
   lines. Release Please updates those annotated lines and the root
   `platform-version.txt` file when it opens the `platform` release PR.
-- Use `bun git-release-please` from a clean `main` checkout when merging a
-  generated release-please branch. If already resolving a manual release-please
-  merge, run `bun release:sync-platform-version`.
+- For an authorized release, follow the [version PR procedure](../../../../../apps/docs/build/devops/environments-release-flow.mdx#version-pull-requests).
+  Prepare generated files on a work branch. When the platform version changes,
+  run `bun release:sync-platform-version` there and verify the badge and test
+  expectation before review. Squash-merge the checked PR into `main`.
 - Do not edit package manifests for the displayed badge version unless the user
   asks for package metadata changes.
 

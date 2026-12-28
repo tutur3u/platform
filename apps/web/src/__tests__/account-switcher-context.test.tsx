@@ -1,6 +1,22 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { AccountManagementCard } from '@/components/settings/account/account-management-card';
+import en from '../../messages/en.json';
+import vietnamese from '../../messages/vi.json';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -9,6 +25,7 @@ import {
 } from '@/context/account-switcher-context';
 
 const mocks = vi.hoisted(() => ({
+  text: {} as Record<string, string>,
   listWebAccountsWithInternalApi: vi.fn(),
   logoutAllWebAccountsWithInternalApi: vi.fn(),
   logoutCurrentWebAccountWithInternalApi: vi.fn(),
@@ -32,8 +49,15 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 
+vi.mock('@/components/account-switcher', () => ({
+  AddAccountButton: () => null,
+}));
+vi.mock('@/components/settings/account/remove-account-dialog', () => ({
+  RemoveAccountDialog: () => null,
+}));
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string) =>
+    mocks.text[key.replace(/^account_switcher\./, '')] ?? key,
 }));
 
 vi.mock('@tuturuuu/ui/sonner', () => ({
@@ -42,14 +66,16 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   },
 }));
 
-function createWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
+function createWrapper(client?: QueryClient) {
+  const queryClient =
+    client ??
+    new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+        },
       },
-    },
-  });
+    });
 
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
@@ -63,6 +89,7 @@ function createWrapper() {
 describe('AccountSwitcherProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.text = {};
     mocks.pathname = '/en/personal/tasks';
     mocks.search = 'view=board';
     window.localStorage.clear();
@@ -215,8 +242,74 @@ describe('AccountSwitcherProvider', () => {
     expect(mocks.updateCurrentWebAccountWithInternalApi).not.toHaveBeenCalled();
   });
 
+  describe('logout', () => {
+    const assign = vi.fn();
+    const reload = vi.fn();
+
+    beforeEach(() => {
+      assign.mockReset();
+      reload.mockReset();
+      vi.stubGlobal('location', { assign, reload });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    async function logout(answer: object) {
+      mocks.logoutCurrentWebAccountWithInternalApi.mockResolvedValue(answer);
+      const { result } = renderHook(() => useAccountSwitcher(), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(result.current.isInitialized).toBe(true));
+      return result.current.logout();
+    }
+
+    it.each([
+      ['worked', { success: true, redirectTo: '/next' }],
+      ['ended the session', { success: false, redirectTo: '/next' }],
+    ])(
+      'opens the next page when log out %s, within a time limit',
+      async (_, answer) => {
+        const timeout = vi.spyOn(AbortSignal, 'timeout');
+        await logout(answer);
+        expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
+        expect(timeout).toHaveBeenCalledWith(10_000);
+        expect(
+          mocks.logoutCurrentWebAccountWithInternalApi
+        ).toHaveBeenCalledExactlyOnceWith({
+          signal: expect.any(AbortSignal),
+        });
+        timeout.mockRestore();
+      }
+    );
+
+    it('loads the page again when no next page is named', async () => {
+      await logout({ success: true });
+      expect(reload).toHaveBeenCalledOnce();
+    });
+
+    it('does not wait for a connection', async () => {
+      onlineManager.setOnline(false);
+      try {
+        void logout({ success: true, redirectTo: '/next' });
+        await waitFor(() =>
+          expect(
+            mocks.logoutCurrentWebAccountWithInternalApi
+          ).toHaveBeenCalledOnce()
+        );
+      } finally {
+        onlineManager.setOnline(true);
+      }
+    });
+
+    it('rejects when the server answers with an error', async () => {
+      await expect(logout({ error: 'synthetic' })).rejects.toThrow('synthetic');
+      expect(assign).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+    });
+  });
+
   describe('logoutAll legacy storage', () => {
     afterEach(() => {
+      cleanup();
       vi.restoreAllMocks();
     });
 
@@ -235,13 +328,81 @@ describe('AccountSwitcherProvider', () => {
       return hook;
     }
 
+    it.each([
+      ['en', en.account_switcher],
+      ['vi', vietnamese.account_switcher],
+    ] as const)(
+      'keeps the %s settings warning until retry succeeds after session loss',
+      async (locale, labels) => {
+        mocks.pathname = '/' + locale + '/personal/settings/account';
+        mocks.text = labels;
+        mocks.logoutAllWebAccountsWithInternalApi
+          .mockImplementationOnce(async () => {
+            mocks.listWebAccountsWithInternalApi.mockResolvedValue({
+              accounts: [],
+              activeAccountId: null,
+            });
+            throw new Error('device cleanup failed');
+          })
+          .mockResolvedValueOnce({
+            accounts: [],
+            activeAccountId: null,
+            success: true,
+          });
+        render(<AccountManagementCard />, { wrapper: createWrapper() });
+        await screen.findByText('local@tuturuuu.com');
+        fireEvent.click(
+          screen.getByRole('button', { name: labels.logout_all })
+        );
+        const dialog = within(await screen.findByRole('alertdialog'));
+        fireEvent.click(
+          dialog.getByRole('button', { name: labels.logout_all })
+        );
+        expect((await dialog.findByRole('alert')).textContent).toBe(
+          labels.logout_all_error
+        );
+        await waitFor(() =>
+          expect(screen.queryByText('local@tuturuuu.com')).toBeNull()
+        );
+        expect(mocks.routerRefresh).not.toHaveBeenCalled();
+        fireEvent.click(
+          dialog.getByRole('button', { name: labels.logout_all_retry })
+        );
+        await waitFor(() =>
+          expect(mocks.routerRefresh).toHaveBeenCalledTimes(1)
+        );
+        expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
+          2
+        );
+      }
+    );
+
+    it('invalidates the separate login view after incomplete cleanup', async () => {
+      const client = new QueryClient();
+      const key = ['auth', 'login-view', 'google', null];
+      client.setQueryData(key, { savedAccounts: [{ id: 'old' }] });
+      const { result } = renderHook(() => useAccountSwitcher(), {
+        wrapper: createWrapper(client),
+      });
+      await waitFor(() => expect(result.current.isInitialized).toBe(true));
+      mocks.logoutAllWebAccountsWithInternalApi.mockRejectedValueOnce(
+        new Error('incomplete')
+      );
+      await act(async () => {
+        await expect(result.current.logoutAll()).rejects.toThrow('incomplete');
+      });
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+
     it('still revokes the server session when storage access is denied', async () => {
       const { result } = await readyLogoutAll();
       vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
         throw new DOMException('denied', 'SecurityError');
       });
 
-      await result.current.logoutAll();
+      await act(async () => {
+        await result.current.logoutAll();
+      });
 
       expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
         1
@@ -255,7 +416,9 @@ describe('AccountSwitcherProvider', () => {
         throw new Error('remove failed');
       });
 
-      await result.current.logoutAll();
+      await act(async () => {
+        await result.current.logoutAll();
+      });
 
       expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
         1
@@ -274,7 +437,10 @@ describe('AccountSwitcherProvider', () => {
         revocationError
       );
 
-      await expect(result.current.logoutAll()).rejects.toBe(revocationError);
+      mocks.listWebAccountsWithInternalApi.mockClear();
+      await act(async () => {
+        await expect(result.current.logoutAll()).rejects.toBe(revocationError);
+      });
 
       expect(window.localStorage.getItem('tuturuuu_multi_session_store')).toBe(
         null
@@ -282,6 +448,7 @@ describe('AccountSwitcherProvider', () => {
       expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
         1
       );
+      expect(mocks.listWebAccountsWithInternalApi).toHaveBeenCalledTimes(1);
       expect(mocks.routerRefresh).not.toHaveBeenCalled();
     });
   });

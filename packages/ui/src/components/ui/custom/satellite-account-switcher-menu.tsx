@@ -92,6 +92,7 @@ export function SatelliteAccountSwitcherMenu({
       listWebAccountsWithInternalApi({ baseUrl: centralUrl || undefined }),
     queryKey,
     retry: 1,
+    refetchOnWindowFocus: 'always',
     staleTime: 30_000,
   });
   const invalidateAccounts = () => queryClient.invalidateQueries({ queryKey });

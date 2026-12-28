@@ -1910,6 +1910,46 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/hive/access-requests/me",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/access-requests/me/route.ts",
+    "sourceSha256": "f819e99d04286c2d2919833bb1a84afeb74f1415a279a40527a261a260dc5f2d",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/hive/servers/{serverId}/research-sessions",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/research-sessions/route.ts",
+    "sourceSha256": "d21907efef96ea7482b2f1a43ad78c84dc557a041e750e04ad96f18509fdbed3",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/hive/servers/{serverId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/route.ts",
+    "sourceSha256": "0bf6b76c0edbcb6c5387c8a89b0940f0803c684bcd2b2ad52e4fa407fa3a8251",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/hive/servers",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/hive/servers/route.ts",
+    "sourceSha256": "0e8eb6045f1f04ae9c1ccd2a91d731f9160bb57a3ca8dad5052dca07401bfb73",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/ieeai/handbook/stats",
     "sideEffects": "unknown",
     "shadow": "never",

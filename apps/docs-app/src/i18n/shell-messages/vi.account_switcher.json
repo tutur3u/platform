@@ -6,5 +6,10 @@
   "accounts": "Tài khoản",
   "unknown_user": "Người dùng không xác định",
   "current_account": "Tài khoản hiện tại",
-  "remove_account": "Xóa tài khoản"
+  "remove_account": "Xóa tài khoản",
+  "logout_all": "Đăng xuất khỏi tất cả tài khoản",
+  "logout_all_confirm": "Đăng xuất khỏi tất cả tài khoản và xóa chúng khỏi trình duyệt này?",
+  "logout_all_error": "Đăng xuất chưa hoàn tất. Các tài khoản đã lưu có thể vẫn còn trên thiết bị này.",
+  "logout_all_remove": "Xóa tất cả tài khoản đã lưu khỏi trình duyệt này",
+  "logout_all_retry": "Thử lại"
 }

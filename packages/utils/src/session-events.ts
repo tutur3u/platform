@@ -21,3 +21,25 @@ export function onSessionEnding(listener: () => void): () => void {
   window.addEventListener(SESSION_ENDING_EVENT, listener);
   return () => window.removeEventListener(SESSION_ENDING_EVENT, listener);
 }
+
+/** Localized recovery action for a shell that outlives the private page. */
+export type LogoutRecovery = {
+  message: string;
+  retryLabel: string;
+  pendingLabel: string;
+  retry: () => Promise<void>;
+};
+
+const RECOVERY_EVENT = 'tuturuuu:logout-recovery';
+
+export function announceLogoutRecovery(action: LogoutRecovery) {
+  if (typeof window !== 'undefined')
+    window.dispatchEvent(new CustomEvent(RECOVERY_EVENT, { detail: action }));
+}
+
+export function onLogoutRecovery(listener: (action: LogoutRecovery) => void) {
+  const receive = (event: Event) =>
+    listener((event as CustomEvent<LogoutRecovery>).detail);
+  window.addEventListener(RECOVERY_EVENT, receive);
+  return () => window.removeEventListener(RECOVERY_EVENT, receive);
+}

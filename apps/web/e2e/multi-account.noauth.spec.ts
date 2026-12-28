@@ -1,10 +1,16 @@
-import { expect, type Page, test } from '@playwright/test';
+import {
+  type APIRequestContext,
+  expect,
+  type Page,
+  test,
+} from '@playwright/test';
 import { openPasswordStage } from './helpers/auth';
-import { DEFAULT_LOCALE, TEST_USER } from './helpers/constants';
+import { DASHBOARD_URL, DEFAULT_LOCALE, TEST_USER } from './helpers/constants';
 import { assertSafeE2EEnvironment } from './helpers/environment';
 import {
   e2eClientHeaders,
   e2eClientIpForTest,
+  resetAppRateLimitStateForTests,
   resetAppRateLimitStateWithNewContextForTests,
   resetDbRateLimits,
   setWebOtpEnabled,
@@ -92,6 +98,11 @@ async function expectBrowserReadableAuthCookie(page: Page) {
   }
 }
 
+async function expectLoginInput(page: Page) {
+  const input = page.getByPlaceholder('Enter your email or username');
+  await expect(input).toBeVisible({ timeout: 30_000 });
+}
+
 async function waitForLoginSurfaceOrInvalidReturnUrl(page: Page) {
   const emailInput = page.getByPlaceholder('Enter your email or username');
   const clearReturnUrlButton = page.getByRole('button', {
@@ -139,11 +150,7 @@ async function clearInvalidReturnUrlIfShown(page: Page) {
       .catch(async () => {
         await page.goto(LOGIN_PATH, { waitUntil: 'domcontentloaded' });
       });
-    await expect(
-      page.getByPlaceholder('Enter your email or username')
-    ).toBeVisible({
-      timeout: 30_000,
-    });
+    await expectLoginInput(page);
   }
 }
 
@@ -277,6 +284,122 @@ async function logoutAll(page: Page) {
   });
 }
 
+const ACCOUNTS = '/api/v1/auth/accounts';
+const LOGOUT = `${ACCOUNTS}/logout`;
+const SWITCH = `${ACCOUNTS}/switch`;
+const accountTrigger = (page: Page) =>
+  page.locator('button[data-slot="account-trigger"]:visible').first();
+
+async function expectVault(
+  page: Page,
+  active: string | null,
+  stored: string[]
+) {
+  const response = await page.request.get(ACCOUNTS);
+  expect(response.status()).toBe(200);
+  const vault: { activeAccountId: string | null; accounts: { id: string }[] } =
+    await response.json();
+  expect(vault.activeAccountId).toBe(active);
+  expect(vault.accounts.map(({ id }) => id).sort()).toEqual(stored.toSorted());
+}
+
+async function openLogoutMenu(page: Page, withSecond: boolean) {
+  const users = withSecond ? [SECOND_USER, TEST_USER] : [TEST_USER];
+  for (const user of users) {
+    await resetAppRateLimitStateForTests(page.request, {
+      completeOnboarding: true,
+      email: user.email,
+      locale: DEFAULT_LOCALE,
+    });
+    await postAccountMutation(page, `${ACCOUNTS}/current`, {
+      route: DASHBOARD_URL,
+    });
+  }
+
+  const list = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === ACCOUNTS && response.ok()
+  );
+  await page.goto(DASHBOARD_URL, { waitUntil: 'domcontentloaded' });
+  await list;
+  expect((await currentProfile(page)).id).toBe(TEST_USER.id);
+  await expectVault(
+    page,
+    TEST_USER.id,
+    users.map(({ id }) => id)
+  );
+  const item = page.locator('[data-account-menu]').getByRole('menuitem', {
+    name: /^(sign out|log ?out)$/i,
+  });
+  await expect(async () => {
+    if (!(await item.isVisible()))
+      await accountTrigger(page).press('Enter', { timeout: 2000 });
+    await expect(item).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15000 });
+  const calls: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      request.method() === 'POST' &&
+      [LOGOUT, SWITCH, `${ACCOUNTS}/logout-all`].includes(path)
+    ) {
+      calls.push(path);
+    }
+  });
+  return { calls, item };
+}
+
+async function holdFirstAnswer(page: Page, isolated: APIRequestContext) {
+  const held = { started: 0, success: false };
+  const release = Promise.withResolvers<void>();
+  await page.route(
+    `**${LOGOUT}`,
+    async (route) => {
+      held.started = Date.now();
+      const original = route.request();
+      // The standalone request fixture has its own cookie jar. Only the server
+      // receives the mutation. The browser waits until its own timeout fires.
+      const cookie = (await page.context().cookies(original.url()))
+        .map(({ name, value }) => `${name}=${value}`)
+        .join('; ');
+      const response = await isolated.post(original.url(), {
+        headers: {
+          ...(await original.allHeaders()),
+          cookie,
+          origin: new URL(original.url()).origin,
+        },
+        data: original.postDataBuffer() ?? undefined,
+        maxRedirects: 0,
+      });
+      held.success =
+        response.status() === 200 && (await response.json()).success === true;
+      await release.promise;
+      await route.abort('timedout');
+    },
+    { times: 1 }
+  );
+  return { held, release: release.resolve };
+}
+
+async function browserSession(page: Page) {
+  const keys = getExpectedBrowserAuthCookieNames();
+  return (await page.context().cookies(page.url()))
+    .filter(({ name }) =>
+      keys.some((key) => name === key || name.startsWith(`${key}.`))
+    )
+    .map(({ name, value }) => `${name}=${value}`)
+    .sort()
+    .join('; ');
+}
+
+async function expectSecondAccount(page: Page) {
+  for (const reload of [false, true]) {
+    if (reload) await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(accountTrigger(page)).toBeVisible();
+    expect((await currentProfile(page)).id).toBe(SECOND_USER.id);
+    await expectVault(page, SECOND_USER.id, [SECOND_USER.id]);
+  }
+}
+
 test.describe('Multi-account server vault', () => {
   test.beforeEach(async ({ page, playwright }, testInfo) => {
     assertSafeE2EEnvironment();
@@ -297,6 +420,83 @@ test.describe('Multi-account server vault', () => {
     });
   });
 
+  for (const withSecond of [true, false]) {
+    const outcome = withSecond
+      ? 'keeps mismatched accounts separate'
+      : 'checks the last browser session';
+    test(`@smoke retry after a lost menu logout response ${outcome}`, async ({
+      page,
+      request,
+    }) => {
+      const { calls, item } = await openLogoutMenu(page, withSecond);
+      const saved = withSecond ? SECOND_USER.id : null;
+      const original = await browserSession(page);
+      expect(original.length).toBeGreaterThan(0);
+      const { held, release } = await holdFirstAnswer(page, request);
+      try {
+        await item.click();
+        await expect(page.getByText('Signing out…').first()).toBeVisible();
+        await expect(
+          page.getByText('Sign-out didn’t finish. You may still be signed in.')
+        ).toBeVisible({ timeout: 16_000 });
+        const elapsed = Date.now() - held.started;
+        expect(elapsed).toBeGreaterThanOrEqual(9500);
+        expect(elapsed).toBeLessThan(16_000);
+        expect(held.success).toBe(true);
+        expect(calls).toEqual([LOGOUT]);
+        // Keep credentials out of assertion failures.
+        expect((await browserSession(page)) === original).toBe(true);
+        await expectVault(page, saved, saved ? [saved] : []);
+      } finally {
+        release();
+      }
+
+      const check = page.getByRole('button', {
+        name: 'Check sign-out',
+        exact: true,
+      });
+      const [profile] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.request().method() === 'GET' &&
+            new URL(response.url()).pathname === '/api/v1/users/me/profile'
+        ),
+        check.click(),
+      ]);
+      if (withSecond) {
+        expect(profile.status()).toBe(200);
+        expect((await profile.json()).id === TEST_USER.id).toBe(true);
+        await expect(
+          page.getByText(
+            'The saved account changed. You may still be signed in.'
+          )
+        ).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: 'Reload page' })
+        ).toHaveCount(0);
+        await expect(check).toBeVisible();
+        expect((await browserSession(page)) === original).toBe(true);
+      } else {
+        expect(profile.status()).toBe(401);
+        await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
+        await expect(
+          page.getByPlaceholder('Enter your email or username')
+        ).toBeVisible();
+      }
+      await expectVault(page, saved, saved ? [saved] : []);
+      expect(calls).toEqual([LOGOUT]);
+    });
+  }
+
+  test('@smoke pressing menu logout twice quickly logs out once and keeps the stored account', async ({
+    page,
+  }) => {
+    const { calls, item } = await openLogoutMenu(page, true);
+    await Promise.all([page.waitForEvent('domcontentloaded'), item.dblclick()]);
+    await expectSecondAccount(page);
+    expect(calls).toEqual([LOGOUT]);
+  });
+
   test('renders login form and drains accidental OAuth callback code from login URL', async ({
     page,
   }) => {
@@ -306,11 +506,7 @@ test.describe('Multi-account server vault', () => {
         waitUntil: 'domcontentloaded',
       }
     );
-    await expect(
-      page.getByPlaceholder('Enter your email or username')
-    ).toBeVisible({
-      timeout: 30_000,
-    });
+    await expectLoginInput(page);
 
     await page.goto(
       `${LOGIN_PATH}?code=e2e-oauth-code&multiAccount=true&returnUrl=${encodeURIComponent(`/${DEFAULT_LOCALE}/personal/tasks`)}`,
@@ -324,11 +520,7 @@ test.describe('Multi-account server vault', () => {
       })
       .toBe(false);
     await clearInvalidReturnUrlIfShown(page);
-    await expect(
-      page.getByPlaceholder('Enter your email or username')
-    ).toBeVisible({
-      timeout: 30_000,
-    });
+    await expectLoginInput(page);
   });
 
   test('adds, switches, and logs out multiple accounts without localStorage sessions', async ({
@@ -389,11 +581,7 @@ test.describe('Multi-account server vault', () => {
         .toBe(SECOND_USER.id);
 
       await logoutAll(page);
-      await expect(
-        page.getByPlaceholder('Enter your email or username')
-      ).toBeVisible({
-        timeout: 30_000,
-      });
+      await expectLoginInput(page);
     } finally {
       if (previousOtpState !== null) {
         await setWebOtpEnabled(previousOtpState);

@@ -530,20 +530,8 @@ export async function logoutCurrentWebAccountWithInternalApi(
   return parseAuthResponse<WebAccountMutationResponse>(response);
 }
 
-export async function logoutAllWebAccountsWithInternalApi(
-  options?: InternalApiClientOptions
-) {
-  const client = getInternalApiClient(options);
-  const response = await client.fetch('/api/v1/auth/accounts/logout-all', {
-    cache: 'no-store',
-    credentials: 'include',
-    headers: JSON_CONTENT_HEADERS,
-    method: 'POST',
-  });
-  return parseAuthResponse<WebAccountMutationResponse>(response);
-}
-
 export {
+  logoutAllWebAccountsWithInternalApi,
   logoutBrowserSessionWithInternalApi,
   logoutSatelliteAppWithInternalApi,
   signOutBrowserSession,

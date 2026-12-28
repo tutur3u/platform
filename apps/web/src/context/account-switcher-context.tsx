@@ -33,6 +33,7 @@ import { announceSessionEnding } from '@tuturuuu/utils/session-events';
 // Shared by the account menu, Settings and the Cmd+Shift+A dialog, so they
 // list the same accounts.
 export const ACCOUNTS_QUERY_KEY = ['auth', 'web-accounts'] as const;
+const ACCOUNT_LOGOUT_TIME_LIMIT_MS = 10_000;
 const LEGACY_MULTI_SESSION_STORAGE_KEY = 'tuturuuu_multi_session_store';
 
 export interface AccountOperationResult {
@@ -60,6 +61,7 @@ interface AccountSwitcherContextValue {
   addAccount: (options?: AddAccountOptions) => Promise<AccountOperationResult>;
   isInitialized: boolean;
   isLoading: boolean;
+  /** Opens the next page, or rejects when the account was not logged out. */
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   refreshAccounts: () => Promise<void>;
@@ -177,10 +179,21 @@ export function AccountSwitcherProvider({
       removeWebAccountWithInternalApi(accountId),
   });
   const logoutMutation = useMutation({
-    mutationFn: () => logoutCurrentWebAccountWithInternalApi(),
+    // Offline, it fails at once instead of waiting and running later.
+    networkMode: 'always',
+    mutationFn: () =>
+      logoutCurrentWebAccountWithInternalApi({
+        signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
+      }),
   });
   const logoutAllMutation = useMutation({
     mutationFn: () => logoutAllWebAccountsWithInternalApi(),
+    retry: false,
+    networkMode: 'always',
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: ['auth', 'login-view'] }),
+    // Refresh the list without navigating away from the retry dialog.
+    onError: invalidateAccounts,
   });
 
   useEffect(() => {
@@ -323,9 +336,12 @@ export function AccountSwitcherProvider({
 
   const logout = useCallback(async () => {
     announceSessionEnding();
-    const response = await logoutMutation.mutateAsync();
-    await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutMutation, navigateAfterMutation]);
+    const result = toAccountOperationResult(await logoutMutation.mutateAsync());
+    const target = getRedirectTarget(result);
+    if (target) window.location.assign(target);
+    else if (result.success) window.location.reload();
+    else throw new Error(result.error ?? 'Failed to log out account');
+  }, [logoutMutation]);
 
   const logoutAll = useCallback(async () => {
     announceSessionEnding();

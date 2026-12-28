@@ -15,6 +15,11 @@ import {
   switchWebAccountWithInternalApi,
   updateCurrentWebAccountWithInternalApi,
 } from '@tuturuuu/internal-api/auth';
+import { useTranslations } from 'next-intl';
+import {
+  announceLogoutRecovery,
+  announceSessionEnding,
+} from '@tuturuuu/utils/session-events';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   createContext,
@@ -31,6 +36,7 @@ import { isPersistableMultiAccountRoutePath } from '@/lib/auth/account-switch-ro
 // Shared by the account menu, Settings and the Cmd+Shift+A dialog, so they
 // list the same accounts.
 export const ACCOUNTS_QUERY_KEY = ['auth', 'web-accounts'] as const;
+const ACCOUNT_LOGOUT_TIME_LIMIT_MS = 10_000;
 const LEGACY_MULTI_SESSION_STORAGE_KEY = 'tuturuuu_multi_session_store';
 
 export interface AccountOperationResult {
@@ -60,6 +66,7 @@ interface AccountSwitcherContextValue {
   addAccount: (options?: AddAccountOptions) => Promise<AccountOperationResult>;
   isInitialized: boolean;
   isLoading: boolean;
+  /** Opens the next page, or rejects when the account was not logged out. */
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   refreshAccounts: () => Promise<void>;
@@ -102,9 +109,15 @@ function getRedirectTarget(response: AccountOperationResult) {
     : null;
 }
 
+async function retryDeviceLogout() {
+  await logoutAllWebAccountsWithInternalApi();
+  window.location.reload();
+}
+
 export function AccountSwitcherProvider({
   children,
 }: AccountSwitcherProviderProps): JSX.Element {
+  const t = useTranslations();
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -177,10 +190,19 @@ export function AccountSwitcherProvider({
       removeWebAccountWithInternalApi(accountId),
   });
   const logoutMutation = useMutation({
-    mutationFn: () => logoutCurrentWebAccountWithInternalApi(),
+    // Offline, it fails at once instead of waiting and running later.
+    networkMode: 'always',
+    mutationFn: () =>
+      logoutCurrentWebAccountWithInternalApi({
+        signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
+      }),
   });
   const logoutAllMutation = useMutation({
     mutationFn: () => logoutAllWebAccountsWithInternalApi(),
+    retry: false,
+    networkMode: 'always',
+    // Refresh the list without navigating away from the retry dialog.
+    onError: invalidateAccounts,
   });
 
   useEffect(() => {
@@ -323,20 +345,36 @@ export function AccountSwitcherProvider({
   );
 
   const logout = useCallback(async () => {
-    const response = await logoutMutation.mutateAsync();
-    await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutMutation, navigateAfterMutation]);
+    const result = toAccountOperationResult(await logoutMutation.mutateAsync());
+    const target = getRedirectTarget(result);
+    if (target) window.location.assign(target);
+    else if (result.success) window.location.reload();
+    else throw new Error(result.error ?? 'Failed to log out account');
+  }, [logoutMutation]);
 
   const logoutAll = useCallback(async () => {
+    announceSessionEnding();
     try {
       window.localStorage.removeItem(LEGACY_MULTI_SESSION_STORAGE_KEY);
     } catch {
       // Storage can throw SecurityError. Server revocation still has to run.
     }
 
-    const response = await logoutAllMutation.mutateAsync();
+    const response = await logoutAllMutation
+      .mutateAsync()
+      .catch((error: unknown) => {
+        // The bridge has retired Settings. Keep only the recovery action in
+        // the document shell, without retaining the outgoing account list.
+        announceLogoutRecovery({
+          message: t('account_switcher.logout_all_error'),
+          retryLabel: t('account_switcher.logout_all_retry'),
+          pendingLabel: t('account_switcher.please_wait'),
+          retry: retryDeviceLogout,
+        });
+        throw error;
+      });
     await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutAllMutation, navigateAfterMutation]);
+  }, [logoutAllMutation, navigateAfterMutation, t]);
 
   const refreshAccounts = useCallback(async () => {
     await invalidateAccounts();

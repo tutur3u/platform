@@ -91,8 +91,10 @@ stack for every edit.
 - Update the Tuturuuu plugin when agent-facing CLI, validation, setup, or workflow knowledge changes.
 - Keep release-please annotations on platform version lines intact; the
   `platform` release component uses them with `platform-version.txt`.
-- Use `bun git-release-please` from a clean `main` checkout when merging
-  generated release-please branches.
+- For an authorized release, follow the [version PR procedure](../../../../../apps/docs/build/devops/environments-release-flow.mdx#version-pull-requests).
+  Prepare generated files on a work branch. When the platform version changes,
+  run `bun release:sync-platform-version` there and verify the badge and test
+  expectation before review. Squash-merge the checked PR into `main`.
 - If you created a coordination note, update it with final status, verification,
   and risks. Archive it before the final response when the status is `done` and
   no active handoff needs it in the top-level directory.
