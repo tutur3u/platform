@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { checkImage } from './image-check.mjs';
+import { checkImage, inspectImage } from './image-check.mjs';
 
 test('image cleanup runs once and retains both errors in order', async () => {
   const inspection = new Error('private inspection output');
@@ -49,3 +61,39 @@ test('a successful inspection still cleans up before signing continues', async (
   );
   assert.deepEqual(steps, ['inspect', 'cleanup']);
 });
+
+test(
+  'a fresh disk image survives checksum caching and two inspections',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const temp = mkdtempSync(join(tmpdir(), 'canary-image-'));
+    try {
+      const image = join(temp, 'fixture.dmg');
+      const source = join(temp, 'source');
+      const bundle = join(source, 'Fixture.app');
+      mkdirSync(bundle, { recursive: true });
+      writeFileSync(join(bundle, 'marker'), 'verified');
+      execFileSync('/usr/bin/hdiutil', [
+        'create',
+        '-srcfolder',
+        source,
+        '-format',
+        'UDZO',
+        image,
+      ]);
+      chmodSync(image, 0o600);
+      for (let index = 0; index < 2; index++) {
+        await inspectImage(temp, image, 'Fixture', (mounted) => {
+          assert.equal(
+            readFileSync(join(mounted, 'marker'), 'utf8'),
+            'verified'
+          );
+        });
+      }
+    } finally {
+      // Never recurse into a mount point if detaching failed.
+      if (!readdirSync(temp).some((name) => name.startsWith('inspect-image-')))
+        rmSync(temp, { recursive: true, force: true });
+    }
+  }
+);
