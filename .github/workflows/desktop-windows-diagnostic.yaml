@@ -4,13 +4,6 @@ on:
     types: [labeled]
     paths:
       - '.github/workflows/desktop-windows-diagnostic.yaml'
-  workflow_dispatch:
-    inputs:
-      expected_sha:
-        description: Reviewed main commit
-        required: true
-        type: string
-
 permissions:
   contents: read
 
@@ -21,7 +14,7 @@ concurrency:
 jobs:
   build:
     if: >-
-      github.repository == 'tutur3u/platform' && github.run_attempt == '1' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha) || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.label.name == 'desktop-diagnostic' && contains(github.event.pull_request.labels.*.name, 'desktop-diagnostic')))
+      github.repository == 'tutur3u/platform' && github.run_attempt == '1' && github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.label.name == 'desktop-diagnostic' && contains(github.event.pull_request.labels.*.name, 'desktop-diagnostic') && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci')
     runs-on: windows-2025
     timeout-minutes: 25
     steps:
