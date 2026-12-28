@@ -126,7 +126,9 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   );
   assert.match(build, /--publish never/u);
   assert.ok(
-    build.includes('scripts/desktop-canary/{prepare,ci-transport,ci-approval}.test.mjs')
+    build.includes(
+      'scripts/desktop-canary/{prepare,ci-transport,ci-approval}.test.mjs'
+    )
   );
   assert.match(build, /node --test scripts\/desktop-canary\/\*\.test\.mjs/u);
   assert.doesNotMatch(build, /secrets\.|LUMEN_ENGINE|ENGINE_URL/u);
@@ -140,14 +142,14 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   const uploads = canary
     .split('      - uses: actions/upload-artifact@')
     .slice(1);
-  const paths = ['unsigned.age', 'Canary.zip.age', '${{ runner.temp }}/owner.age'];
+  const paths = [
+    'unsigned.age',
+    'Canary.zip.age',
+    '${{ runner.temp }}/owner.age',
+  ];
   assert.equal(uploads.length, paths.length);
   for (const [index, step] of uploads.entries()) {
-    assert.ok(
-      step.includes(
-        '          path: ' + paths[index] + '\n'
-      )
-    );
+    assert.ok(step.includes('          path: ' + paths[index] + '\n'));
     assert.match(step, /^          retention-days: 1$/mu);
   }
   const privileged = sign
@@ -589,7 +591,12 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
   const steps = { seal: { outcome: 'success', outputs } };
   const run = (condition, changes = {}) =>
     expressions.evaluateExpression(condition, {
-      github, inputs, needs, vars, steps, ...changes,
+      github,
+      inputs,
+      needs,
+      vars,
+      steps,
+      ...changes,
     });
   for (const step of [gate, seal, upload]) {
     assert.equal(run(step), true);
@@ -599,62 +606,120 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
     assert.equal(run(step, { github: { ...github, run_attempt: 2 } }), false);
   }
   assert.equal(run(upload, { steps: {} }), false);
-  assert.equal(run(gate, {
-    github: { ...github, event_name: 'schedule' }, inputs: {},
-  }), true);
+  assert.equal(
+    run(gate, {
+      github: { ...github, event_name: 'schedule' },
+      inputs: {},
+    }),
+    true
+  );
   for (const change of [
-    { ref: 'refs/heads/other' }, { ref_protected: false },
-    { repository: 'fork/repo' }, { event_name: 'pull_request' },
-    { event_name: 'pull_request_target' }, { event_name: 'push' },
+    { ref: 'refs/heads/other' },
+    { ref_protected: false },
+    { repository: 'fork/repo' },
+    { event_name: 'pull_request' },
+    { event_name: 'pull_request_target' },
+    { event_name: 'push' },
   ])
     assert.equal(run(gate, { github: { ...github, ...change } }), false);
   for (const change of [
-    { canary: false }, { update_test: true }, { withdraw_owner: true },
+    { canary: false },
+    { update_test: true },
+    { withdraw_owner: true },
     { expected_sha: 'other' },
   ])
     assert.equal(run(gate, { inputs: { ...inputs, ...change } }), false);
   for (const [name, job] of Object.entries(needs))
     for (const result of ['cancelled', 'failure', 'skipped'])
-      assert.equal(run(gate, {
-        needs: { ...needs, [name]: { ...job, result } },
-      }), false);
+      assert.equal(
+        run(gate, {
+          needs: { ...needs, [name]: { ...job, result } },
+        }),
+        false
+      );
   for (const name of Object.keys(outputs))
-    assert.equal(run(gate, {
-      needs: { ...needs, 'canary-sign': {
-        result: 'success', outputs: { ...outputs, [name]: '' },
-      } },
-    }), false);
+    assert.equal(
+      run(gate, {
+        needs: {
+          ...needs,
+          'canary-sign': {
+            result: 'success',
+            outputs: { ...outputs, [name]: '' },
+          },
+        },
+      }),
+      false
+    );
 
   const stop = withdraw.match(/^    if: (.+)$/mu)[1];
   const request = {
     inputs: { ...inputs, canary: false, withdraw_owner: true },
-    vars: { CANARY_FEED_REPLACE: 'true', CANARY_OWNER_WITHDRAW_ENABLED: 'true' },
+    vars: {
+      CANARY_FEED_REPLACE: 'true',
+      CANARY_OWNER_WITHDRAW_ENABLED: 'true',
+    },
   };
   assert.equal(run(stop, request), true);
   assert.equal(run(stop, { ...request, vars: {} }), false);
   assert.equal(run(gate, request), false);
-  for (const change of [{ canary: true }, { update_test: true }, { withdraw_owner: false }])
-    assert.equal(run(stop, { ...request, inputs: { ...request.inputs, ...change } }), false);
+  for (const change of [
+    { canary: true },
+    { update_test: true },
+    { withdraw_owner: false },
+  ])
+    assert.equal(
+      run(stop, { ...request, inputs: { ...request.inputs, ...change } }),
+      false
+    );
   for (const event_name of ['schedule', 'pull_request', 'pull_request_target'])
-    assert.equal(run(stop, { ...request, github: { ...github, event_name } }), false);
+    assert.equal(
+      run(stop, { ...request, github: { ...github, event_name } }),
+      false
+    );
 });
 
 test('only the exact encrypted owner artifact reaches the approval job', () => {
   assert.match(approval, /^    environment: desktop-owner-approval$/mu);
   assert.match(withdraw, /^    environment: desktop-owner-withdraw$/mu);
-  assert.match(approval, /^    needs: \[canary-admission, canary-build, canary-sign\]$/mu);
-  assert.ok(sign.includes('owner_artifact: ${{ steps.owner_upload.outputs.artifact-id }}'));
-  assert.ok(approval.includes('artifact-ids: ${{ needs.canary-sign.outputs.owner_artifact }}'));
-  assert.ok(approval.includes('CANARY_EVIDENCE: ${{ needs.canary-sign.outputs.owner }}'));
-  assert.doesNotMatch(sign + build + admit, /CANARY_APPROVAL_KEY|CANARY_FEED_TOKEN/u);
-  assert.doesNotMatch(approval + withdraw, /APPLE_|MACOS_|SIGNING_AGE_KEY|actions\/cache|node_modules/u);
-  assert.doesNotMatch(withdraw, /CANARY_APPROVAL|ci-sign|download-artifact|upload-artifact/u);
+  assert.match(
+    approval,
+    /^    needs: \[canary-admission, canary-build, canary-sign\]$/mu
+  );
+  assert.ok(
+    sign.includes(
+      'owner_artifact: ${{ steps.owner_upload.outputs.artifact-id }}'
+    )
+  );
+  assert.ok(
+    approval.includes(
+      'artifact-ids: ${{ needs.canary-sign.outputs.owner_artifact }}'
+    )
+  );
+  assert.ok(
+    approval.includes('CANARY_EVIDENCE: ${{ needs.canary-sign.outputs.owner }}')
+  );
+  assert.doesNotMatch(
+    sign + build + admit,
+    /CANARY_APPROVAL_KEY|CANARY_FEED_TOKEN/u
+  );
+  assert.doesNotMatch(
+    approval + withdraw,
+    /APPLE_|MACOS_|SIGNING_AGE_KEY|actions\/cache|node_modules/u
+  );
+  assert.doesNotMatch(
+    withdraw,
+    /CANARY_APPROVAL|ci-sign|download-artifact|upload-artifact/u
+  );
   const privileged = (job) =>
     job.split('\n      - ').filter((step) => step.includes('secrets.'));
   const steps = privileged(approval);
   assert.equal(steps.length, 2);
   for (const step of steps)
-    assert.ok(step.includes('CANARY_RELEASE_RECEIPT: ${{ secrets.CANARY_RELEASE_RECEIPT }}'));
+    assert.ok(
+      step.includes(
+        'CANARY_RELEASE_RECEIPT: ${{ secrets.CANARY_RELEASE_RECEIPT }}'
+      )
+    );
   assert.match(steps[0], /secrets\.CANARY_APPROVAL_KEY/u);
   assert.doesNotMatch(steps[0], /CANARY_FEED_TOKEN/u);
   assert.match(steps[0], /ci-approval\.mjs approve/u);

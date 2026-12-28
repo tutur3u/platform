@@ -15,11 +15,21 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { approved, CHUNK } from '../../apps/desktop/app/src/main/private-update/approval.ts';
 import {
-  build, ID, NAME, pin, PRODUCT,
+  approved,
+  CHUNK,
+} from '../../apps/desktop/app/src/main/private-update/approval.ts';
+import {
+  build,
+  ID,
+  NAME,
+  pin,
+  PRODUCT,
 } from '../../apps/desktop/app/src/main/private-update/policy.ts';
-import { codeHash, verify } from '../../apps/desktop/app/src/main/private-update/stage.ts';
+import {
+  codeHash,
+  verify,
+} from '../../apps/desktop/app/src/main/private-update/stage.ts';
 import { buildNumber, engine } from './ci-pin.mjs';
 import { encryptOwner, recipient } from './ci-transport.mjs';
 
@@ -34,43 +44,54 @@ export function requireOwner(condition) {
 export function authorize(env, job) {
   requireOwner(
     env.GITHUB_REPOSITORY === 'tutur3u/platform' &&
-    env.GITHUB_REF === 'refs/heads/main' &&
-    env.GITHUB_REF_PROTECTED === 'true' &&
-    env.GITHUB_RUN_ATTEMPT === '1' &&
-    env.GITHUB_WORKFLOW_REF === 'tutur3u/platform/.github/workflows/desktop-nightly-release.yaml@refs/heads/main' &&
-    env.GITHUB_JOB === job &&
-    /^[1-9]\d*$/.test(env.GITHUB_RUN_ID ?? '') &&
-    /^[1-9]\d*$/.test(env.GITHUB_RUN_NUMBER ?? '') &&
-    /^[a-f0-9]{40}$/.test(env.GITHUB_SHA ?? '')
+      env.GITHUB_REF === 'refs/heads/main' &&
+      env.GITHUB_REF_PROTECTED === 'true' &&
+      env.GITHUB_RUN_ATTEMPT === '1' &&
+      env.GITHUB_WORKFLOW_REF ===
+        'tutur3u/platform/.github/workflows/desktop-nightly-release.yaml@refs/heads/main' &&
+      env.GITHUB_JOB === job &&
+      /^[1-9]\d*$/.test(env.GITHUB_RUN_ID ?? '') &&
+      /^[1-9]\d*$/.test(env.GITHUB_RUN_NUMBER ?? '') &&
+      /^[a-f0-9]{40}$/.test(env.GITHUB_SHA ?? '')
   );
   if (job === 'canary-withdraw') {
-    requireOwner(env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-      env.CANARY_WITHDRAW === 'true' &&
-      /^[a-f0-9]{40}$/.test(env.CANARY_EXPECTED_HEAD ?? ''));
+    requireOwner(
+      env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+        env.CANARY_WITHDRAW === 'true' &&
+        /^[a-f0-9]{40}$/.test(env.CANARY_EXPECTED_HEAD ?? '')
+    );
     return;
   }
   requireOwner(
     ['canary-sign', 'canary-approval'].includes(job) &&
-    env.CANARY_OWNER_ENABLED === 'true' &&
-    env.CANARY_BUILD_RESULT === 'success' &&
-    (env.GITHUB_EVENT_NAME === 'schedule' ||
-      (env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-        env.CANARY_DISPATCH === 'true' && env.CANARY_UPDATE_TEST === 'false' &&
-        env.CANARY_EXPECTED_SHA === env.GITHUB_SHA))
+      env.CANARY_OWNER_ENABLED === 'true' &&
+      env.CANARY_BUILD_RESULT === 'success' &&
+      (env.GITHUB_EVENT_NAME === 'schedule' ||
+        (env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+          env.CANARY_DISPATCH === 'true' &&
+          env.CANARY_UPDATE_TEST === 'false' &&
+          env.CANARY_EXPECTED_SHA === env.GITHUB_SHA))
   );
   if (job === 'canary-approval')
-    requireOwner(env.CANARY_SIGN_RESULT === 'success' &&
-      env.CANARY_ADMISSION_RESULT === 'success');
+    requireOwner(
+      env.CANARY_SIGN_RESULT === 'success' &&
+        env.CANARY_ADMISSION_RESULT === 'success'
+    );
 }
 
 // The sign job binds the bytes to its outputs. The approval job recomputes
 // every hash from the downloaded ciphertext before opening its signing key.
 export function describe(file, consume = () => {}) {
-  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  const fd = openSync(
+    file,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
   try {
     const stat = fstatSync(fd);
     const size = stat.size;
-    requireOwner(stat.isFile() && stat.nlink === 1 && size > 0 && size <= limit);
+    requireOwner(
+      stat.isFile() && stat.nlink === 1 && size > 0 && size <= limit
+    );
     const digest = createHash('sha256');
     const chunks = [];
     for (let offset = 0; offset < size; offset += chunkSize) {
@@ -94,11 +115,11 @@ export function describe(file, consume = () => {}) {
 export function signedApp(info, expected, number) {
   requireOwner(
     info.CFBundleIdentifier === ID &&
-    info.CFBundleExecutable === PRODUCT &&
-    info.TuturuuuBuild === number &&
-    info.TuturuuuStoreFormats === '1 2 3 4 5 6 7 8 9' &&
-    info.LumenDataFormat === engine.lumenFormat &&
-    expected.build === number
+      info.CFBundleExecutable === PRODUCT &&
+      info.TuturuuuBuild === number &&
+      info.TuturuuuStoreFormats === '1 2 3 4 5 6 7 8 9' &&
+      info.LumenDataFormat === engine.lumenFormat &&
+      expected.build === number
   );
   return pin(expected, 'arm64');
 }
@@ -112,7 +133,9 @@ async function seal(env) {
   const dir = mkdtempSync(join(env.RUNNER_TEMP, 'assess-'));
   try {
     execFileSync('/usr/bin/ditto', ['-x', '-k', zip, dir], {
-      timeout: 120000, stdio: 'ignore', env: { LC_ALL: 'C' },
+      timeout: 120000,
+      stdio: 'ignore',
+      env: { LC_ALL: 'C' },
     });
     requireOwner(readdirSync(dir).join() === NAME);
     const app = join(dir, NAME);
@@ -120,14 +143,22 @@ async function seal(env) {
       build: buildNumber(env.GITHUB_RUN_NUMBER),
       arch: 'arm64',
       cdHash: await codeHash(app, 'arm64'),
-      sha256: hash(readFileSync(join(app, 'Contents/_CodeSignature/CodeResources'))),
+      sha256: hash(
+        readFileSync(join(app, 'Contents/_CodeSignature/CodeResources'))
+      ),
     };
-    const checked = signedApp(await verify(app, expected), expected, expected.build);
+    const checked = signedApp(
+      await verify(app, expected),
+      expected,
+      expected.build
+    );
     const key = recipient(env.CANARY_OWNER_RECIPIENT);
     const out = join(env.RUNNER_TEMP, 'owner.age');
     await encryptOwner(zip, out, key);
     const cipher = describe(out);
-    requireOwner(cipher.size > clear.size && describe(zip).sha256 === clear.sha256);
+    requireOwner(
+      cipher.size > clear.size && describe(zip).sha256 === clear.sha256
+    );
     const evidence = {
       run: env.GITHUB_RUN_ID,
       source: env.GITHUB_SHA,
@@ -138,7 +169,10 @@ async function seal(env) {
       pin: checked,
       cipher,
     };
-    appendFileSync(env.GITHUB_OUTPUT, 'owner=' + JSON.stringify(evidence) + '\n');
+    appendFileSync(
+      env.GITHUB_OUTPUT,
+      'owner=' + JSON.stringify(evidence) + '\n'
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -146,24 +180,40 @@ async function seal(env) {
 
 export function candidate(env, cipher, now) {
   authorize(env, 'canary-approval');
-  requireOwner(typeof env.CANARY_EVIDENCE === 'string' && env.CANARY_EVIDENCE.length <= 4096);
+  requireOwner(
+    typeof env.CANARY_EVIDENCE === 'string' &&
+      env.CANARY_EVIDENCE.length <= 4096
+  );
   const event = JSON.parse(env.CANARY_EVIDENCE);
   const minimumBuild = build(env.CANARY_MINIMUM_BUILD);
   const expected = pin(event.pin, 'arm64');
   requireOwner(
     event.run === env.GITHUB_RUN_ID &&
-    event.source === env.GITHUB_SHA &&
-    event.recipient === hash(recipient(env.CANARY_OWNER_RECIPIENT)) &&
-    expected.build === buildNumber(env.GITHUB_RUN_NUMBER) &&
-    Number(minimumBuild) >= 47 && Number(minimumBuild) < Number(expected.build) &&
-    Number.isSafeInteger(event.sealed) && event.sealed <= now && event.sealed + day > now &&
-    Number.isSafeInteger(event.size) && event.size > 0 && event.size < cipher.size &&
-    typeof event.archive === 'string' && /^[a-f0-9]{64}$/.test(event.archive) &&
-    event.archive === env.CANARY_ZIP_SHA256 &&
-    env.CANARY_RELEASE_RECEIPT === [
-      'owner', event.run, event.source, expected.build, minimumBuild, event.archive, event.recipient,
-    ].join(':') &&
-    JSON.stringify(event.cipher) === JSON.stringify(cipher)
+      event.source === env.GITHUB_SHA &&
+      event.recipient === hash(recipient(env.CANARY_OWNER_RECIPIENT)) &&
+      expected.build === buildNumber(env.GITHUB_RUN_NUMBER) &&
+      Number(minimumBuild) >= 47 &&
+      Number(minimumBuild) < Number(expected.build) &&
+      Number.isSafeInteger(event.sealed) &&
+      event.sealed <= now &&
+      event.sealed + day > now &&
+      Number.isSafeInteger(event.size) &&
+      event.size > 0 &&
+      event.size < cipher.size &&
+      typeof event.archive === 'string' &&
+      /^[a-f0-9]{64}$/.test(event.archive) &&
+      event.archive === env.CANARY_ZIP_SHA256 &&
+      env.CANARY_RELEASE_RECEIPT ===
+        [
+          'owner',
+          event.run,
+          event.source,
+          expected.build,
+          minimumBuild,
+          event.archive,
+          event.recipient,
+        ].join(':') &&
+      JSON.stringify(event.cipher) === JSON.stringify(cipher)
   );
   return {
     schema: 1,
@@ -196,7 +246,10 @@ async function main(env, mode) {
   if (mode === 'approve') {
     authorize(env, 'canary-approval');
     const { bytes, signature } = approval(env, describe(file), Date.now());
-    for (const [name, data] of [['offer.json', bytes], ['offer.sig', signature]])
+    for (const [name, data] of [
+      ['offer.json', bytes],
+      ['offer.sig', signature],
+    ])
       writeFileSync(join(inbox, name), data, { flag: 'wx', mode: 0o600 });
     return;
   }
@@ -204,15 +257,22 @@ async function main(env, mode) {
   const withdraw = mode === 'withdraw';
   authorize(env, withdraw ? 'canary-withdraw' : 'canary-approval');
   const { publish } = await import('./ci-snapshot.mjs');
-  await publish(env, withdraw ? undefined : {
-    file,
-    bytes: readFileSync(join(inbox, 'offer.json')),
-    signature: readFileSync(join(inbox, 'offer.sig')),
-  });
+  await publish(
+    env,
+    withdraw
+      ? undefined
+      : {
+          file,
+          bytes: readFileSync(join(inbox, 'offer.json')),
+          signature: readFileSync(join(inbox, 'offer.sig')),
+        }
+  );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
   main(process.env, process.argv[2]).catch(() => {
-    console.error('Owner update unavailable. Reconcile the feed head before retrying.');
+    console.error(
+      'Owner update unavailable. Reconcile the feed head before retrying.'
+    );
     process.exitCode = 1;
   });
