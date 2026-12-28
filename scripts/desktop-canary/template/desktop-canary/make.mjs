@@ -108,19 +108,18 @@ export const changesFor = (id, { bar } = APPS[id]) => ({
     ],
   ],
   // Lumen's engine runs behind a fence of the system.
-  [`${APP}/src/main/lumen/engine.ts`]: [
+  [`${APP}/src/main/engine/verified-launch.ts`]: [
     [
-      "import { setTimeout as sleep } from 'node:timers/promises';\n",
-      "import { setTimeout as sleep } from 'node:timers/promises';\nimport { fence } from './fence.ts';\nimport { IS_TRIAL } from './trial.ts';\n",
+      "import { mkdtempSync, rmSync } from 'node:fs';\n",
+      "import { mkdtempSync, rmSync } from 'node:fs';\nimport { fence } from '../lumen/fence.ts';\nimport { IS_TRIAL } from '../lumen/trial.ts';\n",
     ],
     [
-      '  const guardian = spawn(program, how, {\n',
-      `  const [first = '', ...before] = fence(
-    !IS_TRIAL,
-    // Samples are online, and the person's data lies beside them.
-    passing ? [join(dirname(folder), 'data')] : []
-  );
-  const guardian = spawn(first, [...before, program, ...how], {
+      '    const guardian = spawn(program, how, {\n',
+      `    const [first = '', ...before] = fence(
+      !IS_TRIAL && !options.offline,
+      options.passing ? [join(dirname(options.folder), 'data')] : []
+    );
+    const guardian = spawn(first, [...before, program, ...how], {
 `,
     ],
   ],
