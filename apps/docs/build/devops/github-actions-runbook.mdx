@@ -836,6 +836,14 @@ keeps dependency type checks and builds its required package declarations.
 The root type-check graph test rejects executable app builds in the Type Check
 workflow's full Turbo scope.
 
+### Configuration checkout
+
+The shared `ci-check.yml` job allows ten minutes overall. Each checkout has
+two minutes. After a failed attempt on a GitHub-hosted runner, the job moves
+the incomplete workspace aside and tries once more with the same commit,
+full history and sparse paths. Cancellation stops recovery. A second failure
+or a different checked-out commit blocks configuration and release checks.
+
 ### Pull request runners
 
 PR validation uses GitHub-hosted runners across direct and reusable workflows.
