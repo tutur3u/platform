@@ -10,6 +10,7 @@ import { DESKTOP, FILES } from '../../lumen-packs/desktop.mjs';
 import {
   assertFresh,
   assertNoPrompt,
+  isThere,
   newKeychain,
   PATHS,
   picture,
@@ -33,7 +34,7 @@ const need = (isDone, word, what) => {
 
 await step('fresh Mac', () => {
   assertFresh(PUBLIC);
-  need(!existsSync(image), NOT_TESTED, 'The image was here before');
+  need(!isThere(image), NOT_TESTED, 'The image was here before');
   newKeychain();
 });
 await step('download in Safari', async () => {

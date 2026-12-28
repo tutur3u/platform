@@ -1,6 +1,6 @@
 // Usage: end.mjs network | seal | remove
 // `seal` and the upload run only after `network`. `remove` runs every time.
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { FILES } from '../../lumen-packs/desktop.mjs';
@@ -8,6 +8,7 @@ import { recipient } from '../ci-transport.mjs';
 import {
   CANARY,
   connectionOn,
+  isThere,
   PATHS,
   PUBLIC,
   removeKeychain,
@@ -55,7 +56,7 @@ const MODES = {
       done.push(
         await tries(() => rmSync(path, { force: true, recursive: true }))
       );
-    if (done.includes(false) || paths.some((path) => existsSync(path)))
+    if (done.includes(false) || paths.some(isThere))
       throw new Error('Something is left');
   },
 };

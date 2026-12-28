@@ -8,8 +8,10 @@
 // hands PID front | hands PID focus SECONDS PATTERN
 // hands PID at PATTERN X Y | hands PID spot PART_OF_WIDTH PART_OF_HEIGHT
 // hands PID last TEXT quit|kill MILLISECONDS
+// hands PID only SECONDS THERE GONE | hands path
 import AppKit
 import ApplicationServices
+import Network
 import Security
 
 let words = Array(CommandLine.arguments.dropFirst())
@@ -31,6 +33,34 @@ func all(_ app: AXUIElement) -> [AXUIElement] {
     next.append(contentsOf: kids(e))
   }
   return found
+}
+// Every text of all windows in one look, or nil if any part could not be read.
+// The functions above take such a part for an empty one.
+func whole(_ app: AXUIElement) -> [String]? {
+  var isRead = true
+  func read(_ e: AXUIElement, _ name: String) -> AnyObject? {
+    var out: CFTypeRef?
+    switch AXUIElementCopyAttributeValue(e, name as CFString, &out) {
+    case .success: return out
+    case .noValue, .attributeUnsupported: return nil
+    default: isRead = false; return nil
+    }
+  }
+  guard var next = read(app, "AXWindows") as? [AXUIElement], !next.isEmpty else { return nil }
+  var texts: [String] = []
+  var at = 0
+  while at < next.count {
+    if at >= 20000 { return nil }
+    let e = next[at]
+    at += 1
+    texts += ["AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue"].compactMap { read(e, $0) as? String }
+    if let children = read(e, "AXChildren") {
+      guard let some = children as? [AXUIElement] else { return nil }
+      next += some
+    }
+    if !isRead { return nil }
+  }
+  return texts
 }
 func frame(_ e: AXUIElement) -> CGRect? {
   guard let place = value(e, "AXPosition"), let size = value(e, "AXSize") else { return nil }
@@ -117,12 +147,30 @@ if words[0] == "key" && (words.count == 2 || (words.count == 3 && words[2] == "c
 // Questions of macOS that are on the screen now, whoever caused them.
 if words[0] == "prompts" && words.count == 1 {
   let askers = ["SecurityAgent", "UserNotificationCenter", "CoreServicesUIAgent", "universalAccessAuthWarn", "coreautha"]
-  guard let open = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { end("no list", 1) }
+  // The menu bar is always there, so an empty list was not read.
+  guard let open = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]], !open.isEmpty else { end("no list", 1) }
   let found = open.compactMap { one -> String? in
-    guard let name = one[kCGWindowOwnerName as String] as? String, let pid = one[kCGWindowOwnerPID as String] as? Int, askers.contains(name) else { return nil }
-    return "\(name):\(pid)"
+    guard let name = one[kCGWindowOwnerName as String] as? String, let pid = one[kCGWindowOwnerPID as String] as? Int else { end("a window without a name", 1) }
+    return askers.contains(name) ? "\(name):\(pid)" : nil
   }
   end(Array(Set(found)).sorted().joined(separator: "\n"), 0)
+}
+// What macOS tells apps about the way out of this Mac.
+if words[0] == "path" && words.count == 1 {
+  let monitor = NWPathMonitor()
+  let hasAnswer = DispatchSemaphore(value: 0)
+  var said = "unknown"
+  monitor.pathUpdateHandler = { path in
+    switch path.status {
+    case .satisfied: said = "satisfied"
+    case .unsatisfied: said = "unsatisfied"
+    default: said = "unknown"
+    }
+    hasAnswer.signal()
+  }
+  monitor.start(queue: DispatchQueue(label: "path"))
+  if hasAnswer.wait(timeout: .now() + 5) == .timedOut { end("no answer", 1) }
+  end(said, 0)
 }
 // Asks for the app's key without a window, as another program would. The answer
 // is the number from macOS only: 0 for "here it is", never the key.
@@ -160,6 +208,21 @@ case "click" where words.count >= 3:
   let at = CGPoint(x: words.last == "left" ? p.x + 16 : p.x + s.width / 2, y: p.y + s.height / 2)
   click(at)
   end("clicked \(name)", 0)
+// THERE is on the page and GONE is not, in one look at all of it. Seen together
+// ends this at once. Anything that could not be read is tried again, and says
+// nothing in the end.
+case "only" where words.count == 5:
+  AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  let until = Date().addingTimeInterval(Double(words[2]) ?? 5)
+  repeat {
+    if let texts = whole(app) {
+      let has = { (pattern: String) in texts.contains { $0.range(of: pattern, options: .regularExpression) != nil } }
+      if has(words[4]) { end("both", 3) }
+      if has(words[3]) { end("only", 0) }
+    }
+    Thread.sleep(forTimeInterval: 0.5)
+  } while Date() < until
+  end("unclear", 1)
 case "front" where words.count == 2:
   let isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
   end("in front: \(isFront)", isFront ? 0 : 1)

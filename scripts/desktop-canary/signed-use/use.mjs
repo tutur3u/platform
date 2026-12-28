@@ -127,8 +127,11 @@ async function install() {
     const started = await Started.open(CANARY);
     await started.home();
     // Home is there behind the first page too, so that one has to be missing.
-    need(started.lacks('^Start on this Mac$'), RED, 'The first page is back');
-    need(started.shows('^Nothing planned today', 0), NOT_TESTED, 'home');
+    need(
+      started.hasOnly('^Nothing planned today', '^Start on this Mac$'),
+      RED,
+      'The first page is back'
+    );
     await started.quit();
   });
   return GREEN;

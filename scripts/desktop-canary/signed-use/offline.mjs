@@ -6,22 +6,32 @@ export const OFF_SECONDS = 270;
 /** What is found later than this doesn't count: the way back is too near. */
 export const LAST_SECONDS = OFF_SECONDS - 30;
 
-/**
- * The ways out in what `netstat -rn` says. macOS keeps some for tunnels of its
- * own that lead nowhere, also on a Mac without any connection.
- */
-export const waysOut = (table) =>
-  table
-    .split('\n')
-    .filter((line) => /^default\s/u.test(line))
-    .filter((line) => !/^default\s+fe80::%utun\d+\s/u.test(line));
+/** One that macOS keeps for a tunnel of its own, for that tunnel only (I). */
+const OWN = /^default\s+fe80::%(utun\d+)\s+[A-Za-z]*I[A-Za-z]*\s+\1(?:\s|$)/u;
+
+/** The ways out in what `netstat -rn` says for IPv4 and for IPv6. */
+export function waysOut({ inet, inet6 }) {
+  const ways = (table) =>
+    table.split('\n').filter((line) => /^default(?:\s|$)/u.test(line));
+  return [...ways(inet), ...ways(inet6).filter((line) => !OWN.test(line))];
+}
+
+/** Without its heading a table was not read, and says nothing. */
+const isRead = (table) => /^Destination\s+Gateway\s+Flags\s/mu.test(table);
 
 /**
- * `off`, `on` or `late`. One request without an answer is not enough: a slow
- * look-up fails too while the way out is back.
+ * `off`, `on`, `late` or `unclear`. Three things that don't depend on each
+ * other have to agree: the routes, what macOS tells apps about the way out
+ * (`path`), and one request. The request alone also fails when a look-up is
+ * slow, and the routes alone can't tell where a tunnel leads.
  */
-export function judgeOff({ seconds, tables, isReached }) {
+export function judgeOff({ seconds, tables, path, isReached }) {
   if (!(seconds >= 0 && seconds < LAST_SECONDS)) return 'late';
-  if (isReached || tables.some((table) => waysOut(table).length)) return 'on';
-  return 'off';
+  if (isReached || path === 'satisfied') return 'on';
+  const isClear =
+    path === 'unsatisfied' &&
+    isRead(tables.inet) &&
+    isRead(tables.inet6) &&
+    waysOut(tables).length === 0;
+  return isClear ? 'off' : 'unclear';
 }

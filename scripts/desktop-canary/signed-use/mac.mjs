@@ -3,7 +3,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
-  existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -80,6 +80,17 @@ export const runWith = (input, command, ...args) =>
 export const works = (command, ...args) =>
   spawnSync(command, args, { ...LIMITS, stdio: 'ignore' }).status === 0;
 
+/** Only `there is no such file` means no. Every other failure is an error. */
+export function isThere(path) {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    if (error?.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 /** For the locked file only. */
 export function note(line) {
   mkdirSync(PATHS.shown, { recursive: true });
@@ -94,7 +105,7 @@ export function picture(name) {
   const number = String(pictures).padStart(2, '0');
   const path = join(PATHS.shown, `${number}-${name}.png`);
   works('screencapture', '-x', path);
-  const start = existsSync(path) ? readFileSync(path).subarray(0, 8) : '';
+  const start = isThere(path) ? readFileSync(path).subarray(0, 8) : '';
   if (start.toString('hex') !== PNG)
     throw new Stop(NOT_TESTED, 'There is no picture');
 }
@@ -125,12 +136,18 @@ export const reaches = () =>
     () => false
   );
 
-const processesOf = (start) =>
-  run('ps', '-axww', '-o', 'pid=,args=')
+function processesOf(start) {
+  const all = run('ps', '-axww', '-o', 'pid=,args=')
     .split('\n')
     .map((line) => line.trim().match(/^(\d+) +(.*)$/u))
-    .filter((parts) => parts?.[2].startsWith(start))
+    .filter(Boolean);
+  // A list without this program itself was not read as a whole.
+  if (!all.some(([, pid]) => Number(pid) === process.pid))
+    throw new Stop(NOT_TESTED, 'The processes could not be read');
+  return all
+    .filter(([, , args]) => args.startsWith(start))
     .map(([, pid]) => Number(pid));
+}
 const ofApps = () =>
   [CANARY, PUBLIC].flatMap(({ app }) => processesOf(join(app, 'Contents')));
 /** Fails unless nothing of the app is left. */
@@ -161,7 +178,7 @@ export function assertFresh(target) {
   if (!works(PATHS.hands, 'trusted'))
     throw new Stop(NOT_TESTED, 'This Mac lets nobody press');
   for (const path of [target.app, target.data])
-    if (existsSync(path)) throw new Stop(NOT_TESTED, 'The app was here before');
+    if (isThere(path)) throw new Stop(NOT_TESTED, 'The app was here before');
   assertNoPrompt(NOT_TESTED);
 }
 
@@ -181,13 +198,16 @@ export class Started {
   hands = (...args) => works(PATHS.hands, String(this.pid), ...args);
   shows = (pattern, seconds = 15) =>
     this.hands('wait', String(seconds), pattern);
-  /** Looked and not found. A look that failed says nothing, so it throws. */
-  lacks(pattern) {
-    const all = [String(this.pid), 'wait', '0', pattern];
+  /**
+   * `there` is on the page and `gone` is not, both in one look at the whole
+   * page. If any part of it could not be read, that says nothing.
+   */
+  hasOnly(there, gone) {
+    const all = [String(this.pid), 'only', '15', there, gone];
     const { status, stdout } = spawnSync(PATHS.hands, all, LIMITS);
-    if (status === 0) return false;
-    if (status === 1 && stdout.startsWith('not there: ')) return true;
-    throw new Stop(NOT_TESTED, 'The page could not be read');
+    if (status === 0 && stdout.trim() === 'only') return true;
+    if (status === 3 && stdout.trim() === 'both') return false;
+    throw new Stop(NOT_TESTED, 'The page could not be read as a whole');
   }
   /** What it said, or null when it could not be done. */
   asked(...args) {
@@ -232,13 +252,13 @@ export function newKeychain() {
     [...run('security', what, '-d', 'user').matchAll(/"([^"]+)"/gu)].map(
       ([, path]) => path
     );
-  writeFileSync(
-    PATHS.chains,
-    JSON.stringify({
-      list: old('list-keychains'),
-      first: old('default-keychain'),
-    })
-  );
+  const chains = {
+    list: old('list-keychains'),
+    first: old('default-keychain'),
+  };
+  if (!chains.list.length || chains.first.length !== 1)
+    throw new Stop(NOT_TESTED, 'The keychains could not be read');
+  writeFileSync(PATHS.chains, JSON.stringify(chains));
   const path = PATHS.keychain;
   run('security', 'create-keychain', '-p', 'made-up', path);
   run('security', 'unlock-keychain', '-p', 'made-up', path);
@@ -247,14 +267,13 @@ export function newKeychain() {
   run('security', 'default-keychain', '-d', 'user', '-s', path);
 }
 export function removeKeychain() {
-  if (existsSync(PATHS.chains)) {
+  if (isThere(PATHS.chains)) {
     const { list, first } = JSON.parse(readFileSync(PATHS.chains, 'utf8'));
-    works('security', 'list-keychains', '-d', 'user', '-s', ...list);
-    if (first[0])
-      works('security', 'default-keychain', '-d', 'user', '-s', first[0]);
+    run('security', 'list-keychains', '-d', 'user', '-s', ...list);
+    run('security', 'default-keychain', '-d', 'user', '-s', ...first);
   }
-  if (existsSync(PATHS.keychain))
-    works('security', 'delete-keychain', PATHS.keychain);
+  if (isThere(PATHS.keychain))
+    run('security', 'delete-keychain', PATHS.keychain);
 }
 
 const ENABLE = ['networksetup', '-setnetworkserviceenabled'];
@@ -265,7 +284,11 @@ const judgeNow = async () => {
   return judgeOff({
     isReached,
     // After the request, which can take a while.
-    tables: ['inet', 'inet6'].map((kind) => run('netstat', '-rn', '-f', kind)),
+    path: run(PATHS.hands, 'path').trim(),
+    tables: {
+      inet: run('netstat', '-rn', '-f', 'inet'),
+      inet6: run('netstat', '-rn', '-f', 'inet6'),
+    },
     seconds: (performance.now() - offSince) / 1000,
   });
 };
@@ -274,6 +297,8 @@ export async function assertOff() {
   if (state === 'late')
     throw new Stop(NOT_TESTED, 'The network may be back by now');
   if (state === 'on') throw new Stop(RED, 'The network was on');
+  if (state !== 'off')
+    throw new Stop(NOT_TESTED, 'It is unclear if the network is off');
 }
 
 export async function connectionOff() {
@@ -285,8 +310,10 @@ export async function connectionOff() {
   const services = lines.filter((line) => !line.startsWith('*'));
   writeFileSync(PATHS.services, JSON.stringify(services));
   // The way back waits on its own before anything is switched off. It ends
-  // the app first, so the app never sees the network again.
-  const back = `: > "$0"; sleep ${OFF_SECONDS}; pkill -KILL -f '^/Applications/Tuturuuu'; for one; do ${ENABLE.join(' ')} "$one" on; done`;
+  // the app first, until nothing of it is found. After 10 tries the network
+  // comes back anyway. That is no proof, so nothing from then on counts, and
+  // the step after this one has to find the app gone.
+  const back = `: > "$0"; sleep ${OFF_SECONDS}; n=0; while [ $n -lt 10 ] && pkill -KILL -f '^/Applications/Tuturuuu'; do n=$((n+1)); sleep 1; done; for one; do ${ENABLE.join(' ')} "$one" on; done`;
   rmSync(PATHS.waits, { force: true });
   offSince = performance.now();
   const waiting = spawn('sudo', ['sh', '-c', back, PATHS.waits, ...services], {
@@ -295,7 +322,7 @@ export async function connectionOff() {
     stdio: 'ignore',
   }).on('error', () => {});
   waiting.unref();
-  const isWaiting = await until(10, () => existsSync(PATHS.waits));
+  const isWaiting = await until(10, () => isThere(PATHS.waits));
   if (!isWaiting || waiting.exitCode !== null || waiting.signalCode !== null)
     throw new Stop(NOT_TESTED, 'Nothing would bring the network back');
   for (const service of services) run('sudo', ...ENABLE, service, 'off');
@@ -303,7 +330,7 @@ export async function connectionOff() {
     throw new Stop(NOT_TESTED, 'The network is still on');
 }
 export async function connectionOn() {
-  if (existsSync(PATHS.services))
+  if (isThere(PATHS.services))
     for (const service of JSON.parse(readFileSync(PATHS.services, 'utf8')))
       works('sudo', ...ENABLE, service, 'on');
   return Boolean(await until(90, reaches));
@@ -327,7 +354,7 @@ export async function step(name, action, { isSecret = false } = {}) {
         note(`${name}: ${word}: ${code}`);
       } else {
         note(`${name}: ${word}: ${error?.stack ?? error}`);
-        if (existsSync(PATHS.hands)) pictureIfPossible('end');
+        if (isThere(PATHS.hands)) pictureIfPossible('end');
       }
     } catch {
       // The word is written, and nothing else may reach the log.

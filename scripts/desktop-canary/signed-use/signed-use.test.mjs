@@ -222,7 +222,7 @@ test('nothing leaves the Mac unlocked, or without the network', () => {
   assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)));
   assert.match(
     mac,
-    /sleep \$\{OFF_SECONDS\}; pkill -KILL -f '\^\/Applications\/Tuturuuu'; for one; do/u
+    /sleep \$\{OFF_SECONDS\}; n=0; while \[ \$n -lt 10 \] && pkill -KILL -f '\^\/Applications\/Tuturuuu'; do [^']+; done; for one; do/u
   );
   const end = read('./end.mjs');
   assert.match(
@@ -232,27 +232,118 @@ test('nothing leaves the Mac unlocked, or without the network', () => {
   assert.match(end, /if \(!areGone \|\| !isOn\) throw/u);
 });
 
-test('without a network needs no way out, no answer and enough time', () => {
-  const none = 'Routing tables\n\nInternet:\n127 127.0.0.1 UCS lo0\n';
-  const own = 'default fe80::%utun0 UGcIg utun0\n';
-  const back = 'default 192.168.64.1 UGScg en0\n';
-  const back6 = 'default fe80::1%en0 UGcg en0\n';
-  const facts = { seconds: 100, tables: [none, own], isReached: false };
+test('without a network needs three proofs that agree, and enough time', () => {
+  // As netstat of macOS 26 writes them.
+  const head = 'Destination Gateway Flags Netif Expire\n';
+  const own = 'default      fe80::%utun0      UGcIg      utun0\n';
+  const none = { inet: `${head}127 127.0.0.1 UCS lo0\n`, inet6: head + own };
+  const facts = {
+    seconds: 100,
+    tables: none,
+    path: 'unsatisfied',
+    isReached: false,
+  };
   assert.equal(judgeOff(facts), 'off');
-  // The way out is back, and the one request failed because a look-up is slow.
-  assert.equal(judgeOff({ ...facts, tables: [none + back, own] }), 'on');
-  assert.equal(judgeOff({ ...facts, tables: [none, own + back6] }), 'on');
   assert.equal(judgeOff({ ...facts, isReached: true }), 'on');
+  assert.equal(judgeOff({ ...facts, path: 'satisfied' }), 'on');
+  for (const path of ['unknown', 'no answer', '', undefined])
+    assert.equal(judgeOff({ ...facts, path }), 'unclear');
   for (const seconds of [LAST_SECONDS, OFF_SECONDS, 420, -1, Number.NaN])
     assert.equal(judgeOff({ ...facts, seconds }), 'late');
   assert.ok(LAST_SECONDS < OFF_SECONDS);
-  assert.equal(waysOut(none + own + back + back6).length, 2);
+
+  // A way out is back, and the request failed because a look-up is slow.
+  for (const line of [
+    'default fe80::1%en0 UGcg en0',
+    // A tunnel for everything, not for itself only.
+    'default fe80::%utun0 UGcg utun0',
+    // Another interface than the one that it names.
+    'default fe80::%utun0 UGcIg utun1',
+    'default fe80::%utun0 UGcIg en0',
+    'default fe80::%utun1 UGcIg utun10',
+    // A real address behind a tunnel, and one without flags.
+    'default fe80::1%utun0 UGcIg utun0',
+    'default fd00::1 UGcIg utun0',
+    'default fe80::%utun0 utun0',
+    'default link#7 UCSIg utun0',
+    'default',
+  ]) {
+    const inet6 = `${none.inet6}${line}\n`;
+    assert.equal(
+      judgeOff({ ...facts, tables: { ...none, inet6 } }),
+      'unclear',
+      line
+    );
+  }
+  // For IPv4 no line is one of macOS's own.
+  for (const line of ['default 192.168.64.1 UGScg en0', own.trim()]) {
+    const inet = `${none.inet}${line}\n`;
+    assert.equal(judgeOff({ ...facts, tables: { ...none, inet } }), 'unclear');
+  }
+  // A table that was not read is not an empty one.
+  for (const kind of ['inet', 'inet6'])
+    assert.equal(
+      judgeOff({ ...facts, tables: { ...none, [kind]: '' } }),
+      'unclear'
+    );
+  assert.equal(waysOut(none).length, 0);
+
   // At the restart and after the last thing that is read.
   const use = read('./use.mjs').split('async function keeps(')[1];
   const at = (words) => use.indexOf(words);
   assert.ok(at("'network off at the restart', assertOff") > 0);
   assert.ok(at("'network off at the restart'") < at("'second start'"));
   assert.ok(at("'network still off', assertOff") > at("'after-the-restart'"));
+  assert.match(
+    read('./mac.mjs'),
+    /if \(state !== 'off'\)\n\s+throw new Stop\(NOT_TESTED/u
+  );
+});
+
+test('what could not be read never counts as fine', () => {
+  const mac = read('./mac.mjs');
+  assert.doesNotMatch(mac + read('./end.mjs'), /existsSync/u);
+  assert.match(
+    mac,
+    /if \(error\?\.code === 'ENOENT'\) return false;\n\s+throw error;/u
+  );
+  assert.match(mac, /Number\(pid\) === process\.pid\)\)\n\s+throw new Stop/u);
+  assert.match(
+    mac,
+    /if \(!chains\.list\.length \|\| chains\.first\.length !== 1\)\n\s+throw/u
+  );
+  const removes = mac.split('function removeKeychain()')[1].split('\n}\n')[0];
+  assert.doesNotMatch(removes, /works\(/u);
+  const hands = read('../../desktop-nightly/hands.swift');
+  const prompts = hands.split('words[0] == "prompts"')[1].split('\n}\n')[0];
+  assert.match(prompts, /!open\.isEmpty else \{ end\("no list", 1\) \}/u);
+  assert.match(prompts, /else \{ end\("a window without a name", 1\) \}/u);
+});
+
+test('a page that was not read as a whole never counts as empty', () => {
+  const hands = read('../../desktop-nightly/hands.swift');
+  const whole = hands.split('\nfunc whole(')[1].split('\n}\n')[0];
+  // Only these two answers of macOS mean that there is nothing.
+  assert.deepEqual(whole.match(/case [^:]+: return nil/gu), [
+    'case .noValue, .attributeUnsupported: return nil',
+  ]);
+  assert.match(whole, /default: isRead = false; return nil/u);
+  assert.match(whole, /if at >= 20000 \{ return nil \}/u);
+  assert.match(whole, /if !isRead \{ return nil \}/u);
+  const only = hands.split('case "only" where')[1].split('\ncase ')[0];
+  assert.match(only, /if let texts = whole\(app\)/u);
+  assert.ok(only.indexOf('"both", 3') < only.indexOf('"only", 0'));
+  assert.match(only, /end\("unclear", 1\)$/u);
+  const mac = read('./mac.mjs').split('  hasOnly(')[1].split('\n  }\n')[0];
+  assert.match(
+    mac,
+    /status === 0 && stdout\.trim\(\) === 'only'\) return true/u
+  );
+  assert.match(mac, /throw new Stop\(NOT_TESTED, [^)]+\);$/u);
+  assert.match(
+    read('./use.mjs'),
+    /hasOnly\('\^Nothing planned today', '\^Start on this Mac\$'\)/u
+  );
 });
 
 test('a step with a secret keeps no error, address or picture', () => {
