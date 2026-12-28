@@ -7,7 +7,10 @@ function assertPackagePreparation({
   publishJob,
 }) {
   if (packagePath === 'packages/sdk') {
-    assert.match(prepareJob, /SOURCE_SHA: \$\{\{ github.sha \}\}/);
+    assert.match(
+      prepareJob,
+      /SOURCE_SHA: \$\{\{ inputs\.source_sha \|\| github\.sha \}\}/
+    );
     assert.match(
       prepareJob,
       /QUALIFICATION_OUTPUT: \$\{\{ runner.temp \}\}\/tuturuuu-sdk-package/
