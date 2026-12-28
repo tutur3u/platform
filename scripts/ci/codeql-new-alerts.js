@@ -171,7 +171,97 @@ async function completedMainCodeql(api, repo, sha) {
   return false;
 }
 
-async function baselineSarif({ category, headSha, ref, repo }) {
+function ancestor(sha, base) {
+  const check = child.spawnSync(
+    'git',
+    ['merge-base', '--is-ancestor', sha, base],
+    { stdio: 'ignore' }
+  );
+  if (check.status !== 0 && check.status !== 1)
+    throw new Error('Cannot verify baseline ancestry');
+  return check.status === 0;
+}
+
+// Match the analysis timestamp to the actual producer, not another check
+// that finished on the same commit. A scheduled scan uploads inside analyze.
+async function completedProducer(api, repo, analysis) {
+  const sha = analysis.commit_sha;
+  const time = Date.parse(analysis.created_at);
+  const workflow = baselineWorkflows.find(
+    ({ file }) =>
+      analysis.analysis_key === '.github/workflows/' + file + ':analyze'
+  );
+  if (!workflow || !Number.isFinite(time) || analysis.ref !== 'refs/heads/main')
+    return false;
+  const nightly = workflow.file === 'security-checks.yaml';
+  const category = analysis.category.slice('/language:'.length);
+  const name = (nightly ? 'codeql / ' : '') + 'Analyze (' + category + ')';
+  const root = api + '/repos/' + repo + '/actions';
+  const accept = 'application/vnd.github+json';
+  const runs = await github(
+    root +
+      '/workflows/' +
+      workflow.file +
+      '/runs?head_sha=' +
+      sha +
+      '&status=completed&per_page=100',
+    accept
+  );
+  for (const r of runs.workflow_runs) {
+    if (
+      r.head_sha !== sha ||
+      r.head_branch !== 'main' ||
+      r.path !== '.github/workflows/' + workflow.file ||
+      !(workflow.events ?? ['push', 'workflow_dispatch']).includes(r.event) ||
+      !['success', 'failure'].includes(r.conclusion) ||
+      r.status !== 'completed' ||
+      !Number.isSafeInteger(r.id) ||
+      !Number.isSafeInteger(r.run_attempt) ||
+      !(
+        Date.parse(r.run_started_at) <= time && time <= Date.parse(r.updated_at)
+      )
+    )
+      continue;
+    const jobs = await github(
+      root +
+        '/runs/' +
+        r.id +
+        '/attempts/' +
+        r.run_attempt +
+        '/jobs?per_page=100',
+      accept
+    );
+    const matches = jobs.jobs.filter((j) => j.name === name);
+    if (matches.length !== 1 || jobs.total_count !== jobs.jobs.length) continue;
+    const [job] = matches;
+    if (
+      job.head_sha !== sha ||
+      job.run_id !== r.id ||
+      job.run_attempt !== r.run_attempt ||
+      job.status !== 'completed' ||
+      !['success', 'failure'].includes(job.conclusion)
+    )
+      continue;
+    const step = (name) => {
+      const steps = job.steps.filter((s) => s.name === name);
+      return steps.length === 1 && steps[0].conclusion === 'success'
+        ? steps[0]
+        : null;
+    };
+    const analyze = step('Perform CodeQL analysis');
+    const upload = nightly ? analyze : step('Upload main CodeQL results');
+    if (
+      analyze &&
+      upload &&
+      Date.parse(upload.started_at) <= time &&
+      time <= Date.parse(upload.completed_at)
+    )
+      return true;
+  }
+  return false;
+}
+
+async function baselineSarif({ category, headSha, ref, repo, queueBase }) {
   const api = (env.GITHUB_API_URL || 'https://api.github.com').replace(
     /\/$/u,
     ''
@@ -197,7 +287,12 @@ async function baselineSarif({ category, headSha, ref, repo }) {
       if (!/^[0-9a-f]{40}$/u.test(candidate.commit_sha ?? '')) continue;
       // A finished attempt can upload SARIF for this SHA after a failed gate.
       if (candidate.commit_sha === headSha) continue;
-      if (!(await completedMainCodeql(api, repo, candidate.commit_sha)))
+      if (
+        queueBase
+          ? !ancestor(candidate.commit_sha, queueBase) ||
+            !(await completedProducer(api, repo, candidate))
+          : !(await completedMainCodeql(api, repo, candidate.commit_sha))
+      )
         continue;
       analysis = candidate;
       break;
@@ -245,9 +340,72 @@ function readHeadSarif(sarifDir) {
   });
 }
 
+function requireComplete(sarif, category, sha, local) {
+  const invalid = () => {
+    throw new Error('Incomplete CodeQL analysis');
+  };
+  if (!Array.isArray(sarif?.runs) || !sarif.runs.length) invalid();
+  for (const run of sarif.runs) {
+    const id = run?.automationDetails?.id;
+    if (
+      (id !== category && id !== category + '/') ||
+      run?.tool?.driver?.name !== 'CodeQL' ||
+      !Array.isArray(run.results)
+    )
+      invalid();
+    const rules = [run.tool.driver, ...(run.tool.extensions ?? [])].flatMap(
+      (pack) => pack.rules ?? []
+    );
+    const ids = new Set(rules.map((rule) => rule.id).filter(Boolean));
+    if (!ids.size) invalid();
+    // GitHub's SARIF representation can omit invocations. In that case the
+    // producing language and upload steps were verified via the Actions API.
+    if (local || run.invocations !== undefined) {
+      if (
+        !Array.isArray(run.invocations) ||
+        !run.invocations.length ||
+        !run.invocations.every((i) => i?.executionSuccessful === true)
+      )
+        invalid();
+    }
+    for (const info of run.versionControlProvenance ?? []) {
+      if (
+        (info.revisionId && info.revisionId !== sha) ||
+        (info.branch &&
+          info.branch !== (local ? env.GITHUB_REF : env.BASELINE_REF)) ||
+        (info.repositoryUri &&
+          info.repositoryUri.replace(/\.git$/u, '') !==
+            'https://github.com/' + env.GITHUB_REPOSITORY)
+      )
+        invalid();
+    }
+    for (const item of run.results) {
+      const loc = item?.locations?.[0]?.physicalLocation?.artifactLocation;
+      const indexed = run.artifacts?.[loc?.index]?.location?.uri;
+      if (
+        !ids.has(item?.ruleId ?? item?.rule?.id) ||
+        !(loc?.uri || indexed) ||
+        (loc.uri && indexed && loc.uri !== indexed)
+      )
+        invalid();
+    }
+  }
+}
+
 async function main(argv = process.argv.slice(2)) {
-  const [sarifDir, category] = argv;
+  const [sarifDir, category, mode, queueBase] = argv;
+  const strict = mode === '--queue-receipt';
   const head = { runs: readHeadSarif(sarifDir).flatMap(({ runs }) => runs) };
+  if (strict) {
+    requireComplete(head, category, env.GITHUB_SHA, true);
+    if (
+      !/^[a-f0-9]{40}$/u.test(queueBase ?? '') ||
+      !/^[a-f0-9]{40}$/u.test(env.GITHUB_SHA ?? '') ||
+      env.BASELINE_REF !== 'refs/heads/main' ||
+      !/^\/language:(actions|javascript-typescript|python)$/u.test(category)
+    )
+      throw new Error('Invalid queue comparison inputs');
+  }
   const headHigh = findings(head).filter(
     ({ severity }) => severity >= highSeverity
   );
@@ -259,13 +417,23 @@ async function main(argv = process.argv.slice(2)) {
       headSha: env.GITHUB_SHA,
       ref: env.BASELINE_REF,
       repo: env.GITHUB_REPOSITORY,
+      queueBase: strict ? queueBase : undefined,
     });
+    if (strict) requireComplete(base.sarif, category, base.commitSha, false);
     baselineCommit = base.commitSha;
     fresh = newHighFindings(head, base.sarif);
   } catch (error) {
+    if (strict) throw new Error('Queue baseline unavailable or incomplete');
     // Without a baseline nothing proves a high result pre-existed.
     console.error(`CodeQL baseline unavailable: ${error.message}`);
     fresh = headHigh;
+  }
+  if (strict) {
+    console.log(
+      `compared ${baselineCommit} ${env.GITHUB_SHA} ${category} ${fresh.length}`
+    );
+    if (fresh.length) process.exitCode = 1;
+    return;
   }
   console.log(
     `${category}: ${headHigh.length} high/critical result(s) at head, ${fresh.length} not in the ${env.BASELINE_REF} baseline (${baselineCommit}).`

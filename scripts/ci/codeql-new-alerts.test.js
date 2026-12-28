@@ -64,7 +64,10 @@ test('rules with unreadable severities count as high', () => {
   assert.deepEqual(actual, severityCases.blocking);
 });
 
-function harness(t, { analyses, baseline, baselines, head, headSha, runs }) {
+function harness(
+  t,
+  { analyses, baseline, baselines, head, headSha, runs, jobs }
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codeql-new-alerts-'));
   t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
   fs.writeFileSync(
@@ -97,6 +100,11 @@ function harness(t, { analyses, baseline, baselines, head, headSha, runs }) {
   const requests = [];
   t.mock.method(global, 'fetch', async (url) => {
     requests.push(String(url));
+    if (jobs && String(url).includes('/attempts/1/jobs?'))
+      return {
+        ok: true,
+        json: async () => ({ jobs, total_count: jobs.length }),
+      };
     const parsed = new URL(url);
     if (String(url).includes('/actions/workflows/')) {
       const sha = parsed.searchParams.get('head_sha');
@@ -403,3 +411,180 @@ test('each baseline result covers only one occurrence, with exact paths first', 
     []
   );
 });
+
+const queueSha = 'b'.repeat(40);
+const queueBase = 'c'.repeat(40);
+const baseSha = 'a'.repeat(40);
+const category = '/language:python';
+const queueArgs = (dir) => [dir, category, '--queue-receipt', queueBase];
+const stamp = '2026-01-01T01:00:00Z';
+
+// Local output carries invocations. GitHub returns category with a trailing
+// slash and rules in extensions, and can omit invocations.
+function complete(results, local = true) {
+  return {
+    runs: [
+      {
+        automationDetails: { id: category + (local ? '' : '/') },
+        tool: { driver: { name: 'CodeQL' }, extensions: [{ rules }] },
+        ...(local ? { invocations: [{ executionSuccessful: true }] } : {}),
+        versionControlProvenance: [{ revisionId: local ? queueSha : baseSha }],
+        results,
+      },
+    ],
+  };
+}
+function queueHarness(
+  t,
+  {
+    baseline = complete([], false),
+    head = complete([]),
+    empty = false,
+    cancelled = false,
+    skipped = false,
+    nightly = false,
+  } = {}
+) {
+  const workflow = nightly ? 'security-checks.yaml' : 'codeql.yml';
+  const analysis = {
+    category,
+    id: 1,
+    ref: 'refs/heads/main',
+    analysis_key: '.github/workflows/' + workflow + ':analyze',
+    created_at: stamp,
+  };
+  const producer = {
+    id: 1,
+    path: '.github/workflows/' + workflow,
+    head_sha: baseSha,
+    head_branch: 'main',
+    run_attempt: 1,
+    event: nightly ? 'schedule' : 'push',
+    status: 'completed',
+    conclusion: cancelled ? 'cancelled' : 'success',
+    run_started_at: stamp,
+    updated_at: stamp,
+  };
+  const jobs = [
+    {
+      name: (nightly ? 'codeql / ' : '') + 'Analyze (python)',
+      run_id: 1,
+      run_attempt: 1,
+      head_sha: baseSha,
+      status: 'completed',
+      conclusion: 'success',
+      steps: [
+        {
+          name: 'Perform CodeQL analysis',
+          conclusion: skipped ? 'skipped' : 'success',
+          started_at: stamp,
+          completed_at: stamp,
+        },
+        {
+          name: 'Upload main CodeQL results',
+          conclusion: nightly || skipped ? 'skipped' : 'success',
+          started_at: stamp,
+          completed_at: stamp,
+        },
+      ],
+    },
+  ];
+  const run = harness(t, {
+    jobs,
+    analyses: empty
+      ? []
+      : [[{ ...analysis, commit_sha: 'd'.repeat(40) }, analysis]],
+    baseline,
+    head,
+    headSha: queueSha,
+    runs: {
+      ['security-checks.yaml|' + baseSha]: nightly ? [producer] : [],
+      ['codeql.yml|' + baseSha]: nightly
+        ? [{ ...producer, event: 'push', path: '.github/workflows/codeql.yml' }]
+        : [producer],
+    },
+  });
+  t.mock.method(require('node:child_process'), 'spawnSync', (_cmd, args) => ({
+    status: args[2] === baseSha && args[3] === queueBase ? 0 : 1,
+  }));
+  return run;
+}
+for (const [label, options] of [
+  ['missing baseline', { empty: true }],
+  ['empty baseline', { baseline: { runs: [] } }],
+  ['empty head', { head: { runs: [] } }],
+  [
+    'empty report',
+    { head: { runs: [{ tool: { driver: { name: 'CodeQL' } }, results: [] }] } },
+  ],
+  ['skipped language', { skipped: true }],
+  [
+    'cancelled nightly and separate skipped push',
+    { nightly: true, cancelled: true, skipped: true },
+  ],
+]) {
+  test('queue refuses ' + label, async (t) => {
+    const run = queueHarness(t, options);
+    await assert.rejects(main(queueArgs(run.dir)), /unavailable|incomplete/i);
+    assert.equal(run.output(), '');
+  });
+}
+for (const [label, mutate] of [
+  [
+    'swapped category',
+    (r) => {
+      r.automationDetails.id = '/language:actions/';
+    },
+  ],
+  [
+    'missing invocation',
+    (r) => {
+      delete r.invocations;
+    },
+  ],
+  [
+    'failed invocation',
+    (r) => {
+      r.invocations[0].executionSuccessful = false;
+    },
+  ],
+  [
+    'empty rules',
+    (r) => {
+      r.tool.extensions = [];
+    },
+  ],
+  [
+    'wrong revision',
+    (r) => {
+      r.versionControlProvenance[0].revisionId = baseSha;
+    },
+  ],
+]) {
+  test('queue refuses ' + label, async (t) => {
+    const head = complete([]);
+    mutate(head.runs[0]);
+    const run = queueHarness(t, { head });
+    await assert.rejects(main(queueArgs(run.dir)), /incomplete/i);
+    assert.equal(run.output(), '');
+  });
+}
+for (const count of [0, 1]) {
+  test(
+    'real queue receipt binds both commits and discloses only counts, new=' +
+      count,
+    async (t) => {
+      const run = queueHarness(t, {
+        nightly: count === 0,
+        head: complete(count ? [result('py/high', 'private')] : []),
+      });
+      await main(queueArgs(run.dir));
+      assert.equal(
+        run.output(),
+        `compared ${baseSha} ${queueSha} /language:python ${count}`
+      );
+      assert.equal(process.exitCode, count ? 1 : undefined);
+      assert.ok(run.requests.every((url) => !url.includes('d'.repeat(40))));
+    }
+  );
+}
