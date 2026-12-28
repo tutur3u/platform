@@ -12822,7 +12822,7 @@
       "download": "Tải tệp JSON",
       "empty": "Bảng này chưa có nút nào.",
       "fit": "Vừa khung",
-      "hiveUnavailable": "Hive hiện không khả dụng.",
+      "hiveUnavailable": "Hive không khả dụng trong bảng điều khiển này.",
       "left": "Di chuyển sang trái",
       "readOnly": "Chỉ đọc",
       "right": "Di chuyển sang phải",

@@ -62,7 +62,11 @@ node to read its full text and relationships. Download JSON saves the
 current graph locally, including links, groups and tags. It excludes AI
 patch history. Keep the file private.
 
-The dashboard uses only the board list and graph GET endpoints. Opening an
+The dashboard hides board data and export controls while it rechecks access.
+Its board list and graph GET requests supply the expected account. The server
+checks it against the authenticated account and returns the resolved workspace.
+A changed account, missing confirmation or mismatched board blocks the view.
+Clients that omit the recovery header keep the existing response. Opening an
 empty workspace creates nothing. Editing and autosave stay unavailable until
 writes can check both edit permission and the board version. The Web dashboard
 tests in `mind/worlds-redirect.test.ts` and `mind/mind-recovery.test.tsx`

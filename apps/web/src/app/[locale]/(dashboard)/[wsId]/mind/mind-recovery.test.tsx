@@ -1,12 +1,23 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MindRecovery } from './mind-recovery';
 
 const api = vi.hoisted(() => ({
+  flow: vi.fn(),
   listMindBoards: vi.fn(),
   getMindBoardGraphSnapshot: vi.fn(),
 }));
@@ -20,16 +31,20 @@ vi.mock('@xyflow/react', () => ({
   Background: () => null,
   MarkerType: { ArrowClosed: 'arrowclosed' },
   useReactFlow: () => ({}),
-  ReactFlow: ({
-    nodes,
-  }: {
+  ReactFlow: (props: {
     nodes: { id: string; data: { label: ReactNode } }[];
-  }) => nodes.map((node) => <div key={node.id}>{node.data.label}</div>),
+  }) => {
+    api.flow(props);
+    return props.nodes.map((node) => (
+      <div key={node.id}>{node.data.label}</div>
+    ));
+  },
 }));
 
 const wsId = '11111111-1111-4111-8111-111111111111';
 const other = '22222222-2222-4222-8222-222222222222';
 const boardId = '33333333-3333-4333-8333-333333333333';
+const recoveryScope = { actorId: 'member', workspaceId: wsId };
 const board = {
   id: boardId,
   wsId,
@@ -62,6 +77,7 @@ function open(id: string, selected?: string) {
 
 afterEach(() => {
   cleanup();
+  focusManager.setFocused(undefined);
   vi.restoreAllMocks();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
@@ -69,8 +85,11 @@ afterEach(() => {
 
 it('lists existing boards and clears them immediately when switching workspaces', async () => {
   api.listMindBoards
-    .mockResolvedValueOnce({ boards: [board] })
-    .mockResolvedValueOnce({ boards: [] });
+    .mockResolvedValueOnce({ recoveryScope, boards: [board] })
+    .mockResolvedValueOnce({
+      recoveryScope: { ...recoveryScope, workspaceId: other },
+      boards: [],
+    });
   const change = open(wsId);
   expect((await screen.findByRole('link')).getAttribute('href')).toBe(
     `/${wsId}/mind/boards/${boardId}`
@@ -98,17 +117,33 @@ it('loads the graph alone and exports only graph fields on explicit action', asy
     .mockImplementation(() => {});
   api.getMindBoardGraphSnapshot.mockResolvedValue({
     ...graph,
+    recoveryScope,
     patches: ['excluded'],
   });
   open(wsId, boardId);
   await screen.findByText('First note');
+  expect(api.flow).toHaveBeenCalledWith(
+    expect.objectContaining({
+      nodesDraggable: false,
+      nodesConnectable: false,
+      edgesReconnectable: false,
+      elementsSelectable: false,
+      nodesFocusable: false,
+      edgesFocusable: false,
+      deleteKeyCode: null,
+      disableKeyboardA11y: true,
+    })
+  );
   fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
   await screen.findByText('Second note');
   expect(screen.queryByText('First note')).toBeNull();
   expect(api.getMindBoardGraphSnapshot).toHaveBeenCalledExactlyOnceWith(
     wsId,
     boardId,
-    expect.objectContaining({ maxRetries: 0 })
+    expect.objectContaining({
+      maxRetries: 0,
+      defaultHeaders: { 'X-Mind-Recovery-Actor': 'member' },
+    })
   );
   expect(api.listMindBoards).not.toHaveBeenCalled();
   expect(create).not.toHaveBeenCalled();
@@ -127,7 +162,11 @@ it.each([
   { ...board, wsId: other },
   { ...board, id: other },
 ])('rejects an out-of-scope graph', async (wrong) => {
-  api.getMindBoardGraphSnapshot.mockResolvedValue({ ...graph, board: wrong });
+  api.getMindBoardGraphSnapshot.mockResolvedValue({
+    ...graph,
+    recoveryScope,
+    board: wrong,
+  });
   open(wsId, boardId);
   await screen.findByText('recovery.unavailable');
   expect(screen.queryByText(board.title)).toBeNull();
@@ -137,10 +176,76 @@ it.each([
 it('hides access errors and allows retry into an empty graph', async () => {
   api.getMindBoardGraphSnapshot
     .mockRejectedValueOnce(new InternalApiError('private', 403))
-    .mockResolvedValueOnce({ ...graph, nodes: [] });
+    .mockResolvedValueOnce({ ...graph, recoveryScope, nodes: [] });
   open(wsId, boardId);
   await screen.findByText('recovery.unavailable');
   expect(screen.queryByText('private')).toBeNull();
   fireEvent.click(screen.getByText('actions.retry'));
   await screen.findByText('recovery.empty');
 });
+
+async function returnToTab() {
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+}
+
+it('removes graph, notes and export while a second GET is pending and after a 403', async () => {
+  const pending = Promise.withResolvers<never>();
+  api.getMindBoardGraphSnapshot
+    .mockResolvedValueOnce({ ...graph, recoveryScope })
+    .mockReturnValueOnce(pending.promise);
+  open('personal', boardId);
+  await screen.findByText('First note');
+  expect(screen.getByText('recovery.download')).toBeTruthy();
+  await returnToTab();
+  await screen.findByText('loadingBoard');
+  expect(api.getMindBoardGraphSnapshot).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(board.title)).toBeNull();
+  expect(screen.queryByText('First note')).toBeNull();
+  expect(screen.queryByText('recovery.download')).toBeNull();
+  pending.reject(new InternalApiError('private', 403));
+  await screen.findByText('recovery.unavailable');
+  expect(screen.queryByText('First note')).toBeNull();
+  expect(screen.queryByText('recovery.download')).toBeNull();
+});
+
+it('rejects a second account’s personal list when the dashboard actor has not changed', async () => {
+  const pending = Promise.withResolvers<unknown>();
+  api.listMindBoards
+    .mockResolvedValueOnce({ recoveryScope, boards: [board] })
+    .mockReturnValueOnce(pending.promise);
+  open('personal');
+  await screen.findByText(board.title);
+  await returnToTab();
+  await screen.findByText('loadingBoards');
+  expect(api.listMindBoards).toHaveBeenCalledTimes(2);
+  expect(api.listMindBoards).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      workspaceId: 'personal',
+      defaultHeaders: { 'X-Mind-Recovery-Actor': 'member' },
+    })
+  );
+  expect(screen.queryByText(board.title)).toBeNull();
+  pending.resolve({
+    recoveryScope: { actorId: 'other', workspaceId: other },
+    boards: [{ ...board, wsId: other, title: 'Other account' }],
+  });
+  await screen.findByText('recovery.unavailable');
+  expect(screen.queryByText('Other account')).toBeNull();
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it.each([
+  { boards: [board] },
+  { recoveryScope, boards: [{ ...board, wsId: other }] },
+])(
+  'fails closed without a matching server workspace for a handle',
+  async (response) => {
+    api.listMindBoards.mockResolvedValue(response);
+    open('personal');
+    await screen.findByText('recovery.unavailable');
+    expect(screen.queryByRole('link')).toBeNull();
+  }
+);

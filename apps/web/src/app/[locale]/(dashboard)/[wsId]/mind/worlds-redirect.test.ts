@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import en from '../../../../../../messages/en.json';
+import viMessages from '../../../../../../messages/vi.json';
 import HivePage from '../hive/page';
 import MindBoardPage from './boards/[boardId]/page';
 import MindPage from './page';
 
-const { redirect, isFeatureEnabled } = vi.hoisted(() => ({
+const { redirect, isFeatureEnabled, getTranslations } = vi.hoisted(() => ({
+  getTranslations: vi.fn(),
   isFeatureEnabled: vi.fn(),
   redirect: vi.fn((url: string) => {
     throw new Error(url);
@@ -12,7 +15,7 @@ const { redirect, isFeatureEnabled } = vi.hoisted(() => ({
 
 vi.mock('./mind-recovery', () => ({ MindRecovery: () => null }));
 vi.mock('next-intl/server', () => ({
-  getTranslations: async () => (key: string) => key,
+  getTranslations,
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ redirect }));
@@ -46,6 +49,9 @@ const redirects = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getTranslations.mockResolvedValue(
+    (key: keyof typeof en.mind.recovery) => en.mind.recovery[key]
+  );
   isFeatureEnabled.mockResolvedValue(true);
   vi.stubEnv('NODE_ENV', 'production');
   for (const key of [
@@ -69,7 +75,7 @@ it.each(redirects)(
     const result = await page({ params: Promise.resolve({ wsId, boardId }) });
     expect(redirect).not.toHaveBeenCalled();
     if (name === 'Hive') {
-      expect(result.props.children).toBe('hiveUnavailable');
+      expect(result.props.children).toBe(en.mind.recovery.hiveUnavailable);
     } else {
       expect(result.props).toEqual(
         name === 'Mind' ? { wsId } : { wsId, boardId }
@@ -99,5 +105,36 @@ it.each(redirects)(
       page({ params: Promise.resolve({ wsId, boardId }) })
     ).rejects.toThrow(mounted);
     expect(redirect).toHaveBeenCalledExactlyOnceWith(mounted);
+  }
+);
+
+it.each([
+  {
+    locale: 'en',
+    messages: en,
+    expected: 'Hive is unavailable in this dashboard.',
+  },
+  {
+    locale: 'vi',
+    messages: viMessages,
+    expected: 'Hive không khả dụng trong bảng điều khiển này.',
+  },
+])(
+  'limits the $locale Hive fallback to this dashboard for disabled and failed lookups',
+  async ({ messages, expected }) => {
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
+    getTranslations.mockResolvedValue(
+      (key: keyof typeof messages.mind.recovery) => messages.mind.recovery[key]
+    );
+    isFeatureEnabled
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('lookup failed'));
+    for (const attempt of [1, 2]) {
+      const result = await HivePage({ params: Promise.resolve({ wsId }) });
+      expect(isFeatureEnabled).toHaveBeenCalledTimes(attempt);
+      expect(getTranslations).toHaveBeenCalledWith('mind.recovery');
+      expect(result.props.children).toBe(expected);
+      expect(redirect).not.toHaveBeenCalled();
+    }
   }
 );

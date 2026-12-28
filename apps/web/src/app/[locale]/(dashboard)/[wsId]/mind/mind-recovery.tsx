@@ -1,6 +1,6 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import type { MindBoardSnapshot } from '@tuturuuu/types/db';
 import { Badge } from '@tuturuuu/ui/badge';
@@ -28,8 +28,15 @@ function downloadGraph(graph: MindBoardSnapshot) {
 export function MindRecovery({ wsId, boardId }: MindRoute) {
   const t = useTranslations('mind');
   const actor = useWorkspaceActor();
+  const client = useQueryClient();
+  const queryKey = [
+    'mind-recovery',
+    actor?.actorId,
+    wsId,
+    boardId ?? null,
+  ] as const;
   const query = useQuery({
-    queryKey: ['mind-recovery', actor?.actorId, wsId, boardId ?? null],
+    queryKey,
     enabled: !!actor,
     gcTime: 0,
     staleTime: 0,
@@ -37,9 +44,10 @@ export function MindRecovery({ wsId, boardId }: MindRoute) {
     retry: false,
     placeholderData: undefined,
     queryFn: async ({ signal }) => {
-      actor?.assertActive();
-      const data = await readMind({ wsId, boardId }, signal);
-      actor?.assertActive();
+      if (!actor) throw new InternalApiError('Missing actor', 403);
+      actor.assertActive();
+      const data = await readMind({ wsId, boardId }, actor.actorId, signal);
+      actor.assertActive();
       return data;
     },
   });
@@ -47,7 +55,10 @@ export function MindRecovery({ wsId, boardId }: MindRoute) {
   const loading = (
     <p role="status">{t(boardId ? 'loadingBoard' : 'loadingBoards')}</p>
   );
-  const data = query.isSuccess && actor ? query.data : undefined;
+  const data =
+    query.isSuccess && query.fetchStatus === 'idle' && actor
+      ? query.data
+      : undefined;
   const graph = data?.kind === 'graph' ? data.graph : undefined;
   const denied =
     !actor ||
@@ -70,7 +81,16 @@ export function MindRecovery({ wsId, boardId }: MindRoute) {
           <Button
             variant="outline"
             onClick={() => {
-              actor?.assertActive();
+              // A refetch can start before React commits the loading state.
+              const current = client.getQueryState(queryKey);
+              if (
+                !actor ||
+                current?.fetchStatus !== 'idle' ||
+                current.status !== 'success' ||
+                current.data !== data
+              )
+                return;
+              actor.assertActive();
               downloadGraph(graph);
             }}
           >

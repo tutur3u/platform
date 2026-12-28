@@ -8,17 +8,43 @@ import { z } from 'zod';
 
 export type MindRoute = { wsId: string; boardId?: string };
 
+const recoveryScope = z.object({
+  recoveryScope: z.object({ actorId: z.string(), workspaceId: z.guid() }),
+});
+
+function verifiedWorkspace(
+  response: unknown,
+  actorId: string,
+  workspaceId: string
+) {
+  const result = recoveryScope.safeParse(response);
+  const expected = z.guid().safeParse(workspaceId.toLowerCase());
+  if (
+    !result.success ||
+    result.data.recoveryScope.actorId !== actorId ||
+    (expected.success &&
+      result.data.recoveryScope.workspaceId !== expected.data)
+  ) {
+    throw new InternalApiError('Invalid recovery scope', 403);
+  }
+  return result.data.recoveryScope.workspaceId;
+}
+
 export async function readMind(
   { wsId, boardId }: MindRoute,
+  actorId: string,
   signal: AbortSignal
 ) {
   const workspaceId = resolveWorkspaceId(wsId);
-  const options = { signal, maxRetries: 0 };
-  // The API resolves personal and workspace handles after authentication.
-  const expected = z.guid().safeParse(workspaceId.toLowerCase());
+  const options = {
+    signal,
+    maxRetries: 0,
+    defaultHeaders: { 'X-Mind-Recovery-Actor': actorId },
+  };
   if (boardId === undefined) {
-    const { boards } = await listMindBoards({ ...options, workspaceId });
-    const scope = expected.success ? expected.data : boards[0]?.wsId;
+    const response = await listMindBoards({ ...options, workspaceId });
+    const scope = verifiedWorkspace(response, actorId, workspaceId);
+    const { boards } = response;
     if (
       boards.some(
         (board) => board.wsId !== scope || !z.guid().safeParse(board.id).success
@@ -31,12 +57,14 @@ export async function readMind(
   if (!z.guid().safeParse(boardId).success) {
     throw new InternalApiError('Invalid board', 404);
   }
-  const { board, edges, groups, links, nodes, tags } =
-    await getMindBoardGraphSnapshot(workspaceId, boardId, options);
-  if (
-    board.id !== boardId.toLowerCase() ||
-    (expected.success && board.wsId !== expected.data)
-  ) {
+  const response = await getMindBoardGraphSnapshot(
+    workspaceId,
+    boardId,
+    options
+  );
+  const scope = verifiedWorkspace(response, actorId, workspaceId);
+  const { board, edges, groups, links, nodes, tags } = response;
+  if (board.id !== boardId.toLowerCase() || board.wsId !== scope) {
     throw new InternalApiError('Invalid board scope', 404);
   }
   return {

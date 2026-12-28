@@ -12822,7 +12822,7 @@
       "download": "Download JSON",
       "empty": "This board has no nodes.",
       "fit": "Fit board",
-      "hiveUnavailable": "Hive is currently unavailable.",
+      "hiveUnavailable": "Hive is unavailable in this dashboard.",
       "left": "Pan left",
       "readOnly": "Read only",
       "right": "Pan right",
