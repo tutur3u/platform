@@ -129,3 +129,22 @@ test('a serial skip requires a later execution unless explicitly skipped', () =>
   report.stats.expected = 1;
   assert.deepEqual(evaluateNightly(plan, report, 0), []);
 });
+
+test('single-label matcher differences still block on browser closure', () => {
+  for (const message of [
+    'Error: invitation\n\nexpect(received).toBeTruthy()\n\nReceived: false',
+    'Error: expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not ""',
+    'Error: expect(locator).toBeVisible() failed\n\nExpected: visible\nError: element(s) not found',
+  ]) {
+    const { plan, report, result, entry } = fixture();
+    result.errors[0].message = message;
+    assert.equal(evaluateNightly(plan, report, 1).length, 1);
+    entry.results.push({ status: 'passed' });
+    entry.status = 'flaky';
+    report.stats.unexpected = 0;
+    report.stats.flaky = 1;
+    assert.deepEqual(evaluateNightly(plan, report, 0), []);
+    result.errors[0].message += '\nCall log:\nBrowser closed';
+    assert.throws(() => evaluateNightly(plan, report, 0));
+  }
+});

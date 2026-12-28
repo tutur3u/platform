@@ -11,10 +11,19 @@ function assertMismatch(error) {
     /(?:browser|page|context|target|connection|session|worker).*?(?:closed|crash|disconnect|terminated|exited)|ECONN|ERR_NETWORK|out of memory|SIGKILL|SIGTERM|test timeout|execution context was destroyed/i
   );
   // Playwright may prepend a custom assertion description.
-  assert.match(message, /^(?:Error: )?expect\(.*?\)\.(?:not\.)?to[A-Z]/m);
   const details = message.split('Call log:')[0];
-  assert.match(details, /^(?:- )?Expected(?:[: ]|$)/m);
-  assert.match(details, /^(?:\+ )?Received(?:[: ]|$)/m);
+  const header = /^(?:Error: )?expect\(.*?\)\.(not\.)?(to\w+)\(/m.exec(details);
+  assert.ok(header, 'Missing assertion header');
+  const body = details.slice(header.index + header[0].length);
+  const expected = /^(?:- )?Expected(?:[: ]|$)/m.test(body);
+  const received = /^(?:\+ )?Received(?:[: ]|$)/m.test(body);
+  if (expected && received) return;
+  if (/^toBe(?:Truthy|Falsy|Defined|Undefined|Null|NaN)$/.test(header[2]))
+    return assert.match(body, /^Received: .+/m);
+  if (header[1] && header[2] === 'toBe')
+    return assert.match(body, /^Expected: not .+/m);
+  assert.ok(expected && header[0].includes('expect(locator)'));
+  assert.match(body, /^Error: element\(s\) not found$/m);
 }
 
 function evaluateNightly(plan, report, code) {
