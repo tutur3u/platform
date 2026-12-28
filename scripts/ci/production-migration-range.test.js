@@ -466,7 +466,17 @@ for (const {
       const calls = join(data.dir, 'supabase-calls');
       writeFileSync(
         join(data.dir, 'supabase'),
-        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n',
+        `#!/bin/sh
+echo "$*" >> "$CALLS"
+if [ "$1" = migration ]; then
+  cat <<'LEDGER'
+Local | Remote | Time (UTC)
+------|--------|-----------
+20261205000000 | 20261205000000 | 2026-12-05 00:00:00
+20261206000000 | | 2026-12-06 00:00:00
+LEDGER
+fi
+`,
         { mode: 0o755 }
       );
       const result = spawnSync('bash', ['-e', '-c', mutation.run], {
@@ -474,6 +484,10 @@ for (const {
         env: {
           PATH: `${data.dir}:${process.env.PATH}`,
           CALLS: calls,
+          BASE_SHA: data.base,
+          GITHUB_SHA: target,
+          GITHUB_WORKSPACE: repoRoot,
+          EXPECTED_PENDING_VERSIONS: '["20261206000000"]',
           HAS_MIGRATIONS: renderTemplate(mutation.env.HAS_MIGRATIONS, scope),
           PRODUCTION_PROJECT_ID: 'nzamlzqfdwaaxdefwraj',
         },
@@ -482,7 +496,9 @@ for (const {
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(readFileSync(calls, 'utf8').trimEnd().split('\n'), [
         'link --project-ref nzamlzqfdwaaxdefwraj',
-        ...(pending ? ['db push --remote --include-all --yes'] : []),
+        ...(pending
+          ? ['migration list --remote', 'db push --remote --include-all --yes']
+          : []),
       ]);
     }
     scope.steps.migration_diff.outputs = {};
@@ -533,4 +549,87 @@ test('a requested sync fails visibly when prerequisites cannot admit a writer', 
   assert.equal(evaluateExpression(proof.if, scope), false);
   scope.inputs.list_only = true;
   assert.equal(evaluateExpression(proof.if, scope), true);
+});
+
+test('only a protected manual main run may write after readiness', () => {
+  const { deploy } = readWorkflow(workflowName).jobs;
+  const github = {
+    repository: 'tutur3u/platform',
+    ref: 'refs/heads/main',
+    sha: 'a'.repeat(40),
+    event_name: 'workflow_dispatch',
+    ref_protected: true,
+    run_attempt: 1,
+  };
+  const admits = (overrides, inputs = {}) =>
+    evaluateExpression(deploy.if, {
+      github: { ...github, ...overrides },
+      inputs: {
+        expected_sha: github.sha,
+        expected_pending_versions: '["20261206000000"]',
+        list_only: false,
+        sync_ai_provider_login_passwords: false,
+        ...inputs,
+      },
+      needs: {
+        'evaluate-prerequisites': {
+          outputs: { trusted_trigger: 'true', should_deploy: 'true' },
+        },
+      },
+    });
+  assert.equal(admits({}), true);
+  for (const change of [
+    { event_name: 'workflow_run' },
+    { event_name: 'push' },
+    { ref: 'refs/heads/production' },
+    { ref_protected: false },
+    { run_attempt: 2 },
+  ]) {
+    assert.equal(admits(change), false);
+  }
+  for (const input of [
+    { expected_sha: 'b'.repeat(40) },
+    { expected_pending_versions: '' },
+    { list_only: true },
+    { sync_ai_provider_login_passwords: true },
+  ]) {
+    assert.equal(admits({}, input), false);
+  }
+});
+
+test('the complete Git range and live ledger must both match', (t) => {
+  const data = fixture(t);
+  const target = data.commit(migration, 'select 1;');
+  const listing = [
+    'Local | Remote | Time (UTC)',
+    '------|--------|-----------',
+    '20261205000000 | 20261205000000 | 2026-12-05 00:00:00',
+    '20261206000000 | | 2026-12-06 00:00:00',
+  ].join('\n');
+  const approved = '["20261206000000"]';
+  const check = (input, expected = approved) =>
+    spawnSync(process.execPath, [join(__dirname, 'check-pending-migrations.mjs')], {
+      cwd: join(data.dir, 'apps/database'),
+      input,
+      env: {
+        PATH: process.env.PATH,
+        BASE_SHA: data.base,
+        GITHUB_SHA: target,
+        EXPECTED_PENDING_VERSIONS: expected,
+      },
+    }).status;
+  assert.equal(check(listing), 0);
+  for (const invalid of [
+    '',
+    '[]',
+    '[20261206000000]',
+    '["20261206000000","20261206000000"]',
+    '["20261205000000","20261206000000"]',
+  ]) {
+    assert.equal(check(listing, invalid), 1);
+  }
+  assert.equal(check(listing.replace('| |', '| 20261206000000 |')), 1);
+  assert.equal(check(listing.split('\n').slice(0, 3).join('\n')), 1);
+  assert.equal(check(listing.replace('| 20261205000000 |', '| |')), 1);
+  assert.equal(check(listing + '\ninvalid'), 1);
 });

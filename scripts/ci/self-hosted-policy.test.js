@@ -74,7 +74,7 @@ test('production migrations and version listing require hosted Ubuntu', async ()
   const workflow = structuredClone(workflows[file]);
   assert.equal(
     workflow.jobs.deploy.if,
-    "github.repository == 'tutur3u/platform' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production' && inputs.list_only != true) || (github.event_name == 'workflow_run' && github.ref == 'refs/heads/main')) && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'"
+    "github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && inputs.list_only != true && inputs.sync_ai_provider_login_passwords != true && inputs.expected_sha == github.sha && inputs.expected_pending_versions != '' && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'"
   );
   assert.equal(
     workflow.jobs['list-versions'].if,
