@@ -82,6 +82,7 @@
   "inventory-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "inventory-offline-contract.yaml": ["path-filters"],
   "learn-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "learn-synthetic-build.yaml": ["always"],
   "lettin-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "lms-cloudflare.yaml": ["path-filters"],
   "lumen-linux-release.yaml": ["always"],

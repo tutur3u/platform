@@ -58,7 +58,7 @@ jobs:
           sha="$SOURCE_SHA"
           out="$RUNNER_TEMP/learn-synthetic-never-deploy"
           mkdir "$out"
-          bun install --frozen-lockfile --ignore-scripts --filter tutur3u --filter '@tuturuuu/learn'
+          bun install --frozen-lockfile --ignore-scripts --filter tutur3u --filter '@tuturuuu/learn' --filter '@tuturuuu/abuse-guard'
           git diff --exit-code -- bun.lock
           export SOURCE_SHA=$sha PLATFORM_BUILD_COMMIT_HASH=$sha PLATFORM_BUILD_REF_NAME=main PLATFORM_BUILD_ENVIRONMENT=production
           export NEXT_PUBLIC_SUPABASE_URL=https://learn-ci.supabase.invalid NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_learn_ci_placeholder
@@ -93,7 +93,7 @@ jobs:
           test "$(node -p "require('./apps/learn/dist/server/wrangler.json').preview_urls")" = false
           test -f apps/learn/dist/server/index.mjs
           test -d apps/learn/dist/client
-          test "$sha" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           python3 scripts/ci/learn-native-artifact.py --profile production config apps/learn
           python3 scripts/ci/learn-native-artifact.py --profile production seal apps/learn --receipt "$RUNNER_TEMP/learn-synthetic-receipt.json"
           node --test apps/learn/cloudflare/cutover.runtime.mjs
