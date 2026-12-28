@@ -23,8 +23,7 @@ import {
 
 export { latestWorkflowRun };
 // Meet's own validation and the security checks must be green on the exact
-// source. CodeQL is checked separately, and only for main-ref releases
-// (meet-release-gates.mjs); the Planner owns it for production-ref releases.
+// source.
 const exactWorkflows = ['security-checks.yaml', 'meet-cloudflare.yaml'];
 // Repository-wide checks also accept a green run on a nearby main commit
 // when Meet's workspace closure is identical (release-relevant-ci.mjs).
@@ -227,7 +226,7 @@ export const RELEASE_EXCEPTIONS = [
   {
     // Test run 49763969435 passed all unit shards and failed only Root script
     // shard (1) at scripts/ci/web-vinext-hosted-publish.test.mjs:421, outside
-    // Meet's closure and fixed in 914c5cf2db0. Security Checks, CodeQL,
+    // Meet's closure and fixed in 914c5cf2db0. Security Checks,
     // TypeScript, Oxc and Meet Cloudflare stay required on this exact source.
     id: 'RA-20261216-1754-MEET-TIMER',
     source: '9d6c020444173f27868fab63b360502250b82df2',
@@ -242,7 +241,7 @@ export const RELEASE_EXCEPTIONS = [
     // main ref" (scripts/ci/tasks-release-fence.test.mjs:252:1; 1/2939), with
     // Root script tests (24) and Unit Tests (24) red only downstream of shard
     // 2. That test is outside Meet code and fixed on main in 8fd0609a92a.
-    // Security Checks, CodeQL, TypeScript, Oxc and Meet Cloudflare stay
+    // Security Checks, TypeScript, Oxc and Meet Cloudflare stay
     // required on this exact source. One use (one Meet publish) or 24h max.
     id: 'RA-20261216-2114-MEET-TOOLBAR',
     source: '8b7748ad486b1ff588d92bb0e58cb8f4cd2a113e',
@@ -576,8 +575,7 @@ export async function admitRelease({
       };
     }
     if (env.GITHUB_REF === 'refs/heads/main') {
-      // A main dispatch skips the Planner's promotion-range, migration and
-      // CodeQL holds, so each is established here from exact evidence.
+      // A main dispatch skips the Planner’s migration checks.
       await mainGates({
         source: env.SOURCE_SHA,
         runId: env.GITHUB_RUN_ID,

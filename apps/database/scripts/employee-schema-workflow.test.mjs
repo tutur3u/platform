@@ -26,7 +26,7 @@ test('trusted control checkout stays at the workspace root', () => {
   assert.doesNotMatch(checkouts[0], /^ {10}path:/mu);
   assert.match(checkouts[0], /^ {10}persist-credentials: false$/mu);
   // The source is the dispatched commit itself: no dispatch input selects code
-  // to run in the ref's cache scope (CodeQL actions/cache-poisoning).
+  // to run in the ref's cache scope (actions/cache-poisoning).
   assert.match(checkouts[1], /^ {10}ref: \$\{\{ github.sha \}\}$/mu);
   assert.doesNotMatch(steps.join('\n'), /ref: \$\{\{ inputs\./u);
   assert.match(checkouts[1], /^ {10}path: source$/mu);

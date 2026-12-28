@@ -2,7 +2,7 @@
  * Linear-time scanners for the Markdown-source helpers. Each one gives exactly
  * the result of the regular expression named in its comment, but walks the
  * input left to right without backtracking, so long or hostile page bodies
- * and titles cost O(n) (CodeQL js/polynomial-redos).
+ * and titles cost O(n).
  */
 
 /** `.` in a non-dotAll regex: anything except a line terminator. */

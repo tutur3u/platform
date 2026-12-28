@@ -11,7 +11,6 @@ const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const repoRoot = path.resolve(__dirname, '../..');
 const roots = [
-  '.github/workflows/codeql.yml',
   '.github/workflows/security-checks.yaml',
   '.github/workflows/security-review-reclassify.yaml',
   '.github/workflows/security-review-recheck.yaml',

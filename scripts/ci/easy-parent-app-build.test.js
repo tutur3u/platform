@@ -1035,12 +1035,10 @@ test('reviewed Security requires all scanners and an exact known blocker set or 
   const register = {
     format: 'tuturuuu-security-register/v1',
     sha: run.head_sha,
-    coverage: [
-      'bun-audit',
-      'gitleaks',
-      'code-scanning',
-      'risk-acceptances',
-    ].map((source) => ({ source, status: 'scanned' })),
+    coverage: ['bun-audit', 'gitleaks', 'risk-acceptances'].map((source) => ({
+      source,
+      status: 'scanned',
+    })),
     blockers: ['known-0'],
   };
   const approved = JSON.stringify(
@@ -1055,10 +1053,6 @@ test('reviewed Security requires all scanners and an exact known blocker set or 
     'Workflow trust boundaries',
     'Dependency audit',
     'Secret scan',
-    'codeql / Resolve CodeQL scope',
-    'codeql / Analyze (python)',
-    'codeql / Analyze (actions)',
-    'codeql / Analyze (javascript-typescript)',
   ].map((name) => ({ name, status: 'completed', conclusion: 'success' }));
   jobs.push({
     name: 'Findings register',

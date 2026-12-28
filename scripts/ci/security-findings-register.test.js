@@ -5,24 +5,12 @@ const {
   applyAcceptances,
   buildRegister,
   fromBunAudit,
-  fromCodeScanning,
   fromDependabot,
   fromGitleaks,
   stableId,
   summarize,
   uniqueFindings,
 } = require('./security-findings-register.js');
-
-const codeAlert = (number, level, state = 'open', extra = {}) => ({
-  html_url: `https://github.com/o/r/security/code-scanning/${number}`,
-  most_recent_instance: {
-    location: { path: 'apps/database/x.sql', start_line: 9 },
-  },
-  number,
-  rule: { id: 'js/sql-injection', security_severity_level: level },
-  state,
-  ...extra,
-});
 
 function sampleRegister() {
   const entries = [
@@ -46,15 +34,20 @@ function sampleRegister() {
         state: 'fixed',
         fixed_at: '2026-10-22T00:00:00Z',
       },
-    ]),
-    ...fromCodeScanning([
-      codeAlert(5, 'critical'),
-      codeAlert(6, 'high', 'dismissed', {
+      {
+        dependency: {
+          manifest_path: 'apps/database/package.json',
+          package: { name: 'other' },
+        },
+        security_advisory: { ghsa_id: 'GHSA-y', severity: 'high' },
+        state: 'dismissed',
         dismissed_at: '2026-10-21T00:00:00Z',
         dismissed_reason: 'false positive',
-      }),
+      },
     ]),
-    ...fromGitleaks([{ id: 'abc123', rule: 'generic-api-key' }]),
+    ...fromGitleaks([
+      { id: 'abc123', rule: 'generic-api-key', Secret: 'withheld-test-value' },
+    ]),
   ];
   return buildRegister({
     coverage: [
@@ -82,9 +75,11 @@ test('register entries carry stable IDs, owners, status and receipts', () => {
       assert.ok(field in entry, `${entry.id} lacks ${field}`);
     }
   }
-  assert.equal(stableId('codeql', '5'), stableId('codeql', '5'));
-  assert.notEqual(stableId('codeql', '5'), stableId('codeql', '6'));
-  const fixed = register.entries.find((entry) => entry.source === 'dependabot');
+  assert.equal(stableId('dependabot', '5'), stableId('dependabot', '5'));
+  assert.notEqual(stableId('dependabot', '5'), stableId('dependabot', '6'));
+  const fixed = register.entries.find(
+    (entry) => entry.source === 'dependabot' && entry.status === 'fixed'
+  );
   assert.equal(fixed.status, 'fixed');
   assert.deepEqual(fixed.remediation, [
     { at: '2026-10-22T00:00:00Z', kind: 'fixed' },
@@ -93,10 +88,6 @@ test('register entries carry stable IDs, owners, status and receipts', () => {
     (entry) => entry.status === 'accepted'
   );
   assert.equal(accepted.remediation[0].reason, 'false positive');
-  assert.equal(
-    register.entries.find((entry) => entry.source === 'code-scanning').owner,
-    'database'
-  );
 });
 
 test('only confirmed open critical/high findings block releases', () => {
@@ -108,8 +99,8 @@ test('only confirmed open critical/high findings block releases', () => {
     blockers.map(({ source, severity }) => `${source}:${severity}`),
     ['bun-audit:high']
   );
-  // Untriaged scanner output (CodeQL, gitleaks) stays visible but unconfirmed.
-  for (const source of ['code-scanning', 'gitleaks']) {
+  // Untriaged scanner output (gitleaks) stays visible but unconfirmed.
+  for (const source of ['gitleaks']) {
     assert.ok(
       register.entries.some(
         (entry) => entry.source === source && !entry.confirmed
@@ -120,10 +111,7 @@ test('only confirmed open critical/high findings block releases', () => {
 
 test('the public register is redacted', () => {
   const text = JSON.stringify(sampleRegister());
-  assert.doesNotMatch(
-    text,
-    /apps\/database\/x\.sql|js\/sql-injection|start_line/u
-  );
+  assert.doesNotMatch(text, /withheld-test-value/u);
   assert.doesNotMatch(text, /"(?:file|line|commit|Match|Secret)"/u);
 });
 

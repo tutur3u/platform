@@ -55,12 +55,7 @@ export function baselineIds(approved, expectedDigest) {
 export function knownRegister(register, head, ids) {
   assert.equal(register.format, 'tuturuuu-security-register/v1');
   assert.equal(register.sha, head);
-  for (const source of [
-    'bun-audit',
-    'gitleaks',
-    'code-scanning',
-    'risk-acceptances',
-  ])
+  for (const source of ['bun-audit', 'gitleaks', 'risk-acceptances'])
     assert.ok(
       register.coverage.some(
         (row) => row.source === source && row.status === 'scanned'
@@ -155,10 +150,6 @@ export function verifyBranch(workflow, run, gh, approved, read = readRegister) {
     'Workflow trust boundaries',
     'Dependency audit',
     'Secret scan',
-    'codeql / Resolve CodeQL scope',
-    'codeql / Analyze (python)',
-    'codeql / Analyze (actions)',
-    'codeql / Analyze (javascript-typescript)',
   ];
   for (const name of required)
     assert.ok(

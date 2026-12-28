@@ -16,7 +16,7 @@
 // With none in flight, the SHA of the cancelled run becomes the candidate when
 // it is on main and no rerun started within the cooldown. The keeper's only write is `gh run rerun <id>`; it never
 // cancels or dispatches, never reruns a gate that already passed at the
-// candidate, never reruns CodeQL, and ignores attempt-2+ completions, so its
+// candidate, and ignores attempt-2+ completions, so its
 // own reruns cannot loop. Each decision, including one that fails part-way, is
 // one `release-tip-keeper` JSON log line.
 import assert from 'node:assert/strict';
@@ -34,7 +34,7 @@ export const COALESCED_GATES = Object.freeze([
   'main-fast-checks.yaml',
   'oxc-check.yaml',
 ]);
-/** Gates the keeper may rerun at the candidate. CodeQL is never rerun. */
+/** Gates the keeper may rerun at the candidate. */
 export const RERUN_GATES = Object.freeze([
   ...COALESCED_GATES,
   'type-check.yaml',

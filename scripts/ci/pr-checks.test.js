@@ -381,8 +381,6 @@ test('the inventory records all baseline PR entrypoints and the required-check m
 test('Security Checks bytes outside main concurrency match the pinned workflow', () => {
   // Includes the authenticated supplier accepted at 5e4bfbc4 / SOURCE 5817616989
   // and the merge_group wiring accepted at 97f3a0a4 / SOURCE 5910482582,
-  // and the release-candidate codeql dispatch input (codeql=false skips the
-  // full CodeQL pass; release-candidate-codeql.test.mjs).
   const { createHash } = require('node:crypto');
   const { readFileSync } = require('node:fs');
   const bytes = readFileSync(

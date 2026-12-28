@@ -102,7 +102,6 @@ const contractCases = [
     'scripts/ci/pr-blast-radius.test.mjs',
     [
       '.github/workflows/new-workflow.yaml',
-      '.github/workflows/codeql.yml',
       'scripts/ci/pr-blast-radius.mjs',
       'scripts/ci/affected-gate.mjs',
       'scripts/ci/ci-plan-catalog.json',
