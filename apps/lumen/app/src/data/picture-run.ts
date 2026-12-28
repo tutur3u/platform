@@ -1,3 +1,4 @@
+import { workerEnvironment } from '../desktop/verified';
 import { existsSync, readFileSync } from 'node:fs';
 import { LumenError } from '../errors';
 import { awakeTimeout } from './awake';
@@ -13,7 +14,7 @@ export const LATE = 'data_media_late';
 export const UNREADY = 'data_media_unready';
 
 /** The program on this computer that reads the words in pictures, or undefined when there is none. */
-export const pictureReader = () => process.platform === 'darwin' && existsSync(OSASCRIPT) ? 'Apple Vision' : Bun.which('tesseract') ? 'Tesseract' : undefined;
+export const pictureReader = () => workerEnvironment() ? undefined : process.platform === 'darwin' && existsSync(OSASCRIPT) ? 'Apple Vision' : Bun.which('tesseract') ? 'Tesseract' : undefined;
 
 /** Minimal: the programs get nothing of Lumen's environment, which can hold keys. The last one says where macOS keeps what it prepared. */
 const environment = () => Object.fromEntries(['TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'PATH', 'TESSDATA_PREFIX', 'CFFIXED_USER_HOME'].flatMap((key) => process.env[key] ? [[key, process.env[key]]] : []));
@@ -35,6 +36,7 @@ function countedBefore() {
 /** Runs one program on the bytes of a file. What it wrote is given back also when it had to be ended; `ended` says by which limit. */
 export async function run(command: string[], bytes: Uint8Array, signal: AbortSignal | undefined, limits: { ms: number; bytes: number }) {
   signal?.throwIfAborted();
+  if (workerEnvironment()) throw new LumenError(UNREADY);
   const child = Bun.spawn(command, { stdin: bytes, stdout: 'pipe', stderr: 'ignore', env: environment(), windowsHide: true });
   const before = countedBefore();
   let ended: 'time' | 'memory' | undefined;

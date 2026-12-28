@@ -1,3 +1,4 @@
+import { workerEnvironment } from '../desktop/verified';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -43,9 +44,10 @@ function whisperModel() {
 }
 
 /** Whether speech can become words with what is on this computer. */
-export const canHear = () => Boolean(Bun.which('ffmpeg') && Bun.which('whisper-cli') && whisperModel());
+export const canHear = () => !workerEnvironment() && Boolean(Bun.which('ffmpeg') && Bun.which('whisper-cli') && whisperModel());
 
 async function localMedia(path: string, mime: string, signal: AbortSignal, locale: string) {
+  if (workerEnvironment()) return undefined;
   if (mime.startsWith('image/')) {
     return inTurn(async () => pictureWords(await Bun.file(path).bytes(), locale, signal), signal);
   }
