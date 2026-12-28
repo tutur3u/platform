@@ -143,6 +143,7 @@ test('protected analysis keeps SARIF local until the gate has checked the baseli
         assert.equal(
           evaluateExpression(upload.if, {
             github,
+            needs,
             steps: { config: { outputs: { config } } },
           }),
           branch === 'main' && config === '',
