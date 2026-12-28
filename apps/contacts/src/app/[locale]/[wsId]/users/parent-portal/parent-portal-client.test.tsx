@@ -424,10 +424,13 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
     expect(mocks.toastError).not.toHaveBeenCalledWith('action_failed');
   });
 
-  it('explains a refused publish that would exceed the guardian cap', async () => {
+  it.each([
+    [409, 'guardian_limit'],
+    [503, 'publication_unavailable'],
+  ] as const)('explains a refused publication (%s)', async (status, message) => {
     mocks.json.mockImplementation(async (path: string) => {
       if (path.endsWith('/publish')) {
-        throw { status: 409, code: 'guardian_limit' };
+        throw { status, code: status === 409 ? 'guardian_limit' : undefined };
       }
       if (path.startsWith(previewPath)) {
         return { items: [previewItem()] };
@@ -443,7 +446,7 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
     fireEvent.click(await screen.findByRole('checkbox'));
     fireEvent.click(await readyToPublish(1));
     await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('guardian_limit')
+      expect(mocks.toastError).toHaveBeenCalledWith(message)
     );
     expect(mocks.toastError).not.toHaveBeenCalledWith('preview_stale');
   });

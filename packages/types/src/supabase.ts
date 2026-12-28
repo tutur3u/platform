@@ -37601,6 +37601,22 @@ export type Database = {
         Args: { p_partner: string; p_ws_id: string };
         Returns: string;
       };
+      parent_portal_preview_source: {
+        Args: { p_partner: string; p_verification_id: string; p_ws_id: string };
+        Returns: {
+          amount: string;
+          currency: string;
+          digest: string;
+          grade: string;
+          kind: string;
+          paid_amount: string;
+          published_at: string;
+          release_id: string;
+          release_state: string;
+          source_id: string;
+          title: string;
+        }[];
+      };
       parent_portal_publish_reviewed: {
         Args: {
           p_actor: string;
@@ -39538,12 +39554,8 @@ export type Database = {
         Args: {
           p_actor: string;
           p_body: string;
-          p_everyone: boolean;
-          p_group_ids: string[];
-          p_parent_ids: string[];
           p_partner: string;
           p_request_id: string;
-          p_revision: number;
           p_title: string;
           p_ws_id: string;
         };

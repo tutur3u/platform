@@ -369,6 +369,10 @@ function errorInfo(error: unknown) {
   };
 }
 
+export function isPublicationUnavailable(error: unknown) {
+  return errorInfo(error).status === 503;
+}
+
 /** The preview changed under the staff member (409 without a refusal code). */
 export function isStalePreviewError(error: unknown) {
   const { code, status } = errorInfo(error);

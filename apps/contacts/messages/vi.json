@@ -4027,6 +4027,7 @@
     "pick_family": "Chọn một gia đình đã xác minh để xem trước nội dung họ có thể thấy.",
     "portal_disabled": "Cổng phụ huynh chưa được bật cho không gian làm việc này.",
     "preview_hint": "Đánh dấu các mục trên trang này để chỉ chia sẻ với gia đình này. Chuyển trang hoặc đổi bộ lọc sẽ xóa lựa chọn hiện tại. Mục đã thay đổi sẽ bị ẩn cho đến khi bạn xuất bản lại.",
+    "publication_unavailable": "Tạm thời chưa thể chia sẻ. Hãy tải lại bản xem trước và thử lại sau.",
     "preview_stale": "Đã có thay đổi kể từ lúc xem trước. Hãy xem lại danh sách và xuất bản lại.",
     "previous_page": "Trước",
     "publish_selected": "{count, plural, =0 {Xuất bản} other {Xuất bản # mục đã chọn}}",

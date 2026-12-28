@@ -188,35 +188,64 @@ select throws_ok($$select private.staff_parent_portal_publish_with_details('easy
   're-verification invalidates the first class confirmation even with no prior release');
 select ok(not exists(select from private.parent_portal_releases where report_id=pg_temp.pid(60)),
   'the previous verification never published this report');
-create temp table legacy_preview on commit drop as
-  select jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest)) as items
-  from private.staff_parent_portal_preview('easy',pg_temp.pid(10),pg_temp.fam(31))
-  where source_id=pg_temp.pid(60);
--- Simulate a lost response and a second member of staff withdrawing it.
--- Roll back just this setup before the normal class flow.
-create function pg_temp.retry_old_site() returns boolean language plpgsql as $$
-declare sent integer;
+-- Exercise the actual old site's detailed preview and publication names.
+-- Roll back each scenario so a failed assertion cannot change the next case.
+create function pg_temp.legacy_case(k text, n integer, reverify boolean)
+returns boolean language plpgsql as $$
+declare
+  items jsonb;
+  receipt uuid;
+  blocked boolean := false;
 begin
   begin
-    select private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
-      pg_temp.pid(1),items) into sent from legacy_preview;
-    if sent is distinct from 1 then raise exception 'legacy send failed'; end if;
-    perform private.staff_parent_portal_revoke_release('easy',pg_temp.pid(10),pg_temp.fam(31),
-      (select id from private.parent_portal_releases where report_id=pg_temp.pid(60)),pg_temp.pid(1));
+    if k='attempt' then
+      insert into public.course_tests (id,course_id,name,is_published,is_score_published)
+        values (pg_temp.pid(96),pg_temp.pid(50),'Quiz',true,true);
+      insert into public.course_test_attempts (id,test_id,user_id,submitted_at,score)
+        values (pg_temp.pid(n),pg_temp.pid(96),pg_temp.pid(4),now(),8.5);
+    end if;
+    select jsonb_build_array(jsonb_build_object('kind',p.kind,'id',p.source_id,'digest',p.digest))
+      into strict items from private.staff_parent_portal_preview_details(
+        'easy',pg_temp.pid(10),pg_temp.fam(31),true,true,true) p
+      where p.kind=k and p.source_id=pg_temp.pid(n);
+    if reverify then
+      perform private.staff_parent_portal_revoke_family('easy',pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(1));
+      perform private.staff_parent_portal_verify('easy',pg_temp.pid(10),pg_temp.pid(31),pg_temp.pid(1));
+    else
+      if private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
+          pg_temp.pid(1),items) is distinct from 1 then raise exception 'legacy send failed'; end if;
+      select id into strict receipt from private.parent_portal_releases
+        where verification_id=pg_temp.fam(31) and revoked_at is null;
+      perform private.staff_parent_portal_revoke_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+        receipt,pg_temp.pid(1));
+    end if;
     begin
       perform private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
-        pg_temp.pid(1),items) from legacy_preview;
-      raise exception 'legacy retry restored the report';
+        pg_temp.pid(1),items);
     exception when sqlstate '40001' then
-      if exists (select from private.parent_portal_releases where report_id=pg_temp.pid(60)
-          and revoked_at is null) then raise exception 'report still visible'; end if;
+      blocked := not exists (select from private.parent_portal_releases
+        where verification_id=pg_temp.fam(31) and revoked_at is null);
     end;
     raise exception using errcode='Z0012';
-  exception when sqlstate 'Z0012' then return true;
+  exception when sqlstate 'Z0012' then return blocked;
   end;
 end;
 $$;
-select ok(pg_temp.retry_old_site(),'the old site cannot retry a lost response after withdrawal');
+select ok(pg_temp.legacy_case(k,n,reverify),
+  'legacy ' || k || case when reverify then ' rejects first send after reverification'
+    else ' rejects lost reply after withdrawal' end)
+from (values ('report',60),('attempt',97),('metric',70),('invoice',82)) sources(k,n)
+cross join (values (true),(false)) cases(reverify);
+create temp table legacy_preview on commit drop as
+  select jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest)) as items
+  from private.staff_parent_portal_preview_details('easy',pg_temp.pid(10),pg_temp.fam(31),true,true,true)
+  where source_id=pg_temp.pid(60);
+select throws_ok($$select private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(1),jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest)))
+  from private.parent_portal_preview_source('easy',pg_temp.pid(10),pg_temp.fam(31))
+  where source_id=pg_temp.pid(60)$$,'40001',null,'a pre-migration raw preview requires refresh');
+select ok(not has_function_privilege(r::name,'private.parent_portal_preview_source(text,uuid,uuid)',
+  'execute'),r || ' cannot call the raw preview') from (values ('anon'),('authenticated'),('service_role')) roles(r);
 create temp table single_preview on commit drop as
   select jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest)) as items
   from private.staff_parent_portal_preview_checked('easy',pg_temp.pid(10),pg_temp.fam(31),true,true,true)

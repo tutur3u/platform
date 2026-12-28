@@ -587,14 +587,15 @@ it('keeps expanded reads, comments and attachments off on the server', async () 
   }
 });
 
-it('uses the old publisher only when the new RPC is absent', async () => {
+it('refuses publication while the checked database function is unavailable', async () => {
   allow('manage_users','view_users_private_info','view_user_groups_reports');
   const body = JSON.stringify({ items: [{ id: sourceId, kind: 'report', digest }] });
-  deps.rpc.mockReset().mockResolvedValueOnce({ error: { code: 'PGRST202' } })
-    .mockResolvedValueOnce({ data: 1, error: null });
-  expect((await call(publish, body)).status).toBe(200);
+  deps.rpc.mockReset().mockResolvedValueOnce({ error: { code: 'PGRST202' } });
+  const pending = await call(publish, body);
+  expect(pending.status).toBe(503);
+  expect(await pending.json()).toEqual({ error: 'unavailable' });
   expect(deps.rpc.mock.calls.map(([name]) => name)).toEqual([
-    'staff_parent_portal_publish_checked', 'staff_parent_portal_publish',
+    'staff_parent_portal_publish_checked',
   ]);
   deps.rpc.mockReset().mockResolvedValueOnce({ error: { code: '40001' } });
   expect((await call(publish, body)).status).toBe(409);

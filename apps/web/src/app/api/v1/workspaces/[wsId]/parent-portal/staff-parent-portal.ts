@@ -22,8 +22,8 @@ export type StaffRpc = (
 // transaction or a stale preview through the compatibility RPC.
 async function checkedRpc(rpc: StaffRpc, name: 'preview' | 'publish', args: Record<string, unknown>) {
   const answer = await rpc(`staff_parent_portal_${name}_checked`, args);
-  if (answer.error?.code !== 'PGRST202') return answer;
-  return rpc(name === 'preview' ? 'staff_parent_portal_preview_details' : 'staff_parent_portal_publish', args);
+  if (name === 'publish' || answer.error?.code !== 'PGRST202') return answer;
+  return rpc('staff_parent_portal_preview_details', args);
 }
 
 const id = z.uuid().transform((value) => value.toLowerCase());

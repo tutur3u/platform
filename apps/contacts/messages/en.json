@@ -4027,6 +4027,7 @@
     "pick_family": "Choose a verified family to preview what they could see.",
     "portal_disabled": "The parent portal is not switched on for this workspace.",
     "preview_hint": "Tick items on this page to share with this family only. Changing pages or filters clears your selection. Changed items stay hidden until you publish them again.",
+    "publication_unavailable": "Publishing is temporarily unavailable. Refresh the preview and try again later.",
     "preview_stale": "Something changed since your preview. Review the list and publish again.",
     "previous_page": "Previous",
     "publish_selected": "{count, plural, =0 {Publish} other {Publish # selected}}",
