@@ -369,6 +369,55 @@ test('signed-out profile stays isolated across sign-in, sign-out, expiry and acc
   h.close();
 });
 
+test('a session that ends while it is being followed never mixes two profiles', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'val-boundary-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const accountASecret = randomUUID();
+  const seenAuth: string[] = [];
+  mockValHttps(t, randomUUID(), seenAuth);
+  const h = makeHarness(t, root, { keys: { a: accountASecret } });
+  t.after(() => h.close());
+  const accept = async () => {
+    const given = { round: await h.currentRound(), version: NOTICE_VERSION };
+    assert.ok((await h.call('val.accept', { ...given, agreed: true })).ok);
+  };
+  // Both profiles have accepted, and only the account has a key.
+  h.val.follow(h.personal.follow(null, Number.NaN));
+  await accept();
+  h.val.follow(h.personal.follow('account-a', Date.now() + 60_000));
+  await accept();
+  h.setKey('a');
+  assert.deepEqual(
+    await h.call('val.enroll', { round: await h.currentRound() }),
+    { ok: true, value: { kind: 'done' } }
+  );
+  h.val.follow(h.personal.follow(null, Number.NaN));
+  const ownerKey = readFileSync(h.ownerKey);
+
+  // The first look at the clock comes before the end, and each later one after it.
+  const until = Date.now() + 1000;
+  let looks = 0;
+  const clock = t.mock.method(Date, 'now', () =>
+    looks++ ? until + 1 : until - 1
+  );
+  const followed = h.personal.follow('account-a', until);
+  h.val.follow(followed);
+  assert.ok(looks > 0);
+  // Whatever counts now, the agreement and the key are of the same profile.
+  assert.equal(followed, 'account-a');
+  assert.equal(h.val.context(), null);
+  assert.equal(h.val.mayUse(), false);
+  assert.equal(h.personal.api.hasKey(null), false);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  clock.mock.restore();
+  const local = h.val.context();
+  assert.ok(local?.on);
+  assert.equal(local.saved, false);
+  assert.equal(h.personal.api.hasKey('account-a'), false);
+  assert.deepEqual(readFileSync(h.ownerKey), ownerKey);
+  assert.deepEqual(seenAuth, []);
+});
+
 test('lasting cookie read error pauses Val with unavailable state until retry succeeds', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'val-read-error-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

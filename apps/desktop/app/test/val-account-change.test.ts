@@ -153,6 +153,16 @@ test('Settings and Chat follow each change of the Val profile, from an unreadabl
   await sleep(20);
   assert.equal(settingsPage.told.at(-1), 'pages:change');
   assert.deepEqual(await state(), { is: 'unavailable' });
+
+  // Neither does a read that never ends keep Settings away for good.
+  cookies.get = () => new Promise<never>(() => {});
+  settingsPage.told.length = 0;
+  assert.ok((await call('val.retry')).ok);
+  await sleep(20);
+  assert.equal(settingsPage.told.at(-1), 'pages:clear');
+  await sleep(2_050);
+  assert.equal(settingsPage.told.at(-1), 'pages:change');
+  assert.deepEqual(await state(), { is: 'unavailable' });
   cookies.get = read;
   settingsPage.told.length = 0;
   assert.ok((await call('val.retry')).ok);

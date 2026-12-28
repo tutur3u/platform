@@ -33,8 +33,10 @@ export function accountServices(
     personalVal(join(app.getPath('userData'), 'val-private', 'owner.key'), {
       ...baseOptions,
       localPath: join(app.getPath('userData'), 'val-private', 'local.key'),
+      // Settings waits for the end of a change, also when nothing is known after it.
       moved(profile) {
-        if (val?.follow(profile)) changed('account');
+        val?.follow(profile);
+        changed('account');
       },
     });
   const keys = personal?.api;

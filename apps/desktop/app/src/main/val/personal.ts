@@ -71,15 +71,15 @@ export function personalVal(path: string, options: PersonalOptions) {
       return { slot: localSlot, id: SIGNED_OUT_ID, path: localPath };
     return { slot: accountSlot, id: owner, path };
   };
+  function wait(now: number) {
+    timer = setTimeout(expire, Math.min(expires - now, 2_147_483_647));
+    timer.unref();
+  }
   function expire() {
     // While the sign-in changes, the settled answer decides instead.
     if (typeof person !== 'string' || pending) return;
-    const remaining = expires - Date.now();
-    if (remaining > 0) {
-      timer = setTimeout(expire, Math.min(remaining, 2_147_483_647));
-      timer.unref();
-      return;
-    }
+    const now = Date.now();
+    if (now < expires) return wait(now);
     person = null;
     expires = 0;
     profileRev++;
@@ -93,10 +93,13 @@ export function personalVal(path: string, options: PersonalOptions) {
     until: number
   ): ValProfile => {
     clearTimeout(timer);
+    // One look at the clock decides. An end that comes during this call is left
+    // to the timer, so the key and the agreement always change together.
+    const now = Date.now();
     const isUnknown =
       next === undefined ||
       (typeof next === 'string' && !Number.isSafeInteger(until));
-    if (isUnknown || next === null || Date.now() >= until) {
+    if (isUnknown || next === null || now >= until) {
       const to = isUnknown ? undefined : null;
       if (person !== to) {
         profileRev++;
@@ -110,7 +113,7 @@ export function personalVal(path: string, options: PersonalOptions) {
     const extendsSession =
       next === person &&
       typeof person === 'string' &&
-      Date.now() < expires &&
+      now < expires &&
       until > expires;
     if (!extendsSession) {
       profileRev++;
@@ -119,7 +122,7 @@ export function personalVal(path: string, options: PersonalOptions) {
     settle();
     expires = until;
     person = next;
-    expire();
+    wait(now);
     if (!extendsSession && !accountSlot.settle(next))
       console.warn('[Val] Key removal could not be confirmed');
     return next;
