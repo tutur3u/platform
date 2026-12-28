@@ -148,6 +148,10 @@ begin
     return false;
   end if;
 
+  -- An edit to an existing mark need not take a lock on the column.
+  perform 1 from public.user_indicators mark
+  where mark.indicator_id = metric.id order by mark.user_id for update;
+
   insert into private.removed_user_group_metrics (id, ws_id, group_id, name, removed_by, content)
   values (metric.id, metric.ws_id, metric.group_id, metric.name, p_actor, jsonb_build_object(
     'metric', to_jsonb(metric),
@@ -187,14 +191,14 @@ begin
   insert into public.user_indicators
     (user_id, indicator_id, value, creator_id, created_at, feedback)
   select mark.user_id, p_metric_id, mark.value,
-    (select c.id from public.workspace_users c where c.id = mark.creator_id),
+    (select c.id from public.workspace_users c where c.id = mark.creator_id and c.ws_id = p_ws_id),
     mark.created_at, mark.feedback
   from jsonb_populate_recordset(null::public.user_indicators, saved -> 'marks') mark
   join public.workspace_users student on student.id = mark.user_id and student.ws_id = p_ws_id;
   insert into private.user_group_metric_category_links (category_id, metric_id)
   select category.id, p_metric_id
   from jsonb_array_elements_text(saved -> 'categories') kept(id)
-  join private.user_group_metric_categories category on category.id = kept.id::uuid;
+  join private.user_group_metric_categories category on category.id = kept.id::uuid and category.ws_id = p_ws_id;
   return true;
 end;
 $$;

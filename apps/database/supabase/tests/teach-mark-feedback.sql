@@ -62,10 +62,20 @@ select is((select count(*)::int from public.user_indicators where indicator_id =
 select is(private.restore_user_group_metric(pg_temp.pid(11), pg_temp.pid(30), pg_temp.pid(40)),
   false, 'another workspace cannot restore it');
 
+insert into private.user_group_metric_categories (id, ws_id, name) values
+  (pg_temp.pid(91), pg_temp.pid(10), 'Practice'),
+  (pg_temp.pid(92), pg_temp.pid(11), 'Other center');
+update private.removed_user_group_metrics
+set content = jsonb_set(content, '{categories}', jsonb_build_array(pg_temp.pid(91), pg_temp.pid(92)))
+where id = pg_temp.pid(40);
+
 -- The second pupil leaves the workspace before the column comes back.
 delete from public.workspace_users where id = pg_temp.pid(21);
 select is(private.restore_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40)),
   true, 'the column is restored');
+select results_eq($$select category_id from private.user_group_metric_category_links
+  where metric_id = pg_temp.pid(40)$$, $$values (pg_temp.pid(91))$$,
+  'a restored column links only to categories of its workspace');
 select results_eq($$select name, unit, factor::int from public.user_group_metrics where id = pg_temp.pid(40)$$,
   $$values ('Unit 6', 'points', 2)$$, 'with its settings');
 select results_eq($$select user_id, value, creator_id, feedback from public.user_indicators
