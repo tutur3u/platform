@@ -62,6 +62,14 @@ test('both sides of the transfer require the reviewed service pair', (t) => {
   const file = join(folder, 'lumen-darwin-arm64');
   writeFileSync(file, program);
   writeFileSync(file + '.json', JSON.stringify(record, null, 2) + '\n');
+  rmSync(file);
+  assert.throws(() => frameService(folder, pin), { code: 'ENOENT' });
+  writeFileSync(file, Buffer.alloc(program.length));
+  assert.throws(
+    () => frameService(folder, pin),
+    /Unexpected shared engine input/
+  );
+  writeFileSync(file, program);
   const frame = frameService(folder, pin);
   assert.deepEqual(serviceBytes(frame, pin), program);
   for (const patch of [

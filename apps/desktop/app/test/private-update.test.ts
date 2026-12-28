@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { KeptText } from '../src/main/chat/kept-text.ts';
 import { awaitStartup } from '../src/main/private-update/startup.ts';
+import { READER, withAgent } from '../src/main/private-update/github.ts';
 import { HELPER } from '../src/main/private-update/helper.ts';
 import {
   compatible,
@@ -140,6 +141,27 @@ def system(*args)
   !(ENV['CASE'] == 'signature' && args.last == ARGV[1])
 end
 def Open3.capture3(*args)
+  if args.first == '/bin/ps'
+    status = Object.new
+    def status.success?; ENV['CASE'] != 'inventory failed'; end
+    return [['reopened', 'offline reopened'].include?(ENV['CASE']) ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other', '', status]
+  end
+  if args.first == '/usr/bin/ssh-add'
+    raise unless args[1..3] == ['-t', '240', '-'] && ENV['SSH_AUTH_SOCK']
+    raise unless args.last.fetch(:stdin_data).include?('U1lOVEhFVElD')
+    status = Object.new
+    def status.success?; true; end
+    return ['', '', status]
+  end
+  if args.first == '/usr/bin/ruby'
+    raise unless args[0..4] == ARGV.drop(12) && ENV['SSH_AUTH_SOCK']
+    raise unless args.last == 'a' * 40 && args[-3] == 'tip'
+    raise if ENV['CASE'].start_with?('offline')
+    status = Object.new
+    def status.success?; true; end
+    tip = ENV['CASE'] == 'withdrawn' ? 'b' : 'a'
+    return [tip * 40 + "\n", '', status]
+  end
   raise unless args.first == '/usr/sbin/spctl'
   source = (ENV['CASE'] == 'trust' && args.last == ARGV[1]) ? 'Rejected' : 'Notarized Developer ID'
   status = Object.new
@@ -151,7 +173,10 @@ def self.sleep(*); end
 def Process.kill(*); raise Errno::ESRCH; end
 def Process.waitpid(*); ENV['CASE'] == 'crash' ? 42 : nil; end
 def Process.spawn(env, *)
-  return 43 if env.empty?
+  if env.empty?
+    File.write(File.join(File.dirname(ARGV[1]), 'fallback'), 'spawn')
+    return 43
+  end
   raise if ENV['CASE'] == 'launch'
   if ['healthy', 'wrong pid'].include?(ENV['CASE'])
     text = ENV['CASE'] == 'healthy' ? '42:101' : '43:101'
@@ -167,6 +192,12 @@ for (const outcome of [
   'trust',
   'checksum',
   'revoked',
+  'withdrawn',
+  'expired',
+  'offline',
+  'offline reopened',
+  'inventory failed',
+  'reopened',
   'launch',
   'crash',
   'timeout',
@@ -199,12 +230,11 @@ for (const outcome of [
         { mode: 0o600 }
       );
       const result = spawnSync(
-        '/usr/bin/ruby',
+        '/usr/bin/ssh-agent',
         [
-          '--disable-gems',
-          '-e',
-          harness + HELPER,
-          '--',
+          ...withAgent(HELPER, 240).map((arg, index) =>
+            index === 5 ? harness + arg : arg
+          ),
           live,
           staged,
           '1',
@@ -215,20 +245,71 @@ for (const outcome of [
           sha,
           '101',
           settings,
+          '99',
+          JSON.stringify({
+            repository: 'example/owner',
+            hostKey: 'test',
+            tip: 'a'.repeat(40),
+            expires: outcome === 'expired' ? 0 : Date.now() + 60_000,
+          }),
+          ...READER,
         ],
         {
-          env: { CASE: outcome },
+          env: {
+            CASE: outcome,
+            KEY_TTL: '240',
+            PATH: '/usr/bin:/bin',
+            // ssh-agent adds an unpredictable socket suffix under TMPDIR.
+            TMPDIR: tmpdir(),
+          },
           encoding: 'utf8',
-          input: outcome === 'cancel' ? '' : 'Y',
+          input:
+            Buffer.from(
+              '-----BEGIN OPENSSH PRIVATE KEY-----\nU1lOVEhFVElD\n-----END OPENSSH PRIVATE KEY-----\n'
+            ).toString('base64') +
+            '\n' +
+            (outcome === 'cancel' ? '' : 'Y'),
           timeout: 10_000,
         }
       );
+      assert.equal(
+        existsSync(join(folder, 'fallback')),
+        [
+          'signature',
+          'trust',
+          'checksum',
+          'revoked',
+          'launch',
+          'withdrawn',
+          'expired',
+          'offline',
+          'crash',
+        ].includes(outcome)
+      );
+      const confirmed = join(folder, 'installed.json');
+      assert.equal(existsSync(confirmed), outcome === 'healthy');
+      if (outcome === 'healthy') {
+        assert.deepEqual(JSON.parse(readFileSync(confirmed, 'utf8')), {
+          build: '101',
+          sha256: sha,
+        });
+      }
       assert.equal(result.stdout, 'ready\n', result.stderr);
       assert.equal(
         result.status,
-        ['signature', 'trust', 'checksum', 'revoked', 'launch'].includes(
-          outcome
-        )
+        [
+          'signature',
+          'trust',
+          'checksum',
+          'revoked',
+          'launch',
+          'withdrawn',
+          'expired',
+          'offline',
+          'offline reopened',
+          'inventory failed',
+          'reopened',
+        ].includes(outcome)
           ? 1
           : 0,
         result.stderr
@@ -242,6 +323,21 @@ for (const outcome of [
         outcome === 'healthy' ? 'old' : 'next'
       );
       assert.equal(existsSync(join(folder, 'attempted')), outcome !== 'cancel');
+      if (outcome !== 'cancel') {
+        assert.deepEqual(
+          JSON.parse(readFileSync(join(folder, 'outcome.json'), 'utf8')),
+          {
+            before: '99',
+            after: '101',
+            outcome:
+              outcome === 'healthy'
+                ? 'healthy'
+                : ['launch', 'crash', 'timeout', 'wrong pid'].includes(outcome)
+                  ? 'rollback'
+                  : 'deferred',
+          }
+        );
+      }
     }
   );
 }

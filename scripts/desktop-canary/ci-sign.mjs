@@ -5,6 +5,7 @@ import {
   lstatSync,
   writeFileSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
 } from 'node:fs';
@@ -19,12 +20,23 @@ import {
   IDENTIFIER,
   PRODUCT,
 } from './verify/app-info.mjs';
+import { inspectImage } from './image-check.mjs';
 import { engine } from './ci-pin.mjs';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { assertFiles, ENGINE } from './verify/contents.mjs';
 import { embed, signingInput } from './driver/bundle.mjs';
 import { readPlain } from './driver/release.mjs';
+import { DEVICE, DEVICE_ID, readProgram } from './native/device.mjs';
 import { TEAM } from './verify/signature.mjs';
+import {
+  AGE,
+  AGE_ENTITLEMENTS,
+  AGE_ID,
+  bindReceiver,
+  embedReceiver,
+  sealReceiverPins,
+  enabled,
+} from './receiver-material.mjs';
 
 const temp = process.env.RUNNER_TEMP;
 const folder = join(temp, 'bundle');
@@ -80,32 +92,68 @@ try {
     writeFileSync(join(app, ENGINE), bytes, { flag: 'wx', mode: 0o755 });
     check = 'computer-use';
     embed(app, join(temp, 'Tuturuuu Computer Use.app'));
+    check = 'owner-receiver';
+    const device = embedReceiver(
+      app,
+      join(temp, 'age/age'),
+      process.env.CANARY_OWNER_PUBLIC_JSON
+    );
     check = 'contents';
     await inspect(app, false);
+    if (enabled)
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        'device_sha256=' + device + '\n'
+      );
   } else if (stage === 'sign') {
     check = 'signature';
     assert.equal(process.env.APPLE_TEAM_ID, TEAM);
     const digest = await inspect(app, false);
+    const receiver = bindReceiver(app, process.env.CANARY_DEVICE_SHA256);
+    let signed;
+    const verifyCopy = (folder) =>
+      signed?.((name) => readProgram(join(folder, name)));
     const computerUse = signingInput(app);
-    const image = join(temp, 'Canary.dmg');
+    const imageRoot = enabled ? mkdtempSync(join(temp, 'sealed-')) : temp;
+    const image = join(imageRoot, 'Canary.dmg');
     const zip = join(temp, 'Canary.zip');
     let signedEngine;
     await withMacosSigning(
       async ({ signStandaloneApp, notarize, stapleApp }) => {
+        receiver?.beforeSigning();
         signedEngine = await signStandaloneApp(app, {
           identifier: IDENTIFIER,
           enginePin: engine,
           ...(computerUse ? { computerUse } : {}),
           entitlements: ENTITLEMENTS,
+          isolatedPrograms: receiver,
+          afterNestedSigning: receiver
+            ? () => {
+                signed = receiver.afterSigning();
+                sealReceiverPins(app);
+                verifyCopy(app);
+              }
+            : undefined,
           programs: {
+            ...(enabled
+              ? {
+                  [DEVICE]: {
+                    identifier: DEVICE_ID,
+                    entitlements: AGE_ENTITLEMENTS,
+                  },
+                  [AGE]: { identifier: AGE_ID, entitlements: AGE_ENTITLEMENTS },
+                }
+              : {}),
             [ENGINE]: {
               identifier: ENGINE_IDENTIFIER,
               entitlements: ENGINE_ENTITLEMENTS,
             },
           },
         });
+        if (enabled) assert.equal(typeof signed, 'function');
         signingInput(app, true);
         assert.equal(await inspect(app, true, signedEngine), digest);
+        verifyCopy(app);
         check = 'image';
         const dir = join(temp, 'image');
         mkdirSync(dir);
@@ -114,6 +162,7 @@ try {
           await inspect(join(dir, PRODUCT + '.app'), true, signedEngine),
           digest
         );
+        verifyCopy(join(dir, PRODUCT + '.app'));
         execFileSync('/usr/bin/hdiutil', [
           'create',
           '-volname',
@@ -124,60 +173,27 @@ try {
           'UDZO',
           image,
         ]);
-        const mount = join(temp, 'inspect-image');
-        mkdirSync(mount, { mode: 0o700 });
-        const before = lstatSync(mount);
-        try {
-          execFileSync(
-            '/usr/bin/hdiutil',
-            [
-              'attach',
-              '-readonly',
-              '-nobrowse',
-              '-noautoopen',
-              '-mountpoint',
-              mount,
-              image,
-            ],
-            { stdio: 'pipe', timeout: 60000 }
-          );
-          assert.notEqual(lstatSync(mount).dev, before.dev);
-          assert.equal(
-            await inspect(join(mount, PRODUCT + '.app'), true, signedEngine),
-            digest
-          );
-        } finally {
-          const mounted = lstatSync(mount);
-          if (mounted.isDirectory() && mounted.dev !== before.dev) {
-            const detach = () =>
-              execFileSync('/usr/bin/hdiutil', ['detach', mount], {
-                stdio: 'pipe',
-                timeout: 60000,
-              });
-            try {
-              detach();
-            } catch (error) {
-              const current = lstatSync(mount);
-              if (current.dev !== mounted.dev || current.ino !== mounted.ino)
-                throw error;
-              detach();
-            }
-          }
-          const restored = lstatSync(mount);
-          assert.equal(restored.dev, before.dev);
-          assert.equal(restored.ino, before.ino);
-        }
-        await notarize(image);
+        const checkDisk = async () => {
+          await inspectImage(imageRoot, image, PRODUCT, async (mounted) => {
+            assert.equal(await inspect(mounted, true, signedEngine), digest);
+            verifyCopy(mounted);
+          });
+        };
+        await checkDisk();
+        await notarize(image, checkDisk);
         stapleApp(app);
         signingInput(app, true);
         assert.equal(await inspect(app, true, signedEngine), digest);
+        verifyCopy(app);
       }
     );
     check = 'image';
+    if (enabled) assert.equal(typeof signed, 'function');
+    verifyCopy(app);
     execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
+    const archive = hash(readFileSync(zip));
     const unpacked = join(temp, 'inspect-zip');
     mkdirSync(unpacked, { mode: 0o700 });
-    const zipHash = hash(readFileSync(zip));
     execFileSync('/usr/bin/ditto', ['-x', '-k', zip, unpacked], {
       stdio: 'pipe',
       timeout: 120000,
@@ -186,8 +202,22 @@ try {
       await inspect(join(unpacked, PRODUCT + '.app'), true, signedEngine),
       digest
     );
-    assert.equal(hash(readFileSync(zip)), zipHash);
-    appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + zipHash + '\n');
+    assert.equal(hash(readFileSync(zip)), archive);
+    if (signed) {
+      signed((name) =>
+        execFileSync('/usr/bin/unzip', ['-p', zip, PRODUCT + '.app/' + name], {
+          env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+          maxBuffer: 32 * 1024 * 1024,
+          timeout: 30_000,
+          stdio: 'pipe',
+        })
+      );
+      assert.equal(hash(readFileSync(zip)), archive);
+    }
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      'sha256=' + archive + '\nengine_sha256=' + signedEngine + '\n'
+    );
   } else throw new Error('Unknown signing stage');
 } catch (error) {
   const failure = /^macOS signing failed at ([a-z-]+)\b/u.exec(

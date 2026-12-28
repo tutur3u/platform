@@ -1,3 +1,4 @@
+const { isDesktopDiagnostic } = require('./pr-label-gate');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
@@ -36,6 +37,7 @@ for (const [file, workflow] of Object.entries(workflows)) {
         }
         return;
       }
+      if (isDesktopDiagnostic(file, workflow)) return;
       if (prExceptions[file]) {
         assert.ok(prExceptions[file]);
         if (!file.startsWith('docker-') && file !== 'rust-backend.yml') {
@@ -509,6 +511,7 @@ test('every pull_request workflow declares the per-PR superseding group', () => 
   for (const [file, workflow] of Object.entries(workflows)) {
     const event = prEvent(workflow);
     if (!event) continue;
+    if (isDesktopDiagnostic(file, workflow)) continue;
     const reason = prGroupExclusion(file);
     if (reason) {
       assert.ok(reason, file);

@@ -174,9 +174,18 @@ export function attachWindow(
     if (state.quitting) app.quit();
   });
 
+  const canQuitForUpdate = () =>
+    !window.isDestroyed() &&
+    !hasQuestion() &&
+    !over.isOpen &&
+    !isLocked() &&
+    pages.size === 0 &&
+    !lumen &&
+    (!ownPages || ['open', 'closed'].includes(ownPages.state));
   placeBar();
   layOut();
   return {
+    canQuitForUpdate,
     window,
     acceptsQuestions: () =>
       !state.asking && !state.ownSaved && !state.closing && !state.quitting,
@@ -194,13 +203,7 @@ export function attachWindow(
       const quiet = () =>
         powerMonitor.getSystemIdleTime() >=
           2 + Math.ceil((performance.now() - start) / 1000) &&
-        !window.isDestroyed() &&
-        !hasQuestion() &&
-        !over.isOpen &&
-        !isLocked() &&
-        pages.size === 0 &&
-        !lumen &&
-        (!ownPages || ['open', 'closed'].includes(ownPages.state));
+        canQuitForUpdate();
       if (
         state.asking ||
         state.quitting ||

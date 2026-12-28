@@ -140,7 +140,21 @@ export function inputs(lock) {
 
 // The compare endpoint truncates files at 300. Never treat a truncated list
 // as evidence that a path did not change.
-export function affected(base, source, current, compare, previous, wideDiff) {
+const admissionFiles = new Set([
+  app + '/distribution/admit.mjs',
+  app + '/distribution/branch-ci.mjs',
+  app + '/distribution/train.mjs',
+]);
+
+export function affected(
+  base,
+  source,
+  current,
+  compare,
+  previous,
+  wideDiff,
+  receiptOnly = false
+) {
   if (base === source) return false;
   const { files, status, merge_base_commit: merge } = compare(base, source);
   assert.equal(status, 'ahead');
@@ -159,8 +173,10 @@ export function affected(base, source, current, compare, previous, wideDiff) {
           return [file.filename, file.previous_filename].filter(Boolean);
         });
   if (
-    names.some((name) =>
-      now.paths.some((dir) => name === dir || name.startsWith(dir + '/'))
+    names.some(
+      (name) =>
+        !(receiptOnly && admissionFiles.has(name)) &&
+        now.paths.some((dir) => name === dir || name.startsWith(dir + '/'))
     )
   )
     return true;
@@ -171,7 +187,7 @@ export function affected(base, source, current, compare, previous, wideDiff) {
 }
 
 // Compare only relevant Git tree entries for wide monorepo changes.
-export function treeDiff(paths, base, source, read) {
+export function treeDiff(paths, base, source, read, receiptOnly = false) {
   const cache = new Map();
   const entry = (ref, path) => {
     for (const part of path.split('/')) {
@@ -187,10 +203,35 @@ export function treeDiff(paths, base, source, read) {
     }
     return ref;
   };
+  // For a truncated compare, expand only the two directories containing
+  // admission scripts. Every other subtree stays covered by its tree SHA.
+  const releaseTree = (ref) => {
+    const list = (sha) => {
+      const result = read('git/trees/' + sha);
+      assert.equal(result.truncated, false);
+      return result.tree;
+    };
+    return list(ref)
+      .flatMap((item) => {
+        if (item.path !== 'distribution' || item.type !== 'tree') return [item];
+        return list(item.sha)
+          .filter(
+            (child) => !admissionFiles.has(app + '/distribution/' + child.path)
+          )
+          .map((child) => ({ ...child, path: 'distribution/' + child.path }));
+      })
+      .map(({ path, mode, type, sha }) => [path, mode, type, sha]);
+  };
   return paths.filter((path) => {
     const head = entry(source, path);
     assert.ok(head, 'Missing release input ' + path);
-    return head !== entry(base, path);
+    const old = entry(base, path);
+    if (head === old) return false;
+    if (receiptOnly && path === app && old)
+      return (
+        JSON.stringify(releaseTree(head)) !== JSON.stringify(releaseTree(old))
+      );
+    return true;
   });
 }
 
@@ -219,9 +260,16 @@ function remoteLock(ref, parse) {
   return lock;
 }
 
-// Use the same input boundary for receipt-to-build and build-to-main.
+// Admission changes still invalidate a running build when main advances.
 // Only the checked-out revision is local on a shallow runner.
-export function inputsChanged(base, tip, readLock, read = get, gh = githubApi) {
+export function inputsChanged(
+  base,
+  tip,
+  readLock,
+  read = get,
+  gh = githubApi,
+  receiptOnly = false
+) {
   assertGitHubAncestor(base, tip, gh);
   if (base === tip) return false;
   const diff = read('compare/' + base + '...' + tip + '?per_page=1');
@@ -236,7 +284,8 @@ export function inputsChanged(base, tip, readLock, read = get, gh = githubApi) {
     readLock(tip),
     () => diff,
     readLock,
-    (paths) => treeDiff(paths, base, tip, read)
+    (paths) => treeDiff(paths, base, tip, read, receiptOnly),
+    receiptOnly
   );
 }
 
@@ -328,7 +377,7 @@ async function plan() {
     env.EASY_INITIAL_RECEIPT,
     get
   );
-  const changed = inputsChanged(base, source, readLock);
+  const changed = inputsChanged(base, source, readLock, get, githubApi, true);
   console.log('EASY inputs changed since ' + base + ': ' + changed);
   appendFileSync(env.GITHUB_OUTPUT, 'changed=' + changed + '\n');
 }

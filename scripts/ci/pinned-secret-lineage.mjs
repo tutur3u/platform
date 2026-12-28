@@ -1,4 +1,4 @@
-// The one reviewed history behind a serving version made outside the release
+// The reviewed histories behind serving versions made outside the release
 // pipeline: secret writes on a copy of a known build.
 //
 // A secret write deploys a copy of the newest version, so when a newer version
@@ -10,6 +10,9 @@
 // - every version from `versionId` back to `copyId` is a pure secret write;
 // - the copy runs what `originalId` runs: same code, bindings and runtime;
 // - every version from `originalId` back to `uploadId` is a pure secret write.
+// The provider can give a copy another code mark (`etag`) than its original
+// although every code module is the same. Such a record names both marks in
+// `codeMarks`, and then only that exact pair, in that order, is the same code.
 // Versions between the original and the copy never lead to the serving one.
 //
 // The provider shows secrets by name and type only, so a changed value stays
@@ -32,6 +35,21 @@ export const PINNED_LINEAGES = Object.freeze({
     copyId: '9458d163-20f4-4ffa-976f-292111819a9c',
     originalId: '8ac705f3-c196-4f08-8eef-e55ffec6f6b3',
     uploadId: '2bb8baf4-f496-42f6-826e-adb0fd58a1d8',
+    until: UNTIL,
+  }),
+  'tuturuuu-git': Object.freeze({
+    deploymentId: '722e550b-16d6-49d0-845c-ea359811a6f7',
+    versionId: 'e88fb8cb-8599-4dea-ace8-764847f43077',
+    copyId: '26a1889f-96f3-4acd-8abb-4e8e65f9841b',
+    // The copied build is the upload itself: no secret write lies between.
+    originalId: '48bbb0ec-d930-4f1f-ace8-0305180c70a3',
+    uploadId: '48bbb0ec-d930-4f1f-ace8-0305180c70a3',
+    // Every code module of both versions was compared byte for byte.
+    codeMarks: Object.freeze({
+      copy: 'aa3872e08e566e4ee959b83bd094428489457269469e4d95f914f921d1abdf5d',
+      original:
+        '8dc02748e8c1b3911381aa639f30d29140a75157c44841dfee9cebe727e679da',
+    }),
     until: UNTIL,
   }),
 });
@@ -92,14 +110,28 @@ function copiedRuntime(copy, original) {
   return runtime;
 }
 
+/**
+ * Same script. A record without `codeMarks` needs equal code marks; one with
+ * them needs exactly the two it names. Every other field must be equal.
+ */
+function sameScript(copy, original, codeMarks) {
+  const [made, source] = [scriptOf(copy), scriptOf(original)];
+  if (codeMarks) {
+    if (made.etag !== codeMarks.copy || source.etag !== codeMarks.original)
+      return false;
+    made.etag = source.etag;
+  }
+  return isDeepStrictEqual(made, source);
+}
+
 /** `copy` runs exactly what `original` runs. */
-function assertCopy(copy, original) {
+function assertCopy(copy, original, codeMarks) {
   for (const version of [copy, original])
     assert.ok(
       known(version, VERSION) && known(version.resources, RESOURCES),
       FAIL.shape
     );
-  assert.ok(isDeepStrictEqual(scriptOf(copy), scriptOf(original)), FAIL.script);
+  assert.ok(sameScript(copy, original, codeMarks), FAIL.script);
   assert.ok(
     plain(original.resources.script_runtime) &&
       isDeepStrictEqual(
@@ -142,11 +174,11 @@ export async function lineageProblem({ lineage, items, readVersion }) {
     });
   };
   try {
-    const { versionId, copyId, originalId, uploadId } = lineage;
+    const { versionId, copyId, originalId, uploadId, codeMarks } = lineage;
     await secretsOnly(versionId, copyId);
     const [copy, original] = [await read(copyId), await read(originalId)];
     assert.ok(copy?.id === copyId && original?.id === originalId, FAIL.shape);
-    assertCopy(copy, original);
+    assertCopy(copy, original, codeMarks);
     await secretsOnly(originalId, uploadId);
     return undefined;
   } catch (error) {

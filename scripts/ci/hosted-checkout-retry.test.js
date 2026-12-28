@@ -14,6 +14,7 @@ const { evaluateExpression } = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 for (const [file, id, depth, jobLimit] of [
+  ['ci-check.yml', 'check', 0],
   ['turbo-unit-tests.yaml', 'changes', 0],
   ['turbo-unit-tests.yaml', 'root-script-shards', 0],
   ['ci-plan.yaml', 'plan', 0, 5],

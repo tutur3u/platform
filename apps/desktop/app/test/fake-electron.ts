@@ -315,6 +315,13 @@ export class BaseWindow extends EventEmitter {
 /** A window with one page of its own, such as a sheet. */
 export class BrowserWindow extends BaseWindow {
   readonly webContents: FakeContents;
+  showInactive() {
+    this.hidden = false;
+  }
+  async loadURL(url: string) {
+    await this.webContents.loadURL(url);
+    this.emit('ready-to-show');
+  }
   constructor(options: { webPreferences: Record<string, unknown> }) {
     super();
     this.webContents = new FakeContents(options.webPreferences);

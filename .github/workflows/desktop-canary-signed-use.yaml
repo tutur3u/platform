@@ -1,0 +1,211 @@
+name: Signed Canary in use
+run-name: Signed Canary in use
+
+# Uses the signed app on a Mac that never had it, with made-up entries and
+# without a network. By hand only, and never a second start by itself. The
+# environment canary-signature-check is limited to main and holds the key.
+# This log is public: it gets the names of steps and fixed words. What is typed
+# in below is public too: commits of this repository, a build number and sums of
+# files that nobody can get from them. Never type anything private there.
+on:
+  workflow_dispatch:
+    inputs:
+      main_sha:
+        description: Reviewed commit of main that this runs from
+        required: true
+        type: string
+      round:
+        description: first is install, Forms and the control. rest is all others
+        required: true
+        type: choice
+        options: [first, rest]
+      app_commit:
+        description: Full SHA of the commit that the app was built from
+        required: true
+        type: string
+      build:
+        description: Build number of the app
+        required: true
+        type: string
+      cipher_sha256:
+        description: SHA-256 of the encrypted archive
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of the archive after it is opened
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-canary-signed-use
+  cancel-in-progress: false
+
+jobs:
+  use:
+    name: Use (${{ matrix.part }})
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.sha == inputs.main_sha
+    runs-on: macos-26
+    timeout-minutes: 15
+    environment: canary-signature-check
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.round == 'first' && '["install","forms","control"]' || '["cms","sheets","slides","whiteboards","docs","control"]') }}
+    outputs:
+      install: ${{ steps.word.outputs.install }}
+      forms: ${{ steps.word.outputs.forms }}
+      control: ${{ steps.word.outputs.control }}
+      cms: ${{ steps.word.outputs.cms }}
+      sheets: ${{ steps.word.outputs.sheets }}
+      slides: ${{ steps.word.outputs.slides }}
+      whiteboards: ${{ steps.word.outputs.whiteboards }}
+      docs: ${{ steps.word.outputs.docs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Get the encrypted archive
+        env:
+          CANARY_CHECK_APP_URL: ${{ secrets.CANARY_CHECK_APP_URL }}
+          CIPHER_SHA256: ${{ inputs.cipher_sha256 }}
+        run: node scripts/desktop-canary/signed-use/open.mjs fetch
+      # The only step with the key. It starts age and nothing else.
+      - name: Open the archive
+        env:
+          CANARY_CHECK_AGE_KEY: ${{ secrets.CANARY_CHECK_AGE_KEY }}
+        run: node scripts/desktop-canary/signed-use/open.mjs open
+      - name: Check signature, build and commit
+        env:
+          ZIP_SHA256: ${{ inputs.zip_sha256 }}
+          BUILD: ${{ inputs.build }}
+          APP_COMMIT: ${{ inputs.app_commit }}
+        run: node scripts/desktop-canary/signed-use/open.mjs check
+      - name: Use the app
+        id: use
+        timeout-minutes: 8
+        env:
+          PART: ${{ matrix.part }}
+        run: node scripts/desktop-canary/signed-use/use.mjs "$PART"
+      - name: Network is back
+        id: network
+        if: always()
+        timeout-minutes: 3
+        run: node scripts/desktop-canary/signed-use/end.mjs network
+      # Nothing leaves this Mac unless the network came back and this worked.
+      - name: Lock the pictures
+        id: seal
+        if: always() && steps.network.outcome == 'success'
+        run: node scripts/desktop-canary/signed-use/end.mjs seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: signed-use-${{ matrix.part }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/signed-use.tar.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Remove the app, its data, the archive and the keychain
+        id: gone
+        if: always()
+        run: node scripts/desktop-canary/signed-use/end.mjs remove
+      - name: Result
+        id: word
+        if: always()
+        env:
+          PART: ${{ matrix.part }}
+          USED: ${{ steps.use.outcome }}
+          NETWORK: ${{ steps.network.outcome }}
+          SEALED: ${{ steps.seal.outcome }}
+          GONE: ${{ steps.gone.outcome }}
+        run: node scripts/desktop-canary/signed-use/verdict.mjs job "$PART"
+
+  # The public app from the website, so this job has no environment and no key.
+  customer:
+    name: First start of a new customer
+    if: inputs.round == 'rest' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.sha == inputs.main_sha
+    runs-on: macos-26
+    timeout-minutes: 15
+    outputs:
+      customer: ${{ steps.word.outputs.customer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Build the helper that reads and presses
+        run: node scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Download and open the public app
+        id: use
+        timeout-minutes: 9
+        run: node scripts/desktop-canary/signed-use/customer.mjs
+      - name: Network is there
+        id: network
+        if: always()
+        timeout-minutes: 3
+        run: node scripts/desktop-canary/signed-use/end.mjs network
+      - name: Lock the pictures
+        id: seal
+        if: always() && steps.network.outcome == 'success'
+        run: node scripts/desktop-canary/signed-use/end.mjs seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: signed-use-customer-${{ github.run_id }}
+          path: ${{ runner.temp }}/signed-use.tar.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Remove the app, its data and the keychain
+        id: gone
+        if: always()
+        run: node scripts/desktop-canary/signed-use/end.mjs remove
+      - name: Result
+        id: word
+        if: always()
+        env:
+          USED: ${{ steps.use.outcome }}
+          NETWORK: ${{ steps.network.outcome }}
+          SEALED: ${{ steps.seal.outcome }}
+          GONE: ${{ steps.gone.outcome }}
+        run: node scripts/desktop-canary/signed-use/verdict.mjs job customer
+
+  # Always runs, so a skipped or stopped job can't leave a green run behind.
+  verdict:
+    name: Verdict
+    needs: [use, customer]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Judge all results
+        env:
+          ROUND: ${{ inputs.round }}
+          WORDS: ${{ toJSON(needs.use.outputs) }}
+          CUSTOMER: ${{ needs.customer.outputs.customer }}
+          USE: ${{ needs.use.result }}
+          CUSTOMER_JOB: ${{ needs.customer.result }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: node scripts/desktop-canary/signed-use/verdict.mjs run

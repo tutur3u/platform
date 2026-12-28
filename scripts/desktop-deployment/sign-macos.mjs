@@ -130,6 +130,16 @@ function directEntitlements(execute, mode, input, ...args) {
 const restrictedEntitlement =
   /^(?:keychain-access-groups|com\.apple\.application-identifier|com\.apple\.developer\.)/u;
 
+// codesign can omit the empty dictionary on a signed dynamic library.
+// Only a successful read for a program expecting zero grants may omit it.
+export function signedEntitlementsXml(result, expectedKeys) {
+  if (result.status !== 0 || result.error)
+    throw new Error('Unreadable signature');
+  if (result.stdout === '' && expectedKeys.length === 0)
+    return '<plist version="1.0"><dict/></plist>';
+  return result.stdout;
+}
+
 /** Fails closed on the entitlements codesign actually embedded in the app. */
 export function assertSignedEntitlements(
   xml,
@@ -153,19 +163,41 @@ export function assertSignedEntitlements(
 
 // Commands handling private inputs never inherit stdout/stderr. The caller gets
 // only fixed stage/classification errors; the keychain, P12 and API key always leave with the runner.
-export async function withMacosSigning(
+export function withMacosSigning(callback, options) {
+  return signingSession(callback, false, options);
+}
+
+export async function withFixtureSigning(callback) {
+  if (
+    process.env.CANARY_SIGNED_TRIAL !== 'true' ||
+    process.env.GITHUB_JOB !== 'canary-sign' ||
+    process.env.DESKTOP_SIGNING_TEMP
+  )
+    throw new Error('Trial signer unavailable');
+  return signingSession(
+    ({ signStandaloneApp }) => callback({ signStandaloneApp }),
+    true
+  );
+}
+
+async function signingSession(
   callback,
+  fixtureOnly,
   { execute = execFileSync, inspect = spawnSync } = {}
 ) {
   const names = [
-    'MACOS_DEVELOPER_ID_PROFILE_B64',
+    ...(fixtureOnly ? [] : ['MACOS_DEVELOPER_ID_PROFILE_B64']),
     'MACOS_CERTIFICATE_P12_B64',
     'MACOS_CERTIFICATE_PASSWORD',
     'MACOS_SIGNING_IDENTITY',
     'APPLE_TEAM_ID',
-    'APP_STORE_CONNECT_API_KEY_ID',
-    'APP_STORE_CONNECT_ISSUER_ID',
-    'APP_STORE_CONNECT_PRIVATE_KEY_P8_B64',
+    ...(fixtureOnly
+      ? []
+      : [
+          'APP_STORE_CONNECT_API_KEY_ID',
+          'APP_STORE_CONNECT_ISSUER_ID',
+          'APP_STORE_CONNECT_PRIVATE_KEY_P8_B64',
+        ]),
   ];
   if (
     names.some((name) => !process.env[name]) ||
@@ -269,10 +301,11 @@ export async function withMacosSigning(
       certificate,
       Buffer.from(process.env.MACOS_CERTIFICATE_P12_B64, 'base64')
     );
-    await writePrivateInput(
-      key,
-      Buffer.from(process.env.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64, 'base64')
-    );
+    if (!fixtureOnly)
+      await writePrivateInput(
+        key,
+        Buffer.from(process.env.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64, 'base64')
+      );
     exec('security', ['create-keychain', '-p', password, keychain]);
     keychainCreated = true;
     exec('security', ['set-keychain-settings', '-lut', '21600', keychain]);
@@ -345,10 +378,16 @@ export async function withMacosSigning(
       executableEntitlements,
       own = new Map(),
       preserved,
-      isolated
+      isolatedDirectory,
+      isolatedEngine
     ) => {
       async function visit(path) {
-        if (path === preserved || path === isolated) return;
+        if (
+          path === preserved ||
+          path === isolatedDirectory ||
+          path === isolatedEngine
+        )
+          return;
         const stat = await lstat(path);
         if (stat.isSymbolicLink()) return;
         if (stat.isDirectory()) {
@@ -396,7 +435,15 @@ export async function withMacosSigning(
       // macOS keeps saved keys for that name, so it must not depend on a file.
       async signStandaloneApp(
         app,
-        { identifier, entitlements, programs = {}, computerUse, enginePin }
+        {
+          identifier,
+          entitlements,
+          programs = {},
+          computerUse,
+          enginePin,
+          afterNestedSigning,
+          isolatedPrograms,
+        }
       ) {
         verified = false;
         stage = 'standalone-signing-input';
@@ -463,7 +510,22 @@ export async function withMacosSigning(
             }
           );
         }
-        await signNested(app, entitlements, own, helper.root, isolated);
+        if (isolatedPrograms) {
+          isolatedPrograms.signIsolated((name, staged) => {
+            const program = own.get(join(app, name));
+            if (!program) throw new Error('Unknown isolated program');
+            sign(staged, 'mach-o', program.entitlements, program.identifier);
+            exec('codesign', ['--verify', '--strict', staged], 'mach-o');
+          });
+        }
+        await signNested(
+          app,
+          entitlements,
+          own,
+          helper.root,
+          isolatedPrograms?.directory,
+          isolated
+        );
         if (isolated) {
           exec('/usr/bin/plutil', [
             '-insert',
@@ -480,6 +542,8 @@ export async function withMacosSigning(
             join(app, 'Contents/Info.plist'),
           ]);
         }
+        // The enclosing signature must seal the final nested program pins.
+        if (afterNestedSigning) await afterNestedSigning();
         sign(app, 'application', entitlements);
         exec(
           'codesign',
@@ -504,9 +568,9 @@ export async function withMacosSigning(
             { encoding: 'utf8', maxBuffer: identityOutputLimit }
           );
           if (
-            signed.status !== 0 ||
-            assertSignedEntitlements(signed.stdout).sort().join() !==
-              keys.sort().join()
+            assertSignedEntitlements(signedEntitlementsXml(signed, keys))
+              .sort()
+              .join() !== keys.sort().join()
           )
             throw new Error('Signed entitlements differ');
         }
@@ -598,10 +662,11 @@ export async function withMacosSigning(
         directEntitlements(execute, 'verify', signed.stdout);
         verified = true;
       },
-      async notarize(dmg) {
+      async notarize(dmg, beforeSubmit) {
         stage = 'signed-entitlements-verification';
         if (!verified) throw new Error('App signature not verified');
         sign(dmg, 'disk-image');
+        if (beforeSubmit) await beforeSubmit();
         const result = JSON.parse(
           exec('xcrun', [
             'notarytool',

@@ -8,6 +8,7 @@ const labels = {
     detail:
       'The last change before the crash may be missing. Lumen kept a copy of the original files.',
     error: 'Lumen couldn’t start',
+    unavailable: 'This copy is no longer available in its original folder.',
     show: 'Show the copy',
     dismiss: 'Dismiss',
   },
@@ -16,6 +17,7 @@ const labels = {
     detail:
       'Thay đổi cuối cùng trước khi xảy ra sự cố có thể bị mất. Lumen đã giữ một bản sao của các tệp gốc.',
     error: 'Lumen không thể khởi động',
+    unavailable: 'Bản sao này không còn trong thư mục ban đầu.',
     show: 'Xem bản sao',
     dismiss: 'Đóng',
   },
@@ -24,7 +26,8 @@ const labels = {
 export function noticePage(
   kind: Notice,
   language: keyof typeof labels,
-  count: number
+  count: number,
+  unavailable = false
 ) {
   const words = labels[language];
   const title = kind === 'copy_kept' ? words.title : words.error;
@@ -52,7 +55,7 @@ a{color:CanvasText;border:1px solid GrayText;text-decoration:none;border-radius:
 a:hover{background:ButtonFace}
 a:focus-visible{outline:2px solid Highlight;outline-offset:2px}
 a:last-child{color:Canvas;background:CanvasText;border-color:CanvasText}
-</style></head><body><main role="status"><h1>${title}</h1><p>${description}</p></main>
+</style></head><body><main role="status"><h1>${title}</h1><p>${unavailable ? words.unavailable : description}</p></main>
 <nav><a href="https://recovery.invalid/dismiss">${words.dismiss}</a>${actions}</nav></body></html>`;
 }
 
@@ -76,7 +79,7 @@ export function recoveryWindow(
       modal: false,
       show: false,
       width: 460,
-      height: 220,
+      height: 184,
       useContentSize: true,
       autoHideMenuBar: true,
       minimizable: false,
@@ -112,27 +115,35 @@ export function recoveryWindow(
       done(false)
     );
     page.setWindowOpenHandler(() => ({ action: 'deny' }));
-    page.on('will-navigate', (event, url) => {
+    const load = (unavailable = false) => {
+      void win
+        .loadURL(
+          'data:text/html;charset=utf-8,' +
+            encodeURIComponent(
+              noticePage(kind, language(), copies.length, unavailable)
+            )
+        )
+        .catch(close);
+    };
+    page.on('will-navigate', (event) => {
       event.preventDefault();
-      if (!active() || url === 'https://recovery.invalid/dismiss')
+      if (!active() || event.url === 'https://recovery.invalid/dismiss')
         return close();
-      const index = copies.findIndex(
-        (_, i) => url === 'https://recovery.invalid/' + i
+      const reveal = copies.find(
+        (_, i) => event.url === 'https://recovery.invalid/' + i
       );
-      const path = copies[index]?.();
-      if (path && active()) shell.showItemInFolder(path);
+      if (!reveal) return;
+      const path = reveal();
+      if (!active()) return close();
+      if (path) shell.showItemInFolder(path);
+      else load(true);
     });
     win.once('ready-to-show', () => {
       if (!active()) return close();
       win.showInactive();
       shown.resolve(true);
     });
-    void win
-      .loadURL(
-        'data:text/html;charset=utf-8,' +
-          encodeURIComponent(noticePage(kind, language(), copies.length))
-      )
-      .catch(close);
+    load();
     return shown.promise;
   };
 }

@@ -1,0 +1,150 @@
+name: Learn synthetic build
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full commit SHA on main to build with synthetic data
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      NEXT_PUBLIC_SUPABASE_URL: https://learn-ci.supabase.invalid
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_learn_ci_placeholder
+      TURBO_TELEMETRY_DISABLED: '1'
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Validate the manual request
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Require the exact commit in the dispatched main history
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git merge-base --is-ancestor "$SOURCE_SHA" "$GITHUB_SHA"
+      - name: Verify the Linux toolchain
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -q -fsSL --proto '=https' --proto-redir '=https' -o node.tar.xz https://nodejs.org/dist/v24.22.0/node-v24.22.0-linux-x64.tar.xz
+          curl -q -fsSL --proto '=https' --proto-redir '=https' -o bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+          echo 'cc2f601cee82d9a5a233302fe307abc600727035fd7d2c3a3571755989e95008  node.tar.xz' | sha256sum -c -
+          echo 'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip' | sha256sum -c -
+          mkdir synthetic-tools
+          tar -xJf node.tar.xz -C synthetic-tools --strip-components=2 node-v24.22.0-linux-x64/bin/node
+          unzip -p bun.zip bun-linux-x64/bun > synthetic-tools/bun
+          chmod 755 synthetic-tools/bun
+          ln -s bun synthetic-tools/bunx
+          echo "$RUNNER_TEMP/synthetic-tools" >> "$GITHUB_PATH"
+      - name: Install synthetic build dependencies
+        run: |
+          set -euo pipefail
+          test "$(node -v)" = v24.22.0
+          test "$(bun --version)" = 1.4.4
+          bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts --filter tutur3u --filter '@tuturuuu/learn' --filter '@tuturuuu/abuse-guard'
+          git diff --exit-code -- bun.lock
+      - name: Build synthetic Learn output with local caching
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          token: ''
+          team: ''
+          command: |
+            set -euo pipefail
+            sha="$SOURCE_SHA"
+            export SOURCE_SHA=$sha PLATFORM_BUILD_COMMIT_HASH=$sha PLATFORM_BUILD_REF_NAME=main PLATFORM_BUILD_ENVIRONMENT=production
+            export NEXT_PUBLIC_APP_URL=https://learn.tuturuuu.com NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
+            export NODE_OPTIONS=--max-old-space-size=8192
+            bun run --silent scripts/ci/generate-build-metadata.ts
+            bun turbo:local run build --filter="@tuturuuu/learn^..." --concurrency=2
+            (cd apps/learn && bun run build:cloudflare)
+      - name: Verify and seal synthetic Learn output
+        run: |
+          set -euo pipefail
+          sha="$SOURCE_SHA"
+          out="$RUNNER_TEMP/learn-synthetic-never-deploy"
+          mkdir "$out"
+          python3 scripts/ci/learn-native-artifact.py config apps/learn
+          export LEARN_SOURCE_SHA=$sha CUTOVER_ARTIFACT_PROFILE=production RUNNER_TEMP=$out
+          node --input-type=module <<'JS'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'apps/learn/dist/server/wrangler.json';
+          const c = JSON.parse(readFileSync(path, 'utf8'));
+          c.name = 'tuturuuu-learn';
+          c.workers_dev = false;
+          c.preview_urls = false;
+          c.upload_source_maps = false;
+          c.topLevelName = 'tuturuuu-learn';
+          c.vars = {
+            TUTURUUU_NOINDEX: '0',
+            NODE_ENV: 'production',
+            TUTURUUU_REQUIRE_SECRETS: '1',
+            NEXT_PUBLIC_APP_URL: 'https://learn.tuturuuu.com',
+            NEXT_PUBLIC_WEB_APP_URL: 'https://tuturuuu.com',
+            ABUSE_GUARD_FAMILIES: 'proxy',
+          };
+          writeFileSync(path, `${JSON.stringify(c, null, 2)}\n`);
+          JS
+          test "$(node -p "require('./apps/learn/dist/server/wrangler.json').name")" = tuturuuu-learn
+          test "$(node -p "require('./apps/learn/dist/server/wrangler.json').workers_dev")" = false
+          test "$(node -p "require('./apps/learn/dist/server/wrangler.json').preview_urls")" = false
+          test -f apps/learn/dist/server/index.mjs
+          test -d apps/learn/dist/client
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          python3 scripts/ci/learn-native-artifact.py --profile production config apps/learn
+          python3 scripts/ci/learn-native-artifact.py --profile production seal apps/learn --receipt "$RUNNER_TEMP/learn-synthetic-receipt.json"
+          test "$(node -p "require(process.argv[1]).publicInputsSha256" "$RUNNER_TEMP/learn-synthetic-receipt.json")" = 1d0c229eadb6b52217e14997a7aeb8e306e1d3ef0a2f28b9eb2efa6623ec4fc8
+          node --test apps/learn/cloudflare/cutover.runtime.mjs
+          python3 scripts/ci/learn-native-artifact.py --profile production verify apps/learn --receipt "$RUNNER_TEMP/learn-synthetic-receipt.json"
+          python3 scripts/ci/learn-native-artifact.py --profile production pack apps/learn --receipt "$RUNNER_TEMP/learn-synthetic-receipt.json" --archive "$RUNNER_TEMP/learn-synthetic-never-deploy.tar.gz"
+          printf '%s\n' "$sha" > "$out/source"
+          python3 -I - "$out/learn-synthetic-never-deploy.tar.gz" <<'PY'
+          import sys, tarfile
+          from pathlib import PurePosixPath
+          magic = {bytes.fromhex(x) for x in
+                   '7f454c46 feedface feedfacf cefaedfe cffaedfe cafebabe bebafeca cafebabf bfbafeca'.split()}
+          seen = set()
+          with tarfile.open(sys.argv[1], 'r:gz') as archive:
+              for entry in archive:
+                  p = PurePosixPath(entry.name)
+                  if not entry.isfile() or p.is_absolute() or '..' in p.parts or p in seen:
+                      raise SystemExit('Unexpected archive member')
+                  seen.add(p)
+                  header = archive.extractfile(entry).read(8)
+                  if (header[:4] in magic or header.startswith((b'MZ', b'!<arch>')) or
+                          p.suffix.lower() in {'.node', '.dylib', '.so', '.dll', '.exe'}):
+                      raise SystemExit('Native binary found in Learn archive')
+          if not seen:
+              raise SystemExit('Empty archive')
+          print('Native binary screen passed', len(seen))
+          PY
+          cd "$out"
+          echo 'Synthetic Learn build. Never deploy this archive.' > NEVER-DEPLOY.txt
+          sha256sum source learn-synthetic-never-deploy.tar.gz learn-synthetic-receipt.json NEVER-DEPLOY.txt > SHA256SUMS
+          cat NEVER-DEPLOY.txt SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: learn-synthetic-never-deploy-${{ inputs.source_sha }}
+          path: |
+            ${{ runner.temp }}/learn-synthetic-never-deploy/learn-synthetic-never-deploy.tar.gz
+            ${{ runner.temp }}/learn-synthetic-never-deploy/learn-synthetic-receipt.json
+            ${{ runner.temp }}/learn-synthetic-never-deploy/source
+            ${{ runner.temp }}/learn-synthetic-never-deploy/NEVER-DEPLOY.txt
+            ${{ runner.temp }}/learn-synthetic-never-deploy/SHA256SUMS
+          retention-days: 3
+          if-no-files-found: error
