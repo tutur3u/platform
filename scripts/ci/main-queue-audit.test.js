@@ -28,8 +28,14 @@ test('audit runs only inline on a hosted main push with read permissions', () =>
   assert.equal(workflow.jobs.audit['runs-on'], 'ubuntu-latest');
   assert.equal(workflow.jobs.audit.steps.length, 1);
   assert.match(step.uses, /^actions\/github-script@[a-f0-9]{40}$/);
+  const { concurrency, ...definition } = workflow;
+  assert.deepEqual(concurrency, {
+    group:
+      'main-queue-audit-${{ github.event_name }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}',
+    'cancel-in-progress': false,
+  });
   assert.doesNotMatch(
-    JSON.stringify(workflow),
+    JSON.stringify(definition),
     /\$\{\{|checkout|artifact|secrets/
   );
 });
