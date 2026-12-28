@@ -124,14 +124,31 @@ export function signedApp(info, expected, number) {
   return pin(expected, 'arm64');
 }
 
+export function snapshotArchive(input, zip, expected) {
+  const fd = openSync(zip, 'wx', 0o600);
+  try {
+    const clear = describe(input, (bytes) => writeFileSync(fd, bytes));
+    requireOwner(
+      clear.sha256 === expected && describe(zip).sha256 === expected
+    );
+    return clear;
+  } finally {
+    closeSync(fd);
+  }
+}
+
 async function seal(env) {
   authorize(env, 'canary-sign');
   requireOwner(process.platform === 'darwin' && process.arch === 'arm64');
-  const zip = join(env.RUNNER_TEMP, 'Canary.zip');
-  const clear = describe(zip);
-  requireOwner(clear.sha256 === env.CANARY_ZIP_SHA256);
-  const dir = mkdtempSync(join(env.RUNNER_TEMP, 'assess-'));
+  const root = mkdtempSync(join(env.RUNNER_TEMP, 'assess-'));
   try {
+    const zip = join(root, 'input.zip');
+    const clear = snapshotArchive(
+      join(env.RUNNER_TEMP, 'Canary.zip'),
+      zip,
+      env.CANARY_ZIP_SHA256
+    );
+    const dir = mkdtempSync(join(root, 'check-'));
     execFileSync('/usr/bin/ditto', ['-x', '-k', zip, dir], {
       timeout: 120000,
       stdio: 'ignore',
@@ -174,7 +191,7 @@ async function seal(env) {
       'owner=' + JSON.stringify(evidence) + '\n'
     );
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
   }
 }
 

@@ -523,6 +523,8 @@ jobs:
           CANARY_FEED_REPLACE: ${{ vars.CANARY_FEED_REPLACE }}
           CANARY_FEED_REPO: ${{ secrets.CANARY_FEED_REPO }}
           CANARY_FEED_ID: ${{ secrets.CANARY_FEED_ID }}
+          CANARY_PUBLISHER_CONFIG: ${{ secrets.CANARY_PUBLISHER_CONFIG }}
+          CANARY_PUBLISHER_NAME: ${{ secrets.CANARY_PUBLISHER_NAME }}
           CANARY_FEED_TOKEN: ${{ secrets.CANARY_FEED_TOKEN }}
           CANARY_FEED_BOOTSTRAP: ${{ vars.CANARY_FEED_BOOTSTRAP }}
         run: node scripts/desktop-canary/ci-approval.mjs publish
@@ -553,5 +555,7 @@ jobs:
           CANARY_FEED_REPLACE: ${{ vars.CANARY_FEED_REPLACE }}
           CANARY_FEED_REPO: ${{ secrets.CANARY_FEED_REPO }}
           CANARY_FEED_ID: ${{ secrets.CANARY_FEED_ID }}
+          CANARY_PUBLISHER_CONFIG: ${{ secrets.CANARY_PUBLISHER_CONFIG }}
+          CANARY_PUBLISHER_NAME: ${{ secrets.CANARY_PUBLISHER_NAME }}
           CANARY_FEED_TOKEN: ${{ secrets.CANARY_FEED_TOKEN }}
         run: node scripts/desktop-canary/ci-approval.mjs withdraw

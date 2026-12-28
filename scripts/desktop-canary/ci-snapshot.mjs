@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { approved } from '../../apps/desktop/app/src/main/private-update/approval.ts';
 import {
@@ -132,20 +132,31 @@ export async function replaceSnapshot(
 
 // Use only an already configured publisher identity. Reject includes, URL
 // rewrites, hooks, push defaults, credential helpers and extra HTTP headers.
-export function checkConfig(keys, author) {
+export function checkConfig(keys, author, expected) {
   requireOwner(
-    author === 'vhpx' &&
+    typeof expected === 'string' &&
+      /^[a-zA-Z0-9-]{1,39}$/.test(expected) &&
+      author === expected &&
       keys.split('\0').sort().join('\0') === '\0user.email\0user.name'
   );
 }
 
-function bareStore(dir, url, token, withdrawing) {
+function bareStore(dir, url, token, withdrawing, env) {
+  const identity = join(dir, 'publisher.gitconfig');
+  requireOwner(
+    typeof env.CANARY_PUBLISHER_CONFIG === 'string' &&
+      env.CANARY_PUBLISHER_CONFIG.length <= 1024
+  );
+  writeFileSync(identity, env.CANARY_PUBLISHER_CONFIG, {
+    flag: 'wx',
+    mode: 0o600,
+  });
   const git = (args, { input, maxBuffer, remote = false } = {}) => {
     const env = {
       PATH: '/usr/bin:/bin',
       HOME: process.env.HOME,
       LC_ALL: 'C',
-      GIT_CONFIG_GLOBAL: join(process.env.HOME, '.gitconfig'),
+      GIT_CONFIG_GLOBAL: identity,
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_ALLOW_PROTOCOL: 'https',
       GIT_TERMINAL_PROMPT: '0',
@@ -190,7 +201,8 @@ function bareStore(dir, url, token, withdrawing) {
   ]).toString('utf8');
   checkConfig(
     config,
-    text(['config', '--global', '--no-includes', '--get', 'user.name'])
+    text(['config', '--global', '--no-includes', '--get', 'user.name']),
+    env.CANARY_PUBLISHER_NAME
   );
   git(['init', '--bare', '--quiet', '--template=']);
   requireOwner(text(['ls-remote', '--get-url', url]) === url);
@@ -279,7 +291,7 @@ export async function publish(env, incoming) {
   const url = await target();
   const dir = mkdtempSync(join(env.RUNNER_TEMP, 'owner-feed-'));
   try {
-    const store = bareStore(dir, url, env.CANARY_FEED_TOKEN, !incoming);
+    const store = bareStore(dir, url, env.CANARY_FEED_TOKEN, !incoming, env);
     await replaceSnapshot(env, store, incoming, async () => {
       requireOwner((await target()) === url);
     });

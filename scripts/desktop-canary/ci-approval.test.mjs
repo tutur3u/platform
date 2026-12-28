@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import {
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   truncateSync,
@@ -23,6 +24,7 @@ import {
   describe,
   hash,
   signedApp,
+  snapshotArchive,
 } from './ci-approval.mjs';
 import { ownerRecipient } from './ci-transport.mjs';
 import {
@@ -352,15 +354,17 @@ test('single private repository and branch, no fork or relaxed visibility', () =
 
 test('only publisher identity is read from global Git configuration', () => {
   const keys = 'user.name\0user.email\0';
-  checkConfig(keys, 'vhpx');
+  checkConfig(keys, 'publisher', 'publisher');
   for (const name of [
     'url.example.pushinsteadof',
     'core.hookspath',
     'include.path',
     'user.name',
   ])
-    assert.throws(() => checkConfig(keys + name + '\0', 'vhpx'));
-  assert.throws(() => checkConfig(keys, 'other'));
+    assert.throws(() =>
+      checkConfig(keys + name + '\0', 'publisher', 'publisher')
+    );
+  assert.throws(() => checkConfig(keys, 'other', 'publisher'));
 });
 
 test('read back the exact replacement and never retry ambiguous writes', async (t) => {
@@ -387,4 +391,19 @@ test('read back the exact replacement and never retry ambiguous writes', async (
     await assert.rejects(run(store));
     assert.equal(writes, 1);
   }
+});
+
+test('inspection and encryption share the measured private copy', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'sealed-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const original = join(dir, 'archive');
+  const copy = join(dir, 'snapshot');
+  writeFileSync(original, 'approved');
+  snapshotArchive(original, copy, hash('approved'));
+  writeFileSync(original, 'changed');
+  assert.equal(readFileSync(copy, 'utf8'), 'approved');
+  assert.throws(() => snapshotArchive(original, copy, hash('changed')));
+  assert.throws(() =>
+    snapshotArchive(original, join(dir, 'other'), hash('approved'))
+  );
 });
