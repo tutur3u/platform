@@ -64,10 +64,10 @@ const NOTHING: readonly Reading['message'][] = ['past', 'not real'];
 export class ChatPlans {
   readonly receipts: PlanReceipts;
   private readonly writer: PlanWriter;
-  constructor(private readonly store: Store, private readonly relationships: RelationshipStore, private readonly generation: Pick<GenerationService, 'describe'>, private readonly now: () => number = Date.now, private readonly measured = MEASURED) {
+  constructor(private readonly store: Store, private readonly relationships: RelationshipStore, private readonly generation: Pick<GenerationService, 'describe'>, private readonly now: () => number = Date.now, private readonly measured = MEASURED, paused = false) {
     this.receipts = new PlanReceipts(store, now);
     this.writer = new PlanWriter(store, relationships);
-    this.receipts.sweep();
+    if (!paused) this.receipts.sweep();
   }
   private get db() { return this.store.db; }
 

@@ -89,8 +89,9 @@ function forPage(stored: ChatTurn, open: ReadonlySet<string>): ChatTurn {
 export class ChatStore {
   private readonly db;
 
-  constructor(private readonly store: Store, private readonly usage: UsageStore) {
+  constructor(private readonly store: Store, private readonly usage: UsageStore, paused = false) {
     this.db = store.db;
+    if (paused) return;
     // An older Lumen deletes a chat without knowing of its choice.
     forgetLinked(store);
     forgetGoneTags(store);

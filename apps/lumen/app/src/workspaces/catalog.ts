@@ -1,7 +1,9 @@
-import type { Database } from 'bun:sqlite';
+import { Database } from 'bun:sqlite';
+import { databasePath } from '../paths';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkData } from '../db/preflight';
 import { refuseMissingProject } from '../db/missing';
 import { readSetting } from '../db/store';
 import { LumenError } from '../errors';
@@ -9,18 +11,7 @@ import { redactStoredText } from '../secrets/redact';
 import { projectMade } from '../shared/settings';
 import type { WorkspaceLook } from './looks';
 
-export const WORKSPACE_MIGRATION = `
-  CREATE TABLE local_workspaces (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    remote_id TEXT UNIQUE, created_at INTEGER NOT NULL
-  );
-  CREATE TABLE local_projects (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE,
-    workspace_id TEXT NOT NULL REFERENCES local_workspaces(id),
-    remote_id TEXT, created_at INTEGER NOT NULL,
-    UNIQUE(workspace_id, name), UNIQUE(workspace_id, remote_id)
-  );
-`;
+export { WORKSPACE_MIGRATION } from './migration';
 
 /** Kept until a start of Lumen has seen that this list is new, whichever program made it. It can stand for one that was lost. */
 export const NEW_LIST = 'projects.new';
@@ -65,9 +56,15 @@ export function freeName(rows: { name: string }[], name: string) {
   }
 }
 
+/** In the desktop service only, a listed project must already have its database. */
+export interface ProjectFiles {
+  initialize(root: Database, id: string, folder: string): void;
+  read<T>(path: string, active: boolean, see: (db: Database) => T): T;
+}
+
 /** Use only application-generated IDs on disk. Names can change without moving any files. */
 export class Catalog {
-  constructor(private readonly db: Database, private readonly home: string) {
+  constructor(private readonly db: Database, private readonly home: string, private readonly files?: ProjectFiles) {
     this.db.transaction(() => {
       if (db.query('SELECT 1 FROM local_workspaces LIMIT 1').get()) return;
       const id = randomUUID();
@@ -122,7 +119,8 @@ export class Catalog {
     const { root } = this;
     if (mark?.id !== root || typeof mark.deletedAt !== 'number' || !(mark.deletedAt > 0) || typeof mark.name !== 'string' || typeof mark.workspace !== 'string') return;
     const others = this.db.query('SELECT id, workspace_id AS workspaceId FROM local_projects WHERE id != ?').all(root) as { id: string; workspaceId: string }[];
-    if (!others.some(({ id }) => this.opens(id))) return;
+    // A damaged child is no reason to reveal a deleted root.
+    if (!others.length || (!this.files && !others.some(({ id }) => this.opens(id)))) return;
     const { workspaceId, ...now } = this.names(root);
     // The first marks said nothing about the workspace or lent names. Then an empty workspace went too, and every other name is lent.
     const first = typeof mark.workspaceToo !== 'boolean';
@@ -140,6 +138,47 @@ export class Catalog {
    */
   keepFirst() {
     if (readSetting(this.db, FIRST) !== null && !this.hidden()) this.db.query('DELETE FROM meta WHERE key = ?').run(`setting.${FIRST}`);
+  }
+
+  private readonly writers = new Map<string, number>();
+
+  /** Cover every open project and temporary default-selection handle, including overlapping lifetimes. */
+  using<T extends { close(): void }>(folder: string, open: () => T): T {
+    const path = databasePath(folder);
+    this.writers.set(path, (this.writers.get(path) ?? 0) + 1);
+    let done = false;
+    const leave = () => {
+      if (done) return;
+      done = true;
+      const left = this.writers.get(path)! - 1;
+      if (left) this.writers.set(path, left);
+      else this.writers.delete(path);
+    };
+    let app: T;
+    try { app = open(); }
+    catch (error) { leave(); throw error; }
+    const close = app.close.bind(app);
+    app.close = () => { try { close(); } finally { leave(); } };
+    return app;
+  }
+
+  readFile<T>(path: string, see: (db: Database) => T): T {
+    const active = path === databasePath(this.home) || this.writers.has(path);
+    if (this.files) return this.files.read(path, active, see);
+    const result = checkData(path, false, active, db => ({ value: see(db) }), false);
+    if (!result) throw new LumenError('project_database_missing', 409);
+    return result.value;
+  }
+
+  checkStored(folder: string) {
+    if (this.files) this.readFile(databasePath(folder), () => {});
+  }
+
+  /** A previous deletion stays private, but a new deletion must leave a usable project. */
+  requireRemainingProject() {
+    if (this.files && !this.list().workspaces.some(ws => ws.projects.some(p => this.opens(p.id)))) {
+      throw new LumenError('workspace_last', 409);
+    }
   }
 
   /** Whether the folder of a project is where it should be. */
@@ -274,8 +313,13 @@ export class Catalog {
         }
       }
       const info = lstatSync(folder, { throwIfNoEntry: false });
-      if (!info?.isDirectory() || info.isSymbolicLink()) throw new LumenError('workspace_missing', 409);
+      if (!info?.isDirectory() || info.isSymbolicLink()) {
+        if (this.files) throw new LumenError('project_database_unavailable', 409,
+          'The project folder is missing or unavailable. Close the app and try again. Keep all original files. Do not replace them.');
+        throw new LumenError('workspace_missing', 409);
+      }
     }
+    if (!create) this.checkStored(folder);
     return folder;
   }
 
@@ -302,8 +346,11 @@ export class Catalog {
       const id = randomUUID();
       this.db.query('INSERT INTO local_projects (id,name,workspace_id,created_at) VALUES (?,?,?,?)')
         .run(id, project, workspaceId, Date.now());
-      this.folder(id, true);
+      const folder = this.folder(id, true);
       projectMade(this.db, id);
+      // Publish only after initialization succeeds. An interrupted transaction
+      // may leave a private unlisted directory. It never grants creation on retry.
+      this.files?.initialize(this.db, id, folder);
       return { id, name: project, workspaceId };
     }).immediate();
   }

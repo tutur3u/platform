@@ -1,7 +1,7 @@
 import { FACTS_MIGRATION } from '../facts/migration';
 import { MIND_MIGRATION } from '../mind/migration';
 import { STUDIO_MIGRATION, STUDIO_ORIGIN_MIGRATION } from '../studio/migration';
-import { WORKSPACE_MIGRATION } from '../workspaces/catalog';
+import { WORKSPACE_MIGRATION } from '../workspaces/migration';
 import { DIRECT_HISTORY_MIGRATION } from '../data/direct-history-migration';
 import { LEARNING_MIGRATION, CONSENT_MIGRATION } from '../learning/migration';
 import { PLAN_MIGRATION } from '../plans/migration';
@@ -140,9 +140,15 @@ function writeAhead(db: Database) {
   }
 }
 
-export function openDatabase(path: string, onMigration?: (from: number, to: number) => void, beforeMigration?: () => string | null | void) {
-  const db = new Database(path, { create: true, strict: true });
-  if (path !== ':memory:' && process.platform !== 'win32') chmodSync(path, 0o600);
+export function openDatabase(path: string, onMigration?: (from: number, to: number) => void, beforeMigration?: () => string | null | void, existingOnly = false, reservation?: { verify(): void; close(): void }) {
+  let db: Database;
+  try {
+    db = new Database(path, existingOnly ? { readwrite: true, create: false, strict: true } : { create: true, strict: true });
+    try {
+      if (reservation) reservation.verify();
+      else if (path !== ':memory:' && process.platform !== 'win32') chmodSync(path, 0o600);
+    } catch (error) { db.close(); throw error; }
+  } finally { reservation?.close(); }
   // First of all, so opening waits too while another process starts or closes with this file.
   db.run(`PRAGMA busy_timeout = ${WAIT_MS}`);
   writeAhead(db);

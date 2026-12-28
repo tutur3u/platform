@@ -1,4 +1,5 @@
 import { LumenError } from '../errors';
+import { refuseOffline } from '../net/offline';
 import type { KeyUse } from '../secrets/key-reads';
 import { slotChanged, storageName } from '../secrets/key-slots';
 import { labeledKeys } from '../secrets/labeled-keys';
@@ -15,7 +16,7 @@ interface Scope { own: string[]; back: string[]; lost: string[] }
  * saved in the project itself stays that project's, until the person goes back to the default.
  */
 export class ProjectKeys {
-  constructor(private readonly settings: Pick<Store, 'getSetting' | 'setSetting' | 'staysHere' | 'defaultsSettled'>, readonly own: SecretStore, readonly shared: SecretStore = own) {
+  constructor(private readonly settings: Pick<Store, 'getSetting' | 'setSetting' | 'staysHere' | 'defaultsSettled'>, readonly own: SecretStore, readonly shared: SecretStore = own, private readonly paused = false) {
     // While nobody can tell which keys are saved here, nothing is written down about them.
     if (own === shared || own.unreadable()) return;
     // Kept as this project's, so removing such a key later ends its use here instead of going on with another one.
@@ -104,6 +105,8 @@ export class ProjectKeys {
   of(name: string): SecretStore { return this.isOwn(name) ? this.own : this.shared; }
 
   async get(provider: string, use?: KeyUse) {
+    if (this.paused && use === 'background') throw new LumenError('background_paused', 409);
+    refuseOffline();
     if (!this.allowed) throw new LumenError('project_stays_here', 409);
     if (this.lost(provider)) throw ownKeyUnreadable();
     const store = this.of(provider);
@@ -114,7 +117,7 @@ export class ProjectKeys {
   }
 
   /** `use` goes on to the store: background work is refused there once the person stopped allowing the key. */
-  isCurrent(provider: string, value: string, use?: KeyUse) { return this.allowed && !this.lost(provider) && this.of(provider).isCurrent(provider, value, use); }
+  isCurrent(provider: string, value: string, use?: KeyUse) { return !(this.paused && use === 'background') && this.allowed && !this.lost(provider) && this.of(provider).isCurrent(provider, value, use); }
   async has(provider: string) { return this.allowed && !this.lost(provider) && this.of(provider).has(provider); }
 
   async status() {

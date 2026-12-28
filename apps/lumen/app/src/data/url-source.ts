@@ -2,6 +2,7 @@ import { request as http } from 'node:http';
 import { request as https } from 'node:https';
 import robotsParser from 'robots-parser';
 import { LumenError } from '../errors';
+import { refuseOffline } from '../net/offline';
 import { publicUrl, resolvePublic } from '../net/public-address';
 
 const USER_AGENT = 'LumenResearch/1.0';
@@ -104,6 +105,7 @@ export async function download(url: URL, limit: number, signal: AbortSignal, lar
 
 /** `get` is only another one in tests, whose server has no public address. */
 export async function fetchPublicDocument(input: string, cancellation?: AbortSignal, get = download) {
+  refuseOffline();
   const timeout = AbortSignal.timeout(TIME_LIMIT);
   const signal = cancellation ? AbortSignal.any([timeout, cancellation]) : timeout;
   let url = readPublicUrl(input);
