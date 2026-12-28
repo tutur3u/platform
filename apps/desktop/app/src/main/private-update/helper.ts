@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { AGENT, type Authorisation } from './github.ts';
 import { ID, NAME, type Pin, requirement } from './policy.ts';
 
 // macOS system Ruby supplies the FFI for renamex_np(RENAME_SWAP). Both
@@ -14,7 +15,9 @@ require 'timeout'
 require 'json'
 require 'open3'
 File.umask(0077)
-live, next_app, parent, nonce, old_rule, new_rule, engine_rule, checksum, build, switches = ARGV
+live, next_app, parent, nonce, old_rule, new_rule, engine_rule, checksum, build, switches, before, approval, *agent = ARGV
+auth = JSON.parse(approval)
+raise unless auth.fetch('tip') =~ /\A[a-f0-9]{40}\z/ && auth.fetch('expires').is_a?(Integer)
 folder = File.dirname(next_app)
 receipt = File.join(folder, 'healthy-' + nonce)
 attempt = File.join(folder, 'attempted')
@@ -55,6 +58,13 @@ launch = lambda do |env|
   exe = File.join(live, 'Contents/MacOS/Tuturuuu (Canary)')
   Process.spawn(env, [exe, exe], in: File::NULL, out: File::NULL, err: File::NULL)
 end
+closed = lambda do
+  listing, _, status = Open3.capture3('/bin/ps', '-axww', '-o', 'comm=')
+  status.success? && !listing.strip.empty? &&
+    listing.lines.none? { |line| line.lstrip.start_with?(live + '/', next_app + '/') }
+rescue SystemCallError
+  false
+end
 swapped = healthy = false
 pid = nil
 begin
@@ -63,12 +73,20 @@ begin
     verify.call(live, old_rule)
     verify.call(next_app, new_rule)
     raise unless Digest::SHA256.file(File.join(next_app, 'Contents/_CodeSignature/CodeResources')).hexdigest == checksum
+    raise unless auth['expires'] > (Time.now.to_f * 1000).to_i
+    # A withdrawal, replacement or unreachable repository leaves the old app intact.
+    tip, _, status = Open3.capture3(*agent, auth.fetch('repository'),
+      auth.fetch('hostKey'), 'tip', '', auth['tip'])
+    raise unless status.success? && tip == auth['tip'] + "\n"
     config = File.join(File.dirname(folder), 'switches.json')
     record = File.lstat(config)
     raise unless record.file? && record.owned? && record.nlink == 1 && (record.mode & 0077) == 0
     raise unless JSON.parse(File.read(config, 2049)) == JSON.parse(switches)
   end
+  # The person may have opened Canary again while we verified the offer.
+  raise unless closed.call
   raise unless identity.call(live) == original && identity.call(next_app) == candidate
+  raise unless auth['expires'] > (Time.now.to_f * 1000).to_i
   swap.call
   swapped = true
   pid = launch.call('TUTURUUU_UPDATE_TRIAL' => File.basename(folder) + ':' + nonce + ':' + build)
@@ -80,10 +98,15 @@ begin
     end
     if File.file?(receipt) && !File.symlink?(receipt) && File.read(receipt, 128) == pid.to_s + ':' + build
       healthy = true
+      File.open(File.join(folder, 'installed.json'), 'wx') do |file|
+        file.write(JSON.generate({ build: build, sha256: checksum }))
+        file.fsync
+      end
       break
     end
   end
 ensure
+  result = healthy ? 'healthy' : (swapped ? 'rollback' : 'deferred')
   unless healthy
     if swapped
       raise unless identity.call(live) == candidate && identity.call(next_app) == original
@@ -93,8 +116,12 @@ ensure
     # copies against one profile. Its next normal launch uses the old bundle.
     if !pid && identity.call(live) == original
       Timeout.timeout(120) { verify.call(live, old_rule) }
-      launch.call({})
+      launch.call({}) if closed.call
     end
+  end
+  File.open(File.join(folder, 'outcome.json'), 'wx') do |file|
+    file.write(JSON.generate({ before: before, after: build, outcome: result }))
+    file.fsync
   end
 end
 `;
@@ -104,7 +131,9 @@ export async function prepare(
   folder: string,
   expected: Pin,
   oldHash: string,
-  settings: string
+  settings: string,
+  authority: Authorisation,
+  before: string
 ) {
   const nonce = randomBytes(24).toString('hex');
   const child = spawn(
@@ -124,6 +153,9 @@ export async function prepare(
       expected.sha256,
       expected.build,
       settings,
+      before,
+      JSON.stringify(authority),
+      ...AGENT,
     ],
     {
       cwd: '/',
