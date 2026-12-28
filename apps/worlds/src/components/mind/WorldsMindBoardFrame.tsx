@@ -6,7 +6,6 @@ import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 import { useRestoreFocus } from '../shell/use-restore-focus.ts';
 import { MindPatchCard, type MindPatchProposal } from './MindPatchCard.tsx';
 import {
-  labsHandoffHref,
   type MindCopy,
   mindLibraryHref,
   resolveMindCopy,
@@ -30,7 +29,6 @@ export type WorldsMindBoardFrameProps = {
   onApplyPatch: (patchId: string) => void;
   onDiscardPatch: (patchId: string) => void;
   libraryHref?: string;
-  labsHref?: string;
 };
 
 type ComposerState = 'idle' | 'sending' | 'failed';
@@ -48,7 +46,6 @@ export function WorldsMindBoardFrame({
   onApplyPatch,
   onDiscardPatch,
   libraryHref = mindLibraryHref(wsId),
-  labsHref = labsHandoffHref(wsId, board.id),
 }: WorldsMindBoardFrameProps) {
   const copy = resolveMindCopy(locale, overrides);
   const id = useId();
@@ -101,9 +98,6 @@ export function WorldsMindBoardFrame({
             onChange={(event) => onSearchChange(event.target.value)}
           />
         </div>
-        <Button asChild variant="outline">
-          <a href={labsHref}>{copy.sendToLabs}</a>
-        </Button>
       </header>
       <div className="grid min-h-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section aria-label={copy.canvasLabel} className="min-h-80 min-w-0">

@@ -46,6 +46,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -430,4 +431,52 @@ describe('Worlds Worker and Durable Object route gates', () => {
     expect((await join(cookie, account.binding)).status).toBe(101);
     expect(f.worldGet).toHaveBeenCalledTimes(2);
   });
+});
+
+it('stops Labs page checks while disabled and rechecks the manager after a failed read', async () => {
+  const check = vi
+    .fn(async (_request: Request) => Response.json({ isAdmin: true }))
+    .mockRejectedValueOnce(new Error('offline'));
+  vi.stubGlobal('fetch', check);
+  const load = (flag: string) => {
+    const { worker, env } = createWorkerFixture(flag);
+    return worker.fetch(
+      new Request(ORIGIN + '/worlds/labs', {
+        headers: {
+          cookie: 'sb-fixture-auth-token=sample; __Secure-worlds_session=omit',
+        },
+      }),
+      env
+    );
+  };
+  const closed = await load('false');
+  expect(closed.status).toBe(404); // Start fixture handles the feature gate.
+  expect(closed.headers.has('cache-control')).toBe(false);
+  expect(check).not.toHaveBeenCalled();
+  expect((await load('true')).status).toBe(503);
+  expect(check).toHaveBeenCalledTimes(1);
+  const response = await load('true');
+  expect(response.status).toBe(404); // The test Start entry returns 404.
+  expect(response.headers.get('Cache-Control')).toContain('no-store');
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(check.mock.calls[0]?.[0].headers.get('cookie')).toBe(
+    'sb-fixture-auth-token=sample'
+  );
+  await load('false');
+  expect(check).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  '/worlds/%6cabs',
+  '/worlds/LABS',
+  '/worlds/labs%2Frequest-access',
+  '/worlds//labs',
+])('rejects noncanonical Labs page %s before access checks', async (path) => {
+  const check = vi.fn();
+  vi.stubGlobal('fetch', check);
+  const { worker, env } = createWorkerFixture('true');
+  const response = await worker.fetch(new Request(ORIGIN + path), env);
+  expect(response.status).toBe(404);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(check).not.toHaveBeenCalled();
 });
