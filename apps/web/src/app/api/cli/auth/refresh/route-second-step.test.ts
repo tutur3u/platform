@@ -6,6 +6,7 @@ import { POST } from './route';
 
 const mocks = vi.hoisted(() => ({
   getUserById: vi.fn(),
+  del: vi.fn(),
   store: new Map<string, string>(),
 }));
 
@@ -19,7 +20,8 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 vi.mock('@tuturuuu/utils/upstash-rest', () => ({
   getUpstashRestRedisClient: async () => ({
-    del: async (key: string) => Number(mocks.store.delete(key)),
+    get: async (key: string) => mocks.store.get(key) ?? null,
+    del: mocks.del,
     set: async (key: string, value: string) => {
       if (mocks.store.has(key)) return null;
       mocks.store.set(key, value);
@@ -67,6 +69,7 @@ const renew = (refreshToken: string) =>
 
 beforeEach(() => {
   mocks.store.clear();
+  mocks.del.mockReset().mockRejectedValue(new Error('cleanup unavailable'));
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'test-secret');
   account('verified');
@@ -112,5 +115,30 @@ describe('renewing a CLI session on an account with an authenticator app', () =>
     // The same token still counts as unused.
     expect((await renew(token)).status).toBe(200);
     expect((await renew(token)).status).toBe(401);
+  });
+
+  it('keeps a retry available across overlapping failed lookups without cleanup', async () => {
+    vi.stubEnv('ABUSE_GUARD_FAMILIES', 'replay');
+    const token = session(proof());
+    const started = Promise.withResolvers<void>();
+    const lookup = Promise.withResolvers<never>();
+    mocks.getUserById
+      .mockImplementationOnce(() => {
+        started.resolve();
+        return lookup.promise;
+      })
+      .mockRejectedValueOnce(new Error('offline'));
+    const first = renew(token);
+    await started.promise;
+    const second = await renew(token);
+    lookup.reject(new Error('offline'));
+    expect((await first).status).toBe(503);
+    expect(second.status).toBe(503);
+    expect(mocks.store.size).toBe(0);
+    expect(mocks.del).not.toHaveBeenCalled();
+    const retries = await Promise.all([renew(token), renew(token)]);
+    expect(retries.map((r) => r.status).sort()).toEqual([200, 401]);
+    expect((await renew(token)).status).toBe(401);
+    expect(mocks.store.size).toBe(1);
   });
 });

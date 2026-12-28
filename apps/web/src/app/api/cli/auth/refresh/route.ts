@@ -30,15 +30,15 @@ const refreshSchema = z.object({
 
 const REFRESH_REPLAY_KEY_PREFIX = 'cli:refresh:used';
 
-type RefreshTokenConsumeResult =
-  | 'consumed'
+type RefreshAttempt =
+  | (() => Promise<'consumed' | 'replayed' | 'unavailable'>)
   | 'ended'
   | 'limited'
   | 'replayed'
   | 'unavailable'
   | 'unread';
 
-async function consumeRefreshTokenOnce({
+async function prepareRefresh({
   exp,
   iat,
   ip,
@@ -50,7 +50,7 @@ async function consumeRefreshTokenOnce({
   ip: string;
   jti: string;
   sub: string;
-}): Promise<RefreshTokenConsumeResult> {
+}): Promise<RefreshAttempt> {
   const ttlSeconds = exp - Math.floor(Date.now() / 1000);
 
   if (ttlSeconds <= 0 || !jti.trim() || !sub.trim()) {
@@ -76,40 +76,28 @@ async function consumeRefreshTokenOnce({
     return 'unavailable';
   }
 
+  // Refuse stored replays (including the legacy store) before reading Auth.
+  // Only the conditional write after the lookup decides who may issue.
   try {
-    const consumed = await redis.set(key, '1', {
-      ex: ttlSeconds,
-      nx: true,
-    });
-
-    if (consumed === 'OK') return 'consumed';
-    rememberReplay(key, exp);
-    return 'replayed';
+    if ((await redis.get(key)) !== null) {
+      rememberReplay(key, exp);
+      return 'replayed';
+    }
   } catch {
     return 'unavailable';
   }
-}
-
-/** Undoes the consumption when nothing was issued, so a retry of the same
- * refresh token isn't taken for a replay. */
-async function releaseRefreshToken({
-  ip,
-  jti,
-  sub,
-}: {
-  ip: string;
-  jti: string;
-  sub: string;
-}) {
-  try {
-    const redis = await getUpstashRestRedisClient({
-      family: 'replay',
-      fairness: { principal: sub, source: guardSourceBucket(ip) },
-    });
-    await redis?.del(`${REFRESH_REPLAY_KEY_PREFIX}:${sub}:${jti}`);
-  } catch {
-    console.warn('CLI refresh token release failed');
-  }
+  return async () => {
+    const remaining = exp - Math.floor(Date.now() / 1000);
+    if (remaining <= 0) return 'replayed';
+    try {
+      const consumed = await redis.set(key, '1', { ex: remaining, nx: true });
+      if (consumed === 'OK') return 'consumed';
+      rememberReplay(key, exp);
+      return 'replayed';
+    } catch {
+      return 'unavailable';
+    }
+  };
 }
 
 /** Current Auth state for the subject; null when Auth cannot be reached. */
@@ -145,7 +133,7 @@ export async function POST(request: NextRequest) {
   // The new session is dated before the check, so a slow answer cannot make it
   // younger than an end of sessions that came in between.
   const issuedAt = new Date();
-  const consumeResult = await consumeRefreshTokenOnce({
+  const attempt = await prepareRefresh({
     exp: verification.claims.exp,
     iat: verification.claims.iat,
     ip: extractIPFromRequest(request.headers),
@@ -153,18 +141,58 @@ export async function POST(request: NextRequest) {
     sub: verification.claims.sub,
   });
 
-  if (consumeResult === 'limited') {
+  if (attempt === 'limited') {
     return NextResponse.json(
       { error: 'Too many refresh attempts' },
       { status: 429, headers: { 'Retry-After': '60' } }
     );
   }
-  if (consumeResult === 'unread') {
+  if (
+    attempt === 'unread' ||
+    (attempt === 'unavailable' && !mayRefreshWithoutFence())
+  ) {
     return NextResponse.json(
       { error: 'Refresh temporarily unavailable' },
       { status: 503, headers: { 'Retry-After': '30' } }
     );
   }
+  if (attempt === 'ended' || attempt === 'replayed') {
+    return NextResponse.json(
+      { error: 'Invalid or expired refresh token' },
+      { status: 401 }
+    );
+  }
+  // SR-926: every refresh re-reads Auth for this subject. The new session's
+  // email is the confirmed Auth email only, never the old token's claim.
+  const authLookup = await readAuthUser(verification.claims.sub);
+
+  if (!authLookup || authLookup.error) {
+    return NextResponse.json(
+      {
+        code: 'AUTH_IDENTITY_UNAVAILABLE',
+        error: 'Unable to verify account identity',
+      },
+      { status: 503, headers: { 'Retry-After': '30' } }
+    );
+  }
+
+  const { data } = authLookup;
+  if (!data.user || data.user.id !== verification.claims.sub) {
+    return NextResponse.json(
+      { error: 'Invalid or expired refresh token' },
+      { status: 401 }
+    );
+  }
+
+  if (!allowsSessionRenewal(data.user, verification.claims.mfa ?? null)) {
+    return NextResponse.json(
+      { code: 'MFA_REQUIRED', error: 'MFA verification required' },
+      { status: 403 }
+    );
+  }
+
+  const consumeResult =
+    typeof attempt === 'function' ? await attempt() : attempt;
   if (consumeResult === 'unavailable') {
     // Without the fence a stolen, already used token would work again.
     if (!mayRefreshWithoutFence()) {
@@ -214,41 +242,6 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  // SR-926: every refresh re-reads Auth for this subject. The new session's
-  // email is the confirmed Auth email only, never the old token's claim.
-  const authLookup = await readAuthUser(verification.claims.sub);
-
-  if (!authLookup || authLookup.error) {
-    if (consumeResult === 'consumed') {
-      await releaseRefreshToken({
-        ip: extractIPFromRequest(request.headers),
-        jti: verification.claims.jti,
-        sub: verification.claims.sub,
-      });
-    }
-    return NextResponse.json(
-      {
-        code: 'AUTH_IDENTITY_UNAVAILABLE',
-        error: 'Unable to verify account identity',
-      },
-      { status: 503, headers: { 'Retry-After': '30' } }
-    );
-  }
-
-  const { data } = authLookup;
-  if (!data.user || data.user.id !== verification.claims.sub) {
-    return NextResponse.json(
-      { error: 'Invalid or expired refresh token' },
-      { status: 401 }
-    );
-  }
-
-  if (!allowsSessionRenewal(data.user, verification.claims.mfa ?? null)) {
-    return NextResponse.json(
-      { code: 'MFA_REQUIRED', error: 'MFA verification required' },
-      { status: 403 }
-    );
-  }
   // Every session issued before registration came from a browser login, so
   // its first refresh registers it as interactive. A failed registration
   // keeps it unregistered, which grants nothing new.

@@ -155,7 +155,10 @@ describe('the session a proxy pass verified', () => {
         mode
       );
       expect(result).toMatchObject({ ok: false, error: 'MFA required' });
-      expect(mocks.getClaims).toHaveBeenCalledWith('access-token');
+      // The provider-first path already has claims from updateSession.
+      if (mode === 'supabase-only')
+        expect(mocks.getClaims).toHaveBeenCalledWith('access-token');
+      else expect(mocks.getClaims).not.toHaveBeenCalled();
       expect(mocks.approval).toHaveBeenCalled();
       expect(noted).toBeUndefined();
     }
