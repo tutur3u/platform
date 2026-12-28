@@ -4,6 +4,7 @@ import {
   admitsNativeService,
   nativeContract,
   readMetadata,
+  type Session,
 } from '../engine/contract.ts';
 import { approveLaunch, spawnGuardian } from '../engine/verified-launch.ts';
 import { spawnSync } from 'node:child_process';
@@ -47,16 +48,7 @@ const LAST_WORDS_MS = 1_500;
 /** A busy computer needs a moment for a program that is ended by force. */
 const END_LIMIT_MS = 5_000;
 
-export type Session = {
-  origin: string;
-  /** Goes to Lumen's own page and nowhere else, never to a log. */
-  secret: string;
-  /** What the running engine calls itself, for example 0.7.0. */
-  version?: string;
-  readonly contract?: unknown;
-  readonly launch?: { readonly home: string };
-};
-
+export type { Session } from '../engine/contract.ts';
 export type Engine = {
   readonly refusal: Refusal | undefined;
   ready: Promise<Session>;
@@ -478,7 +470,17 @@ async function connect(
     // serialize the child, private profile or program into a page response.
     const session = { origin, secret, contract: nativeContract };
     Object.defineProperty(session, 'launch', {
-      value: Object.freeze({ pid, home: real, program, offline, identity }),
+      value: Object.freeze({
+        pid,
+        home: real,
+        program,
+        offline,
+        identity,
+        recovery:
+          meta.recovery === 'copy_kept'
+            ? { recoveries: meta.recoveries }
+            : undefined,
+      }),
     });
     return Object.freeze(session);
   }
@@ -636,9 +638,9 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         },
         gate.check,
         () => !ended.signal.aborted && gate.current(),
-        () => {
+        (reason) => {
           if (!ended.signal.aborted && !guardian.stdin.writableEnded) {
-            gate.refused();
+            if (reason === 'verification-failed') gate.refused();
             void stop();
           }
         }

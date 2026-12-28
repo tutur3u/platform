@@ -89,7 +89,7 @@ export function approveLaunch(
   profile: Profile,
   check: Check,
   current: () => boolean,
-  stop: () => void
+  stop: (reason: 'verified-eof' | 'verification-failed') => void
 ): Promise<number> {
   const first = Promise.withResolvers<number>();
   let guardian = 0,
@@ -103,13 +103,14 @@ export function approveLaunch(
     child.stdin.writable &&
     !child.stdin.writableEnded &&
     current();
-  function fail() {
+  function finish(reason: 'verified-eof' | 'verification-failed') {
     if (closed) return;
     closed = true;
     clearTimeout(timer);
     first.reject(new Error('Engine verification failed'));
-    stop();
+    stop(reason);
   }
+  const fail = () => finish('verification-failed');
   let timer = setTimeout(fail, 15000);
   async function answer(line: Buffer) {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(line);
@@ -169,7 +170,9 @@ export function approveLaunch(
       }
       if (pending.length >= 16384) refuse();
     }
-    fail();
+    // A verified guardian can close stdout before its exit status arrives.
+    // A partial frame or an unfinished handshake is still a protocol error.
+    finish(service && !pending.length ? 'verified-eof' : 'verification-failed');
   })().catch(fail);
   return first.promise;
 }

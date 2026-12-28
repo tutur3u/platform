@@ -85,11 +85,12 @@ export function recoveryWindow(
         sandbox: true,
         nodeIntegration: false,
         contextIsolation: true,
-        partition: 'lumen-recovery',
+        partition: 'desktop-recovery',
         devTools: false,
         webgl: false,
       },
     });
+    const shown = Promise.withResolvers<boolean>();
     last = win;
     const close = () => {
       if (!win.isDestroyed()) win.destroy();
@@ -100,6 +101,7 @@ export function recoveryWindow(
     ended?.addEventListener('abort', close, { once: true });
     owner.once('closed', close);
     win.once('closed', () => {
+      shown.resolve(false);
       off();
       ended?.removeEventListener('abort', close);
       owner.removeListener('closed', close);
@@ -120,13 +122,17 @@ export function recoveryWindow(
       const path = copies[index]?.();
       if (path && active()) shell.showItemInFolder(path);
     });
-    win.once('ready-to-show', () => (active() ? win.showInactive() : close()));
+    win.once('ready-to-show', () => {
+      if (!active()) return close();
+      win.showInactive();
+      shown.resolve(true);
+    });
     void win
       .loadURL(
         'data:text/html;charset=utf-8,' +
           encodeURIComponent(noticePage(kind, language(), copies.length))
       )
       .catch(close);
-    return true;
+    return shown.promise;
   };
 }

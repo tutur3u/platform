@@ -295,10 +295,11 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       watchRecovery(
         found,
         found.launch.home,
-        host.offline,
+        found.launch.offline,
         () => session === found && !isLocked(),
         host.notifyRecovery,
-        monitoring.signal
+        monitoring.signal,
+        found.launch.recovery
       );
     }
     return true;

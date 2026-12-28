@@ -189,3 +189,89 @@ test('both languages distinguish the three stops and only offer known copies', a
     assert.doesNotMatch(several, /lumen\.db|crash-copies|<script/);
   }
 });
+
+test('a lock before display keeps the authenticated notice pending until unlock', async (t) => {
+  const { setLocked, isLocked } = await import('../src/main/lock/state.ts');
+  const { watchRecovery } = await import('../src/main/lumen/recovery.ts');
+  const end = new AbortController();
+  t.after(() => {
+    end.abort();
+    setLocked(false);
+  });
+  const first = Promise.withResolvers<boolean>();
+  let attempts = 0;
+  watchRecovery(
+    { origin: '', secret: '' },
+    aFolder(t),
+    true,
+    () => !isLocked(),
+    () => (++attempts === 1 ? first.promise : true),
+    end.signal,
+    {}
+  );
+  assert.equal(attempts, 1);
+  setLocked(true);
+  first.resolve(false);
+  await first.promise;
+  assert.equal(attempts, 1);
+  setLocked(false);
+  await Promise.resolve();
+  assert.equal(attempts, 2);
+  setLocked(true);
+  setLocked(false);
+  assert.equal(attempts, 2);
+});
+
+test('a missing chat can still open a child and keep a copy', async (t) => {
+  const { watchRecovery } = await import('../src/main/lumen/recovery.ts');
+  const home = aFolder(t);
+  const engine = { origin: 'http://127.0.0.1:50000', secret: 'synthetic' };
+  const end = new AbortController();
+  t.after(() => end.abort());
+  let opens = 0,
+    notices = 0;
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (url: string, options: RequestInit) => {
+      if (url.endsWith('/api/meta')) {
+        if (new Headers(options.headers).has('x-lumen-project'))
+          return Response.json({});
+        return Response.json({
+          desktopService: 1,
+          format: 23,
+          features: ['keys', 'offline'],
+          background: false,
+          contract: nativeContract,
+          dataDir: home,
+          ...(opens ? { recovery: 'copy_kept' } : {}),
+        });
+      }
+      opens++;
+      return Response.json({ error: 'not_found' }, { status: 404 });
+    }
+  );
+  watchRecovery(
+    engine,
+    home,
+    true,
+    () => true,
+    () => {
+      notices++;
+      return true;
+    },
+    end.signal
+  );
+  const ask = (path: string) =>
+    send(
+      engine,
+      { method: 'GET', path },
+      projectId,
+      { sends: 128, takes: 65536 },
+      AbortSignal.timeout(3000)
+    );
+  await ask('/api/meta');
+  await assert.rejects(ask('/api/chat/missing'));
+  assert.ok(await until(() => notices === 1));
+  assert.equal(opens, 1);
+});

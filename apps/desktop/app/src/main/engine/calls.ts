@@ -120,10 +120,9 @@ export async function open(
     },
     ...(text !== undefined && { body: text }),
   });
-  if (response.ok) {
-    if (project !== null) observers.get(engine)?.(project);
-    return response;
-  }
+  // Opening the database precedes dispatch, even for a missing chat.
+  if (project !== null) observers.get(engine)?.(project);
+  if (response.ok) return response;
   const { status } = response;
   const said = errorIn(parsed(await readLimited(response, ERROR_BYTES)));
   // After an error of its own the engine may have done the work or not.

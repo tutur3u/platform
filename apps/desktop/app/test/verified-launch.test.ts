@@ -8,6 +8,7 @@ import {
 } from '../src/main/engine/verified-launch.ts';
 import { aFolder, aProgram } from './lumen-help.ts';
 import { createLumenService } from '../src/main/lumen/service.ts';
+import { REFUSALS } from '../src/main/lumen/refusal.ts';
 import { startEngine } from '../src/main/lumen/engine.ts';
 
 const profile = {
@@ -30,13 +31,13 @@ function fixture(
   const child = { stdin, stdout, pid: 10, exitCode: null, signalCode: null };
   const replies: string[] = [];
   stdin.on('data', (bytes) => replies.push(bytes.toString()));
-  const stopped = Promise.withResolvers<void>();
+  const stopped = Promise.withResolvers<string>();
   const ready = approveLaunch(
     child as unknown as Parameters<typeof approveLaunch>[0],
     profile,
     check,
     current,
-    () => stopped.resolve()
+    (reason) => stopped.resolve(reason)
   );
   return { stdout, replies, ready, stopped: stopped.promise };
 }
@@ -309,3 +310,21 @@ for (const why of ['slow', 'unknown']) {
     }
   );
 }
+
+test('verified EOF stops the process without masking its eventual refusal', async () => {
+  for (const [code, why] of [
+    [74, 'data-missing-or-damaged'],
+    [75, 'no-earlier-records'],
+    [76, 'copy-failed'],
+  ] as const) {
+    const f = fixture(async () => {});
+    f.stdout.end(guardian + service);
+    assert.equal(await f.ready, 11);
+    assert.equal(await f.stopped, 'verified-eof');
+    assert.equal(REFUSALS.get(code), why);
+  }
+  const partial = fixture(async () => {});
+  partial.stdout.end(guardian + service + '{');
+  assert.equal(await partial.ready, 11);
+  assert.equal(await partial.stopped, 'verification-failed');
+});

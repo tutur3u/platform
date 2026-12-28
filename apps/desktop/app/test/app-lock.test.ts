@@ -517,6 +517,7 @@ test('no other part of the app can open the lock or go around it', () => {
   assert.deepEqual(filesWith(/new (?:BaseWindow|BrowserWindow)\b/), [
     'key-window/key-window.ts',
     'lock/curtain.ts',
+    'lumen/recovery-window.ts',
     'val/key-entry.ts',
   ]);
   assert.deepEqual(filesWith(/\.contentView\b/), ['lock/curtain.ts']);

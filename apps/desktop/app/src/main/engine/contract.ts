@@ -54,3 +54,17 @@ export function readMetadata(raw: string): Record<string, unknown> {
     throw new Error('Invalid service metadata');
   return meta;
 }
+
+export type Session = {
+  origin: string;
+  /** Only the main process authenticates requests to the service. */
+  secret: string;
+  /** What the running engine calls itself, for example 0.7.0. */
+  version?: string;
+  readonly contract?: unknown;
+  readonly launch?: {
+    readonly home: string;
+    readonly offline: boolean;
+    readonly recovery?: { recoveries?: unknown };
+  };
+};

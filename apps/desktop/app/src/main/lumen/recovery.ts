@@ -1,3 +1,4 @@
+import { onLockNews } from '../lock/state.ts';
 import { lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -34,7 +35,7 @@ export type Tell = (
   copies: Reveal[],
   current: () => boolean,
   ended?: AbortSignal
-) => boolean;
+) => boolean | Promise<boolean>;
 
 const project = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const dated = /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.\d{3}Z-[a-zA-Z0-9]{6}$/;
@@ -106,45 +107,48 @@ export function watchRecovery(
   offline: boolean,
   current: () => boolean,
   tell: Tell,
-  ended: AbortSignal
+  ended: AbortSignal,
+  startup?: { recoveries?: unknown }
 ) {
+  let known = startup;
   let shown = false;
-  const seen = new Set<string>();
   let busy = false;
-  const pending = new Set<string>();
-  async function check(id: string) {
-    if (shown || seen.has(id) || !current()) return;
-    pending.add(id);
+  let pending = false;
+  async function check() {
+    if (shown || ended.aborted || !current()) return;
+    pending = true;
     if (busy) return;
     busy = true;
     try {
-      while (pending.size && !shown && current()) {
-        const batch = [...pending];
-        pending.clear();
+      while (pending && !shown && !ended.aborted && current()) {
+        pending = false;
         try {
-          const response = await open(
-            engine,
-            { method: 'GET', path: '/api/meta' },
-            null,
-            128,
-            AbortSignal.any([ended, AbortSignal.timeout(3000)])
-          );
-          const meta = readMetadata(await readLimited(response, 64 * 1024));
-          if (
-            !current() ||
-            !admitsNativeService(meta, offline) ||
-            typeof meta.dataDir !== 'string' ||
-            realpathSync(meta.dataDir) !== home
-          )
-            continue;
-          if ('recovery' in meta && meta.recovery === 'copy_kept') {
-            shown = tell(
+          if (!known) {
+            const response = await open(
+              engine,
+              { method: 'GET', path: '/api/meta' },
+              null,
+              128,
+              AbortSignal.any([ended, AbortSignal.timeout(3000)])
+            );
+            const meta = readMetadata(await readLimited(response, 64 * 1024));
+            if (
+              response.status !== 200 ||
+              !admitsNativeService(meta, offline) ||
+              typeof meta.dataDir !== 'string' ||
+              realpathSync(meta.dataDir) !== home ||
+              meta.recovery !== 'copy_kept'
+            )
+              continue;
+            known = { recoveries: meta.recoveries };
+          }
+          if (current() && !ended.aborted)
+            shown = await tell(
               'copy_kept',
-              recoveryCopies(home, meta.recoveries),
+              recoveryCopies(home, known.recoveries),
               current,
               ended
             );
-          } else for (const key of batch) seen.add(key);
         } catch {
           /* A failed notice check never replays the project request. */
         }
@@ -153,6 +157,10 @@ export function watchRecovery(
       busy = false;
     }
   }
-  observeProjects(engine, (id) => void check(id));
-  void check('');
+  const off = onLockNews(() => {
+    if (current()) void check();
+  });
+  ended.addEventListener('abort', off, { once: true });
+  observeProjects(engine, () => void check());
+  if (known) void check();
 }

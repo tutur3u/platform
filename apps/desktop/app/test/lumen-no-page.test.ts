@@ -26,7 +26,15 @@ test('the engine has no page in any file of the app', () => {
   const brought = broughtBy(join(SRC, 'main/main.ts'));
   assert.ok(brought.length > 100, `${brought.length}`);
   // The last two are only in Canary.
-  const known = ['engine', 'service', 'fence', 'trial'];
+  const known = [
+    'engine',
+    'service',
+    'refusal',
+    'recovery',
+    'recovery-window',
+    'fence',
+    'trial',
+  ];
   const ofLumen = brought.filter((path) => path.startsWith('main/lumen/'));
   assert.ok(ofLumen.includes('main/lumen/service.ts'));
   for (const path of ofLumen)
