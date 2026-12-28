@@ -174,8 +174,8 @@ if (IS_TRIAL)
     ],
     // Neither app opens the data that was made for the other one.
     [
-      '    if (isOver() || (await reason()) !== null || isOver()) return false;\n',
-      '    if (isOver() || (await reason()) !== null || isOver()) return false;\n    if (!mayOpen(host.folder)) return false;\n',
+      '    if (!(await trusted())) return false;\n',
+      '    if (!(await trusted())) return false;\n    if (!mayOpen(host.folder)) return false;\n',
     ],
     [
       '        keychain: host.keychain,\n        offline: host.offline,\n',

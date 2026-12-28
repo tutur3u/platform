@@ -143,7 +143,9 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     return why;
   };
 
+  let reportActiveRefusal: (() => void) | undefined;
   const stop = () => {
+    reportActiveRefusal = undefined;
     const last = engine;
     engine = null;
     session = null;
@@ -154,13 +156,19 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     const mine = turn;
     const isOver = () => turn !== mine || isLocked();
     await ending;
-    if (isOver() || (await reason()) !== null || isOver()) return false;
     let notified = false;
     function verificationFailed() {
       if (notified || isOver()) return;
       notified = true;
       void host.ask(VERIFICATION_REFUSAL[host.language]).catch(() => {});
     }
+    const trusted = async () => {
+      if (isOver()) return false;
+      const why = await reason();
+      if (why === 'signature') verificationFailed();
+      return why === null && !isOver();
+    };
+    if (!(await trusted())) return false;
     let made: Engine;
     try {
       // Samples that an older version left behind when it was killed.
@@ -208,13 +216,14 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       return false;
     }
     engine = made;
+    reportActiveRefusal = verificationFailed;
     // It crashed, or somebody ended it. The next call may start another.
     void made.gone.then(() => {
       if (engine === made) stop();
     });
     const found = await made.ready.catch(() => null);
     // The files may have changed while it started, and the lock may have come.
-    const isFine = found !== null && !isOver() && (await reason()) === null;
+    const isFine = found !== null && (await trusted());
     if (engine !== made) {
       // Whoever closed it before it was there had nothing to stop.
       await made.stop();
@@ -282,15 +291,20 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       if (!asked) return false;
       // After the yes at the start only the app's files can still change. Any
       // other answer means that a busy computer gave none in time.
-      if ((await reason(CHECKED_FOR_MS)) === 'signature' && session === asked)
+      if ((await reason(CHECKED_FOR_MS)) === 'signature' && session === asked) {
+        reportActiveRefusal?.();
         stop();
+      }
       return session === asked;
     },
     async maySendKey() {
       const asked = session;
       if (!asked) return false;
       const why = await reason();
-      if (why === 'signature' && session === asked) stop();
+      if (why === 'signature' && session === asked) {
+        reportActiveRefusal?.();
+        stop();
+      }
       return why === null && session === asked;
     },
     async mayClose(unattended = false) {

@@ -205,3 +205,47 @@ for (const language of ['en', 'vi'] as const) {
     }
   );
 }
+
+for (const language of ['en', 'vi'] as const) {
+  for (const stage of ['first', 'last', 'missing']) {
+    test(
+      'one ' + language + ' verification notice at ' + stage,
+      { skip: process.platform === 'win32' },
+      async (t) => {
+        let count = 0;
+        const messages: string[] = [];
+        const service = createLumenService({
+          folder: aFolder(t),
+          engine: stage === 'missing' ? '/invalid/missing-engine' : aProgram(t),
+          language,
+          offline: true,
+          keychain: false,
+          contract: { version: '0.0.1', format: 23 },
+          refused: async () =>
+            ++count === (stage === 'first' ? 1 : stage === 'last' ? 2 : 0)
+              ? 'signature'
+              : null,
+          ...(stage === 'missing'
+            ? {
+                signedIdentity: async () => {
+                  throw new Error('missing');
+                },
+              }
+            : {}),
+          ask: async (question) => {
+            messages.push(question.message);
+            return 0;
+          },
+        });
+        t.after(() => service.close());
+        assert.equal(await service.open(), false);
+        assert.equal(service.session, null);
+        assert.equal(messages.length, 1);
+        assert.match(
+          messages[0] ?? '',
+          language === 'vi' ? /không thể xác minh/ : /couldn’t verify/
+        );
+      }
+    );
+  }
+}

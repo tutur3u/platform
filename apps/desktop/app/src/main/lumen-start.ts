@@ -33,7 +33,7 @@ export function prepareLumen(
     : join(app.getAppPath(), 'engine');
   const program = process.platform === 'win32' ? 'lumen.exe' : 'lumen';
   const engine = join(folder, program);
-  if (!existsSync(engine)) return null;
+  if (!isPackaged && !existsSync(engine)) return null;
   const made = createLumenService({
     nativeChatOnly: true,
     ...(isPackaged
