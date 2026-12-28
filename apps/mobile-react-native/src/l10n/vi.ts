@@ -32,6 +32,7 @@ import { viOnboarding } from './vi/onboarding';
 import { viProductFeedback } from './vi/product-feedback';
 import { viProfile } from './vi/profile';
 import { viReminders } from './vi/reminders';
+import { viSessionPreview } from './vi/session-preview';
 import { viSecurity } from './vi/security';
 import { viSettings1 } from './vi/settings-1';
 import { viSettings2 } from './vi/settings-2';
@@ -81,6 +82,7 @@ export const vi = {
   ...viProfile,
   ...viReminders,
   ...viSecurity,
+  ...viSessionPreview,
   ...viSettings1,
   ...viSettings2,
   ...viShell,

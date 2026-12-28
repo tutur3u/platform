@@ -31,6 +31,7 @@ import { enOnboarding } from './en/onboarding';
 import { enProductFeedback } from './en/product-feedback';
 import { enProfile } from './en/profile';
 import { enReminders } from './en/reminders';
+import { enSessionPreview } from './en/session-preview';
 import { enSecurity } from './en/security';
 import { enSettings1 } from './en/settings-1';
 import { enSettings2 } from './en/settings-2';
@@ -80,6 +81,7 @@ export const en = {
   ...enProfile,
   ...enReminders,
   ...enSecurity,
+  ...enSessionPreview,
   ...enSettings1,
   ...enSettings2,
   ...enShell,

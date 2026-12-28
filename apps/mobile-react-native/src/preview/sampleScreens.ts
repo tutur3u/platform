@@ -12,7 +12,10 @@ import { buildScreensC1 } from './sampleScreensC1';
 import { buildScreensC2 } from './sampleScreensC2';
 import { buildScreensC3 } from './sampleScreensC3';
 
+import { buildSessionPreview } from './session/SessionPreview';
+
 const builders = [
+  buildSessionPreview,
   buildScreensPart1,
   buildScreensPart2,
   buildScreensA1,
