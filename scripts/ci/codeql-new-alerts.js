@@ -3,6 +3,7 @@
 // introduced. Pre-existing alerts are tracked by the findings register, so the
 // baseline is the latest eligible default-branch analysis for the same category
 // at another SHA. Match results by rule and GitHub's primary location fingerprint.
+const child = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -43,13 +44,15 @@ function findings(sarif) {
   return (sarif?.runs ?? []).flatMap((run) =>
     (run.results ?? []).map((result) => {
       const location = result.locations?.[0]?.physicalLocation;
-      const uri = location?.artifactLocation?.uri ?? '';
+      const artifact = location?.artifactLocation;
+      const uri =
+        artifact?.uri ?? run.artifacts?.[artifact?.index]?.location?.uri ?? '';
       const fingerprint =
         result.partialFingerprints?.primaryLocationLineHash ??
         `${uri}:${result.message?.text ?? ''}`;
       const ruleId = result.ruleId ?? result.rule?.id ?? 'unknown';
       return {
-        key: `${ruleId}|${fingerprint}`,
+        key: JSON.stringify([ruleId, fingerprint]),
         line: location?.region?.startLine ?? 0,
         ruleId,
         severity: ruleSeverity(run, result),
@@ -59,11 +62,52 @@ function findings(sarif) {
   );
 }
 
-function newHighFindings(head, base) {
-  const known = new Set(findings(base).map(({ key }) => key));
-  return findings(head).filter(
-    ({ key, severity }) => severity >= highSeverity && !known.has(key)
+// Use the complete git tree, not the partial scan or a sparse checkout, to
+// distinguish a removed source from a second copy of the same finding.
+function removedAtHead() {
+  let paths;
+  return (uri) => {
+    if (!uri || /^(?:[a-z]+:|\/)/iu.test(uri)) return false;
+    try {
+      paths ??= new Set(
+        child
+          .execFileSync('git', ['ls-tree', '-rz', '--name-only', 'HEAD'], {
+            encoding: 'utf8',
+            maxBuffer: 64 * 1024 * 1024,
+            stdio: ['ignore', 'pipe', 'ignore'],
+          })
+          .split('\0')
+      );
+      const decoded = decodeURIComponent(uri).replace(/^\.\//u, '');
+      return (
+        !decoded.split('/').some((p) => !p || p === '.' || p === '..') &&
+        !paths.has(decoded) &&
+        !paths.has(uri)
+      );
+    } catch {
+      return false;
+    }
+  };
+}
+
+function newHighFindings(head, base, removed = removedAtHead()) {
+  const remaining = findings(base).filter(
+    ({ severity }) => severity >= highSeverity
   );
+  const consume = (item, exact) => {
+    const index = remaining.findIndex(
+      (old) =>
+        old.key === item.key &&
+        (exact ? old.uri === item.uri : removed(old.uri))
+    );
+    if (index < 0) return false;
+    remaining.splice(index, 1);
+    return true;
+  };
+  const unmatched = findings(head).filter(
+    (item) => item.severity >= highSeverity && !consume(item, true)
+  );
+  return unmatched.filter((item) => !consume(item, false));
 }
 
 function label(severity) {

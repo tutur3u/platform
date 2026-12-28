@@ -381,3 +381,25 @@ test('missing, malformed or empty CodeQL output never passes', async (t) => {
     /CodeQL output unavailable/u
   );
 });
+
+test('each baseline result covers only one occurrence, with exact paths first', () => {
+  const a = result('py/high', 'shared', 'a.py');
+  const b = result('py/high', 'shared', 'b.py');
+  const compare = (now, removed = () => false) =>
+    newHighFindings(sarif(now), sarif([a]), removed).map((f) => f.uri);
+  assert.deepEqual(compare([b, a]), ['b.py']);
+  assert.deepEqual(
+    compare([b], (uri) => uri === 'a.py'),
+    []
+  );
+  assert.deepEqual(compare([a, a]), ['a.py']);
+  assert.deepEqual(compare([b]), ['b.py']);
+  const indexed = structuredClone(a);
+  indexed.locations[0].physicalLocation.artifactLocation = { index: 0 };
+  const head = sarif([indexed]);
+  head.runs[0].artifacts = [{ location: { uri: 'a.py' } }];
+  assert.deepEqual(
+    newHighFindings(head, sarif([a]), () => false),
+    []
+  );
+});
