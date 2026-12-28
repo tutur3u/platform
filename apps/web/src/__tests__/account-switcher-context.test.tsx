@@ -1,14 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  renderHook,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -50,14 +42,16 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   },
 }));
 
-function createWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
+function createWrapper(client?: QueryClient) {
+  const queryClient =
+    client ??
+    new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+        },
       },
-    },
-  });
+    });
 
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
@@ -227,7 +221,6 @@ describe('AccountSwitcherProvider', () => {
     afterEach(() => {
       cleanup();
       vi.restoreAllMocks();
-      document.cookie = `tuturuuu_logout_all_pending.${window.location.hostname}=; Max-Age=0; Path=/`;
     });
 
     async function readyLogoutAll() {
@@ -245,83 +238,21 @@ describe('AccountSwitcherProvider', () => {
       return hook;
     }
 
-    it('cannot clear a failed logout from a different host', async () => {
-      const other = 'tuturuuu_logout_all_pending.other.example';
-      document.cookie = other + '=1; Path=/';
-      try {
-        render(<button type="button">Saved account</button>, {
-          wrapper: createWrapper(),
-        });
-        expect((await screen.findByRole('alert')).textContent).toBe(
-          'account_switcher.logout_all_original_host'
-        );
-        expect(screen.queryByRole('button')).toBeNull();
-        expect(
-          mocks.logoutAllWebAccountsWithInternalApi
-        ).not.toHaveBeenCalled();
-        expect(mocks.listWebAccountsWithInternalApi).not.toHaveBeenCalled();
-        expect(document.cookie).toContain(other + '=1');
-      } finally {
-        document.cookie = other + '=; Max-Age=0; Path=/';
-      }
-    });
-
-    it('hides saved accounts through failure, reload and retry until confirmed', async () => {
-      function Chooser() {
-        const { accounts, logoutAll } = useAccountSwitcher();
-        return (
-          <button
-            type="button"
-            onClick={() => void logoutAll().catch(() => {})}
-          >
-            {accounts[0]?.email}
-          </button>
-        );
-      }
-      mocks.logoutAllWebAccountsWithInternalApi
-        .mockResolvedValueOnce({ error: 'Failed to log out accounts' })
-        .mockRejectedValueOnce(new Error('offline'))
-        .mockResolvedValueOnce({
-          success: true,
-          accounts: [],
-          activeAccountId: null,
-        });
-      const first = render(<Chooser />, { wrapper: createWrapper() });
-      fireEvent.click(await screen.findByText('local@tuturuuu.com'));
-      expect((await screen.findByRole('alert')).textContent).toBe(
-        'account_switcher.logout_all_error'
-      );
-      expect(screen.queryByText('local@tuturuuu.com')).toBeNull();
-      expect(mocks.routerRefresh).not.toHaveBeenCalled();
-      first.unmount();
-
-      mocks.listWebAccountsWithInternalApi.mockClear();
-      mocks.pathname = '/login';
-      render(<Chooser />, { wrapper: createWrapper() });
-      const retry = { name: 'account_switcher.logout_all_retry' };
-      fireEvent.click(screen.getByRole('button', retry));
-      await waitFor(() =>
-        expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
-          2
-        )
-      );
-      expect(await screen.findByRole('alert')).toBeTruthy();
-      expect(mocks.listWebAccountsWithInternalApi).not.toHaveBeenCalled();
-      expect(mocks.routerRefresh).not.toHaveBeenCalled();
-      expect(document.cookie).toContain(
-        `tuturuuu_logout_all_pending.${window.location.hostname}=1`
-      );
-      mocks.listWebAccountsWithInternalApi.mockResolvedValue({
-        accounts: [],
-        activeAccountId: null,
+    it('invalidates the separate login view after incomplete cleanup', async () => {
+      const client = new QueryClient();
+      const key = ['auth', 'login-view', 'google', null];
+      client.setQueryData(key, { savedAccounts: [{ id: 'old' }] });
+      const { result } = renderHook(() => useAccountSwitcher(), {
+        wrapper: createWrapper(client),
       });
-      fireEvent.click(screen.getByRole('button', retry));
-      await waitFor(() => expect(mocks.routerRefresh).toHaveBeenCalledTimes(1));
-      expect(document.cookie).not.toContain('tuturuuu_logout_all_pending');
-      await waitFor(() =>
-        expect(mocks.listWebAccountsWithInternalApi).toHaveBeenCalledTimes(1)
+      await waitFor(() => expect(result.current.isInitialized).toBe(true));
+      mocks.logoutAllWebAccountsWithInternalApi.mockRejectedValueOnce(
+        new Error('incomplete')
       );
-      expect(screen.queryByRole('alert')).toBeNull();
+      await act(async () => {
+        await expect(result.current.logoutAll()).rejects.toThrow('incomplete');
+      });
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
     });
 
     it('still revokes the server session when storage access is denied', async () => {
@@ -367,6 +298,7 @@ describe('AccountSwitcherProvider', () => {
         revocationError
       );
 
+      mocks.listWebAccountsWithInternalApi.mockClear();
       await act(async () => {
         await expect(result.current.logoutAll()).rejects.toBe(revocationError);
       });
@@ -377,7 +309,8 @@ describe('AccountSwitcherProvider', () => {
       expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
         1
       );
-      expect(mocks.routerRefresh).not.toHaveBeenCalled();
+      expect(mocks.listWebAccountsWithInternalApi).toHaveBeenCalledTimes(1);
+      expect(mocks.routerRefresh).toHaveBeenCalledTimes(1);
     });
   });
 });

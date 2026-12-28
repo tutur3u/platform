@@ -45,6 +45,7 @@ export function useLoginView(): LoginViewState {
       codeChallenge,
       codeChallengeMethod,
     ],
+    refetchOnWindowFocus: 'always',
     retry: 1,
     staleTime: 0,
   });

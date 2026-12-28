@@ -1,9 +1,10 @@
 'use client';
 
-import { ArrowRightLeft, Loader2, LogOut, Trash2 } from '@tuturuuu/icons';
+import { ArrowRightLeft, Loader2, Trash2 } from '@tuturuuu/icons';
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
+import { LogoutAllButton } from '@tuturuuu/ui/custom/logout-all-button';
 import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import {
   SettingsSection,
@@ -173,26 +174,10 @@ export function AccountManagementCard(): JSX.Element {
             );
           })}
 
-        {!isLoading && accounts.length > 0 && (
-          <SettingsSectionBlock className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <AddAccountButton />
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void logoutAll().catch(() => {
-                  // The provider replaces this card with the persistent retry screen.
-                });
-              }}
-            >
-              <LogOut className="h-4 w-4 text-dynamic-red" />
-              {t('account_switcher.logout_all')}
-            </Button>
-          </SettingsSectionBlock>
-        )}
+        <SettingsSectionBlock className="flex flex-wrap items-center justify-between gap-2">
+          {accounts.length > 0 && <AddAccountButton />}
+          <LogoutAllButton logoutAll={logoutAll} />
+        </SettingsSectionBlock>
       </SettingsSection>
 
       <RemoveAccountDialog

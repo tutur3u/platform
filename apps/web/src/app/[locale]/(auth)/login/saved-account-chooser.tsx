@@ -2,7 +2,10 @@
 
 import type { WebAccountSummary } from '@tuturuuu/internal-api/auth';
 import { Button } from '@tuturuuu/ui/button';
+import { LogoutAllButton } from '@tuturuuu/ui/custom/logout-all-button';
+import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useAccountSwitcher } from '@/context/account-switcher-context';
 import { CoBrandRow } from './continue-card-parts';
 import {
   ConfirmationCard,
@@ -28,7 +31,8 @@ export function SavedAccountChooser({
   switchingAccountId: string | null;
 }) {
   const t = useTranslations();
-  const disabled = switchingAccountId !== null;
+  const { logoutAll, isLoading } = useAccountSwitcher();
+  const disabled = switchingAccountId !== null || isLoading;
 
   return (
     <ConfirmationCard>
@@ -62,6 +66,41 @@ export function SavedAccountChooser({
       >
         {t('login.use_another_account')}
       </Button>
+      <LogoutAllButton
+        logoutAll={logoutAll}
+        disabled={disabled}
+        savedAccounts
+      />
     </ConfirmationCard>
+  );
+}
+
+// Keep normal sign-in available while the device list loads or changes.
+export function DeviceList({ disabled }: { disabled: boolean }) {
+  const search = useSearchParams();
+  const { accounts, isLoading, logoutAll } = useAccountSwitcher();
+  if (
+    search.get('multiAccount') === 'true' ||
+    search.has('provider') ||
+    search.has('returnUrl') ||
+    !accounts.length
+  )
+    return null;
+
+  return (
+    <div className="space-y-2 text-center">
+      <ul className="text-muted-foreground text-sm">
+        {accounts.map(({ id, email, metadata }) => (
+          <li key={id} className="break-words">
+            {email || metadata.displayName}
+          </li>
+        ))}
+      </ul>
+      <LogoutAllButton
+        logoutAll={logoutAll}
+        disabled={disabled || isLoading}
+        savedAccounts
+      />
+    </div>
   );
 }

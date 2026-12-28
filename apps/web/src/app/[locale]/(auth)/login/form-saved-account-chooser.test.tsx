@@ -57,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const client of queryClients) client.clear();
   queryClients.clear();
+  mocks.savedAccounts = [];
 });
 
 describe('LoginForm saved-account chooser', () => {
@@ -65,6 +66,9 @@ describe('LoginForm saved-account chooser', () => {
 
     expect(screen.getByText('login.choose_account_title')).toBeInTheDocument();
     expect(screen.getByText('Saved Person')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'account_switcher.logout_all_remove' })
+    ).toBeInTheDocument();
     await waitFor(() => expect(mocks.getUser).toHaveBeenCalled());
     expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
     expect(
@@ -113,6 +117,30 @@ describe('LoginForm saved-account chooser', () => {
     expect(
       screen.queryByText('login.choose_account_title')
     ).not.toBeInTheDocument();
+  });
+
+  it('shows the remaining saved accounts after partial cleanup on plain login', async () => {
+    mocks.savedAccounts = [
+      savedAccount,
+      { ...savedAccount, id: 'other', email: 'other@example.com' },
+    ];
+    mocks.logoutAll.mockImplementationOnce(async () => {
+      mocks.savedAccounts = [savedAccount];
+      throw new Error('incomplete');
+    });
+    const login = renderLoginFormSearch('');
+    expect(await screen.findByText('other@example.com')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'account_switcher.logout_all_remove' })
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'account_switcher.logout_all' })
+    );
+    await screen.findByText('account_switcher.logout_all_error');
+    login.rerender();
+    expect(screen.queryByText('other@example.com')).not.toBeInTheDocument();
+    expect(screen.getByText(savedAccount.email)).toBeInTheDocument();
+    expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
   });
 
   it('keeps the plain sign-in form for a request without a hint or cross-app return', async () => {
