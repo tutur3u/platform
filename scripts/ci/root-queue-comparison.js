@@ -3,6 +3,7 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 
+class ObservationError extends Error {}
 const repository = 'tutur3u/platform';
 const workflow = '.github/workflows/turbo-unit-tests.yaml';
 const indexes = [0, 1, 2, 3];
@@ -25,7 +26,7 @@ function fingerprint(env, run) {
     'SCRIPT_TEST_CONCURRENCY',
   ].map((k) => env[k] ?? null);
   if (inputs.slice(0, 7).some((v) => !v))
-    throw Error('missing runner metadata');
+    throw new ObservationError('missing runner metadata');
   const event = [
     'GITHUB_EVENT_NAME',
     'GITHUB_REF',
@@ -50,7 +51,7 @@ function receipt(env) {
     !hash.test(plans[0]?.slice(2)) ||
     !data.every((s) => /^[a-f0-9]{128}$/.test(s))
   )
-    throw Error('incomplete comparison');
+    throw new ObservationError('incomplete comparison');
   return [
     plans[0].slice(2),
     digest(data.map((s) => s.slice(0, 64))),
@@ -61,7 +62,7 @@ function receipt(env) {
 function one(items, name) {
   const matches = items.filter((x) => x.name === name);
   if (matches.length !== 1 || matches[0].conclusion !== 'success')
-    throw Error('incomplete execution');
+    throw new ObservationError('incomplete execution');
   return matches[0];
 }
 async function compare({ head, base, local, read }) {
@@ -71,22 +72,24 @@ async function compare({ head, base, local, read }) {
     !local.split('-').every((s) => hash.test(s)) ||
     local.length !== 194
   )
-    throw Error('invalid comparison');
+    throw new ObservationError('invalid comparison');
   const commit = await read('commits/' + head);
   if (
     commit.sha !== head ||
     commit.parents.length !== 1 ||
     commit.parents[0].sha !== base
   )
-    throw Error('different parent');
+    throw new ObservationError('different parent');
   const runs = await read(
     'actions/workflows/turbo-unit-tests.yaml/runs?event=merge_group&head_sha=' +
       head +
       '&per_page=2'
   );
   if (runs.total_count !== 1 || runs.workflow_runs.length !== 1)
-    throw Error('ambiguous run');
+    throw new ObservationError('ambiguous run');
   const [r] = runs.workflow_runs;
+  if (r.status !== 'completed')
+    throw new ObservationError('queue still running');
   if (
     !Number.isSafeInteger(r.id) ||
     r.id <= 0 ||
@@ -98,14 +101,13 @@ async function compare({ head, base, local, read }) {
     r.head_repository.full_name !== repository ||
     r.head_repository.id !== r.repository.id ||
     r.event !== 'merge_group' ||
-    r.status !== 'completed' ||
     r.conclusion !== 'success' ||
     r.run_attempt !== 1 ||
     !new RegExp('^gh-readonly-queue/main/pr-[1-9][0-9]*-' + base + '$').test(
       r.head_branch
     )
   )
-    throw Error('different queue source');
+    throw new ObservationError('different queue source');
   const { jobs, total_count } = await read(
     'actions/runs/' + r.id + '/attempts/1/jobs?per_page=100'
   );
@@ -115,7 +117,7 @@ async function compare({ head, base, local, read }) {
       (j) => j.run_id !== r.id || j.head_sha !== head || j.run_attempt !== 1
     )
   )
-    throw Error('incomplete attempt');
+    throw new ObservationError('incomplete attempt');
   one(jobs, 'Queue verdict: Test');
   one(
     one(jobs, 'Root script tests (24)').steps,
@@ -136,12 +138,12 @@ async function compare({ head, base, local, read }) {
   }
   const prefix = 'Root inputs ';
   const records = jobs.filter((j) => j.name.startsWith(prefix));
-  if (records.length !== 1) throw Error('ambiguous receipt');
+  if (records.length !== 1) throw new ObservationError('ambiguous receipt');
   const remote = one(records, records[0].name)
     .name.slice(prefix.length)
     .split('-');
   if (remote.length !== 3 || !remote.every((s) => hash.test(s)))
-    throw Error('invalid receipt');
+    throw new ObservationError('invalid receipt');
   const labels = ['plan', 'runtime and command', 'event context'];
   return local
     .split('-')
@@ -174,7 +176,7 @@ async function main(env) {
         headers: { authorization: 'Bearer ' + env.GH_TOKEN },
       }
     );
-    if (!res.ok) throw Error('missing evidence');
+    if (!res.ok) throw new ObservationError('missing evidence');
     return res.json();
   };
   const result = await compare({
@@ -191,7 +193,15 @@ async function main(env) {
   );
 }
 if (require.main === module)
-  main(process.env).catch(() =>
-    console.log('Comparison unavailable. Fresh tests remain authoritative.')
-  );
+  main(process.env).catch((error) => {
+    const reason =
+      error instanceof ObservationError
+        ? error.message
+        : 'request or local tool failed';
+    console.log(
+      'Comparison unavailable (' +
+        reason +
+        '). Fresh tests remain authoritative.'
+    );
+  });
 module.exports = { compare, receipt, fingerprint };

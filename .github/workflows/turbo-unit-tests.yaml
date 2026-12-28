@@ -138,6 +138,7 @@ jobs:
         run: node scripts/run-script-tests.js --shard="$SHARD"
 
       - name: Measure root inputs
+        timeout-minutes: 1
         id: measure
         if: github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         continue-on-error: true
@@ -172,6 +173,7 @@ jobs:
           [[ "$S1" == "1-$digest" && "$S2" == "2-$digest" && "$S3" == "3-$digest" ]]
 
       - name: Check out comparison script
+        timeout-minutes: 1
         if: github.run_attempt == 1 && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,6 +182,7 @@ jobs:
           sparse-checkout: scripts/ci/root-queue-comparison.js
           sparse-checkout-cone-mode: false
       - name: Compare fresh root executions
+        timeout-minutes: 1
         id: compare
         if: github.run_attempt == 1 && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         continue-on-error: true
