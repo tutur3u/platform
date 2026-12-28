@@ -164,6 +164,8 @@ export function UserNavMenu({
               running: accountT('logging_out'),
               failed: accountT('logout_failed'),
               retry: accountT('logout_retry'),
+              reload: accountT('logout_reload'),
+              signedIn: accountT('logout_signed_in'),
             },
           })
         }

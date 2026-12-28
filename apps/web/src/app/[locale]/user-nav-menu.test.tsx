@@ -40,8 +40,8 @@ vi.mock('./user-presence-indicator', () => ({ default: () => null }));
 import { UserNavMenu } from './user-nav-menu';
 
 it.each([
-  ['English', en, 'Signing out…', 'Try again'],
-  ['Vietnamese', vietnamese, 'Đang đăng xuất…', 'Thử lại'],
+  ['English', en, 'Signing out…', 'Check sign-out'],
+  ['Vietnamese', vietnamese, 'Đang đăng xuất…', 'Kiểm tra đăng xuất'],
 ])(
   'logs out the active account with %s messages',
   (_, catalog, running, retry) => {
@@ -63,7 +63,13 @@ it.each([
     expect(mocks.run).toHaveBeenCalledExactlyOnceWith({
       accountId: 'first',
       logout: mocks.logout,
-      copy: { running, failed: catalog.account_switcher.logout_failed, retry },
+      copy: {
+        running,
+        failed: catalog.account_switcher.logout_failed,
+        retry,
+        reload: catalog.account_switcher.logout_reload,
+        signedIn: catalog.account_switcher.logout_signed_in,
+      },
     });
     document.body.innerHTML = '';
   }

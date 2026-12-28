@@ -8,10 +8,14 @@ import {
 } from '../dropdown-menu';
 
 const mocks = vi.hoisted(() => ({
+  profile: vi.fn(),
   list: vi.fn(),
   switchTo: vi.fn(),
   loading: vi.fn(),
   error: vi.fn(),
+}));
+vi.mock('@tuturuuu/internal-api/users', () => ({
+  getCurrentUserProfile: mocks.profile,
 }));
 vi.mock('@tuturuuu/internal-api/auth', () => ({
   listWebAccountsWithInternalApi: mocks.list,
@@ -21,7 +25,13 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: { loading: mocks.loading, error: mocks.error },
 }));
 
-const copy = { running: 'running', failed: 'failed', retry: 'retry' };
+const copy = {
+  running: 'running',
+  failed: 'failed',
+  retry: 'retry',
+  signedIn: 'signed in',
+  reload: 'reload',
+};
 const assign = vi.fn();
 const reload = vi.fn();
 const logout = vi.fn<() => Promise<void>>();
@@ -73,7 +83,61 @@ describe('runAccountLogout', () => {
     expect(mocks.list).not.toHaveBeenCalled();
   });
 
-  it('says that it failed, and the next try logs out the same account', async () => {
+  it.each([
+    ['original account', 'first', 'first'],
+    ['unknown original', null, 'second'],
+    ['browser session', 'first', null],
+  ] as const)(
+    'offers a deliberate reload for a remaining %s',
+    async (_, original, current) => {
+      logout.mockRejectedValueOnce(new Error('Interrupted'));
+      mocks.profile.mockResolvedValueOnce({ id: 'first' });
+      await press(original);
+      active(current);
+      await press(original);
+      expect(mocks.error).toHaveBeenLastCalledWith(
+        copy.signedIn,
+        expect.objectContaining({
+          action: expect.objectContaining({ label: copy.reload }),
+        })
+      );
+      expect(reload).not.toHaveBeenCalled();
+      mocks.error.mock.calls[1]?.[1].action.onClick(
+        new Event('click', { cancelable: true })
+      );
+      expect(reload).toHaveBeenCalledOnce();
+      expect(logout).toHaveBeenCalledOnce();
+      expect(mocks.switchTo).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps the warning after a failed profile check and bounds the wait', async () => {
+    const { InternalApiError } = await import('@tuturuuu/internal-api/client');
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    logout.mockRejectedValueOnce(new Error('Interrupted'));
+    await press();
+    active(null);
+    mocks.profile.mockRejectedValueOnce(
+      new InternalApiError('Unavailable', 503)
+    );
+    await press();
+    expect(timeout.mock.calls).toEqual([[10_000], [10_000]]);
+    expect(mocks.profile).toHaveBeenCalledExactlyOnceWith({
+      signal: timeout.mock.results[1]?.value,
+    });
+    timeout.mockRestore();
+    expect(mocks.error).toHaveBeenLastCalledWith(
+      copy.failed,
+      expect.objectContaining({
+        action: expect.objectContaining({ label: copy.retry }),
+      })
+    );
+    expect(logout).toHaveBeenCalledOnce();
+    expect(assign).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('keeps the warning if another tab switches just after the account read', async () => {
     logout.mockRejectedValueOnce(new Error('synthetic'));
     await press();
     expect(mocks.error).toHaveBeenCalledExactlyOnceWith(
@@ -82,12 +146,44 @@ describe('runAccountLogout', () => {
         action: expect.objectContaining({ label: copy.retry }),
       })
     );
+    mocks.list.mockImplementationOnce(async () => {
+      active('second');
+      return { accounts: [], activeAccountId: 'first' };
+    });
     const click = new Event('click', { cancelable: true });
     mocks.error.mock.calls[0]?.[1].action.onClick(click);
     expect(click.defaultPrevented).toBe(true);
-    await vi.waitFor(() => expect(logout).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(2));
+    expect(logout).toHaveBeenCalledOnce();
+    expect(mocks.switchTo).not.toHaveBeenCalled();
     expect(mocks.list).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('keeps the next account when the original identity was unavailable', async () => {
+    logout.mockRejectedValueOnce(new Error('Timeout'));
+    await press(null);
+    active('second');
+    mocks.error.mock.calls[0]?.[1].action.onClick(
+      new Event('click', { cancelable: true })
+    );
+    await vi.waitFor(() => expect(mocks.error).toHaveBeenCalledTimes(2));
+    await press('second');
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(logout).toHaveBeenCalledOnce();
+    expect(mocks.switchTo).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('checks again after a delayed account change without repeating logout', async () => {
+    logout.mockRejectedValueOnce(new Error('Timeout'));
+    await press();
+    await press();
+    expect(mocks.error).toHaveBeenCalledTimes(2);
+    active('second');
+    await press();
+    expect(logout).toHaveBeenCalledOnce();
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
   });
 
   it('opens the account that is active now, and logs out nobody else', async () => {
@@ -131,16 +227,6 @@ describe('runAccountLogout', () => {
       expect(logout).toHaveBeenCalledOnce();
     }
   );
-
-  it('logs out again when nobody is active, to end the session of this browser', async () => {
-    logout.mockRejectedValueOnce(new Error('synthetic'));
-    await press('first');
-    active(null);
-    await press(null);
-    expect(logout).toHaveBeenCalledTimes(2);
-    expect(mocks.switchTo).not.toHaveBeenCalled();
-    expect(reload).not.toHaveBeenCalled();
-  });
 
   it.each([
     ['cannot be read', () => Promise.reject(new Error('synthetic'))],

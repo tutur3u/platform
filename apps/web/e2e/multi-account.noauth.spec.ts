@@ -423,7 +423,7 @@ test.describe('Multi-account server vault', () => {
   for (const withSecond of [true, false]) {
     const outcome = withSecond
       ? 'switches to the stored account'
-      : 'signs out the last account';
+      : 'checks the last browser session';
     test(`@smoke retry after a lost menu logout response ${outcome}`, async ({
       page,
       request,
@@ -455,23 +455,33 @@ test.describe('Multi-account server vault', () => {
         release();
       }
 
-      await Promise.all([
-        page.waitForEvent('domcontentloaded'),
-        page.getByRole('button', { name: 'Try again', exact: true }).click(),
-      ]);
+      const check = page.getByRole('button', {
+        name: 'Check sign-out',
+        exact: true,
+      });
       if (withSecond) {
+        await Promise.all([
+          page.waitForEvent('domcontentloaded'),
+          check.click(),
+        ]);
         await expectSecondAccount(page);
+        expect(calls).toEqual([LOGOUT, SWITCH]);
       } else {
+        const [profile] = await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === '/api/v1/users/me/profile'
+          ),
+          check.click(),
+        ]);
+        expect(profile.status()).toBe(401);
         await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
         await expect(
           page.getByPlaceholder('Enter your email or username')
         ).toBeVisible();
-        expect(
-          (await page.request.get('/api/v1/users/me/profile')).status()
-        ).toBe(401);
         await expectVault(page, null, []);
+        expect(calls).toEqual([LOGOUT]);
       }
-      expect(calls).toEqual([LOGOUT, withSecond ? SWITCH : LOGOUT]);
     });
   }
 

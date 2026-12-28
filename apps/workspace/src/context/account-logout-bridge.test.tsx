@@ -23,11 +23,15 @@ import {
 } from './account-switcher-context';
 
 const api = vi.hoisted(() => ({
+  profile: vi.fn(),
   list: vi.fn(),
   logout: vi.fn(),
   switchTo: vi.fn(),
 }));
 
+vi.mock('@tuturuuu/internal-api/users', () => ({
+  getCurrentUserProfile: api.profile,
+}));
 vi.mock('@tuturuuu/internal-api/auth', () => ({
   listWebAccountsWithInternalApi: api.list,
   logoutCurrentWebAccountWithInternalApi: api.logout,
@@ -47,7 +51,9 @@ const reload = vi.fn();
 const copy = {
   running: 'Logging out',
   failed: 'Log out failed',
-  retry: 'Try again',
+  retry: 'Check sign-out',
+  reload: 'Reload page',
+  signedIn: 'Still signed in',
 };
 const retryButton = { name: copy.retry };
 let visit = 0;
@@ -65,7 +71,9 @@ function accounts(activeAccountId: string | null) {
   };
 }
 
-async function mountPage() {
+async function mountPage(
+  initialList: 'ready' | 'pending' | 'failed' = 'ready'
+) {
   // A successful logout locks further attempts for the life of that document.
   vi.resetModules();
   const { runAccountLogout } =
@@ -73,12 +81,15 @@ async function mountPage() {
   const { Toaster } = await import('@tuturuuu/ui/sonner');
   vi.stubGlobal('location', { assign, reload });
   api.list.mockResolvedValue(accounts('first'));
-  const client = new QueryClient();
+  const client = new QueryClient({
+    defaultOptions: { queries: { retryDelay: 0 } },
+  });
   const session = 'session-' + ++visit;
 
   function AccountMenu() {
-    const { activeAccountId, logout } = useAccountSwitcher();
-    if (!activeAccountId) return null;
+    const { activeAccountId, isInitialized, logout } = useAccountSwitcher();
+    if (initialList === 'ready' && !activeAccountId) return null;
+    if (initialList === 'failed' && !isInitialized) return null;
     return (
       <button
         type="button"
@@ -161,13 +172,52 @@ async function retryAfterRefusal(activeAccountId: string | null) {
 }
 
 describe('Workspace logout inside a private bridge page', () => {
+  it.each(['pending', 'failed'] as const)(
+    'keeps the successor when the initial list is %s',
+    async (state) => {
+      const initial = Promise.withResolvers<ReturnType<typeof accounts>>();
+      if (state === 'failed') {
+        api.list
+          .mockRejectedValueOnce(new Error('Unavailable'))
+          .mockRejectedValueOnce(new Error('Unavailable'));
+      } else {
+        api.list.mockReturnValueOnce(initial.promise);
+      }
+      const response = Promise.withResolvers<void>();
+      api.logout.mockReturnValueOnce(response.promise);
+      const page = await mountPage(state);
+      expect(api.list).toHaveBeenCalledTimes(state === 'failed' ? 2 : 1);
+      api.list.mockResolvedValue(accounts('second'));
+      response.reject(new Error('Timeout'));
+      const retry = await expectRetry(page);
+      api.list.mockClear();
+      fireEvent.click(retry);
+      await waitFor(() => expect(api.list).toHaveBeenCalled());
+      const reloadButton = await screen.findByRole('button', {
+        name: copy.reload,
+      });
+      expect(screen.getByText(copy.signedIn)).toBeVisible();
+      expectPending(page);
+      fireEvent.click(reloadButton);
+      expect(reload).toHaveBeenCalledOnce();
+      initial.resolve(accounts('first'));
+      expect(api.logout).toHaveBeenCalledOnce();
+      expect(api.switchTo).not.toHaveBeenCalled();
+    }
+  );
+
   it('keeps the retry after a late refusal and opens sign-in once when no account remains', async () => {
-    api.logout.mockResolvedValue({ success: true, redirectTo: '/login' });
+    // Match the module instance loaded after resetModules.
+    api.profile.mockImplementation(async () => {
+      const { InternalApiError } =
+        await import('@tuturuuu/internal-api/client');
+      throw new InternalApiError('Signed out', 401);
+    });
     await retryAfterRefusal(null);
     await waitFor(() =>
       expect(assign).toHaveBeenCalledExactlyOnceWith('/login')
     );
-    expect(api.logout).toHaveBeenCalledTimes(2);
+    expect(api.logout).toHaveBeenCalledOnce();
     expect(api.switchTo).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
