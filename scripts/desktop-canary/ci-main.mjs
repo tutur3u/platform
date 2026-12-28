@@ -81,10 +81,9 @@ export async function checkMain(env, read = get) {
     throw new Error('Protected main moved or is unavailable');
   const tip = branch.commit.sha;
   if (tip === sha) return;
-  if (env.CANARY_CLOCK === 'true') throw new Error('Clock tip moved');
   const comparison = await read(`compare/${sha}...${tip}`);
   if (
-    !['identical', 'ahead'].includes(comparison.status) ||
+    comparison.status !== 'ahead' ||
     comparison.merge_base_commit?.sha !== sha ||
     comparison.behind_by !== 0
   )
@@ -388,7 +387,7 @@ export async function admit(env, read = get) {
       ? await greenSource(
           read,
           env.GITHUB_SHA,
-          env.GITHUB_EVENT_NAME !== 'schedule',
+          env.GITHUB_EVENT_NAME !== 'schedule' && !clock,
           clock
         )
       : env.GITHUB_SHA;
@@ -396,6 +395,19 @@ export async function admit(env, read = get) {
   await sameReleaseInputs(read, source, env.GITHUB_SHA);
   const build = await shouldBuild({ ...env, GITHUB_SHA: source }, read);
   return { source, build, decision: build ? 'selected' : 'unchanged' };
+}
+
+export async function recheckSource(env, read = get) {
+  await checkMain(env, read);
+  if (env.CANARY_OWNER_RECEIVER === 'true') {
+    const source = env.CANARY_SOURCE;
+    if (env.GITHUB_RUN_ATTEMPT !== '1' || !/^[a-f0-9]{40}$/.test(source ?? ''))
+      throw new Error('Missing verified source');
+    await checkMain({ ...env, GITHUB_SHA: source }, read);
+    await sameReleaseInputs(read, source, env.GITHUB_SHA);
+    await greenSource(read, source, true);
+    await verifyProgression(env, read);
+  }
 }
 
 if (
@@ -407,18 +419,6 @@ if (
     for (const [key, value] of Object.entries(result))
       appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n');
   } else {
-    await checkMain(process.env);
-    if (process.env.CANARY_OWNER_RECEIVER === 'true') {
-      const source = process.env.CANARY_SOURCE;
-      if (
-        process.env.GITHUB_RUN_ATTEMPT !== '1' ||
-        !/^[a-f0-9]{40}$/.test(source ?? '')
-      )
-        throw new Error('Missing verified source');
-      await checkMain({ ...process.env, GITHUB_SHA: source });
-      await sameReleaseInputs(get, source, process.env.GITHUB_SHA);
-      await greenSource(get, source, true);
-      await verifyProgression(process.env, get);
-    }
+    await recheckSource(process.env);
   }
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { admit } from './ci-main.mjs';
+import { greenFixture } from './green-fixture.mjs';
+import { admit, checkMain } from './ci-main.mjs';
 import {
   checks,
   greenSource,
@@ -12,7 +13,9 @@ const tip = 'a'.repeat(40),
   base = 'b'.repeat(40),
   side = 'c'.repeat(40);
 
-test('pinned clock checks the tip, required jobs and publication history in order', async () => {
+const fixture = (change) => greenFixture(tip, base, side, change);
+
+test('clock pins the newest verified first parent and checks publication history', async () => {
   const env = {
     GITHUB_REPOSITORY: 'tutur3u/platform',
     GITHUB_SHA: tip,
@@ -37,16 +40,21 @@ test('pinned clock checks the tip, required jobs and publication history in orde
     conclusion: 'success',
   };
   const marker = { name: 'Record Canary source ' + tip, conclusion: 'success' };
-  const history = ({ pending, published, markers = [marker] } = {}) => {
+  const history = ({
+    pending,
+    noGreen,
+    published,
+    markers = [marker],
+    current = tip,
+  } = {}) => {
     const checksAtTip = fixture((run) => {
-      if (pending && run.id === 1)
+      if ((pending && run.id === 1) || (noGreen && run.head_sha === base))
         Object.assign(run, { status: 'queued', conclusion: null });
     });
     return async (path) => {
       if (path === 'branches/main')
-        return { name: 'main', protected: true, commit: { sha: tip } };
+        return { name: 'main', protected: true, commit: { sha: current } };
       if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/')) {
-        assert.ok(!pending);
         const runs = [{ id: 44 }];
         if (published) runs.push({ ...job, id: 43, head_branch: 'main' });
         return { workflow_runs: runs, total_count: runs.length };
@@ -78,15 +86,49 @@ test('pinned clock checks the tip, required jobs and publication history in orde
             },
           ],
         };
+      if (path.startsWith('compare/')) {
+        const [from, to] = path.slice(8).split('...');
+        assert.ok([tip, base].includes(from));
+        assert.ok([tip, current].includes(to));
+        return {
+          status: 'ahead',
+          behind_by: 0,
+          merge_base_commit: { sha: from },
+          files: [{ filename: 'apps/docs/page.mdx' }],
+        };
+      }
       if (path.startsWith('actions/workflows/'))
-        assert.ok(path.endsWith('&head_sha=' + tip));
+        assert.ok(!path.includes('&head_sha='));
       return checksAtTip(path);
     };
   };
   assert.deepEqual(await admit(env, history({ pending: true })), {
-    build: false,
-    decision: 'pending',
+    source: base,
+    build: true,
+    decision: 'selected',
   });
+  assert.deepEqual(
+    await admit(
+      env,
+      history({
+        pending: true,
+        published: true,
+        markers: [{ ...marker, name: 'Record Canary source ' + base }],
+      })
+    ),
+    {
+      source: base,
+      build: false,
+      decision: 'unchanged',
+    }
+  );
+  assert.deepEqual(
+    await admit(env, history({ pending: true, noGreen: true })),
+    {
+      build: false,
+      decision: 'pending',
+    }
+  );
   assert.deepEqual(await admit(env, history({ published: true })), {
     source: tip,
     build: false,
@@ -106,14 +148,41 @@ test('pinned clock checks the tip, required jobs and publication history in orde
     admit({ ...env, CANARY_CLOCK: 'false' }, assert.fail),
     /configured clock/
   );
-  await assert.rejects(
-    admit(env, async () => ({
-      name: 'main',
-      protected: true,
-      commit: { sha: side },
-    })),
-    /Clock tip moved/
-  );
+  const selected = await admit(env, history({ pending: true, current: side }));
+  assert.equal(selected.source, base);
+  for (const [index, job] of [
+    'canary-build',
+    'canary-sign',
+    'canary-approval',
+  ].entries()) {
+    const current = String(index + 1).repeat(40);
+    const read = history({ current });
+    for (const sha of [tip, selected.source]) {
+      const stage = {
+        ...env,
+        GITHUB_JOB: job,
+        GITHUB_SHA: sha,
+        CANARY_SOURCE: selected.source,
+      };
+      await checkMain(stage, read);
+      for (const change of [
+        { status: 'diverged' },
+        { status: 'identical' },
+        { behind_by: 1 },
+        { merge_base_commit: { sha: side } },
+      ]) {
+        await assert.rejects(
+          checkMain(stage, async (path) => {
+            const response = await read(path);
+            return path.startsWith('compare/')
+              ? { ...response, ...change }
+              : response;
+          }),
+          /outside protected main history/
+        );
+      }
+    }
+  }
 });
 
 test('a late GitHub schedule respects the original clock reservation after shutdown', async () => {
@@ -198,59 +267,6 @@ test('a late GitHub schedule respects the original clock reservation after shutd
   );
 });
 
-function fixture(change = () => {}) {
-  const repo = { full_name: 'tutur3u/platform' };
-  const runs = [],
-    jobs = new Map();
-  for (const [file, names] of checks)
-    for (const head_sha of [tip, side, base]) {
-      const id = runs.length + 1;
-      const run = {
-        id,
-        head_sha,
-        path: '.github/workflows/' + file,
-        repository: repo,
-        head_repository: repo,
-        event: 'push',
-        head_branch: 'main',
-        status: 'completed',
-        conclusion: 'success',
-        run_attempt: 1,
-      };
-      const list = names.map((name) => ({
-        name,
-        steps: execution.get(name).map((step) => ({
-          name: step,
-          status: 'completed',
-          conclusion: 'success',
-        })),
-        head_sha,
-        run_id: id,
-        run_attempt: 1,
-        status: 'completed',
-        conclusion: 'success',
-      }));
-      change(run, list);
-      runs.push(run);
-      jobs.set(id, list);
-    }
-  return async (path) => {
-    if (path.startsWith('commits?'))
-      return [
-        { sha: tip, parents: [{ sha: base }, { sha: side }] },
-        { sha: side, parents: [] },
-        { sha: base, parents: [] },
-      ];
-    if (path.startsWith('actions/workflows/')) {
-      const selected = runs.filter((run) =>
-        path.includes('/' + run.path.split('/').pop() + '/')
-      );
-      return { workflow_runs: selected, total_count: selected.length };
-    }
-    const list = jobs.get(Number(path.split('/')[2]));
-    return { jobs: list, total_count: list.length };
-  };
-}
 test('select the newest complete main push, ignoring green side branches', async () => {
   assert.equal(await greenSource(fixture(), tip), tip);
   for (const file of checks.keys()) {
@@ -326,13 +342,13 @@ test('an older candidate cannot inherit newer release code', async () => {
   await assert.rejects(compare(Array(300).fill({ filename: 'docs/other' })));
 });
 
-test('clock waits on the exact tip and fails closed on mixed or malformed evidence', async () => {
+test('clock defers only for valid pending evidence without a green ancestor', async () => {
   const read = fixture((run) => {
-    if (run.id === 1)
+    if (run.id === 1 || run.head_sha === base)
       Object.assign(run, { status: 'queued', conclusion: null });
   });
-  assert.equal(await greenSource(read, tip, true, true), null);
-  assert.equal(await greenSource(fixture(), tip, true, true), tip);
+  assert.equal(await greenSource(read, tip, false, true), null);
+  assert.equal(await greenSource(fixture(), tip, false, true), tip);
   for (const change of [
     { conclusion: 'failure' },
     { status: 'queued' },
@@ -341,12 +357,12 @@ test('clock waits on the exact tip and fails closed on mixed or malformed eviden
     await assert.rejects(
       greenSource(
         fixture((run) => {
-          if (run.id === 1)
+          if (run.id === 1 || run.head_sha === base)
             Object.assign(run, { status: 'in_progress', conclusion: null });
           if (run.id === 4) Object.assign(run, change);
         }),
         tip,
-        true,
+        false,
         true
       )
     );

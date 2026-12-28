@@ -171,6 +171,14 @@ Load command 2
       dynamic.replace('_napi_', '_other_')
     )
   );
+  assert.throws(() =>
+    checkDevice(
+      program,
+      commands,
+      symbols,
+      dynamic + dynamic.replace('_napi_get_cb_info', '_napi_run_script')
+    )
+  );
   for (const [offset, wrong] of [
     [0, 0],
     [4, 0x01000007],

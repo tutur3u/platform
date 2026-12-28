@@ -206,10 +206,14 @@ Enabling it suppresses scheduled admission and requires clock mode for owner
 publication. Drain existing runs before switching. Assisted builds with owner
 delivery off and authorized withdrawals remain separate.
 The clock sets `canary_clock` and `canary`, pins `expected_sha` to protected main
-and leaves the public version blank. It requires enabled owner delivery. Pending
-checks on that commit defer the build. Missing or failed checks stop admission.
-Only the selected decision starts a build. Unchanged publication inputs skip it.
-Signing and publication recheck that the pinned source is still the main tip.
+and leaves the public version blank. It requires enabled owner delivery.
+Admission checks the dispatch commit and walks its first parents for the newest
+verified source. A pending tip can use a green parent only when the protected
+release inputs match. Unchanged publication inputs skip the build. With no
+verified candidate, valid pending checks defer the slot and incomplete or failed
+evidence stops it. Signing and publication recheck the selected commit without
+changing it. Main may advance while both the dispatch and source commits remain
+in its protected history. A rewrite that drops either commit stops the run.
 Before dispatch, the operator must reserve one attempt per slot and compare the
 last healthy device receipt, build number and source against the proposed inputs,
 including any assisted installation. A published snapshot alone cannot prove
