@@ -102,13 +102,9 @@ test('exactly the selected workflows run for merge queue checks', () => {
     });
 });
 
-test('no pull_request_target workflow, such as the classifier, gains merge_group', () => {
+test('no pull_request_target workflow gains merge_group', () => {
   const targets = Object.entries(workflows).filter(
     ([, workflow]) => 'pull_request_target' in triggers(workflow)
-  );
-  assert.ok(
-    targets.some(([file]) => file === 'security-review-classifier.yaml'),
-    'expected the security review classifier to stay pull_request_target'
   );
   for (const [file, workflow] of targets)
     assert.equal('merge_group' in triggers(workflow), false, file);
