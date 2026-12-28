@@ -281,6 +281,56 @@ test(
   }
 );
 
+function assertPilotBatch(responses, method, expected) {
+  for (const response of responses) {
+    assert.match(response.headers.get('x-fixture-ops') ?? '', /^[01]$/);
+    if (!response.ok) {
+      assert.equal(response.status, method === 'PUT' ? 503 : 404);
+      assert.match(
+        response.headers.get('x-turbo-cache-denied') ?? '',
+        /^(duplicate|paused)$/
+      );
+    }
+  }
+  if (expected === 0) {
+    assert.ok(
+      responses.some(
+        (r) => r.headers.get('x-turbo-cache-denied') === 'duplicate'
+      ),
+      method + ' must reject a persisted duplicate'
+    );
+  }
+  assert.equal(
+    responses.filter((r) => r.ok).length,
+    expected,
+    method + ': ' + responses.map((r) => r.status)
+  );
+  assert.equal(
+    responses.reduce((n, r) => n + Number(r.headers.get('x-fixture-ops')), 0),
+    expected
+  );
+}
+
+test('replay proof rejects missing counters and an all-paused batch', () => {
+  const denied = (reason) =>
+    new Response(null, {
+      status: 404,
+      headers: { 'x-turbo-cache-denied': reason, 'x-fixture-ops': '0' },
+    });
+  const batch = Array.from({ length: 4 }, () => denied('paused'));
+  assert.throws(
+    () => assertPilotBatch(batch, 'GET', 0),
+    /must reject a persisted duplicate/
+  );
+  batch[0] = denied('duplicate');
+  assertPilotBatch(batch, 'GET', 0);
+  batch[1].headers.delete('x-fixture-ops');
+  assert.throws(() => assertPilotBatch(batch, 'GET', 0), {
+    code: 'ERR_ASSERTION',
+    operator: 'match',
+  });
+});
+
 test(
   'emitted pilot spends each operation once across concurrent requests and restart',
   {
@@ -378,39 +428,7 @@ test(
                 })
               )
             );
-            for (const response of responses) {
-              assert.match(
-                response.headers.get('x-fixture-ops') ?? '',
-                /^[01]$/
-              );
-              if (!response.ok) {
-                assert.equal(response.status, method === 'PUT' ? 503 : 404);
-                assert.match(
-                  response.headers.get('x-turbo-cache-denied') ?? '',
-                  /^(duplicate|paused)$/
-                );
-              }
-            }
-            if (expected === 0) {
-              assert.ok(
-                responses.some(
-                  (r) => r.headers.get('x-turbo-cache-denied') === 'duplicate'
-                ),
-                method + ' must reject a persisted duplicate'
-              );
-            }
-            assert.equal(
-              responses.filter((r) => r.ok).length,
-              expected,
-              method + ': ' + responses.map((r) => r.status)
-            );
-            assert.equal(
-              responses.reduce(
-                (n, r) => n + Number(r.headers.get('x-fixture-ops')),
-                0
-              ),
-              expected
-            );
+            assertPilotBatch(responses, method, expected);
             for (const response of responses) {
               if (response.ok && method === 'GET')
                 assert.equal(await response.text(), 'pilot');
