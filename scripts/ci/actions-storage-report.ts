@@ -91,8 +91,6 @@ export function storageFamily(name: string): string {
     'docker-backend',
     'docker-web',
     'docker-tanstack',
-    'codeql-overlay-db',
-    'codeql-trap',
     'discord-pytest-results',
     'cloudflare-smoke',
     'android-production-aab',

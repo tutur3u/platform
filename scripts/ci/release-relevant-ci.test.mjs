@@ -321,7 +321,7 @@ test('a green run counts only when its checks executed', () => {
     false
   );
   assert.throws(
-    () => runExecuted('codeql.yml', { jobs: [] }),
+    () => runExecuted('unknown.yml', { jobs: [] }),
     /RELEASE_CI_WORKFLOW/
   );
   assert.throws(() => runExecuted('oxc-check.yaml', {}), /RELEASE_CI_RESPONSE/);
@@ -484,7 +484,7 @@ function admission({ red, nearDiff, grep = '', skippedChecks = false }) {
   };
 }
 
-test('Meet admission accepts an equivalent green run for shared checks without reading CodeQL', async () => {
+test('Meet admission accepts an equivalent green run for shared checks', async () => {
   const clean = admission({ nearDiff: [] });
   const admitted = await clean.result;
   assert.equal(admitted.guardCode, 'MEET_RELEASE_ADMITTED');
@@ -495,7 +495,6 @@ test('Meet admission accepts an equivalent green run for shared checks without r
     'turbo-unit-tests.yaml',
     'type-check.yaml',
   ]);
-  assert.ok(clean.urls.every((url) => !url.includes('codeql')));
 
   const unrelated = admission({
     red: 'type-check.yaml',

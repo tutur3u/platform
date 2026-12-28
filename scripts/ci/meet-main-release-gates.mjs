@@ -15,7 +15,7 @@ import { readJson } from './meet-standalone-release.mjs';
  * The main-ref release gates on their own, for a main-ref Meet publication
  * that does not go through `meet-standalone-release.mjs` admission (the
  * realtime-only dispatch in meet-realtime-cloudflare.yaml). It checks the
- * same EP-4 ancestry, EP-2 CodeQL and EP-3 migration receipts, prints them in
+ * same EP-4 ancestry and EP-3 migration receipts, prints them in
  * the run summary and fails closed.
  */
 export async function admitMainGates({

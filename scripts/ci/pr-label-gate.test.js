@@ -42,9 +42,6 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // The fifteen satellite Cloudflare workflows carry no packages/vercel path
 // filter; their other trigger inputs are unchanged.
 // Test ignores docs-only and apps/mobile-only pushes; PRs stay unfiltered.
-// CodeQL keeps push on main/production (coalescing pending main pushes) so
-// vercel-production, beta-release, meet-standalone-release and codeql-push-scope
-// keep valid scan evidence.
 // Report-only E2E workflows do not run on main pushes and schedule off-peak.
 // Mastermind gains release/source_sha dispatch inputs for main releases.
 // Worlds gains release/source_sha dispatch inputs for main releases and
@@ -67,7 +64,6 @@ const PROTECTED_TRIGGERS = {
   'cms-cloudflare.yaml': '71315cfd789e4150',
   // cms-renderer-cloudflare.yaml accepts workflow_call and watches its artifact sealer.
   'cms-renderer-cloudflare.yaml': '0d0f697172a8305d',
-  'codeql.yml': '4a4a1b519370f1bc',
   'colab-cloudflare.yaml': '411499efe9d2f3b2',
   'connected-mail-accounts-contract.yaml': '00f2b7ae20f86fe8',
   'contacts-cloudflare.yaml': 'b03cea743647b52d',

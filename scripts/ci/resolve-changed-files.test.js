@@ -250,16 +250,13 @@ test('changed-file resolver diffs before..after when push payload lists no files
     eventPath,
     headSha,
     rootDir,
-    workflowName: 'codeql.yml',
+    workflowName: 'security-checks.yaml',
   });
 
   assert.match(resolver.output, /Changed-file source: push-compare/);
   assert.deepEqual(resolver.changedFiles, [
     'apps/web/src/legacy.ts',
     'packages/start-bridge/src/intl/localized-path.ts',
-  ]);
-  assert.deepEqual(classifyScope(resolver.changedFiles).codeqlLanguages, [
-    'javascript-typescript',
   ]);
 });
 
@@ -284,7 +281,7 @@ test('changed-file resolver uses payload file lists when the push range is not c
     eventPath,
     headSha,
     rootDir,
-    workflowName: 'codeql.yml',
+    workflowName: 'security-checks.yaml',
   });
 
   assert.match(resolver.output, /Changed-file source: push-payload:1-commit/);
@@ -310,7 +307,7 @@ test('an empty-files push payload without a resolvable range runs every scan', (
     eventPath,
     headSha,
     rootDir,
-    workflowName: 'codeql.yml',
+    workflowName: 'security-checks.yaml',
   });
 
   assert.equal(resolver.changedFiles, null);
@@ -318,11 +315,6 @@ test('an empty-files push payload without a resolvable range runs every scan', (
   assert.match(resolver.output, /affected gating must fail open/);
 
   const scope = classifyScope(resolver.changedFiles);
-  assert.deepEqual(scope.codeqlLanguages, [
-    'actions',
-    'javascript-typescript',
-    'python',
-  ]);
   assert.equal(scope.dependencies, true);
   assert.equal(scope.workflows, true);
 });
