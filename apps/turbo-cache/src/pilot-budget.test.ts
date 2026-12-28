@@ -75,3 +75,16 @@ it.each([
   expect(await send('0', 2)).toEqual({ allowed: false, reason: 'fenced' });
   expect(await send('0')).toEqual({ allowed: false, reason: 'fenced' });
 });
+
+it.each(['class-a-0', 'class-b-49'])(
+  'rejects missing counters alongside old marker %s',
+  async (marker) => {
+    const { send, storage } = await fixture(undefined);
+    storage.values.delete(PILOT_USAGE);
+    await storage.put('pilot-v1-' + marker, true);
+    expect(await send('4', 5)).toEqual({ allowed: false, reason: 'fenced' });
+    expect(await send('5')).toEqual({ allowed: false, reason: 'fenced' });
+    expect(await storage.get(PILOT_USAGE)).toBeUndefined();
+    expect(await storage.get('pilot-v1-' + marker)).toBe(true);
+  }
+);

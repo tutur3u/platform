@@ -14,6 +14,16 @@ export async function reservePilot(
   bytes: number
 ) {
   const stored = await txn.get<Usage>(PILOT_USAGE);
+  // A missing counter is a first use only if no method has spent a slot.
+  // Scan the bounded legacy keyspace once, inside the same transaction.
+  if (stored === undefined) {
+    for (const operation of ['class-a', 'class-b']) {
+      for (let slot = 0; slot < 50; slot++) {
+        if ((await txn.get('pilot-v1-' + operation + '-' + slot)) !== undefined)
+          return false;
+      }
+    }
+  }
   const used =
     stored === undefined ? { requests: 0, writes: 0, bytes: 0 } : stored;
   if (
