@@ -8,6 +8,13 @@ import {
   computePerAppAffectedPlan,
   MAIN_FOLLOW_ADMITTED_APPS,
 } from './main-follow-affected.mjs';
+import {
+  checkFailureWindow,
+  isolated,
+  retryAllowed,
+  acknowledgedRows,
+  finalRows,
+} from './main-follow-failure.mjs';
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
 
@@ -339,6 +346,7 @@ export async function runScheduleFastExit({
 }
 
 export async function runPlanAndEnqueue({
+  diffRange,
   train,
   migrationMarker,
   env = process.env,
@@ -453,7 +461,11 @@ export async function runPlanAndEnqueue({
 
   let eligible;
   if (train) {
-    assertNoFailure(appStates, env.MAIN_FOLLOW_RESOLVED);
+    checkFailureWindow(appStates);
+    assertNoFailure(
+      acknowledgedRows(appStates, env, train),
+      env.MAIN_FOLLOW_RESOLVED
+    );
     if (appStates.some((entry) => entry.inFlight)) {
       log('Wait for active publisher');
       return { status: 'ok', hasWork: false };
@@ -478,13 +490,15 @@ export async function runPlanAndEnqueue({
         continue;
       }
       const live = await coordCall(fetchImpl, origin, token, '/live/' + app);
+      if (!live.ok) throw new Error('Coordinator unavailable for ' + app);
       if (
-        !live.ok ||
         live.body?.app !== app ||
-        live.body.envStopped !== false ||
-        !SHA.test(live.body.currentSha ?? '')
-      ) {
-        log('Held: live state unavailable or stopped for ' + app);
+        typeof live.body.envStopped !== 'boolean' ||
+        !(live.body.currentSha === null || SHA.test(live.body.currentSha ?? ''))
+      )
+        throw new Error('Malformed live evidence for ' + app);
+      if (live.body.envStopped || live.body.currentSha === null) {
+        log('Held: no live source or stopped for ' + app);
         continue;
       }
       const entry = appStates.find((row) => row.app === app);
@@ -521,7 +535,9 @@ export async function runPlanAndEnqueue({
   let selected;
   if (train && newestGreen) {
     const candidates = trainCandidates({
-      states: eligible,
+      states: eligible
+        .filter((row) => retryAllowed(row, newestGreen, git))
+        .sort((a, b) => Number(isolated(a)) - Number(isolated(b))),
       sha: newestGreen,
       git,
       rootDir,
@@ -589,6 +605,7 @@ export async function runPlanAndEnqueue({
       let affectedSinceLastFailure = true;
       if (cur?.lastFailedSha && cur.lastFailedSha !== newestGreen) {
         const sinceFailure = computePerAppAffectedPlan({
+          diffRange,
           rootDir,
           headSha: newestGreen,
           appStates: [
@@ -600,6 +617,34 @@ export async function runPlanAndEnqueue({
           ],
         });
         affectedSinceLastFailure = sinceFailure.includes(app);
+      }
+      // Keep the failed queue intact until its delay has elapsed. Only the
+      // exact named recovery may record an acknowledgment for a later hour.
+      if (
+        train &&
+        cur?.queued?.lastError === 'ENV_DEPLOY_FAILED' &&
+        cur.queued.nextAttemptAt > Date.now() &&
+        (cur.queued.sha === newestGreen || !affectedSinceLastFailure)
+      ) {
+        const result = cur.lastOutcome;
+        if (
+          !result?.deferredBy &&
+          acknowledgedRows([cur], env, train)[0] !== cur
+        ) {
+          const saved = await coordCall(fetchImpl, origin, token, '/enqueue', {
+            deferRecovery: true,
+            app,
+            sha: result.sha,
+            driver: result.driverRunId,
+            publisher: result.runId,
+            finishedAt: result.finishedAt,
+            nextAttemptAt: cur.queued.nextAttemptAt,
+          });
+          if (!saved.ok || saved.body?.applied !== true)
+            throw new Error('Recovery acknowledgment refused');
+        }
+        log('Waiting for the original retry delay for ' + app);
+        return { status: 'ok', hasWork: false };
       }
       items.push({
         app,
@@ -644,7 +689,10 @@ export async function runPlanAndEnqueue({
   const finalState = await coordCall(fetchImpl, origin, token, '/state');
   if (train) {
     const rows = checkedApps(finalState);
-    assertNoFailure(rows, env.MAIN_FOLLOW_RESOLVED);
+    assertNoFailure(
+      finalRows(appStates, rows, env, train, selected, newestGreen),
+      env.MAIN_FOLLOW_RESOLVED
+    );
     const queued = rows.filter((row) => row.queued);
     if (
       !selected ||

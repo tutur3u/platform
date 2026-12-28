@@ -9,6 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { confirmedPreWriteFailure } from './deploy-coordinator-client.mjs';
 import { CF_CALL_MS, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
 import {
   CANDIDATE,
@@ -108,6 +109,7 @@ test(
     assert.deepEqual(state.writes, []);
     const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
     assert.equal(receipt.outcome, 'uncertain');
+    assert.equal(receipt.providerWriteStarted, true);
     assert.ok(
       receipt.steps.some(
         (step) =>
@@ -351,3 +353,61 @@ test(
     assert.equal(receipt.latestIsNotServing, undefined);
   }
 );
+
+test('a failure before upload applies only to the identified tag publisher', async () => {
+  const { state, out, options } = harness({});
+  const receiptPath = path.join(out, 'before-upload.json');
+  const ref = 'refs/tags/release/learn/' + SHA.slice(0, 12);
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      ...guarded,
+      receiptPath,
+      run: { ...guarded.run, ref, event: 'workflow_dispatch' },
+      checkAdmission: async () => {
+        throw new Error('admission refused');
+      },
+    }),
+    /admission refused/u
+  );
+  assert.deepEqual(state.writes, []);
+  const config = {
+    publicationReceipt: receiptPath,
+    jobStatus: 'failure',
+    workerId: '7:1:publish',
+    candidateSha: SHA,
+    project: 'learn',
+    releaseRef: ref,
+  };
+  assert.equal(confirmedPreWriteFailure(config), false);
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      ...guarded,
+      receiptPath,
+      run: { ...guarded.run, ref, event: 'workflow_dispatch' },
+      fetchImpl: async () => {
+        throw new Error('live read failed');
+      },
+      ...fakeClock(),
+    })
+  );
+  assert.equal(confirmedPreWriteFailure(config), true);
+  for (const change of [
+    { workerId: '7:2:publish' },
+    { project: 'chat' },
+    { releaseRef: 'refs/heads/main' },
+    { candidateSha: 'different' },
+    { jobStatus: 'cancelled' },
+  ]) {
+    assert.equal(confirmedPreWriteFailure({ ...config, ...change }), false);
+  }
+  const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+  for (const providerWriteStarted of [true, undefined]) {
+    writeFileSync(
+      receiptPath,
+      JSON.stringify({ ...receipt, providerWriteStarted })
+    );
+    assert.equal(confirmedPreWriteFailure(config), false);
+  }
+});
