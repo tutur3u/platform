@@ -16,7 +16,7 @@ import {
   appliedMigrations,
   localFixtureArgs,
   migrationArgs,
-} from './d1-migrations.mjs';
+} from './d1-helpers.cjs';
 
 vi.mock('void/config', () => ({ defineConfig: (config: unknown) => config }));
 
