@@ -74,7 +74,7 @@ const PROTECTED_TRIGGERS = {
   'contacts-start-candidate.yaml': '0a3cc2c97958f5cd',
   'coordination-cloudflare.yaml': '2954ead7657fc735',
   'creator-identity-contract.yaml': '0a3cc2c97958f5cd',
-  'desktop-canary-rehearsal.yaml': '44136fa355b3678a',
+  'desktop-canary-rehearsal.yaml': 'e26a5e682459070e',
   // Push paths include packages/edufest-ops; other protected trigger fields stay fixed.
   'cron-control-cloudflare.yaml': 'ca58363e3f7ebf84',
   'deploy-coordinator-cloudflare.yaml': '74b9141acabec63e',

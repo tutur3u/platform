@@ -114,13 +114,33 @@ func same(_ value: CFTypeRef?, _ expected: Element) -> Bool {
     guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return false }
     return CFEqual(value,expected)
 }
+func sessionFlag(_ value: Any?, _ expected: Bool) -> Bool {
+    guard let number = value as? NSNumber,
+          CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+    return number.boolValue == expected
+}
 func session() {
     guard ProcessInfo.processInfo.systemUptime < deadline else { stop("timeout") }
-    guard let state = CGSessionCopyCurrentDictionary() as? [String:Any],
-          state["kCGSSessionOnConsoleKey"] as? Bool == true,
-          state["kCGSSessionLoginDoneKey"] as? Bool == true,
-          (state["CGSSessionScreenIsLocked"] as? Bool ?? false) == false
-    else { stop("session-locked-or-unavailable") }
+    guard let state = CGSessionCopyCurrentDictionary() as? [String:Any]
+    else { stop("session-unavailable") }
+    guard state["kCGSSessionUserIDKey"] as? UInt32 == geteuid()
+    else { stop("session-user") }
+    guard sessionFlag(state["kCGSSessionOnConsoleKey"],true)
+    else { stop("session-console") }
+    // CGSession.h spells LoginDone with one S after CG, unlike OnConsole.
+    guard sessionFlag(state["kCGSessionLoginDoneKey"],true)
+    else { stop("session-login") }
+    if let locked = state["CGSSessionScreenIsLocked"] {
+        guard sessionFlag(locked,false) else { stop("session-locked") }
+    } else {
+        // Require a visible user desktop without a login or lock screen.
+        guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
+                as? [[String:Any]], !rows.isEmpty,
+              rows.allSatisfy({ row in
+                  guard let owner = row["kCGWindowOwnerName"] as? String else { return false }
+                  return !["loginwindow", "ScreenSaverEngine", "LockScreen"].contains(owner)
+              }) else { stop("session-unconfirmed") }
+    }
     let agents = ["SecurityAgent","authorizationhost","UserNotificationCenter","CoreServicesUIAgent"]
     guard !NSWorkspace.shared.runningApplications.contains(where: {
         agents.contains($0.executableURL?.lastPathComponent ?? "")

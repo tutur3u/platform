@@ -20,14 +20,10 @@ process.umask(0o077);
 const E = process.env;
 assert.equal(E.GITHUB_ACTIONS, 'true');
 assert.equal(E.RUNNER_ENVIRONMENT, 'github-hosted');
-// A rehearsal runs from a pull request without secrets or builds. Every other
-// mode runs only from a manual dispatch on protected main.
+// Only the disposable rehearsal can run outside protected main.
 const rehearsal = process.argv[2] === 'rehearse';
-assert.equal(
-  E.GITHUB_EVENT_NAME,
-  rehearsal ? 'pull_request' : 'workflow_dispatch'
-);
-if (!rehearsal) {
+if (!rehearsal || E.GITHUB_EVENT_NAME !== 'pull_request') {
+  assert.equal(E.GITHUB_EVENT_NAME, 'workflow_dispatch');
   assert.equal(E.GITHUB_REF, 'refs/heads/main');
   assert.equal(E.GITHUB_REF_PROTECTED, 'true');
 }
@@ -75,34 +71,39 @@ async function sum(file) {
 async function prepare() {
   mkdirSync(root);
   for (const dir of [profile, env.TMPDIR]) mkdirSync(dir);
+  const identity = rehearsal ? disposableIdentity() : undefined;
   for (const name of names) {
     const pin = pins[name];
     assert.match(pin.zip, /^[0-9a-f]{64}$/u);
     assert.match(pin.cipher, /^[0-9a-f]{64}$/u);
     const file = join(root, name + '.zip.age');
-    const response = await fetch(
-      engineUrl(E['CANARY_CHECK_' + name.toUpperCase() + '_URL']),
-      { redirect: 'error', signal: AbortSignal.timeout(180000) }
-    );
-    assert.equal(response.status, 200);
-    let bytes = 0;
-    await pipeline(
-      response.body,
-      async function* (stream) {
-        for await (const data of stream) {
-          bytes += data.length;
-          assert.ok(bytes <= 536870912);
-          yield data;
-        }
-      },
-      createWriteStream(file, { flags: 'wx', mode: 0o600 })
-    );
-    assert.equal(await sum(file), pin.cipher);
+    if (rehearsal) {
+      await makeFixture(name, file, identity);
+    } else {
+      const response = await fetch(
+        engineUrl(E['CANARY_CHECK_' + name.toUpperCase() + '_URL']),
+        { redirect: 'error', signal: AbortSignal.timeout(180000) }
+      );
+      assert.equal(response.status, 200);
+      let bytes = 0;
+      await pipeline(
+        response.body,
+        async function* (stream) {
+          for await (const data of stream) {
+            bytes += data.length;
+            assert.ok(bytes <= 536870912);
+            yield data;
+          }
+        },
+        createWriteStream(file, { flags: 'wx', mode: 0o600 })
+      );
+    }
+    assert.equal(await sum(file), pins[name].cipher);
   }
   for (const name of names) {
     const zip = join(root, name + '.zip');
     run(age, ['-d', '-i', '-', '-o', zip, zip + '.age'], {
-      input: E.CANARY_CHECK_AGE_KEY.trim() + '\n',
+      input: (rehearsal ? identity : E.CANARY_CHECK_AGE_KEY).trim() + '\n',
     });
     assert.equal(await sum(zip), pins[name].zip);
   }
@@ -121,7 +122,17 @@ function verify(name) {
   const rule =
     '=anchor apple generic and identifier "com.tuturuuu.desktop.canary" and certificate leaf[subject.OU] = "8H6TTBD6T8" and ' +
     cert;
-  run('/usr/bin/codesign', ['--verify', '--deep', '--strict', '-R', rule, app]);
+  const requirement = rehearsal
+    ? '=identifier "com.tuturuuu.desktop.canary"'
+    : rule;
+  run('/usr/bin/codesign', [
+    '--verify',
+    '--deep',
+    '--strict',
+    '-R',
+    requirement,
+    app,
+  ]);
   assert.equal(
     run('/usr/bin/plutil', [
       '-extract',
@@ -138,7 +149,8 @@ function seal() {
     readFileSync(new URL('./return.agepub', import.meta.url), 'utf8')
   );
   const logs = ['save.events', 'verify.events', 'rollback.events', 'result'];
-  const files = (rehearsal ? ['probe.events'] : logs).filter((name) => {
+  if (rehearsal) logs.push('probe.events');
+  const files = logs.filter((name) => {
     const s = lstatSync(join(evidence, name), { throwIfNoEntry: false });
     return s?.isFile() && s.nlink === 1 && s.size < 16777216;
   });
@@ -281,8 +293,8 @@ async function stage(app, mode, marker) {
 }
 async function check() {
   mkdirSync(evidence);
-  assert.equal(pins.old.build, 21);
-  assert.equal(pins.new.build, 44);
+  assert.equal(pins.old.build, rehearsal ? 900001 : 21);
+  assert.equal(pins.new.build, rehearsal ? 900002 : 44);
   for (const name of names)
     assert.equal(await sum(join(root, name + '.zip')), pins[name].zip);
   const old = verify('old');
@@ -297,6 +309,7 @@ async function check() {
   writeFileSync(
     join(evidence, 'result'),
     JSON.stringify({
+      rehearsal,
       pins,
       run: E.GITHUB_RUN_ID,
       revision: E.GITHUB_SHA,
@@ -378,10 +391,29 @@ app.run()
   quiet();
   writeFileSync(join(evidence, 'probe.events'), positive.event);
 }
-async function rehearse() {
-  mkdirSync(root);
-  for (const dir of [profile, env.TMPDIR, evidence]) mkdirSync(dir);
-  // A throwaway identity and invented bytes stand in for the pinned builds.
+// Two distinct ad hoc bundles from the same source. No Developer ID,
+// release credentials, private engine or historical binaries are involved.
+async function makeFixture(name, file, identity) {
+  const build = name === 'old' ? 900001 : 900002;
+  const source = join(temp, 'canary/apps/desktop/app/release/mac-arm64');
+  const app = join(root, name + '-fixture', appName + '.app');
+  mkdirSync(join(root, name + '-fixture'));
+  run('/usr/bin/ditto', [join(source, appName + '.app'), app]);
+  run('/usr/bin/plutil', [
+    '-replace',
+    'TuturuuuBuild',
+    '-string',
+    String(build),
+    join(app, 'Contents/Info.plist'),
+  ]);
+  run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app]);
+  const zip = join(root, name + '-fixture.zip');
+  run('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
+  const pub = /public key: (age1[a-z0-9]+)/u.exec(identity)[1];
+  run(age, ['-r', pub, '-o', file, zip]);
+  pins[name] = { build, zip: await sum(zip), cipher: await sum(file) };
+}
+function disposableIdentity() {
   run('/usr/bin/tar', [
     '-xzf',
     join(temp, 'age.tar.gz'),
@@ -389,22 +421,21 @@ async function rehearse() {
     temp,
     'age/age-keygen',
   ]);
-  const identity = run(join(temp, 'age/age-keygen'), []);
-  const pub = /public key: (age1[a-z0-9]+)/u.exec(identity)[1];
-  const sample = join(root, 'sample');
-  writeFileSync(sample, randomBytes(64));
-  run(age, ['-r', pub, '-o', sample + '.age', sample]);
-  run(age, ['-d', '-i', '-', '-o', sample + '.out', sample + '.age'], {
-    input: identity + '\n',
-  });
-  assert.equal(await sum(sample + '.out'), await sum(sample));
-  setup();
-  selection();
-  quiet();
-  await rehearseIdentity();
-  seal();
+  return run(join(temp, 'age/age-keygen'), []);
+}
+async function rehearse() {
+  await prepare();
+  assert.notEqual(pins.old.zip, pins.new.zip);
+  try {
+    await check();
+    await rehearseIdentity();
+  } finally {
+    seal();
+  }
   assert.ok(existsSync(join(temp, 'observations.tar.age')));
-  console.log('Accepted the fixture and rejected the unrelated process.');
+  console.log(
+    'Disposable save, upgrade, rollback and identity controls passed.'
+  );
 }
 try {
   const mode = process.argv[2];
