@@ -185,7 +185,11 @@
     "packages/internal-api/**",
     "packages/multiplayer/**",
     "packages/ui/**",
-    "packages/utils/**"
+    "packages/utils/**",
+    "scripts/ci/cf-build-output-account.mjs",
+    "scripts/ci/cf-build-output-tree.mjs",
+    "scripts/ci/cf-dry-worker.mjs",
+    "scripts/ci/cf-publication-command.mjs"
   ],
   "contacts": [
     ".github/workflows/contacts-start-candidate.yaml",
