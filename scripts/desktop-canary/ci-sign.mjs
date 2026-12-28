@@ -89,9 +89,10 @@ try {
     const computerUse = signingInput(app);
     const image = join(temp, 'Canary.dmg');
     const zip = join(temp, 'Canary.zip');
+    let signedEngine;
     await withMacosSigning(
       async ({ signStandaloneApp, notarize, stapleApp }) => {
-        const signedEngine = await signStandaloneApp(app, {
+        signedEngine = await signStandaloneApp(app, {
           identifier: IDENTIFIER,
           enginePin: engine,
           ...(computerUse ? { computerUse } : {}),
@@ -123,6 +124,32 @@ try {
           'UDZO',
           image,
         ]);
+        const mount = join(temp, 'inspect-image');
+        mkdirSync(mount, { mode: 0o700 });
+        execFileSync(
+          '/usr/bin/hdiutil',
+          [
+            'attach',
+            '-readonly',
+            '-nobrowse',
+            '-noautoopen',
+            '-mountpoint',
+            mount,
+            image,
+          ],
+          { stdio: 'pipe', timeout: 60000 }
+        );
+        try {
+          assert.equal(
+            await inspect(join(mount, PRODUCT + '.app'), true, signedEngine),
+            digest
+          );
+        } finally {
+          execFileSync('/usr/bin/hdiutil', ['detach', mount], {
+            stdio: 'pipe',
+            timeout: 60000,
+          });
+        }
         await notarize(image);
         stapleApp(app);
         signingInput(app, true);
@@ -131,10 +158,19 @@ try {
     );
     check = 'image';
     execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      'sha256=' + hash(readFileSync(zip)) + '\n'
+    const unpacked = join(temp, 'inspect-zip');
+    mkdirSync(unpacked, { mode: 0o700 });
+    const zipHash = hash(readFileSync(zip));
+    execFileSync('/usr/bin/ditto', ['-x', '-k', zip, unpacked], {
+      stdio: 'pipe',
+      timeout: 120000,
+    });
+    assert.equal(
+      await inspect(join(unpacked, PRODUCT + '.app'), true, signedEngine),
+      digest
     );
+    assert.equal(hash(readFileSync(zip)), zipHash);
+    appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + zipHash + '\n');
   } else throw new Error('Unknown signing stage');
 } catch (error) {
   const failure = /^macOS signing failed at ([a-z-]+)\b/u.exec(

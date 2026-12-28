@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { lstat, mkdtemp, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import {
+  chmod,
+  lstat,
+  mkdtemp,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { readFileSnapshot } from '../safe-fs.js';
 
@@ -46,9 +54,11 @@ export async function signIsolatedEngine(file, pin, sign, verify) {
   try {
     await writeFile(staged, input.data, { flag: 'wx', mode: 0o700 });
     if ((await snapshot(staged)).digest !== pin.sha256) invalid();
+    await chmod(staged, 0o755);
     await sign(staged);
     const signed = await snapshot(staged);
-    if (signed.digest === pin.sha256) invalid();
+    if ((signed.stat.mode & 0o7777) !== 0o755 || signed.digest === pin.sha256)
+      invalid();
     await verify(staged);
     await parents(file);
     const current = await snapshot(file);

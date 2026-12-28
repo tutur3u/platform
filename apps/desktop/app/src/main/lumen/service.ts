@@ -55,6 +55,7 @@ export type LumenServiceHost = {
   /** For tests: what the engine has to be. */
   contract?: Contract;
   signedIdentity?(): Promise<string>;
+  verifier?(): Promise<(pid: number, parent: number) => Promise<void>>;
   idleSeconds?(): number;
   report?(reason: string, milliseconds: number): void;
 };
@@ -145,9 +146,23 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       await throwAway(samples, host.engine).catch(() => {});
       if (isOver()) return false;
       const identity = await host.signedIdentity?.();
+      const verify = await host.verifier?.();
+      if (identity && !verify) return false;
       if (isOver()) return false;
       made = await startEngine({
         identity,
+        ...(verify
+          ? {
+              approval: {
+                current: () => !isOver(),
+                async check(pid: number, parent: number) {
+                  if (isOver() || (await host.refused()) !== null || isOver())
+                    throw new Error('Inactive session');
+                  await verify(pid, parent);
+                },
+              },
+            }
+          : {}),
         folder: host.folder,
         program: host.engine,
         keychain: host.keychain,

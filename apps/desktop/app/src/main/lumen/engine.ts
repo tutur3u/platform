@@ -3,7 +3,8 @@ import {
   nativeContract,
   readMetadata,
 } from '../engine/contract.ts';
-import { spawn, spawnSync } from 'node:child_process';
+import { approveLaunch, spawnGuardian } from '../engine/verified-launch.ts';
+import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   closeSync,
@@ -94,6 +95,10 @@ export type EngineOptions = {
   /** The engine's program. On Windows and Linux the guardian lies beside it. */
   program: string;
   identity?: string;
+  approval?: {
+    check(pid: number, parent: number): Promise<void>;
+    current(): boolean;
+  };
   /** False: the engine never reaches the keys or the folders of the person. */
   keychain: boolean;
   /**
@@ -327,7 +332,11 @@ function isOurs(args: string, program: string): boolean {
   } catch {
     // The program is gone, for example after an update.
   }
-  return [program, real].some((it) => args.startsWith(`${it} start --port `));
+  return [program, real].some(
+    (it) =>
+      args.startsWith(`${it} start --port `) ||
+      args === `${it} verified-service`
+  );
 }
 
 /** Ends it with all that it started. Throws if it's still there after that. */
@@ -440,7 +449,8 @@ async function connect(
   { contract, offline, program, identity }: EngineOptions,
   ended: AbortSignal,
   /** Where the folder really was before the engine started. */
-  real: string
+  real: string,
+  expectedPort: number
 ): Promise<Session> {
   const until = Date.now() + START_LIMIT_MS;
   let note = noteIn(home);
@@ -450,8 +460,13 @@ async function connect(
     note = noteIn(home);
   }
   const { port } = note;
-  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1_024)
-    throw new Error('The engine named no port');
+  if (
+    port !== expectedPort ||
+    port === 4747 ||
+    expectedPort < 49152 ||
+    expectedPort > 65535
+  )
+    throw new Error('The engine named an unexpected port');
   const origin = `http://127.0.0.1:${port}`;
   const secret = readFileSync(join(home, 'session-token'), 'utf8').trim();
   if (!/^[\w-]{43}$/.test(secret)) throw new Error('The engine has no secret');
@@ -486,9 +501,6 @@ async function connect(
     throw new Error('The engine named no version');
   return Object.freeze({ origin, secret, version });
 }
-
-/** The engine's program reads settings from no folder of anybody's. */
-const PLAIN = [`--config=${isWindows ? 'NUL' : '/dev/null'}`, '--no-env-file'];
 
 /**
  * Written once an engine has kept data here. Data that is gone after that is
@@ -591,24 +603,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   writeFileSync(log, '', { flag: 'wx', mode: 0o600 });
   const env = surroundings(options);
   // On a Mac the engine has a guardian of its own. Elsewhere ours is a file.
-  const how = isMac
-    ? ['desktop-guardian', String(port), keychain ? 'keychain' : 'off', log]
-    : [
-        ...PLAIN,
-        join(dirname(program), 'guardian.cjs'),
-        program,
-        String(port),
-        log,
-      ];
-  const guardian = spawn(program, how, {
-    // It has to outlive the app for a moment.
-    detached: true,
-    windowsHide: true,
-    // A settings file in the folder it starts in could change its code.
-    cwd: isWindows ? join(env.SYSTEMROOT ?? '', 'System32') : '/',
-    stdio: ['pipe', 'pipe', 'ignore'],
-    env: isMac ? env : { ...env, BUN_BE_BUN: '1' },
-  });
+  const gate = options.approval;
+  if (options.identity && !gate) throw new Error('Missing engine verifier');
+  if (gate && (!isMac || !gate.current())) throw new Error('Inactive session');
+  const { guardian, scratch } = spawnGuardian(options, env, port, log);
   guardian.stdin.on('error', () => {});
   const ended = new AbortController();
   let code: number | null = null;
@@ -621,6 +619,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   });
   const gone = exited.then(async () => {
     ended.abort();
+    if (scratch)
+      await rm(scratch, { recursive: true, force: true }).catch(() => {});
     // Somebody ended the guardian alone, so nobody else ends the engine. It may
     // still be starting, without a note. This one is ours: we started it.
     try {
@@ -638,16 +638,34 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   let pid = 0;
   let startedAt: string | undefined;
   const started = async () => {
-    let line = '';
-    for await (const part of guardian.stdout) {
-      line += part;
-      if (line.includes('\n')) break;
+    if (gate) {
+      pid = await approveLaunch(
+        guardian,
+        {
+          home: env.HOME ?? '',
+          data: home,
+          tmp: join(folder, 'tmp'),
+          port,
+          keychain,
+        },
+        gate.check,
+        () => !ended.signal.aborted && gate.current(),
+        () => {
+          if (!ended.signal.aborted) void stop();
+        }
+      );
+    } else {
+      let line = '';
+      for await (const part of guardian.stdout) {
+        line += part;
+        if (line.includes('\n')) break;
+      }
+      pid = Number(line.trim());
+      if (!Number.isSafeInteger(pid) || pid < 2)
+        throw new Error('The engine did not start');
     }
-    pid = Number(line.trim());
-    if (!Number.isSafeInteger(pid) || pid < 2)
-      throw new Error('The engine did not start');
     if (!isWindows) startedAt = processAt(pid)?.startedAt;
-    const session = await connect(home, pid, options, ended.signal, real);
+    const session = await connect(home, pid, options, ended.signal, real, port);
     if (!passing) noteData(folder);
     return session;
   };

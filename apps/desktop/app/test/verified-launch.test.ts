@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { PassThrough } from 'node:stream';
+import test from 'node:test';
+import {
+  approveLaunch,
+  processCheck,
+} from '../src/main/engine/verified-launch.ts';
+import { aFolder, aProgram } from './lumen-help.ts';
+import { startEngine } from '../src/main/lumen/engine.ts';
+
+const profile = {
+  home: '/fixture',
+  tmp: '/fixture/tmp',
+  data: '/fixture/data',
+  port: 51111,
+  keychain: false,
+};
+const line = (kind: string, pid: number, n: string) =>
+  JSON.stringify({ kind, pid, nonce: n.repeat(64) }) + '\n';
+const guardian = line('guardian', 10, 'a');
+const service = line('service', 11, 'b');
+function fixture(
+  check: Parameters<typeof approveLaunch>[2],
+  current = () => true
+) {
+  const stdin = new PassThrough(),
+    stdout = new PassThrough();
+  const child = { stdin, stdout, pid: 10, exitCode: null, signalCode: null };
+  const replies: string[] = [];
+  stdin.on('data', (bytes) => replies.push(bytes.toString()));
+  const stopped = Promise.withResolvers<void>();
+  const ready = approveLaunch(
+    child as unknown as Parameters<typeof approveLaunch>[0],
+    profile,
+    check,
+    current,
+    () => stopped.resolve()
+  );
+  return { stdout, replies, ready, stopped: stopped.promise };
+}
+test('profile goes only to the verified service and each worker needs its own decision', async () => {
+  const checks: number[][] = [];
+  const f = fixture(async (pid, parent) => {
+    checks.push([pid, parent]);
+  });
+  f.stdout.write(guardian.slice(0, 4));
+  f.stdout.write(guardian.slice(4) + service);
+  assert.equal(await f.ready, 11);
+  assert.equal(f.replies[0], guardian);
+  assert.deepEqual(JSON.parse(f.replies[1]!), {
+    ...JSON.parse(service),
+    profile,
+  });
+  f.stdout.end(line('document', 12, 'c') + line('unlock', 13, 'd'));
+  await f.stopped;
+  assert.deepEqual(checks, [
+    [10, process.pid],
+    [11, 10],
+    [12, 11],
+  ]);
+  assert.equal(f.replies[2], line('document', 12, 'c'));
+  assert.equal(f.replies.length, 3);
+});
+for (const [why, input] of Object.entries({
+  wrongGuardian: line('guardian', 12, 'a'),
+  replay: guardian + line('service', 11, 'a'),
+  malformed: '{\n',
+  oversize: 'x'.repeat(16384),
+  order: service,
+  duplicate: guardian + guardian,
+})) {
+  test('refuse ' + why, async () => {
+    const f = fixture(async () => {});
+    f.stdout.end(input);
+    await assert.rejects(f.ready);
+    assert.ok(f.replies.every((reply) => reply === guardian));
+  });
+}
+test('a lock or changed image while verification is pending prevents disclosure', async () => {
+  for (const lock of [true, false]) {
+    let active = true;
+    const f = fixture(
+      async (pid) => {
+        if (pid === 11) {
+          if (lock) active = false;
+          else throw new Error('signature');
+        }
+      },
+      () => active
+    );
+    f.stdout.write(guardian + service);
+    await assert.rejects(f.ready);
+    assert.deepEqual(f.replies, [guardian]);
+    f.stdout.end();
+  }
+});
+test('bind the running image and refuse a changed parent', async () => {
+  const hash = 'a'.repeat(40);
+  let calls = 0;
+  const check = processCheck(
+    'com.tuturuuu.desktop.canary',
+    hash,
+    async (tool, args) => {
+      if (tool === '/bin/ps') return ++calls === 1 ? ' 10 start' : ' 15 start';
+      assert.equal(tool, '/usr/bin/codesign');
+      assert.equal(args.at(-1), '11');
+      assert.ok(args.includes('-R'));
+      assert.ok(args[2]?.includes('cdhash H"' + hash + '"'));
+      assert.ok(args[2]?.includes('com.tuturuuu.desktop.canary.engine'));
+      return '';
+    }
+  );
+  await assert.rejects(check(11, 10), /Unverified/);
+  assert.equal(calls, 2);
+});
+for (const port of [4747, 41111]) {
+  test(
+    'no requests to an unexpected port ' + port,
+    { skip: process.platform === 'win32' },
+    async (t) => {
+      const request = t.mock.method(globalThis, 'fetch', async () => {
+        throw new Error('Unexpected request');
+      });
+      const program = aProgram(
+        t,
+        `
+ const home=process.env.LUMEN_HOME;
+ const {writeFileSync}=require('node:fs');
+ writeFileSync(home+'/session-token','a'.repeat(43));
+ writeFileSync(home+'/lumen.pid',JSON.stringify({pid:process.pid,port:${port},open:false}));
+ setInterval(()=>{},1000);`
+      );
+      const engine = await startEngine({
+        folder: aFolder(t),
+        program,
+        keychain: false,
+        offline: true,
+      });
+      t.after(() => engine.stop());
+      await assert.rejects(engine.ready, /unexpected port/);
+      assert.equal(request.mock.callCount(), 0);
+    }
+  );
+}

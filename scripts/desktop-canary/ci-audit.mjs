@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { pin as driverPin } from './driver/bundle.mjs';
@@ -132,6 +132,7 @@ async function inspectBundle(app, phase, signedEngine) {
       assert.equal(hash(readFileSync(join(app, ENGINE))), engine.sha256);
     } else if (phase === 'signed') {
       stage = 'signed-engine-digest';
+      assert.equal(lstatSync(join(app, ENGINE)).mode & 0o7777, 0o755);
       assert.match(signedEngine, /^[a-f0-9]{64}$/u);
       assert.equal(info.TuturuuuEngineSHA256, signedEngine);
       assert.equal(

@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, dialog, powerMonitor } from 'electron';
 import type { AppWindow } from './app-window.ts';
-import { LUMEN_OFFLINE } from './config.ts';
+import { processCheck } from './engine/verified-launch.ts';
+import { BUNDLE_ID, LUMEN_OFFLINE } from './config.ts';
 import { appLanguage } from './language.ts';
 import { mustUnlockFirst } from './lock/ask-first.ts';
 import { whileOpen } from './lock/state.ts';
@@ -35,7 +36,20 @@ export function prepareLumen(
   const made = createLumenService({
     nativeChatOnly: true,
     ...(isPackaged
-      ? { signedIdentity: () => signedIdentity(engine, run) }
+      ? {
+          signedIdentity: () => signedIdentity(engine, run),
+          async verifier() {
+            const hash = await run('/usr/bin/plutil', [
+              '-extract',
+              'TuturuuuEngineCDHash',
+              'raw',
+              '-o',
+              '-',
+              join(folder, '../../Info.plist'),
+            ]);
+            return processCheck(BUNDLE_ID, hash.trim(), run);
+          },
+        }
       : {}),
     folder: lumenFolder(),
     engine,

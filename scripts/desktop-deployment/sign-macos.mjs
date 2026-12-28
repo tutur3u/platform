@@ -436,7 +436,7 @@ export async function withMacosSigning(
         const isolated = enginePin
           ? join(app, 'Contents/Resources/lumen/lumen')
           : undefined;
-        let digest;
+        let digest, codeHash;
         if (isolated) {
           const program = own.get(isolated);
           if (!program) throw new Error('Missing engine signing rule');
@@ -445,11 +445,33 @@ export async function withMacosSigning(
             enginePin,
             (file) =>
               sign(file, 'mach-o', program.entitlements, program.identifier),
-            (file) => exec('codesign', ['--verify', '--strict', file], 'mach-o')
+            (file) => {
+              exec('codesign', ['--verify', '--strict', file], 'mach-o');
+              const details = inspect('codesign', ['-d', '--verbose=4', file], {
+                encoding: 'utf8',
+              });
+              const hashes = details.stderr
+                .split('\n')
+                .filter((line) => line.startsWith('CDHash='));
+              if (
+                details.status !== 0 ||
+                hashes.length !== 1 ||
+                !/^CDHash=[a-f0-9]{40}$/.test(hashes[0])
+              )
+                throw new Error('Missing engine code identity');
+              codeHash = hashes[0].slice(7);
+            }
           );
         }
         await signNested(app, entitlements, own, helper.root, isolated);
         if (isolated) {
+          exec('/usr/bin/plutil', [
+            '-insert',
+            'TuturuuuEngineCDHash',
+            '-string',
+            codeHash,
+            join(app, 'Contents/Info.plist'),
+          ]);
           exec('/usr/bin/plutil', [
             '-insert',
             'TuturuuuEngineSHA256',
