@@ -19,6 +19,7 @@ import { useTranslations } from 'next-intl';
 import {
   announceLogoutRecovery,
   announceSessionEnding,
+  announceSessionEndingToOtherWindows,
 } from '@tuturuuu/utils/session-events';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -355,7 +356,7 @@ export function AccountSwitcherProvider({
   );
 
   const logout = useCallback(async () => {
-    announceSessionEnding();
+    announceSessionEndingToOtherWindows();
     const result = toAccountOperationResult(await logoutMutation.mutateAsync());
     const target = getRedirectTarget(result);
     if (target) window.location.assign(target);

@@ -13,6 +13,12 @@ export function announceSessionEnding() {
   } catch {
     // A listener failure must never block sign-out.
   }
+  announceSessionEndingToOtherWindows();
+}
+
+/** Keep local recovery controls mounted while retiring other views. */
+export function announceSessionEndingToOtherWindows() {
+  if (typeof window === 'undefined') return;
   // Send both ways so windows with different browser capabilities still agree.
   // Neither transport carries identity, credentials or a recovery action.
   try {
