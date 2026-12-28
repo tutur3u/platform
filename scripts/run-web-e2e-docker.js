@@ -2053,6 +2053,14 @@ async function runWebE2E(playwrightArgs = process.argv.slice(2), options = {}) {
       playwrightTestList = parseDiscoveryOutput(listedTests.stdout);
     }
 
+    if (options.nightly) {
+      const { selectPartition } = require('./ci/nightly-partition');
+      playwrightTestList = selectPartition(
+        playwrightTestList,
+        frontendArgs.playwrightArgs,
+        process.env
+      );
+    }
     const tasksSatelliteRequired = shouldStartTasksSatellite(
       frontendArgs.playwrightArgs,
       env,
