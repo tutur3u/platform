@@ -1,3 +1,4 @@
+import { clearWorldsCookies } from '@tuturuuu/auth/app-session';
 import { MFA_MOBILE_APPROVAL_COOKIE_NAME } from '@tuturuuu/auth/mfa-mobile-approval';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createClient } from '@tuturuuu/supabase/next/server';
@@ -26,5 +27,6 @@ export async function POST() {
     secure: process.env.NODE_ENV === 'production',
   });
 
+  clearWorldsCookies(response);
   return response;
 }

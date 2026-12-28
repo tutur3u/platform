@@ -433,6 +433,21 @@ it('clears stale app-session cookies on successful account switch without settin
   expect(response.status).toBe(200);
   const cookies = response.headers.getSetCookie();
   for (const name of [
+    '__Secure-worlds_session',
+    '__Secure-worlds_login_state',
+    '__Secure-worlds_join',
+  ]) {
+    expect(
+      cookies.some(
+        (c) =>
+          c.startsWith(name + '=;') &&
+          c.includes('Path=/worlds') &&
+          c.includes('Max-Age=0') &&
+          c.includes('Secure')
+      )
+    ).toBe(true);
+  }
+  for (const name of [
     'tuturuuu_app_session',
     'tuturuuu_web_app_session',
     'tuturuuu_app_session_refresh',

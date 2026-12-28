@@ -1,3 +1,4 @@
+import { clearWorldsCookies } from '@tuturuuu/auth/app-session';
 import { unstable_rethrow } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import {
@@ -20,7 +21,10 @@ export async function POST(request: NextRequest) {
   if (rejection) return rejection;
 
   try {
-    return accountCorsJson(request, await logoutAllWebAccounts(request));
+    const result = await logoutAllWebAccounts(request);
+    const response = accountCorsJson(request, result);
+    if (result.success) clearWorldsCookies(response);
+    return response;
   } catch (error) {
     unstable_rethrow(error);
 

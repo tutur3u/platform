@@ -26,21 +26,42 @@ async function isOver() {
   }
 }
 
-// The note stays in this tab, so a link cannot make anyone join the hall.
-function rememberReturn() {
+// Only the tab starting this attempt can consume its successful callback.
+// A cancelled sign-in has neither the fragment nor the completion cookie.
+function rememberReturn(href: string) {
   try {
-    sessionStorage.setItem(RETURN_KEY, String(Date.now()));
+    const join = crypto.randomUUID().replaceAll('-', '');
+    sessionStorage.setItem(
+      RETURN_KEY,
+      JSON.stringify({ join, at: Date.now() })
+    );
+    return href + '&join=' + join;
   } catch {
-    // Without storage the person joins with one more click.
+    return href;
   }
 }
 
 function takeReturn() {
   try {
-    const startedAt = Number(sessionStorage.getItem(RETURN_KEY) ?? NaN);
+    const note = sessionStorage.getItem(RETURN_KEY);
     sessionStorage.removeItem(RETURN_KEY);
-    const age = Date.now() - startedAt;
-    return age >= 0 && age < RETURN_WINDOW_MS;
+    const join = /^#join=([a-f0-9]{32})$/.exec(window.location.hash)?.[1];
+    if (!join) return false;
+    window.history.replaceState(
+      window.history.state,
+      '',
+      window.location.pathname + window.location.search
+    );
+    if (
+      !note ||
+      !document.cookie
+        .split(';')
+        .some((part) => part.trim() === '__Secure-worlds_join=' + join)
+    )
+      return false;
+    const saved = JSON.parse(note);
+    const age = Date.now() - saved.at;
+    return saved.join === join && age >= 0 && age < RETURN_WINDOW_MS;
   } catch {
     return false;
   }
@@ -49,8 +70,7 @@ function takeReturn() {
 export const hallSignIn: HallSignIn = {
   isOver,
   start(href) {
-    rememberReturn();
-    window.location.assign(href);
+    window.location.assign(rememberReturn(href));
   },
   takeReturn,
 };

@@ -1,4 +1,5 @@
 import { normalizeClientRedirectPath } from '@tuturuuu/auth/cross-app';
+import { SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
 import { getMountedAppVerifyTokenMatch } from '@tuturuuu/utils/internal-app-mounts';
 import { getAppDomainByUrl } from '@tuturuuu/utils/internal-domains';
 import {
@@ -24,6 +25,7 @@ export function getSafeLocalReturnPath(returnUrl: string | null | undefined) {
 }
 
 export function getPlatformVerifyTokenNextPath(redirectUrl: URL) {
+  if (isWorldsReturn(redirectUrl)) return null;
   const pathSegments = redirectUrl.pathname.split('/').filter(Boolean);
 
   if (pathSegments[pathSegments.length - 1] !== VERIFY_TOKEN_ROUTE_SEGMENT) {
@@ -69,11 +71,21 @@ export function buildManagedTuturuuuCurrentReturnUrl() {
   }
 }
 
+// Worlds handles its own proof-bound exchange even before navigation is enabled.
+// The server validates the nested destination, including rejected callbacks.
+function isWorldsReturn(url: URL | null) {
+  return (
+    url?.origin === SHARED_APP_ORIGIN &&
+    (url.pathname === '/worlds' || url.pathname.startsWith('/worlds/'))
+  );
+}
+
 export function getStaticReturnApp(
   returnUrl: string | null | undefined,
   localReturnPath: string | null
 ) {
   if (!returnUrl) return null;
+  if (isWorldsReturn(URL.parse(returnUrl))) return 'worlds';
   if (localReturnPath) return 'web';
 
   const appDomain =

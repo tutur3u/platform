@@ -32,6 +32,16 @@ describe('current-account browser logout', () => {
   it('uses local scope and the verified current account, not global or all-account logout', async () => {
     const response = await POST();
     expect(response.status).toBe(200);
+    expect(
+      response.headers
+        .getSetCookie()
+        .some(
+          (c) =>
+            c.startsWith('__Secure-worlds_session=;') &&
+            c.includes('Path=/worlds') &&
+            c.includes('Max-Age=0')
+        )
+    ).toBe(true);
     await expect(response.json()).resolves.toEqual({ success: true });
     expect(mocks.revoke).toHaveBeenCalledWith(
       'fixture-current-account',

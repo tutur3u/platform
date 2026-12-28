@@ -1,3 +1,8 @@
+import { verifyAppSessionToken } from '@tuturuuu/auth/app-session-core';
+import {
+  getSatelliteAppSessionUser,
+  getSatelliteSupabaseSessionUser,
+} from '@tuturuuu/satellite/auth';
 import { requiresWorkerRedeemProof } from '@tuturuuu/auth/app-redeem-proof';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import {
@@ -139,4 +144,23 @@ export async function GET(request: NextRequest) {
       continueSignedInReturn(request, fail)
     )
   );
+}
+
+// The apex Worker forwards the path-scoped cookie for this check only.
+// Never return an identifier or turn a HEAD into a GET that mints a handoff.
+export async function HEAD(request: NextRequest) {
+  await connection();
+  const answer = (status: number) =>
+    new NextResponse(null, { status, headers: HANDOFF_NO_STORE });
+  const token = request.cookies.get('__Secure-worlds_session')?.value;
+  if (!token || request.headers.has('authorization')) return answer(401);
+  const session = verifyAppSessionToken(token, { targetApp: 'worlds' });
+  if (!session.ok) return answer(401);
+  const { sub } = session.claims;
+  if (
+    (await getSatelliteAppSessionUser('web'))?.id !== sub ||
+    (await getSatelliteSupabaseSessionUser())?.id !== sub
+  )
+    return answer(401);
+  return answer(204);
 }

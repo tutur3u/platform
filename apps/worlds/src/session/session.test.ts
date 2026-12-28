@@ -100,6 +100,9 @@ test('binds the mounted login and callback to S256 and redeems with the Worlds w
   expect(completed.headers.getSetCookie()).toEqual([
     `${loginState}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     expect.stringMatching(
+      /^__Secure-worlds_join=[a-f0-9]{32}; Path=\/worlds; Max-Age=\d+; Secure; SameSite=Lax$/
+    ),
+    expect.stringMatching(
       new RegExp(
         `^${sessionCookie}=${session.replaceAll('.', '\\.')}; Path=/worlds; Max-Age=\\d+; HttpOnly; Secure; SameSite=Lax$`
       )
@@ -287,7 +290,7 @@ test.each([
   }
 );
 
-test('logout requires a same-origin POST and clears both mount cookies', async () => {
+test('logout requires a same-origin POST and clears all mount cookies', async () => {
   const url = origin + '/worlds/logout';
   const deniedHeaders: HeadersInit[] = [
     {},
@@ -310,6 +313,7 @@ test('logout requires a same-origin POST and clears both mount cookies', async (
   expect(response.headers.get('Location')).toBe('/worlds');
   expect(response.headers.get('Cache-Control')).toBe('no-store');
   expect(response.headers.getSetCookie()).toEqual([
+    `__Secure-worlds_join=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     `${sessionCookie}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
     `${loginState}=; ${cookieScope}; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
   ]);
@@ -349,4 +353,34 @@ test('enables consolidation only for the explicit flag value', () => {
   expect(
     isWorldsConsolidationEnabled({ WORLDS_CONSOLIDATION_ENABLED: 'true' })
   ).toBe(true);
+});
+
+test('a join is completed only for a redeemed handoff with a matching Web account', async () => {
+  const join = 'd'.repeat(32);
+  const login = await handleWorldsSession(
+    new Request(
+      origin + '/worlds/login?nextUrl=%2Fworlds%2Fexplore&join=' + join
+    ),
+    env
+  );
+  const web = new URL(login.headers.get('Location') ?? '');
+  const callback = new URL(web.searchParams.get('returnUrl') ?? '');
+  callback.searchParams.set('targetApp', 'worlds');
+  callback.searchParams.set('token', handoffToken);
+  const cookie = cookieValue(login, loginState) ?? '';
+  stubRedemption();
+  for (const matches of [false, true]) {
+    const result = await handleWorldsSession(
+      new Request(callback, { headers: { cookie } }),
+      env,
+      async () => matches
+    );
+    expect(result.status).toBe(matches ? 303 : 401);
+    expect(result.headers.get('Location')).toBe(
+      matches ? '/worlds/explore#join=' + join : null
+    );
+    expect(cookieValue(result, '__Secure-worlds_join')).toBe(
+      matches ? '__Secure-worlds_join=' + join : undefined
+    );
+  }
 });

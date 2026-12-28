@@ -92,7 +92,11 @@ function createWorkerFixture(flagValue: string | undefined) {
       maxRetries: 0,
     },
   };
-  const worker = createWorldsWorker({ verifyAccess, simulation });
+  const worker = createWorldsWorker({
+    checkAccount: async () => true,
+    verifyAccess,
+    simulation,
+  });
   const env = {
     WORLDS_CONSOLIDATION_ENABLED: flagValue,
     WORLDS_LABS_CRON_ENABLED: 'true',
@@ -257,6 +261,36 @@ describe('Worlds Worker and Durable Object route gates', () => {
     );
     expect(stopResponse.status).toBe(204);
     expect(stopFixture.storage.get('labs:stopped:v1')).toBe(true);
+  });
+
+  it('refuses a stale account before status, room admission or a Labs read', async () => {
+    const f = createWorkerFixture('true');
+    const checkAccount = vi.fn(async () => false);
+    const worker = createWorldsWorker({
+      checkAccount,
+      verifyAccess: f.verifyAccess,
+    });
+    for (const path of [
+      '/worlds/api/session',
+      ROOM_SOCKET_PATH,
+      LABS_SOCKET_PATH + '?serverId=' + SERVER_ID,
+    ]) {
+      const response = await worker.fetch(
+        new Request(ORIGIN + path, {
+          headers: {
+            origin: ORIGIN,
+            upgrade: 'websocket',
+            cookie: sessionCookie(MEMBER_ID),
+          },
+        }),
+        f.env
+      );
+      expect(response.status).toBe(401);
+    }
+    expect(checkAccount).toHaveBeenCalledTimes(3);
+    expect(f.verifyAccess).not.toHaveBeenCalled();
+    expect(f.worldGet).not.toHaveBeenCalled();
+    expect(f.labsGet).not.toHaveBeenCalled();
   });
 
   it('allows only intended actors onto Labs and Explore sockets when flag is on', async () => {

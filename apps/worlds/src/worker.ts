@@ -38,12 +38,16 @@ import {
   type WorldsRoomEnv,
 } from './multiplayer/room-upgrade.ts';
 import {
+  readCookie,
+  resolveWorldsActor,
+  WORLDS_SESSION_COOKIE,
   handleWorldsSession,
   handleWorldsSessionStatus,
   isWorldsConsolidationEnabled,
   type WorldsSessionEnv,
 } from './session/session.ts';
 
+import { matchesWebAccount } from './session/web-account.ts';
 export { WorldRoom } from './multiplayer/room.ts';
 
 const LabsRoomImplementation = createLabsRoom();
@@ -95,6 +99,7 @@ export class LabsRoom extends LabsRoomImplementation {
 
 type WorldsWorkerEnv = WorldsRoomEnv & LabsUpgradeEnv & LabsScheduleEnv;
 type LabsWorkerDependencies = {
+  checkAccount?: typeof matchesWebAccount;
   verifyAccess?: LabsAccessVerifier;
   simulation?: LabsSimulationDependencies;
   build?: WorldsBuild;
@@ -102,8 +107,24 @@ type LabsWorkerDependencies = {
 
 export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
   return {
-    fetch(request: Request, env: WorldsWorkerEnv) {
+    async fetch(request: Request, env: WorldsWorkerEnv) {
       const { origin, pathname, search } = new URL(request.url);
+      const checkAccount = deps.checkAccount ?? matchesWebAccount;
+      if (
+        origin === WORLDS_APEX_ORIGIN &&
+        (pathname === WORLDS_SESSION_STATUS_PATH ||
+          pathname === ROOM_SOCKET_PATH ||
+          (pathname === LABS_SOCKET_PATH &&
+            isWorldsConsolidationEnabled(env))) &&
+        resolveWorldsActor(request, env)
+      ) {
+        const token = readCookie(request, WORLDS_SESSION_COOKIE);
+        if (!token || !(await checkAccount(request, token)))
+          return new Response(null, {
+            status: 401,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+      }
       if (
         pathname === WORLDS_LOGIN_PATH ||
         pathname === WORLDS_CALLBACK_PATH ||
@@ -112,7 +133,7 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
           origin !== WORLDS_APEX_ORIGIN &&
           (pathname === '/login' || pathname === '/verify-token'))
       )
-        return handleWorldsSession(request, env);
+        return handleWorldsSession(request, env, checkAccount);
       if (pathname === WORLDS_SESSION_STATUS_PATH)
         return handleWorldsSessionStatus(request, env);
       if (pathname === ROOM_SOCKET_PATH) return handleRoomUpgrade(request, env);

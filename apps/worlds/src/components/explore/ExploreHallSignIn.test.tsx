@@ -149,19 +149,38 @@ describe('the note about the return', () => {
       .spyOn(window.location, 'assign')
       .mockImplementation(() => {});
     hallSignIn.start(HALL_LOGIN);
-    expect(assign.mock.calls).toEqual([[HALL_LOGIN]]);
+    const target = String(assign.mock.calls[0]?.[0]);
+    expect(target.startsWith(HALL_LOGIN + '&join=')).toBe(true);
+    return new URL(target, 'https://tuturuuu.com').searchParams.get('join');
+  };
+
+  const complete = (join: string | null, cookie = join) => {
+    vi.spyOn(document, 'cookie', 'get').mockReturnValue(
+      '__Secure-worlds_join=' + cookie
+    );
+    window.history.replaceState(null, '', '/worlds/explore#join=' + join);
   };
 
   it('counts once', () => {
     expect(hallSignIn.takeReturn()).toBe(false);
-    start();
+    complete(start());
     expect(hallSignIn.takeReturn()).toBe(true);
+    expect(window.location.hash).toBe('');
+    expect(hallSignIn.takeReturn()).toBe(false);
+  });
+
+  it('discards a cancelled sign-in and a return after an account change', () => {
+    const cancelled = start();
+    expect(hallSignIn.takeReturn()).toBe(false);
+    complete(cancelled);
+    expect(hallSignIn.takeReturn()).toBe(false);
+    complete(start(), 'different');
     expect(hallSignIn.takeReturn()).toBe(false);
   });
 
   it('is void after ten minutes', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    start();
+    complete(start());
     vi.setSystemTime(Date.now() + 10 * 60 * 1000);
     expect(hallSignIn.takeReturn()).toBe(false);
   });

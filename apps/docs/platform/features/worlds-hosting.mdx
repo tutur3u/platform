@@ -102,13 +102,25 @@ the workspace's `manage_workspace_settings` permission. The Mind AI route
 
 ## Worlds Worker sign-in lifetime
 
-The Worlds Worker checks its own sign-in token without asking Web again, so a
-sign-in counts for one hour after it is issued, or until the token expires if
-that is sooner, so account state is read from Web again at least hourly. The
-cookie ends at the same time. A join that fails because the
-sign-in is over goes through Web sign-in once and returns to the hall.
-`apps/worlds/src/session/session-limit.test.ts` and
-`apps/worlds/src/components/explore/ExploreHallSignIn.test.tsx` cover it.
+Web handles interactive and MFA returns to the apex Worlds callback through
+the same S256 exchange as an existing session, even before navigation is enabled.
+The Worker caps the session at one hour from issuance or the signed expiry,
+whichever comes first. On the apex, redemption, session status and socket
+admission each require a matching Web account. Each check makes at most one
+uncached HEAD request to `/api/v1/auth/cross-app-return` with a four-second
+deadline and no retries. Only 204 admits the session. Publish Web first.
+
+Account changes and logout clear the scoped session, pending login and public
+generation marker. The hall closes a previous connection when its marker changes.
+Automatic join requires the same tab's pending attempt, successful callback
+fragment and matching cookie. The fragment contains no credential.
+The code is still carried in the callback query. Worlds disables automatic
+invocation logs. Verify gateway and provider query redaction with synthetic
+traffic before routing the callback. Never retain the raw URL as evidence.
+
+Regression coverage includes `form-mfa-step-up.test.tsx`, `route-pkce.test.ts`,
+`worker-route-gates.test.ts`, `session-limit.test.ts`, `ExploreHallSignIn.test.tsx`
+and the isolated browser journey in `apps/web/e2e/worlds-sign-in.noauth.spec.ts`.
 
 ## Custom domain lifecycle
 

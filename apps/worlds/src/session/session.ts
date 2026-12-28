@@ -42,7 +42,7 @@ export type WorldsSessionEnv = {
   TUTURUUU_APP_COORDINATION_SECRET?: string;
 };
 
-function readCookie(request: Request, name: string) {
+export function readCookie(request: Request, name: string) {
   const matches = (request.headers.get('cookie') ?? '')
     .split(';')
     .map((part) => part.trim())
@@ -163,7 +163,8 @@ function setCookie(
 
 export async function handleWorldsSession(
   request: Request,
-  env: WorldsSessionEnv
+  env: WorldsSessionEnv,
+  checkAccount?: (request: Request, token: string) => Promise<boolean>
 ) {
   const url = new URL(request.url);
   const headers = privateHeaders();
@@ -188,6 +189,7 @@ export async function handleWorldsSession(
   if (pathname === WORLDS_LOGOUT_PATH) {
     if (request.method !== 'POST') return reject(405);
     if (origin !== url.origin) return reject(403);
+    setCookie(headers, '__Secure-worlds_join', '', 0);
     setCookie(headers, WORLDS_SESSION_COOKIE, '', 0);
     setCookie(headers, STATE_COOKIE, '', 0);
     return redirect(WORLDS_BASE_PATH);
@@ -232,13 +234,18 @@ export async function handleWorldsSession(
       createHash('sha256').update(verifier).digest('base64url')
     );
     login.searchParams.set('code_challenge_method', 'S256');
-    setCookie(headers, STATE_COOKIE, `${nonce}.${verifier}`, 600);
+    const join = url.searchParams.get('join');
+    const suffix =
+      next.pathname === '/worlds/explore' && join && /^[a-f0-9]{32}$/.test(join)
+        ? '.' + join
+        : '';
+    setCookie(headers, STATE_COOKIE, `${nonce}.${verifier}${suffix}`, 600);
     return redirect(login.href);
   }
 
   const token = url.searchParams.get('token');
   const next = parseNextUrl(url.searchParams.get('nextUrl'), url.origin);
-  const [nonce, verifier, extra] = (
+  const [nonce, verifier, join, extra] = (
     readCookie(request, STATE_COOKIE) ?? ''
   ).split('.');
   if (
@@ -250,6 +257,7 @@ export async function handleWorldsSession(
     !/^[A-Za-z0-9_-]{22}$/.test(nonce) ||
     !verifier ||
     !/^[A-Za-z0-9_-]{43}$/.test(verifier) ||
+    (join !== undefined && !/^[a-f0-9]{32}$/.test(join)) ||
     extra !== undefined ||
     !next ||
     next.searchParams.getAll('state').length !== 1 ||
@@ -293,14 +301,25 @@ export async function handleWorldsSession(
     const now = Date.now();
     const actor = verifyWorldsActor(body.appSessionToken, secrets, now);
     if (!actor || actor.id !== body.userId) return reject(401);
-    setCookie(
-      headers,
-      WORLDS_SESSION_COOKIE,
-      body.appSessionToken,
-      actor.sessionExpiresAt - Math.floor(now / 1000)
+    if (
+      url.origin === WORLDS_APEX_ORIGIN &&
+      checkAccount &&
+      !(await checkAccount(request, body.appSessionToken))
+    )
+      return reject(401);
+    // This public generation marker grants no access. A switch or logout removes
+    // it so an open hall in another tab can close its old socket as well.
+    const generation = join ?? randomBytes(16).toString('hex');
+    const lifetime = actor.sessionExpiresAt - Math.floor(Date.now() / 1000);
+    if (lifetime <= 0) return reject(401);
+    headers.append(
+      'Set-Cookie',
+      `__Secure-worlds_join=${generation}; Path=/worlds; Max-Age=${lifetime}; Secure; SameSite=Lax`
     );
+    if (join && next.pathname === '/worlds/explore') next.hash = 'join=' + join;
+    setCookie(headers, WORLDS_SESSION_COOKIE, body.appSessionToken, lifetime);
     next.searchParams.delete('state');
-    return redirect(next.pathname + next.search);
+    return redirect(next.pathname + next.search + next.hash);
   } catch {
     return reject(503);
   }

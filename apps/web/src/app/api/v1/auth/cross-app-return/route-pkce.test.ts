@@ -1,6 +1,7 @@
+import { createAppSessionToken } from '@tuturuuu/auth/app-session-core';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GET, POST } from './route';
+import { GET, HEAD, POST } from './route';
 
 const mocks = vi.hoisted(() => ({
   getExternalAppByReturnUrl: vi.fn(),
@@ -15,6 +16,7 @@ vi.mock('next/server', async (importOriginal) => ({
 
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.getSatelliteAppSessionUser,
+  getSatelliteSupabaseSessionUser: async () => ({ id: 'user-1' }),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -94,6 +96,39 @@ describe('cross-app return PKCE binding', () => {
   });
 
   afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['user-1', 'user-1', 204],
+    ['user-1', 'user-2', 401],
+    ['user-1', null, 401],
+    ['user-2', 'user-2', 401],
+  ] as const)(
+    'checks the Worlds subject %s against Web %s without minting',
+    async (userId, web, expected) => {
+      vi.stubEnv(
+        'TUTURUUU_APP_COORDINATION_SECRET',
+        'synthetic-test-worlds-account-secret-1234'
+      );
+      const { token } = createAppSessionToken({
+        targetApp: 'worlds',
+        userId,
+        expiresInSeconds: 60,
+      });
+      mocks.getSatelliteAppSessionUser.mockResolvedValue(
+        web ? { id: web } : null
+      );
+      const response = await HEAD(
+        new NextRequest('https://tuturuuu.com/api/v1/auth/cross-app-return', {
+          method: 'HEAD',
+          headers: { cookie: '__Secure-worlds_session=' + token },
+        })
+      );
+      expect(response.status).toBe(expected);
+      expect(response.headers.get('Cache-Control')).toContain('no-store');
+      expect(response.body).toBeNull();
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+  );
 
   it('mints a challenge-bound Worlds handoff for the verified Web actor', async () => {
     mocks.getSatelliteAppSessionUser.mockResolvedValue({ id: 'user-1' });

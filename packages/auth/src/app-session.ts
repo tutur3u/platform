@@ -122,6 +122,26 @@ export function clearAppSessionCookie(response: NextResponse) {
       WEB_APP_SESSION_REFRESH_COOKIE_NAME,
     ].map((name) => ({ ...options, name, value: '' }))
   );
+  clearWorldsCookies(response);
+}
+
+export function clearWorldsCookies(response: NextResponse) {
+  setResponseCookies(
+    response,
+    [
+      '__Secure-worlds_session',
+      '__Secure-worlds_login_state',
+      '__Secure-worlds_join',
+    ].map((name) => ({
+      name,
+      value: '',
+      path: '/worlds',
+      maxAge: 0,
+      secure: true,
+      httpOnly: true,
+      sameSite: 'lax' as const,
+    }))
+  );
 }
 
 export function clearAppSessionAndReturn(response: NextResponse) {
