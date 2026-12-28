@@ -40,10 +40,11 @@ test('both size and digest must match before unpacking', () => {
 });
 
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { nativeContract } from '../../apps/desktop/app/src/main/engine/contract.ts';
+import { assertSignedEngine } from './ci-audit.mjs';
 import { frameService, serviceBytes } from './shared-input.mjs';
 
 test('both sides of the transfer require the reviewed service pair', (t) => {
@@ -93,3 +94,27 @@ test('both sides of the transfer require the reviewed service pair', (t) => {
   frame[frame.length - 1] ^= 1;
   assert.throws(() => serviceBytes(frame, pin));
 });
+
+test(
+  'owner seal requires the signed engine digest, plist and extracted bytes to agree',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'seal-engine-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const file = join(dir, 'lumen');
+    const bytes = Buffer.from('synthetic signed program');
+    writeFileSync(file, bytes);
+    chmodSync(file, 0o755);
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const info = { TuturuuuEngineSHA256: digest };
+    assertSignedEngine(file, info, digest);
+    for (const wrong of [undefined, '', '0'.repeat(64)]) {
+      assert.throws(() => assertSignedEngine(file, info, wrong));
+      assert.throws(() =>
+        assertSignedEngine(file, { TuturuuuEngineSHA256: wrong }, digest)
+      );
+    }
+    writeFileSync(file, Buffer.alloc(bytes.length));
+    assert.throws(() => assertSignedEngine(file, info, digest));
+  }
+);

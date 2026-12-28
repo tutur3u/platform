@@ -58,6 +58,13 @@ export function inspectionFailure(error) {
   return error instanceof InspectionFailure ? error.message : null;
 }
 
+export function assertSignedEngine(file, info, signedEngine) {
+  assert.equal(lstatSync(file).mode & 0o7777, 0o755);
+  assert.match(signedEngine, /^[a-f0-9]{64}$/u);
+  assert.equal(info.TuturuuuEngineSHA256, signedEngine);
+  assert.equal(info.TuturuuuEngineSHA256, hash(readFileSync(file)));
+}
+
 export function inspect(app, signed, signedEngine) {
   return inspectBundle(app, signed ? 'signed' : 'unsigned', signedEngine);
 }
@@ -153,13 +160,7 @@ async function inspectBundle(app, phase, signedEngine) {
       assert.equal(hash(readFileSync(join(app, ENGINE))), engine.sha256);
     } else if (phase === 'signed') {
       stage = 'signed-engine-digest';
-      assert.equal(lstatSync(join(app, ENGINE)).mode & 0o7777, 0o755);
-      assert.match(signedEngine, /^[a-f0-9]{64}$/u);
-      assert.equal(info.TuturuuuEngineSHA256, signedEngine);
-      assert.equal(
-        info.TuturuuuEngineSHA256,
-        hash(readFileSync(join(app, ENGINE)))
-      );
+      assertSignedEngine(join(app, ENGINE), info, signedEngine);
       stage = 'signatures';
       assert.match(info.TuturuuuEngineCDHash, /^[a-f0-9]{40}$/u);
       execFileSync(
