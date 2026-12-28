@@ -4,23 +4,45 @@
 // it up; security-route-shared-reviews.json pins that file. An edit to a pinned
 // file flags it for another review.
 const REVIEWED_PUBLIC_ROUTES = {
-  'apps/web/src/legacy-api-routes/v1/auth/accounts/logout-all/route.ts': {
-    digest: 'ffd8580e923476985ea17ed4337a7c76f1ee0aa5722578c95bb73175d93cd435',
-    also: [
-      'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
-      'apps/web/src/lib/auth/multi-account/crypto.ts',
-      'apps/web/src/lib/auth/multi-account/device-cookies.ts',
-      'apps/web/src/lib/auth/multi-account/device-store.ts',
-      'apps/web/src/lib/auth/multi-account/logout-all.ts',
-      'apps/web/src/lib/auth/multi-account/vault.ts',
-      'apps/web/src/lib/auth/sign-out-credentials.ts',
-      'packages/auth/src/app-session.ts',
-      'packages/supabase/src/next/server.ts',
-    ],
+  'apps/web/src/legacy-api-routes/auth/dev-session/route.ts': {
+    digest: 'c9fd612ab6e8bdd54896f2224961f8c9871b311a7a51029aad1bfeccecaeec05',
     reason:
-      'First-party JSON POST clears the current session and verified devices presented by this browser, including after session expiry. No caller-selected account. App cookies expire on success.',
-    returns:
-      'An empty account list, null active account and login redirect, or a generic error. OPTIONS only handles preflight.',
+      'POST requires an enabled local test environment, local Supabase endpoints and an admitted local request before creating a test session.',
+    returns: 'Session cookies and a success flag or an error.',
+    also: [
+      'apps/web/src/lib/auth/local-e2e.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
+    ],
+  },
+  'apps/web/src/legacy-api-routes/v1/auth/recovery/consume/route.ts': {
+    digest: '4be995dde6bb48f71294039d670f020b1790dd86be25391ada92687e3670be12',
+    reason:
+      'POST consumes the recovery credential before setting cookies for the returned account. OPTIONS is preflight only.',
+    returns: 'Email and redirect on success or a generic failure.',
+    also: [
+      'apps/web/src/lib/auth/recovery.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
+    ],
+  },
+  'apps/web/src/legacy-api-routes/v1/auth/password-login/route.ts': {
+    digest: '0e9ffdfe57d52f24fcd42e2e19419b704d5633c1817e430d5e73d960909acc8b',
+    reason:
+      'POST validates the request and authenticates the password with the provider. OPTIONS is preflight only.',
+    returns: 'Sign-in result including session credentials for mobile clients.',
+    also: [
+      'apps/web/src/lib/auth/password.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
+    ],
+  },
+  'apps/web/src/legacy-api-routes/v1/auth/otp/verify/route.ts': {
+    digest: '7c949d1a8873b15079ec9e45c005452936be4f1b53d52c1d4aa2c4ec6d8dc0ef',
+    reason:
+      'POST validates the request and verifies the provider OTP. OPTIONS is preflight only.',
+    returns: 'Sign-in result including session credentials for mobile clients.',
+    also: [
+      'apps/web/src/lib/auth/otp.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
+    ],
   },
   'apps/web/src/app/api/v1/workspaces/[wsId]/external-projects/delivery/credits/route.ts':
     {
@@ -127,7 +149,11 @@ const REVIEWED_PUBLIC_ROUTES = {
     returns: 'A status message and the task id.',
   },
   'apps/web/src/app/api/auth/callback/route.ts': {
-    digest: '55b3fe80235cedaa0aec39db8a16716a3da21919a8a605d0fe114cb3a0bd4dce',
+    digest: 'fc5842a8676fea8ae2dae9c5a512dbbebb815920afa55d56ad7b0f03449d745e',
+    also: [
+      'apps/web/src/lib/auth/web-identity.ts',
+      'apps/web/src/lib/auth/worlds-return.ts',
+    ],
     reason: 'OAuth callback authenticated by the provider authorization code.',
     returns: 'A sign-in redirect.',
   },

@@ -74,6 +74,7 @@ const PROTECTED_TRIGGERS = {
   'contacts-start-candidate.yaml': '0a3cc2c97958f5cd',
   'coordination-cloudflare.yaml': '2954ead7657fc735',
   'creator-identity-contract.yaml': '0a3cc2c97958f5cd',
+  'desktop-app-tests.yaml': '44136fa355b3678a',
   'desktop-canary-rehearsal.yaml': '44136fa355b3678a',
   // Push paths include packages/edufest-ops; other protected trigger fields stay fixed.
   'cron-control-cloudflare.yaml': 'ca58363e3f7ebf84',
@@ -361,8 +362,11 @@ for (const file of [...HEAVY_PR_WORKFLOWS, ...REUSABLE_GATED_WORKFLOWS]) {
       events(workflow).pull_request ??
       events(workflows['pr-checks.yaml']).pull_request;
     assert.ok(pr, 'heavy workflows validate PRs through pull_request');
+    const labelFirst = ['type-check.yaml', 'turbo-unit-tests.yaml'].includes(
+      file
+    );
+    assert.equal(pr.types?.includes('opened'), !labelFirst, file);
     for (const type of [
-      'opened',
       'synchronize',
       'reopened',
       'ready_for_review',

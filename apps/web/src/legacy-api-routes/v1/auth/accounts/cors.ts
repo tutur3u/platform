@@ -95,7 +95,7 @@ export function accountCorsJson(
   return withAccountCors(request, response);
 }
 
-export function guardAccountMutation(request: Request) {
+export function guardAccountOrigin(request: Request) {
   if (!getAllowedOrigin(request)) {
     return accountCorsJson(
       request,
@@ -104,6 +104,12 @@ export function guardAccountMutation(request: Request) {
     );
   }
 
+  return null;
+}
+
+export function guardAccountMutation(request: Request) {
+  const rejection = guardAccountOrigin(request);
+  if (rejection) return rejection;
   const mediaType = request.headers
     .get('content-type')
     ?.split(';', 1)[0]

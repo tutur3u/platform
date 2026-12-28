@@ -7,6 +7,7 @@ import {
   clickOn,
   descriptionOf,
   renderForTest,
+  settle,
 } from '../shell/render-for-test.tsx';
 import { ExploreHallMap } from './ExploreHallMap.tsx';
 import { ExploreMultiplayerHud } from './ExploreMultiplayerHud.tsx';
@@ -21,6 +22,7 @@ const joined: RoomState = {
 let cleanup: (() => void) | undefined;
 afterEach(() => {
   cleanup?.();
+  vi.unstubAllGlobals();
   cleanup = undefined;
 });
 
@@ -103,10 +105,17 @@ describe('ExploreMultiplayerHud', () => {
     expect(region?.textContent).toBe('Blocked by Booth 1.');
   });
 
-  it('offers join or leave, and sign-in only outside the room', () => {
+  it('offers named join or leave, and sign-in only outside the room', async () => {
+    const binding = 'a'.repeat(43);
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ label: 'a***@example.test', binding })
+    );
     const view = hud({ status: 'idle' });
-    clickOn(buttonNamed(view.container, 'Join room'));
-    expect(view.onJoin).toHaveBeenCalledOnce();
+    clickOn(buttonNamed(view.container, 'Check account'));
+    await settle();
+    expect(view.onJoin).not.toHaveBeenCalled();
+    clickOn(buttonNamed(view.container, 'Join as a***@example.test'));
+    expect(view.onJoin).toHaveBeenCalledExactlyOnceWith(binding);
     expect(view.container.querySelector('fieldset')).toBeNull();
     view.update(joined);
     expect(view.container.querySelector('a')).toBeNull();

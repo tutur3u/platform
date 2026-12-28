@@ -1,10 +1,23 @@
+import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import { MFA_MOBILE_APPROVAL_COOKIE_NAME } from '@tuturuuu/auth/mfa-mobile-approval';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createClient } from '@tuturuuu/supabase/next/server';
-import { NextResponse } from 'next/server';
+import {
+  accountCorsJson,
+  guardAccountOrigin,
+} from '../../v1/auth/accounts/cors';
 import { revokeSignOutCredentials } from '@/lib/auth/sign-out-credentials';
 
-export async function POST() {
+export async function POST(request: Request) {
+  // Browser logout is a bodyless POST, so only the origin guard applies.
+  const sameOriginWithoutOriginHeader =
+    !request.headers.has('origin') &&
+    request.headers.get('sec-fetch-site') === 'same-origin';
+  if (!sameOriginWithoutOriginHeader) {
+    const rejected = guardAccountOrigin(request);
+    if (rejected) return rejected;
+  }
+
   const supabase = await createClient();
   const { user } = await resolveAuthenticatedSessionUser(supabase);
 
@@ -16,9 +29,9 @@ export async function POST() {
     scope: 'local',
   });
 
-  if (error) return NextResponse.json({ error }, { status: 500 });
+  if (error) return accountCorsJson(request, { error }, { status: 500 });
 
-  const response = NextResponse.json({ success: true });
+  const response = accountCorsJson(request, { success: true });
   response.cookies.set(MFA_MOBILE_APPROVAL_COOKIE_NAME, '', {
     maxAge: 0,
     path: '/',
@@ -26,5 +39,5 @@ export async function POST() {
     secure: process.env.NODE_ENV === 'production',
   });
 
-  return response;
+  return finishWebIdentityChange(response);
 }

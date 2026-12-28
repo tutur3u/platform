@@ -193,6 +193,14 @@ Independent approval and successful checks on the current revision are both
 required before squash merge. Run focused pre-push checks on an admitted
 development machine. Skipped checks provide no verification.
 
+For Test and Types, opening a pull request does not start a run. Apply
+`ready-for-ci` once after the last push and after other labels. The label event
+starts both workflows. An unlabeled opening leaves the verdicts absent until
+another event. Any additional label retriggers both workflows. Further pushes to a labeled PR still run both checks.
+A cancelled attempt with a failing verdict still blocks the queue even when
+a second attempt on the same commit passes. Rerun the cancelled workflow on
+that commit and verify both verdicts before enqueueing.
+
 Add `ready-for-ci` by hand when a pull request is ready, for example with `gh pr edit <number> --add-label ready-for-ci`. No workflow adds it. GitHub blocks `pull_request_target` on public repositories by default, so do not add new workflows with that trigger. A label written with a workflow's `GITHUB_TOKEN` would not start the `labeled` CI event either.
 
 `security-review-sweep.yaml` records the `Security review` check for every open pull request. It runs on a schedule from the default branch and reads changed paths and reviews through the API. It never checks out or runs pull request code. GitHub may delay or drop scheduled runs, so a new pull request or commit can wait several hours for the check. Each run takes the pull requests whose number matches its run number modulo 8, then up to 40 others. Eight consecutive run numbers cover every open pull request when each run completes its part within the call budget. A submitted or dismissed review is recomputed sooner by `security-review-reclassify.yaml`. A review dismissed at the very moment a run posts can still be followed by a `success` until the next evaluation, so check the current reviews before relying on it. An approval counts only for the exact commit it was given on, from a configured reviewer who is not the author. When the author is the only configured reviewer in `SECURITY_REVIEWERS`, nobody else can approve: the sweep creates no check that asks for it and closes an open one as `neutral`. A second name in the variable, or an empty variable, ends this exception. `neutral` is not an approval, so the independent review is still needed before merge.
@@ -801,6 +809,8 @@ workflow's full Turbo scope.
 ### Pull request runners
 
 PR validation uses GitHub-hosted runners across direct and reusable workflows.
+On a first main push, Test compares its fresh root shards with a single successful merge queue attempt for the same commit and parent. The job summary compares the shard plan, selected runner and tool versions, command and event inputs. Differences and unavailable evidence leave every check running fresh. The comparison is diagnostic only and gives no release credit.
+
 Each Test root script shard checks the runner routes with
 `scripts/ci/self-hosted-policy.js`.
 
