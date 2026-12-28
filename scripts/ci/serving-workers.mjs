@@ -357,6 +357,14 @@ export async function publish(
       });
     }
     // A pinned unreadable Worker is judged by its recorded source commit.
+    if (
+      env.SERVING_OBSERVED_SHA &&
+      (other ||
+        !SHA.test(env.SERVING_OBSERVED_SHA) ||
+        (unreadable?.commit ?? live) !== env.SERVING_OBSERVED_SHA)
+    ) {
+      throw new Error('Serving source differs from the observed live commit');
+    }
     const decision = other
       ? otherAppDecision(other, accepted)
       : sourceDecision(

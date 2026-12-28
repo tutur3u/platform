@@ -81,12 +81,26 @@ test('an unreadable live build without a pin is refused before any write', async
   );
 });
 
+test('the observed commit must match the serving build or its exact version pin', async () => {
+  for (const readable of [true, false]) {
+    await refused(
+      unreadableHarness(() => !readable),
+      {
+        config: pin(),
+        env: { ...ENABLED, SERVING_OBSERVED_SHA: NEXT },
+      },
+      /Serving source differs/
+    );
+  }
+});
+
 test('the pinned serving version is replaced once and recorded', async () => {
   const setup = unreadableHarness(servingPinned);
   const ancestry = [];
   const receipt = await publish('learn', SHA, setup.out, {
     ...setup.options,
     config: pin(),
+    env: { ...ENABLED, SERVING_OBSERVED_SHA: LIVE },
     isAncestor: (ancestor, descendant) => {
       ancestry.push([ancestor, descendant]);
       return true;

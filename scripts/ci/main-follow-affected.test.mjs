@@ -27,7 +27,6 @@ test('MAIN_FOLLOW_ADMITTED_APPS aligns with tuturuuu.ci.ts policy and main-follo
   for (const excluded of [
     ...Object.keys(productionAppExclusions),
     'meet',
-    'contacts',
     'whiteboards',
     'wiki',
     'research',
@@ -51,6 +50,21 @@ test('MAIN_FOLLOW_ADMITTED_APPS aligns with tuturuuu.ci.ts policy and main-follo
   );
   for (const app of MAIN_FOLLOW_ADMITTED_APPS) {
     assert.ok(targetsSrc.includes(`'${app}'`), app);
+  }
+});
+
+test('manual serving targets use matching production projects and inputs', () => {
+  for (const app of ['admin', 'contacts', 'track']) {
+    const target = MAIN_FOLLOW_TARGETS.find((entry) => entry.app === app);
+    assert.ok(target?.autoDispatch);
+    assert.equal(target.coordinatorProject, app);
+    assert.equal(target.workflow, 'serving-workers-production.yaml');
+    assert.equal(APP_WORKFLOWS[app], target.workflow);
+    assert.ok(MAIN_FOLLOW_ADMITTED_APPS.includes(app));
+    assert.deepEqual(
+      target.buildInputs('d'.repeat(40)),
+      CATALOG_BY_APP[app].inputs('d'.repeat(40))
+    );
   }
 });
 
