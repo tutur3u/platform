@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { switchStoredAccount } from './switch-stored-account';
 import {
   createAdminClient,
   clearAccountSwitchSession,
@@ -6,7 +7,7 @@ import {
 } from '@tuturuuu/supabase/next/server';
 import type { SupabaseSession } from '@tuturuuu/supabase/next/user';
 import { revokeUserAiTempAuthTokens } from '@tuturuuu/utils/ai-temp-auth';
-import { conflict, switchStoredAccount } from './switch-stored-account';
+import { accountSwitchConflict } from './account-switch-conflict';
 import { revokeCurrentUserSignOutCredentials } from '../sign-out-credentials';
 import {
   createDeviceSecret,
@@ -626,7 +627,7 @@ async function removeAccountForDevice(
     }
     return { ...result, activeAccountId: null, redirectTo: '/login' };
   };
-  if (removed.error) return failClosed(conflict());
+  if (removed.error) return failClosed(accountSwitchConflict());
   try {
     const remaining = await getAccountRows(device.deviceId);
     const nextAccount = remaining.find((row) => row.user_id !== accountId);
@@ -639,7 +640,7 @@ async function removeAccountForDevice(
       return switched.success ? switched : failClosed(switched);
     }
   } catch {
-    return failClosed(conflict());
+    return failClosed(accountSwitchConflict());
   }
 
   await signOutLocal(request, onSignOut);

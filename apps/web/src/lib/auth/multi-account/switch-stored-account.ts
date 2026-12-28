@@ -1,4 +1,5 @@
 import 'server-only';
+import { accountSwitchConflict as conflict } from './account-switch-conflict';
 import {
   createAccountSwitchAuth,
   createAdminClient,
@@ -40,16 +41,6 @@ function advanceVersion(observed: string) {
   if (!Number.isFinite(value)) throw new Error('Account switch unavailable');
   return new Date(Math.max(Date.now(), value + 1)).toISOString();
 }
-export function conflict(): WebAccountMutationResponse {
-  return {
-    accounts: [],
-    activeAccountId: null,
-    success: false,
-    errorCode: 'switch_conflict',
-    error: 'Account switch state changed',
-  };
-}
-
 export async function switchStoredAccount({
   request,
   device,
