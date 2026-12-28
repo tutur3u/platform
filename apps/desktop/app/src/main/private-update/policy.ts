@@ -10,27 +10,30 @@ export type Pin = {
 };
 
 export type Switches = {
+  autoDownload: boolean;
   prompt: boolean;
   autoStage: boolean;
   autoInstall: boolean;
 };
 export const OFF: Switches = {
+  autoDownload: false,
   prompt: false,
   autoStage: false,
   autoInstall: false,
 };
 
 export function switches(value: unknown): Switches {
-  if (!value || typeof value !== 'object' || Object.keys(value).length !== 3)
+  if (!value || typeof value !== 'object' || Object.keys(value).length !== 4)
     return OFF;
-  const { prompt, autoStage, autoInstall } = value as Partial<Switches>;
+  const { autoDownload, prompt, autoStage, autoInstall } = value as Partial<Switches>;
   if (
+    typeof autoDownload !== 'boolean' ||
     typeof prompt !== 'boolean' ||
     typeof autoStage !== 'boolean' ||
     typeof autoInstall !== 'boolean'
   )
     return OFF;
-  return { prompt, autoStage, autoInstall };
+  return { autoDownload, prompt, autoStage, autoInstall };
 }
 
 export function build(value: unknown): string {

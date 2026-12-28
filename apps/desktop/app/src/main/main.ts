@@ -5,6 +5,7 @@ import {
   autoUpdater,
   dialog,
   Menu,
+  type MenuItemConstructorOptions,
   net,
   safeStorage,
   screen,
@@ -559,6 +560,7 @@ function start(): void {
     changed: () => showMenu(),
     chosen: tellPages,
   });
+  let updates: () => MenuItemConstructorOptions[] = () => [];
   showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -595,6 +597,7 @@ function start(): void {
             back: () => appWindow?.back(),
             forward: () => appWindow?.forward(),
             reload: () => appWindow?.reload(),
+            updates: updates(),
             computer: computer?.items(appLanguage()),
             lock: lock?.items() ?? [],
           })
@@ -612,6 +615,10 @@ function start(): void {
   else showWindow();
 
   privateUpdates(isPlain, {
+    menu(items) {
+      updates = items;
+      showMenu();
+    },
     current: () => appWindow,
     blocked: updateBlocked,
     refused,

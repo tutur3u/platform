@@ -140,6 +140,19 @@ def system(*args)
   !(ENV['CASE'] == 'signature' && args.last == ARGV[1])
 end
 def Open3.capture3(*args)
+  if args.first == '/bin/ps'
+    status = Object.new
+    def status.success?; true; end
+    return [ENV['CASE'] == 'reopened' ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other', '', status]
+  end
+  if args.first == '/usr/bin/ssh-agent'
+    raise unless args.last == 'a' * 40 && args[-3] == 'tip'
+    raise if ENV['CASE'] == 'offline'
+    status = Object.new
+    def status.success?; true; end
+    tip = ENV['CASE'] == 'withdrawn' ? 'b' : 'a'
+    return [tip * 40 + "\n", '', status]
+  end
   raise unless args.first == '/usr/sbin/spctl'
   source = (ENV['CASE'] == 'trust' && args.last == ARGV[1]) ? 'Rejected' : 'Notarized Developer ID'
   status = Object.new
@@ -167,6 +180,10 @@ for (const outcome of [
   'trust',
   'checksum',
   'revoked',
+  'withdrawn',
+  'expired',
+  'offline',
+  'reopened',
   'launch',
   'crash',
   'timeout',
@@ -215,6 +232,14 @@ for (const outcome of [
           sha,
           '101',
           settings,
+          '99',
+          JSON.stringify({
+            repository: 'example/owner',
+            hostKey: 'test',
+            tip: 'a'.repeat(40),
+            expires: outcome === 'expired' ? 0 : Date.now() + 60_000,
+          }),
+          '/usr/bin/ssh-agent',
         ],
         {
           env: { CASE: outcome },
@@ -223,10 +248,18 @@ for (const outcome of [
           timeout: 10_000,
         }
       );
+      const confirmed = join(folder, 'installed.json');
+      assert.equal(existsSync(confirmed), outcome === 'healthy');
+      if (outcome === 'healthy') {
+        assert.deepEqual(JSON.parse(readFileSync(confirmed, 'utf8')), {
+          build: '101',
+          sha256: sha,
+        });
+      }
       assert.equal(result.stdout, 'ready\n', result.stderr);
       assert.equal(
         result.status,
-        ['signature', 'trust', 'checksum', 'revoked', 'launch'].includes(
+        ['signature', 'trust', 'checksum', 'revoked', 'launch', 'withdrawn', 'expired', 'offline', 'reopened'].includes(
           outcome
         )
           ? 1
@@ -242,6 +275,17 @@ for (const outcome of [
         outcome === 'healthy' ? 'old' : 'next'
       );
       assert.equal(existsSync(join(folder, 'attempted')), outcome !== 'cancel');
+      if (outcome !== 'cancel') {
+        assert.deepEqual(JSON.parse(readFileSync(join(folder, 'outcome.json'), 'utf8')), {
+          before: '99',
+          after: '101',
+          outcome: outcome === 'healthy'
+            ? 'healthy'
+            : ['launch', 'crash', 'timeout', 'wrong pid'].includes(outcome)
+              ? 'rollback'
+              : 'deferred',
+        });
+      }
     }
   );
 }
