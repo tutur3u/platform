@@ -120,7 +120,16 @@ Download, preparation, automatic installation and confirmation are separate
 preferences. All default to off. Choose automatic installation without confirmation
 only on an enrolled device whose owner has agreed to unattended restarts.
 
-The app checks the signed offer against its channel, device architecture,
+Choose **Canary Updates → Enroll this Mac** in the signed owner app on an
+unlocked Mac. Confirm the prompt and compare both displayed public keys
+with the approved recipient and read-only deploy key before enabling updates.
+Only the signed app creates or reads the local identity in the login Keychain.
+A missing item, locked store or rejected signature stops the check. Enrollment
+does not enable updates. The app checks hourly and retries failures after
+15 minutes, with up to one minute of jitter and a 30-second timer resolution.
+
+The receiver rechecks the feed tip after reading the offer, after downloading,
+before quitting and before exchanging the apps. The app checks the signed offer against its channel, device architecture,
 minimum installed build and expiry. It verifies the encrypted chunks and the
 decrypted archive, then checks the app signature and compatibility before staging.
 A staged download alone does not authorize installation. The offer must still
@@ -131,7 +140,7 @@ If the exchange was attempted without a matching receipt, reconcile the app,
 backup and staging directory before another attempt. Never restore user data
 automatically.
 
-The receiver tests in `private-receiver.test.ts` and `private-update.test.ts`
+The receiver tests in `private-device.test.ts`, `private-receiver.test.ts` and `private-update.test.ts`
 use fixtures. Verify the real signed update, withdrawal and rollback separately
 before enabling unattended delivery.
 
@@ -185,13 +194,22 @@ with the ci-green, ci-approval and ci-snapshot tests before a signed trial.
 ### Private Canary clock
 
 Leave `CANARY_CLOCK_ENABLED` off unless a single external clock owns dispatch.
-Enabling it suppresses scheduled admission. Drain existing runs before switching.
+Enabling it suppresses scheduled admission and requires clock mode for owner
+publication. Drain existing runs before switching. Assisted builds with owner
+delivery off and authorized withdrawals remain separate.
 The clock sets `canary_clock` and `canary`, pins `expected_sha` to protected main
 and leaves the public version blank. It requires enabled owner delivery. Pending
 checks on that commit defer the build. Missing or failed checks stop admission.
 Only the selected decision starts a build. Unchanged publication inputs skip it.
-The operator must reconcile device receipts separately before dispatch. A
-published snapshot alone cannot prove installation.
+Signing and publication recheck that the pinned source is still the main tip.
+Before dispatch, the operator must reserve one attempt per slot and compare the
+last healthy device receipt, build number and source against the proposed inputs,
+including any assisted installation. A published snapshot alone cannot prove
+installation. Stop if the outcome of a prior attempt is unclear.
+
+To stop, disable `CANARY_OWNER_ENABLED` and read it back first. Pause the
+external clock, reject outstanding approvals and reconcile all in-flight runs.
+Only then clear `CANARY_CLOCK_ENABLED`, which restores scheduled admission.
 
 ### Isolated signing trial
 

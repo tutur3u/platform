@@ -18,7 +18,7 @@ import { isMeetPage } from '../permissions.ts';
 import { eligible } from './approval.ts';
 import { latest, type Offer, ownerFeed, stillOffered } from './github.ts';
 import { cache, receive, received, source } from './receive.ts';
-import { items, save } from './settings.ts';
+import { enrollDevice, items, save } from './settings.ts';
 import { awaitStartup } from './startup.ts';
 import { prepare, receipt } from './helper.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
@@ -138,23 +138,58 @@ export function privateUpdates(plain: boolean, host: Host) {
   let pending: Offer | undefined;
   let error = false;
 
+  const enroll = () => {
+    const window = host.current();
+    if (
+      !window ||
+      busy ||
+      !proven ||
+      isLocked() ||
+      hasQuestion() ||
+      host.blocked()
+    )
+      return;
+    busy = true;
+    void enrollDevice(
+      window.window,
+      appLanguage() === 'vi',
+      () =>
+        window === host.current() &&
+        !window.window.isDestroyed() &&
+        !host.blocked()
+    ).finally(() => {
+      busy = false;
+    });
+  };
+
+  // A suspended or busy Mac may miss ticks. Spread successful checks and
+  // retries over a minute without making idle restarts wait for a new poll.
+  const deadline = (minutes: number) =>
+    Date.now() + minutes * 60000 + Math.floor(Math.random() * 60000);
+
   const refresh = () =>
     host.menu(() =>
-      items(root, appLanguage() === 'vi', error, (prefs) => {
-        if (isLocked() || hasQuestion()) return;
-        generation++;
-        pending = undefined;
-        asked = accepted = undefined;
-        due = 0;
-        try {
-          save(root, 'switches', prefs);
-          error = false;
-        } catch {
-          error = true;
-        }
-        refresh();
-        tick();
-      })
+      items(
+        root,
+        appLanguage() === 'vi',
+        error,
+        (prefs) => {
+          if (isLocked() || hasQuestion()) return;
+          generation++;
+          pending = undefined;
+          asked = accepted = undefined;
+          due = 0;
+          try {
+            save(root, 'switches', prefs);
+            error = false;
+          } catch {
+            error = true;
+          }
+          refresh();
+          tick();
+        },
+        enroll
+      )
     );
 
   const check = async () => {
@@ -167,7 +202,7 @@ export function privateUpdates(plain: boolean, host: Host) {
     if (pending && pending.record.expires <= Date.now()) pending = undefined;
     if (Date.now() >= due) {
       pending = undefined;
-      due = Date.now() + 4 * 3600000;
+      due = deadline(15);
       try {
         if (await host.refused()) return;
         const current = await verify(live);
@@ -175,6 +210,7 @@ export function privateUpdates(plain: boolean, host: Host) {
         const offer = await latest(root, feed);
         if (!unchanged()) return;
         save(root, 'checked', Date.now());
+        due = deadline(60);
         if (!eligible(offer.record, current.TuturuuuBuild)) return;
         const candidate = offer.record.pin;
         if (
@@ -265,6 +301,7 @@ export function privateUpdates(plain: boolean, host: Host) {
       await stillOffered(authority);
     } catch {
       pending = undefined;
+      if (unchanged()) due = deadline(15);
       return;
     }
     if (!idle() || (await host.refused())) return;
@@ -292,8 +329,10 @@ export function privateUpdates(plain: boolean, host: Host) {
   const tick = () => {
     if (!proven || busy) return;
     busy = true;
+    const started = generation;
     void check()
       .catch(() => {
+        if (started === generation) due = deadline(15);
         pending = undefined;
       })
       .finally(() => {
@@ -304,7 +343,7 @@ export function privateUpdates(plain: boolean, host: Host) {
   setTimeout(
     () => {
       tick();
-      setInterval(tick, 60_000).unref();
+      setInterval(tick, 30_000).unref();
       powerMonitor.on('resume', tick);
     },
     trial ? 120_000 : 15_000

@@ -22,6 +22,7 @@ import {
 } from '../src/main/private-update/approval.ts';
 import {
   ACCESS,
+  LOAD_AGENT,
   type Offer,
   ownerFeed,
 } from '../src/main/private-update/github.ts';
@@ -160,6 +161,7 @@ for (const outcome of [
   'plaintext',
   'identity',
   'revoked',
+  'stop during download',
   'expired',
   'extra',
 ]) {
@@ -173,6 +175,7 @@ for (const outcome of [
     const source: Source = {
       async download(dir) {
         calls.push('download');
+        if (outcome === 'stop during download') active = false;
         writeFileSync(join(dir, '0'), outcome === 'short' ? '' : cipher);
         return outcome === 'replaced' ? 'x'.repeat(40) : target.authority.tip;
       },
@@ -219,7 +222,15 @@ for (const outcome of [
       await assert.rejects(run());
       assert.deepEqual(readdirSync(root), []);
       assert.equal(calls[0], 'download');
-      if (['short', 'cipher', 'chunk', 'replaced'].includes(outcome))
+      if (
+        [
+          'short',
+          'cipher',
+          'chunk',
+          'replaced',
+          'stop during download',
+        ].includes(outcome)
+      )
         assert.deepEqual(calls, ['download']);
       if (outcome === 'plaintext')
         assert.deepEqual(calls, ['download', 'decrypt']);
@@ -281,6 +292,7 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
     },
     latest() {
       log.push('latest');
+      if (offline) throw new Error('offline');
       const expires = Date.now() + 3600000;
       return {
         authority: { ...offer.authority, expires },
@@ -392,10 +404,24 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
   resume();
   await turn();
   assert.equal(log.length, 4);
-  t.mock.timers.setTime(now + 4 * 3600000);
+  t.mock.timers.setTime(now + 14 * 60000);
   resume();
   await turn();
-  assert.deepEqual(log.slice(4), ['latest', 'download', 'confirm', 'cancel']);
+  assert.equal(log.length, 4);
+  offline = true;
+  t.mock.timers.setTime(now + 16 * 60000);
+  resume();
+  await turn();
+  assert.deepEqual(log.slice(4), ['latest']);
+  offline = false;
+  t.mock.timers.setTime(now + 30 * 60000);
+  resume();
+  await turn();
+  assert.equal(log.length, 5);
+  t.mock.timers.setTime(now + 32 * 60000);
+  resume();
+  await turn();
+  assert.deepEqual(log.slice(5), ['latest', 'download', 'confirm', 'cancel']);
   assert.equal(Boolean(quit), false);
   save(root, 'switches', on);
   veto = false;
@@ -416,10 +442,6 @@ def Open3.capture3(*args)
   status = Object.new
   def status.success?; true; end
   value = case args.first
-  when '/usr/bin/security'
-    raise unless args[-2] == 'github-read'
-    label = 'OPENSSH PRIVATE KEY'
-    Base64.strict_encode64("-----BEGIN #{label}-----\nZml4dHVyZQ==\n-----END #{label}-----\n")
   when '/usr/bin/ssh-add'
     raise unless args.last[:stdin_data].lines[1].chomp == 'Zml4dHVyZQ=='
     ''
@@ -466,13 +488,25 @@ test(
         [
           '--disable-gems',
           '-e',
-          transport + ACCESS,
+          transport + LOAD_AGENT + ACCESS,
           '--',
           'example/owner',
           'ssh-ed25519 ' + 'b'.repeat(68),
           ...args,
         ],
-        { encoding: 'utf8', env: { LC_ALL: 'C' }, timeout: 10000 }
+        {
+          encoding: 'utf8',
+          env: { LC_ALL: 'C', KEY_TTL: '35' },
+          input:
+            Buffer.from(
+              [
+                '-----BEGIN OPENSSH',
+                'PRIVATE KEY-----\nZml4dHVyZQ==\n-----END OPENSSH',
+                'PRIVATE KEY-----\n',
+              ].join(' ')
+            ).toString('base64') + '\n',
+          timeout: 10000,
+        }
       );
     const read = run('offer', root);
     assert.equal(read.status, 0, read.stderr);
@@ -490,3 +524,95 @@ test(
     ]);
   }
 );
+
+test('a signed offer must still be the feed tip after verification', async (t) => {
+  const root = rootFor(t);
+  const arch = Object.getOwnPropertyDescriptor(process, 'arch')!;
+  const calls: string[] = [];
+  const secrets: Buffer[] = [];
+  let moved = true;
+  const fixture = {
+    deviceRead(kind: string) {
+      assert.equal(kind, 'github-read');
+      const bytes = Buffer.from('synthetic pipe input');
+      secrets.push(bytes);
+      return bytes;
+    },
+    execFile(
+      program: string,
+      args: string[],
+      _options: unknown,
+      finish: (err: null, output: string) => void
+    ) {
+      assert.equal(program, '/usr/bin/ssh-agent');
+      assert.ok(!args.join(' ').includes('synthetic pipe input'));
+      const at = args.indexOf(offer.authority.repository);
+      const mode = args[at + 2]!;
+      calls.push(mode);
+      if (mode === 'offer') {
+        const dir = args[at + 3]!;
+        const bytes = Buffer.from(JSON.stringify(offer.record));
+        writeFileSync(join(dir, 'offer.json'), bytes);
+        writeFileSync(join(dir, 'offer.sig'), sign(null, bytes, privateKey));
+      } else {
+        assert.equal(mode, 'tip');
+        assert.equal(args.at(-1), offer.authority.tip);
+      }
+      return {
+        stdin: {
+          on() {},
+          write(value: Buffer | string, done?: () => void) {
+            if (Buffer.isBuffer(value))
+              assert.equal(value.toString(), 'synthetic pipe input');
+            else assert.equal(value, '\n');
+            done?.();
+          },
+          end() {
+            finish(
+              null,
+              (mode === 'tip' && moved ? 'b'.repeat(40) : offer.authority.tip) +
+                '\n'
+            );
+          },
+        },
+      };
+    },
+  };
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (!context.parentURL?.endsWith('github.ts?fixture'))
+        return next(specifier, context);
+      const code =
+        specifier === './device.ts'
+          ? 'export const {deviceRead}=globalThis.tipFixture'
+          : specifier === 'node:child_process'
+            ? 'export const {execFile}=globalThis.tipFixture'
+            : null;
+      if (!code) return next(specifier, context);
+      return {
+        url: 'data:text/javascript,' + encodeURIComponent(code),
+        format: 'module',
+        shortCircuit: true,
+      };
+    },
+  });
+  t.after(() => {
+    hooks.deregister();
+    Object.defineProperty(process, 'arch', arch);
+    Reflect.deleteProperty(globalThis, 'tipFixture');
+  });
+  Object.assign(globalThis, { tipFixture: fixture });
+  Object.defineProperty(process, 'arch', { value: 'arm64' });
+  const { latest } = await import(
+    new URL('../src/main/private-update/github.ts?fixture', import.meta.url)
+      .href
+  );
+  const feed = { ...offer.authority, approvalPem: pem, ageSha256: hash('age') };
+  await assert.rejects(latest(root, feed));
+  moved = false;
+  assert.deepEqual(await latest(root, feed), offer);
+  assert.deepEqual(calls, ['offer', 'tip', 'offer', 'tip']);
+  assert.equal(secrets.length, 4);
+  assert.ok(secrets.every((bytes) => bytes.every((byte) => byte === 0)));
+  assert.deepEqual(readdirSync(root), []);
+});

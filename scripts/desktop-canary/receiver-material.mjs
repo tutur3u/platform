@@ -8,6 +8,7 @@ import {
   receiverEnabled,
 } from '../../apps/desktop/app/src/main/private-update/owner.ts';
 import { digest, readPlain } from './driver/release.mjs';
+import { buildDevice, DEVICE, inspectDevice } from './native/device.mjs';
 
 export const enabled = receiverEnabled(OWNER_POLICY, OWNER_AGE);
 export const AGE = 'Contents/Resources/updates/age';
@@ -30,7 +31,7 @@ export function approvedMaterial(policy, program, policyPin, agePin) {
 }
 
 // No receiver files from the unsigned upload. Only the protected inspect
-// step may add the pinned program and its public configuration.
+// step may add the protected addon, pinned program and public configuration.
 export function embedReceiver(app, program, input) {
   if (!enabled) {
     assert.ok(input === undefined || input === '');
@@ -40,11 +41,14 @@ export function embedReceiver(app, program, input) {
   const config = Buffer.from(input);
   const age = readPlain(program, { oneName: true });
   approvedMaterial(config, age, OWNER_POLICY, OWNER_AGE);
+  const device = buildDevice();
   const resources = join(app, 'Contents/Resources');
   assert.ok(lstatSync(resources).isDirectory());
   mkdirSync(join(resources, 'updates'), { mode: 0o755 });
   writeFileSync(join(app, POLICY), config, { flag: 'wx', mode: 0o644 });
   writeFileSync(join(app, AGE), age, { flag: 'wx', mode: 0o755 });
+  writeFileSync(join(app, DEVICE), device, { flag: 'wx', mode: 0o755 });
+  return digest(device);
 }
 
 export function assertReceiver(app, phase, compiled) {
@@ -59,6 +63,7 @@ export function assertReceiver(app, phase, compiled) {
     );
   }
   if (!enabled || phase === 'build') return;
+  inspectDevice(join(app, DEVICE));
   const path = join(app, AGE);
   const mode = lstatSync(path).mode;
   assert.ok(mode & 0o100 && !(mode & 0o6022));

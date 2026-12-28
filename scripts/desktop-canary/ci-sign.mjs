@@ -24,6 +24,7 @@ import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { assertFiles, ENGINE } from './verify/contents.mjs';
 import { embed, signingInput } from './driver/bundle.mjs';
 import { readPlain } from './driver/release.mjs';
+import { DEVICE, DEVICE_ID, verifyDeviceInput } from './native/device.mjs';
 import { TEAM } from './verify/signature.mjs';
 import {
   AGE,
@@ -88,17 +89,24 @@ try {
     check = 'computer-use';
     embed(app, join(temp, 'Tuturuuu Computer Use.app'));
     check = 'owner-receiver';
-    embedReceiver(
+    const device = embedReceiver(
       app,
       join(temp, 'age/age'),
       process.env.CANARY_OWNER_PUBLIC_JSON
     );
     check = 'contents';
     await inspect(app, false);
+    if (enabled)
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        'device_sha256=' + device + '\n'
+      );
   } else if (stage === 'sign') {
     check = 'signature';
     assert.equal(process.env.APPLE_TEAM_ID, TEAM);
     const digest = await inspect(app, false);
+    if (enabled)
+      verifyDeviceInput(join(app, DEVICE), process.env.CANARY_DEVICE_SHA256);
     const computerUse = signingInput(app);
     const image = join(temp, 'Canary.dmg');
     const zip = join(temp, 'Canary.zip');
@@ -111,6 +119,10 @@ try {
           programs: {
             ...(enabled
               ? {
+                  [DEVICE]: {
+                    identifier: DEVICE_ID,
+                    entitlements: AGE_ENTITLEMENTS,
+                  },
                   [AGE]: { identifier: AGE_ID, entitlements: AGE_ENTITLEMENTS },
                 }
               : {}),

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { admit } from './ci-main.mjs';
 import {
   checks,
   greenSource,
@@ -10,6 +11,111 @@ import {
 const tip = 'a'.repeat(40),
   base = 'b'.repeat(40),
   side = 'c'.repeat(40);
+
+test('pinned clock checks the tip, required jobs and publication history in order', async () => {
+  const env = {
+    GITHUB_REPOSITORY: 'tutur3u/platform',
+    GITHUB_SHA: tip,
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_REF_PROTECTED: 'true',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_RUN_ID: '44',
+    CANARY_OWNER_RECEIVER: 'true',
+    CANARY_FEED_REPLACE: 'true',
+    CANARY_OWNER_ENABLED: 'true',
+    CANARY_CLOCK: 'true',
+    CANARY_CLOCK_ENABLED: 'true',
+    CANARY_EXPECTED_SHA: tip,
+    CANARY_PUBLIC_VERSION: '',
+  };
+  const job = {
+    run_id: 43,
+    head_sha: tip,
+    run_attempt: 1,
+    status: 'completed',
+    conclusion: 'success',
+  };
+  const marker = { name: 'Record Canary source ' + tip, conclusion: 'success' };
+  const history = ({ pending, published, markers = [marker] } = {}) => {
+    const checksAtTip = fixture((run) => {
+      if (pending && run.id === 1)
+        Object.assign(run, { status: 'queued', conclusion: null });
+    });
+    return async (path) => {
+      if (path === 'branches/main')
+        return { name: 'main', protected: true, commit: { sha: tip } };
+      if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/')) {
+        assert.ok(!pending);
+        const runs = [{ id: 44 }];
+        if (published) runs.push({ ...job, id: 43, head_branch: 'main' });
+        return { workflow_runs: runs, total_count: runs.length };
+      }
+      if (path === 'actions/runs/43/attempts/1/jobs?per_page=100')
+        return {
+          total_count: 2,
+          jobs: [
+            {
+              ...job,
+              name: 'canary-sign',
+              steps: [
+                ...markers,
+                {
+                  name: 'Verify the signed ZIP and encrypt for one device',
+                  conclusion: 'success',
+                },
+              ],
+            },
+            {
+              ...job,
+              name: 'canary-approval',
+              steps: [
+                {
+                  name: 'Revalidate the offer and replace only the private feed snapshot',
+                  conclusion: 'success',
+                },
+              ],
+            },
+          ],
+        };
+      if (path.startsWith('actions/workflows/'))
+        assert.ok(path.endsWith('&head_sha=' + tip));
+      return checksAtTip(path);
+    };
+  };
+  assert.deepEqual(await admit(env, history({ pending: true })), {
+    build: false,
+    decision: 'pending',
+  });
+  assert.deepEqual(await admit(env, history({ published: true })), {
+    source: tip,
+    build: false,
+    decision: 'unchanged',
+  });
+  assert.deepEqual(await admit(env, history()), {
+    source: tip,
+    build: true,
+    decision: 'selected',
+  });
+  for (const markers of [[], [marker, marker]])
+    await assert.rejects(
+      admit(env, history({ published: true, markers })),
+      /Reconcile clock publication source/
+    );
+  await assert.rejects(
+    admit({ ...env, CANARY_CLOCK: 'false' }, assert.fail),
+    /configured clock/
+  );
+  await assert.rejects(
+    admit(env, async () => ({
+      name: 'main',
+      protected: true,
+      commit: { sha: side },
+    })),
+    /Clock tip moved/
+  );
+});
+
 function fixture(change = () => {}) {
   const repo = { full_name: 'tutur3u/platform' };
   const runs = [],

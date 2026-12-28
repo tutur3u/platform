@@ -258,9 +258,12 @@ export async function shouldBuild(env, read = get) {
           'Reconcile uncertain owner delivery before another scheduled write'
         );
     }
-    const marker = signer.steps?.find((step) =>
+    const markers = signer.steps?.filter((step) =>
       step.name.startsWith('Record Canary source ')
     );
+    if (env.CANARY_CLOCK === 'true' && markers?.length !== 1)
+      throw new Error('Reconcile clock publication source');
+    const marker = markers?.[0];
     if (
       marker &&
       (marker.conclusion !== 'success' ||

@@ -61,6 +61,24 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
     assert.equal(run(step, { github: { ...github, run_attempt: 2 } }), false);
   }
   assert.equal(run(upload, { steps: {} }), false);
+  const overridden = { ...vars, CANARY_CLOCK_ENABLED: 'true' };
+  const admission = admit.match(/^    if: (.+)$/mu)[1];
+  for (const condition of [admission, gate]) {
+    assert.equal(run(condition, { vars: overridden }), false);
+    assert.equal(
+      run(condition, {
+        vars: overridden,
+        inputs: { ...inputs, canary_clock: true },
+      }),
+      true
+    );
+  }
+  assert.equal(
+    run(admission, {
+      vars: { ...overridden, CANARY_OWNER_ENABLED: 'false' },
+    }),
+    true
+  );
   assert.equal(
     run(gate, {
       github: { ...github, event_name: 'schedule' },
@@ -135,6 +153,24 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
 });
 
 test('only the exact encrypted owner artifact reaches the approval job', () => {
+  const signing = sign.split('\n      - ');
+  assert.ok(
+    signing.some(
+      (step) =>
+        step.includes('id: inspect-receiver\n') &&
+        step.includes('ci-sign.mjs inspect')
+    )
+  );
+  assert.equal(workflow.match(/CANARY_DEVICE_SHA256:/gu).length, 1);
+  assert.ok(
+    signing.some(
+      (step) =>
+        step.includes('ci-sign.mjs sign') &&
+        step.includes(
+          'CANARY_DEVICE_SHA256: ${{ steps.inspect-receiver.outputs.device_sha256 }}'
+        )
+    )
+  );
   assert.match(approval, /^    environment: desktop-owner-approval$/mu);
   assert.match(withdraw, /^    environment: desktop-owner-withdraw$/mu);
   assert.match(
@@ -300,6 +336,7 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
             name: 'canary-sign',
             conclusion: 'success',
             steps: [
+              { name: 'Record Canary source ' + sha, conclusion: 'success' },
               {
                 name: 'Verify the signed ZIP and encrypt for one device',
                 conclusion: 'success',
@@ -321,6 +358,7 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
       };
     };
   for (const key of [
+    'CANARY_CLOCK_ENABLED',
     'CANARY_OWNER_ENABLED',
     'CANARY_OWNER_RECEIVER',
     'CANARY_FEED_REPLACE',
@@ -608,6 +646,12 @@ test('a verified receiver requires strict advancement from the prior source', as
 });
 
 test('clock admission excludes the GitHub schedule and emits exactly one decision', () => {
+  for (const job of [admit, sign, approval]) {
+    assert.ok(job.includes('CANARY_CLOCK: ${{ inputs.canary_clock }}'));
+    assert.ok(
+      job.includes('CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}')
+    );
+  }
   const gate = admit.match(/^    if: (.+)$/mu)[1];
   const evaluate = (expression, event_name, enabled, decision) =>
     expressions.evaluateExpression(expression, {

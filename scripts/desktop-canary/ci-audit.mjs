@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { pin as driverPin } from './driver/bundle.mjs';
+import { DEVICE, DEVICE_ID } from './native/device.mjs';
 import { buildNumber, engine } from './ci-pin.mjs';
 import {
   AGE,
@@ -154,7 +155,12 @@ async function inspectBundle(app, phase) {
       for (const [file, id] of [
         [app, IDENTIFIER],
         [join(app, ENGINE), ENGINE_IDENTIFIER],
-        ...(enabled ? [[join(app, AGE), AGE_ID]] : []),
+        ...(enabled
+          ? [
+              [join(app, AGE), AGE_ID],
+              [join(app, DEVICE), DEVICE_ID],
+            ]
+          : []),
       ]) {
         const rule = [
           'anchor apple generic',

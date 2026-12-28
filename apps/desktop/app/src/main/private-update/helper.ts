@@ -2,7 +2,12 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AGENT, type Authorisation } from './github.ts';
+import {
+  READER,
+  withAgent,
+  writeIdentity,
+  type Authorisation,
+} from './github.ts';
 import { ID, NAME, type Pin, requirement } from './policy.ts';
 
 // macOS system Ruby supplies the FFI for renamex_np(RENAME_SWAP). Both
@@ -56,6 +61,9 @@ end
 exit if parent
 launch = lambda do |env|
   exe = File.join(live, 'Contents/MacOS/Tuturuuu (Canary)')
+  ENV.delete('SSH_AUTH_SOCK')
+  ENV.delete('SSH_AGENT_PID')
+  ENV.delete('KEY_TTL')
   Process.spawn(env, [exe, exe], in: File::NULL, out: File::NULL, err: File::NULL)
 end
 closed = lambda do
@@ -137,12 +145,9 @@ export async function prepare(
 ) {
   const nonce = randomBytes(24).toString('hex');
   const child = spawn(
-    '/usr/bin/ruby',
+    '/usr/bin/ssh-agent',
     [
-      '--disable-gems',
-      '-e',
-      HELPER,
-      '--',
+      ...withAgent(HELPER, 240),
       live,
       join(folder, NAME),
       String(process.pid),
@@ -155,13 +160,14 @@ export async function prepare(
       settings,
       before,
       JSON.stringify(authority),
-      ...AGENT,
+      ...READER,
     ],
     {
       cwd: '/',
       detached: true,
       stdio: ['pipe', 'pipe', 'ignore'],
       env: {
+        KEY_TTL: '240',
         HOME: process.env.HOME,
         TMPDIR: process.env.TMPDIR,
         LC_ALL: 'en_US.UTF-8',
@@ -184,6 +190,12 @@ export async function prepare(
     child.on('error', fail);
     child.on('exit', fail);
     child.stdout.on('error', fail);
+    try {
+      writeIdentity(child.stdin, 'github-read');
+    } catch {
+      fail();
+      return;
+    }
     child.stdout.once('data', (line: Buffer) => {
       if (line.toString() !== 'ready\n') return fail();
       clearTimeout(timer);

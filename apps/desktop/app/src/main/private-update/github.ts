@@ -3,6 +3,7 @@ import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { type Approval, approved, requireUpdate } from './approval.ts';
+import { deviceRead } from './device.ts';
 import { ownerMaterial, signedAgeDigest } from './material.ts';
 import { ID, requirement } from './policy.ts';
 import { directory } from './stage.ts';
@@ -68,16 +69,6 @@ Timeout.timeout(mode == 'chunks' ? 480 : 35) do
       '-o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null',
       '-o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=' + hosts
     ].join(' ')
-    data, _, status = Open3.capture3('/usr/bin/security', 'find-generic-password',
-      '-s', 'com.tuturuuu.desktop.canary.updates', '-a', 'github-read', '-w')
-    raise unless status.success? && data.size <= 4096
-    key = Base64.strict_decode64(data.strip)
-    raise unless key =~ /\A-{5}BEGIN OPENSSH PRIVATE KEY-{5}\n[a-zA-Z0-9+\/=\n]+\n-{5}END OPENSSH PRIVATE KEY-{5}\n?\z/
-    _, _, status = Open3.capture3('/usr/bin/ssh-add', '-t', mode == 'chunks' ? '480' : '35',
-      '-', stdin_data: key)
-    key.clear
-    data.clear
-    raise unless status.success?
     git = ['/usr/bin/git', '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.version=2']
     head, _, status = Open3.capture3(*git, 'ls-remote', '--exit-code', '--refs', url, ref)
     raise unless status.success? && head =~ /\A[0-9a-f]{40}\trefs\/heads\/main\n\z/
@@ -117,16 +108,60 @@ Timeout.timeout(mode == 'chunks' ? 480 : 35) do
 end
 `;
 
-export const AGENT = [
-  '/usr/bin/ssh-agent',
-  '-t',
-  '480',
-  '/usr/bin/ruby',
-  '--disable-gems',
-  '-e',
-  ACCESS,
-  '--',
-];
+// Only the signed app opens the Keychain. Its child receives one identity
+// through a private pipe before accepting a separate quit acknowledgement.
+export const LOAD_AGENT = String.raw`
+require 'base64'
+require 'open3'
+require 'timeout'
+Process.setrlimit(:CORE, 0)
+Timeout.timeout(8) do
+  data = STDIN.gets(4097)
+  begin
+    raise unless data && data.end_with?("\n") && data.bytesize <= 4096
+    key = Base64.strict_decode64(data.chomp)
+    raise unless key =~ /\A-{5}BEGIN OPENSSH PRIVATE KEY-{5}\n[a-zA-Z0-9+\/=\n]+\n-{5}END OPENSSH PRIVATE KEY-{5}\n?\z/
+    _, _, status = Open3.capture3('/usr/bin/ssh-add', '-t', ENV.fetch('KEY_TTL'),
+      '-', stdin_data: key)
+    raise unless status.success?
+  ensure
+    data&.clear
+    key&.clear
+  end
+end
+`;
+
+export const READER = ['/usr/bin/ruby', '--disable-gems', '-e', ACCESS, '--'];
+
+export function withAgent(script: string, lifetime: number) {
+  return [
+    '-t',
+    String(lifetime),
+    '/usr/bin/ruby',
+    '--disable-gems',
+    '-e',
+    LOAD_AGENT + script,
+    '--',
+  ];
+}
+
+export function writeIdentity(
+  pipe: NodeJS.WritableStream,
+  kind: 'github-read' | 'age-device',
+  check?: () => void
+) {
+  const data = deviceRead(kind);
+  try {
+    check?.();
+    pipe.write(data, () => {
+      data.fill(0);
+    });
+    pipe.write('\n');
+  } catch (error) {
+    data.fill(0);
+    throw error;
+  }
+}
 
 const execute = promisify(execFile);
 async function access(
@@ -135,16 +170,35 @@ async function access(
   dir: string,
   ...args: string[]
 ) {
-  const { stdout } = await execute(
-    AGENT[0]!,
-    [...AGENT.slice(1), feed.repository, feed.hostKey, mode, dir, ...args],
-    {
-      cwd: '/',
-      env: { LC_ALL: 'C', PATH: '/usr/bin:/bin' },
-      timeout: mode === 'chunks' ? 490_000 : 45_000,
-      maxBuffer: 8192,
+  const ttl = mode === 'chunks' ? 480 : 35;
+  const stdout = await new Promise<string>((resolve, reject) => {
+    const child = execFile(
+      '/usr/bin/ssh-agent',
+      [
+        ...withAgent(ACCESS, ttl),
+        feed.repository,
+        feed.hostKey,
+        mode,
+        dir,
+        ...args,
+      ],
+      {
+        cwd: '/',
+        env: { LC_ALL: 'C', PATH: '/usr/bin:/bin', KEY_TTL: String(ttl) },
+        timeout: (ttl + 10) * 1000,
+        maxBuffer: 8192,
+      },
+      (error, output) =>
+        error ? reject(new Error('Feed unavailable')) : resolve(output)
+    );
+    const input = child.stdin!;
+    input.on('error', reject);
+    try {
+      writeIdentity(input, 'github-read');
+    } finally {
+      input.end();
     }
-  );
+  });
   requireUpdate(/^[a-f0-9]{40}\n$/.test(stdout));
   return stdout.trim();
 }
@@ -162,10 +216,9 @@ export async function latest(root: string, feed: OwnerFeed): Promise<Offer> {
       Date.now()
     );
     const { repository, hostKey } = feed;
-    return {
-      record,
-      authority: { repository, hostKey, tip, expires: record.expires },
-    };
+    const authority = { repository, hostKey, tip, expires: record.expires };
+    await stillOffered(authority);
+    return { record, authority };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -206,32 +259,23 @@ export async function decrypt(
     ['--verify', '--strict', '-R', requirement(ID + '.age'), age],
     { env, timeout: 20_000, maxBuffer: 4096 }
   );
-  const { stdout } = await execute(
-    '/usr/bin/security',
-    [
-      'find-generic-password',
-      '-s',
-      'com.tuturuuu.desktop.canary.updates',
-      '-a',
-      'age-device',
-      '-w',
-    ],
-    { env, timeout: 20_000, maxBuffer: 512, encoding: 'buffer' }
-  );
-  try {
-    requireUpdate(/^AGE-SECRET-KEY-1[A-Z0-9]{58}\n$/.test(stdout.toString()));
-    requireUpdate(signedAgeDigest(age) === expected);
-    await new Promise<void>((resolve, reject) => {
-      const child = execFile(
-        age,
-        ['-d', '-i', '-', '-o', zip, cipher],
-        { env, timeout: 120_000, maxBuffer: 4096 },
-        (error) => (error ? reject(error) : resolve())
+  requireUpdate(signedAgeDigest(age) === expected);
+  await new Promise<void>((resolve, reject) => {
+    const child = execFile(
+      age,
+      ['-d', '-i', '-', '-o', zip, cipher],
+      { env, timeout: 120_000, maxBuffer: 4096 },
+      (error) =>
+        error ? reject(new Error('Cannot decrypt update')) : resolve()
+    );
+    const input = child.stdin!;
+    input.on('error', reject);
+    try {
+      writeIdentity(input, 'age-device', () =>
+        requireUpdate(signedAgeDigest(age) === expected)
       );
-      child.stdin?.on('error', reject);
-      child.stdin?.end(stdout);
-    });
-  } finally {
-    stdout.fill(0);
-  }
+    } finally {
+      input.end();
+    }
+  });
 }

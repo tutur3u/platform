@@ -55,7 +55,7 @@ concurrency:
 jobs:
   build:
     name: Build without credentials
-    if: inputs.canary != true && !inputs.canary_clock && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && !inputs.canary_clock && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     outputs:
@@ -134,7 +134,7 @@ jobs:
   sign:
     name: Sign and notarize the Mac app
     needs: build
-    if: inputs.canary != true && !inputs.canary_clock && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.runner)
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && !inputs.canary_clock && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.runner)
     environment: desktop-beta
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
@@ -213,7 +213,7 @@ jobs:
   smoke:
     name: Start the signed app
     needs: sign
-    if: inputs.canary != true && !inputs.canary_clock && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success' && !inputs.update_test
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && !inputs.canary_clock && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success' && !inputs.update_test
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 50
     steps:
@@ -266,7 +266,7 @@ jobs:
         run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-archive" archive
 
   canary-admission:
-    if: (github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED != 'true') || (github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner)
+    if: (github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED != 'true') || (github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && (inputs.canary_clock || vars.CANARY_CLOCK_ENABLED != 'true' || vars.CANARY_OWNER_ENABLED != 'true'))
     permissions:
       contents: read
       actions: read
@@ -394,6 +394,8 @@ jobs:
   canary-sign:
     name: ${{ inputs.signed_trial && 'signed-keychain-trial' || 'canary-sign' }}
     env:
+      CANARY_CLOCK: ${{ inputs.canary_clock }}
+      CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}
       CANARY_SIGNED_TRIAL: ${{ inputs.signed_trial }}
       CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
       CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
@@ -481,6 +483,7 @@ jobs:
         run: node scripts/desktop-canary/ci-transport.mjs decrypt
       - name: Validate the unsigned bundle before opening signing credentials
         if: inputs.signed_trial != true
+        id: inspect-receiver
         env:
           BUNDLE_SHA256: ${{ needs.canary-build.outputs.sha256 }}
           CANARY_OWNER_PUBLIC_JSON: ${{ vars.CANARY_OWNER_RECEIVER == 'true' && secrets.CANARY_OWNER_PUBLIC_JSON || '' }}
@@ -494,6 +497,7 @@ jobs:
         if: inputs.signed_trial != true
         id: sign
         env:
+          CANARY_DEVICE_SHA256: ${{ steps.inspect-receiver.outputs.device_sha256 }}
           MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
           MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -544,10 +548,12 @@ jobs:
 
   canary-approval:
     env:
+      CANARY_CLOCK: ${{ inputs.canary_clock }}
+      CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}
       CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
       CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
     needs: [canary-admission, canary-build, canary-sign]
-    if: inputs.signed_trial != true && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && vars.CANARY_OWNER_RECEIVER == 'true' && vars.CANARY_OWNER_ENABLED == 'true' && vars.CANARY_FEED_REPLACE == 'true' && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true' && needs.canary-build.result == 'success' && needs.canary-sign.result == 'success' && needs.canary-sign.outputs.owner != '' && needs.canary-sign.outputs.owner_artifact != '' && needs.canary-sign.outputs.sha256 != ''
+    if: inputs.signed_trial != true && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && vars.CANARY_OWNER_RECEIVER == 'true' && vars.CANARY_OWNER_ENABLED == 'true' && vars.CANARY_FEED_REPLACE == 'true' && (inputs.canary_clock || vars.CANARY_CLOCK_ENABLED != 'true') && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true' && needs.canary-build.result == 'success' && needs.canary-sign.result == 'success' && needs.canary-sign.outputs.owner != '' && needs.canary-sign.outputs.owner_artifact != '' && needs.canary-sign.outputs.sha256 != ''
     permissions:
       contents: read
       actions: read
