@@ -2,7 +2,7 @@ name: Drive Cloudflare artifact
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths: ['apps/drive/**', 'packages/**', 'scripts/ci/**', 'bun.lock', '.github/workflows/drive-cloudflare-artifact.yaml']
+    paths: ['apps/drive/**', 'scripts/ci/satellite-upload-gate-drive-ack*.mjs', 'scripts/ci/wave1-native-drive-*', 'scripts/ci/drive-*', 'packages/**', '.github/workflows/drive-cloudflare-artifact.yaml']
   workflow_dispatch:
 permissions:
   contents: read

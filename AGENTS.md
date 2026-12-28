@@ -167,8 +167,8 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
   `bun git-commit-window claim` or wait with `bun git-commit-window wait`.
   Claims last 5-10 minutes, default to 10 minutes, and must be released after
   the commit operation finishes or aborts.
-- Use Conventional Commit subjects and branch names accepted by the
-  [branch check](.github/workflows/branch-name-check.yaml).
+- Use Conventional Commit subjects. A descriptive branch name such as
+  `fix/calendar-navigation` is recommended.
 - Do not manually bump `TUTURUUU_PLATFORM_VERSION`, package versions,
   changelogs, or plugin versions for ordinary authored work. Release Please owns
   version updates. Keep release-please annotations intact, and use

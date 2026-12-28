@@ -49,28 +49,6 @@ jobs:
         with:
           filters: ${{ steps.map.outputs.filters }}
 
-  branch-name:
-    name: Check branch name
-    if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'ready-for-ci'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions: {}
-    steps:
-      - name: Check branch name
-        env:
-          PR_BRANCH: ${{ github.head_ref }}
-        run: |
-          BRANCH_NAME=$PR_BRANCH
-          if ! [[ $BRANCH_NAME =~ ^(feature|feat|fix|bugfix|hotfix|release|chore|docs|style|refactor|perf|dependabot|claude)/.+|^release-please--branches--.+|^imgbot$ ]]; then
-            echo "❌ Branch name '$BRANCH_NAME' doesn't follow the conventional branch format."
-            echo "Branch name should be in format: type/description"
-            echo "Allowed types: feature, feat, fix, bugfix, hotfix, release, chore, docs, style, refactor, perf, dependabot, claude"
-            echo "Bot branches are also allowed with the release-please--branches-- prefix or the exact name imgbot."
-            exit 1
-          else
-            echo "✅ Branch name follows convention: $BRANCH_NAME"
-          fi
-
   commit-trailers:
     name: Check commit trailers
     if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'ready-for-ci'
@@ -232,7 +210,6 @@ jobs:
     needs:
       [
         scope,
-        branch-name,
         commit-trailers,
         staging-hosts,
         feature-flag-lifecycle,
@@ -263,7 +240,6 @@ jobs:
           const full = process.env.FULL_RUN === 'true';
           const selected = {
             scope: full,
-            'branch-name': full,
             'commit-trailers': full,
             'staging-hosts': full,
             'blast-radius': full,

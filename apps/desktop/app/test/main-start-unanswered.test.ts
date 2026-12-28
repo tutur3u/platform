@@ -6,7 +6,7 @@ import { startMain } from './main-help.ts';
 import { snapshot } from './this-mac-help.ts';
 
 test('a start that macOS did not explain in time opens no planner later', async (t) => {
-  const { mac, before, asked } = await startMain(t, {}, 2);
+  const { mac, before, asked } = await startMain(t, {}, undefined, 2);
   assert.equal(started.name, 'Tuturuuu Desktop Test');
   // Whoever asks now would hear that this is a plain start.
   await sleep(200);

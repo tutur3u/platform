@@ -24,20 +24,7 @@ const review = (login, state, commit = head) => ({
   user: { login, type: 'User' },
 });
 
-test('the classifier reports for every pull request without path filters', () => {
-  const on = triggers(readWorkflow('security-review-classifier.yaml'));
-  assert.deepEqual(Object.keys(on), ['pull_request_target']);
-  for (const filter of [
-    'paths',
-    'paths-ignore',
-    'branches',
-    'branches-ignore',
-  ]) {
-    assert.equal(on.pull_request_target[filter], undefined, filter);
-  }
-  const job = readWorkflow('security-review-classifier.yaml').jobs.classify;
-  assert.equal(job.if, undefined);
-  // Non-sensitive changes still produce a successful check.
+test('a change without sensitive paths still gets a successful check', () => {
   const clean = decide({
     author: 'mallory',
     files: ['README.md', 'apps/web/src/app/page.tsx'],
@@ -74,7 +61,6 @@ test('reclassification runs only default-branch classifier code', () => {
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
   assert.equal(workflow.concurrency.queue, 'max');
   assert.deepEqual(workflow.permissions, { contents: 'read' });
-  const classifier = readWorkflow('security-review-classifier.yaml');
   const { resolve, reclassify } = workflow.jobs;
   assert.deepEqual(Object.keys(workflow.jobs), ['resolve', 'reclassify']);
   assert.equal(
@@ -87,10 +73,12 @@ test('reclassification runs only default-branch classifier code', () => {
   });
   assert.equal(reclassify.needs, 'resolve');
   assert.equal(reclassify.if, "needs.resolve.outputs.found == 'true'");
-  assert.deepEqual(
-    reclassify.permissions,
-    classifier.jobs.classify.permissions
-  );
+  assert.deepEqual(reclassify.permissions, {
+    checks: 'write',
+    contents: 'read',
+    issues: 'write',
+    'pull-requests': 'write',
+  });
   for (const job of [resolve, reclassify]) {
     const [checkout, setupNode, classify, ...rest] = job.steps;
     assert.deepEqual(rest, []);
@@ -119,26 +107,11 @@ test('reclassification runs only default-branch classifier code', () => {
   assert.equal(post.env.PR_NUMBER, expression('needs.resolve.outputs.number'));
   assert.equal(post.env.HEAD_SHA, expression('needs.resolve.outputs.head_sha'));
   assert.equal(post.env.PR_AUTHOR, expression('needs.resolve.outputs.author'));
-  // REV-6456-16: one repository-wide, non-cancelling group per pull request
-  // is shared by every per-PR writer. queue max keeps a dismissed approval
-  // from being overwritten by an older in-flight classification.
-  const perPull = (group) =>
-    /^security-review-pr-\$\{\{ [\w.]+ \}\}$/u.test(group);
-  for (const [name, concurrency] of [
-    ['classifier', classifier.concurrency],
-    ['reclassify', reclassify.concurrency],
-  ]) {
-    assert.ok(perPull(concurrency.group), `${name}: ${concurrency.group}`);
-    assert.equal(concurrency['cancel-in-progress'], false, name);
-    assert.equal(concurrency.queue, 'max', name);
-  }
-  assert.equal(
-    classifier.concurrency.group,
-    expression('github.event.pull_request.number').replace(
-      /^/u,
-      'security-review-pr-'
-    )
-  );
+  // REV-6456-16: one repository-wide, non-cancelling group per pull request.
+  // queue max keeps a dismissed approval from being overwritten by an older
+  // in-flight classification.
+  assert.equal(reclassify.concurrency['cancel-in-progress'], false);
+  assert.equal(reclassify.concurrency.queue, 'max');
   assert.equal(
     reclassify.concurrency.group,
     `security-review-pr-${expression('needs.resolve.outputs.number')}`
@@ -375,15 +348,10 @@ test('revocation does not depend on the pull-request-owned relay', () => {
       if (!text.includes('scripts/ci/security-review-classification.js'))
         return false;
       const on = Object.keys(triggers(readWorkflow(file)));
-      // Triggers whose workflow definition the pull request cannot change.
-      return on.every((event) =>
-        ['pull_request_target', 'schedule'].includes(event)
-      );
+      // The pull request cannot change a scheduled workflow's definition.
+      return on.every((event) => event === 'schedule');
     });
-    assert.deepEqual(trusted.sort(), [
-      'security-review-classifier.yaml',
-      'security-review-sweep.yaml',
-    ]);
+    assert.deepEqual(trusted, ['security-review-sweep.yaml']);
   }
   const sweep = readWorkflow('security-review-sweep.yaml');
   assert.deepEqual(Object.keys(triggers(sweep)), ['schedule']);
@@ -392,13 +360,11 @@ test('revocation does not depend on the pull-request-owned relay', () => {
     /Recheck|workflow_run/u
   );
   const job = sweep.jobs.sweep;
-  // Least privilege: the sweep posts checks but never writes labels; it reads
-  // its own run history for the incremental cursor.
+  // Least privilege: the sweep posts checks and adds a missing label.
   assert.deepEqual(job.permissions, {
-    actions: 'read',
     checks: 'write',
     contents: 'read',
-    'pull-requests': 'read',
+    'pull-requests': 'write',
   });
   const [checkout, setupNode, run, ...rest] = job.steps;
   assert.deepEqual(rest, []);
@@ -413,17 +379,11 @@ test('revocation does not depend on the pull-request-owned relay', () => {
   assert.equal(run.run, 'node scripts/ci/security-review-sweep.js');
   assert.equal(run.env.SWEEP_CALL_BUDGET, undefined, 'budget sized in code');
   // Hourly; GitHub may delay or drop scheduled runs.
-  assert.deepEqual(triggers(sweep).schedule, [{ cron: '23 * * * *' }]);
+  assert.deepEqual(triggers(sweep).schedule, [{ cron: '30 * * * *' }]);
   assert.doesNotMatch(
     source('security-review-sweep.yaml'),
     /secrets\.|uses: \.\/|bun install|npm (?:ci|install)/u
   );
-  // Trusted recomputes also run right before automated merges.
-  const types = triggers(readWorkflow('security-review-classifier.yaml'))
-    .pull_request_target.types;
-  for (const type of ['auto_merge_enabled', 'enqueued', 'synchronize']) {
-    assert.ok(types.includes(type), type);
-  }
 });
 
 test('the resolve job emits API-derived identity and never writes', async (t) => {

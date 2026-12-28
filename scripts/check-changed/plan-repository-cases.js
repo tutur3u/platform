@@ -1,11 +1,10 @@
 module.exports = ({ assert, test, planChecks, changed, context, ids }) => {
-  test('always runs cheap repository guards and flags bad branch names', () => {
+  test('always runs cheap repository guards regardless of branch naming', () => {
     const plan = planChecks(
       changed('README.md'),
       context([], { branch: 'ci/x' })
     );
     assert.deepEqual(ids(plan), [
-      'branch-name',
       'source-size',
       'canonical-routes',
       'canonical-links',
@@ -13,8 +12,7 @@ module.exports = ({ assert, test, planChecks, changed, context, ids }) => {
       'app-seo',
       'meet-tsconfig-routes',
     ]);
-    assert.equal(plan.steps[0].inline(), false);
-    assert.deepEqual(plan.steps[1].args, [
+    assert.deepEqual(plan.steps[0].args, [
       'scripts/check-source-size.js',
       '--base',
       'abc123',

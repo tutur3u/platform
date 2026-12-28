@@ -120,6 +120,19 @@ test('binds the mounted login and callback to S256 and redeems with the Worlds w
   });
 });
 
+test('returns a hall sign-in to the same booth and language', async () => {
+  const { callback, cookie } = await begin('/worlds/explore?booth=5&lang=vi');
+  stubRedemption();
+  const completed = await handleWorldsSession(
+    new Request(callback, { headers: { cookie } }),
+    env
+  );
+  expect(completed.status).toBe(303);
+  expect(completed.headers.get('Location')).toBe(
+    '/worlds/explore?booth=5&lang=vi'
+  );
+});
+
 test('redeems the legacy viewer handoff only after returning to the mount', async () => {
   const legacyOrigin = 'https://worlds.tuturuuu.com';
   const legacyEnv = { ...env, WORLDS_VIEWER_ORIGIN: legacyOrigin };

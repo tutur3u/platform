@@ -105,7 +105,9 @@ async function authenticate(
   request: Request,
   env: RouterEnv,
   options: { allowOperator: boolean; requireTaggerEnv: boolean }
-): Promise<{ kind: 'operator' | 'oidc'; actor: string } | Response> {
+): Promise<
+  { kind: 'operator' | 'oidc'; actor: string; driverRunId?: string } | Response
+> {
   const header = request.headers.get('authorization') ?? '';
   if (!header.startsWith('Bearer ')) return error(401, 'UNAUTHORIZED');
   const rawToken = header.slice(7);
@@ -141,7 +143,11 @@ async function authenticate(
     options.requireTaggerEnv
   );
   if (denied) return error(403, 'FORBIDDEN', denied);
-  return { kind: 'oidc', actor: `github:${verified.claims.actor}` };
+  return {
+    kind: 'oidc',
+    actor: `github:${verified.claims.actor}`,
+    driverRunId: verified.claims.run_id,
+  };
 }
 
 // N2 + H2 + HIGH-2: Reads authoritative currentSha AND meta.stopped from
@@ -283,6 +289,34 @@ export async function handleMainFollow(
       const body = await v.readJson(request, MAIN_FOLLOW_LIMITS.maxBodyBytes);
 
       if (route === 'enqueue') {
+        if (body.deferRecovery === true) {
+          if (
+            auth.kind !== 'oidc' ||
+            !auth.driverRunId ||
+            typeof body.driver !== 'string' ||
+            !/^[1-9][0-9]*$/u.test(body.driver) ||
+            typeof body.app !== 'string' ||
+            !findMainFollowTarget(body.app)
+          )
+            throw new v.InvalidInput('Invalid recovery');
+          const publisher = parseRunId(body.publisher);
+          if (
+            !publisher ||
+            typeof body.finishedAt !== 'number' ||
+            typeof body.nextAttemptAt !== 'number'
+          )
+            throw new v.InvalidInput('Invalid recovery identity');
+          return invokeOp(env, {
+            op: 'deferRecovery',
+            app: body.app,
+            sha: v.sha(body.sha),
+            publisher,
+            driver: body.driver,
+            recovery: auth.driverRunId,
+            finishedAt: body.finishedAt,
+            nextAttemptAt: body.nextAttemptAt,
+          });
+        }
         if (body.noGreenSha === true) {
           return invokeOp(env, { op: 'observeNoGreenSha' });
         }
@@ -418,6 +452,7 @@ export async function handleMainFollow(
           env,
           {
             op: 'confirm',
+            driverRunId: auth.driverRunId,
             app,
             dispatchId: parseDispatchId(body.dispatchId),
             runId: parseRunId(body.runId),

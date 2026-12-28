@@ -242,3 +242,15 @@ test('unparseable routine grant argument lists fail closed', () => {
     )
   );
 });
+
+test('each scan uses its current source text', () => {
+  const { parseStatements, scanSql } = require('./sql-grant-guard');
+  const parsed = parseStatements('select 1;');
+  const sql = 'grant execute on function public.f() to public;';
+  const options = { definerRule: true };
+  for (const scan of [scanSql, scanExtensions]) {
+    const expected = scan(sql, options);
+    assert.ok(expected.length > 0);
+    assert.deepEqual(scan(sql, { ...options, parsed }), expected);
+  }
+});

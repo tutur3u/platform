@@ -1,36 +1,46 @@
-import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { EXPORT_KIND, EXPORT_VERSION, linesOf } from './export.ts';
+import type { App, FromApp } from './apps/app.ts';
+import { bringApp } from './apps/bring.ts';
+import { isAppKind, kindNamed } from './apps/kinds.ts';
+import { APPS } from './apps/list.ts';
+import { EXPORT_KIND, EXPORT_VERSION, linesOf, SINCE } from './export.ts';
 import {
+  type ContactFields,
+  contactFields,
   type EventFields,
   eventFields,
   isId,
   type ListFields,
   listFields,
+  type NoteFields,
+  noteFields,
   sameName,
   type TaskFields,
   taskFields,
 } from './fields.ts';
-import { COLUMNS, type Fields, type List, MOST, type Store } from './store.ts';
+import { BadFile, copyId } from './leaf.ts';
+import {
+  COLUMNS,
+  type Contact,
+  type Fields,
+  type Kind,
+  type List,
+  MOST,
+  type Store,
+  TABLE,
+} from './store.ts';
+
+export { BadFile, copyId };
 
 /** More than the largest export can need. */
-const LARGEST_FILE = 400_000_000;
+const LARGEST_FILE = 600_000_000;
 /**
- * A description of 100,000 characters, each written as an escape, or a list
- * that remembers as many IDs as a place may hold, with 39 characters for each.
+ * A whiteboard of 10,000,000 characters, each written as two. A list that
+ * remembers as many IDs as a place may hold is far shorter.
  */
-const LONGEST_LINE = 1_000_000 + MOST.listIds * 39;
+const LONGEST_LINE = 25_000_000;
 
-/** Why a file can't be used. Nothing was written. */
-export class BadFile extends Error {
-  readonly why: 'not-ours' | 'too-new' | 'incomplete' | 'damaged' | 'too-large';
-  constructor(why: BadFile['why'], message: string = why) {
-    super(message);
-    this.why = why;
-  }
-}
-
-type FromFile<T> = {
+export type FromFile<T> = {
   id: string;
   fields: T;
   created: number;
@@ -43,7 +53,41 @@ export type Incoming = {
   lists: (FromFile<ListFields> & { ids: string[]; position: number })[];
   tasks: (FromFile<TaskFields> & { position: number })[];
   events: FromFile<EventFields>[];
+  notes: FromFile<NoteFields>[];
+  contacts: FromFile<ContactFields>[];
+  /** Of the other apps, by kind. */
+  others: Map<string, FromApp[]>;
+  /** How many have something that no field here can hold. */
+  leftOut: number;
+  /**
+   * What a contact from here would be in such a file, if it can't hold all of
+   * it exactly. One that comes back like that is the same, and not another.
+   */
+  asWritten?: (contact: Contact) => ContactFields | null;
 };
+
+/** A file with nothing in it, to be filled. */
+export const nothing = (): Incoming => ({
+  made: null,
+  lists: [],
+  tasks: [],
+  events: [],
+  notes: [],
+  contacts: [],
+  others: new Map(),
+  leftOut: 0,
+});
+
+/** How many entries it has. Lists are counted apart. */
+export const entriesIn = (file: Incoming): number =>
+  file.tasks.length +
+  file.events.length +
+  file.notes.length +
+  file.contacts.length +
+  [...file.others.values()].reduce((sum, { length }) => sum + length, 0);
+
+/** For each kind: the ID in the file, and the one that entry has here now. */
+export type Ids = Map<string, Map<string, string>>;
 
 export type Choices = { broughtBack: boolean; copies: boolean };
 export type Counts = {
@@ -82,17 +126,17 @@ function rememberedIds(given: Record<string, unknown>): string[] {
   return ids;
 }
 
+const formatOf = (kind: string): number =>
+  APPS.find(({ kinds }: App) => kinds.some((one) => one.kind === kind))
+    ?.format ?? Number.POSITIVE_INFINITY;
+
 /** Reads and checks the whole file. Throws before anything is written. */
 export function readExport(path: string): Incoming {
   if (statSync(path).size > LARGEST_FILE) throw new BadFile('too-large');
-  const found: Incoming = {
-    made: null,
-    lists: [],
-    tasks: [],
-    events: [],
-  };
+  const found = nothing();
   const seen = new Set<string>();
   let expected = -1;
+  let fileVersion = 0;
   let count = 0;
   let ids = 0;
   try {
@@ -105,6 +149,7 @@ export function readExport(path: string): Incoming {
         if (version > EXPORT_VERSION) throw new BadFile('too-new');
         if (!isTime(lines)) throw new BadFile('damaged');
         expected = lines;
+        fileVersion = version;
         const made = Date.parse(String(value.made));
         if (isTime(made)) found.made = made;
         continue;
@@ -119,6 +164,13 @@ export function readExport(path: string): Incoming {
       const base = common(row);
       // As in the store: a task and an event may have the same one.
       const name = `${kind} ${base.id}`;
+      // An older app would not know it, so the number has to say it is there.
+      if (
+        kind &&
+        Object.hasOwn(SINCE, kind) &&
+        fileVersion < SINCE[kind as Kind]
+      )
+        throw new Error('an entry of a later version');
       if (seen.has(name)) throw new Error('an ID comes twice');
       seen.add(name);
       if (kind === 'list') {
@@ -138,10 +190,26 @@ export function readExport(path: string): Incoming {
         });
       else if (kind === 'event')
         found.events.push({ ...base, fields: eventFields(row) });
-      else throw new Error('an unknown entry');
+      else if (kind === 'note')
+        found.notes.push({ ...base, fields: noteFields(row) });
+      else if (kind === 'contact')
+        found.contacts.push({ ...base, fields: contactFields(row) });
+      else if (isAppKind(kind)) {
+        if (fileVersion < formatOf(kind))
+          throw new Error('an entry of a later version');
+        const { check, pack } = kindNamed(kind);
+        const entry: FromApp = { ...base, fields: check(row) };
+        if (row.with !== undefined) entry.with = row.with;
+        else if (pack) throw new Error('a part is missing');
+        const known = found.others.get(kind);
+        if (known) known.push(entry);
+        else found.others.set(kind, [entry]);
+      }
+      // Each app has a number of its own, so the highest one can't tell.
+      else throw new BadFile('too-new');
       if (
         found.lists.length > MOST.keptLists ||
-        found.tasks.length + found.events.length > MOST.entries ||
+        entriesIn(found) > MOST.entries ||
         ids > MOST.listIds
       )
         throw new BadFile('too-large');
@@ -161,29 +229,23 @@ export function readExport(path: string): Incoming {
   return found;
 }
 
+/** One that moved to the account doesn't come in, and needs no table. */
+const comesIn = ({ moved }: { moved: boolean }): boolean => !moved;
+
+/** Lists are brought first, and another way. */
+type One = 'task' | 'event' | 'note' | 'contact';
+
 /**
  * What a person entered, as one text. The list of a task is left out: a task
- * that is already here stays in its list.
+ * that is already here stays in its list. A note stays put away, or not.
  */
-function content(kind: 'task' | 'event', fields: Record<string, unknown>) {
+function content(kind: One, fields: Record<string, unknown>) {
+  const names: readonly string[] = COLUMNS[kind];
   return JSON.stringify(
-    COLUMNS[kind]
-      .filter((name) => name !== 'list')
+    names
+      .filter((name) => name !== (kind === 'note' ? 'archived' : 'list'))
       .map((name) => fields[name] ?? null)
   );
-}
-
-/** Always the same for the same entry, so a second import adds nothing. */
-function copyId(id: string, text: string): string {
-  const hex = createHash('sha256').update(`${id}\n${text}`).digest('hex');
-  const variant = ((Number.parseInt(hex[16] ?? '0', 16) & 3) | 8).toString(16);
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    `8${hex.slice(13, 16)}`,
-    variant + hex.slice(17, 20),
-    hex.slice(20, 32),
-  ].join('-');
 }
 
 /** Lists come first. Returns the list here for each list of the file. */
@@ -243,31 +305,42 @@ function bring(
     inTrash: 0,
   };
   const lists = bringLists(store, file.lists, at);
+  const ids: Ids = new Map([['list', lists]]);
+  if (file.notes.some(comesIn)) store.makeRoom('note');
+  if (file.contacts.some(comesIn)) store.makeRoom('contact');
+  const byId = (kind: One) =>
+    store.has(kind)
+      ? store.db.prepare(`SELECT * FROM ${TABLE[kind]} WHERE id = ?`)
+      : null;
   const rows = {
-    task: store.db.prepare('SELECT * FROM tasks WHERE id = ?'),
-    event: store.db.prepare('SELECT * FROM events WHERE id = ?'),
+    task: byId('task'),
+    event: byId('event'),
+    note: byId('note'),
+    contact: byId('contact'),
   };
 
-  const one = <K extends 'task' | 'event'>(
+  const one = <K extends One>(
     kind: K,
     { id, fields, created, trash, moved }: FromFile<Fields[K]>
   ) => {
     const find = (wanted: string) =>
-      rows[kind].get(wanted) as
+      rows[kind]?.get(wanted) as
         | (Record<string, unknown> & {
             state: string;
             deleted_at: number | null;
           })
         | undefined;
     const mine = find(id);
+    const here = ids.get(kind) ?? new Map<string, string>();
+    ids.set(kind, here.set(id, id));
     if (moved || mine?.state === 'moved') return counts.moved++;
     const into = (): Fields[K] =>
-      kind === 'event'
-        ? fields
-        : {
+      kind === 'task'
+        ? {
             ...fields,
             list: listOf((fields as TaskFields).list, trash),
-          };
+          }
+        : fields;
     if (!mine) {
       store.insert(kind, id, into(), at, { created, trash });
       if (trash) counts.trash++;
@@ -277,7 +350,12 @@ function bring(
     // Trash in the file never becomes active, and changes nothing here.
     if (trash) return inTrash ? counts.inTrash++ : counts.here++;
     const text = content(kind, fields);
-    if (content(kind, mine) === text) {
+    const written =
+      kind === 'contact' ? file.asWritten?.(mine as unknown as Contact) : null;
+    if (
+      content(kind, mine) === text ||
+      (written && content(kind, written) === text)
+    ) {
       if (!inTrash) return counts.here++;
       if (!choices.broughtBack) return counts.inTrash++;
       store.fromTrash(kind, id, at);
@@ -285,10 +363,13 @@ function bring(
     }
     const copy = copyId(id, text);
     const earlier = find(copy);
-    if (earlier)
+    if (earlier) {
+      here.set(id, copy);
       return earlier.deleted_at === null ? counts.here++ : counts.inTrash++;
+    }
     if (!choices.copies) return inTrash ? counts.inTrash++ : counts.here++;
     store.insert(kind, copy, into(), at, { created });
+    here.set(id, copy);
     return counts.copied++;
   };
   const active = new Map<string, string>();
@@ -302,6 +383,10 @@ function bring(
   };
   for (const task of file.tasks) one('task', task);
   for (const event of file.events) one('event', event);
+  for (const note of file.notes) one('note', note);
+  for (const contact of file.contacts) one('contact', contact);
+  for (const app of APPS)
+    bringApp(store, app, file.others, at, choices, counts, ids);
   store.checkListIds();
   return counts;
 }
@@ -330,6 +415,15 @@ export function countImport(
   }
   throw new Error('unreachable');
 }
+
+/** True if it has the first entry of a kind, which changes the file's format. */
+export const bringsNewKind = (store: Store, file: Incoming): boolean =>
+  (file.notes.some(comesIn) && !store.has('note')) ||
+  (file.contacts.some(comesIn) && !store.has('contact')) ||
+  [...file.others].some(
+    ([kind, entries]) =>
+      entries.some(comesIn) && !store.hasTable(kindNamed(kind).table)
+  );
 
 /** `copy` runs first. If it fails, nothing is imported. */
 export function importFile(

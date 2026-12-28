@@ -24,8 +24,8 @@ The bot never approves PRs or bypasses rules. The release approval guard pins th
 original `github-actions[bot]`-only allowlist; vhpx remains ineligible. Author
 email/login matching is spoofable and is not trusted commit provenance. The owner
 must restrict updates to release branches and isolate writer credentials.
-After the classifier lane merges, it owns a default-branch-code check rejecting
-agent-bot approvals. Sensitive paths require human CODEOWNERS review.
+The `Security review` check runs default-branch code and never counts bot
+approvals. Sensitive paths require human CODEOWNERS review.
 
 Any future Actions use needs separate owner approval and a dedicated environment
 with main/production-only deployment-branch policy before storing its key there.

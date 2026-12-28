@@ -104,7 +104,11 @@ if (
     process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
     process.env.EASY_OFFLINE_DEMO !== 'true'
   ) {
-    admitWorkflowRelease({ appDir, requireExplicitSource: true });
+    const { source, mainHead } = admitWorkflowRelease({
+      appDir,
+      requireExplicitSource: true,
+    });
+    assert.equal(source, mainHead, 'File-only builds require current main');
   } else {
     const head = execFileSync('git', ['rev-parse', 'HEAD'], {
       encoding: 'utf8',

@@ -1,7 +1,6 @@
 import type { Language } from './dates.ts';
 
 const en = {
-  thisMac: 'This Mac',
   home: 'Home',
   tasks: 'Tasks',
   calendar: 'Calendar',
@@ -9,19 +8,29 @@ const en = {
   afternoon: 'Good afternoon',
   evening: 'Good evening',
   today: 'Today',
+  tomorrow: 'Tomorrow',
+  nothingAhead: 'Nothing planned in the next 7 days.',
+  eventsUnavailable: 'Couldn’t load events.',
   yesterday: 'Yesterday',
   nothingToday: 'Nothing planned today.',
+  find: 'Search tasks, events and lists',
+  findClear: 'Clear search',
+  findResults: 'Search results',
+  findFailed: 'The search did not work. Please try again.',
+  foundNothing: 'Nothing found.',
+  foundCount: (count: number) => `${count} found`,
   openTasks: 'Open tasks',
   allOpen: 'All open tasks',
   done: 'Done',
   lists: 'Lists',
+  someLists: 'Only some lists are shown. Use search to find the others.',
   newList: 'New list',
   listName: 'Name of the list',
   rename: 'Rename',
   nameTaken: 'There is a list with this name already.',
   trash: 'Trash',
   trashKept:
-    'Deleted tasks and events stay here for at least 30 days. After that, Tuturuuu deletes them for good.',
+    'What you delete stays here for at least 30 days. After that, Tuturuuu deletes it for good. Older copies of your data on this Mac may still hold it.',
   trashEmpty: 'The trash is empty.',
   putBack: 'Put back',
   deletedToday: 'Deleted today',
@@ -76,6 +85,8 @@ const en = {
   addNewEvent: 'New event',
   addEvent: 'Add event',
   event: 'Event',
+  note: 'Note',
+  contact: 'Contact',
   eventHint: 'What is planned?',
   noTitle: 'No title',
   allDay: 'All day',
@@ -99,7 +110,7 @@ const en = {
   stopReminding: 'Stop reminding me',
   failKey: 'Nothing can be saved now',
   failKeyText:
-    'macOS refused the key that protects your entries. Your text is still here. Copy it, then restart Tuturuuu. If macOS says that *Tuturuuu* wants to use the key, choose *Always Allow*.',
+    'macOS refused the key that protects your entries. Your text is still here. Copy it, then restart Tuturuuu. If macOS says that *Tuturuuu (Nightly)* wants to use the key, choose *Always Allow*.',
   failDisk: 'Not saved: the disk is full',
   failDiskText:
     'Free up some space on this Mac, then try again. Your text is still here.',
@@ -109,8 +120,12 @@ const en = {
   failOther: 'Not saved',
   failOtherText:
     'Your text is still here. Try again. If that does not help, copy it and restart Tuturuuu.',
+  tooLong: 'Not saved: this text is too long',
+  tooLongText: (over: number) =>
+    `${over.toLocaleString('en')} ${over === 1 ? 'character' : 'characters'} too many. Shorten it, or move a part of it somewhere else. All of your text is still here.`,
+  discard: 'Discard changes',
   noteFirst:
-    'Sign-in and team data come with a later update. You can use Tasks, Calendar and Lumen without an account. What is on this Mac stays on this Mac after you sign in. Anyone who uses your macOS account can see it.',
+    'Sign in to use Chat, Mail, Meet and Mira. What is on this Mac stays on this Mac after you sign in. Anyone who uses your macOS account can see it.',
   noteHere:
     'Only on this Mac. Anyone who uses your macOS account can see it, and so can harmful software there. Export a copy to be safe: *File › Export a copy* in the menu bar.',
   noteStays:
@@ -126,9 +141,7 @@ const en = {
   noteCopyFailed:
     'Tuturuuu could not make today’s safety copy. Export a copy now: *File › Export a copy* in the menu bar. If this Mac is almost full, free up some space.',
   imported: (count: number) =>
-    count === 1
-      ? '*1 task or event imported:*'
-      : `*${count} tasks and events imported:*`,
+    count === 1 ? '*1 entry imported:*' : `*${count} entries imported:*`,
   importedNew: (count: number) => `${count} new`,
   importedCopies: (count: number) => `${count} as a copy`,
   importedBack: (count: number) => `${count} brought back`,
@@ -140,7 +153,6 @@ const en = {
 export type Text = typeof en;
 
 const vi: Text = {
-  thisMac: 'Máy Mac này',
   home: 'Trang chủ',
   tasks: 'Công việc',
   calendar: 'Lịch',
@@ -148,19 +160,30 @@ const vi: Text = {
   afternoon: 'Chào buổi chiều',
   evening: 'Chào buổi tối',
   today: 'Hôm nay',
+  tomorrow: 'Ngày mai',
+  nothingAhead: 'Chưa có lịch trong 7 ngày tới.',
+  eventsUnavailable: 'Không tải được sự kiện.',
   yesterday: 'Hôm qua',
   nothingToday: 'Hôm nay chưa có lịch.',
+  find: 'Tìm công việc, sự kiện và danh sách',
+  findClear: 'Xóa tìm kiếm',
+  findResults: 'Kết quả tìm kiếm',
+  findFailed: 'Hiện không thể tìm kiếm. Hãy thử lại.',
+  foundNothing: 'Không tìm thấy mục nào.',
+  foundCount: (count) => `Tìm thấy ${count} mục`,
   openTasks: 'Việc cần làm',
   allOpen: 'Tất cả việc cần làm',
   done: 'Đã xong',
   lists: 'Danh sách',
+  someLists:
+    'Chỉ hiện một số danh sách. Hãy tìm kiếm để xem các danh sách khác.',
   newList: 'Danh sách mới',
   listName: 'Tên danh sách',
   rename: 'Đổi tên',
   nameTaken: 'Đã có danh sách với tên này.',
   trash: 'Thùng rác',
   trashKept:
-    'Công việc và sự kiện đã xóa được giữ ở đây ít nhất 30 ngày. Sau đó, Tuturuuu xóa vĩnh viễn.',
+    'Những gì bạn xóa được giữ ở đây ít nhất 30 ngày. Sau đó, Tuturuuu xóa vĩnh viễn. Các bản sao cũ của dữ liệu trên máy Mac này có thể vẫn còn giữ.',
   trashEmpty: 'Thùng rác trống.',
   putBack: 'Khôi phục',
   deletedToday: 'Đã xóa hôm nay',
@@ -214,6 +237,8 @@ const vi: Text = {
   addNewEvent: 'Thêm sự kiện',
   addEvent: 'Thêm sự kiện',
   event: 'Sự kiện',
+  note: 'Ghi chú',
+  contact: 'Liên hệ',
   eventHint: 'Có kế hoạch gì?',
   noTitle: 'Chưa đặt tên',
   allDay: 'Cả ngày',
@@ -237,7 +262,7 @@ const vi: Text = {
   stopReminding: 'Đừng nhắc nữa',
   failKey: 'Hiện không thể lưu',
   failKeyText:
-    'macOS từ chối khóa bảo vệ dữ liệu của bạn. Nội dung vẫn còn ở đây. Hãy sao chép, sau đó khởi động lại Tuturuuu. Nếu macOS báo rằng *Tuturuuu* muốn dùng khóa, hãy chọn *Luôn cho phép*.',
+    'macOS từ chối khóa bảo vệ dữ liệu của bạn. Nội dung vẫn còn ở đây. Hãy sao chép, sau đó khởi động lại Tuturuuu. Nếu macOS báo rằng *Tuturuuu (Nightly)* muốn dùng khóa, hãy chọn *Luôn cho phép*.',
   failDisk: 'Chưa lưu: ổ đĩa đã đầy',
   failDiskText:
     'Hãy giải phóng dung lượng trên máy Mac này rồi thử lại. Nội dung của bạn vẫn còn ở đây.',
@@ -247,8 +272,12 @@ const vi: Text = {
   failOther: 'Chưa lưu',
   failOtherText:
     'Nội dung của bạn vẫn còn ở đây. Hãy thử lại. Nếu vẫn không được, hãy sao chép và khởi động lại Tuturuuu.',
+  tooLong: 'Chưa lưu: nội dung này quá dài',
+  tooLongText: (over) =>
+    `Thừa ${over.toLocaleString('vi')} ký tự. Hãy rút ngắn hoặc chuyển một phần sang chỗ khác. Toàn bộ nội dung của bạn vẫn còn ở đây.`,
+  discard: 'Bỏ thay đổi',
   noteFirst:
-    'Đăng nhập và dữ liệu nhóm sẽ có trong một bản cập nhật sau. Bạn có thể dùng Công việc, Lịch và Lumen mà không cần tài khoản. Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập. Ai dùng chung tài khoản macOS này đều xem được.',
+    'Hãy đăng nhập để dùng Trò chuyện, Thư, Cuộc họp và Mira. Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập. Ai dùng chung tài khoản macOS này đều xem được.',
   noteHere:
     'Chỉ có trên máy Mac này. Ai dùng chung tài khoản macOS này đều xem được, và phần mềm độc hại ở đó cũng vậy. Hãy xuất một bản sao để an toàn: *Tệp › Xuất bản sao* trên thanh menu.',
   noteStays:
@@ -263,7 +292,7 @@ const vi: Text = {
     'Sổ kế hoạch của bạn gần đầy. Để có thêm chỗ, hãy chọn *Tệp › Dọn sạch thùng rác* trên thanh menu. Thao tác này xóa vĩnh viễn mọi thứ trong thùng rác.',
   noteCopyFailed:
     'Tuturuuu chưa tạo được bản sao an toàn hôm nay. Hãy xuất một bản sao ngay: *Tệp › Xuất bản sao* trên thanh menu. Nếu máy Mac này gần đầy, hãy giải phóng dung lượng.',
-  imported: (count) => `*Đã nhập ${count} công việc và sự kiện:*`,
+  imported: (count) => `*Đã nhập ${count} mục:*`,
   importedNew: (count) => `${count} mục mới`,
   importedCopies: (count) => `${count} bản sao`,
   importedBack: (count) => `${count} mục khôi phục`,

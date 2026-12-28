@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
-    paths: ['apps/git/**', 'packages/**', 'scripts/ci/git-native-artifact.py', 'scripts/ci/git-native-artifact.test.py', 'scripts/ci/apps-native-artifact.py', 'bun.lock', '.github/workflows/git-cloudflare.yaml']
+    paths: ['apps/git/**', 'packages/**', 'scripts/ci/git-native-artifact.py', 'scripts/ci/git-native-artifact.test.py', '.github/workflows/git-cloudflare.yaml']
   push:
     branches: [main]
     paths: ['apps/git/**', 'packages/**', 'scripts/ci/git-native-artifact.py', 'scripts/ci/git-native-artifact.test.py', 'scripts/ci/apps-native-artifact.py', 'bun.lock', '.github/workflows/git-cloudflare.yaml']

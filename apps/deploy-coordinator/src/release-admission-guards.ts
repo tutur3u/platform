@@ -83,7 +83,17 @@ export async function enforceMainReachability(
   const verifier =
     env.verifyMainReachability ?? verifyProductionMainReachability;
   const checked = await verifier({ claims, token: env.ancestryToken });
-  return checked.ok ? null : error(403, 'FORBIDDEN', checked.reason);
+  if (checked.ok) return null;
+  if (!checked.github) return error(403, 'FORBIDDEN', checked.reason);
+  return json(
+    {
+      error: 'FORBIDDEN',
+      message: checked.reason,
+      reachability: 'unconfirmed',
+      retryAfterSeconds: checked.retryAfterSeconds,
+    },
+    403
+  );
 }
 
 export async function enforceReleaseTagClaim(

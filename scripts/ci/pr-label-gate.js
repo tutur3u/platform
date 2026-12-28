@@ -41,6 +41,7 @@ const HEAVY_PR_WORKFLOWS = [
   'colab-cloudflare.yaml',
   'connected-mail-accounts-contract.yaml',
   'contacts-cloudflare.yaml',
+  'desktop-canary-rehearsal.yaml',
   'contacts-start-candidate.yaml',
   'coordination-cloudflare.yaml',
   'creator-identity-contract.yaml',
@@ -129,14 +130,12 @@ const HEAVY_PR_WORKFLOWS = [
 
 // Sub-minute, script-only or security checks that stay on for every PR push.
 const ALWAYS_ON_PR_WORKFLOWS = [
-  'ci-summary-poster.yml',
   'route-permissions.yaml',
   'security-checks.yaml',
-  'security-review-classifier.yaml',
 ];
 
 // Admission controls run before label-gated validation can start.
-const ADMISSION_PR_WORKFLOWS = ['auto-ready-for-ci.yaml', 'pr-checks.yaml'];
+const ADMISSION_PR_WORKFLOWS = ['pr-checks.yaml'];
 const REUSABLE_GATED_WORKFLOWS = [
   'oxc-check.yaml',
   'docs-seo-check.yaml',

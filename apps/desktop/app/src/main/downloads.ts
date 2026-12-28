@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BaseWindow, type DownloadItem, dialog } from 'electron';
+import { whenOpen, whileOpen } from './lock/state.ts';
 import { type Place, placeAt, putFile } from './put-file.ts';
 import { whileHere } from './still-here.ts';
-import { stringsFor } from './strings.ts';
+import { appText } from './language.ts';
 
 /** In this app's own data, so another copy of the app can't need them. */
 const heldFolder = () => join(app.getPath('userData'), 'Unsaved downloads');
@@ -77,28 +78,34 @@ async function keep(
   held: string,
   ended: Promise<boolean>
 ): Promise<void> {
-  const { otherFileThere } = stringsFor(app.getLocale());
+  const { otherFileThere } = appText;
   let hasChosen = false;
-  /** `message` says why it asks again. */
-  const ask = async (
-    defaultPath: string,
-    message?: string
-  ): Promise<Place | null> => {
-    const { canceled, filePath } = await dialog.showSaveDialog(
-      window,
-      message ? { defaultPath, message } : { defaultPath }
-    );
-    // At once: only what lies there now may be replaced.
-    return canceled || !filePath ? null : placeAt(filePath);
+  const stop = () => {
+    if (item.getState() === 'progressing') item.cancel();
   };
-  // The place has to count until all of the download is there.
+  /**
+   * Quitting and closing count until all of the download is there. `message`
+   * says why it asks again.
+   */
   const choose = async (defaultPath: string, message?: string) => {
-    const place = await whileHere(
-      window,
-      () => ask(defaultPath, message),
-      null
-    );
-    hasChosen ||= place !== null;
+    const box = message ? { defaultPath, message } : { defaultPath };
+    // A lock counts until "Save": whoever unlocks the app may be somebody else.
+    // What was chosen before it runs to its end.
+    const place = await whileOpen(async (locked) => {
+      locked.addEventListener('abort', stop);
+      const chosen = await whileHere<Place | null>(
+        window,
+        async () => {
+          const answer = await dialog.showSaveDialog(window, box);
+          const { canceled, filePath } = answer;
+          // At once: only what lies there now may be replaced.
+          return canceled || !filePath ? null : placeAt(filePath);
+        },
+        null
+      );
+      hasChosen ||= chosen !== null;
+      return chosen;
+    }, null);
     return place && (await ended) ? place : null;
   };
   try {
@@ -114,23 +121,26 @@ async function keep(
       message = otherFileThere;
     }
   } catch (error) {
-    if (hasChosen) tellNotSaved(window);
+    if (hasChosen) void tellNotSaved(window);
     throw error;
   }
-  if (hasChosen) tellNotSaved(window);
+  if (hasChosen) void tellNotSaved(window);
   // The app may be about to quit, so nothing here waits for the end.
-  else if (item.getState() === 'progressing') item.cancel();
+  else stop();
 }
 
 /** Someone pressed "Save", so they expect the file to be there. */
-function tellNotSaved(window: BaseWindow): void {
+async function tellNotSaved(window: BaseWindow): Promise<void> {
+  // Never over the locked window. If it locks again meanwhile, the box goes.
+  await whenOpen();
   if (window.isDestroyed()) return;
-  const { notSavedTitle, notSavedBody } = stringsFor(app.getLocale());
-  dialog
-    .showMessageBox(window, {
+  const { notSavedTitle, notSavedBody } = appText;
+  await whileOpen(async (signal) => {
+    await dialog.showMessageBox(window, {
       type: 'warning',
       message: notSavedTitle,
       detail: notSavedBody,
-    })
-    .catch(() => {});
+      signal,
+    });
+  }, undefined).catch(() => {});
 }

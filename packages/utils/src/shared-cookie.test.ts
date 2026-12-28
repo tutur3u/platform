@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { getSupabaseCookieOptions } from '@tuturuuu/supabase/next/common';
 import {
   resetProductionOverrideErrorLogForTests as resetSupabaseProductionOverrideErrorLogForTests,

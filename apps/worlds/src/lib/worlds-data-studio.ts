@@ -35,6 +35,8 @@ export function toGenerationState(
       return { status: 'preview', draft: result.draft };
     case 'credits-unavailable':
       return { status: 'insufficient-credits' };
+    case 'invalid':
+      return { status: 'failed', reason: 'invalid' };
     case 'invalid-output':
       return { status: 'failed', reason: 'invalid-output' };
     default:

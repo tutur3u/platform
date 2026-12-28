@@ -95,3 +95,9 @@ export function decideWindowOpen({
     : frameOrigins.length > 0 && frameOrigins.every(isFirstPartyUrl);
   return trusted ? decision : { action: 'block', reason: 'untrusted-opener' };
 }
+
+/** Links in the app's own pages that open in the person's own browser. */
+export function isOutsideLink(raw: string): boolean {
+  const url = parseUrl(raw);
+  return url?.protocol === 'https:' && !url.username && !url.password;
+}

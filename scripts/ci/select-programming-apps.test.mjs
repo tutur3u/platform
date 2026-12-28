@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PROGRAMMING_APPS,
+  suspiciousEmptySelection,
   selectProgrammingApps,
 } from './select-programming-apps.mjs';
 
@@ -56,4 +57,17 @@ test('invalid selections cannot produce an empty successful matrix', () => {
   ]) {
     assert.throws(() => selectProgrammingApps(selection));
   }
+});
+
+test('empty app builds require explicit proof of a test-only diff when code changed', () => {
+  const selection = { mode: 'affected', apps: [] };
+  assert.equal(suspiciousEmptySelection(selection, true), true);
+  assert.equal(
+    suspiciousEmptySelection({ ...selection, packageTestsOnly: 'true' }, true),
+    true
+  );
+  assert.equal(
+    suspiciousEmptySelection({ ...selection, packageTestsOnly: true }, true),
+    false
+  );
 });

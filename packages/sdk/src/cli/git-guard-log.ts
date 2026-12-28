@@ -11,7 +11,7 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { gitGuardHome, guardPaths } from './git-guard-config';
 
-export type GuardKind = 'push' | 'pr';
+export type GuardKind = 'push' | 'pr' | 'issue';
 
 export interface GuardLogEntry {
   at: string;
@@ -26,7 +26,11 @@ export interface GuardLogEntry {
   machine?: string;
   repo?: string;
   ref?: string;
+  /** First words of a gh command let through while the guard was broken. */
+  command?: string;
   code?: string;
+  /** Last commit of a deleted branch, so it can be restored. */
+  sha?: string;
   reason?: string;
   approvedBy?: string;
   overrideId?: string;
@@ -38,7 +42,7 @@ export interface GuardOverride {
   id: string;
   kind: GuardKind;
   repo: string;
-  /** Branch for push overrides; `*` matches any ref (PR overrides only). */
+  /** Branch for push overrides; `*` matches any ref (PR and issue overrides only). */
   ref: string;
   reason: string;
   approvedBy: string;
@@ -181,7 +185,7 @@ export async function consumeOverride(
         override.kind === match.kind &&
         override.repo === match.repo.toLowerCase() &&
         (override.ref === match.ref ||
-          (match.kind === 'pr' && override.ref === '*')) &&
+          (match.kind !== 'push' && override.ref === '*')) &&
         Date.parse(override.expiresAt) > now
     )
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
