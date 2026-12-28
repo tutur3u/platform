@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import { workers } from './build.mjs';
+import stable from './desktop.worker.mjs';
+import { IMAGE, ZIP } from './nightly.mjs';
+import worker from './nightly.worker.mjs';
+
+const base = 'https://tuturuuu.com/desktop/nightly/';
+const files = {
+  'current/latest.json': '{"version":"1.2.3"}',
+  'current/releases.json': '{"currentRelease":"1.2.3"}',
+  [`fixed/1.2.3/${ZIP}`]: 'nightly-zip',
+  [`fixed/1.2.3/${IMAGE}`]: 'nightly-image',
+};
+
+function bucket(entries) {
+  const data = new Map(Object.entries(entries));
+  const binding = {
+    async head(key) {
+      const body = data.get(key);
+      if (!body) return null;
+      return { etag: body, httpEtag: '"test"', size: body.length };
+    },
+    async get(key, { onlyIf, range }) {
+      const body = data.get(key);
+      assert.equal(onlyIf.etagMatches, body);
+      const { offset = 0, length = body.length } = range ?? {};
+      return { body: body.slice(offset, offset + length) };
+    },
+  };
+  return { data, binding };
+}
+
+test('withdraw Nightly offers without changing Stable', async () => {
+  const nightly = bucket(files);
+  const desktop = bucket({
+    'current/latest.json': 'stable-list',
+    'current/releases.json': 'stable-feed',
+  });
+  const env = { NIGHTLY: nightly.binding, DESKTOP: desktop.binding };
+  const ask = (name, init) =>
+    worker.fetch(new Request(new URL(name, base), init), env);
+  const checkStable = async () => {
+    for (const [path, expected] of [
+      ['latest.json', 'stable-list'],
+      ['latest/releases.json', 'stable-feed'],
+    ]) {
+      const request = new Request(base.replace('nightly/', 'download/') + path);
+      assert.equal(await (await stable.fetch(request, env)).text(), expected);
+      assert.equal((await worker.fetch(request, env)).status, 404);
+    }
+  };
+  await checkStable();
+  for (const [path, key] of [
+    ['latest/releases.json', 'current/releases.json'],
+    ['latest.json', 'current/latest.json'],
+  ]) {
+    const before = await ask(path);
+    assert.equal(before.headers.get('Cache-Control'), 'no-store');
+    assert.equal(await before.text(), files[key]);
+    nightly.data.delete(key);
+    assert.equal((await ask(path)).status, 404);
+    await checkStable();
+    assert.equal(await (await ask(`1.2.3/${ZIP}`)).text(), 'nightly-zip');
+  }
+  const partial = await ask(`1.2.3/${IMAGE}`, {
+    headers: { Range: 'bytes=0-2' },
+  });
+  assert.equal(partial.status, 206);
+  assert.equal(await partial.text(), 'nig');
+  assert.equal((await ask('latest.json', { method: 'PUT' })).status, 405);
+});
+
+test('reject adjacent paths, retired links and other channels', async () => {
+  for (const path of [
+    '/desktop/nightly-more/latest.json',
+    '/desktop/lab',
+    '/download',
+    '/vi/desktop/nightly/latest.json',
+    'https://example.org/desktop/nightly/latest.json',
+    'http://tuturuuu.com/desktop/nightly/latest.json',
+    'latest.json?channel=stable',
+    'latest/Tuturuuu-macos-arm64.zip',
+    '1.2.3/Tuturuuu-macos-arm64.zip',
+    `01.2.3/${ZIP}`,
+    `1.2.3/${ZIP}/extra`,
+    'latest%2Freleases.json',
+    'current/releases.json',
+  ]) {
+    const response = await worker.fetch(new Request(new URL(path, base)), {});
+    assert.equal(response.status, 404, path);
+  }
+  const bare = await worker.fetch(new Request(base.slice(0, -1)), {});
+  assert.equal(bare.status, 307);
+  assert.equal(bare.headers.get('Location'), base);
+});
+
+test('the Nightly Worker has its own bucket and complete bundle', async () => {
+  const config = workers.nightly;
+  assert.deepEqual(config.env, {
+    NIGHTLY: { type: 'r2', name: 'tuturuuu-desktop-nightly' },
+  });
+  assert.equal(config.workersDev, false);
+  assert.equal(config.previewUrls, false);
+  assert.equal(config.observability.enabled, false);
+  const { mainModule, modules } = config.manifest;
+  assert.equal(mainModule, 'nightly.worker.mjs');
+  for (const name of Object.keys(modules)) {
+    const source = await readFile(new URL(name, import.meta.url), 'utf8');
+    for (const [, path] of source.matchAll(/from '\.\/([^']+)'/gu))
+      assert.ok(Object.hasOwn(modules, path), `${name} needs ${path}`);
+  }
+});

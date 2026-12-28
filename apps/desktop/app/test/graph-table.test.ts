@@ -113,7 +113,7 @@ async function aGraph(t: TestContext) {
     const { method = '', url = '', headers } = request;
     heard.push({ method, url, headers });
     const other = say.other.get(url);
-    if (other) return other(response);
+    if (typeof other === 'function') return other(response);
     response.end(JSON.stringify(GOOD[url.split('?')[0] ?? ''] ?? null));
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

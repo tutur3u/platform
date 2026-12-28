@@ -81,7 +81,6 @@ test('the choice to fold comes back, and a damaged file does no harm', (t) => {
   assert.deepEqual([first.isFolded(1280), first.isFolded(900)], [false, true]);
   first.turn(1280);
   first.turn(900);
-  assert.equal(statSync(path).mode & 0o777, 0o600);
   const again = new BarFold(path);
   assert.deepEqual([again.isFolded(1280), again.isFolded(900)], [true, false]);
   for (const bad of ['', '[]', 'null', '{"wide":"yes","narrow":3}']) {
@@ -89,6 +88,8 @@ test('the choice to fold comes back, and a damaged file does no harm', (t) => {
     const next = new BarFold(path);
     assert.deepEqual([next.isFolded(1280), next.isFolded(900)], [false, true]);
   }
+  // Writing into a file keeps the mode that it was made with.
+  assert.equal(statSync(path).mode & 0o777, 0o600);
   // It grows with the text, so its names keep their room.
   assert.deepEqual([barWidth(false), barWidth(true)], [256, 120]);
   assert.deepEqual([barWidth(false, 150), barWidth(true, 150)], [384, 120]);

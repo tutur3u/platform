@@ -3,11 +3,13 @@ import {
   closeSync,
   constants,
   copyFileSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
@@ -32,6 +34,19 @@ export function isThere(path: string): boolean {
 /** Names in a folder; none if the folder is not there. */
 export function namesIn(folder: string): string[] {
   return isThere(folder) ? readdirSync(folder).sort() : [];
+}
+
+/**
+ * A whole file, or undefined if it has more than `limit` bytes. The size is
+ * that of the open file, so another one can't take its place before the read.
+ */
+export function readWithin(path: string, limit: number): Buffer | undefined {
+  const file = openSync(path, 'r');
+  try {
+    return fstatSync(file).size > limit ? undefined : readFileSync(file);
+  } finally {
+    closeSync(file);
+  }
 }
 
 /** Out of the drive's own memory too: Node uses F_FULLFSYNC on a Mac. */
