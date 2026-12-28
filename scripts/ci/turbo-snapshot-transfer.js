@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {
   policy,
+  readSnapshotFile,
   restore,
   replaceDirectory,
   codeDigest,
@@ -63,7 +64,12 @@ function encode(dir) {
     return [name, fs.readFileSync(path.join(dir, name), 'base64')];
   });
   return {
-    body: Buffer.from(JSON.stringify({ index, files })),
+    body: Buffer.from(
+      JSON.stringify({
+        index: { body: index.body, signature: index.signature },
+        files,
+      })
+    ),
     tag: index.signature,
   };
 }
@@ -159,21 +165,22 @@ async function transfer(
   let body;
   if (method === 'PUT') {
     const bundle = path.join(dir, 'snapshot.json');
-    const info = fs.lstatSync(bundle);
-    if (!info.isFile() || info.size > maxBytes) return false;
-    body = fs.readFileSync(bundle);
-    const { index } = JSON.parse(body);
+    const incoming = readSnapshotFile(bundle, maxBytes);
+    const { index } = JSON.parse(incoming);
     const tag = index.signature;
     const scratch = fs.mkdtempSync(path.join(env.RUNNER_TEMP, 'mirror-'));
     try {
       decode(
-        body,
+        incoming,
         tag,
         path.join(scratch, 'verified'),
         family,
         env.SNAPSHOT_PUBLIC_KEY
       );
       if (JSON.parse(index.body).code !== codeDigest()) return false;
+      // Only send the verified manifest and its listed files.
+      body = encode(path.join(scratch, 'verified')).body;
+      if (body.length > maxBytes) return false;
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }

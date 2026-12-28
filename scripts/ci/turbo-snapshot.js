@@ -64,6 +64,29 @@ function policy(env, event) {
   return null;
 }
 
+// Read only the file we opened, even if its directory entry changes.
+function readSnapshotFile(file, limit) {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  if (!O_NOFOLLOW || !O_NONBLOCK) throw new Error('Unsupported snapshot host');
+  const fd = fs.openSync(file, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > limit)
+      throw new Error('Invalid snapshot file');
+    const data = Buffer.alloc(stat.size);
+    for (let offset = 0; offset < data.length;) {
+      const n = fs.readSync(fd, data, offset, data.length - offset, null);
+      if (!n) throw new Error('Truncated snapshot file');
+      offset += n;
+    }
+    if (fs.fstatSync(fd).size !== data.length)
+      throw new Error('Changed snapshot file');
+    return data;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 function digest(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
@@ -162,10 +185,9 @@ function restore({
   now = Date.now(),
 }) {
   const index = path.join(source, 'index.json');
-  const stat = fs.lstatSync(index);
-  if (!stat.isFile() || stat.size > MiB)
-    throw new Error('Invalid snapshot index');
-  const { body, signature } = JSON.parse(fs.readFileSync(index, 'utf8'));
+  const { body, signature } = JSON.parse(
+    readSnapshotFile(index, MiB).toString('utf8')
+  );
   if (
     scope === 'main' &&
     !verify(
@@ -263,7 +285,14 @@ if libc.renameat2(-100, os.fsencode(sys.argv[1]), -100, os.fsencode(sys.argv[2])
   ]);
 }
 
-module.exports = { policy, pack, restore, codeDigest, replaceDirectory };
+module.exports = {
+  readSnapshotFile,
+  policy,
+  pack,
+  restore,
+  codeDigest,
+  replaceDirectory,
+};
 
 function run(env) {
   const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -306,22 +335,19 @@ function run(env) {
       break;
     case 'restore': {
       const bundle = path.join('.turbo', 'incoming', 'snapshot.json');
-      if (fs.existsSync(bundle)) {
-        const { decode, maxBytes } = require('./turbo-snapshot-transfer');
-        try {
-          if (fs.lstatSync(bundle).size <= maxBytes) {
-            const data = fs.readFileSync(bundle);
-            decode(
-              data,
-              JSON.parse(data).index.signature,
-              dir('main'),
-              family,
-              publicKey
-            );
-          }
-        } catch {
+      const { decode, maxBytes } = require('./turbo-snapshot-transfer');
+      try {
+        const data = readSnapshotFile(bundle, maxBytes);
+        decode(
+          data,
+          JSON.parse(data).index.signature,
+          dir('main'),
+          family,
+          publicKey
+        );
+      } catch (error) {
+        if (error.code !== 'ENOENT')
           console.warn('Ignoring unusable main baseline');
-        }
       }
       const main = new Set();
       const all = new Set();

@@ -46,21 +46,33 @@ async function download(env, dir, send = fetch, unzip = execFileSync) {
   if (!artifact) return false;
   const response = await request(api + '/' + Number(artifact.id) + '/zip');
   if (!response.ok) return false;
-  const temp = fs.mkdtempSync(path.join(env.RUNNER_TEMP, 'turbo-artifact-'));
-  try {
-    const zip = path.join(temp, 'artifact.zip');
-    const data = await readBounded(response, maxBytes);
-    fs.writeFileSync(zip, data);
-    // Stream the single expected member; no path from the zip is ever written.
-    const bundle = unzip('unzip', ['-p', zip, 'snapshot.json'], {
-      maxBuffer: maxBytes + 1,
-    });
-    const { index } = JSON.parse(bundle.toString('utf8'));
-    decode(bundle, index.signature, dir, family, env.SNAPSHOT_PUBLIC_KEY);
-    return true;
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
-  }
+  // Read one bounded member from memory. Never extract archive paths.
+  const bundle = unzip(
+    'python3',
+    [
+      '-I',
+      '-c',
+      `
+import io, sys, zipfile
+limit = int(sys.argv[1])
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
+    entries = archive.infolist()
+    if len(entries) != 1 or entries[0].filename != 'snapshot.json' or entries[0].file_size > limit:
+        raise ValueError('Invalid snapshot archive')
+    with archive.open(entries[0]) as member:
+        sys.stdout.buffer.write(member.read(limit + 1))
+`,
+      String(maxBytes),
+    ],
+    {
+      input: await readBounded(response, maxBytes),
+      maxBuffer: maxBytes,
+      timeout: 15000,
+    }
+  );
+  const { index } = JSON.parse(bundle.toString('utf8'));
+  decode(bundle, index.signature, dir, family, env.SNAPSHOT_PUBLIC_KEY);
+  return true;
 }
 
 module.exports = { download, readBounded };

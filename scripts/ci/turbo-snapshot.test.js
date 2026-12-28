@@ -442,11 +442,15 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
   assert.equal(calls, 0);
   pause.mock.restore();
   mockClock.mock.restore();
+  const outgoing = path.join(save.target, 'snapshot.json');
+  const original = fs.readFileSync(outgoing);
+  fs.writeFileSync(
+    outgoing,
+    JSON.stringify({ ...JSON.parse(original), extra: 'ignored' })
+  );
   assert.ok(await transfer(env, event, send, save.target));
-  const get = {
-    ...env,
-    SNAPSHOT_METHOD: 'GET',
-  };
+  assert.deepEqual(payload.body, original);
+  const get = { ...env, SNAPSHOT_METHOD: 'GET' };
   assert.ok(await transfer(get, event, send, load.target));
   assert.equal(calls, 2);
   const entry = path.join(load.target, a + '.tar.zst');
