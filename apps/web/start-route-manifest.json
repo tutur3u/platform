@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1057,
+    "total": 1061,
     "categories": {
-      "api": 825,
+      "api": 829,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1045 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1049 }
   },
   "routes": [
     {
@@ -3216,6 +3216,38 @@
     {
       "pattern": "/api/v1/fleet/owner/projects",
       "source": "apps/web/src/app/api/v1/fleet/owner/projects/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/hive/access-requests/me",
+      "source": "apps/web/src/app/api/v1/hive/access-requests/me/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/hive/servers/[serverId]/research-sessions",
+      "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/research-sessions/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/hive/servers/[serverId]",
+      "source": "apps/web/src/app/api/v1/hive/servers/[serverId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/hive/servers",
+      "source": "apps/web/src/app/api/v1/hive/servers/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

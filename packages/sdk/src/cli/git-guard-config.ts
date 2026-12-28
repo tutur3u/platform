@@ -3,7 +3,7 @@ import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 
 /** Bump when the managed hook or gh shim template changes. */
-export const GIT_GUARD_VERSION = 2;
+export const GIT_GUARD_VERSION = 3;
 
 export const DEFAULT_GUARDED_REPOS = ['tutur3u/platform', 'upskii/platform'];
 export const DEFAULT_PULL_REQUEST_REPOS = ['tutur3u/platform'];
@@ -18,7 +18,7 @@ export const DEFAULT_EXISTING_ONLY_PREFIXES = ['release-please--branches--'];
 export interface GitGuardConfig {
   enabled: boolean;
   machine: string;
-  /** owner/repo slugs (lowercase) whose pushes and PRs are guarded. */
+  /** owner/repo slugs (lowercase) whose pushes, PRs and new issues are guarded. */
   repos: string[];
   /**
    * Guarded repos whose `main` changes only through pull requests: creating one

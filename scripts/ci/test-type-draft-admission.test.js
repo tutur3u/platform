@@ -59,38 +59,6 @@ for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
   });
 }
 
-test('privileged App admission and required security classification remain available', () => {
-  const app = readWorkflow('auto-ready-for-ci.yaml', { raw: true });
-  assert.ok(app.on.pull_request_target.types.includes('ready_for_review'));
-  assert.match(
-    app.jobs.label.if,
-    /head.repo.id == github.event.pull_request.base.repo.id/
-  );
-  assert.match(app.jobs.label.if, /head.repo.full_name == github.repository/);
-  assert.ok(
-    app.jobs.label.steps.some((step) =>
-      step.uses?.startsWith('actions/create-github-app-token@')
-    )
-  );
-  assert.ok(
-    !app.jobs.label.steps.some((step) =>
-      step.uses?.startsWith('actions/checkout@')
-    )
-  );
-  const classifier = readWorkflow('security-review-classifier.yaml', {
-    raw: true,
-  });
-  assert.equal(classifier.jobs.classify.if, undefined);
-  assert.ok(classifier.on.pull_request_target.types.includes('synchronize'));
-  const checkout = classifier.jobs.classify.steps.find((step) =>
-    step.uses?.startsWith('actions/checkout@')
-  );
-  assert.equal(
-    checkout.with.ref,
-    '${{ github.event.repository.default_branch }}'
-  );
-});
-
 for (const [file, label, reason] of [
   ['type-check.yaml', 'Types', 'no TypeScript workspace is affected'],
   ['turbo-unit-tests.yaml', 'Test', 'documentation-only diff'],

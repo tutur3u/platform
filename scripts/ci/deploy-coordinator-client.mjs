@@ -96,6 +96,13 @@ export function readConfig(env) {
     deploymentId: env.DC_DEPLOYMENT_ID || '',
     failureSafe: env.DC_UPSKII_FAILURE_SAFE === 'true',
     satelliteReceipt: env.DC_SATELLITE_RECEIPT || '',
+    publicationReceipt:
+      env.RUNNER_TEMP &&
+      env.GITHUB_REF?.startsWith('refs/tags/release/') &&
+      /^[a-z0-9-]+$/u.test(env.DC_PROJECT ?? '')
+        ? `${env.RUNNER_TEMP}/${env.DC_PROJECT}-serving-publication.json`
+        : null,
+    releaseRef: env.GITHUB_REF,
     plan: env.DC_PLAN_DIGEST
       ? {
           source: env.DC_PLAN_SOURCE || 'affected-planner',
@@ -499,6 +506,30 @@ export async function heartbeat(
   }
 }
 
+export function confirmedPreWriteFailure(config) {
+  if (!config.publicationReceipt || config.jobStatus !== 'failure')
+    return false;
+  try {
+    const receipt = JSON.parse(readFileSync(config.publicationReceipt, 'utf8'));
+    return (
+      receipt.schema === 2 &&
+      receipt.mode === 'publish' &&
+      receipt.outcome === 'failed' &&
+      receipt.providerWriteStarted === false &&
+      receipt.admissionPending === false &&
+      receipt.app === config.project &&
+      receipt.sourceSha === config.candidateSha &&
+      receipt.run?.ref === config.releaseRef &&
+      receipt.run.event === 'workflow_dispatch' &&
+      receipt.run.attempt === '1' &&
+      config.workerId.startsWith(`${receipt.run.id}:1:`) &&
+      receipt.steps?.at(-1)?.step === 'error'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function finish(
   client,
   { readState, removeState, stopHeartbeat }
@@ -538,7 +569,9 @@ export async function finish(
         outcome === 'failed'
           ? client.config.satelliteReceipt && satelliteOutcome !== 'failed'
             ? 'PUBLISH_OUTCOME_UNKNOWN'
-            : 'JOB_FAILED'
+            : confirmedPreWriteFailure(client.config)
+              ? 'FAILED_BEFORE_WRITE'
+              : 'JOB_FAILED'
           : null,
       ...(client.config.satelliteReceipt && {
         failureSafe: satelliteOutcome === 'failed',

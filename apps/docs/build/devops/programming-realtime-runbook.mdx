@@ -13,7 +13,11 @@ Validate the exact source being proposed with the relevant focused checks. Recor
 
 ## Label-gated heavy PR CI (`ready-for-ci`)
 
-Heavy PR workflows require the `ready-for-ci` label. Add it only after independent review approves the proposed head and the PR is ready to merge. Verify locally or on an authorized development runner beforehand. Unlabelled jobs are skipped; skipped jobs are not executed verification. The label gate and draft status are separate conditions. See the checked-in workflow definitions for the current eligible jobs.
+Only non-draft PRs from the same repository may receive `ready-for-ci`.
+Follow the linked admission rule for internal and outside contributions.
+Merge only after independent approval and successful checks on the
+current revision. Skipped jobs provide no verification. See the
+[CI admission rule](/build/devops/github-actions-runbook#label-gated-heavy-pr-ci-ready-for-ci).
 
 ## Existing-client transition
 

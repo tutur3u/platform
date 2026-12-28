@@ -1,11 +1,9 @@
 import type { WorldObject } from '@tuturuuu/worlds';
-import type { LabsImportableBoard } from '../components/labs/LabsMindImportDialog.tsx';
 import type {
   LabsEconomySummary,
   LabsNpcAgent,
 } from '../components/labs/LabsNpcRosterPanel.tsx';
 import type {
-  LabsAccessStatus,
   ResearchSession,
   SimulationBudget,
 } from '../components/labs/surface-copy.ts';
@@ -43,7 +41,6 @@ export type LabsWorkspaceSnapshot = {
   agents: readonly LabsNpcAgent[];
   economy: LabsEconomySummary | null;
   sessions: readonly ResearchSession[];
-  importableBoards: readonly LabsImportableBoard[];
 };
 
 export type StudioWorkspace = {
@@ -67,17 +64,7 @@ export type WorldsDataSource = {
   ): Promise<void>;
   applyMindPatch(wsId: string, patchId: string): Promise<void>;
   discardMindPatch(wsId: string, patchId: string): Promise<void>;
-  getLabsWorkspace(
-    serverId: string | null,
-    mindWs?: string | null
-  ): Promise<LabsWorkspaceSnapshot>;
-  importMindBoard(
-    serverId: string | null,
-    boardId: string,
-    mindWs?: string | null
-  ): Promise<void>;
-  getLabsAccess(): Promise<LabsAccessStatus>;
-  requestLabsAccess(note: string): Promise<void>;
+  getLabsWorkspace(serverId: string | null): Promise<LabsWorkspaceSnapshot>;
   getStudioWorkspace(wsId: string): Promise<StudioWorkspace>;
   saveStudioDraft(input: {
     wsId: string;
@@ -101,9 +88,6 @@ export const unavailableWorldsData: WorldsDataSource = {
   applyMindPatch: unavailable,
   discardMindPatch: unavailable,
   getLabsWorkspace: unavailable,
-  importMindBoard: unavailable,
-  getLabsAccess: unavailable,
-  requestLabsAccess: unavailable,
   getStudioWorkspace: unavailable,
   saveStudioDraft: unavailable,
   generateStudioDraft: unavailable,

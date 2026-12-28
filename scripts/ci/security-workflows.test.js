@@ -9,7 +9,6 @@ const source = (file) => fs.readFileSync(path.join(workflowsDir, file), 'utf8');
 const expression = (body) => `\${{ ${body} }}`;
 const triggers = (workflow) => workflow.on ?? workflow.true;
 
-const classifier = readWorkflow('security-review-classifier.yaml');
 const codeql = readWorkflow('codeql.yml');
 const checks = readWorkflow('security-checks.yaml');
 
@@ -22,51 +21,6 @@ test('dependency audit pins the Bun version and its official linux-x64 archive c
         'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c',
     },
     'Upgrade both pins from the release SHASUMS256.txt for bun-linux-x64.zip'
-  );
-});
-
-test('security review classifier never touches pull request content', () => {
-  assert.deepEqual(Object.keys(triggers(classifier)), ['pull_request_target']);
-  for (const type of ['opened', 'synchronize', 'edited', 'unlabeled']) {
-    assert.ok(triggers(classifier).pull_request_target.types.includes(type));
-  }
-  assert.deepEqual(classifier.permissions, { contents: 'read' });
-  assert.deepEqual(Object.keys(classifier.jobs), ['classify']);
-  const job = classifier.jobs.classify;
-  assert.deepEqual(job.permissions, {
-    checks: 'write',
-    contents: 'read',
-    issues: 'write',
-    'pull-requests': 'write',
-  });
-  const [checkout, setupNode, classify, ...rest] = job.steps;
-  assert.deepEqual(rest, []);
-  assert.match(checkout.uses, /^actions\/checkout@[0-9a-f]{40}$/u);
-  assert.equal(
-    checkout.with.ref,
-    expression('github.event.repository.default_branch')
-  );
-  assert.equal(checkout.with['persist-credentials'], false);
-  assert.deepEqual(checkout.with['sparse-checkout'].trim().split('\n'), [
-    'scripts/ci/security-paths.js',
-    'scripts/ci/security-review-classification.js',
-  ]);
-  assert.match(setupNode.uses, /^actions\/setup-node@[0-9a-f]{40}$/u);
-  assert.equal(
-    classify.run,
-    'node scripts/ci/security-review-classification.js'
-  );
-  const text = source('security-review-classifier.yaml');
-  assert.doesNotMatch(text, /secrets\./u);
-  assert.doesNotMatch(text, /uses: \.\//u);
-  assert.doesNotMatch(
-    text,
-    /head\.ref|merge_commit_sha|bun install|npm (?:ci|install)/u
-  );
-  // The head SHA is only data for the check run, never a checkout ref.
-  assert.equal(
-    classify.env.HEAD_SHA,
-    expression('github.event.pull_request.head.sha')
   );
 });
 
@@ -169,7 +123,7 @@ test('CodeQL runs on pull requests and protected pushes with the extended suite'
 });
 
 test('security checks keep one daily timer and a weekly deep pass', () => {
-  const schedules = [classifier, codeql, checks].flatMap(
+  const schedules = [codeql, checks].flatMap(
     (workflow) => triggers(workflow).schedule ?? []
   );
   assert.deepEqual(schedules, [{ cron: '0 2 * * *' }]);
@@ -419,7 +373,7 @@ test('no checkout-local selector or helper can skip or decide a security gate', 
 // same-named "Security review" check through GITHUB_TOKEN, and every such
 // check comes from the shared github-actions app. Until a dedicated GitHub App
 // writes the check (a repository-setting decision, see security-cadence.mdx),
-// only the three Security review writers may request checks: write.
+// only the two Security review writers may request checks: write.
 // Permission grants parsed as YAML (workflow and job level, block or inline
 // mappings, quoted values); run: scripts are never inspected.
 function permissionScopes(workflow) {
@@ -454,7 +408,6 @@ test('only the Security review writers can write check runs', () => {
     }
   }
   assert.deepEqual(writers, [
-    'security-review-classifier.yaml',
     'security-review-reclassify.yaml',
     'security-review-sweep.yaml',
   ]);

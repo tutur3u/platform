@@ -36,7 +36,12 @@ import {
 } from './main-follow-tagger-ssh.mjs';
 
 import { defaultGit } from './main-follow-enqueue.mjs';
-import { matchesPlan, verifyMigrations } from './main-follow-hourly.mjs';
+import { verifyPublisherFailure } from './main-follow-failure.mjs';
+import {
+  checkedApps,
+  matchesPlan,
+  verifyMigrations,
+} from './main-follow-hourly.mjs';
 
 export {
   assertAllowedDispatchTarget,
@@ -412,6 +417,7 @@ async function makeCoordinatorHttp(env) {
       : { ok: false, code: parsed?.error ?? `HTTP_${res.status}` };
   };
   return {
+    state: () => call('GET', '/state'),
     claim: (body) => call('POST', '/claim', body),
     verifyStop: (body) => call('POST', '/verify-stop', body),
     confirm: (body) => call('POST', '/confirm', body),
@@ -506,6 +512,18 @@ async function main() {
     return;
   }
 
+  if (stepArg === 'verify-failure') {
+    const state = await coordinator.state();
+    verifyPublisherFailure(
+      checkedApps({ ok: state.ok, body: state.value }),
+      env
+    );
+    console.warn(
+      '::warning::Publication failed before provider writes. Holding ' +
+        env.MAIN_FOLLOW_SELECTED
+    );
+    return;
+  }
   if (stepArg === 'report') {
     const { planned } = JSON.parse(readFileSync(planFile, 'utf8'));
     const results = existsSync(resultsFile)

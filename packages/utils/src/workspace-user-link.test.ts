@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   createClient: vi.fn(),
+  resolveWorkspaceIdForPrincipal: vi.fn(),
   verifyWorkspaceMembershipType: vi.fn(),
 }));
 
@@ -12,10 +13,12 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createClient: mocks.createClient,
 }));
 vi.mock('./workspace-helper', () => ({
+  resolveWorkspaceIdForPrincipal: mocks.resolveWorkspaceIdForPrincipal,
   verifyWorkspaceMembershipType: mocks.verifyWorkspaceMembershipType,
 }));
 
 import {
+  getOutsiderWorkspaceId,
   getUserGroupRoles,
   getWorkspaceUserLinkForUser,
 } from './workspace-user-link';
@@ -149,6 +152,65 @@ describe('getUserGroupRoles', () => {
     );
     answer(null, new Error('Database unavailable'));
     await expect(getUserGroupRoles('workspace-1', 'person')).rejects.toThrow(
+      'Database unavailable'
+    );
+  });
+});
+
+describe('getOutsiderWorkspaceId', () => {
+  const missing = { error: 'membership_missing', ok: false };
+  const found = { data: { creator_id: 'owner' }, error: null };
+  const answer = (membership: unknown, workspace: unknown) => {
+    const query = {
+      eq: () => query,
+      select: () => query,
+      single: async () => workspace,
+    };
+    mocks.createAdminClient.mockResolvedValue({ from: () => query });
+    mocks.resolveWorkspaceIdForPrincipal.mockResolvedValue('workspace-1');
+    mocks.verifyWorkspaceMembershipType.mockResolvedValue(membership);
+  };
+
+  it('gives the id for a person outside the workspace', async () => {
+    answer(missing, found);
+    await expect(getOutsiderWorkspaceId('alpha', 'person')).resolves.toBe(
+      'workspace-1'
+    );
+    expect(mocks.verifyWorkspaceMembershipType).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        requiredType: 'ANY',
+        userId: 'person',
+        wsId: 'workspace-1',
+      })
+    );
+  });
+
+  it.each([
+    ['a member', { membershipType: 'MEMBER', ok: true }, found],
+    ['a guest', { membershipType: 'GUEST', ok: true }, found],
+    [
+      'a failed membership lookup',
+      { error: 'membership_lookup_failed', ok: false },
+      found,
+    ],
+    ['the creator', missing, { data: { creator_id: 'person' }, error: null }],
+    ['an unknown workspace', missing, { data: null, error: null }],
+    [
+      'a failed workspace lookup',
+      missing,
+      { data: null, error: new Error('Database unavailable') },
+    ],
+  ])('gives nothing for %s', async (_name, membership, workspace) => {
+    answer(membership, workspace);
+    await expect(getOutsiderWorkspaceId('alpha', 'person')).resolves.toBeNull();
+  });
+
+  it('passes on a failed address lookup', async () => {
+    answer(missing, found);
+    mocks.resolveWorkspaceIdForPrincipal.mockRejectedValue(
+      new Error('Database unavailable')
+    );
+    await expect(getOutsiderWorkspaceId('alpha', 'person')).rejects.toThrow(
       'Database unavailable'
     );
   });

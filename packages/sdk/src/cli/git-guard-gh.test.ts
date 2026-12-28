@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -120,6 +121,118 @@ describe('checkGhInvocation', () => {
     expect(
       await check(['api', `repos/${repo}/git/refs/heads/main`], [repo])
     ).toBeNull();
+  });
+
+  it('reads the host and path of a full gh api address', async () => {
+    const repo = 'tutur3u/platform';
+    const ref = `repos/${repo}/git/refs/heads/main`;
+    const remove = (address: string) =>
+      check(['api', '-X', 'DELETE', address], []);
+    for (const address of [
+      ref,
+      `/${ref}?x=1`,
+      `https://api.github.com/${ref}`,
+      `https://api.github.com:443/${ref}`,
+      `https://api.github.com:8443/${ref}`,
+      `http://api.github.com/${ref}`,
+      `HTTPS://API.GitHub.com/${ref}`,
+      `https://api.github.com./${ref}`,
+      `https://name@api.github.com/${ref}`,
+      `https://name:word@api.github.com:443/${ref}/`,
+      `https://api.github.com//${ref}#x`,
+      `https://api.github.com/repos/a/../tutur3u/platform/git/refs/heads/main`,
+    ])
+      expect(await remove(address), address).toBe(repo);
+    // Other hosts never reach the guarded repository.
+    for (const address of [
+      `https://api.github.com.example.org/${ref}`,
+      `https://api.github.com@example.org/${ref}`,
+      `https://example.org/api.github.com/${ref}`,
+    ])
+      expect(await remove(address), address).toBeNull();
+    expect(
+      await remove(`https://api.github.com:443/repos/${repo}/git/refs/heads/x`)
+    ).toBeNull();
+  });
+
+  it('refuses a writing gh api call with an unreadable address', async () => {
+    for (const address of [
+      'https://',
+      'https://api.github.com:port/repos/a/b/pulls',
+      'https://example.org\\@api.github.com/repos/a/b/pulls',
+      'https://api.github.com/repos/a/b/pulls/%zz',
+    ]) {
+      for (const method of ['DELETE', 'POST', 'PATCH'])
+        expect(await check(['api', '-X', method, address], []), address).toBe(
+          'unknown'
+        );
+      expect(await check(['api', address], []), address).toBeNull();
+    }
+  });
+
+  it('keeps ordinary writes with a space in the path open', async () => {
+    const label = 'repos/tutur3u/platform/labels/good first issue';
+    expect(await check(['api', '-X', 'DELETE', label], [])).toBeNull();
+    const colon = 'repos/tutur3u/platform/labels/area:web';
+    expect(await check(['api', '-X', 'DELETE', colon], [])).toBeNull();
+  });
+
+  it('reads full addresses for PR creation as well', async () => {
+    const post = (address: string, ...rest: string[]) =>
+      check(['api', '-X', 'POST', address, ...rest], []);
+    const pulls = 'repos/upskii/platform/pulls';
+    for (const address of [
+      pulls,
+      `https://api.github.com/${pulls}`,
+      `https://api.github.com:443/${pulls}/`,
+    ])
+      expect(await post(address), address).toBe('upskii/platform');
+    expect(await post(`https://example.org/${pulls}`)).toBeNull();
+    expect(
+      await post('https://api.github.com/repos/tutur3u/platform/pulls')
+    ).toBeNull();
+    const query = 'query=mutation{createPullRequest(input:{}){}}';
+    for (const address of ['/graphql', 'https://api.github.com:443/graphql'])
+      expect(await post(address, '-f', query), address).toBe('unknown');
+  });
+
+  it('reads the repository of a REST pull request like gh does', async () => {
+    const post = (path: string, remotes: string[] = []) =>
+      check(['api', '-X', 'POST', path], remotes);
+    const upskii = 'upskii/platform';
+    for (const path of [
+      'repos/{owner}/{repo}/pulls',
+      'repos/:owner/:repo/pulls',
+      'repos/upskii/{repo}/pulls',
+    ])
+      expect(await post(path, [upskii]), path).toBe(upskii);
+    expect(await post('repositories/1231045458/pulls')).toBe(upskii);
+    expect(await post('repositories/536896722/pulls')).toBeNull();
+    expect(await post('repositories/1/pulls', [upskii])).toBeNull();
+    const flagFirst = ['pr', '--title', 'x', 'create'];
+    expect(await check(flagFirst, [upskii])).toBe(upskii);
+  });
+
+  it('reads a GraphQL pull request from a file and from stdin', async () => {
+    const query = 'mutation{createPullRequest(input:{}){}}';
+    const file = join(home, 'pull.graphql');
+    writeFileSync(file, query);
+    const run = (argv: string[], stdin?: string) =>
+      checkGhInvocation({
+        argv: ['api', 'graphql', ...argv],
+        stdin,
+        home,
+        remotes: ['upskii/platform'],
+        env: {},
+        stderr: () => {},
+      });
+    expect(await run(['-F', `query=@${file}`])).toBe('upskii/platform');
+    expect(await run(['--input', file])).toBe('upskii/platform');
+    expect(await run(['--input', '-'], query)).toBe('upskii/platform');
+    expect(await run(['-F', 'query=@/dev/stdin'], query)).toBe(
+      'upskii/platform'
+    );
+    expect(await run(['--input', '-'], 'query{viewer{login}}')).toBeNull();
   });
 
   it('refuses GraphQL PR creation when the repository is unknown', async () => {
@@ -299,6 +412,48 @@ suite('gh shim (installed)', { timeout: 60_000 }, () => {
     expect(gh(['pr', 'create', '-R', 'someone/else']).stdout).toBe(
       'REAL GH pr create -R someone/else\n'
     );
+  });
+
+  it('has its own logged exception while ttr is missing', () => {
+    const guardHome = join(root, 'guard');
+    const shim = join(guardHome, 'bin', 'gh');
+    const working = readFileSync(shim, 'utf8');
+    const forPush = join(guardHome, 'allow-when-broken-push');
+    const forGh = join(guardHome, 'allow-when-broken-gh');
+    writeFileSync(
+      shim,
+      working.replace(/^entry=.*$/mu, `entry='${join(root, 'gone.js')}'`)
+    );
+    writeFileSync(forPush, 'USER: push\n');
+    const secret = ['-H', 'Authorization: synthetic'];
+    const read = ['api', 'repos/Upskii/platform/pulls', ...secret];
+    const refused = gh(read);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(forGh);
+    expect(existsSync(forPush)).toBe(true);
+    const last = () =>
+      readFileSync(join(guardHome, 'log.jsonl'), 'utf8')
+        .trim()
+        .split('\n')
+        .at(-1)!;
+    for (const [args, command] of [
+      [read, 'api repos/Upskii/platform/pulls'],
+      [['api', 'https://u:synthetic@api.github.com/x'], 'api'],
+      [['pr', 'create', '--fill'], 'pr create'],
+    ] as const) {
+      writeFileSync(forGh, 'USER: test\n');
+      expect(gh([...args]).stdout).toBe(`REAL GH ${args.join(' ')}\n`);
+      expect(JSON.parse(last())).toMatchObject({
+        event: 'override-consumed',
+        code: 'guard-failed',
+        repo: 'upskii/platform',
+        command,
+      });
+      expect(last()).not.toContain('synthetic');
+      expect(gh([...args]).status).toBe(1);
+    }
+    rmSync(forPush);
+    writeFileSync(shim, working);
   });
 
   it('reports the shim as active in status', () => {

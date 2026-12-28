@@ -282,8 +282,8 @@ fleet versions; verify those separately before claiming runtime acceptance.
 
 - Focused non-build tests needed to validate authorized work may run. Builds and setup-triggered builds run in CI only. Do not run development servers for verification; browser/runtime checks use the exact CI artifact, a staged 0% Cloudflare Worker version, or a local production build and server only on build-allowed validation hosts (never a low-disk workstation or a production host), stopped by exact PID afterwards. Exceptions: an explicit owner request or local Cloudflare realtime/Durable Object `wrangler dev` verification. Deployment authority stays separate.
 - For TypeScript, JavaScript, root scripts, or repo config changes, run focused non-build checks locally; do not run local `bun validate`.
-- Run `bun check:changed` before every push. It maps changed paths to Oxc, branch-name, generated-inventory, guard, related-test, affected type-check and Flutter checks without builds, queues heavy steps through ttr, and treats cold-`dist` type errors outside changed files as advisory. Missing imports never demote real changed-file errors such as TS2322; only implicit-any follow-ons may be softened. Affected packages come from `turbo run type-check test --dry=json --filter=...[merge-base]`; that dry run does not execute tasks. Type-check stays `tsc --noEmit`. If the dry command fails, shared packages keep reverse-dependent selection. Vitest steps use `vitest related` on the changed source files with `--maxWorkers=2`. Node tests stay on `node --test --test-concurrency=2`. Oxfmt and Oxlint stay on the changed files. `ttr check` runs this gate with `VITEST_MAX_WORKERS=2` and `TURBO_CONCURRENCY=2`, and refuses the M4 hub (hostname `Mac-Mini-M4` or host id `m4`) with exit 2. Remote Turbo cache is used only when `TURBO_TOKEN` and `TURBO_TEAM` are already set. `type-check:slice` is the build-free cached task (`dependsOn: []`); the gate does not execute it. Root/shared configs explicitly require CI. Hook mode refuses dirty tracked content and untracked inputs in selected workspaces/reverse dependents and parent directories of selected script tests. Git paths are NUL-delimited; reject only option-like repository/workspace-relative prefixes, preserving internal dash route directories. Shared config coverage notices include Bun/npm, root Vitest and Oxc configs. Extend [`scripts/check-changed/plan.js`](../../../../../scripts/check-changed/plan.js) with tests when a new cheap CI failure class appears; see [pre-push checks](../../../../../apps/docs/build/development-tools/pre-push-checks.mdx).
-- Partition related tests by runner before planning commands. Parse runtime imports from syntax with the pinned root parser; fixture strings, template text, comments, regular expressions and type-only imports must not select a runner. Actual `node:test` imports or the owning package's `node --test` script select native tests; explicit runtime Vitest imports override that package default. Cover both directions and the SDK portable-build fixture in [`scripts/check-changed-runners.test.js`](../../../../../scripts/check-changed-runners.test.js). Never send the same file to both runners or suppress real failures as empty discovery. Hook mode validates every pushed branch destination from Git stdin; without push refs, local `tmp/` branches may validate a configured tracking branch, printing both names; untracked temporary branches and ordinary invalid local names still fail. Published branch names remain CI-gated.
+- Run `bun check:changed` before every push. It maps changed paths to Oxc, generated-inventory, guard, related-test, affected type-check and Flutter checks without builds, queues heavy steps through ttr, and treats cold-`dist` type errors outside changed files as advisory. Missing imports never demote real changed-file errors such as TS2322; only implicit-any follow-ons may be softened. Affected packages come from `turbo run type-check test --dry=json --filter=...[merge-base]`; that dry run does not execute tasks. Type-check stays `tsc --noEmit`. If the dry command fails, shared packages keep reverse-dependent selection. Vitest steps use `vitest related` on the changed source files with `--maxWorkers=2`. Node tests stay on `node --test --test-concurrency=2`. Oxfmt and Oxlint stay on the changed files. `ttr check` runs this gate with `VITEST_MAX_WORKERS=2` and `TURBO_CONCURRENCY=2`, and refuses the M4 hub (hostname `Mac-Mini-M4` or host id `m4`) with exit 2. Remote Turbo cache is used only when `TURBO_TOKEN` and `TURBO_TEAM` are already set. `type-check:slice` is the build-free cached task (`dependsOn: []`); the gate does not execute it. Root/shared configs explicitly require CI. Hook mode refuses dirty tracked content and untracked inputs in selected workspaces/reverse dependents and parent directories of selected script tests. Git paths are NUL-delimited; reject only option-like repository/workspace-relative prefixes, preserving internal dash route directories. Shared config coverage notices include Bun/npm, root Vitest and Oxc configs. Extend [`scripts/check-changed/plan.js`](../../../../../scripts/check-changed/plan.js) with tests when a new cheap CI failure class appears; see [pre-push checks](../../../../../apps/docs/build/development-tools/pre-push-checks.mdx).
+- Partition related tests by runner before planning commands. Parse runtime imports from syntax with the pinned root parser; fixture strings, template text, comments, regular expressions and type-only imports must not select a runner. Actual `node:test` imports or the owning package's `node --test` script select native tests; explicit runtime Vitest imports override that package default. Cover both directions and the SDK portable-build fixture in [`scripts/check-changed-runners.test.js`](../../../../../scripts/check-changed-runners.test.js). Never send the same file to both runners or suppress real failures as empty discovery. Hook mode checks pushed objects and branch tips regardless of naming convention.
 - tsrs (Rust TypeScript port) is advisory only: the gate defaults to tsc until seeded-error qualification, and explicit tsrs runs always retain tsc confirmation. Gate each project through TSRS_PROJECTS and print exact diagnostic-key differences as advisory output even when tsc passes. Resolve tsrs only for plans including a qualified project, disable npm lifecycle scripts, and use only an existing TSRS_BIN in hook mode, and `tsrs-shadow.yaml` records main-push parity. Keep `tsc` as the required gate until the [promotion criteria](../../../../../apps/docs/build/development-tools/tsrs-shadow-type-check.mdx#promotion-criteria) hold; tsrs currently tracks TypeScript 7.1 semantics and lacks `--showConfig`.
 - Use focused package-local tests, then applicable exact-commit CI checks.
 - Make nested CLI fixtures provide private Bun, bunx and Node launchers; CI's Bun bootstrap installs only Bun. Keep `resources-test-fixtures.ts` outside portable SDK staging as well as the no-emit type-check input, so fixture hooks never become public dependencies. Qualification controls must cover the actual source closure and both process-helper source/test workflow triggers.
@@ -613,15 +613,10 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   the owned disposable Redis fixture ([`scripts/fleet-ci/with-redis.sh`](../../../../../scripts/fleet-ci/with-redis.sh)) for
   Web units outside hosted CI. The changed-file gate selects related checks
   and can miss repository-wide enrollment and route-registry assertions.
-- Use `bun git-release-please` from a clean `main` checkout to merge the latest
-  `release-please--branches--production` branch. The helper fetches the bot
-  branch, merges without committing, syncs the platform badge version files from
-  `platform-version.txt`, runs `bun ff`, stages the resolved merge, then runs
-  `bun validate` directly before the merge commit lands. If the staged release
-  merge includes `apps/mobile` paths, the helper also runs `bun check:mobile`.
-  If a manual merge is already in progress, run
-  `bun release:sync-platform-version` before staging the resolved
-  `TUTURUUU_PLATFORM_VERSION` files.
+- For an authorized release, follow the [version PR procedure](../../../../../apps/docs/build/devops/environments-release-flow.mdx#version-pull-requests).
+  Prepare generated files on a work branch. When the platform version changes,
+  run `bun release:sync-platform-version` there and verify the badge and test
+  expectation before review. Squash-merge the checked PR into `main`.
 - A CI job that runs `bun validate` (or any turbo `test` task) on a fresh checkout
   must first build the dist-only packages, the way `codecov.yaml` and
   `release-please-auto-merge.yaml` do:
@@ -661,12 +656,9 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   planner and the next Release Please run. Gate any workflow that will push
   protected branches on the secret being present, before the expensive steps —
   discovering it after `bun validate` wastes ~40 minutes per run.
-- Any CI job that runs `bun git-release-please` needs a Flutter toolchain
-  (`subosito/flutter-action@v2`, pinned to the same version as `mobile.yaml`,
-  plus `flutter pub get` in `apps/mobile`). Release Please bumps
-  `apps/mobile/pubspec.yaml` on every release, so `touchesMobile()` is always
-  true and `bun check:mobile` always runs; `flutter pub get` also covers the
-  `generate: true` gen-l10n step that `flutter-analyze` needs.
+- When a version PR changes `apps/mobile`, use the pinned Flutter toolchain
+  from `mobile.yaml` and run `flutter pub get` in `apps/mobile` before
+  `bun check:mobile` so generated localizations are available.
 - Exclude `release-please--branches--**--release-notes` metadata branches from
   Oxc's native push trigger, while preserving validation for real release PR
   branches and manual dispatch. Overflow branch creation briefly reuses the
@@ -945,11 +937,12 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   Required checks need a job-level `check-ci` skip instead. Moving PR CI to
   self-hosted fleet runners is a follow-up and is not adopted. See the
   [runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#hosted-runner-reservation-and-pr-queue-pressure).
-- Lanes push once after exact-head local gates pass. Batch review fixes rather
-  than pushing many small commits during review loops. Heavy PR jobs require
-  `ready-for-ci`; add it only after independent review APPROVES and the PR is
-  merge-ready (`gh pr edit <n> --add-label ready-for-ci`). An exact-head local
-  pass still counts as green under the speed grant. A new push to a labelled PR
+- Batch review fixes. Follow the [CI admission rule](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#label-gated-heavy-pr-ci-ready-for-ci).
+  Apply `ready-for-ci` only to non-draft PRs from the same repository.
+  Follow the linked rule for internal and outside contributions. Both paths
+  require independent approval and green checks on the current revision before
+  squash merge. Keep the public-content review before each branch push.
+  A new push to a labelled PR
   reruns CI and supersedes the old run. Retrigger without a push by removing and
   re-adding the label; `gh run rerun` replays the original event, so a
   pre-label run stays skipped. Most heavy workflows admit by label presence.

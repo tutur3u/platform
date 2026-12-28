@@ -20,9 +20,17 @@ process.umask(0o077);
 const E = process.env;
 assert.equal(E.GITHUB_ACTIONS, 'true');
 assert.equal(E.RUNNER_ENVIRONMENT, 'github-hosted');
-assert.equal(E.GITHUB_EVENT_NAME, 'workflow_dispatch');
-assert.equal(E.GITHUB_REF, 'refs/heads/main');
-assert.equal(E.GITHUB_REF_PROTECTED, 'true');
+// A rehearsal runs from a pull request without secrets or builds. Every other
+// mode runs only from a manual dispatch on protected main.
+const rehearsal = process.argv[2] === 'rehearse';
+assert.equal(
+  E.GITHUB_EVENT_NAME,
+  rehearsal ? 'pull_request' : 'workflow_dispatch'
+);
+if (!rehearsal) {
+  assert.equal(E.GITHUB_REF, 'refs/heads/main');
+  assert.equal(E.GITHUB_REF_PROTECTED, 'true');
+}
 assert.equal(E.GITHUB_REPOSITORY, 'tutur3u/platform');
 assert.equal(process.arch, 'arm64');
 assert.equal(process.platform, 'darwin');
@@ -43,7 +51,8 @@ const pins = JSON.parse(
   readFileSync(new URL('./continuity-pins.json', import.meta.url), 'utf8')
 );
 const names = ['old', 'new'];
-// Named in the public log on failure: tool, first argument and exit status only.
+// Added to the public failure line. Holds tool and keychain call names, counts,
+// statuses and file names, never a secret, path or tool output.
 let failed = '';
 function run(file, args, options = {}) {
   const result = spawnSync(file, args, {
@@ -143,11 +152,17 @@ const security = (...args) => run('/usr/bin/security', args);
 function selection() {
   for (const op of ['list-keychains', 'default-keychain']) {
     const value = security(op, '-d', 'user');
-    assert.ok(value === '"' + chain + '"' || value === chain);
+    const own = value === '"' + chain + '"' || value === chain;
+    // Entry count and file name only, both from the throwaway profile.
+    if (!own)
+      failed = ` (${op}: ${value ? value.split('\n').length : 0} entries, ${value.replaceAll('"', '').split('/').pop()})`;
+    assert.ok(own);
   }
 }
 function setup() {
   mkdirSync(join(profile, 'Library/Keychains'), { recursive: true });
+  // `security` saves the search list and default keychain here.
+  mkdirSync(join(profile, 'Library/Preferences'), { recursive: true });
   const password = randomBytes(24).toString('hex');
   security('create-keychain', '-p', password, chain);
   for (const op of ['list-keychains', 'default-keychain'])
@@ -289,10 +304,66 @@ async function check() {
     { flag: 'wx' }
   );
 }
+async function rehearse() {
+  mkdirSync(root);
+  for (const dir of [profile, env.TMPDIR, evidence]) mkdirSync(dir);
+  // A throwaway identity and invented bytes stand in for the pinned builds.
+  run('/usr/bin/tar', [
+    '-xzf',
+    join(temp, 'age.tar.gz'),
+    '-C',
+    temp,
+    'age/age-keygen',
+  ]);
+  const identity = run(join(temp, 'age/age-keygen'), []);
+  const pub = /public key: (age1[a-z0-9]+)/u.exec(identity)[1];
+  const sample = join(root, 'sample');
+  writeFileSync(sample, randomBytes(64));
+  run(age, ['-r', pub, '-o', sample + '.age', sample]);
+  run(age, ['-d', '-i', '-', '-o', sample + '.out', sample + '.age'], {
+    input: identity + '\n',
+  });
+  assert.equal(await sum(sample + '.out'), await sum(sample));
+  setup();
+  selection();
+  quiet();
+  // With no app to find, the observer must pass its runner and Accessibility
+  // checks and then stop at the app identity.
+  const probe = join(root, 'probe');
+  mkdirSync(probe);
+  spawnSync(
+    join(temp, 'observe'),
+    [
+      'save',
+      String(process.pid),
+      join(root, appName + '.app'),
+      'Apricot 00000000',
+      probe,
+    ],
+    {
+      env: {
+        ...env,
+        GITHUB_ACTIONS: 'true',
+        RUNNER_ENVIRONMENT: E.RUNNER_ENVIRONMENT,
+      },
+      stdio: 'ignore',
+      timeout: 90000,
+    }
+  );
+  const events = readFileSync(join(probe, 'save.events'), 'utf8');
+  const last = events.trim().split('\n').at(-1).split(' ').slice(2).join(' ');
+  failed = ` (observer: ${last})`;
+  assert.equal(last, 'STOP app-identity');
+  failed = '';
+  writeFileSync(join(evidence, 'save.events'), events);
+  seal();
+  assert.ok(existsSync(join(temp, 'observations.tar.age')));
+  console.log('Rehearsal reached the first app start.');
+}
 try {
   const mode = process.argv[2];
-  assert.ok(['prepare', 'check', 'seal'].includes(mode));
-  await { prepare, check, seal }[mode]();
+  assert.ok(['prepare', 'check', 'seal', 'rehearse'].includes(mode));
+  await { prepare, check, seal, rehearse }[mode]();
 } catch (error) {
   const line =
     [...String(error?.stack).matchAll(/continuity\.mjs:(\d+)/gu)]
