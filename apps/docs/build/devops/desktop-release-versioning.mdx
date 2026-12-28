@@ -144,7 +144,14 @@ search is bounded to 100 commits and 100 recent pushes per workflow. Missing
 evidence blocks approval. A manual run must qualify at its exact requested
 commit. The package records the selected source even when the scheduler ran
 on a later commit. Protected jobs recheck the selected source and inspect the
-signed, notarized package before encrypting it.
+signed, notarized package before encrypting it. Admission refuses an older
+source if the comparison reports 300 or more files or the release inputs
+differ. A later qualifying push can clear this hold.
+
+Only confirmed publication establishes the delivery baseline. Assisted builds
+and attempts that skipped the write leave pending changes eligible for the
+next schedule. If a write started and its outcome is uncertain, compare the
+current authenticated feed with the intended offer before resuming.
 
 Keep owner delivery disabled until the pinned receiver has passed its assisted
 installation. Configure the approval environment for protected main only.

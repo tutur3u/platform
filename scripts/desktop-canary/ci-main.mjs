@@ -177,27 +177,37 @@ export async function shouldBuild(env, read = get) {
         (step) =>
           step.name === 'Verify the signed ZIP and encrypt for one device'
       );
+      // Assisted builds never establish a delivery baseline. Continue through
+      // them so they cannot hide a write whose outcome is still unknown.
+      if (!seal && !approvals.length) continue;
       if (approvals.length !== 1 || !seal)
         throw new Error('Reconcile unknown delivery status');
       const [approval] = approvals;
-      if (seal.conclusion === 'success') {
-        if (
-          approval.conclusion !== 'success' ||
-          !approval.steps?.some(
-            (step) =>
-              step.name ===
-                'Revalidate the offer and replace only the private feed snapshot' &&
-              step.conclusion === 'success'
-          )
-        )
-          throw new Error(
-            'Reconcile incomplete owner delivery before another scheduled write'
-          );
-      } else if (
-        seal.conclusion !== 'skipped' ||
-        approval.conclusion !== 'skipped'
+      if (seal.conclusion === 'skipped' && approval.conclusion === 'skipped')
+        continue;
+      const writes =
+        approval.steps?.filter(
+          (step) =>
+            step.name ===
+            'Revalidate the offer and replace only the private feed snapshot'
+        ) ?? [];
+      if (seal.conclusion !== 'success' || writes.length > 1)
+        throw new Error('Reconcile inconsistent delivery status');
+      if (approval.conclusion === 'skipped' && !writes.length) continue;
+      if (writes.length !== 1)
+        throw new Error('Reconcile missing publication evidence');
+      if (
+        writes[0].conclusion === 'skipped' &&
+        approval.conclusion !== 'success'
       )
-        throw new Error('Inconsistent delivery status');
+        continue;
+      if (
+        writes[0].conclusion !== 'success' ||
+        approval.conclusion !== 'success'
+      )
+        throw new Error(
+          'Reconcile uncertain owner delivery before another scheduled write'
+        );
     }
     const marker = signer.steps?.find((step) =>
       step.name.startsWith('Record Canary source ')

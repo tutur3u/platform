@@ -750,7 +750,7 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   assert.match(withdraw, /ci-approval\.mjs withdraw/u);
 });
 
-test('a sealed artifact without confirmed publication requires reconciliation', async () => {
+test('only confirmed delivery counts and uncertain writes require reconciliation', async () => {
   const sha = 'f'.repeat(40);
   const env = {
     GITHUB_REPOSITORY: 'tutur3u/platform',
@@ -762,44 +762,81 @@ test('a sealed artifact without confirmed publication requires reconciliation', 
     GITHUB_RUN_ID: '44',
     CANARY_OWNER_ENABLED: 'true',
   };
-  const read = (conclusion) => async (path) => {
-    if (path === 'branches/main')
-      return { name: 'main', protected: true, commit: { sha } };
-    if (path.startsWith('actions/workflows/'))
+  const read =
+    (conclusion, assisted = false) =>
+    async (path) => {
+      if (path === 'branches/main')
+        return { name: 'main', protected: true, commit: { sha } };
+      if (path.startsWith('actions/workflows/'))
+        return {
+          total_count: assisted ? 3 : 2,
+          workflow_runs: [
+            { id: 44 },
+            ...(assisted
+              ? [
+                  {
+                    id: 45,
+                    head_sha: sha,
+                    head_branch: 'main',
+                    status: 'completed',
+                  },
+                ]
+              : []),
+            { id: 43, head_sha: sha, head_branch: 'main', status: 'completed' },
+          ],
+        };
+      if (path.includes('/45/jobs'))
+        return {
+          total_count: 2,
+          jobs: [
+            {
+              name: 'canary-sign',
+              conclusion: 'success',
+              steps: [
+                {
+                  name: 'Verify the signed ZIP and encrypt for one device',
+                  conclusion: 'skipped',
+                },
+              ],
+            },
+            { name: 'canary-approval', conclusion: 'skipped' },
+          ],
+        };
       return {
         total_count: 2,
-        workflow_runs: [
-          { id: 44 },
-          { id: 43, head_sha: sha, head_branch: 'main', status: 'completed' },
+        jobs: [
+          {
+            name: 'canary-sign',
+            conclusion: 'success',
+            steps: [
+              {
+                name: 'Verify the signed ZIP and encrypt for one device',
+                conclusion: 'success',
+              },
+            ],
+          },
+          {
+            name: 'canary-approval',
+            conclusion,
+            steps: [
+              {
+                name: 'Revalidate the offer and replace only the private feed snapshot',
+                conclusion,
+              },
+            ],
+          },
         ],
       };
-    return {
-      total_count: 2,
-      jobs: [
-        {
-          name: 'canary-sign',
-          conclusion: 'success',
-          steps: [
-            {
-              name: 'Verify the signed ZIP and encrypt for one device',
-              conclusion: 'success',
-            },
-          ],
-        },
-        {
-          name: 'canary-approval',
-          conclusion,
-          steps: [
-            {
-              name: 'Revalidate the offer and replace only the private feed snapshot',
-              conclusion,
-            },
-          ],
-        },
-      ],
     };
-  };
-  for (const status of ['skipped', 'failure', 'cancelled'])
+  for (const assisted of [false, true]) {
+    assert.equal(await shouldBuild(env, read('skipped', assisted)), true);
+    await assert.rejects(
+      shouldBuild(env, read('failure', assisted)),
+      /Reconcile/
+    );
+    assert.equal(await shouldBuild(env, read('success', assisted)), false);
+  }
+  for (const status of ['failure', 'cancelled'])
     await assert.rejects(shouldBuild(env, read(status)), /Reconcile/);
   assert.equal(await shouldBuild(env, read('success')), false);
 });
