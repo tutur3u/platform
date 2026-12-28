@@ -39,7 +39,7 @@ The basic structure of a conventional commit is:
 ### Types
 
 The [commit-type list](https://github.com/tutur3u/platform/blob/main/scripts/ci/commit-types.js)
-defines the types accepted in commit subjects. Branch names use the separate
+defines the types accepted in commit subjects. Branch names can use the suggested
 prefixes in [Conventional Branches](#conventional-branches).
 
 | Type       | Description                                     | Example                                          |
@@ -107,7 +107,8 @@ The basic structure is:
 
 ### Branch Types
 
-Tuturuuu uses the following branch types:
+These prefixes are optional. CI and local pre-push checks do not enforce a naming pattern.
+Reserve `release-please--branches--` for release automation.
 
 | Type         | Description                            | Example                         |
 | ------------ | -------------------------------------- | ------------------------------- |
@@ -126,13 +127,7 @@ Tuturuuu uses the following branch types:
 | `dependabot` | Automated dependency update branches   | `dependabot/npm_and_yarn/next`  |
 | `claude`     | AI-assisted scratch or experimental PR | `claude/rate-limit-audit`       |
 
-Release Please bot branches are also accepted with the
-`release-please--branches--` prefix. The exact automated image-optimization branch
-`imgbot` is also allowed; similarly named branches still require a conventional
-prefix. Do not create human-authored branches with
-that prefix.
-
-### Naming Rules
+### Naming Suggestions
 
 1. Use lowercase alphanumeric characters and hyphens
 2. Keep names concise but descriptive
@@ -271,40 +266,6 @@ git branch --list "*auth*"
 ```
 
 ## Tools and Enforcement
-
-We use a dedicated CI/CD check to enforce our Git conventions:
-
-### Branch Naming Check
-
-We use a GitHub Action workflow to verify that branch names follow our convention:
-
-```yaml
-name: Branch Name Check
-
-on:
-  push:
-    branches-ignore:
-      - main
-      - production
-
-jobs:
-  check-branch-name:
-    name: Check branch name
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check branch name
-        run: |
-          BRANCH_NAME=${GITHUB_REF#refs/heads/}
-          if ! [[ $BRANCH_NAME =~ ^(feature|feat|fix|bugfix|hotfix|release|chore|docs|style|refactor|perf|dependabot|claude)/.+|^release-please--branches--.+|^imgbot$ ]]; then
-            echo "❌ Branch name '$BRANCH_NAME' doesn't follow the conventional branch format."
-            echo "Branch name should be in format: type/description"
-            echo "Allowed types: feature, feat, fix, bugfix, hotfix, release, chore, docs, style, refactor, perf, dependabot, claude"
-            echo "Bot branches are also allowed with the release-please--branches-- prefix or the exact name imgbot."
-            exit 1
-          else
-            echo "✅ Branch name follows convention: $BRANCH_NAME"
-          fi
-```
 
 ### Commit Attribution Check
 
@@ -502,7 +463,7 @@ pushes to `origin`. Final verification checks local refs only.
 
 ### Pull Request Workflow
 
-1. Create a branch with the appropriate type based on the work
+1. Choose a descriptive branch name
 2. Make commits using conventional commit messages
 3. Push the branch and create a pull request
 4. Use conventional commit style for the PR title

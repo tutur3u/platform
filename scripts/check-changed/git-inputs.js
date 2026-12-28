@@ -1,6 +1,5 @@
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
-const { isBranchNameValid } = require('./plan.js');
 const { pushSkip } = require('./push-skip.js');
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -24,24 +23,6 @@ function tryGit(args, execFile) {
   } catch {
     return null;
   }
-}
-
-function validationBranch(execFile, pushes = []) {
-  if (pushes.length) return { pushedBranches: pushedBranches(pushes) };
-  const local = tryGit(['branch', '--show-current'], execFile);
-  if (!local?.startsWith('tmp/')) return { branch: local };
-  const upstream =
-    tryGit(
-      ['for-each-ref', '--format=%(upstream:remoteref)', `refs/heads/${local}`],
-      execFile
-    ) ||
-    tryGit(
-      ['for-each-ref', '--format=%(upstream)', `refs/heads/${local}`],
-      execFile
-    );
-  return upstream?.startsWith('refs/heads/')
-    ? { branch: upstream.slice('refs/heads/'.length), localBranch: local }
-    : { branch: local };
 }
 
 // Null when the two histories cannot be compared, as in a shallow clone.
@@ -171,19 +152,13 @@ function pushedCommitIds(refs, remote, execFile) {
   return [...commits];
 }
 
-function pushedBranches(refs) {
-  return refs
-    .filter((parts) => parts[2].startsWith('refs/heads/'))
-    .map((parts) => parts[2].slice('refs/heads/'.length));
-}
-
 // Every pushed branch is type-checked. A push of tags alone changes no code.
 function needsTypeCheck([, , destination]) {
   return destination.startsWith('refs/heads/');
 }
 
 /**
- * Decide what a push checks. By default that is branch name, formatting, lint,
+ * Decide what a push checks. By default that is formatting, lint,
  * relevant docs inventory and shadcn checks, affected root script tests, and
  * types for every pushed branch.
  * `TUTURUUU_PRE_PUSH=1` or `tuturuuu.prePush true` selects the full gate.
@@ -204,15 +179,6 @@ function hookDecision({ stdin, env, execFile, host = null, needsTree = true }) {
   validatePushedObjects(refs, execFile);
   const pushed = refs.filter(([, local]) => !ZERO_SHA.test(local));
   if (!pushed.length) return { run: false, reason: 'nothing to check' };
-  const invalid = pushedBranches(pushed).filter(
-    (name) => !isBranchNameValid(name)
-  );
-  if (invalid.length)
-    return {
-      run: false,
-      failed: true,
-      reason: `invalid pushed branch names: ${invalid.join(', ')}; use a type/description publication branch`,
-    };
   const typed = pushed.filter((ref) => needsTypeCheck(ref));
   const types = full || typed.length > 0;
   // A push that needs the check is refused when the tree cannot show the
@@ -262,5 +228,4 @@ module.exports = {
   pushedCommitIds,
   resolveBase,
   tryGit,
-  validationBranch,
 };

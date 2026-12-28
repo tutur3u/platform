@@ -13,6 +13,7 @@ import {
   appendFileSync,
   existsSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -29,8 +30,10 @@ import {
 } from './deploy-coordinator-ancestry.mjs';
 import { coordinatorRequest } from './deploy-coordinator-request.mjs';
 import {
+  checkForwardLease,
   checkRequestBody,
   isClaimDecision,
+  leaseDeadline,
   matchesProductionGrant,
   requiresGrant,
   validGrant,
@@ -93,6 +96,13 @@ export function readConfig(env) {
     deploymentId: env.DC_DEPLOYMENT_ID || '',
     failureSafe: env.DC_UPSKII_FAILURE_SAFE === 'true',
     satelliteReceipt: env.DC_SATELLITE_RECEIPT || '',
+    publicationReceipt:
+      env.RUNNER_TEMP &&
+      env.GITHUB_REF?.startsWith('refs/tags/release/') &&
+      /^[a-z0-9-]+$/u.test(env.DC_PROJECT ?? '')
+        ? `${env.RUNNER_TEMP}/${env.DC_PROJECT}-serving-publication.json`
+        : null,
+    releaseRef: env.GITHUB_REF,
     plan: env.DC_PLAN_DIGEST
       ? {
           source: env.DC_PLAN_SOURCE || 'affected-planner',
@@ -131,30 +141,35 @@ export function createClient({
   const config = readConfig(env);
   const base = `${config.origin}/v1/projects/${encodeURIComponent(config.project)}/environments/${encodeURIComponent(config.environment)}`;
 
-  async function idToken() {
+  async function idToken(budget) {
     const url = env.ACTIONS_ID_TOKEN_REQUEST_URL;
     const bearer = env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
     if (!url || !bearer) return null;
     const response = await request(
       `${url}${url.includes('?') ? '&' : '?'}audience=${AUDIENCE}`,
-      { method: 'GET', headers: { Authorization: `Bearer ${bearer}` } }
+      { method: 'GET', headers: { Authorization: `Bearer ${bearer}` } },
+      false,
+      budget
     );
     return response.ok && typeof response.body?.value === 'string'
       ? response.body.value
       : null;
   }
 
-  const request = (url, init, strict = false) =>
-    coordinatorRequest(url, init, {
+  const request = (url, init, strict = false, budget) => {
+    const remaining = budget ? budget.remaining() : requestTimeoutMs;
+    if (!(remaining > 0))
+      throw new AdmissionBlocked('Lease check deadline or fence reached.');
+    return coordinatorRequest(url, init, {
       fetch,
       sleep,
-      attempts: LIMITS.attempts,
-      timeoutMs: requestTimeoutMs,
+      attempts: budget ? 1 : LIMITS.attempts,
+      timeoutMs: Math.min(requestTimeoutMs, remaining),
       strictResponse: strict,
     });
-
-  async function ciRequest(path, init) {
-    const token = await idToken();
+  };
+  async function ciRequest(path, init, budget) {
+    const token = await idToken(budget);
     if (!token) return { ok: false, status: 0, body: { error: 'NO_ID_TOKEN' } };
     const response = await request(
       `${base}${path}`,
@@ -166,7 +181,8 @@ export function createClient({
           ...(init.body && { 'Content-Type': 'application/json' }),
         },
       },
-      strictResponse
+      strictResponse,
+      budget
     );
     if (response.body?.error === 'STOPPED') onStop();
     return response;
@@ -191,6 +207,13 @@ export function createClient({
 
   const post = (path, body, headers) =>
     ciRequest(path, { method: 'POST', body: JSON.stringify(body), headers });
+  const forwardCheck = (path, body, options) =>
+    checkForwardLease({
+      ...options,
+      sleep,
+      send: (budget) =>
+        ciRequest(path, { method: 'POST', body: JSON.stringify(body) }, budget),
+    });
   const casProof = () =>
     buildCasProof({
       env,
@@ -198,7 +221,7 @@ export function createClient({
       readReady: () => ciRequest('/ready', { method: 'GET' }),
     });
   const ancestry = (cas) => ancestryHeaders({ env, config, cas });
-  return { config, post, proof, casProof, ancestry, log };
+  return { config, post, forwardCheck, proof, casProof, ancestry, log };
 }
 
 const describe = (response) =>
@@ -430,7 +453,10 @@ export async function attach(client, { now, writeState, startHeartbeat }) {
 // Background loop: extends the lease until finish removes the state file, the
 // lease is refused, or the attempt ceiling passes. A refusal is recorded so
 // `check` can fence later provider effects.
-export async function heartbeat(client, { now, sleep, readState, markFenced }) {
+export async function heartbeat(
+  client,
+  { now, sleep, readState, markFenced, renewed }
+) {
   const started = now();
   let lastSuccess = started;
   let delaySeconds = LIMITS.heartbeatSeconds;
@@ -452,14 +478,47 @@ export async function heartbeat(client, { now, sleep, readState, markFenced }) {
       markFenced(response.body?.error ?? 'REFUSED');
       return 'fenced';
     }
-    if (response.ok) lastSuccess = now();
-    else if (now() - lastSuccess > LIMITS.leaseSeconds * 1000) {
+    if (response.ok) {
+      lastSuccess = now();
+      if (
+        renewed &&
+        validGrant(response.body, lastSuccess) &&
+        leaseDeadline(state, response.body) >
+          Date.parse(state.grant.leaseDeadline)
+      ) {
+        renewed(response.body);
+      }
+    } else if (now() - lastSuccess > LIMITS.leaseSeconds * 1000) {
       markFenced('LEASE_LAPSED');
       return 'fenced';
     }
     delaySeconds = response.ok
       ? LIMITS.heartbeatSeconds
       : LIMITS.heartbeatRetrySeconds;
+  }
+}
+
+export function confirmedPreWriteFailure(config) {
+  if (!config.publicationReceipt || config.jobStatus !== 'failure')
+    return false;
+  try {
+    const receipt = JSON.parse(readFileSync(config.publicationReceipt, 'utf8'));
+    return (
+      receipt.schema === 2 &&
+      receipt.mode === 'publish' &&
+      receipt.outcome === 'failed' &&
+      receipt.providerWriteStarted === false &&
+      receipt.admissionPending === false &&
+      receipt.app === config.project &&
+      receipt.sourceSha === config.candidateSha &&
+      receipt.run?.ref === config.releaseRef &&
+      receipt.run.event === 'workflow_dispatch' &&
+      receipt.run.attempt === '1' &&
+      config.workerId.startsWith(`${receipt.run.id}:1:`) &&
+      receipt.steps?.at(-1)?.step === 'error'
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -502,7 +561,9 @@ export async function finish(
         outcome === 'failed'
           ? client.config.satelliteReceipt && satelliteOutcome !== 'failed'
             ? 'PUBLISH_OUTCOME_UNKNOWN'
-            : 'JOB_FAILED'
+            : confirmedPreWriteFailure(client.config)
+              ? 'FAILED_BEFORE_WRITE'
+              : 'JOB_FAILED'
           : null,
       ...(client.config.satelliteReceipt && {
         failureSafe: satelliteOutcome === 'failed',
@@ -533,6 +594,7 @@ async function main(phase) {
     onStop: () => writeFileSync(stoppedFile, 'STOPPED', { mode: 0o600 }),
   });
   const { stateFile } = client.config;
+  const renewalFile = `${stateFile}.renewal`;
   const fencedFile = `${stateFile}.fenced`;
   const stoppedFile = `${stateFile}.stopped`;
   if (phase !== 'finish' && existsSync(stoppedFile))
@@ -574,6 +636,7 @@ async function main(phase) {
   if (phase === 'detach') {
     if (client.config.mode !== 'off' && isUpskiiProduction(client.config)) {
       rmSync(stateFile, { force: true });
+      rmSync(renewalFile, { force: true });
       rmSync(fencedFile, { force: true });
     }
   } else if (phase === 'attach') {
@@ -602,6 +665,11 @@ async function main(phase) {
       sleep,
       readState,
       markFenced: (code) => writeFileSync(fencedFile, code),
+      renewed: (grant) => {
+        const tmp = `${renewalFile}.${process.pid}`;
+        writeFileSync(tmp, JSON.stringify(grant), { mode: 0o600 });
+        renameSync(tmp, renewalFile);
+      },
     });
   } else if (phase === 'check' || phase === 'check-tasks-recovery') {
     const recovery = phase === 'check-tasks-recovery';
@@ -619,15 +687,35 @@ async function main(phase) {
         const intent = env.DC_SATELLITE_WRITE
           ? JSON.parse(env.DC_SATELLITE_WRITE)
           : null;
-        const response = await client.post(
-          `/deployments/${state.deploymentId}/check`,
-          checkRequestBody({ attemptId, epoch, intent, recovery, env })
-        );
+        const body = checkRequestBody({
+          attemptId,
+          epoch,
+          intent,
+          recovery,
+          env,
+        });
+        const path = `/deployments/${state.deploymentId}/check`;
+        const response = body.requireLatest
+          ? await client.forwardCheck(path, body, {
+              deadline: leaseDeadline(
+                state,
+                existsSync(renewalFile)
+                  ? JSON.parse(readFileSync(renewalFile, 'utf8'))
+                  : null
+              ),
+              fenced: () =>
+                !existsSync(stateFile) ||
+                existsSync(stoppedFile) ||
+                existsSync(fencedFile),
+            })
+          : await client.post(path, body);
         if (existsSync(stoppedFile))
           throw new AdmissionBlocked(
             'Deploy coordinator refused the lease (STOPPED); do not start a provider effect.'
           );
         if (allowTasksRecovery(phase, response)) return;
+        if (body.requireLatest && existsSync(fencedFile))
+          throw new AdmissionBlocked('Deploy coordinator lease fenced.');
         const confirmed = response.body;
         if (
           !response.ok ||
@@ -657,7 +745,10 @@ async function main(phase) {
     if (client.config.mode === 'off') return;
     await finish(client, {
       readState,
-      removeState: () => rmSync(stateFile, { force: true }),
+      removeState: () => {
+        rmSync(stateFile, { force: true });
+        rmSync(renewalFile, { force: true });
+      },
       stopHeartbeat: (state) => {
         rmSync(fencedFile, { force: true });
         if (state?.pid) {

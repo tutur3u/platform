@@ -118,12 +118,15 @@ async function gatePackageRelease({
     packageVersion,
     registry,
   });
-  const dependents = getDependentWorkspacePackages({
-    packageDir,
-    registry,
-    repoRoot,
-    versionExists,
-  });
+  // The scheduler admits each package independently against the same green commit.
+  const dependents = env.HOURLY_SOURCE_SHA
+    ? []
+    : getDependentWorkspacePackages({
+        packageDir,
+        registry,
+        repoRoot,
+        versionExists,
+      });
   const outputs = {
     dependencies_ready: 'true',
     dependent_workflows: JSON.stringify(
@@ -159,6 +162,11 @@ async function gatePackageRelease({
       logger.log(
         `${dependency.packageName}@${dependency.packageVersion} is visible on npm.`
       );
+      continue;
+    }
+
+    if (env.HOURLY_SOURCE_SHA) {
+      dependenciesReady = false;
       continue;
     }
 

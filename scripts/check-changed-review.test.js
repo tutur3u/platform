@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { hookDecision } = require('./check-changed/git-inputs.js');
 const { main, ttrPrefix } = require('./check-changed.js');
 const { planChecks } = require('./check-changed/plan.js');
 const { trustedTtr } = require('./trusted-ttr.js');
@@ -66,97 +67,39 @@ test('an untrusted installed global CLI still refuses admission', () => {
 const head = 'a'.repeat(40);
 const push = (branch, sha = head) =>
   `refs/heads/tmp/agent ${sha} refs/heads/${branch} ${'0'.repeat(40)}\n`;
-function hook(stdin, upstream = 'refs/remotes/origin/fix/routing') {
-  const logs = [];
-  const tracking = [];
-  const code = main(
-    ['--hook', '--no-ttr', '--only', 'branch-name', '--files', 'README.md'],
-    {
-      stdin,
-      env: { TUTURUUU_PRE_PUSH: '1' },
-      execFile: (_command, args) => {
-        if (args[0] === 'config') return 'true';
-        if (args[0] === 'rev-parse') {
-          if (args.at(-1)?.startsWith('refs/remotes/'))
-            throw new Error('no default tracking ref in this fixture');
-          return head;
-        }
-        if (args[0] === 'status') return '';
-        if (args[0] === 'merge-base') return 'base';
-        if (args[0] === 'branch') return 'tmp/agent';
-        if (args[0] === 'for-each-ref') {
-          tracking.push(args);
-          return args[1].includes(':remoteref')
-            ? upstream.startsWith('refs/remotes/')
-              ? 'refs/heads/fix/routing'
-              : ''
-            : upstream;
-        }
-        throw new Error(`Unexpected git arguments: ${args.join(' ')}`);
-      },
-      log: (line) => logs.push(line),
-    }
-  );
-  return { code, logs: logs.join('\n'), tracking };
-}
-
-for (const upstream of [
-  'refs/remotes/origin/fix/routing',
-  'refs/heads/fix/local',
-]) {
-  test(`hook refuses a published tmp branch despite tracking ${upstream}`, () => {
-    const result = hook(push('tmp/agent'), upstream);
-    assert.equal(result.code, 1);
-    assert.match(result.logs, /invalid pushed branch.*tmp\/agent/i);
-    assert.deepEqual(result.tracking, []);
-  });
-  test(`hook validates the actual valid publication with tracking ${upstream}`, () => {
-    const result = hook(push('fix/publication'), upstream);
-    assert.equal(result.code, 0);
-    assert.match(result.logs, /branch name fix\/publication/);
-    assert.deepEqual(result.tracking, []);
+function hook(stdin) {
+  return hookDecision({
+    stdin,
+    env: { TUTURUUU_PRE_PUSH: '1' },
+    execFile: (_command, args) => {
+      if (args[0] === 'rev-parse') return head;
+      if (args[0] === 'status') return '';
+      assert.fail('Unexpected git arguments ' + args.join(' '));
+    },
   });
 }
 
-test('hook validates every pushed branch, even a non-HEAD ref', () => {
-  assert.equal(
-    hook(push('fix/good') + push('tmp/bad', 'b'.repeat(40))).code,
-    1
-  );
-  assert.equal(hook(push('fix/first') + push('chore/second')).code, 0);
+test('push validation checks branch tips regardless of naming convention', () => {
+  for (const branch of ['tmp/agent', 'fix/publication', 'topic']) {
+    const result = hook(push(branch));
+    assert.equal(result.run, true);
+    assert.equal(result.types, true);
+  }
+  assert.equal(hook(push('one') + push('two')).run, true);
+  const unseen = hook(push('one') + push('two', 'b'.repeat(40)));
+  assert.equal(unseen.failed, true);
+  assert.match(unseen.reason, /not checked out/);
 });
 
-test('hook ignores deleted branch names and never validates tags as branches', () => {
+test('hook ignores deleted branches and accepts tag refs', () => {
+  const result = hook(push('tmp/deleted', '0'.repeat(40)) + push('topic'));
+  assert.deepEqual(
+    result.pushed.map((ref) => ref[2]),
+    ['refs/heads/topic']
+  );
   assert.equal(
-    hook(push('tmp/deleted', '0'.repeat(40)) + push('fix/good')).code,
-    0
-  );
-  const tag = hook(
-    `refs/tags/tmp/tag ${head} refs/tags/tmp/tag ${'0'.repeat(40)}\n`
-  );
-  assert.equal(tag.code, 0);
-  assert.match(tag.logs, /no pushed branch refs/);
-  assert.deepEqual(tag.tracking, []);
-});
-
-test('without push refs a temporary branch can track a local publication branch', () => {
-  const logs = [];
-  assert.equal(
-    main(['--no-ttr', '--only', 'branch-name', '--files', 'README.md'], {
-      execFile: (_command, args) => {
-        if (args[0] === 'merge-base') return 'base';
-        if (args[0] === 'branch') return 'tmp/agent';
-        if (args[0] === 'for-each-ref')
-          return args[1].includes(':remoteref') ? '' : 'refs/heads/fix/local';
-        throw new Error(`Unexpected git arguments: ${args.join(' ')}`);
-      },
-      log: (line) => logs.push(line),
-    }),
-    0
-  );
-  assert.match(
-    logs.join('\n'),
-    /branch name fix\/local \(tracking for tmp\/agent\)/
+    hook(`refs/tags/tmp/tag ${head} refs/tags/tmp/tag ${'0'.repeat(40)}\n`).run,
+    true
   );
 });
 

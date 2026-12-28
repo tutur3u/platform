@@ -480,7 +480,8 @@ export function confirm(
   app: string,
   dispatchId: string,
   runId: number | null,
-  now: number
+  now: number,
+  driverRunId?: string
 ) {
   const entry = store.readApp(app);
   if (
@@ -505,6 +506,7 @@ export function confirm(
     inFlight: {
       ...entry.inFlight,
       phase: 'running',
+      ...(driverRunId && { driverRunId }),
       confirmedAt: entry.inFlight.confirmedAt ?? now,
       runId: runId ?? entry.inFlight.runId,
       lastPolledAt: now,

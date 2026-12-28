@@ -210,7 +210,13 @@ export function createPagesView(options: {
   // The engine pins its project by Page identity. Share that identity only
   // within the same Lumen Settings document, account and lock interval.
   let lumenPage: Page | undefined;
+  let route = new AbortController();
+  const endRoute = () => {
+    route.abort();
+    route = new AbortController();
+  };
   const leavePage = () => {
+    endRoute();
     lumenPage = undefined;
     const last = page;
     page = null;
@@ -267,6 +273,7 @@ export function createPagesView(options: {
     }
   };
   contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+    if (isMainFrame) endRoute();
     if (!isMainFrame || projectAt(url) === undefined) return;
     if (isOver && !isInPlace()) {
       leavePage();
@@ -356,8 +363,16 @@ export function createPagesView(options: {
       if (!isInPlace() || !mayAsk(kind, asking.app, name, value, at))
         return refused;
       const turn = lockTurn();
+      const lifetime = route.signal;
       let caller: Page = asking;
-      if (isOver) {
+      if (typeof name === 'string' && name.startsWith('val.')) {
+        caller = {
+          route: lifetime,
+          project: asking.project,
+          isCurrent: () =>
+            !lifetime.aborted && asking.isCurrent() && lockTurn() === turn,
+        };
+      } else if (isOver) {
         const pinned =
           kind === 'settings' &&
           typeof name === 'string' &&

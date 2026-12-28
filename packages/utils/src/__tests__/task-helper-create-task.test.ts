@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { Task } from '@tuturuuu/types/primitives/Task';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

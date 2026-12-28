@@ -104,6 +104,14 @@ test('distribution identities stay separate when building the private app', asyn
         builder.files.includes('!dist/main/no-private-update.js'),
         canary
       );
+      assert.equal(main.includes("from './val/account.ts'"), canary);
+      assert.equal(main.includes("from './no-val.ts'"), !canary);
+      assert.equal(builder.files.includes('!dist/main/val/**'), !canary);
+      assert.equal(
+        builder.files.includes('!dist/preload/val-key.cjs'),
+        !canary
+      );
+      assert.equal(builder.files.includes('!dist/main/no-val.js'), canary);
     }
     assert.equal(config.PRODUCT_NAME, product);
     assert.equal(builder.productName, product);
@@ -144,9 +152,26 @@ test('distribution identities stay separate when building the private app', asyn
     'Tuturuuu Desktop Test',
     'https://github.com/tutur3u/platform/releases/download/desktop-preview-latest/releases.json'
   );
-  const { makeCanary } = await import(
+  const { changesFor, makeCanary } = await import(
     pathToFileURL(join(folder, 'scripts/desktop-canary/make.mjs')).href
   );
+  // Trial has a separate navigation guard that deliberately blocks full staging.
+  // Check the actual import and archive substitutions before that guard runs.
+  const trial = changesFor('com.tuturuuu.desktop.canary.trial');
+  const preview = (file) =>
+    trial['apps/desktop/app/' + file].reduce(
+      (text, [from, to]) => text.replace(from, () => to),
+      readFileSync(join(staged, file), 'utf8')
+    );
+  const trialMain = preview('src/main/main.ts');
+  const trialFiles = JSON.parse(
+    preview('packaging/electron-builder.json')
+  ).files;
+  assert.ok(trialMain.includes("from './no-val.ts'"));
+  assert.ok(!trialMain.includes("from './val/account.ts'"));
+  assert.ok(trialFiles.includes('!dist/main/val/**'));
+  assert.ok(trialFiles.includes('!dist/preload/val-key.cjs'));
+  assert.ok(!trialFiles.includes('!dist/main/no-val.js'));
   await makeCanary({
     ...engine,
     id: 'com.tuturuuu.desktop.canary',

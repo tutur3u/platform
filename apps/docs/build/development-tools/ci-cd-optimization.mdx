@@ -353,7 +353,7 @@ upstream actions rather than being duplicated.
 
 CodeQL runs from the checked-in `.github/workflows/codeql.yml`; GitHub default
 setup stays off. The complete scan runs nightly: `security-checks.yaml`
-schedules it at 02:17 UTC with every language. Pull requests and `main` pushes
+schedules it at 02:00 UTC with every language. Pull requests and `main` pushes
 run it only when they touch security-sensitive paths: auth, middleware and
 `proxy.ts`, API routes, SQL and migrations, Supabase, `packages/internal-api`,
 `packages/auth*`, workflows and actions, and files named for crypto, secrets,

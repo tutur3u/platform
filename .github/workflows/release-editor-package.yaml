@@ -1,12 +1,12 @@
 name: Release @tuturuuu/editor package
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/release-editor-package.yaml"
-      - "packages/editor/package.json"
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Hourly main commit (leave empty for manual release)
+        type: string
+        required: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -39,7 +39,7 @@ jobs:
 
   check-version-bump:
     needs: [check-ci]
-    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
+    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true' && (!inputs.source_sha || inputs.source_sha == github.sha)
     runs-on: ubuntu-latest
     outputs:
       should_release: ${{ steps.check.outputs.should_release }}
@@ -74,6 +74,8 @@ jobs:
       - name: Gate package release
         id: gate
         env:
+          PACKAGE_MANIFEST: "packages/editor/package.json"
+          HOURLY_SOURCE_SHA: ${{ inputs.source_sha }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/package-release-readiness.js gate-package-release packages/editor
 

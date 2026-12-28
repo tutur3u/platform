@@ -171,6 +171,8 @@ export async function publish(
     run: runIdentity,
     artifact,
     outcome: 'started',
+    providerWriteStarted: false,
+    admissionPending: false,
     steps: [],
   };
   const record = (step, detail = {}) => {
@@ -185,7 +187,9 @@ export async function publish(
   const fence = async (intent) => {
     const stopped = admission(app, env, hold, mode);
     if (stopped) throw new Error(stopped);
+    receipt.admissionPending = true;
     await checkAdmission?.(intent);
+    receipt.admissionPending = false;
   };
   let observed;
   const cf = createCloudflare(env, fetchImpl, sleep, Boolean(checkAdmission), {
@@ -395,6 +399,7 @@ export async function publish(
       `${app} ${sha}`,
       '--strict',
     ];
+    receipt.providerWriteStarted = true;
     const upload = uploadGate
       ? await uploadGate(args, {
           before,

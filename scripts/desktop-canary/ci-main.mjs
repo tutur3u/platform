@@ -135,8 +135,7 @@ async function inputsAt(commit, read, { historical = false } = {}) {
   ].join(':');
 }
 
-// The same workflow also runs Nightly. A green workflow with a skipped
-// Canary build is not an attempt. Inspect attempt one even after a rerun.
+// Nightly and skipped jobs can leave a green run without a signed Canary.
 export async function shouldBuild(env, read = get) {
   await checkMain(env, read);
   if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') return true;
@@ -161,23 +160,15 @@ export async function shouldBuild(env, read = get) {
     )
       throw new Error('Unexpected Canary history');
     const { jobs, total_count: total } = await read(
-      `actions/runs/${run.id}/attempts/1/jobs?per_page=100`
+      `actions/runs/${run.id}/jobs?filter=latest&per_page=100`
     );
     if (jobs.length !== total) throw new Error('Incomplete Canary jobs');
-    const attempted = jobs.some(
-      (job) => job.name === 'canary-build' && job.conclusion !== 'skipped'
-    );
-    // A clean no-change timer already established the same input set.
-    const unchanged =
-      run.event === 'schedule' &&
-      run.conclusion === 'success' &&
-      jobs.some(
-        (job) => job.name === 'canary-admission' && job.conclusion === 'success'
-      ) &&
-      jobs.some(
-        (job) => job.name === 'canary-build' && job.conclusion === 'skipped'
-      );
-    if (!attempted && !unchanged) continue;
+    if (
+      !jobs.some(
+        (job) => job.name === 'canary-sign' && job.conclusion === 'success'
+      )
+    )
+      continue;
     if (run.head_sha === sha) return false;
     const [before, current] = await Promise.all([
       inputsAt(run.head_sha, read, { historical: true }),

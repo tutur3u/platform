@@ -32,12 +32,28 @@ Credentials in a URL are never logged.
 | `main` / `production`, fast-forward | refused on PR-only repositories by a PR-aware guard. Older guards may permit it locally. Never push directly to `tutur3u/platform` main. |
 | `main` / `production`, non-fast-forward, create or delete | refused; no override |
 | new work branch outside protected names and existing-only prefixes | allowed and logged |
-| other existing work branch | refused by default (`existingBranches: "allow"` to permit); overridable |
+| existing work branch on a PR-only repository | fast-forwards allowed, rewrites require a one-use grant |
+| other existing work branch | governed by `existingBranches` and branch exceptions |
 | existing `release-please--branches--*` | allowed; creating one is refused |
 | non-protected branch matching `allowBranches` | allowed before the prefix check |
-| deleting a non-protected branch, any tag | allowed and logged |
+| deleting a non-protected branch or a tag | allowed and logged |
+| tags | allowed; see below for `tutur3u/platform` |
 | other refs (`refs/notes/*`, …) | refused; overridable |
 
+Where `main` changes only through pull requests (`tutur3u/platform`), two more
+rules apply. Both can be overridden once.
+
+- **Tags:** only the families that release tools and the documented rollback
+  steps create are allowed: `release/<app>/<sha12>`, `wave1-baseline/<app>`,
+  `app-b<number>`, `app-release-status*`, `<name>-v<version>` and
+  `lumen-latest`. Add a new family to `RELEASE_TAGS` in `git-guard-policy.ts`
+  before its first push.
+- **Commit texts:** new commits with a co-author or AI credit line are refused.
+  The message names the commit and the line. `Signed-off-by` stays allowed.
+  Commits that a remote branch in your clone already holds are not read, so run
+  `git fetch` first.
+
+For PR-only repositories, the rewrite check precedes work-branch exceptions.
 The ancestry check runs locally (`git merge-base --is-ancestor`). A stale clone
 that lacks the remote commit is refused until you fetch and rebase.
 
@@ -48,6 +64,12 @@ override for PR creation, the following operations are refused by default.
 - `gh api` POSTs to `repos/<owner>/<repo>/pulls`
 - `gh api graphql` with `createPullRequest`
 - `gh stack submit` and `gh stack push`
+
+The issue guard separately refuses new issues created with `gh issue create`,
+REST POSTs to `repos/<owner>/<repo>/issues` or GraphQL `createIssue`.
+
+New work goes to the task board with `ttr tasks create`. Reading, commenting on,
+editing and closing issues stay open.
 
 The repository comes from `-R/--repo`, `GH_REPO`, the REST path, or the
 working directory's remotes. A GraphQL creation whose repository cannot be
@@ -151,6 +173,8 @@ ttr git guard allow-once --kind push --repo tutur3u/platform \
   --ref <branch> --reason "<why>" --approved-by <who>
 ttr git guard allow-once --kind pr --repo tutur3u/platform \
   --ref <branch> --reason "<why>" --approved-by <who>
+ttr git guard allow-once --kind issue --repo tutur3u/platform \
+  --reason "<why>" --approved-by <who>
 ```
 
 Each override has these limits.
@@ -164,6 +188,12 @@ A push exception matches the repository and exact short branch name.
 Confirm the destination and reviewed commit before pushing. The exception
 can be spent even if a later hook or GitHub rejects the push.
 Protected-branch creation, rewrites and deletions cannot be overridden.
+
+If the guard itself fails, it refuses pushes to guarded repositories and names a
+file for one approved exception. The file holds who approved it and why, is valid
+for 15 minutes, is used once and is logged with the repository and the refs.
+Pushes and `gh` commands have separate files. Pushes to `main` and `production`
+have no such exception: run `ttr git guard install` first.
 
 ## Limits and server-side backstop
 

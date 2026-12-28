@@ -274,6 +274,13 @@ async function invoke(
               kind: 'completed',
               sha: authoritativeSha,
               outcome: dep.status,
+              ...(dep.status === 'failed' &&
+                dep.failureReason === 'FAILED_BEFORE_WRITE' &&
+                dep.runId &&
+                !dep.satelliteWrites?.length &&
+                dep.ref.startsWith('refs/tags/release/') && {
+                  failedBeforeWriteRunId: dep.runId,
+                }),
             })
             .catch(() => undefined);
         }

@@ -14,7 +14,7 @@ export default defineConfig({
   test: {
     include: [
       'src/session/**/*.test.ts',
-      'src/multiplayer/room{,-upgrade}.test.ts',
+      'src/multiplayer/room{,-client,-upgrade}.test.ts',
       'src/labs-realtime/**/*.test.ts',
       'src/labs-simulation/**/*.test.ts',
       'src/worker.test.ts',

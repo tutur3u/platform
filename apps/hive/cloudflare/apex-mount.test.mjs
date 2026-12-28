@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { affectedResult, buildPlan } from '../../../scripts/ci/ci-plan.mjs';
+import { selectProgrammingApps } from '../../../scripts/ci/select-programming-apps.mjs';
 import { evaluateExpression } from '../../../scripts/ci/github-expression-test-helper.js';
 import { readWorkflow } from '../../../scripts/ci/workflow-yaml-test-helper.js';
 
@@ -98,9 +100,15 @@ test('Hive strips references before runtime and checks restored bytes before upl
   assert.equal(job.env.TUTURUUU_NOINDEX, '0');
   const strip = 'scripts/ci/strip-server-source-maps.sh';
   assert.equal(workflow.jobs.native.with['strip-server-source-maps'], true);
-  for (const trigger of ['pull_request', 'push']) {
-    assert.ok(workflow.on[trigger].paths.includes(strip));
-  }
+  assert.ok(workflow.on.push.paths.includes(strip));
+  assert.ok(!workflow.on.pull_request.paths.includes(strip));
+  const plan = buildPlan({
+    files: [strip],
+    graph: { dirs: ['apps/hive'], dependents: new Map() },
+  });
+  assert.ok(
+    selectProgrammingApps(affectedResult(plan), strip).includes('hive')
+  );
   const upload = job.steps.findIndex((step) =>
     step.with?.name?.startsWith('hive-cutover-')
   );

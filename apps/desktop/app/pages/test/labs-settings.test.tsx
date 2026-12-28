@@ -4,13 +4,26 @@ import { renderToString } from 'react-dom/server';
 import { LABS, LABS_HERE } from '../../src/shared/labs';
 import { TEAM_HERE } from '../../src/shared/team/screens';
 import Labs, { labsQuery } from '../src/ui/app/settings/labs';
+import { valQuery } from '../src/ui/app/settings/val-switch';
+import { NOTICE_VERSION, type ValSwitch } from '../../src/shared/val/notice';
 import { settingsHere } from '../src/ui/app/settings/list';
 import { en, vi } from '../src/ui/app/texts/labs';
 import { I18nProvider } from '../src/ui/i18n';
 
-const draw = (tabs: boolean, language: string, computer?: boolean) => {
+const draw = (
+  tabs: boolean,
+  language: string,
+  computer?: boolean,
+  val?: ValSwitch
+) => {
   const client = new QueryClient();
-  client.setQueryData(labsQuery.queryKey, { tabs, search: tabs, home: tabs, computer });
+  client.setQueryData(labsQuery.queryKey, {
+    tabs,
+    search: tabs,
+    home: tabs,
+    computer,
+  });
+  if (val) client.setQueryData(valQuery.queryKey, val);
   // Bun has no page and no language; the texts ask for both.
   const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', {
@@ -61,5 +74,22 @@ test('Computer use appears only for a supported session in either language', () 
     expect(html).toContain(`aria-label="${words['labs.computer']}"`);
     expect(html).toContain(words['labs.computerHint']);
     expect(html.split('role="switch"').length - 1).toBe(LABS.length + 1);
+  }
+});
+
+test('Val is hidden without a session and off until the current notice is accepted', () => {
+  for (const language of ['en', 'vi']) {
+    expect(draw(false, language)).not.toContain('RMIT Val');
+    for (const state of [
+      { is: 'signed-out' },
+      { is: 'off', version: NOTICE_VERSION, round: 1 },
+      { is: 'on', round: 2, hasKey: true },
+    ] as const) {
+      const html = draw(false, language, undefined, state);
+      const tag = html.match(/<[^>]*aria-label="RMIT Val"[^>]*>/)?.[0];
+      expect(tag).toBeDefined();
+      expect(tag).toContain('aria-checked="' + String(state.is === 'on') + '"');
+      if (state.is === 'signed-out') expect(tag).toContain('disabled');
+    }
   }
 });

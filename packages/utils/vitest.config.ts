@@ -8,7 +8,8 @@ const silent = process.env.CHECK_DETAILS === '1' ? false : 'passed-only';
 export default defineConfig({
   plugins: [react()],
   test: {
-    environment: 'jsdom',
+    // Tests that need a page add `// @vitest-environment jsdom` at the top.
+    environment: 'node',
     env: loadEnv('production', process.cwd(), ''),
     exclude: ['**/node_modules/**', '**/dist/**'],
     silent,
