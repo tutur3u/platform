@@ -38,7 +38,7 @@ export const GET = withSessionAuth(async (_request, context, params) => {
   });
   if (scope instanceof NextResponse) return scope;
   if (!(await markingReady(scope.access.sbAdmin))) {
-    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+    return NextResponse.json({ message: 'Marking unavailable', code: 'marking_pending' }, { status: 503 });
   }
   const { courseId, postId } = scope.params;
   const privateDb = scope.access.sbAdmin.schema('private');
@@ -84,7 +84,7 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
   });
   if (scope instanceof NextResponse) return scope;
   if (!(await markingReady(scope.access.sbAdmin))) {
-    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+    return NextResponse.json({ message: 'Marking unavailable', code: 'marking_pending' }, { status: 503 });
   }
   const { access } = scope;
   const { courseId, postId } = scope.params;
@@ -147,7 +147,7 @@ export const DELETE = withSessionAuth(async (_request, context, params) => {
   });
   if (scope instanceof NextResponse) return scope;
   if (!(await markingReady(scope.access.sbAdmin))) {
-    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+    return NextResponse.json({ message: 'Marking unavailable', code: 'marking_pending' }, { status: 503 });
   }
 
   const { data, error } = await scope.access.sbAdmin

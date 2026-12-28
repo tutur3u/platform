@@ -2237,6 +2237,8 @@
       "speaking": "Phát âm tốt.",
       "vocabulary": "Nhớ ôn từ vựng."
     },
+    "marking_pending": "Tạm thời chưa thể chấm điểm. Hãy giữ trang này mở để giữ nội dung đang sửa.",
+    "check_again": "Kiểm tra lại",
     "post_audience": "Phụ huynh thấy điểm và nhận xét sau khi được duyệt trong Contacts.",
     "previous": "Trước",
     "progress": "{marked}/{total} đã chấm",

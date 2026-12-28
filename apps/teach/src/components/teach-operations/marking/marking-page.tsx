@@ -201,7 +201,7 @@ function fieldsOf(
 export function PostMarkingPage({ courseId, itemId, wsId }: Props) {
   const t = useTranslations('teachMarking');
   const studentsQuery = useStudents(wsId, courseId);
-  const { query, save } = usePostMarking(wsId, courseId, itemId);
+  const { query, save, waiting } = usePostMarking(wsId, courseId, itemId);
   const students = studentsQuery.data;
   const detail = query.data;
 
@@ -246,9 +246,17 @@ export function PostMarkingPage({ courseId, itemId, wsId }: Props) {
 
   return (
     <Frame back="assignments" courseId={courseId} wsId={wsId}>
+      {waiting && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-4" role="status">
+          <p className="text-muted-foreground text-sm">{t('marking_pending')}</p>
+          <Button variant="outline" onClick={() => void query.refetch()}>
+            {t('check_again')}
+          </Button>
+        </div>
+      )}
       {studentsQuery.isPending || query.isPending ? (
         <MarkingSkeleton />
-      ) : !students || !detail ? (
+      ) : waiting && !detail ? null : !students || !detail ? (
         <MarkingError
           onRetry={() => {
             void studentsQuery.refetch();

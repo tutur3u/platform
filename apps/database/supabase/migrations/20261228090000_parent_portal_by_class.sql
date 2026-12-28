@@ -661,4 +661,5 @@ revoke all on function private.staff_parent_portal_publish_checked(text,uuid,uui
 -- tuturuuu: reviewed(function-grant): private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb) review=service-role-parent-portal-staff-write
 grant execute on function private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb) to service_role;
 
+notify pgrst, 'reload schema';
 commit;

@@ -265,6 +265,22 @@ it('keeps the displayed version when another teacher saves during typing', async
   ));
 });
 
+it('retains an unsaved mark while the database interface refreshes', async () => {
+  const pending = Object.assign(new Error('Unavailable'), { code: 'marking_pending', status: 503 });
+  api.getWorkspaceCoursePost.mockRejectedValueOnce(pending);
+  show(<PostMarkingPage {...CLASS} itemId="p" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+  const mark = await field('Mark for An');
+  type(mark, '8');
+  api.saveWorkspaceCoursePostResults.mockRejectedValueOnce(pending);
+  fireEvent.blur(mark);
+  await screen.findByText(/Marking is temporarily unavailable/);
+  expect((await field('Mark for An')).value).toBe('8');
+  fireEvent.blur(mark);
+  await waitFor(() => expect(api.saveWorkspaceCoursePostResults).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screen.queryByText(/Marking is temporarily unavailable/)).toBeNull());
+});
+
 it('marks an assignment out of its maximum', async () => {
   show(<PostMarkingPage {...CLASS} itemId="p" />);
   const mark = await field('Mark for An');

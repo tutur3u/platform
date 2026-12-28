@@ -510,4 +510,5 @@ $$;
 revoke all on function private.parent_portal_visible_notices(text, uuid)
   from public, anon, authenticated, service_role;
 
+notify pgrst, 'reload schema';
 commit;

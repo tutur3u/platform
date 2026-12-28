@@ -118,7 +118,7 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
     queryKey,
   });
   const displayed = query.data;
-  const { mutateAsync } = useMutation({
+  const { mutateAsync, error: saveError } = useMutation({
     mutationFn: async ({ change, previous }: {
       change: TeachPostResultChange;
       previous?: Promise<string | null>;
@@ -189,5 +189,8 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
     return operation;
   };
 
-  return { query, save };
+  const waiting = [query.error, saveError].some(
+    (error) => error && 'code' in error && error.code === 'marking_pending'
+  );
+  return { query, save, waiting };
 }

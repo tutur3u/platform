@@ -460,4 +460,5 @@ revoke all on function private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb
 -- tuturuuu: reviewed(function-grant): private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) review=service-role-parent-portal-staff-write
 grant execute on function private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) to service_role;
 
+notify pgrst, 'reload schema';
 commit;
