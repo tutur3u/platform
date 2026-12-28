@@ -91,7 +91,10 @@ test('provisioning, stale or corrupt JSON and signals cannot pass', async (t) =>
   assert.throws(() => nightly.finish());
   const invoke = (run) =>
     nightly.wrap(run, JSON.stringify(plan))('bunx', ['playwright', 'test']);
-  await assert.rejects(invoke(async () => {}), /ENOENT/);
+  await assert.rejects(
+    invoke(async () => {}),
+    /ENOENT/
+  );
   await assert.rejects(invoke(async () => fs.writeFileSync(file, '{')));
   const failed = (exitCode) => async () => {
     fs.writeFileSync(file, JSON.stringify(report));
@@ -110,7 +113,8 @@ test('custom descriptions preserve mismatches but nested browser failures block'
   const error = result.errors[0];
   error.message = 'Error: expected invitation\n\n' + error.message;
   assert.equal(evaluateNightly(plan, report, 1).length, 1);
-  error.message += '\nCall log:\nTarget page, context or browser has been closed';
+  error.message +=
+    '\nCall log:\nTarget page, context or browser has been closed';
   assert.throws(() => evaluateNightly(plan, report, 1));
   error.message = 'Error: expect(locator).toBeVisible() failed';
   assert.throws(() => evaluateNightly(plan, report, 1));

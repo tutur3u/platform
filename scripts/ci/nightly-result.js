@@ -45,7 +45,8 @@ function evaluateNightly(plan, report, code) {
         assert.ok(
           test.expectedStatus === 'skipped' ||
             test.results.some(
-              (attempt) => attempt.status !== 'skipped' || attempt.workerIndex >= 0
+              (attempt) =>
+                attempt.status !== 'skipped' || attempt.workerIndex >= 0
             ),
           'Unstarted test'
         );
@@ -104,7 +105,10 @@ function nightlyRun(file, summary) {
         );
         fs.appendFileSync(
           summary,
-          [`Nightly assertion failures (report-only): ${lines.length}`, ...lines]
+          [
+            `Nightly assertion failures (report-only): ${lines.length}`,
+            ...lines,
+          ]
             .map((line) => line + '\n')
             .join('')
         );
