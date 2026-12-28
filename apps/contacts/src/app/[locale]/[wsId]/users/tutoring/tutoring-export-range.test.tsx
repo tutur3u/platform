@@ -17,6 +17,9 @@ import {
 } from './tutoring-filters';
 
 const { exportRun } = vi.hoisted(() => ({ exportRun: vi.fn() }));
+vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => ({
+  useWorkspaceActor: () => ({ assertActive: () => {} }),
+}));
 vi.mock('./tutoring-export', () => ({ runTutoringExport: exportRun }));
 vi.mock('@tuturuuu/internal-api', () => ({ updateTutoringSession: vi.fn() }));
 vi.mock('@tuturuuu/internal-api/tutoring', () => ({
@@ -54,7 +57,8 @@ const labels = [
 function mount(
   dateRange: TutoringDateRange,
   fromDate?: string,
-  toDate?: string
+  toDate?: string,
+  campus = ''
 ) {
   const client = new QueryClient({
     defaultOptions: {
@@ -65,13 +69,14 @@ function mount(
   clients.push(client);
   const filters = {
     ...DEFAULT_SESSION_FILTERS,
+    campus,
     dateRange,
     fromDate,
     toDate,
     groupId: 'synthetic-group',
   };
   const query = buildTutoringSessionQuery(filters, '2030-01-15');
-  render(
+  const card = (wsId: string) => (
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
         <TutoringSessionsCard
@@ -90,15 +95,17 @@ function mount(
           pagination={{ count: 0, page: 1, pageSize: 20 }}
           policy={STANDARD_TUTORING_POLICY}
           sessions={[]}
-          wsId="synthetic-workspace"
+          wsId={wsId}
         />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
+  const view = render(card('synthetic-workspace'));
   fireEvent.keyDown(
     screen.getByRole('button', { name: messages.common.export }),
     { key: 'Enter' }
   );
+  return (wsId: string) => view.rerender(card(wsId));
 }
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -114,6 +121,35 @@ afterEach(() => {
 });
 
 describe('schedule export ranges', () => {
+  it('invalidates a pending workbook on a same-account workspace change', async () => {
+    const switchWorkspace = mount('month');
+    const pending = Promise.withResolvers<number>();
+    exportRun.mockReturnValueOnce(pending.promise);
+    fireEvent.click(await screen.findByRole('menuitem', { name: labels[1] }));
+    await waitFor(() => expect(exportRun).toHaveBeenCalledOnce());
+    const { assertActive } = exportRun.mock.calls[0]![0];
+    expect(assertActive).not.toThrow();
+    switchWorkspace('another-workspace');
+    expect(assertActive).toThrow('Workspace changed');
+    switchWorkspace('synthetic-workspace');
+    expect(assertActive).toThrow('Workspace changed');
+    pending.reject(new Error('Support unavailable'));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: messages.common.export })
+      ).toBeEnabled()
+    );
+  });
+
+  it('warns that the export spans campuses and keeps the server query intact', async () => {
+    mount('today', undefined, undefined, 'River');
+    const warning = messages['ws-tutoring'].export_all_campuses;
+    await waitFor(() => expect(screen.getAllByText(warning)).toHaveLength(2));
+    fireEvent.click(await screen.findByRole('menuitem', { name: labels[0] }));
+    await waitFor(() => expect(exportRun).toHaveBeenCalledOnce());
+    expect(exportRun.mock.calls[0]?.[0].query).not.toHaveProperty('campus');
+  });
+
   it.each([
     ['today', '2030-01-15', '2030-01-15'],
     ['tomorrow', '2030-01-16', '2030-01-16'],

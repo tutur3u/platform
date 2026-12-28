@@ -11,7 +11,8 @@ links, which open in your browser, and files that Lumen exports.
 | `service.cjs` | starts Lumen, stops it with the window, keeps one address. The Lumen executable has a command of its own for that, `desktop-guardian` |
 | `downloads.cjs` | asks where an exported file goes, and puts it there once it is whole |
 | `release.cjs` | menus and signed updates in the installed app |
-| `offer.cjs`, `upgrade.cjs` | the one-click upgrade to Tuturuuu: the signed offer that switches it on, the download, its checks and the handover. `upgrade-to.json` holds the fixed facts about Tuturuuu; while one is empty there is no upgrade |
+| `needs.cjs` | keeps back an update that needs a newer macOS than this Mac has |
+| `offer.cjs`, `upgrade.cjs` | the one-click upgrade to Tuturuuu: the signed offer that switches it on, the download, its checks and the handover. `upgrade-to.json` holds the fixed facts about Tuturuuu; while one is empty there is no upgrade. The address is empty now, so this version never offers it |
 | `native.cjs`, `updates.cjs` | menus and local build reports in a development copy |
 | `workshop.cjs` | the sample graph in a development copy |
 

@@ -5,6 +5,7 @@ const {join}=require('node:path')
 const {findUpdate,serveUpdate}=require('./release-feed.cjs')
 const {answered}=require('./leave.cjs')
 const {keepNotice}=require('./notice.cjs')
+const {keepNeeds}=require('./needs.cjs')
 const {offerUpgrade}=require('./upgrade.cjs')
 
 const EVERY=6*60*60*1000
@@ -17,6 +18,7 @@ function install(win,root,origin,finish,engine) {
   try { automatic=JSON.parse(fs.readFileSync(file,'utf8')).automatic!==false } catch {}
   let phase='idle',next=null,serving=null,waiting
   const notice=keepNotice(join(root,'notice.json'))
+  const needs=keepNeeds(join(root,'needs.json'))
   const folder=join(root,'update')
   const done=()=>{serving?.close();serving=null;fs.rmSync(folder,{recursive:true,force:true})}
   const status=()=>({version:app.getVersion(),automatic,phase,next,moved:notice.status(app.getVersion())})
@@ -36,9 +38,15 @@ function install(win,root,origin,finish,engine) {
   })
   async function look() {
     try {
-      const found=await findUpdate(net.fetch,app.getVersion(),folder,{begun:()=>set('downloading'),notice:notice.take})
+      const found=await findUpdate(net.fetch,app.getVersion(),folder,{begun:()=>set('downloading'),notice:notice.take,held:needs.held})
       // What an earlier run left when Lumen was quit halfway goes too.
       if(!found) {done();return set('current')}
+      const least=await needs.tooNew(found.version,found.file,folder)
+      if(least) {
+        done()
+        if(Notification.isSupported()) new Notification({title:'Lumen',body:`Lumen ${found.version} needs macOS ${least} or later. This Mac keeps the version it has.`}).show()
+        return set('current')
+      }
       serving=await serveUpdate(found.file,found.version)
       autoUpdater.setFeedURL({url:serving.url,serverType:'json'})
       autoUpdater.checkForUpdates()

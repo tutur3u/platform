@@ -9,7 +9,7 @@ export interface Version { version: string; en: string; vi: string; notes: Note[
 /** What each version brought, the newest first. */
 export const VERSIONS: readonly Version[] = [
   {
-    version: '0.7.2',
+    version: '0.7.3',
     en: 'Lumen says more clearly what happened',
     vi: 'Lumen nói rõ hơn điều gì đã xảy ra',
     notes: [
@@ -25,10 +25,22 @@ export const VERSIONS: readonly Version[] = [
         vi: 'Trước đây, một số sơ đồ có liên kết, chẳng hạn như lưu đồ, không hiện được. Nay các sơ đồ này đã hiện thành hình. Nếu không hiện được sơ đồ, bạn sẽ thấy phần chữ của nó.' },
       { en: 'If a model on your computer declines, or a filter stops its answer, Lumen no longer treats that as a finished answer. Local model servers now get only what they need from Lumen.',
         vi: 'Nếu mô hình trên máy tính của bạn từ chối trả lời, hoặc bộ lọc dừng câu trả lời, Lumen không còn coi đó là câu trả lời hoàn chỉnh. Máy chủ mô hình cục bộ nay chỉ nhận từ Lumen những gì cần thiết.' },
+      { to: '/data', en: 'Before you send a saved photo, recording or video to Gemini or OpenAI to get its text, Lumen now tells you that the original file goes there, with everything saved in it, such as place and date (for a video, its pictures and sound too). Earlier versions sent the same, but the buttons mentioned only the text or the speech.',
+        vi: 'Trước khi bạn gửi một ảnh, bản ghi âm hoặc video đã lưu tới Gemini hoặc OpenAI để lấy văn bản, Lumen nay cho bạn biết tệp gốc sẽ được gửi tới đó, cùng mọi thông tin lưu trong tệp, chẳng hạn địa điểm và ngày giờ (với video, gồm cả hình ảnh và âm thanh). Các phiên bản trước cũng gửi như vậy, nhưng hai nút chỉ nhắc đến việc đọc văn bản hoặc chép lời.' },
       { to: '/data', en: 'You can paste the path of a folder with quotes around it.',
         vi: 'Bạn có thể dán đường dẫn thư mục nằm trong dấu ngoặc kép hoặc dấu nháy đơn.' },
       { en: 'If reading aloud makes no sound, Lumen now tells you.',
         vi: 'Nếu đọc thành tiếng mà không có âm thanh, Lumen nay báo cho bạn.' },
+      { to: '/data', en: 'PowerPoint files: Lumen now names the slides it couldn\'t read, or could only read in part.',
+        vi: 'Tệp PowerPoint: Lumen nay cho biết những trang chiếu nào không đọc được hoặc chỉ đọc được một phần.' },
+      { en: 'Exports: Lumen says a file is exported only once it has been saved. If one of several files fails, the others are still saved.',
+        vi: 'Xuất tệp: Lumen chỉ báo đã xuất khi tệp đã được lưu xong. Nếu một trong nhiều tệp bị lỗi, các tệp còn lại vẫn được lưu.' },
+      { to: '/data', en: 'Web pages: if a page is too large or compressed, Lumen says so and asks you to paste the text you need.',
+        vi: 'Trang web: nếu trang quá lớn hoặc ở dạng nén, Lumen sẽ báo và đề nghị bạn dán phần văn bản cần dùng.' },
+      { en: 'The Mac app now runs on a newer version of Electron.',
+        vi: 'Ứng dụng Mac nay chạy trên phiên bản Electron mới hơn.' },
+      { en: 'The Mac app no longer installs an update that needs a newer macOS than your Mac has. It tells you instead.',
+        vi: 'Ứng dụng Mac không còn cài bản cập nhật cần macOS mới hơn bản trên máy bạn. Thay vào đó, ứng dụng sẽ báo cho bạn biết.' },
     ],
   },
   {

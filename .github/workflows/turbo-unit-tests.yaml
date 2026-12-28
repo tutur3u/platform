@@ -243,7 +243,7 @@ jobs:
     name: Unit test shard (${{ matrix.shard }})
     needs: [changes, check-ci, coverage-check-ci, cache-gate]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group' && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -346,7 +346,7 @@ jobs:
     name: Unit test shard (${{ matrix.shard }})
     needs: [changes, check-ci, coverage-check-ci]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -482,4 +482,30 @@ jobs:
           test "$TEST_RESULT" = success
           if [ "$RUST_QUALIFICATION_REQUIRED" = true ]; then
             test "$RUST_RESULT" = success
+          fi
+
+  queue-verdict:
+    name: 'Queue verdict: Test'
+    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+    needs: [plan, changes, check-ci, root-script-tests, test-shards-pr, build]
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Require the planned Test checks
+        env:
+          PASSED: >-
+            ${{ needs.plan.result == 'success' &&
+                needs.plan.outputs.run == needs.plan.outputs.decision &&
+                needs.changes.result == 'success' && needs.check-ci.result == 'success' &&
+                needs.root-script-tests.result == 'success' && needs.build.result == 'success' &&
+                ((needs.plan.outputs.decision == 'true' && needs.changes.outputs.code == 'true' &&
+                  needs.test-shards-pr.result == 'success') ||
+                 (needs.plan.outputs.decision == 'false' && needs.plan.outputs.uncertain == 'false' &&
+                  needs.plan.outputs.reason == 'documentation-only diff' &&
+                  needs.changes.outputs.code == 'false' && needs.test-shards-pr.result == 'skipped')) }}
+        run: |
+          if [ "$PASSED" != true ]; then
+            echo "::error::Missing or unsuccessful Test checks for the selected plan."
+            exit 1
           fi

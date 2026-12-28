@@ -13,7 +13,7 @@ registerHooks({
 });
 
 test('the app starts with its protections switched on', async (t) => {
-  t.mock.method(globalThis, 'setInterval', () => 0);
+  t.mock.method(globalThis, 'setInterval', () => ({ unref() {} }));
   await import('../src/main/main.ts');
   await new Promise((resolve) => setImmediate(resolve));
   t.after(() => {
@@ -37,13 +37,6 @@ test('the app starts with its protections switched on', async (t) => {
   assert.ok(
     started.switches.includes('disable-features=WebRtcHideLocalIpsWithMdns')
   );
-
-  // Lumen's engine isn't there in a run from source.
-  assert.deepEqual(started.about, {
-    applicationName: 'Tuturuuu',
-    applicationVersion: '0.1.7',
-    credits: 'Channel: Stable',
-  });
 
   // A run from source leaves the data of the released app alone.
   assert.equal(started.name, 'Tuturuuu Desktop Development');

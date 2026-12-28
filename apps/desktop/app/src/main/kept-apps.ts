@@ -1,5 +1,7 @@
 import {
   type AppPlace,
+  isAtHome,
+  isHome,
   isLauncherLink,
   mayStayOpen,
   placeOf,
@@ -13,6 +15,8 @@ export type Picture = object;
 export interface AppPage {
   url(): string;
   load(url: string): void;
+  /** False while a link is loading, after a failure, or if loading hangs. */
+  isSettled(): boolean;
   /** Loads again, unsaved text or not: the person has changed. */
   reload(): void;
   /** Resolves once the page has drawn its content, or cannot. */
@@ -66,6 +70,8 @@ type Awaited = {
   /** The address asked for; the page may be on its way there. */
   url: string;
   leaving: Entry;
+  /** Another page of the same app is open there and may hold unsaved text. */
+  replaces?: boolean;
   /** The page being left was already asked about its unsaved text. */
   asked: boolean;
 };
@@ -108,6 +114,8 @@ export class KeptApps {
   #hover: unknown = null;
   #tending: unknown = null;
   #stopped = false;
+  /** Only the screens of the app itself are wanted: this Mac is chosen. */
+  #away = false;
   /** Undefined while unknown, null when signed out. */
   #identity: Identity | null | undefined;
   readonly #createPage: () => AppPage;
@@ -171,10 +179,16 @@ export class KeptApps {
   /**
    * The person went to a screen of the app itself. The page in front stays for
    * later, but a call ends; then the app used before it is next in line.
+   * Until `comeBack`, nothing loads that this person has not opened.
    */
   leave(): void {
+    this.#away = true;
     this.#cancelHover();
     this.#stopWaiting();
+    // Also what loads now. Nobody has typed in a page that was never shown.
+    for (const entry of [...this.#entries])
+      if (!entry.seen) this.#remove(entry);
+    this.#tried.clear();
     const active = this.#active;
     const app = active && placeOf(active.page.url())?.app;
     if (!active || !app || mayStayOpen(app)) return;
@@ -184,6 +198,13 @@ export class KeptApps {
     this.#active = null;
     if (before) this.#putInFront(before);
     this.#letGo(active);
+  }
+
+  /** The person goes on with the website, where they were or at this address. */
+  comeBack(url: string | null): void {
+    if (this.#away) this.#tendSoon();
+    this.#away = false;
+    if (url !== null) this.open(url);
   }
 
   /** Nobody is signed in any more, so no page of the website stays open. */
@@ -235,15 +256,21 @@ export class KeptApps {
     if (here.app === there.app || isOtherWorkspace(here, there)) return false;
     const kept = this.#find(there);
     if (kept) {
-      if (there.deep && kept.page.url() !== url) kept.page.load(url);
-      this.#arrive({ entry: kept, url, leaving, asked });
+      const replaces = isHome(url) && !isAtHome(kept.page);
+      if (replaces) {
+        // What it shows now is another page, which must not pass for Home.
+        kept.drawn = false;
+        kept.page.load(url);
+      } else if (there.deep && kept.page.url() !== url) kept.page.load(url);
+      this.#arrive({ entry: kept, url, leaving, asked, replaces });
       return true;
     }
     // Leaving a page that may not stay open is an ordinary page load.
     if (!mayStayOpen(here.app)) return false;
     const entry = this.#add();
     // An app that had to make room opens where it was, not at its start.
-    const left = there.deep ? undefined : this.#leftAt(there);
+    const last = there.deep ? undefined : this.#leftAt(there);
+    const left = last && isHome(url) && !isHome(last.url) ? undefined : last;
     entry.page.load(left?.url ?? url);
     this.#arrive({ entry, url, leaving, asked });
     if (left?.picture) this.#tellPicture(left.picture);
@@ -268,7 +295,8 @@ export class KeptApps {
   /** The pointer rests on a link. Launcher links load ahead, one at a time. */
   hover(from: AppPage, url: string): void {
     this.#cancelHover();
-    if (!url || from !== this.#active?.page || !isLauncherLink(url)) return;
+    if (this.#away || !url || !isLauncherLink(url)) return;
+    if (from !== this.#active?.page) return;
     const here = placeOf(from.url());
     const there = placeOf(url);
     if (!here || !there || here.app === there.app) return;
@@ -322,6 +350,7 @@ export class KeptApps {
     if (!active?.drawn || !this.#identity || this.#waiting) return;
     const spare = this.#spareMemory();
     if (spare < 0) return this.#makeRoom();
+    if (this.#away) return;
     const here = placeOf(active.page.url());
     // A call has the computer to itself.
     if (!here || !mayStayOpen(here.app)) return;
@@ -399,12 +428,13 @@ export class KeptApps {
   }
 
   /**
-   * True for a page that cannot stay behind the one in front. If it holds
-   * unsaved text, the person must be asked before it closes.
+   * True for a page that cannot stay behind the one in front, or that makes way
+   * for Home. If it holds unsaved text, the person must be asked first.
    */
   mustClose(page: AppPage): boolean {
     const entry = this.#entries.find((other) => other.page === page);
     if (!entry || entry === this.#active) return false;
+    if (entry === this.#waiting?.entry && this.#waiting.replaces) return true;
     const app = placeOf(page.url())?.app;
     return !this.#belongs(entry) || Boolean(app && !mayStayOpen(app));
   }
@@ -427,9 +457,13 @@ export class KeptApps {
   stayOn(page: AppPage): void {
     const entry = this.#entries.find((other) => other.page === page);
     if (!entry) return;
+    this.comeBack(null);
     this.#stopWaiting();
     // Only the same person is ever asked, so the page is still theirs.
-    if (entry !== this.#active) entry.identity = this.#identity;
+    if (entry !== this.#active) {
+      entry.identity = this.#identity;
+      entry.drawn = true;
+    }
     this.#putInFront(entry);
     // A call may have been in front until now.
     for (const other of [...this.#entries]) {

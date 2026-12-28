@@ -19,12 +19,22 @@ import {
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
+// Schedule pickers send calendar days. UTC midnight is the date-only
+// convention recognized by classDay and the tuition calculation.
+const classDate = z
+  .union([
+    z.string().datetime(),
+    z.iso.date().transform((day) => `${day}T00:00:00.000Z`),
+  ])
+  .refine((date) => !date.startsWith('0000-'))
+  .nullish();
+
 const UpdateUserGroupSchema = z
   .object({
     name: z.string().max(MAX_NAME_LENGTH).min(1).optional(),
     is_guest: z.boolean().nullable().optional(),
-    starting_date: z.string().datetime().nullable().optional(),
-    ending_date: z.string().datetime().nullable().optional(),
+    starting_date: classDate,
+    ending_date: classDate,
     notes: z.string().max(MAX_MEDIUM_TEXT_LENGTH).nullable().optional(),
     description: z.string().max(MAX_MEDIUM_TEXT_LENGTH).nullable().optional(),
     archived: z.boolean().optional(),

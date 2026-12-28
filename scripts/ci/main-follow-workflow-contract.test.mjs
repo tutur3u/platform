@@ -113,7 +113,7 @@ test('Catalog inputs match declared workflow_dispatch.inputs on every publisher 
       app,
       sha: sampleSha,
       dispatchId: `${app}:${sampleSha}:1:112233445566`,
-      observedCurrentSha: null,
+      observedCurrentSha: 'b'.repeat(40),
       stopRevision: 0,
     });
     const declared = inputsByWorkflow.get(entry.workflow);
@@ -126,14 +126,11 @@ test('Catalog inputs match declared workflow_dispatch.inputs on every publisher 
   }
 });
 
-test('N3 + N4 + N7: primary event-driven wake, no deployment_status, 15m schedule fast-exit before checkout, concurrency group, and fork-proof if:', () => {
+test('N3 + N4 + N7: hourly or manual wake only, schedule fast-exit before checkout, concurrency group, and fork-proof if:', () => {
   const yaml = readWorkflow(DRIVER_FILE);
 
-  // N3: 15-minute schedule wake + NO deployment_status
-  assert.match(
-    yaml,
-    /schedule:\s*\n\s*-\s*cron:\s*['"]\*\/15 \* \* \* \*['"]/u
-  );
+  // N3: Only an hourly timer and manual dispatch can start the driver
+  assert.match(yaml, /schedule:\s*\n\s*-\s*cron:\s*['"]0 \* \* \* \*['"]/u);
   assert.doesNotMatch(yaml, /^\s*deployment_status:/mu);
   // Fast-exit Job 0 (`check-due`) exists and runs BEFORE checkout on schedule
   assert.match(yaml, /^\s{2}check-due:/mu);
@@ -145,14 +142,18 @@ test('N3 + N4 + N7: primary event-driven wake, no deployment_status, 15m schedul
   assert.doesNotMatch(checkDueSection, /actions\/setup-node/u);
   assert.match(checkDueSection, /\/v1\/main-follow\/state/u);
 
-  // N4: single-concurrency group (1 running + latest pending wins)
+  // Queue manual runs behind active work.
+  assert.match(yaml, /queue:\s*max/u);
   assert.match(yaml, /group:\s*main-follow-driver\b/u);
   assert.match(yaml, /cancel-in-progress:\s*false/u);
 
-  // N7: fork-proof job if: checking head_repository.full_name == github.repository
-  assert.match(yaml, /head_repository\.full_name\s*==\s*github\.repository/u);
-  assert.match(yaml, /workflow_run\.event\s*==\s*'push'/u);
-  assert.match(yaml, /workflow_run\.head_branch\s*==\s*'main'/u);
+  assert.doesNotMatch(yaml, /^  workflow_run:/mu);
+  assert.match(checkDueSection, /env.GITHUB_REPOSITORY, 'tutur3u\/platform'/u);
+  assert.match(checkDueSection, /env.GITHUB_REF, 'refs\/heads\/main'/u);
+  assert.match(checkDueSection, /lastEnqueuedSha !== env.GITHUB_SHA/u);
+  assert.match(yaml, /MAIN_FOLLOW_APP:.*inputs.app/u);
+  assert.match(yaml, /MAIN_FOLLOW_SELECTED:.*outputs.selected/u);
+  assert.match(yaml, /MAIN_FOLLOW_BASE:.*outputs.base/u);
 });
 
 test('N3 ownership docs and guard record the scoped main-follow-driver.yaml wake exception', () => {
@@ -173,7 +174,7 @@ test('N3 ownership docs and guard record the scoped main-follow-driver.yaml wake
   assert.match(guard, /main-follow-driver\.yaml/u);
 });
 
-test('Held #1 + MED-4 + LOW-8 + Config: inert var gate on every job, canonical workflow_run trust gate, newest_green_sha wired, runbook exists, and parity fixture matches live', () => {
+test('Held #1 + MED-4 + LOW-8 + Config: inert var gate on every job, trusted main gate, newest_green_sha wired, runbook exists, and parity fixture matches live', () => {
   const yaml = readWorkflow(DRIVER_FILE);
 
   // Every job checks vars.MAIN_FOLLOW_DRIVER == 'enabled' in its job-level if: (0 runners when disabled)
@@ -194,9 +195,9 @@ test('Held #1 + MED-4 + LOW-8 + Config: inert var gate on every job, canonical w
   assert.match(tagIf, /vars\.MAIN_FOLLOW_DRIVER\s*==\s*'enabled'/u);
   assert.match(yaml, /GH_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/u);
 
-  // on.workflow_run stays pinned to branches: [main] to align with Verify trusted trigger
+  // Both entry points require main.
   const onSection = yaml.slice(0, yaml.indexOf('\njobs:'));
-  assert.match(onSection, /^\s+branches:\s*\[main\]/mu);
+  assert.match(onSection, /^  workflow_dispatch:/mu);
 
   // MED-4: Job 1 outputs newest_green_sha and passes it via env into Job 2
   assert.match(yaml, /newest_green_sha:\s*\$\{\{/u);

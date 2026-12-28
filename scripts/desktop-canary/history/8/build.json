@@ -1,0 +1,55 @@
+{
+  "version": "1.0.1",
+  "number": 8,
+  "at": "2026-12-25T15:18:00Z",
+  "changes": [
+    {
+      "id": "six-apps-to-try",
+      "about": "tuturuuu",
+      "kind": "new",
+      "headline": {
+        "en": "Six apps to try",
+        "vi": "Sáu ứng dụng để dùng thử"
+      },
+      "text": {
+        "en": "Docs, Sheets, Slides, Whiteboards, Forms and CMS have pages here, and save on this Mac. They’re only for trying out so far: please use made-up entries, and don’t rely on them as a backup.",
+        "vi": "Tài liệu, Bảng tính, Trình chiếu, Bảng trắng, Biểu mẫu và CMS có trang riêng ở đây và lưu trên máy Mac này. Hiện các ứng dụng này chỉ để dùng thử, nên hãy nhập nội dung tự nghĩ ra và đừng xem đây là nơi sao lưu."
+      },
+      "picture": "six-apps",
+      "shows": {
+        "en": "The page “Apps” with the apps that open on this Mac",
+        "vi": "Trang “Ứng dụng” với các ứng dụng mở ngay trên máy này"
+      },
+      "open": "/apps"
+    },
+    {
+      "id": "sheets-telex",
+      "about": "sheets",
+      "kind": "new",
+      "text": {
+        "en": "To type Vietnamese in Sheets, press Enter or double-click the cell first. Otherwise a first letter such as Đ or Â may not come out right.",
+        "vi": "Khi gõ tiếng Việt trong Bảng tính, hãy nhấn Enter hoặc nhấp đúp vào ô trước. Nếu không, chữ cái đầu như Đ hoặc Â có thể không ra đúng dấu."
+      }
+    },
+    {
+      "id": "storage-both-places",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Settings shows both places of an app: in your account and on this Mac.",
+        "vi": "Cài đặt nay ghi rõ từng nơi của mỗi ứng dụng: trong tài khoản và trên máy này."
+      },
+      "open": "/settings/storage"
+    },
+    {
+      "id": "worlds-showcase",
+      "about": "worlds",
+      "kind": "new",
+      "text": {
+        "en": "See the EduFest hall as its visitors do, on a computer or a phone. It’s on the page “Apps”, under Worlds.",
+        "vi": "Xem hội trường EduFest như khách tham quan, trên máy tính hoặc điện thoại. Mở ở trang “Ứng dụng”, mục Worlds."
+      },
+      "open": "app"
+    }
+  ]
+}

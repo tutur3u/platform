@@ -5,6 +5,8 @@ import { awakeTimeout } from './awake';
 import { codeMime, languageOf, NOTEBOOK } from './code-types';
 import { parseCode } from './code-parse';
 import { bare, type TextResult } from './document-parse';
+import { slidesLeft as english } from './en-slides';
+import { slidesLeft as vietnamese } from './vi-slides';
 import { MAIL } from './mail-notes';
 import { DOCX, EPUB, ODP, ODS, ODT, OLD_OFFICE, PPTX, RTF, XLSX } from './office-types';
 import { pageReader, pageWords, SEE_LIMITS, withLeft } from './picture-words';
@@ -76,9 +78,29 @@ export async function inTurn<T>(work: () => Promise<T>, signal?: AbortSignal): P
  * `looked` says that a program that sees pictures went over the pages without text. `unseen` says that there are such pages and
  * nothing looked at them, `plain` is also the text that is there without looking, `whole` that this is all of a plain text, `late` that there was no time for some of them, and `unready` that the reader did not start.
  */
-export interface ReadResult extends Omit<TextResult, 'pages' | 'of'> { whole?: true; looked?: true; unseen?: true; late?: true; unready?: true }
+export interface ReadResult extends Omit<TextResult, 'pages' | 'of' | 'slides'> { whole?: true; looked?: true; unseen?: true; late?: true; unready?: true }
 /** How pages without text are read. With `see` false they are left as they are. */
-export interface Seeing { locale?: string; ms?: number; see?: boolean }
+export interface Seeing { locale?: string; ms?: number; see?: boolean; noteLimit?: number }
+
+function slideText(text: string, { ends, missing }: NonNullable<TextResult['slides']>, { locale, noteLimit = RAW_MAX_TEXT }: Seeing) {
+  const say = locale === 'vi' ? vietnamese : english;
+  let above = '';
+  // The note itself can move another slide past the end of the record.
+  for (;;) {
+    const cut = ends.filter(([, end]) => end + above.length > noteLimit).map(([n]): [number, number] => [n, n]);
+    const ranges: [number, number][] = [];
+    for (const [start, end] of [...missing, ...cut].sort(([a], [b]) => a - b)) {
+      const last = ranges.at(-1);
+      if (last && last[1] + 1 === start) last[1] = end;
+      else ranges.push([start, end]);
+    }
+    if (!ranges.length) return { text };
+    const numbers = ranges.map(([a, b]) => a === b ? String(a) : `${a}-${b}`).join(', ');
+    const note = `(${say(numbers)})\n\n`;
+    if (note.length <= above.length) return { text: (note + text).slice(0, RAW_MAX_TEXT), plain: text, chars: 0 };
+    above = note;
+  }
+}
 
 /**
  * Reads a document's text in a process of its own, so a file that never ends, or fills the memory,
@@ -92,7 +114,8 @@ export async function extractDocument(bytes: Buffer, mime: string, signal?: Abor
     const text = bytes.toString('utf8');
     return { text: text.slice(0, RAW_MAX_TEXT), ...(text.length > RAW_MAX_TEXT ? { chars: text.length } : { whole: true }) };
   }
-  const { pages, of, ...read } = await readApart<TextResult>(bytes, mime, signal, limits);
+  const { pages, of, slides, ...read } = await readApart<TextResult>(bytes, mime, signal, limits);
+  if (slides && read.text) return slideText(read.text, slides, seeing);
   if (!pages) return read;
   const { locale, ms, see = true } = seeing;
   const beyond = Array.from({ length: (of ?? pages.length) - pages.length }, (_, index) => pages.length + index + 1);

@@ -189,7 +189,7 @@ test('the download link leads to the newest disk image', async () => {
     const link = 'latest/Lumen-macos-arm64.dmg';
     assert.equal((await from(link)).status, 503);
     const bucket = await downloads.getR2Bucket('DOWNLOADS');
-    await bucket.put('current/latest.json', '{"version":"0.6.1"}');
+    await bucket.put('current/latest-2.json', '{"version":"0.6.1"}');
     await bucket.put('fixed/0.6.1/Lumen-macos-arm64.dmg', 'image');
     for (const method of ['GET', 'HEAD']) {
       const { status, headers, body } = await from(link, method);

@@ -41,7 +41,10 @@ vi.mock('@tuturuuu/users-ui/components/group-attendance-utils', () => ({
   buildAttendanceMap: () => ({}),
 }));
 vi.mock('@/components/workspace-wrapper', () => ({ default: () => null }));
-vi.mock('@/lib/attendance-today', () => ({ getWorkspaceToday: vi.fn() }));
+vi.mock('@/lib/attendance-today', () => ({
+  getTodayIn: vi.fn(),
+  getWorkspaceTimezone: async () => 'America/New_York',
+}));
 vi.mock('@/lib/workspace', () => ({
   getContactsWorkspacePermissions: async () => ({
     containsPermission: (permission: string) =>
@@ -55,13 +58,15 @@ import UserGroupAttendancePage from './page';
 const address = 'student@example.invalid';
 
 type Wrapper = ReactElement<{
-  children: (props: {
-    groupId: string;
-    wsId: string;
-  }) => Promise<ReactElement<{ initialMembers: AttendanceMember[] }>>;
+  children: (props: { groupId: string; wsId: string }) => Promise<
+    ReactElement<{
+      initialMembers: AttendanceMember[];
+      workspaceTimezone: string;
+    }>
+  >;
 }>;
 
-async function loadMember() {
+async function loadPage() {
   const wrapper = (await UserGroupAttendancePage({
     params: Promise.resolve({ groupId: 'group-a', locale: 'en', wsId: 'ws-a' }),
     searchParams: Promise.resolve({ date: '2026-12-01' }),
@@ -70,8 +75,10 @@ async function loadMember() {
     groupId: 'group-a',
     wsId: 'ws-a',
   });
-  return page.props.initialMembers[0];
+  return page.props;
 }
+
+const loadMember = async () => (await loadPage()).initialMembers[0];
 
 beforeEach(() => {
   mocks.allowed = ['check_user_attendance'];
@@ -85,6 +92,10 @@ beforeEach(() => {
     id: 'person-a',
     phone: '0900000123',
   };
+});
+
+it("passes on the workspace's time zone", async () => {
+  expect((await loadPage()).workspaceTimezone).toBe('America/New_York');
 });
 
 it('leaves out the email and keeps the name and the phone number', async () => {

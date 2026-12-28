@@ -3,21 +3,19 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
-      - 'apps/turbo-cache/**'
-      - '.github/workflows/turbo-cache-cloudflare.yaml'
-      - '.github/workflows/ci-check.yml'
-      - '.github/actions/setup-bun-with-retry/**'
       - 'scripts/ci/cf-build-output-tree.mjs'
       - 'scripts/ci/cf-publication-command.mjs'
       - 'scripts/ci/cf-build-output-account.mjs'
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/cf-worker-parity.mjs'
-      - 'scripts/ci/turbo-cache-workflow.test.js'
       - 'scripts/ci/run-with-backoff.sh'
+      - 'apps/turbo-cache/**'
+      - '.github/workflows/turbo-cache-cloudflare.yaml'
+      - '.github/workflows/ci-check.yml'
+      - '.github/actions/setup-bun-with-retry/**'
+      - 'scripts/ci/turbo-cache-workflow.test.js'
       - 'tuturuuu.ts'
       - 'tuturuuu.ci.ts'
-      - 'bun.lock'
-      - 'package.json'
   push:
     branches: [main]
     paths:

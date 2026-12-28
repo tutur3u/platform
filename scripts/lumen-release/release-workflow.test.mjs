@@ -260,12 +260,15 @@ test('the build runs every test that Linux leaves out and a Mac does not', async
 const lumen = 'apps/lumen/app';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-test('Linux leaves out exactly the desktop tests that start the Mac program', async () => {
-  const starts = [];
-  for (const file of await desktopTests(join(root, lumen), 'darwin'))
-    if ((await readFile(file, 'utf8')).includes('lumen-darwin-arm64'))
-      starts.push(basename(file));
-  assert.deepEqual(MAC_TESTS.desktop, starts);
+test('Linux leaves out exactly the desktop tests that need a Mac and do not skip themselves', async () => {
+  const need = [];
+  for (const file of await desktopTests(join(root, lumen), 'darwin')) {
+    const text = await readFile(file, 'utf8');
+    const packs =
+      text.includes("'/usr/bin/ditto'") && !text.includes('process.platform');
+    if (text.includes('lumen-darwin-arm64') || packs) need.push(basename(file));
+  }
+  assert.deepEqual(MAC_TESTS.desktop, need);
 });
 
 test('no test of Lumen lies where no release would find it', async () => {

@@ -20343,6 +20343,65 @@ export type Database = {
         };
         Relationships: [];
       };
+      parent_portal_admin_audit: {
+        Row: {
+          action: string;
+          actor: string;
+          enabled: boolean;
+          occurred_at: string;
+          old_enabled: boolean | null;
+          old_push_enabled: boolean | null;
+          old_ws_id: string | null;
+          partner: string;
+          version: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          actor: string;
+          enabled: boolean;
+          occurred_at?: string;
+          old_enabled?: boolean | null;
+          old_push_enabled?: boolean | null;
+          old_ws_id?: string | null;
+          partner: string;
+          version: string;
+          ws_id: string;
+        };
+        Update: {
+          action?: string;
+          actor?: string;
+          enabled?: boolean;
+          occurred_at?: string;
+          old_enabled?: boolean | null;
+          old_push_enabled?: boolean | null;
+          old_ws_id?: string | null;
+          partner?: string;
+          version?: string;
+          ws_id?: string;
+        };
+        Relationships: [];
+      };
+      parent_portal_admin_targets: {
+        Row: {
+          generation: string;
+          partner: string;
+          ws_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          generation?: string;
+          partner: string;
+          ws_id?: string | null;
+        };
+        Update: {
+          generation?: string;
+          partner?: string;
+          ws_id?: string | null;
+        };
+        Relationships: [];
+      };
       parent_portal_announcements: {
         Row: {
           body: string;
@@ -30032,6 +30091,8 @@ export type Database = {
           student_user_id: string;
           teacher_user_id: string | null;
           tutor_comment: string | null;
+          tutor_coverage: string | null;
+          tutor_coverage_changed_at: string | null;
           updated_at: string;
           ws_id: string;
         };
@@ -30054,6 +30115,8 @@ export type Database = {
           student_user_id: string;
           teacher_user_id?: string | null;
           tutor_comment?: string | null;
+          tutor_coverage?: string | null;
+          tutor_coverage_changed_at?: string | null;
           updated_at?: string;
           ws_id: string;
         };
@@ -30075,6 +30138,8 @@ export type Database = {
           student_user_id?: string;
           teacher_user_id?: string | null;
           tutor_comment?: string | null;
+          tutor_coverage?: string | null;
+          tutor_coverage_changed_at?: string | null;
           updated_at?: string;
           ws_id?: string;
         };
@@ -37199,6 +37264,18 @@ export type Database = {
         };
         Returns: Json;
       };
+      parent_portal_admin_actor: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
+      };
+      parent_portal_admin_dependents: {
+        Args: { p_partner: string };
+        Returns: boolean;
+      };
+      parent_portal_admin_revision: {
+        Args: { p_partner: string };
+        Returns: string;
+      };
       parent_portal_build_report_records: {
         Args: { p_report_id: string; p_verification_id: string };
         Returns: Json;
@@ -38693,6 +38770,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      save_tutoring_coverage: {
+        Args: {
+          p_actor: string;
+          p_revision: string;
+          p_session: string;
+          p_text: string;
+          p_ws: string;
+        };
+        Returns: boolean;
+      };
       save_tutoring_hours_default: {
         Args: {
           p_actor: string;
@@ -39709,6 +39796,16 @@ export type Database = {
       tutoring_learner_weekdays_valid: {
         Args: { p_days: number[] };
         Returns: boolean;
+      };
+      tutoring_manual_review: {
+        Args: {
+          p_actor: string;
+          p_group: string;
+          p_send: boolean;
+          p_student: string;
+          p_ws: string;
+        };
+        Returns: Json;
       };
       unlink_contact_account_link: {
         Args: {
@@ -64998,6 +65095,10 @@ export type Database = {
           window_started_at: string;
         }[];
       };
+      admin_parent_portal_links: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
+      };
       admin_reset_rate_limits: {
         Args: Record<PropertyKey, never>;
         Returns: number;
@@ -65005,6 +65106,15 @@ export type Database = {
       admin_restore_finance_invoice: {
         Args: { p_actor_id: string; p_invoice_id: string; p_ws_id: string };
         Returns: boolean;
+      };
+      admin_set_parent_portal_link: {
+        Args: {
+          p_action: string;
+          p_partner: string;
+          p_version: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
       };
       admin_update_finance_invoice: {
         Args: {

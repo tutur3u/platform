@@ -5,8 +5,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const {
-  BRANCH_NAME_PATTERN,
-  isBranchNameValid,
   nodeScriptTests,
   planChecks,
   siblingTests,
@@ -125,37 +123,7 @@ test('workspace Vitest excludes tests from every matching contract step', () => 
   ]);
 });
 
-test('branch-name pattern mirrors the branch-name-check workflow', () => {
-  const workflow = fs.readFileSync(
-    path.join(ROOT, '.github/workflows/branch-name-check.yaml'),
-    'utf8'
-  );
-  const match = /\[\[ \$BRANCH_NAME =~ (.+) \]\]/.exec(workflow);
-  assert.ok(match, 'workflow regex not found');
-  assert.equal(BRANCH_NAME_PATTERN.source, match[1].replaceAll('/', '\\/'));
-  assert.equal(isBranchNameValid('chore/tsrs-shadow'), true);
-  assert.equal(isBranchNameValid('ci/tsrs-shadow'), false);
-  assert.equal(isBranchNameValid('imgbot'), true);
-  assert.equal(isBranchNameValid('main'), true);
-  assert.equal(isBranchNameValid('Main'), false);
-});
-
-test('main passes the publication branch check', () => {
-  const plan = planChecks(
-    changed('README.md'),
-    context([], { branch: 'main' })
-  );
-  const step = plan.steps.find((entry) => entry.id === 'branch-name');
-  assert.equal(step.inline(), true);
-});
-
 registerRepositoryCases({ assert, test, planChecks, changed, context, ids });
-
-test('detached HEAD skips branch validation', () => {
-  const plan = planChecks(changed('README.md'), context([], { branch: '' }));
-  assert.equal(ids(plan).includes('branch-name'), false);
-  assert.deepEqual(plan.skipped[0], ['branch-name', 'detached HEAD']);
-});
 
 test('TypeScript changes map to oxc, oxlint, guards, vitest and type-check', () => {
   const plan = planChecks(
@@ -163,7 +131,6 @@ test('TypeScript changes map to oxc, oxlint, guards, vitest and type-check', () 
     context(['packages/utils/src/date.test.ts'])
   );
   assert.deepEqual(ids(plan), [
-    'branch-name',
     'source-size',
     'canonical-routes',
     'canonical-links',

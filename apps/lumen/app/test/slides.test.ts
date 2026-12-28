@@ -3,7 +3,14 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
+import { slidesLeft as english } from '../src/data/en-slides';
+import { howRead, withoutNotes } from '../src/data/picture-words';
+import { slidesLeft as vietnamese } from '../src/data/vi-slides';
+import { LIMITS } from '../src/domain/fields';
+import { cutOf, shareOf } from '../src/mind/read-share';
 import { PPTX } from '../src/data/office-types';
+import { RAW_MAX_TEXT } from '../src/data/raw-types';
+import { fileText } from '../src/mind/picture-files';
 import { extractDocument, READ_LIMITS } from '../src/data/text-extract';
 import { LIBRARY, type Source } from '../src/mind/types';
 import { memoryKeychain, temporaryHome } from './helpers';
@@ -11,6 +18,26 @@ import { workbook } from './office-files';
 import { deck, deckParts, frame, type Link, links, packedLast, paragraph, shape, slide, tableOf } from './slide-files';
 
 const read = async (bytes: Buffer, limits = READ_LIMITS) => (await extractDocument(bytes, PPTX, undefined, limits)).text;
+
+const incomplete = [
+  english('2, 4-6'), vietnamese('2, 4-6'),
+  'Các trang chiếu còn thiếu một phần hoặc toàn bộ nội dung: 2, 4-6.',
+].map((note) => `(${note})\n\nSlide 1\nHarbour`);
+
+test('an answer gets the numbers of missing slides in either language', () => {
+  for (const text of incomplete) expect(howRead(text)).toContain('slides 2, 4-6 of the file are not in this text');
+  expect(howRead('Slide 1\nHarbour')).toBe('');
+});
+
+test('topic words leave out the slide notice in either language', () => {
+  for (const text of incomplete) expect(withoutNotes(text).trim()).toBe('Slide 1\nHarbour');
+});
+
+test('a long presentation with missing slides has no known total', () => {
+  const body = 'x'.repeat(LIMITS.longtext + 1);
+  for (const text of incomplete) expect(shareOf(cutOf(text + body))?.total).toBeNull();
+  expect(shareOf(cutOf(body))?.total).toBe(body.length);
+});
 
 test('slides are read in the order they are shown, with titles, texts, tables and notes', async () => {
   const more = {
@@ -26,11 +53,50 @@ test('slides are read in the order they are shown, with titles, texts, tables an
     slide(`<mc:AlternateContent xmlns:mc="mc"><mc:Choice Requires="x">${shape('Newer')}</mc:Choice><mc:Fallback>${shape('Older')}</mc:Fallback></mc:AlternateContent><mc:AlternateContent xmlns:mc="mc"><mc:Choice Requires="x"><p:pic/></mc:Choice><mc:Fallback>${shape('Only for older ones')}</mc:Fallback></mc:AlternateContent>`),
   ], [2, 1, 3, 4, 5], more));
   expect(text).toBe([
+    '(Slides missing in part or in full: 3.)', '',
     'Slide 1: Harbour plan', 'First point', '  Below it', '',
     'Slide 2: Costs', 'Item\tPrice', 'Tray\t35', 'In a group', 'Survey\nBuild', 'Notes: Ask about the quay & the crane.', '',
     'Slide 4 (hidden)', 'Not shown to anybody', '',
     'Slide 5', 'Newer', 'Only for older ones',
   ].join('\n'));
+}, 30_000);
+
+test('blank slides and empty text boxes stay out of the note', async () => {
+  expect(await read(deck([slide(''), slide(shape('Here')), slide(shape('   '))]))).toBe('Slide 2\nHere');
+}, 30_000);
+
+test('a picture alone is named even on the last slide', async () => {
+  expect(await read(deck([slide(shape('Here')), slide('<p:pic/>')]))).toBe('(Slides missing in part or in full: 2.)\n\nSlide 1\nHere');
+}, 30_000);
+
+test('a blank slide separates two missing ranges', async () => {
+  const bytes = deck([slide(shape('Here')), slide(''), slide(frame('<c:chart xmlns:c="c"/>'))], [1, 8, 2, 3, 9]);
+  expect(await read(bytes)).toBe('(Slides missing in part or in full: 2, 4-5.)\n\nSlide 1\nHere');
+}, 30_000);
+
+test('a missing slide is named in presentation order, including the last one', async () => {
+  const bytes = deck([slide(shape('First')), slide(shape('Second'))], [2, 8, 1, 9]);
+  expect(await read(bytes)).toBe('(Slides missing in part or in full: 2, 4.)\n\nSlide 1\nSecond\n\nSlide 3\nFirst');
+  const parts = deckParts([slide(shape('Here')), slide(shape('Last'))]);
+  delete parts['ppt/slides/slide2.xml'];
+  expect(await read(packedLast(parts))).toBe('(Slides missing in part or in full: 2.)\n\nSlide 1\nHere');
+}, 30_000);
+
+test('the text limit names a partial slide and the slides after it', async () => {
+  const full = slide(shape('x'.repeat(RAW_MAX_TEXT - 'Slide 1\n'.length)));
+  expect(await read(deck([full]))).toHaveLength(RAW_MAX_TEXT);
+  const text = await read(deck([full, slide(shape('Last'))]));
+  expect(text).toStartWith('(Slides missing in part or in full: 1-2.)\n\nSlide 1\n');
+  expect(text).toHaveLength(RAW_MAX_TEXT);
+  expect(await read(deck([full, slide(''), slide(shape('Last'))]))).toStartWith('(Slides missing in part or in full: 1, 3.)');
+  const last = await read(deck([slide(shape('Here')), full]));
+  expect(last).toStartWith('(Slides missing in part or in full: 2.)');
+}, 30_000);
+
+test('a short record names the last slide in Vietnamese', async () => {
+  const bytes = deck([slide(shape('Here')), slide(shape('x'.repeat(21_000)))]);
+  const result = await fileText('show.pptx', PPTX, bytes, { locale: 'vi', on: false, later: false });
+  expect(result.text).toStartWith('(Trang chiếu bị thiếu một phần hoặc toàn bộ nội dung: 2.)\n\nSlide 1\nHere');
 }, 30_000);
 
 test('a presentation without words gives no text, and one that is something else is refused', async () => {

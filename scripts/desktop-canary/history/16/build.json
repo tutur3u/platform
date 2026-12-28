@@ -1,0 +1,65 @@
+{
+  "version": "1.0.1",
+  "number": 16,
+  "at": "2026-12-26T10:50:00Z",
+  "changes": [
+    {
+      "id": "home-now-and-next",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“New Home”, an experiment you can turn on in Settings, under Labs, now shows what’s on, what’s next and which tasks are overdue. It moves less while your calendar, tasks and recent chats load.",
+        "vi": "“Trang chủ mới”, một thử nghiệm bạn có thể bật trong Cài đặt, mục Thử nghiệm, nay cho biết sự kiện đang diễn ra, sự kiện tiếp theo và công việc quá hạn. Nội dung ít xê dịch hơn khi tải lịch, công việc và các cuộc trò chuyện gần đây."
+      },
+      "open": "/settings/labs"
+    },
+    {
+      "id": "apps-say-what-for",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "The page “Apps” now says in a few words what each app is for, and whether it works offline.",
+        "vi": "Trang “Ứng dụng” nay cho biết ngắn gọn mỗi ứng dụng dùng để làm gì và có dùng được khi không có mạng hay không."
+      },
+      "open": "/apps"
+    },
+    {
+      "id": "meet-share-in-browser",
+      "about": "meet",
+      "kind": "better",
+      "text": {
+        "en": "Sharing your screen in a Meet call needs your browser. When you try it here, you can now open the same call there.",
+        "vi": "Để chia sẻ màn hình trong cuộc gọi Meet, bạn cần dùng trình duyệt. Khi thử chia sẻ ở đây, bạn nay có thể mở đúng cuộc gọi đó trong trình duyệt."
+      }
+    },
+    {
+      "id": "chat-says-why-after-web",
+      "about": "chat",
+      "kind": "better",
+      "text": {
+        "en": "If Chat can’t use a provider because the project used web search, it now says so and tells you what you can choose instead.",
+        "vi": "Nếu Trò chuyện không dùng được một nhà cung cấp vì dự án đã dùng tìm kiếm web, ứng dụng nay cho biết lý do và bạn có thể chọn gì thay thế."
+      },
+      "open": "app"
+    },
+    {
+      "id": "whats-new-scan",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“What’s new” is easier to read, with larger pictures and clear lists.",
+        "vi": "Trang “Có gì mới” nay dễ đọc hơn, với hình lớn và danh sách rõ ràng."
+      }
+    },
+    {
+      "id": "licences-search",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "You can now search the open-source licences in Settings, About, and copy their text.",
+        "vi": "Bạn nay có thể tìm trong các giấy phép nguồn mở ở Cài đặt, mục Giới thiệu, và sao chép nội dung."
+      },
+      "open": "/settings/about"
+    }
+  ]
+}

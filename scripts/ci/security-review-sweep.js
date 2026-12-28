@@ -1,76 +1,52 @@
 #!/usr/bin/env node
-// Scheduled backstop for review revocation (security-review-sweep.yaml). It
-// runs only default-branch code and needs no pull-request-owned workflow, so a
-// pull request that deletes or renames the review relay is still recomputed.
+// Decides the Security review check for every open pull request from the
+// default branch (security-review-sweep.yaml). Nothing a pull request contains
+// can switch it off, and it needs no earlier check, label or signal. The review
+// relay only makes a new or dismissed review count sooner.
 //
-// 1. Partition (the guarantee). Each hourly run evaluates every open pull
-//    request whose number % 24 equals the current UTC hour, so every open
-//    pull request is visited once per 24 scheduled runs. No state, cursor or
-//    earlier failure can skip a slice. Membership comes from changed paths
-//    (the classifier reads the files API); the label is never consulted.
-// 2. Fast path (best effort). Afterwards, up to fastPathPulls other pull
-//    requests updated since the last successful sweep are evaluated, oldest
-//    change first. It cannot starve the partition, which always runs first.
+// 1. Partition (the guarantee). Each run first evaluates every open pull
+//    request whose number % 8 equals the workflow's run number % 8. The run
+//    number grows by one per run, so 8 consecutive run numbers visit every open
+//    pull request, at whatever hours GitHub starts them. This holds when each
+//    of these runs completes its slice within the budget. A slice that did not
+//    gets its next turn 8 run numbers later.
+// 2. The rest. The same run then evaluates the other open pull requests, most
+//    recently updated first, up to otherPulls. This pass cannot starve the
+//    partition, which always runs first.
 //
-// The partition's REST call budget is sized to its slice. A failed or
+// Membership comes from changed paths (the classifier reads the files API),
+// never from the label. The label is only added back when it is missing.
+//
+// Both passes have a REST call budget sized to their pull requests. It is
+// checked before each pull request, so the last one may exceed it. A failed or
 // over-budget slice fails the run but never blocks a later slice.
 const {
   apiCalls,
-  github,
+  label,
   paginate,
   reclassify,
 } = require('./security-review-classification.js');
 
-const { env } = process;
-
-const slots = 24;
+const slots = 8;
 const maxOpenPulls = 3000;
-// Calls one pull request can take: files, live head, reviews, check lookup and
-// post, with headroom for a second files or reviews page.
+// An estimate for sizing, not a maximum: files, two check lookups, live head,
+// reviews, check post, label lookup and post. Long file or review lists take
+// more pages.
 const callsPerPull = 8;
-const fastPathPulls = 10;
-const workflowPath = '.github/workflows/security-review-sweep.yaml';
+const otherPulls = 40;
 
-const slotOf = (now) => new Date(now).getUTCHours() % slots;
+const slotOf = (run) => run % slots;
 
-// The slice starts at a different member each UTC day, so a PR that exhausts
-// the shared budget cannot starve the same later members of its slot daily.
-function rotate(slice, now) {
+// The slice starts at a different member each time its turn comes, so a PR that
+// exhausts the shared budget cannot starve the same later members every time.
+function rotate(slice, run) {
   if (slice.length === 0) return slice;
-  const start = Math.floor(now / (24 * 60 * 60 * 1000)) % slice.length;
+  const start = Math.floor(run / slots) % slice.length;
   return [...slice.slice(start), ...slice.slice(0, start)];
 }
 
-// Start of the last successful scheduled sweep of this workflow file on the
-// default branch, or null when it cannot be established.
-async function lastSweepStart(repo) {
-  const { data: repository, status: repoStatus } = await github(
-    `/repos/${repo}`
-  );
-  const { data: workflow, status: workflowStatus } = await github(
-    `/repos/${repo}/actions/workflows/security-review-sweep.yaml`
-  );
-  const branch = repository?.default_branch;
-  if (repoStatus !== 200 || workflowStatus !== 200 || !branch) return null;
-  const { data, status } = await github(
-    `/repos/${repo}/actions/workflows/security-review-sweep.yaml/runs?branch=${encodeURIComponent(branch)}&event=schedule&status=success&per_page=1`
-  );
-  const run = status === 200 ? data?.workflow_runs?.[0] : undefined;
-  if (
-    !run ||
-    run.head_branch !== branch ||
-    run.workflow_id !== workflow.id ||
-    run.path !== workflowPath ||
-    run.event !== 'schedule' ||
-    run.conclusion !== 'success'
-  ) {
-    return null;
-  }
-  const started = Date.parse(run.run_started_at ?? run.created_at ?? '');
-  return Number.isFinite(started) ? started : null;
-}
-
 async function visit(repo, pull) {
+  const labelled = (pull.labels ?? []).some(({ name }) => name === label);
   await reclassify(
     repo,
     {
@@ -78,12 +54,12 @@ async function visit(repo, pull) {
       headSha: pull.head?.sha,
       number: String(pull.number),
     },
-    // Labels are cosmetic; the sweep never writes them.
-    { applyLabels: false, onlyIfChanged: true }
+    { applyLabels: !labelled, onlyIfChanged: true }
   );
 }
 
-async function sweep(repo, { now = Date.now() } = {}) {
+async function sweep(repo, { run }) {
+  if (!Number.isSafeInteger(run) || run < 0) throw new Error('bad run number');
   const start = apiCalls.counted;
   const used = () => apiCalls.counted - start;
   const open = await paginate(
@@ -96,13 +72,19 @@ async function sweep(repo, { now = Date.now() } = {}) {
   const pulls = open.items.filter(
     (pull) => pull.base?.repo?.full_name === repo
   );
-  const slot = slotOf(now);
+  const slot = slotOf(run);
   const slice = rotate(
     pulls.filter((pull) => pull.number % slots === slot),
-    now
+    run
   );
   const budget = used() + slice.length * callsPerPull;
-  const counts = { failed: 0, fastPath: 0, overBudget: 0, partition: 0 };
+  const counts = {
+    deferred: 0,
+    failed: 0,
+    others: 0,
+    overBudget: 0,
+    partition: 0,
+  };
 
   for (const pull of slice) {
     if (used() >= budget) {
@@ -119,31 +101,29 @@ async function sweep(repo, { now = Date.now() } = {}) {
     }
   }
 
-  let since = null;
-  try {
-    since = await lastSweepStart(repo);
-  } catch (error) {
-    console.log(`::warning::Fast path skipped: ${error.message}`);
-  }
-  if (since !== null) {
-    const updated = (pull) => Date.parse(pull.updated_at ?? '') || 0;
-    const recent = pulls
-      .filter((pull) => pull.number % slots !== slot && updated(pull) >= since)
-      .sort((a, b) => updated(a) - updated(b) || a.number - b.number)
-      .slice(0, fastPathPulls);
-    for (const pull of recent) {
-      try {
-        await visit(repo, pull);
-        counts.fastPath += 1;
-      } catch (error) {
-        counts.failed += 1;
-        console.error(`#${pull.number}: ${error.message}`);
-      }
+  const updated = (pull) => Date.parse(pull.updated_at ?? '') || 0;
+  const others = pulls
+    .filter((pull) => pull.number % slots !== slot)
+    .sort((a, b) => updated(b) - updated(a) || b.number - a.number);
+  const selected = others.slice(0, otherPulls);
+  const otherBudget = used() + selected.length * callsPerPull;
+  counts.deferred = others.length - selected.length;
+  for (const pull of selected) {
+    if (used() >= otherBudget) {
+      counts.deferred += 1;
+      continue;
+    }
+    try {
+      await visit(repo, pull);
+      counts.others += 1;
+    } catch (error) {
+      counts.failed += 1;
+      console.error(`#${pull.number}: ${error.message}`);
     }
   }
 
   console.log(
-    `Slot ${slot}/${slots}: ${slice.length} open pull request(s) in the partition, ${counts.partition} evaluated, ${counts.overBudget} over budget; ${counts.fastPath} fast-path; ${counts.failed} failed; ${used()} API calls.`
+    `Slot ${slot}/${slots}: ${slice.length} open pull request(s) in the partition, ${counts.partition} evaluated, ${counts.overBudget} over budget; ${counts.others} other(s) evaluated, ${counts.deferred} left for a later run; ${counts.failed} failed; ${used()} API calls.`
   );
   if (counts.failed > 0 || counts.overBudget > 0) {
     throw new Error(
@@ -154,11 +134,13 @@ async function sweep(repo, { now = Date.now() } = {}) {
 }
 
 async function main() {
+  const { env } = process;
   const repo = env.GITHUB_REPOSITORY;
   if (!/^[\w.-]+\/[\w.-]+$/u.test(repo ?? '')) {
     throw new Error('bad repository');
   }
-  await sweep(repo);
+  // GitHub counts this workflow's runs, however they start.
+  await sweep(repo, { run: Number(env.GITHUB_RUN_NUMBER || Number.NaN) });
 }
 
 if (require.main === module) {
@@ -170,8 +152,8 @@ if (require.main === module) {
 
 module.exports = {
   callsPerPull,
-  fastPathPulls,
   main,
+  otherPulls,
   rotate,
   slotOf,
   slots,

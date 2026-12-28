@@ -10,7 +10,6 @@ export const ci = {
   'employee-schema-contract.yaml': true,
   'actions-storage-report.yaml': true,
   'oxc-check.yaml': true,
-  'branch-name-check.yaml': true,
   'calendar-generation-contract.yaml': true,
   'periodic-report-delivery-contract.yaml': true,
   'security-egress-contract.yaml': true,
@@ -630,12 +629,6 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-25',
     source: 'none',
   },
-  chat: {
-    reason: 'Hosted manual publisher; automatic promotion remains held',
-    owner: 'vhpx',
-    approvedOn: '2026-11-30',
-    source: 'none',
-  },
   cms: {
     reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
@@ -646,30 +639,6 @@ export const productionPublicationExemptions = {
     reason: 'Hosted manual publisher; automatic promotion remains held',
     owner: 'vhpx',
     approvedOn: '2026-11-30',
-    source: 'none',
-  },
-  forms: {
-    reason: 'Hosted manual publisher; automatic promotion remains held',
-    owner: 'vhpx',
-    approvedOn: '2026-11-25',
-    source: 'none',
-  },
-  inventory: {
-    reason: 'Hosted manual publisher; automatic promotion remains held',
-    owner: 'vhpx',
-    approvedOn: '2026-11-25',
-    source: 'none',
-  },
-  workspace: {
-    reason: 'Hosted manual publisher; automatic promotion remains held',
-    owner: 'vhpx',
-    approvedOn: '2026-12-16',
-    source: 'none',
-  },
-  marketing: {
-    reason: 'Hosted manual publisher; automatic promotion remains held',
-    owner: 'vhpx',
-    approvedOn: '2026-12-16',
     source: 'none',
   },
   shortener: {

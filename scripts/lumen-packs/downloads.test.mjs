@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { RELEASE_FILES } from '../lumen-release/release-files.mjs';
 import { describeDownload, latestVersion, TYPES } from './downloads.mjs';
-import { planRelease, publishRelease } from './downloads.upload.mjs';
+import { planRelease, publishRelease, takeBack } from './downloads.upload.mjs';
 import worker from './downloads.worker.mjs';
 
 const DMG = 'Lumen-macos-arm64.dmg';
@@ -105,6 +105,8 @@ test('exactly the 12 files of a release have a path', () => {
     '0.6.1/__proto__',
     'fixed/0.6.1/VERSION',
     'current/latest.json',
+    'current/latest-2.json',
+    'latest-3.json',
     'latest/VERSION',
     'latest/latest.json',
     `latest/${DMG}/`,
@@ -152,7 +154,7 @@ test('the fixed link leads to the disk image of the latest version', async (t) =
   );
   assert.equal(await file.text(), `${DMG} 0.6.1`);
   for (const text of ['{"version":"//example.com"}', 'not JSON']) {
-    files.set('current/latest.json', Buffer.from(text));
+    files.set('current/latest-2.json', Buffer.from(text));
     const response = await ask(`latest/${DMG}`);
     assert.equal(response.status, 503, text);
     assert.equal(response.headers.get('Location'), null);
@@ -197,16 +199,19 @@ test('only a complete release signed for its version passes', async (t) => {
   await assert.rejects(planRelease(linked, '0.6.1', trusted), /is not a file/u);
 });
 
-test('latest.json is written last and never goes back', async (t) => {
+test('the two names of the newest version are written last and never go back', async (t) => {
   const bucket = store();
   const { call, files, writes } = bucket;
   const first = await planned(t, '0.6.9');
   await publishRelease(first, '0.6.9', call);
-  assert.equal(writes.length, 13);
-  assert.equal(writes.at(-1), 'current/latest.json');
+  assert.equal(writes.length, 14);
+  assert.deepEqual(writes.slice(-2), [
+    'current/latest.json',
+    'current/latest-2.json',
+  ]);
   const again = await publishRelease(first, '0.6.9', call);
   assert.ok(again.every((line) => line.startsWith('unchanged ')));
-  assert.equal(writes.length, 13);
+  assert.equal(writes.length, 14);
   await publishRelease(await planned(t, '0.6.10'), '0.6.10', call);
   assert.equal(named(bucket), '{"version":"0.6.10"}');
   await assert.rejects(
@@ -215,6 +220,60 @@ test('latest.json is written last and never goes back', async (t) => {
   );
   assert.ok(!files.has('fixed/0.6.2/VERSION'));
   assert.equal(named(bucket), '{"version":"0.6.10"}');
+});
+
+test('older copies are led to 0.7.3 for good, and everything else goes on', async (t) => {
+  const { ask, call } = store();
+  const says = async (path) => (await ask(path)).text();
+  for (const version of ['0.7.2', '0.7.3', '0.7.4', '0.8.0', '1.0.0']) {
+    const items = await planned(t, version);
+    // The Worker itself answers whether the new address works.
+    const done = await publishRelease(items, version, call, (url) => ask(url));
+    const old = version === '0.7.2' ? '0.7.2' : '0.7.3';
+    assert.equal(await says('latest.json'), `{"version":"${old}"}`);
+    assert.equal(await says('latest-2.json'), `{"version":"${version}"}`);
+    assert.equal(done.includes('uploaded latest.json'), version === old);
+    const page = await ask(`latest/${DMG}`);
+    assert.equal(
+      page.headers.get('Location'),
+      `/lumen/download/${version}/${DMG}`
+    );
+  }
+  await assert.rejects(
+    publishRelease(await planned(t, '0.7.3'), '0.7.3', call),
+    /latest-2\.json already names 1\.0\.0/u
+  );
+});
+
+test('a version above 0.7.3 waits until the new address works', async (t) => {
+  const { call, writes } = store();
+  const missing = async () => new Response(null, { status: 404 });
+  await assert.rejects(
+    publishRelease(await planned(t, '0.7.4'), '0.7.4', call, missing),
+    /names no version/u
+  );
+  assert.equal(writes.length, 0);
+});
+
+test('latest.json alone goes back to an earlier version', async (t) => {
+  const { ask, call, writes } = store();
+  await assert.rejects(takeBack('0.7.2', call), /not as expected/u);
+  for (const version of ['0.7.2', '0.7.3'])
+    await publishRelease(await planned(t, version), version, call);
+  const before = writes.length;
+  await assert.rejects(takeBack('0.7.1', call), /never published/u);
+  await assert.rejects(takeBack('0.8.0', call), /is older/u);
+  await assert.rejects(takeBack('latest', call), /X\.Y\.Z/u);
+  assert.equal(writes.length, before);
+  await takeBack('0.7.2', call);
+  assert.deepEqual(writes.slice(before), ['current/latest.json']);
+  const says = async (path) => (await ask(path)).text();
+  assert.equal(await says('latest.json'), '{"version":"0.7.2"}');
+  assert.equal(await says('latest-2.json'), '{"version":"0.7.3"}');
+  assert.equal(await takeBack('0.7.2', call), 'unchanged latest.json');
+  // The version can be offered again later.
+  await publishRelease(await planned(t, '0.7.3'), '0.7.3', call);
+  assert.equal(await says('latest.json'), '{"version":"0.7.3"}');
 });
 
 test('an interrupted, changed or competing upload does not win', async (t) => {
@@ -226,7 +285,7 @@ test('an interrupted, changed or competing upload does not win', async (t) => {
       ? new Response(null, { status: 500 })
       : call(method, key, ...rest);
   await assert.rejects(publishRelease(items, '0.6.1', broken), /with 500/u);
-  assert.ok(!files.has('current/latest.json'));
+  assert.ok(![...files.keys()].some((name) => name.startsWith('current/')));
   await publishRelease(items, '0.6.1', call);
   const late = (method, key, ...rest) => {
     if (method === 'PUT' && key.startsWith('current/'))
@@ -238,9 +297,14 @@ test('an interrupted, changed or competing upload does not win', async (t) => {
     /with 412/u
   );
   assert.equal(named(bucket), '{"version":"0.7.0"}');
-  files.set('current/latest.json', Buffer.from('{}'));
+  files.set('current/latest-2.json', Buffer.from('{}'));
   await assert.rejects(
-    publishRelease(await planned(t, '0.8.0'), '0.8.0', call),
+    publishRelease(
+      await planned(t, '0.8.0'),
+      '0.8.0',
+      call,
+      async () => new Response('{"version":"0.7.3"}')
+    ),
     /not as expected/u
   );
 });

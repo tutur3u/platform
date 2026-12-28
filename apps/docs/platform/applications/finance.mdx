@@ -997,6 +997,8 @@ excluded group, so guests who attend a normal class as a trial are not listed.
   is a guest course that is published or has lessons or tests. Contacts keeps
   converted students in those courses, so they stay billable. A guest whose
   only excluded group is such a course also stays listed.
+- **Archived groups:** the exclusion list also offers archived groups and keeps
+  them selected, so an archived guest group hides its members the same way.
 - **Where to change it:** **Hide members of excluded groups** in Finance
   invoice settings, or
   [`ttr workspaces config`](/reference/packages/cli-fleet#workspace-settings).
@@ -1007,8 +1009,10 @@ excluded group, so guests who attend a normal class as a trial are not listed.
 
 Regression coverage:
 `apps/database/supabase/tests/pending-invoice-hidden-group-members.sql`,
+`apps/database/supabase/tests/pending-invoice-archived-guest-group.sql`,
 `apps/web/src/lib/finance/class-tuition.test.ts`,
-`apps/finance/src/components/settings/finance/invoice-settings.test.tsx` and
+`apps/finance/src/components/settings/finance/invoice-settings.test.tsx`,
+`apps/finance/src/components/settings/finance/invoice-settings-archived-groups.test.tsx` and
 `packages/sdk/src/cli/workspace-config.test.ts`.
 
 The join-date eligibility rule ships in

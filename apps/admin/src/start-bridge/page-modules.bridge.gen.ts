@@ -178,6 +178,13 @@ export const pageModules = {
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
+  'src/app/[locale]/(dashboard)/[wsId]/easy/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/easy/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
   'src/app/[locale]/(dashboard)/[wsId]/email-audit/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/email-audit/page'),
     layouts: [

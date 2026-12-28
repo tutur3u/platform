@@ -522,6 +522,111 @@ describe.each(STORES)(
       }
     });
 
+    it('isolates only a confirmed pre-write failure from the bound publisher', () => {
+      for (const runId of [3001, 3002, undefined]) {
+        const store = makeStore();
+        const { call } = harness(store);
+        call(
+          {
+            op: 'enqueue',
+            sha: sha(1),
+            items: [
+              {
+                app: 'roadmap',
+                ancestry: {
+                  vsLive: 'none',
+                  vsInFlight: 'none',
+                  vsQueued: 'none',
+                },
+              },
+            ],
+          },
+          T0
+        );
+        const claim = call({ op: 'claim', maxCount: 1 }, T0 + 1).claimed[0];
+        call(
+          {
+            op: 'confirm',
+            app: 'roadmap',
+            dispatchId: claim.dispatchId,
+            runId: 3001,
+            driverRunId: '9000',
+          },
+          T0 + 2
+        );
+        call(
+          {
+            op: 'notifyEnvEvent',
+            app: 'roadmap',
+            kind: 'completed',
+            sha: sha(1),
+            outcome: 'failed',
+            failedBeforeWriteRunId: runId,
+          },
+          T0 + 3
+        );
+        const state = store.readApp('roadmap')!;
+        expect(state.inFlight).toBeNull();
+        expect(state.liveSha).toBeNull();
+        if (runId === 3001) {
+          expect(state.queued).toBeNull();
+          expect(state.preWriteFailure).toEqual({
+            sha: sha(1),
+            runId: 3001,
+            driverRunId: '9000',
+            count: 1,
+            at: T0 + 3,
+          });
+        } else {
+          expect(state.queued?.lastError).toBe('ENV_DEPLOY_FAILED');
+          expect(state.preWriteFailure).toBeUndefined();
+          const until = state.queued!.nextAttemptAt;
+          const defer = {
+            op: 'deferRecovery',
+            app: 'roadmap',
+            sha: sha(1),
+            publisher: 3001,
+            driver: '9000',
+            recovery: '9001',
+            finishedAt: T0 + 3,
+            nextAttemptAt: until,
+          } as const;
+          expect(call({ ...defer, driver: '9002' }, T0 + 4).applied).toBe(
+            false
+          );
+          expect(call(defer, T0 + 5).applied).toBe(true);
+          expect(call(defer, T0 + 6).applied).toBe(false);
+          expect(store.readApp('roadmap')!.queued).toEqual(state.queued);
+          expect(
+            call({ op: 'claim', maxCount: 1 }, until - 1).claimed
+          ).toHaveLength(0);
+          call(
+            {
+              op: 'enqueue',
+              sha: sha(2),
+              items: [
+                {
+                  app: 'roadmap',
+                  affectedSinceLastFailure: false,
+                  ancestry: {
+                    vsLive: 'none',
+                    vsInFlight: 'none',
+                    vsQueued: 'ahead',
+                    expectedQueuedSha: sha(1),
+                  },
+                },
+              ],
+            },
+            until + 1
+          );
+          const next = store.readApp('roadmap')!;
+          expect(next.lastOutcome?.deferredBy).toBe('9001');
+          expect(next.queued?.sha).toBe(sha(2));
+          expect(next.queued?.lastError).toBeNull();
+        }
+      }
+    });
+
     it('H4 & M4: event-driven notifyEnvEvent completes in-flight and clears env block on resume; 10m fallback alarm', () => {
       const { call } = harness(makeStore());
       call(
@@ -597,3 +702,83 @@ describe.each(STORES)(
     });
   }
 );
+
+describe('GitHub stop after a lost publisher confirmation', () => {
+  it.each([sha(1), sha(3)])(
+    'blocks a second app after syncLive at %s',
+    async (liveSha) => {
+      const { interlock } =
+        await import('../../../scripts/ci/main-follow-interlock.mjs');
+      const store = new MemoryMainFollowStore();
+      const { call } = harness(store);
+      let now = T0;
+      const enqueue = (app: string, source: string) =>
+        call(
+          {
+            op: 'enqueue',
+            sha: source,
+            items: [
+              {
+                app,
+                ancestry: {
+                  vsLive: app === 'chat' ? 'ahead' : 'none',
+                  vsInFlight: 'none',
+                  vsQueued: 'none',
+                },
+              },
+            ],
+          },
+          now++
+        );
+      call(
+        { op: 'syncLive', app: 'chat', liveSha: sha(1), envStopped: false },
+        now++
+      );
+      enqueue('chat', sha(2));
+      for (let i = 0; i < MAIN_FOLLOW_LIMITS.maxRetries; i++) {
+        expect(call({ op: 'claim', maxCount: 1 }, now++).claimed).toHaveLength(
+          1
+        );
+        now += MAIN_FOLLOW_LIMITS.confirmWindowMs + 1;
+        call({ op: 'settleTimeouts' }, now++);
+      }
+      expect(store.readApp('chat')?.exhaustedSha).toBe(sha(2));
+      call(
+        { op: 'syncLive', app: 'chat', liveSha: sha(1), envStopped: true },
+        now++
+      );
+      call({ op: 'syncLive', app: 'chat', liveSha, envStopped: false }, now++);
+      enqueue('roadmap', sha(4));
+      const release = (manual: boolean) => {
+        interlock(
+          {
+            GITHUB_REF: 'refs/heads/main',
+            GITHUB_REPOSITORY: 'tutur3u/platform',
+            GITHUB_RUN_ATTEMPT: '1',
+            GITHUB_EVENT_NAME: manual ? 'workflow_dispatch' : 'schedule',
+            RECOVER_RUN: manual ? '17' : '',
+            RECOVER_REASON: manual ? 'Checked publisher and live version' : '',
+          },
+          (path) =>
+            path.includes('main-follow-driver')
+              ? {
+                  total_count: 1,
+                  workflow_runs: [
+                    {
+                      id: 17,
+                      head_branch: 'main',
+                      status: 'completed',
+                      conclusion: 'failure',
+                    },
+                  ],
+                }
+              : { total_count: 0, workflow_runs: [] }
+        );
+        return call({ op: 'claim', maxCount: 1 }, now++).claimed;
+      };
+      expect(() => release(false)).toThrow(/acknowledge driver run/);
+      expect(store.readApp('roadmap')?.inFlight).toBeNull();
+      expect(release(true)).toMatchObject([{ app: 'roadmap' }]);
+    }
+  );
+});

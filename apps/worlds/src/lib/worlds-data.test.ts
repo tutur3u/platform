@@ -290,6 +290,7 @@ describe('Studio adapter', () => {
     worlds.generateWorkspaceWorldDraft
       .mockResolvedValueOnce({ status: 'ok', draft: edufestHall })
       .mockResolvedValueOnce({ status: 'credits-unavailable' })
+      .mockResolvedValueOnce({ status: 'invalid' })
       .mockResolvedValueOnce({ status: 'invalid-output' })
       .mockResolvedValueOnce({ status: 'rate-limited' });
     const file = new File(['# Hall'], 'notes.md', { type: '' });
@@ -302,6 +303,10 @@ describe('Studio adapter', () => {
     const request = { instruction: 'Again', attachment: null };
     await expect(data.generateStudioDraft('ws-1', request)).resolves.toEqual({
       status: 'insufficient-credits',
+    });
+    await expect(data.generateStudioDraft('ws-1', request)).resolves.toEqual({
+      status: 'failed',
+      reason: 'invalid',
     });
     await expect(data.generateStudioDraft('ws-1', request)).resolves.toEqual({
       status: 'failed',

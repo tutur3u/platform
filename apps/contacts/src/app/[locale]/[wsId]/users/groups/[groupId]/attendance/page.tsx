@@ -14,7 +14,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
-import { getWorkspaceToday } from '@/lib/attendance-today';
+import { getTodayIn, getWorkspaceTimezone } from '@/lib/attendance-today';
 import { getContactsWorkspacePermissions } from '@/lib/workspace';
 
 export const metadata: Metadata = {
@@ -63,16 +63,21 @@ export default async function UserGroupAttendancePage({
         const requestedSessionId = Array.isArray(requestedSessionParam)
           ? requestedSessionParam[0]
           : requestedSessionParam;
+        const workspaceTimezone = await getWorkspaceTimezone(
+          await createAdminClient(),
+          wsId
+        );
         const effectiveDate =
           requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)
             ? requestedDate
-            : await getWorkspaceToday(await createAdminClient(), wsId);
+            : getTodayIn(workspaceTimezone);
 
         const group = await getGroupRow(wsId, groupId);
         if (!group) notFound();
 
         const {
           sessions,
+          sessionRange,
           members,
           showManagers,
           attendance: attendanceMap,
@@ -89,6 +94,7 @@ export default async function UserGroupAttendancePage({
             wsId={wsId}
             groupId={groupId}
             initialSessions={sessions}
+            initialSessionRange={sessionRange}
             initialMembers={members}
             initialShowManagers={showManagers}
             initialDate={effectiveDate}
@@ -97,6 +103,7 @@ export default async function UserGroupAttendancePage({
             canUpdateAttendance={canUpdateAttendance}
             startingDate={group.starting_date}
             endingDate={group.ending_date}
+            workspaceTimezone={workspaceTimezone}
           />
         );
       }}
@@ -201,6 +208,10 @@ async function getInitialAttendanceData(
 
   return {
     sessions: sessionData.data,
+    sessionRange: {
+      from: rangeStart.toISOString(),
+      to: rangeEnd.toISOString(),
+    },
     members,
     showManagers: parseWorkspaceUserGroupAttendanceShowManagers(
       configRes.data?.value

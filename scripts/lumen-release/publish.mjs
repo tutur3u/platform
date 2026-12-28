@@ -7,10 +7,11 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { checkSigned, programsDigest } from './own-mac.mjs';
 import {
+  checkNewAddress,
   digest,
   newer,
   POINTER,
-  POINTER_FILES,
+  pointerFiles,
   RELEASE_FILES,
   readRelease,
 } from './release-files.mjs';
@@ -177,8 +178,7 @@ async function matches({ assets }, tag, files) {
 }
 
 /** Replaces a file under its fixed name, which is missing only between two short requests. */
-async function replace(gh, pointer, file) {
-  const name = basename(file);
+async function replace(gh, pointer, file, name) {
   const next = `next-${name}`;
   const remove = async (old) => {
     const asset = pointer.assets.find((item) => item.name === old);
@@ -208,10 +208,11 @@ export async function publish(
   directory,
   commit,
   release,
-  { key, trusted, gh = github, ownMac }
+  { key, trusted, gh = github, ownMac, ask }
 ) {
   if (!/^[0-9a-f]{40}$/u.test(commit)) throw new Error('Pass the full commit');
   const version = await readRelease(directory);
+  await checkNewAddress(version, ask);
   const signed = await signature(directory, version, key, trusted);
   await checkRun(gh, release, commit, directory, () =>
     checkSigned(directory, commit, version, ownMac)
@@ -273,8 +274,8 @@ async function send(directory, commit, version, signatureFile, gh) {
     '-F',
     'prerelease=true'
   );
-  for (const name of POINTER_FILES)
-    await replace(gh, pointer, join(directory, name));
+  for (const [name, file] of pointerFiles(version))
+    await replace(gh, pointer, join(directory, file), name);
   await gh(
     '--method',
     'PATCH',

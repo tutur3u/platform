@@ -21,7 +21,7 @@ import { checkRun, JOBS, publish, signature } from './publish.mjs';
 import {
   digest,
   feedText,
-  POINTER_FILES,
+  pointerFiles,
   RELEASE_FILES,
   updateFeed,
   writeChecksums,
@@ -301,6 +301,10 @@ function repository(tagged = {}, run = greenRun, files = undefined) {
   return state;
 }
 const names = (release) => release.assets.map(({ name }) => name).sort();
+const pointerNames = (version) =>
+  pointerFiles(version)
+    .map(([name]) => name)
+    .sort();
 const writes = ({ calls }) =>
   calls.filter(({ method }) => method !== 'GET').length;
 
@@ -319,7 +323,7 @@ test('a version is complete before anyone sees it, and never becomes the reposit
     assert.equal(store.refs.get('lumen-v0.6.0'), commit);
     const pointer = store.named('lumen-latest');
     assert.equal(pointer.prerelease, true);
-    assert.deepEqual(names(pointer), [...POINTER_FILES].sort());
+    assert.deepEqual(names(pointer), pointerNames('0.6.0'));
     const shown = store.calls.findIndex(({ fields }) => fields.draft === false);
     const last = store.calls.findLastIndex(({ url }) =>
       url.includes(`/releases/${release.id}/assets`)
@@ -333,6 +337,61 @@ test('a version is complete before anyone sees it, and never becomes the reposit
     );
     assert.equal(store.calls.indexOf(renamed[0]), store.calls.length - 2);
   });
+});
+
+test('the feed of older Mac apps stays at 0.7.3, whatever comes after it', async () => {
+  const store = repository();
+  const feeds = {};
+  for (const version of ['0.7.1', '0.7.3', '0.7.4', '0.8.0', '1.0.0'])
+    await releaseFixture(async (directory) => {
+      const ask = async () => new Response('{"version":"0.7.3"}');
+      await publish(directory, commit, RUN, {
+        key,
+        trusted,
+        gh: store.gh,
+        ask,
+      });
+      feeds[version] =
+        `sha256:${await digest(join(directory, 'releases.json'))}`;
+      const pointer = store.named('lumen-latest');
+      const held = (name) =>
+        pointer.assets.find((asset) => asset.name === name).digest;
+      const old = version === '0.7.1' ? '0.7.1' : '0.7.3';
+      assert.equal(held('releases.json'), feeds[old], version);
+      assert.equal(held('releases-2.json'), feeds[version], version);
+      assert.deepEqual(names(pointer), pointerNames('0.7.3'));
+    }, version);
+  assert.ok(!pointerNames('0.7.4').includes('releases.json'));
+});
+
+test('nothing above 0.7.3 is published before the new address works', async () => {
+  for (const [version, answer, allowed] of [
+    ['0.7.3', null, true],
+    ['0.7.4', () => new Response('Not found', { status: 404 }), false],
+    ['0.7.4', () => new Response('<html>'), false],
+    ['0.7.4', () => new Response('{"version":null}'), false],
+    ['0.7.4', () => Promise.reject(new Error('offline')), false],
+    ['0.7.4', () => new Response('{"version":"0.7.3"}'), true],
+  ])
+    await releaseFixture(async (directory) => {
+      const store = repository();
+      const ask = async (url) => {
+        assert.equal(url, 'https://tuturuuu.com/lumen/download/latest-2.json');
+        assert.ok(answer, 'up to 0.7.3 nothing is asked');
+        return answer();
+      };
+      const done = publish(directory, commit, RUN, {
+        key,
+        trusted,
+        gh: store.gh,
+        ask,
+      });
+      if (allowed) assert.equal(await done, `lumen-v${version}`);
+      else {
+        await assert.rejects(done, /names no version|offline/u);
+        assert.equal(store.calls.length, 0);
+      }
+    }, version);
 });
 
 test('a failure at any request is finished by running it again', async () => {
@@ -355,7 +414,7 @@ test('a failure at any request is finished by running it again', async () => {
       );
       assert.deepEqual(
         names(store.named('lumen-latest')),
-        [...POINTER_FILES].sort()
+        pointerNames('0.6.0')
       );
       for (const draft of drafts) assert.equal(draft.draft, true);
     }

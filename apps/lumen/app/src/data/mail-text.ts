@@ -90,7 +90,7 @@ export function details(raw = '') {
   return { is: (raw.split(';', 1)[0] ?? '').trim().toLowerCase(), get: (name: string) => found.get(name), /** The same as it was sent, to compare it with the text. */ exact: (name: string) => sent.get(name) ?? found.get(name) };
 }
 
-const LEFT_OUT = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'TEMPLATE', 'HEAD', 'TITLE', 'META', 'LINK']);
+const LEFT_OUT = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'NOEMBED', 'NOFRAMES', 'OBJECT', 'EMBED', 'SVG', 'TEMPLATE', 'HEAD', 'TITLE', 'META', 'LINK']);
 interface Knot { nodeType: number; nodeName: string; textContent: string | null; childNodes: Iterable<Knot>; getAttribute?(name: string): string | null; hasAttribute?(name: string): boolean }
 
 /** What a page has besides its words. `links`: where it leads, and the pictures it shows from inside the email. `pictures`: how many without a description. */

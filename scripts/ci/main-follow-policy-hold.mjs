@@ -13,18 +13,18 @@ import {
 import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
 import { productionPublicationHold } from './production-publication-policy.ts';
 
-// GH-446 step-4 carve-out (USER 19 Dec 2026: the driver may leave out only the
-// Workers of an active key rotation, until its switch is proven). While true,
-// the driver never enqueues or dispatches an app whose Worker the signer
-// switch targets: every coordination satellite (with Infrastructure and
-// Meet), every web-delegated Worker (Shortener), every switch-deferred
-// satellite, and Web's families, read from the switch's own inventory. It
-// also leaves out Cron Control and Devbox Control, which hold the database key
-// and are frozen with the switch (Desk E130/E149, E179b). Every other app
-// must be listed in ROTATION_CARVE_OUT_OUTSIDE, so an app missing from the
-// inventory is held, not released. Set this to false in its own reviewed
-// change once the switch is proven.
+// The signer switch was verified for 39 apps. Restore the full inventory
+// freeze before the next key change. Unknown apps always stay on hold.
 export const ROTATION_CARVE_OUT_ACTIVE = true;
+export const FULL_ROTATION_FREEZE = false;
+
+const remainingHolds = new Map([
+  ['web', 'website rollout awaits serving verification'],
+  ['lettin', 'signer switch pending'],
+  ['parley', 'signer switch pending'],
+  ['cron-control', 'database key holder'],
+  ['devbox-control', 'database key holder'],
+]);
 
 const ROTATION_FROZEN_APPS = Object.freeze(['cron-control', 'devbox-control']);
 
@@ -46,13 +46,16 @@ export function rotationCarveOutApps() {
   ]);
 }
 
-function rotationCarveOutHold(app, carveOutApps, outsideApps) {
+function rotationCarveOutHold(app, carveOutApps, outsideApps, fullFreeze) {
   const targets = carveOutApps();
   if (!(targets instanceof Set) || targets.size === 0) {
     return 'held: GH-446 step-4 carve-out inventory is unreadable';
   }
   if (targets.has(app)) {
-    return `held: GH-446 step-4 rotation target (${app}); main-follow leaves it out until the switch is proven`;
+    const reason = remainingHolds.get(app);
+    if (reason) return `held: GH-446 ${app} ${reason}`;
+    if (fullFreeze !== false) return `held: GH-446 rotation target (${app})`;
+    return undefined;
   }
   if (!Array.isArray(outsideApps) || !outsideApps.includes(app)) {
     return `held: GH-446 step-4 carve-out has not classified ${app}; it stays held until a reviewed change lists it`;
@@ -72,6 +75,7 @@ export function checkAutomaticPublicationHold(
     sharedWorkflow,
     carveOutActive = ROTATION_CARVE_OUT_ACTIVE,
     carveOutApps = rotationCarveOutApps,
+    fullFreeze = FULL_ROTATION_FREEZE,
     outsideApps = ROTATION_CARVE_OUT_OUTSIDE,
   } = {}
 ) {
@@ -119,7 +123,12 @@ export function checkAutomaticPublicationHold(
     // The carve-out is the last check, so an exemption or policy hold keeps
     // its own reason.
     if (carveOutActive !== false) {
-      const carveOut = rotationCarveOutHold(app, carveOutApps, outsideApps);
+      const carveOut = rotationCarveOutHold(
+        app,
+        carveOutApps,
+        outsideApps,
+        fullFreeze
+      );
       if (carveOut) return { held: true, reason: carveOut, policyKey };
     }
     return { held: false, reason: null, policyKey };

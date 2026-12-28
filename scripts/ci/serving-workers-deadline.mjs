@@ -19,6 +19,9 @@
 //   plus 2 fences = 60 s.
 // - Stage window 150 s + A = 180 s; unstage window 120 s + A = 150 s;
 //   rollback window 120 s + A = 150 s.
+// - Post-assignment asset verification takes at most 120 s on success of
+//   the public build check. It is mutually exclusive with the final 150 s
+//   rollback allowance and cannot initiate another write.
 // Unguarded path (the packet executor):
 // - upload subprocess, PUBLISHER_CALL_MS = 600 s; assign: A + 600 s = 630 s.
 // - Total 627 + 60 + 600 + 180 + 150 + 630 + 150 = 2,397 s.

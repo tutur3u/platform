@@ -67,6 +67,7 @@ export function gate(
         cwd,
         extraEdges,
         appQualification: eventName === 'push',
+        reviewBuild: true,
       })
     );
     return decide({

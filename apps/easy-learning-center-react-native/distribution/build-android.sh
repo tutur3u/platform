@@ -25,7 +25,7 @@ compile() {
   [ ! -e "$out" ] || fail "$out exists; use a new build number"
   mkdir -p "$out"
   export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
-  bunx expo prebuild --clean --platform android --no-install
+  bun x --no-install expo prebuild --clean --platform android --no-install
   (cd android && ./gradlew --no-daemon :app:bundleRelease)
   cp android/app/build/outputs/bundle/release/app-release.aab "$unsigned"
   echo "Unsigned bundle: $(sha256 "$unsigned")"

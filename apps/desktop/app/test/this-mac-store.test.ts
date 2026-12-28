@@ -94,7 +94,8 @@ test('what the server would refuse is refused here, before anything is saved', a
     ['description', 'event', event('x', { description: null })],
     ['colour', 'event', event('x', { colour: 'red' })],
     ['end', 'event', event('x', { end: event('x').start })],
-    ['zone', 'event', event('x', { zone: 'Mars/Base' })],
+    ['zone', 'event', event('x', { zone: 'not a zone' })],
+    ['zone', 'event', event('x', { zone: '' })],
     ['start', 'event', event('x', { first: '2026-12-24', last: '2026-12-24' })],
     [
       'last',

@@ -1,0 +1,65 @@
+import {
+  type QueryClient,
+  queryOptions,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useEffect } from 'react';
+import type { AppLockSetting } from '../../../../../src/shared/lock';
+import type { AppFacts, SettingsWay } from '../../../../../src/shared/settings';
+import { call, onChange, type OwnAnswer } from '../../this-mac';
+
+const MAC = 'settings-mac';
+const LOCK = [MAC, 'lock'];
+
+/**
+ * A locked app refuses every question. That is a fault and not null, so what
+ * was known before stays.
+ */
+async function read<Value>(name: string): Promise<Value | null> {
+  const answer = await call(name);
+  if (!answer.ok) throw new Error(answer.why);
+  return answer.value as Value | null;
+}
+const once = { staleTime: Number.POSITIVE_INFINITY, retry: false };
+
+export const factsQuery = queryOptions({
+  queryKey: [MAC, 'facts'],
+  queryFn: () => read<AppFacts>('settings.facts'),
+  ...once,
+});
+/** Null: this Mac has no lock for the app. */
+export const lockQuery = queryOptions({
+  queryKey: LOCK,
+  queryFn: () => read<AppLockSetting>('appLock'),
+  ...once,
+});
+export const useAppFacts = () => useQuery(factsQuery);
+export const useAppLock = () => useQuery(lockQuery);
+
+export const askAgain = (client: QueryClient) =>
+  client.invalidateQueries({ queryKey: [MAC] });
+
+/** Asks again when something changed on this Mac. Once, in the frame. */
+export function useMacNews() {
+  const client = useQueryClient();
+  useEffect(() => onChange(() => void askAgain(client)), [client]);
+}
+
+/** What the lock does is known only from the lock, so it is read after each answer. */
+export function useReadLock() {
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: LOCK });
+}
+export const changeAppLock = (change: { on: boolean } | { after: number }) =>
+  call('changeAppLock', change);
+export const lockNow = () => call('lockNow');
+
+export const closeSettings = () => void call('settings.close');
+/** Only just after a click. Settings closes, and the place opens behind it. */
+export async function leaveFor(way: SettingsWay): Promise<OwnAnswer> {
+  if (way.to === 'lumen' || (way.to === 'app' && way.app === 'lumen'))
+    return { ok: false, why: 'not-allowed' };
+  return call('settings.go', way);
+}
+export const checkForUpdate = () => call('settings.check');

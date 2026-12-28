@@ -1,6 +1,8 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Database } from '@tuturuuu/types';
 
+import { CONTACTS_EDUCATION_EXTRAS } from './education-extras';
+
 type Tables = Database['private']['Tables'];
 type PostPatch = Pick<
   Tables['user_group_posts']['Update'],
@@ -79,7 +81,7 @@ async function needsApproval(
   wsId: string,
   canApprove: boolean
 ) {
-  if (canApprove) return false;
+  if (!CONTACTS_EDUCATION_EXTRAS || canApprove) return false;
   const { data, error } = await sbAdmin
     .from('workspace_configs')
     .select('value')

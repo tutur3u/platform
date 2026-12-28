@@ -1,6 +1,4 @@
 import { ApiError } from '../api';
-import type { Collection, StoredRecord } from '../types';
-import { exportCollection, exportFileName, type ExportFormat } from '../../domain/export';
 
 export function downloadText(fileName: string, content: string) {
   downloadBlob(fileName, new Blob([content]));
@@ -39,9 +37,4 @@ export async function saveFile(fileName: string, content: Blob): Promise<'saved'
   if (state === 'completed') return 'saved';
   if (state === 'cancelled') return 'cancelled';
   throw new ApiError('file_not_written');
-}
-
-/** The same files the server exports, built from records already on screen (a selection). */
-export function downloadRecords(collection: Collection, records: StoredRecord[], format: ExportFormat) {
-  downloadText(exportFileName(collection, format), exportCollection(collection, records, format));
 }

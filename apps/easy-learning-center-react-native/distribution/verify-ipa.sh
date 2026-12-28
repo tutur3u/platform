@@ -18,6 +18,7 @@ shopt -s nullglob
 apps=("$dir"/Payload/*.app)
 [ "${#apps[@]}" -eq 1 ] || fail "expected one app"
 app="${apps[0]}"
+bash distribution/check-ios-scene.sh "$app"
 
 # Name, ID, version and servers, as built in.
 configs=("$app"/EXConstants.bundle/app.config)
@@ -34,8 +35,23 @@ same "build number" "$(plist "$app/Info.plist" CFBundleVersion)" "$number"
 same "encryption answer" "$(plist "$app/Info.plist" ITSAppUsesNonExemptEncryption)" false
 
 if [ "${EASY_TESTFLIGHT_INTERNAL_ONLY:-true}" != false ]; then
-  same "distribution" "$(plist "$app/Info.plist" DTXcodeBuildDistribution)" TFInternalTestingOnly
+  same "internal-only distribution" "$(plutil -extract TFInternalTestingOnly raw -expect bool -o - "$app/Info.plist")" true
 fi
+
+bundle="$app/main.jsbundle"
+[ -s "$bundle" ] || fail "missing JavaScript bundle"
+if [[ $# = 4 ]]; then
+  [[ "$4" =~ ^[0-9a-f]{64}$ ]] || fail "missing launch digest"
+  same "tested JavaScript" "$(shasum -a 256 "$bundle" | cut -d ' ' -f 1)" "$4"
+fi
+demo=false
+if LC_ALL=C grep -aqF EASY_OFFLINE_FAMILY_V1 "$bundle"; then
+  demo=true
+  [ "${EASY_TESTFLIGHT_INTERNAL_ONLY:-true}" = true ] || fail "demo in a store build"
+else
+  [ "$?" = 1 ] || fail "cannot read the JavaScript bundle"
+fi
+same "offline demo" "$demo" "${EASY_OFFLINE_DEMO:-false}"
 
 codesign --verify --deep --strict "$app"
 codesign -dvv "$app" 2> "$dir/signature.txt"

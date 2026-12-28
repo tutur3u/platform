@@ -4,6 +4,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { useLocale, useTranslations } from 'next-intl';
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import { groupDigits } from './amounts';
 import type { ParentPortalPreviewItem } from './api';
 import { ExamComment } from './exam-comment';
@@ -60,9 +61,11 @@ export function PreviewItem({
       : (item.title ?? t(`kind.${item.kind}`));
   const group = item.kind === 'report' ? 'records' : 'invoice';
   const opens =
+    CONTACTS_EDUCATION_EXTRAS &&
     (item.kind === 'report' || item.kind === 'invoice') &&
     state !== 'unavailable';
   const graded =
+    CONTACTS_EDUCATION_EXTRAS &&
     (item.kind === 'attempt' || item.kind === 'metric') &&
     state !== 'unavailable';
   // Below the row's own line, so a phone gives the preview its full width.
@@ -111,6 +114,17 @@ export function PreviewItem({
             {t(`kind.${item.kind}`)}
             {item.grade ? ` · ${item.grade}` : ''}
           </p>
+          {!CONTACTS_EDUCATION_EXTRAS && item.kind === 'report' && (
+            <div className="mt-2 space-y-2 whitespace-pre-wrap wrap-anywhere text-sm">
+              {item.result && <p>{item.result}</p>}
+              {item.feedback && (
+                <div>
+                  <p className="font-medium">{t('records.teacher_comment')}</p>
+                  <p>{item.feedback}</p>
+                </div>
+              )}
+            </div>
+          )}
           {item.kind === 'invoice' && (
             <p className="wrap-anywhere text-muted-foreground text-xs">
               {item.invoice_created_at && (
@@ -132,7 +146,8 @@ export function PreviewItem({
             </p>
           )}
         </div>
-        {state === 'published' &&
+        {CONTACTS_EDUCATION_EXTRAS &&
+          state === 'published' &&
           (item.shared_details === 'edited' ||
             item.shared_details === 'missing') && (
             <p className="text-sm text-warning">

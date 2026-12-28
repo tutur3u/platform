@@ -21,10 +21,11 @@ export default function BlockedCreationGroups({
   const t = useTranslations('ws-finance-settings');
 
   const { data: groupsData, isLoading: isLoadingGroups } =
-    useWorkspaceUserGroups(workspaceId);
+    useWorkspaceUserGroups(workspaceId, { includeArchived: true });
 
   const groupOptions: ComboboxOption[] = useMemo(() => {
     return (groupsData || [])
+      .filter((group) => !group.archived || value.includes(group.id))
       .map((group) => ({
         value: group.id,
         label: group.name + (group.archived ? ` (${t('group_archived')})` : ''),

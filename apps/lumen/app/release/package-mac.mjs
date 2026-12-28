@@ -25,9 +25,10 @@ const forAppleSilicon = (file) => {
   return start.length === 8 && start.readUInt32LE(0) === 0xfeedfacf && start.readUInt32LE(4) === 0x0100000c;
 };
 
-if (plist(join(runtime, 'Contents/Info.plist')).CFBundleShortVersionString !== electron) {
-  throw new Error('Unexpected Electron version');
-}
+const { CFBundleShortVersionString: found, LSMinimumSystemVersion: least } = plist(join(runtime, 'Contents/Info.plist'));
+if (found !== electron) throw new Error('Unexpected Electron version');
+// Installed copies read this before they take an update, so a release without it is none.
+if (typeof least !== 'string' || !/^[1-9]\d{0,2}(?:\.\d{1,3}){0,2}$/.test(least)) throw new Error('Electron does not say which macOS it needs');
 for (const file of [join(runtime, 'Contents/MacOS/Electron'), binary]) {
   if (!forAppleSilicon(file)) throw new Error('Unexpected architecture');
 }
@@ -51,7 +52,7 @@ copyFileSync(join(desktop, 'Lumen.icns'), join(resources, 'Lumen.icns'));
 // Compiled from Lumen.icon, so macOS draws the background, edge and tint itself. Older versions use the .icns.
 copyFileSync(join(desktop, 'Assets.car'), join(resources, 'Assets.car'));
 for (const file of [
-  'lumen-icon.png', 'downloads.cjs', 'leave.cjs', 'main.cjs', 'memory.cjs', 'microphone.cjs', 'notice.cjs', 'offer.cjs', 'policy.cjs', 'preload.cjs', 'release-feed.cjs', 'release-key.json', 'release.cjs', 'service.cjs',
+  'lumen-icon.png', 'downloads.cjs', 'leave.cjs', 'main.cjs', 'memory.cjs', 'microphone.cjs', 'needs.cjs', 'notice.cjs', 'offer.cjs', 'policy.cjs', 'preload.cjs', 'release-feed.cjs', 'release-key.json', 'release.cjs', 'service.cjs',
   'upgrade.cjs', 'upgrade-to.json', 'window.cjs', 'workshop.cjs',
 ]) copyFileSync(join(desktop, file), join(app, file));
 copyFileSync(binary, join(app, 'lumen-darwin-arm64'));

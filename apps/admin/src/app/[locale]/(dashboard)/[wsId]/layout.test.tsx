@@ -321,6 +321,7 @@ describe('Infrastructure dashboard layout', () => {
       expect(mocks.getNavigationLinks).toHaveBeenCalledWith({
         canGrantAiCredits: true,
         canManageAccess: true,
+        canManageEasy: true,
         canManageInternalAccounts: true,
         canManageMeetEventRooms: true,
         canOperateMira: true,

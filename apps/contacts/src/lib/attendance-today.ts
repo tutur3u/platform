@@ -14,11 +14,16 @@ export function getBrowserToday() {
   return dayjs().tz(getBrowserTimezone()).format('YYYY-MM-DD');
 }
 
+/** Today as YYYY-MM-DD in the given time zone. */
+export function getTodayIn(zone: string) {
+  return dayjs().tz(zone).format('YYYY-MM-DD');
+}
+
 /**
- * Today as YYYY-MM-DD in the workspace's saved time zone. Without a usable
- * zone it is the day in Vietnam, where class sessions are scheduled by default.
+ * The workspace's saved time zone. Without a usable one it is Vietnam's, where
+ * class sessions are scheduled by default.
  */
-export async function getWorkspaceToday(
+export async function getWorkspaceTimezone(
   sbAdmin: TypedSupabaseClient,
   wsId: string
 ) {
@@ -30,9 +35,15 @@ export async function getWorkspaceToday(
   if (error) console.error('Error loading workspace time zone:', error);
 
   const saved = data?.timezone;
-  const zone =
-    saved && saved !== 'auto' && isValidTimezone(saved)
-      ? saved
-      : DEFAULT_TIMEZONE;
-  return dayjs().tz(zone).format('YYYY-MM-DD');
+  return saved && saved !== 'auto' && isValidTimezone(saved)
+    ? saved
+    : DEFAULT_TIMEZONE;
+}
+
+/** Today as YYYY-MM-DD in the workspace's time zone. */
+export async function getWorkspaceToday(
+  sbAdmin: TypedSupabaseClient,
+  wsId: string
+) {
+  return getTodayIn(await getWorkspaceTimezone(sbAdmin, wsId));
 }

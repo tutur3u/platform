@@ -1,0 +1,34 @@
+{
+  "name": "transcribe.cpp",
+  "version": "0.6.0",
+  "source": "https://github.com/handy-computer/transcribe.cpp",
+  "folder": "transcribe-native-macos-arm64-metal",
+  "library": "libtranscribe.dylib",
+  "artifact": {
+    "url": "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/transcribe-native-0.6.0-macos-arm64-metal.tar.gz",
+    "bytes": 2823711,
+    "digest": "fd0449374270bf29e38669dbb503d9ab646b0ee6f04a6fff208f2e76c41bde2a"
+  },
+  "files": {
+    "libggml-base.dylib": {
+      "bytes": 691520,
+      "digest": "4ddd148cde174dd8f40c326ec81e1e372acdf719f05a933d7e61b4bc5f0a727c"
+    },
+    "libggml-cpu.dylib": {
+      "bytes": 934816,
+      "digest": "de4e9eeb20f2fba16342332fd962edab619e2569e08ab242a194f133f3ef4ddd"
+    },
+    "libggml-metal.dylib": {
+      "bytes": 6040848,
+      "digest": "cd8fb672ad573d4f51e7cf026c6ec6529ae08a22e6c4393fbcd7c74b26f8445e"
+    },
+    "libggml.dylib": {
+      "bytes": 72976,
+      "digest": "9c8788ee3bf70bce6fcdaac3f7857a21ceb51a75cf7f96bef005d9efc31327e2"
+    },
+    "libtranscribe.dylib": {
+      "bytes": 2131104,
+      "digest": "210a84a56b5541a6c7180cd644c97ff0366ed563ec0b1f6f47fe1287e497bea3"
+    }
+  }
+}

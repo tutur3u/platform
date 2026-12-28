@@ -1691,6 +1691,12 @@ session lists and teacher pickers, which otherwise reveal reconstructible work
 hours. Require both export dates and an inclusive span of at most 366 days. See the tutoring feature page and export route
 permission/parity regressions.
 
+Keep optional Support reads separate from the required Detailed XLSX request.
+Check the original account and workspace after failed reads and again after
+workbook serialization. Test a switch away and back during a pending export,
+and reopen the workbook to check that a failed roster page leaves no partial
+Support rows. See the tutoring feature page for the timeout and retry copy.
+
 Parent-message previews also expose teacher work hours. Apply the shared teacher
 read scope to both the preview session lookup and save, and return no preview
 when a concurrent reassignment makes the scoped save miss. Keep the editor gate.

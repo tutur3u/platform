@@ -6,6 +6,7 @@ import {
   assertAllowedDispatchTarget,
   CATALOG_BY_APP,
 } from './main-follow-catalog.mjs';
+import { executedGate } from './main-follow-hourly.mjs';
 import {
   checkLocalGitAncestor,
   EXPECTED_DEPLOY_KEY_FINGERPRINT,
@@ -24,6 +25,7 @@ const REQUIRED_GATES = Object.freeze([
   'turbo-unit-tests.yaml',
   'security-checks.yaml',
   'type-check.yaml',
+  'oxc-check.yaml',
 ]);
 
 // Compiled S1 floor commit on main (no process.env override): refuses SHAs not
@@ -187,7 +189,7 @@ export function createTaggerClient({
       return { ok: true };
     },
 
-    // Independently verifies all 3 main CI gates succeeded on exact SHA and
+    // Independently verifies all four main CI gates succeeded on exact SHA and
     // that SHA is equal to or ancestor of Job 1's newestGreenSha.
     async verifyGreenSha({ sha, newestGreenSha }) {
       if (newestGreenSha) {
@@ -247,40 +249,29 @@ export function createTaggerClient({
             authFailure: false,
           };
         }
-        if (workflow === 'turbo-unit-tests.yaml') {
-          const jobsRes = await ghCall(
-            `/repos/${REPOSITORY}/actions/runs/${newest.id}/attempts/${newest.run_attempt}/jobs?per_page=100`
-          );
-          if (!jobsRes.ok) {
-            return {
-              ok: false,
-              code: jobsRes.rateLimited
-                ? 'GATE_CHECK_RATE_LIMITED'
-                : jobsRes.authFailure
-                  ? 'GATE_CHECK_AUTH_FAILED'
-                  : 'SHA_NOT_GREEN',
-              rateLimited: Boolean(jobsRes.rateLimited),
-              retryAfterMs: jobsRes.retryAfterMs,
-              authFailure: Boolean(jobsRes.authFailure),
-            };
-          }
-          const jobs = Array.isArray(jobsRes.json?.jobs)
-            ? jobsRes.json.jobs
-            : [];
-          const hasCov = jobs.some(
-            (j) =>
-              j.name === 'Run tests and collect coverage' &&
-              j.status === 'completed' &&
-              j.conclusion === 'success'
-          );
-          if (!hasCov) {
-            return {
-              ok: false,
-              code: 'SHA_NOT_GREEN',
-              rateLimited: false,
-              authFailure: false,
-            };
-          }
+        const jobsRes = await ghCall(
+          `/repos/${REPOSITORY}/actions/runs/${newest.id}/attempts/${newest.run_attempt}/jobs?per_page=100`
+        );
+        if (!jobsRes.ok) {
+          return {
+            ok: false,
+            code: jobsRes.rateLimited
+              ? 'GATE_CHECK_RATE_LIMITED'
+              : jobsRes.authFailure
+                ? 'GATE_CHECK_AUTH_FAILED'
+                : 'SHA_NOT_GREEN',
+            rateLimited: Boolean(jobsRes.rateLimited),
+            retryAfterMs: jobsRes.retryAfterMs,
+            authFailure: Boolean(jobsRes.authFailure),
+          };
+        }
+        if (!executedGate(workflow, jobsRes.json)) {
+          return {
+            ok: false,
+            code: 'SHA_NOT_GREEN',
+            rateLimited: false,
+            authFailure: false,
+          };
         }
       }
       return { ok: true };

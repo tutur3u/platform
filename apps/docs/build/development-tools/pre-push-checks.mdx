@@ -9,8 +9,8 @@ audience: developers
 
 Most avoidable CI failures come from cheap checks skipped before pushing: Oxc
 formatting, `flutter analyze` infos (fatal in CI), TypeScript errors such as
-`TS6059` (a package importing app source outside its `rootDir`), stale generated
-inventories and branch names the checker rejects. `bun validate` is too heavy for
+`TS6059` (a package importing app source outside its `rootDir`), and stale generated
+inventories. `bun validate` is too heavy for
 agent machines because its Turbo graph can build workspace dependencies, so it
 is not run locally. `bun check:changed` is the replacement before every push.
 
@@ -88,7 +88,7 @@ each heavy step would queue for its own slot. The setting changes neither
 
 | Changed paths                                                                           | Steps                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Any                                                                                     | Branch name (same pattern as `branch-name-check.yaml`), source-size ceiling, docs inventory, app SEO `--check`, and the Meet route list (every `apps/meet/src/app/**/route.ts` must appear in `apps/meet/tsconfig.app.json`)                                                                                                                                                                                                                                                                                                        |
+| Any                                                                                     | Source-size ceiling, docs inventory, app SEO `--check`, and the Meet route list (every `apps/meet/src/app/**/route.ts` must appear in `apps/meet/tsconfig.app.json`)                                                                                                                                                                                                                                                                                                        |
 | JS/TS/JSON/CSS outside `apps/mobile`                                                    | Oxfmt `--check` (0.74.0) and blocking Oxlint `--deny-warnings` (1.89.0)                                                                                                                                                                                                                                                                                                                                                  |
 | `packages/internal-api/**`, `packages/sdk/**`, `packages/utils/**`, `packages/types/**` | SDK portable source approval (`sdk-portable`): resolves the source closure and checks its allowlist without emitting files or running TypeScript. Utils and types are conservatively scoped to cover portable imports.                                                                                                                                                                                                   |
 | `apps/*` or `packages/*` source                                                         | App-session, satellite cookie, server-console, cipher input encoding and CSV export safety guards                                                                                                                                                                                                                                                                                                                                               |
@@ -228,19 +228,9 @@ Oxfmt and Oxlint both block pushes on failures. The root Oxc configs define the
 active scope and explicit rule exclusions; exact-commit CI remains required.
 
 In hook mode, every non-deletion `refs/heads/*` destination from Git's pre-push
-stdin is validated, including additional branches whose commits differ from
-HEAD. Tracking cannot override an invalid destination such as `tmp/agent`.
-Branch deletions and tag names do not undergo branch-name validation.
-
-Without push refs, local `tmp/` branches with a configured tracking branch validate that tracked
-branch name and print both names. Untracked `tmp/` branches still fail, and other
-local branch names always validate themselves. This keeps the check blocking
-while allowing temporary agent worktrees that track a valid publication branch.
-The manual label `branch name fix/routing (tracking for tmp/agent)` validates only
-the configured upstream name, which may name a local or remote branch. It does
-not certify a future push destination. For example, `git push origin tmp/agent`
-is still rejected by the opted-in hook even when the upstream is `fix/routing`.
-CI continues to validate the actual published branch name.
+input is checked by commit. Branch naming conventions are optional.
+The hook still verifies pushed objects and requires a checked-out tip for checks
+that read the working tree.
 
 Ancestor bin refusals can be caused by stale links in the main checkout even
 when the current worktree is healthy. `--no-ttr` does not bypass that safety
@@ -410,7 +400,7 @@ in CI.
 | --- | --- | --- |
 | pre-commit on `main` | The whole gate for the staged files | None |
 | pre-commit elsewhere | Oxfmt, Oxlint, docs inventory when its inputs change, and types of the changed packages when their prerequisites are cached and a validation slot is free | 30 seconds for types, 60 seconds in total |
-| pre-push | Branch name, Oxfmt, Oxlint, docs inventory and `shadcn-lint` when their inputs change, affected root script tests (`script-tests` and `migration-guard-tests`), and types of the changed packages and all dependents | 15 minutes for types, including the wait for a slot |
+| pre-push | Oxfmt, Oxlint, docs inventory and `shadcn-lint` when their inputs change, affected root script tests (`script-tests` and `migration-guard-tests`), and types of the changed packages and all dependents | 15 minutes for types, including the wait for a slot |
 
 Every pushed branch is type-checked; a push of tags alone is not. The only
 skip is `TUTURUUU_PRE_PUSH=0` with a reason, shown below. Jobs with `CI` set to
@@ -486,7 +476,7 @@ a passing frozen install alone does not prove a normal install leaves it stable.
 
 `scripts/check-changed.test.js`, `scripts/check-changed/plan.test.js`,
 `scripts/check-changed/type-check.test.js`, `scripts/check-changed/tsrs.test.js`
-and `scripts/ts-diagnostics.test.js` cover path mapping, the branch pattern's parity with the workflow, hook decisions,
+and `scripts/ts-diagnostics.test.js` cover path mapping, hook decisions,
 ttr queueing and tsc confirmation of tsrs failures.
 `scripts/check-changed/turbo-type-check.test.js` runs Turbo and tsc on a small
 repository with unbuilt declarations and an error that only a dependent sees.

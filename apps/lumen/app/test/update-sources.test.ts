@@ -41,7 +41,7 @@ function places(name: string, ours: Record<string, Answer> = {}, github: Record<
     expect(init?.redirect).toBe('manual');
     expect(init?.headers).toBeUndefined();
     const place = url.startsWith(OURS.base) ? 'ours' : 'github';
-    const path = place === 'ours' ? url.slice(OURS.base.length)
+    const path = place === 'ours' ? url.slice(OURS.base.length).replace('latest-2.json', 'latest.json')
       : url.slice(GITHUB.base.length).replace('download/lumen-latest/VERSION', 'latest.json').replace('download/lumen-v', '');
     asked.push(`${place} ${path}`);
     const answer = files[place][path];

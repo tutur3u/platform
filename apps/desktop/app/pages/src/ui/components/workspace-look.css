@@ -1,0 +1,5 @@
+.workspace-tint[data-tint='blue'] { color: var(--chart-1); }
+.workspace-tint[data-tint='green'] { color: var(--chart-2); }
+.workspace-tint[data-tint='orange'] { color: var(--chart-3); }
+.workspace-tint[data-tint='purple'] { color: var(--chart-5); }
+:root[data-ui='sorbet'] .workspace-tint[data-tint='purple'] { color: var(--chart-4); }

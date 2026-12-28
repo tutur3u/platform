@@ -6,6 +6,7 @@ import {
   filterAttendanceSessions,
   getAttendanceMonth,
   keepInitialPhones,
+  pickClearLesson,
 } from './group-attendance-utils';
 
 const rows = [
@@ -184,5 +185,31 @@ describe('keepInitialPhones', () => {
 
     expect(keepInitialPhones(changed, initial)).toEqual(changed);
     expect(keepInitialPhones(removed, initial)).toEqual(removed);
+  });
+});
+
+describe('pickClearLesson', () => {
+  // One hour each: 07:00 and 17:45 in Vietnam.
+  const early = session('early', '2026-12-26T00:00:00.000Z');
+  const evening = session('evening', '2026-12-26T10:45:00.000Z');
+  const pick = (now: string, lessons = [early, evening]) =>
+    pickClearLesson(lessons, { date: '2026-12-26', now: new Date(now) })?.id;
+
+  it.each([
+    ['2026-12-26T10:14:59.999Z', undefined],
+    ['2026-12-26T10:15:00.000Z', 'evening'],
+    ['2026-12-26T11:45:00.000Z', 'evening'],
+    ['2026-12-26T11:45:00.001Z', undefined],
+  ])('counts a lesson as running at %s: %s', (now, id) => {
+    expect(pick(now)).toBe(id);
+  });
+
+  it('chooses none of several cancelled lessons', () => {
+    const lessons = [early, evening].map((lesson) => ({
+      ...lesson,
+      status: 'cancelled' as const,
+    }));
+
+    expect(pick('2026-12-26T11:00:00.000Z', lessons)).toBeUndefined();
   });
 });

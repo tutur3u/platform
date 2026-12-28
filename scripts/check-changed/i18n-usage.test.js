@@ -383,7 +383,7 @@ test('the hook notes untracked translation inputs in other workspaces and does n
   // change that never plans them.
   const skipped = run('packages/shared/src/a.ts', drafts, [
     '--only',
-    'branch-name',
+    'source-size',
   ]);
   assert.deepEqual(skipped.queries, [['packages/shared']]);
   assert.equal(skipped.log.includes(NOTE), false);

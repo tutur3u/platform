@@ -7,7 +7,7 @@ import { api } from '../../api';
 import { SelectionBar } from '../../components/selection-bar';
 import { useI18n } from '../../i18n';
 import { copyText } from '../../lib/clipboard';
-import { downloadRecords } from '../../lib/download';
+import { useRecordExport } from '../../lib/use-export';
 import { GRAPH_MOST, graphFocus } from '../../lib/graph-focus';
 import { type CopyFormat, formatRecords, tagField } from '../../lib/records';
 import { addTag } from '../../lib/save-changes';
@@ -22,6 +22,7 @@ interface Part { collection: Collection; records: StoredRecord[] }
 export function AllSelection({ rows, collections, onClear }: { rows: RecordSummary[]; collections: Collection[]; onClear: () => void }) {
   const { t, errorMessage, fieldLabel, collectionName } = useI18n();
   const invalidate = useInvalidate();
+  const saveRecords = useRecordExport();
   const actions = useRecordActions(undefined);
   const startChat = useOpenChat();
   const used = collections.filter((collection) => rows.some((row) => row.collectionId === collection.id));
@@ -45,10 +46,7 @@ export function AllSelection({ rows, collections, onClear }: { rows: RecordSumma
     else toast.error(t('error.clipboard'));
   });
   // Collections have different fields, so each one is a file of its own.
-  const save = (format: 'csv' | 'json') => run((read) => {
-    for (const { collection, records } of read) downloadRecords(collection, records, format);
-    toast.success(read.length > 1 ? t('ex.exportedFiles', { n: rows.length, files: read.length }) : t('records.exportedSelection', { n: rows.length }));
-  });
+  const save = (format: 'csv' | 'json') => run((read) => saveRecords(read, format));
   const tag = (next: string) => run(async (read) => {
     let changed = 0;
     for (const { collection, records } of read) {

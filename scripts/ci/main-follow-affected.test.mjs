@@ -109,11 +109,21 @@ test('Converse + L4: every auto-dispatched target is admitted or source-policy h
 test('selects only affected app for isolated app change', () => {
   const res = computeAffectedMainFollowApps({
     rootDir: REPO_ROOT,
+    changedFiles: ['apps/lms/src/routes/index.tsx'],
+    log: () => {},
+  });
+  assert.equal(res.mode, 'affected');
+  assert.deepEqual(res.apps, ['lms']);
+});
+
+test('Roadmap changes also reach Marketing through roadmap-core', () => {
+  const res = computeAffectedMainFollowApps({
+    rootDir: REPO_ROOT,
     changedFiles: ['apps/roadmap/src/app/page.tsx'],
     log: () => {},
   });
   assert.equal(res.mode, 'affected');
-  assert.deepEqual(res.apps, ['roadmap']);
+  assert.deepEqual(res.apps, ['roadmap', 'marketing']);
 });
 
 test('H1: computePerAppAffectedPlan diffs each app against its own liveSha and carries forward dirty apps', () => {

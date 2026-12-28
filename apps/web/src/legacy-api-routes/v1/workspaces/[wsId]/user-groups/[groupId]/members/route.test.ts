@@ -60,6 +60,7 @@ function createQuery(result: QueryResult) {
   const query = {
     eq: vi.fn(() => query),
     in: vi.fn(() => query),
+    order: vi.fn(() => query),
     range: vi.fn(() => Promise.resolve(result)),
     select: vi.fn(() => query),
   };
@@ -161,6 +162,10 @@ describe('workspace user group members route', () => {
       'workspace_users.ws_id',
       'ws-1'
     );
+    expect(membersQuery.order).toHaveBeenCalledWith('user_id', {
+      ascending: true,
+    });
+    expect(membersQuery.order).toHaveBeenCalledBefore(membersQuery.range);
     expect(membersQuery.range).toHaveBeenCalledWith(0, 9);
     expect(mocks.fetchRequireAttentionUserIds).toHaveBeenCalledWith(sbAdmin, {
       groupId: 'group-1',

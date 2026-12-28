@@ -26,7 +26,7 @@ import { LogRow } from './log-row';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { copyText } from '../lib/clipboard';
-import { downloadText } from '../lib/download';
+import { useTextExport } from '../lib/use-export';
 import { LOG_LEVELS, LOG_SOURCES, type LogEntry, type LogLevel, logsQuery } from '../settings-api';
 
 const ALL = '__all__';
@@ -36,6 +36,7 @@ const line = (entry: LogEntry) => JSON.stringify({ ...entry, time: new Date(entr
 /** Lumen's local log: AI calls, generations, imports, migrations, upgrades and errors. */
 export function LogsView() {
   const { t, errorMessage } = useI18n();
+  const saveText = useTextExport();
   const ids = useId();
   const client = useQueryClient();
   const [level, setLevel] = useState<LogLevel | ''>('');
@@ -57,8 +58,7 @@ export function LogsView() {
   const exportLogs = async (format: 'jsonl' | 'csv') => {
     try {
       const file = await api<{ fileName: string; content: string }>(`/api/logs/export?format=${format}`);
-      downloadText(file.fileName, file.content);
-      toast.success(t('records.exported', { name: file.fileName }));
+      await saveText(file);
     } catch (error) {
       toast.error(errorMessage(error));
     }

@@ -25,6 +25,7 @@
   "desktop": [
     "engine.test.cjs",
     "fuses.test.cjs",
+    "needs.test.cjs",
     "start-folder.test.cjs",
     "test.cjs"
   ]

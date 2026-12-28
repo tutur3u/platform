@@ -55,6 +55,7 @@ import { followUp, newEvidence, withConversation } from './follow-up';
 import { Readiness, type ReadinessLimits } from './readiness';
 import { recordAccess, type Through } from './record-access';
 import { growsWith } from './request-kind';
+import { withoutKeys } from './without-keys';
 import { widest } from './widest';
 import { sentBefore } from './sent-before';
 import { Places } from './places';
@@ -106,7 +107,7 @@ export class GenerationService {
     /** Called with the provider of every request that leaves, once nothing stops it any more. */
     private readonly left?: (provider: string) => void
   ) {
-    for (const generator of generators) this.generators.set(generator.id, generator);
+    for (const generator of generators) this.generators.set(generator.id, withoutKeys(generator, (model) => placeOf(store, generator.id, model, Boolean(generator.local)) !== 'device'));
     if (embeddings) embeddings.answering = () => this.places.busy;
     this.readiness = new Readiness(limits);
   }

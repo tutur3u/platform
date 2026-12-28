@@ -167,8 +167,30 @@ export function applyWebSso(expected, sso, uploaded = []) {
 }
 
 /**
+ * True when this dispatch asks to send the SSO secrets: for the first SSO
+ * release or a rotation. Both Workers hold the transaction secret, so the
+ * release must carry both.
+ */
+export function ssoSecretsRequested(env) {
+  const requested = env.VINEXT_SEND_SSO_SECRETS || 'false';
+  if (requested === 'false') return false;
+  const families = String(env.VINEXT_FAMILIES ?? '')
+    .split(',')
+    .map((name) => name.trim());
+  assert.ok(
+    requested === 'true' &&
+      env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+      !env.VINEXT_ROLLBACK_RUN_ID &&
+      Object.keys(SETS).every((family) => families.includes(family)),
+    'send_sso_secrets requires a manual publish of api-core and public-auth'
+  );
+  return true;
+}
+
+/**
  * The values the protected publish environment holds, removed from `env` so no
- * child process inherits a key.
+ * child process inherits a key. Secrets count only when this release asks to
+ * send them, and then none may be missing.
  */
 export function webSsoInput(env) {
   const input = {
@@ -182,6 +204,11 @@ export function webSsoInput(env) {
     ),
   };
   for (const name of WEB_SSO_SECRETS) delete env[name];
+  if (!ssoSecretsRequested(env)) return { ...input, secrets: {} };
+  assert.ok(
+    WEB_SSO_SECRETS.every((name) => input.secrets[name]),
+    'SSO secrets were requested but are missing'
+  );
   return input;
 }
 
@@ -190,8 +217,8 @@ export function webSsoInput(env) {
  * the sealed build has none and the serving version has none. The switch and
  * the list must equal the values the publish job reads. When those are set on
  * the protected environment, as the runbook asks, a changed repository variable
- * cannot add a certificate or turn SSO on. Secrets are
- * required the first time, and may then be sent again to rotate them.
+ * cannot add a certificate or turn SSO on. Secrets are required the first time.
+ * Later releases keep the serving ones unless a rotation asks to send them.
  */
 export function admitWebSso(target, serving, input) {
   const { env } = JSON.parse(

@@ -84,6 +84,13 @@ function relations(parts: Parts, open: Open, part: string) {
 }
 const first = (all: Map<string, Relation>, type: string) => [...all.values()].find((item) => item.type === type)?.part;
 
+const visual = new Set(['pic', 'blip', 'chart', 'chartEx', 'oleObj', 'videoFile', 'video', 'media', 'relIds']);
+function hasVisual(piece: Piece): boolean {
+  if (visual.has(local(piece.nodeName))) return true;
+  for (const child of piece.children) if (hasVisual(child)) return true;
+  return false;
+}
+
 /** The words of a PowerPoint file, slide by slide as it is shown: the title, texts, tables and what the speaker noted. */
 export async function parseSlides(parts: Parts) {
   const { DOMParser } = await import('linkedom');
@@ -99,15 +106,9 @@ export async function parseSlides(parts: Parts) {
   if (local(show.nodeName) !== 'presentation') throw new LumenError('data_file_invalid');
   const deck = relations(parts, open, start);
   const seen = new Set<string>();
-  const output: string[] = [];
-  let length = 0;
-  for (const [index, item] of named(down(show, 'sldIdLst'), 'sldId').entries()) {
-    if (length >= RAW_MAX_TEXT) break;
-    const part = deck.get(link(item, 'id') ?? '')?.part;
-    // A list that names one slide many times would keep Lumen busy with it.
-    if (!part || seen.has(part)) continue;
-    seen.add(part);
+  const readSlide = (part: string, number: number) => {
     const slide = open(part);
+    if (local(slide.nodeName) !== 'sld' || !down(slide, 'cSld', 'spTree')) throw new LumenError('data_file_invalid');
     const linked = relations(parts, open, part);
     const diagram = (id: string) => {
       const data = linked.get(id)?.part;
@@ -118,12 +119,38 @@ export async function parseSlides(parts: Parts) {
     const page = first(linked, 'notesSlide');
     const notes = page && parts.has(page) ? read(open(page)).lines.join('\n') : '';
     if (notes) lines.push(`Notes: ${notes}`);
-    // A slide with nothing but pictures has nothing to read. The numbers of the others tell that it is there.
-    if (!title && !lines.length) continue;
+    if (!title && !lines.length) return hasVisual(slide) ? '' : undefined;
     const hidden = ['0', 'false'].includes(value(slide, 'show') ?? '') ? ' (hidden)' : '';
-    const text = [`Slide ${index + 1}${hidden}${title && `: ${title}`}`, ...lines].join('\n');
-    output.push(text);
-    length += text.length + 2;
+    return [`Slide ${number}${hidden}${title && `: ${title}`}`, ...lines].join('\n');
+  };
+  const items = named(down(show, 'sldIdLst'), 'sldId');
+  const ends: [number, number][] = [];
+  const missing: [number, number][] = [];
+  let text = '';
+  let invalid = false;
+  for (const [index, item] of items.entries()) {
+    const number = index + 1;
+    const part = deck.get(link(item, 'id') ?? '')?.part;
+    if (part && seen.has(part)) continue;
+    let words: string | undefined = '';
+    try {
+      if (!part) throw new LumenError('data_file_invalid');
+      seen.add(part);
+      words = readSlide(part, number);
+    } catch (error) {
+      if (!(error instanceof LumenError && error.code === 'data_file_invalid')) throw error;
+      invalid = true;
+    }
+    if (words === undefined) continue;
+    if (!words || text.length >= RAW_MAX_TEXT) {
+      const last = missing.at(-1);
+      if (last && last[1] === index) last[1] = number;
+      else missing.push([number, number]);
+      continue;
+    }
+    text += (text ? '\n\n' : '') + words;
+    ends.push([number, text.length]);
   }
-  return output.join('\n\n').slice(0, RAW_MAX_TEXT);
+  if (!text && invalid) throw new LumenError('data_file_invalid');
+  return { text: text.slice(0, RAW_MAX_TEXT), slides: { ends, missing } };
 }

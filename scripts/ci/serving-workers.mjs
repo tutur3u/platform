@@ -12,8 +12,9 @@
 //   compares every probe with serving, then restores serving alone, all
 //   inside the stage window and a separate recovery window;
 // - moves traffic only while serving is still the captured version, waits for
-//   the public build, and on any failure restores the captured version when
-//   the GH-446 rollback floor allows it (rollback-floor-guard.mjs).
+//   the public build, and recovers failed assignments when the GH-446
+//   rollback floor allows it (rollback-floor-guard.mjs);
+// - reports asset failures after assignment without moving traffic again.
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -64,6 +65,11 @@ import {
   publicationRun,
 } from './serving-workers-identity.mjs';
 import { playgroundStage } from './playground-stage.mjs';
+import {
+  assetBases,
+  assetSample,
+  verifyAssets,
+} from './serving-worker-assets.mjs';
 import { stampValue } from './serving-worker-stamp.mjs';
 import { runGroup } from './serving-workers-process.mjs';
 import { restore, SCHEDULES } from './serving-workers-restore.mjs';
@@ -165,6 +171,8 @@ export async function publish(
     run: runIdentity,
     artifact,
     outcome: 'started',
+    providerWriteStarted: false,
+    admissionPending: false,
     steps: [],
   };
   const record = (step, detail = {}) => {
@@ -179,7 +187,9 @@ export async function publish(
   const fence = async (intent) => {
     const stopped = admission(app, env, hold, mode);
     if (stopped) throw new Error(stopped);
+    receipt.admissionPending = true;
     await checkAdmission?.(intent);
+    receipt.admissionPending = false;
   };
   let observed;
   const cf = createCloudflare(env, fetchImpl, sleep, Boolean(checkAdmission), {
@@ -389,6 +399,7 @@ export async function publish(
       `${app} ${sha}`,
       '--strict',
     ];
+    receipt.providerWriteStarted = true;
     const upload = uploadGate
       ? await uploadGate(args, {
           before,
@@ -435,6 +446,23 @@ export async function publish(
         throw error;
       }
     };
+    const base = mode === 'publish' && assetBases.get(app);
+    const entries = new Set();
+    const override = `${config.worker}="${version}"`;
+    const stamp = stampValue(config.worker, version);
+    let urls;
+    const checkAssets = (stageWindow) =>
+      verifyAssets({
+        urls,
+        stamp,
+        override: stageWindow ? override : null,
+        fetchImpl,
+        sleep,
+        now,
+        stageWindow,
+        record,
+        summary: env.GITHUB_STEP_SUMMARY,
+      });
     let smokeError;
     // One window covers stage admission, the stage write, its read-backs and
     // the smoke; the unstage below opens its own recovery window.
@@ -464,9 +492,17 @@ export async function publish(
         expectedProbes: config.expectedProbes,
         sha,
         version,
-        stamp: stampValue(config.worker, version),
+        stamp,
         servingStamp: stampValue(config.worker, serving),
-        override: `${config.worker}="${version}"`,
+        override,
+        queueAsset: base
+          ? (url) => {
+              // Other origins keep their own per-page checks.
+              if (!url.startsWith(base + '/')) return false;
+              entries.add(url);
+              return true;
+            }
+          : undefined,
         get: stageChecks?.smokeGet(get, version) ?? get,
         sleep,
         sealed,
@@ -494,6 +530,12 @@ export async function publish(
       });
       if (failures.length)
         throw new Error(`smoke failed: ${failures.join('; ')}`);
+      if (base) {
+        const previous = readJson(path.join(outDir, 'void-cf-receipt.json'))
+          .previousAssets?.files;
+        urls = assetSample(base, sealed.paths, entries, previous);
+        await checkAssets(stageWindow);
+      }
       await stageChecks?.qa(version, stageWindow);
     } catch (error) {
       smokeError = error;
@@ -529,6 +571,15 @@ export async function publish(
       return receipt;
     }
 
+    // Public asset failures require operator attention after promotion.
+    // Run outside both assignment recovery blocks, with no further writes.
+    const finish = async () => {
+      receipt.latestIsNotServing = false;
+      if (urls) await checkAssets();
+      receipt.outcome = 'published';
+      record('verified');
+      return receipt;
+    };
     if (guardPublisherWrites) {
       const versions = [{ version_id: version, percentage: 100 }];
       try {
@@ -569,10 +620,7 @@ export async function publish(
           });
         throw withUnconfirmed(failure);
       }
-      receipt.outcome = 'published';
-      receipt.latestIsNotServing = false;
-      record('verified');
-      return receipt;
+      return await finish();
     }
 
     await fence();
@@ -607,11 +655,13 @@ export async function publish(
       });
       throw withUnconfirmed(failure);
     }
-    receipt.outcome = 'published';
-    receipt.latestIsNotServing = false;
-    record('verified');
-    return receipt;
+    return await finish();
   } catch (error) {
+    if (receipt.latestIsNotServing === false) {
+      receipt.outcome = 'failed';
+      record('error', { message: error.message, servingCandidate: true });
+      throw error;
+    }
     receipt.outcome = uncertainPublication(receipt, guardPublisherWrites)
       ? 'uncertain'
       : 'failed';

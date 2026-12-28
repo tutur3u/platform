@@ -48,6 +48,22 @@ describe('Infrastructure navigation', () => {
     }
   );
 
+  it.each([false, true])(
+    'limits EASY navigation to role managers (%s)',
+    async (canManageEasy) => {
+      const { getNavigationLinks } = await import('./navigation');
+      const links = flattenLinks(
+        await getNavigationLinks({
+          canManageEasy,
+          personalOrWsId: 'internal',
+        })
+      );
+      expect(links.some((link) => link.href === '/internal/easy')).toBe(
+        canManageEasy
+      );
+    }
+  );
+
   it('shows Meet event rooms only to platform admins', async () => {
     const { getNavigationLinks } = await import('./navigation');
     const hrefs = async (canManageMeetEventRooms: boolean) =>

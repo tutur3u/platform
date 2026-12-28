@@ -1,3 +1,4 @@
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import type {
   ParentPortalItemKind,
   ParentPortalPreviewItem,
@@ -22,6 +23,7 @@ export function selectableItems(items: ParentPortalPreviewItem[]) {
 export function isSelectable(item: ParentPortalPreviewItem) {
   if (item.release_state === 'published') {
     return (
+      CONTACTS_EDUCATION_EXTRAS &&
       item.kind === 'invoice' &&
       (item.shared_details === 'edited' || item.shared_details === 'missing')
     );

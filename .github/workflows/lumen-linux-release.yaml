@@ -160,8 +160,8 @@ jobs:
         run: |
           set -euo pipefail
           curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$RUNNER_TEMP/electron.zip" \
-            https://github.com/electron/electron/releases/download/v42.0.0/electron-v42.0.0-darwin-arm64.zip
-          echo "3c619bb8ec6a243142e392335382a3383739a9977ca85067cb1f31599ff993e5  $RUNNER_TEMP/electron.zip" | shasum -a 256 -c -
+            https://github.com/electron/electron/releases/download/v43.10.1/electron-v43.10.1-darwin-arm64.zip
+          echo "6f5c559b4ff713dbb87b38c28b128a2f26b824041bf1188ea8fa41f5188598ba  $RUNNER_TEMP/electron.zip" | shasum -a 256 -c -
           mkdir "$RUNNER_TEMP/electron"
           ditto -x -k "$RUNNER_TEMP/electron.zip" "$RUNNER_TEMP/electron"
           chmod 755 "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64"

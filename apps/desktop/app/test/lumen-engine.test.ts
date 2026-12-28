@@ -3,37 +3,32 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import {
+  chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { get } from 'node:http';
-import { createServer } from 'node:net';
+import { anEngine, ask } from './engine-session.ts';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import Database from 'better-sqlite3-multiple-ciphers';
 import {
-  DATABASE_MISSING,
-  type EngineOptions,
   endLeftOver,
-  isLeftOut,
-  ownPort,
-  type Session,
+  EngineRefused,
   startEngine,
-  surroundings,
+  throwAway,
 } from '../src/main/lumen/engine.ts';
 import {
   aFolder,
   aProgram,
-  isOlder,
   isRunning,
   REAL_ENGINE,
   until,
@@ -48,36 +43,15 @@ const withReal = {
 const pidIn = (folder: string): number =>
   JSON.parse(readFileSync(join(folder, 'data/lumen.pid'), 'utf8')).pid;
 
-/** A test that fails must end its engine too, or the run would not finish. */
-async function anEngine(
-  t: test.TestContext,
-  options: Omit<EngineOptions, 'keychain'>
-) {
-  const engine = await startEngine({ ...options, keychain: false });
-  t.after(() => engine.stop());
-  return engine;
-}
-
-async function ask(
-  { origin, secret }: Session,
-  path: string,
-  body?: object
-): Promise<{ status: number; value: any }> {
-  const response = await fetch(`${origin}/api/${path}`, {
-    method: body ? 'POST' : 'GET',
-    headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
-    ...(body && { body: JSON.stringify(body) }),
-  });
-  return { status: response.status, value: await response.json() };
-}
-
 test('stopping ends the engine and what it started', noWindows, async (t) => {
   const folder = aFolder(t);
   const engine = await anEngine(t, {
     folder,
     program: aProgram(t),
   });
-  const { value } = await ask(await engine.ready, 'meta');
+  const session = await engine.ready;
+  assert.equal(session.version, '0.0.1');
+  const { value } = await ask(session, 'meta');
   const pid = pidIn(folder);
   assert.ok(isRunning(pid) && isRunning(value.helper));
   await engine.stop();
@@ -108,12 +82,43 @@ test('an engine that will not stop is ended by force', noWindows, async (t) => {
   assert.ok(took >= 2_000 && took < 5_000, `${took} ms`);
 });
 
-const parentOf = (pid: number) =>
-  Number(
+test('no folder of the engine may be a link', noWindows, async (t) => {
+  const program = aProgram(t);
+  for (const name of ['', 'data', 'tmp']) {
+    const elsewhere = aFolder(t);
+    chmodSync(elsewhere, 0o755);
+    const folder = join(aFolder(t), 'Lumen');
+    if (name) mkdirSync(folder);
+    symlinkSync(elsewhere, join(folder, name));
+    await assert.rejects(anEngine(t, { folder, program }), {
+      why: 'folder-is-a-link',
+    });
+    assert.deepEqual(readdirSync(elsewhere), []);
+    assert.equal(statSync(elsewhere).mode & 0o777, 0o755);
+  }
+  // A folder for one time is removed first, and only from the own place.
+  const elsewhere = aFolder(t);
+  mkdirSync(join(elsewhere, 'samples-only/data'), { recursive: true });
+  const around = join(aFolder(t), 'Lumen');
+  symlinkSync(elsewhere, around);
+  const folder = join(around, 'samples-only');
+  await assert.rejects(throwAway(folder, program), { why: 'folder-is-a-link' });
+  const passing = { folder, program, passing: true };
+  await assert.rejects(anEngine(t, passing), { why: 'folder-is-a-link' });
+  assert.deepEqual(readdirSync(join(elsewhere, 'samples-only')), ['data']);
+});
+
+/** Only ever the number of one other process: 0 and 1 mean something else. */
+function parentOf(pid: number): number {
+  assert.ok(Number.isSafeInteger(pid) && pid > 1, `no process: ${pid}`);
+  const parent = Number(
     execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(pid)], {
       encoding: 'utf8',
     })
   );
+  assert.ok(Number.isSafeInteger(parent) && parent > 1, `parent: ${parent}`);
+  return parent;
+}
 
 async function anApp(folder: string, program: string) {
   const app = spawn(
@@ -158,34 +163,6 @@ test('the app hears when the engine crashes', noWindows, async (t) => {
   await engine.gone;
 });
 
-test(
-  'only an engine of ours that was left behind is ended',
-  noWindows,
-  async (t) => {
-    // The name of a person or a folder can have any letters on a Mac.
-    const isMac = process.platform === 'darwin';
-    for (const name of ['Lumen', ...(isMac ? ['Ứng dụng của tôi 🌊'] : [])]) {
-      const program = join(aFolder(t), name, 'lumen');
-      const leave = async (place: string) => {
-        const left = spawn('/bin/sleep', ['600'], {
-          argv0: `${place} start --port 50000`,
-          detached: true,
-          stdio: 'ignore',
-        });
-        t.after(() => left.kill('SIGKILL'));
-        await once(left, 'spawn');
-        return left;
-      };
-      const [ours, other] = [await leave(program), await leave(`${program}-2`)];
-      const gone = once(ours, 'exit');
-      for (const { pid } of [other, ours])
-        endLeftOver(aFolder(t), program, pid);
-      assert.deepEqual(await gone, [null, 'SIGKILL'], name);
-      assert.ok(isRunning(other.pid ?? 0), name);
-    }
-  }
-);
-
 test('an engine that cannot start is an error', noWindows, async (t) => {
   const answering = (answer: string) => `
     const { writeFileSync } = require('node:fs');
@@ -205,6 +182,15 @@ test('an engine that cannot start is an error', noWindows, async (t) => {
       ),
       /another folder/,
     ],
+    ...['', ', version: 7', ", version: '<b>0.7.0</b>'"].map(
+      (named) =>
+        [
+          answering(
+            `r.statusCode = isKnown(q) ? 200 : 401; r.end(JSON.stringify({ dataDir: home${named} }));`
+          ),
+          /no version/,
+        ] as const
+    ),
   ] as const) {
     const engine = await anEngine(t, {
       folder: aFolder(t),
@@ -220,118 +206,28 @@ test('an engine that cannot start is an error', noWindows, async (t) => {
   await assert.rejects(missing.ready);
 });
 
-test('the engine gets our folder and nothing it need not know', () => {
-  const given = {
-    HOME: '/Users/anna',
-    LUMEN_HOME: '/Users/anna/.lumen',
-    LUMEN_KEYCHAIN: 'on',
-    NODE_OPTIONS: '--inspect',
-    ELECTRON_RUN_AS_NODE: '1',
-    DYLD_INSERT_LIBRARIES: '/tmp/x',
-    LD_PRELOAD: '/tmp/x',
-    OPENAI_API_KEY: 'x',
-    PATH: '/tmp/evil',
-  };
-  const folder = '/data/Lumen';
-  for (const keychain of [true, false]) {
-    const env = surroundings({ folder, keychain }, given);
-    assert.equal(env.LUMEN_HOME, join(folder, 'data'));
-    // On a Mac the engine's guardian is told in another way, and says it.
-    if (process.platform === 'darwin')
-      assert.deepEqual(Object.keys(env).sort(), [
-        'HOME',
-        'LUMEN_HOME',
-        'TMPDIR',
-      ]);
-    else assert.equal(env.LUMEN_KEYCHAIN, keychain ? undefined : 'off');
-    assert.doesNotMatch(env.PATH ?? '', /evil/);
-    assert.doesNotMatch(
-      Object.keys(env).join(' '),
-      /NODE_|ELECTRON|DYLD|LD_|API_KEY/
-    );
-    if (process.platform !== 'win32')
-      assert.equal(env.HOME, keychain ? given.HOME : folder);
-  }
-});
-
-test('names that change a program or open an account are left out', () => {
-  for (const name of [
-    ...['NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'LUMEN_HOME'],
-    ...['node_options', 'Lumen_Home', 'OPENAI_API_KEY', 'GITHUB_TOKEN'],
-    ...['CLIENT_SECRET', 'DB_PASSWORD', 'api_key'],
-  ])
-    assert.equal(isLeftOut(name), true, name);
-  for (const name of [
-    ...['PATH', 'SystemRoot', 'ProgramFiles(x86)', 'PSModulePath', 'TEMP'],
-    ...['MY_NODE_OPTIONS', 'BUNDLE', 'KEY', 'API_KEY_FILE', 'TOKEN_NAME'],
-  ])
-    assert.equal(isLeftOut(name), false, name);
-});
-
-test(
-  'the first program does not make the engine run files',
-  noWindows,
-  async (t) => {
+test('an engine that refuses its data says so', noWindows, async (t) => {
+  const early = (number: number) => `process.exit(${number});`;
+  // It has said its own number by then, and the app is waiting for its note.
+  const late = (number: number) =>
+    `setTimeout(() => process.exit(${number}), 400);`;
+  for (const [engineCode, why] of [
+    [early(74), 'data-missing-or-damaged'],
+    [late(74), 'data-missing-or-damaged'],
+    [early(1), null],
+    [late(73), null],
+  ] as const) {
     const engine = await anEngine(t, {
       folder: aFolder(t),
-      program: aProgram(t),
+      program: aProgram(t, engineCode),
     });
-    const { value } = await ask(await engine.ready, 'meta');
-    assert.equal(value.env.BUN_BE_BUN, undefined);
-    assert.equal(value.env.LUMEN_KEYCHAIN, 'off');
-    await engine.stop();
+    const error = await engine.ready.then(
+      () => assert.fail('it started'),
+      (reason: unknown) => reason
+    );
+    assert.equal(error instanceof EngineRefused ? error.why : null, why);
+    await engine.gone;
   }
-);
-
-test('samples come with the app, once', noWindows, async (t) => {
-  const folder = aFolder(t);
-  const program = aProgram(t);
-  const samples = join(dirname(program), 'samples');
-  const name = `${'a'.repeat(64)}.zip`;
-  mkdirSync(samples);
-  for (const file of [name, 'readme.txt'])
-    writeFileSync(join(samples, file), 'made up');
-  const there = join(folder, 'data/sample-packs');
-  const run = async () => {
-    const engine = await anEngine(t, { folder, program });
-    await engine.ready;
-    await engine.stop();
-  };
-  await run();
-  assert.deepEqual(readdirSync(there), [name]);
-  // Somebody removed it, so it stays away.
-  rmSync(join(there, name));
-  await run();
-  assert.deepEqual(readdirSync(there), []);
-});
-
-test('the port stays, unless another program has it', async (t) => {
-  const folder = aFolder(t);
-  const port = await ownPort(folder);
-  assert.ok(port >= 49_152);
-  assert.equal(await ownPort(folder), port);
-  const other = createServer().listen(port, '127.0.0.1');
-  await once(other, 'listening');
-  t.after(() => other.close());
-  const next = await ownPort(folder);
-  assert.notEqual(next, port);
-  assert.equal(await ownPort(folder), next);
-  // A port that somebody wrote there is not taken as it is.
-  writeFileSync(join(folder, 'port'), '4747');
-  assert.notEqual(await ownPort(folder), 4747);
-  assert.equal(existsSync(join(folder, 'port.new')), false);
-});
-
-test('the port is written into its own file only', noWindows, async (t) => {
-  const folder = aFolder(t);
-  const elsewhere = join(aFolder(t), 'made-up.txt');
-  writeFileSync(elsewhere, 'made up');
-  for (const name of ['port', 'port.new'])
-    symlinkSync(elsewhere, join(folder, name));
-  const port = await ownPort(folder);
-  assert.equal(readFileSync(elsewhere, 'utf8'), 'made up');
-  assert.equal(await ownPort(folder), port);
-  assert.equal(statSync(join(folder, 'port')).mode & 0o777, 0o600);
 });
 
 test(
@@ -347,6 +243,7 @@ test(
 
     const first = await start();
     const session = await first.ready;
+    assert.match(session.version, /^\d+\.\d+\.\d+/);
     const made = await ask(session, 'collections', {
       name: 'Made up',
       fields: [{ key: 'title', label: 'Title', type: 'text' }],
@@ -461,22 +358,45 @@ test(
       folder: early,
       program,
     });
+    // Both by what they run, or null. A list that was cut short, or a number
+    // that is not one of ours, must never lead to a signal.
     const started = () => {
-      const { stdout } = spawnSync(
+      const { error, status, stdout } = spawnSync(
         '/bin/ps',
         ['-axww', '-o', 'pid=,ppid=,args='],
-        { encoding: 'utf8' }
+        { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
       );
+      if (error) throw error;
+      assert.equal(status, 0);
       const port = readFileSync(join(early, 'port'), 'utf8');
-      const line = stdout
-        .split('\n')
-        .find((one) => one.includes(`${program} start --port ${port} `));
-      return line?.trim().split(/ +/).map(Number) ?? [0, 0];
+      const lines = stdout.split('\n').map((line) => line.trim());
+      const [own, ...others] = lines.filter((line) =>
+        line.includes(`${program} start --port ${port} `)
+      );
+      if (!own || others.length > 0) return null;
+      const [pid = 0, guardian = 0] = own.split(/ +/).map(Number);
+      if (![pid, guardian].every((it) => Number.isSafeInteger(it) && it > 1))
+        return null;
+      const isOurs = lines.some(
+        (line) =>
+          line.startsWith(`${guardian} `) &&
+          line.includes(`${program} desktop-guardian ${port} `)
+      );
+      return isOurs ? { pid, guardian } : null;
     };
-    assert.ok(await until(() => started()[0] !== 0));
+    let seen: ReturnType<typeof started> = null;
+    assert.ok(
+      await until(() => {
+        seen = started();
+        return seen !== null;
+      })
+    );
     // The guardian tells the app the number right after that.
     await sleep(100);
-    const [pid = 0, guardian = 0] = started();
+    const now = started();
+    assert.ok(now, 'the engine or its guardian is no longer there');
+    assert.deepEqual(now, seen);
+    const { pid, guardian } = now;
     process.kill(guardian, 'SIGKILL');
     await second.gone;
     await second.ready.catch(() => {});
@@ -502,106 +422,6 @@ test(
     assert.equal(isRunning(left), false);
     assert.notEqual(pidIn(folder), left);
     await second.stop();
-  }
-);
-
-test('the code of a lost database comes through', noWindows, async (t) => {
-  for (const code of [DATABASE_MISSING, 1, 3]) {
-    const engine = await anEngine(t, {
-      folder: aFolder(t),
-      program: aProgram(t, `process.exit(${code})`),
-    });
-    await assert.rejects(engine.ready);
-    assert.equal(await engine.gone, code === DATABASE_MISSING ? code : 1);
-  }
-});
-
-test(
-  'real engine: without its database it refuses, and with it all is there',
-  withReal,
-  async (t) => {
-    const program = REAL_ENGINE ?? '';
-    const folder = aFolder(t);
-    if (isOlder(program, '0.7.1'))
-      return t.skip('This Lumen does not notice a lost database');
-
-    const start = () => anEngine(t, { folder, program });
-    const first = await start();
-    const { value: made } = await ask(await first.ready, 'collections', {
-      name: 'Made up',
-      fields: [{ key: 'title', label: 'Title', type: 'text' }],
-    });
-    assert.ok(made.id, JSON.stringify(made));
-    await first.stop();
-
-    const database = join(folder, 'data/lumen.db');
-    renameSync(database, join(folder, 'elsewhere.db'));
-    const lost = await start();
-    await assert.rejects(lost.ready);
-    assert.equal(await lost.gone, DATABASE_MISSING);
-    // A new empty one would look as if nothing had ever been written.
-    assert.equal(existsSync(database), false);
-
-    renameSync(join(folder, 'elsewhere.db'), database);
-    const again = await start();
-    const { status, value } = await ask(
-      await again.ready,
-      `collections/${made.id}/records`
-    );
-    assert.equal(status, 200, JSON.stringify(value));
-    await again.stop();
-  }
-);
-
-test(
-  'real engine: a damaged database stays as it is, and a whole one opens again',
-  withReal,
-  async (t) => {
-    const program = REAL_ENGINE ?? '';
-    const folder = aFolder(t);
-    const start = () => anEngine(t, { folder, program });
-    const first = await start();
-    const { value: made } = await ask(await first.ready, 'collections', {
-      name: 'Made up',
-      fields: [{ key: 'title', label: 'Title', type: 'text' }],
-    });
-    assert.ok(made.id, JSON.stringify(made));
-    await first.stop();
-
-    const database = join(folder, 'data/lumen.db');
-    const whole = readFileSync(database);
-    const damaged = Buffer.from(whole).fill('x', 0, 100);
-    writeFileSync(database, damaged);
-    const broken = await start();
-    await assert.rejects(broken.ready);
-    // Not the code of a lost one: the app says that the data is still there.
-    assert.equal(await broken.gone, 1);
-    assert.ok(readFileSync(database).equals(damaged));
-
-    writeFileSync(database, whole);
-    const again = await start();
-    const { status, value } = await ask(
-      await again.ready,
-      `collections/${made.id}/records`
-    );
-    assert.equal(status, 200, JSON.stringify(value));
-    await again.stop();
-  }
-);
-
-test(
-  'real engine: its data has the format that was reviewed',
-  withReal,
-  async (t) => {
-    const folder = aFolder(t);
-    const engine = await anEngine(t, { folder, program: REAL_ENGINE ?? '' });
-    await engine.ready;
-    await engine.stop();
-    const db = new Database(join(folder, 'data/lumen.db'), { readonly: true });
-    t.after(() => db.close());
-    // An app with an older engine can't open a higher one. So a change needs a
-    // review of the way there and back before this number follows it.
-    assert.equal(db.pragma('user_version', { simple: true }), 23);
   }
 );
 
@@ -636,5 +456,231 @@ test(
     }
     await engine.stop();
     assert.equal(isRunning(pid), false);
+  }
+);
+
+test(
+  'real engine: damaged or missing main data is neither changed nor replaced',
+  withReal,
+  async (t) => {
+    const program = REAL_ENGINE ?? '';
+    const folder = aFolder(t);
+    const data = join(folder, 'data');
+    const first = await anEngine(t, { folder, program });
+    await first.ready;
+    await first.stop();
+    const file = join(data, 'lumen.db');
+    const whole = readFileSync(file);
+    assert.ok(whole.length > 0);
+    const all = () =>
+      (readdirSync(data, { recursive: true }) as string[])
+        .filter((name) => statSync(join(data, name)).isFile())
+        .sort()
+        .map((name) => [
+          name,
+          createHash('sha256')
+            .update(readFileSync(join(data, name)))
+            .digest('hex'),
+        ]);
+    const refuses = async (what: string) => {
+      const before = all();
+      for (const time of ['first', 'again']) {
+        const error = await startEngine({
+          folder,
+          program,
+          keychain: false,
+          offline: true,
+        })
+          .then((engine) => engine.ready)
+          .then(
+            () => assert.fail(`${what}: it started`),
+            (reason: unknown) => reason
+          );
+        assert.ok(error instanceof EngineRefused, `${what}: ${error}`);
+        assert.deepEqual(all(), before, `${what}, ${time}`);
+      }
+    };
+    writeFileSync(file, Buffer.alloc(whole.length, 7));
+    await refuses('damaged');
+    rmSync(file);
+    await refuses('missing');
+
+    // Put back, everything opens as before.
+    writeFileSync(file, whole);
+    const again = await anEngine(t, { folder, program });
+    await again.ready;
+  }
+);
+
+test(
+  'real engine: a part of a copy without a note of ours stays as it was',
+  withReal,
+  async (t) => {
+    const program = REAL_ENGINE ?? '';
+    const made = aFolder(t);
+    const first = await anEngine(t, { folder: made, program });
+    await first.ready;
+    await first.stop();
+    const whole = readFileSync(join(made, 'data/lumen.db'));
+    // The main file is missing, and nothing says that there ever was one.
+    for (const left of ['lumen.db-wal', 'projects/one/lumen.db']) {
+      const folder = aFolder(t);
+      const data = join(folder, 'data');
+      mkdirSync(dirname(join(data, left)), { recursive: true });
+      writeFileSync(join(data, left), whole);
+      for (const time of ['first', 'again']) {
+        const why = `${left}, ${time}`;
+        const engine = await anEngine(t, { folder, program });
+        await assert.rejects(engine.ready, EngineRefused, why);
+        const files = (
+          readdirSync(data, { recursive: true }) as string[]
+        ).filter(
+          (name) =>
+            statSync(join(data, name)).isFile() &&
+            // The engine's own, taken before it looks at anything.
+            !name.startsWith('lumen.instance.lock')
+        );
+        assert.deepEqual(files, [left], why);
+        assert.ok(readFileSync(join(data, left)).equals(whole), why);
+        assert.equal(existsSync(join(folder, 'kept-data')), false, why);
+      }
+    }
+  }
+);
+
+/**
+ * Looks like an engine of this program that works in this folder: started the
+ * same way, with the folder's database open and its note written.
+ */
+async function aLookAlike(
+  t: test.TestContext,
+  program: string,
+  folder: string,
+  isAlone = true
+) {
+  const home = join(folder, 'data');
+  mkdirSync(home, { recursive: true });
+  writeFileSync(join(home, 'lumen.db'), `made up for ${folder}`);
+  writeFileSync(
+    join(folder, 'start'),
+    "require('node:fs').openSync('data/lumen.db', 'r');\n" +
+      "require('node:fs').writeFileSync('open', '');\n" +
+      'setInterval(() => {}, 1_000);'
+  );
+  const made = spawn(process.execPath, ['start', '--port', '50000'], {
+    argv0: program,
+    cwd: folder,
+    detached: isAlone,
+    stdio: 'ignore',
+  });
+  t.after(() => made.kill('SIGKILL'));
+  const pid = made.pid ?? 0;
+  assert.ok(pid > 1);
+  assert.ok(await until(() => existsSync(join(folder, 'open'))));
+  const { stdout } = spawnSync(
+    '/bin/ps',
+    ['-ww', '-o', 'lstart=', '-o', 'args=', '-p', `${pid}`],
+    { encoding: 'utf8', env: { LC_ALL: 'C', TZ: 'UTC' } }
+  );
+  assert.ok(stdout.includes(`${program} start --port `));
+  const since = stdout.split(program)[0]?.trim();
+  const startedAt = new Date(`${since} UTC`).toISOString();
+  const note = (value: object) =>
+    writeFileSync(join(home, 'lumen.pid'), JSON.stringify(value));
+  note({ pid, startedAt });
+  return { home, pid, startedAt, note };
+}
+
+/** Every file of the data with what is in it. */
+const dataIn = (home: string) =>
+  readdirSync(home)
+    .sort()
+    .map((name) => [name, readFileSync(join(home, name), 'utf8')]);
+
+test(
+  'only the engine that wrote the note of this folder is ended',
+  noWindows,
+  async (t) => {
+    const folder = aFolder(t);
+    const program = join(folder, 'lumen');
+    const { home, pid, startedAt, note } = await aLookAlike(t, program, folder);
+    // An old note, whose number another engine has by now.
+    note({ pid, startedAt: '2026-01-01T00:00:00.000Z' });
+    await endLeftOver(home, program);
+    await sleep(200);
+    assert.ok(isRunning(pid));
+    // Nobody can tell whose it is, so nothing is ended and nothing starts.
+    note({ pid });
+    await assert.rejects(endLeftOver(home, program), /whose engine/);
+    await assert.rejects(
+      startEngine({ folder, program, keychain: false, offline: true }),
+      /whose engine/
+    );
+    assert.ok(isRunning(pid));
+    // Another program under the number of the note stays as well.
+    note({ pid: process.pid, startedAt });
+    await endLeftOver(home, program);
+    // This one wrote the note itself. It's a child of this test, so its number
+    // stays taken until the test has heard of its end.
+    note({ pid, startedAt });
+    await endLeftOver(home, program);
+    assert.ok(await until(() => !isRunning(pid)));
+  }
+);
+
+test(
+  "a copy of another folder's note never ends that folder's engine",
+  noWindows,
+  async (t) => {
+    const other = aFolder(t);
+    const program = join(other, 'lumen');
+    const live = await aLookAlike(t, program, other);
+    const folder = aFolder(t);
+    const home = join(folder, 'data');
+    mkdirSync(home);
+    for (const name of ['lumen.db', 'lumen.pid'])
+      copyFileSync(join(live.home, name), join(home, name));
+    const before = dataIn(home);
+    await assert.rejects(
+      startEngine({ folder, program, keychain: false, offline: true }),
+      /whose engine/
+    );
+    await assert.rejects(throwAway(folder, program), /whose engine/);
+    // Nor by a link to the other one's data, its note or its database.
+    for (const name of ['lumen.db', 'lumen.pid']) {
+      rmSync(join(home, name));
+      symlinkSync(join(live.home, name), join(home, name));
+      await assert.rejects(throwAway(folder, program));
+      rmSync(join(home, name));
+      copyFileSync(join(live.home, name), join(home, name));
+    }
+    assert.deepEqual(dataIn(home), before);
+    rmSync(home, { recursive: true });
+    symlinkSync(live.home, home);
+    await assert.rejects(throwAway(folder, program), {
+      why: 'folder-is-a-link',
+    });
+    assert.ok(isRunning(live.pid));
+    assert.ok(existsSync(join(live.home, 'lumen.db')));
+  }
+);
+
+test(
+  'while a left-over engine does not end, nothing starts and nothing goes',
+  noWindows,
+  async (t) => {
+    const folder = aFolder(t);
+    const program = join(folder, 'lumen');
+    // It has no group of its own, so the signal reaches nobody.
+    const { home, pid } = await aLookAlike(t, program, folder, false);
+    const before = dataIn(home);
+    await assert.rejects(
+      startEngine({ folder, program, keychain: false, offline: true }),
+      /did not end/
+    );
+    await assert.rejects(throwAway(folder, program), /did not end/);
+    assert.ok(isRunning(pid));
+    assert.deepEqual(dataIn(home), before);
+    assert.equal(existsSync(join(folder, 'port')), false);
   }
 );

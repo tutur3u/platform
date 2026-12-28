@@ -1,7 +1,7 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Calculator, Plus } from '@tuturuuu/icons';
+import { Calculator, Plus } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
 import { Separator } from '@tuturuuu/ui/separator';
@@ -32,6 +32,10 @@ import {
   isPermissionRequestError,
 } from './components/invoice-products-permission-warning';
 import { SubscriptionAttendanceSummary } from './components/subscription-attendance-summary';
+import {
+  SubscriptionClassEndNotices,
+  SubscriptionNoProducts,
+} from './components/subscription-class-end-notice';
 import { SubscriptionCreateAction } from './components/subscription-create-action';
 import { SubscriptionGroupSelector } from './components/subscription-group-selector';
 import { SubscriptionInvoiceProposal } from './components/subscription-invoice-proposal';
@@ -897,6 +901,14 @@ export function SubscriptionInvoice({
           />
         )}
 
+        <SubscriptionClassEndNotices
+          wsId={wsId}
+          groups={userGroups}
+          selected={selectedGroupIds}
+          endDates={subscriptionInvoiceContext?.classEndDates}
+          editableGroupIds={subscriptionInvoiceContext?.editableGroupIds}
+        />
+
         {selectedGroupIds.length > 0 && (
           <SubscriptionPrepaidControls
             coverageRangeLabel={coverageRangeLabel}
@@ -931,19 +943,7 @@ export function SubscriptionInvoice({
             />
             {!isLoadingSubscriptionData &&
               subscriptionSelectedProducts.length === 0 && (
-                <div className="rounded-lg border border-dynamic-yellow/30 bg-dynamic-yellow/10 p-3 text-dynamic-yellow text-sm">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <div>
-                      <p className="font-medium">
-                        {t('ws-invoices.month_unpaid')}
-                      </p>
-                      <p className="text-muted-foreground">
-                        {t('ws-invoices.no_products_to_invoice')}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                <SubscriptionNoProducts />
               )}
           </>
         )}

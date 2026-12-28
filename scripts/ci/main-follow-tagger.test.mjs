@@ -380,7 +380,12 @@ test('N5: Job 2 builds {workflow, ref, inputs} ONLY from main-pinned catalog usi
     stopRevision: 4,
     workflow: 'wave1-native-production.yaml',
     tag: `refs/tags/release/calendar/${SHA2.slice(0, 12)}`,
-    inputs: { release: true, source_sha: SHA2, app: 'calendar' },
+    inputs: {
+      release: true,
+      source_sha: SHA2,
+      app: 'calendar',
+      observed_current_sha: SHA1,
+    },
   });
 
   assert.throws(() =>

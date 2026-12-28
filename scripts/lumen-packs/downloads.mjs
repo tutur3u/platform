@@ -32,7 +32,13 @@ export const LATEST = {
   cache: SHORT,
 };
 
-/** Reads latest.json, which is exactly `{"version":"X.Y.Z"}`, or returns null. */
+/**
+ * The newest version, for the download page and for every Lumen from 0.7.3 on.
+ * `LATEST` is for the ones before and stays at 0.7.3.
+ */
+export const NEWEST = { ...LATEST, key: 'current/latest-2.json' };
+
+/** Reads either of the two, which is exactly `{"version":"X.Y.Z"}`, or returns null. */
 export function latestVersion(text) {
   const value = JSON.parse(text);
   return Object.keys(value ?? {}).join() === 'version' &&
@@ -44,10 +50,11 @@ export function latestVersion(text) {
 /** Describes one public path below the prefix, or returns null. */
 export function describeDownload(path) {
   if (path === 'latest.json') return LATEST;
+  if (path === 'latest-2.json') return NEWEST;
   // The download page links to this name, so it must not carry a version.
   if (path === `latest/${DISK_IMAGE}`)
     return {
-      ...LATEST,
+      ...NEWEST,
       follow(text) {
         const version = latestVersion(text);
         return version && `${DOWNLOADS}${version}/${DISK_IMAGE}`;

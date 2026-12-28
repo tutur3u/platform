@@ -1,10 +1,5 @@
 /** The updater should have installed a version by then. */
 const LATE_MS = 24 * 60 * 60 * 1000;
-/**
- * Downloads of one version that this app has outlived. One can come to nothing
- * without a fault, as when somebody opens the app again too soon.
- */
-const FAILED_TIMES = 2;
 /** The file has a few lines. Anything longer is not ours. */
 const MOST_TEXT = 64 * 1024;
 const VERSION = /^\d{1,9}(?:\.\d{1,9}){2}$/;
@@ -40,61 +35,41 @@ export function readRelease(
 /**
  * A safety net below the updater, which works without a word and so also fails
  * without one. It reads the same file and tells the person of a newer version
- * once the updater reports a fault, once a version was downloaded twice and is
- * still not installed, or a day after it came out if the updater had the time
- * between two checks. Nothing from the file is shown or opened. Without an
- * answer nothing happens.
+ * once the updater reports a fault or a day has passed. Nothing from the file
+ * is shown or opened. Without an answer nothing happens.
  */
 export function createUpdateNotice({
   version,
   load,
   now = Date.now,
-  tried,
   tell,
 }: {
   /** Of this app. */
   version: string;
   load(): Promise<string>;
   now?: () => number;
-  /** What was downloaded, also before this start. */
-  tried: { add(version: string): void; times(version: string): number };
-  /** False if it can't be shown now. */
+  /** False if there is no window to show it in. */
   tell(): boolean;
 }) {
   let hasFailed = false;
   let isTold = false;
   let newer: { version: string; published: number } | null = null;
-  /** The check before this one found the same version. */
-  let hadTime = false;
   const consider = () => {
     if (isTold || !newer) return;
-    const isLate = hadTime && now() - newer.published >= LATE_MS;
-    if (hasFailed || isLate) isTold = tell();
+    if (hasFailed || now() - newer.published >= LATE_MS) isTold = tell();
   };
   return {
-    /** The updater has it. macOS installs it when the app quits. */
-    downloaded() {
-      if (newer) tried.add(newer.version);
-    },
     /** The updater could not do its work. Also true while no file is there. */
     failed() {
       hasFailed = true;
       consider();
     },
-    /**
-     * Whether the file names a newer version. Only then may the updater look,
-     * so an older one in it never replaces this app. Neither does a file that
-     * can't be read.
-     */
-    async check(): Promise<boolean> {
+    /** Comes just before each check of the updater. */
+    async check() {
       hasFailed = false;
       const found = readRelease(await load().catch(() => ''));
-      const last = newer?.version;
       newer = found && isNewer(found.version, version) ? found : null;
-      hadTime = newer !== null && newer.version === last;
-      if (newer && tried.times(newer.version) >= FAILED_TIMES) hasFailed = true;
       consider();
-      return newer !== null;
     },
   };
 }

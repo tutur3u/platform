@@ -3,6 +3,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths:
+      - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
       - 'apps/worlds/**'
       - '.github/workflows/worlds-cloudflare.yaml'
       - '.github/workflows/ci-check.yml'
@@ -12,23 +15,14 @@ on:
       - '.github/actions/run-with-turbo-remote-cache/action.yml'
       - 'packages/**'
       - 'turbo.json'
-      - 'scripts/ci/cf-build-output-tree.mjs'
-      - 'scripts/ci/cf-publication-command.mjs'
-      - 'scripts/ci/cf-build-output-account.mjs'
-      - 'scripts/ci/production-publication-policy.ts'
       - 'scripts/ci/worlds-cloudflare-workflow.test.js'
       - 'scripts/ci/worlds-release-pin.mjs'
       - 'scripts/ci/independent-release-ci.mjs'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
-      - 'scripts/ci/cf-worker-parity.mjs'
-      - 'scripts/ci/cf-worker-settings.mjs'
       - 'scripts/ci/fixtures/cf-worker-parity/worlds.json'
-      - 'scripts/ci/run-with-backoff.sh'
       - 'tuturuuu.ts'
       - 'tuturuuu.ci.ts'
-      - 'bun.lock'
-      - 'package.json'
   push:
     branches: [main]
     paths:

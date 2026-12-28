@@ -1,3 +1,4 @@
+import { stableInput } from './stable-input.mjs';
 import assert from 'node:assert/strict';
 import {
   mkdir,
@@ -52,7 +53,7 @@ import {
 const read = (path) =>
   readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
 const builder = JSON.parse(
-  await read('apps/desktop/app/packaging/electron-builder.json')
+  await readFile(stableInput('packaging/electron-builder.json'), 'utf8')
 );
 const info = {
   CFBundleIdentifier: IDENTIFIER,
@@ -568,7 +569,7 @@ test('the files are compared before signing and in the finished app', async () =
   );
   // The list belongs to one version of Electron.
   const { devDependencies } = JSON.parse(
-    await read('apps/desktop/app/package.json')
+    await readFile(stableInput('package.json'), 'utf8')
   );
   assert.equal(devDependencies.electron, '45.8.2');
 });
@@ -587,7 +588,7 @@ test('the feed names one version with its digest, in the pinned place', async ()
   for (const version of ['v0.1.0', '0.1', '0.01.0', '0.1.0-nightly.1'])
     assert.throws(() => updateFeed(version, '', file));
   assert.throws(() => updateFeed('0.1.0', '', { ...file, sha256: '' }));
-  const config = await read('apps/desktop/app/src/main/config.ts');
+  const config = await readFile(stableInput('src/main/config.ts'), 'utf8');
   const base = config.match(/UPDATE_RELEASES_URL =\s*'([^']+)'/u)[1];
   assert.equal(FEED_URL, `${base}latest/releases.json`);
 });
@@ -650,7 +651,7 @@ test('checksums refuse any other set of files', async () => {
 });
 
 test('the app and its release check agree on where the data stays', async () => {
-  const config = await read('apps/desktop/app/src/main/config.ts');
+  const config = await readFile(stableInput('src/main/config.ts'), 'utf8');
   assert.ok(config.includes(`PRODUCT_NAME = '${PRODUCT}'`));
   assert.ok(config.includes(`const DATA_NAME = '${DATA_NAME}'`));
   assert.ok(config.includes('const SWITCHED_DATA_NAME = `${DATA_NAME} Test`;'));

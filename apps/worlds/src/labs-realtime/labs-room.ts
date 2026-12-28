@@ -159,15 +159,29 @@ export function createLabsRoom(options = { clock: Date.now, upgrade }) {
 
     private activeConnections() {
       const now = options.clock();
-      return this.ctx.getWebSockets().flatMap((socket) => {
+      const active: { socket: Socket; connection: Connection }[] = [];
+      const expired: Connection[] = [];
+      for (const socket of this.ctx.getWebSockets()) {
+        if (socket.readyState !== 1) continue;
         const connection = attachment(socket);
-        if (socket.readyState !== 1) return [];
-        if (connection && this.isActive(socket, connection, now))
-          return [{ socket, connection }];
+        if (connection && this.isActive(socket, connection, now)) {
+          active.push({ socket, connection });
+          continue;
+        }
+        if (connection) expired.push(connection);
         socket.serializeAttachment(null);
         socket.close(1008, 'Labs admission ended');
-        return [];
-      });
+      }
+      if (!this.stopped && expired.length > 0) {
+        for (const connection of expired) {
+          const encoded = JSON.stringify({
+            type: 'presence.leave',
+            participant: connection.participant,
+          });
+          for (const { socket } of active) send(socket, encoded);
+        }
+      }
+      return active;
     }
 
     private broadcast(event: object) {
@@ -248,6 +262,12 @@ export function createLabsRoom(options = { clock: Date.now, upgrade }) {
       if (!connection || !this.isActive(socket, connection, now)) {
         socket.serializeAttachment(null);
         socket.close(1008, 'Labs admission ended');
+        if (connection) {
+          this.broadcast({
+            type: 'presence.leave',
+            participant: connection.participant,
+          });
+        }
         return;
       }
       const frameTimes = connection.frameTimes.filter(

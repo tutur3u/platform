@@ -533,6 +533,7 @@ export function notifyEnvEvent(
       store.writeApp({
         ...entry,
         liveSha: op.sha,
+        preWriteFailure: undefined,
         wantedSha: !stillDirty ? op.sha : entry.wantedSha,
         // GH-8471: a completion never clears the diverged latch.
         liveDiverged: entry.liveDiverged,
@@ -563,6 +564,37 @@ export function notifyEnvEvent(
         );
         return { applied: true };
       }
+      const active = entry.inFlight!;
+      if (
+        op.failedBeforeWriteRunId &&
+        active.runId === op.failedBeforeWriteRunId &&
+        active.driverRunId &&
+        !entry.queued
+      ) {
+        store.writeApp({
+          ...entry,
+          dirty: true,
+          inFlight: null,
+          queued: null,
+          preWriteFailure: {
+            sha: op.sha,
+            runId: op.failedBeforeWriteRunId,
+            driverRunId: active.driverRunId,
+            count: (entry.preWriteFailure?.count ?? 0) + 1,
+            at: now,
+          },
+          lastPublisherFailureAt: now,
+          lastOutcome: {
+            sha: op.sha,
+            outcome: 'failed',
+            reason: 'FAILED_BEFORE_WRITE',
+            runId: active.runId,
+            finishedAt: now,
+          },
+          updatedAt: now,
+        });
+        return { applied: true };
+      }
       const nextDetCount = entry.deterministicFailureCount + 1;
       const delay = computeDeterministicBackoffMs(nextDetCount);
       store.writeApp({
@@ -570,6 +602,7 @@ export function notifyEnvEvent(
         dirty: true,
         deterministicFailureCount: nextDetCount,
         lastFailedSha: op.sha,
+        lastPublisherFailureAt: now,
         inFlight: null,
         queued: entry.queued ?? {
           sha: op.sha,
@@ -583,6 +616,7 @@ export function notifyEnvEvent(
           sha: op.sha,
           outcome: 'failed',
           reason: 'ENV_DEPLOY_FAILED',
+          driverRunId: active.driverRunId,
           runId: entry.inFlight!.runId,
           finishedAt: now,
         },

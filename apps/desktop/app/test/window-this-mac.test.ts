@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { OwnPages } from '../src/main/pages/own-pages.ts';
+import { FakeCover } from './covers-help.ts';
 import { type FakeContents, seen, signIn } from './fake-electron.ts';
 import { at, openWindow, tick } from './window-help.ts';
 
@@ -132,20 +134,51 @@ test('signing out closes every web page and shows this Mac', async (t) => {
 });
 
 test('someone who is signed in goes to this Mac and back', async (t) => {
-  const { front, marked, page, press, web } = await openWindow(t);
-  press('mac');
+  const { choose, front, marked, page, web } = await openWindow(t);
+  assert.equal(marked().here, false);
+  choose('Only on this Mac');
   await tick();
   assert.equal(front(), 'this mac');
-  assert.equal(marked().active, 'mac');
+  assert.equal(marked().active, 'platform');
+  assert.equal(marked().here, true);
   assert.equal(page(0).visible, false);
-  press('platform');
+  choose('Online');
+  // The sidebar names this Mac for as long as its page is in front.
+  assert.deepEqual([marked().here, marked().leaving], [true, true]);
   await tick();
   await page(0).draw();
   await tick();
   assert.equal(front(), page(0));
+  assert.deepEqual([marked().here, marked().leaving], [false, false]);
   assert.equal(page(0).visible, true);
   assert.equal(web().length, 1);
   assert.equal(page(0).history.length, 1);
+});
+
+test('the app hears once that this Mac is chosen, and once that it no longer is', async (t) => {
+  const { choose, page, places, press } = await openWindow(t);
+  assert.deepEqual(places, []);
+  choose('Only on this Mac');
+  await tick();
+  assert.deepEqual(places, [true]);
+  press('calendar');
+  await tick();
+  assert.deepEqual(places, [true]);
+  choose('Online');
+  await tick();
+  await page(0).draw();
+  await tick();
+  assert.deepEqual(places, [true, false]);
+});
+
+test('typing after a restart does not invalidate a responsive planner', async (t) => {
+  const { app, own } = await signedOut(t);
+  const [screens] = own();
+  assert.ok(screens);
+  screens.unsaved = true;
+  assert.equal(await app.desk().healthy(), true);
+  assert.equal(await app.desk().save(true), false);
+  assert.equal(screens.unsaved, true);
 });
 
 test('the window closes only once what was typed is saved', async (t) => {
@@ -153,14 +186,104 @@ test('the window closes only once what was typed is saved', async (t) => {
   const [screens] = own();
   assert.ok(screens);
   screens.unsaved = true;
-  seen.answer = 0;
   app.window.close();
   await tick();
-  assert.equal(seen.questions, 1);
+  assert.equal(seen.boxes.length, 1);
+  assert.equal(seen.boxes[0]?.message, 'Leave without saving?');
+  // The app goes on behind this box, so the lock does too.
+  assert.equal(seen.questions, 0);
   assert.equal(app.window.isDestroyed(), false);
   screens.unsaved = false;
   app.window.close();
   await tick();
-  assert.equal(seen.questions, 1);
+  assert.equal(seen.boxes.length, 1);
+  assert.equal(app.window.isDestroyed(), true);
+});
+
+test('an update backs off twice without a box and the next normal quit saves again', async (t) => {
+  const { app, own } = await signedOut(t);
+  const [screens] = own();
+  assert.ok(screens && app.quitForUpdate);
+  seen.idle = 120;
+  t.after(() => {
+    seen.idle = 0;
+  });
+  screens.unsaved = true;
+  await Promise.all([app.quitForUpdate(), app.quitForUpdate()]);
+  await app.quitForUpdate();
+  assert.equal(seen.boxes.length, 0);
+  assert.equal(app.window.isDestroyed(), false);
+  app.window.close();
+  await tick();
+  assert.equal(seen.boxes[0]?.message, 'Leave without saving?');
+  assert.equal(app.window.isDestroyed(), false);
+  screens.unsaved = false;
+  app.window.close();
+  await tick();
+  assert.equal(app.window.isDestroyed(), true);
+});
+
+test('typing during the second save cancels an update and manual quit saves again', async (t) => {
+  const started = Promise.withResolvers<void>();
+  const saved = Promise.withResolvers<boolean>();
+  const pages = Object.assign(new FakeCover('apps'), {
+    save() {
+      started.resolve();
+      return saved.promise;
+    },
+  });
+  const { app, own } = await openWindow(
+    t,
+    null,
+    undefined,
+    null,
+    undefined,
+    null,
+    undefined,
+    pages as unknown as OwnPages
+  );
+  const [screens] = own();
+  assert.ok(screens && app.quitForUpdate);
+  seen.idle = 120;
+  t.after(() => {
+    seen.idle = 0;
+  });
+  const update = app.quitForUpdate();
+  await started.promise;
+  screens.unsaved = true;
+  seen.idle = 0;
+  saved.resolve(true);
+  await update;
+  assert.equal(app.window.isDestroyed(), false);
+  assert.equal(seen.boxes.length, 0);
+  app.window.close();
+  await tick();
+  assert.equal(seen.boxes[0]?.message, 'Leave without saving?');
+  assert.equal(app.window.isDestroyed(), false);
+  screens.unsaved = false;
+  app.window.close();
+  await tick();
+  assert.equal(app.window.isDestroyed(), true);
+});
+
+test('an update can be vetoed at the last moment without arming a later quit', async (t) => {
+  const { app } = await signedOut(t);
+  assert.ok(app.quitForUpdate);
+  seen.idle = 120;
+  t.after(() => {
+    seen.idle = 0;
+  });
+  let calls = 0;
+  await app.quitForUpdate(() => {
+    calls++;
+    return false;
+  });
+  assert.equal(calls, 1);
+  assert.equal(app.window.isDestroyed(), false);
+  await app.quitForUpdate(() => {
+    calls++;
+    return true;
+  });
+  assert.equal(calls, 2);
   assert.equal(app.window.isDestroyed(), true);
 });

@@ -145,6 +145,11 @@ environment admits.
 | `sso-signer-production` | `SSO_SIGNER_CLOUDFLARE_API_TOKEN`, `SSO_SIGNER_REQUEST_KEY`, `SSO_SIGNER_CONTROL_KEY` |
 | `web-vinext-production-publish` | `SSO_SAML_TRANSACTION_SECRET`, `SSO_SIGNER_REQUEST_KEY`, `SSO_SIGNER_PERMIT_KEY` |
 
+The publisher sends its three secrets only in a release started with
+`send_sso_secrets`: the first SSO release and a rotation. That release must carry both
+`api-core` and `public-auth`, and it stops before any upload if a secret is missing. Every
+other release leaves the input off, and the new versions keep the secrets they have.
+
 `SSO_SIGNER_REQUEST_KEY` is the same value in both. The signing key secret
 `SSO_SIGNING_KEY_<KID>` is written to the Worker directly (step 5).
 
@@ -198,8 +203,9 @@ Stop at the first step that does not give the expected result.
    conflict with the change just made, stop and report it; do not add `--force`.
 6. **Web bindings, sign-in off.** Set `SSO_SIGNER_BINDING_ENABLED=true` and
    `SSO_SAML_ENABLED=false`, add the three Web secrets, and make a normal Web
-   release of all families. The publisher adds the whole set to `api-core` and
-   `public-auth`, or nothing. Expect `404` from the metadata address.
+   release of all families with `send_sso_secrets` on. The publisher adds the whole
+   set to `api-core` and `public-auth`, or nothing. Expect `404` from the metadata
+   address.
 7. **Client.** On the workspace's **Single sign-on** page add the Claude
    application with the entity ID and ACS URL from Claude's setup page, and no other
    ACS URL. Set the approved domain to the company domain alone, and the email NameID
@@ -414,9 +420,22 @@ that, follow the
 
 **Request, permit and control keys.** The signer accepts
 `{"current","previous"}` for each. Publish the signer with both, change the
-caller's secret and release Web, then publish the signer with the new key alone.
+caller's secret and release Web with `send_sso_secrets`, then publish the signer with
+the new key alone.
 A Web secret changes only with a release of a new commit; publishing the
 commit that already serves changes nothing.
+After a release with `send_sso_secrets`, its receipt must show `live` for both `api-core`
+and `public-auth`. If one says `no-op`, that part kept its old secret: the rotation is
+not complete and needs a release of a new commit.
+
+A Web release that changes a secret needs its own plan for going back, agreed before it
+starts. Cloudflare may refuse the older version, and that version would hold the old
+secrets. Until the new release is confirmed, keep the signer accepting both keys.
+
+The newest upload keeps its secrets even if that release fails after its upload, is cut
+off or is restored, and the next release inherits them. The next release of `api-core`
+and `public-auth` must then carry both and use `send_sso_secrets` again, with the values
+that are meant to apply.
 
 Before changing `SSO_SIGNER_CONTROL_KEY`, set the fence to `stopped`. Until the signer
 is published with the new key, the fence command answers `unauthorized`, so use the

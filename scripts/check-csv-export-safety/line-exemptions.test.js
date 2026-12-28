@@ -8,10 +8,17 @@ const { LINE_EXEMPTIONS, rules } = require('./test-fixture.js');
 const ROOT = path.resolve(__dirname, '../..');
 const SNIFF = 'packages/research-ingest/src/sniff.ts';
 const RENDER = 'packages/research-generator/src/render/documents.ts';
-const EXTRACT = 'apps/lumen/app/src/data/document-parse.ts';
-const CELLS = 'apps/lumen/app/src/data/sheet-cell.ts';
-const KINDS = 'apps/lumen/app/src/previews/kinds.ts';
-const TABLE = 'apps/lumen/app/src/previews/read-table.ts';
+const EXEMPT_FILES = [
+  SNIFF,
+  RENDER,
+  'apps/lumen/app/src/data/document-parse.ts',
+  'apps/lumen/app/src/data/sheet-cell.ts',
+  'apps/lumen/app/src/previews/kinds.ts',
+  'apps/lumen/app/src/previews/read-table.ts',
+  'apps/desktop/app/pages/src/data/document-parse.ts',
+  'apps/desktop/app/pages/src/data/sheet-cell.ts',
+  'apps/desktop/app/pages/src/previews/kinds.ts',
+];
 
 /** The real file with `extra` appended, so every exempt line is present. */
 function realWith(file, extra) {
@@ -19,22 +26,16 @@ function realWith(file, extra) {
 }
 
 test('line-exempt files pass only through their exact exempt lines', () => {
-  assert.deepEqual(
-    rules({
-      [SNIFF]: realWith(SNIFF, ''),
-      [RENDER]: realWith(RENDER, ''),
-      [EXTRACT]: realWith(EXTRACT, ''),
-      [CELLS]: realWith(CELLS, ''),
-      [KINDS]: realWith(KINDS, ''),
-      [TABLE]: realWith(TABLE, ''),
-    }),
-    []
+  assert.equal(LINE_EXEMPTIONS.size, 9);
+  assert.deepEqual(new Set(LINE_EXEMPTIONS.keys()), new Set(EXEMPT_FILES));
+  const sources = Object.fromEntries(
+    EXEMPT_FILES.map((file) => [file, realWith(file, '')])
   );
-  assert.equal(LINE_EXEMPTIONS.size, 6);
+  assert.deepEqual(rules(sources), []);
 });
 
 test('a new CSV write elsewhere in a line-exempt file is reported', () => {
-  for (const file of [SNIFF, RENDER, EXTRACT, CELLS, KINDS, TABLE]) {
+  for (const file of EXEMPT_FILES) {
     for (const extra of [
       "const blob = new Blob([rows.join('\\n')], { type: 'text/csv' });",
       "return new Response(body, { headers: { 'Content-Type': 'text/csv' } });",

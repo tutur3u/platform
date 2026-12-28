@@ -35,7 +35,7 @@ export * from ${entry};
 const HEADER = ${JSON.stringify(BUILD_STAMP_HEADER)};
 const WORKER = ${JSON.stringify(worker)};
 const BINDING = ${JSON.stringify(VERSION_BINDING)};
-function stamp(response, env) {
+function stamp(response, env, request) {
   if (!(response instanceof Response)) return response;
   const value = WORKER + '@' + (env?.[BINDING]?.id ?? 'unknown');
   const inPlace = () => {
@@ -52,6 +52,10 @@ function stamp(response, env) {
     return inPlace();
   }
   next.headers.set(HEADER, value);
+  if (response.status === 404 && request?.url && new URL(request.url).pathname.includes('/assets/')) {
+    for (const key of ['Cache-Control','CDN-Cache-Control','Cloudflare-CDN-Cache-Control'])
+      next.headers.set(key, 'no-store');
+  }
   return next;
 }
 function wrap(base) {
@@ -59,7 +63,7 @@ function wrap(base) {
     if (typeof base.prototype?.fetch !== 'function') return base;
     return class extends base {
       async fetch(...args) {
-        return stamp(await super.fetch(...args), this.env);
+        return stamp(await super.fetch(...args), this.env, args[0]);
       }
     };
   }
@@ -67,7 +71,7 @@ function wrap(base) {
     return base;
   const handler = Object.assign(Object.create(Object.getPrototypeOf(base)), base);
   handler.fetch = async (request, env, ctx) =>
-    stamp(await base.fetch(request, env, ctx), env);
+    stamp(await base.fetch(request, env, ctx), env, request);
   return handler;
 }
 export default wrap(app.default);

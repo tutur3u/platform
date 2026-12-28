@@ -35,11 +35,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { scheduleCampuses } from './tutoring-campus';
 import { TutoringChangeTeacherDialog } from './tutoring-change-teacher-dialog';
 import { isTutoringContentRestricted } from './tutoring-errors';
 import {
@@ -84,6 +86,7 @@ interface Props {
   actions: TutoringSessionsActions;
   canManage: boolean;
   canReassignTeacher: boolean;
+  campusRows?: TutoringSessionRecord[];
   exportQuery: ListTutoringSessionsParams;
   error: string | null;
   filters: TutoringSessionFilters;
@@ -145,6 +148,7 @@ export function TutoringSessionsCard({
   actions,
   canManage,
   canReassignTeacher,
+  campusRows,
   exportQuery,
   error,
   filters,
@@ -161,7 +165,20 @@ export function TutoringSessionsCard({
 }: Props) {
   const t = useTranslations('ws-tutoring');
   const tCommon = useTranslations();
+  const actor = useWorkspaceActor();
+  const exportScope = useRef<symbol | null>(null);
+  useLayoutEffect(() => {
+    exportScope.current = Symbol(wsId);
+    return () => {
+      exportScope.current = null;
+    };
+  }, [wsId]);
   const queryClient = useQueryClient();
+  const optionRows = campusRows ?? sessions;
+  const campuses = useMemo(
+    () => scheduleCampuses(policy, groups, optionRows, filters.campus ?? ''),
+    [policy, groups, optionRows, filters.campus]
+  );
   const [parentMessageSession, setParentMessageSession] =
     useState<TutoringSessionRecord | null>(null);
   const [reassigningSession, setReassigningSession] =
@@ -216,10 +233,21 @@ export function TutoringSessionsCard({
   });
 
   const handleExport = async (format: TutoringExportFormat) => {
+    const scope = exportScope.current;
     setIsExporting(true);
     try {
       const rowCount = await runTutoringExport({
         format,
+        ...(format === 'detailed-xlsx' && {
+          supportUnavailable: t('export_support_unavailable'),
+          assertActive: () => {
+            if (!actor) throw new Error('No signed-in user');
+            if (!scope || scope !== exportScope.current) {
+              throw new Error('Workspace changed');
+            }
+            actor.assertActive();
+          },
+        }),
         query: exportQuery as Record<string, string | number | undefined>,
         wsId,
       });
@@ -250,6 +278,9 @@ export function TutoringSessionsCard({
       tableT,
     });
 
+  const checkingCampus =
+    filters.campus && (isLoading || isRefreshing) && !error;
+
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -260,18 +291,27 @@ export function TutoringSessionsCard({
           <p className="text-muted-foreground text-sm">
             {t('schedule_description')}
           </p>
-          {isRefreshing ? (
+          {checkingCampus || isRefreshing ? (
             <p
               className="flex items-center gap-1 text-muted-foreground text-xs"
               role="status"
             >
               <Loader2 className="h-3 w-3 animate-spin" />
-              <span className="sr-only">{tCommon('common.loading')}</span>
+              {checkingCampus ? (
+                <span className="sr-only">{t('loading_campus')}</span>
+              ) : (
+                <span className="sr-only">{tCommon('common.loading')}</span>
+              )}
             </p>
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {filters.campus ? (
+            <p className="max-w-52 text-muted-foreground text-xs">
+              {t('export_all_campuses')}
+            </p>
+          ) : null}
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button disabled={isExporting} size="sm" variant="outline">
@@ -280,7 +320,9 @@ export function TutoringSessionsCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>{t('export_scope')}</DropdownMenuLabel>
+              <DropdownMenuLabel>
+                {filters.campus ? t('export_all_campuses') : t('export_scope')}
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
               {EXPORT_FORMATS.map((format) => {
                 const blocked = format.startsWith('payroll')
@@ -334,6 +376,7 @@ export function TutoringSessionsCard({
       </div>
 
       <TutoringSessionFiltersBar
+        campuses={campuses}
         filters={filters}
         groups={groups}
         onChange={actions.onFiltersChange}

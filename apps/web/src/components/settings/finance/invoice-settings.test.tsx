@@ -25,9 +25,6 @@ vi.mock('@tuturuuu/ui/hooks/use-workspace-config', () => ({
 vi.mock('@/hooks/use-transaction-categories', () => ({
   useTransactionCategories: () => ({ data: [], isLoading: false }),
 }));
-vi.mock('@/hooks/use-workspace-user-groups', () => ({
-  useWorkspaceUserGroups: () => ({ data: [], isLoading: false }),
-}));
 vi.mock('./blocked-creation-groups', () => ({ default: () => null }));
 vi.mock('./blocked-pending-groups', () => ({ default: () => null }));
 vi.mock('@tuturuuu/ui/sonner', () => ({

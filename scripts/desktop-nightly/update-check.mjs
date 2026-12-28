@@ -5,6 +5,7 @@
 // "Restart Now". Both sums come from the runs that were allowed. Every entry is
 // made up. The log is public: it gets the short name of each check, PASS or
 // FAIL, and for some a number or a fixed word. NEW_FOLDER/shown keeps pictures.
+import { stableInput } from './stable-input.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
@@ -69,10 +70,7 @@ const KEY = `sk-made-up-${randomUUID()}`;
 const TASK = 'Buy rice';
 /** Lumen's engine in the app of this checkout. */
 const ENGINE = JSON.parse(
-  readFileSync(
-    join(import.meta.dirname, '../../apps/desktop/app/packaging/engine.json'),
-    'utf8'
-  )
+  readFileSync(stableInput('packaging/engine.json'), 'utf8')
 ).version;
 /** The public version that people have, with the engine in it. */
 const PUBLIC = { version: '1.0.0', engine: '0.7.0' };

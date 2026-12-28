@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { STANDARD_TUTORING_POLICY } from '@tuturuuu/internal-api/tutoring-policy';
 import { useMemo, useSyncExternalStore } from 'react';
@@ -15,7 +16,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
   create: vi.fn(),
   queue: vi.fn(),
+  policy: vi.fn(),
   sessions: vi.fn(),
+  preferences: vi.fn(),
 }));
 // The address bar. nuqs leaves a parameter out when it has its default value.
 const address = vi.hoisted(() => {
@@ -39,6 +42,14 @@ const address = vi.hoisted(() => {
 
 vi.mock('@tuturuuu/internal-api', () => ({
   createTutoringSession: api.create,
+  checkWorkspacePermission: async () => ({ hasPermission: true }),
+  listWorkspaceUserGroupMembers: async () => ({
+    data: [{ id: 'member', full_name: 'Support member' }],
+  }),
+  listWorkspaceUserGroups: async () => ({
+    data: [{ id: 'support', name: 'Support group' }],
+    count: 1,
+  }),
   listAllWorkspaceUserGroups: async () => [],
   listTutoringQueue: api.queue,
   listTutoringSessions: api.sessions,
@@ -46,9 +57,18 @@ vi.mock('@tuturuuu/internal-api', () => ({
   markTutoringSession: vi.fn(),
   updateTutoringSession: vi.fn(),
 }));
+vi.mock(
+  '@tuturuuu/internal-api/tutoring-learner-preferences',
+  async (importOriginal) => ({
+    ...(await importOriginal<
+      typeof import('@tuturuuu/internal-api/tutoring-learner-preferences')
+    >()),
+    getTutoringLearnerPreferences: api.preferences,
+  })
+);
 vi.mock('@tuturuuu/internal-api/tutoring', () => ({
   deleteTutoringSession: vi.fn(),
-  getTutoringPolicy: async () => ({ policy: STANDARD_TUTORING_POLICY }),
+  getTutoringPolicy: api.policy,
 }));
 vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => {
   const actor = { actorId: 'synthetic-actor', assertActive: () => {} };
@@ -56,6 +76,9 @@ vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => {
 });
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
+  useFormatter: () => ({
+    dateTime: (date: Date) => date.toISOString().slice(0, 10),
+  }),
   useTranslations: () => (key: string) => key,
 }));
 vi.mock('nuqs', () => {
@@ -102,7 +125,27 @@ vi.mock('./tutoring-people-picker', () => ({
   WorkspacePersonPicker: () => null,
 }));
 vi.mock('./tutoring-session-filters', () => ({
-  TutoringSessionFiltersBar: () => null,
+  TutoringSessionFiltersBar: ({
+    filters,
+    onChange,
+    onReset,
+  }: {
+    filters: { campus?: string };
+    onChange: (next: { campus: string }) => void;
+    onReset: () => void;
+  }) => (
+    <>
+      <button
+        type="button"
+        onClick={() => onChange({ campus: 'River & Hill' })}
+      >
+        choose campus
+      </button>
+      <button type="button" onClick={onReset}>
+        reset campus {filters.campus}
+      </button>
+    </>
+  ),
 }));
 vi.mock('./tutoring-export', () => ({ runTutoringExport: vi.fn() }));
 vi.mock('./tutoring-overview', () => ({ TutoringOverview: () => null }));
@@ -215,6 +258,7 @@ async function open(search: string) {
 }
 
 beforeEach(() => {
+  api.policy.mockResolvedValue({ policy: STANDARD_TUTORING_POLICY });
   api.queue.mockResolvedValue(queueOf(learner));
   api.sessions.mockResolvedValue(queueOf(booked));
   api.create.mockResolvedValue({
@@ -264,6 +308,52 @@ describe('the window for a new tutoring session', () => {
     expect(address.get()).toBe('tab=queue');
   });
 
+  it('books from the continuous list and reloads its history even without a queue suggestion for the learner', async () => {
+    api.policy.mockResolvedValue({
+      policy: { ...STANDARD_TUTORING_POLICY, supportGroupIds: ['support'] },
+    });
+    const history = vi.fn().mockReturnValue(queueOf());
+    api.sessions.mockImplementation((_ws, params) =>
+      params?.studentUserId === 'member' ? history() : queueOf(booked)
+    );
+    await open('tab=queue');
+    const panel = await screen.findByRole('table', { name: 'support_tab' });
+    expect(within(panel).getByText('support_no_sessions')).toBeVisible();
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'schedule_support' })
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('learner')).toHaveTextContent(
+      'Support member'
+    );
+    fireEvent.click(within(dialog).getByText('choose a time'));
+    history.mockReturnValue(
+      queueOf({
+        ...booked,
+        group_id: 'support',
+        student_user_id: 'member',
+        session_date: '2030-01-04',
+        reason_type: 'WEAK_SUPPORT',
+      })
+    );
+    fireEvent.click(within(dialog).getByText('save'));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    );
+    expect(api.create).toHaveBeenCalledExactlyOnceWith(
+      'center',
+      expect.objectContaining({
+        groupId: 'support',
+        studentUserId: 'member',
+        reasonType: 'WEAK_SUPPORT',
+        sourceFeedbackId: null,
+      })
+    );
+    expect(await screen.findByText('support_waiting')).toBeVisible();
+    expect(history).toHaveBeenCalledTimes(2);
+    expect(address.get()).toBe('tab=queue');
+  });
+
   it('opens from Schedule without changing the address', async () => {
     await open('');
     fireEvent.click(screen.getByRole('button', { name: 'create' }));
@@ -287,5 +377,102 @@ describe('the windows of a scheduled session', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(address.get()).toBe('');
+  });
+});
+
+describe('schedule campus address and recovery', () => {
+  const complete = {
+    ...queueOf({ ...booked, learner_campus: 'River & Hill' }),
+    pageSize: 100,
+    totalPages: 1,
+  };
+
+  it.each([0, -5])('recovers from invalid page size %i', async (size) => {
+    api.sessions.mockResolvedValue(complete);
+    address.set('sessionCampus=River+%26+Hill&sessionPageSize=' + size);
+    render(<Page />);
+    expect(await screen.findByText('Booked learner')).toBeInTheDocument();
+  });
+
+  it('restores a campus, resets the page and clears the URL on reset', async () => {
+    api.sessions.mockResolvedValue(complete);
+    address.set('sessionPage=4');
+    render(<Page />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'choose campus' })
+    );
+    expect(address.get()).toBe('sessionCampus=River+%26+Hill');
+    expect(await screen.findByText('Booked learner')).toBeInTheDocument();
+    expect(api.sessions).toHaveBeenCalledWith(
+      'center',
+      expect.objectContaining({ page: 1, pageSize: 100 }),
+      expect.objectContaining({ signal: expect.anything() })
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'reset campus River & Hill' })
+    );
+    expect(address.get()).toBe('');
+    await waitFor(() =>
+      expect(api.sessions).toHaveBeenCalledWith(
+        'center',
+        expect.objectContaining({ page: 1, pageSize: 20 })
+      )
+    );
+  });
+
+  it('shows the campus check only while a filtered schedule loads', async () => {
+    address.set('sessionCampus=River+%26+Hill');
+    const pending = Promise.withResolvers<unknown>();
+    api.sessions.mockReturnValueOnce(pending.promise);
+    render(<Page />);
+    expect(await screen.findByText('loading_campus')).toBeInTheDocument();
+    const response = {
+      ...complete,
+      data: [{ ...booked, student_user_id: 'booked', learner_campus: null }],
+    };
+    api.preferences.mockResolvedValue({
+      available: true,
+      preferences: { campusLabel: 'River & Hill' },
+    });
+    pending.resolve(response);
+    expect(await screen.findByText('Booked learner')).toBeInTheDocument();
+    expect(screen.queryByText('loading_campus')).not.toBeInTheDocument();
+    expect(api.preferences).toHaveBeenCalledOnce();
+    api.sessions.mockResolvedValue({
+      ...response,
+      data: [
+        {
+          ...response.data[0],
+          student: { id: 'booked', full_name: 'Same learner' },
+        },
+      ],
+    });
+    await act(async () => {
+      address.set('sessionCampus=River+%26+Hill&sessionPageSize=10');
+    });
+    expect(await screen.findByText('Same learner')).toBeInTheDocument();
+    expect(api.preferences).toHaveBeenCalledOnce();
+  });
+
+  it('shows Retry without partial rows after a later page fails', async () => {
+    address.set('sessionCampus=River+%26+Hill');
+    api.sessions
+      .mockResolvedValueOnce({
+        ...complete,
+        count: 101,
+        totalPages: 2,
+        data: Array.from({ length: 100 }, (_, index) => ({
+          ...booked,
+          learner_campus: 'River & Hill',
+          id: String(index),
+        })),
+      })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(complete);
+    render(<Page />);
+    expect(await screen.findByText('sessions_load_failed')).toBeInTheDocument();
+    expect(screen.queryByText('Booked learner')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+    expect(await screen.findByText('Booked learner')).toBeInTheDocument();
   });
 });

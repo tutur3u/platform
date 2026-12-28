@@ -40,8 +40,10 @@ import { Separator } from '@tuturuuu/ui/separator';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { LoadingRows } from '@/components/loading-rows';
 import GroupAttendanceClient from '@tuturuuu/users-ui/components/group-attendance-client';
+import { attendanceSessionRange } from '@tuturuuu/users-ui/components/group-attendance-utils';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
+import { useQueryState } from 'nuqs';
 import { useEffect, useMemo, useState } from 'react';
 
 type Member = {
@@ -59,6 +61,7 @@ interface Props {
   workspaceUserId?: string;
   hasManageUsers: boolean;
   canUpdateAttendance: boolean;
+  workspaceTimezone: string;
 }
 
 interface GroupOption {
@@ -106,12 +109,14 @@ export default function GroupAttendanceSelector({
   workspaceUserId,
   hasManageUsers,
   canUpdateAttendance,
+  workspaceTimezone,
 }: Props) {
   const t = useTranslations();
   const tc = useTranslations('common');
 
   const [open, setOpen] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [, setSessionId] = useQueryState('session');
 
   const [query, setQuery] = useState('');
   const [debouncedQuery] = useDebounce(query, 300);
@@ -169,29 +174,24 @@ export default function GroupAttendanceSelector({
     }
   }, [groups, selectedGroupId]);
 
-  // Fetch group sessions when a group is selected
-  const { data: groupData, isLoading: isLoadingSessions } = useQuery({
+  // A new seed key would unmount the editor and discard drafts at midnight.
+  const [range] = useState(() => attendanceSessionRange(new Date()));
+  const {
+    data: groupData,
+    dataUpdatedAt,
+    isLoading: isLoadingSessions,
+    isPlaceholderData,
+    isError: isSessionsError,
+    refetch: retrySessions,
+  } = useQuery({
     queryKey: [
-      'workspaces',
+      'attendance-group-with-cancellations',
       wsId,
-      'users',
-      'groups',
       selectedGroupId,
-      'sessions',
+      range,
     ],
     queryFn: async () => {
       if (!selectedGroupId) return null;
-      const now = new Date();
-      const from = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        -6
-      ).toISOString();
-      const to = new Date(
-        now.getFullYear(),
-        now.getMonth() + 1,
-        8
-      ).toISOString();
       const [res, schedule] = await Promise.all([
         mountedFetch(
           `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}`,
@@ -200,14 +200,17 @@ export default function GroupAttendanceSelector({
           }
         ),
         listWorkspaceUserGroupSessions(wsId, {
-          from,
+          ...range,
           groupId: selectedGroupId,
-          to,
+          includeCancelled: true,
         }),
       ]);
       if (!res.ok) throw new Error('Failed to fetch group details');
+      if (!Array.isArray(schedule.data))
+        throw new Error('Invalid session list');
       const { data } = await res.json();
       return {
+        range,
         sessions: schedule.data,
         startingDate: (data?.starting_date ?? null) as string | null,
         endingDate: (data?.ending_date ?? null) as string | null,
@@ -258,7 +261,10 @@ export default function GroupAttendanceSelector({
     !isRefreshingManagersConfig &&
     !isManagersConfigError;
   const isLoadingData =
-    isLoadingSessions || isLoadingMembers || isLoadingManagersConfig;
+    isLoadingSessions ||
+    isPlaceholderData ||
+    isLoadingMembers ||
+    isLoadingManagersConfig;
   const selectedGroupSessions = groupData?.sessions?.length ?? 0;
   const selectedGroupMembers = filterWorkspaceUserGroupAttendanceMembers(
     members,
@@ -339,6 +345,9 @@ export default function GroupAttendanceSelector({
                             key={group.id}
                             value={group.name || ''}
                             onSelect={() => {
+                              // The chosen lesson belongs to the class left.
+                              if (group.id !== selectedGroupId)
+                                void setSessionId(null);
                               setSelectedGroupId(group.id);
                               setOpen(false);
                             }}
@@ -387,7 +396,7 @@ export default function GroupAttendanceSelector({
               <CalendarDays className="h-3.5 w-3.5" />
               {t('ws-user-attendance.group_scope_badge')}
             </Badge>
-            {selectedGroup && !isLoadingData && (
+            {selectedGroup && !isLoadingData && !isSessionsError && (
               <>
                 <Badge variant="outline" className="gap-1.5 rounded-full">
                   <Users className="h-3.5 w-3.5" />
@@ -410,21 +419,33 @@ export default function GroupAttendanceSelector({
       {selectedGroupId && selectedGroup && (
         <>
           <Separator />
-          {isLoadingData ? (
+          {isLoadingData && (
             <div className="space-y-4">
               <Skeleton className="h-8 w-48" />
               <Skeleton className="h-64 w-full" />
             </div>
-          ) : (
+          )}
+          {!isLoadingData && (isSessionsError || !groupData) && (
+            <div role="alert" className="space-y-2">
+              <p>{t('ws-user-group-attendance.sessions_load_error')}</p>
+              <Button variant="outline" onClick={() => void retrySessions()}>
+                {t('ws-user-group-attendance.retry')}
+              </Button>
+            </div>
+          )}
+          {!isLoadingData && groupData && (
             <GroupAttendanceClient
               wsId={wsId}
               groupId={selectedGroupId}
-              initialSessions={groupData?.sessions ?? []}
+              initialSessions={groupData.sessions}
+              initialSessionRange={groupData.range}
+              initialSessionsUpdatedAt={dataUpdatedAt}
               initialMembers={members}
               initialShowManagers={canShowManagers}
-              canUpdateAttendance={canUpdateAttendance}
-              startingDate={groupData?.startingDate ?? null}
-              endingDate={groupData?.endingDate ?? null}
+              canUpdateAttendance={canUpdateAttendance && !isSessionsError}
+              startingDate={groupData.startingDate}
+              endingDate={groupData.endingDate}
+              workspaceTimezone={workspaceTimezone}
             />
           )}
         </>

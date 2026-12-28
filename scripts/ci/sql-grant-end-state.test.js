@@ -145,3 +145,12 @@ test('migrations after the inherited-ACL cutoff need the revoke in the same file
     []
   );
 });
+
+test('history uses normalized statements across migrations', () => {
+  const later = 'grant execute on function public.f(uuid) to public;';
+  const spaced = create.replace('security definer', 'security /* x */ definer');
+  for (const sql of [create, spaced]) {
+    const result = evaluate([`${sql}\n${revoke}`, later], '2026122800000');
+    assert.equal(failures(result).length, 1);
+  }
+});

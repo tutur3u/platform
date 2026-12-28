@@ -1,0 +1,34 @@
+/*
+  One colour per collection on the graph, in a fixed order. Neighbours in the order stay apart for
+  colour-blind readers and every colour is at least 3:1 on the card, in both designs and all themes.
+*/
+:root {
+  --graph-1: #257de0;
+  --graph-2: #d9591a;
+  --graph-3: #009a80;
+  --graph-4: #b07c00;
+  --graph-5: #dd5a96;
+  --graph-6: #008a17;
+  --graph-7: #6a4ce2;
+  --graph-8: #ec4647;
+}
+
+:root.dark {
+  --graph-1: #338ced;
+  --graph-2: #e76624;
+  --graph-3: #00a888;
+  --graph-4: #d28e05;
+  --graph-5: #e24d8b;
+  --graph-6: #0aac23;
+  --graph-7: #9887ef;
+  --graph-8: #eb6263;
+}
+
+/* The row over the full-screen graph. Its buttons get narrower on a small screen, so that it stays one row. */
+[data-graph-row] > * { --row-button: 2rem; }
+@container (width < 26rem) {
+  [data-graph-row] > * { --row-button: 1.75rem; --bar-padding: 0.25rem; }
+}
+@container (width < 21.5rem) {
+  [data-graph-row] > * { --row-button: 1.5rem; }
+}

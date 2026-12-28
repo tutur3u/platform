@@ -1,3 +1,4 @@
+import { watchDraft } from './draft.ts';
 import type { PageState } from '../main/this-mac/calls.ts';
 import { isWhole } from './agenda.ts';
 import {
@@ -12,6 +13,7 @@ import {
 import { lengthText } from './calendar.ts';
 import { clock, dayOf, isoDate, longDate, shortDate } from './dates.ts';
 import { button, h, icon, iconButton, marked, redraw } from './dom.ts';
+import { Find } from './find.ts';
 import type { Icon } from './icons.ts';
 import { hueOf } from './panel.ts';
 import { AddTask, taskRow } from './tasks.ts';
@@ -48,7 +50,12 @@ function noteOf(
   switch (note.is) {
     case 'first': {
       const signIn = () => void ask('signIn');
-      return line(t.noteFirst, button(t.signIn, signIn, { kind: 'main' }));
+      const banner = line(
+        t.noteFirst,
+        button(t.signIn, signIn, { kind: 'main' })
+      );
+      banner.append(close);
+      return banner;
     }
     case 'here':
       return line(t.noteHere, close);
@@ -96,7 +103,10 @@ export class Home implements View {
   readonly #agenda = h('div', null);
   readonly #tasks = h('div', null);
   readonly #add: AddTask;
+  readonly #find: Find;
+  readonly #columns: HTMLElement;
   readonly #main: HTMLElement;
+  readonly #top: HTMLElement;
   readonly #below: HTMLElement;
   #round = 0;
 
@@ -106,42 +116,61 @@ export class Home implements View {
     const { t } = page;
     this.#add = new AddTask(page, () => void this.refresh());
     this.#below = undo.place('home');
+    this.#top = h(
+      'header',
+      { class: 'top' },
+      h('strong', null, t.home),
+      h('div', { class: 'right' }, iconButton(t.trash, 'trash', page.showTrash))
+    );
     const newEvent = button(t.addNewEvent, page.newEvent, {
       kind: 'plain',
       name: 'plus',
     });
     const all = button(t.allOpen, () => page.go('tasks'), { kind: 'plain' });
+    this.#columns = h(
+      'div',
+      { class: 'columns' },
+      h(
+        'section',
+        null,
+        h('div', { class: 'head' }, h('h2', null, t.today), newEvent),
+        this.#agenda
+      ),
+      h(
+        'section',
+        null,
+        h('div', { class: 'head' }, h('h2', null, t.openTasks), all),
+        this.#add.root,
+        this.#tasks
+      )
+    );
+    this.#find = new Find(page, (isOn) => {
+      this.#columns.hidden = isOn;
+    });
     this.#main = h(
       'main',
       { class: 'home' },
       this.#hello,
       this.#note,
-      h(
-        'div',
-        { class: 'columns' },
-        h(
-          'section',
-          null,
-          h('div', { class: 'head' }, h('h2', null, t.today), newEvent),
-          this.#agenda
-        ),
-        h(
-          'section',
-          null,
-          h('div', { class: 'head' }, h('h2', null, t.openTasks), all),
-          this.#add.root,
-          this.#tasks
-        )
-      )
+      this.#find.root,
+      this.#find.results,
+      this.#columns
     );
   }
 
   parts(): HTMLElement[] {
-    return [this.#main, this.#below];
+    return [this.#top, this.#main, this.#below];
   }
 
-  save(): Promise<boolean> {
-    return this.#add.add();
+  canUpdate(): boolean {
+    return this.#add.canUpdate();
+  }
+
+  async save(): Promise<boolean> {
+    const saved = await this.#add.add();
+    // What could not be saved must be seen, not hidden behind the results.
+    if (!saved) this.#find.clear();
+    return saved;
   }
 
   setState(state: PageState): void {
@@ -151,7 +180,12 @@ export class Home implements View {
   }
 
   async refresh(): Promise<void> {
-    const round = ++this.#round;
+    void this.#find.refresh();
+    this.#round++;
+    const current = watchDraft(
+      () => this.#page,
+      () => this.#round
+    );
     const { t, language } = this.#page;
     const now = this.#page.now();
     const today = dayOf(now);
@@ -175,7 +209,7 @@ export class Home implements View {
       read<ListedTask[]>('tasks', { show: 'open' }, []),
       read<ListRow[]>('lists', {}, []),
     ]);
-    if (round !== this.#round) return;
+    if (!current()) return;
     this.#drawAgenda(events, today);
     this.#add.update(lists, null);
     const tick = async (task: ListedTask, done: boolean) => {
@@ -184,10 +218,9 @@ export class Home implements View {
       if (!answer.ok)
         this.#undo.failed(answer.why, name, () => void tick(task, done));
       else if (done)
-        this.#undo.show(t.isDone(name), name, async () => {
-          const back = await ask('done', { id, done: false });
+        this.#undo.show(t.isDone(name), async () => {
+          await ask('done', { id, done: false });
           await this.refresh();
-          return back;
         });
       await this.refresh();
     };

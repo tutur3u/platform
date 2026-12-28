@@ -5,7 +5,13 @@
 // 3-step execution isolates RELEASE_TAGGER_DEPLOY_KEY strictly to the
 // tag-and-dispatch-writes step (`--step=claim`, `--step=write`, `--step=report`).
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
   assertAllowedDispatchTarget,
@@ -28,6 +34,14 @@ import {
   pushReleaseTagViaSsh,
   verifyDeployKeyFingerprint,
 } from './main-follow-tagger-ssh.mjs';
+
+import { defaultGit } from './main-follow-enqueue.mjs';
+import { verifyPublisherFailure } from './main-follow-failure.mjs';
+import {
+  checkedApps,
+  matchesPlan,
+  verifyMigrations,
+} from './main-follow-hourly.mjs';
 
 export {
   assertAllowedDispatchTarget,
@@ -318,7 +332,7 @@ export async function runTaggerCycle({
   log = console.log,
 }) {
   await tagger.selfCheck();
-  const claimRes = await coordinator.claim({ maxCount: 2 });
+  const claimRes = await coordinator.claim({ maxCount: 1 });
   if (!claimRes.ok) {
     log(`Claim declined: ${claimRes.code ?? 'error'}`);
     return { dispatched: 0, status: claimRes.code ?? 'declined' };
@@ -338,6 +352,45 @@ export async function runTaggerCycle({
     else await coordinator.fail(out.payload);
   }
   return { dispatched, status: 'ok' };
+}
+
+export function requireClaim(reply) {
+  assert.ok(reply?.ok, 'Claim refused: ' + (reply?.code ?? 'unknown'));
+  const claimed = reply.value?.claimed;
+  assert.ok(
+    Array.isArray(claimed) && claimed.length === 1,
+    'Expected one claim'
+  );
+  return claimed.map((item) => buildCatalogDispatch(item));
+}
+
+export async function reportDispatch(coordinator, planned, outcomes) {
+  assert.equal(planned.length, 1);
+  const [item] = planned;
+  const result = outcomes?.length === 1 ? outcomes[0] : null;
+  const bound =
+    result?.payload?.app === item.app &&
+    result?.payload?.dispatchId === item.dispatchId &&
+    ['confirm', 'fail'].includes(result.kind);
+  const kind = bound ? result.kind : 'fail';
+  const payload = bound
+    ? result.payload
+    : {
+        app: item.app,
+        dispatchId: item.dispatchId,
+        reason: 'TAGGER_STEP_INTERRUPTED',
+        ambiguous: true,
+        rateLimited: false,
+        authFailure: false,
+      };
+  const reply = await coordinator[kind](payload);
+  assert.ok(reply?.ok && reply.value?.applied === true, 'Unresolved ' + kind);
+  assert.equal(kind, 'confirm', 'Dispatch failed: ' + payload.reason);
+  assert.ok(
+    Number.isSafeInteger(payload.runId) && payload.runId > 0,
+    'Missing publisher receipt'
+  );
+  return payload.runId;
 }
 
 async function makeCoordinatorHttp(env) {
@@ -364,6 +417,7 @@ async function makeCoordinatorHttp(env) {
       : { ok: false, code: parsed?.error ?? `HTTP_${res.status}` };
   };
   return {
+    state: () => call('GET', '/state'),
     claim: (body) => call('POST', '/claim', body),
     verifyStop: (body) => call('POST', '/verify-stop', body),
     confirm: (body) => call('POST', '/confirm', body),
@@ -396,12 +450,8 @@ async function main() {
   const coordinator = await makeCoordinatorHttp(env);
 
   if (stepArg === 'claim') {
-    const claimRes = await coordinator.claim({ maxCount: 2 });
-    const raw =
-      claimRes.ok && Array.isArray(claimRes.value?.claimed)
-        ? claimRes.value.claimed
-        : [];
-    const validated = raw.map((item) => buildCatalogDispatch(item));
+    const claimRes = await coordinator.claim({ maxCount: 1 });
+    const validated = requireClaim(claimRes);
     writeFileSync(planFile, JSON.stringify({ planned: validated }), {
       mode: 0o600,
     });
@@ -417,6 +467,8 @@ async function main() {
       });
       return;
     }
+    assert.ok(planned.length === 1 && matchesPlan(planned[0], env));
+    await verifyMigrations(planned[0].sha, defaultGit(process.cwd()));
     const tagger = createTaggerClient({
       deployKey: env.RELEASE_TAGGER_DEPLOY_KEY,
       githubToken: env.GH_TOKEN || env.GITHUB_TOKEN,
@@ -460,34 +512,25 @@ async function main() {
     return;
   }
 
+  if (stepArg === 'verify-failure') {
+    const state = await coordinator.state();
+    verifyPublisherFailure(
+      checkedApps({ ok: state.ok, body: state.value }),
+      env
+    );
+    console.warn(
+      '::warning::Publication failed before provider writes. Holding ' +
+        env.MAIN_FOLLOW_SELECTED
+    );
+    return;
+  }
   if (stepArg === 'report') {
-    if (existsSync(resultsFile)) {
-      const { outcomes = [] } = JSON.parse(readFileSync(resultsFile, 'utf8'));
-      for (const out of outcomes) {
-        if (out.kind === 'confirm') await coordinator.confirm(out.payload);
-        else await coordinator.fail(out.payload);
-      }
-      return;
-    }
-    if (existsSync(planFile)) {
-      const { planned = [] } = JSON.parse(readFileSync(planFile, 'utf8'));
-      for (const item of planned) {
-        if (
-          !item ||
-          typeof item.app !== 'string' ||
-          typeof item.dispatchId !== 'string'
-        )
-          continue;
-        await coordinator.fail({
-          app: item.app,
-          dispatchId: item.dispatchId,
-          reason: 'TAGGER_STEP_INTERRUPTED',
-          ambiguous: true,
-          rateLimited: false,
-          authFailure: false,
-        });
-      }
-    }
+    const { planned } = JSON.parse(readFileSync(planFile, 'utf8'));
+    const results = existsSync(resultsFile)
+      ? JSON.parse(readFileSync(resultsFile, 'utf8'))
+      : null;
+    const run = await reportDispatch(coordinator, planned, results?.outcomes);
+    appendFileSync(env.GITHUB_OUTPUT, 'publisher_run=' + run + '\n');
     return;
   }
 

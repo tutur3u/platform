@@ -52,7 +52,8 @@ answer in the same way as the packs.
 | Path | Changes |
 | --- | --- |
 | `<X.Y.Z>/<file>`, the 12 files of a release | never |
-| `latest.json`, exactly `{"version":"X.Y.Z"}` | with each release |
+| `latest-2.json`, exactly `{"version":"X.Y.Z"}` | with each release |
+| `latest.json`, the same for copies before 0.7.3 | never again after 0.7.3 |
 | `latest/Lumen-macos-arm64.dmg`, a redirect to that version | with each release |
 
 Download all 12 files of a published GitHub release to an empty folder first.
@@ -64,8 +65,9 @@ node scripts/lumen-packs/build.mjs downloads <new folder>
 ```
 
 The upload checks `SHA256SUMS.sig` against the key that installed copies trust,
-and every file against `SHA256SUMS`. It writes `latest.json` last and never goes
-to a lower version, so a bad release is fixed by a higher one. The route is
+and every file against `SHA256SUMS`. It writes `latest-2.json` last and never goes
+to a lower version, so a bad release is fixed by a higher one. **Nothing above 0.7.3
+ever goes into `latest.json`:** `apps/lumen/app/release/README.md` says why. The route is
 `tuturuuu.com/lumen/download/*`.
 
 ## Tuturuuu for Mac

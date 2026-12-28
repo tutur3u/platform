@@ -1,0 +1,289 @@
+import { join } from 'node:path';
+import {
+  answerProjects,
+  knownIdle,
+  nativeSession,
+  sending,
+} from '../engine/answers.ts';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { Language } from '../../page/dates.ts';
+import { SOURCE } from '../../shared/build.ts';
+import { isLocked, onLockNews } from '../lock/state.ts';
+import {
+  type Contract,
+  type Engine,
+  type Session,
+  startEngine,
+  throwAway,
+} from './engine.ts';
+
+/**
+ * Lumen's engine for the app's own pages, and no page of Lumen: this file opens
+ * no view and knows none. The secret of a session stays in the main process.
+ */
+export type LumenService = {
+  /** Null unless the engine runs, was checked, and is still the same one. */
+  readonly session: Session | null;
+  /** Never throws. False: it doesn't run. Two calls share one start. */
+  open(): Promise<boolean>;
+  /** Asked before a call changes something or hands something over. */
+  maySend(): Promise<boolean>;
+  /** Before a key is handed over: only a clear yes of this moment counts. */
+  maySendKey(): Promise<boolean>;
+  /** False: an answer is still being written, and the person waits for it. */
+  mayClose(unattended?: boolean): Promise<boolean>;
+  /** Resolves when nothing of the engine is left. */
+  close(): Promise<void>;
+};
+
+export type LumenServiceHost = {
+  nativeChatOnly?: boolean;
+  /** Lumen's folder of this app, inside its own data folder. */
+  folder: string;
+  /** The engine's program, outside the archive. */
+  engine: string;
+  /** Only the packaged app reaches the person's keychain. */
+  keychain: boolean;
+  /** Said to the engine before it starts. See `EngineOptions`. */
+  offline: boolean;
+  /** Null if Lumen may keep data. Any other answer starts nothing at all. */
+  refused(): Promise<string | null>;
+  /** Shows a question over the window. The answer is the button's number. */
+  ask(question: typeof STOPS.en.writing): Promise<number>;
+  /** Read each time that something is said. */
+  readonly language: Language;
+  /** For tests: what the engine has to be. */
+  contract?: Contract;
+  idleSeconds?(): number;
+  report?(reason: string, milliseconds: number): void;
+};
+
+const BUTTONS = {
+  en: ['Go back', 'Leave anyway'],
+  vi: ['Quay lại', 'Vẫn rời đi'],
+};
+/** The first button stays. */
+const STOPS = {
+  en: {
+    writing: {
+      message: 'Chat is still writing an answer.',
+      detail:
+        'Leaving now stops it. What the answer says so far may not be saved.',
+      buttons: BUTTONS.en,
+    },
+    unknown: {
+      message: 'Chat isn’t responding.',
+      detail:
+        'If it is still writing an answer, leaving now stops it, and what the answer says so far may not be saved.',
+      buttons: BUTTONS.en,
+    },
+  },
+  vi: {
+    writing: {
+      message: 'Chat vẫn đang viết câu trả lời.',
+      detail:
+        'Rời đi bây giờ sẽ dừng việc này. Phần câu trả lời đã viết có thể không được lưu.',
+      buttons: BUTTONS.vi,
+    },
+    unknown: {
+      message: 'Chat không phản hồi.',
+      detail:
+        'Nếu Chat vẫn đang viết câu trả lời, rời đi bây giờ sẽ dừng việc này và phần đã viết có thể không được lưu.',
+      buttons: BUTTONS.vi,
+    },
+  },
+};
+
+/** How the app was started can't change, but its files on the disk can. */
+const CHECKED_FOR_MS = 10 * 60_000;
+/** The window is closing, so a busy engine doesn't hold it for longer. */
+const ASK_LIMIT_MS = 2_000;
+/** An engine that has long done nothing can need a moment, so it is asked once more. */
+const ASK_AGAIN_AFTER_MS = 1_000;
+/** What the engine that came with this app says of itself. */
+const PACKED: Contract = { version: SOURCE.engine, format: SOURCE.format };
+
+export function createLumenService(host: LumenServiceHost): LumenService {
+  let engine: Engine | null = null;
+  let session: Session | null = null;
+  let opening: Promise<boolean> | null = null;
+  /** Everything that is stopping. Nothing starts before it is gone. */
+  let ending: Promise<unknown> = Promise.resolve();
+  /** Counts what ends a start: a closing, and a lock. */
+  let turn = 0;
+  let check: { at: number; answer: Promise<string | null> } | null = null;
+
+  /** Null only after a clear yes. */
+  const reason = async (age = -1): Promise<string | null> => {
+    if (!check || Date.now() - check.at > age)
+      check = {
+        at: Date.now(),
+        answer: host.refused().catch(() => 'unknown'),
+      };
+    const why = await check.answer;
+    if (why !== null) check = null;
+    return why;
+  };
+
+  const stop = () => {
+    const last = engine;
+    engine = null;
+    session = null;
+    ending = Promise.allSettled([ending, last?.stop()]);
+  };
+
+  const start = async (): Promise<boolean> => {
+    const mine = turn;
+    const isOver = () => turn !== mine || isLocked();
+    await ending;
+    if (isOver() || (await reason()) !== null || isOver()) return false;
+    let made: Engine;
+    try {
+      // Samples that an older version left behind when it was killed.
+      const samples = join(host.folder, 'samples-only');
+      await throwAway(samples, host.engine).catch(() => {});
+      if (isOver()) return false;
+      made = await startEngine({
+        folder: host.folder,
+        program: host.engine,
+        keychain: host.keychain,
+        offline: host.offline,
+        contract: host.contract ?? PACKED,
+      });
+    } catch {
+      return false;
+    }
+    engine = made;
+    // It crashed, or somebody ended it. The next call may start another.
+    void made.gone.then(() => {
+      if (engine === made) stop();
+    });
+    const found = await made.ready.catch(() => null);
+    // The files may have changed while it started, and the lock may have come.
+    const isFine = found !== null && !isOver() && (await reason()) === null;
+    if (engine !== made) {
+      // Whoever closed it before it was there had nothing to stop.
+      await made.stop();
+      return false;
+    }
+    if (!isFine || isOver()) {
+      stop();
+      await ending;
+      return false;
+    }
+    if (host.nativeChatOnly) nativeSession(found);
+    session = found;
+    return true;
+  };
+
+  // A start that is under way when the app locks doesn't go on behind it. An
+  // engine that runs already goes on with its answer; no page reaches it.
+  onLockNews(() => {
+    if (!isLocked() || session) return;
+    turn += 1;
+    if (engine) stop();
+  });
+
+  const isWriting = async (engine: Session) => {
+    const { origin, secret } = engine;
+    const signal = AbortSignal.timeout(ASK_LIMIT_MS);
+    for (const project of answerProjects(engine)) {
+      const answer = await fetch(`${origin}/api/answers`, {
+        headers: {
+          'x-lumen-token': secret,
+          ...(project !== null && { 'x-lumen-project': project }),
+        },
+        redirect: 'error',
+        signal,
+      });
+      if (!answer.ok) return 'error';
+      const list: unknown = await answer.json();
+      if (!Array.isArray(list)) return 'invalid';
+      if (
+        list.some((one) => one?.state === 'waiting' || one?.state === 'writing')
+      )
+        return 'writing';
+      if (list.some((one) => one?.state !== 'done' && one?.state !== 'failed'))
+        return 'invalid';
+    }
+    return 'clear';
+  };
+
+  return {
+    get session() {
+      return session;
+    },
+    open() {
+      if (session) return Promise.resolve(true);
+      if (isLocked()) return Promise.resolve(false);
+      if (opening) return opening;
+      const mine: Promise<boolean> = start().finally(() => {
+        if (opening === mine) opening = null;
+      });
+      opening = mine;
+      return mine;
+    },
+    async maySend() {
+      const asked = session;
+      if (!asked) return false;
+      // After the yes at the start only the app's files can still change. Any
+      // other answer means that a busy computer gave none in time.
+      if ((await reason(CHECKED_FOR_MS)) === 'signature' && session === asked)
+        stop();
+      return session === asked;
+    },
+    async maySendKey() {
+      const asked = session;
+      if (!asked) return false;
+      const why = await reason();
+      if (why === 'signature' && session === asked) stop();
+      return why === null && session === asked;
+    },
+    async mayClose(unattended = false) {
+      if (unattended && opening) return false;
+      if (!session) return true;
+      const asked = session;
+      const pending = sending(asked);
+      if (!unattended && knownIdle(asked)) return true;
+      const idle = () => (host.idleSeconds?.() ?? 0) >= 3600;
+      let writing = false;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        if (attempt >= 2 && !idle()) break;
+        const start = performance.now();
+        const reason = await isWriting(asked).catch((error: unknown) =>
+          error instanceof Error && error.name === 'TimeoutError'
+            ? 'late'
+            : 'error'
+        );
+        host.report?.(reason, Math.round(performance.now() - start));
+        if (!session) return true;
+        if (session !== asked) return false;
+        if (reason === 'clear' && !pending && !sending(asked)) return true;
+        if (reason === 'writing') {
+          writing = true;
+          break;
+        }
+        if (attempt === 4 || (attempt >= 1 && !idle())) break;
+        const pause = Math.max(
+          0,
+          ASK_LIMIT_MS + ASK_AGAIN_AFTER_MS - (performance.now() - start)
+        );
+        await Promise.race([engine?.gone, sleep(pause)]);
+        if (!session) return true;
+        if (session !== asked) return false;
+      }
+      if (unattended) return false;
+      if (!writing && knownIdle(asked)) return true;
+      const words = host.language === 'vi' ? STOPS.vi : STOPS.en;
+      const question = writing ? words.writing : words.unknown;
+      return (await host.ask(question)) === 1;
+    },
+    async close() {
+      turn += 1;
+      const last = opening;
+      stop();
+      await last?.catch(() => {});
+      await ending;
+    },
+  };
+}

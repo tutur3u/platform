@@ -1,5 +1,6 @@
 'use client';
 
+import { signInUrl } from '@/lib/sign-in-url';
 import {
   ArrowRight,
   Globe,
@@ -8,10 +9,11 @@ import {
 } from '@tuturuuu/icons/lucide';
 import { motion } from 'framer-motion';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Grain, GridSubstrate } from '../shared/atmosphere';
 
 export function CTASection() {
+  const locale = useLocale();
   const t = useTranslations('landing.cta');
 
   const trustItems = [
@@ -54,9 +56,9 @@ export function CTASection() {
               </p>
 
               <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                <Link
+                <a
                   className="group relative inline-flex h-12 w-full items-center justify-center overflow-hidden rounded-full bg-[linear-gradient(100deg,var(--purple),var(--blue))] px-8 font-medium text-white shadow-[0_8px_30px_-8px_color-mix(in_oklab,var(--purple)_70%,transparent)] transition-shadow duration-300 hover:shadow-[0_12px_40px_-8px_color-mix(in_oklab,var(--purple)_85%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
-                  href="/login"
+                  href={signInUrl(locale)}
                 >
                   <span
                     aria-hidden
@@ -66,7 +68,7 @@ export function CTASection() {
                     {t('primary')}
                     <ArrowRight className="ml-2 h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
                   </span>
-                </Link>
+                </a>
                 <Link
                   className="inline-flex h-12 w-full items-center justify-center rounded-full border border-foreground/12 bg-background/40 px-6 font-medium text-foreground/75 backdrop-blur-md transition-colors duration-300 hover:border-foreground/25 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
                   href="/contact"

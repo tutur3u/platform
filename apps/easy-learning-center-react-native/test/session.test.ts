@@ -110,13 +110,31 @@ test('a refused refresh ends the session', async () => {
   expect(t.items.has(KEY)).toBe(false);
 });
 
-test('an offline refresh is reported and keeps the session', async () => {
-  const t = build(stored(now() - 10), offline);
-  await t.backend.start();
-  await expect(t.backend.freshAccessToken()).rejects.toThrow(OfflineError);
-  expect(t.backend.currentSession).not.toBeNull();
-  expect(t.items.has(KEY)).toBe(true);
-});
+// The fixture gives up after 50 ms. The auth client still retries the
+// initial session and getSession against the scripted fetch until they settle.
+async function withRefreshClock(check: () => Promise<void>) {
+  jest.useFakeTimers();
+  try {
+    const outcome = check();
+    await jest.advanceTimersByTimeAsync(50);
+    await outcome;
+  } finally {
+    try {
+      await jest.runAllTimersAsync();
+    } finally {
+      jest.useRealTimers();
+    }
+  }
+}
+
+test('an offline refresh is reported and keeps the session', () =>
+  withRefreshClock(async () => {
+    const t = build(stored(now() - 10), offline);
+    await t.backend.start();
+    await expect(t.backend.freshAccessToken()).rejects.toThrow(OfflineError);
+    expect(t.backend.currentSession).not.toBeNull();
+    expect(t.items.has(KEY)).toBe(true);
+  }));
 
 test('sign-out ends this device only, and forgets it offline', async () => {
   const online = build(
@@ -425,23 +443,25 @@ describe('sign-out', () => {
 test.each([
   ['offline', offline],
   ['a server error', answer({}, 503)],
-])('%s on refresh shows offline and keeps the session', async (_n, respond) => {
-  const t = build(stored(now() - 10), respond);
-  await t.backend.start();
-  const lost = jest.fn(async () => {});
-  const controller = new ParentController(
-    new ParentApi({
-      apiBase: 'https://api.example.test',
-      token: () => t.backend.freshAccessToken(),
-      fetch: offline,
-    }),
-    lost
-  );
-  await controller.refresh();
-  expect(controller.getSnapshot().failure).toBe('offline');
-  expect(lost).not.toHaveBeenCalled();
-  expect(t.backend.currentSession).not.toBeNull();
-});
+])('%s on refresh shows offline and keeps the session', (_n, respond) =>
+  withRefreshClock(async () => {
+    const t = build(stored(now() - 10), respond);
+    await t.backend.start();
+    const lost = jest.fn(async () => {});
+    const controller = new ParentController(
+      new ParentApi({
+        apiBase: 'https://api.example.test',
+        token: () => t.backend.freshAccessToken(),
+        fetch: offline,
+      }),
+      lost
+    );
+    await controller.refresh();
+    expect(controller.getSnapshot().failure).toBe('offline');
+    expect(lost).not.toHaveBeenCalled();
+    expect(t.backend.currentSession).not.toBeNull();
+  })
+);
 
 test('a session that cannot be read opens at sign-in', async () => {
   const auth = new FakeAuth();

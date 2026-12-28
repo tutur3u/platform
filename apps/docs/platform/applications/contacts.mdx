@@ -48,6 +48,49 @@ parent visibility immediately. Staff cannot verify, comment for or publish to a
 family they belong to; the page says so and asks for a colleague instead
 (refusal code `own_family`).
 
+### Contacts release controls
+
+`CONTACTS_EDUCATION_EXTRAS` in `packages/users-core/src/lib/education-extras.ts`
+defaults to false. Staff can verify families, preview ordinary items, share
+them and withdraw access. Expanded report records, invoice details, exam
+comments and announcements below require the flag. Class posts without
+homework retain ordinary checks and notes. Existing homework and marks are
+read-only, including individual and bulk resets. Approval still checks the
+content shown. With the switch off, editing a post or a student result preserves
+its approval and queued emails. With it on, Contacts warns before edits that
+require another review and cancel affected queued emails.
+
+Regression coverage lives in `parent-portal-client.basic.test.tsx` and
+`homework.test.tsx` alongside the respective Contacts pages.
+
+### EASY in Admin
+
+At `/admin/internal/easy`, root workspace members with infrastructure access
+and `manage_workspace_roles` can see production (`easy`) and staging (`easy-test`).
+Section grants alone do not grant access. Each workspace starts unconfigured.
+The page shows the stored portal entry and push switches independently.
+The count includes each unrevoked parent–student verification for that
+partner and workspace, even when entry is off. Siblings count separately.
+This count does not determine whether a family can sign in or receive alerts.
+No family details appear. A failed read is distinct from an unconfigured
+workspace or a count of zero.
+
+Editing requires a verified central session for the same Admin account.
+If it is missing or mismatched, sign in again to return to this page.
+Select the approved workspace by name and save. New links start with
+entry and push off. Only staging can be enabled. Either portal can be
+disabled even if its approved target becomes unavailable. Disabling also
+turns off push notifications. Linked records
+prevent reassignment. Reload after a conflict or an unconfirmed save
+before deciding whether to try again.
+
+The latest 20 changes show the operator ID, action, workspace and UTC time.
+The database checks the approved workspace and link version at write time.
+
+Coverage lives in `apps/admin/src/app/[locale]/(dashboard)/[wsId]/easy/page.test.tsx`,
+`link-controls.test.tsx` alongside it and
+`apps/admin/src/app/api/v1/infrastructure/easy/route.test.ts`.
+
 ### Class records in a monthly report
 
 The parent app's **Report** (**Báo cáo**) tab lists the published reports of the
@@ -87,8 +130,8 @@ selected child and opens each one with its class records.
   empty messages of the parent app, with the score change and chart drawn from
   the reports this family can read.
 - **Approval:** a class post appears once it is approved, or once this student's
-  result on it is, because the approvals page decides on both together. When post
-  approval is on and the editor lacks `approve_posts`, changing a post puts it and
+  result on it is, because the approvals page decides on both together. When expanded editing and post
+  approval are on and the editor lacks `approve_posts`, changing a post puts it and
   its results back to pending; changing one student's comment or homework puts
   back that result only. Reports the family already has keep their copy.
 - **What an approver decides on:** the approvals page shows each homework item
@@ -291,7 +334,7 @@ occurrence. Use the Contacts web schedule editor for changes to a series.
 
 Open a group row's actions and choose **Group posts** if you have permission to view
 group posts. Editing also requires group-post update permission. Saving a post
-updates its text. It keeps its approval state unless post approval is on and you
+updates its text. It keeps its approval state unless expanded editing and post approval are on and you
 cannot approve posts; then it waits for approval again. It does not change messages
 that were already sent. If a save cannot be confirmed, refresh before editing
 again. The mobile session-editor, group-posts, and CRM workspace tests cover

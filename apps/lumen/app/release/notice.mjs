@@ -1,16 +1,20 @@
-// Signs the notice that installed Mac apps read from releases.json of the lumen-latest release, or takes it back.
+// Signs the notice that installed Mac apps read from releases-2.json of the lumen-latest release, or takes it back.
+// Apps before 0.7.3 read releases.json there, which stays at 0.7.3. A notice for them goes into that file.
+// Both files share one sequence of numbers: an app ignores a number that isn't higher than the last one it kept.
 // It uploads nothing. Without --write it only shows what it would sign, and does not open the key.
 //
-//   node release/notice.mjs releases.json --number 1 --until 2027-01-24 --systems mac-arm64 --data stays
-//   LUMEN_RELEASE_KEY=path/to/key node release/notice.mjs releases.json ... --write new/releases.json
+//   node release/notice.mjs releases-2.json --number 1 --until 2027-01-24 --systems mac-arm64 --data stays
+//   LUMEN_RELEASE_KEY=path/to/key node release/notice.mjs releases-2.json ... --write new/releases-2.json
 //
-// Take it back with the next number and --systems none. A later release brings a releases.json without the notice.
+// Take it back with the next number and --systems none. A later release brings a releases-2.json without the notice.
 import { sign } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { atOldAddress, LAST_AT_OLD_ADDRESS } from '../../../../scripts/lumen-release/release-files.mjs';
 
 const { DATA, over, PREFIX, readNotice, SYSTEMS } = createRequire(import.meta.url)('../desktop/notice.cjs');
 const LONGEST = 90 * 24 * 60 * 60 * 1000;
@@ -33,6 +37,12 @@ export function planNotice(feed, { number, until, systems, data }, trusted, now 
   return JSON.stringify({ number: Number(number), until, systems: names, data });
 }
 
+/** Refuses the name that Mac apps before 0.7.3 read for a version that they must not be led to. */
+export function checkName(file, { currentRelease }) {
+  if (basename(file).toLowerCase() === 'releases.json' && !atOldAddress(currentRelease))
+    throw new Error(`releases.json never names a version above ${LAST_AT_OLD_ADDRESS}. Call the file releases-2.json`);
+}
+
 /** The same feed with the signed notice, read back the way the app reads it. */
 export function signNotice(feed, text, key, trusted) {
   const notice = { text, signature: sign(null, Buffer.from(PREFIX + text), key).toString('base64') };
@@ -46,7 +56,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   if (positionals.length !== 1) throw new Error('Pass one releases.json');
   const feed = JSON.parse(await readFile(positionals[0], 'utf8'));
   const text = planNotice(feed, values);
-  console.log(`Lumen ${feed.currentRelease}, ${feed.notice ? `replaces ${feed.notice.text}` : 'no notice in this file. If one was ever out, the number must be higher than its number'}`);
+  for (const file of [positionals[0], values.write]) if (file) checkName(file, feed);
+  console.log(`Lumen ${feed.currentRelease}, ${feed.notice ? `replaces ${feed.notice.text}` : 'no notice in this file. If one was ever out, the number must be higher, also than one in the other file'}`);
   console.log(`${values.write ? 'Signs' : 'Would sign'} ${text}`);
   if (values.write) {
     if (!process.env.LUMEN_RELEASE_KEY) throw new Error('Name the key file in LUMEN_RELEASE_KEY');

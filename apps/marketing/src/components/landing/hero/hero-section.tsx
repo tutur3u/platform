@@ -1,8 +1,9 @@
+import { signInUrl } from '@/lib/sign-in-url';
 import {
   ArrowRight,
   PlayCircle,
 } from '@/components/landing/shared/static-icons';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { HeroAtmosphere } from '../shared/atmosphere';
 import { rise } from '../shared/rise';
 import { TrustBadges } from './trust-badges';
@@ -16,6 +17,7 @@ import { VideoHero } from './video-hero';
  * properly by the marquee and bento immediately below.
  */
 export function HeroSection() {
+  const locale = useLocale();
   const t = useTranslations('landing.hero');
 
   return (
@@ -62,7 +64,7 @@ export function HeroSection() {
           >
             <a
               className="group relative inline-flex h-12 w-full items-center justify-center overflow-hidden rounded-full bg-[linear-gradient(100deg,var(--purple),var(--blue))] px-8 font-medium text-white shadow-[0_8px_30px_-8px_color-mix(in_oklab,var(--purple)_70%,transparent)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_16px_44px_-8px_color-mix(in_oklab,var(--purple)_85%,transparent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:w-auto"
-              href="/login"
+              href={signInUrl(locale)}
             >
               <span
                 aria-hidden

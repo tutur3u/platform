@@ -50,10 +50,10 @@ jobs:
           cd "$RUNNER_TEMP"
           fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
           fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
-          fetch electron.zip https://github.com/electron/electron/releases/download/v42.0.0/electron-v42.0.0-darwin-arm64.zip
+          fetch electron.zip https://github.com/electron/electron/releases/download/v43.10.1/electron-v43.10.1-darwin-arm64.zip
           sha256sum -c - <<'SUMS'
           bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip
-          3c619bb8ec6a243142e392335382a3383739a9977ca85067cb1f31599ff993e5  electron.zip
+          6f5c559b4ff713dbb87b38c28b128a2f26b824041bf1188ea8fa41f5188598ba  electron.zip
           SUMS
           unzip -q bun.zip
           unzip -q electron.zip -d electron
@@ -129,10 +129,10 @@ jobs:
           cd "$RUNNER_TEMP"
           fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
           fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
-          fetch electron.zip https://github.com/electron/electron/releases/download/v42.0.0/electron-v42.0.0-darwin-arm64.zip
+          fetch electron.zip https://github.com/electron/electron/releases/download/v43.10.1/electron-v43.10.1-darwin-arm64.zip
           sha256sum -c - <<'SUMS'
           bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip
-          3c619bb8ec6a243142e392335382a3383739a9977ca85067cb1f31599ff993e5  electron.zip
+          6f5c559b4ff713dbb87b38c28b128a2f26b824041bf1188ea8fa41f5188598ba  electron.zip
           SUMS
           unzip -q bun.zip
           unzip -q electron.zip -d electron

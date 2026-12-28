@@ -78,7 +78,7 @@ test('weekly storage workflow is read-only and needs no billing token', () => {
 
   assert.match(workflow, /schedule:/);
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /cron: "17 6 \* \* 1"/);
+  assert.match(workflow, /cron: "15 0 \* \* 1"/);
   assert.match(workflow, /actions: read/);
   assert.match(workflow, /contents: read/);
   assert.doesNotMatch(workflow, /\b(?:actions|contents): write\b/);

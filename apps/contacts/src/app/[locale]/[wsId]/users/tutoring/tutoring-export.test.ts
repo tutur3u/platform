@@ -6,8 +6,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const exportTutoringSessions = vi.fn();
 const writeFile = vi.fn();
+const support = vi.hoisted(() => ({
+  groups: vi.fn(),
+  members: vi.fn(),
+  sessions: vi.fn(),
+  permission: vi.fn(),
+  policy: vi.fn(),
+}));
+vi.mock('@tuturuuu/internal-api/tutoring', () => ({
+  getTutoringPolicy: support.policy,
+  listTutoringTeachers: vi.fn(),
+}));
 
 vi.mock('@tuturuuu/internal-api', () => ({
+  listWorkspaceUserGroups: support.groups,
+  listWorkspaceUserGroupMembers: support.members,
+  listTutoringSessions: support.sessions,
+  checkWorkspacePermission: support.permission,
   exportTutoringSessions: (...args: unknown[]) =>
     exportTutoringSessions(...args) as unknown,
 }));
@@ -24,7 +39,10 @@ vi.mock('@tuturuuu/ui/xlsx', () => ({
 }));
 
 import type { Cell } from 'exceljs';
+import en from '../../../../../../messages/en.json';
+import viMessages from '../../../../../../messages/vi.json';
 import {
+  buildDetailedTutoringXlsx,
   detailedStudentNeedsAttention,
   runTutoringExport,
   toDetailedExportRows,
@@ -139,6 +157,49 @@ describe('runTutoringExport', () => {
   beforeEach(() => {
     exportTutoringSessions.mockReset();
     writeFile.mockClear();
+    for (const mock of Object.values(support)) mock.mockReset();
+    support.policy.mockResolvedValue({
+      policy: { supportGroupIds: ['support'], tutorGroupIds: [] },
+    });
+    support.permission.mockResolvedValue({ hasPermission: true });
+    const group = { id: 'support', name: 'Support' };
+    support.groups.mockImplementation((_ws, query) =>
+      query.userId
+        ? { data: [group, { id: 'class', name: '+Class' }], count: 2 }
+        : { data: [group], count: 1 }
+    );
+    support.members
+      .mockResolvedValueOnce({
+        data: [{ id: 'a', full_name: '=Ana' }],
+        next: 1,
+      })
+      .mockResolvedValue({ data: [{ id: 'b', full_name: 'Bao' }] });
+    const session = {
+      student_user_id: 'a',
+      group_id: 'class',
+      start_time: '11:00',
+    };
+    support.sessions.mockImplementation((_ws, query) =>
+      query.studentUserId === 'a'
+        ? {
+            data: [
+              {
+                ...session,
+                id: 'done',
+                attendance_status: 'DONE',
+                session_date: '2020-01-01',
+              },
+              {
+                ...session,
+                id: 'next',
+                attendance_status: 'PENDING',
+                session_date: '2099-01-01',
+              },
+            ],
+            count: 2,
+          }
+        : { data: [], count: 0 }
+    );
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
     globalThis.URL.revokeObjectURL = vi.fn();
   });
@@ -216,6 +277,90 @@ describe('runTutoringExport', () => {
     ).rejects.toThrow('Unexpected export mode');
   });
 
+  it.each([
+    en['ws-tutoring'].export_support_unavailable,
+    viMessages['ws-tutoring'].export_support_unavailable,
+  ])(
+    'keeps the Detailed data and only the translated notice on a roster failure: %s',
+    async (message) => {
+      exportTutoringSessions.mockResolvedValue({
+        data: [detailedRow],
+        mode: 'detailed',
+      });
+      support.members.mockRejectedValueOnce(new Error('page two'));
+      const capture = vi.fn((_blob: Blob) => 'blob:detailed');
+      globalThis.URL.createObjectURL = capture;
+      await expect(
+        runTutoringExport({
+          format: 'detailed-xlsx',
+          query: {},
+          wsId: 'ws-1',
+          assertActive: vi.fn(),
+          supportUnavailable: message,
+        })
+      ).resolves.toBe(1);
+      expect(support.members).toHaveBeenCalledTimes(2);
+      expect(capture).toHaveBeenCalledOnce();
+      const blob = capture.mock.calls[0]?.[0];
+      if (!blob) throw new Error('No workbook');
+      const { Workbook } = await import('exceljs');
+      const workbook = new Workbook();
+      await workbook.xlsx.load(
+        (await blob.arrayBuffer()) as unknown as Parameters<
+          typeof workbook.xlsx.load
+        >[0]
+      );
+      expect(workbook.getWorksheet('Detailed')?.getCell('H2').value).toBe(
+        'Mai'
+      );
+      const sheet = workbook.getWorksheet('Support');
+      expect(sheet?.rowCount).toBe(1);
+      expect(sheet?.getCell('A1').value).toBe(message);
+    }
+  );
+
+  it('stops stalled reads and still downloads Detailed', async () => {
+    exportTutoringSessions.mockResolvedValue({
+      data: [detailedRow],
+      mode: 'detailed',
+    });
+    support.policy.mockImplementation(() => new Promise(() => {}));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const pending = runTutoringExport({
+        format: 'detailed-xlsx',
+        query: {},
+        wsId: 'ws-1',
+        assertActive: vi.fn(),
+        supportUnavailable: 'Retry',
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      vi.useRealTimers();
+      await expect(pending).resolves.toBe(1);
+      expect(support.policy.mock.calls[0]?.[1].signal.aborted).toBe(true);
+      expect(URL.createObjectURL).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops before download if the account changes during history reads', async () => {
+    exportTutoringSessions.mockResolvedValue({ data: [], mode: 'detailed' });
+    const assertActive = () => {
+      if (support.sessions.mock.calls.length) throw new Error('inactive');
+    };
+    await expect(
+      runTutoringExport({
+        format: 'detailed-xlsx',
+        query: {},
+        wsId: 'ws-1',
+        assertActive,
+        supportUnavailable: 'Retry',
+      })
+    ).rejects.toThrow('inactive');
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
   it('writes a red Student font only for a missing teacher or clock time', async () => {
     const rows = [
       session('complete', 'Mai', 'Binh', '18:00'),
@@ -241,7 +386,13 @@ describe('runTutoringExport', () => {
     });
 
     await expect(
-      runTutoringExport({ format: 'detailed-xlsx', query: {}, wsId: 'ws-1' })
+      runTutoringExport({
+        format: 'detailed-xlsx',
+        query: { groupId: 'unrelated' },
+        supportUnavailable: 'Retry',
+        wsId: 'ws-1',
+        assertActive: vi.fn(),
+      })
     ).resolves.toBe(rows.length);
     expect(writeFile).not.toHaveBeenCalled();
     if (!(captured instanceof Blob)) {
@@ -254,6 +405,26 @@ describe('runTutoringExport', () => {
     await workbook.xlsx.load(
       bytes as unknown as Parameters<typeof workbook.xlsx.load>[0]
     );
+    expect(workbook.worksheets.map((w) => w.name)).toEqual([
+      'Detailed',
+      'Support',
+    ]);
+    const roster = workbook.getWorksheet('Support');
+    expect(roster?.rowCount).toBe(3);
+    expect(roster?.getRow(2).values).toEqual([
+      undefined,
+      "'=Ana",
+      "'+Class",
+      '2020-01-01 11:00',
+      '2099-01-01 11:00',
+    ]);
+    expect(roster?.getRow(3).values).toEqual([
+      undefined,
+      'Bao',
+      "'+Class",
+      '',
+      '',
+    ]);
     const sheet = workbook.getWorksheet('Detailed');
     expect(sheet).toBeDefined();
     if (!sheet) return;
@@ -314,4 +485,43 @@ describe('runTutoringExport', () => {
     expect(rowByStudent('Lan').getCell(teacherColumn).value).toBe('');
     expect(rowByStudent('An').getCell(teacherColumn).value).toBe('N/A');
   });
+});
+
+it('orders the whole Support sheet by Vietnamese class, student and stable IDs', async () => {
+  const { Workbook } = await import('exceljs');
+  const rows = [
+    ['Lớp 10', 'An', '1', 'c'],
+    ['Lớp 2', 'Đan', '3', 'b'],
+    ['Lớp 2', 'Dung', '2', 'b'],
+    ['Lớp 2', 'Dung', '1', 'b'],
+    ['Lớp 2', 'Dung', '1', 'a'],
+    ['Lớp 2', 'Em', '4', 'b'],
+  ] as const;
+  const roster = rows.map(([group, name, id, classId], index) => ({
+    learner: { id, name },
+    group: { id: classId, name: group },
+    hasHistory: true,
+    last: {
+      session_date: '2026-12-20',
+      start_time: '0' + index + ':00',
+      reason_type: 'WEAK_SUPPORT' as const,
+    },
+  }));
+  for (const data of [roster, [...roster].reverse()]) {
+    const bytes = await buildDetailedTutoringXlsx([], {
+      rows: data,
+      limited: true,
+    });
+    const book = new Workbook();
+    await book.xlsx.load(
+      bytes as unknown as Parameters<typeof book.xlsx.load>[0]
+    );
+    const sheet = book.getWorksheet('Support');
+    expect(sheet?.getCell('C1').value).toBe(
+      'Last completed (my sessions only)'
+    );
+    expect(data.map((_, i) => sheet?.getCell('C' + (i + 2)).value)).toEqual(
+      [4, 3, 2, 1, 5, 0].map((i) => '2026-12-20 0' + i + ':00')
+    );
+  }
 });

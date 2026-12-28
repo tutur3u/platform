@@ -23841,6 +23841,8 @@
     "available_stock": "Available Stock",
     "based_on_billable_quantity": "Based on {count, plural, one {# billable unit} other {# billable units}}",
     "checkout": "Checkout",
+    "class_end_notice": "{name} has lessons after the saved class end date ({date}). Those lessons are excluded from this invoice.",
+    "class_settings": "Edit class dates for {name}",
     "combined_attendance_for_month": "Combined attendance from {count} groups for {month}",
     "completed": "Completed",
     "confirm_delete_invoice": "Delete this invoice and its payment? Wallet balances, inventory, and invoice totals will change. An authorized user can restore the saved invoice from Activity.",

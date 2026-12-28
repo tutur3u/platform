@@ -1,0 +1,7 @@
+{"kind":"tuturuuu-this-mac","version":7,"made":"2026-12-24T09:00:00.000Z","lines":6}
+{"list":{"id":"45922b2e-3c18-45c4-b3b5-1cce9b800735","name":"To do","status":"not_started","colour":"GRAY","created_at":1798077660000,"changed_at":1798077660000,"deleted_at":null,"position":0}}
+{"list":{"id":"fe21fe35-8ddb-4445-8e49-dfee23b6e734","name":"Done","status":"done","colour":"GREEN","created_at":1798077660000,"changed_at":1798077660000,"deleted_at":null,"position":1}}
+{"task":{"id":"84024cb3-d954-43d3-838b-b0c7fbe9d526","name":"Mua gạo","description":"","list":"45922b2e-3c18-45c4-b3b5-1cce9b800735","priority":null,"start":null,"end":null,"completed":null,"created_at":1798077780000,"changed_at":1798077780000,"deleted_at":null,"position":0}}
+{"event":{"id":"ca27df08-45e8-4f26-8388-0a1ba05e89c8","title":"Khám răng","description":"","colour":"BLUE","location":"","first":null,"last":null,"start":1798081200000,"end":1798084800000,"zone":"Asia/Ho_Chi_Minh","created_at":1798077900000,"changed_at":1798077900000,"deleted_at":null}}
+{"board":{"id":"ca3c6516-0c50-4e86-a651-63b82285deb3","title":"Tiếng Việt","content":"{\"format\":1,\"elements\":[]}","parent":null,"position":0,"archived":0,"created_at":1798078020000,"changed_at":1798078140000,"deleted_at":null}}
+{"board":{"id":"04a776b5-ccea-4863-a8fc-c659ab7a7064","title":"Cũ","content":"{\"format\":1,\"elements\":[]}","parent":null,"position":0,"archived":0,"created_at":1798078260000,"changed_at":1798078260000,"deleted_at":1798078380000}}

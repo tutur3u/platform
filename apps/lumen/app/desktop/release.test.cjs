@@ -15,15 +15,17 @@ test('updates are checked, reported and installed only when ready and asked for 
   let writing=false
   const wc=win.webContents={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send:(_key,v)=>sent.push(v),executeJavaScript:async()=>writing?'answer':''}
   const updater=Object.assign(new EventEmitter(),{checks:0,setFeedURL(v){this.feed=v},checkForUpdates(){this.checks++}})
-  let found={version:'0.5.1',file:'update.zip'}
+  let found={version:'0.5.1',file:'update.zip'},least
+  const shown=[],backs=()=>false
   const settled=()=>new Promise(setImmediate)
   const fake={net:{fetch:async()=>{throw Error('Only the release feed asks')}},app:{getVersion:()=>'0.5.0'},autoUpdater:updater,shell:{openExternal:async()=>{}},
-    ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},Notification:class{static isSupported(){return false}},
+    ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},Notification:class{static isSupported(){return true} constructor(v){this.v=v} show(){shown.push(this.v.body)}},
     Menu:{setApplicationMenu(){},buildFromTemplate:v=>v}}
   const original=Module._load
   let refused=false,closed=0,asked=0,slow
   let beside
-  const release={findUpdate:async(fetch,installed,folder,{begun,notice})=>{
+  const release={findUpdate:async(fetch,installed,folder,{begun,notice,held})=>{
+    assert.equal(held,backs)
     if(beside) notice(beside)
     assert.deepEqual([fetch,installed,folder],[fake.net.fetch,'0.5.0',join(root,'update')])
     if(found) begun()
@@ -33,7 +35,11 @@ test('updates are checked, reported and installed only when ready and asked for 
     return found
   },
     serveUpdate:async(file,version)=>({url:'http://127.0.0.1/'+version,close:()=>{closed++}})}
-  t.mock.method(Module,'_load',function(name,...rest){return name==='electron'?fake:name==='./release-feed.cjs'?release:original.call(this,name,...rest)})
+  const needs={keepNeeds:file=>{
+    assert.equal(file,join(root,'needs.json'))
+    return {held:backs,tooNew:async(...args)=>{assert.deepEqual(args,['0.5.1','update.zip',join(root,'update')]);if(least instanceof Error) throw least;return least}}
+  }}
+  t.mock.method(Module,'_load',function(name,...rest){return name==='electron'?fake:name==='./release-feed.cjs'?release:name==='./needs.cjs'?needs:original.call(this,name,...rest)})
   t.mock.timers.enable({apis:['setTimeout','setInterval']})
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
   const {install}=require('./release.cjs')
@@ -57,6 +63,18 @@ test('updates are checked, reported and installed only when ready and asked for 
   assert.equal(call('status').phase,'failed')
   assert.equal(updater.checks,0,'an unsigned version never reaches the system updater')
   refused=false
+  least='13.0'
+  call('check')
+  await settled()
+  assert.equal(call('status').phase,'current')
+  assert.equal(updater.checks,0,'a version that this macOS cannot open never reaches the system updater')
+  assert.deepEqual(shown.splice(0),['Lumen 0.5.1 needs macOS 13.0 or later. This Mac keeps the version it has.'])
+  least=Error('The update cannot be read')
+  call('check')
+  await settled()
+  assert.equal(call('status').phase,'failed')
+  assert.equal(updater.checks,0,'neither does one that cannot be read')
+  least=undefined
   let arrived
   slow=new Promise(resolve=>{arrived=resolve})
   asked=0

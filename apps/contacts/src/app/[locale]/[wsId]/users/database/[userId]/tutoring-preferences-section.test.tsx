@@ -10,11 +10,26 @@ import {
 const state = vi.hoisted(() => ({
   query: {} as Record<string, unknown>,
   mutate: vi.fn(),
+  forget: vi.fn(),
+  cancelQueries: vi.fn(),
+  success: vi.fn(),
 }));
 
+vi.mock('../../tutoring/tutoring-campus-cache', () => ({
+  campusConfirmations: { forget: state.forget },
+}));
 vi.mock('@tanstack/react-query', () => ({
-  useMutation: () => ({ mutate: state.mutate, isPending: false }),
+  useMutation: ({
+    onSuccess,
+  }: {
+    onSuccess: (result: TutoringLearnerPreferencesResponse) => void;
+  }) => {
+    state.success.mockImplementation(onSuccess);
+    return { mutate: state.mutate, isPending: false };
+  },
   useQueryClient: () => ({
+    cancelQueries: state.cancelQueries,
+
     invalidateQueries: vi.fn(),
     setQueryData: vi.fn(),
   }),
@@ -126,6 +141,18 @@ describe('tutoring preferences section', () => {
       skipAbsenceMakeUp: true,
       note: 'Weekends',
     });
+  });
+
+  it('drops saved campus confirmations before the next schedule read', () => {
+    state.query = { data: data(), error: null, isPending: false };
+    render(<TutoringPreferencesSection userId="learner" wsId="ws" />);
+    state.success(
+      data({ preferences: { ...data().preferences, campusLabel: 'CS1' } })
+    );
+    expect(state.cancelQueries).toHaveBeenCalledWith(
+      expect.objectContaining({ queryKey: ['tutoring-sessions', 'ws'] })
+    );
+    expect(state.forget).toHaveBeenCalledWith('ws', 'learner');
   });
 
   it('shows a reader the values without editable controls', () => {

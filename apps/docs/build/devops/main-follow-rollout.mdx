@@ -1,14 +1,17 @@
 ---
 title: "Main-Follow continuous rollout"
 description: "Operate, pause, resume, hold, and troubleshoot the pull-model continuous production rollout driver."
-updatedAt: '2026-12-16'
+updatedAt: '2026-12-27'
 ---
 
 ## Architecture and kill switches
 
-Main-Follow rolls out every green `main` commit (`Test`, `Security Checks`, and
-`TypeScript Type Check` all completed with `success`) continuously in priority
-order (`P0 > P1 > P2`) without skipping apps or preempting running uploads.
+At the start of each hour the driver selects at most one enrolled app.
+Manual dispatch on `main` requires one enrolled app name. Both paths use
+the newest green main commit with successful Test (including coverage),
+Security Checks, Type Check and Oxc runs. The app or one of its dependencies
+must have changed since its live commit. A missing production deployment
+marker or any difference in the migrations tree stops publication.
 
 The Cloudflare Worker (`tuturuuu-deploy-coordinator`, object `main-follow:main`)
 holds **zero** GitHub credentials. Release tags (`refs/tags/release/<app>/<sha12>`)
@@ -17,10 +20,10 @@ secret inside the `main`-only `release-tagger` GitHub environment (deploy key
 bypass on ruleset `29675811` for `release/**`), and publisher workflows are
 dispatched with the job's `GITHUB_TOKEN` (`actions: write`).
 
-Two independent switches gate execution (both default off):
+Two independent switches gate execution.
 
 1. **Worker kill switch:** `DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED` in
-   `apps/deploy-coordinator/cloudflare.config.ts` (`'false'` by default). When
+   `apps/deploy-coordinator/cloudflare.config.ts`. When
    off, authenticated driver/tagger routes answer `503 MAIN_FOLLOW_OFF` and DO
    fallback alarms delete themselves immediately.
 2. **Driver workflow gate:** repository variable `MAIN_FOLLOW_DRIVER` must equal
@@ -30,13 +33,37 @@ Two independent switches gate execution (both default off):
 
 ## Completion and drain flow
 
-- `workflow_run` wakes cover `main`-branch CI gates (`Test`, `Security Checks`,
-  `TypeScript Type Check`) and manual `main`-branch publisher runs.
-- Tag-dispatched publisher runs (`refs/tags/release/<app>/<sha12>`) report
-  authoritative live completion directly through `<app>:production`
-  `POST /v1/deployments/:id/complete` (`notifyEnvEvent`). Non-live tag publisher
-  conclusions (`failed`, `cancelled`) and retries are drained by the 15-minute
-  `schedule` wake and manual `workflow_dispatch` on `main`.
+- Only the hourly schedule and a manual dispatch on main start the driver.
+- A tag publisher reports live completion through the production coordinator.
+  The driver reconciles previous dispatches before selecting another app.
+  A failed publisher stays red. The driver may finish with a warning when
+  the coordinator confirms that this exact publisher failed before its first
+  provider write. The driver holds that app and gives other eligible apps
+  priority. A new green descendant can trigger up to two automatic retries.
+  After the third failure, reconcile the app before releasing it manually.
+  A successful release clears the retry count.
+
+  Two different apps failing within a rolling hour stop the driver. A failure
+  after upload begins, missing or inconsistent evidence, cancellation, and an
+  unavailable coordinator also stop it. Disable `MAIN_FOLLOW_DRIVER` to
+  prevent new starts. Check the publisher conclusion, live version, traffic,
+  page and coordinator lane. Never clear a lease to resume publication.
+
+  After reconciliation, dispatch the affected app with `recover_run` set to
+  the last failed driver and a single-line `recover_reason`. If a later
+  scheduled run stopped before dispatch, use that latest failed driver for
+  `recover_run` and also supply the original failed **publisher** run ID in
+  `recover_publisher`. Both IDs must match the respective records. A matching
+  coordinator record binds the original failed publisher and its queue to
+  that driver. A single named recovery covers both checks. If the retry
+  delay is active and the app has no new changes, the coordinator records
+  that acknowledgment and keeps the original queue and deadline. The next
+  eligible hour can continue after the delay. Wait for a
+  two-app failure window to expire first. For older records without a
+  driver ID, use the exact incident key printed after `Resolve failed release`
+  in `MAIN_FOLLOW_RESOLVED`. Separate multiple keys with commas and remove
+  them after success. An exhausted publisher requires operator reconciliation
+  and release. Acknowledgment alone cannot clear it.
 - App build workflows seal a production artifact on a release tag only after
   `scripts/ci/release-tag-trust.mjs <app>` verifies the run. `<app>` is the
   scope the publisher dispatches (`infrastructure-cloudflare.yaml` builds
@@ -74,7 +101,7 @@ Review:
 - `githubWriteBudget` (daily GitHub writes cap: `400/day` = `200` dispatches/day, alerts at 50% and 80%)
 - `blockerAlerts`:
   - `LIVE_DIVERGED` — app live SHA diverged from `main`. This latch fails closed: a diverged delivery looks the same as an out-of-band live write, so the app stops dispatching. Every diverged observation bumps the app's `liveDivergedEpoch`. Only two things clear the latch: an `ahead` enqueue whose ancestry echoes the current epoch (its `/state` read came after the latest diverged observation) and that is actually queued, or an operator-token `POST /v1/main-follow/apps/<app>/resolve-diverged` with `{ "expectedEpoch", "actor", "reason", "ackId" }` (Security Desk ACK id). The resolution covers one app at one exact epoch. ACK ids are single-use across all apps: an ACK id already recorded on any app, in any letter case, returns `409` and writes nothing. A stale or future epoch, a replay, or a resolve on an app that is not latched returns `409` and writes nothing. GitHub OIDC tokens are refused. It only clears the latch and appends an audit record (`liveDivergedResolutions`: epoch, actor, operator, reason, ACK id, time), shown in `status`. It never enqueues, dispatches, wakes the scheduler or writes live. A live change, a completion, a timer or a retry never clears the latch. A repeated diverged delivery on a latched app still writes the row (it bumps the epoch, so older proofs go stale) and counts one ops-budget unit for that enqueue; the alert's `since` keeps the time of the first observation. The audit array grows by one small record per operator resolution, each of which needs its own Security Desk ACK, so its size is bounded by those manual actions.
-  - `NO_GREEN_SHA_OVER_2H` — no `main` commit passed all three gates in > 2 hours
+  - `NO_GREEN_SHA_OVER_2H` — no `main` commit passed all four gates in > 2 hours
   - `ENV_STOPPED` — `<app>:production` Durable Object is stopped (reconciled on every hydrate and claim)
   - `WORKFLOW_TAG_PERMISSION_REFUSED` — GitHub refused creating a tag for a commit touching `.github/workflows` without `workflows` permission (backs off that app only; never trips fleet stop)
 
@@ -150,3 +177,13 @@ curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/releas
 - Concurrency on `main-follow-driver.yaml` uses `cancel-in-progress: false` and
   `queue: max` per repository serialized-consumer policy; scheduled wakes exit in
   under 20 seconds via a single no-checkout `GET /v1/main-follow/state` when idle.
+
+## GitHub recovery
+
+Before reading coordinator state and again before claiming, the driver checks
+the previous completed driver run on main and active publisher workflows.
+A failed run requires a new manual dispatch with the latest failed driver
+ID in `recover_run` and a short explanation in `recover_reason`. Reconcile
+the previous publisher and live version first. A rerun cannot lift the stop.
+A missing publisher receipt, failed confirmation or unsuccessful publisher
+fails the driver even if the coordinator later clears its timeout state.

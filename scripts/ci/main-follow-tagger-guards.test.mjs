@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { greenJobs } from './main-follow-gate-fixture.mjs';
 import { runPlanAndEnqueue } from './main-follow-enqueue.mjs';
 import {
   createTaggerClient,
@@ -276,13 +277,7 @@ test('N3: runPlanAndEnqueue refreshes /state after Step 2 /report so Step 4 uses
     }
     if (endpoint.includes('/jobs')) {
       return {
-        jobs: [
-          {
-            name: 'Run tests and collect coverage',
-            status: 'completed',
-            conclusion: 'success',
-          },
-        ],
+        jobs: greenJobs(),
       };
     }
     if (endpoint.includes(`/compare/${S0}...${S2}`)) {

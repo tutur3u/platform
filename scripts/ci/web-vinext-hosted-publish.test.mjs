@@ -15,6 +15,7 @@ import {
 import { fixtureApp, SHA } from './web-vinext-seal.fixture.mjs';
 import { sealFamily } from './web-vinext-seal.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
+import { WEB_SSO_SECRETS } from './web-sso-bindings.mjs';
 
 const RUN = '46406266303';
 const DIGEST = 'b'.repeat(64);
@@ -408,12 +409,53 @@ test('the workflow uses trusted source and a single protected credential step', 
     credentialStep ?? '',
     /VINEXT_HOSTED_PUBLISH_TOKEN[\s\S]+VINEXT_MOUNT_READ_TOKEN[\s\S]+SSO_SIGNER_PERMIT_KEY/u
   );
+  // Sent only on request: otherwise a new version keeps its SSO secrets.
+  assert.equal(
+    workflow.split(
+      '\n          VINEXT_SEND_SSO_SECRETS: ${{ inputs.send_sso_secrets || false }}\n'
+    ).length,
+    3
+  );
+  assert.match(
+    workflow,
+    /\n {6}send_sso_secrets:\n {8}description: [^\n]+\n {8}type: boolean\n {8}default: false\n/u
+  );
+  for (const name of WEB_SSO_SECRETS)
+    assert.ok(
+      credentialStep.includes(
+        `\n          ${name}: \${{ inputs.send_sso_secrets && secrets.${name} || '' }}\n`
+      ),
+      name
+    );
   assert.match(workflow, /ref: \$\{\{ github\.workflow_sha \}\}/u);
   assert.doesNotMatch(workflow, /id-token:\s*write|pull_request:|\bpush:/u);
   assert.doesNotMatch(
     workflow,
     /github\.actor == 'vhpx'|triggering_actor == 'vhpx'/u
   );
+});
+
+test('a request to send the SSO secrets needs both Workers and no restore', () => {
+  for (const env of [
+    { VINEXT_FAMILIES: 'web-rest' },
+    {
+      VINEXT_FAMILIES: 'api-core,public-auth',
+      VINEXT_ROLLBACK_RUN_ID: '101',
+    },
+  ])
+    assert.throws(
+      () =>
+        resolveTriggerAdmission(
+          {
+            GITHUB_EVENT_NAME: 'workflow_dispatch',
+            GITHUB_REF: 'refs/heads/main',
+            VINEXT_SEND_SSO_SECRETS: 'true',
+            ...env,
+          },
+          () => assert.fail('must not read GitHub first')
+        ),
+      /requires a manual publish/u
+    );
 });
 
 test('independent Web release rejects an off-main source SHA before reading CI', () => {

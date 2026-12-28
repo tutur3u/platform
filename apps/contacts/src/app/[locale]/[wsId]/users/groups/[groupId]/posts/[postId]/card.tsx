@@ -1,5 +1,7 @@
 'use client';
 
+import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, LoaderCircle, RotateCcw, Save, X } from '@tuturuuu/icons';
 import {
@@ -22,6 +24,7 @@ import type {
   PostReviewStage,
 } from '@tuturuuu/users-core/lib/post-types';
 import { isPostEmailQueueStatus } from '@tuturuuu/users-core/lib/post-types';
+import { ApprovalHomework } from '@tuturuuu/users-ui/components/approval-homework';
 import { PostApprovalActions } from '@tuturuuu/users-ui/components/post-approval-actions';
 import {
   getPostApprovalStatusAppearance,
@@ -241,7 +244,7 @@ function UserCardEditor({
 
   const handleSaveNotes = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSavingStatus || isClearing) return;
+    if (!canUpdateUserGroupsPosts || isSavingStatus || isClearing) return;
     if (hasHomework) {
       const homeworkResults = completeResults(homework, results);
       handleSaveStatus({
@@ -352,9 +355,19 @@ function UserCardEditor({
       )}
 
       <form onSubmit={handleSaveNotes} id={`notes-form-${recipient.user_id}`}>
-        {hasHomework && (
+        {hasHomework && !canUpdateUserGroupsPosts && (
+          <ApprovalHomework
+            homework={homework.map((item) => ({
+              ...item,
+              completed:
+                recipient.homework_results?.[item.id]?.completed ?? null,
+              score: recipient.homework_results?.[item.id]?.score ?? null,
+            }))}
+          />
+        )}
+        {hasHomework && canUpdateUserGroupsPosts && (
           <HomeworkResultsFields
-            disabled={!canUpdateUserGroupsPosts || isSavingStatus || isClearing}
+            disabled={isSavingStatus || isClearing}
             items={homework}
             onChange={setResultsDraft}
             results={results}
@@ -369,7 +382,11 @@ function UserCardEditor({
             notesEditRevision.current += 1;
             setNotesDraft(event.target.value);
           }}
-          disabled={(!hasExistingCheck && !hasHomework) || isClearing}
+          disabled={
+            !canUpdateUserGroupsPosts ||
+            (!hasExistingCheck && !hasHomework) ||
+            isClearing
+          }
         />
       </form>
 
@@ -411,6 +428,13 @@ function UserCardEditor({
 
       {canUpdateUserGroupsPosts && (
         <div className="mt-4 flex flex-wrap gap-2">
+          {CONTACTS_EDUCATION_EXTRAS &&
+            hasExistingCheck &&
+            !canApprovePosts && (
+              <p className="w-full px-4 pb-2 text-dynamic-orange text-sm">
+                {t('ws_post_details.result_approval_warning')}
+              </p>
+            )}
           {!hasHomework && (
             <>
               <Button

@@ -75,6 +75,7 @@ export const appApiPatterns = [
   "/api/v1/infrastructure/devboxes/runners/[runnerId]/drain",
   "/api/v1/infrastructure/devboxes/runners/[runnerId]/features",
   "/api/v1/infrastructure/devboxes/runs/reap-stale",
+  "/api/v1/infrastructure/easy",
   "/api/v1/infrastructure/email-blacklist",
   "/api/v1/infrastructure/email-blacklist/[entryId]",
   "/api/v1/infrastructure/entity-creation-limits",

@@ -1,0 +1,25 @@
+{
+  "version": "1.0.1",
+  "number": 10,
+  "at": "2026-12-25T21:52:00Z",
+  "changes": [
+    {
+      "id": "settings-in-menu",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Click your name at the bottom of the sidebar. Settings is in that menu now, and the menu fits even a small window.",
+        "vi": "Bấm vào tên của bạn ở cuối thanh bên. Cài đặt nay nằm trong trình đơn đó, và trình đơn hiện đủ cả khi cửa sổ nhỏ."
+      }
+    },
+    {
+      "id": "sidebar-less-text",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "The sidebar no longer says “Needs internet”. Apps that save here still say “Saved on this Mac”.",
+        "vi": "Thanh bên không còn ghi “Cần có mạng”. Ứng dụng nào lưu ở đây vẫn ghi “Lưu trên máy này”."
+      }
+    }
+  ]
+}

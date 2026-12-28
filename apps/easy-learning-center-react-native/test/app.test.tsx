@@ -221,19 +221,19 @@ describe('home', () => {
     expect(screen.queryByText(message)).toBeNull();
   });
 
-  test('the account menu changes language', async () => {
+  test('Settings changes language', async () => {
     await renderApp({ auth: new FakeAuth(parent) });
     await screen.findByTestId(`report-${reportId}`);
-    await press('accountMenu');
-    expect(screen.getByLabelText('Show menu')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('Settings'));
     expect(await screen.findByText(/parent@example.test/)).toBeOnTheScreen();
     await press('language-vi');
+    await press('settingsBack');
     expect(
       screen.getAllByText(translator('vi')('grades')).length
     ).toBeGreaterThan(0);
   });
 
-  test('the account menu stays open when reopened while closing', async () => {
+  test('Settings can reopen immediately after a language change', async () => {
     await renderApp({ auth: new FakeAuth(parent) });
     await screen.findByTestId(`report-${reportId}`);
     jest.useFakeTimers();
@@ -242,6 +242,7 @@ describe('home', () => {
         fireEvent.press(screen.getByTestId(testID));
       await tap('accountMenu');
       await tap('language-vi');
+      await tap('settingsBack');
       await tap('accountMenu');
       await act(async () => jest.advanceTimersByTime(1000));
       expect(screen.getByTestId('language-en')).toBeOnTheScreen();
@@ -250,7 +251,7 @@ describe('home', () => {
     }
   });
 
-  test('Back closes the account menu without leaving the app', async () => {
+  test('Back closes Settings without leaving the app', async () => {
     const handlers = new Set<
       Parameters<typeof BackHandler.addEventListener>[1]
     >();

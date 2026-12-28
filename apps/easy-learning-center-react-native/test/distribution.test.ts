@@ -50,6 +50,13 @@ const built = {
   extra: { ...reviewed },
 };
 
+test('names the launch test bundle independently of project defaults', () => {
+  const script = join(__dirname, '../distribution/launch-project.rb');
+  expect(readFileSync(script, 'utf8')).toContain(
+    "settings['PRODUCT_NAME'] = '$(TARGET_NAME)'"
+  );
+});
+
 describe('configuration inside a built app', () => {
   test('passes when it is what was meant to be built', () => {
     expect(embeddedConfigProblems(built, expected)).toEqual([]);

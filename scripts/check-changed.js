@@ -25,7 +25,6 @@ const {
   pushedCommitIds,
   resolveBase,
   tryGit,
-  validationBranch,
 } = require('./check-changed/git-inputs.js');
 const {
   runChecks,
@@ -82,6 +81,7 @@ const {
 const {
   CONCURRENCY_ENV,
   checkConcurrency,
+  defaultScanConcurrency,
 } = require('./check-changed/parallel-steps.js');
 const { notRun } = require('./check-changed/push-skip.js');
 const { sourceGraph } = require('./check-changed/source-edges.js');
@@ -254,7 +254,6 @@ function main(argv = process.argv.slice(2), deps = {}) {
     if (!decision.full && !options.only.length) {
       usedDefaultHookOnly = true;
       options.only = [
-        'branch-name',
         ...FORMAT_CHECKS,
         'shadcn-lint',
         ...(decision.types ? ['type-check', ...SCRIPT_TEST_STEP_IDS] : []),
@@ -384,7 +383,6 @@ function main(argv = process.argv.slice(2), deps = {}) {
     sourceOwners: sources ? [...sources.affected(sources.changed)] : [],
     base,
     oxfmtBinary: localOxfmt(root),
-    ...validationBranch(execFile, pushes),
     exists,
     root,
     readMeetDurableRoomTests: () => readMeetDurableRoomTests(root),
@@ -587,7 +585,14 @@ function readStdin() {
 
 if (require.main === module) {
   (async () => {
-    process.exitCode = await main();
+    const cliEnv =
+      process.env[CONCURRENCY_ENV] === undefined
+        ? {
+            ...process.env,
+            [CONCURRENCY_ENV]: String(defaultScanConcurrency()),
+          }
+        : process.env;
+    process.exitCode = await main(process.argv.slice(2), { env: cliEnv });
   })().catch((error) => {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

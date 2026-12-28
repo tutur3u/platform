@@ -21,6 +21,10 @@ import {
   previewItem,
 } from './parent-portal-client.fixtures';
 
+vi.mock('@/lib/education-extras', () => ({
+  CONTACTS_EDUCATION_EXTRAS: true,
+}));
+
 describe('ParentPortalClient staff flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();

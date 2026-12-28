@@ -24,7 +24,8 @@ import type {
   ParentController,
   ParentState,
 } from '../state/parent-controller';
-import { AccountMenu, SignOutDialog } from './account-menu';
+import { SettingsAction, SettingsScreen, SignOutDialog } from './account-menu';
+import type { Preferences } from './preferences';
 import { useReturnToApp } from './app-state';
 import { ChildPicker, ChildSwitcher, childName } from './child-switcher';
 import { Wordmark } from './brand';
@@ -51,7 +52,8 @@ export function HomeScreen(props: {
   controller: ParentController;
   notices: Notices;
   onSignOut: () => Promise<void>;
-  onLanguage: (language: Language) => void;
+  preferences: Preferences;
+  demo: boolean;
 }) {
   const { t, language } = useStrings();
   const { colors, dark } = useBrandTheme();
@@ -73,6 +75,7 @@ export function HomeScreen(props: {
   useEffect(() => void notices.setLanguage(language), [notices, language]);
   const [section, setSection] = useState<Section>('reports');
   const [picking, setPicking] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { left, right } = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
@@ -111,6 +114,17 @@ export function HomeScreen(props: {
     await controller.showItem(kind, childId, itemId);
   };
 
+  if (settingsOpen)
+    return (
+      <SettingsScreen
+        preferences={props.preferences}
+        demo={props.demo}
+        account={props.user}
+        onSignOut={props.onSignOut}
+        onBack={() => setSettingsOpen(false)}
+      />
+    );
+
   return (
     <View style={[styles.fill, { backgroundColor: colors.surface }]}>
       <Appbar.Header mode={appBarMode}>
@@ -139,11 +153,7 @@ export function HomeScreen(props: {
             )
           }
         />
-        <AccountMenu
-          email={props.user.email}
-          onLanguage={props.onLanguage}
-          onSignOut={() => setConfirming(true)}
-        />
+        <SettingsAction onPress={() => setSettingsOpen(true)} />
       </Appbar.Header>
       {/* Notifications are about every child. */}
       {child && !page && !reading ? (

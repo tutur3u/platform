@@ -1,0 +1,44 @@
+{
+  "version": "1.0.1",
+  "number": 12,
+  "at": "2026-12-26T00:20:00Z",
+  "changes": [
+    {
+      "id": "apps-once",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "The page “Apps” no longer shows the same app twice. If an app still has entries on this Mac, “Also on this Mac” below it opens them.",
+        "vi": "Trang “Ứng dụng” không còn hiện một ứng dụng hai lần. Nếu ứng dụng nào còn mục lưu trên máy này, hãy bấm “Có cả trên máy này” ở bên dưới để mở."
+      },
+      "open": "/apps"
+    },
+    {
+      "id": "no-focus-rings",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Buttons, lists and fields no longer get a ring around them. With the keyboard, a quiet change of colour shows where you are.",
+        "vi": "Nút, danh sách và ô nhập không còn viền bao quanh. Khi dùng bàn phím, màu nền đổi nhẹ để cho biết bạn đang ở đâu."
+      }
+    },
+    {
+      "id": "whats-new-easier-to-read",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "“What’s new” is easier to read: **more space**, small buttons in one column, and texts with headings, lists and links.",
+        "vi": "Trang “Có gì mới” dễ đọc hơn: **thoáng hơn**, các nút nhỏ thẳng một cột, nội dung có tiêu đề, danh sách và liên kết."
+      }
+    },
+    {
+      "id": "person-menu",
+      "about": "tuturuuu",
+      "kind": "better",
+      "text": {
+        "en": "Your picture stands beside your name in the sidebar. Its menu now has your workspaces, your accounts, the theme and the width of the sidebar.",
+        "vi": "Ảnh của bạn hiện cạnh tên ở thanh bên. Trình đơn ở đó nay có không gian làm việc, tài khoản, giao diện và độ rộng của thanh bên."
+      }
+    }
+  ]
+}

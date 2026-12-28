@@ -46,10 +46,13 @@ function routesAt(root, apps) {
   );
 }
 
-// Every route change is a reviewed edit of this table. The main-follow
-// driver is disabled in the checked-in coordinator configuration and the
-// planner publishes nothing, so every other app carries an exemption.
+// Each new automatic route needs a reviewed publisher.
 const AUTOMATIC_ROUTES = {
+  chat: 'main-dispatch',
+  forms: 'main-dispatch',
+  inventory: 'main-dispatch',
+  marketing: 'main-dispatch',
+  workspace: 'main-dispatch',
   admin: 'serving-workers',
   ai: 'serving-workers',
   contacts: 'serving-workers',
@@ -95,7 +98,7 @@ test('each app reports its pinned route or an exemption', () => {
   assertPinned(routesAt(rootDir), AUTOMATIC_ROUTES);
 });
 
-test('enabling the driver alone changes no route while its apps are exempt', (t) => {
+test('the enabled coordinator admits the reviewed automatic routes', (t) => {
   assertPinned(routesAt(fixtureRoot(t, { driver: true })), AUTOMATIC_ROUTES);
 });
 
@@ -370,15 +373,21 @@ test('removing the planner changes no route or problem, driver on or off', (t) =
   for (const driver of [false, true]) {
     const root = fixtureRoot(t, { driver });
     const before = productionPublicationCoverage(root, undefined, {});
+    const expectedProblems = driver
+      ? []
+      : ['chat', 'forms', 'inventory', 'marketing', 'workspace'].map(
+          (app) =>
+            `${app}: excluded from production publication without an exemption (the main-follow driver is disabled; no automatic production publisher exists)`
+        );
+    const problems = () =>
+      productionPublicationCoverageProblems({ rootDir: root });
+    assert.deepEqual(problems(), expectedProblems);
     rmSync(join(root, '.github/workflows/vercel-production.yaml'));
     assert.deepEqual(
       productionPublicationCoverage(root, undefined, {}),
       before
     );
-    assert.deepEqual(
-      productionPublicationCoverageProblems({ rootDir: root }),
-      []
-    );
+    assert.deepEqual(problems(), expectedProblems);
   }
 });
 

@@ -1,0 +1,140 @@
+/*
+  Classic: the Tuturuuu brand guidelines applied to Lumen. White or near-black
+  grounds, Inter, and the four brand colours (#4180E9, #4ACA3F, #FB7B05, #E94646).
+  The pure brand colours mark shapes, such as graph nodes and chart bars. Text
+  uses darker inks of the same hues in light mode, where the pure ones miss 4.5:1.
+  [data-classic-preview] gives one element these colours, as in sorbet-presets.css.
+*/
+/*
+  Shared by both designs; Sorbet has its own values for :root[data-ui='sorbet']. Written for html and not :root, because
+  the minifier keeps only the last of two rules with the same selector and as many variables, and graph.css has such a rule.
+*/
+html {
+  --sorbet-scrim: rgb(9 9 11 / 0.4);
+  --sorbet-shadow-md: 0 10px 30px -18px rgb(9 9 11 / 0.35);
+  --sorbet-shadow-lg: 0 24px 48px -24px rgb(9 9 11 / 0.45);
+  --sorbet-duration-fast: var(--motion-fast);
+  --sorbet-duration-base: var(--motion-base);
+  --sorbet-duration-slow: var(--motion-slow);
+  --sorbet-ease-standard: var(--motion-in);
+  --sorbet-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
+}
+
+:root[data-ui='classic'],
+:root[data-ui='classic'] .settings-surface,
+[data-classic-preview] {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --secondary: #f3f4f7;
+  --secondary-foreground: #09090b;
+  --muted: #f3f4f7;
+  --muted-foreground: #5b5f68;
+  --accent: #e9f0fd;
+  --accent-foreground: #09090b;
+  --destructive: #c22f2f;
+  --destructive-foreground: #ffffff;
+  --border: #e3e5ea;
+  --input: #8b909b;
+  --sidebar-background: #f6f7f9;
+  --sidebar-foreground: #09090b;
+  --sidebar-accent: #e9f0fd;
+  --sidebar-accent-foreground: #09090b;
+  --sidebar-border: #e3e5ea;
+}
+
+:root[data-ui='classic'],
+[data-classic-preview] {
+  --root-background: #f6f7f9;
+  --primary: #09090b;
+  --primary-foreground: #ffffff;
+  --ring: #4180e9;
+  --sidebar-primary: #09090b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-ring: #4180e9;
+  --classic-mark: #4180e9;
+  --chart-1: #4180e9;
+  --chart-2: #4aca3f;
+  --chart-3: #fb7b05;
+  --chart-4: #e94646;
+  --chart-5: #7a5af0;
+  --blue: #1f5fc9;
+  --green: #247a1b;
+  --orange: #a34e00;
+  --red: #c22f2f;
+  --yellow: #7a5800;
+  --success: var(--green);
+  --warning: var(--yellow);
+  --info: var(--blue);
+  --radius: 0.625rem;
+}
+
+:root[data-ui='classic'].dark,
+:root[data-ui='classic'].dark .settings-surface,
+[data-classic-preview][data-sorbet-preview-mode='dark'] {
+  --background: #09090b;
+  --foreground: #ffffff;
+  --card: #141519;
+  --card-foreground: #ffffff;
+  --popover: #17181c;
+  --popover-foreground: #ffffff;
+  --secondary: #26292f;
+  --secondary-foreground: #ffffff;
+  --muted: #1c1e23;
+  --muted-foreground: #a6a9b1;
+  --accent: #26292f;
+  --accent-foreground: #ffffff;
+  --destructive: #d23c3c;
+  --destructive-foreground: #ffffff;
+  --border: #26292f;
+  --input: #686d78;
+  --sidebar-background: #111114;
+  --sidebar-foreground: #ffffff;
+  --sidebar-accent: #26292f;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #26292f;
+}
+
+:root[data-ui='classic'].dark,
+[data-classic-preview][data-sorbet-preview-mode='dark'] {
+  --root-background: #111114;
+  --primary: #ffffff;
+  --primary-foreground: #09090b;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #09090b;
+  --blue: #7eabf5;
+  --green: #5fd455;
+  --orange: #ff9a3d;
+  --red: #ff8080;
+  --yellow: #f0c04a;
+}
+
+:root[data-ui='classic'][data-classic-palette='growth'],
+[data-classic-preview='growth'] { --classic-mark: #4aca3f; --ring: #2f9626; --accent: #e8f7e6; --sidebar-accent: #e8f7e6; }
+:root[data-ui='classic'][data-classic-palette='energy'],
+[data-classic-preview='energy'] { --classic-mark: #fb7b05; --ring: #c85f00; --accent: #fff0e0; --sidebar-accent: #fff0e0; }
+:root[data-ui='classic'][data-classic-palette='impact'],
+[data-classic-preview='impact'] { --classic-mark: #e94646; --ring: #e94646; --accent: #fdeaea; --sidebar-accent: #fdeaea; }
+:root[data-ui='classic'][data-classic-palette='mono'],
+[data-classic-preview='mono'] {
+  --classic-mark: var(--foreground);
+  --ring: #6c717c;
+  --accent: #ececef;
+  --sidebar-accent: #ececef;
+}
+:root[data-ui='classic'].dark[data-classic-palette] { --accent: #26292f; --sidebar-accent: #26292f; }
+
+:root[data-ui='classic'] body {
+  font-family: 'Inter Variable', 'Noto Sans', system-ui, sans-serif;
+}
+
+:root[data-ui='classic'] nav.sidebar {
+  background: var(--sidebar-background);
+}
+
+:root[data-ui='classic'] nav.sidebar [aria-current='page'] > svg {
+  color: var(--classic-mark);
+}

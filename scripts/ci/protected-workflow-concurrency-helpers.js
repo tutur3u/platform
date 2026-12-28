@@ -11,6 +11,7 @@ const serialized = [
   'desktop-store-draft.yaml',
   'devbox-control-cloudflare.yaml',
   'discord-modal-deploy.yml',
+  'easy-parent-app-build.yaml',
   'main-follow-driver.yaml',
   'meet-cloudflare.yaml',
   'mobile-deploy-stores.yaml',
@@ -53,11 +54,11 @@ const prExceptions = {
     'Real sandbox must finish bounded cleanup',
   'docker-setup-check.yaml': 'Docker runtime is paused',
   'rust-backend.yml': 'Rust and TanStack runtimes are paused',
-  'security-review-classifier.yaml':
-    'Security review check writers serialize per pull request',
 };
 const mainExceptions = {
   ...prExceptions,
+  'easy-parent-app-build.yaml':
+    'One queue keeps TestFlight build numbers increasing and lets each upload finish',
   'supabase-staging.yaml':
     'The migration job serializes exact-SHA marker evidence',
   'release-sdk-dev.yaml':
