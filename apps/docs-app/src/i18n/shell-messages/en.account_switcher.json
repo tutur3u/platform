@@ -6,5 +6,10 @@
   "accounts": "Accounts",
   "unknown_user": "Unknown User",
   "current_account": "Current Account",
-  "remove_account": "Remove account"
+  "remove_account": "Remove account",
+  "logout_all": "Log out of all accounts",
+  "logout_all_confirm": "Sign out of all accounts and remove them from this browser?",
+  "logout_all_error": "Sign-out didn’t finish. Saved accounts may still be on this device.",
+  "logout_all_remove": "Remove all saved accounts from this browser",
+  "logout_all_retry": "Try again"
 }
