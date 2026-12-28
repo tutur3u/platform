@@ -340,8 +340,15 @@ function finishingRun(states, make = fixture) {
   let now = 0;
   const delays = [];
   let expire;
+  let watchdog = false;
   const f = make({
-    AbortController,
+    // Refreshes arm a watchdog after creating a controller. Polls just sleep.
+    AbortController: class extends AbortController {
+      constructor() {
+        super();
+        watchdog = true;
+      }
+    },
     clearTimeout() {
       expire = undefined;
     },
@@ -351,7 +358,8 @@ function finishingRun(states, make = fixture) {
       }
     },
     setTimeout(resolve, ms) {
-      if (ms > 20000) {
+      if (watchdog) {
+        watchdog = false;
         expire = () => {
           now += ms;
           resolve();
@@ -395,6 +403,14 @@ test('a completed failure never waits for a pending sibling', async () => {
   f.runs[1].conclusion = 'failure';
   await assert.rejects(f.audit(), /Unsuccessful queue run/);
   assert.deepEqual(f.delays, []);
+});
+test('allows prompt completion and revalidation at 580 seconds', async () => {
+  const f = finishingRun([
+    ...Array(28).fill({ status: 'in_progress', conclusion: null }),
+    success,
+  ]);
+  await f.audit();
+  assert.deepEqual(f.delays, Array(29).fill(20000));
 });
 test('never finishing fails at the shared ten minute deadline', async () => {
   const f = finishingRun(
