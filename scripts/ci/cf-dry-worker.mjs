@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   lstatSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -136,7 +135,6 @@ export async function dryRun([flag, mode, input, out, sourceSha, ...extra]) {
       sourceSha,
       destination: source,
     });
-    mkdirSync(destination);
     cpSync(source, destination, {
       recursive: true,
       force: false,
