@@ -41,6 +41,7 @@
   "desktop-beta.yaml": ["path-filters"],
   "desktop-app-tests.yaml": ["path-filters"],
   "desktop-canary-rehearsal.yaml": ["path-filters"],
+  "desktop-canary-signed-use.yaml": ["always"],
   "desktop-canary-transition.yaml": ["always"],
   "desktop-engine-check.yaml": ["always"],
   "desktop-nightly-network.yaml": ["always"],
