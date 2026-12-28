@@ -19,6 +19,7 @@ import {
 import {
   approval,
   authorize,
+  authorizeSeal,
   candidate,
   chunkSize,
   describe,
@@ -146,6 +147,25 @@ test('finished app must have its native pin, identity and compatible formats', (
       signedApp({ ...info, [key]: 'wrong' }, event.pin, '48')
     );
   assert.throws(() => signedApp(info, { ...event.pin, arch: 'x64' }, '48'));
+});
+
+test('publication switches cannot seal a receiver-disabled successor', (t) => {
+  const { env } = release(t);
+  const signingJob = {
+    ...env,
+    GITHUB_JOB: 'canary-sign',
+    CANARY_OWNER_RECEIVER: 'true',
+    CANARY_FEED_REPLACE: 'true',
+  };
+  const policy = hash('policy');
+  const age = hash('age');
+  assert.throws(
+    () => authorizeSeal(signingJob, null, null),
+    /Owner update refused/
+  );
+  assert.throws(() => authorizeSeal(signingJob, policy, null));
+  assert.throws(() => authorizeSeal(signingJob, null, age));
+  authorizeSeal(signingJob, policy, age);
 });
 
 test('refuse missing approval, mismatched run, source, build, artifact or recipient', (t) => {

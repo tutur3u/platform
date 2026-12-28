@@ -20,6 +20,11 @@ import {
   CHUNK,
 } from '../../apps/desktop/app/src/main/private-update/approval.ts';
 import {
+  OWNER_AGE,
+  OWNER_POLICY,
+  receiverEnabled,
+} from '../../apps/desktop/app/src/main/private-update/owner.ts';
+import {
   build,
   ID,
   NAME,
@@ -137,8 +142,13 @@ export function snapshotArchive(input, zip, expected) {
   }
 }
 
-async function seal(env) {
+export function authorizeSeal(env, policy, age) {
   authorize(env, 'canary-sign');
+  requireOwner(receiverEnabled(policy, age));
+}
+
+async function seal(env) {
+  authorizeSeal(env, OWNER_POLICY, OWNER_AGE);
   requireOwner(process.platform === 'darwin' && process.arch === 'arm64');
   const root = mkdtempSync(join(env.RUNNER_TEMP, 'assess-'));
   try {
@@ -156,6 +166,9 @@ async function seal(env) {
     });
     requireOwner(readdirSync(dir).join() === NAME);
     const app = join(dir, NAME);
+    // Check the compiled pins and signed receiver resources in this exact ZIP.
+    const { inspect } = await import('./ci-audit.mjs');
+    await inspect(app, true);
     const expected = {
       build: buildNumber(env.GITHUB_RUN_NUMBER),
       arch: 'arm64',
