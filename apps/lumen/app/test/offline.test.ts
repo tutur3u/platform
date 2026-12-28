@@ -7,6 +7,7 @@ import { closedFetch, isOffline, offlineIn, staysOnComputer } from '../src/net/o
 import { checkout, cliEntry, readInstance } from '../src/cli-instance';
 import { readApart } from '../src/data/text-extract';
 import { tokenPath } from '../src/paths';
+import { serviceOrigin, serviceURL } from './service-endpoint';
 import { temporaryHome } from './helpers';
 import { cli, end, START, until } from './start-helpers';
 
@@ -125,7 +126,12 @@ describe('every way out', () => {
 
 /** What a Lumen that has started here says it can do. */
 async function featuresOf(home: string) {
-  const response = await fetch(`http://127.0.0.1:${readInstance(home)!.port}/api/meta`, { headers: { 'x-lumen-token': readFileSync(tokenPath(home), 'utf8').trim() } });
+  const address = serviceOrigin(readInstance(home)?.port);
+  const token = readFileSync(tokenPath(home), 'utf8').trim();
+  if (!/^[\w-]{43}$/.test(token)) throw new Error('Invalid test token');
+  const response = await fetch(serviceURL(address, '/api/meta'), {
+    redirect: 'error', headers: { 'x-lumen-token': token },
+  });
   return ((await response.json()) as { features: string[] }).features;
 }
 

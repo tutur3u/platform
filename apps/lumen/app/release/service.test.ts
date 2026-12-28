@@ -1,6 +1,7 @@
 // Explicit proof of the compiled Apple silicon program. No web page or model.
 import { expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
+import { serviceOrigin, serviceURL } from '../test/service-endpoint';
 import { openApp, openProject } from '../src/app';
 import { contract } from '../src/service-contract';
 import { checkData } from '../src/db/preflight';
@@ -10,7 +11,7 @@ import { ProjectKeys } from '../src/shared/keys';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Catalog, WORKSPACE_MIGRATION } from '../src/workspaces/catalog';
-import { existsSync, linkSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, existsSync, linkSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
@@ -77,11 +78,11 @@ async function session(dir: string, check: (address: string, token: string) => P
     const note = JSON.parse(readFileSync(notePath, 'utf8')) as Note;
     expect(note.open).toBe(false);
     expect(note.pid).toBeGreaterThan(1);
-    expect(note.port).toBeGreaterThan(1023);
+    const address = serviceOrigin(note.port);
     const token = readFileSync(join(home, 'session-token'), 'utf8').trim();
     expect(/^[\w-]{43}$/.test(token)).toBe(true);
     stage = 'API';
-    await check('http://127.0.0.1:' + note.port, token);
+    await check(address, token);
     expect(service.pid()).toBe(note.pid);
   } catch (error) {
     failure = { error };
@@ -106,7 +107,7 @@ async function session(dir: string, check: (address: string, token: string) => P
 }
 
 function ask(address: string, path: string, token?: string, options: { headers?: Record<string, string>; method?: string; body?: string } = {}) {
-  return fetch(address + path, { ...options, redirect: 'manual', signal: AbortSignal.timeout(10000),
+  return fetch(serviceURL(address, path), { ...options, redirect: 'manual', signal: AbortSignal.timeout(10000),
     headers: { ...(token ? { 'x-lumen-token': token } : {}), ...options.headers } });
 }
 
@@ -176,7 +177,7 @@ test('cold authenticated Chat, no document, saved history, restart and token rot
       expect((await ask(address, path, token, { method: 'POST' })).status).toBe(404);
     }
     const wrongHost = await new Promise<number | undefined>((resolve, reject) => {
-      const call = request(address + '/api/meta', {
+      const call = request(serviceURL(address, '/api/meta'), {
         headers: { host: 'example.invalid', 'x-lumen-token': token },
         agent: false, signal: AbortSignal.timeout(10000),
       }, response => {
@@ -301,8 +302,17 @@ const suffixes = ['', '-wal', '-shm', '-journal'];
 function snapshot(folder: string) {
   return [...suffixes.map(s => 'lumen.db' + s), 'lumen.pid', 'session-token'].map(name => {
     const path = join(folder, name);
-    const info = lstatSync(path, { throwIfNoEntry: false });
-    return info ? [info.ino, info.mode, info.nlink, createHash('sha256').update(readFileSync(path)).digest('hex')] : null;
+    let fd: number;
+    try { fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+    try {
+      const info = fstatSync(fd);
+      if (!info.isFile()) throw new Error('Invalid snapshot file');
+      return [info.ino, info.mode, info.nlink, createHash('sha256').update(readFileSync(fd)).digest('hex')];
+    } finally { closeSync(fd); }
   });
 }
 

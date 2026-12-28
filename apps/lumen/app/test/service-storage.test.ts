@@ -1,11 +1,47 @@
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, linkSync, readSync, symlinkSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDatabase } from '../src/db/database';
 import { checkData, checkedFile, LostData } from '../src/db/preflight';
+import { openReservedLog } from '../src/desktop/guardian';
+import { serviceOrigin, serviceURL } from './service-endpoint';
 import { databasePath } from '../src/paths';
 import { Catalog } from '../src/workspaces/catalog';
 import { temporaryHome } from './helpers';
+
+test.skipIf(process.platform === 'win32')('a reserved log stays bound to the checked file after replacement', () => {
+  const { home, cleanup } = temporaryHome();
+  const log = join(home, 'engine.log');
+  const target = join(home, 'other');
+  try {
+    writeFileSync(log, '', { mode: 0o600 });
+    writeFileSync(target, 'untouched');
+    const fd = openReservedLog(log);
+    try {
+      renameSync(log, join(home, 'first'));
+      symlinkSync(target, log);
+      expect(readSync(fd, Buffer.alloc(1), 0, 1, 0)).toBe(0);
+    } finally { closeSync(fd); }
+    expect(() => openReservedLog(log)).toThrow();
+    expect(readFileSync(target, 'utf8')).toBe('untouched');
+    const first = join(home, 'first');
+    chmodSync(first, 0o644);
+    expect(() => openReservedLog(first)).toThrow();
+    chmodSync(first, 0o600);
+    linkSync(first, join(home, 'alias'));
+    expect(() => openReservedLog(first)).toThrow();
+  } finally { cleanup(); }
+});
+
+test('test requests stay on a numeric loopback port', () => {
+  for (const port of [undefined, 0, 1023, 65536, 1500.5, '4096', '4096@example.invalid']) {
+    expect(() => serviceOrigin(port)).toThrow();
+  }
+  const origin = serviceOrigin(4096);
+  expect(serviceURL(origin, '/api/meta')).toBe('http://127.0.0.1:4096/api/meta');
+  expect(() => serviceURL('http://example.invalid:4096', '/api/meta')).toThrow();
+  expect(() => serviceURL(origin, '//example.invalid')).toThrow();
+});
 
 for (const failRead of [true, false]) {
   test('preflight rejects a changed snapshot and preserves the first error, read fails: ' + failRead, () => {
