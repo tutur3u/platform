@@ -27,6 +27,7 @@ import {
   jsLiteral,
   privateFixtures,
   processTimeout,
+  publishMarkerScript,
   realNode,
   workerProbe,
 } from './resources-test-fixtures';
@@ -457,7 +458,9 @@ describe(
       const runner = join(home, 'race.ts');
       await writeFile(
         runner,
-        `import {queuedResourceCommand} from ${jsLiteral(queueModule)};import {readResourceConfig,laneResourceConfig,resourceEnvironment} from ${jsLiteral(configModule)};import {limitCommand} from ${jsLiteral(resolve('src/cli/resources-command.ts'))};import {existsSync,writeFileSync} from 'node:fs';import {setTimeout} from 'node:timers/promises';const config=laneResourceConfig(await readResourceConfig(${jsLiteral(home)}));const args=limitCommand('cargo',['test','--jobs=16'],config);writeFileSync(${jsLiteral(join(home, 'initial.json'))},JSON.stringify(args));while(!existsSync(${jsLiteral(join(home, 'initial.release'))}))await setTimeout(10);process.exitCode=await queuedResourceCommand(${jsLiteral(home)},${jsLiteral(probe)},args,resourceEnvironment(config),true,1);`
+        `import {queuedResourceCommand} from ${jsLiteral(queueModule)};import {readResourceConfig,laneResourceConfig,resourceEnvironment} from ${jsLiteral(configModule)};import {limitCommand} from ${jsLiteral(resolve('src/cli/resources-command.ts'))};import * as fs from 'node:fs';
+${publishMarkerScript}
+import {setTimeout} from 'node:timers/promises';const config=laneResourceConfig(await readResourceConfig(${jsLiteral(home)}));const args=limitCommand('cargo',['test','--jobs=16'],config);publishMarker(${jsLiteral(join(home, 'initial.json'))},JSON.stringify(args));while(!fs.existsSync(${jsLiteral(join(home, 'initial.release'))}))await setTimeout(10);process.exitCode=await queuedResourceCommand(${jsLiteral(home)},${jsLiteral(probe)},args,resourceEnvironment(config),true,1);`
       );
       const broker = launch(home, [], undefined, runner);
       await broker.until(() => exists(join(home, 'initial.json')));
@@ -510,16 +513,27 @@ describe(
       const child = await script(
         home,
         'hup',
-        `const fs=require('fs');process.on('SIGHUP',()=>fs.writeFileSync(${jsLiteral(join(home, 'signal'))},'SIGHUP'));process.on('SIGTERM',()=>fs.writeFileSync(${jsLiteral(join(home, 'signal'))},'SIGTERM'));fs.writeFileSync(${jsLiteral(join(home, 'ready'))},'');const timer=setInterval(()=>{if(fs.existsSync(${jsLiteral(join(home, 'release'))})){clearInterval(timer);process.exit(0)}},10);`
+        `const fs=require('node:fs');
+${publishMarkerScript}
+const signalPath = ${jsLiteral(join(home, 'signal'))};
+process.on('SIGHUP', () => publishMarker(signalPath, 'SIGHUP'));
+process.on('SIGTERM', () => publishMarker(signalPath, 'SIGTERM'));
+fs.writeFileSync(${jsLiteral(join(home, 'hup.ready'))}, '');
+const timer = setInterval(() => {
+  if (fs.existsSync(${jsLiteral(join(home, 'hup.release'))})) {
+    clearInterval(timer);
+    process.exit(0);
+  }
+}, 10);`
       );
       const broker = launch(home, ['run', '--', 'node', child]);
-      await broker.until(() => exists(join(home, 'ready')));
+      await broker.until(() => exists(join(home, 'hup.ready')));
       broker.child.kill('SIGHUP');
       await broker.until(() => exists(join(home, 'signal')));
       expect(await readFile(join(home, 'signal'), 'utf8')).toBe('SIGHUP');
       expect(broker.child.exitCode).toBeNull();
       expect((await resourceQueueStatus(home)).owners).toHaveLength(1);
-      await writeFile(join(home, 'release'), '');
+      await fixtures.release(home, 'hup');
       expect((await broker.done).code).toBe(129);
       expect((await resourceQueueStatus(home)).owners).toHaveLength(0);
     });

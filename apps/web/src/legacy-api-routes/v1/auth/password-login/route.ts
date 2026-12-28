@@ -1,3 +1,4 @@
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import type { NextRequest } from 'next/server';
 import {
   createAuthDiagnosticCode,
@@ -27,6 +28,7 @@ export async function POST(request: NextRequest) {
       return jsonWithCors({ error: 'Invalid request body' }, { status: 400 });
     }
 
+    const finishSignIn = await trackWebIdentity(request);
     const result = await passwordLogin(parsed.data, {
       client: parsed.data.client,
       endpoint: '/api/v1/auth/password-login',
@@ -58,11 +60,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return jsonWithAuthRateLimitDiagnostics(result.body, {
+    const response = jsonWithAuthRateLimitDiagnostics(result.body, {
       policy: 'password-login',
       request,
       status: result.status,
     });
+    return result.status === 200 && parsed.data.client !== 'mobile'
+      ? finishSignIn(response)
+      : response;
   } catch (error) {
     const diagnosticCode = createAuthDiagnosticCode('password_login');
     logAuthDiagnostic({

@@ -1,0 +1,148 @@
+name: Main queue audit
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: main-queue-audit-${{ github.event_name }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Compare landed and tested trees
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 0
+          script: |
+            const { before, after, ref, sender, forced, created, deleted, commits } = context.payload;
+            const repo = context.repo;
+            const full = repo.owner + '/' + repo.repo;
+            const main = 'refs/heads/main';
+            const sha = value => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
+            function requireProof(ok, reason) {
+              if (!ok) throw new Error(reason);
+            }
+            function one(items, reason) {
+              requireProof(items.length === 1, reason);
+              return items[0];
+            }
+            async function page(method, params, field) {
+              const { data } = await method({ ...repo, ...params, per_page: 100 });
+              const rows = data[field];
+              requireProof(rows.length === data.total_count && rows.length < 100, 'Incomplete ' + field);
+              return rows;
+            }
+            async function commit(id) {
+              requireProof(sha(id), 'Invalid commit ID');
+              const { data } = await github.rest.git.getCommit({ ...repo, commit_sha: id });
+              requireProof(data.sha === id && sha(data.tree.sha), 'Missing commit tree');
+              return data;
+            }
+
+            requireProof(Number.isSafeInteger(context.payload.repository.id) && ref === main && context.sha === after && sha(before) && sha(after) &&
+              forced === false && created === false && deleted === false, 'Unsupported push');
+            requireProof(sender?.id === 118344674 && sender.type === 'Bot' && sender.login === 'github-merge-queue[bot]',
+              'Queue sender unconfirmed. Verify any authorized direct merge separately.');
+            requireProof(commits.length > 0 && commits.length <= 10 && commits.at(-1).id === after,
+              'Missing or oversized push range');
+
+            const prs = new Map();
+            let parent = before;
+            let landed;
+            for (const { id } of commits) {
+              landed = await commit(id);
+              requireProof(one(landed.parents, 'Expected squash history').sha === parent, 'Broken push range');
+              parent = id;
+              const { data } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
+                ...repo, commit_sha: id, per_page: 100
+              });
+              requireProof(data.length < 100, 'Incomplete PR associations');
+              const pr = one(data.filter(p => p.merged_at && p.merge_commit_sha === id &&
+                p.base.repo.full_name === full && p.base.ref === 'main'), 'Missing or ambiguous merged PR');
+              requireProof(Number.isSafeInteger(pr.number) && !prs.has(pr.number) && sha(pr.head.sha) &&
+                Number.isFinite(Date.parse(pr.created_at)), 'Invalid merged PR');
+              prs.set(pr.number, pr);
+            }
+
+            // Search from the creation of the newest member, never just the latest green run.
+            const since = new Date(Math.max(...Array.from(prs.values(), p => Date.parse(p.created_at)))).toISOString().replace('.000Z', 'Z');
+            const finalPR = [...prs.keys()].at(-1);
+            const branch = 'gh-readonly-queue/main/pr-' + finalPR + '-' + before;
+            const candidates = new Map();
+            async function matches(head) {
+              if (candidates.has(head)) return candidates.get(head);
+              requireProof(candidates.size < 5, 'Too many queue candidates');
+              const candidate = await commit(head);
+              const ok = candidate.tree.sha === landed.tree.sha;
+              candidates.set(head, ok);
+              return ok;
+            }
+            const runs = [];
+            for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
+              const rows = await page(github.rest.actions.listWorkflowRuns, {
+                workflow_id: file, event: 'merge_group', created: '>=' + since
+              }, 'workflow_runs');
+              const matching = [];
+              for (const row of rows) {
+                if (row.head_branch === branch && await matches(row.head_sha)) matching.push(row);
+              }
+              const run = one(matching, 'Missing or ambiguous queue run for ' + file);
+              requireProof(run.event === 'merge_group' && run.repository.full_name === full &&
+                run.head_repository.full_name === full && run.path === '.github/workflows/' + file &&
+                sha(run.head_sha) && Number.isSafeInteger(run.id) && Number.isSafeInteger(run.check_suite_id) &&
+                run.run_attempt === 1 && run.status === 'completed' && run.conclusion === 'success',
+                'Invalid queue run for ' + file);
+              runs.push(run);
+            }
+            const [test, types] = runs;
+            requireProof(test.head_sha === types.head_sha && test.head_branch === types.head_branch &&
+              test.id !== types.id && test.check_suite_id !== types.check_suite_id, 'Different queue candidates');
+            const head = test.head_sha;
+
+            for (const [run, label] of [[test, 'Test'], [types, 'Types']]) {
+              const name = 'Queue verdict: ' + label;
+              const checks = await page(github.rest.checks.listForRef, { ref: head, filter: 'all', check_name: name }, 'check_runs');
+              const check = one(checks.filter(c => c.name === name), 'Missing or duplicate ' + name);
+              const jobs = await page(github.rest.actions.listJobsForWorkflowRunAttempt, {
+                run_id: run.id, attempt_number: 1
+              }, 'jobs');
+              const job = one(jobs.filter(j => j.name === name), 'Missing or duplicate job for ' + name);
+              requireProof(job.run_id === run.id && job.head_sha === head && job.conclusion === 'success' &&
+                job.check_run_url === 'https://api.github.com/repos/' + full + '/check-runs/' + check.id &&
+                Number.isSafeInteger(check.id) && check.app.id === 15368 && check.head_sha === head && check.status === 'completed' &&
+                check.conclusion === 'success' && check.check_suite.id === run.check_suite_id &&
+                Date.parse(check.completed_at) <= Math.min(...Array.from(prs.values(), p => Date.parse(p.merged_at))),
+                'Unproven ' + name);
+              // A candidate cannot supply its own base attestation or verdict definition.
+              const blobs = [];
+              for (const revision of [before, head]) {
+                const { data } = await github.rest.repos.getContent({ ...repo, path: run.path, ref: revision });
+                requireProof(data.type === 'file' && sha(data.sha), 'Missing workflow');
+                blobs.push(data.sha);
+              }
+              requireProof(blobs[0] === blobs[1], 'Workflow changed in queue candidate');
+            }
+            const tested = await commit(head);
+            let cursor = tested;
+            for (const number of [...prs.keys()].reverse()) {
+              requireProof(cursor.message.split('\n', 1)[0].endsWith('(#' + number + ')'),
+                'Unexpected queue squash title');
+              const parent = one(cursor.parents, 'Expected a linear queue history').sha;
+              if (number === prs.keys().next().value) {
+                requireProof(parent === before, 'Wrong queue base');
+              } else {
+                cursor = await commit(parent);
+              }
+            }
+            core.info(JSON.stringify({ before, after, prs: [...prs.keys()], head, runs: runs.map(r => r.id),
+              landed: landed.tree.sha, tested: tested.tree.sha }));
+            requireProof(tested.tree.sha === landed.tree.sha, 'Landed tree differs from queue tree');

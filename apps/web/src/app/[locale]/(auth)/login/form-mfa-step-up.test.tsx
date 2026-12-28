@@ -34,6 +34,36 @@ describe('LoginForm cross-app handoff MFA step-up', () => {
     vi.unstubAllEnvs();
   });
 
+  it('completes the unmounted Worlds exchange after MFA without a platform redirect', async () => {
+    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', '');
+    const callback =
+      'https://tuturuuu.com/worlds/verify-token?nextUrl=%2Fworlds%2Fexplore%3Fstate%3Ds';
+    const destination =
+      callback + '&token=' + 'a'.repeat(64) + '&targetApp=worlds&originApp=web';
+    const challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+    mocks.createCrossAppReturnUrlWithInternalApi
+      .mockResolvedValueOnce({ code: 'MFA_REQUIRED' })
+      .mockResolvedValueOnce({ returnUrl: destination, targetApp: 'worlds' });
+    renderLoginForm(callback);
+    mocks.searchParams.set('code_challenge', challenge);
+    mocks.searchParams.set('code_challenge_method', 'S256');
+    await screen.findByText('login.two_factor_authentication');
+    await verifyTotp();
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalledWith(destination));
+    expect(mocks.replace).not.toHaveBeenCalled();
+    expect(mocks.createCrossAppReturnUrlWithInternalApi).toHaveBeenCalledTimes(
+      2
+    );
+    for (const [payload] of mocks.createCrossAppReturnUrlWithInternalApi.mock
+      .calls) {
+      expect(payload).toMatchObject({
+        returnUrl: callback,
+        codeChallenge: challenge,
+        codeChallengeMethod: 'S256',
+      });
+    }
+  });
+
   it('prompts for MFA when the mint requires it, then mints and returns to the app', async () => {
     mocks.createCrossAppReturnUrlWithInternalApi
       .mockResolvedValueOnce({ code: 'MFA_REQUIRED' })

@@ -7,6 +7,7 @@ import {
   roomName,
   verifyRoomAdmission,
 } from './admission.ts';
+import { ROOM_PROTOCOL } from './room-protocol.ts';
 import {
   consumeFrame,
   createMovementValidator,
@@ -73,6 +74,7 @@ function upgrade() {
     server,
     response: new Response(null, {
       status: 101,
+      headers: { 'Sec-WebSocket-Protocol': ROOM_PROTOCOL },
       webSocket: client,
     } as ResponseInit),
   };

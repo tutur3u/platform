@@ -16,9 +16,10 @@ const TOKEN_ORIGIN = 'https://deploy.tuturuuu.com';
 // job, so the coordinator asks GitHub anonymously for them.
 export const ANONYMOUS_ANCESTRY_PROJECTS = new Set(['tasks', 'mastermind']);
 
-// A dispatched release tag is checked for reachability from main. Its job
-// opts in through the action's release-read-token input, which only jobs with
-// a read-only token may set.
+// A dispatched release tag is checked for reachability from main when it
+// registers and before each forward write. Its job opts in through the action's
+// release-read-token input, and DC_RELEASE_READ_TOKEN on a step that runs the
+// checks itself. Only jobs with a read-only token may set either.
 const isReleaseTagDispatch = (env) =>
   env.DC_RELEASE_READ_TOKEN === 'true' &&
   env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&

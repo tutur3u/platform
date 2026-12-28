@@ -5,6 +5,25 @@
     "reviewed": "2026-12-28",
     "review_by": "2027-01-22",
     "files": [
+      "12ac59220247030efbc9fc89e1312a2403228eb8f2004eb988e6ac0ab8156a74  apps/web/src/lib/auth/password.ts",
+      "199597c0a678e248eac6048fcc4406200dbf7a3ed0738a453b19c64949827edf  apps/web/src/lib/auth/web-identity.ts",
+      "1fd37100c05de76ade5005940b53d427ee698a5fbc1bad1a7899d518c9aecac2  apps/web/src/lib/auth/worlds-return.ts",
+      "26cb03b0bf8e00e45a0c5cee94f3e4fa731163c7225698623925127c912d851a  apps/web/src/lib/auth/multi-account/vault.ts",
+      "5314b38a6331bbfe5febafea13ad34e62e11123bf88f587132159adbd70286b9  apps/web/src/lib/auth/multi-account/switch-stored-account.ts",
+      "53f5e6be6d6f58a95418e3eef1f67a882d7f1bf3bf8b82dc36a7de14c02e31d9  apps/web/src/lib/auth/local-e2e.ts",
+      "910c409f87e68a96cd12d5b2ce1c195a93e4eadbfe334bea5e340f97d7c39f5f  apps/web/src/app/api/v1/auth/cross-app-return/return-target.ts",
+      "a334220d5cc46577a1c775608bef67cfb1f3ac10ef09e4be39c096fe6d663d58  apps/web/src/lib/auth/otp.ts",
+      "b7adb134c1aff577ce1a471f13d9af3509716c4dfcca1ef4f31d23f22e0e9011  apps/web/src/app/api/v1/auth/cross-app-return/issue-return.ts",
+      "bfd137422c7813b7d2eafafb63da95d236eca65f02cea728f20718b07ea89d38  apps/web/src/lib/auth/cross-app-pkce.ts",
+      "ef5d0eb2c4552c940794445a2ed140afb61bc55db15f502b8db2d202e79071da  apps/web/src/lib/auth/recovery.ts"
+    ]
+  },
+  {
+    "scope": "Web identity checks and session transitions.",
+    "reviewer": "independent reviewer (Web identity)",
+    "reviewed": "2026-12-28",
+    "review_by": "2027-01-22",
+    "files": [
       "17921ac7403510cd566647bc8996fc23e6597375dc7bc281f6c19d019c547dcc  packages/utils/src/first-party-cors.ts",
       "8478c3a1ad961902220a1460d56f9d72198d8cb3c68df5e95477bb57d381163f  apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts",
       "d1819876e3cac465123e90c291eeb4fa72dd56904d1f1664f66945d8ba304a60  apps/web/src/lib/auth/sign-out-credentials.ts"
@@ -300,7 +319,7 @@
       "137c128c236c8b89b20db24907396bf0ecd0a9fda7ace3d6fc295dfffdeb5460  apps/web/src/lib/auth/external-session-http.ts",
       "92225052ff0c8f45be7236d7599cd06bfbd0b2fe5a9c615f324330713270a36b  apps/web/src/lib/wiki/public-share.ts",
       "6fb7be749640cd709e18b09e3292481780f0dfe5fcca79f79f428346bf518731  apps/web/src/lib/wiki/share-token.ts",
-      "bc9dfb986bfefa12319e8583316490ae204542ed4e13e9829adb595e39e37fff  packages/ai/src/generate/route.ts",
+      "f79411d9e319b010a476cff225b3e28abfd169e419b34ce1a859f5281abea6af  packages/ai/src/generate/route.ts",
       "4cbf19882f72531b5dcda19ae182e090ff55eec39a2f891e03819e2cbda92be2  packages/meet-core/src/features/call/server/chat-upload-cleanup.ts",
       "989c2a3f6b085b8c3660475b7f3696eb33e53a9a97a0e255e0d5fd1657da17ff  packages/meet-core/src/routes/api/meet-call/chat-upload-deletes/route.ts",
       "bd5b5aa1d33919c5a2ded2c18bba73e47a3ab4adbc2e066e73dad84576c11763  packages/realtime/src/meet/event-room-policy-ticket.ts",

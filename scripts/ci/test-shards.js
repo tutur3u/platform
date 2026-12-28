@@ -68,7 +68,12 @@ function planShards(packages, total) {
     weight: 0,
   }));
   const sorted = [...packages].sort(
-    (a, b) => b.weight - a.weight || a.name.localeCompare(b.name)
+    // Assign measured suites first so adding tests to an estimated suite
+    // cannot move measured workspaces between cache archives.
+    (a, b) =>
+      Number(Boolean(a.estimated)) - Number(Boolean(b.estimated)) ||
+      b.weight - a.weight ||
+      a.name.localeCompare(b.name)
   );
   for (const pkg of sorted) {
     const shard = shards.reduce((lightest, candidate) =>
@@ -93,6 +98,7 @@ function planUnitShards(root, total) {
     .filter(({ name }) => !splitMeetCore || name !== MEET_CORE)
     .map(({ name, weight }) => ({
       name,
+      estimated: durations[name] == null,
       weight: durations[name] ?? weight * 2,
     }));
   return planShards(weighted, total).map((shard, index) =>

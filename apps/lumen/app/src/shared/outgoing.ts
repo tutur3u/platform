@@ -1,6 +1,7 @@
 import { LumenError, stoppedHere } from '../errors';
 import { stoppedBeforeSending } from '../generate/chosen-model';
 import type { Generator } from '../generate/types';
+import { refuseOffline } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 
 /**
@@ -24,6 +25,7 @@ export class Outgoing {
     return async (input, init) => {
       const send = base ?? fetch;
       if (!leaves(String(input instanceof Request ? input.url : input))) return send(input, init);
+      refuseOffline();
       if (this.staysHere()) throw new LumenError('project_stays_here', 409);
       const own = new AbortController();
       const asked = init?.signal ?? (input instanceof Request ? input.signal : undefined);
@@ -54,6 +56,8 @@ export class Outgoing {
   named(generators: Generator[], leaves: (id: string) => boolean): Generator[] {
     const running = (id: string) => async <T>(work: () => Promise<T>): Promise<T> => {
       if (!leaves(id)) return work();
+      // Said here in its own words, before a key is read or a limit is counted.
+      refuseOffline();
       const [ended, here] = [this.ended, this.staysHere()];
       try { return await work(); } catch (error) {
         // Refused before any words had left, which is what it says.
@@ -63,23 +67,25 @@ export class Outgoing {
       }
     };
     return generators.map((generator) => {
+      const open = () => { if (leaves(generator.id)) refuseOffline(); };
       const { prepare, prepareStream, prepareText, room, stream } = generator;
       const run = running(generator.id);
       return {
         ...generator,
         generate: (input) => run(() => generator.generate(input)),
         ...(stream && { stream: (input, output) => run(() => stream(input, output)) }),
-        ...(prepare && { prepare: async (model) => { const go = await prepare(model); return (input) => run(() => go(input)); } }),
-        ...(prepareStream && { prepareStream: async (model) => { const go = await prepareStream(model); return (input, output) => run(() => go(input, output)); } }),
+        ...(prepare && { prepare: async (model) => { open(); const go = await prepare(model); return (input) => run(() => go(input)); } }),
+        ...(prepareStream && { prepareStream: async (model) => { open(); const go = await prepareStream(model); return (input, output) => run(() => go(input, output)); } }),
         // Loading the model comes before anything of the person's is sent.
         ...(room && { room: async (model, signal) => {
+          open();
           // Looked at before, because a project that stays here has no server elsewhere any more.
           const [left, ended] = [leaves(generator.id), this.ended];
           try { return await room(model, signal); } catch (error) {
             throw left && (this.ended !== ended || this.staysHere()) ? new LumenError('project_stays_here', 409) : error;
           }
         } }),
-        ...(prepareText && { prepareText: async (model, use) => { const go = await prepareText(model, use); return (input) => run(() => go(input)); } }),
+        ...(prepareText && { prepareText: async (model, use) => { open(); const go = await prepareText(model, use); return (input) => run(() => go(input)); } }),
       } satisfies Generator;
     });
   }

@@ -135,3 +135,30 @@ describe('Mira tool access policy coverage', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
+
+describe('Mira pictures', () => {
+  it('neither offers nor finds the picture tool, and explains why', async () => {
+    const tools = createMiraStreamTools(
+      {
+        wsId: 'workspace',
+        userId: 'user',
+        supabase: {},
+        authorizeWorkspaceTools: async () => true,
+      } as unknown as MiraToolContext,
+      () => false
+    );
+    expect(tools).not.toHaveProperty('create_image');
+    expect(tools).toHaveProperty('create_qr_code');
+
+    for (const query of ['create_image', 'draw a picture', 'tạo hình ảnh']) {
+      const found = (await invoke(tools, 'search_tools', { query })) as {
+        guidance: { guidance: string }[];
+        selectedTools: string[];
+      };
+      expect(found.selectedTools).not.toContain('create_image');
+      expect(JSON.stringify(found.guidance)).toContain(
+        'Pictures cannot be created at the moment'
+      );
+    }
+  });
+});

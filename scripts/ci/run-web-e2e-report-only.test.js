@@ -250,7 +250,8 @@ test('blocking smoke gate fails closed and isolates report-only smoke specs', (t
   const workflow = readWorkflow('e2e-smoke-report-only.yaml');
   assert.equal(workflow.jobs.e2e['continue-on-error'], undefined);
   const nightly = workflow.jobs.e2e.steps.find((step) => step.id === 'nightly');
-  assert.equal(nightly['continue-on-error'], true);
+  assert.equal(nightly['continue-on-error'], undefined);
+  assert.ok(argsFor('nightly').includes('--reporter=line,html,json'));
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-e2e-smoke-report-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

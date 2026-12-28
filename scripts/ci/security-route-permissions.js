@@ -115,7 +115,14 @@ const PUBLIC_ROUTE_ALLOWLIST = {
       'Polar payment webhook verified fail-closed via POLAR_WEBHOOK_SECRET.',
   },
   'apps/web/src/app/api/v1/auth/accounts/logout/route.ts': {
-    digest: '42c748c3c367e6baf4459598873328d9465745376341877e1810887bcd9b66af',
+    digest: 'a4122779ca3c41101f3892c7365aaf7413acc16876d318a9813d3a36dd7da022',
+    also: [
+      'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
+      'packages/utils/src/first-party-cors.ts',
+      'apps/web/src/lib/auth/multi-account/vault.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
+      'apps/web/src/lib/auth/sign-out-credentials.ts',
+    ],
     reason:
       'Logout mutation guarded by first-party origin allowlist and JSON content-type check.',
   },

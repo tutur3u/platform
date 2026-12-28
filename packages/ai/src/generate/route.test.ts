@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
   streamText: vi.fn(),
   withAiMemory: vi.fn(),
   deduct: vi.fn(),
+  planModel: null as string | null,
   reasoning: 8 as number | undefined,
+  scopes: ['gemini-2.5-flash'],
   keyLookup: null as null | { data: null; error: Record<string, unknown> },
 }));
 vi.mock('@ai-sdk/google', () => ({ google: vi.fn() }));
@@ -25,7 +27,9 @@ vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
 }));
 vi.mock('@tuturuuu/ai/credits/resolve-plan-model', () => ({
   PlanModelResolutionError: class extends Error {},
-  resolvePlanModel: async () => ({ modelId: 'google/gemini-2.5-flash' }),
+  resolvePlanModel: async (args: { requestedModel: string }) => ({
+    modelId: mocks.planModel ?? `google/${args.requestedModel}`,
+  }),
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
@@ -40,7 +44,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
               data: {
                 id: 'key-1',
                 created_by: 'user-1',
-                scopes: ['gemini-2.5-flash'],
+                scopes: mocks.scopes,
                 key_hash: 'synthetic',
               },
               error: null,
@@ -73,15 +77,20 @@ mocks.streamText.mockImplementation(
 );
 
 import { createPOST } from './route';
+import { generateThinkingConfig } from './thinking';
 
-function createRequest(accessId = 'key-1', prompt = 'Synthetic prompt') {
+function createRequest(
+  accessId = 'key-1',
+  prompt = 'Synthetic prompt',
+  configs: Record<string, unknown> = { model: 'gemini-2.5-flash' }
+) {
   return new Request('https://example.test/api/ai/generate', {
     method: 'POST',
     headers: { 'x-request-id': 'synthetic-client-content' },
     body: JSON.stringify({
       prompt,
       accessKey: { id: accessId, value: 'synthetic-key-value' },
-      configs: { wsId: 'workspace-1', model: 'gemini-2.5-flash' },
+      configs: { wsId: 'workspace-1', ...configs },
     }),
   }) as NextRequest;
 }
@@ -95,6 +104,8 @@ describe('generate output accounting', () => {
     vi.clearAllMocks();
     mocks.withAiMemory.mockReset();
     mocks.keyLookup = null;
+    mocks.planModel = null;
+    mocks.scopes = ['gemini-2.5-flash'];
     mocks.deduct.mockResolvedValue({ success: true });
     mocks.insert.mockReturnValue({
       select: () => ({
@@ -243,5 +254,119 @@ describe('generate output accounting', () => {
     expect(logged.mock.calls).toEqual([
       ['AI request failed', { errorName: 'Error', requestId }],
     ]);
+  });
+
+  // 100 input and 20 output tokens, 8 of them reasoning.
+  it.each([
+    [
+      'gemini-2.0-flash',
+      'gemini-2.5-flash-lite',
+      'gemini-2.5-flash-lite',
+      '$0.00001800',
+    ],
+    [
+      'gemini-2.0-flash-lite',
+      'gemini-2.5-flash-lite',
+      'gemini-2.0-flash-lite',
+      '$0.00001350',
+    ],
+    [
+      'gemini-2.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-flash-lite',
+      '$0.00008000',
+    ],
+    [
+      'gemini-2.5-flash-lite',
+      'gemini-2.5-flash-lite',
+      'gemini-2.5-flash-lite',
+      '$0.00001800',
+    ],
+    ['gemini-2.5-pro', 'gemini-3.8-flash', 'gemini-3.8-flash', '$0.00015000'],
+  ])('%s runs %s and is billed as %s', async (name, ran, billed, cost) => {
+    mocks.reasoning = 8;
+    mocks.scopes = [name];
+    const response = await createPOST()(
+      createRequest('key-1', 'Synthetic prompt', { model: name })
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      cost: { totalCost: cost },
+      model: ran,
+    });
+    expect(mocks.deduct).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        metadata: { model: ran, requestedModel: name },
+        modelId: billed,
+      })
+    );
+    expect(mocks.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ model_id: name })
+    );
+  });
+
+  it('never bills a plan default above the price of the sent name', async () => {
+    mocks.scopes = ['gemini-2.0-flash'];
+    mocks.planModel = 'google/gemini-3.5-flash-lite';
+    const response = await createPOST()(
+      createRequest('key-1', 'Synthetic prompt', { model: 'gemini-2.0-flash' })
+    );
+    expect(await response.json()).toMatchObject({
+      cost: { totalCost: '$0.00001800' },
+      model: 'gemini-3.5-flash-lite',
+    });
+    expect(mocks.deduct).toHaveBeenCalledWith(
+      expect.objectContaining({ modelId: 'gemini-2.0-flash' })
+    );
+  });
+
+  it.each([
+    [{}, ['gemini-2.0-flash-lite'], 200],
+    [{}, ['gemini-2.5-flash-lite'], 200],
+    [{}, ['gemini-2.5-pro'], 400],
+    [{ model: 'google/gemini-2.5-flash' }, ['gemini-2.5-flash'], 200],
+    // The right to the model behind a name is not the right to the name.
+    [{ model: 'gemini-2.0-flash' }, ['gemini-2.5-flash-lite'], 400],
+    [{ model: 'gemini-2.5-pro' }, ['gemini-2.5-flash'], 400],
+    [{ model: 'gemini-3.8-flash' }, ['gemini-2.5-pro'], 400],
+    [{ model: 'openai/gemini-2.5-flash' }, ['gemini-2.5-flash'], 400],
+    [{ model: 'gemini-2.5-flash' }, [], 400],
+  ])('checks %j against a key for %j', async (configs, scopes, status) => {
+    mocks.scopes = scopes;
+    using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await createPOST()(
+      createRequest('key-1', 'Synthetic prompt', configs)
+    );
+    expect(response.status).toBe(status);
+    expect(mocks.streamText).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    expect(mocks.deduct).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
+
+  it('runs nothing when the plan answers with a model without a price', async () => {
+    mocks.planModel = 'openai/synthetic-model';
+    using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await createPOST()(createRequest());
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'MODEL_UNAVAILABLE' });
+    expect(mocks.streamText).not.toHaveBeenCalled();
+    expect(mocks.deduct).not.toHaveBeenCalled();
+  });
+});
+
+describe('generateThinkingConfig', () => {
+  it.each([
+    ['gemini-2.5-flash-lite', undefined, { thinkingBudget: 0 }],
+    ['gemini-2.5-flash-lite', 2048, { thinkingBudget: 2048 }],
+    ['gemini-3.5-flash-lite', 0, { thinkingLevel: 'minimal' }],
+    ['gemini-3.8-flash', 0, { thinkingLevel: 'low' }],
+    ['gemini-3.8-flash', 1024, { thinkingLevel: 'low' }],
+    ['gemini-3.8-flash', 8192, { thinkingLevel: 'medium' }],
+    ['gemini-3.8-flash', 20_000, { thinkingLevel: 'high' }],
+    ['gemini-3.8-flash', -1, {}],
+  ])('gives %s with budget %s %j', (model, thinkingBudget, expected) => {
+    expect(generateThinkingConfig(model, { thinkingBudget })).toEqual({
+      includeThoughts: false,
+      ...expected,
+    });
   });
 });
