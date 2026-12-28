@@ -1,3 +1,4 @@
+const { assertCacheEnvironments } = require('./snapshot-workflow-controls');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -571,10 +572,10 @@ test('listed main CI bounds main pushes per workflow while isolating evidence ru
   }
 });
 
-test('main supersession admits no publication permissions or environments', () => {
+test('main supersession restricts environments to read-only main cache jobs', () => {
   for (const file of mainSupersession) {
     let source = fs.readFileSync(path.join(workflowRoot, file), 'utf8');
-    assert.doesNotMatch(source, /^\s+environment:/m, file);
+    assertCacheEnvironments(file, workflows[file].jobs);
     // i18n comments only on PRs.
     if (file === 'main-fast-checks.yaml')
       source = source.replace(/^      pull-requests: write$/m, '');

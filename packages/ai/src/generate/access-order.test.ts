@@ -50,7 +50,7 @@ beforeEach(() => {
     error: null,
   });
   mocks.key.mockResolvedValue(false);
-  mocks.plan.mockResolvedValue({ modelId: 'gemini-2.0-flash-lite' });
+  mocks.plan.mockResolvedValue({ modelId: 'gemini-2.5-flash-lite' });
   mocks.credits.mockResolvedValue({
     allowed: false,
     errorMessage: 'private allocation state',

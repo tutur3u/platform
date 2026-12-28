@@ -1,5 +1,6 @@
 import pins from './wave1-native-history-baseline-pins.json' with { type: 'json' };
 import { compareUrl } from './github-compare-summary.mjs';
+import { isWave1PublisherBranch } from './wave1-independent-publication.mjs';
 import { dispatchWorkflow } from './wave1-native-history-app.mjs';
 import { receiptVersionKey } from './wave1-native-publication-receipt.mjs';
 import { servingVersionId } from './wave1-production-supersede.mjs';
@@ -70,7 +71,7 @@ export function assertCoveredRun(run, baseline) {
     requireBaseline(
       run.head_sha === baseline.cutoffSha &&
         run.run_attempt === baseline.cutoffAttempt &&
-        ['main', 'production'].includes(run.head_branch),
+        isWave1PublisherBranch(run.head_branch),
       'cutoff-identity-mismatch'
     );
 }

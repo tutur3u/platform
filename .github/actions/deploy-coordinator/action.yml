@@ -83,8 +83,8 @@ inputs:
     default: ''
   release-read-token:
     description: >-
-      Begin only; 'true' sends the job's GITHUB_TOKEN so the coordinator checks
-      a dispatched release tag against main at an authenticated rate limit.
+      Begin and check; 'true' sends the job's GITHUB_TOKEN so the coordinator
+      checks a dispatched release tag against main at an authenticated rate limit.
       Only for jobs whose token is read-only.
     required: false
     default: 'false'
@@ -150,6 +150,8 @@ runs:
         DC_ARTIFACT_KIND: ${{ inputs.artifact-kind }}
         DC_ARTIFACT_ID: ${{ inputs.artifact-id }}
         DC_ARTIFACT_DIGEST: ${{ inputs.artifact-digest }}
+        GH_TOKEN: ${{ inputs.release-read-token == 'true' && github.token || '' }}
+        DC_RELEASE_READ_TOKEN: ${{ inputs.release-read-token }}
       run: node "${GITHUB_ACTION_PATH}/../../../scripts/ci/deploy-coordinator-client.mjs" check
     - if: inputs.phase == 'detach'
       shell: bash

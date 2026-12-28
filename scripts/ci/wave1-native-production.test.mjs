@@ -596,6 +596,29 @@ test('separate preflight, upload and verification steps enforce credential isola
   assert.equal(accepted.state, 'accepted-private');
   assert.equal(p.state.writes, 1);
 });
+for (const [mode, refusal] of [
+  [
+    'upload',
+    /Read credentials forbidden in upload step|needs the lease opt-in and a release tag/,
+  ],
+  ['recover', /Recovery holds only the deploy credential/],
+])
+  test(`${mode} refuses a GitHub token under either name`, async (t) => {
+    const p = setup(t);
+    const env = { ...p.env };
+    delete env.WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN;
+    delete env.GITHUB_TOKEN;
+    for (const name of ['GITHUB_TOKEN', 'GH_TOKEN'])
+      await assert.rejects(
+        p.run({
+          argv: ['calendar', sha, mode],
+          env: { ...env, [name]: 'fixture', DC_RELEASE_READ_TOKEN: 'true' },
+        }),
+        refusal
+      );
+    assert.equal(p.state.writes, 0);
+    assert.deepEqual(p.state.calls, []);
+  });
 for (const mode of ['preflight', 'upload', 'verify'])
   test(`${mode} refuses credentials belonging to another step`, async (t) => {
     const p = setup(t);

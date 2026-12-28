@@ -535,6 +535,17 @@ const guardCases = [
       'scripts/auth-guards.js',
     ],
   ],
+  [
+    'retired-ai-models',
+    [
+      'scripts/check-retired-ai-models.js',
+      'packages/ai/src/credits/retired-models.json',
+      'apps/ai/env.example',
+      'apps/hive/src/lib/hive/ai.ts',
+      'scripts/auth-guards.js',
+    ],
+    ['apps/docs/platform/ai/models.mdx', 'packages/ai/src/x.test.ts'],
+  ],
 ];
 
 for (const [id, triggers, unrelated = []] of guardCases) {

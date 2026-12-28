@@ -1,3 +1,4 @@
+const { assertCoverageTask } = require('./snapshot-workflow-controls');
 const {
   assertStagingWorkflowControls,
 } = require('./fixtures/staging-workflow-fixture.cjs');
@@ -141,24 +142,7 @@ test('Codecov workflow runs workspace package tests with coverage', () => {
     path.join(repoRoot, '.github', 'workflows', 'codecov.yaml'),
     'utf8'
   );
-  const testJob = readWorkflowJobBlock('turbo-unit-tests.yaml', 'test-shards');
-
-  assert.match(
-    testJob,
-    /uses: \.\/\.github\/actions\/run-with-turbo-remote-cache/u
-  );
-  assert.match(
-    testJob,
-    /command: node scripts\/ci\/run-test-shard\.js .* 4 --coverage/u
-  );
-  assert.match(testJob, /family: unit-tests/u);
-  assert.match(testJob, /github\.event_name != 'pull_request'/u);
-  assert.match(testJob, /github\.actor != 'dependabot\[bot\]'/u);
-  assert.doesNotMatch(
-    testJob,
-    /CI_RETRY_MAX_ATTEMPTS|run-with-backoff\.sh node/u
-  );
-  assert.doesNotMatch(testJob, /^\s+run:.*turbo:local run test/mu);
+  assertCoverageTask();
   assert.doesNotMatch(workflow, /run: bun vitest run --coverage/u);
 });
 

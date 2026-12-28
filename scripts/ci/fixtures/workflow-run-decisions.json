@@ -205,6 +205,7 @@
   "topic-delivery-foundation-contract.yaml": ["path-filters"],
   "track-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "tsrs-shadow.yaml": ["path-filters"],
+  "turbo-cache-closed-check.yaml": ["always"],
   "turbo-cache-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "turbo-unit-tests.yaml": ["path-filters", "planner-job"],
   "tutoring-absence-credit-contract.yaml": ["path-filters"],

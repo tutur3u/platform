@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureConsole } from '../../test-fixtures/provider-stream-error';
 import type { MiraToolContext } from '../mira-tools';
-import { executeConvertFileToMarkdown } from './markitdown';
+import {
+  convertFileToMarkdownWithHeldCharge,
+  executeConvertFileToMarkdown,
+} from './markitdown';
 
 const {
   commitFixedAiCreditReservationMock,
@@ -491,5 +494,100 @@ describe('executeConvertFileToMarkdown', () => {
     });
     expect(createAdminClientMock).not.toHaveBeenCalled();
     expect(reserveFixedAiCreditsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('convertFileToMarkdownWithHeldCharge', () => {
+  const convert = () =>
+    convertFileToMarkdownWithHeldCharge(
+      { url: 'https://youtu.be/dQw4w9WgXcQ' },
+      createContext()
+    );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv('MARKITDOWN_ENDPOINT_URL', 'http://markitdown:8000/markitdown');
+    vi.stubEnv('MARKITDOWN_ENDPOINT_SECRET', 'secret');
+    createAdminClientMock.mockResolvedValue({ rpc: vi.fn() });
+    reserveFixedAiCreditsMock.mockResolvedValue({
+      success: true,
+      reservationId: 'reservation-1',
+      remainingCredits: 900,
+      errorCode: null,
+    });
+    commitFixedAiCreditReservationMock.mockResolvedValue({
+      success: true,
+      remainingCredits: 900,
+    });
+    releaseFixedAiCreditReservationMock.mockResolvedValue({ success: true });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ markdown: '# Converted', title: 'T' }))
+    );
+  });
+
+  it('leaves the credits held until the caller settles them', async () => {
+    const result = await convert();
+    expect(result).toMatchObject({ ok: true, markdown: '# Converted' });
+    expect(reserveFixedAiCreditsMock).toHaveBeenCalledOnce();
+    expect(commitFixedAiCreditReservationMock).not.toHaveBeenCalled();
+    expect(releaseFixedAiCreditReservationMock).not.toHaveBeenCalled();
+
+    if (!result.ok) throw new Error('unreachable');
+    expect(await result.charge.commit()).toBe(100);
+    expect(commitFixedAiCreditReservationMock).toHaveBeenCalledOnce();
+    expect(releaseFixedAiCreditReservationMock).not.toHaveBeenCalled();
+  });
+
+  it('gives the credits back with the reason of the caller', async () => {
+    const result = await convert();
+    if (!result.ok) throw new Error('unreachable');
+    await result.charge.release('course_not_created');
+    expect(releaseFixedAiCreditReservationMock).toHaveBeenCalledExactlyOnceWith(
+      'reservation-1',
+      expect.objectContaining({ reason: 'course_not_created' }),
+      expect.anything()
+    );
+    expect(commitFixedAiCreditReservationMock).not.toHaveBeenCalled();
+  });
+
+  it('repeats a commit whose answer was lost', async () => {
+    commitFixedAiCreditReservationMock.mockRejectedValueOnce(new Error('lost'));
+    const result = await convert();
+    if (!result.ok) throw new Error('unreachable');
+    expect(await result.charge.commit()).toBe(100);
+    expect(releaseFixedAiCreditReservationMock).not.toHaveBeenCalled();
+  });
+
+  it('reports no charge and releases when the credits cannot be taken', async () => {
+    commitFixedAiCreditReservationMock.mockResolvedValue({
+      success: false,
+      errorCode: 'RESERVATION_EXPIRED',
+    });
+    using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const result = await convert();
+    if (!result.ok) throw new Error('unreachable');
+    expect(await result.charge.commit()).toBe(0);
+    expect(releaseFixedAiCreditReservationMock).toHaveBeenCalledOnce();
+  });
+
+  it('releases a failed conversion itself and names missing credits', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 502 }))
+    );
+    using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await convert()).ok).toBe(false);
+    expect(releaseFixedAiCreditReservationMock).toHaveBeenCalledOnce();
+
+    reserveFixedAiCreditsMock.mockResolvedValue({
+      success: false,
+      errorCode: 'INSUFFICIENT_CREDITS',
+    });
+    expect(await convert()).toMatchObject({
+      code: 'INSUFFICIENT_CREDITS',
+      ok: false,
+    });
+    expect(releaseFixedAiCreditReservationMock).toHaveBeenCalledOnce();
   });
 });

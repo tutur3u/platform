@@ -68,10 +68,10 @@ const domains = {
   },
   creative: {
     keywords:
-      'image qr file document convert markdown visualization render hinh anh tep tai lieu',
+      'image picture photo draw qr file document convert markdown visualization render hinh anh tep tai lieu',
     matches: /image|qr_code|convert_file|render_ui/,
     guidance:
-      'Use Markdown for code, math, diagrams, and tables. Convert attached documents when their contents are needed. Google models receive YouTube URLs as video input; do not send YouTube links to file conversion. Use image generation only for requested images.',
+      'Use Markdown for code, math, diagrams, and tables. Convert attached documents when their contents are needed. Google models receive YouTube URLs as video input; do not send YouTube links to file conversion. Pictures cannot be created at the moment: when asked for one, say so plainly in the language of the user, do not try, and do not promise when it will work.',
   },
   research: {
     keywords:
