@@ -22,7 +22,7 @@ import {
 } from './class-model';
 
 const GRID =
-  'grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]';
+  'grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]';
 
 /** Stable across siblings and a student's second parent. */
 export const familyKey = (family: ClassFamily) =>
@@ -73,7 +73,7 @@ export function ClassView({
     );
   };
   const row = (family: ClassFamily) => (
-    <li className={GRID} key={familyKey(family)}>
+    <li className={`${GRID} items-start`} key={familyKey(family)}>
       {tick(
         sendable([family], filters),
         t('by_class.choose_student', {
