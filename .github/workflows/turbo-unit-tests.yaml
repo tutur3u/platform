@@ -13,7 +13,9 @@ on:
       - 'docs/**'
       - 'apps/mobile/**'
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
+    # Opening with ready-for-ci emits both opened and labeled for one head.
+    # Only the label event should start the first validation.
+    types: [synchronize, reopened, ready_for_review, labeled, converted_to_draft]
   merge_group:
     types: [checks_requested]
   # Release-candidate dispatches give a pinned SHA its own evidence run.
