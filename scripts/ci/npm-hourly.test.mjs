@@ -32,6 +32,7 @@ test('catalog covers every stable publisher and each remains manual', () => {
     assert.doesNotMatch(yaml, /^  (push|schedule):/m);
     assert.ok(yaml.includes('uses: ./.github/workflows/npm-source.yaml'));
     assert.ok(yaml.includes('publisher: ' + file));
+    assert.ok(yaml.includes("needs.verify-source.outputs.ready == 'true'"));
     assert.match(yaml, /needs: (?:\[check-ci, verify-source\]|verify-source)/);
     for (const checkout of yaml.split('uses: actions/checkout@').slice(1)) {
       assert.ok(
@@ -241,7 +242,11 @@ test('disabled workflows and exhausted retries leave other packages eligible', a
   const summary = [];
   options.summary = (line) => summary.push(line);
   const failure = { head_sha: sha, status: 'completed', conclusion: 'failure' };
-  const runs = [{ ...failure, head_sha: other }, failure];
+  const runs = [
+    { ...failure, head_sha: other },
+    failure,
+    { ...failure, conclusion: 'success' },
+  ];
   options.api = (path, ...args) => {
     if (path.endsWith('release-sdk-dev.yaml'))
       return { state: 'disabled_manually' };
@@ -335,12 +340,33 @@ test('two newer commits between selection and verification preserve a green main
   const third = 'c'.repeat(40);
   let head = sha;
   let jobs = greenJobs();
+  let newer = false;
   let parents = [{ sha }];
   const api = (path, ...args) => {
     if (path === 'commits/main') return { sha: head };
     if (path === 'git/commits/' + third)
       return { sha: third, parents: [{ sha: other }] };
     if (path === 'git/commits/' + other) return { sha: other, parents };
+    if (path.includes('release-sdk-package.yaml/runs'))
+      return { workflow_runs: [], total_count: 0 };
+    if (path.startsWith('compare/'))
+      return {
+        status: 'ahead',
+        merge_base_commit: { sha },
+        ahead_by: 1,
+        behind_by: 0,
+      };
+    if (newer && path.includes('head_sha=' + other))
+      return {
+        workflow_runs: [
+          {
+            id: 42,
+            head_sha: other,
+            status: 'completed',
+            conclusion: 'success',
+          },
+        ],
+      };
     if (path.includes('head_sha=' + sha))
       return {
         workflow_runs: [
@@ -361,7 +387,11 @@ test('two newer commits between selection and verification preserve a green main
     'release-independent-package.yaml',
   ]);
   head = third;
-  verifySource(selected, api);
+  const publisher = 'release-sdk-package.yaml';
+  assert.equal(verifySource(selected, api, publisher), true);
+  newer = true;
+  assert.equal(verifySource(selected, api, publisher), false);
+  newer = false;
   sent.length = 0;
   await schedule({ ...options, history: () => selected });
   assert.deepEqual(sent, []);
@@ -380,7 +410,7 @@ test('two newer commits between selection and verification preserve a green main
   );
 });
 
-test('unreachable sources stop after thirty first parents', () => {
+test('verification allows room for two newer first parents', () => {
   let calls = 0;
   const ref = (i) => i.toString(16).padStart(40, '0');
   assert.throws(
@@ -393,5 +423,45 @@ test('unreachable sources stop after thirty first parents', () => {
       }),
     /first-parent/
   );
-  assert.equal(calls, 29);
+  assert.equal(calls, 31);
+});
+
+test('a newer source completes a partial publication after its dependency is visible', async () => {
+  const visible = new Set(['tuturuuu']);
+  const delivered = [];
+  for (const source of [sha, other, other]) {
+    const { options, sent } = fixture();
+    const api = options.api;
+    options.sha = source;
+    options.history = (file) =>
+      file === 'release-sdk-dev.yaml' ? source : null;
+    options.exists = async (name, version) => {
+      assert.equal(version, '1.0.0');
+      return visible.has(name);
+    };
+    options.api = (path, ...args) => {
+      if (path === 'commits/main') return { sha: source };
+      if (path.endsWith('/dispatches')) {
+        assert.equal(args.at(-1), 'inputs[source_sha]=' + source);
+        sent.push(path.split('/')[2]);
+        return;
+      }
+      return api(path, ...args);
+    };
+    await schedule(options);
+    for (const file of sent) {
+      if (source === sha && file === 'release-independent-package.yaml')
+        continue;
+      const name = file.slice(8, -13);
+      if (name === 'consumer') assert.ok(visible.has('dep'));
+      assert.ok(!visible.has(name));
+      visible.add(name);
+      delivered.push([name, source]);
+    }
+  }
+  assert.deepEqual(delivered, [
+    ['dep', sha],
+    ['consumer', other],
+    ['independent', other],
+  ]);
 });

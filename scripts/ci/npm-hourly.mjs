@@ -42,12 +42,12 @@ export function green(sha, api) {
 
 // Walk first parents, never a side branch merged into main. A failed lookup
 // aborts selection rather than treating an unknown check as a red one.
-export function newestGreen(tip, api, eligible = green) {
+export function newestGreen(tip, api, eligible = green, limit = 30) {
   let sha = tip;
-  for (let count = 0; sha && count < 30; count++) {
+  for (let count = 0; sha && count < limit; count++) {
     assert.match(sha, /^[a-f0-9]{40}$/);
     if (eligible(sha, api)) return sha;
-    if (count === 29) break;
+    if (count + 1 === limit) break;
     const commit = api('git/commits/' + sha);
     assert.equal(commit.sha, sha);
     sha = commit.parents[0]?.sha;
@@ -61,15 +61,27 @@ function requireMainSource(sha, api) {
   const tip = api('commits/main').sha;
   assert.match(tip, /^[a-f0-9]{40}$/);
   assert.equal(
-    newestGreen(tip, api, (candidate) => candidate === sha),
+    newestGreen(tip, api, (candidate) => candidate === sha, 32),
     sha,
     'Source must remain on the first-parent history of main'
   );
 }
 
-export function verifySource(sha, api) {
+export function verifySource(sha, api, publisher) {
   requireMainSource(sha, api);
   assert.ok(green(sha, api), 'Selected source must still pass release checks');
+  if (publisher) {
+    assert.ok(
+      advances(lastPublished(publisher, api), sha, api),
+      'Source must advance the published commit'
+    );
+  }
+  const selected = newestGreen(api('commits/main').sha, api, green, 32);
+  assert.ok(selected, 'No verified main source');
+  if (selected === sha) return true;
+  assert.ok(advances(sha, selected, api), 'Expected newer main source');
+  console.log('Newer npm source ready');
+  return false;
 }
 
 export function runSource(run) {
@@ -219,10 +231,9 @@ export async function schedule({
     // A stable manifest version is immutable within one commit.
     const attempts = runs.filter((run) => runSource(run) === sha);
     if (
-      attempts.some(
+      attempts.filter(
         (run) => run.conclusion === 'failure' || run.conclusion === 'timed_out'
-      ) &&
-      attempts.length >= 2
+      ).length >= 2
     ) {
       const line = `${label} at ${sha}: automatic retry limit reached (${file})`;
       console.log(line);
@@ -277,6 +288,7 @@ if (import.meta.main) {
   const mode = process.argv[2];
   if (mode === 'verify' && !sha) {
     console.log('Manual release from main');
+    appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
   } else {
     if (mode === 'select') {
       const selected = newestGreen(github('commits/main').sha, github);
@@ -284,13 +296,11 @@ if (import.meta.main) {
         appendFileSync(process.env.GITHUB_OUTPUT, `sha=${selected}\n`);
       else console.log('Waiting for successful checks on main');
     } else {
-      verifySource(sha, github);
       if (mode === 'verify') {
-        assert.ok(
-          advances(lastPublished(PUBLISHER, github), sha, github),
-          'Source must advance the published commit'
-        );
-      } else {
+        assert.ok(PUBLISHER);
+        const ready = verifySource(sha, github, PUBLISHER);
+        appendFileSync(process.env.GITHUB_OUTPUT, 'ready=' + ready + '\n');
+      } else if (verifySource(sha, github)) {
         assert.equal(mode, 'dispatch');
         const repoRoot = resolve('npm-source');
         assert.equal(
