@@ -116,7 +116,7 @@ jobs:
         with:
           node-version: 24
       - name: Restore Turbo task snapshot
-        if: vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
         continue-on-error: true
         timeout-minutes: 3
         uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
@@ -148,7 +148,7 @@ jobs:
           token: ''
           team: ''
       - name: Save Turbo task snapshot
-        if: vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
         continue-on-error: true
         timeout-minutes: 3
         uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
@@ -181,7 +181,7 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
       github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
-      github.run_attempt == 1 && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
       needs.build.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     environment: turbo-cache-main
@@ -240,7 +240,7 @@ jobs:
   fetch-snapshots:
     needs: affected
     if: >-
-      (needs.affected.outputs.apps != '[]' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      (needs.affected.outputs.apps != '[]' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
       github.repository == 'tutur3u/platform' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:

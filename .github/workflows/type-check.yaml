@@ -35,6 +35,10 @@ jobs:
   # Push, dispatch and generated-branch variant: keeps the Turbo credentials and
   # always runs on a hosted runner, never the PR pool.
   type-check:
+    outputs:
+      candidate: ${{ steps.pilot_upload.outputs.artifact-id }}
+      inventory: ${{ steps.pilot.outputs.inventory }}
+      elapsed: ${{ steps.pilot.outputs.elapsed }}
     needs: [fetch-snapshots, plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
@@ -127,7 +131,7 @@ jobs:
         run: node --test --test-reporter=tap scripts/ci/type-check-inline-workflow.test.js
 
       - name: Restore Turbo task snapshot
-        if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
         continue-on-error: true
         timeout-minutes: 3
         uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
@@ -180,22 +184,46 @@ jobs:
         id: compile
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         env:
+          TURBO_FORCE: ${{ vars.TURBO_PILOT_PUBLIC_KEY != '' && github.event_name == 'push' && github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          PILOT_SUMMARY: ${{ vars.TURBO_PILOT_PUBLIC_KEY != '' && github.event_name == 'push' && github.ref == 'refs/heads/main' && '--summarize' || '' }}
           TYPECHECK_FILTERS: "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && '--filter=!@tuturuuu/tanstack-web' || (needs.plan.result != 'success' && '--filter=!@tuturuuu/tanstack-web') || needs.plan.outputs.filters || '--filter=!@tuturuuu/tanstack-web' }}"
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           # The TanStack Start migration is paused; keep maintained workspace
           # type checks active without scheduling its package. --continue=always
           # reports every workspace's errors in one run; any failure still fails.
-          command: bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS
+          command: bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS $PILOT_SUMMARY
 
       - name: Save Turbo task snapshot
-        if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
         continue-on-error: true
         timeout-minutes: 3
         uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
         with:
           family: type-check
           phase: save
+
+      - name: Stage the fresh Type Check for comparison
+        id: pilot
+        if: steps.compile.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled'
+        continue-on-error: true
+        env:
+          SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
+          SNAPSHOT_FIRST_RUN: ${{ vars.TURBO_SNAPSHOT_TYPE_FIRST_RUN }}
+          SNAPSHOT_START_UTC: ${{ vars.TURBO_SNAPSHOT_START_UTC }}
+          SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_PILOT_PUBLIC_KEY }}
+          SNAPSHOT_FAMILY: type-check
+        run: node scripts/ci/turbo-snapshot-pilot.js stage
+      - id: pilot_upload
+        if: steps.pilot.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pilot-candidate
+          path: .turbo/pilot-candidate
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Report skipped type check
         if: (needs.plan.result == 'success' && needs.plan.outputs.run == 'false' && (github.event_name != 'push' || github.ref != 'refs/heads/main')) || steps.check_config.outputs.should_run != 'true' || steps.release_relevance.outputs.run_checks != 'true'
@@ -300,7 +328,7 @@ jobs:
         run: node --test --test-reporter=tap scripts/ci/type-check-inline-workflow.test.js
 
       - name: Restore Turbo task snapshot
-        if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
         continue-on-error: true
         timeout-minutes: 3
         uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
@@ -353,22 +381,46 @@ jobs:
         id: compile
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         env:
+          TURBO_FORCE: ${{ vars.TURBO_PILOT_PUBLIC_KEY != '' && github.event_name == 'push' && github.ref == 'refs/heads/main' && 'true' || 'false' }}
+          PILOT_SUMMARY: ${{ vars.TURBO_PILOT_PUBLIC_KEY != '' && github.event_name == 'push' && github.ref == 'refs/heads/main' && '--summarize' || '' }}
           TYPECHECK_FILTERS: "${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && '--filter=!@tuturuuu/tanstack-web' || (needs.plan.result != 'success' && '--filter=!@tuturuuu/tanstack-web') || needs.plan.outputs.filters || '--filter=!@tuturuuu/tanstack-web' }}"
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           # The TanStack Start migration is paused; keep maintained workspace
           # type checks active without scheduling its package. --continue=always
           # reports every workspace's errors in one run; any failure still fails.
-          command: bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS
+          command: bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS $PILOT_SUMMARY
 
       - name: Save Turbo task snapshot
-        if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
         continue-on-error: true
         timeout-minutes: 3
         uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
         with:
           family: type-check
           phase: save
+
+      - name: Stage the fresh Type Check for comparison
+        id: pilot
+        if: steps.compile.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled'
+        continue-on-error: true
+        env:
+          SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
+          SNAPSHOT_FIRST_RUN: ${{ vars.TURBO_SNAPSHOT_TYPE_FIRST_RUN }}
+          SNAPSHOT_START_UTC: ${{ vars.TURBO_SNAPSHOT_START_UTC }}
+          SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_PILOT_PUBLIC_KEY }}
+          SNAPSHOT_FAMILY: type-check
+        run: node scripts/ci/turbo-snapshot-pilot.js stage
+      - id: pilot_upload
+        if: steps.pilot.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pilot-candidate
+          path: .turbo/pilot-candidate
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
 
       - name: Report skipped type check
         if: (needs.plan.result == 'success' && needs.plan.outputs.run == 'false' && (github.event_name != 'push' || github.ref != 'refs/heads/main')) || steps.check_config.outputs.should_run != 'true' || steps.release_relevance.outputs.run_checks != 'true'
@@ -401,21 +453,25 @@ jobs:
   publish-snapshots:
     needs: type-check
     if: >-
-      (github.event_name != 'merge_group' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
       github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
-      github.run_attempt == 1 && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
-      needs.type-check.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
-    runs-on: ubuntu-latest
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' &&
+      needs.type-check.result == 'success' && needs.type-check.outputs.candidate != ''
     environment: turbo-cache-main
+    outputs:
+      signed: ${{ steps.save.outputs.artifact-id }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 5
     continue-on-error: true
     env:
+      SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
+      SNAPSHOT_FIRST_RUN: ${{ vars.TURBO_SNAPSHOT_TYPE_FIRST_RUN }}
+      SNAPSHOT_START_UTC: ${{ vars.TURBO_SNAPSHOT_START_UTC }}
+      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_PILOT_PUBLIC_KEY }}
       SNAPSHOT_FAMILY: type-check
-      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -423,6 +479,7 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /scripts/ci/turbo-snapshot-pilot.js
             /scripts/ci/turbo-snapshot.js
             /scripts/ci/turbo-snapshot-archive.js
             /scripts/ci/turbo-snapshot-transfer.js
@@ -430,52 +487,51 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Download this run's candidate
-        id: candidate
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: turbo-candidate-type-check-${{ github.run_attempt }}
+          name: pilot-candidate
           path: .turbo/candidate-type-check
-      - name: Sign complete tasks
-        if: steps.candidate.outcome == 'success'
-        id: signed
+      - id: window
+        run: node scripts/ci/turbo-snapshot-pilot.js check
+      - id: signed
+        if: steps.window.outputs.ready == 'true'
         env:
           SNAPSHOT_PHASE: publish
           SNAPSHOT_SIGNING_KEY: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_SIGNING_KEY || '' }}
         run: node scripts/ci/turbo-snapshot.js
-      - name: Save verified baseline for GitHub runners
-        if: >-
-          github.ref == 'refs/heads/main' &&
-          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-          steps.signed.outputs.ready == 'true'
-        continue-on-error: true
+      - id: save
+        if: steps.signed.outputs.ready == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: turbo-snapshot-type-check
+          name: pilot-signed
           path: .turbo/snapshot-main/snapshot.json
-          retention-days: 3
           include-hidden-files: true
+          retention-days: 1
           if-no-files-found: error
 
   mirror-snapshots:
     needs: publish-snapshots
     if: >-
-      (github.event_name != 'merge_group' &&
-      github.event_name == 'push' &&
-      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
       github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
-      github.run_attempt == 1 && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
-      vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' && needs.publish-snapshots.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
-    runs-on: ubuntu-latest
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' &&
+      needs.publish-snapshots.outputs.signed != ''
     environment: turbo-cache-main
+    outputs:
+      elapsed: ${{ steps.roundtrip.outputs.transport }}
+      result: ${{ steps.save.outputs.artifact-id }}
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     timeout-minutes: 5
     continue-on-error: true
     env:
+      SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
+      SNAPSHOT_FIRST_RUN: ${{ vars.TURBO_SNAPSHOT_TYPE_FIRST_RUN }}
+      SNAPSHOT_START_UTC: ${{ vars.TURBO_SNAPSHOT_START_UTC }}
+      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_PILOT_PUBLIC_KEY }}
       SNAPSHOT_FAMILY: type-check
-      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -483,84 +539,95 @@ jobs:
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /scripts/ci/turbo-snapshot-pilot.js
             /scripts/ci/turbo-snapshot.js
             /scripts/ci/turbo-snapshot-archive.js
             /scripts/ci/turbo-snapshot-transfer.js
-      - name: Download the signed snapshot from this run
-        id: signed
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          name: turbo-snapshot-type-check
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pilot-signed
           path: .turbo/outgoing
-      - name: Mirror the signed baseline when enabled
-        if: steps.signed.outcome == 'success' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled'
-        timeout-minutes: 1
+      - id: window
+        run: node scripts/ci/turbo-snapshot-pilot.js check
+      - id: roundtrip
+        if: steps.window.outputs.ready == 'true'
+        timeout-minutes: 2
         env:
-          SNAPSHOT_FIRST_RUN: ${{ vars.TURBO_SNAPSHOT_TYPE_FIRST_RUN }}
-          SNAPSHOT_START_UTC: ${{ vars.TURBO_SNAPSHOT_START_UTC }}
-          SNAPSHOT_METHOD: PUT
-          SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
           SNAPSHOT_ACCESS_ID: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_ID || '' }}
           SNAPSHOT_ACCESS_SECRET: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_SECRET || '' }}
           SNAPSHOT_WORKER_TOKEN: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_WORKER_TOKEN || '' }}
-        run: node scripts/ci/turbo-snapshot-transfer.js
-
-  recover-snapshots:
-    if: >-
-      (github.event_name != 'merge_group' &&
-      github.event_name == 'workflow_dispatch' &&
-      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
-      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
-      github.run_attempt == 1 && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
-      vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' && vars.TURBO_SNAPSHOT_RECOVERY == 'enabled' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
-    runs-on: ubuntu-latest
-    environment: turbo-cache-main
-    permissions:
-      contents: read
-    timeout-minutes: 5
-    continue-on-error: true
-    env:
-      SNAPSHOT_FAMILY: type-check
-      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /scripts/ci/turbo-snapshot.js
-            /scripts/ci/turbo-snapshot-archive.js
-            /scripts/ci/turbo-snapshot-transfer.js
-      - name: Recover a signed baseline for subsequent runs
-        id: recovered
-        timeout-minutes: 1
-        env:
-          SNAPSHOT_FIRST_RUN: ${{ vars.TURBO_SNAPSHOT_TYPE_FIRST_RUN }}
-          SNAPSHOT_START_UTC: ${{ vars.TURBO_SNAPSHOT_START_UTC }}
-          SNAPSHOT_METHOD: GET
-          SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
-          SNAPSHOT_ACCESS_ID: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_ID || '' }}
-          SNAPSHOT_ACCESS_SECRET: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_ACCESS_SECRET || '' }}
-          SNAPSHOT_WORKER_TOKEN: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_WORKER_TOKEN || '' }}
-        run: node scripts/ci/turbo-snapshot-transfer.js
-      - name: Save verified baseline for GitHub runners
-        if: >-
-          github.ref == 'refs/heads/main' &&
-          github.event_name == 'workflow_dispatch' &&
-          steps.recovered.outputs.ready == 'true'
-        continue-on-error: true
+        run: node scripts/ci/turbo-snapshot-pilot.js roundtrip
+      - id: save
+        if: steps.roundtrip.outputs.ready == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: turbo-snapshot-type-check
-          path: .turbo/snapshot-main/snapshot.json
-          retention-days: 3
+          name: pilot-returned
+          path: .turbo/pilot-result
           include-hidden-files: true
+          retention-days: 1
           if-no-files-found: error
+
+  compare-snapshots:
+    needs: [mirror-snapshots, type-check]
+    if: >-
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' &&
+      needs.mirror-snapshots.outputs.result != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    continue-on-error: true
+    env:
+      SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
+      SNAPSHOT_FIRST_RUN: ${{ vars.TURBO_SNAPSHOT_TYPE_FIRST_RUN }}
+      SNAPSHOT_START_UTC: ${{ vars.TURBO_SNAPSHOT_START_UTC }}
+      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_PILOT_PUBLIC_KEY }}
+      SNAPSHOT_FAMILY: type-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: window
+        run: node scripts/ci/turbo-snapshot-pilot.js check
+      - uses: ./.github/actions/setup-bun-with-retry
+        if: steps.window.outputs.ready == 'true'
+        with:
+          bun-version: 1.4.4
+      - name: Install comparison dependencies
+        if: steps.window.outputs.ready == 'true'
+        run: bun install --frozen-lockfile
+      - name: Build comparison dependencies
+        if: steps.window.outputs.ready == 'true'
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: bun turbo:local run build --concurrency=4 --filter=@tuturuuu/types --filter=@tuturuuu/supabase --filter=@tuturuuu/internal-api --filter=@tuturuuu/masonry
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.window.outputs.ready == 'true'
+        with:
+          name: pilot-returned
+          path: .turbo/pilot-result
+      - if: steps.window.outputs.ready == 'true'
+        env:
+          FRESH_INVENTORY: ${{ needs.type-check.outputs.inventory }}
+          FRESH_MS: ${{ needs.type-check.outputs.elapsed }}
+          TRANSPORT_MS: ${{ needs.mirror-snapshots.outputs.elapsed }}
+        run: node scripts/ci/turbo-snapshot-pilot.js compare
+
   fetch-snapshots:
     if: >-
-      (vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      (vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
       github.repository == 'tutur3u/platform' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:

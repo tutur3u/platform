@@ -1,0 +1,143 @@
+// A shadow comparison never supplies an artifact to the required checks.
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { policy, codeDigest, pack, restore } = require('./turbo-snapshot');
+const { inWindow, transfer } = require('./turbo-snapshot-transfer');
+
+function allowed(env, event) {
+  return (
+    policy(env, event) === 'main' &&
+    env.GITHUB_EVENT_NAME === 'push' &&
+    env.GITHUB_RUN_ATTEMPT === '1' &&
+    env.RUNNER_ENVIRONMENT === 'github-hosted' &&
+    env.GITHUB_WORKFLOW_REF ===
+      'tutur3u/platform/.github/workflows/type-check.yaml@refs/heads/main' &&
+    env.SNAPSHOT_TRANSFER === 'enabled' &&
+    env.SNAPSHOT_FAMILY === 'type-check' &&
+    Boolean(env.SNAPSHOT_PUBLIC_KEY) &&
+    inWindow(env)
+  );
+}
+
+function summary(dir, restored = new Set()) {
+  const names = fs.readdirSync(dir).filter((n) => n.endsWith('.json'));
+  if (names.length !== 1) throw new Error('Expected one run summary');
+  const { execution, tasks } = JSON.parse(
+    fs.readFileSync(path.join(dir, names[0]), 'utf8')
+  );
+  if (
+    execution.exitCode !== 0 ||
+    execution.failed ||
+    tasks.length === 0 ||
+    tasks.some((t) => t.execution?.exitCode !== 0)
+  )
+    throw new Error('Incomplete type check');
+  const hits = tasks.filter((t) => t.cache.status === 'HIT');
+  if (
+    hits.some((t) => !restored.has(t.hash) || !t.cache.local || t.cache.remote)
+  )
+    throw new Error('Unattributed cache hit');
+  const list = tasks.map((t) => [t.taskId, t.hash]).sort();
+  return {
+    inventory: createHash('sha256').update(JSON.stringify(list)).digest('hex'),
+    hits: hits.length,
+    ms: execution.endTime - execution.startTime,
+  };
+}
+
+async function pilot(env, phase) {
+  const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  const current = () => allowed(env, event);
+  if (!current()) return;
+  const output = (key, value) =>
+    fs.appendFileSync(env.GITHUB_OUTPUT, key + '=' + value + '\n');
+  const source = '.turbo/pilot-result';
+  const family = 'type-check';
+  if (phase === 'stage') {
+    const fresh = summary('.turbo/runs');
+    const target = '.turbo/pilot-candidate';
+    fs.mkdirSync(target);
+    if (
+      !pack({
+        source: '.turbo/cache',
+        target,
+        family,
+        scope: 'main',
+        stageOnly: true,
+      })
+    )
+      return;
+    output('inventory', fresh.inventory);
+    output('elapsed', fresh.ms);
+  } else if (phase === 'roundtrip') {
+    const start = Date.now();
+    if (!(await transfer({ ...env, SNAPSHOT_METHOD: 'PUT' }, event))) return;
+    if (
+      !(await transfer(
+        { ...env, SNAPSHOT_METHOD: 'GET' },
+        event,
+        fetch,
+        source
+      ))
+    )
+      return;
+    const bundle = fs.readFileSync(source + '/snapshot.json');
+    if (!bundle.equals(fs.readFileSync('.turbo/outgoing/snapshot.json')))
+      return;
+    output('transport', Date.now() - start);
+  } else if (phase === 'compare') {
+    const start = Date.now();
+    const target = '.turbo/pilot-cache';
+    if (fs.existsSync(target))
+      throw new Error('Comparison cache already exists');
+    const restored = restore({
+      source,
+      target,
+      family,
+      scope: 'main',
+      publicKey: env.SNAPSHOT_PUBLIC_KEY,
+      code: codeDigest(),
+    });
+    if (!current()) return;
+    execFileSync(
+      'bun',
+      [
+        'turbo:local',
+        'run',
+        'type-check',
+        '--continue=always',
+        '--concurrency=2',
+        '--log-order=stream',
+        '--filter=!@tuturuuu/tanstack-web',
+        '--summarize',
+      ],
+      { stdio: 'inherit', env: { ...env, TURBO_CACHE_DIR: target } }
+    );
+    if (!current()) return;
+    const warm = summary('.turbo/runs', restored);
+    if (warm.inventory !== env.FRESH_INVENTORY)
+      throw new Error('Task list or inputs changed');
+    const ms =
+      Number(env.FRESH_MS) - Number(env.TRANSPORT_MS) - (Date.now() - start);
+    if (!Number.isFinite(ms)) throw new Error('Missing comparison timing');
+    fs.appendFileSync(
+      env.GITHUB_STEP_SUMMARY,
+      'Cloudflare entries reused: ' +
+        warm.hits +
+        '. GitHub cache hits: 0. Fresh Type Check: ' +
+        env.FRESH_MS +
+        ' ms. Comparison saving including transfer and restore: ' +
+        (ms / 60000).toFixed(2) +
+        ' min. Required run saved 0 min.\n'
+    );
+  } else if (phase !== 'check') throw new Error('Unknown pilot phase');
+  if (current()) output('ready', 'true');
+}
+module.exports = { allowed, summary };
+if (require.main === module)
+  pilot(process.env, process.argv[2]).catch(() => {
+    console.error('Pilot incomplete. No comparison accepted.');
+    process.exitCode = 1;
+  });

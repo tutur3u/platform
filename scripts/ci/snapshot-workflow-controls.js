@@ -12,12 +12,7 @@ function assertCacheEnvironments(file, jobs) {
       ].includes(file),
       file
     );
-    assert.ok(
-      ['publish-snapshots', 'mirror-snapshots', 'recover-snapshots'].includes(
-        id
-      ),
-      id
-    );
+    assert.ok(['publish-snapshots', 'mirror-snapshots'].includes(id), id);
     assert.equal(job.environment, 'turbo-cache-main');
     assert.deepEqual(job.permissions, { contents: 'read' });
     assert.equal(job['runs-on'], 'ubuntu-latest');
@@ -25,7 +20,7 @@ function assertCacheEnvironments(file, jobs) {
     assert.ok(job.if.includes("github.repository == 'tutur3u/platform'"));
     assert.ok(
       job.if.includes(
-        id === 'mirror-snapshots'
+        file === 'type-check.yaml'
           ? "github.event_name == 'push'"
           : "github.event_name == 'workflow_dispatch'"
       )

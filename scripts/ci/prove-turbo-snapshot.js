@@ -107,7 +107,7 @@ async function prove() {
     GITHUB_ACTOR: 'fixture',
     GITHUB_TRIGGERING_ACTOR: 'fixture',
     GITHUB_REF: 'refs/heads/main',
-    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_EVENT_NAME: 'push',
     GITHUB_RUN_ATTEMPT: '1',
     GITHUB_RUN_NUMBER: '1',
     RUNNER_ENVIRONMENT: 'github-hosted',

@@ -371,7 +371,7 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
     ...main,
     RUNNER_TEMP: path.dirname(save.source),
     GITHUB_RUN_NUMBER: '1000',
-    SNAPSHOT_FIRST_RUN: '901',
+    SNAPSHOT_FIRST_RUN: '951',
     SNAPSHOT_START_UTC: new Date(Date.now() - 60000)
       .toISOString()
       .replace(/\.\d{3}Z$/, 'Z'),
@@ -414,11 +414,11 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
     pr,
     { GITHUB_RUN_ATTEMPT: '2' },
     { SNAPSHOT_TRANSFER: '' },
-    { SNAPSHOT_FIRST_RUN: '900' },
+    { SNAPSHOT_FIRST_RUN: '950' },
     { SNAPSHOT_FIRST_RUN: '1001' },
     { SNAPSHOT_START_UTC: '2000-01-01T00:00:00Z' },
     { SNAPSHOT_START_UTC: '' },
-    { SNAPSHOT_METHOD: 'GET' },
+    { GITHUB_EVENT_NAME: 'workflow_dispatch' },
     { RUNNER_ENVIRONMENT: 'self-hosted' },
     { SNAPSHOT_ACCESS_SECRET: '' },
     { GITHUB_WORKFLOW_REF: 'other' },
@@ -431,10 +431,20 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
     );
   }
   assert.equal(calls, 0);
+  const clock = Date.now();
+  const mockClock = t.mock.method(Date, 'now', () => clock);
+  const copy = fs.copyFileSync;
+  const pause = t.mock.method(fs, 'copyFileSync', (...args) => {
+    mockClock.mock.mockImplementation(() => clock + 86400000);
+    return copy(...args);
+  });
+  assert.equal(await transfer(env, event, send, save.target), false);
+  assert.equal(calls, 0);
+  pause.mock.restore();
+  mockClock.mock.restore();
   assert.ok(await transfer(env, event, send, save.target));
   const get = {
     ...env,
-    GITHUB_EVENT_NAME: 'workflow_dispatch',
     SNAPSHOT_METHOD: 'GET',
   };
   assert.ok(await transfer(get, event, send, load.target));

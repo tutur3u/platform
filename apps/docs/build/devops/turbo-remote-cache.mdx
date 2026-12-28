@@ -128,32 +128,40 @@ Existing Cloudflare resources to verify before cutover
   recover an outage.
 - Custom domain `cache.tuturuuu.com` on the Worker.
 
-The repository variable `TURBO_SNAPSHOT_PUBLIC_KEY` enables signed GitHub
-snapshots. The protected environment holds `TURBO_SNAPSHOT_SIGNING_KEY`.
-Set `TURBO_SNAPSHOT_TRANSFER` to `enabled` only after confirming the service
-identity, endpoint and budget controls. Type Check and unit tests can then
-mirror signed main results to the Worker. A manual main run with
-`TURBO_SNAPSHOT_RECOVERY` also set to `enabled` can recover a verified
-baseline for subsequent runs. The transfer step receives
-`TURBO_SNAPSHOT_ACCESS_ID`, `TURBO_SNAPSHOT_ACCESS_SECRET` and
-`TURBO_SNAPSHOT_WORKER_TOKEN`. The isolated disabled-service check receives only
-the two Access values. It checks an anonymous refusal and the disabled
-response before any artifact transfer. Transfer failures leave ordinary
-checks intact.
+### Type Check comparison
 
-The transfer pilot requires a UTC start in `TURBO_SNAPSHOT_START_UTC`
-(whole seconds, ISO 8601 with a trailing Z) and a first workflow run number
-for each workflow in `TURBO_SNAPSHOT_TYPE_FIRST_RUN` and
-`TURBO_SNAPSHOT_UNIT_FIRST_RUN`. Each window closes after 100 workflow
-numbers or 24 hours, whichever comes first. Only the first attempt can send.
-A push can mirror and a manual dispatch can recover. With four test groups
-and one type check the two windows allow at most 500 workflow requests,
-including refusals. The disabled check uses one separately selected
-`TURBO_SNAPSHOT_PROBE_RUN` and makes two requests. Do not roll the
-windows forward automatically. Disable `TURBO_SNAPSHOT_TRANSFER` to stop
-new transfers and block the host before the Worker to stop pending traffic.
-These bounds apply to the configured workflows. Verify ingress separately
-before routing any traffic. Signing jobs never receive transport credentials.
+Keep the general `TURBO_SNAPSHOT_PUBLIC_KEY` unset. The comparison uses
+`TURBO_PILOT_PUBLIC_KEY` only. While it is set, regular snapshot jobs,
+PR restores, queue restores and the disabled probe stay off. Main runs the
+required Type Check without reading cached results. Only a successful first
+push attempt on main may supply a candidate. Signing and transfer run in
+separate main-only jobs. Neither the required verdict nor a release consumes
+the comparison. Recovery is disabled.
+
+Before enabling transfer, restrict the host to service authentication before
+Worker invocation, verify all alternate addresses are closed and exercise
+the edge block. The disabled probe requires a single
+`TURBO_SNAPSHOT_PROBE_RUN` with transfer disabled and no pilot key. Remove
+the probe grant before opening the window. Use a single expiring service
+identity, a Worker token restricted to the pilot prefix and a dedicated
+snapshot key pair. Keep the private values in the main-only environment.
+
+`TURBO_SNAPSHOT_START_UTC` uses ISO 8601 whole seconds ending in Z.
+`TURBO_SNAPSHOT_TYPE_FIRST_RUN` selects the first eligible run number.
+With `TURBO_SNAPSHOT_TRANSFER` set to `enabled`, the window ends after
+50 consecutive run numbers or 24 hours, whichever comes first. Each number
+allows one upload and one read of the same signed Type Check file. The
+Worker token ID is `pilot-<start epoch seconds>`. Keep the original
+Durable Object and its per-method reservations across restarts. Never reset
+the pilot or extend a window automatically.
+
+The separate comparison reports matching task identifiers and hashes,
+restored hits and the time difference including transport and restore.
+A failed or missing comparison is inconclusive. An identical-tree round
+trip measures potential reuse only. The required run saves zero minutes.
+Disable transfer and block the host at the edge to stop pending traffic.
+An application counter cannot prevent invocation charges for repeated calls.
+Use a billing alert and independent usage checks. Stop on unexplained usage.
 
 Keep ordinary `bun turbo:local` builds local. Use a dedicated approved
 process for any signed fixture. Keep credentials out of project files,

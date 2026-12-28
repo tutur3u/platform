@@ -127,7 +127,20 @@ export class TurboCacheBudget {
       if (request.method === 'POST' && pathname === '/admit') {
         const body: unknown = await request.json().catch(() => null);
         if (!isAdmissionRequest(body)) return json({ error: 'invalid' }, 400);
+        const slot: unknown = Reflect.get(body, 'slot');
+        if (
+          slot !== undefined &&
+          (typeof slot !== 'string' ||
+            !/^(?:[0-9]|[1-4][0-9])$/.test(slot) ||
+            body.count !== 1)
+        )
+          return json({ error: 'invalid' }, 400);
+        // A single pilot, never reset on restart, credential rotation or month rollover.
+        const marker =
+          slot === undefined ? null : 'pilot-v1-' + body.operation + '-' + slot;
         return await this.state.storage.transaction(async (txn) => {
+          if (marker && (await txn.get(marker)) !== undefined)
+            return json({ allowed: false, reason: 'duplicate' });
           const current = await txn.get<BudgetState>(BUDGET_STORAGE_KEY);
           if (current === undefined)
             return json({ allowed: false, reason: 'budget_unavailable' }, 503);
@@ -145,6 +158,7 @@ export class TurboCacheBudget {
             const count = used + body.count;
             if (count > MONTHLY_OPERATIONS)
               return json({ allowed: false, reason: 'monthly-operations' });
+            if (marker) await txn.put(marker, true);
             await txn.put(MONTHLY_KEY, { month, count });
             await txn.put(BUDGET_STORAGE_KEY, result.state);
           }

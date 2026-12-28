@@ -52,13 +52,7 @@ test('only isolated main jobs can sign task snapshots', () => {
   ]) {
     const { jobs } = require('./workflow-yaml-test-helper').readWorkflow(file);
     for (const [id, job] of Object.entries(jobs)) {
-      if (
-        ![
-          'recover-snapshots',
-          'publish-snapshots',
-          'mirror-snapshots',
-        ].includes(id)
-      ) {
+      if (!['publish-snapshots', 'mirror-snapshots'].includes(id)) {
         assert.doesNotMatch(
           JSON.stringify(job),
           /secrets\.TURBO_|turbo-setup-cache/
@@ -87,19 +81,9 @@ test('only isolated main jobs can sign task snapshots', () => {
         assert.equal(job.needs, 'publish-snapshots');
         assert.match(job.if, /github\.event_name == 'push'/);
         assert.doesNotMatch(JSON.stringify(job), /SIGNING_KEY/);
-        assert.equal(job.steps.at(-1).env.SNAPSHOT_METHOD, 'PUT');
-        continue;
-      }
-      if (id === 'recover-snapshots') {
-        assert.match(job.if, /github\.event_name == 'workflow_dispatch'/);
-        assert.doesNotMatch(
-          JSON.stringify(job),
-          /SIGNING_KEY|SNAPSHOT_METHOD":"PUT/
-        );
-        assert.equal(
-          job.steps.find((x) => x.id === 'recovered').env.SNAPSHOT_METHOD,
-          'GET'
-        );
+        const transfer = job.steps.find((s) => s.id === 'roundtrip');
+        assert.equal(transfer.if, "steps.window.outputs.ready == 'true'");
+        assert.match(transfer.run, /pilot.js roundtrip/);
         continue;
       }
       assert.doesNotMatch(
@@ -119,4 +103,68 @@ test('only isolated main jobs can sign task snapshots', () => {
     }
     assert.ok(jobs['publish-snapshots']);
   }
+});
+
+test('the Type Check pilot cannot enable other jobs or feed release evidence', () => {
+  const { readWorkflow } = require('./workflow-yaml-test-helper');
+  const { evaluateExpression } = require('./github-expression-test-helper');
+  const vars = {
+    TURBO_PILOT_PUBLIC_KEY: 'test',
+    TURBO_SNAPSHOT_PUBLIC_KEY: 'stale',
+    TURBO_SNAPSHOT_TRANSFER: 'enabled',
+    TURBO_SNAPSHOT_PROBE_RUN: '42',
+  };
+  for (const event_name of ['push', 'workflow_dispatch']) {
+    const github = {
+      event_name,
+      ref: 'refs/heads/main',
+      repository: 'tutur3u/platform',
+      actor: 'owner',
+      triggering_actor: 'owner',
+      run_attempt: 1,
+      run_number: 42,
+      event: {},
+    };
+    const needs = {
+      changes: { outputs: { code: 'true' } },
+      affected: { outputs: { apps: '["web"]' } },
+      'type-check': { result: 'success', outputs: { candidate: '1' } },
+      'publish-snapshots': { outputs: { signed: '1' } },
+    };
+    for (const file of [
+      'turbo-unit-tests.yaml',
+      'app-builds-affected.yaml',
+      'type-check.yaml',
+      'turbo-cache-closed-check.yaml',
+    ]) {
+      const { jobs } = readWorkflow(file);
+      assert.equal(jobs['recover-snapshots'], undefined);
+      if (file !== 'type-check.yaml')
+        assert.equal(jobs['mirror-snapshots'], undefined);
+      for (const [id, job] of Object.entries(jobs)) {
+        if (job.environment || id === 'fetch-snapshots') {
+          assert.equal(
+            Boolean(evaluateExpression(job.if, { github, vars, needs })),
+            file === 'type-check.yaml' &&
+              id !== 'fetch-snapshots' &&
+              event_name === 'push',
+            file + ' ' + id
+          );
+        }
+      }
+    }
+  }
+  const jobs = readWorkflow('type-check.yaml').jobs;
+  assert.equal(
+    jobs['type-check'].steps
+      .find((s) => s.id === 'compile')
+      .env.TURBO_FORCE.includes('TURBO_PILOT_PUBLIC_KEY'),
+    true
+  );
+  assert.equal(jobs['compare-snapshots'].environment, undefined);
+  assert.doesNotMatch(JSON.stringify(jobs['compare-snapshots']), /secrets\./);
+  assert.doesNotMatch(
+    JSON.stringify(jobs['queue-verdict']),
+    /compare-snapshots|mirror-snapshots/
+  );
 });

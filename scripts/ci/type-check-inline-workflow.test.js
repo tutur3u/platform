@@ -56,7 +56,7 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     'queue-verdict',
     'publish-snapshots',
     'mirror-snapshots',
-    'recover-snapshots',
+    'compare-snapshots',
     'fetch-snapshots',
   ]);
   assert.equal(job.name, 'Type Check');
@@ -165,7 +165,7 @@ test('same preflight scripts precede every heavy step without error overrides', 
     assert.ok(job.steps.indexOf(step) > lastPreflight);
     // Conditions without a status override retain Actions' implicit success().
     const suffix = name.endsWith('task snapshot')
-      ? " && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''"
+      ? " && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''"
       : '';
     assert.equal(step.if, decision + suffix);
     // Only the cache accelerator may fail open, and only with a time bound.
@@ -182,7 +182,7 @@ test('same preflight scripts precede every heavy step without error overrides', 
   const typecheck = job.steps.find((entry) => entry.name === 'Run type check');
   assert.equal(
     typecheck.with.command,
-    'bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS'
+    'bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS $PILOT_SUMMARY'
   );
   assert.doesNotMatch(typecheck.with.command, /\$\{\{/);
   assert.match(

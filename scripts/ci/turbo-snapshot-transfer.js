@@ -11,8 +11,7 @@ const {
 const maxBytes = 96 * 1024 * 1024;
 const worker = 'https://cache.tuturuuu.com/v8/artifacts/';
 
-// One first attempt per workflow number. The four unit shards and Type
-// Check can each make one request, including refusals. Never auto-renew.
+// One PUT and GET per Type Check run. Never auto-renew.
 function inWindow(env, now = Date.now()) {
   const first = Number(env.SNAPSHOT_FIRST_RUN);
   const run = Number(env.GITHUB_RUN_NUMBER);
@@ -22,7 +21,7 @@ function inWindow(env, now = Date.now()) {
     first > 0 &&
     Number.isSafeInteger(run) &&
     run >= first &&
-    run - first < 100 &&
+    run - first < 50 &&
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(env.SNAPSHOT_START_UTC) &&
     start <= now &&
     now - start < 86400000
@@ -31,18 +30,12 @@ function inWindow(env, now = Date.now()) {
 
 function enabled(env, event) {
   const family = env.SNAPSHOT_FAMILY;
-  const workflow =
-    family === 'type-check'
-      ? 'type-check'
-      : /^unit-tests-[0-3]$/.test(family)
-        ? 'turbo-unit-tests'
-        : null;
+  const workflow = 'type-check';
   return (
-    workflow &&
+    family === workflow &&
     inWindow(env) &&
-    ((env.SNAPSHOT_METHOD === 'PUT' && env.GITHUB_EVENT_NAME === 'push') ||
-      (env.SNAPSHOT_METHOD === 'GET' &&
-        env.GITHUB_EVENT_NAME === 'workflow_dispatch')) &&
+    env.GITHUB_EVENT_NAME === 'push' &&
+    ['GET', 'PUT'].includes(env.SNAPSHOT_METHOD) &&
     env.GITHUB_WORKFLOW_REF ===
       'tutur3u/platform/.github/workflows/' +
         workflow +
@@ -159,6 +152,9 @@ async function transfer(
     'CF-Access-Client-Id': env.SNAPSHOT_ACCESS_ID,
     'CF-Access-Client-Secret': env.SNAPSHOT_ACCESS_SECRET,
     authorization: 'Bearer ' + env.SNAPSHOT_WORKER_TOKEN,
+    'x-snapshot-slot': String(
+      Number(env.GITHUB_RUN_NUMBER) - Number(env.SNAPSHOT_FIRST_RUN)
+    ),
   };
   let body;
   if (method === 'PUT') {
@@ -184,6 +180,7 @@ async function transfer(
     headers['x-artifact-tag'] = tag;
     headers['content-type'] = 'application/octet-stream';
   }
+  if (!inWindow(env)) return false;
   const response = await send(worker + id, {
     method,
     headers,
@@ -212,7 +209,9 @@ async function transfer(
     data.set(part, offset);
     offset += part.length;
   }
-  if (offset !== length) return false;
+  if (offset !== length || !inWindow(env)) return false;
+  const received = JSON.parse(data.toString('utf8'));
+  if (JSON.parse(received.index.body).code !== codeDigest()) return false;
   decode(
     data,
     response.headers.get('x-artifact-tag'),
