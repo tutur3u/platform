@@ -129,6 +129,16 @@ function directEntitlements(execute, mode, input, ...args) {
 const restrictedEntitlement =
   /^(?:keychain-access-groups|com\.apple\.application-identifier|com\.apple\.developer\.)/u;
 
+// codesign can omit the empty dictionary on a signed dynamic library.
+// Only a successful read for a program expecting zero grants may omit it.
+export function signedEntitlementsXml(result, expectedKeys) {
+  if (result.status !== 0 || result.error)
+    throw new Error('Unreadable signature');
+  if (result.stdout === '' && expectedKeys.length === 0)
+    return '<plist version="1.0"><dict/></plist>';
+  return result.stdout;
+}
+
 /** Fails closed on the entitlements codesign actually embedded in the app. */
 export function assertSignedEntitlements(
   xml,
@@ -503,9 +513,9 @@ async function signingSession(
             { encoding: 'utf8', maxBuffer: identityOutputLimit }
           );
           if (
-            signed.status !== 0 ||
-            assertSignedEntitlements(signed.stdout).sort().join() !==
-              keys.sort().join()
+            assertSignedEntitlements(signedEntitlementsXml(signed, keys))
+              .sort()
+              .join() !== keys.sort().join()
           )
             throw new Error('Signed entitlements differ');
         }

@@ -44,13 +44,23 @@ function snapshot(file) {
   return [
     stat.dev,
     stat.ino,
-    stat.ctimeMs,
+    stat.mode,
+    stat.mtimeMs,
     createHash('sha256').update(data).digest('hex'),
+    stat.ctimeMs,
   ];
 }
 
 export async function inspectImage(temp, image, product, inspect) {
+  // Verification caches the checksum in an extended attribute, changing
+  // ctime. Bind the bytes and file before it, then also pin ctime for mount.
+  const initial = snapshot(image);
+  execFileSync('/usr/bin/hdiutil', ['verify', image], {
+    stdio: 'pipe',
+    timeout: 60000,
+  });
   const identity = snapshot(image);
+  assert.deepEqual(identity.slice(0, -1), initial.slice(0, -1));
   const mount = mkdtempSync(join(temp, 'inspect-image-'));
 
   const before = lstatSync(mount);

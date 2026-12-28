@@ -2,7 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { assertSignedEntitlements } from '../../desktop-deployment/sign-macos.mjs';
+import {
+  assertSignedEntitlements,
+  signedEntitlementsXml,
+} from '../../desktop-deployment/sign-macos.mjs';
 import {
   ENGINE_ENTITLEMENTS,
   ENTITLEMENTS,
@@ -158,7 +161,10 @@ export async function assertSignatures(
         team,
         path === app ? IDENTIFIER : DEVICE_ID
       );
-    const xml = show(path, '--entitlements', '-', '--xml').stdout;
+    const xml = signedEntitlementsXml(
+      show(path, '--entitlements', '-', '--xml'),
+      Object.keys(grants)
+    );
     assertSignedEntitlements(xml);
     if (!isDeepStrictEqual(parse(xml), grants))
       throw new Error('Unexpected signed entitlements');
