@@ -19,7 +19,8 @@ const decision =
 const preflightIds = ['changed_files', 'check_config', 'release_relevance'];
 const heavyNames = [
   'Setup Bun',
-  'Restore Turbo fallback cache',
+  'Restore Turbo task snapshot',
+  'Save Turbo task snapshot',
   'Install dependencies',
   'Build workspace dependencies',
   'Run type check',
@@ -52,6 +53,10 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     'type-check',
     'type-check-pr',
     'queue-verdict',
+    'publish-snapshots',
+    'mirror-snapshots',
+    'compare-snapshots',
+    'fetch-snapshots',
   ]);
   assert.equal(job.name, 'Type Check');
   assert.equal(prJob.name, 'Type Check');
@@ -78,7 +83,7 @@ test('singleton keeps the Type Check context, event surface and runner with a re
   assert.equal(job.concurrency, undefined);
   assert.deepEqual(workflow.permissions, { contents: 'read' });
   assert.deepEqual(job.permissions, { contents: 'read' });
-  assert.deepEqual(job.needs, ['plan']);
+  assert.deepEqual(job.needs, ['fetch-snapshots', 'plan']);
   assert.equal(workflow.jobs.plan.uses, './.github/workflows/ci-plan.yaml');
   assert.equal(workflow.jobs.plan.with.selector, 'typecheck');
   // The plan reads the last green main run of a superseding main push.
@@ -158,9 +163,12 @@ test('same preflight scripts precede every heavy step without error overrides', 
     const step = job.steps.find((entry) => entry.name === name);
     assert.ok(job.steps.indexOf(step) > lastPreflight);
     // Conditions without a status override retain Actions' implicit success().
-    assert.equal(step.if, decision);
+    const suffix = name.endsWith('task snapshot')
+      ? " && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''"
+      : '';
+    assert.equal(step.if, decision + suffix);
     // Only the cache accelerator may fail open, and only with a time bound.
-    const isCache = name === 'Restore Turbo fallback cache';
+    const isCache = Boolean(suffix);
     assert.equal(step['continue-on-error'], isCache ? true : undefined);
     assert.equal(step['timeout-minutes'], isCache ? 3 : undefined);
   }
@@ -173,7 +181,7 @@ test('same preflight scripts precede every heavy step without error overrides', 
   const typecheck = job.steps.find((entry) => entry.name === 'Run type check');
   assert.equal(
     typecheck.with.command,
-    'bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS'
+    'bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS $PILOT_SUMMARY'
   );
   assert.doesNotMatch(typecheck.with.command, /\$\{\{/);
   assert.match(
