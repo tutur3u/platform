@@ -148,11 +148,12 @@ describe('current-account browser logout', () => {
   ])(
     'rejects origin %s before any session work, even without cookies',
     async (origin) => {
-      for (const headers of [
+      const cases: Record<string, string>[] = [
         {},
         { cookie: 'session=fixture' },
         { authorization: 'Bearer fixture', 'sec-fetch-site': 'same-origin' },
-      ] as const) {
+      ];
+      for (const headers of cases) {
         const response = await POST(logoutRequest(origin, headers));
         expect(response.status).toBe(403);
         expect(response.headers.getSetCookie()).toEqual([]);
