@@ -306,7 +306,7 @@ test('publication history ignores skipped publishers and tracks the actual sourc
         status: 'completed',
         event: 'workflow_dispatch',
         head_sha: sha,
-        display_title: 'npm source ' + other,
+        display_title: 'npm source ' + (id === 2 ? sha : other),
       })),
     };
   };
