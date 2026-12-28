@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import { describe, expect, it } from 'vitest';
 import {
+  capMaxOutputTokensByCredits,
   computeAffordableTokens,
   estimateTokenCredits,
   readPlanBudgetPolicy,
@@ -82,6 +83,28 @@ describe('computeAffordableTokens', () => {
     const withExplicit = computeAffordableTokens(1000, 0.0000004, 1.0);
     expect(withDefault).toBe(withExplicit);
   });
+});
+
+describe('capMaxOutputTokensByCredits', () => {
+  it.each([
+    [4096, 1000, 4096],
+    [4096, 80, 3200],
+    [null, 1000, 40_000],
+  ])(
+    'keeps a plan limit of %s with %s credits at %s tokens',
+    async (planLimit, credits, expected) => {
+      await expect(
+        capMaxOutputTokensByCredits(
+          {} as SupabaseClient,
+          'google/gemini-3.5-flash-lite',
+          planLimit,
+          credits,
+          1,
+          0.0000025
+        )
+      ).resolves.toBe(expected);
+    }
+  );
 });
 
 describe('invalid AI budgets', () => {

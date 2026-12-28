@@ -1055,10 +1055,6 @@ test('reviewed Security requires all scanners and an exact known blocker set or 
     'Workflow trust boundaries',
     'Dependency audit',
     'Secret scan',
-    'codeql / Resolve CodeQL scope',
-    'codeql / Analyze (python)',
-    'codeql / Analyze (actions)',
-    'codeql / Analyze (javascript-typescript)',
   ].map((name) => ({ name, status: 'completed', conclusion: 'success' }));
   jobs.push({
     name: 'Findings register',
@@ -1096,6 +1092,11 @@ test('reviewed Security requires all scanners and an exact known blocker set or 
     { sha: 'b'.repeat(40) },
     { blockers: [] },
     { coverage: [] },
+    {
+      coverage: register.coverage.filter(
+        (row) => row.source !== 'code-scanning'
+      ),
+    },
   ])
     assert.throws(() =>
       knownRegister({ ...register, ...patch }, run.head_sha, ids)

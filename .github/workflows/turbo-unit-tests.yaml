@@ -13,7 +13,9 @@ on:
       - 'docs/**'
       - 'apps/mobile/**'
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
+    # Opening with ready-for-ci emits both opened and labeled for one head.
+    # Only the label event should start the first validation.
+    types: [synchronize, reopened, ready_for_review, labeled, converted_to_draft]
   merge_group:
     types: [checks_requested]
   # Release-candidate dispatches give a pinned SHA its own evidence run.
@@ -94,6 +96,10 @@ jobs:
       shard1: ${{ steps.suite.outputs.shard1 }}
       shard2: ${{ steps.suite.outputs.shard2 }}
       shard3: ${{ steps.suite.outputs.shard3 }}
+      fingerprint0: ${{ steps.measure.outputs.fingerprint0 }}
+      fingerprint1: ${{ steps.measure.outputs.fingerprint1 }}
+      fingerprint2: ${{ steps.measure.outputs.fingerprint2 }}
+      fingerprint3: ${{ steps.measure.outputs.fingerprint3 }}
     needs: [check-ci]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
@@ -133,13 +139,25 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: node scripts/run-script-tests.js --shard="$SHARD"
 
+      - name: Measure root inputs
+        timeout-minutes: 1
+        id: measure
+        if: github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        continue-on-error: true
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/ci/root-queue-comparison.js shard
+
   root-script-tests:
     name: Root script tests (24)
     needs: [check-ci, root-script-shards]
     if: ${{ (!cancelled() && needs.check-ci.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      receipt: ${{ steps.compare.outputs.receipt }}
     permissions:
+      actions: read
       contents: read
     steps:
       - name: Require all root script shards from one plan
@@ -155,6 +173,45 @@ jobs:
           [[ "$RESULT" == success && "$S0" =~ ^0-([a-f0-9]{64})$ ]]
           digest="${BASH_REMATCH[1]}"
           [[ "$S1" == "1-$digest" && "$S2" == "2-$digest" && "$S3" == "3-$digest" ]]
+
+      - name: Check out comparison script
+        timeout-minutes: 1
+        if: github.run_attempt == 1 && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci/root-queue-comparison.js
+          sparse-checkout-cone-mode: false
+      - name: Compare fresh root executions
+        timeout-minutes: 1
+        id: compare
+        if: github.run_attempt == 1 && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        continue-on-error: true
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          S0: ${{ needs.root-script-shards.outputs.shard0 }}
+          S1: ${{ needs.root-script-shards.outputs.shard1 }}
+          S2: ${{ needs.root-script-shards.outputs.shard2 }}
+          S3: ${{ needs.root-script-shards.outputs.shard3 }}
+          F0: ${{ needs.root-script-shards.outputs.fingerprint0 }}
+          F1: ${{ needs.root-script-shards.outputs.fingerprint1 }}
+          F2: ${{ needs.root-script-shards.outputs.fingerprint2 }}
+          F3: ${{ needs.root-script-shards.outputs.fingerprint3 }}
+        run: node scripts/ci/root-queue-comparison.js
+
+  root-input-record:
+    name: Root inputs ${{ needs.root-script-tests.outputs.receipt }}
+    needs: root-script-tests
+    if: ${{ (github.event_name == 'merge_group' && github.run_attempt == 1 && needs.root-script-tests.outputs.receipt != '' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions:
+      contents: read
+    steps:
+      - name: Record comparison only
+        run: echo 'No root tests skipped.'
 
   backend-source-qualification:
     name: Rust source qualification (1.95)

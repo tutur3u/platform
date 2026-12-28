@@ -74,7 +74,6 @@ const approved = {
     'GOOGLE_GENERATIVE_AI_API_KEY',
     'createGoogleGenerativeAI(',
     'gateway(',
-    'gateway.image(',
   ],
   'packages/ai/src/chat/google/chat-model-provider.ts': [
     "'@ai-sdk/google'",

@@ -213,8 +213,6 @@ function stagePortableSources({ repoRoot, destination, checkOnly = false }) {
     const target = outputPath(file);
     const source = fs.readFileSync(file, 'utf8');
     const replacements = [];
-    // Hoisted: CodeQL's JavaScript extractor misparses a regex literal
-    // directly after `of` and skips the whole file.
     const isModule = /\.[cm]?[jt]sx?$/.test(file);
     for (const node of isModule ? moduleSpecifiers(source, file) : []) {
       const specifier = node.value;

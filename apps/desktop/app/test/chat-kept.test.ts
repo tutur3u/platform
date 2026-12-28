@@ -150,7 +150,7 @@ test('nothing of an unsent text is written to the disk', async (t) => {
   const { openSync, closeSync } = await import('node:fs');
   const { open } = await import('node:fs/promises');
   closeSync(openSync('/dev/null', 'w'));
-  await (await open('/dev/null', 'w')).close();
+  await (await open('/dev/zero', 'w')).close();
   assert.ok(writes.includes('fs.openSync'));
   assert.ok(writes.includes('promises.open'));
 });

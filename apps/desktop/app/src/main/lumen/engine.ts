@@ -5,6 +5,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  fstatSync,
   fsyncSync,
   lstatSync,
   mkdirSync,
@@ -101,10 +102,12 @@ export type EngineOptions = {
 const isThere = (path: string) =>
   lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 
+const isLink = (path: string): boolean =>
+  Boolean(lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink());
+
 /** Behind a link, all of this would happen somewhere else. */
 function noLink(path: string): void {
-  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink())
-    throw new EngineRefused('folder-is-a-link');
+  if (isLink(path)) throw new EngineRefused('folder-is-a-link');
 }
 
 /**
@@ -488,11 +491,23 @@ const dataIn = (folder: string) => join(folder, 'data/lumen.db');
  * before the engine starts, while nobody has the file open.
  */
 function holdsData(path: string): boolean {
-  const file = lstatSync(path, { throwIfNoEntry: false });
-  if (!file?.isFile() || file.nlink !== 1 || file.size < 100) return false;
-  const start = Buffer.alloc(100);
-  const opened = openSync(path, 'r');
+  // Windows has no flag that refuses a link while opening.
+  if (isWindows && isLink(path)) return false;
+  let opened: number;
   try {
+    opened = openSync(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+  } catch (error) {
+    const { code = '' } = error as NodeJS.ErrnoException;
+    if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(code)) return false;
+    throw error;
+  }
+  const start = Buffer.alloc(100);
+  try {
+    const file = fstatSync(opened);
+    if (!file.isFile() || file.nlink !== 1 || file.size < 100) return false;
     if (readSync(opened, start, 0, 100, 0) !== 100) return false;
   } finally {
     closeSync(opened);
@@ -552,8 +567,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const log = join(folder, 'engine.log');
   // Trying again is what people do first, so the last start is kept too.
   // The link itself would move, if there is one, and not what it leads to.
-  if (lstatSync(log, { throwIfNoEntry: false }))
+  try {
     renameSync(log, join(folder, 'engine.previous.log'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
   // The guardian finds a new file that only this person can read.
   writeFileSync(log, '', { flag: 'wx', mode: 0o600 });
   const env = surroundings(options);

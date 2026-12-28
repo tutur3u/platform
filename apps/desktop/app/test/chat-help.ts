@@ -118,7 +118,7 @@ async function standIn(t: TestContext) {
       heard.push({ method, url, headers, body });
       const json = (value: unknown) => void response.end(JSON.stringify(value));
       const other = say.other.get(`${method} ${url}`);
-      if (other) return other(response);
+      if (typeof other === 'function') return other(response);
       if (url === '/api/workspaces') return json(directory(say.opens));
       if (url === '/api/models/choices')
         return json({
