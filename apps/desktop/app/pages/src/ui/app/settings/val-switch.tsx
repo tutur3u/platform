@@ -73,12 +73,32 @@ export function ValRow() {
     onError: failed,
     onSettled: done,
   });
+  const retry = useMutation({
+    networkMode: 'always',
+    mutationFn: () => ask('val.retry'),
+    onError: failed,
+    onSettled: done,
+  });
   if (isError) return null;
   if (!state) return isPending ? <span data-waiting="" hidden /> : null;
+  if (state.is === 'unavailable') {
+    return (
+      <SettingsRow label={t('val.switch')} hint={t('val.sessionUnknown')}>
+        <Button
+          variant="outline"
+          disabled={retry.isPending}
+          onClick={() => retry.mutate()}
+        >
+          {t('val.retry')}
+        </Button>
+      </SettingsRow>
+    );
+  }
   // Another person or another state: what was on screen no longer counts.
   const isSame =
     opened !== undefined &&
     opened.is !== 'signed-out' &&
+    opened.is !== 'unavailable' &&
     state.is === opened.is &&
     state.round === opened.round;
   const close = () => setOpened(undefined);

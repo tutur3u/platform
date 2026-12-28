@@ -380,3 +380,63 @@ test('a reset after dispatch preserves the error and checks metadata without rep
   await shown.promise;
   assert.deepEqual(calls, ['/api/chat/example', '/api/meta']);
 });
+
+test(
+  'Show the copy reveals only the original child folder and explains a stale link',
+  noWindows,
+  async (t) => {
+    const { registerHooks } = await import('node:module');
+    const { BaseWindow, BrowserWindow, seen } =
+      await import('./fake-electron.ts');
+    const hooks = registerHooks({
+      resolve(name, context, next) {
+        return name === 'electron'
+          ? {
+              url: new URL('./fake-electron.ts', import.meta.url).href,
+              format: 'module-typescript',
+              shortCircuit: true,
+            }
+          : next(name, context);
+      },
+    });
+    t.after(() => hooks.deregister());
+    const { recoveryWindow } =
+      await import('../src/main/lumen/recovery-window.ts');
+    const parent = new BaseWindow();
+    t.after(() => parent.destroy());
+    const show = recoveryWindow(
+      () => parent as unknown as import('electron').BaseWindow,
+      () => 'en'
+    );
+    const home = aFolder(t);
+    const project = join(home, 'projects', projectId);
+    const path = pair(project);
+    for (const change of ['replace', 'remove', 'link']) {
+      const copies = recoveryCopies(home, [child]);
+      assert.equal(await show('copy_kept', copies, () => true), true);
+      const win = seen.windows.at(-1);
+      assert.ok(win instanceof BrowserWindow);
+      const page = win.webContents;
+      const href = decodeURIComponent(page.url).match(
+        /href="([^"]+)">Show the copy</
+      )?.[1];
+      assert.ok(href);
+      seen.folder = '';
+      page.click(href);
+      assert.equal(seen.folder, path);
+      seen.folder = '';
+      const saved = path + '.' + change;
+      renameSync(path, saved);
+      if (change === 'replace') pair(project);
+      if (change === 'link') symlinkSync(saved, path);
+      page.click(href);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(seen.folder, '');
+      assert.match(decodeURIComponent(page.url), /no longer available/);
+      assert.ok(!decodeURIComponent(page.url).includes(projectId));
+      page.click('https://recovery.invalid/dismiss');
+      assert.equal(win.isDestroyed(), true);
+      if (change === 'remove') renameSync(saved, path);
+    }
+  }
+);

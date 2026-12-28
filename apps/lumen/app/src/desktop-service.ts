@@ -70,7 +70,17 @@ function serve(home: string, port: number) {
   const existing = checkedRoot.version;
   useQuietKeychain();
   const background = false;
+  const recoveries: { projectId: string | null; copyId: string }[] = [];
+  let recovered = false;
   const app = openApp(home, {
+    onRecovery(projectId, copyId) {
+      recovered = true;
+      // Never expose arbitrary folder names from a restored catalog.
+      if (projectId !== null && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(projectId)) return;
+      if (!recoveries.some(item => item.projectId === projectId && item.copyId === copyId)) {
+        recoveries.push({ projectId, copyId });
+      }
+    },
     checkedRoot, projectFiles: projectFiles(),
     desktopPicker,
     autopilot: background,
@@ -95,6 +105,7 @@ function serve(home: string, port: number) {
       method: 'GET', path: '/api/meta',
       handle: () => ({
         desktopService: 1, background, format, contract, dataDir: home,
+        ...(recovered ? { recovery: 'copy_kept', recoveries: recoveries.slice() } : {}),
         features: isOffline() ? ['keys', 'offline'] : ['keys'],
       }),
     });
@@ -195,6 +206,11 @@ export async function serviceMain() {
 
 // No command, name, directory, token, user text or model metadata in output.
 export function serviceFailure(error: unknown): never {
+  const code = missingExit(error);
+  if (code === 75 || code === 76) {
+    console.error(code === 75 ? 'No prior records. Keep lumen.db and lumen.db-wal.' : 'Cannot keep recovery copy. Check space and permissions.');
+    process.exit(code);
+  }
   const lost = missingExit(error) === 74 || error instanceof LostData || /^SQLITE_(CORRUPT|NOTADB)/.test(String((error as NodeJS.ErrnoException)?.code));
   console.error(lost ? 'Service data missing or damaged' : 'Service unavailable');
   process.exit(lost ? 74 : 1);

@@ -6,7 +6,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const setSession = vi.hoisted(() => vi.fn());
 
 const save = vi.hoisted(() => vi.fn());
+const warning = vi.hoisted(() => vi.fn());
 const sessions = vi.hoisted(() => vi.fn());
+const details = vi.hoisted(() => vi.fn());
 const address = vi.hoisted(() => ({ date: '2026-12-19' }));
 
 vi.mock('nuqs', async () => {
@@ -28,7 +30,7 @@ vi.mock('next/link', () => ({
   default: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock('@/lib/mounted-api', () => ({
-  mountedFetch: async () => ({ json: async () => ({ data: {} }), ok: true }),
+  mountedFetch: details,
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
   getWorkspaceUserGroupAttendanceShowManagers: async () => false,
@@ -41,13 +43,16 @@ vi.mock('@tuturuuu/internal-api', () => ({
 }));
 vi.mock('@tuturuuu/internal-api/user-groups', () => ({
   getNextWorkspaceUserGroupsPageParam: () => undefined,
-  listWorkspaceUserGroups: async () => ({
-    count: 2,
-    data: [
+  listWorkspaceUserGroups: async (_: string, { q = '' }: { q?: string }) => {
+    const data = [
       { id: 'a', name: 'Class A' },
       { id: 'b', name: 'Class B' },
-    ],
-  }),
+    ].filter((group) => group.name.includes(q));
+    return { count: data.length, data };
+  },
+}));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning },
 }));
 vi.mock('@tuturuuu/ui/popover', () => {
   const Part = ({ children }: { children?: ReactNode }) => children;
@@ -59,7 +64,19 @@ vi.mock('@tuturuuu/ui/command', () => {
     Command: Part,
     CommandEmpty: Part,
     CommandGroup: Part,
-    CommandInput: () => null,
+    CommandInput: ({
+      onValueChange,
+      value,
+    }: {
+      onValueChange: (value: string) => void;
+      value: string;
+    }) => (
+      <input
+        aria-label="class search"
+        onChange={(event) => onValueChange(event.target.value)}
+        value={value}
+      />
+    ),
     CommandItem: ({
       children,
       onSelect,
@@ -81,7 +98,11 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
   address.date = '2026-12-19';
   save.mockReset().mockResolvedValue(undefined);
+  details
+    .mockReset()
+    .mockResolvedValue({ json: async () => ({ data: {} }), ok: true });
   setSession.mockClear();
+  warning.mockClear();
   sessions.mockReset().mockResolvedValue({ data: [] });
 });
 afterEach(() => {
@@ -126,6 +147,90 @@ it('drops the chosen lesson only when another class is opened', async () => {
     expect.objectContaining({ groupId: 'b' })
   );
 });
+
+it('keeps unsaved marks when another class is tapped', async () => {
+  openSelector();
+  fireEvent.click(await screen.findByRole('button', { name: 'present' }));
+  await screen.findByRole('button', { name: 'save' });
+  const second = screen.getAllByTestId('class')[1]!;
+
+  fireEvent.click(second);
+  expect(warning).toHaveBeenCalledExactlyOnceWith(
+    'ws-user-group-attendance.unsaved_changes_message'
+  );
+  expect(setSession).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('button', { name: 'present' }).getAttribute('aria-pressed')
+  ).toBe('true');
+
+  fireEvent.click(screen.getByRole('button', { name: 'reset' }));
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'save' })).toBeNull()
+  );
+  fireEvent.click(second);
+  await waitFor(() =>
+    expect(sessions).toHaveBeenCalledWith(
+      'ws-a',
+      expect.objectContaining({ groupId: 'b' })
+    )
+  );
+  expect(warning).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['slow', () => new Promise(() => {})],
+  ['missing', async () => ({ ok: false })],
+])(
+  'keeps marks and notes of a class hidden by a search while its name is %s',
+  async (_, readName) => {
+    // The name of the open class is read first, then its lessons.
+    details.mockImplementationOnce(readName);
+    sessions.mockResolvedValue({
+      data: [
+        { ...cancelledLesson(address.date), id: 'lesson', status: 'scheduled' },
+      ],
+    });
+    openSelector();
+    const present = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'present',
+    });
+    await waitFor(() => expect(present.disabled).toBe(false));
+    fireEvent.click(present);
+    fireEvent.change(screen.getByLabelText('notes_placeholder'), {
+      target: { value: 'Left early' },
+    });
+
+    fireEvent.change(screen.getByLabelText('class search'), {
+      target: { value: 'Class B' },
+    });
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId('class').map((group) => group.textContent)
+      ).toEqual(['Class B'])
+    );
+    fireEvent.click(screen.getByTestId('class'));
+    expect(warning).toHaveBeenCalledExactlyOnceWith(
+      'ws-user-group-attendance.unsaved_changes_message'
+    );
+    expect(sessions).not.toHaveBeenCalledWith(
+      'ws-a',
+      expect.objectContaining({ groupId: 'b' })
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'save' }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledExactlyOnceWith('ws-a', 'a', [
+        {
+          user_id: 'student',
+          date: '2026-12-19',
+          status: 'PRESENT',
+          notes: 'Left early',
+          session_id: 'lesson',
+        },
+      ])
+    );
+  }
+);
 
 function cancelledLesson(day: string) {
   return {

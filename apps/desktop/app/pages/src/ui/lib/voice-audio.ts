@@ -33,6 +33,10 @@ export async function openMicrophone(context: AudioContext, signal: AbortSignal,
   // The microphone would hear a message that is being read aloud.
   reader.stop();
   keptPlayer.stop();
+  // A muted recording is still active. Cover the permission request too.
+  const hold = (event: Event) => event.preventDefault();
+  window.addEventListener('tuturuuu:before-update', hold);
+  const clear = () => window.removeEventListener('tuturuuu:before-update', hold);
   let stream: MediaStream;
   let instead: Instead | undefined;
   try {
@@ -40,12 +44,16 @@ export async function openMicrophone(context: AudioContext, signal: AbortSignal,
     if (await desktopMicrophone()?.() === false) throw new ApiError('voice_mic_press');
     ({ stream, instead } = await openChosen(signal));
   } catch (error) {
+    clear();
     if (error instanceof ApiError) throw error;
     const name = error instanceof Error ? error.name : '';
     throw new ApiError(name === 'NotAllowedError' || name === 'SecurityError' ? desktopMicrophone() ? 'voice_mic_app' : 'voice_mic_denied'
       : name === 'NotFoundError' ? 'voice_mic_missing' : 'voice_mic_failed');
   }
-  const release = () => { for (const track of stream.getTracks()) track.stop(); };
+  const release = () => {
+    for (const track of stream.getTracks()) track.stop();
+    clear();
+  };
   if (instead && !signal.aborted) {
     options.onInstead(instead);
     await new Promise((resolve) => setTimeout(resolve, SAID_MS));

@@ -1,3 +1,4 @@
+const { isDesktopDiagnostic } = require('./pr-label-gate');
 const hostedLabel =
   /^(?:ubuntu|macos|windows)-(?:latest|\d+(?:\.\d+)?)(?:-arm)?$|^xcode-27$/u;
 
@@ -148,6 +149,14 @@ async function lintSelfHostedWorkflows(workflows) {
     for (const [id, job] of Object.entries(workflow.jobs || {})) {
       if (!Object.hasOwn(job, 'runs-on')) continue;
       if (isProtectedProductionJob(file, id, workflow, job)) continue;
+      if (
+        file === 'desktop-intel-diagnostic.yaml' &&
+        id === 'intel' &&
+        isDesktopDiagnostic(file, workflow) &&
+        !Object.hasOwn(job, 'environment') &&
+        job['runs-on'] === 'macos-26-intel'
+      )
+        continue;
       const labels = runnerLabels(file, workflow, job, DESKTOP_PLATFORMS);
       if (!labels.length || labels.some((label) => !hostedLabel.test(label))) {
         errors.push(

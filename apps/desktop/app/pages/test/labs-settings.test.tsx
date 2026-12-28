@@ -77,9 +77,16 @@ test('Computer use appears only for a supported session in either language', () 
   }
 });
 
-test('Val is hidden without a session and off until the current notice is accepted', () => {
-  for (const language of ['en', 'vi']) {
+test('Val is hidden without a session, offers retry when unknown, and stays off until accepted', () => {
+  for (const [language, unknown, retry] of [
+    ['en', 'Could not check sign-in status. Try again.', 'Retry'],
+    ['vi', 'Không kiểm tra được trạng thái đăng nhập. Hãy thử lại.', 'Thử lại'],
+  ] as const) {
     expect(draw(false, language)).not.toContain('RMIT Val');
+    const unavailable = draw(false, language, undefined, { is: 'unavailable' });
+    expect(unavailable).toContain(unknown);
+    expect(unavailable).toContain(retry);
+    expect(unavailable).not.toContain('aria-label="RMIT Val"');
     for (const state of [
       { is: 'signed-out' },
       { is: 'off', version: NOTICE_VERSION, round: 1 },

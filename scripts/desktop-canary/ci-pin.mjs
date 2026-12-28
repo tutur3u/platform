@@ -1,9 +1,9 @@
 export const engine = {
-  size: 99380834,
-  sha256: '60295b09a7eef9c7ebff4437fbbf0f2141ba8c49fe3447a928a55bb30f26f928',
+  size: 99397346,
+  sha256: '80c095549a49994d983415637631e6027617b71b4922b4f2b6e26eb4218c940c',
   lumenFormat: '23',
   target: 'darwin-arm64',
-  commit: '9c26eed86145f2eec304d8b02fa142c3821c99ed',
+  commit: '93006dda93a9063004f21f9f7f0a939b734d1b1c',
 };
 
 export function buildNumber(value = process.env.GITHUB_RUN_NUMBER) {
@@ -15,13 +15,13 @@ export function buildNumber(value = process.env.GITHUB_RUN_NUMBER) {
 }
 
 export const encryptedEngine = {
-  size: 99406749,
-  sha256: 'a95f700d79e8cdc165f94514c495c41f2d8d37c22427c34f1d9f668f7cf7454b',
+  size: 99423596,
+  sha256: 'b11541eaba6817e2cce1e58fb68eae26a9a70005ffa285a789ae45225bc82a89',
 };
 
 export function manifest(size, sha256) {
   return JSON.stringify({
-    source: process.env.GITHUB_SHA,
+    source: process.env.CANARY_SOURCE ?? process.env.GITHUB_SHA,
     build: buildNumber(),
     archive: { size, sha256 },
     engine,

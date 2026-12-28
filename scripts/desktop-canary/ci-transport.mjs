@@ -126,6 +126,29 @@ async function download(url, file, digest) {
     throw new Error('Unverified release asset');
 }
 
+export function ownerRecipient(device, signing, returning) {
+  const keys = [device, signing, returning].map(recipient);
+  if (!/^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$/u.test(keys[0]))
+    throw new Error('Expected a native X25519 device recipient');
+  if (new Set(keys).size !== 3) throw new Error('Distinct recipients required');
+  return keys[0];
+}
+
+export function encryptOwner(zip, output, device) {
+  const read = (name) =>
+    readFileSync(join(import.meta.dirname, name + '.agepub'), 'utf8');
+  const key = ownerRecipient(device, read('signing'), read('return'));
+  execFileSync(
+    join(process.env.RUNNER_TEMP, 'age/age'),
+    ['-r', key, '-o', output, zip],
+    {
+      env: { PATH: '/usr/bin:/bin' },
+      stdio: 'ignore',
+      timeout: 300000,
+    }
+  );
+}
+
 async function main(mode) {
   const temp = process.env.RUNNER_TEMP;
   const age = join(temp, 'age/age');
