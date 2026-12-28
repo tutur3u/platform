@@ -180,7 +180,20 @@ function plist(version) {
   });
 }
 
+function compiler(root, name, tool, args) {
+  stage = `prepare-${name}-${tool}`;
+  const result = spawnSync('/usr/bin/xcrun', [tool, ...args], options(root));
+  if (!result.error && result.status === 0) return;
+  // Only compiler diagnostics, without paths, source lines or the command.
+  const diagnostic =
+    /\b(?:Probe\.m|Store\.m|Device\.h|Material\.swift):\d+:\d+: (?:fatal )?error: .+/gu;
+  for (const line of String(result.stderr).match(diagnostic) ?? [])
+    console.error('Compiler:', line.replace(/\/\S+/gu, '<path>').slice(0, 400));
+  throw new Error('Fixture compilation failed');
+}
+
 function compile(root, name, version) {
+  stage = 'prepare-' + name + '-plist';
   const app = bundle(root, name);
   mkdirSync(join(app, 'Contents/MacOS'), { recursive: true, mode: 0o700 });
   const info = join(app, 'Contents/Info.plist');
@@ -194,8 +207,7 @@ function compile(root, name, version) {
     )
   );
   const object = join(root, name + '.o');
-  run(root, '/usr/bin/xcrun', [
-    'clang',
+  compiler(root, name, 'clang', [
     '-fobjc-arc',
     '-Wall',
     '-Wno-deprecated-declarations',
@@ -209,8 +221,7 @@ function compile(root, name, version) {
     '-o',
     object,
   ]);
-  run(root, '/usr/bin/xcrun', [
-    'swiftc',
+  compiler(root, name, 'swiftc', [
     '-parse-as-library',
     join(native, 'Material.swift'),
     object,
@@ -221,6 +232,7 @@ function compile(root, name, version) {
     '-o',
     binary(app),
   ]);
+  stage = 'prepare-' + name + '-cleanup';
   rmSync(object);
 }
 
@@ -279,10 +291,12 @@ export function prepareTrial() {
   restore(root);
   compile(root, 'A', 1);
   compile(root, 'B', 2);
+  stage = 'prepare-control';
   const other = bundle(root, 'other');
   mkdirSync(join(other, 'Contents/MacOS'), { recursive: true, mode: 0o700 });
   for (const file of ['Contents/Info.plist', 'Contents/MacOS/' + PRODUCT])
     copyFileSync(join(bundle(root, 'B'), file), join(other, file));
+  stage = 'prepare-manifest';
   const manifest = inputs(root);
   write(join(root, 'inputs'), manifest);
   appendFileSync(process.env.GITHUB_OUTPUT, 'input=' + digest(manifest) + '\n');
