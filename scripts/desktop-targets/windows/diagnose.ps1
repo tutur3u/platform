@@ -48,10 +48,12 @@ Write-Host "Engine SHA256 $hash"
 Copy-Item $engine "$work/desktop/engine/lumen.exe"
 
 Set-Location "$work/desktop"
+node --test packaging/compiled-code.test.mjs
 bun install --frozen-lockfile --ignore-scripts
 bun run build
 Set-Location pages
 bun install --frozen-lockfile --ignore-scripts
+bun test ./test/canvas-address.test.ts
 bun build.ts
 Set-Location ..
 $config = Get-Content packaging/electron-builder.json -Raw | ConvertFrom-Json -AsHashtable
