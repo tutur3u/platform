@@ -1,6 +1,6 @@
 name: Private Canary continuity rehearsal
 
-# Two disposable copies of the current app, with no release credentials.
+# Two builds of a standalone disposable planner, with no release credentials.
 on:
   workflow_dispatch:
     inputs:

@@ -126,27 +126,37 @@ function verify(name) {
   const rule =
     '=anchor apple generic and identifier "com.tuturuuu.desktop.canary" and certificate leaf[subject.OU] = "8H6TTBD6T8" and ' +
     cert;
+  const strict = ['--verify', '--deep', '--strict'];
   if (rehearsal) {
-    // An intact fixture must still fail the real release requirement.
-    const result = spawnSync(
-      '/usr/bin/codesign',
-      ['--verify', '--deep', '--strict', '-R', rule, app],
-      { env, stdio: 'ignore' }
-    );
-    assert.equal(result.status, 1);
+    const id = '=identifier "com.tuturuuu.desktop.canary"';
+    run('/usr/bin/codesign', [...strict, '-R', id, app]);
+    // codesign(1) distinguishes invalid signatures (1), bad arguments
+    // (2) and valid signatures that do not meet a requirement (3).
+    function refused(args, expected) {
+      const result = spawnSync('/usr/bin/codesign', [...strict, ...args], {
+        env,
+        stdio: 'ignore',
+        timeout: 30000,
+      });
+      assert.equal(result.status, expected);
+    }
+    refused(['-R', rule, app], 3);
+    refused(['-R', '=identifier "invalid.example.other"', app], 3);
+    refused(['-R'], 2);
+    const damaged = join(root, name + '-damaged.app');
+    run('/usr/bin/ditto', [app, damaged]);
+    run('/usr/bin/plutil', [
+      '-replace',
+      'TuturuuuBuild',
+      '-string',
+      '0',
+      join(damaged, 'Contents/Info.plist'),
+    ]);
+    refused([damaged], 1);
     assert.ok(!existsSync(join(app, 'Contents/Resources/lumen/lumen')));
+  } else {
+    run('/usr/bin/codesign', [...strict, '-R', rule, app]);
   }
-  const requirement = rehearsal
-    ? '=identifier "com.tuturuuu.desktop.canary"'
-    : rule;
-  run('/usr/bin/codesign', [
-    '--verify',
-    '--deep',
-    '--strict',
-    '-R',
-    requirement,
-    app,
-  ]);
   assert.equal(
     run('/usr/bin/plutil', [
       '-extract',
