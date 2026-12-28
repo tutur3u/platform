@@ -160,6 +160,8 @@ jobs:
     with:
       app: workspace
       package: '@tuturuuu/workspace'
+      # Match the production seal. The full server maps exceed the upload budget.
+      strip-server-source-maps: true
       artifact-script: scripts/ci/workspace-native-artifact.py
       env-interface: WorkspaceGeneratedEnv
       worker-environment-type: WorkspaceEnvironment
