@@ -285,9 +285,16 @@ export function AccountSwitcherProvider({
 
       try {
         const outcome = await runSwitchIntent(
-          () => switchMutation.mutateAsync({ accountId, targetRoute }),
+          async () => {
+            const response = await switchMutation.mutateAsync({
+              accountId,
+              targetRoute,
+            });
+            // The request can change cookies even when a newer intent owns navigation.
+            if (response.success) announceSessionEnding();
+            return response;
+          },
           async (response, isCurrent) => {
-            announceSessionEnding();
             await invalidateAccounts();
             if (!isCurrent()) return;
             const result = toAccountOperationResult(response);
@@ -314,7 +321,14 @@ export function AccountSwitcherProvider({
   const removeAccount = useCallback(
     async (accountId: string): Promise<AccountOperationResult> => {
       try {
+        const active = accountsQuery.data?.activeAccountId;
         const response = await removeMutation.mutateAsync(accountId);
+        if (
+          response.redirectTo === '/login' ||
+          (response.success && active !== response.activeAccountId)
+        ) {
+          announceSessionEnding();
+        }
         const result = toAccountOperationResult(response);
 
         if (result.success) {
@@ -330,7 +344,7 @@ export function AccountSwitcherProvider({
         };
       }
     },
-    [navigateAfterMutation, removeMutation]
+    [accountsQuery.data?.activeAccountId, navigateAfterMutation, removeMutation]
   );
 
   const updateWorkspaceContext = useCallback(

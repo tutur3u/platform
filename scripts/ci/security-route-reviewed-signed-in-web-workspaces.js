@@ -47,7 +47,7 @@ module.exports = {
     {
       ...review,
       digest:
-        'b351003695068ea15c8799d5c056156d0afa4cbc740d38213b7e8a04832fc1c1',
+        'efb2f3d5776976911897805a69eaa612d68e48f90f0df5126edd539bd0613527',
       scope:
         'GET reads and PUT saves only that workspace’s board graph. Each requires a Supabase cookie or access bearer or an audience-checked Mind app session and MEMBER access to the normalized workspace. The wrapper refuses detected account suspensions for either credential path and continues if the suspension check fails to load or throws.',
       imports: [
@@ -117,7 +117,7 @@ module.exports = {
   },
   'apps/web/src/app/api/v1/workspaces/[wsId]/mind/boards/route.ts': {
     ...review,
-    digest: '1660c088e02c577cc818847b72068e61813548b0d8b007a2848b4f36eaf27458',
+    digest: '9accce6363d690640c0cacc53a54bf09aa0b036aa01f30a6c505793e81dae674',
     scope:
       'GET lists and POST creates boards in the authorized workspace. Each requires a Supabase cookie or access bearer or an audience-checked Mind app session and MEMBER access to the normalized workspace. The wrapper refuses detected account suspensions for either credential path and continues if the suspension check fails to load or throws.',
     imports: [

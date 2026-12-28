@@ -326,7 +326,14 @@ export function AccountSwitcherProvider({
   const removeAccount = useCallback(
     async (accountId: string): Promise<AccountOperationResult> => {
       try {
+        const active = accountsQuery.data?.activeAccountId;
         const response = await removeMutation.mutateAsync(accountId);
+        if (
+          response.redirectTo === '/login' ||
+          (response.success && active !== response.activeAccountId)
+        ) {
+          announceSessionEnding();
+        }
         const result = toAccountOperationResult(response);
 
         if (result.success) {
@@ -342,7 +349,7 @@ export function AccountSwitcherProvider({
         };
       }
     },
-    [navigateAfterMutation, removeMutation]
+    [accountsQuery.data?.activeAccountId, navigateAfterMutation, removeMutation]
   );
 
   const updateWorkspaceContext = useCallback(

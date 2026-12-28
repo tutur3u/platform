@@ -14,6 +14,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
+import { MindRecovery } from '@/app/[locale]/(dashboard)/[wsId]/mind/mind-recovery';
 import { AccountManagementCard } from '@/components/settings/account/account-management-card';
 import en from '../../messages/en.json';
 import vietnamese from '../../messages/vi.json';
@@ -25,6 +26,7 @@ import {
 } from '@/context/account-switcher-context';
 
 const mocks = vi.hoisted(() => ({
+  graph: vi.fn(),
   text: {} as Record<string, string>,
   listWebAccountsWithInternalApi: vi.fn(),
   logoutAllWebAccountsWithInternalApi: vi.fn(),
@@ -40,6 +42,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@tuturuuu/internal-api/auth', () => mocks);
+vi.mock('@tuturuuu/internal-api/mind', () => ({
+  getMindBoardGraphSnapshot: mocks.graph,
+}));
+vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => ({
+  useWorkspaceActor: () => ({ actorId: 'user-1', assertActive: vi.fn() }),
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
@@ -160,6 +168,114 @@ describe('AccountSwitcherProvider', () => {
     );
 
     expect(mocks.toastInfo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'active removal',
+    'failed closed',
+    'superseded switch',
+    'inactive removal',
+    'refused switch',
+  ])('protects a pending graph during %s', async (scenario) => {
+    const wsId = '22222222-2222-4222-8222-222222222222';
+    const boardId = '11111111-1111-4111-8111-111111111111';
+    const snapshot = {
+      board: { id: boardId, wsId, title: 'Private board' },
+      nodes: [],
+      edges: [],
+      groups: [],
+      links: [],
+      tags: [],
+      recoveryScope: { actorId: 'user-1', workspaceId: wsId },
+    };
+    const late = Promise.withResolvers<typeof snapshot>();
+    mocks.graph
+      .mockResolvedValueOnce(snapshot)
+      .mockReturnValueOnce(late.promise);
+    const wrapper = createWrapper();
+    const { result, unmount } = renderHook(() => useAccountSwitcher(), {
+      wrapper,
+    });
+    const view = render(<MindRecovery wsId={wsId} boardId={boardId} />, {
+      wrapper,
+    });
+    const create = vi.fn(() => 'blob:example');
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = create;
+        static revokeObjectURL = vi.fn();
+      }
+    );
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+    try {
+      await waitFor(() =>
+        expect(result.current.activeAccountId).toBe('user-1')
+      );
+      fireEvent.click(await screen.findByText('recovery.download'));
+      await waitFor(() => expect(mocks.graph).toHaveBeenCalledTimes(2));
+      const refusal = {
+        success: false,
+        activeAccountId: 'user-1',
+        accounts: [],
+      };
+      if (scenario === 'superseded switch') {
+        const first = Promise.withResolvers<unknown>();
+        mocks.switchWebAccountWithInternalApi
+          .mockReturnValueOnce(first.promise)
+          .mockResolvedValueOnce(refusal);
+        const previous = result.current.switchAccount('user-2');
+        await waitFor(() =>
+          expect(mocks.switchWebAccountWithInternalApi).toHaveBeenCalledTimes(1)
+        );
+        const next = result.current.switchAccount('user-3');
+        first.resolve({
+          success: true,
+          activeAccountId: 'user-2',
+          accounts: [],
+        });
+        await Promise.all([previous, next]);
+        expect(mocks.switchWebAccountWithInternalApi).toHaveBeenCalledTimes(2);
+        expect(mocks.routerRefresh).not.toHaveBeenCalled();
+      } else if (scenario === 'refused switch') {
+        mocks.switchWebAccountWithInternalApi.mockResolvedValueOnce(refusal);
+        await result.current.switchAccount('user-2');
+      } else {
+        const inactive = scenario === 'inactive removal';
+        mocks.removeWebAccountWithInternalApi.mockResolvedValueOnce(
+          scenario === 'failed closed'
+            ? { ...refusal, activeAccountId: null, redirectTo: '/login' }
+            : {
+                success: true,
+                activeAccountId: inactive ? 'user-1' : 'user-2',
+                accounts: [],
+              }
+        );
+        await result.current.removeAccount(inactive ? 'user-2' : 'user-1');
+      }
+      const retired =
+        scenario !== 'inactive removal' && scenario !== 'refused switch';
+      if (retired) await screen.findByText('recovery.unavailable');
+      await act(async () => {
+        late.resolve(snapshot);
+        await late.promise;
+      });
+      if (retired) {
+        expect(screen.queryByText('Private board')).toBeNull();
+        expect(create).not.toHaveBeenCalled();
+        expect(click).not.toHaveBeenCalled();
+      } else {
+        await screen.findByText('Private board');
+        expect(click).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      view.unmount();
+      unmount();
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('switches accounts through the internal API helper', async () => {

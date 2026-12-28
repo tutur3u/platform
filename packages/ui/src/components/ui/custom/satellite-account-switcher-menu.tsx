@@ -130,6 +130,13 @@ export function SatelliteAccountSwitcherMenu({
         baseUrl: centralUrl || undefined,
       }),
     onSuccess: async (response, accountId) => {
+      if (
+        response.redirectTo === '/login' ||
+        (response.success &&
+          response.activeAccountId !== accountsQuery.data?.activeAccountId)
+      ) {
+        announceSessionEnding();
+      }
       await invalidateAccounts();
       if (
         response.success &&
