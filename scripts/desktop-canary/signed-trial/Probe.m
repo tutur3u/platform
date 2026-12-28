@@ -66,6 +66,7 @@ static int exercise(SecKeychainRef store, uint8_t pair[PairLength], bool enroll)
     } else {
         if (status != errSecSuccess || !item) {
             RELEASE(item);
+            fprintf(stderr, "status %d\n", (int)status);
             return 22;
         }
         // The same reader binary takes this path under either identity.
@@ -76,7 +77,10 @@ static int exercise(SecKeychainRef store, uint8_t pair[PairLength], bool enroll)
         if (status == errSecInteractionNotAllowed || status == errSecAuthFailed) {
             return printf("denied %d\n", (int)status) > 0 ? 0 : 24;
         }
-        if (status != errSecSuccess) return 25;
+        if (status != errSecSuccess) {
+            fprintf(stderr, "status %d\n", (int)status);
+            return 25;
+        }
         uint8_t verified[PairLength] = {0};
         bool matched = pairInStore(store, false, verified) &&
             !memcmp(verified, pair, PairLength);

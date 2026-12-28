@@ -24,6 +24,7 @@ import {
   TEAM,
 } from '../verify/signature.mjs';
 
+let stage = 'gate';
 const here = import.meta.dirname;
 const native = join(here, '../native');
 const versions = ['A', 'B', 'other'];
@@ -294,7 +295,7 @@ function display(root, app, ...flags) {
     options(root)
   );
   assert.ok(result.status === 0 && !result.error);
-  return result.stderr.toString();
+  return (flags.includes('-r-') ? result.stdout : result.stderr).toString();
 }
 
 function parse(root, data) {
@@ -529,7 +530,19 @@ function launch(root, name, request, identity) {
   assert.ok(!exists(active));
   renameSync(app, active);
   try {
-    const result = run(root, binary(active), [], request);
+    stage = 'probe-' + name;
+    const child = spawnSync(binary(active), [], options(root, request));
+    if (child.error || child.status !== 0) {
+      const status = child.stderr
+        ?.toString()
+        .match(/^status (-?\d{1,10})\n$/u)?.[1];
+      if (Number.isInteger(child.status))
+        console.error('Probe exit', child.status);
+      if ([22, 25].includes(child.status) && status)
+        console.error('Keychain status', Number(status));
+      throw new Error('Probe failed');
+    }
+    const result = child.stdout;
     assert.equal(result.subarray(0, 20).toString('hex'), identity.cd);
     return result.subarray(20);
   } finally {
@@ -576,6 +589,7 @@ export function runTrial() {
       assert.ok(!exists(join(root, '..', file)));
     restore(root);
     const [first, second] = verifiedVersions(root);
+    stage = 'temporary-signer';
     const other = differentSigner(root, manifest);
     removeKeychain(root, temporarySigner(root));
     assert.notEqual(other.leaf, first.leaf);
@@ -589,6 +603,7 @@ export function runTrial() {
       mode: 0o700,
     });
     mkdirSync(join(root, 'active'), { mode: 0o700 });
+    stage = 'synthetic-store';
     makeStore(root, store(root), randomBytes(32).toString('hex'));
     const binding = launch(root, 'A', 'E', first);
     assert.equal(binding.length, 64);
@@ -631,6 +646,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     assert.equal(process.argv.length, 3);
     switch (process.argv[2]) {
       case 'sign': {
+        stage = 'sign';
         gate(true);
         const { withFixtureSigning } =
           await import('../../desktop-deployment/sign-macos.mjs');
@@ -638,19 +654,22 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
         break;
       }
       case 'prepare':
+        stage = 'prepare';
         prepareTrial();
         break;
       case 'run':
+        stage = 'run';
         runTrial();
         break;
       case 'clean':
+        stage = 'clean';
         cleanTrial();
         break;
       default:
         throw new Error('Invalid trial stage');
     }
   } catch {
-    console.error('Signed Keychain trial failed');
+    console.error('Signed Keychain trial failed at', stage);
     process.exitCode = 1;
   }
 }
