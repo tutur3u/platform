@@ -34,6 +34,12 @@ const commonImports = [
   ...workspaceRolePermissionImports,
 ];
 
+const mindReadReview = {
+  reviewer: 'independent reviewer (Mind recovery)',
+  reviewed: '2026-12-28',
+  review_by: '2027-01-21',
+};
+
 const review = {
   reviewer: 'helper t1',
   reviewed: '2026-12-23',
@@ -45,7 +51,7 @@ const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
 module.exports = {
   'apps/web/src/app/api/v1/workspaces/[wsId]/mind/boards/[boardId]/graph/route.ts':
     {
-      ...review,
+      ...mindReadReview,
       digest:
         'efb2f3d5776976911897805a69eaa612d68e48f90f0df5126edd539bd0613527',
       scope:
@@ -116,7 +122,7 @@ module.exports = {
     ],
   },
   'apps/web/src/app/api/v1/workspaces/[wsId]/mind/boards/route.ts': {
-    ...review,
+    ...mindReadReview,
     digest: '9accce6363d690640c0cacc53a54bf09aa0b036aa01f30a6c505793e81dae674',
     scope:
       'GET lists and POST creates boards in the authorized workspace. Each requires a Supabase cookie or access bearer or an audience-checked Mind app session and MEMBER access to the normalized workspace. The wrapper refuses detected account suspensions for either credential path and continues if the suspension check fails to load or throws.',

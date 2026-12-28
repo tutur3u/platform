@@ -129,21 +129,15 @@ export function SatelliteAccountSwitcherMenu({
       removeWebAccountWithInternalApi(accountId, {
         baseUrl: centralUrl || undefined,
       }),
-    onSuccess: async (response, accountId) => {
-      if (
+    onSuccess: async (response) => {
+      const changed =
         response.redirectTo === '/login' ||
         (response.success &&
-          response.activeAccountId !== accountsQuery.data?.activeAccountId)
-      ) {
-        announceSessionEnding();
-      }
+          (response.accountId ||
+            response.activeAccountId !== accountsQuery.data?.activeAccountId));
+      if (changed) announceSessionEnding();
       await invalidateAccounts();
-      if (
-        response.success &&
-        accountId === accountsQuery.data?.activeAccountId
-      ) {
-        onAccountChanged(response);
-      }
+      if (changed) onAccountChanged(response);
     },
   });
   const accounts = accountsQuery.data?.accounts ?? [];

@@ -27,6 +27,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   graph: vi.fn(),
+  graphActor: 'user-1',
   text: {} as Record<string, string>,
   listWebAccountsWithInternalApi: vi.fn(),
   logoutAllWebAccountsWithInternalApi: vi.fn(),
@@ -46,7 +47,10 @@ vi.mock('@tuturuuu/internal-api/mind', () => ({
   getMindBoardGraphSnapshot: mocks.graph,
 }));
 vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => ({
-  useWorkspaceActor: () => ({ actorId: 'user-1', assertActive: vi.fn() }),
+  useWorkspaceActor: () => ({
+    actorId: mocks.graphActor,
+    assertActive: vi.fn(),
+  }),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -172,6 +176,7 @@ describe('AccountSwitcherProvider', () => {
 
   it.each([
     'active removal',
+    'stale replacement',
     'failed closed',
     'superseded switch',
     'inactive removal',
@@ -179,6 +184,8 @@ describe('AccountSwitcherProvider', () => {
   ])('protects a pending graph during %s', async (scenario) => {
     const wsId = '22222222-2222-4222-8222-222222222222';
     const boardId = '11111111-1111-4111-8111-111111111111';
+    const stale = scenario === 'stale replacement';
+    mocks.graphActor = stale ? 'user-2' : 'user-1';
     const snapshot = {
       board: { id: boardId, wsId, title: 'Private board' },
       nodes: [],
@@ -186,7 +193,7 @@ describe('AccountSwitcherProvider', () => {
       groups: [],
       links: [],
       tags: [],
-      recoveryScope: { actorId: 'user-1', workspaceId: wsId },
+      recoveryScope: { actorId: mocks.graphActor, workspaceId: wsId },
     };
     const late = Promise.withResolvers<typeof snapshot>();
     mocks.graph
@@ -249,11 +256,16 @@ describe('AccountSwitcherProvider', () => {
             ? { ...refusal, activeAccountId: null, redirectTo: '/login' }
             : {
                 success: true,
-                activeAccountId: inactive ? 'user-1' : 'user-2',
+                activeAccountId: inactive || stale ? 'user-1' : 'user-2',
+                ...(stale
+                  ? { accountId: 'user-1', redirectTo: '/en/personal' }
+                  : {}),
                 accounts: [],
               }
         );
-        await result.current.removeAccount(inactive ? 'user-2' : 'user-1');
+        await result.current.removeAccount(
+          inactive || stale ? 'user-2' : 'user-1'
+        );
       }
       const retired =
         scenario !== 'inactive removal' && scenario !== 'refused switch';
@@ -271,6 +283,7 @@ describe('AccountSwitcherProvider', () => {
         expect(click).toHaveBeenCalledTimes(1);
       }
     } finally {
+      mocks.graphActor = 'user-1';
       view.unmount();
       unmount();
       click.mockRestore();

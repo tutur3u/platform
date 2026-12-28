@@ -1,5 +1,14 @@
 [
   {
+    "scope": "Workspace and account scope for Mind recovery.",
+    "reviewer": "independent reviewer (Mind recovery)",
+    "reviewed": "2026-12-28",
+    "review_by": "2027-01-21",
+    "files": [
+      "bc18f088df09b8363a3cd3a19b34e1a6f6728d96e43b8ebc3e0eefd2a52dec44  apps/web/src/app/api/v1/workspaces/[wsId]/mind/shared.ts"
+    ]
+  },
+  {
     "scope": "Web identity checks and session transitions.",
     "reviewer": "independent reviewer (Web identity)",
     "reviewed": "2026-12-28",
@@ -70,7 +79,6 @@
       "a414caad64bed9437b0994267ccabf1bb9d5f9e1b50b9db673ab3ea1c5db3c43  apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/access.ts",
       "be1134507e8a2d35a3c21f9eb60056dbbb1d9bdcbead432b528ecf5ee373d757  apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/handler.ts",
       "f2e8e8a6723d2c2c7c636cc403174171c79b62f8ec8d47ee060b8c2ab006fc92  apps/web/src/app/api/v1/live/eligibility/shared.ts",
-      "bc18f088df09b8363a3cd3a19b34e1a6f6728d96e43b8ebc3e0eefd2a52dec44  apps/web/src/app/api/v1/workspaces/[wsId]/mind/shared.ts",
       "d782dec21ddc13d73c177a387dd532471d31e17e7ac1d4413d97f22f2f4fd6c1  apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/queue-lesson-content.ts",
       "69bf00e92e23443271689db5f290e30c007a88cfe78cfabc002aa99478310612  apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/queue-membership.ts",
       "cbf3f0378c43ef99f2424ead1fbfc8e2babcb3c0765723679176e67ebf998e6e  apps/web/src/legacy-api-routes/head.ts",

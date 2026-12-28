@@ -330,7 +330,8 @@ export function AccountSwitcherProvider({
         const response = await removeMutation.mutateAsync(accountId);
         if (
           response.redirectTo === '/login' ||
-          (response.success && active !== response.activeAccountId)
+          (response.success &&
+            (response.accountId || active !== response.activeAccountId))
         ) {
           announceSessionEnding();
         }
