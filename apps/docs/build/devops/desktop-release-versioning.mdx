@@ -146,6 +146,12 @@ uses an isolated file Keychain and a third signing identity. Both approved
 versions must read the same synthetic pair before and after macOS refuses the
 other identity. A lookup failure or a locked store fails the trial.
 
+Keep the temporary signer in the user search list only while signing the
+control app. Verify the original list before inspecting the signature. Command
+diagnostics give the stage, operation and exit status without command arguments
+or tool output. A disposable signer can bind the item to a single code hash.
+Only a successful read by the second Developer ID build proves continuity.
+
 Require a successful cleanup step even on failure. The trial publishes no
 artifact. Its own concurrency group keeps pending withdrawals and builds intact.
 Cleanup checks sibling signing inputs even if the trial directory is gone.
