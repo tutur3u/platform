@@ -437,6 +437,7 @@ export async function queuedResourceCommand(
       // mutex so a hung volume cannot stall other admissions. Only the FIFO
       // head probes; a round without a fresh result never claims.
       const banded = await bandedDisk(home);
+      if (banded && owner.diskWait) banded.waiting = true;
       const disk =
         owner.diskWait || (await nextTicket(home)) === ticket
           ? await diskCheck(commandCwd(originalArgs), env, undefined, banded)
@@ -506,6 +507,11 @@ export async function queuedResourceCommand(
             throw new Error(
               'Resource lane configuration changed; retry with current settings.'
             );
+          // A settings change while the probe ran invalidates this reading.
+          if (
+            JSON.stringify(config.diskBands) !== JSON.stringify(banded?.bands)
+          )
+            return undefined;
           const policy = resourcePolicyKey(config);
           laneResourceConfig(config);
           const maxLanes = effectiveResourceLanes(config);

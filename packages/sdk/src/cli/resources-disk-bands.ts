@@ -20,6 +20,7 @@ export type DiskBands = z.infer<typeof diskBandsSchema>;
 export interface BandedDisk {
   bands: DiskBands;
   home: string;
+  waiting?: boolean;
 }
 
 export const defaultDiskBands: DiskBands = {

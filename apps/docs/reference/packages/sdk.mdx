@@ -2154,8 +2154,9 @@ ttr resources disk --off           # back to the fixed floor
   message points to `ttr storage reclaim`, which previews what can be freed.
 - If `hosts.json` lists a runner with a free lane and enough space, the waiting
   job names it. The job stays where it is.
-- An explicit `TTR_STORAGE_RECOVER_FREE` or `TTR_STORAGE_RECOVER_FREE_PERCENT`
-  replaces the 18 GiB level. A higher `TTR_RESOURCES_MIN_FREE_GIB` or
+- An explicit `TTR_STORAGE_RECOVER_FREE` replaces the 18 GiB level.
+  The larger of that level, the low line plus 1 GiB and the configured
+  recovery percentage applies. A higher `TTR_RESOURCES_MIN_FREE_GIB` or
   `TTR_STORAGE_MIN_FREE` raises the low level. Lowering them still needs the
   operator opt-in below.
 - A volume that cannot be read is still refused.

@@ -247,16 +247,20 @@ async function dispatchResourcesCommand(argv: string[]) {
     const command = divider < 0 ? [] : argv.slice(divider + 1);
     const name = shim ? options[1] : command.shift();
     if (!name) throw new Error('Use ttr resources run -- COMMAND [ARGS...].');
+    const activeBands = multiHost
+      ? undefined
+      : (await readResourceConfig(home).catch(() => undefined))?.diskBands;
     const shellEnv = await resourceDiskEnvironment(
       { ...process.env },
-      auditArgs
+      auditArgs,
+      activeBands?.lowGiB
     );
     if (explicitDiskOverride) shellEnv.TTR_RESOURCES_IGNORE_DISK = '1';
     const bypass = shellEnv.TTR_RESOURCES_BYPASS === '1';
     // An unreadable config is reported below; until then the fixed floor holds.
-    const bypassBands = bypass
-      ? (await readResourceConfig(home).catch(() => undefined))?.diskBands
-      : undefined;
+    const bypassBands = bypass ? activeBands : undefined;
+    const trusted =
+      !shim && bypass ? trivialExecutable(name, shellEnv) : undefined;
     if (
       bypass &&
       (await bypassDiskBlocked(
@@ -265,7 +269,7 @@ async function dispatchResourcesCommand(argv: string[]) {
         auditArgs,
         bypassBands && {
           disk: { bands: bypassBands, home },
-          heavy: isHeavyCommand(name, command),
+          heavy: shim ? isHeavyCommand(name, command) : !trusted,
         }
       ))
     ) {
@@ -306,7 +310,7 @@ async function dispatchResourcesCommand(argv: string[]) {
     const env = enabled ? resourceEnvironment(settings, shellEnv) : shellEnv;
     // Classify on the child's environment and spawn exactly the canonical
     // executable that was validated, never the swappable original name.
-    const trivial = enabled && !shim ? trivialExecutable(name, env) : undefined;
+    const trivial = enabled && !shim ? trivialExecutable(name, env) : trusted;
     const queued =
       enabled &&
       (multiHost ||

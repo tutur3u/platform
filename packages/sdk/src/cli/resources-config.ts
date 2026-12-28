@@ -164,6 +164,7 @@ export function resourcePolicyKey(config: ResourceConfig) {
     config.buildJobs,
     config.turboConcurrency ?? 1,
     config.budget ?? null,
+    config.diskBands ?? null,
   ]);
 }
 // Explicit setup input fails with the offending option; runtime reads clamp.

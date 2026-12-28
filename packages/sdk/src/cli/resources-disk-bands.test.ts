@@ -10,6 +10,9 @@ import { constants, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runResourcesCommand } from './resources';
+import * as gate from './resources-disk-gate';
+import * as override from './resources-disk-override';
 import {
   defaultResourceConfig,
   normalizeResourceConfig,
@@ -142,6 +145,52 @@ describe('disk gate with levels', () => {
     });
   });
 
+  it('uses the active floor for both admission and status', async () => {
+    vi.spyOn(override, 'authorizeDiskException').mockResolvedValue(false);
+    const env = { TTR_RESOURCES_MIN_FREE_GIB: '25' };
+    expect(await free(20, env)).toMatchObject({ admit: false });
+    expect(await free(27, env)).toMatchObject({ admit: true });
+    const status = await resourceDiskStatus(home, env, banded(), volume(20));
+    expect(status).toMatchObject({
+      admit: false,
+      floorGiB: 25,
+    });
+    expect(await diskGate(home, env, volume(30))).toMatchObject({
+      admit: false,
+    });
+  });
+
+  it('keeps a waiting ticket latched across overrides', async () => {
+    await free(14);
+    const other = await free(17, { TTR_STORAGE_RECOVER_FREE: '16GiB' });
+    expect(other).toMatchObject({ admit: true });
+    expect(
+      await diskGate(home, {}, volume(17), { ...banded(), waiting: true })
+    ).toMatchObject({ admit: false, resumeGiB: 18 });
+  });
+
+  it('treats explicit custom Node builds as heavy on bypass', async () => {
+    await configure({ diskBands: bands });
+    const previous = process.exitCode;
+    vi.stubEnv('TTR_RESOURCES_HOME', home);
+    vi.stubEnv('TTR_RESOURCES_BYPASS', '1');
+    vi.stubEnv('TTR_RESOURCES_IGNORE_DISK', undefined);
+    vi.spyOn(override, 'authorizeDiskException').mockResolvedValue(false);
+    vi.spyOn(gate, 'diskGate').mockResolvedValue({
+      admit: false,
+      unknown: false,
+      reason: 'low disk',
+    });
+    try {
+      await runResourcesCommand(['run', '--', 'node', 'custom-build.js']);
+      expect(process.exitCode).toBe(75);
+      expect(output.join('')).toContain('cannot wait');
+    } finally {
+      process.exitCode = previous;
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('still refuses a volume it cannot read', async () => {
     const unknown = async () => {
       throw Object.assign(new Error('x'), { code: 'EIO' });
@@ -261,6 +310,29 @@ describe('queue with disk levels', () => {
       ).toHaveLength(1);
     }
   );
+
+  it('discards a probe when the operator turns bands off', async () => {
+    await configure({ diskBands: bands });
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    let probes = 0;
+    const result = job('', async () => {
+      if (++probes === 1) {
+        started.resolve();
+        await resume.promise;
+        return { admit: true, freeGiB: 20 };
+      }
+      return { admit: true, freeGiB: 80 };
+    });
+    await started.promise;
+    try {
+      await configure({});
+    } finally {
+      resume.resolve();
+    }
+    expect(await result).toBe(0);
+    expect(probes).toBeGreaterThan(1);
+  });
 
   it('gives up with exit 75 and leaves the queue after the maximum wait', async () => {
     await configure({ diskBands: bands });

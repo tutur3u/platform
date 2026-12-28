@@ -62,12 +62,13 @@ export function resourceDiskFloorGiB(env: NodeJS.ProcessEnv = process.env) {
 
 export async function resourceDiskEnvironment(
   env: NodeJS.ProcessEnv,
-  args = process.argv.slice(2)
+  args = process.argv.slice(2),
+  floorGiB = defaultResourceFloor
 ) {
   const thresholds = [
     [
       'TTR_RESOURCES_MIN_FREE_GIB',
-      defaultResourceFloor,
+      floorGiB,
       () => resourceDiskFloorGiB(env),
     ],
     [
@@ -141,12 +142,20 @@ export function probeDiskWithTimeout(
   timeoutMs = 2_000,
   probe: (path: string) => Promise<DiskProbe> = probeDisk
 ) {
+  return boundedProbe(path, timeoutMs, () => probe(path));
+}
+
+function boundedProbe<T>(
+  path: string,
+  timeoutMs: number,
+  probe: () => Promise<T>
+) {
   if (pending.has(path))
     return Promise.reject(
       Object.assign(new Error('probe pending'), { code: 'EBUSY' })
     );
   pending.add(path);
-  const running = probe(path).finally(() => pending.delete(path));
+  const running = probe().finally(() => pending.delete(path));
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -212,13 +221,15 @@ function bandLines({ bands }: BandedDisk, env: NodeJS.ProcessEnv): DiskLines {
 async function readZone(
   path: string,
   volume: DiskProbe,
-  { bands, home }: BandedDisk,
+  { bands, home, waiting }: BandedDisk,
   lines: DiskLines,
   remember = true
 ) {
-  const device = await volumeDevice(path).catch(() => undefined);
+  const device = await boundedProbe(`device:${path}`, 2_000, () =>
+    volumeDevice(path)
+  );
   const ranLow = device !== undefined && (await volumeRanLow(home, device));
-  const reading = diskZone(volume, bands, lines, ranLow);
+  const reading = diskZone(volume, bands, lines, ranLow || !!waiting);
   if (remember && device !== undefined)
     await rememberZone(home, device, reading.zone, ranLow);
   return reading;
@@ -243,7 +254,7 @@ export async function diskGate(
 ): Promise<DiskGate> {
   if (await diskOverrideAllowed(env))
     return { admit: true, freeGiB: undefined };
-  env = await resourceDiskEnvironment(env);
+  env = await resourceDiskEnvironment(env, undefined, banded?.bands.lowGiB);
   let minBytes: number;
   let minPercent: number;
   let minInodePercent: number;
@@ -271,8 +282,10 @@ export async function diskGate(
   // Block reasons reach queue status and logs, so they never include the
   // working path or raw filesystem error text.
   let volume: DiskProbe;
+  let reading: ReturnType<typeof diskZone> | undefined;
   try {
     volume = await probe(path);
+    if (banded && lines) reading = await readZone(path, volume, banded, lines);
   } catch (error) {
     return {
       admit: false,
@@ -280,8 +293,7 @@ export async function diskGate(
       reason: `free disk on the job volume is unknown (${errnoCode(error)}), so the job does not start`,
     };
   }
-  if (banded && lines) {
-    const reading = await readZone(path, volume, banded, lines);
+  if (reading) {
     return reading.zone === 'wait'
       ? {
           admit: false,
@@ -379,10 +391,11 @@ export async function resourceDiskStatus(
   probe: (path: string) => Promise<DiskProbe> = (path) =>
     probeDiskWithTimeout(path)
 ) {
-  env = await resourceDiskEnvironment({
-    ...env,
-    TTR_RESOURCES_IGNORE_DISK: undefined,
-  });
+  env = await resourceDiskEnvironment(
+    { ...env, TTR_RESOURCES_IGNORE_DISK: undefined },
+    undefined,
+    banded?.bands.lowGiB
+  );
   if (banded) return bandedDiskStatus(path, env, banded, probe);
   let floorGiB: number;
   try {
