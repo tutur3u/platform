@@ -300,6 +300,7 @@ export function AccountSwitcherProvider({
         const result = toAccountOperationResult(response);
 
         if (result.success) {
+          announceSessionEnding();
           await navigateAfterMutation(result);
         } else {
           // A switch usually fails because the stored session died, and the
@@ -354,6 +355,7 @@ export function AccountSwitcherProvider({
   );
 
   const logout = useCallback(async () => {
+    announceSessionEnding();
     const result = toAccountOperationResult(await logoutMutation.mutateAsync());
     const target = getRedirectTarget(result);
     if (target) window.location.assign(target);

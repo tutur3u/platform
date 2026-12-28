@@ -287,9 +287,9 @@ export function AccountSwitcherProvider({
         const outcome = await runSwitchIntent(
           () => switchMutation.mutateAsync({ accountId, targetRoute }),
           async (response, isCurrent) => {
+            announceSessionEnding();
             await invalidateAccounts();
             if (!isCurrent()) return;
-            announceSessionEnding();
             const result = toAccountOperationResult(response);
             if (!result.success) return;
             const target = getRedirectTarget(result);

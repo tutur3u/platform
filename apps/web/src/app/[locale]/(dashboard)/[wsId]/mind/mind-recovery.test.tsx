@@ -15,23 +15,16 @@ import {
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import {
+  announceSessionEnding,
+  SESSION_ENDING_EVENT,
+} from '@tuturuuu/utils/session-events';
 import { MindRecovery } from './mind-recovery';
 
 const api = vi.hoisted(() => ({
-  auth: vi.fn(),
   flow: vi.fn(),
   listMindBoards: vi.fn(),
   getMindBoardGraphSnapshot: vi.fn(),
-}));
-vi.mock('@tuturuuu/supabase/next/client', () => ({
-  createClient: () => ({
-    auth: {
-      onAuthStateChange: (callback: unknown) => {
-        api.auth(callback);
-        return { data: { subscription: { unsubscribe: vi.fn() } } };
-      },
-    },
-  }),
 }));
 vi.mock('@tuturuuu/internal-api/mind', () => api);
 vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => ({
@@ -263,12 +256,15 @@ it.each([
   }
 );
 
-function changeSession(id: string | null) {
-  const notify = api.auth.mock.calls.at(-1)?.[0];
-  notify(id ? 'SIGNED_IN' : 'SIGNED_OUT', id ? { user: { id } } : null);
+function changeSession(source: string) {
+  if (source === 'local') announceSessionEnding();
+  else
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: SESSION_ENDING_EVENT, newValue: '1' })
+    );
 }
 
-it.each([null, 'other'])(
+it.each(['local', 'storage'])(
   'retires a visible graph immediately on session change to %s',
   async (id) => {
     api.getMindBoardGraphSnapshot.mockResolvedValue({
@@ -291,7 +287,7 @@ it.each([null, 'other'])(
   }
 );
 
-it.each([null, 'other'])(
+it.each(['local', 'storage'])(
   'discards an outstanding list on session change to %s',
   async (id) => {
     const pending = Promise.withResolvers<unknown>();

@@ -2,8 +2,7 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
-import { createClient } from '@tuturuuu/supabase/next/client';
-import { onSessionEnding } from '@tuturuuu/utils/session-events';
+import { onSessionRetired } from '@tuturuuu/utils/session-events';
 import type { MindBoardSnapshot } from '@tuturuuu/types/db';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
@@ -54,16 +53,7 @@ function RecoverySession({ wsId, boardId }: MindRoute) {
       void client.cancelQueries(filter);
       client.removeQueries(filter);
     }
-    const off = onSessionEnding(revoke);
-    const {
-      data: { subscription },
-    } = createClient().auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || session?.user.id !== actorId) revoke();
-    });
-    return () => {
-      subscription.unsubscribe();
-      off();
-    };
+    return onSessionRetired(revoke);
   }, [actorId, client]);
   const queryKey = [
     'mind-recovery',

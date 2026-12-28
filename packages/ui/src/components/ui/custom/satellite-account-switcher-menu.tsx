@@ -114,8 +114,8 @@ export function SatelliteAccountSwitcherMenu({
         void invalidateAccounts();
         return;
       }
-      await invalidateAccounts();
       announceSessionEnding();
+      await invalidateAccounts();
       onAccountChanged(response);
     },
     onError: (error) => {
