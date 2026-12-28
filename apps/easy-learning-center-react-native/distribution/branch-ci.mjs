@@ -55,7 +55,12 @@ export function baselineIds(approved, expectedDigest) {
 export function knownRegister(register, head, ids) {
   assert.equal(register.format, 'tuturuuu-security-register/v1');
   assert.equal(register.sha, head);
-  for (const source of ['bun-audit', 'gitleaks', 'risk-acceptances'])
+  for (const source of [
+    'bun-audit',
+    'gitleaks',
+    'code-scanning',
+    'risk-acceptances',
+  ])
     assert.ok(
       register.coverage.some(
         (row) => row.source === source && row.status === 'scanned'

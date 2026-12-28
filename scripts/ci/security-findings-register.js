@@ -2,7 +2,7 @@
 // Builds the daily security findings register from scanner output and GitHub
 // alert APIs. Public Actions logs and artifacts are readable by anyone, so the
 // register keeps only stable IDs, severity, owner role, source, status and
-// remediation receipts. Secret locations stay in GitHub's
+// remediation receipts. Code-scanning and secret locations stay in GitHub's
 // maintainer-only security views and are referenced by alert URL only.
 //
 // Confirmed critical/high findings (advisory matches on locked versions) are
@@ -11,6 +11,7 @@
 // as a coverage gap, never as clean.
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const { ownerForPath } = require('./security-paths.js');
 const { auditAdvisories } = require('./security-scan-diff.js');
 
 const { env } = process;
@@ -88,6 +89,28 @@ function fromDependabot(alerts) {
       status: statusOf(alert.state),
     };
   });
+}
+
+// Rule IDs and paths of unfixed code alerts would map open weaknesses for
+// attackers, so only the maintainer-only alert URL is published.
+// Keep the historical ID namespace for all other tools and their receipts.
+function retainedAlert(alert) {
+  return alert.tool?.name?.trim().toLowerCase() !== 'codeql';
+}
+function fromCodeScanning(alerts) {
+  return alerts.filter(retainedAlert).map((alert) => ({
+    confirmed: false,
+    detail: 'details withheld; see the alert',
+    id: stableId('codeql', String(alert.number)),
+    owner: ownerForPath(alert.most_recent_instance?.location?.path ?? ''),
+    reference: alert.html_url,
+    remediation: receiptsFor(alert),
+    severity: severityOf(
+      alert.rule?.security_severity_level ?? alert.rule?.severity
+    ),
+    source: 'code-scanning',
+    status: statusOf(alert.state),
+  }));
 }
 
 function fromGitleaks(findings) {
@@ -370,6 +393,17 @@ async function main() {
       fromDependabot,
       coverage
     )),
+    ...(await collect(
+      'code-scanning',
+      async () => [
+        ...(await alerts('code-scanning', 'open')()),
+        ...(await alerts('code-scanning', 'fixed')())
+          .filter(retainedAlert)
+          .slice(0, 100),
+      ],
+      fromCodeScanning,
+      coverage
+    )),
   ];
   coverage.push({
     reason: 'GITHUB_TOKEN cannot read secret scanning alerts; reviewed weekly',
@@ -407,6 +441,7 @@ module.exports = {
   applyAcceptances,
   buildRegister,
   fromBunAudit,
+  fromCodeScanning,
   fromDependabot,
   fromGitleaks,
   stableId,
