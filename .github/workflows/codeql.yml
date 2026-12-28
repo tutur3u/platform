@@ -86,6 +86,7 @@ jobs:
       languages: ${{ steps.scope.outputs.codeql_languages }}
       paths: ${{ steps.scope.outputs.codeql_paths }}
       run: ${{ steps.scope.outputs.codeql }}
+      verify_reports: ${{ steps.scope.outputs.verify_reports }}
     steps:
       - name: Check out scope inputs
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,7 +165,11 @@ jobs:
           # Protected pushes use main scan history or run every language
           # when a trustworthy scope is unavailable.
           # Pull requests and merge groups stay narrow and unscoped by path.
-          if [ "$AVAILABLE" != true ]; then
+          if [ "${EVENT_NAME:-}" = pull_request ] && [ -f "${CHANGED_FILES_FILE:-}" ] &&
+             grep -Fxq '.github/workflows/codeql.yml' "$CHANGED_FILES_FILE"; then
+            echo "verify_reports=true" >> "$GITHUB_OUTPUT"
+            full
+          elif [ "$AVAILABLE" != true ]; then
             full
           elif { [ "${EVENT_NAME:-}" = push ] && { [ "${GITHUB_REF:-}" = refs/heads/main ] || [ "${GITHUB_REF:-}" = refs/heads/production ]; }; } || \
             { [ "${EVENT_NAME:-}" = workflow_dispatch ] && [[ "${GITHUB_REF:-}" == refs/heads/release-candidate/* ]]; }; then
@@ -225,14 +230,17 @@ jobs:
           languages: ${{ matrix.language }}
           queries: security-extended
 
+      # A merge group's temporary ref may disappear while the scan runs.
+      # Keep its results local and require the trusted comparison below.
       # Fork pull requests get a read-only token, so their results stay local
       # and only feed the new-alert gate below.
       - name: Perform CodeQL analysis
+        id: analyze
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/codeql-sarif
-          upload: ${{ (((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || startsWith(github.ref, 'refs/heads/release-candidate/') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'never' || 'always' }}
+          upload: ${{ (github.event_name == 'merge_group' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || startsWith(github.ref, 'refs/heads/release-candidate/') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'never' || 'always' }}
 
       # This gate checks for new high or critical findings against the
       # default-branch baseline. PRs, merge groups and protected pushes load
@@ -240,6 +248,7 @@ jobs:
       # candidate dispatches load it from the exact trusted checkout (HEAD).
       # A full main scan uploads only after the gate has read its baseline.
       - name: Fail on new high or critical results
+        id: compare
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))
         env:
           BASELINE_REF: refs/heads/${{ github.event.repository.default_branch }}
@@ -260,6 +269,35 @@ jobs:
               exit 1
             fi
             trusted="$QUEUE_BASE_SHA"
+            if ! git cat-file -e "$trusted:scripts/ci/codeql-new-alerts.js" 2>/dev/null; then
+              echo "::error::The queue cannot compare because the trusted gate is unavailable."
+              exit 1
+            fi
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+            test "$BASELINE_REF" = refs/heads/main
+            git merge-base --is-ancestor "$trusted" HEAD
+            gate="$RUNNER_TEMP/codeql-new-alerts.js"
+            git show "$trusted:scripts/ci/codeql-new-alerts.js" > "$gate"
+            # An older helper can print findings or return zero without a
+            # baseline. Expose only the validated comparison receipt.
+            status=0
+            summary="$(node "$gate" "$RUNNER_TEMP/codeql-sarif" "$CATEGORY" --queue-receipt "$trusted" 2>&1)" || status=$?
+            pattern='^compared ([0-9a-f]{40}) ([0-9a-f]{40}) (/language:[a-z-]+) ([0-9]+)$'
+            [[ "$summary" =~ $pattern ]] || { echo "::error::Queue comparison incomplete."; exit 1; }
+            baseline="${BASH_REMATCH[1]}"
+            compared="${BASH_REMATCH[2]}"
+            category="${BASH_REMATCH[3]}"
+            count="${BASH_REMATCH[4]}"
+            test "$compared" = "$GITHUB_SHA"
+            test "$category" = "$CATEGORY"
+            git merge-base --is-ancestor "$baseline" "$trusted"
+            distance="$(git rev-list --count "$baseline..$trusted")"
+            [[ "$distance" =~ ^[0-9]+$ ]]
+            echo "Baseline $baseline, distance $distance, new high or critical count $count."
+            test "$status" = 0
+            test "$count" = 0
+            echo "compared=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [ "$EVENT_NAME" = push ]; then
             # PUSH_BEFORE_SHA is the previous protected tip. A multi-commit push
@@ -316,3 +354,49 @@ jobs:
           sarif_file: ${{ runner.temp }}/codeql-sarif
           category: /language:${{ matrix.language }}
 
+      - name: Require queue comparison
+        if: always() && github.event_name == 'merge_group'
+        env:
+          ANALYSIS: ${{ steps.analyze.outcome }}
+          OUTCOME: ${{ steps.compare.outcome }}
+          COMPARED: ${{ steps.compare.outputs.compared }}
+        run: |
+          set -eu
+          test "$ANALYSIS" = success
+          test "$OUTCOME" = success
+          test "$COMPARED" = true
+
+      - name: Verify local CodeQL report shape
+        if: always() && github.event_name == 'pull_request' && needs.scope.outputs.verify_reports == 'true'
+        env:
+          ANALYSIS: ${{ steps.analyze.outcome }}
+          LANGUAGE: ${{ matrix.language }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "$ANALYSIS" = success
+          test "$(git rev-parse HEAD^1)" = "$BASE"
+          git show "$BASE:scripts/ci/codeql-new-alerts.js" > "$RUNNER_TEMP/report-validator.js"
+          node <<'NODE'
+          const { LANGUAGE, RUNNER_TEMP, GITHUB_SHA } = process.env;
+          const { readHeadSarif, requireComplete } = require(RUNNER_TEMP + '/report-validator.js');
+          const category = '/language:' + LANGUAGE;
+          try {
+            const reports = readHeadSarif(RUNNER_TEMP + '/codeql-sarif');
+            for (const report of reports) {
+              requireComplete(report, category, GITHUB_SHA, true);
+              for (const run of report.runs) {
+                const rules = [run.tool.driver, ...(run.tool.extensions ?? [])]
+                  .reduce((total, pack) => total + (pack.rules?.length ?? 0), 0);
+                console.log(JSON.stringify({
+                  language: LANGUAGE, category: run.automationDetails.id,
+                  driver: true, invocation: true, rules, results: run.results.length,
+                  provenance: Boolean(run.versionControlProvenance?.length),
+                }));
+              }
+            }
+          } catch {
+            console.error('::error::Incomplete local CodeQL report.');
+            process.exitCode = 1;
+          }
+          NODE

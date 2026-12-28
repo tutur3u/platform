@@ -146,3 +146,206 @@ test('protected analysis keeps SARIF local until the gate has checked the baseli
     }
   }
 });
+
+test('queue scans keep SARIF local and fail without a real comparison', () => {
+  const { spawnSync } = require('node:child_process');
+  const { tmpdir } = require('node:os');
+  const steps = workflows['codeql.yml'].jobs.analyze.steps;
+  const [, , , analysis, gate, upload, guard] = steps;
+  const context = {
+    github: {
+      event_name: 'merge_group',
+      ref: 'refs/heads/gh-readonly-queue/main/test',
+    },
+    needs: { scope: { outputs: {} } },
+    steps: { config: { outputs: { config: '' } } },
+  };
+  assert.equal(renderTemplate(analysis.with.upload, context), 'never');
+  assert.equal(evaluateExpression(upload.if, context), false);
+  assert.equal(evaluateExpression(gate.if, context), true);
+  assert.equal(evaluateExpression(guard.if, context), true);
+  assert.match(guard.if, /always\(\)/);
+  assert.equal(analysis.id, 'analyze');
+  assert.equal(guard.env.ANALYSIS, '${{ steps.analyze.outcome }}');
+  assert.equal(gate.id, 'compare');
+  assert.equal(guard.env.OUTCOME, '${{ steps.compare.outcome }}');
+  assert.equal(guard.env.COMPARED, '${{ steps.compare.outputs.compared }}');
+  assert.equal(guard['continue-on-error'], undefined);
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'queue-codeql-'));
+  const output = path.join(dir, 'output');
+  const folder = path.join(dir, 'codeql-sarif');
+  const file = path.join(folder, 'input.sarif');
+  const sha = 'a'.repeat(40);
+  const baseline = 'b'.repeat(40);
+  const env = {
+    PATH: process.env.PATH,
+    EVENT_NAME: 'merge_group',
+    BASELINE_REF: 'refs/heads/main',
+    CATEGORY: '/language:javascript-typescript',
+    QUEUE_BASE_SHA: sha,
+    GITHUB_SHA: 'd'.repeat(40),
+    RUNNER_TEMP: dir,
+    GITHUB_OUTPUT: output,
+  };
+  const stub = `git() {
+    case "$1" in
+      cat-file) test "$3" = "$QUEUE_BASE_SHA^{commit}" || test "$3" = "$QUEUE_BASE_SHA:scripts/ci/codeql-new-alerts.js" ;;
+      merge-base) test "$3" = "$QUEUE_BASE_SHA" && test "$4" = HEAD ||
+        { test "$3" = "${baseline}" && test "$4" = "$QUEUE_BASE_SHA"; } ;;
+      rev-list) echo 3 ;;
+      rev-parse) echo "$ACTUAL" ;;
+      show) test "$2" = "$QUEUE_BASE_SHA:scripts/ci/codeql-new-alerts.js" || return 1
+        printf '%s' "$SOURCE" ;;
+      *) return 1 ;;
+    esac
+  }`;
+  const summary = `compared ${baseline} ${env.GITHUB_SHA} ${env.CATEGORY} 0`;
+  const clean = JSON.stringify({
+    runs: [{ tool: { driver: { name: 'CodeQL' } }, results: [] }],
+  });
+  const pass = 'console.log(' + JSON.stringify(summary) + ')';
+  try {
+    fs.mkdirSync(folder);
+    for (const [label, base, input, source, ok] of [
+      ['missing base', '', clean, pass, false],
+      ['wrong checkout', sha, clean, pass, false],
+      ['wrong head', sha, clean, pass.replace(env.GITHUB_SHA, sha), false],
+      [
+        'wrong category',
+        sha,
+        clean,
+        pass.replace(env.CATEGORY, '/language:python'),
+        false,
+      ],
+      ['nonzero count', sha, clean, pass.replace(' 0"', ' 1"'), false],
+      ['failed command', sha, clean, pass + ';process.exitCode=1', false],
+      ['no comparison', sha, clean, '', false],
+      [
+        'no baseline',
+        sha,
+        clean,
+        'console.log(' +
+          JSON.stringify(summary.replace(baseline, 'none')) +
+          ')',
+        false,
+      ],
+      [
+        'unrelated baseline',
+        sha,
+        clean,
+        'console.log(' +
+          JSON.stringify(summary.replace(baseline, 'c'.repeat(40))) +
+          ')',
+        false,
+      ],
+      [
+        'new alert',
+        sha,
+        clean,
+        'console.error("private-result");process.exitCode=1',
+        false,
+      ],
+      [
+        'clean',
+        sha,
+        clean,
+        'console.log(' + JSON.stringify(summary) + ')',
+        true,
+      ],
+    ]) {
+      fs.writeFileSync(output, '');
+      fs.rmSync(file, { force: true });
+      if (input !== null) fs.writeFileSync(file, input);
+      const result = spawnSync('bash', ['-c', stub + '\n' + gate.run], {
+        env: {
+          ...env,
+          QUEUE_BASE_SHA: base,
+          SOURCE: source,
+          ACTUAL: label === 'wrong checkout' ? sha : env.GITHUB_SHA,
+        },
+        encoding: 'utf8',
+      });
+      assert.equal(result.status === 0, ok, label);
+      if (ok)
+        assert.match(result.stdout, /distance 3, new high or critical count 0/);
+      assert.doesNotMatch(result.stdout + result.stderr, /private-result/);
+      assert.equal(
+        fs.readFileSync(output, 'utf8'),
+        ok ? 'compared=true\n' : '',
+        label
+      );
+    }
+    for (const [OUTCOME, COMPARED, ok, ANALYSIS = 'success'] of [
+      ['success', 'true', false, 'skipped'],
+      ['success', 'true', false, 'failure'],
+      ['skipped', '', false],
+      ['failure', 'true', false],
+      ['success', '', false],
+      ['success', 'true', true],
+    ]) {
+      const result = spawnSync('bash', ['-c', guard.run], {
+        env: { ...env, OUTCOME, COMPARED, ANALYSIS },
+      });
+      assert.equal(result.status === 0, ok, OUTCOME);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('changes to the scanner verify every language on the PR runner', () => {
+  const { execFileSync } = require('node:child_process');
+  const { tmpdir } = require('node:os');
+  const { scope, analyze } = workflows['codeql.yml'].jobs;
+  const select = scope.steps.find((step) => step.id === 'scope');
+  const verify = analyze.steps.find(
+    (step) => step.name === 'Verify local CodeQL report shape'
+  );
+  assert.equal(
+    scope.outputs.verify_reports,
+    '${{ steps.scope.outputs.verify_reports }}'
+  );
+  assert.equal(verify['continue-on-error'], undefined);
+  assert.equal(verify.env.BASE, '${{ github.event.pull_request.base.sha }}');
+  assert.match(
+    verify.run,
+    /git show "\$BASE:scripts\/ci\/codeql-new-alerts\.js"/
+  );
+  assert.match(
+    verify.run,
+    /requireComplete\(report, category, GITHUB_SHA, true\)/
+  );
+  for (const event_name of ['pull_request', 'merge_group', 'push']) {
+    assert.equal(
+      evaluateExpression(verify.if, {
+        github: { event_name },
+        needs: { scope: { outputs: { verify_reports: 'true' } } },
+      }),
+      event_name === 'pull_request'
+    );
+  }
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'scope-'));
+  try {
+    const changed = path.join(dir, 'changed');
+    const output = path.join(dir, 'out');
+    fs.writeFileSync(changed, '.github/workflows/codeql.yml\n');
+    execFileSync('bash', ['-c', select.run], {
+      env: {
+        PATH: process.env.PATH,
+        AVAILABLE: 'true',
+        EVENT_NAME: 'pull_request',
+        CHANGED_FILES_FILE: changed,
+        GITHUB_OUTPUT: output,
+      },
+    });
+    const lines = fs.readFileSync(output, 'utf8').split('\n');
+    assert.ok(lines.includes('verify_reports=true'));
+    assert.ok(
+      lines.includes(
+        'codeql_languages=["actions","javascript-typescript","python"]'
+      )
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
