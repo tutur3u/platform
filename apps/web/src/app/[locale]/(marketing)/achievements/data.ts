@@ -19,6 +19,47 @@ export interface Achievement {
 
 export const achievements: Achievement[] = [
   {
+    name: 'Student Impact Awards Night 2026',
+    achievement: 'Transformation Award',
+    teamName: 'Neo Culture Tech',
+    image: '/hall-of-fames/transformation2026.jpg',
+    teamMembers: [],
+    achievementDescription:
+      'Neo Culture Tech received the Transformation Award at Student Impact Awards Night 2026. Thank you to our members and club leaders for their hard work, to our mentors and partners for their continued support, and to RMIT and the organisers for this recognition.',
+    eventLink:
+      'https://www.facebook.com/rmit.nct/posts/pfbid0cb6KVW587S6gu1Suhgjte1euTdAS2EPyBJbHSDyYrNM8ah77BmjUtuqW3bvnf13Cl',
+    year: 2026,
+    category: 'Award',
+  },
+  {
+    name: 'Cybersecurity Student Contest Vietnam 2026 (CSCV 2026)',
+    achievement: 'Second Place, Category B',
+    teamName: 'Redback Crawlers Ensemble',
+    image: '/hall-of-fames/cscv2026.jpg',
+    teamMembers: [
+      {
+        name: 'Pham Minh Dat',
+        role: 'Member',
+        avatar: '/members/gen8/dat.jpg',
+        isNctMember: true,
+      },
+      {
+        name: 'Nguyen An Nhien',
+        role: 'Member',
+      },
+      {
+        name: 'Dao Ngoc Huy',
+        role: 'Member',
+      },
+    ],
+    achievementDescription:
+      "Redback Crawlers Ensemble won second place in Category B at CSCV 2026, one of Vietnam's largest cybersecurity competitions, which drew 334 teams from universities and colleges across Vietnam and the ASEAN region. The team split web exploitation, forensics, cryptography, AI and IoT challenges by each member's strengths, after a year of preparation following the previous contest.",
+    eventLink:
+      'https://www.rmit.edu.vn/news/all-news/2026/oct/rmit-students-among-top-performers-in-national-cybersecurity-competition',
+    year: 2026,
+    category: 'Contest',
+  },
+  {
     name: 'RMIT Hack-A-Venture 2025',
     achievement: '🏆 Champion',
     teamName: 'Aquaholics In Paris',

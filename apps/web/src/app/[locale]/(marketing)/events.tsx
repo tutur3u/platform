@@ -15,10 +15,10 @@ type EventType = {
   date: string;
   location: string;
   type: string; // event category — drives the color-coded badge
-  href?: string; // present => renders a "See details" button (past events)
+  href?: string; // present => renders a "See details" button
 };
 
-const FACEBOOK_PAGE =  `https://www.facebook.com/rmit.nct`;
+const FACEBOOK_PAGE = `https://www.facebook.com/rmit.nct`;
 // Each event category gets its own badge color.
 const TYPE_STYLES: Record<string, string> = {
   Competition: 'bg-amber-500/90 text-white hover:bg-amber-500',
@@ -78,13 +78,13 @@ function TypeTicker() {
   );
 }
 
-// Upcoming: teaser only — all meta is TBA, "Coming Soon" CTA, no link.
+// Upcoming: without an href the card shows a "Coming Soon" CTA.
 const upcomingEvents: EventType[] = [
   {
     src: '/media/logos/og-image.png',
     title: 'Neo League Season 3',
     description:
-      'Our flagship innovation challenge returns — bigger, bolder, and open to new builders.', // phải sửa 
+      'Our flagship innovation challenge returns — bigger, bolder, and open to new builders.', // phải sửa
     date: 'TBA',
     location: 'TBA',
     type: 'Competition',
@@ -97,14 +97,6 @@ const upcomingEvents: EventType[] = [
     location: 'TBA',
     type: 'Company Tour',
   },
-  {
-    src: '/media/logos/og-image.png',
-    title: 'AI Prompting Workshops',
-    description: 'Hands-on sessions to learn to prompt AI ',
-    date: 'TBA',
-    location: 'TBA',
-    type: 'Workshop',
-  },
 ];
 
 // Past: full info card, each links to its own Facebook post.
@@ -116,7 +108,7 @@ const pastEvents: EventType[] = [
     date: '03/2026',
     location: 'RMIT Campus',
     type: 'Competition',
-    href: "https://www.facebook.com/rmit.neoleague",
+    href: 'https://www.facebook.com/rmit.neoleague',
   },
   {
     src: '/media/marketing/landing-page/event/nab_company.jpeg',
@@ -128,13 +120,22 @@ const pastEvents: EventType[] = [
     href: 'https://www.facebook.com/share/p/19rxE1dLpX/',
   },
   {
-    src: '/media/marketing/landing-page/event/hr_ws.jpg',
-    title: 'Communication Workshop',
-    description: 'Break the barriers, build the connections!',
-    date: '08/2026',
+    src: '/media/marketing/landing-page/event/nct_hardware_ws.jpg',
+    title: 'Intro to Hardware Engineering Workshop',
+    description: 'From soldering and ESP32 testing to project management.',
+    date: '04/12/2026',
     location: 'RMIT Campus',
     type: 'Workshop',
-    href: 'https://www.facebook.com/share/p/1EWRpLa5P6/',
+    href: 'https://www.facebook.com/rmit.nct/posts/pfbid0ryErniNpqe3jkdQTksmho5dwpvpHYeex6on4u8nVbfgYgjGHBwQUcmvAGoGJpqcJl',
+  },
+  {
+    src: '/media/marketing/events/nct_AI_ws.jpg',
+    title: 'AI Prompting Workshops',
+    description: 'Hands-on sessions to learn to prompt AI ',
+    date: '18/12/2026',
+    location: 'RMIT Campus',
+    type: 'Workshop',
+    href: FACEBOOK_PAGE, // TODO: replace with the workshop's own post
   },
 ];
 
@@ -288,7 +289,11 @@ export default function Events() {
         </motion.div>
         <div className="flex flex-col gap-6 md:col-span-2">
           {upcomingEvents.slice(1).map((event, i) => (
-            <motion.div key={event.title} {...reveal(0.1 + i * 0.1)}>
+            <motion.div
+              key={event.title}
+              {...reveal(0.1 + i * 0.1)}
+              className="flex-1"
+            >
               <EventCard event={event} variant="compact" />
             </motion.div>
           ))}
@@ -306,7 +311,7 @@ export default function Events() {
           </h3>
         </motion.div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-4">
           {pastEvents.map((event, i) => (
             <motion.div key={event.title} {...reveal(0.1 + i * 0.1)}>
               <EventCard event={event} variant="compact" />
