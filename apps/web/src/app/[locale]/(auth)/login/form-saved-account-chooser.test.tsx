@@ -168,6 +168,50 @@ describe('LoginForm saved-account chooser', () => {
     }
   );
 
+  it.each(['', '?provider=google'])(
+    'keeps retry after Escape and an empty refetch before rejection on /login%s',
+    async (search) => {
+      const initialView = view({ providerHint: search ? 'google' : null });
+      mocks.savedAccounts = [savedAccount];
+      const pending = Promise.withResolvers<void>();
+      mocks.logoutAll
+        .mockReturnValueOnce(pending.promise)
+        .mockResolvedValueOnce(undefined);
+      const login = renderLoginFormSearch(search, { initialView });
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'account_switcher.logout_all_remove',
+        })
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'account_switcher.logout_all' })
+      );
+      await waitFor(() => expect(mocks.logoutAll).toHaveBeenCalledOnce());
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.getByRole('alertdialog')).toBeVisible();
+      initialView.savedAccounts = [];
+      mocks.savedAccounts = [];
+      login.rerender();
+      expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+      await act(async () => {
+        pending.reject(new Error('lost response'));
+        await pending.promise.catch(() => {});
+      });
+      await screen.findByText('account_switcher.logout_all_error');
+      expect(
+        screen.getByText('account_switcher.logout_all_error')
+      ).toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'account_switcher.logout_all_retry',
+        })
+      );
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(mocks.logoutAll).toHaveBeenCalledTimes(2);
+      expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
+    }
+  );
+
   it('shows the remaining saved accounts after partial cleanup on plain login', async () => {
     mocks.savedAccounts = [
       savedAccount,

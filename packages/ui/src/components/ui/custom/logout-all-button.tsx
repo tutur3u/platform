@@ -38,6 +38,7 @@ export function LogoutAllButton({
       setOpen(false);
     } catch {
       setFailed(true);
+      setOpen(true);
     } finally {
       setPending(false);
     }
@@ -59,7 +60,11 @@ export function LogoutAllButton({
           </Button>
         </AlertDialogTrigger>
       )}
-      <AlertDialogContent>
+      <AlertDialogContent
+        onEscapeKeyDown={(event) => {
+          if (pending) event.preventDefault();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>
             {t('account_switcher.logout_all')}
