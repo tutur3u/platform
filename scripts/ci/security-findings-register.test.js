@@ -15,6 +15,7 @@ const {
 
 const codeAlert = (number, level, state = 'open', extra = {}) => ({
   html_url: `https://github.com/o/r/security/code-scanning/${number}`,
+  tool: { name: 'Other' },
   most_recent_instance: {
     location: { path: 'apps/database/x.sql', start_line: 9 },
   },
@@ -24,6 +25,22 @@ const codeAlert = (number, level, state = 'open', extra = {}) => ({
   ...extra,
 });
 
+test('retiring one analyzer preserves other tools and their redacted receipts', () => {
+  const entries = fromCodeScanning([
+    codeAlert(3, 'high', 'open', { tool: { name: 'CodeQL' } }),
+    codeAlert(4, 'high', 'fixed', { tool: { name: 'CodeQL' } }),
+    codeAlert(5, 'high'),
+    codeAlert(6, 'high', 'fixed', { fixed_at: '2026-10-22T00:00:00Z' }),
+  ]);
+  assert.deepEqual(
+    entries.map((e) => e.id),
+    [stableId('codeql', '5'), stableId('codeql', '6')]
+  );
+  assert.deepEqual(entries[1].remediation, [
+    { at: '2026-10-22T00:00:00Z', kind: 'fixed' },
+  ]);
+  assert.doesNotMatch(JSON.stringify(entries), /js\/sql-injection|x\.sql/u);
+});
 function sampleRegister() {
   const entries = [
     ...fromBunAudit({
@@ -108,7 +125,7 @@ test('only confirmed open critical/high findings block releases', () => {
     blockers.map(({ source, severity }) => `${source}:${severity}`),
     ['bun-audit:high']
   );
-  // Untriaged scanner output (CodeQL, gitleaks) stays visible but unconfirmed.
+  // Untriaged scanner output (code scanning, gitleaks) stays visible but unconfirmed.
   for (const source of ['code-scanning', 'gitleaks']) {
     assert.ok(
       register.entries.some(

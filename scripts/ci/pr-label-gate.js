@@ -37,7 +37,6 @@ const HEAVY_PR_WORKFLOWS = [
   'chat-cloudflare.yaml',
   'cms-cloudflare.yaml',
   'cms-renderer-cloudflare.yaml',
-  'codeql.yml',
   'colab-cloudflare.yaml',
   'connected-mail-accounts-contract.yaml',
   'contacts-cloudflare.yaml',

@@ -7,7 +7,6 @@ export const MAX_SCANNED_CANDIDATE_REFS = 5;
 // Same set as REQUIRED_WORKFLOWS in scripts/ci/release-candidate-core.mjs;
 // scripts/ci/release-candidate.test.mjs keeps the two lists equal.
 export const REQUIRED_WORKFLOW_FILES = [
-  'codeql.yml',
   'cron-control-cloudflare.yaml',
   'main-fast-checks.yaml',
   'oxc-check.yaml',
@@ -19,7 +18,6 @@ export const REQUIRED_WORKFLOW_FILES = [
 // Same set as DISPATCHED_WORKFLOWS in scripts/ci/release-candidate-core.mjs:
 // dispatched on the candidate ref; the rest are observed from the main push.
 export const DISPATCHED_WORKFLOW_FILES = [
-  'codeql.yml',
   'cron-control-cloudflare.yaml',
   'main-fast-checks.yaml',
   'oxc-check.yaml',

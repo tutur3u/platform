@@ -5,7 +5,15 @@
 // there, and nothing of Canary in any file. Electron's own program names Apple's
 // intermediate certificate for development too, so that one text may stand there
 // once. Tuturuuu (Canary) also has to say which data it can open.
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readInfo } from '../desktop-nightly/app-info.mjs';
@@ -36,9 +44,18 @@ export function filesOf(app) {
   return [...new Set(places)].flatMap((path) => {
     if (!path.startsWith(root + sep))
       throw new Error('A link leads out of the app');
-    return statSync(path).isFile()
-      ? [[relative(root, path), readFileSync(path)]]
-      : [];
+    // The path is resolved, so a link here has only just taken its place.
+    const file = openSync(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+    try {
+      return fstatSync(file).isFile()
+        ? [[relative(root, path), readFileSync(file)]]
+        : [];
+    } finally {
+      closeSync(file);
+    }
   });
 }
 

@@ -24,56 +24,12 @@ import {
 import { legacyGoogleModel } from '../routing/legacy-provider';
 import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
 import { validateWorkspaceAccessKey } from '../workspace-access-key';
-
-const ALLOWED_MODELS = [
-  {
-    name: 'gemini-2.0-flash',
-    price: {
-      per1MInputTokens: 0.1,
-      per1MOutputTokens: 0.4,
-      per1MReasoningTokens: 0.4,
-    },
-  },
-  {
-    name: 'gemini-2.0-flash-lite',
-    price: {
-      per1MInputTokens: 0.075,
-      per1MOutputTokens: 0.3,
-      per1MReasoningTokens: 0.3,
-    },
-  },
-  {
-    name: 'gemini-2.5-flash',
-    price: {
-      per1MInputTokens: 0.3,
-      per1MOutputTokens: 2.5,
-      per1MReasoningTokens: 2.5,
-    },
-  },
-  {
-    name: 'gemini-2.5-flash-lite',
-    price: {
-      per1MInputTokens: 0.1,
-      per1MOutputTokens: 0.4,
-      per1MReasoningTokens: 0.4,
-    },
-  },
-  {
-    name: 'gemini-2.5-pro',
-    price: {
-      per1MInputTokens: 1.25,
-      per1MOutputTokens: 10,
-      per1MReasoningTokens: 10,
-    },
-  },
-] as const satisfies {
-  name: string;
-  price: {
-    per1MInputTokens: number;
-    per1MOutputTokens: number;
-    per1MReasoningTokens: number;
-  };
-}[];
+import {
+  isRunningModel,
+  priceGeneration,
+  resolveRequestedModel,
+} from './models';
+import { generateThinkingConfig } from './thinking';
 
 export function createPOST(
   _options: { serverAPIKeyFallback?: boolean } = {
@@ -92,7 +48,6 @@ export function createPOST(
       accessKey,
       configs = {
         wsId: ROOT_WORKSPACE_ID,
-        model: 'gemini-2.0-flash-lite',
         systemPrompt: '',
         thinkingBudget: 0,
         includeThoughts: false,
@@ -107,7 +62,7 @@ export function createPOST(
       };
       configs?: {
         wsId: string;
-        model: (typeof ALLOWED_MODELS)[number]['name'];
+        model?: string;
         systemPrompt?: string;
         thinkingBudget?: number;
         includeThoughts?: boolean;
@@ -158,17 +113,23 @@ export function createPOST(
 
       const apiKeyData = access.key;
 
-      let effectiveModel = configs.model;
+      const requested = resolveRequestedModel(configs.model, apiKeyData.scopes);
+      if ('allowed' in requested) {
+        console.error('Invalid model');
+        return new Response(
+          `Invalid model: ${requested.name}\nAllowed models: ${requested.allowed.join(', ')}`,
+          { status: 400 }
+        );
+      }
+
+      let effectiveModel: string;
       try {
         const resolvedModel = await resolvePlanModel({
           capability: 'language',
-          requestedModel: configs.model,
+          requestedModel: requested.runs,
           wsId: configs.wsId,
         });
-        effectiveModel = toBareModelName(
-          resolvedModel.modelId
-        ) as (typeof ALLOWED_MODELS)[number]['name'];
-        configs.model = effectiveModel;
+        effectiveModel = toBareModelName(resolvedModel.modelId);
       } catch (error) {
         if (error instanceof PlanModelResolutionError) {
           const status = error.code === 'NO_ALLOCATION' ? 503 : 500;
@@ -179,6 +140,19 @@ export function createPOST(
         }
 
         throw error;
+      }
+
+      // The plan may answer with its own default model. Without a price here it
+      // cannot be billed, so nothing runs.
+      if (!isRunningModel(effectiveModel)) {
+        console.error('Plan model has no price');
+        return NextResponse.json(
+          {
+            error: 'No model is available for this workspace at the moment.',
+            code: 'MODEL_UNAVAILABLE',
+          },
+          { status: 503 }
+        );
       }
 
       // Pre-flight AI credit check (no userId available for API key auth)
@@ -194,32 +168,6 @@ export function createPOST(
             code: creditCheck.errorCode,
           },
           { status: 403 }
-        );
-      }
-
-      if (!effectiveModel) {
-        console.error('Missing model');
-        return new Response('Missing model', { status: 400 });
-      }
-
-      if (!ALLOWED_MODELS.some((model) => model.name === effectiveModel)) {
-        console.error('Invalid model');
-        return new Response(
-          `Invalid model: ${effectiveModel}\nAllowed models: ${ALLOWED_MODELS.map((model) => model.name).join(', ')}`,
-          { status: 400 }
-        );
-      }
-
-      if (!configs.wsId) {
-        console.error('Missing workspace ID');
-        return new Response('Missing workspace ID', { status: 400 });
-      }
-
-      if (!apiKeyData.scopes.includes(effectiveModel)) {
-        console.error('Invalid model');
-        return new Response(
-          `Invalid model: ${effectiveModel}\nAllowed models: ${apiKeyData.scopes.join(', ')}`,
-          { status: 400 }
         );
       }
 
@@ -289,7 +237,9 @@ export function createPOST(
           const insertData = {
             ws_id: configs.wsId,
             api_key_id: apiKeyId,
-            model_id: effectiveModel,
+            // This column only accepts the names a caller can send. The model
+            // that ran is in the response and on the credit transaction.
+            model_id: requested.name,
             input: prompt,
             output: text,
             finish_reason: String(finishReason),
@@ -316,9 +266,14 @@ export function createPOST(
           // Deduct AI credits (no userId for API key auth)
           deductAiCredits({
             wsId: configs.wsId,
-            modelId: effectiveModel,
+            modelId: priceGeneration(
+              requested.name,
+              effectiveModel,
+              normalizedUsage
+            ).billedModel,
             ...normalizedUsage,
             feature: 'generate',
+            metadata: { model: effectiveModel, requestedModel: requested.name },
             executionId: execData?.id,
           }).catch((error: unknown) =>
             console.error(
@@ -330,25 +285,13 @@ export function createPOST(
         providerOptions: {
           google: {
             responseModalities: ['TEXT'],
-            thinkingConfig: {
-              thinkingBudget: configs.thinkingBudget ?? 0,
-              includeThoughts: configs.includeThoughts ?? false,
-            },
+            thinkingConfig: generateThinkingConfig(effectiveModel, configs),
           },
         },
       });
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       for await (const _ of stream.textStream) {
-      }
-
-      // Calculate the cost of the request
-      const model = ALLOWED_MODELS.find(
-        (model) => model.name === effectiveModel
-      );
-      if (!model) {
-        console.error('Invalid model');
-        return new Response('Invalid model', { status: 400 });
       }
 
       if (!result) {
@@ -368,21 +311,12 @@ export function createPOST(
         finishReason: FinishReason;
       };
 
-      const pricingUsage = toLegacyTokenPricing(typedResult.usage);
-      const cost = {
-        inputCost:
-          (typedResult.usage.inputTokens / 1_000_000) *
-          model.price.per1MInputTokens,
-        outputCost:
-          (pricingUsage.outputTokens / 1_000_000) *
-          model.price.per1MOutputTokens,
-        reasoningCost:
-          (typedResult.usage.reasoningTokens / 1_000_000) *
-          model.price.per1MReasoningTokens,
-      };
-
-      const totalCostUSD =
-        cost.inputCost + cost.outputCost + cost.reasoningCost;
+      const { cost } = priceGeneration(
+        requested.name,
+        effectiveModel,
+        typedResult.usage
+      );
+      const totalCostUSD = cost.totalCost;
 
       // Fetch dynamic USD→VND exchange rate via DB function, fallback to 26000
       let exchangeRate = 26000;
@@ -407,6 +341,7 @@ export function createPOST(
 
       return NextResponse.json({
         ...typedResult,
+        model: effectiveModel,
         cost: {
           inputCost: `$${cost.inputCost.toFixed(8)}`,
           outputCost: `$${cost.outputCost.toFixed(8)}`,

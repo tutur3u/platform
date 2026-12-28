@@ -20,7 +20,7 @@ const categoriesOf = (paths) =>
 
 test('security-sensitive paths require review by category', () => {
   for (const [filePath, category] of [
-    ['.github/workflows/codeql.yml', 'ci'],
+    ['.github/workflows/security-checks.yaml', 'ci'],
     ['scripts/ci/check-workflow-config.ts', 'ci'],
     ['tuturuuu.ci.ts', 'ci'],
     ['scripts/git-sync.js', 'ci'],
@@ -150,22 +150,15 @@ test('truncated file lists and renames out of sensitive paths stay reviewed', ()
   );
 });
 
-test('scan scope selects CodeQL languages and dependency audits', () => {
+test('scan scope selects dependency audits', () => {
   assert.deepEqual(classifyScope(['apps/web/src/a.tsx']), {
-    codeqlLanguages: ['javascript-typescript'],
     dependencies: false,
     workflows: false,
   });
   assert.deepEqual(classifyScope(['apps/discord/app.py', 'bun.lock']), {
-    codeqlLanguages: ['python'],
     dependencies: true,
     workflows: false,
   });
-  assert.deepEqual(
-    classifyScope(['.github/workflows/x.yaml']).codeqlLanguages,
-    ['actions']
-  );
-  assert.deepEqual(classifyScope(['docs/a.md']).codeqlLanguages, []);
   // Unknown or empty change sets and scheduled runs scan everything.
   for (const scope of [
     classifyScope(null),
@@ -173,11 +166,6 @@ test('scan scope selects CodeQL languages and dependency audits', () => {
     classifyScope(['', '  ']),
     classifyScope([], { full: true }),
   ]) {
-    assert.deepEqual(scope.codeqlLanguages, [
-      'actions',
-      'javascript-typescript',
-      'python',
-    ]);
     assert.equal(scope.dependencies, true);
   }
   assert.equal(ownerForPath('apps/database/x.sql'), 'database');
@@ -323,9 +311,5 @@ test('Cloudflare publication preflight modules need CI review and full scans', (
     assert.equal(ownerForPath(filePath), 'ci-cd', filePath);
     const scope = classifyScope([filePath]);
     assert.equal(scope.workflows, true, filePath);
-    assert.ok(
-      scope.codeqlLanguages.includes('javascript-typescript'),
-      filePath
-    );
   }
 });

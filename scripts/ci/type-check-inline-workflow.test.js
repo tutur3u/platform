@@ -33,7 +33,6 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     push: { branches: ['main', 'release-please--branches--**'] },
     pull_request: {
       types: [
-        'opened',
         'synchronize',
         'reopened',
         'ready_for_review',

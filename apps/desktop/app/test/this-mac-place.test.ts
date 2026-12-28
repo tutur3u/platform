@@ -20,7 +20,7 @@ import {
   openDatabase,
   setMeta,
 } from '../src/main/this-mac/database.ts';
-import { moveNew } from '../src/main/this-mac/disk.ts';
+import { moveNew, readWithin } from '../src/main/this-mac/disk.ts';
 import { KeychainRefused, newKey, sealKey } from '../src/main/this-mac/keys.ts';
 import type { Place } from '../src/main/this-mac/place.ts';
 import {
@@ -238,6 +238,13 @@ test('a move never takes the name of another file', (t) => {
   writeFileSync(b, 'b');
   assert.throws(() => moveNew(a, b));
   assert.equal(readFileSync(b, 'utf8'), 'b');
+});
+
+test('a file is read whole up to its limit, and not at all above it', (t) => {
+  const path = join(temporary(t), 'a');
+  writeFileSync(path, 'four');
+  assert.equal(readWithin(path, 4)?.toString(), 'four');
+  assert.equal(readWithin(path, 3), undefined);
 });
 
 test('the number of a copy goes on after its files are gone', async (t) => {

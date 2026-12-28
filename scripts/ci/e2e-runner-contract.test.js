@@ -139,7 +139,6 @@ test('E2E workflow frees runner disk before loading cached Docker images', () =>
   assert.match(e2eJob, /\/usr\/local\/share\/boost/u);
   assert.match(e2eJob, /\/usr\/share\/swift/u);
   assert.match(e2eJob, /\/opt\/az/u);
-  assert.match(e2eJob, /\/opt\/hostedtoolcache\/CodeQL/u);
   assert.match(e2eJob, /if: \$\{\{ failure\(\) \}\}/u);
   assert.match(e2eJob, /uses: \.\/\.github\/actions\/cache-supabase-images/u);
   assert.match(e2eJob, /profile: full/u);

@@ -17,6 +17,25 @@ import {
 const assert = (ok, code) => {
   if (!ok) throw new Error(code);
 };
+// Only these historical producers emitted the retired job. Keep the complete
+// inventory for identity checks, recovery and the second snapshot.
+export function currentPlannerJobs(blob, jobs) {
+  if (
+    ![
+      '4c8314b6bb1e444727b7a33599e56fdef5462a8b',
+      '96d17ca871cdcf275b3e642db46b133f1300611f',
+    ].includes(blob)
+  )
+    return jobs;
+  const prior = jobs.filter((job) => job.name === 'codeql-coverage');
+  assert(
+    prior.length === 1 &&
+      prior[0].status === 'completed' &&
+      prior[0].conclusion === 'success',
+    'historical-planner-job'
+  );
+  return jobs.filter((job) => job !== prior[0]);
+}
 const positive = (value) => Number.isSafeInteger(value) && value > 0;
 const sha = (value) =>
   typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
@@ -65,6 +84,7 @@ const PRODUCTION_WEB = {
         '329ddfed2c24c9e1658874da30fb960ded47510f',
         '4c8314b6bb1e444727b7a33599e56fdef5462a8b',
         '96d17ca871cdcf275b3e642db46b133f1300611f',
+        'acaf36207750a1c66ad5006277bae1e2928f19b1',
       ],
     ],
     [
@@ -431,6 +451,7 @@ export async function verifyMarker({
     'marker-superseded'
   );
   setPhase(PHASE.CONTRACTS);
+  let plannerBlob;
   for (const [path, allowed] of profile.contracts) {
     const { data: entry } = await get(`${base}/contents/${path}?ref=${source}`);
     assert(
@@ -459,6 +480,7 @@ export async function verifyMarker({
       await crypto.subtle.digest('SHA-1', object)
     ).toString('hex');
     assert(digest === entry.sha, 'contract-blob-hash');
+    if (path === profile.callerWorkflowPath) plannerBlob = digest;
   }
   setPhase(PHASE.JOBS);
   const callerJobs = await inventory(
@@ -484,9 +506,13 @@ export async function verifyMarker({
   );
   // Recovery opt-in lets the classifier hold the Cron serving-proof failure;
   // the recovery check below still requires that exact failing step.
-  const classification = classifyPlannerJobs(callerJobs, callerRun.conclusion, {
-    recoverableFailures: allowFailure,
-  });
+  const classification = classifyPlannerJobs(
+    currentPlannerJobs(plannerBlob, callerJobs),
+    callerRun.conclusion,
+    {
+      recoverableFailures: allowFailure,
+    }
+  );
   assert(classification.ok, `planner-jobs-${classification.reason}`);
   if (callerRun.conclusion === 'failure') {
     const recovery = checkProductionMigrationRecovery({

@@ -9,7 +9,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 
 // Only these severities pass; anything else, including a missing or
-// unrecognised severity, blocks (as an unresolved CodeQL severity does).
+// unrecognised severity, blocks.
 const nonBlockingSeverities = new Set(['moderate', 'medium', 'low', 'info']);
 
 function readJson(file, fallback) {

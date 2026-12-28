@@ -7,7 +7,6 @@ import {
   githubApi,
   requireMainDispatchPin,
 } from './independent-release-ci.mjs';
-import { codeqlExecuted } from './meet-release-gates.mjs';
 import { REPOSITORY, REQUIRED_WORKFLOWS } from './release-candidate-core.mjs';
 import { EQUIVALENT_WORKFLOWS, runExecuted } from './release-relevant-ci.mjs';
 
@@ -86,13 +85,6 @@ function verifyJobs(gh, { file, run }) {
       ),
     `Incomplete or mismatched ${file} attempt`
   );
-  if (file === 'codeql.yml') {
-    assert.ok(
-      codeqlExecuted(run, payload),
-      'CodeQL analysis or severity gate missing'
-    );
-    return;
-  }
   const shared = EQUIVALENT_WORKFLOWS.includes(file);
   assert.ok(shared || jobsRequired[file], `Unknown beta check ${file}`);
   if (shared)

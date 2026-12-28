@@ -205,22 +205,36 @@ test('workflow_run is not an accepted trigger', () => {
   );
 });
 
-test('all eight terminal failures stay terminal and remain visible in summaries', async () => {
+test('reconciliation covers exactly the seven active producers', () => {
+  assert.deepEqual(
+    sourcePolicy.gates.map((gate) => gate.file),
+    [
+      'type-check.yaml',
+      'security-checks.yaml',
+      'turbo-unit-tests.yaml',
+      'oxc-check.yaml',
+      'i18n-check.yaml',
+      'codex-plugin.yaml',
+      'required-account-mfa-contract.yaml',
+    ]
+  );
+});
+test('all seven terminal failures stay terminal and remain visible in summaries', async () => {
   for (const conclusion of ['failure', 'success']) {
     const fixture = fake({ conclusion });
     const report = await plan(fixture.api);
     for (const branch of report.branches) {
-      assert.equal(branch.outcomes.length, 8);
+      assert.equal(branch.outcomes.length, 7);
       assert.ok(
         branch.outcomes.every((item) => item.decision.kind === 'terminal')
       );
       assert.match(
         summarize(branch.branch, sha, branch.outcomes),
-        /8 required, all terminal/
+        /7 required, all terminal/
       );
       assert.ok(
         summarize(branch.branch, sha, branch.outcomes).includes(
-          `terminal-failed=${conclusion === 'failure' ? 8 : 0}`
+          `terminal-failed=${conclusion === 'failure' ? 7 : 0}`
         )
       );
       assert.deepEqual(branch.intent.operations, []);
@@ -234,7 +248,7 @@ test('cold missing workflows produce observations without mutation intents', asy
   const report = await plan(fixture.api);
   assert.equal(report.branches.length, 1);
   for (const branch of report.branches) {
-    assert.equal(branch.outcomes.length, 8);
+    assert.equal(branch.outcomes.length, 7);
     for (const { workflow, decision } of branch.outcomes) {
       if (workflow === 'turbo-unit-tests.yaml')
         assert.deepEqual(
@@ -270,7 +284,7 @@ test('cancelled current-head runs yield bounded rerun intents when enabled', asy
   const fixture = fake({ conclusion: 'cancelled' });
   const report = await plan(fixture.api, true);
   for (const branch of report.branches) {
-    assert.equal(branch.intent.operations.length, 8);
+    assert.equal(branch.intent.operations.length, 7);
     assert.deepEqual(branch.intent.operations[0], operation());
     assert.equal(branch.intent.sha, sha);
   }
@@ -448,7 +462,7 @@ test('post-apply summaries refresh current observations and count accepted recov
     result,
     now: () => now,
   });
-  assert.match(line, /8 required, 8 missing \(1 re-dispatched\)/);
+  assert.match(line, /7 required, 7 missing \(1 re-dispatched\)/);
   assert.ok(!line.includes('all terminal'));
   assert.deepEqual(posts(fixture), []);
 });
