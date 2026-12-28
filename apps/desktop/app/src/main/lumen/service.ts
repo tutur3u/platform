@@ -76,6 +76,18 @@ export const VERIFICATION_REFUSAL = {
     buttons: ['Đóng'],
   },
 };
+const INTERRUPTED = {
+  en: {
+    message: 'Tuturuuu couldn’t finish checking the local engine.',
+    detail: 'Try opening it again in a moment.',
+    buttons: ['OK'],
+  },
+  vi: {
+    message: 'Tuturuuu chưa thể kiểm tra xong bộ máy xử lý trên máy này.',
+    detail: 'Vui lòng thử mở lại sau ít phút.',
+    buttons: ['Đóng'],
+  },
+};
 const BUTTONS = {
   en: ['Go back', 'Leave anyway'],
   vi: ['Quay lại', 'Vẫn rời đi'],
@@ -157,15 +169,18 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     const isOver = () => turn !== mine || isLocked();
     await ending;
     let notified = false;
-    function verificationFailed() {
+    function verificationFailed(interrupted = false) {
       if (notified || isOver()) return;
       notified = true;
-      void host.ask(VERIFICATION_REFUSAL[host.language]).catch(() => {});
+      void host
+        .ask((interrupted ? INTERRUPTED : VERIFICATION_REFUSAL)[host.language])
+        .catch(() => {});
     }
     const trusted = async () => {
       if (isOver()) return false;
       const why = await reason();
       if (why === 'signature') verificationFailed();
+      if (why === 'slow' || why === 'unknown') verificationFailed(true);
       return why === null && !isOver();
     };
     if (!(await trusted())) return false;

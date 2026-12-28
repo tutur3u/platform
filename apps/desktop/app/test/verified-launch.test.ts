@@ -249,3 +249,63 @@ for (const language of ['en', 'vi'] as const) {
     );
   }
 }
+
+test(
+  'concurrent active verification failures show one notice',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    let deny = false;
+    const messages: string[] = [];
+    const service = createLumenService({
+      folder: aFolder(t),
+      engine: aProgram(t),
+      offline: true,
+      keychain: false,
+      language: 'en',
+      contract: { version: '0.0.1', format: 23 },
+      refused: async () => (deny ? 'signature' : null),
+      ask: async (question) => {
+        messages.push(question.message);
+        return 0;
+      },
+    });
+    t.after(() => service.close());
+    assert.equal(await service.open(), true);
+    deny = true;
+    const now = Date.now();
+    t.mock.method(Date, 'now', () => now + 11 * 60000);
+    assert.deepEqual(
+      await Promise.all([service.maySendKey(), service.maySend()]),
+      [false, false]
+    );
+    assert.equal(messages.length, 1);
+    assert.equal(service.session, null);
+  }
+);
+
+for (const why of ['slow', 'unknown']) {
+  test(
+    'interrupted verification gives a retry message for ' + why,
+    async (t) => {
+      const messages: string[] = [];
+      const service = createLumenService({
+        folder: aFolder(t),
+        engine: '/invalid/program',
+        offline: true,
+        keychain: false,
+        language: 'en',
+        refused: async () => {
+          if (why === 'slow') return why;
+          throw new Error('private');
+        },
+        ask: async (question) => {
+          messages.push(question.detail);
+          return 0;
+        },
+      });
+      t.after(() => service.close());
+      assert.equal(await service.open(), false);
+      assert.deepEqual(messages, ['Try opening it again in a moment.']);
+    }
+  );
+}
