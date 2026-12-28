@@ -18,8 +18,17 @@ import {
   resourceLanes,
   resourceScope,
 } from './resources-config';
-import { bypassDiskBlocked, diskAdmission } from './resources-disk-admission';
-import { resourceDiskEnvironment } from './resources-disk-gate';
+import {
+  bandedDiskAdmission,
+  bypassDiskBlocked,
+  diskAdmission,
+} from './resources-disk-admission';
+import { diskCommandOptions, runDiskCommand } from './resources-disk-command';
+import {
+  diskGate,
+  resourceDiskEnvironment,
+  resourceDiskFloorGiB,
+} from './resources-disk-gate';
 import {
   defaultResourcePriority,
   resolveTicketPriority,
@@ -48,11 +57,12 @@ export { offloadRun };
 
 export function resourcesHelp() {
   return `ttr resources — keep concurrent local work responsive\n
-Usage: ttr resources <setup|status|reclaim|monitor|run|hosts|enable|disable|uninstall> [options]
+Usage: ttr resources <setup|status|disk|reclaim|monitor|run|hosts|enable|disable|uninstall> [options]
 
   setup --root <path>     opt in a project and its Git worktrees (repeat --root)
   status [--json]         show capacity, owners (command, age, CPU), waiters, idle warnings
   reclaim [--apply]      preview dead slots; apply backs up receipts and clears slots
+  disk [--on|--off]      let low disk slow heavy jobs down instead of refusing them
   monitor --seconds 60   capture memory/process samples every 5 seconds (JSONL)
   run -- COMMAND ARGS    queue any finite command; explicit setup required
   offload [--json]       local saturation plus trusted devbox runner eligibility
@@ -82,6 +92,12 @@ Heavy commands exit 75 when the disk holding their cwd is critical (below
 the admission byte floor or 5% free inodes; explicit storage percentage floors apply) and print the top
 \`ttr storage suggest\` actions. Recover space with \`ttr storage prune\` or
 route the work to a devbox with --offload auto.
+With ttr resources disk --on this machine slows down instead: from 35 GiB free
+jobs run as usual, between 15 and 35 GiB one heavy job runs at a time at low
+priority, and below 15 GiB heavy jobs wait and start by themselves at 18 GiB.
+status shows a waiting job, its reason and when it gives up (exit 75, after 4h).
+Set other levels with --bands FULL,LOW,RESUME and --max-wait 4h. An explicit
+TTR_STORAGE_RECOVER_FREE replaces RESUME. Nothing is deleted automatically.
 Run options: --tokens N and --memory-gib N declare this job's worker tokens and
 memory under a cross-project budget (default: inferred from the tool).
 Run option: --offload auto|<runner-id> runs the exact pushed commit on a fresh,
@@ -171,6 +187,7 @@ async function dispatchResourcesCommand(argv: string[]) {
       '--memory-gib',
     ],
     hosts: ['--json', '--simulate'],
+    disk: diskCommandOptions,
     offload: ['--json', '--runner'],
     shim: ['--ignore-disk'],
     status: ['--json'],
@@ -196,6 +213,8 @@ async function dispatchResourcesCommand(argv: string[]) {
         [
           '--priority',
           '--seconds',
+          '--bands',
+          '--max-wait',
           '--offload',
           '--host',
           '--timeout',
@@ -232,15 +251,32 @@ async function dispatchResourcesCommand(argv: string[]) {
     const command = divider < 0 ? [] : argv.slice(divider + 1);
     const name = shim ? options[1] : command.shift();
     if (!name) throw new Error('Use ttr resources run -- COMMAND [ARGS...].');
+    const requestedFloor = process.env.TTR_RESOURCES_MIN_FREE_GIB;
+    const activeBands = multiHost
+      ? undefined
+      : (await readResourceConfig(home).catch(() => undefined))?.diskBands;
     const shellEnv = await resourceDiskEnvironment(
       { ...process.env },
-      auditArgs
+      auditArgs,
+      activeBands?.lowGiB
     );
     if (explicitDiskOverride) shellEnv.TTR_RESOURCES_IGNORE_DISK = '1';
     const bypass = shellEnv.TTR_RESOURCES_BYPASS === '1';
+    // An unreadable config is reported below; until then the fixed floor holds.
+    const bypassBands = bypass ? activeBands : undefined;
+    const trusted =
+      !shim && bypassBands ? trivialExecutable(name, shellEnv) : undefined;
     if (
       bypass &&
-      (await bypassDiskBlocked(commandCwd(command), shellEnv, auditArgs))
+      (await bypassDiskBlocked(
+        commandCwd(command),
+        shellEnv,
+        auditArgs,
+        bypassBands && {
+          disk: { bands: bypassBands, home },
+          heavy: shim ? isHeavyCommand(name, command) : !trusted,
+        }
+      ))
     ) {
       process.exitCode = 75;
       return;
@@ -279,7 +315,7 @@ async function dispatchResourcesCommand(argv: string[]) {
     const env = enabled ? resourceEnvironment(settings, shellEnv) : shellEnv;
     // Classify on the child's environment and spawn exactly the canonical
     // executable that was validated, never the swappable original name.
-    const trivial = enabled && !shim ? trivialExecutable(name, env) : undefined;
+    const trivial = enabled && !shim ? trivialExecutable(name, env) : trusted;
     const queued =
       enabled &&
       (multiHost ||
@@ -298,12 +334,17 @@ async function dispatchResourcesCommand(argv: string[]) {
     // Disk headroom gate for heavy work; nested jobs were admitted already,
     // and --hosts dispatch applies its own local disk gate per placement.
     let diskCritical = false;
+    let diskWaits = false;
     const diskGated = queued && !parent && !multiHost;
     if (diskGated) {
-      const disk = await diskAdmission({ cwd: commandCwd(command), env });
+      const cwd = commandCwd(command);
+      const disk = total.diskBands
+        ? await bandedDiskAdmission(cwd, env, { bands: total.diskBands, home })
+        : await diskAdmission({ cwd, env });
       if (disk.message)
         process.stderr.write(`[ttr resources] ${disk.message}\n`);
       diskCritical = disk.refuse;
+      diskWaits = Boolean(disk.waits);
     }
     if (!shim && queued && offload && !parent) {
       const code = await offloadRun({
@@ -312,7 +353,7 @@ async function dispatchResourcesCommand(argv: string[]) {
         target: offload,
         argv: [name, ...command],
         timeout: optionValue(options, '--timeout'),
-        saturated: diskCritical,
+        saturated: diskCritical || diskWaits,
       });
       if (code !== undefined) {
         process.exitCode = code;
@@ -382,6 +423,21 @@ async function dispatchResourcesCommand(argv: string[]) {
     const onSpawn = summary.root
       ? async () => snapshotTurboSummaries(summary)
       : undefined;
+    // Keep the original request separate from the sanitized child environment.
+    // A host policy change can make a previously lower floor more restrictive.
+    const checkDisk: typeof diskGate = (path, current, probe, disk) => {
+      const floor = disk?.bands.lowGiB ?? resourceDiskFloorGiB({});
+      const stricter =
+        requestedFloor !== undefined && Number(requestedFloor) >= floor;
+      return diskGate(
+        path,
+        stricter
+          ? { ...current, TTR_RESOURCES_MIN_FREE_GIB: requestedFloor }
+          : current,
+        probe,
+        disk
+      );
+    };
     process.exitCode = queued
       ? await queuedResourceCommand(
           home,
@@ -392,7 +448,7 @@ async function dispatchResourcesCommand(argv: string[]) {
           resourceLanes(total),
           undefined,
           undefined,
-          undefined,
+          checkDisk,
           onSpawn,
           priority
         )
@@ -412,6 +468,7 @@ async function dispatchResourcesCommand(argv: string[]) {
       optionValue(options, '--runner') ?? 'auto',
       options.includes('--json')
     );
+  if (action === 'disk') return runDiskCommand(home, options);
   if (await runResourceAdmin(home, action, options)) return;
   throw new Error(
     `Unknown resources action: ${action}. Use ttr resources --help.`
