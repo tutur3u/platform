@@ -1,0 +1,288 @@
+// What the parts of this check share on GitHub's Mac: commands, the app, the
+// network and the made-up keychain. Nothing here writes into the public log.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { APP } from '../../lumen-packs/desktop.mjs';
+import { DATA_NAME, PRODUCT } from '../verify/app-info.mjs';
+import { NOT_TESTED, RED, Stop } from './words.mjs';
+
+const E = process.env;
+// It installs an app, turns the network off and deletes the app's data.
+if (
+  E.GITHUB_ACTIONS !== 'true' ||
+  E.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+  process.platform !== 'darwin'
+)
+  throw new Error('Hosted Macs only');
+process.umask(0o077);
+
+const temp = realpathSync(E.RUNNER_TEMP);
+const root = join(temp, 'signed-use');
+export const PATHS = {
+  root,
+  cipher: join(root, 'app.zip.age'),
+  zip: join(root, 'app.zip'),
+  opened: join(root, 'opened'),
+  /** Pictures and details. They leave this Mac only in the locked file. */
+  shown: join(root, 'shown'),
+  services: join(root, 'services.json'),
+  chains: join(root, 'chains.json'),
+  hands: join(root, 'hands'),
+  word: join(temp, 'signed-use-word'),
+  tar: join(root, 'shown.tar'),
+  sealed: join(temp, 'signed-use.tar.age'),
+  age: join(temp, 'age/age'),
+  keychain: join(homedir(), 'Library/Keychains/signed-use.keychain-db'),
+};
+const support = join(homedir(), 'Library/Application Support');
+const place = (name, data) => ({
+  name,
+  app: join('/Applications', `${name}.app`),
+  program: join('/Applications', `${name}.app`, 'Contents/MacOS', name),
+  data: join(support, data),
+});
+export const CANARY = place(PRODUCT, DATA_NAME);
+export const PUBLIC = place(APP.name, APP.name);
+
+/** No command gets a variable of the job, so none of them can see a secret. */
+const { HOME, TMPDIR, USER } = E;
+const env = {
+  HOME,
+  TMPDIR,
+  USER,
+  LANG: 'en_US.UTF-8',
+  PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+};
+const LIMITS = {
+  encoding: 'utf8',
+  env,
+  killSignal: 'SIGKILL',
+  timeout: 90_000,
+};
+export const run = (command, ...args) =>
+  execFileSync(command, args, { ...LIMITS, stdio: 'pipe' });
+export const runWith = (input, command, ...args) =>
+  execFileSync(command, args, { ...LIMITS, input, stdio: 'pipe' });
+export const works = (command, ...args) =>
+  spawnSync(command, args, { ...LIMITS, stdio: 'ignore' }).status === 0;
+
+/** For the locked file only. */
+export function note(line) {
+  mkdirSync(PATHS.shown, { recursive: true });
+  appendFileSync(join(PATHS.shown, 'details.txt'), `${line}\n`);
+}
+let pictures = 0;
+export function picture(name) {
+  mkdirSync(PATHS.shown, { recursive: true });
+  pictures += 1;
+  works(
+    'screencapture',
+    '-x',
+    join(PATHS.shown, `${String(pictures).padStart(2, '0')}-${name}.png`)
+  );
+}
+
+export async function until(seconds, probe) {
+  const end = Date.now() + seconds * 1000;
+  do {
+    const value = await probe();
+    if (value) return value;
+    await sleep(200);
+  } while (Date.now() < end);
+  return null;
+}
+export const reaches = () =>
+  fetch('https://example.com/', {
+    method: 'HEAD',
+    signal: AbortSignal.timeout(5000),
+  }).then(
+    () => true,
+    () => false
+  );
+
+const processesOf = (start) =>
+  run('ps', '-axww', '-o', 'pid=,args=')
+    .split('\n')
+    .map((line) => line.trim().match(/^(\d+) +(.*)$/u))
+    .filter((parts) => parts?.[2].startsWith(start))
+    .map(([, pid]) => Number(pid));
+export function stopApps() {
+  for (const { app } of [CANARY, PUBLIC])
+    for (const pid of processesOf(join(app, 'Contents')))
+      works('kill', '-KILL', String(pid));
+}
+
+/** Questions of macOS itself, as `name:pid`. */
+export function prompts() {
+  const { status, stdout } = spawnSync(PATHS.hands, ['prompts'], LIMITS);
+  if (status !== 0) throw new Stop(NOT_TESTED, 'The screen cannot be read');
+  return stdout.trim().split('\n').filter(Boolean);
+}
+export function assertNoPrompt(word = RED) {
+  const found = prompts();
+  if (!found.length) return;
+  picture('question-of-macos');
+  throw new Stop(word, `macOS asks something: ${found.join()}`);
+}
+
+/** Before the first start: this Mac never had the app, and we may press. */
+export function assertFresh(target) {
+  if (!works(PATHS.hands, 'trusted'))
+    throw new Stop(NOT_TESTED, 'This Mac lets nobody press');
+  for (const path of [target.app, target.data])
+    if (existsSync(path)) throw new Stop(NOT_TESTED, 'The app was here before');
+  assertNoPrompt(NOT_TESTED);
+}
+
+/** One start of the app, as by a double click: no switch and no variable. */
+export class Started {
+  constructor(target, pid) {
+    this.target = target;
+    this.pid = pid;
+  }
+  static async open(target) {
+    works('open', '-a', target.app);
+    const pid = await until(30, () => processesOf(target.program)[0]);
+    if (!pid) throw new Stop(RED, 'The app did not start');
+    return new Started(target, pid);
+  }
+  isRunning = () => processesOf(this.target.program).includes(this.pid);
+  hands = (...args) => works(PATHS.hands, String(this.pid), ...args);
+  shows = (pattern, seconds = 15) =>
+    this.hands('wait', String(seconds), pattern);
+  /** What it said, or null when it could not be done. */
+  asked(...args) {
+    const all = [String(this.pid), ...args];
+    const { status, stdout } = spawnSync(PATHS.hands, all, LIMITS);
+    return status === 0 ? stdout.trim() : null;
+  }
+  async firstPage() {
+    if (!this.shows('^Start on this Mac$', 60))
+      throw new Stop(RED, 'The first page did not come');
+    picture('first-page');
+    if (!this.hands('press', '^Start on this Mac$'))
+      throw new Stop(NOT_TESTED, 'The first page could not be pressed');
+    await this.home();
+  }
+  async home() {
+    if (!this.shows('^Nothing planned today', 60))
+      throw new Stop(RED, 'Home did not come');
+    // It is there behind the page before, a moment before it comes.
+    await sleep(1500);
+    if (this.shows('^Back to the app$', 0))
+      this.hands('press', '^Back to the app$');
+    picture('home');
+    assertNoPrompt();
+  }
+  /** Command-Q, as a person quits. */
+  async quit() {
+    if (!this.hands('front')) throw new Stop(NOT_TESTED, 'Not in front');
+    run(PATHS.hands, 'key', '12', 'cmd');
+    await this.assertGone();
+  }
+  async assertGone() {
+    if (await until(15, () => !this.isRunning())) return;
+    picture('does-not-quit');
+    throw new Stop(RED, 'The app did not quit');
+  }
+}
+
+/** The app saves its key here, and never in a keychain of a person. */
+export function newKeychain() {
+  const old = (what) =>
+    [...run('security', what, '-d', 'user').matchAll(/"([^"]+)"/gu)].map(
+      ([, path]) => path
+    );
+  writeFileSync(
+    PATHS.chains,
+    JSON.stringify({
+      list: old('list-keychains'),
+      first: old('default-keychain'),
+    })
+  );
+  const path = PATHS.keychain;
+  run('security', 'create-keychain', '-p', 'made-up', path);
+  run('security', 'unlock-keychain', '-p', 'made-up', path);
+  run('security', 'set-keychain-settings', path);
+  run('security', 'list-keychains', '-d', 'user', '-s', path);
+  run('security', 'default-keychain', '-d', 'user', '-s', path);
+}
+export function removeKeychain() {
+  if (existsSync(PATHS.chains)) {
+    const { list, first } = JSON.parse(readFileSync(PATHS.chains, 'utf8'));
+    works('security', 'list-keychains', '-d', 'user', '-s', ...list);
+    if (first[0])
+      works('security', 'default-keychain', '-d', 'user', '-s', first[0]);
+  }
+  if (existsSync(PATHS.keychain))
+    works('security', 'delete-keychain', PATHS.keychain);
+}
+
+/** The network comes back by itself after this, or no result could leave. */
+const OFF_SECONDS = 270;
+const ENABLE = ['networksetup', '-setnetworkserviceenabled'];
+const hasWayOut = () =>
+  ['inet', 'inet6'].some((kind) =>
+    /^default\b/mu.test(run('netstat', '-rn', '-f', kind))
+  );
+export const isOff = async () => !(await reaches());
+
+export async function connectionOff() {
+  if (!(await reaches()))
+    throw new Stop(NOT_TESTED, 'The network was never on');
+  const [, ...lines] = run('networksetup', '-listallnetworkservices')
+    .trim()
+    .split('\n');
+  const services = lines.filter((line) => !line.startsWith('*'));
+  writeFileSync(PATHS.services, JSON.stringify(services));
+  // The way back waits on its own before anything is switched off.
+  const back = `sleep ${OFF_SECONDS}; for one; do ${ENABLE.join(' ')} "$one" on; done`;
+  spawn('sudo', ['sh', '-c', back, 'sh', ...services], {
+    detached: true,
+    env,
+    stdio: 'ignore',
+  })
+    .on('error', () => {})
+    .unref();
+  for (const service of services) run('sudo', ...ENABLE, service, 'off');
+  if (!(await until(20, () => !hasWayOut())) || !(await isOff()))
+    throw new Stop(NOT_TESTED, 'The network is still on');
+}
+export async function connectionOn() {
+  if (existsSync(PATHS.services))
+    for (const service of JSON.parse(readFileSync(PATHS.services, 'utf8')))
+      works('sudo', ...ENABLE, service, 'on');
+  return Boolean(await until(90, reaches));
+}
+
+/**
+ * Runs one step. The log is public: it gets PASS, FAIL or NOT TESTED and the
+ * name of the step. What went wrong is in the locked file.
+ */
+export async function step(name, action) {
+  try {
+    await action();
+    console.log(`PASS ${name}`);
+  } catch (error) {
+    const word = error instanceof Stop ? error.word : NOT_TESTED;
+    writeFileSync(PATHS.word, word);
+    try {
+      note(`${name}: ${word}: ${error?.stack ?? error}`);
+      if (existsSync(PATHS.hands)) picture('end');
+    } catch {
+      // The word is written, and nothing else may reach the log.
+    }
+    console.log(`${word === RED ? 'FAIL' : word} ${name}`);
+    process.exit(1);
+  }
+}

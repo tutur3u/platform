@@ -1,0 +1,126 @@
+{
+  "all good": {
+    "round": "first",
+    "words": { "install": "GREEN", "forms": "GREEN", "control": "LOSS SEEN" },
+    "result": "success",
+    "expect": { "isGreen": true, "forms": "GREEN" }
+  },
+  "one app not tested": {
+    "round": "first",
+    "words": {
+      "install": "GREEN",
+      "forms": "NOT TESTED",
+      "control": "LOSS SEEN"
+    },
+    "result": "failure",
+    "expect": { "isGreen": false, "forms": "NOT TESTED" }
+  },
+  "not tested in a job that ended green": {
+    "round": "first",
+    "words": {
+      "install": "GREEN",
+      "forms": "NOT TESTED",
+      "control": "LOSS SEEN"
+    },
+    "result": "success",
+    "expect": { "isGreen": false, "forms": "NOT TESTED" }
+  },
+  "no word at all": {
+    "round": "first",
+    "words": { "install": "GREEN", "control": "LOSS SEEN" },
+    "result": "success",
+    "expect": { "isGreen": false, "forms": "NOT TESTED" }
+  },
+  "an unknown word": {
+    "round": "first",
+    "words": { "install": "GREEN", "forms": "green", "control": "LOSS SEEN" },
+    "result": "success",
+    "expect": { "isGreen": false, "forms": "NOT TESTED" }
+  },
+  "the control was not tested": {
+    "round": "first",
+    "words": { "install": "GREEN", "forms": "GREEN", "control": "NOT TESTED" },
+    "result": "success",
+    "expect": {
+      "isGreen": false,
+      "forms": "NOT TESTED",
+      "install": "GREEN",
+      "control": "NOT TESTED"
+    }
+  },
+  "the control saw no loss": {
+    "round": "first",
+    "words": { "install": "GREEN", "forms": "GREEN", "control": "GREEN" },
+    "result": "success",
+    "expect": {
+      "isGreen": false,
+      "forms": "NOT TESTED",
+      "control": "NOT TESTED"
+    }
+  },
+  "no control": {
+    "round": "first",
+    "words": { "install": "GREEN", "forms": "GREEN" },
+    "result": "success",
+    "expect": { "isGreen": false, "forms": "NOT TESTED" }
+  },
+  "a loss stays red without a control": {
+    "round": "first",
+    "words": { "install": "GREEN", "forms": "RED" },
+    "result": "failure",
+    "expect": { "isGreen": false, "forms": "RED" }
+  },
+  "good words from a job that failed": {
+    "round": "first",
+    "words": { "install": "GREEN", "forms": "GREEN", "control": "LOSS SEEN" },
+    "result": "failure",
+    "expect": { "isGreen": false }
+  },
+  "a second start": {
+    "round": "first",
+    "attempt": "2",
+    "words": { "install": "GREEN", "forms": "GREEN", "control": "LOSS SEEN" },
+    "result": "success",
+    "expect": { "isGreen": false }
+  },
+  "nothing ran": {
+    "round": "first",
+    "words": {},
+    "result": "skipped",
+    "expect": { "isGreen": false, "forms": "NOT TESTED" }
+  },
+  "no such round": {
+    "round": "constructor",
+    "words": { "control": "LOSS SEEN" },
+    "result": "success",
+    "expect": { "isGreen": false }
+  },
+  "the rest is good": {
+    "round": "rest",
+    "words": {
+      "cms": "GREEN",
+      "sheets": "GREEN",
+      "slides": "GREEN",
+      "whiteboards": "GREEN",
+      "docs": "GREEN",
+      "control": "LOSS SEEN"
+    },
+    "customer": "GREEN",
+    "result": "success",
+    "expect": { "isGreen": true }
+  },
+  "the rest without the customer": {
+    "round": "rest",
+    "words": {
+      "cms": "GREEN",
+      "sheets": "GREEN",
+      "slides": "GREEN",
+      "whiteboards": "GREEN",
+      "docs": "GREEN",
+      "control": "LOSS SEEN"
+    },
+    "customer": "",
+    "result": "success",
+    "expect": { "isGreen": false, "customer": "NOT TESTED" }
+  }
+}

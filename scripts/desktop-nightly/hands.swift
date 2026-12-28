@@ -4,7 +4,10 @@
 // hands PID wait SECONDS PATTERN | hands PID press PATTERN [bar]
 // hands PID click PATTERN [left] | hands PID menu NAME...
 // hands PID item NAME...
-// hands PID close
+// hands PID close | hands key CODE cmd | hands prompts
+// hands PID front | hands PID focus SECONDS PATTERN
+// hands PID at PATTERN X Y | hands PID spot PART_OF_WIDTH PART_OF_HEIGHT
+// hands PID last TEXT quit|kill MILLISECONDS
 import AppKit
 import ApplicationServices
 import Security
@@ -75,10 +78,15 @@ func send(_ down: CGEvent?, _ up: CGEvent?) {
   up?.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: 0.05)
 }
 
-if words.isEmpty { end("no words", 2) }
-if words[0] == "trusted" { let yes = AXIsProcessTrusted(); end("may read and press: \(yes)", yes ? 0 : 1) }
-if words[0] == "type" && words.count == 2 {
-  for unit in words[1] {
+func press(_ code: UInt16, _ flags: CGEventFlags = []) {
+  let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true)
+  let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false)
+  if !flags.isEmpty { down?.flags = flags; up?.flags = flags }
+  send(down, up)
+}
+func type(_ line: String) {
+  for unit in line {
+    if unit == "\n" { press(36); continue }
     let text = Array(String(unit).utf16)
     let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true)
     let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false)
@@ -86,11 +94,35 @@ if words[0] == "type" && words.count == 2 {
     up?.keyboardSetUnicodeString(stringLength: text.count, unicodeString: text)
     send(down, up)
   }
+}
+func click(_ at: CGPoint) {
+  send(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left), CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left))
+}
+// What the keys go to right now.
+func focused(_ app: AXUIElement) -> String {
+  guard let one = value(app, "AXFocusedUIElement") else { return "" }
+  return (value(one as! AXUIElement, "AXValue") as? String) ?? ""
+}
+
+if words.isEmpty { end("no words", 2) }
+if words[0] == "trusted" { let yes = AXIsProcessTrusted(); end("may read and press: \(yes)", yes ? 0 : 1) }
+if words[0] == "type" && words.count == 2 {
+  type(words[1])
   exit(0)
 }
-if words[0] == "key" && words.count == 2, let code = UInt16(words[1]) {
-  send(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true), CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false))
+if words[0] == "key" && (words.count == 2 || (words.count == 3 && words[2] == "cmd")), let code = UInt16(words[1]) {
+  press(code, words.count == 3 ? .maskCommand : [])
   exit(0)
+}
+// Questions of macOS that are on the screen now, whoever caused them.
+if words[0] == "prompts" && words.count == 1 {
+  let askers = ["SecurityAgent", "UserNotificationCenter", "CoreServicesUIAgent", "universalAccessAuthWarn", "coreautha"]
+  guard let open = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { end("no list", 1) }
+  let found = open.compactMap { one -> String? in
+    guard let name = one[kCGWindowOwnerName as String] as? String, let pid = one[kCGWindowOwnerPID as String] as? Int, askers.contains(name) else { return nil }
+    return "\(name):\(pid)"
+  }
+  end(Array(Set(found)).sorted().joined(separator: "\n"), 0)
 }
 // Asks for the app's key without a window, as another program would. The answer
 // is the number from macOS only: 0 for "here it is", never the key.
@@ -126,8 +158,46 @@ case "click" where words.count >= 3:
   var p = CGPoint.zero, s = CGSize.zero
   AXValueGetValue(place as! AXValue, .cgPoint, &p); AXValueGetValue(size as! AXValue, .cgSize, &s)
   let at = CGPoint(x: words.last == "left" ? p.x + 16 : p.x + s.width / 2, y: p.y + s.height / 2)
-  send(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left), CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left))
+  click(at)
   end("clicked \(name)", 0)
+case "front" where words.count == 2:
+  let isFront = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+  end("in front: \(isFront)", isFront ? 0 : 1)
+case "focus" where words.count == 4:
+  let until = Date().addingTimeInterval(Double(words[2]) ?? 5)
+  repeat {
+    if focused(app).range(of: words[3], options: .regularExpression) != nil { end("has the keys", 0) }
+    Thread.sleep(forTimeInterval: 0.2)
+  } while Date() < until
+  end("something else has the keys", 1)
+// A point inside something without words of its own. A small tab can have the
+// name of the large table that it opens, so the largest one counts.
+case "at" where words.count == 5:
+  guard find(app, words[2], 6) != nil, let x = Double(words[3]), let y = Double(words[4]) else { end("not there: \(words[2])", 1) }
+  let places = all(app).filter { names($0).contains { $0.range(of: words[2], options: .regularExpression) != nil } }.compactMap(frame)
+  guard let place = places.max(by: { $0.width * $0.height < $1.width * $1.height }), place.width > x, place.height > y else { end("too small: \(words[2])", 1) }
+  click(CGPoint(x: place.minX + x, y: place.minY + y))
+  end("clicked", 0)
+case "spot" where words.count == 4:
+  guard let window = ((value(app, "AXWindows") as? [AXUIElement]) ?? []).first, let place = frame(window), let x = Double(words[2]), let y = Double(words[3]) else { end("no window", 1) }
+  click(CGPoint(x: place.minX + place.width * x, y: place.minY + place.height * y))
+  end("clicked", 0)
+// Types and ends the app in one go, because another start of this program would
+// take too long. Says the real time between the two, and if the app had the text.
+case "last" where words.count == 5 && ["quit", "kill"].contains(words[3]):
+  guard let wait = Double(words[4]), let line = words[2].split(separator: "\n").last, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { end("not in front", 1) }
+  AXUIElementSetMessagingTimeout(app, 0.1)
+  type(words[2])
+  let typed = DispatchTime.now().uptimeNanoseconds
+  let due = typed + UInt64(wait * 1_000_000)
+  var hasArrived = false
+  while DispatchTime.now().uptimeNanoseconds < due {
+    if !hasArrived { hasArrived = focused(app).hasSuffix(line) }
+    Thread.sleep(forTimeInterval: 0.01)
+  }
+  let gap = (DispatchTime.now().uptimeNanoseconds - typed) / 1_000_000
+  if words[3] == "kill" { kill(pid, SIGKILL) } else { press(12, .maskCommand) }
+  end("gap \(gap) arrived \(hasArrived)", 0)
 case "close" where words.count == 2:
   let windows = (value(app, "AXWindows") as? [AXUIElement]) ?? []
   guard let button = windows.compactMap({ value($0, "AXCloseButton") }).first else { end("no window", 1) }
