@@ -1,0 +1,13 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/config/feature-flags.json",
+        "$TURBO_ROOT$/apps/mobile/lib/core/feature_flags/mobile_flag.dart"
+      ]
+    }
+  }
+}

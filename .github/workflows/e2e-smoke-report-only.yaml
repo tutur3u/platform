@@ -129,7 +129,6 @@ jobs:
       - name: Nightly full suite
         if: github.event_name == 'schedule'
         timeout-minutes: 45
-        continue-on-error: true
         id: nightly
         run: node scripts/ci/run-web-e2e-report-only.js nightly
       - name: Clean up owned runtime
@@ -156,4 +155,4 @@ jobs:
           CLEANUP_OUTCOME: ${{ steps.cleanup.outcome }}
           RUN_MODE: ${{ github.event_name }}
         run: |
-          echo "Web E2E ($RUN_MODE): $JOB_STATUS; smoke=$SMOKE_OUTCOME nightly=$NIGHTLY_OUTCOME cleanup=$CLEANUP_OUTCOME. Blocking smoke specs fail the job; non-blocking smoke specs and nightly remain report-only." >> "$GITHUB_STEP_SUMMARY"
+          echo "Web E2E ($RUN_MODE): $JOB_STATUS; smoke=$SMOKE_OUTCOME nightly=$NIGHTLY_OUTCOME cleanup=$CLEANUP_OUTCOME. Blocking smoke specs fail the job; non-blocking smoke specs and confirmed nightly assertion failures are report-only." >> "$GITHUB_STEP_SUMMARY"

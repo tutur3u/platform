@@ -24,27 +24,19 @@ Both installed and successor builds need the private updater. Keep all switches
 off until a controlled signed Mac trial proves the full path. Use the exact
 Canary app in Applications or the user's Applications folder, owned by that user
 with a writable parent. The update folder must share its volume. The helper
-requires system Ruby, Fiddle and macOS atomic directory exchange. It has no
-network feed, signing keys or elevation step.
-
-On the release Mac, place the approved, signed and notarized
-`Tuturuuu (Canary).app` alone in a private directory. From the source root run
-`node scripts/desktop-canary/private-manifest.mjs <directory> arm64`
-(or `x64` for an Intel build). The writer pins the native CodeDirectory hash,
-SHA-256 of the signed resource envelope and signed TuturuuuBuild. Distribute
-the approved manifest with the exact app. Never regenerate it from received
-bytes. On the destination use `~/Library/Application Support/Tuturuuu Canary/Updates`
-and its child `incoming`, both mode 0700. Copy the app preserving links and
-metadata, then publish `incoming/manifest.json` last by atomic rename. Keep
-this manifest in place until the attempt finishes. Records must be regular,
-single-link files owned by the user with mode 0600.
+requires system Ruby, Fiddle, Git, SSH and macOS atomic directory exchange.
+The Apple silicon receiver needs a provisioned signed build, a read-only
+repository key and a separate device decryption identity in Keychain. Never
+provision a signing key on the device. Without a configured feed the receiver
+is inactive. Use an assisted install to move from an inbox-only build.
 
 The optional `Updates/switches.json` defaults to
-`{"prompt":false,"autoStage":false,"autoInstall":false}`. Automatic staging
-copies a verified local offer into a private slot. Automatic installation only
-uses a verified staged copy. Prompting requires confirmation even with automatic
-installation enabled. A confirmed offer permits staging and installation of
-that build once idle. Removing the switches file disables new attempts.
+`{"autoDownload":false,"prompt":false,"autoStage":false,"autoInstall":false}`.
+All four values must be booleans. Configure them in the Canary Updates menu.
+Downloading verifies and decrypts a signed offer into a private cache.
+Preparation stages a local candidate. Installation waits for idle time and
+rechecks the feed. Prompting requires confirmation even when automatic
+installation is enabled. Removing the switches file disables new attempts.
 Matching planner and engine formats are required for rollback.
 
 Check the app and engine signatures, Gatekeeper, protected drafts, active answers

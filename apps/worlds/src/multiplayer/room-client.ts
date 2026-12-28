@@ -121,7 +121,11 @@ export function applyRoomFrame(
 
 export const MOVE_REPLY_TIMEOUT_MS = 5_000;
 
-export function connectRoom(url: URL, onState: (state: RoomState) => void) {
+export function connectRoom(
+  url: URL,
+  onState: (state: RoomState) => void,
+  protocols?: string[]
+) {
   let state: RoomState = { status: 'joining' };
   let timer: ReturnType<typeof setTimeout>;
   let lastMove = -Infinity;
@@ -142,7 +146,7 @@ export function connectRoom(url: URL, onState: (state: RoomState) => void) {
 
   onState(state);
   try {
-    socket = new WebSocket(url);
+    socket = new WebSocket(url, protocols);
   } catch {
     finish('unavailable');
   }

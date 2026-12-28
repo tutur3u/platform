@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   isWave1PublisherBranch,
+  splitUploadEnv,
+  wave1EffectFence,
   wave1RunBranch,
 } from './wave1-independent-publication.mjs';
 import { setup, sha } from './wave1-native-production-test-helper.mjs';
@@ -91,4 +94,83 @@ test('a run is matched by the branch or tag GitHub records for it', () => {
     assert.ok(isWave1PublisherBranch(name), name);
   for (const name of ['feature', 'release-candidate/x', undefined, null])
     assert.ok(!isWave1PublisherBranch(name), String(name));
+});
+
+const uploadStep = {
+  APP: 'mail',
+  WAVE1_INDEPENDENT_RELEASE: 'true',
+  WAVE1_REQUESTED_SHA: sha,
+  GITHUB_SHA: sha,
+  GITHUB_EVENT_NAME: 'workflow_dispatch',
+  GITHUB_REPOSITORY: 'tutur3u/platform',
+  GITHUB_REF: `refs/tags/${tagName}`,
+  GITHUB_WORKFLOW_REF: `tutur3u/platform/.github/workflows/wave1-native-production.yaml@refs/tags/${tagName}`,
+  DEPLOY_COORDINATOR_MODE: 'enforce',
+  WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN: 'deploy-fixture',
+  GH_TOKEN: 'read-fixture',
+  DC_RELEASE_READ_TOKEN: 'true',
+};
+
+test('the upload step refuses a GitHub token without the opt-in and a release tag', () => {
+  for (const change of [
+    { DC_RELEASE_READ_TOKEN: undefined },
+    { DC_RELEASE_READ_TOKEN: 'false' },
+    { GITHUB_REF: 'refs/heads/main' },
+    { GITHUB_REF: `refs/heads/${tagName}` },
+    { GITHUB_EVENT_NAME: 'push' },
+    { WAVE1_INDEPENDENT_RELEASE: 'false' },
+  ])
+    assert.throws(
+      () => splitUploadEnv({ ...uploadStep, ...change }),
+      /needs the lease opt-in and a release tag/,
+      JSON.stringify(change)
+    );
+  assert.throws(
+    () => splitUploadEnv({ ...uploadStep, GITHUB_TOKEN: 'read-fixture' }),
+    /Read credentials forbidden in upload step/
+  );
+  // A release from main has no token, as before.
+  const { GH_TOKEN: _token, ...withoutToken } = uploadStep;
+  const split = splitUploadEnv({
+    ...withoutToken,
+    GITHUB_REF: 'refs/heads/main',
+  });
+  assert.equal(split.leaseEnv.GH_TOKEN, undefined);
+  assert.equal(split.uploadEnv.DC_RELEASE_READ_TOKEN, undefined);
+});
+
+test('only the forward lease check receives the token', () => {
+  const { leaseEnv, uploadEnv } = splitUploadEnv(uploadStep);
+  assert.equal('GH_TOKEN' in uploadEnv, false);
+  assert.equal('DC_RELEASE_READ_TOKEN' in uploadEnv, false);
+  const calls = [];
+  const exec = (command, args, options) => {
+    calls.push({ command, args, env: options.env });
+    if (command === 'git') return `${sha}\trefs/heads/main\n`;
+  };
+  wave1EffectFence(leaseEnv, sha, { exec })();
+  wave1EffectFence(uploadEnv, sha, { recovery: true, exec })();
+  const [forward, git, recovery, ...rest] = calls;
+  assert.equal(rest.length, 0);
+  assert.deepEqual(forward.args, [
+    'scripts/ci/deploy-coordinator-client.mjs',
+    'check',
+  ]);
+  assert.equal(forward.env.GH_TOKEN, 'read-fixture');
+  assert.equal(forward.env.DC_RELEASE_READ_TOKEN, 'true');
+  assert.equal(git.command, 'git');
+  assert.ok(!Object.values(git.env).includes('read-fixture'));
+  assert.equal(recovery.env.DC_RECOVERY, 'true');
+  assert.equal('GH_TOKEN' in recovery.env, false);
+  for (const { env } of [forward, git, recovery])
+    assert.ok(!Object.values(env).includes('deploy-fixture'));
+  // The publisher gives the token's environment to its two forward checks and
+  // to nothing else; every other use there is the environment without it.
+  const source = readFileSync(
+    new URL('./wave1-native-production.mjs', import.meta.url),
+    'utf8'
+  );
+  assert.equal(source.match(/\bleaseEnv\b/gu).length, 3);
+  assert.equal(source.match(/wave1EffectFence\(leaseEnv, sha\)/gu).length, 2);
+  assert.match(source, /uploadEnv: env \} = inputs\)/u);
 });

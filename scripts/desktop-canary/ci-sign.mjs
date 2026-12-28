@@ -25,6 +25,13 @@ import { assertFiles, ENGINE } from './verify/contents.mjs';
 import { embed, signingInput } from './driver/bundle.mjs';
 import { readPlain } from './driver/release.mjs';
 import { TEAM } from './verify/signature.mjs';
+import {
+  AGE,
+  AGE_ENTITLEMENTS,
+  AGE_ID,
+  embedReceiver,
+  enabled,
+} from './receiver-material.mjs';
 
 const temp = process.env.RUNNER_TEMP;
 const folder = join(temp, 'bundle');
@@ -80,6 +87,12 @@ try {
     writeFileSync(join(app, ENGINE), bytes, { flag: 'wx', mode: 0o755 });
     check = 'computer-use';
     embed(app, join(temp, 'Tuturuuu Computer Use.app'));
+    check = 'owner-receiver';
+    embedReceiver(
+      app,
+      join(temp, 'age/age'),
+      process.env.CANARY_OWNER_PUBLIC_JSON
+    );
     check = 'contents';
     await inspect(app, false);
   } else if (stage === 'sign') {
@@ -96,6 +109,11 @@ try {
           ...(computerUse ? { computerUse } : {}),
           entitlements: ENTITLEMENTS,
           programs: {
+            ...(enabled
+              ? {
+                  [AGE]: { identifier: AGE_ID, entitlements: AGE_ENTITLEMENTS },
+                }
+              : {}),
             [ENGINE]: {
               identifier: ENGINE_IDENTIFIER,
               entitlements: ENGINE_ENTITLEMENTS,

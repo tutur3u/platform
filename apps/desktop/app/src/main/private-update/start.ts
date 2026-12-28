@@ -1,12 +1,24 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { app, dialog } from 'electron';
+import {
+  app,
+  BaseWindow,
+  dialog,
+  type MenuItemConstructorOptions,
+  powerMonitor,
+  webContents,
+} from 'electron';
 import { CHANNEL } from '../../shared/news/entries.ts';
 import type { AppWindow } from '../app-window.ts';
 import { BUNDLE_ID } from '../config.ts';
 import { appLanguage } from '../language.ts';
 import { hasQuestion, isLocked, whileOpen } from '../lock/state.ts';
+import { isMeetPage } from '../permissions.ts';
+import { eligible } from './approval.ts';
+import { latest, type Offer, ownerFeed, stillOffered } from './github.ts';
+import { cache, receive, received, source } from './receive.ts';
+import { items, save } from './settings.ts';
 import { awaitStartup } from './startup.ts';
 import { prepare, receipt } from './helper.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
@@ -14,7 +26,6 @@ import {
   codeHash,
   directory,
   info,
-  offer,
   preferences,
   read,
   slot,
@@ -23,6 +34,7 @@ import {
 } from './stage.ts';
 
 type Host = {
+  menu(items: () => MenuItemConstructorOptions[]): void;
   current(): AppWindow | null;
   blocked(): boolean;
   refused(): Promise<string | null>;
@@ -115,44 +127,110 @@ export function privateUpdates(plain: boolean, host: Host) {
     );
   }
 
+  const feed = ownerFeed();
+  if (!feed || process.arch !== 'arm64') return;
+
   let busy = false;
   let asked: string | undefined;
   let accepted: string | undefined;
+  let generation = 0;
+  let due = 0;
+  let pending: Offer | undefined;
+  let error = false;
+
+  const refresh = () =>
+    host.menu(() =>
+      items(root, appLanguage() === 'vi', error, (prefs) => {
+        if (isLocked() || hasQuestion()) return;
+        generation++;
+        pending = undefined;
+        asked = accepted = undefined;
+        due = 0;
+        try {
+          save(root, 'switches', prefs);
+          error = false;
+        } catch {
+          error = true;
+        }
+        refresh();
+        tick();
+      })
+    );
+
   const check = async () => {
     const prefs = preferences(root);
-    if (!prefs.prompt && !prefs.autoStage && !prefs.autoInstall) return;
+    if (error || !Object.values(prefs).some(Boolean)) return;
     const settings = JSON.stringify(prefs);
-    const unchanged = () => JSON.stringify(preferences(root)) === settings;
-    const current = await info(live);
-    const candidate = offer(root, current);
-    if (!candidate) return;
+    const started = generation;
+    const unchanged = () =>
+      generation === started && JSON.stringify(preferences(root)) === settings;
+    if (pending && pending.record.expires <= Date.now()) pending = undefined;
+    if (Date.now() >= due) {
+      pending = undefined;
+      due = Date.now() + 4 * 3600000;
+      try {
+        if (await host.refused()) return;
+        const current = await verify(live);
+        if (!unchanged()) return;
+        const offer = await latest(root, feed);
+        if (!unchanged()) return;
+        save(root, 'checked', Date.now());
+        if (!eligible(offer.record, current.TuturuuuBuild)) return;
+        const candidate = offer.record.pin;
+        if (
+          !unchanged() ||
+          existsSync(join(slot(root, candidate), 'attempted'))
+        )
+          return;
+        if (prefs.autoDownload)
+          await receive(root, current, offer, unchanged, source(feed));
+        if (!unchanged() || offer.record.expires <= Date.now()) return;
+        if (!existsSync(slot(root, candidate))) {
+          if (!received(root, candidate)) return;
+          if (prefs.autoStage)
+            await stage(root, current, candidate, cache(root, candidate));
+        }
+        if (unchanged()) pending = offer;
+      } finally {
+        refresh();
+      }
+    }
+    if (!pending || (!prefs.autoInstall && !prefs.prompt)) return;
+    const offer = pending;
+    const { authority, record } = offer;
+    const candidate = record.pin;
     const folder = slot(root, candidate);
-    if (existsSync(join(folder, 'attempted'))) return;
-    let staged = existsSync(folder);
-    if (!prefs.prompt && !(staged ? prefs.autoInstall : prefs.autoStage))
-      return;
-    if (await host.refused()) return;
+    const staged = existsSync(folder);
+    if (!staged && !prefs.prompt) return;
+    if (existsSync(join(folder, 'attempted')) || (await host.refused())) return;
     const window = host.current();
+    if (!window) return;
     const clear = () =>
-      window &&
+      unchanged() &&
+      pending === offer &&
+      Date.now() < record.expires &&
       window === host.current() &&
-      !window.window.isDestroyed() &&
+      window.canQuitForUpdate?.() === true &&
       !host.blocked() &&
       !isLocked() &&
       !hasQuestion() &&
-      unchanged();
-    const key = JSON.stringify(candidate) + settings;
-    if (!staged && prefs.autoStage && unchanged()) {
-      await stage(root, current, candidate);
-      staged = true;
-    }
-    const automatic = prefs.autoInstall && staged && !prefs.prompt;
-    if (!automatic && accepted !== key) {
-      if (!prefs.prompt || !window || !clear() || asked === key) return;
+      BaseWindow.getAllWindows().every((w) => w === window.window) &&
+      webContents
+        .getAllWebContents()
+        .every(
+          (page) =>
+            !page.isDestroyed() &&
+            !isMeetPage(page.getURL()) &&
+            !page.isCurrentlyAudible()
+        );
+    const key = authority.tip + settings;
+    if (!clear()) return;
+    if (prefs.prompt && accepted !== key) {
+      if (asked === key) return;
       compatible(
-        current,
+        await info(live),
         await verify(
-          join(staged ? folder : join(root, 'incoming'), NAME),
+          join(staged ? folder : cache(root, candidate), NAME),
           candidate
         ),
         candidate
@@ -161,11 +239,15 @@ export function privateUpdates(plain: boolean, host: Host) {
       asked = key;
       if (!(await ask(window, candidate.build))) return;
       accepted = key;
-      await delay(3_000);
+      await delay(3000);
     }
-    if (!window || !clear() || !window.desk().ready()) return;
-    if (!(await window.desk().healthy()) || !clear()) return;
-    if (!staged) await stage(root, current, candidate);
+    const idle = () => clear() && powerMonitor.getSystemIdleTime() >= 60;
+    if (!idle() || !window.desk().ready()) return;
+    if (!(await window.desk().healthy()) || !idle()) return;
+    const installed = await verify(live);
+    if (!eligible(record, installed.TuturuuuBuild)) return;
+    if (!staged)
+      await stage(root, installed, candidate, cache(root, candidate));
     directory(folder);
     const stagedPin: Pin = pin(
       read(join(folder, 'manifest.json')),
@@ -173,22 +255,32 @@ export function privateUpdates(plain: boolean, host: Host) {
     );
     if (JSON.stringify(stagedPin) !== JSON.stringify(candidate)) return;
     const oldHash = await codeHash(live, process.arch);
-    const installed = await verify(live);
     compatible(
       installed,
       await verify(join(folder, NAME), candidate),
       candidate
     );
-    if (!clear()) return;
-    const helper = await prepare(live, folder, candidate, oldHash, settings);
+    if (!idle()) return;
+    try {
+      await stillOffered(authority);
+    } catch {
+      pending = undefined;
+      return;
+    }
+    if (!idle() || (await host.refused())) return;
+    const helper = await prepare(
+      live,
+      folder,
+      candidate,
+      oldHash,
+      settings,
+      authority,
+      String(installed.TuturuuuBuild)
+    );
     let armed = false;
     try {
       await window.quitForUpdate?.(() => {
-        if (!clear() || !helper.ready() || !window.desk().ready()) return false;
-        if (
-          JSON.stringify(offer(root, installed)) !== JSON.stringify(candidate)
-        )
-          return false;
+        if (!idle() || !helper.ready() || !window.desk().ready()) return false;
         app.once('quit', helper.commit);
         armed = true;
         return true;
@@ -201,15 +293,19 @@ export function privateUpdates(plain: boolean, host: Host) {
     if (!proven || busy) return;
     busy = true;
     void check()
-      .catch(() => {})
+      .catch(() => {
+        pending = undefined;
+      })
       .finally(() => {
         busy = false;
       });
   };
+  refresh();
   setTimeout(
     () => {
       tick();
       setInterval(tick, 60_000).unref();
+      powerMonitor.on('resume', tick);
     },
     trial ? 120_000 : 15_000
   ).unref();

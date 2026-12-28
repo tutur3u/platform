@@ -108,7 +108,7 @@ export async function assertFuses(app) {
 export async function assertSignatures(
   app,
   team,
-  { inspect = spawnSync, parse = parsePlist } = {}
+  { inspect = spawnSync, parse = parsePlist, receiver = false } = {}
 ) {
   await assertFuses(app);
   const frameworks = join(app, 'Contents/Frameworks');
@@ -143,6 +143,7 @@ export async function assertSignatures(
   for (const [path, grants] of [
     ...ofApp.map((path) => [path, GRANTS]),
     [join(app, ENGINE), ENGINE_GRANTS],
+    ...(receiver ? [[join(app, 'Contents/Resources/updates/age'), {}]] : []),
   ]) {
     assertOurs(path);
     const xml = show(path, '--entitlements', '-', '--xml').stdout;

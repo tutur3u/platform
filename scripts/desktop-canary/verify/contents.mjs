@@ -65,12 +65,19 @@ async function filesIn(folder) {
  * ours. `electron-files.txt` lists the files of the Electron version in use,
  * without its icon and under our name. An update of Electron brings a new list.
  */
-export async function assertFiles(app, { withoutEngine = false } = {}) {
+export async function assertFiles(
+  app,
+  { withoutEngine = false, receiver = false } = {}
+) {
   const list = await readFile(
     new URL('./electron-files.txt', import.meta.url),
     'utf8'
   );
   const wanted = new Set([...list.trimEnd().split('\n'), ...OURS]);
+  if (receiver && !withoutEngine) {
+    wanted.add('Contents/Resources/updates/age');
+    wanted.add('Contents/Resources/updates/owner.json');
+  }
   if (withoutEngine) wanted.delete(ENGINE);
   else if (pin) {
     signingInput(app);

@@ -117,10 +117,9 @@ async function publish({
       fetcher,
       sleep: healthSleep,
     });
-  const { deadlineAt, token, topologyToken, validate, root } = productionInputs(
-    { app, sha, mode, env, appRoot, mark }
-  );
-  appRoot = root;
+  const inputs = productionInputs({ app, sha, mode, env, appRoot, mark });
+  const { deadlineAt, token, topologyToken, validate, leaseEnv } = inputs;
+  ({ root: appRoot, uploadEnv: env } = inputs);
   // Tests pass null for a route-free Worker; production reads tuturuuu.ci.ts.
   mark('reviewed production serving topology', 'valid release topology record');
   if (servingTopology === undefined)
@@ -575,7 +574,7 @@ async function publish({
           expected: record.rollback,
         });
       await verifyDeployment();
-      const revalidate = wave1EffectFence(env, sha);
+      const revalidate = wave1EffectFence(leaseEnv, sha);
       revalidate?.();
       record.state = 'pending';
       save();
@@ -636,7 +635,7 @@ async function publish({
       const guard = floor.recordedGuard(env, record);
       await stageSmokeSwitch({
         rollbackGuard: guard,
-        beforeEffect: wave1EffectFence(env, sha),
+        beforeEffect: wave1EffectFence(leaseEnv, sha),
         beforeRecovery: wave1EffectFence(env, sha, { recovery: true }),
         app,
         sha,

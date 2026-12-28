@@ -13,7 +13,7 @@
       "logs": {
         "enabled": true,
         "headSamplingRate": 0.05,
-        "invocationLogs": true
+        "invocationLogs": false
       }
     },
     "crons": [],

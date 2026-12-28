@@ -38,19 +38,23 @@
     "hud": {
       "blocked": "Bị chặn bởi {name}.",
       "blocked_wall": "Bước đi này ra khỏi hội trường.",
+      "check_account": "Kiểm tra tài khoản",
+      "check_failed": "Không thể xác minh tài khoản. Hãy thử lại hoặc đăng nhập.",
+      "checking": "Đang kiểm tra tài khoản…",
       "directions": {
         "east": "Đi về phía đông",
         "north": "Đi về phía bắc",
         "south": "Đi về phía nam",
         "west": "Đi về phía tây"
       },
-      "join": "Vào phòng",
+      "join": "Vào phòng với {account}",
       "keyboard_hint": "Dùng WASD hoặc phím mũi tên để di chuyển.",
       "leave": "Rời phòng",
       "movement_label": "Di chuyển",
       "nearby": "{count} người ở gần",
-      "retry": "Thử lại",
       "sign_in": "Đăng nhập Worlds",
+      "sign_in_again": "Đăng nhập lại",
+      "start_again": "Vui lòng bắt đầu lại",
       "status": {
         "expired": "Phiên phòng đã hết hạn. Hãy đăng nhập lại nếu cần.",
         "idle": "Chưa vào phòng",

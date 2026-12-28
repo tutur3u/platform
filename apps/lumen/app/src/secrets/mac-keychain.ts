@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { dlopen, type Pointer, ptr } from 'bun:ffi';
+import { checkedWorker, workerEnvironment } from '../desktop/verified';
 import { standalone } from '../standalone';
 import { keychains } from './keychain-access';
 import { QuietKeychain } from './quiet-keychain';
@@ -105,7 +106,9 @@ function macKeychain(identity: string): MacKeychain {
       const status = new Uint32Array(1);
       return calls.SecKeychainGetStatus(null, ptr(status)) === 0 ? (status[0]! & UNLOCKED) === 0 : null;
     },
-    unlock: async () => (await Bun.spawn([process.execPath, UNLOCK_COMMAND], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }).exited) === 0,
+    unlock: async () => workerEnvironment()
+      ? (await (await checkedWorker('unlock', Buffer.from('unlock\n'))).exited) === 0
+      : (await Bun.spawn([process.execPath, UNLOCK_COMMAND], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }).exited) === 0,
   };
 }
 
