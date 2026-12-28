@@ -185,7 +185,16 @@ select is((select feedback from private.teach_mark_feedback where indicator_id=p
 select throws_ok($$select private.remove_user_group_metric(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(49),pg_temp.pid(1))$$,
   'PT409',null,'unresolved drafts prevent removal');
 delete from public.workspace_user_linked_users where ws_id=pg_temp.pid(10) and platform_user_id=pg_temp.pid(4);
+-- A legacy link in a different workspace can point at the same contact.
+-- Its draft has the same destination key but is not eligible to move.
+insert into public.workspace_user_linked_users(ws_id,platform_user_id,virtual_user_id)
+values (pg_temp.pid(11),pg_temp.pid(4),pg_temp.pid(20));
+update private.parent_portal_attempt_comments set ws_id=pg_temp.pid(11)
+where student_id=pg_temp.pid(4) and metric_id=pg_temp.pid(49);
 select private.move_unambiguous_mark_feedback();
+select is((select comment from private.parent_portal_attempt_comments
+  where ws_id=pg_temp.pid(11) and student_id=pg_temp.pid(4) and metric_id=pg_temp.pid(49)),
+  'Draft 4','an ineligible draft with the same mark and linked contact survives');
 select is((select feedback from private.teach_mark_feedback where indicator_id=pg_temp.pid(49)),'Draft 3',
   'the single unambiguous comment moves to its mark');
 select is((select count(*) from private.parent_portal_unresolved_feedback where metric_id=pg_temp.pid(49)),

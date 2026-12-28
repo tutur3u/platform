@@ -91,9 +91,8 @@ alter table private.parent_portal_exam_comments
 -- tuturuuu: no-grant (internal)
 create function private.move_unambiguous_mark_feedback() returns void
 language sql set search_path = pg_catalog, pg_temp as $$
-with moved as (
-  insert into private.teach_mark_feedback(user_id,indicator_id,feedback)
-  select link.virtual_user_id,note.metric_id,note.comment
+with eligible as materialized (
+  select note.id,link.virtual_user_id as user_id,note.metric_id as indicator_id,note.comment
   from private.parent_portal_attempt_comments note
   join private.parent_portal_metric_bindings link
     on link.platform_user_id = note.student_id and link.ws_id = note.ws_id
@@ -101,11 +100,14 @@ with moved as (
   join public.workspace_users contact on contact.id = link.virtual_user_id and contact.ws_id = note.ws_id
   join public.user_indicators mark on mark.indicator_id=note.metric_id and mark.user_id=link.virtual_user_id
   where contact.archived is false and link.created_at <= note.updated_at
+), moved as (
+  insert into private.teach_mark_feedback(user_id,indicator_id,feedback)
+  select user_id,indicator_id,comment from eligible
   on conflict do nothing returning user_id,indicator_id
 )
-delete from private.parent_portal_attempt_comments note using moved, private.parent_portal_metric_bindings link
-where note.metric_id=moved.indicator_id and link.virtual_user_id=moved.user_id
-  and note.student_id=link.platform_user_id and note.ws_id=link.ws_id;
+delete from private.parent_portal_attempt_comments note
+using eligible join moved using (user_id,indicator_id)
+where note.id=eligible.id;
 
 $$;
 revoke all on function private.move_unambiguous_mark_feedback() from public,anon,authenticated,service_role;
