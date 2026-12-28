@@ -482,11 +482,43 @@ jobs:
 
     steps:
       - name: Check out code
+        id: initial_checkout
+        timeout-minutes: 1
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           clean: true
           persist-credentials: false
+      - name: Set aside incomplete checkout
+        id: reset_checkout
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/failed-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+          echo 'Retrying GitHub-hosted checkout once'
+      - name: Retry checkout
+        id: retry_checkout
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          clean: true
+          persist-credentials: false
+      - name: Verify checkout at requested commit
+        shell: bash
+        env:
+          FIRST: ${{ steps.initial_checkout.outcome }}
+          RETRY: ${{ steps.retry_checkout.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
+
       - name: Isolate persistent runner state
         if: runner.environment == 'self-hosted'
         uses: ./.github/actions/pr-runner-hygiene
