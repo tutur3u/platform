@@ -300,6 +300,26 @@ select is(jsonb_array_length(pg_temp.reports(2, pg_temp.release(51)) #> '{report
   'and keeps the other marks');
 select is(pg_temp.speaking(pg_temp.staff(51) -> 'records'), null, 'staff see the same');
 
+-- Reinstating a deleted column must never make an old report reference it.
+reset role;
+create function pg_temp.check_restoration() returns boolean language plpgsql as $$
+declare hidden boolean;
+begin
+  begin
+    if not private.remove_user_group_metric(pg_temp.pid(10),pg_temp.pid(50),pg_temp.pid(75),pg_temp.pid(1))
+       then return false; end if;
+    if not private.restore_user_group_metric(pg_temp.pid(10),pg_temp.pid(50),pg_temp.pid(75))
+       then return false; end if;
+    hidden := pg_temp.reports(2, pg_temp.release(51)) #> '{report,records}' is not null
+      and pg_temp.speaking(pg_temp.reports(2, pg_temp.release(51)) #> '{report,records}') is null;
+    raise exception using errcode='Z0011';
+  exception when sqlstate 'Z0011' then return hidden;
+  end;
+end;
+$$;
+select ok(pg_temp.check_restoration(),'restoring the column keeps the withdrawn mark out of the guardian report');
+set local role service_role;
+
 -- A new report revision hides the report until it is published again.
 reset role;
 update private.external_user_monthly_reports set content = 'Rewritten', review_revision = review_revision + 1

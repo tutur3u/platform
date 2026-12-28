@@ -287,16 +287,33 @@ grant execute on function private.restore_user_group_metric(uuid, uuid, uuid) to
 -- tuturuuu: reviewed(function-grant): private.user_group_post_marking_progress(uuid) review=service-role-teach-gradebook-read
 grant execute on function private.user_group_post_marking_progress(uuid) to service_role;
 
+-- Existing rows share a sentinel only until their first write. Every subsequent
+-- edit, including a delete followed by an insert, has a distinct version.
+alter table private.user_group_post_checks add column mark_version uuid not null
+  default '00000000-0000-0000-0000-000000000000';
+-- tuturuuu: no-grant (internal)
+create function private.stamp_teach_result() returns trigger
+language plpgsql set search_path = pg_catalog, pg_temp as $$
+begin
+  new.mark_version := gen_random_uuid();
+  return new;
+end;
+$$;
+revoke all on function private.stamp_teach_result() from public,anon,authenticated,service_role;
+create trigger stamp_teach_result before insert or update on private.user_group_post_checks
+  for each row execute function private.stamp_teach_result();
+
 -- The service validates marks and merges omitted homework fields against the
 -- snapshot supplied below. Any intervening edit invalidates the entire batch.
 create function private.save_teach_results(
   p_ws_id uuid, p_group_id uuid, p_post_id uuid, p_actor uuid,
   p_can_approve boolean, p_homework jsonb, p_changes jsonb
-) returns void language plpgsql security definer
+) returns jsonb language plpgsql security definer
 set search_path = pg_catalog, pg_temp
 set timezone = 'UTC' as $$
 declare
   change jsonb;
+  versions jsonb := '{}';
   pupil uuid;
   saved private.user_group_post_checks%rowtype;
   proposed private.user_group_post_checks%rowtype;
@@ -318,6 +335,9 @@ begin
     select * into saved from private.user_group_post_checks c
       where c.post_id = p_post_id and c.user_id = pupil for update;
     present := found;
+    if not (change ? 'version') or (change->>'version')::uuid is distinct from saved.mark_version then
+      raise exception 'result_changed' using errcode = 'PT409';
+    end if;
     if (case when present then jsonb_build_object('user_id',pupil,'notes',saved.notes,
         'homework_results',saved.homework_results,'is_completed',saved.is_completed,
         'approval_status',saved.approval_status,'email_id',saved.email_id,
@@ -365,14 +385,76 @@ begin
         on conflict (post_id,user_id) do nothing;
       if not found then raise exception 'result_changed' using errcode = 'PT409'; end if;
     end if;
+    versions := versions || jsonb_build_object(pupil, (select mark_version
+      from private.user_group_post_checks where post_id=p_post_id and user_id=pupil));
     if saved.is_completed is distinct from proposed.is_completed then
       insert into private.user_group_post_check_logs(post_id,user_id,changed_by,previous_is_completed,new_is_completed)
         values (p_post_id,pupil,p_actor,saved.is_completed,proposed.is_completed);
     end if;
   end loop;
+  return versions;
 end;
 $$;
 revoke all on function private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)
   from public,anon,authenticated,service_role;
 -- tuturuuu: reviewed(function-grant): private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) review=service-role-parent-portal-staff-write
 grant execute on function private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) to service_role;
+
+-- Serialize maximum changes and result edits on the same post. Approval
+-- invalidation happens in this transaction, after validation succeeds.
+create function private.edit_teach_post(
+  p_ws_id uuid, p_group_id uuid, p_post_id uuid, p_actor uuid,
+  p_can_approve boolean, p_expected jsonb, p_patch jsonb
+) returns void language plpgsql security definer
+set search_path = pg_catalog, pg_temp as $$
+declare
+  saved private.user_group_posts%rowtype;
+  proposed private.user_group_posts%rowtype;
+  affected uuid[];
+begin
+  select p.* into saved from private.user_group_posts p
+  join public.workspace_user_groups g on g.id=p.group_id
+  where p.id=p_post_id and g.id=p_group_id and g.ws_id=p_ws_id for update of p;
+  if not found or jsonb_build_object('title',saved.title,'content',saved.content,
+      'homework_content',saved.homework_content) is distinct from p_expected then
+    raise exception 'post_changed' using errcode='PT409';
+  end if;
+  proposed := jsonb_populate_record(saved,p_patch);
+  if proposed.homework_content is distinct from saved.homework_content and exists (
+    select from private.user_group_post_checks c
+    cross join lateral jsonb_each(c.homework_results) result
+    left join lateral jsonb_array_elements(proposed.homework_content) item on item->>'id'=result.key
+    where c.post_id=p_post_id and result.value->>'score' is not null
+      and (item->>'max_score' is null or (result.value->>'score')::numeric > (item->>'max_score')::numeric)
+  ) then
+    raise exception 'mark_above_maximum' using errcode='PT409';
+  end if;
+  if p_can_approve is not true and coalesce((select value from public.workspace_configs
+      where ws_id=p_ws_id and id='ENABLE_POST_APPROVAL'),'true')='true'
+      and (saved.title,saved.content,saved.homework_content) is distinct from
+          (proposed.title,proposed.content,proposed.homework_content) then
+    with reset as (
+      update private.user_group_post_checks set approval_status='PENDING',approved_at=null,approved_by=null,
+        rejected_at=null,rejected_by=null,rejection_reason=null where post_id=p_post_id
+        and approval_status in ('APPROVED','REJECTED') returning user_id
+    ) select array_agg(user_id) into affected from reset;
+    update public.post_email_queue set batch_id=null,cancelled_at=statement_timestamp(),
+      claimed_at=null,status='cancelled' where post_id=p_post_id and user_id=any(affected)
+      and status in ('queued','failed','blocked');
+    proposed.post_approval_status := 'PENDING';
+    proposed.approved_at := null;
+    proposed.approved_by := null;
+    proposed.rejected_at := null;
+    proposed.rejected_by := null;
+    proposed.rejection_reason := null;
+  end if;
+  update private.user_group_posts set title=proposed.title,content=proposed.content,
+    homework_content=proposed.homework_content,updated_by=p_actor,post_approval_status=proposed.post_approval_status,
+    approved_at=proposed.approved_at,approved_by=proposed.approved_by,rejected_at=proposed.rejected_at,
+    rejected_by=proposed.rejected_by,rejection_reason=proposed.rejection_reason where id=p_post_id;
+end;
+$$;
+revoke all on function private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)
+  from public,anon,authenticated,service_role;
+-- tuturuuu: reviewed(function-grant): private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) review=service-role-parent-portal-staff-write
+grant execute on function private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) to service_role;

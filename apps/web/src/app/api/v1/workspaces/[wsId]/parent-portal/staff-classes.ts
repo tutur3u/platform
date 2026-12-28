@@ -37,7 +37,7 @@ const publishBody = z.strictObject({
     .array(
       z.strictObject({
         verificationId: id,
-        items: z.array(z.strictObject({ kind, id, digest, attachmentDigest: digest.optional() })).min(1).max(100),
+        items: z.array(z.strictObject({ kind, id, digest, expectedVersion: z.guid().nullable(), attachmentDigest: digest.optional() })).min(1).max(100),
       })
     )
     .min(1)
@@ -70,6 +70,7 @@ const classList = z.strictObject({
 const classItem = z.strictObject({
   kind,
   source_id: storedId,
+  expectedVersion: storedId.nullable(),
   attachment: z.union([recordsPreview.shape.records, invoiceDetails]).nullish(),
   attachmentDigest: digest.nullish(),
   title: z.string().nullable(),
@@ -258,7 +259,7 @@ export async function handleStaffClasses(
           };
           const { data, error } = await rpc('staff_parent_portal_publish_with_details', {
             ...args,
-            p_items: details ? items : items.map(({ kind, id, digest }) => ({ kind, id, digest })),
+            p_items: details ? items : items.map(({ kind, id, digest, expectedVersion }) => ({ kind, id, digest, expectedVersion })),
             p_include_scores: false,
             p_include_posts: canSeePosts,
             p_include_attendance: canSeeAttendance,

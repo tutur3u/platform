@@ -14,6 +14,7 @@ $$;
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r)
 cross join (values ('private.save_teach_results(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)'),
+  ('private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb)'),
   ('private.move_unambiguous_mark_feedback()'),
   ('private.remove_user_group_metric(uuid,uuid,uuid,uuid)'),
   ('private.restore_user_group_metric(uuid,uuid,uuid)'),
@@ -118,16 +119,21 @@ update private.user_group_post_checks set approval_status='APPROVED'
   where post_id=pg_temp.pid(51) and user_id=pg_temp.pid(20);
 create temp table original_result on commit drop as
   select jsonb_build_object('user_id',user_id,'notes',notes,'homework_results',homework_results,
-    'is_completed',is_completed,'approval_status',approval_status,'email_id',email_id,'review_revision',review_revision,'created_at',created_at) as snapshot
+    'is_completed',is_completed,'approval_status',approval_status,'email_id',email_id,'review_revision',review_revision,'created_at',created_at) as snapshot, mark_version
   from private.user_group_post_checks where post_id=pg_temp.pid(51) and user_id=pg_temp.pid(20);
 create function pg_temp.edit_result(clear boolean) returns void language sql volatile as $$
   select private.save_teach_results(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(51),pg_temp.pid(1),
-    false,'[]',jsonb_build_array(jsonb_build_object('expected',snapshot,'user_id',pg_temp.pid(20),
+    false,'[]',jsonb_build_array(jsonb_build_object('expected',snapshot,'version',mark_version,'user_id',pg_temp.pid(20),
     'blank',clear,'patch',jsonb_build_object('notes',case when not clear then 'New comment' end,
       'is_completed',false)))) from original_result
 $$;
 select lives_ok('select pg_temp.edit_result(false)','first teacher saves');
 select throws_ok('select pg_temp.edit_result(false)','PT409',null,'second stale patch conflicts');
+update original_result set snapshot=(select jsonb_build_object('user_id',user_id,'notes',notes,
+  'homework_results',homework_results,'is_completed',is_completed,'approval_status',approval_status,
+  'email_id',email_id,'review_revision',review_revision,'created_at',created_at)
+  from private.user_group_post_checks where post_id=pg_temp.pid(51) and user_id=pg_temp.pid(20));
+select throws_ok('select pg_temp.edit_result(false)','PT409',null,'a fresh server snapshot cannot replace the displayed version');
 select throws_ok('select pg_temp.edit_result(true)','PT409',null,'stale clear cannot erase a comment');
 select results_eq($$select notes, approval_status::text from private.user_group_post_checks
   where post_id=pg_temp.pid(51) and user_id=pg_temp.pid(20)$$,
@@ -147,5 +153,19 @@ select is((select count(*) from private.parent_portal_unresolved_feedback where 
 select is((select feedback from public.user_indicators where indicator_id=pg_temp.pid(49)),null::text,
   'ambiguous feedback is never merged');
 
+select throws_ok($$select private.remove_user_group_metric(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(49),pg_temp.pid(1))$$,
+  'PT409',null,'unresolved drafts prevent removal');
+delete from public.workspace_user_linked_users where ws_id=pg_temp.pid(10) and platform_user_id=pg_temp.pid(4);
+select private.move_unambiguous_mark_feedback();
+select is((select feedback from public.user_indicators where indicator_id=pg_temp.pid(49)),'Draft 3',
+  'the single unambiguous comment moves to its mark');
+select is((select count(*) from private.parent_portal_unresolved_feedback where metric_id=pg_temp.pid(49)),
+  1::bigint,'unmatched comments remain available for reconciliation');
+update private.user_group_post_checks set homework_results=jsonb_build_object(pg_temp.pid(60),
+  jsonb_build_object('completed',true,'score',9)) where post_id=pg_temp.pid(50) and user_id=pg_temp.pid(20);
+select throws_ok($$select private.edit_teach_post(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(50),pg_temp.pid(23),
+  true,jsonb_build_object('title',title,'content',content,'homework_content',homework_content),
+  jsonb_build_object('homework_content',jsonb_set(homework_content,'{0,max_score}','5')))
+  from private.user_group_posts where id=pg_temp.pid(50)$$,'PT409',null,'lowering the maximum rechecks saved scores');
 select * from finish();
 rollback;

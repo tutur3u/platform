@@ -31,7 +31,7 @@ create function pg_temp.publish(p_link integer, p_sources integer[], p_scores bo
 returns integer language sql volatile as $$
   select (private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(10), pg_temp.fam(p_link),
     pg_temp.pid(1), (select jsonb_agg(jsonb_build_object('kind', item->>'kind', 'id', item->>'source_id',
-      'digest', item->>'digest', 'attachmentDigest', item->>'attachmentDigest'))
+      'expectedVersion', item->>'expectedVersion', 'digest', item->>'digest', 'attachmentDigest', item->>'attachmentDigest'))
       from (select distinct on (n) n,item from (select * from pg_temp.items(50,p_link)
         union all select * from pg_temp.items(51,p_link)) choices where n = any(p_sources)) chosen),
       p_scores, false, false)->>'published')::integer
@@ -173,8 +173,18 @@ select is(private.read_partner_parent_reports('easy', pg_temp.pid(2), pg_temp.fa
 
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),pg_temp.fam(31),
   pg_temp.pid(1),jsonb_build_array(jsonb_build_object('kind','invoice','id',pg_temp.pid(82),
-    'digest',item->>'digest','attachmentDigest',repeat('0',64))),false,false,false)
+    'expectedVersion',item->>'expectedVersion','digest',item->>'digest','attachmentDigest',repeat('0',64))),false,false,false)
   from pg_temp.items(51,31) where n=82$$,'40001',null,'stale details are rejected');
+create temp table single_preview on commit drop as
+  select jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest)) as items
+  from private.staff_parent_portal_preview_checked('easy',pg_temp.pid(10),pg_temp.fam(31),true,true,true)
+  where source_id=pg_temp.pid(60);
+create temp table before_send on commit drop as
+  select jsonb_build_array(jsonb_build_object('kind','report','id',pg_temp.pid(60),
+    'expectedVersion',null,'digest',item->>'digest')) as items from pg_temp.items(50,31) where n=60;
+select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(1),jsonb_set(items,'{0,attachmentDigest}',to_jsonb(repeat('0',64))),false,false,false)
+  from before_send$$,'40001',null,'stale report records are refused');
 select is(pg_temp.publish(31, array[60, 70, 82]), 3, 'an approved report goes out without an email');
 select is((select count(*) from jsonb_array_elements(
     private.read_partner_parent_portal('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'results')),
@@ -185,24 +195,27 @@ select is((select jsonb_build_array(count(distinct c.release_id), count(distinct
     left join private.parent_portal_invoice_copies d on d.release_id = r.id
     where r.verification_id = pg_temp.fam(31)), '[1,1]'::jsonb,
   'the report keeps its class records and the invoice its details');
+select is((select records->'marks' from private.parent_portal_report_records c
+  join private.parent_portal_releases r on c.release_id=r.id where r.report_id=pg_temp.pid(60)),
+  'null'::jsonb,'bulk report never carries an unticked mark');
 select is((select item ->> 'shared_details' from pg_temp.items(51, 31) where n = 82), 'current',
   'the class shows the invoice details as current');
-select is(pg_temp.publish(31, array[60, 70, 82]), 0, 'sending again changes nothing');
+select is(pg_temp.publish(31, array[60, 70, 82]), 0, 'a fresh preview of published items changes nothing');
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(10),
   pg_temp.fam(31), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind', 'report',
-  'id', pg_temp.pid(61), 'digest', repeat('0', 64))), true, true, true)$$, 'P0002', null,
+  'id', pg_temp.pid(61), 'expectedVersion',null,'digest', repeat('0', 64))), true, true, true)$$, 'P0002', null,
   'an unapproved report is refused');
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(10),
   pg_temp.fam(31), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind', 'metric',
-  'id', pg_temp.pid(71), 'digest', repeat('0', 64))), true, true, true)$$, '40001', null,
+  'id', pg_temp.pid(71), 'expectedVersion',null,'digest', repeat('0', 64))), true, true, true)$$, '40001', null,
   'and so is a mark that is not the one staff saw');
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(20),
   pg_temp.fam(31), pg_temp.pid(1), jsonb_build_array(jsonb_build_object('kind', 'metric',
-  'id', pg_temp.pid(71), 'digest', repeat('0', 64))), true, true, true)$$, 'P0002', null,
+  'id', pg_temp.pid(71), 'expectedVersion',null,'digest', repeat('0', 64))), true, true, true)$$, 'P0002', null,
   'another workspace cannot reach the family');
 select throws_ok($$select private.staff_parent_portal_publish_with_details('easy', pg_temp.pid(10),
   pg_temp.fam(31), pg_temp.pid(2), jsonb_build_array(jsonb_build_object('kind', 'metric',
-  'id', pg_temp.pid(71), 'digest', repeat('0', 64))), true, true, true)$$, '42501', null,
+  'id', pg_temp.pid(71), 'expectedVersion',null,'digest', repeat('0', 64))), true, true, true)$$, '42501', null,
   'a parent cannot publish to their own family');
 
 select is((select item -> 'seen' from pg_temp.items(50, 31) where n = 60), 'false'::jsonb, 'not read yet');
@@ -216,5 +229,23 @@ create temp table receipt on commit drop as select id, publication_version from 
 update private.parent_portal_releases set published_by = published_by where id in (select id from receipt);
 select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
   id,pg_temp.pid(1),publication_version) from receipt$$,'PT409',null,'undo rejects a later publication');
+select ok(not has_function_privilege(r::name,'private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid)',
+  'execute'),r || ' cannot undo') from (values ('anon'),('authenticated')) roles(r);
+select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+  id,pg_temp.pid(2),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
+  'PT409',null,'another actor cannot undo');
+select lives_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+  id,pg_temp.pid(1),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
+  'the current receipt withdraws the report');
+select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(1),items,false,false,false) from before_send$$,'40001',null,'an old retry cannot undo withdrawal');
+select ok(not exists(select from private.parent_portal_releases where report_id=pg_temp.pid(60)
+  and revoked_at is null),'the report remains withdrawn');
+select throws_ok($$select private.staff_parent_portal_publish_checked('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(1),items) from single_preview$$,'40001',null,'a single-family retry cannot restore a release either');
+select is(private.staff_parent_portal_publish_checked('easy',pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(1),
+  (select jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest))
+    from private.staff_parent_portal_preview_checked('easy',pg_temp.pid(10),pg_temp.fam(31),true,true,true)
+    where source_id=pg_temp.pid(60))),1,'a freshly reviewed release succeeds');
 select * from finish();
 rollback;

@@ -1,3 +1,4 @@
+import { markingReady } from '@/lib/marking-ready';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -31,6 +32,9 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
     schema: ParamsSchema,
   });
   if (scope instanceof NextResponse) return scope;
+  if (!(await markingReady(scope.access.sbAdmin))) {
+    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+  }
 
   const { data, error } = await scope.access.sbAdmin
     .from('user_group_metrics')
@@ -52,6 +56,9 @@ export const DELETE = withSessionAuth(async (_request, context, params) => {
     schema: ParamsSchema,
   });
   if (scope instanceof NextResponse) return scope;
+  if (!(await markingReady(scope.access.sbAdmin))) {
+    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+  }
 
   const { data, error } = await scope.access.sbAdmin
     .schema('private')

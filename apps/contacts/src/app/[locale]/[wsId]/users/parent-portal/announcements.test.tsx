@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto';
 import {
   cleanup,
   fireEvent,
@@ -175,8 +176,13 @@ async function start(open?: string) {
 }
 
 describe('messages to parents', () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
   beforeEach(() => {
+    vi.stubGlobal('crypto', webcrypto);
+    sessionStorage.clear();
     mocks.json.mockReset();
     mocks.toastError.mockReset();
     mocks.toastSuccess.mockReset();
@@ -382,6 +388,20 @@ describe('messages to parents', () => {
     confirm();
     await waitFor(() => expect(calls()).toHaveLength(2));
     const [first, second] = calls().map(([, body]) => body.requestId);
+    expect(second).toBe(first);
+  });
+
+  it('retains the request after reopening the editor following a lost response', async () => {
+    answers[`POST /${sent.id}/send`] = refuse();
+    for (const attempt of [1, 2]) {
+      await start('Parking');
+      fireEvent.click(await box('Math'));
+      confirm();
+      await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(attempt));
+      cleanup();
+    }
+    const [first, second] = calls().map(([, body]) => body.requestId);
+    expect(first).toBeTruthy();
     expect(second).toBe(first);
   });
 

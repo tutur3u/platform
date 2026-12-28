@@ -22,6 +22,7 @@ export type PortalClass = {
 export type ClassItem = ParentPortalPreviewItem & {
   /** The month it belongs to, as YYYY-MM. */
   month: string | null;
+  expectedVersion?: string | null;
   attachment?: ParentPortalRecords | ParentPortalInvoiceDetails | null;
   attachmentDigest?: string | null;
   homework: boolean;
@@ -129,7 +130,7 @@ export async function publishToFamilies(
   wsId: string,
   families: {
     verificationId: string;
-    items: { kind: ParentPortalItemKind; source_id: string; digest: string; attachmentDigest?: string | null }[];
+    items: { kind: ParentPortalItemKind; source_id: string; digest: string; expectedVersion?: string | null; attachmentDigest?: string | null }[];
   }[],
   details: boolean,
   onProgress: (done: number) => void
@@ -147,6 +148,7 @@ export async function publishToFamilies(
               kind: item.kind,
               id: item.source_id,
               digest: item.digest,
+              expectedVersion: item.expectedVersion ?? null,
               ...(details && item.attachmentDigest ? { attachmentDigest: item.attachmentDigest } : {}),
             })),
           })),

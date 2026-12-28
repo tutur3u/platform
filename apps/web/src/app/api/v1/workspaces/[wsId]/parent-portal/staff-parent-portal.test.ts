@@ -1,3 +1,5 @@
+const extras = vi.hoisted(() => ({ CONTACTS_EDUCATION_EXTRAS: true }));
+vi.mock('@tuturuuu/users-core/lib/education-extras', () => extras);
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleStaffParentPortal } from './staff-parent-portal';
 
@@ -155,7 +157,7 @@ describe('staff parent portal', () => {
       invoice_created_at: null,
     });
     expect(deps.rpc.mock.calls[0]?.[0]).toBe(
-      'staff_parent_portal_preview_details'
+      'staff_parent_portal_preview_checked'
     );
   });
 
@@ -168,7 +170,7 @@ describe('staff parent portal', () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ published: 1 });
-    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_publish', {
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_publish_checked', {
       p_partner: 'easy',
       p_ws_id: wsId,
       p_verification_id: familyId,
@@ -404,7 +406,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       { url: 'https://example.test/x?kind=report&offset=100&limit=100' }
     );
     expect(deps.rpc).toHaveBeenCalledWith(
-      'staff_parent_portal_preview_details',
+      'staff_parent_portal_preview_checked',
       {
         p_partner: 'easy',
         p_ws_id: wsId,

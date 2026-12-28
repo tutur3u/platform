@@ -1,3 +1,4 @@
+import { markingReady } from '@/lib/marking-ready';
 import {
   getTeachActorWorkspaceUserId,
   requireTeachWorkspaceAccess,
@@ -108,7 +109,7 @@ async function validateIndicatorValueTargets({
 }
 
 /** Every mark of a class; the API answers at most `PAGE_SIZE` rows at once. */
-async function listMarks(db: TypedSupabaseClient, courseId: string) {
+async function listMarks(db: TypedSupabaseClient, courseId: string, ready: boolean) {
   const marks: {
     feedback: string | null;
     indicator_id: string;
@@ -119,7 +120,8 @@ async function listMarks(db: TypedSupabaseClient, courseId: string) {
     const { data, error } = await db
       .from('user_indicators')
       .select(
-        'user_id, indicator_id, value, feedback, user_group_metrics!inner(group_id)'
+        ready ? 'user_id, indicator_id, value, feedback, user_group_metrics!inner(group_id)'
+          : 'user_id, indicator_id, value, user_group_metrics!inner(group_id)'
       )
       .eq('user_group_metrics.group_id', courseId)
       .order('user_id')
@@ -127,11 +129,11 @@ async function listMarks(db: TypedSupabaseClient, courseId: string) {
       .range(marks.length, marks.length + PAGE_SIZE - 1);
     if (error) return { data: null, error };
     marks.push(
-      ...data.map(({ feedback, indicator_id, user_id, value }) => ({
-        feedback,
-        indicator_id,
-        user_id,
-        value,
+      ...data.map((row) => ({
+        feedback: 'feedback' in row && typeof row.feedback === 'string' ? row.feedback : null,
+        indicator_id: row.indicator_id,
+        user_id: row.user_id,
+        value: row.value,
       }))
     );
     if (data.length < PAGE_SIZE) return { data: marks, error: null };
@@ -173,14 +175,15 @@ export const GET = withSessionAuth(
       );
     }
 
-    const canDelete = access.can('delete_user_groups_scores');
+    const ready = await markingReady(access.sbAdmin);
+    const canDelete = ready && access.can('delete_user_groups_scores');
     const [metricsResult, valuesResult, removedResult] = await Promise.all([
       access.sbAdmin
         .from('user_group_metrics')
         .select('id, name, factor, unit, is_weighted, created_at')
         .eq('group_id', parsedParams.data.courseId)
         .order('created_at', { ascending: true }),
-      listMarks(access.sbAdmin, parsedParams.data.courseId),
+      listMarks(access.sbAdmin, parsedParams.data.courseId, ready),
       canDelete
         ? access.sbAdmin
             .schema('private')
@@ -231,7 +234,7 @@ export const GET = withSessionAuth(
       permissions: {
         create: access.can('create_user_groups_scores'),
         delete: canDelete,
-        update: access.can('update_user_groups_scores'),
+        update: ready && access.can('update_user_groups_scores'),
       },
       removed: removedResult.data,
       values: valuesResult.data,
@@ -423,6 +426,9 @@ export const PATCH = withSessionAuth(
     // One write needs the same columns in every row, so rows that leave a field
     // out are written apart and keep what is saved there.
     const batches = new Map<string, UpdateIndicatorValue[]>();
+    if (parsedBody.data.some((row) => row.feedback !== undefined) && !(await markingReady(access.sbAdmin))) {
+      return NextResponse.json({ message: 'Feedback unavailable' }, { status: 404 });
+    }
     for (const { feedback, indicator_id, user_id, value } of parsedBody.data) {
       const row = {
         indicator_id,

@@ -102,21 +102,30 @@ export function MessageEditor({
     onError: (error) => explain(error, 'save_failed'),
   });
   const retry = useRef<{ key: string; id: string } | null>(null);
-  const requestId = () => {
-    const key = JSON.stringify([wsId, sent?.id, audience]);
-    if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
-    return retry.current.id;
+  const requestId = async () => {
+    const intent = JSON.stringify([wsId, sent?.id, audience.everyone,
+      [...audience.classIds].sort(), [...audience.parentIds].sort()]);
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(intent));
+    const key = 'portal-more-' + Array.from(new Uint8Array(bytes)).join('-');
+    const id = sessionStorage.getItem(key) ?? crypto.randomUUID();
+    sessionStorage.setItem(key, id);
+    retry.current = { key, id };
+    return id;
   };
   const send = useMutation({
-    mutationFn: () =>
+    mutationFn: async () =>
       sent
-        ? sendMessageToMore(wsId, sent.id, audience, requestId())
+        ? sendMessageToMore(wsId, sent.id, audience, await requestId())
         : sendMessage(wsId, {
             ...message,
             title: title.trim(),
             body: body.trim(),
           }),
     onSuccess: ({ recipients }) => {
+      const entry = retry.current;
+      if (entry && sessionStorage.getItem(entry.key) === entry.id) {
+        sessionStorage.removeItem(entry.key);
+      }
       retry.current = null;
       toast.success(
         recipients === 0

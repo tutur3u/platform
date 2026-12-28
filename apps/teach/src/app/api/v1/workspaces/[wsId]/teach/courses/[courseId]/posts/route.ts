@@ -1,3 +1,4 @@
+import { markingReady } from '@/lib/marking-ready';
 import { getTeachActorWorkspaceUserId } from '@tuturuuu/education-core/teach/api';
 import { readHomeworkItems } from '@tuturuuu/users-core/lib/post-homework';
 import { NextResponse } from 'next/server';
@@ -47,11 +48,12 @@ export const GET = withSessionAuth(async (request, context, params) => {
     .limit(limit);
   if (cursor) query = query.lt('created_at', cursor);
 
+  const ready = await markingReady(access.sbAdmin);
   const [{ count, data, error }, progress] = await Promise.all([
     query,
-    privateDb.rpc('user_group_post_marking_progress', {
+    ready ? privateDb.rpc('user_group_post_marking_progress', {
       p_group_id: courseId,
-    }),
+    }) : { data: [], error: null },
   ]);
   if (error) return serverError('Error fetching posts', error);
   if (progress.error) {
@@ -62,6 +64,7 @@ export const GET = withSessionAuth(async (request, context, params) => {
     progress.data.map((entry) => [entry.post_id, entry.marked])
   );
   return NextResponse.json({
+    markingReady: ready,
     count: count ?? 0,
     data: data.map((post) => ({
       ...post,

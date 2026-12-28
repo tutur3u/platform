@@ -21,7 +21,7 @@ const staff = { id: uuid(2), email: null };
 const classId = uuid(3);
 const digest = 'a'.repeat(64);
 const base = { p_partner: 'easy', p_ws_id: wsId };
-const item = (kind: string, n = 9) => ({ kind, id: uuid(n), digest });
+const item = (kind: string, n = 9) => ({ kind, id: uuid(n), digest, expectedVersion: null });
 
 const required = ['manage_users', 'view_users_private_info'];
 const kinds = [
@@ -57,6 +57,7 @@ const listed = (over: Record<string, unknown> = {}) => ({
   currency: null,
   digest,
   release_id: null,
+  expectedVersion: null,
   release_state: 'unpublished',
   published_at: null,
   invoice_created_at: null,

@@ -90,7 +90,7 @@ export function PostsPanel({
   }
 
   const total = studentsQuery.data.length;
-  const { data: posts, permissions } = postsQuery.data;
+  const { data: posts, permissions, markingReady = false } = postsQuery.data;
   const wanted = searchable(search);
   const shown = posts.filter(
     (post) =>
@@ -171,12 +171,12 @@ export function PostsPanel({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Link
+                        {markingReady ? <Link
                           className="wrap-anywhere rounded-sm font-medium underline-offset-4 hover:underline"
                           href={href}
                         >
                           {nameOf(post)}
-                        </Link>
+                        </Link> : <span>{nameOf(post)}</span>}
                         {(post.post_approval_status === 'PENDING' ||
                           post.post_approval_status === 'REJECTED') && (
                           <Badge variant="secondary">
@@ -193,6 +193,7 @@ export function PostsPanel({
                         {post.content && ` · ${post.content}`}
                       </p>
                     </div>
+                    {markingReady && <>
                     <span className="shrink-0 text-muted-foreground text-sm tabular-nums">
                       {total > 0 && post.marked >= total
                         ? t('all_marked')
@@ -212,6 +213,7 @@ export function PostsPanel({
                           : undefined
                       }
                     />
+                    </>}
                   </li>
                 );
               })}

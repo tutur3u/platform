@@ -114,7 +114,7 @@ declare
 begin
   insert into private.parent_portal_notices (partner, parent_id, kind, announcement_id, qualifying_links)
   select p_partner, v.parent_id, 'announcement', p_announcement_id,
-    jsonb_agg(jsonb_build_object('verification', v.id, 'link', v.link_id, 'contact', v.contact_id,
+    jsonb_agg(jsonb_build_object('verification', v.id, 'verifiedAt', v.verified_at, 'link', v.link_id, 'contact', v.contact_id,
       'group', case when p_everyone or v.parent_id = any(p_parent_ids) then null else c.group_id end))
   from private.parent_portal_verifications v join public.users u on u.id = v.parent_id
   left join lateral private.parent_portal_classes(p_ws_id, v.contact_id) c
@@ -314,10 +314,10 @@ language plpgsql security definer
 set search_path = pg_catalog, pg_temp
 as $$
 begin
+  perform 1 from private.parent_portal_partners where partner = p_partner and ws_id = p_ws_id for update;
   if private.parent_portal_partner_state(p_partner, p_ws_id) <> 'ready' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
   end if;
-  perform 1 from private.parent_portal_partners where partner = p_partner and ws_id = p_ws_id for update;
   delete from private.parent_portal_message_drafts d
   where d.id = p_id and d.ws_id = p_ws_id and d.partner = p_partner and d.revision = p_revision;
   if not found then
@@ -497,7 +497,8 @@ as $$
     where v.ws_id = a.ws_id and v.partner = a.partner and v.parent_id = r.parent_id
       and (r.qualifying_links is null or exists (
         select from jsonb_array_elements(r.qualifying_links) q
-        where (q->>'verification')::uuid = v.id and (q->>'link')::uuid = v.link_id
+        where (q->>'verification')::uuid = v.id and (q->>'verifiedAt')::timestamptz = v.verified_at
+          and (q->>'link')::uuid = v.link_id
           and (q->>'contact')::uuid = v.contact_id and private.parent_portal_family_ready(v.id)
           and (q->>'group' is null or exists (
             select from private.parent_portal_classes(v.ws_id, v.contact_id) c

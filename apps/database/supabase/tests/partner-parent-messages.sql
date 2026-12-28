@@ -181,6 +181,15 @@ select is(private.staff_parent_portal_send_more('easy', pg_temp.pid(10), pg_temp
 
 select is(pg_temp.has(109), '{3}', 'retry never reaches a newly eligible parent');
 
+select private.staff_parent_portal_revoke_family('easy',pg_temp.pid(10),
+  (select id from private.parent_portal_verifications where link_id=pg_temp.pid(31)),pg_temp.pid(1));
+select private.staff_parent_portal_verify('easy',pg_temp.pid(10),pg_temp.pid(31),pg_temp.pid(1));
+select ok(not exists (select from private.parent_portal_visible_notices('easy',pg_temp.pid(2)) n
+  join private.parent_portal_notices d using(id) where d.announcement_id=pg_temp.sent(101)),
+  'verification of the same link does not revive a class message');
+select ok(not has_table_privilege(r::name,'private.parent_portal_send_receipts','select'),
+  r || ' cannot read retry receipts') from (values ('anon'),('authenticated'),('service_role')) roles(r);
+
 -- Deleting a draft.
 select isnt(pg_temp.save(108, 0), null, 'one more draft');
 select throws_ok($$select private.staff_parent_portal_delete_draft('easy', pg_temp.pid(20), pg_temp.pid(108), 1)$$,

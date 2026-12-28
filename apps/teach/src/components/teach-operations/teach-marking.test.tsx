@@ -114,11 +114,14 @@ beforeEach(() => {
           ...results[0],
           ...result,
           approval_status: 'PENDING',
+          mark_version: 'v1',
         },
       ];
+      return { versions: { [result.user_id]: 'v1' } };
     }
   );
   api.listWorkspaceCoursePosts.mockResolvedValue({
+    markingReady: true,
     data: [
       {
         created_at: '2026-12-20',
@@ -268,9 +271,10 @@ it('marks an assignment out of its maximum', async () => {
       {
         homework_results: { item: { completed: true, score: 8 } },
         user_id: 'an',
+        version: null,
       },
     ],
-    [{ notes: 'Good ideas.', user_id: 'an' }],
+    [{ notes: 'Good ideas.', user_id: 'an', version: 'v1' }],
   ]);
   await screen.findByText('1/2 marked');
 });

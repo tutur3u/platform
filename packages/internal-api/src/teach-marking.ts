@@ -57,12 +57,14 @@ export interface TeachPost {
 }
 
 export interface TeachPostList {
+  markingReady?: boolean;
   data: TeachPost[];
   nextCursor: string | null;
   permissions: { create: boolean; delete: boolean; update: boolean };
 }
 
 export interface TeachPostResult {
+  mark_version: string | null;
   approval_status: TeachPost['post_approval_status'];
   homework_results: Record<
     string,
@@ -77,7 +79,7 @@ export interface TeachPostResult {
  * A result to save. An omitted field, or an item left out of
  * `homework_results`, keeps what is saved.
  */
-export type TeachPostResultChange = Pick<TeachPostResult, 'user_id'> &
+export type TeachPostResultChange = { version: string | null } & Pick<TeachPostResult, 'user_id'> &
   Partial<Pick<TeachPostResult, 'homework_results' | 'is_completed' | 'notes'>>;
 
 export interface TeachPostDetail {
@@ -293,7 +295,7 @@ export function saveWorkspaceCoursePostResults(
   results: TeachPostResultChange[],
   options?: InternalApiClientOptions
 ) {
-  return send<{ message: string }>(
+  return send<{ message: string; versions: Record<string, string | null> }>(
     'PUT',
     coursePath(
       workspaceId,

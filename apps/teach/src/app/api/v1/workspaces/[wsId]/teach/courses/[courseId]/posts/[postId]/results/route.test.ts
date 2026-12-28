@@ -1,3 +1,4 @@
+vi.mock('@/lib/marking-ready', () => ({ markingReady: async () => true }));
 import { NextRequest } from 'next/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -99,11 +100,13 @@ vi.mock('@tuturuuu/education-core/teach/api', () => ({
     const db = { from: table, rpc: async (name: string, args: {
       p_post_id: string;
       p_can_approve: boolean;
-      p_changes: { user_id: string; expected: unknown; blank: boolean; patch: Record<string, unknown> }[];
+      p_changes: { version: string | null; user_id: string; expected: unknown; blank: boolean; patch: Record<string, unknown> }[];
     }) => {
       expect(name).toBe('save_teach_results');
       expect(args.p_can_approve).toBe(state.can);
-      if (state.conflict) return { error: { code: 'PT409' } };
+      if (state.conflict || args.p_changes.some((change) =>
+        change.version !== (state.saved.find(row => row.user_id === change.user_id)?.mark_version ?? null)
+      )) return { error: { code: 'PT409' } };
       for (const change of args.p_changes) {
         expect(change.expected).toEqual(state.saved.find(row => row.user_id === change.user_id) ?? null);
         if (change.blank && !state.emailed.includes(change.user_id)) {
@@ -138,7 +141,7 @@ async function save(...results: object[]) {
   const { PUT } = await import('./route');
   const response = await PUT(
     new NextRequest('http://localhost/results', {
-      body: JSON.stringify(results),
+      body: JSON.stringify(results.map((row) => ({ version: null, ...row }))),
       method: 'PUT',
     })
   );
@@ -177,6 +180,13 @@ it('reports conflicts without retrying stale edits or deletions', async () => {
   expect(await save(result(AN, null))).toBe(409);
   expect(state.written).toEqual([]);
   expect(state.deleted).toEqual([]);
+});
+
+it('refuses a stale browser edit even when the server has already read the newer comment', async () => {
+  state.saved = [{ ...result(AN, 7, 'New comment'), mark_version: id(77) }];
+  expect(await save({ user_id: AN, notes: null, version: id(76) })).toBe(409);
+  expect(state.deleted).toEqual([]);
+  expect(state.written).toEqual([]);
 });
 
 it('refuses a mark above the maximum before it removes anything', async () => {

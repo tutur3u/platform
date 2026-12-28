@@ -356,6 +356,7 @@ grant execute on function private.staff_parent_portal_classes(text, uuid) to ser
 -- class. An item that belongs to none of the student's listed classes, such as
 -- an invoice for no class, is listed in each of them. `seen` is true once the
 -- parent has read the notification about the published item.
+alter table private.parent_portal_releases add column publication_version uuid;
 create function private.staff_parent_portal_class(
   p_partner text, p_ws_id uuid, p_group_id uuid,
   p_include_invoices boolean, p_include_reports boolean, p_include_scores boolean,
@@ -436,7 +437,9 @@ begin
       select jsonb_agg(jsonb_build_object(
         'kind', i.kind, 'source_id', i.source_id, 'title', i.title, 'grade', i.grade,
         'amount', i.amount, 'paid_amount', i.paid_amount, 'currency', i.currency,
-        'digest', i.digest, 'release_id', i.release_id, 'release_state', i.release_state,
+        'digest', i.digest, 'release_id', i.release_id,
+        'expectedVersion', (select coalesce(r.publication_version,r.id) from private.parent_portal_releases r
+          where r.id = i.release_id), 'release_state', i.release_state,
         'published_at', i.published_at, 'invoice_created_at', inv.created_at,
         'feedback', note.comment,
         'attachment', attachment.content,
@@ -509,7 +512,7 @@ grant execute on function
   private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean, boolean, boolean) to service_role;
 
 -- A receipt becomes unusable on any subsequent edit, including a legacy publication.
-alter table private.parent_portal_releases add column publication_version uuid;
+
 -- tuturuuu: no-grant (internal)
 create function private.parent_portal_stamp_release() returns trigger
 language plpgsql set search_path = pg_catalog, pg_temp as $$
@@ -543,6 +546,17 @@ begin
   end if;
   select array(select r.id from private.parent_portal_releases r
     where r.verification_id = p_verification_id and r.revoked_at is null for update) into prior;
+  -- Lock revoked rows too. A preview with no release must still have none.
+  perform 1 from private.parent_portal_releases where verification_id = p_verification_id for update;
+  if exists (
+    select from jsonb_array_elements(p_items) it
+    left join private.parent_portal_releases r on r.verification_id = p_verification_id
+      and (it->>'id')::uuid = case it->>'kind' when 'report' then r.report_id
+        when 'invoice' then r.invoice_id when 'metric' then r.metric_id when 'attempt' then r.attempt_id end
+    where not (it ? 'expectedVersion') or (it->>'expectedVersion')::uuid is distinct from coalesce(r.publication_version,r.id)
+  ) then
+    raise exception 'parent_portal_preview_stale' using errcode = '40001';
+  end if;
   select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
     'kind', it->>'kind', 'id', it->>'id', 'digest', it->>'digest',
     'recordsDigest', case when it->>'kind' = 'report' then it->>'attachmentDigest' end,
@@ -579,3 +593,69 @@ revoke all on function private.staff_parent_portal_undo_release(text,uuid,uuid,u
   from public, anon, authenticated, service_role;
 -- tuturuuu: reviewed(function-grant): private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid) review=service-role-parent-portal-staff-write
 grant execute on function private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid) to service_role;
+
+-- Keep legacy RPCs compatible during rollout. The new staff preview binds its
+-- digest to both the verification and the observed release, including absence.
+-- tuturuuu: no-grant (internal)
+create function private.parent_portal_review_digest(p_digest text, p_verified timestamptz, p_version uuid)
+returns text language sql stable set search_path=pg_catalog,pg_temp as $$
+  select case when p_digest is not null then private.parent_portal_records_digest(
+    jsonb_build_array(p_digest, extract(epoch from p_verified), p_version)) end
+$$;
+revoke all on function private.parent_portal_review_digest(text,timestamptz,uuid)
+  from public,anon,authenticated,service_role;
+
+create function private.staff_parent_portal_preview_checked(
+  p_partner text, p_ws_id uuid, p_verification_id uuid,
+  p_include_invoices boolean, p_include_reports boolean, p_include_scores boolean,
+  p_kind text default null,
+  p_limit integer default 100, p_offset integer default 0
+) returns table (
+  kind text, source_id uuid, title text, grade text, amount text,
+  paid_amount text, currency text, digest text, release_id uuid,
+  release_state text, published_at timestamptz, result text,
+  feedback text, invoice_created_at timestamptz, total_items bigint,
+  learning_used bigint, invoices_used bigint
+)
+language sql stable security definer set search_path=pg_catalog,pg_temp as $$
+  select p.kind,p.source_id,p.title,p.grade,p.amount,p.paid_amount,p.currency,
+    private.parent_portal_review_digest(p.digest,v.verified_at,coalesce(r.publication_version,r.id)),
+    p.release_id,p.release_state,p.published_at,p.result,p.feedback,p.invoice_created_at,
+    p.total_items,p.learning_used,p.invoices_used
+  from private.staff_parent_portal_preview_details(p_partner,p_ws_id,p_verification_id,
+    p_include_invoices,p_include_reports,p_include_scores,p_kind,p_limit,p_offset) p
+  join private.parent_portal_verifications v on v.id=p_verification_id
+  left join private.parent_portal_releases r on r.id=p.release_id
+$$;
+revoke all on function private.staff_parent_portal_preview_checked(text,uuid,uuid,boolean,boolean,boolean,text,integer,integer)
+  from public,anon,authenticated,service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_preview_checked(text,uuid,uuid,boolean,boolean,boolean,text,integer,integer) review=service-role-parent-portal-staff-preview
+grant execute on function private.staff_parent_portal_preview_checked(text,uuid,uuid,boolean,boolean,boolean,text,integer,integer) to service_role;
+
+create function private.staff_parent_portal_publish_checked(
+  p_partner text,p_ws_id uuid,p_verification_id uuid,p_actor uuid,p_items jsonb
+) returns integer language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
+declare
+  verified timestamptz;
+  checked jsonb;
+begin
+  select verified_at into verified from private.parent_portal_verifications
+    where id=p_verification_id and partner=p_partner and ws_id=p_ws_id and revoked_at is null for update;
+  if not found then raise exception 'parent_portal_family_unavailable' using errcode='P0002'; end if;
+  perform 1 from private.parent_portal_releases where verification_id=p_verification_id for update;
+  select jsonb_agg(it.value || jsonb_build_object('digest',p.digest) order by it.ord)
+    into checked from jsonb_array_elements(p_items) with ordinality it(value,ord)
+    join private.staff_parent_portal_preview(p_partner,p_ws_id,p_verification_id) p
+      on p.kind=it.value->>'kind' and p.source_id=(it.value->>'id')::uuid
+    left join private.parent_portal_releases r on r.id=p.release_id
+    where private.parent_portal_review_digest(p.digest,verified,coalesce(r.publication_version,r.id))=it.value->>'digest';
+  if checked is null or jsonb_array_length(checked)<>jsonb_array_length(p_items) then
+    raise exception 'parent_portal_preview_stale' using errcode='40001';
+  end if;
+  return private.staff_parent_portal_publish(p_partner,p_ws_id,p_verification_id,p_actor,checked);
+end;
+$$;
+revoke all on function private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb)
+  from public,anon,authenticated,service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb) review=service-role-parent-portal-staff-write
+grant execute on function private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb) to service_role;

@@ -163,10 +163,15 @@ export function ClassPortal({
       );
       const errorOf = (family: ClassFamily) =>
         errors.get(family.verificationId ?? '');
-      const reached = plan.families.filter(({ family }) => !errorOf(family));
+      const writes = new Map(results.map((result) => [
+        result.verificationId, 'published' in result ? result.published : 0,
+      ] as const));
+      const reached = plan.families.filter(({ family }) =>
+        (writes.get(family.verificationId ?? '') ?? 0) > 0
+      );
       setOutcome({
         classIds,
-        sent: reached.reduce((total, { items }) => total + items.length, 0),
+        sent: Array.from(writes.values()).reduce((total, count) => total + count, 0),
         added: results.flatMap((result) =>
           'added' in result
             ? result.added.map((receipt) => ({ ...receipt, verificationId: result.verificationId }))

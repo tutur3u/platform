@@ -1,5 +1,5 @@
+import { markingReady } from '@/lib/marking-ready';
 import { getTeachActorWorkspaceUserId } from '@tuturuuu/education-core/teach/api';
-import { withPostApprovalReset } from '@tuturuuu/users-core/lib/post-approval-reset';
 import {
   readHomeworkItems,
   readHomeworkResults,
@@ -37,6 +37,9 @@ export const GET = withSessionAuth(async (_request, context, params) => {
     schema: ParamsSchema,
   });
   if (scope instanceof NextResponse) return scope;
+  if (!(await markingReady(scope.access.sbAdmin))) {
+    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+  }
   const { courseId, postId } = scope.params;
   const privateDb = scope.access.sbAdmin.schema('private');
 
@@ -53,7 +56,7 @@ export const GET = withSessionAuth(async (_request, context, params) => {
 
   const { data: results, error: resultsError } = await privateDb
     .from('user_group_post_checks')
-    .select('user_id, is_completed, notes, homework_results, approval_status')
+    .select('user_id, is_completed, notes, homework_results, approval_status, mark_version')
     .eq('post_id', postId);
   if (resultsError) return serverError('Error fetching results', resultsError);
 
@@ -80,13 +83,16 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
     schema: ParamsSchema,
   });
   if (scope instanceof NextResponse) return scope;
+  if (!(await markingReady(scope.access.sbAdmin))) {
+    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+  }
   const { access } = scope;
   const { courseId, postId } = scope.params;
   const privateDb = access.sbAdmin.schema('private');
 
   const { data: saved, error } = await privateDb
     .from('user_group_posts')
-    .select('title, homework_content')
+    .select('title, content, homework_content')
     .eq('id', postId)
     .eq('group_id', courseId)
     .maybeSingle();
@@ -104,51 +110,29 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
     if (!next) return badRequest('This post has no single mark');
     items = next;
 
-    const { data: results, error: resultsError } = await privateDb
-      .from('user_group_post_checks')
-      .select('homework_results')
-      .eq('post_id', postId);
-    if (resultsError) {
-      return serverError('Error fetching results', resultsError);
-    }
-    const scores = results.flatMap(({ homework_results }) => {
-      const score =
-        readHomeworkResults(homework_results)[next[0]?.id ?? '']?.score;
-      return typeof score === 'number' ? [score] : [];
-    });
-    if (scores.some((score) => maxScore === null || score > maxScore)) {
-      return NextResponse.json(
-        { message: 'A saved mark is above the new maximum' },
-        { status: 409 }
-      );
-    }
   }
 
   try {
-    const changes = await withPostApprovalReset(
-      access.sbAdmin,
-      {
-        always: true,
-        canApprove: access.can('approve_posts'),
-        postId,
-        wsId: access.normalizedWsId,
-      },
-      { ...fields, homework_content: items }
-    );
     const updatedBy = await getTeachActorWorkspaceUserId({
       db: access.sbAdmin,
       platformUserId: context.user.id,
       wsId: access.normalizedWsId,
     });
-    const { data, error: updateError } = await privateDb
-      .from('user_group_posts')
-      .update({ ...changes, updated_by: updatedBy })
-      .eq('id', postId)
-      .eq('group_id', courseId)
-      .select('id')
-      .maybeSingle();
+    if (!updatedBy) return NextResponse.json({ message: 'Teacher unavailable' }, { status: 403 });
+    const { error: updateError } = await privateDb.rpc('edit_teach_post', {
+      p_ws_id: access.normalizedWsId,
+      p_group_id: courseId,
+      p_post_id: postId,
+      p_actor: updatedBy,
+      p_can_approve: access.can('approve_posts'),
+      p_expected: saved,
+      p_patch: { ...fields, homework_content: items },
+    });
+    if (updateError?.code === 'PT409') {
+      return NextResponse.json({ message: 'Post or marks changed. Reload before saving.' }, { status: 409 });
+    }
     if (updateError) throw updateError;
-    return data ? NextResponse.json({ message: 'success' }) : notFound();
+    return NextResponse.json({ message: 'success' });
   } catch (updateError) {
     return serverError('Error updating post', updateError);
   }
@@ -162,6 +146,9 @@ export const DELETE = withSessionAuth(async (_request, context, params) => {
     schema: ParamsSchema,
   });
   if (scope instanceof NextResponse) return scope;
+  if (!(await markingReady(scope.access.sbAdmin))) {
+    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+  }
 
   const { data, error } = await scope.access.sbAdmin
     .schema('private')

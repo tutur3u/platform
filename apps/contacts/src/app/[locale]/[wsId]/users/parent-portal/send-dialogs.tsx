@@ -47,6 +47,7 @@ export function ConfirmDialog({
   confirm,
   description,
   destructive,
+  disabled,
   onClose,
   onConfirm,
   open,
@@ -57,6 +58,7 @@ export function ConfirmDialog({
   confirm: string;
   description?: string;
   destructive?: boolean;
+  disabled?: boolean;
   onClose: () => void;
   onConfirm: () => void;
   open: boolean;
@@ -79,7 +81,7 @@ export function ConfirmDialog({
             {t('cancel')}
           </Button>
           <Button
-            disabled={pending}
+            disabled={pending || disabled}
             onClick={onConfirm}
             variant={destructive ? 'destructive' : 'default'}
           >
@@ -147,6 +149,10 @@ export function SendDialog({
 }) {
   const t = useTranslations('parent-portal.by_class');
   const [attachments, setAttachments] = useState(new Set<string>());
+  const needsConfirmation = plan.families.some(({ family, items }) =>
+    items.some((item) => item.kind === 'invoice' && item.release_state === 'published' &&
+      !attachments.has(itemKey(family, item)))
+  );
   return (
     <ConfirmDialog
       confirm={
@@ -155,6 +161,7 @@ export function SendDialog({
           : t('send_items', { count: plan.total })
       }
       onClose={onClose}
+      disabled={needsConfirmation}
       onConfirm={() => onConfirm(attachments)}
       open={open}
       pending={pending}
@@ -202,6 +209,7 @@ export function SendDialog({
           );
         }))}
       </div>
+      {needsConfirmation && <p role="status">{t('confirm_details')}</p>}
       <HeldList held={plan.held} />
     </ConfirmDialog>
   );

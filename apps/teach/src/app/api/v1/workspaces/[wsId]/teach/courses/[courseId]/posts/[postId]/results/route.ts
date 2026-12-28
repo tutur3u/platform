@@ -1,3 +1,4 @@
+import { markingReady } from '@/lib/marking-ready';
 import { validatePostCheckParticipants } from '@tuturuuu/users-core/lib/post-check-participants';
 import { resolveHomeworkChecks } from '@tuturuuu/users-core/lib/post-check-write';
 import {
@@ -35,6 +36,7 @@ const ResultsSchema = z
         .nullable()
         .optional(),
       user_id: z.guid(),
+      version: z.guid().nullable(),
     })
   )
   .min(1)
@@ -71,6 +73,9 @@ export const PUT = withSessionAuth(async (request, context, params) => {
     schema: ParamsSchema,
   });
   if (scope instanceof NextResponse) return scope;
+  if (!(await markingReady(scope.access.sbAdmin))) {
+    return NextResponse.json({ message: 'Marking unavailable' }, { status: 404 });
+  }
   const { access } = scope;
   const { courseId, postId } = scope.params;
   const { normalizedWsId: wsId, sbAdmin } = access;
@@ -156,9 +161,9 @@ export const PUT = withSessionAuth(async (request, context, params) => {
     );
     const db = sbAdmin.schema('private') as unknown as {
       rpc: (name: 'save_teach_results', args: Record<string, unknown>) =>
-        PromiseLike<{ error: { code: string } | null }>;
+        PromiseLike<{ data: Record<string, string | null>; error: { code: string } | null }>;
     };
-    const { error: writeError } = await db.rpc('save_teach_results', {
+    const { data: versions, error: writeError } = await db.rpc('save_teach_results', {
       p_ws_id: wsId,
       p_group_id: courseId,
       p_post_id: postId,
@@ -168,6 +173,7 @@ export const PUT = withSessionAuth(async (request, context, params) => {
       p_changes: checks.map((patch) => ({
         user_id: patch.user_id,
         expected: saved.get(patch.user_id) ?? null,
+        version: body.data.find((row) => row.user_id === patch.user_id)?.version,
         blank: blank.has(patch.user_id),
         patch,
       })),
@@ -176,8 +182,8 @@ export const PUT = withSessionAuth(async (request, context, params) => {
       return NextResponse.json({ message: 'Results changed. Reload before saving.' }, { status: 409 });
     }
     if (writeError) throw writeError;
+    return NextResponse.json({ message: 'success', versions });
   } catch (error) {
     return serverError('Error saving results', error);
   }
-  return NextResponse.json({ message: 'success' });
 }, TEACH_MARKING);

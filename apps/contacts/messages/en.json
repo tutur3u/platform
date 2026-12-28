@@ -4321,6 +4321,7 @@
       "send_class": "{parents, plural, =0 {Send} one {Send to 1 parent} other {Send to # parents}}",
       "confirm_class": "{parents, plural, one {Send to 1 parent in {name}?} other {Send to # parents in {name}?}}",
       "confirm_classes": "{parents, plural, one {Send to 1 parent} other {Send to # parents}} in {count, plural, one {1 class?} other {# classes?}}",
+      "confirm_details": "Select the updated invoice details to send them, or deselect the invoice.",
       "include_details": "Include these details",
       "send_items": "{count, plural, one {Send 1 item} other {Send # items}}",
       "sending": "Sending… {done} of {total}",

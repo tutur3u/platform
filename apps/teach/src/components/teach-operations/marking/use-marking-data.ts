@@ -15,6 +15,8 @@ import {
 } from '@tuturuuu/internal-api';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
 
+import { useRef } from 'react';
+
 export interface Student {
   id: string;
   name: string;
@@ -88,6 +90,7 @@ export function useGradebook(wsId: string, courseId: string) {
 
 const NO_RESULT: Omit<TeachPostResult, 'user_id'> = {
   approval_status: 'PENDING',
+  mark_version: null,
   homework_results: {},
   is_completed: false,
   notes: null,
@@ -107,14 +110,28 @@ export function resultOf(
 
 export function usePostMarking(wsId: string, courseId: string, postId: string) {
   const queryClient = useQueryClient();
+  // Chain only saves made against the same optimistic row in this editor.
+  const pending = useRef(new WeakMap<TeachPostResult, Promise<string | null>>());
   const queryKey = [...postsKey(wsId, courseId), 'detail', postId] as const;
   const query = useQuery({
     queryFn: () => getWorkspaceCoursePost(wsId, courseId, postId),
     queryKey,
   });
   const { mutateAsync } = useMutation({
-    mutationFn: (change: TeachPostResultChange) =>
-      saveWorkspaceCoursePostResults(wsId, courseId, postId, [change]),
+    mutationFn: async ({ change, previous }: {
+      change: TeachPostResultChange;
+      previous?: Promise<string | null>;
+    }) => {
+      if (previous) change = { ...change, version: await previous };
+      const response = await saveWorkspaceCoursePostResults(wsId, courseId, postId, [change]);
+      queryClient.setQueryData<TeachPostDetail>(queryKey, (current) => current && ({
+        ...current,
+        results: current.results.map((row) => row.user_id === change.user_id
+          ? { ...row, mark_version: response.versions[row.user_id] ?? null }
+          : row),
+      }));
+      return response;
+    },
     mutationKey: markingKey(courseId),
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: markingKey(courseId) }) === 1) {
@@ -132,7 +149,7 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
    */
   const save = (
     userId: string,
-    change: Omit<TeachPostResultChange, 'user_id'>
+    change: Omit<TeachPostResultChange, 'user_id' | 'version'>
   ) => {
     void queryClient.cancelQueries({ queryKey });
     const detail = queryClient.getQueryData<TeachPostDetail>(queryKey);
@@ -154,7 +171,19 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
         ],
       });
     }
-    return mutateAsync({ ...change, user_id: userId });
+    const shown = resultOf(detail, userId);
+    const operation = mutateAsync({
+      change: { ...change, user_id: userId, version: shown.mark_version },
+      previous: pending.current.get(shown),
+    });
+    const optimistic = resultOf(queryClient.getQueryData<TeachPostDetail>(queryKey), userId);
+    const version = operation.then((result) => result.versions[userId] ?? null);
+    pending.current.set(optimistic, version);
+    const clear = () => {
+      if (pending.current.get(optimistic) === version) pending.current.delete(optimistic);
+    };
+    void version.then(clear, clear);
+    return operation;
   };
 
   return { query, save };
