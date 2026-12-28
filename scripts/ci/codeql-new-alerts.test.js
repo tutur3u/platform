@@ -740,6 +740,10 @@ test('record-main compares the actual upload against runner output before writin
     assert.deepEqual(lines, []);
   }
   stored = complete(results);
+  stored.runs[0].versionControlProvenance[0].branch = 'refs/heads/other';
+  await assert.rejects(execute, /incomplete/i);
+  assert.equal(fs.existsSync(env.GITHUB_OUTPUT), false);
+  stored.runs[0].versionControlProvenance[0].branch = env.GITHUB_REF;
   await execute();
   assert.deepEqual(lines, [receipt(analysis, stored, false)]);
   assert.equal(

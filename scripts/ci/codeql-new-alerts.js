@@ -406,7 +406,7 @@ function requireComplete(sarif, category, sha, local) {
       if (
         (info.revisionId && info.revisionId !== sha) ||
         (info.branch &&
-          info.branch !== (local ? env.GITHUB_REF : env.BASELINE_REF)) ||
+          info.branch !== (local ? env.GITHUB_REF : 'refs/heads/main')) ||
         (info.repositoryUri &&
           info.repositoryUri.replace(/\.git$/u, '') !==
             'https://github.com/' + env.GITHUB_REPOSITORY)
