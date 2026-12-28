@@ -1,6 +1,15 @@
 name: Roadmap coordinator status
 on:
   workflow_dispatch:
+    inputs:
+      view:
+        description: Read the queue first. Production may settle expired entries.
+        type: choice
+        required: true
+        default: queue
+        options:
+          - queue
+          - production
 
 permissions:
   contents: read
@@ -85,8 +94,19 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Read Roadmap status
+      - name: Read Roadmap queue status
+        if: inputs.view == 'queue'
         env:
+          ROADMAP_VIEW: queue
+          DEPLOY_COORDINATOR_OPERATOR_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_OPERATOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          set +x
+          node scripts/ci/coordinator-roadmap-status.mjs
+      - name: Read Roadmap production status
+        if: inputs.view == 'production'
+        env:
+          ROADMAP_VIEW: production
           DEPLOY_COORDINATOR_OPERATOR_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_OPERATOR_TOKEN }}
         run: |
           set -euo pipefail

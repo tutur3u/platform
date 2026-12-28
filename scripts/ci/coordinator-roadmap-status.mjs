@@ -26,7 +26,7 @@ function count(value, min = 0) {
   return value;
 }
 
-// /state can settle expired claims. Both status routes only read the stores.
+// Keep the production request separate because it can settle expired entries.
 export async function readRoadmap(env, request = fetch) {
   const token = env.DEPLOY_COORDINATOR_OPERATOR_TOKEN;
   requireValid(
@@ -53,12 +53,21 @@ export async function readRoadmap(env, request = fetch) {
     return response.json();
   }
 
-  const train = await read('/v1/main-follow/status');
-  const project = await read(
-    '/v1/projects/roadmap/environments/production/status'
-  );
+  requireValid(['queue', 'production'].includes(env.ROADMAP_VIEW));
+  const summary =
+    env.ROADMAP_VIEW === 'queue'
+      ? queueStatus(await read('/v1/main-follow/status'))
+      : productionStatus(
+          await read('/v1/projects/roadmap/environments/production/status')
+        );
+  const output = JSON.stringify(summary);
+  requireValid(!output.includes(token));
+  return output;
+}
+
+function queueStatus(train) {
   const row = single(train.apps, 'app', 'roadmap');
-  const lane = single(project.lanes, 'lane', 'default');
+  requireValid(train.apps.every((app) => app === row || app.inFlight === null));
   const outcome = row.lastOutcome;
   const queued = row.queued;
   requireValid(
@@ -66,14 +75,13 @@ export async function readRoadmap(env, request = fetch) {
       outcome.reason === 'ENV_DEPLOY_FAILED' &&
       queued?.lastError === 'ENV_DEPLOY_FAILED' &&
       queued.sha === outcome.sha &&
-      Array.isArray(lane.queued) &&
-      lane.queued.length <= lane.queuedCount
+      Number.isSafeInteger(queued.attempts)
   );
   const source = sha(outcome.sha);
   const finishedAt = count(outcome.finishedAt, 1);
   const enqueuedAt = count(queued.enqueuedAt, 1);
   const attempts = count(queued.attempts);
-  const summary = {
+  return {
     enabled: flag(train.enabled),
     stopped: flag(train.meta.stopped),
     roadmap: {
@@ -98,6 +106,19 @@ export async function readRoadmap(env, request = fetch) {
       failedKey: `roadmap:${source}:failed:${finishedAt}`,
       retryKey: `roadmap:${source}:retry:${enqueuedAt}:${attempts}`,
     },
+  };
+}
+
+function productionStatus(project) {
+  const lane = single(project.lanes, 'lane', 'default');
+  requireValid(
+    project.lanes.length === 1 &&
+      Array.isArray(lane.queued) &&
+      lane.queued.length <= lane.queuedCount &&
+      ['failed', 'unknown'].includes(lane.lastFailure.status)
+  );
+  return {
+    notice: 'Expired entries may have been settled by this read.',
     lane: {
       lane: 'default',
       stopped: flag(project.stopped),
@@ -106,12 +127,12 @@ export async function readRoadmap(env, request = fetch) {
       inFlight: lane.inFlight === null ? null : sha(lane.inFlight.sha),
       queuedCount: count(lane.queuedCount),
       queued: lane.queued.map((entry) => sha(entry.sha)),
-      lastFailure: sha(lane.lastFailure.sha),
+      lastFailure: {
+        sha: sha(lane.lastFailure.sha),
+        status: lane.lastFailure.status,
+      },
     },
   };
-  const output = JSON.stringify(summary);
-  requireValid(!output.includes(token));
-  return output;
 }
 
 if (
@@ -119,7 +140,16 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   try {
-    console.log(await readRoadmap(process.env));
+    const output = await readRoadmap(process.env);
+    console.log(output);
+    const { roadmap, lane } = JSON.parse(output);
+    if (
+      roadmap?.inFlight ||
+      lane?.queuedCount ||
+      lane?.inFlight ||
+      lane?.lastFailure.status === 'unknown'
+    )
+      process.exitCode = 1;
   } catch {
     console.error('Roadmap status unavailable or incomplete');
     process.exitCode = 1;
