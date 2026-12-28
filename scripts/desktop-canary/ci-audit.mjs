@@ -48,11 +48,11 @@ export function inspectionFailure(error) {
   return error instanceof InspectionFailure ? error.message : null;
 }
 
-export function inspect(app, signed) {
-  return inspectBundle(app, signed ? 'signed' : 'unsigned');
+export function inspect(app, signed, signedEngine) {
+  return inspectBundle(app, signed ? 'signed' : 'unsigned', signedEngine);
 }
 
-async function inspectBundle(app, phase) {
+async function inspectBundle(app, phase, signedEngine) {
   let stage = 'bundle';
   try {
     await auditBundle(app);
@@ -132,6 +132,8 @@ async function inspectBundle(app, phase) {
       assert.equal(hash(readFileSync(join(app, ENGINE))), engine.sha256);
     } else if (phase === 'signed') {
       stage = 'signed-engine-digest';
+      assert.match(signedEngine, /^[a-f0-9]{64}$/u);
+      assert.equal(info.TuturuuuEngineSHA256, signedEngine);
       assert.equal(
         info.TuturuuuEngineSHA256,
         hash(readFileSync(join(app, ENGINE)))

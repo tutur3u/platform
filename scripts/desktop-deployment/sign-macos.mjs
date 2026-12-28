@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { signIsolatedEngine } from './isolated-engine.mjs';
+import { randomBytes } from 'node:crypto';
 import { lstat, open, readdir, rm, writeFile } from 'node:fs/promises';
 import path, { join } from 'node:path';
 import { readRegularFile } from '../safe-fs.js';
@@ -343,10 +344,11 @@ export async function withMacosSigning(
       app,
       executableEntitlements,
       own = new Map(),
-      preserved
+      preserved,
+      isolated
     ) => {
       async function visit(path) {
-        if (path === preserved) return;
+        if (path === preserved || path === isolated) return;
         const stat = await lstat(path);
         if (stat.isSymbolicLink()) return;
         if (stat.isDirectory()) {
@@ -394,13 +396,7 @@ export async function withMacosSigning(
       // macOS keeps saved keys for that name, so it must not depend on a file.
       async signStandaloneApp(
         app,
-        {
-          identifier,
-          entitlements,
-          programs = {},
-          computerUse,
-          sealEngine = false,
-        }
+        { identifier, entitlements, programs = {}, computerUse, enginePin }
       ) {
         verified = false;
         stage = 'standalone-signing-input';
@@ -437,14 +433,23 @@ export async function withMacosSigning(
           identity,
           inspect
         );
-        await signNested(app, entitlements, own, helper.root);
-        if (sealEngine) {
-          const path = join(app, 'Contents/Resources/lumen/lumen');
-          if (!own.has(path)) throw new Error('Missing engine signing rule');
-          const bytes = await readRegularFile(path, {
-            maxBytes: 512 * 1024 * 1024,
-          });
-          const digest = createHash('sha256').update(bytes).digest('hex');
+        const isolated = enginePin
+          ? join(app, 'Contents/Resources/lumen/lumen')
+          : undefined;
+        let digest;
+        if (isolated) {
+          const program = own.get(isolated);
+          if (!program) throw new Error('Missing engine signing rule');
+          digest = await signIsolatedEngine(
+            isolated,
+            enginePin,
+            (file) =>
+              sign(file, 'mach-o', program.entitlements, program.identifier),
+            (file) => exec('codesign', ['--verify', '--strict', file], 'mach-o')
+          );
+        }
+        await signNested(app, entitlements, own, helper.root, isolated);
+        if (isolated) {
           exec('/usr/bin/plutil', [
             '-insert',
             'TuturuuuEngineSHA256',
@@ -486,6 +491,7 @@ export async function withMacosSigning(
         stage = 'signature-verification';
         await helper.verify();
         verified = true;
+        return digest;
       },
       // Notarizing a disk image also issues tickets for the app inside it.
       stapleApp(app) {

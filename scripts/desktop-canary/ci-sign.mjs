@@ -91,9 +91,9 @@ try {
     const zip = join(temp, 'Canary.zip');
     await withMacosSigning(
       async ({ signStandaloneApp, notarize, stapleApp }) => {
-        await signStandaloneApp(app, {
+        const signedEngine = await signStandaloneApp(app, {
           identifier: IDENTIFIER,
-          sealEngine: true,
+          enginePin: engine,
           ...(computerUse ? { computerUse } : {}),
           entitlements: ENTITLEMENTS,
           programs: {
@@ -104,11 +104,15 @@ try {
           },
         });
         signingInput(app, true);
-        assert.equal(await inspect(app, true), digest);
+        assert.equal(await inspect(app, true, signedEngine), digest);
         check = 'image';
         const dir = join(temp, 'image');
         mkdirSync(dir);
         execFileSync('/usr/bin/ditto', [app, join(dir, PRODUCT + '.app')]);
+        assert.equal(
+          await inspect(join(dir, PRODUCT + '.app'), true, signedEngine),
+          digest
+        );
         execFileSync('/usr/bin/hdiutil', [
           'create',
           '-volname',
@@ -122,7 +126,7 @@ try {
         await notarize(image);
         stapleApp(app);
         signingInput(app, true);
-        assert.equal(await inspect(app, true), digest);
+        assert.equal(await inspect(app, true, signedEngine), digest);
       }
     );
     check = 'image';

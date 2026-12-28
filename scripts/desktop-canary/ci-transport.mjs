@@ -1,5 +1,4 @@
 import { serviceBytes } from './shared-input.mjs';
-import { readRegularFileSync } from '../safe-fs.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -157,12 +156,12 @@ async function main(mode) {
       String(encryptedEngine.size),
       encryptedEngine.sha256
     );
-    const plain = join(temp, 'service.frame');
-    execFileSync(age, ['-d', '-i', '-', '-o', plain, cipher], {
+    const frame = execFileSync(age, ['-d', '-i', '-', cipher], {
       ...options,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      maxBuffer: engine.size + 16385,
       input: key.trim() + '\n',
     });
-    const frame = readRegularFileSync(plain, { maxBytes: engine.size + 16385 });
     writeFileSync(join(temp, 'lumen'), serviceBytes(frame, engine), {
       flag: 'wx',
       mode: 0o600,
