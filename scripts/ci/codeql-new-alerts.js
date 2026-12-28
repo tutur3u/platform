@@ -479,6 +479,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  readHeadSarif,
+  requireComplete,
   findings,
   main,
   highSeverity,

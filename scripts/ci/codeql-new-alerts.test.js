@@ -532,6 +532,7 @@ function queueHarness(
             (missingBase ? base + ' missing' : 'commit') + '\n' + type + '\n',
         };
       }
+      if (args[2] === 'e'.repeat(40)) return { status: 128 };
       return { status: args[2] === baseSha && args[3] === queueBase ? 0 : 1 };
     }
   );
