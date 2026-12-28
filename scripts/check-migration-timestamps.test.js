@@ -460,3 +460,49 @@ test('check:changed runs this check whenever a migration is touched', () => {
   ])
     assert.ok(selectLocalChecks([file]).has('migration-timestamps'), file);
 });
+
+test('sparse and full PR checks report the same additions and invalid renames', (t) => {
+  const { readWorkflow } = require('./ci/workflow-yaml-test-helper');
+  const checkout = readWorkflow('check-migration-timestamps.yml').jobs[
+    'check-timestamps'
+  ].steps[0].with;
+  assert.equal(checkout['sparse-checkout-cone-mode'], false);
+  const patterns = checkout['sparse-checkout'].trim().split('\n');
+  for (const rename of [false, true]) {
+    const repo = setupRepo(t);
+    const script = 'scripts/check-migration-timestamps.js';
+    fs.mkdirSync(path.join(repo, 'scripts'));
+    fs.copyFileSync(SCRIPT, path.join(repo, script));
+    fs.writeFileSync(path.join(repo, 'outside.txt'), 'untouched');
+    const name = rename
+      ? '20260104000000_renamed.sql'
+      : '20260106000000_added.sql';
+    if (rename)
+      fs.renameSync(
+        path.join(repo, MIGRATIONS_DIR, BASE_MIGRATIONS[0]),
+        path.join(repo, MIGRATIONS_DIR, name)
+      );
+    else writeMigration(repo, name);
+    commitAll(repo, 'migration fixture');
+    const check = () => {
+      const { added } = checkMigrationOrder({ cwd: repo, env: PR_ENV });
+      const { status, stdout, stderr } = spawnSync(process.execPath, [script], {
+        cwd: repo,
+        encoding: 'utf8',
+        env: { ...process.env, ...PR_ENV },
+      });
+      return { added, status, stdout, stderr };
+    };
+    const full = check();
+    assert.deepEqual(full.added, [MIGRATIONS_DIR + '/' + name]);
+    assert.equal(full.status, rename ? 1 : 0, full.stdout + full.stderr);
+    if (rename)
+      assert.ok(
+        full.stderr.includes(name) && full.stderr.includes('do not sort after')
+      );
+    else assert.match(full.stdout, /All 1 new migration/);
+    git(repo, 'sparse-checkout', 'set', '--no-cone', ...patterns);
+    assert.equal(fs.existsSync(path.join(repo, 'outside.txt')), false);
+    assert.deepEqual(check(), full);
+  }
+});
