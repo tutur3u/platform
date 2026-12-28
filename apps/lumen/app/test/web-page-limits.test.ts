@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { get as httpGet } from 'node:http';
 import { afterEach, expect, test } from 'bun:test';
 import { announcedSize, download, fetchPublicDocument, packed, whole } from '../src/data/url-source';
+import { LumenError } from '../src/errors';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
@@ -86,7 +87,14 @@ test('a plain page is read with none or a character set in the encoding field', 
     '/robots.txt': () => new Response('User-agent: *\nDisallow: /closed\n', { headers: { 'content-encoding': 'none' } }),
     '/none': plain('none'), '/charset': plain('utf-8'), '/closed': plain('none'),
   });
-  for (const path of ['/none', '/charset']) expect((await read(path)).bytes.toString()).toBe('quay');
+  for (const path of ['/none', '/charset']) {
+    // A rejected read can lose the caller's frame. Assert the specific encoding failure here.
+    const result = await read(path).then((page) => page.bytes.toString()).catch((error: unknown) => {
+      if (error instanceof LumenError && error.code === 'data_url_rules_packed' && error.status === 415) return error.code;
+      throw error;
+    });
+    expect(result).toBe('quay');
+  }
   await expect(read('/closed')).rejects.toMatchObject({ code: 'data_url_robots' });
 });
 

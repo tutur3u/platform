@@ -70,18 +70,65 @@ def observed(result, test, number, words):
     return False
 
 
+def safe_tail(lines, test):
+    # Never echo arbitrary values, test titles, source snippets or absolute paths.
+    tail = []
+    for line in lines:
+        frame = re.search(r'\bat .*[/\\]' + re.escape(test) + r':([0-9]{1,6}):([0-9]{1,6})(?!\d)', line)
+        if frame:
+            tail.append(f'at test:{frame[1]}:{frame[2]}')
+        elif re.fullmatch(r' *[0-9]{1,6} (?:pass|fail|skip|todo)', line):
+            tail.append(line.strip())
+        elif line.startswith(('(fail) ', '(pass) ', '(skip) ')):
+            tail.append(line.split(' ', 1)[0])
+        elif line.startswith(('Expected:', 'Received:')):
+            tail.append(line.split(':', 1)[0] + ': [redacted]')
+    return tail[-12:]
+
+
+def check_fault(result, label, test, number, words):
+    lines = result.stdout.splitlines()
+    failures = []
+    if result.returncode != 1:
+        failures.append(f'exit={result.returncode}')
+    if not any(line.startswith('(fail) ') and words in line for line in lines):
+        failures.append('missing test name')
+    elif not observed(result, test, number, words):
+        failures.append(f'missing assertion frame at line {number}')
+    for word in ['pass', 'fail']:
+        if not any(re.fullmatch(r' *[1-9]\d* ' + word, line) for line in lines):
+            failures.append('missing positive ' + word + ' count')
+    for pattern in ['timed out', 'Cannot find module', 'Cannot find package', 'Unhandled error', '^SyntaxError:']:
+        if re.search(pattern, result.stdout, re.I | re.M):
+            failures.append('forbidden ' + pattern)
+    if failures:
+        tail = '\n'.join(safe_tail(lines, test)) or '[redacted]'
+        raise RuntimeError(f"{label}: {', '.join(failures)}\n{tail}")
+
+
 def evidence_controls():
     with tempfile.TemporaryDirectory(dir=TEMP) as work:
         folder = Path(work)
         sample = folder / 'sample.test.ts'
         sample.write_text("import { test, expect } from 'bun:test';\ntest('sample', () => {\n"
-                          "  expect(1).toBe(1);\n  expect(2).toBe(2);\n});\n")
+                          "  expect(1).toBe(1);\n  expect(2).toBe(2);\n});\n"
+                          "test('passing control', () => { expect(true).toBe(true); });\n")
         result = run([BUN, 'test', './sample.test.ts'], folder)
         require(coverage(result, [sample.name]) and not coverage(result, [sample.name, 'omitted.test.ts']), 'missing file')
         sample.write_text(sample.read_text().replace('toBe(2)', 'toBe(3)'))
         result = run([BUN, 'test', './sample.test.ts'], folder)
         require(result.returncode == 1 and observed(result, sample.name, '4', 'sample')
                 and not observed(result, sample.name, '3', 'sample'), 'wrong assertion')
+        check_fault(result, 'sample', sample.name, '4', 'sample')
+        # A valid frame for a different test cannot rescue the missing one.
+        wrong = subprocess.CompletedProcess([], 1, result.stdout + '\nReceived: PRIVATE\n(fail) other PRIVATE\n')
+        try:
+            check_fault(wrong, 'sample', sample.name, '4', 'other')
+        except RuntimeError as error:
+            require('sample: missing assertion frame' in str(error) and 'PRIVATE' not in str(error)
+                    and str(folder) not in str(error), 'unsafe diagnostic')
+        else:
+            raise RuntimeError('unrelated assertion accepted')
         print('evidence controls passed', flush=True)
 
 
@@ -101,12 +148,12 @@ def mutate(row):
         require(source.count(before) == 1 and before != after, label)
         file.write_text(source.replace(before, after))
         require(file.read_text() != source, label)
-        result = run([*WALL, BUN, 'test', '--timeout', '60000', './test/' + test], folder)
-        lines = result.stdout.splitlines()
-        require(result.returncode == 1
-                and observed(result, test, number, words)
-                and all(any(re.fullmatch(r' *[1-9]\d* ' + word, line) for line in lines) for word in ['pass', 'fail'])
-                and not re.search(r'timed out|Cannot find (?:module|package)|Unhandled error|^SyntaxError:', result.stdout, re.I | re.M), label)
+        try:
+            result = run([*WALL, BUN, 'test', '--timeout', '60000', './test/' + test], folder)
+        except subprocess.TimeoutExpired as error:
+            lines = (error.stdout or b'').decode(errors='replace').splitlines()
+            raise RuntimeError(f'{label}: process timeout\n' + '\n'.join(safe_tail(lines, test))) from None
+        check_fault(result, label, test, number, words)
         return label
 
 
