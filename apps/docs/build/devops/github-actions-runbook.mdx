@@ -217,6 +217,34 @@ pushes. Scheduled runs, manual dispatches and separate Cloudflare qualification
 workflows retain their own triggers. CodeQL runs on sensitive pull request
 paths and scans every merge group.
 
+### Main queue audit
+
+`main-queue-audit.yaml` checks a completed main push. It cannot stop or
+authorize a merge. An authorized direct merge has no queue proof. Record
+the separate approval and exact landed range in the landing record and
+treat the queue audit as unverified. A human sender, missing queue bot
+identity or missing run never establishes a direct-merge exception.
+
+For a queue push, trace the linear squash commits from the push base to
+the final SHA. Each commit must identify one merged main PR. GitHub can
+return empty PR lists on queue runs. Use the final PR number and base in the
+queue ref to find candidates, then require exactly one run per workflow with
+the landed tree. Both must identify the same head. Follow its single-parent
+squashes back to the push base, checking the PR numbers in order. Titles and
+ref names alone cannot establish a match.
+
+Both workflow files must match their base versions. Each verdict must belong
+to its run, job and check suite, come from GitHub Actions (15368) and succeed
+before the merge. Compare the two Git tree IDs in the log. Squashing can
+change commit IDs without changing files.
+
+The job makes at most 46 REST reads for ten PRs and five candidates, with
+no retries. A full page, incomplete response, rerun, workflow change or
+ambiguous evidence requires manual investigation. Verify the bot sender and
+grouped squash format during rollout. This checks content equality only.
+It cannot independently attest the workflow or replace main CI. See the
+synthetic cases in `scripts/ci/main-queue-audit.test.js`.
+
 ## Authorized CI Queue Cleanup
 
 Cancellation needs explicit authorization for its scope. Identify each run and its source before acting, preserve required release and deployment work, and record the observed outcome. A branch name alone does not establish that a run is redundant.
