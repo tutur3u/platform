@@ -78,7 +78,10 @@ function decode(buffer, tag, dir, family, publicKey) {
   if (buffer.length > maxBytes) throw new Error('Snapshot too large');
   const { index, files } = JSON.parse(buffer.toString('utf8'));
   if (
-    !tag ||
+    typeof index.body !== 'string' ||
+    typeof tag !== 'string' ||
+    tag.length !== 88 ||
+    Buffer.from(tag, 'base64').toString('base64') !== tag ||
     tag !== index.signature ||
     !verify(
       null,

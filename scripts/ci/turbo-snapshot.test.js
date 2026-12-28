@@ -444,6 +444,14 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
   mockClock.mock.restore();
   const outgoing = path.join(save.target, 'snapshot.json');
   const original = fs.readFileSync(outgoing);
+  const altered = JSON.parse(original);
+  altered.index.signature += ' ';
+  fs.writeFileSync(outgoing, JSON.stringify(altered));
+  await assert.rejects(
+    transfer(env, event, send, save.target),
+    /Invalid snapshot signature/
+  );
+  assert.equal(calls, 0);
   fs.writeFileSync(
     outgoing,
     JSON.stringify({ ...JSON.parse(original), extra: 'ignored' })
@@ -644,25 +652,6 @@ test('task jobs cannot read unrelated artifacts or retain checkout credentials',
     assert.equal(fetchJob.steps[0].with.ref, 'refs/heads/main');
     assert.match(fetchJob.if, /TURBO_SNAPSHOT_PUBLIC_KEY != ''/);
   }
-});
-
-test('an oversized zip stops at the stream limit before extraction', async () => {
-  const { readBounded } = require('./turbo-snapshot-artifact');
-  let cancelled = false;
-  const body = new ReadableStream({
-    pull(controller) {
-      controller.enqueue(new Uint8Array(3));
-    },
-    cancel() {
-      cancelled = true;
-    },
-  });
-  await assert.rejects(readBounded(new Response(body), 5), /too large/);
-  assert.ok(cancelled);
-  assert.equal(
-    (await readBounded(new Response('12345'), 5)).toString(),
-    '12345'
-  );
 });
 
 test('expanded archives share one limit before any entry is installed', (t) => {

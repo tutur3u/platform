@@ -75,3 +75,22 @@ test('an extra zip member prevents a baseline install', async (t) => {
   );
   assert.equal(fs.existsSync(dir), false);
 });
+
+test('an oversized zip stops at the stream limit before extraction', async () => {
+  const { readBounded } = require('./turbo-snapshot-artifact');
+  let cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(3));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  await assert.rejects(readBounded(new Response(body), 5), /too large/);
+  assert.ok(cancelled);
+  assert.equal(
+    (await readBounded(new Response('12345'), 5)).toString(),
+    '12345'
+  );
+});
