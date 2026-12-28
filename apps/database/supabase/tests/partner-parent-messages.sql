@@ -200,6 +200,12 @@ select ok(not exists (select from private.parent_portal_visible_notices('easy',p
 select ok(not has_table_privilege(r::name,'private.parent_portal_send_receipts','select'),
   r || ' cannot read retry receipts') from (values ('anon'),('authenticated'),('service_role')) roles(r);
 
+select is(private.staff_parent_portal_send_more('easy',pg_temp.pid(10),pg_temp.pid(1),pg_temp.sent(109),
+  pg_temp.pid(778),false,array[pg_temp.pid(50),pg_temp.pid(51)],'{}'),
+  private.staff_parent_portal_send_more('easy',pg_temp.pid(10),pg_temp.pid(1),pg_temp.sent(109),
+  pg_temp.pid(778),false,array[pg_temp.pid(51),pg_temp.pid(50)],'{}'),
+  'the same recipients in a different order reuse the receipt');
+
 -- Deleting a draft.
 select isnt(pg_temp.save(108, 0), null, 'one more draft');
 select throws_ok($$select private.staff_parent_portal_delete_draft('easy', pg_temp.pid(20), pg_temp.pid(108), 1)$$,

@@ -124,7 +124,19 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
       previous?: Promise<string | null>;
     }) => {
       if (previous) change = { ...change, version: await previous };
-      const response = await saveWorkspaceCoursePostResults(wsId, courseId, postId, [change]);
+      const response = await saveWorkspaceCoursePostResults(wsId, courseId, postId, [change]).catch(
+        async (error: unknown) => {
+          if (error instanceof Error && 'status' in error && error.status === 409) {
+            const refreshed = await queryClient.fetchQuery({
+              queryKey,
+              queryFn: () => getWorkspaceCoursePost(wsId, courseId, postId),
+              staleTime: 0,
+            });
+            queryClient.setQueryData(queryKey, refreshed);
+          }
+          throw error;
+        }
+      );
       queryClient.setQueryData<TeachPostDetail>(queryKey, (current) => current && ({
         ...current,
         results: current.results.map((row) => row.user_id === change.user_id

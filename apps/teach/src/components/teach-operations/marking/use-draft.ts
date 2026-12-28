@@ -27,10 +27,13 @@ export function useDraft<T>({
     updateDraft(value);
   };
   const [failed, setFailed] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const sending = useRef<string | null>(null);
   const text = draft ?? savedText;
 
-  const commit = async (next = draft) => {
+  const commit = async (next = draft, reapply = false) => {
+    if (conflict && !reapply) return;
+    if (reapply) started.current = onSave;
     if (next === null || sending.current === next) return;
     const parsed = parse(next);
     if (!parsed) return;
@@ -45,7 +48,11 @@ export function useDraft<T>({
       await (started.current ?? onSave)(parsed.value);
       if (sending.current === next) started.current = null;
       updateDraft((current) => (current === next ? null : current));
-    } catch {
+      setConflict(false);
+    } catch (error) {
+      if (error instanceof Error && 'status' in error && error.status === 409) {
+        setConflict(true);
+      }
       setFailed(true);
     } finally {
       if (sending.current === next) sending.current = null;
@@ -59,5 +66,5 @@ export function useDraft<T>({
   });
   useEffect(() => () => void latest.current(), []);
 
-  return { commit, failed, setDraft, text };
+  return { commit, conflict, reapply: () => commit(draft, true), failed, setDraft, text };
 }

@@ -31,7 +31,7 @@ export function FeedbackField({
   value: string | null;
 }) {
   const t = useTranslations('teachMarking');
-  const { commit, failed, setDraft, text } = useDraft({
+  const { commit, conflict, reapply, failed, setDraft, text } = useDraft({
     onSave,
     parse: (next) => ({ value: next.trim() || null }),
     saved: value,
@@ -87,7 +87,15 @@ export function FeedbackField({
           })}
         </div>
       )}
-      {failed && (
+      {conflict && (
+        <span className="flex flex-col gap-1 whitespace-pre-wrap text-sm" role="alert">
+          {t('other_version')} {value || '—'}
+          <Button type="button" variant="outline" size="sm" onClick={() => void reapply()}>
+            {t('apply_changes')}
+          </Button>
+        </span>
+      )}
+      {!conflict && failed && (
         <p
           className="flex items-center gap-1 text-destructive text-xs"
           role="alert"

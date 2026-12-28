@@ -168,8 +168,17 @@ select is((select count(*) from private.parent_portal_unresolved_feedback where 
 update private.user_group_post_checks set homework_results=jsonb_build_object(pg_temp.pid(60),
   jsonb_build_object('completed',true,'score',9)) where post_id=pg_temp.pid(50) and user_id=pg_temp.pid(20);
 select throws_ok($$select private.edit_teach_post(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(50),pg_temp.pid(23),
-  true,jsonb_build_object('title',title,'content',content,'homework_content',homework_content),
+  true,to_jsonb(mark_version),
   jsonb_build_object('homework_content',jsonb_set(homework_content,'{0,max_score}','5')))
   from private.user_group_posts where id=pg_temp.pid(50)$$,'PT409',null,'lowering the maximum rechecks saved scores');
+create temp table open_form on commit drop as select mark_version from private.user_group_posts where id=pg_temp.pid(50);
+select private.edit_teach_post(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(50),pg_temp.pid(23),
+  true,to_jsonb(mark_version),jsonb_build_object('homework_content',jsonb_set(homework_content,'{0,max_score}','20')))
+  from private.user_group_posts where id=pg_temp.pid(50);
+select throws_ok($$select private.edit_teach_post(pg_temp.pid(10),pg_temp.pid(30),pg_temp.pid(50),pg_temp.pid(23),
+  true,to_jsonb(mark_version),'{"title":"Stale"}') from open_form$$,'PT409',null,
+  'the original title dialog cannot overwrite a newer maximum');
+select is((select homework_content#>>'{0,max_score}' from private.user_group_posts where id=pg_temp.pid(50)),
+  '20','a concurrent maximum change survives');
 select * from finish();
 rollback;

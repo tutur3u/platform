@@ -21,11 +21,11 @@ returns jsonb language sql stable as $$
 $$;
 create function pg_temp.publish(p_report integer, p_records text, p_scores boolean default true)
 returns integer language sql volatile as $$
-  select private.staff_parent_portal_publish('easy', pg_temp.pid(10), pg_temp.fam(), pg_temp.pid(1),
+  select private.staff_parent_portal_publish_checked('easy', pg_temp.pid(10), pg_temp.fam(), pg_temp.pid(1),
     (select jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('kind', 'report', 'id', p.source_id,
       'digest', p.digest, 'recordsDigest', p_records, 'includeScores', p_scores,
       'includePosts', true, 'includeAttendance', true)))
-     from private.staff_parent_portal_preview('easy', pg_temp.pid(10), pg_temp.fam()) p
+     from private.staff_parent_portal_preview_checked('easy', pg_temp.pid(10), pg_temp.fam(),true,true,true) p
      where p.kind = 'report' and p.source_id = pg_temp.pid(p_report)))
 $$;
 create function pg_temp.reports(p_parent integer, p_report uuid default null)

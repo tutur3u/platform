@@ -148,7 +148,7 @@ describe('staff messages to families', () => {
       received: [{ parentId: staff.id, read: false }],
     };
     deps.rpc.mockResolvedValue({ data, error: null });
-    expect(await (await call(people)).json()).toEqual(data);
+    expect(await (await call(people)).json()).toEqual({ ...data, actorId: staff.id });
     expect(deps.rpc).toHaveBeenLastCalledWith(
       'staff_parent_portal_message_people',
       base

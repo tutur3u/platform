@@ -14,9 +14,9 @@ create function pg_temp.fam(p_link integer) returns uuid language sql stable as 
   select id from private.parent_portal_verifications where link_id = pg_temp.pid(p_link)
 $$;
 create function pg_temp.publish(p_link integer, p_sources integer[]) returns integer language sql volatile as $$
-  select private.staff_parent_portal_publish('easy', pg_temp.pid(10), pg_temp.fam(p_link), pg_temp.pid(1),
+  select private.staff_parent_portal_publish_checked('easy', pg_temp.pid(10), pg_temp.fam(p_link), pg_temp.pid(1),
     (select jsonb_agg(jsonb_build_object('kind', p.kind, 'id', p.source_id, 'digest', p.digest))
-     from private.staff_parent_portal_preview('easy', pg_temp.pid(10), pg_temp.fam(p_link)) p
+     from private.staff_parent_portal_preview_checked('easy', pg_temp.pid(10), pg_temp.fam(p_link),true,true,true) p
      where p.source_id in (select pg_temp.pid(n) from unnest(p_sources) n)))
 $$;
 create function pg_temp.notices(p_parent integer) returns jsonb language sql stable as $$

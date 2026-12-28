@@ -410,7 +410,8 @@ set search_path = pg_catalog, pg_temp
 as $$
 declare
   previous private.parent_portal_send_receipts%rowtype;
-  payload jsonb := jsonb_build_array(p_actor, p_announcement_id, p_everyone, p_group_ids, p_parent_ids);
+  payload jsonb := jsonb_build_array(p_actor, p_announcement_id, p_everyone,
+    array(select unnest(p_group_ids) order by 1), array(select unnest(p_parent_ids) order by 1));
   answer jsonb;
 begin
   perform private.parent_portal_message_guard(

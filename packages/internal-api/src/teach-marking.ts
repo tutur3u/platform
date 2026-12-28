@@ -46,6 +46,7 @@ export interface TeachPostItem {
 }
 
 export interface TeachPost {
+  mark_version: string;
   content: string | null;
   created_at: string;
   homework_content: TeachPostItem[];
@@ -263,7 +264,7 @@ export function updateWorkspaceCoursePost(
   workspaceId: string,
   courseId: string,
   postId: string,
-  payload: TeachPostPayload,
+  payload: TeachPostPayload & { version: string },
   options?: InternalApiClientOptions
 ) {
   return send<{ message: string }>(

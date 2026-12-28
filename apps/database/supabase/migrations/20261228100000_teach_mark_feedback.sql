@@ -304,6 +304,13 @@ revoke all on function private.stamp_teach_result() from public,anon,authenticat
 create trigger stamp_teach_result before insert or update on private.user_group_post_checks
   for each row execute function private.stamp_teach_result();
 
+-- The review revision does not track maximum changes. Give edits their own
+-- revision and rotate it on every write, including edits outside Teach.
+alter table private.user_group_posts add column mark_version uuid not null
+  default '00000000-0000-0000-0000-000000000000';
+create trigger stamp_teach_post before insert or update on private.user_group_posts
+  for each row execute function private.stamp_teach_result();
+
 -- The service validates marks and merges omitted homework fields against the
 -- snapshot supplied below. Any intervening edit invalidates the entire batch.
 create function private.save_teach_results(
@@ -416,8 +423,7 @@ begin
   select p.* into saved from private.user_group_posts p
   join public.workspace_user_groups g on g.id=p.group_id
   where p.id=p_post_id and g.id=p_group_id and g.ws_id=p_ws_id for update of p;
-  if not found or jsonb_build_object('title',saved.title,'content',saved.content,
-      'homework_content',saved.homework_content) is distinct from p_expected then
+  if not found or to_jsonb(saved.mark_version) is distinct from p_expected then
     raise exception 'post_changed' using errcode='PT409';
   end if;
   proposed := jsonb_populate_record(saved,p_patch);

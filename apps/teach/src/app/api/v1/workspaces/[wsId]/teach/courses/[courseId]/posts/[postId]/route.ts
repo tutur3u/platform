@@ -22,8 +22,8 @@ const ParamsSchema = z.object({
   postId: z.guid(),
   wsId: z.string().min(1),
 });
-const EditPostSchema = PostPayloadSchema.refine(
-  (payload) => Object.keys(payload).length > 0
+const EditPostSchema = PostPayloadSchema.extend({ version: z.guid() }).refine(
+  (payload) => Object.keys(payload).length > 1
 );
 
 const notFound = () =>
@@ -46,7 +46,7 @@ export const GET = withSessionAuth(async (_request, context, params) => {
   const { data: post, error } = await privateDb
     .from('user_group_posts')
     .select(
-      'id, title, content, created_at, post_approval_status, homework_content'
+      'id, title, content, created_at, post_approval_status, homework_content, mark_version'
     )
     .eq('id', postId)
     .eq('group_id', courseId)
@@ -92,14 +92,17 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
 
   const { data: saved, error } = await privateDb
     .from('user_group_posts')
-    .select('title, content, homework_content')
+    .select('title, content, homework_content, mark_version')
     .eq('id', postId)
     .eq('group_id', courseId)
     .maybeSingle();
   if (error) return serverError('Error fetching post', error);
   if (!saved) return notFound();
 
-  const { max_score: maxScore, ...fields } = body.data;
+  const { max_score: maxScore, version, ...fields } = body.data;
+  if (version !== saved.mark_version) {
+    return NextResponse.json({ message: 'Post changed', code: 'post_changed' }, { status: 409 });
+  }
   let items = readHomeworkItems(saved.homework_content);
   if (fields.title !== undefined && items[0]?.title === saved.title) {
     items = [{ ...items[0], title: fields.title }, ...items.slice(1)];
@@ -125,11 +128,19 @@ export const PATCH = withSessionAuth(async (request, context, params) => {
       p_post_id: postId,
       p_actor: updatedBy,
       p_can_approve: access.can('approve_posts'),
-      p_expected: saved,
-      p_patch: { ...fields, homework_content: items },
+      p_expected: version,
+      p_patch: {
+        ...fields,
+        ...(maxScore !== undefined || (fields.title !== undefined && items[0]?.title === fields.title)
+          ? { homework_content: items }
+          : {}),
+      },
     });
     if (updateError?.code === 'PT409') {
-      return NextResponse.json({ message: 'Post or marks changed. Reload before saving.' }, { status: 409 });
+      return NextResponse.json({
+        code: updateError.message === 'mark_above_maximum' ? 'mark_above_maximum' : 'post_changed',
+        message: 'Post or marks changed. Reload before saving.',
+      }, { status: 409 });
     }
     if (updateError) throw updateError;
     return NextResponse.json({ message: 'success' });

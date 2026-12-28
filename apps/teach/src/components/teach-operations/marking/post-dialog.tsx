@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   createWorkspaceCoursePost,
+  getWorkspaceCoursePost,
   type TeachPost,
   updateWorkspaceCoursePost,
 } from '@tuturuuu/internal-api';
@@ -41,6 +42,7 @@ export function PostDialog({
   const common = useTranslations('common');
   const locale = useLocale();
   const queryClient = useQueryClient();
+  const [latest, setLatest] = useState<Omit<TeachPost, 'marked'> | null>(null);
   const [title, setTitle] = useState(post?.title ?? '');
   const [content, setContent] = useState(post?.content ?? '');
   const [maxScore, setMaxScore] = useState(
@@ -62,17 +64,38 @@ export function PostDialog({
         ...(hasOneMark ? { max_score: parsedMax.value } : {}),
       };
       if (post) {
-        await updateWorkspaceCoursePost(wsId, courseId, post.id, payload);
+        const changed = {
+          ...(title.trim() !== (post.title ?? '') ? { title: payload.title } : {}),
+          ...(payload.content !== post.content ? { content: payload.content } : {}),
+          ...(hasOneMark && parsedMax.value !== (post.homework_content[0]?.max_score ?? null)
+            ? { max_score: parsedMax.value }
+            : {}),
+        };
+        if (!Object.keys(changed).length) return;
+        await updateWorkspaceCoursePost(wsId, courseId, post.id, {
+          ...changed,
+          version: (latest ?? post).mark_version,
+        });
       } else {
         await createWorkspaceCoursePost(wsId, courseId, payload);
       }
     },
-    onError: (error) =>
-      toast.error(
-        'status' in error && error.status === 409
-          ? t('max_below_marks')
-          : common('error_saving_content')
-      ),
+    onError: async (error) => {
+      if (post && 'status' in error && error.status === 409) {
+        if ('code' in error && error.code === 'mark_above_maximum') {
+          toast.error(t('max_below_marks'));
+          return;
+        }
+        try {
+          const current = await getWorkspaceCoursePost(wsId, courseId, post.id);
+          setLatest(current.post);
+          return;
+        } catch {
+          setLatest(null);
+        }
+      }
+      toast.error(common('error_saving_content'));
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: postsKey(wsId, courseId),
@@ -131,6 +154,16 @@ export function PostDialog({
               </p>
             </div>
           )}
+          {latest && (
+            <div role="alert" className="space-y-1 rounded-md border p-3 text-sm">
+              <p>{t('other_version')}</p>
+              <p>{latest.title}</p>
+              <p className="whitespace-pre-wrap">{latest.content}</p>
+              {latest.homework_content.map((item) => (
+                <p key={item.id}>{item.title} · {t('max_score')} {item.max_score ?? '—'}</p>
+              ))}
+            </div>
+          )}
           <DialogFooter>
             <Button
               disabled={save.isPending}
@@ -141,7 +174,7 @@ export function PostDialog({
               {common('cancel')}
             </Button>
             <Button disabled={!canSave || save.isPending} type="submit">
-              {common('save')}
+              {latest ? t('apply_changes') : common('save')}
             </Button>
           </DialogFooter>
         </form>

@@ -97,6 +97,7 @@ const sent = {
   read: 1,
 };
 const people = {
+  actorId: 'staff-one',
   classes: [
     { id: art, name: 'Art' },
     { id: math, name: 'Math' },
@@ -403,6 +404,21 @@ describe('messages to parents', () => {
     const [first, second] = calls().map(([, body]) => body.requestId);
     expect(first).toBeTruthy();
     expect(second).toBe(first);
+  });
+
+  it('keeps retry keys separate for two signed-in staff', async () => {
+    answers[`POST /${sent.id}/send`] = refuse();
+    for (const attempt of [1, 2]) {
+      answers[`GET /recipients?announcementId=${sent.id}`] = () => ({
+        ...people, actorId: 'staff-' + attempt, received: [{ parentId: bob, read: true }],
+      });
+      await start('Parking');
+      fireEvent.click(await box('Math'));
+      confirm();
+      await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(attempt));
+      cleanup();
+    }
+    expect(calls()[1]?.[1].requestId).not.toBe(calls()[0]?.[1].requestId);
   });
 
   it('recovers from failed loads, and sends to nobody unseen', async () => {

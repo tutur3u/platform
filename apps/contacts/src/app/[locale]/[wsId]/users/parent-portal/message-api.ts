@@ -44,6 +44,7 @@ export type MessagePerson = {
 };
 
 export type MessagePeople = {
+  actorId: string;
   classes: { id: string; name: string }[];
   people: MessagePerson[];
   /** Who already has the message asked about. */
@@ -66,8 +67,8 @@ const send = <T>(method: 'POST' | 'PUT', path: string, body: object) =>
 /** Leaves out anything else the chosen audience is stored with. */
 const audienceOf = ({ classIds, everyone, parentIds }: Audience) => ({
   everyone,
-  classIds,
-  parentIds,
+  classIds: [...classIds].sort(),
+  parentIds: [...parentIds].sort(),
 });
 
 export const listMessages = (wsId: string) =>

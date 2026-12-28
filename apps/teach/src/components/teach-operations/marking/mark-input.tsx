@@ -47,7 +47,7 @@ export function MarkInput({
   const t = useTranslations('teachMarking');
   const locale = useLocale();
   const messageId = useId();
-  const { commit, failed, setDraft, text } = useDraft({
+  const { commit, conflict, reapply, failed, setDraft, text } = useDraft({
     onSave,
     parse: (next) => {
       const parsed = parseMark(next, max);
@@ -79,7 +79,15 @@ export function MarkInput({
         onKeyDown={moveInColumn}
         value={text}
       />
-      {message && (
+      {conflict && (
+        <span className="flex flex-col gap-1 whitespace-pre-wrap text-sm" role="alert">
+          {t('other_version')} {formatMark(value, locale) || '—'}
+          <Button type="button" variant="outline" size="sm" onClick={() => void reapply()}>
+            {t('apply_changes')}
+          </Button>
+        </span>
+      )}
+      {!conflict && message && (
         <span
           className="contain-inline-size flex items-center gap-1 whitespace-nowrap text-destructive text-xs"
           id={messageId}

@@ -194,7 +194,7 @@ export async function handleStaffAnnouncements(
     return answer(
       'staff_parent_portal_message_people',
       messageId.data ? { p_announcement_id: messageId.data } : {},
-      people
+      people.transform((result) => ({ ...result, actorId: user.id }))
     );
   }
 

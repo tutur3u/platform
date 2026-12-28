@@ -103,7 +103,9 @@ export function MessageEditor({
   });
   const retry = useRef<{ key: string; id: string } | null>(null);
   const requestId = async () => {
-    const intent = JSON.stringify([wsId, sent?.id, audience.everyone,
+    const actor = directory.data?.actorId;
+    if (!actor) throw new Error('Missing message sender');
+    const intent = JSON.stringify([actor, wsId, sent?.id, audience.everyone,
       [...audience.classIds].sort(), [...audience.parentIds].sort()]);
     const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(intent));
     const key = 'portal-more-' + Array.from(new Uint8Array(bytes)).join('-');

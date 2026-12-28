@@ -358,6 +358,17 @@ grant execute on function private.staff_parent_portal_classes(text, uuid) to ser
 -- an invoice for no class, is listed in each of them. `seen` is true once the
 -- parent has read the notification about the published item.
 alter table private.parent_portal_releases add column publication_version uuid;
+-- Keep legacy RPCs compatible during rollout. The new staff preview binds its
+-- digest to both the verification and the observed release, including absence.
+-- tuturuuu: no-grant (internal)
+create function private.parent_portal_review_digest(p_digest text, p_verified timestamptz, p_version uuid)
+returns text language sql stable set search_path=pg_catalog,pg_temp as $$
+  select case when p_digest is not null then private.parent_portal_records_digest(
+    jsonb_build_array(p_digest, extract(epoch from p_verified), p_version)) end
+$$;
+revoke all on function private.parent_portal_review_digest(text,timestamptz,uuid)
+  from public,anon,authenticated,service_role;
+
 create function private.staff_parent_portal_class(
   p_partner text, p_ws_id uuid, p_group_id uuid,
   p_include_invoices boolean, p_include_reports boolean, p_include_scores boolean,
@@ -404,7 +415,7 @@ begin
     ), families as materialized (
       select p.id as contact_id, p.name as child_name, p.groups, l.id as link_id,
         l.parent_user_id as parent_id, nullif(btrim(u.display_name), '') as parent_name,
-        v.id as verification_id, v.revoked_at, v.student_id,
+        v.id as verification_id, v.revoked_at, v.student_id, v.verified_at,
         case when v.revoked_at is null then v.id end as active_id,
         l.id is not null and private.parent_portal_link_ready(p_ws_id, l.id) as eligible
       from pupils p
@@ -438,7 +449,8 @@ begin
       select jsonb_agg(jsonb_build_object(
         'kind', i.kind, 'source_id', i.source_id, 'title', i.title, 'grade', i.grade,
         'amount', i.amount, 'paid_amount', i.paid_amount, 'currency', i.currency,
-        'digest', i.digest, 'release_id', i.release_id,
+        'digest', private.parent_portal_review_digest(i.digest, f.verified_at, null),
+        'release_id', i.release_id,
         'expectedVersion', (select coalesce(r.publication_version,r.id) from private.parent_portal_releases r
           where r.id = i.release_id), 'release_state', i.release_state,
         'published_at', i.published_at, 'invoice_created_at', inv.created_at,
@@ -526,17 +538,49 @@ revoke all on function private.parent_portal_stamp_release() from public, anon, 
 create trigger parent_portal_stamp_release before insert or update on private.parent_portal_releases
   for each row execute function private.parent_portal_stamp_release();
 
+-- Preserve the old call signature for existing sites, but keep the raw
+-- publisher internal. Only a reviewed, version-bound path may undo withdrawal.
+alter function private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb)
+  rename to parent_portal_publish_reviewed;
+revoke all on function private.parent_portal_publish_reviewed(text,uuid,uuid,uuid,jsonb)
+  from public, anon, authenticated, service_role;
+
+create function private.staff_parent_portal_publish(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid, p_items jsonb
+) returns integer language plpgsql security definer set search_path=pg_catalog,pg_temp as $$
+begin
+  perform 1 from private.parent_portal_verifications v
+    where v.id=p_verification_id and v.partner=p_partner and v.ws_id=p_ws_id for update;
+  if found and jsonb_typeof(p_items)='array' then
+    perform 1 from private.parent_portal_releases r where r.verification_id=p_verification_id
+      and r.report_id is not null for update;
+    if exists (select from private.parent_portal_releases r
+      join jsonb_array_elements(p_items) item on item->>'kind'='report'
+        and lower(item->>'id')=r.report_id::text
+      where r.verification_id=p_verification_id and r.revoked_at is not null) then
+      raise exception 'parent_portal_preview_stale' using errcode='40001';
+    end if;
+  end if;
+  return private.parent_portal_publish_reviewed(p_partner,p_ws_id,p_verification_id,p_actor,p_items);
+end;
+$$;
+revoke all on function private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb)
+  from public,anon,authenticated,service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb) review=service-role-parent-portal-staff-write
+grant execute on function private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb) to service_role;
+
 create function private.staff_parent_portal_publish_with_details(
   p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid, p_items jsonb,
   p_include_scores boolean, p_include_posts boolean, p_include_attendance boolean
 ) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
+  verified timestamptz;
   prior uuid[];
   detailed jsonb;
   written integer;
 begin
-  perform 1 from private.parent_portal_verifications v
+  select v.verified_at into verified from private.parent_portal_verifications v
   where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
     and v.revoked_at is null for update;
   if not found then
@@ -558,13 +602,23 @@ begin
   ) then
     raise exception 'parent_portal_preview_stale' using errcode = '40001';
   end if;
+  -- Only the current verification can authorize this selection, even if
+  -- the family has never received the selected report.
+  if exists (select from private.parent_portal_verifications v where v.id=p_verification_id
+    and p_actor in (v.parent_id,v.student_id)) then
+    raise exception 'parent_portal_self_publication' using errcode='42501';
+  end if;
   select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-    'kind', it->>'kind', 'id', it->>'id', 'digest', it->>'digest',
+    'kind', it->>'kind', 'id', it->>'id', 'digest', case
+      when private.parent_portal_review_digest(src.digest, verified, null) = it->>'digest'
+        then src.digest end,
     'recordsDigest', case when it->>'kind' = 'report' then it->>'attachmentDigest' end,
     'detailsDigest', case when it->>'kind' = 'invoice' then it->>'attachmentDigest' end,
     'includeScores', false, 'includePosts', p_include_posts, 'includeAttendance', p_include_attendance)))
-  into detailed from jsonb_array_elements(p_items) it;
-  written := private.staff_parent_portal_publish(p_partner, p_ws_id, p_verification_id, p_actor, detailed);
+  into detailed from jsonb_array_elements(p_items) it
+  left join private.staff_parent_portal_preview(p_partner,p_ws_id,p_verification_id) src
+    on src.kind=it->>'kind' and src.source_id=(it->>'id')::uuid;
+  written := private.parent_portal_publish_reviewed(p_partner, p_ws_id, p_verification_id, p_actor, detailed);
   return jsonb_build_object('published', written, 'added', coalesce((
     select jsonb_agg(jsonb_build_object('releaseId', r.id, 'version', r.publication_version))
     from private.parent_portal_releases r where r.verification_id = p_verification_id
@@ -594,17 +648,6 @@ revoke all on function private.staff_parent_portal_undo_release(text,uuid,uuid,u
   from public, anon, authenticated, service_role;
 -- tuturuuu: reviewed(function-grant): private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid) review=service-role-parent-portal-staff-write
 grant execute on function private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid) to service_role;
-
--- Keep legacy RPCs compatible during rollout. The new staff preview binds its
--- digest to both the verification and the observed release, including absence.
--- tuturuuu: no-grant (internal)
-create function private.parent_portal_review_digest(p_digest text, p_verified timestamptz, p_version uuid)
-returns text language sql stable set search_path=pg_catalog,pg_temp as $$
-  select case when p_digest is not null then private.parent_portal_records_digest(
-    jsonb_build_array(p_digest, extract(epoch from p_verified), p_version)) end
-$$;
-revoke all on function private.parent_portal_review_digest(text,timestamptz,uuid)
-  from public,anon,authenticated,service_role;
 
 create function private.staff_parent_portal_preview_checked(
   p_partner text, p_ws_id uuid, p_verification_id uuid,
@@ -653,7 +696,7 @@ begin
   if checked is null or jsonb_array_length(checked)<>jsonb_array_length(p_items) then
     raise exception 'parent_portal_preview_stale' using errcode='40001';
   end if;
-  return private.staff_parent_portal_publish(p_partner,p_ws_id,p_verification_id,p_actor,checked);
+  return private.parent_portal_publish_reviewed(p_partner,p_ws_id,p_verification_id,p_actor,checked);
 end;
 $$;
 revoke all on function private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb)

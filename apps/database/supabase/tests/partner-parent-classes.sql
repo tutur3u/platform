@@ -178,6 +178,45 @@ select throws_ok($$select private.staff_parent_portal_publish_with_details('easy
   pg_temp.pid(1),jsonb_build_array(jsonb_build_object('kind','invoice','id',pg_temp.pid(82),
     'expectedVersion',item->>'expectedVersion','digest',item->>'digest','attachmentDigest',repeat('0',64))),false,false,false)
   from pg_temp.items(51,31) where n=82$$,'40001',null,'stale details are rejected');
+create temp table original_class_plan on commit drop as
+  select jsonb_build_array(jsonb_build_object('kind','report','id',pg_temp.pid(60),
+    'expectedVersion',null,'digest',item->>'digest')) plan from pg_temp.items(50,31) where n=60;
+select private.staff_parent_portal_revoke_family('easy',pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(1));
+select private.staff_parent_portal_verify('easy',pg_temp.pid(10),pg_temp.pid(31),pg_temp.pid(1));
+select throws_ok($$select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),
+  pg_temp.fam(31),pg_temp.pid(1),plan,false,false,false) from original_class_plan$$,'40001',null,
+  're-verification invalidates the first class confirmation even with no prior release');
+select ok(not exists(select from private.parent_portal_releases where report_id=pg_temp.pid(60)),
+  'the previous verification never published this report');
+create temp table legacy_preview on commit drop as
+  select jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest)) as items
+  from private.staff_parent_portal_preview('easy',pg_temp.pid(10),pg_temp.fam(31))
+  where source_id=pg_temp.pid(60);
+-- Simulate a lost response and a second member of staff withdrawing it.
+-- Roll back just this setup before the normal class flow.
+create function pg_temp.retry_old_site() returns boolean language plpgsql as $$
+declare sent integer;
+begin
+  begin
+    select private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
+      pg_temp.pid(1),items) into sent from legacy_preview;
+    if sent is distinct from 1 then raise exception 'legacy send failed'; end if;
+    perform private.staff_parent_portal_revoke_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+      (select id from private.parent_portal_releases where report_id=pg_temp.pid(60)),pg_temp.pid(1));
+    begin
+      perform private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
+        pg_temp.pid(1),items) from legacy_preview;
+      raise exception 'legacy retry restored the report';
+    exception when sqlstate '40001' then
+      if exists (select from private.parent_portal_releases where report_id=pg_temp.pid(60)
+          and revoked_at is null) then raise exception 'report still visible'; end if;
+    end;
+    raise exception using errcode='Z0012';
+  exception when sqlstate 'Z0012' then return true;
+  end;
+end;
+$$;
+select ok(pg_temp.retry_old_site(),'the old site cannot retry a lost response after withdrawal');
 create temp table single_preview on commit drop as
   select jsonb_build_array(jsonb_build_object('kind',kind,'id',source_id,'digest',digest)) as items
   from private.staff_parent_portal_preview_checked('easy',pg_temp.pid(10),pg_temp.fam(31),true,true,true)
@@ -244,6 +283,10 @@ select throws_ok($$select private.staff_parent_portal_publish_with_details('easy
   pg_temp.pid(1),items,false,false,false) from before_send$$,'40001',null,'an old retry cannot undo withdrawal');
 select ok(not exists(select from private.parent_portal_releases where report_id=pg_temp.pid(60)
   and revoked_at is null),'the report remains withdrawn');
+select throws_ok($$select private.staff_parent_portal_publish('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(1),items) from legacy_preview$$,'40001',null,'legacy retries cannot restore a withdrawn report');
+select ok(not has_function_privilege(r::name,'private.parent_portal_publish_reviewed(text,uuid,uuid,uuid,jsonb)',
+  'execute'),r || ' cannot call the raw publisher') from (values ('anon'),('authenticated'),('service_role')) roles(r);
 select throws_ok($$select private.staff_parent_portal_publish_checked('easy',pg_temp.pid(10),pg_temp.fam(31),
   pg_temp.pid(1),items) from single_preview$$,'40001',null,'a single-family retry cannot restore a release either');
 select is(private.staff_parent_portal_publish_checked('easy',pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(1),
