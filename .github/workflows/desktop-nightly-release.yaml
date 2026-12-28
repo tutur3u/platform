@@ -51,7 +51,7 @@ concurrency:
 jobs:
   build:
     name: Build without credentials
-    if: inputs.canary != true && inputs.signed_trial != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     outputs:
@@ -130,7 +130,7 @@ jobs:
   sign:
     name: Sign and notarize the Mac app
     needs: build
-    if: inputs.canary != true && inputs.signed_trial != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.runner)
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.runner)
     environment: desktop-beta
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
@@ -209,7 +209,7 @@ jobs:
   smoke:
     name: Start the signed app
     needs: sign
-    if: inputs.canary != true && inputs.signed_trial != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success' && !inputs.update_test
+    if: inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && inputs.signed_trial != true && !inputs.withdraw_owner && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success' && !inputs.update_test
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 50
     steps:
