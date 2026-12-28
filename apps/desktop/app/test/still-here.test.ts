@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import {
   chmodSync,
+  linkSync,
   readdirSync,
   readFileSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -219,11 +219,13 @@ test('a theme replaces an older file whole or not at all', async (t) => {
     // The folder can't be cleared away otherwise.
     chmodSync(folder, 0o700);
   }
-  const { ino } = statSync(path);
+  // A second name for the older file shows whether anything is written into it.
+  const older = join(temporary(t), 'older.json');
+  linkSync(path, older);
   assert.equal(await files.save('Matcha', '{}'), true);
   assert.equal(readFileSync(path, 'utf8'), '{}');
   // A new file took the name, so the older one was never half written.
-  assert.notEqual(statSync(path).ino, ino);
+  assert.equal(readFileSync(older, 'utf8'), 'older');
   assert.deepEqual(readdirSync(folder), ['Matcha.json']);
 });
 

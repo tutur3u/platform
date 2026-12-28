@@ -103,11 +103,8 @@ const tags = maybe(list(text, 1_000));
 const linkKind = oneOf('relation', 'wikilink');
 
 /** Addresses: every part of a path and a query is written by us. */
-const at = (path: string, ...parts: unknown[]) =>
-  parts.reduce<string>(
-    (made, part) => made.replace('*', encodeURIComponent(String(part))),
-    path
-  );
+const at = (path: string, part: unknown) =>
+  path.split('*').join(encodeURIComponent(String(part)));
 const query = (path: string, values: Values) => {
   const given = Object.entries(values).map(([name, one]) => [
     name,

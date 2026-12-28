@@ -1,5 +1,14 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import type { Keychain } from '../this-mac/keys.ts';
 import { mark } from './approval.ts';
 
@@ -30,17 +39,27 @@ export function valSlot(path: string, crypto: Encryption) {
     }
     return !exists();
   };
+  // The checks and the read share one descriptor, so the file that passes is
+  // the file that is read. A link is refused, and a pipe cannot block the app.
   const read = () => {
-    const stat = lstatSync(path);
-    if (
-      !stat.isFile() ||
-      stat.nlink !== 1 ||
-      stat.uid !== process.getuid?.() ||
-      (stat.mode & 0o777) !== 0o600 ||
-      stat.size > 32768
-    )
-      throw new Error('Invalid Val file');
-    return readFileSync(path);
+    const file = openSync(
+      path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+    try {
+      const stat = fstatSync(file);
+      if (
+        !stat.isFile() ||
+        stat.nlink !== 1 ||
+        stat.uid !== process.getuid?.() ||
+        (stat.mode & 0o777) !== 0o600 ||
+        stat.size > 32768
+      )
+        throw new Error('Invalid Val file');
+      return readFileSync(file);
+    } finally {
+      closeSync(file);
+    }
   };
   const available = () => {
     try {
