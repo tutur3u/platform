@@ -155,6 +155,9 @@ The Worlds browser fixture runs for relevant non-draft pull requests labeled
 with loopback only. A temporary certificate and process-local accounts let the
 browser exercise the Worlds Worker source over HTTPS and WebSockets. The job
 checks the checkout stamp and loopback address before submitting a form.
+The sibling-origin check loads an inert HTTPS document on the same loopback
+listener. It requires a WebSocket refusal from the Worker with status 403,
+the sibling Origin header and no room call. A browser-only refusal fails.
 
 The fixture covers English and Vietnamese restart, password and second-factor
 checks, simulated provider consent and cancellation, account changes across

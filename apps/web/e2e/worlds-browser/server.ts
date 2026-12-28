@@ -10,6 +10,7 @@ import { ROOM_PROTOCOL } from '../../../worlds/src/multiplayer/room-protocol.ts'
 import { createIdentity } from './identity.ts';
 
 export const origin = 'https://tuturuuu.com';
+export const sibling = 'https://outside.tuturuuu.com';
 
 export async function startFixture() {
   const {
@@ -58,7 +59,7 @@ export async function startFixture() {
   const stats = {
     rooms: 0,
     redeems: 0,
-    refusals: [] as number[],
+    refusals: [] as { status: number; fromSibling: boolean }[],
     calls: 0,
     faults: 0,
   };
@@ -145,6 +146,25 @@ export async function startFixture() {
     },
     async fetch(request, listener) {
       return clock.run(offset, async () => {
+        // Serve one inert sibling document. Never send sibling requests to
+        // the identity service, Worker or room transport.
+        if (request.headers.get('host') === 'outside.tuturuuu.com') {
+          if (
+            request.method !== 'GET' ||
+            request.url !== sibling + '/' ||
+            request.headers.has('upgrade')
+          )
+            return new Response(null, { status: 403 });
+          return new Response(
+            '<!doctype html><title>Other origin</title><link rel="icon" href="data:,">',
+            {
+              headers: {
+                'Content-Type': 'text/html',
+                'Cache-Control': 'no-store',
+              },
+            }
+          );
+        }
         if (request.headers.get('host') !== 'tuturuuu.com')
           return new Response(null, { status: 403 });
         const url = new URL(request.url);
@@ -174,7 +194,10 @@ export async function startFixture() {
           return new Response(null, { status: 500 });
         }
         if (request.headers.has('upgrade'))
-          stats.refusals.push(response.status);
+          stats.refusals.push({
+            status: response.status,
+            fromSibling: request.headers.get('origin') === sibling,
+          });
         return response;
       });
     },

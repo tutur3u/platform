@@ -1,7 +1,7 @@
 import { createHash, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { chromium, type Page } from '@playwright/test';
-import { origin, startFixture } from './server.ts';
+import { origin, sibling, startFixture } from './server.ts';
 
 function check(ok: unknown): asserts ok {
   if (!ok) throw new Error('Fixture assertion failed');
@@ -91,12 +91,14 @@ async function run() {
     const index = stats.refusals.length;
     const scenario = stage;
     await socket(page, binding, false);
+    stage = scenario + '-room';
+    check(stats.calls === before);
+    stage = scenario + '-count';
+    check(stats.refusals.length === index + 1);
+    stage = scenario + '-origin';
+    check(stats.refusals[index]?.fromSibling === (expected === 403));
     stage = scenario + '-response';
-    check(
-      stats.calls === before &&
-        stats.refusals.length === index + 1 &&
-        stats.refusals[index] === expected
-    );
+    check(stats.refusals[index]?.status === expected);
     stage = scenario;
   }
   try {
@@ -108,7 +110,7 @@ async function run() {
     const browser = await chromium.launch({
       args: [
         '--no-proxy-server',
-        '--host-resolver-rules=MAP tuturuuu.com 127.0.0.1, MAP * ~NOTFOUND',
+        '--host-resolver-rules=MAP tuturuuu.com 127.0.0.1, MAP outside.tuturuuu.com 127.0.0.1, MAP * ~NOTFOUND',
         '--ignore-certificate-errors-spki-list=' + pin,
       ],
     });
@@ -188,15 +190,25 @@ async function run() {
       // A same-site sibling keeps the session cookie but changes Origin.
       stage = 'sibling';
       const foreign = await context.newPage();
-      const sibling = 'https://outside.tuturuuu.com/';
-      await foreign.route(sibling, (route) =>
-        route.fulfill({
-          contentType: 'text/html',
-          body: '<!doctype html><title>Other origin</title>',
-        })
+      // Both documents must have real loopback peers so a browser-level
+      // network refusal cannot stand in for the Worker's origin check.
+      await foreign.route(sibling + '/', (route) => {
+        if (
+          route.request().isNavigationRequest() &&
+          route.request().method() === 'GET'
+        )
+          return route.continue();
+        stats.faults++;
+        return route.abort();
+      });
+      const document = await foreign.goto(sibling + '/');
+      const peer = await document?.serverAddr();
+      check(
+        document?.ok() &&
+          foreign.url() === sibling + '/' &&
+          peer?.ipAddress === '127.0.0.1' &&
+          peer.port === 443
       );
-      await foreign.goto(sibling);
-      check(foreign.url() === sibling);
       stage = 'foreign';
       await denied(foreign, first, 403);
       await foreign.close();
