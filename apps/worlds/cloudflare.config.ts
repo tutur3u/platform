@@ -12,7 +12,7 @@ export default defineConfig({
     observability: {
       enabled: true,
       headSamplingRate: 0.05,
-      logs: { enabled: true, headSamplingRate: 0.05, invocationLogs: true },
+      logs: { enabled: true, headSamplingRate: 0.05, invocationLogs: false },
     },
     env: {
       WORLDS_VIEWER_ORIGIN: bindings.text('https://tuturuuu.com'),

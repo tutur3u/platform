@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
 import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { executedGate } from './main-follow-hourly.mjs';
@@ -23,11 +24,12 @@ function github(path, ...args) {
 }
 
 export function green(sha, api) {
-  if (api('commits/main').sha !== sha) return false;
+  assert.match(sha, /^[a-f0-9]{40}$/);
   return gates.every((workflow) => {
     const { workflow_runs: runs } = api(
       `actions/workflows/${workflow}/runs?event=push&branch=main&head_sha=${sha}&per_page=1`
     );
+    assert.ok(Array.isArray(runs));
     const run = runs[0];
     return (
       run?.head_sha === sha &&
@@ -36,6 +38,92 @@ export function green(sha, api) {
       executedGate(workflow, api(`actions/runs/${run.id}/jobs?per_page=100`))
     );
   });
+}
+
+// Walk first parents, never a side branch merged into main. A failed lookup
+// aborts selection rather than treating an unknown check as a red one.
+export function newestGreen(tip, api, eligible = green, limit = 30) {
+  let sha = tip;
+  for (let count = 0; sha && count < limit; count++) {
+    assert.match(sha, /^[a-f0-9]{40}$/);
+    if (eligible(sha, api)) return sha;
+    if (count + 1 === limit) break;
+    const commit = api('git/commits/' + sha);
+    assert.equal(commit.sha, sha);
+    sha = commit.parents[0]?.sha;
+  }
+  return null;
+}
+
+// A later push can advance main while the selected source is being prepared.
+function requireMainSource(sha, api) {
+  assert.match(sha, /^[a-f0-9]{40}$/);
+  const tip = api('commits/main').sha;
+  assert.match(tip, /^[a-f0-9]{40}$/);
+  assert.equal(
+    newestGreen(tip, api, (candidate) => candidate === sha, 32),
+    sha,
+    'Source must remain on the first-parent history of main'
+  );
+}
+
+export function verifySource(sha, api, publisher) {
+  requireMainSource(sha, api);
+  assert.ok(green(sha, api), 'Selected source must still pass release checks');
+  if (publisher) {
+    assert.ok(
+      advances(lastPublished(publisher, api), sha, api),
+      'Source must advance the published commit'
+    );
+  }
+  const selected = newestGreen(api('commits/main').sha, api, green, 32);
+  assert.ok(selected, 'No verified main source');
+  if (selected === sha) return true;
+  assert.ok(advances(sha, selected, api), 'Expected newer main source');
+  console.log('Newer npm source ready');
+  return false;
+}
+
+export function runSource(run) {
+  const selected = /^npm source ([a-f0-9]{40})$/.exec(run.display_title);
+  const source = selected?.[1] ?? run.head_sha;
+  assert.match(source, /^[a-f0-9]{40}$/);
+  return source;
+}
+
+// A green workflow can have skipped the entire publication job.
+export function lastPublished(file, api) {
+  assert.match(file, /^release-(?:[a-z0-9-]+-package|sdk-dev)\.yaml$/);
+  const job = file === dev ? 'publish' : 'publish-npm';
+  for (let page = 1; ; page++) {
+    const { workflow_runs: runs, total_count: total } = api(
+      `actions/workflows/${file}/runs?branch=main&per_page=100&page=${page}`
+    );
+    assert.ok(Array.isArray(runs) && Number.isSafeInteger(total));
+    for (const run of runs) {
+      if (run.status !== 'completed') continue;
+      const result = api(`actions/runs/${run.id}/jobs?per_page=100`);
+      assert.equal(result.jobs.length, result.total_count);
+      const publisher = result.jobs.find((j) => j.name === job);
+      if (publisher?.conclusion === 'success') return runSource(run);
+      if (publisher && publisher.conclusion !== 'skipped')
+        throw new Error(`Reconcile ${file} run ${run.id} before publishing`);
+    }
+    if ((page - 1) * 100 + runs.length === total) return null;
+    assert.equal(runs.length, 100);
+  }
+}
+
+export function advances(before, sha, api) {
+  if (!before) return true;
+  if (before === sha) return false;
+  const comparison = api(`compare/${before}...${sha}?per_page=1`);
+  return (
+    comparison.status === 'ahead' &&
+    comparison.merge_base_commit?.sha === before &&
+    comparison.behind_by === 0 &&
+    comparison.ahead_by > 0
+  );
 }
 
 export async function published(name, version, request = fetch) {
@@ -60,12 +148,9 @@ export async function published(name, version, request = fetch) {
 
 // Dev versions include the publisher run number. Compare the SDK source trees
 // with the last successful publication instead of guessing the next number.
-export function devChanged(sha, api) {
-  const { workflow_runs: runs } = api(
-    `actions/workflows/${dev}/runs?branch=main&status=success&per_page=1`
-  );
-  if (!runs.length) return true;
-  const before = runs[0].head_sha;
+export function devChanged(sha, api, previous) {
+  const before = previous === undefined ? lastPublished(dev, api) : previous;
+  if (!before) return true;
   assert.match(before, /^[a-f0-9]{40}$/);
   if (before === sha) return false;
   const inputs = (ref) => {
@@ -93,6 +178,7 @@ export async function schedule({
   packages,
   dependencies,
   api,
+  history = lastPublished,
   exists = published,
   summary = (line) => {
     if (process.env.GITHUB_STEP_SUMMARY)
@@ -125,6 +211,15 @@ export async function schedule({
     return false;
   };
   const dispatch = (file, label) => {
+    const before = history(file, api);
+    if (!advances(before, sha, api)) {
+      console.log(`${file}: no newer verified source`);
+      return;
+    }
+    if (file === dev && !devChanged(sha, api, before)) {
+      console.log('SDK dev inputs unchanged');
+      return;
+    }
     const path = `actions/workflows/${file}`;
     const { workflow_runs: runs } = api(
       `${path}/runs?branch=main&per_page=100`
@@ -134,19 +229,18 @@ export async function schedule({
       return;
     }
     // A stable manifest version is immutable within one commit.
-    const attempts = runs.filter((run) => run.head_sha === sha);
+    const attempts = runs.filter((run) => runSource(run) === sha);
     if (
-      attempts.some(
+      attempts.filter(
         (run) => run.conclusion === 'failure' || run.conclusion === 'timed_out'
-      ) &&
-      attempts.length >= 2
+      ).length >= 2
     ) {
       const line = `${label} at ${sha}: automatic retry limit reached (${file})`;
       console.log(line);
       summary(line);
       return;
     }
-    if (api('commits/main').sha !== sha) throw new Error('Main moved');
+    requireMainSource(sha, api);
     api(
       `${path}/dispatches`,
       '-f',
@@ -170,11 +264,7 @@ export async function schedule({
     }
   }
   try {
-    if (
-      enabled(dev) &&
-      devChanged(sha, api) &&
-      (await ready(dev, packages.get('tuturuuu')))
-    ) {
+    if (enabled(dev) && (await ready(dev, packages.get('tuturuuu')))) {
       dispatch(dev, 'tuturuuu@dev');
     }
   } catch (error) {
@@ -185,25 +275,54 @@ export async function schedule({
 }
 
 if (import.meta.main) {
-  const { GITHUB_SHA: sha, GITHUB_REPOSITORY, GITHUB_REF } = process.env;
+  const {
+    GITHUB_SHA: tip,
+    GITHUB_REPOSITORY,
+    GITHUB_REF,
+    SOURCE_SHA: sha,
+    PUBLISHER,
+  } = process.env;
   assert.equal(GITHUB_REPOSITORY, repo);
   assert.equal(GITHUB_REF, 'refs/heads/main');
-  assert.match(sha, /^[a-f0-9]{40}$/);
-  if (green(sha, github)) {
-    const repoRoot = process.cwd();
-    const packages = workspaces.getPublishableWorkspacePackages(repoRoot);
-    assert.equal(
-      packages.size,
-      workspaces.getReleaseWorkflowFiles(repoRoot).length
-    );
-    await schedule({
-      sha,
-      packages,
-      dependencies: ({ packageDir }) =>
-        workspaces.getWorkspaceDependencies({ repoRoot, packageDir }),
-      api: github,
-    });
+  assert.match(tip, /^[a-f0-9]{40}$/);
+  const mode = process.argv[2];
+  if (mode === 'verify' && !sha) {
+    console.log('Manual release from main');
+    appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
   } else {
-    console.log('Waiting for successful checks on current main');
+    if (mode === 'select') {
+      const selected = newestGreen(github('commits/main').sha, github);
+      if (selected)
+        appendFileSync(process.env.GITHUB_OUTPUT, `sha=${selected}\n`);
+      else console.log('Waiting for successful checks on main');
+    } else {
+      if (mode === 'verify') {
+        assert.ok(PUBLISHER);
+        const ready = verifySource(sha, github, PUBLISHER);
+        appendFileSync(process.env.GITHUB_OUTPUT, 'ready=' + ready + '\n');
+      } else if (verifySource(sha, github)) {
+        assert.equal(mode, 'dispatch');
+        const repoRoot = resolve('npm-source');
+        assert.equal(
+          execFileSync('git', ['rev-parse', 'HEAD'], {
+            cwd: repoRoot,
+            encoding: 'utf8',
+          }).trim(),
+          sha
+        );
+        const packages = workspaces.getPublishableWorkspacePackages(repoRoot);
+        assert.equal(
+          packages.size,
+          workspaces.getReleaseWorkflowFiles(repoRoot).length
+        );
+        await schedule({
+          sha,
+          packages,
+          dependencies: ({ packageDir }) =>
+            workspaces.getWorkspaceDependencies({ repoRoot, packageDir }),
+          api: github,
+        });
+      }
+    }
   }
 }

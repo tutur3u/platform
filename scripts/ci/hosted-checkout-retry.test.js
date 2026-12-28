@@ -13,10 +13,14 @@ const { test } = require('node:test');
 const { evaluateExpression } = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
-for (const [file, id, depth] of [
+for (const [file, id, depth, jobLimit] of [
   ['turbo-unit-tests.yaml', 'changes', 0],
   ['turbo-unit-tests.yaml', 'root-script-shards', 0],
+  ['ci-plan.yaml', 'plan', 0, 5],
   ['oxc-check.yaml', 'lint', 2],
+  ['turbo-unit-tests.yaml', 'test-shards-pr', 2, 30],
+  ['type-check.yaml', 'type-check-pr', 0, 20],
+  ['security-checks.yaml', 'workflow-trust', undefined, 15],
 ]) {
   test(
     file +
@@ -37,11 +41,31 @@ for (const [file, id, depth] of [
       );
       assert.equal(first['continue-on-error'], true);
       assert.equal(first.if, undefined);
+      const planner = id === 'plan';
       for (const step of [reset, retry, verify])
-        assert.equal(step['continue-on-error'], undefined);
+        assert.equal(step['continue-on-error'], planner ? true : undefined);
       assert.equal(verify.if, undefined);
-      assert.equal(first['timeout-minutes'], 2);
-      assert.equal(retry['timeout-minutes'], 2);
+      if (jobLimit) {
+        assert.equal(job['timeout-minutes'], jobLimit);
+        assert.equal(first['timeout-minutes'], 1);
+        if (planner) {
+          assert.equal(retry['timeout-minutes'], 2);
+          assert.equal(first.with['persist-credentials'], false);
+          assert.equal(verify.id, 'verify_checkout');
+          assert.deepEqual(
+            job.steps.slice(4).map((step) => step.id),
+            ['main_base', 'select']
+          );
+          for (const step of job.steps.slice(4))
+            assert.equal(step.if, "steps.verify_checkout.outcome == 'success'");
+        } else {
+          // The second attempt may use the rest of the original job budget.
+          assert.equal(retry['timeout-minutes'], undefined);
+        }
+      } else {
+        assert.equal(first['timeout-minutes'], 2);
+        assert.equal(retry['timeout-minutes'], 2);
+      }
       assert.equal(first.with['fetch-depth'], depth);
       assert.equal(retry.uses, first.uses);
       assert.deepEqual(retry.with, first.with);

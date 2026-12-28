@@ -165,9 +165,11 @@ test.describe('Authentication (unauthenticated)', () => {
 
     await passkeyButton.click();
 
-    await expect(page.getByText('Passkey sign-in failed')).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(
+      page
+        .getByRole('main')
+        .getByText('Passkey sign-in failed', { exact: true })
+    ).toBeVisible({ timeout: 15_000 });
 
     const bodyText = await page.locator('body').textContent();
     expect(bodyText).not.toContain('Internal Server Error');

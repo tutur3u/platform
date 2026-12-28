@@ -1,3 +1,4 @@
+import { finishWebIdentityChange } from '@/lib/auth/web-identity';
 import { MFA_MOBILE_APPROVAL_COOKIE_NAME } from '@tuturuuu/auth/mfa-mobile-approval';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { createClient } from '@tuturuuu/supabase/next/server';
@@ -38,5 +39,5 @@ export async function POST(request: Request) {
     secure: process.env.NODE_ENV === 'production',
   });
 
-  return response;
+  return finishWebIdentityChange(response);
 }

@@ -67,7 +67,7 @@ function compileFixture(directory: string) {
         });
       }
     }
-    const worker = createWorldsWorker({
+    const worker = createWorldsWorker({ checkAccount: async () => true,
       verifyAccess: async ({ actorId, serverId }) =>
         canJoin(actorId, serverId) ? 'member' : null,
     });

@@ -28,7 +28,20 @@ jobs:
         with:
           node-version: 24.21.0
           package-manager-cache: false
-      - name: Dispatch unpublished packages with available dependencies
+      - name: Select the newest verified main commit
+        id: select
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/npm-hourly.mjs
+        run: node scripts/ci/npm-hourly.mjs select
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.select.outputs.sha != ''
+        with:
+          ref: ${{ steps.select.outputs.sha }}
+          path: npm-source
+          persist-credentials: false
+      - name: Dispatch unpublished packages with available dependencies
+        if: steps.select.outputs.sha != ''
+        env:
+          SOURCE_SHA: ${{ steps.select.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/npm-hourly.mjs dispatch
