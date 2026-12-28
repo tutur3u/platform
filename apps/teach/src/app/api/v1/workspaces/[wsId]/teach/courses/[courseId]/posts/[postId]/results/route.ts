@@ -154,7 +154,14 @@ export const PUT = withSessionAuth(async (request, context, params) => {
     // A cleared result is removed, so it is not shown as homework not done. One
     // that was already emailed stays, with nothing in it.
     const blank = new Set(
-      merged.filter(isBlank).map((result) => result.user_id)
+      merged
+        // New results decide the tick, so a cleared mark clears it too.
+        .map((result, index) => ({
+          ...result,
+          is_completed: checks[index]?.is_completed ?? result.is_completed,
+        }))
+        .filter(isBlank)
+        .map((result) => result.user_id)
     );
     const removed = new Set<string>();
     if (blank.size > 0) {

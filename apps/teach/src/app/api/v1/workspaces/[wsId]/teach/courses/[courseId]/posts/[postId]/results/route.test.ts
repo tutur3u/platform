@@ -175,9 +175,20 @@ it('refuses someone who is not in the class', async () => {
 });
 
 it('removes a cleared result, but keeps one that was emailed', async () => {
-  state.saved = [result(AN, 5), result(BINH, 5)];
+  // A saved mark counts as homework done.
+  const done = { is_completed: true };
+  state.saved = [
+    { ...result(AN, 5), ...done },
+    { ...result(BINH, 5), ...done },
+  ];
   state.emailed = [BINH];
-  expect(await save(result(AN, null), result(BINH, null))).toBe(200);
+  const { homework_results } = result(AN, null);
+  expect(
+    await save(
+      { homework_results, user_id: AN },
+      { homework_results, user_id: BINH }
+    )
+  ).toBe(200);
   expect(state.deleted).toEqual([AN]);
   expect(state.written).toMatchObject([{ is_completed: false, user_id: BINH }]);
 });
