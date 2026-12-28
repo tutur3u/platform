@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
+      - 'scripts/ci/cf-dry-worker.mjs'
       - 'apps/colab/**'
       - 'packages/multiplayer/**'
       - 'packages/internal-api/**'
@@ -18,6 +22,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
+      - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
+      - 'scripts/ci/cf-dry-worker.mjs'
       - 'apps/colab/**'
       - 'packages/multiplayer/**'
       - 'packages/internal-api/**'

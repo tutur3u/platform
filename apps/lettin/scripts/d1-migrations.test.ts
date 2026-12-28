@@ -88,7 +88,13 @@ it('applies each migration once and shares local state with fixture batches', ()
     return execFileSync(app('node_modules/.bin/cf'), args, {
       cwd,
       encoding: 'utf8',
-      env: { PATH: process.env.PATH, HOME: cwd, CI: 'true', NO_COLOR: '1' },
+      env: {
+        PATH: process.env.PATH,
+        HOME: cwd,
+        NODE_ENV: 'test',
+        CI: 'true',
+        NO_COLOR: '1',
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 15_000,
     });
