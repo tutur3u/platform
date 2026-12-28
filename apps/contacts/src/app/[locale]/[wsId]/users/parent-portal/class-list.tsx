@@ -60,7 +60,7 @@ export function shownClasses(rows: ClassRow[], filters: Filters, ticks: Ticks) {
 }
 
 const GRID =
-  'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_auto]';
+  'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_2.25rem]';
 
 export function ClassList({
   chosen,
