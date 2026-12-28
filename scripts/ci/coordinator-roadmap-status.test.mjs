@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { readRoadmap } from './coordinator-roadmap-status.mjs';
 import yamlHelper from './workflow-yaml-test-helper.js';
 
@@ -65,7 +67,7 @@ function fixture() {
     assert.equal(options.headers.Authorization, 'Bearer private-fixture');
     return Response.json(replies[url.endsWith('/production/status') ? 1 : 0]);
   }
-  return { row, lane, urls, request };
+  return { row, lane, urls, request, replies };
 }
 
 test('manual protected status dispatch has no write inputs', () => {
@@ -80,11 +82,20 @@ test('manual protected status dispatch has no write inputs', () => {
   assert.equal(job.environment, 'deploy-coordinator-production');
   assert.deepEqual(job.permissions, { contents: 'read' });
   assert.equal(job.needs, 'verify-main-reachability');
-  assert.equal(
-    job.steps.filter((step) => step.env?.DEPLOY_COORDINATOR_OPERATOR_TOKEN)
-      .length,
-    2
+  const reads = job.steps.filter(
+    (step) => step.env?.DEPLOY_COORDINATOR_OPERATOR_TOKEN
   );
+  assert.deepEqual(
+    reads.map((step) => step.env.ROADMAP_VIEW),
+    ['queue', 'production']
+  );
+  for (const step of reads) {
+    assert.equal(step.if, `inputs.view == '${step.env.ROADMAP_VIEW}'`);
+    assert.match(
+      step.run,
+      /node scripts\/ci\/coordinator-roadmap-status\.mjs\s*$/u
+    );
+  }
 });
 
 test('only status reads, exact incident keys and filtered output', async () => {
@@ -135,4 +146,48 @@ test('refuse incomplete or mismatched evidence and non-main requests', async () 
     await assert.rejects(readRoadmap({ ...env, ...override }, request));
   }
   assert.deepEqual(urls, []);
+});
+
+test('command reports filtered evidence but stops on active or uncertain work', () => {
+  const script = fileURLToPath(
+    new URL('./coordinator-roadmap-status.mjs', import.meta.url)
+  );
+  const mock =
+    'globalThis.fetch = async () => Response.json(JSON.parse(process.env.MOCK_RESPONSE));';
+  function check(view, expected, change = () => {}) {
+    const f = fixture();
+    change(f);
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'data:text/javascript,' + encodeURIComponent(mock), script],
+      {
+        encoding: 'utf8',
+        timeout: 10000,
+        env: {
+          ...env,
+          ROADMAP_VIEW: view,
+          MOCK_RESPONSE: JSON.stringify(f.replies[view === 'queue' ? 0 : 1]),
+        },
+      }
+    );
+    assert.equal(result.status, expected, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.doesNotMatch(result.stdout, /omit-this|private-fixture/u);
+    assert.ok(JSON.parse(result.stdout)[view === 'queue' ? 'roadmap' : 'lane']);
+  }
+  check('queue', 0);
+  check('production', 0);
+  check('queue', 1, ({ row }) => {
+    row.inFlight = { sha };
+  });
+  check('production', 1, ({ lane }) => {
+    lane.inFlight = { sha };
+  });
+  check('production', 1, ({ lane }) => {
+    lane.queuedCount = 1;
+    lane.queued = [{ sha }];
+  });
+  check('production', 1, ({ lane }) => {
+    lane.lastFailure.status = 'unknown';
+  });
 });
