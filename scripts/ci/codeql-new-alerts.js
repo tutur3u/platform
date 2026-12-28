@@ -172,6 +172,21 @@ async function completedMainCodeql(api, repo, sha) {
 }
 
 function ancestor(sha, base) {
+  // Main may have advanced after checkout. Missing newer objects do not
+  // disqualify an older baseline. A missing queue base is always fatal.
+  const objects = child.spawnSync(
+    'git',
+    ['cat-file', '--batch-check=%(objecttype)'],
+    {
+      input: base + '\n' + sha + '\n',
+      encoding: 'utf8',
+    }
+  );
+  if (objects.status !== 0) throw new Error('Cannot inspect queue objects');
+  const [baseType, candidateType] = objects.stdout.trimEnd().split('\n');
+  if (baseType !== 'commit') throw new Error('Missing queue base');
+  if (candidateType === sha + ' missing') return false;
+  if (candidateType !== 'commit') throw new Error('Invalid baseline object');
   const check = child.spawnSync(
     'git',
     ['merge-base', '--is-ancestor', sha, base],
@@ -249,7 +264,8 @@ async function completedProducer(api, repo, analysis) {
         : null;
     };
     const analyze = step('Perform CodeQL analysis');
-    const upload = nightly ? analyze : step('Upload main CodeQL results');
+    const upload =
+      r.event === 'schedule' ? analyze : step('Upload main CodeQL results');
     if (
       analyze &&
       upload &&

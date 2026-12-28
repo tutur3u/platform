@@ -443,15 +443,22 @@ function queueHarness(
     cancelled = false,
     skipped = false,
     nightly = false,
+    manual = false,
+    early = false,
+    missingBase = false,
+    broken = false,
+    missingOnly = false,
   } = {}
 ) {
+  const before = '2026-01-01T00:58:00Z';
+  const finished = '2026-01-01T00:59:00Z';
   const workflow = nightly ? 'security-checks.yaml' : 'codeql.yml';
   const analysis = {
     category,
     id: 1,
     ref: 'refs/heads/main',
     analysis_key: '.github/workflows/' + workflow + ':analyze',
-    created_at: stamp,
+    created_at: early ? before : stamp,
   };
   const producer = {
     id: 1,
@@ -459,10 +466,10 @@ function queueHarness(
     head_sha: baseSha,
     head_branch: 'main',
     run_attempt: 1,
-    event: nightly ? 'schedule' : 'push',
+    event: manual ? 'workflow_dispatch' : nightly ? 'schedule' : 'push',
     status: 'completed',
     conclusion: cancelled ? 'cancelled' : 'success',
-    run_started_at: stamp,
+    run_started_at: before,
     updated_at: stamp,
   };
   const jobs = [
@@ -477,12 +484,12 @@ function queueHarness(
         {
           name: 'Perform CodeQL analysis',
           conclusion: skipped ? 'skipped' : 'success',
-          started_at: stamp,
-          completed_at: stamp,
+          started_at: before,
+          completed_at: manual ? finished : stamp,
         },
         {
           name: 'Upload main CodeQL results',
-          conclusion: nightly || skipped ? 'skipped' : 'success',
+          conclusion: (nightly && !manual) || skipped ? 'skipped' : 'success',
           started_at: stamp,
           completed_at: stamp,
         },
@@ -493,7 +500,14 @@ function queueHarness(
     jobs,
     analyses: empty
       ? []
-      : [[{ ...analysis, commit_sha: 'd'.repeat(40) }, analysis]],
+      : [
+          [
+            { ...analysis, commit_sha: 'e'.repeat(40) },
+            ...(missingOnly
+              ? []
+              : [{ ...analysis, commit_sha: 'd'.repeat(40) }, analysis]),
+          ],
+        ],
     baseline,
     head,
     headSha: queueSha,
@@ -504,13 +518,34 @@ function queueHarness(
         : [producer],
     },
   });
-  t.mock.method(require('node:child_process'), 'spawnSync', (_cmd, args) => ({
-    status: args[2] === baseSha && args[3] === queueBase ? 0 : 1,
-  }));
+  t.mock.method(
+    require('node:child_process'),
+    'spawnSync',
+    (_cmd, args, options) => {
+      if (args[0] === 'cat-file') {
+        const [base, sha] = options.input.split('\n');
+        assert.equal(base, queueBase);
+        const type = sha === 'e'.repeat(40) ? sha + ' missing' : 'commit';
+        return {
+          status: broken ? 128 : 0,
+          stdout:
+            (missingBase ? base + ' missing' : 'commit') + '\n' + type + '\n',
+        };
+      }
+      return { status: args[2] === baseSha && args[3] === queueBase ? 0 : 1 };
+    }
+  );
   return run;
 }
 for (const [label, options] of [
   ['missing baseline', { empty: true }],
+  ['missing candidates only', { missingOnly: true }],
+  ['broken repository', { broken: true }],
+  ['missing base commit', { missingBase: true }],
+  [
+    'manual wrapper timestamp before upload',
+    { nightly: true, manual: true, early: true },
+  ],
   ['empty baseline', { baseline: { runs: [] } }],
   ['empty head', { head: { runs: [] } }],
   [
@@ -588,3 +623,10 @@ for (const count of [0, 1]) {
     }
   );
 }
+
+test('manual wrapper uses its separate upload after skipping a missing candidate', async (t) => {
+  const run = queueHarness(t, { nightly: true, manual: true });
+  await main(queueArgs(run.dir));
+  assert.equal(run.output(), `compared ${baseSha} ${queueSha} ${category} 0`);
+  assert.ok(run.requests.every((url) => !url.includes('e'.repeat(40))));
+});
