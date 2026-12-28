@@ -2,8 +2,10 @@ import { createHash, createPublicKey } from 'node:crypto';
 
 // Only the private owner build can include these reviewed digests. One binds
 // the exact public configuration, the other the arm64 program before signing.
-export const OWNER_POLICY: string | null = null;
-export const OWNER_AGE: string | null = null;
+export const OWNER_POLICY: string | null =
+  'ae7af8cd021f4ccd30c333bfef1cf075bc94703ff8ac815c60e94aaab98c01f0';
+export const OWNER_AGE: string | null =
+  '07af3c9eb6db71ff3a59ab89a08fa7af08bd80bbf4d8295b1c5fe0a61de2dc81';
 
 export type PublicFeed = {
   repository: string;
