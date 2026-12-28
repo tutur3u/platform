@@ -62,8 +62,22 @@ test('enrollment needs fresh consent and shows only the public pair', async (t) 
     hooks.deregister();
     Reflect.deleteProperty(globalThis, 'enrollmentFixture');
   });
-  const { enrollDevice } =
+  const { enrollDevice, explainEnrollment } =
     await import('../src/main/private-update/settings.ts');
+  const parent = { isDestroyed: () => false } as BaseWindow;
+  const explain = () => explainEnrollment(parent, 'draft', false);
+  const notice = explain();
+  assert.equal(boxes.length, 1);
+  {
+    const duplicate = explain();
+    setLocked(true);
+    await Promise.all([notice, duplicate, explain()]);
+  }
+  assert.equal(boxes.length, 1);
+  assert.equal(boxes[0]?.signal?.aborted, true);
+  assert.equal(calls, 0);
+  setLocked(false);
+  boxes.length = 0;
   const open = (vi = false) =>
     enrollDevice({} as BaseWindow, vi, () => current);
   await open();
