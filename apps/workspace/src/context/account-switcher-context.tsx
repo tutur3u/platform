@@ -15,7 +15,11 @@ import {
   switchWebAccountWithInternalApi,
   updateCurrentWebAccountWithInternalApi,
 } from '@tuturuuu/internal-api/auth';
-import { announceSessionEnding } from '@tuturuuu/utils/session-events';
+import { useTranslations } from 'next-intl';
+import {
+  announceLogoutRecovery,
+  announceSessionEnding,
+} from '@tuturuuu/utils/session-events';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   createContext,
@@ -103,9 +107,15 @@ function getRedirectTarget(response: AccountOperationResult) {
     : null;
 }
 
+async function retryDeviceLogout() {
+  await logoutAllWebAccountsWithInternalApi();
+  window.location.reload();
+}
+
 export function AccountSwitcherProvider({
   children,
 }: AccountSwitcherProviderProps): JSX.Element {
+  const t = useTranslations();
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -340,9 +350,21 @@ export function AccountSwitcherProvider({
       // Storage can throw SecurityError. Server revocation still has to run.
     }
 
-    const response = await logoutAllMutation.mutateAsync();
+    const response = await logoutAllMutation
+      .mutateAsync()
+      .catch((error: unknown) => {
+        // The bridge has retired Settings. Keep only the recovery action in
+        // the document shell, without retaining the outgoing account list.
+        announceLogoutRecovery({
+          message: t('account_switcher.logout_all_error'),
+          retryLabel: t('account_switcher.logout_all_retry'),
+          pendingLabel: t('account_switcher.please_wait'),
+          retry: retryDeviceLogout,
+        });
+        throw error;
+      });
     await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutAllMutation, navigateAfterMutation]);
+  }, [logoutAllMutation, navigateAfterMutation, t]);
 
   const refreshAccounts = useCallback(async () => {
     await invalidateAccounts();
