@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { devChanged, green, published, schedule } from './npm-hourly.mjs';
+import {
+  advances,
+  devChanged,
+  green,
+  lastPublished,
+  newestGreen,
+  published,
+  schedule,
+} from './npm-hourly.mjs';
 import workspaces from './package-release-workspaces.js';
 
 const sha = 'a'.repeat(40);
@@ -20,15 +28,21 @@ test('catalog covers every stable publisher and each remains manual', () => {
     const yaml = readFileSync(`.github/workflows/${file}`, 'utf8');
     assert.match(yaml, /^  workflow_dispatch:/m);
     assert.doesNotMatch(yaml, /^  (push|schedule):/m);
-    assert.match(yaml, /inputs.source_sha [!=]= github.sha/);
+    assert.ok(yaml.includes('uses: ./.github/workflows/npm-source.yaml'));
+    assert.ok(yaml.includes('publisher: ' + file));
+    assert.match(yaml, /needs: (?:\[check-ci, verify-source\]|verify-source)/);
+    for (const checkout of yaml.split('uses: actions/checkout@').slice(1)) {
+      assert.ok(
+        checkout
+          .split('\n      - ')[0]
+          .includes('ref: ${{ inputs.source_sha || github.sha }}')
+      );
+    }
   }
 });
 
 test('stale, missing, failed and skipped CI never admits a release', () => {
-  assert.equal(
-    green(sha, () => ({ sha: other })),
-    false
-  );
+  assert.throws(() => green(sha, () => ({ sha: other })));
   for (const runs of [
     [],
     [{ head_sha: sha, status: 'completed', conclusion: 'failure' }],
@@ -67,6 +81,7 @@ function fixture() {
   );
   const options = {
     sha,
+    history: (file) => (file === 'release-sdk-dev.yaml' ? sha : null),
     packages,
     dependencies: ({ name }) =>
       name === 'consumer' ? [{ packageName: 'dep' }] : [],
@@ -143,14 +158,18 @@ test('SDK dev compares SDK and qualification inputs across successful releases',
       ),
     };
   };
-  assert.equal(devChanged(sha, api), false);
+  assert.equal(devChanged(sha, api, other), false);
   assert.equal(
-    devChanged(sha, (path) => {
-      const result = api(path);
-      if (path === `git/trees/${sha}`) result.tree[0].sha = 'updated';
-      if (path === 'git/trees/updated') result.tree[3].sha = 'updated-sdk';
-      return result;
-    }),
+    devChanged(
+      sha,
+      (path) => {
+        const result = api(path);
+        if (path === `git/trees/${sha}`) result.tree[0].sha = 'updated';
+        if (path === 'git/trees/updated') result.tree[3].sha = 'updated-sdk';
+        return result;
+      },
+      other
+    ),
     true
   );
 });
@@ -234,4 +253,87 @@ test('disabled workflows and exhausted retries leave other packages eligible', a
   assert.deepEqual(sent, ['release-independent-package.yaml']);
   assert.equal(summary.length, 1);
   assert.match(summary[0], /dep@1\.0\.0/);
+});
+
+test('newest verified first parent wins over a pending tip and merged side branch', () => {
+  const side = 'c'.repeat(40);
+  const parent = () => ({ sha, parents: [{ sha: other }, { sha: side }] });
+  assert.equal(
+    newestGreen(sha, parent, (ref) => ref !== sha),
+    other
+  );
+  assert.equal(
+    newestGreen(sha, parent, () => true),
+    sha
+  );
+  assert.equal(
+    newestGreen(
+      sha,
+      () => ({ sha, parents: [] }),
+      () => false
+    ),
+    null
+  );
+  assert.throws(
+    () =>
+      newestGreen(
+        sha,
+        () => {
+          throw Error('offline');
+        },
+        () => false
+      ),
+    /offline/
+  );
+});
+
+test('publication history ignores skipped publishers and tracks the actual source', () => {
+  const api = (path) => {
+    if (path.endsWith('jobs?per_page=100'))
+      return {
+        total_count: 1,
+        jobs: [
+          {
+            name: 'publish-npm',
+            conclusion: path.includes('/2/') ? 'skipped' : 'success',
+          },
+        ],
+      };
+    return {
+      total_count: 2,
+      workflow_runs: [2, 1].map((id) => ({
+        id,
+        status: 'completed',
+        event: 'workflow_dispatch',
+        head_sha: sha,
+        display_title: 'npm source ' + (id === 2 ? sha : other),
+      })),
+    };
+  };
+  assert.equal(lastPublished('release-sdk-package.yaml', api), other);
+  assert.equal(advances(other, other, api), false);
+  for (const status of ['behind', 'identical', 'diverged', 'ahead']) {
+    assert.equal(
+      advances(other, sha, () => ({
+        status,
+        merge_base_commit: { sha: other },
+        behind_by: 0,
+        ahead_by: 1,
+      })),
+      status === 'ahead'
+    );
+  }
+});
+
+test('dispatch keeps the selected SHA when main is ahead and rejects repeats', async () => {
+  const { options, sent } = fixture();
+  const api = options.api;
+  options.tip = other;
+  options.api = (path, ...args) =>
+    path === 'commits/main' ? { sha: other } : api(path, ...args);
+  await schedule(options);
+  assert.equal(sent.length, 2);
+  sent.length = 0;
+  await schedule({ ...options, history: () => sha });
+  assert.deepEqual(sent, []);
 });

@@ -111,6 +111,10 @@ export async function checkForwardLease({
     const delay = Number.isSafeInteger(retryAfterSeconds)
       ? retryAfterSeconds * 1000
       : 0;
+    if (delay > 0 && !fenced() && now() + delay + 3000 >= until)
+      log(
+        `Deploy coordinator check: ${reason} asks for a ${retryAfterSeconds}s wait with ${Math.floor((until - now()) / 1000)}s left; refusing this release.`
+      );
     if (
       attempt >= 3 ||
       response.status !== 403 ||

@@ -1,3 +1,5 @@
+// First of all, as in `cli.ts`: from a checkout this file is a program of its own.
+import '../net/offline';
 import { LumenError } from '../errors';
 import { standalone } from '../standalone';
 import { countdown } from './awake';

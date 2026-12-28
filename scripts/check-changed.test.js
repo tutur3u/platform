@@ -425,6 +425,8 @@ test('REV-6467-8: hook refuses untracked inputs in selected reverse dependents',
         '--',
         'packages/shared',
         'apps/consumer',
+        'scripts/check-retired-ai-models.js',
+        'packages/ai/src/credits/retired-models.json',
       ],
     ]);
     if (refused) assert.ok(logs.join('\n').includes(untracked));

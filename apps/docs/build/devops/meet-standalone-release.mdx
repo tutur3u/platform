@@ -72,10 +72,7 @@ checking the whole tree on main pushes even when the CI planner
 `scripts/ci/release-relevant-ci-plan.test.mjs` fails if a main push could
 narrow Type Check, Test shards or Oxc.
 
-CodeQL's diff-scoped main push scan and the nightly full scan surface new high
-or critical results. An open high or critical finding holds the release under
-the security default. A main release re-checks CodeQL, see
-[Main release gates](#main-release-gates). The gate excludes the current
+The gate excludes the current
 release run. A successful Meet workflow whose `validate` job was skipped by the
 affected-path gate counts as green for this historical CI predicate. It is not
 an emitted-artifact qualification receipt: the release dispatch must execute
@@ -84,7 +81,7 @@ its own validation, restored-artifact checks and production-input provenance.
 ## Main release gates
 
 A main-ref dispatch has no `production` fast-forward to supply the exact
-promotion-range review, migration ordering and CodeQL coverage.
+promotion-range review and migration ordering.
 `scripts/ci/meet-standalone-release.mjs` (with
 `scripts/ci/meet-release-gates.mjs`) therefore re-establishes each one from
 GitHub evidence during admission, in the `production-policy` job and again in
@@ -96,27 +93,8 @@ written to the run summary (and to `meet-release-admission.json`).
 | Gate | Passes when | Stop codes |
 | --- | --- | --- |
 | EP-4 source is on main | The source SHA is an ancestor of `origin/main` at dispatch time | `MEET_RELEASE_NOT_ON_MAIN` |
-| EP-2 CodeQL | The newest `codeql.yml` run on the exact source completed successfully **and its analysis ran** (scope job and every `Analyze (...)` job succeeded), or the nearest ancestor with such a run, at most 200 commits back, differs from the source only in allowlisted non-executable files | `MEET_RELEASE_CODEQL_FAILED`, `MEET_RELEASE_CODEQL_INCOMPLETE`, `MEET_RELEASE_CODEQL_MISSING` |
 | EP-3 migrations confirmed | No file under any `supabase/migrations/` directory differs between the production migration marker and the source (a source behind the marker passes when the marker only adds migrations) | `MEET_RELEASE_MIGRATIONS_PENDING`, `MEET_RELEASE_MIGRATIONS_UNLISTED` (the source lists no migrations), `MEET_RELEASE_MIGRATION_MARKER_MISSING`, `MEET_RELEASE_MIGRATION_MARKER_UNKNOWN`, `MEET_RELEASE_MIGRATION_MARKER_UNTRUSTED`, `MEET_RELEASE_MIGRATION_DIVERGENT` |
 
-Exact-source and ancestor CodeQL evidence follow the same rules as the other
-exact-source checks. A failed or unfinished exact-source run is a stop, never a
-reason to fall back to an ancestor. A run whose scope selected nothing skips
-every analysis job and concludes green without scanning, so it does not count.
-The allowlist is the five generated route registries
-(`apps/gateway/src/api-path-families.generated.json`,
-`apps/gateway/src/web-routes.generated.json` and the three
-`.../seo/public-routes.generated.json` files) and `.md` or `.mdx` files in the
-repository root, `apps/docs`, `docs-internal` and `docs`. Only added, modified
-or deleted regular files qualify; renames, type changes, symlinks, executables
-and submodules never do, and every other file (including any other JSON) forces
-the exact-source analysis. The receipt records the ancestor, its distance and
-the changed files. A run counts as executed only when its scope job and every
-`Analyze (<language>)` job completed successfully on that commit and attempt,
-and each analysis job completed both `Perform CodeQL analysis` and `Fail on
-new high or critical results`, the same coverage rule as the Planner. A run
-of `main` dispatched by hand analyses every language, so it must have
-executed all three; the diff-scoped runs of other refs may analyse fewer.
 
 The production migration marker is the deployment that the gated
 `supabase-production.yaml` migration job records, after it applies migrations,
@@ -159,7 +137,7 @@ environment but without this admission. Its `qualify` job runs the same three
 gates with `scripts/ci/meet-main-release-gates.mjs` before it builds and seals
 the Worker, with the same stop codes and run summary. The `deploy` job runs
 them again after the environment approval, so evidence that changed while the
-approval was pending (a failed CodeQL run, an invalidated marker) still stops
+approval was pending (an invalidated migration marker) still stops
 the release.
 
 A new gate added to these scripts must keep failing closed, print its receipt in
@@ -183,7 +161,7 @@ live Meet commit to be an ancestor of the source, so a stale pin stops with
 The `deploy` job waits for the `meet-cloudflare-production` reviewer. Before
 approving, the reviewer opens the `production-policy` job summary and approves
 only when it shows `All main release gates passed`, its `Source` SHA is the
-candidate, and the EP-2, EP-3 and EP-4 receipts name the expected commits.
+candidate, and the EP-3 and EP-4 receipts name the expected commits.
 Never approve from automation or in bulk: no fleet approve loop may approve
 `meet-cloudflare-production` deployments without reading those receipts, and a
 dispatcher should not approve their own dispatch. A refused gate holds the

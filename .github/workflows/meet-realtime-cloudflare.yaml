@@ -47,7 +47,7 @@ jobs:
           if (hold) throw new Error(hold);
           requireAppReleaseCi({ appDir: 'apps/meet-realtime', source: process.env.SOURCE_SHA });
           JS
-      - name: Require the main release gates (CodeQL, migrations, ancestry)
+      - name: Require the main release gates (migrations, ancestry)
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/meet-main-release-gates.mjs

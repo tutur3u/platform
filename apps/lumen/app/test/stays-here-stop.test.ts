@@ -31,6 +31,20 @@ describe('a real connection', () => {
     return { state, outgoing, send: outgoing.through(undefined), url: `http://127.0.0.1:${server.port}/`, stop: () => { state.here = true; outgoing.stop(); } };
   }
 
+  test('a prepared request is refused after the project becomes local only', async () => {
+    let received = 0;
+    const { send, url, stop } = setup(() => {
+      received++;
+      return new Response('received');
+    });
+    const request = () => send(url, { method: 'POST', body: 'synthetic note' });
+    expect(await (await request()).text()).toBe('received');
+    expect(received).toBe(1);
+    stop();
+    await expect(request()).rejects.toMatchObject({ code: 'project_stays_here' });
+    expect(received).toBe(1);
+  });
+
   test('ends in the middle of an upload, and the rest never arrives', async () => {
     const got = { bytes: 0, whole: false };
     let gone = false;

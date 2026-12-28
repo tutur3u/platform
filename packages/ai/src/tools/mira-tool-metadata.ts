@@ -1,6 +1,14 @@
 import type { PermissionId } from '@tuturuuu/types';
 import type { MiraToolName } from './mira-tool-names';
 
+/**
+ * Tools that cannot do their work at the moment. They are neither offered nor
+ * found by discovery, so Mira never announces a result it cannot deliver.
+ */
+export const MIRA_UNAVAILABLE_TOOLS: ReadonlySet<MiraToolName> = new Set([
+  'create_image',
+]);
+
 export const MIRA_TOOL_DIRECTORY: Record<MiraToolName, string> = {
   select_tools: 'Activate a small working set of tools',
   search_tools: 'Discover tools and domain guidance for an operation',

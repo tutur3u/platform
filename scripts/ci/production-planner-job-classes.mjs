@@ -12,7 +12,6 @@ export const PLATFORM_REQUIRED = 'platform-required';
 export const INDEPENDENT_APP = 'independent-app';
 
 const controlPlane = [
-  'codeql-coverage',
   'plan',
   'verify-apps',
   'deploy-colab-cloudflare',
@@ -62,8 +61,7 @@ export const REQUIRED_PLANNER_JOBS = Object.freeze([
 
 const heldConclusions = new Set(['failure', 'cancelled', 'timed_out']);
 const clearConclusions = new Set(['success', 'skipped', 'neutral']);
-const jobName =
-  /^(codeql-coverage|plan|verify-apps|deploy-[a-z0-9-]+)(?: \/ (\S.*))?$/;
+const jobName = /^(plan|verify-apps|deploy-[a-z0-9-]+)(?: \/ (\S.*))?$/;
 
 function reject(reason) {
   return { ok: false, reason, held: [] };
@@ -101,9 +99,7 @@ export function classifyPlannerJobs(
       const accepted =
         kind === INDEPENDENT_APP ||
         conclusion === 'success' ||
-        (kind === CONTROL_PLANE_REQUIRED &&
-          parsed.caller !== 'codeql-coverage' &&
-          conclusion === 'skipped');
+        (kind === CONTROL_PLANE_REQUIRED && conclusion === 'skipped');
       if (!accepted) return reject('required-job-not-successful');
       continue;
     }

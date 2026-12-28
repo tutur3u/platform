@@ -1,0 +1,353 @@
+{
+  "about": "AI models that providers have switched off, or will. scripts/check-retired-ai-models.js fails when code names a model whose state is off. States: off = requests fail; rerouted = the provider answers with another model; aliased = our own code swaps the name before the request; ending = still works, ends on the date.",
+  "sources": {
+    "google": "https://ai.google.dev/gemini-api/docs/deprecations",
+    "openai": "https://platform.openai.com/docs/deprecations"
+  },
+  "checked": "2026-12-26",
+  "models": [
+    {
+      "name": "gemini-2.0-flash",
+      "provider": "google",
+      "ends": "2026-06-01",
+      "state": "off",
+      "replacement": "gemini-2.5-flash-lite"
+    },
+    {
+      "name": "gemini-2.0-flash-001",
+      "provider": "google",
+      "ends": "2026-06-01",
+      "state": "off",
+      "replacement": "gemini-2.5-flash-lite"
+    },
+    {
+      "name": "gemini-2.0-flash-lite",
+      "provider": "google",
+      "ends": "2026-06-01",
+      "state": "off",
+      "replacement": "gemini-2.5-flash-lite"
+    },
+    {
+      "name": "gemini-2.0-flash-lite-001",
+      "provider": "google",
+      "ends": "2026-06-01",
+      "state": "off",
+      "replacement": "gemini-2.5-flash-lite"
+    },
+    {
+      "name": "gemini-2.0-flash-lite-preview",
+      "provider": "google",
+      "ends": "2025-12-09",
+      "state": "off",
+      "replacement": "gemini-2.5-flash-lite"
+    },
+    {
+      "name": "gemini-2.0-flash-lite-preview-02-05",
+      "provider": "google",
+      "ends": "2025-12-09",
+      "state": "off",
+      "replacement": "gemini-2.5-flash-lite"
+    },
+    {
+      "name": "gemini-2.0-flash-live-001",
+      "provider": "google",
+      "ends": "2025-12-09",
+      "state": "off",
+      "replacement": "gemini-4-live"
+    },
+    {
+      "name": "gemini-2.0-flash-preview-image-generation",
+      "provider": "google",
+      "ends": "2025-11-14",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "gemini-2.5-flash",
+      "provider": "google",
+      "ends": "2026-12-01",
+      "state": "rerouted",
+      "replacement": "gemini-3.5-flash-lite"
+    },
+    {
+      "name": "gemini-2.5-flash-image",
+      "provider": "google",
+      "ends": "2027-03-15",
+      "state": "ending",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "gemini-2.5-flash-image-preview",
+      "provider": "google",
+      "ends": "2026-01-15",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "gemini-2.5-flash-lite-preview-09-2025",
+      "provider": "google",
+      "ends": "2026-03-31",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite"
+    },
+    {
+      "name": "gemini-2.5-flash-preview-05-20",
+      "provider": "google",
+      "ends": "2025-11-18",
+      "state": "off",
+      "replacement": "gemini-3.6-flash"
+    },
+    {
+      "name": "gemini-2.5-flash-preview-09-2025",
+      "provider": "google",
+      "ends": "2026-02-17",
+      "state": "off",
+      "replacement": "gemini-3.5-flash-lite"
+    },
+    {
+      "name": "gemini-2.5-flash-preview-tts",
+      "provider": "google",
+      "ends": "2027-01-30",
+      "state": "ending",
+      "replacement": "gemini-3.8-flash-tts"
+    },
+    {
+      "name": "gemini-2.5-pro",
+      "provider": "google",
+      "ends": "2026-12-01",
+      "state": "rerouted",
+      "replacement": "gemini-3.8-flash"
+    },
+    {
+      "name": "gemini-2.5-pro-preview-03-25",
+      "provider": "google",
+      "ends": "2025-12-02",
+      "state": "off",
+      "replacement": "gemini-3.8-flash"
+    },
+    {
+      "name": "gemini-2.5-pro-preview-05-06",
+      "provider": "google",
+      "ends": "2025-12-02",
+      "state": "off",
+      "replacement": "gemini-3.8-flash"
+    },
+    {
+      "name": "gemini-2.5-pro-preview-06-05",
+      "provider": "google",
+      "ends": "2025-12-02",
+      "state": "off",
+      "replacement": "gemini-3.8-flash"
+    },
+    {
+      "name": "gemini-2.5-pro-preview-tts",
+      "provider": "google",
+      "ends": "2027-01-30",
+      "state": "ending",
+      "replacement": "gemini-3.8-flash-tts"
+    },
+    {
+      "name": "gemini-3-pro-image-preview",
+      "provider": "google",
+      "ends": "2026-06-25",
+      "state": "off",
+      "replacement": "gemini-3-pro-image"
+    },
+    {
+      "name": "gemini-3-pro-preview",
+      "provider": "google",
+      "ends": "2026-03-09",
+      "state": "off",
+      "replacement": "gemini-3.1-pro-preview"
+    },
+    {
+      "name": "gemini-3.1-flash-image-preview",
+      "provider": "google",
+      "ends": "2026-06-25",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-image"
+    },
+    {
+      "name": "gemini-3.1-flash-lite",
+      "provider": "google",
+      "ends": "2027-05-07",
+      "state": "ending",
+      "replacement": "gemini-3.5-flash-lite"
+    },
+    {
+      "name": "gemini-3.1-flash-lite-preview",
+      "provider": "google",
+      "ends": "2026-05-25",
+      "state": "aliased",
+      "replacement": "gemini-3.1-flash-lite"
+    },
+    {
+      "name": "gemini-3.1-flash-tts-preview",
+      "provider": "google",
+      "ends": "2027-01-30",
+      "state": "ending",
+      "replacement": "gemini-3.8-flash-tts"
+    },
+    {
+      "name": "gemini-embedding-2-preview",
+      "provider": "google",
+      "ends": "2026-11-06",
+      "state": "rerouted",
+      "replacement": "gemini-embedding-2"
+    },
+    {
+      "name": "gemini-live-2.5-flash-preview",
+      "provider": "google",
+      "ends": "2025-12-09",
+      "state": "off",
+      "replacement": "gemini-4-live"
+    },
+    {
+      "name": "imagen-3.0-generate-002",
+      "provider": "google",
+      "ends": "2025-11-10",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "imagen-4.0-fast-generate-001",
+      "provider": "google",
+      "ends": "2026-08-17",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "imagen-4.0-generate-001",
+      "provider": "google",
+      "ends": "2026-08-17",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "imagen-4.0-generate-preview-06-06",
+      "provider": "google",
+      "ends": "2026-02-17",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "imagen-4.0-ultra-generate-001",
+      "provider": "google",
+      "ends": "2026-08-17",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "imagen-4.0-ultra-generate-preview-06-06",
+      "provider": "google",
+      "ends": "2026-02-17",
+      "state": "off",
+      "replacement": "gemini-3.1-flash-lite-image"
+    },
+    {
+      "name": "text-embedding-004",
+      "provider": "google",
+      "ends": "2026-01-14",
+      "state": "off",
+      "replacement": "gemini-embedding-2"
+    },
+    {
+      "name": "tts-1-hd",
+      "provider": "openai",
+      "ends": "2027-01-06",
+      "state": "ending",
+      "replacement": null
+    }
+  ],
+  "exceptions": [
+    {
+      "file": "apps/admin/src/app/api/v1/admin/ai-credits/allocations/route.ts",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    },
+    {
+      "file": "apps/backend/src/admin_ai_credits_allocations.rs",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    },
+    {
+      "file": "apps/backend/src/hive_ai_credits.rs",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    },
+    {
+      "file": "apps/backend/src/workspaces_ai_credits.rs",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    },
+    {
+      "file": "apps/calendar/src/app/api/v1/calendar/audio/route.ts",
+      "models": ["gemini-2.0-flash"],
+      "reason": "Replaced by a separate change to Calendar."
+    },
+    {
+      "file": "apps/calendar/src/app/api/v1/calendar/image/route.ts",
+      "models": ["gemini-2.0-flash"],
+      "reason": "Replaced by a separate change to Calendar."
+    },
+    {
+      "file": "apps/database/scripts/post-reset-ai-credits.js",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    },
+    {
+      "file": "apps/external/src/app/types/client-page.tsx",
+      "models": ["gemini-2.0-flash-001"],
+      "reason": "Sample data on a type demo page; sends nothing."
+    },
+    {
+      "file": "apps/hive/src/lib/hive/ai.ts",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    },
+    {
+      "file": "apps/web/src/app/[locale]/(dashboard)/[wsId]/ai/executions/utils/cost-calculator.ts",
+      "models": ["gemini-2.0-flash", "gemini-2.0-flash-lite"],
+      "reason": "Price table for past runs; sends nothing."
+    },
+    {
+      "file": "apps/web/src/lib/cite/ai/provider.ts",
+      "models": ["gemini-3-pro-preview"],
+      "reason": "Thinking settings by model name; sends nothing."
+    },
+    {
+      "file": "apps/workspace/src/app/[locale]/(dashboard)/[wsId]/ai/executions/utils/cost-calculator.ts",
+      "models": ["gemini-2.0-flash", "gemini-2.0-flash-lite"],
+      "reason": "Price table for past runs; sends nothing."
+    },
+    {
+      "file": "packages/ai/oracles/ai-admission-model.ts",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    },
+    {
+      "file": "packages/ai/src/chat/google/reasoning-settings.ts",
+      "models": [
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
+        "gemini-3-pro-preview"
+      ],
+      "reason": "Thinking settings by model name; sends nothing."
+    },
+    {
+      "file": "packages/ai/src/credits/resolve-plan-model.ts",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    },
+    {
+      "file": "packages/ai/src/generate/models.ts",
+      "models": ["gemini-2.0-flash", "gemini-2.0-flash-lite"],
+      "reason": "Names that access keys carry; a running model answers them."
+    },
+    {
+      "file": "packages/payment-core/src/ai-credits-helper.ts",
+      "models": ["imagen-4.0-fast-generate-001", "imagen-4.0-generate-001"],
+      "reason": "Default picture model of a plan; changes together with the new picture price."
+    }
+  ]
+}

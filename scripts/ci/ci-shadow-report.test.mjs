@@ -82,7 +82,7 @@ test('compares each plan with the runs GitHub started', () => {
     report.workflows.map((row) => row.workflow),
     [
       'calendar-cloudflare.yaml',
-      'codeql.yml',
+      'cron-control-cloudflare.yaml',
       'mobile.yaml',
       'tsrs-shadow.yaml',
       'type-check.yaml',
@@ -100,7 +100,11 @@ test('compares each plan with the runs GitHub started', () => {
     missed: 0,
     unplanned: 0,
   });
-  assert.equal(rows['codeql.yml']['not-started'], 1, 'dispatch runs ignored');
+  assert.equal(
+    rows['cron-control-cloudflare.yaml']['not-started'],
+    1,
+    'dispatch runs ignored'
+  );
   assert.equal(rows['mobile.yaml'].missed, 1);
   assert.equal(rows['type-check.yaml'].cancelled, 1);
   assert.equal(rows['tsrs-shadow.yaml'].unplanned, 1);

@@ -355,20 +355,11 @@ test('workflow remote-cache credentials stay narrow and untrusted jobs get none'
       `${workflowName} must not persist remote credentials through GITHUB_ENV`
     );
 
-    const writerLines = workflow
-      .split('\n')
-      .filter((line) => /\bTURBO_CACHE_GHA_TOKEN\b/iu.test(line));
-    assert.equal(
-      writerLines.length,
-      workflowName === 'turbo-unit-tests.yaml' ? 3 : 0,
+    assert.doesNotMatch(
+      workflow,
+      /\b(?:TURBO_CACHE_GHA_TOKEN|TURBO_REMOTE_CACHE_SIGNATURE_KEY)\b/u,
       workflowName
     );
-    for (const line of writerLines) {
-      assert.match(
-        line,
-        /^\s+token: .*needs\.cache-gate\.outputs\.trusted == 'true' && secrets\.TURBO_CACHE_GHA_TOKEN \|\| '' \}\}$/u
-      );
-    }
     for (const line of workflow.split('\n')) {
       if (
         !line.includes('token:') ||
@@ -388,15 +379,6 @@ test('workflow remote-cache credentials stay narrow and untrusted jobs get none'
           workflow.slice(0, workflow.indexOf('\njobs:')),
           /\bpull_request\b/u,
           `${workflowName} must not expose an unconditional cache token to PR jobs`
-        );
-        continue;
-      }
-
-      if (workflowName === 'turbo-unit-tests.yaml') {
-        assert.match(
-          line,
-          /needs\.cache-gate\.outputs\.trusted == 'true' && secrets\.TURBO_CACHE_GHA_TOKEN \|\| ''/u,
-          `${workflowName} must bind the token after the exact-ref cache gate`
         );
         continue;
       }

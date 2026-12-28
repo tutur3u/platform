@@ -1,0 +1,99 @@
+name: Verify disabled cache service
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: turbo-cache-closed-check
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'tutur3u/platform' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.TURBO_SNAPSHOT_TRANSFER != 'enabled' && vars.TURBO_PILOT_PUBLIC_KEY == '' &&
+      ((vars.TURBO_SNAPSHOT_PROBE_RUN != '' && vars.TURBO_DENIAL_RUN == '' &&
+        github.run_number == vars.TURBO_SNAPSHOT_PROBE_RUN) ||
+        (vars.TURBO_DENIAL_RUN != '' && vars.TURBO_SNAPSHOT_PROBE_RUN == '' &&
+        github.run_number == vars.TURBO_DENIAL_RUN))
+    runs-on: ubuntu-latest
+    environment: turbo-cache-main
+    timeout-minutes: 10
+    steps:
+      - name: Allow time for the approved verification window
+        run: sleep 240
+      - name: Verify denied status requests
+        if: vars.TURBO_DENIAL_RUN != '' && github.run_number == vars.TURBO_DENIAL_RUN
+        env:
+          EXPIRED_ID: ${{ secrets.TURBO_DENIAL_ID }}
+          EXPIRED_SECRET: ${{ secrets.TURBO_DENIAL_SECRET }}
+          EXPIRED_AT: ${{ vars.TURBO_DENIAL_EXPIRES_AT }}
+        run: |
+          node <<'JS'
+          (async () => {
+            const { EXPIRED_ID, EXPIRED_SECRET, EXPIRED_AT } = process.env;
+            if (!EXPIRED_ID || !EXPIRED_SECRET || !(Date.parse(EXPIRED_AT) < Date.now())) throw new Error();
+            const url = 'https://cache.tuturuuu.com/v8/artifacts/status';
+            const rays = new Set();
+            for (const [kind, id, secret] of [
+              ['absent'],
+              ['invalid', 'invalid.access', 'invalid'],
+              ['expired', EXPIRED_ID, EXPIRED_SECRET],
+            ]) {
+              const response = await fetch(url, {
+                redirect: 'manual',
+                signal: AbortSignal.timeout(15000),
+                headers: id ? { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret } : {},
+              });
+              const ray = response.headers.get('cf-ray') || '';
+              await response.body?.cancel();
+              if (!/^[a-f0-9]{16}-[A-Z]{3}$/.test(ray) || rays.has(ray)) throw new Error();
+              rays.add(ray);
+              console.log(kind, response.status, ray);
+              if (![401, 403].includes(response.status)) throw new Error();
+            }
+          })().catch(() => {
+            console.error('Denial proof unavailable');
+            process.exitCode = 1;
+          });
+          JS
+      - name: Verify the disabled response
+        if: vars.TURBO_SNAPSHOT_PROBE_RUN != '' && github.run_number == vars.TURBO_SNAPSHOT_PROBE_RUN
+        env:
+          ACCESS_ID: ${{ secrets.TURBO_SNAPSHOT_ACCESS_ID }}
+          ACCESS_SECRET: ${{ secrets.TURBO_SNAPSHOT_ACCESS_SECRET }}
+        run: |
+          node <<'JS'
+          (async () => {
+            const { ACCESS_ID, ACCESS_SECRET } = process.env;
+            if (!ACCESS_ID || !ACCESS_SECRET) throw new Error();
+            const url = 'https://cache.tuturuuu.com/v8/artifacts/status';
+            const denial = await fetch(url, {
+              redirect: 'manual',
+              signal: AbortSignal.timeout(15000),
+            });
+            const firstRay = denial.headers.get('cf-ray') || '';
+            const validFirst = /^[a-f0-9]{16}-[A-Z]{3}$/.test(firstRay);
+            console.log('Unauthenticated status', denial.status, 'Ray', validFirst ? firstRay : 'missing');
+            await denial.body?.cancel();
+            if (!validFirst || ![401, 403].includes(denial.status)) throw new Error();
+            const response = await fetch(url, {
+              redirect: 'manual',
+              signal: AbortSignal.timeout(15000),
+              headers: {
+                'CF-Access-Client-Id': ACCESS_ID,
+                'CF-Access-Client-Secret': ACCESS_SECRET,
+              },
+            });
+            const ray = response.headers.get('cf-ray') || '';
+            const valid = /^[a-f0-9]{16}-[A-Z]{3}$/.test(ray);
+            console.log('Status', response.status, 'Ray', valid ? ray : 'missing');
+            const ok = valid && ray !== firstRay && response.status === 200 &&
+              (await response.text()) === '{"status":"disabled"}';
+            console.log('Disabled response', ok ? 'verified' : 'failed');
+            if (!ok) process.exitCode = 1;
+          })().catch(() => {
+            console.error('Cache verification unavailable');
+            process.exitCode = 1;
+          });
+          JS

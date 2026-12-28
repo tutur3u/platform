@@ -76,6 +76,23 @@ describe('the request itself', () => {
   }
   const signal = new AbortController().signal;
 
+  test('a prepared chat uses the destination and secrets at send time', async () => {
+    const { got, generator } = made();
+    let remote = false;
+    const send = await withoutKeys(generator, () => remote).prepareText!('m');
+    const value = 'invented-' + crypto.randomUUID();
+    const input: TextInput = { system: value, messages: [{ role: 'user', content: value }], signal };
+    knownSecret(value);
+    remote = true;
+    await send(input);
+    expect(got.text?.system).toBe('[redacted]');
+    expect(got.text?.messages[0]?.content).toBe('[redacted]');
+    expect(input.system).toBe(value);
+    remote = false;
+    await send(input);
+    expect(got.text).toBe(input);
+  });
+
   test('instructions, words, lookups and the part that comes back unchanged', async () => {
     knownSecret(KEY);
     const { got, generator } = made();
@@ -199,4 +216,16 @@ test('what a cut left of a key goes too, and other words stay', () => {
   expect(redactPieces(`…${KEY.slice(-20)} opens it`)).toBe('…[redacted] opens it');
   expect(redactPieces(`${KEY.slice(0, 30)} or ${KEY.slice(0, 18)} or ${KEY}`)).toBe('[redacted] or [redacted] or [redacted]');
   for (const plain of [`Only ${KEY.slice(0, 8)}`, 'A gate at the harbour.', '']) expect(redactPieces(plain)).toBe(plain);
+});
+
+test('a saved key in the conversation stays local even when the same question goes to a remote model', async () => {
+  const { open, ask } = talk(cleanup);
+  const key = 'zq-' + crypto.randomUUID().replaceAll('-', '');
+  knownSecret(key);
+  const question = `Is ${key} long enough?`;
+  const local = await ask(open(), question, 'Yes.', { provider: 'local' });
+  expect(local.all).toContain(question);
+  const remote = await ask(open(), question, 'Yes.', { provider: 'cloud' });
+  expect(remote.all).toContain('Is [redacted] long enough?');
+  expect(remote.all).not.toContain(key);
 });

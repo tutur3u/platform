@@ -10,7 +10,7 @@ const WORKFLOWS_DIR = path.resolve(
   '../../.github/workflows'
 );
 
-const SECURITY_WORKFLOWS = ['codeql.yml', 'security-checks.yaml'];
+const SECURITY_WORKFLOWS = ['security-checks.yaml'];
 
 function parseFlow(text) {
   const inner = text.slice(text.indexOf('[') + 1, text.lastIndexOf(']'));

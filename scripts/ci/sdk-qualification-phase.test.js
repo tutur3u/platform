@@ -465,7 +465,10 @@ test('OIDC verifier is inline trusted workflow code and consumes artifacts only 
   const prepare = workflow
     .split('\n  prepare-publish-npm:')[1]
     .split('\n  publish-npm:')[0];
-  assert.match(prepare, /SOURCE_SHA: \$\{\{ github.sha \}\}/);
+  assert.match(
+    prepare,
+    /SOURCE_SHA: \$\{\{ inputs\.source_sha \|\| github\.sha \}\}/
+  );
   assert.doesNotMatch(prepare, /npm pack|id-token: write|verify-receipt\.cjs/);
 });
 
