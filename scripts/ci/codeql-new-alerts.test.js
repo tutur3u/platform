@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const {
+  receipt,
   findings,
   highSeverity,
   main,
@@ -448,6 +449,7 @@ function queueHarness(
     missingBase = false,
     broken = false,
     missingOnly = false,
+    proof = (value) => value,
   } = {}
 ) {
   const before = '2026-01-01T00:58:00Z';
@@ -457,6 +459,7 @@ function queueHarness(
     category,
     id: 1,
     ref: 'refs/heads/main',
+    results_count: 0,
     analysis_key: '.github/workflows/' + workflow + ':analyze',
     created_at: early ? before : stamp,
   };
@@ -482,6 +485,10 @@ function queueHarness(
       conclusion: 'success',
       steps: [
         {
+          name: 'Verify stored CodeQL counts',
+          conclusion: 'success',
+        },
+        {
           name: 'Perform CodeQL analysis',
           conclusion: skipped ? 'skipped' : 'success',
           started_at: before,
@@ -496,6 +503,15 @@ function queueHarness(
       ],
     },
   ];
+  const value = proof(
+    receipt({ ...analysis, commit_sha: baseSha }, complete([], false), false)
+  );
+  if (value)
+    jobs.push({
+      ...jobs[0],
+      steps: [],
+      name: (nightly ? 'codeql / ' : '') + 'CodeQL counts ' + value,
+    });
   const run = harness(t, {
     jobs,
     analyses: empty
@@ -539,6 +555,10 @@ function queueHarness(
   return run;
 }
 for (const [label, options] of [
+  ['missing receipt', { proof: () => null }],
+  ['wrong receipt commit', { proof: (v) => v.replace(baseSha, queueSha) }],
+  ['wrong receipt language', { proof: (v) => v.replace('python', 'actions') }],
+  ['wrong receipt checksum', { proof: (v) => v.slice(0, -1) + 'x' }],
   ['missing baseline', { empty: true }],
   ['missing candidates only', { missingOnly: true }],
   ['broken repository', { broken: true }],
@@ -630,4 +650,100 @@ test('manual wrapper uses its separate upload after skipping a missing candidate
   await main(queueArgs(run.dir));
   assert.equal(run.output(), `compared ${baseSha} ${queueSha} ${category} 0`);
   assert.ok(run.requests.every((url) => !url.includes('e'.repeat(40))));
+});
+
+test('runner and stored counts must match, including duplicate locations and severity', () => {
+  const results = [result('py/high', 'a'), result('py/critical', 'b')];
+  const analysis = { commit_sha: baseSha, category, id: 23, results_count: 2 };
+  const value = receipt(analysis, complete(results, false), false);
+  assert.match(value, /^[a-f0-9]{40}:python:23:2:1:1:[a-f0-9]{64}$/u);
+  assert.equal(
+    receipt(analysis, complete([...results].reverse(), false), false),
+    value
+  );
+  for (const fewer of [[], results.slice(1)]) {
+    assert.throws(
+      () => receipt(analysis, complete(fewer, false), false),
+      /count mismatch/
+    );
+    assert.throws(
+      () =>
+        receipt(
+          { ...analysis, results_count: fewer.length },
+          complete(results, false),
+          false
+        ),
+      /count mismatch/
+    );
+  }
+  assert.notEqual(
+    receipt(analysis, complete([results[0], results[0]], false), false),
+    value
+  );
+  assert.notEqual(
+    receipt(
+      analysis,
+      complete([result('py/high', 'a', 'b.py'), results[1]], false),
+      false
+    ),
+    value
+  );
+});
+
+test('record-main compares the actual upload against runner output before writing', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'report-proof-'));
+  const env = {
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_SHA: queueSha,
+    GITHUB_REPOSITORY: 'example/platform',
+    GITHUB_EVENT_NAME: 'schedule',
+    UPLOAD_ID: 'a'.repeat(36),
+    GITHUB_OUTPUT: path.join(dir, 'output'),
+  };
+  const saved = Object.entries(env).map(([k]) => [k, process.env[k]]);
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    for (const [k, v] of saved)
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+  });
+  Object.assign(process.env, env);
+  const results = [
+    result('py/high', 'private'),
+    result('py/critical', 'secret'),
+  ];
+  fs.writeFileSync(
+    path.join(dir, 'input.sarif'),
+    JSON.stringify(complete(results))
+  );
+  const analysis = {
+    ref: env.GITHUB_REF,
+    commit_sha: queueSha,
+    id: 23,
+    category,
+    results_count: 2,
+    sarif_id: env.UPLOAD_ID,
+  };
+  let stored;
+  const lines = [];
+  t.mock.method(console, 'log', (line) => lines.push(line));
+  t.mock.method(global, 'fetch', async (url) => ({
+    ok: true,
+    json: async () =>
+      String(url).endsWith('/analyses/23') ? stored : [analysis],
+  }));
+  const execute = () => main([dir, category, '--record-main']);
+  for (const subset of [[], results.slice(1), [results[0], results[0]]]) {
+    stored = complete(subset);
+    await assert.rejects(execute);
+    assert.equal(fs.existsSync(env.GITHUB_OUTPUT), false);
+    assert.deepEqual(lines, []);
+  }
+  stored = complete(results);
+  await execute();
+  assert.deepEqual(lines, [receipt(analysis, stored, false)]);
+  assert.equal(
+    fs.readFileSync(env.GITHUB_OUTPUT, 'utf8'),
+    'python=' + lines[0] + '\n'
+  );
 });

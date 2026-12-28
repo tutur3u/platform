@@ -4,6 +4,7 @@
 // baseline is the latest eligible default-branch analysis for the same category
 // at another SHA. Match results by rule and GitHub's primary location fingerprint.
 const child = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -199,7 +200,7 @@ function ancestor(sha, base) {
 
 // Match the analysis timestamp to the actual producer, not another check
 // that finished on the same commit. A scheduled scan uploads inside analyze.
-async function completedProducer(api, repo, analysis) {
+async function completedProducer(api, repo, analysis, expected) {
   const sha = analysis.commit_sha;
   const time = Date.parse(analysis.created_at);
   const workflow = baselineWorkflows.find(
@@ -269,6 +270,17 @@ async function completedProducer(api, repo, analysis) {
     if (
       analyze &&
       upload &&
+      step('Verify stored CodeQL counts') &&
+      jobs.jobs.some(
+        (proof) =>
+          proof.name ===
+            (nightly ? 'codeql / ' : '') + 'CodeQL counts ' + expected &&
+          proof.run_id === r.id &&
+          proof.run_attempt === r.run_attempt &&
+          proof.head_sha === sha &&
+          proof.status === 'completed' &&
+          proof.conclusion === 'success'
+      ) &&
       Date.parse(upload.started_at) <= time &&
       time <= Date.parse(upload.completed_at)
     )
@@ -303,12 +315,18 @@ async function baselineSarif({ category, headSha, ref, repo, queueBase }) {
       if (!/^[0-9a-f]{40}$/u.test(candidate.commit_sha ?? '')) continue;
       // A finished attempt can upload SARIF for this SHA after a failed gate.
       if (candidate.commit_sha === headSha) continue;
-      if (
-        queueBase
-          ? !ancestor(candidate.commit_sha, queueBase) ||
-            !(await completedProducer(api, repo, candidate))
-          : !(await completedMainCodeql(api, repo, candidate.commit_sha))
-      )
+      if (queueBase) {
+        if (!ancestor(candidate.commit_sha, queueBase)) continue;
+        const sarif = await github(
+          api + '/repos/' + repo + '/code-scanning/analyses/' + candidate.id,
+          'application/sarif+json'
+        );
+        const expected = receipt(candidate, sarif, false);
+        if (!(await completedProducer(api, repo, candidate, expected)))
+          continue;
+        return { commitSha: candidate.commit_sha, sarif };
+      }
+      if (!(await completedMainCodeql(api, repo, candidate.commit_sha)))
         continue;
       analysis = candidate;
       break;
@@ -408,8 +426,87 @@ function requireComplete(sarif, category, sha, local) {
   }
 }
 
+// GitHub reserializes SARIF and may add fingerprints, so hash the sorted
+// result multiset rather than the transport bytes. Keep duplicates.
+function receipt(analysis, report, local) {
+  const { commit_sha: sha, category, id } = analysis;
+  if (
+    !/^[a-f0-9]{40}$/u.test(sha ?? '') ||
+    !/^\/language:(actions|javascript-typescript|python)$/u.test(category) ||
+    !Number.isSafeInteger(id) ||
+    id < 1
+  )
+    throw new Error('Invalid analysis identity');
+  requireComplete(report, category, sha, local);
+  const rows = findings(report);
+  if (rows.length !== analysis.results_count)
+    throw new Error('Result count mismatch');
+  const critical = rows.filter((r) => r.severity >= 9).length;
+  const high = rows.filter((r) => r.severity >= 7 && r.severity < 9).length;
+  const items = rows
+    .map((r) => JSON.stringify([r.ruleId, r.uri, r.line, r.severity]))
+    .sort();
+  const digest = createHash('sha256')
+    .update(JSON.stringify(items))
+    .digest('hex');
+  return [
+    sha,
+    category.slice(10),
+    id,
+    rows.length,
+    high,
+    critical,
+    digest,
+  ].join(':');
+}
+
+async function recordMain(dir, category) {
+  const upload = env.UPLOAD_ID;
+  if (
+    env.GITHUB_REF !== 'refs/heads/main' ||
+    !['push', 'schedule', 'workflow_dispatch'].includes(
+      env.GITHUB_EVENT_NAME
+    ) ||
+    !/^[a-f0-9-]{36}$/iu.test(upload ?? '')
+  )
+    throw new Error('Invalid upload');
+  const root =
+    'https://api.github.com/repos/' +
+    env.GITHUB_REPOSITORY +
+    '/code-scanning/analyses';
+  const list = await github(
+    root + '?sarif_id=' + upload,
+    'application/vnd.github+json'
+  );
+  if (!Array.isArray(list) || list.length !== 1)
+    throw new Error('Ambiguous analysis');
+  const [analysis] = list;
+  if (
+    analysis.sarif_id !== upload ||
+    analysis.commit_sha !== env.GITHUB_SHA ||
+    analysis.ref !== env.GITHUB_REF ||
+    analysis.category !== category ||
+    analysis.error
+  )
+    throw new Error('Wrong analysis');
+  const local = { runs: readHeadSarif(dir).flatMap((s) => s.runs) };
+  const expected = receipt(analysis, local, true);
+  const stored = await github(
+    root + '/' + analysis.id,
+    'application/sarif+json'
+  );
+  if (receipt(analysis, stored, false) !== expected)
+    throw new Error('Stored analysis differs');
+  fs.appendFileSync(
+    env.GITHUB_OUTPUT,
+    category.slice(10) + '=' + expected + '\n'
+  );
+  console.log(expected);
+}
+
 async function main(argv = process.argv.slice(2)) {
   const [sarifDir, category, mode, queueBase] = argv;
+  if (mode === '--record-main') return recordMain(sarifDir, category);
   const strict = mode === '--queue-receipt';
   const head = { runs: readHeadSarif(sarifDir).flatMap(({ runs }) => runs) };
   if (strict) {
@@ -473,12 +570,17 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error.message);
+    console.error(
+      process.argv[4] === '--record-main'
+        ? 'CodeQL count verification failed'
+        : error.message
+    );
     process.exitCode = 1;
   });
 }
 
 module.exports = {
+  receipt,
   readHeadSarif,
   requireComplete,
   findings,
