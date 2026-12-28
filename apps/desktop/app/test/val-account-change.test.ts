@@ -205,7 +205,7 @@ test('Settings and Chat follow each change of the Val profile, from an unreadabl
   const consent = join(folder, 'val.json');
 
   // Anna signs in: another profile, without the model or the key from before.
-  const ends = later(1500);
+  const ends = later(3000);
   assert.ok(await clears(() => write(cookieOf('anna', ends))));
   assert.equal((await state()).is, 'off');
   assert.deepEqual(await call('val.catalogue'), { ok: true, value: null });

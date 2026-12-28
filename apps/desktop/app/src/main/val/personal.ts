@@ -72,7 +72,9 @@ export function personalVal(path: string, options: PersonalOptions) {
     return { slot: accountSlot, id: owner, path };
   };
   function wait(now: number) {
-    timer = setTimeout(expire, Math.min(expires - now, 2_147_483_647));
+    // A long timer can come late after sleep or a changed clock, so look again
+    // each minute. Until then an ended session counts for nobody.
+    timer = setTimeout(expire, Math.min(expires - now, 60_000));
     timer.unref();
   }
   function expire() {

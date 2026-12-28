@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +27,8 @@ function makeHarness(
   options: {
     keys: Record<string, string>;
     onRetry?: () => void;
+    /** What happens while the window for the key is open. */
+    whileEntering?: (signal: AbortSignal) => void;
   }
 ) {
   const ownerKey = join(root, 'val-private', 'owner.key');
@@ -50,7 +53,9 @@ function makeHarness(
     enter: async (_parent, signal) => {
       entries++;
       if (signal.aborted) return null;
-      return Buffer.from(activeKey);
+      const typed = Buffer.from(activeKey);
+      options.whileEntering?.(signal);
+      return typed;
     },
     moved(profile) {
       if (valRef?.follow(profile)) changes++;
@@ -84,7 +89,15 @@ function makeHarness(
     assert.notEqual(state.is, 'signed-out');
     return state.round!;
   };
+  /** Agrees in the profile that is in use, and adds this key to it. */
+  const setUp = async (label: string) => {
+    const given = { round: await currentRound(), version: NOTICE_VERSION };
+    assert.ok((await call('val.accept', { ...given, agreed: true })).ok);
+    activeKey = options.keys[label] ?? label;
+    return call('val.enroll', { round: await currentRound() });
+  };
   return {
+    setUp,
     ownerKey,
     localKey,
     accountConsent,
@@ -416,6 +429,115 @@ test('a session that ends while it is being followed never mixes two profiles', 
   assert.equal(h.personal.api.hasKey('account-a'), false);
   assert.deepEqual(readFileSync(h.ownerKey), ownerKey);
   assert.deepEqual(seenAuth, []);
+});
+
+test('an ended session is noticed within a minute when its timer comes late', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'val-late-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const h = makeHarness(t, root, { keys: {} });
+  t.after(() => h.close());
+  const start = Date.now();
+  let now = start;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  h.val.follow(h.personal.follow('account-a', start + 3_600_000));
+  assert.ok(h.personal.api.session());
+  t.mock.timers.tick(60_000);
+  assert.ok(h.personal.api.session());
+  // The clock passes the end, and the timers know nothing of it.
+  now = start + 3_600_001;
+  assert.equal(h.personal.api.session(), null);
+  const before = h.changes();
+  t.mock.timers.tick(60_000);
+  assert.ok(h.personal.api.session());
+  assert.equal(h.val.context()?.saved, false);
+  assert.ok(h.changes() > before);
+});
+
+test('a key typed for one profile is saved for no other', async (t) => {
+  for (const [from, to] of [
+    [null, 'account-a'],
+    ['account-a', null],
+  ] as const) {
+    const root = mkdtempSync(join(tmpdir(), 'val-entering-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const until = Date.now() + 60_000;
+    let wasClosed = false;
+    const h = makeHarness(t, root, {
+      keys: {},
+      whileEntering(signal) {
+        h.val.follow(h.personal.follow(to, until));
+        wasClosed = signal.aborted;
+      },
+    });
+    t.after(() => h.close());
+    h.val.follow(h.personal.follow(from, until));
+    const answer = await h.setUp(randomUUID());
+    assert.notDeepEqual(answer, { ok: true, value: { kind: 'done' } });
+    assert.equal(h.entries(), 1);
+    assert.ok(wasClosed);
+    assert.equal(existsSync(h.localKey), false);
+    assert.equal(existsSync(h.ownerKey), false);
+    assert.equal(h.personal.api.hasKey(to), false);
+  }
+});
+
+test('a restart keeps all four files apart, also when the key files were exchanged', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'val-restart-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const keys = { local: randomUUID(), a: randomUUID() };
+  const seenAuth: string[] = [];
+  mockValHttps(t, randomUUID(), seenAuth);
+  const done = { ok: true, value: { kind: 'done' } };
+  const until = Date.now() + 60_000;
+  const start = (person: string | null | undefined, end: number) => {
+    const h = makeHarness(t, root, { keys });
+    t.after(() => h.close());
+    h.val.follow(h.personal.follow(person, end));
+    return h;
+  };
+  const list = async (h: ReturnType<typeof start>) =>
+    h.call('val.list', { round: await h.currentRound() });
+
+  const first = start(null, 0);
+  assert.deepEqual(await first.setUp('local'), done);
+  first.val.follow(first.personal.follow('account-a', until));
+  assert.deepEqual(await first.setUp('a'), done);
+  first.close();
+  const files = () =>
+    [
+      first.accountConsent,
+      first.ownerKey,
+      first.localConsent,
+      first.localKey,
+    ].map((path) => readFileSync(path, 'base64'));
+  const before = files();
+
+  // The session ended while the app was closed: the signed-out profile counts.
+  const ended = start('account-a', Date.now() - 1);
+  assert.deepEqual(await list(ended), done);
+  assert.deepEqual(seenAuth, [`Bearer ${keys.local}`]);
+  ended.close();
+  // The sign-in cannot be read: neither counts.
+  const unread = start(undefined, 0);
+  assert.equal(unread.val.context(), null);
+  assert.equal((await unread.call('val.list', { round: 0 })).ok, false);
+  unread.close();
+  assert.deepEqual(files(), before);
+
+  // Each key file stands in the place of the other, and is used by nobody.
+  renameSync(first.ownerKey, `${first.ownerKey}.x`);
+  renameSync(first.localKey, first.ownerKey);
+  renameSync(`${first.ownerKey}.x`, first.localKey);
+  for (const [person, end] of [
+    ['account-a', until],
+    ['account-a', Date.now() - 1],
+  ] as const) {
+    const h = start(person, end);
+    assert.notDeepEqual(await list(h), done);
+    h.close();
+  }
+  assert.equal(seenAuth.length, 1);
 });
 
 test('lasting cookie read error pauses Val with unavailable state until retry succeeds', async (t) => {
