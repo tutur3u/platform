@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/tutur3u/platform/compare/sdk-v0.36.0...sdk-v0.37.0) (2026-12-28)
+
+
+### Features
+
+* **sdk:** check tags, commit texts and new issues in the Git guard ([#8525](https://github.com/tutur3u/platform/pull/8525))
+
 ## [0.36.0](https://github.com/tutur3u/platform/compare/sdk-v0.35.0...sdk-v0.36.0) (2026-12-28)
 
 
