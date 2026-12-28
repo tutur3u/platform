@@ -25,6 +25,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
       - 'apps/database/**'
+      - 'apps/desktop/**'
       - 'packages/auth*/**'
       - 'packages/internal-api/**'
       - 'packages/supabase/**'
@@ -46,6 +47,7 @@ on:
       - '.github/codeql/**'
       - 'scripts/ci/codeql-*'
       - 'scripts/ci/security-paths.js'
+      - 'scripts/desktop-canary/**'
       - '!apps/docs/**'
       - '!**/*.md'
       - '!**/*.mdx'

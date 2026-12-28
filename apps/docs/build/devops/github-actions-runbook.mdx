@@ -208,7 +208,10 @@ Mail, Contacts and Tasks matrix. For an earlier build, add both `ready-for-ci`
 and `build-apps` to a non-draft pull request. Keep both labels for subsequent
 pushes. Scheduled runs, manual dispatches and separate Cloudflare qualification
 workflows retain their own triggers. CodeQL runs on sensitive pull request
-paths and scans every merge group.
+paths, including `apps/desktop/**` and `scripts/desktop-canary/**`. Desktop
+tests and signing scripts select JavaScript/TypeScript by extension. Markdown
+and MDX remain excluded from PR triggers. Every merge group scans all
+configured languages.
 
 ## Authorized CI Queue Cleanup
 
