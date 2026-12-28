@@ -28,20 +28,28 @@ test('the copy knows its commit and its engine', async (t) => {
     engine: null,
     format: null,
   });
-  writeSource(folder, { commit, engine: '0.7.0', format: 23 });
-  assert.deepEqual(await read(folder), { commit, engine: '0.7.0', format: 23 });
+  writeSource(folder, { commit, engine: 'b'.repeat(40), format: 23 });
+  assert.deepEqual(await read(folder), {
+    commit,
+    engine: 'b'.repeat(40),
+    format: 23,
+  });
   // It is written once, into a source as it stands.
   assert.throws(() =>
-    writeSource(folder, { commit, engine: '0.7.0', format: 23 })
+    writeSource(folder, { commit, engine: 'b'.repeat(40), format: 23 })
   );
 });
 
 test('without a commit the page says nothing of one', async (t) => {
   const folder = aCopy(t);
-  writeSource(folder, { commit: undefined, engine: '0.7.0', format: 23 });
+  writeSource(folder, {
+    commit: undefined,
+    engine: 'b'.repeat(40),
+    format: 23,
+  });
   assert.deepEqual(await read(folder), {
     commit: null,
-    engine: '0.7.0',
+    engine: 'b'.repeat(40),
     format: 23,
   });
 });
@@ -49,12 +57,12 @@ test('without a commit the page says nothing of one', async (t) => {
 test('nothing else gets into the source', (t) => {
   const folder = aCopy(t);
   for (const given of [
-    { commit: commit.slice(1), engine: '0.7.0', format: 23 },
-    { commit: `${commit}'`, engine: '0.7.0', format: 23 },
-    { commit, engine: "0.7.0'", format: 23 },
+    { commit: commit.slice(1), engine: 'b'.repeat(40), format: 23 },
+    { commit: `${commit}'`, engine: 'b'.repeat(40), format: 23 },
+    { commit, engine: '0.7.0', format: 23 },
     { commit, engine: undefined, format: 23 },
     ...[undefined, null, 0, 2.5, '23', NaN].map((format) => ({
-      ...{ commit, engine: '0.7.0', format },
+      ...{ commit, engine: 'b'.repeat(40), format },
     })),
   ])
     assert.throws(() => writeSource(folder, given), JSON.stringify(given));

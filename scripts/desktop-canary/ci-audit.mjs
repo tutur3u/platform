@@ -121,7 +121,7 @@ async function inspectBundle(app, phase) {
     assert.match(process.env.GITHUB_SHA, /^[0-9a-f]{40}$/u);
     const source = read('dist/shared/build.js');
     assert.ok(
-      source.includes(process.env.GITHUB_SHA) && source.includes(engine.name)
+      source.includes(process.env.GITHUB_SHA) && source.includes(engine.commit)
     );
     stage = 'news';
     const news = read('dist/shared/news/built.js');
@@ -131,6 +131,11 @@ async function inspectBundle(app, phase) {
       stage = 'engine-digest';
       assert.equal(hash(readFileSync(join(app, ENGINE))), engine.sha256);
     } else if (phase === 'signed') {
+      stage = 'signed-engine-digest';
+      assert.equal(
+        info.TuturuuuEngineSHA256,
+        hash(readFileSync(join(app, ENGINE)))
+      );
       stage = 'signatures';
       await assertSignatures(app, TEAM);
       for (const [file, id] of [

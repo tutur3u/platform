@@ -2,7 +2,7 @@ export const engine = {
   size: 99380834,
   sha256: '60295b09a7eef9c7ebff4437fbbf0f2141ba8c49fe3447a928a55bb30f26f928',
   lumenFormat: '23',
-  name: '0.7.0',
+  target: 'darwin-arm64',
   commit: '9c26eed86145f2eec304d8b02fa142c3821c99ed',
 };
 

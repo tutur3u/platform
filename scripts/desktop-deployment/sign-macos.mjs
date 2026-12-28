@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { lstat, open, readdir, rm, writeFile } from 'node:fs/promises';
 import path, { join } from 'node:path';
 import { readRegularFile } from '../safe-fs.js';
@@ -394,7 +394,13 @@ export async function withMacosSigning(
       // macOS keeps saved keys for that name, so it must not depend on a file.
       async signStandaloneApp(
         app,
-        { identifier, entitlements, programs = {}, computerUse }
+        {
+          identifier,
+          entitlements,
+          programs = {},
+          computerUse,
+          sealEngine = false,
+        }
       ) {
         verified = false;
         stage = 'standalone-signing-input';
@@ -432,6 +438,21 @@ export async function withMacosSigning(
           inspect
         );
         await signNested(app, entitlements, own, helper.root);
+        if (sealEngine) {
+          const path = join(app, 'Contents/Resources/lumen/lumen');
+          if (!own.has(path)) throw new Error('Missing engine signing rule');
+          const bytes = await readRegularFile(path, {
+            maxBytes: 512 * 1024 * 1024,
+          });
+          const digest = createHash('sha256').update(bytes).digest('hex');
+          exec('/usr/bin/plutil', [
+            '-insert',
+            'TuturuuuEngineSHA256',
+            '-string',
+            digest,
+            join(app, 'Contents/Info.plist'),
+          ]);
+        }
         sign(app, 'application', entitlements);
         exec(
           'codesign',

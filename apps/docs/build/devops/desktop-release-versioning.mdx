@@ -5,6 +5,28 @@ updatedAt: "2026-11-21"
 audience: developers
 ---
 
+## Native Desktop and Lumen
+
+The native Tuturuuu app shows one release number in About and copied details.
+The engine source commit is build provenance. A release label never grants a
+feature or determines which databases can be opened.
+
+Use the executable and adjacent JSON from the same shared service build.
+For Apple silicon, pass the service output directory and the reviewed pin to
+`frameService` in `scripts/desktop-canary/shared-input.mjs` before encryption.
+The protected job verifies the framed record and executable against the
+independent source commit, target, unsigned size, digest and service contract.
+An older encrypted executable without that record is incompatible. After nested
+signing, the app seals the resulting executable digest in its own Info.plist.
+Check both signatures and the signed digest before startup. Keep the clients'
+profiles, permissions and credentials separate.
+
+Run the transport tests and the Desktop engine identity, contract, service and
+native chat tests. Before promotion, exercise the packaged service on both
+clients, compare their unsigned input digests and verify prior data, reopen
+and rollback with copied test profiles. Keep historical release inputs for
+recovery.
+
 ## Versions and release notes
 
 Desktop and mobile share one version train from the

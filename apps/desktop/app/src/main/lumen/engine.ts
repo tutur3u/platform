@@ -93,6 +93,7 @@ export type EngineOptions = {
   folder: string;
   /** The engine's program. On Windows and Linux the guardian lies beside it. */
   program: string;
+  identity?: string;
   /** False: the engine never reaches the keys or the folders of the person. */
   keychain: boolean;
   /**
@@ -436,7 +437,7 @@ const fits = (
 async function connect(
   home: string,
   pid: number,
-  { contract, offline, program }: EngineOptions,
+  { contract, offline, program, identity }: EngineOptions,
   ended: AbortSignal,
   /** Where the folder really was before the engine started. */
   real: string
@@ -476,7 +477,7 @@ async function connect(
     // serialize the child, private profile or program into a page response.
     const session = { origin, secret, contract: nativeContract };
     Object.defineProperty(session, 'launch', {
-      value: Object.freeze({ pid, home: real, program, offline }),
+      value: Object.freeze({ pid, home: real, program, offline, identity }),
     });
     return Object.freeze(session);
   }

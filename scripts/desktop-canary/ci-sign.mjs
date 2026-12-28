@@ -93,6 +93,7 @@ try {
       async ({ signStandaloneApp, notarize, stapleApp }) => {
         await signStandaloneApp(app, {
           identifier: IDENTIFIER,
+          sealEngine: true,
           ...(computerUse ? { computerUse } : {}),
           entitlements: ENTITLEMENTS,
           programs: {

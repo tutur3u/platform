@@ -9,8 +9,8 @@ const EMPTY =
 export function writeSource(folder, { commit = null, engine, format }) {
   if (commit !== null && !/^[a-f0-9]{40}$/u.test(commit))
     throw new Error("The commit of the app's source is not one");
-  if (!/^\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/u.test(engine))
-    throw new Error("The engine's own version is required");
+  if (typeof engine !== 'string' || !/^[a-f0-9]{40}$/u.test(engine))
+    throw new Error('Missing shared engine source commit');
   if (!Number.isSafeInteger(format) || format < 1)
     throw new Error("The format of the engine's data is required");
   const path = join(folder, FILE);

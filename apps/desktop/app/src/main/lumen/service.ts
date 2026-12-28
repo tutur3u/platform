@@ -54,6 +54,7 @@ export type LumenServiceHost = {
   readonly language: Language;
   /** For tests: what the engine has to be. */
   contract?: Contract;
+  signedIdentity?(): Promise<string>;
   idleSeconds?(): number;
   report?(reason: string, milliseconds: number): void;
 };
@@ -143,7 +144,10 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       const samples = join(host.folder, 'samples-only');
       await throwAway(samples, host.engine).catch(() => {});
       if (isOver()) return false;
+      const identity = await host.signedIdentity?.();
+      if (isOver()) return false;
       made = await startEngine({
+        identity,
         folder: host.folder,
         program: host.engine,
         keychain: host.keychain,

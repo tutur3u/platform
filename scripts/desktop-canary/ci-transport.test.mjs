@@ -38,3 +38,50 @@ test('both size and digest must match before unpacking', () => {
   ])
     assert.throws(() => verify(123, digest, size, hash), /Unexpected archive/u);
 });
+
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { nativeContract } from '../../apps/desktop/app/src/main/engine/contract.ts';
+import { frameService, serviceBytes } from './shared-input.mjs';
+
+test('both sides of the transfer require the reviewed service pair', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'desktop-service-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const program = Buffer.from('test engine\n');
+  const pin = {
+    commit: 'e'.repeat(40),
+    size: program.length,
+    sha256: createHash('sha256').update(program).digest('hex'),
+    target: 'darwin-arm64',
+    lumenFormat: '23',
+  };
+  const { lumenFormat, ...identity } = pin;
+  const record = { ...identity, contract: nativeContract };
+  const file = join(folder, 'lumen-darwin-arm64');
+  writeFileSync(file, program);
+  writeFileSync(file + '.json', JSON.stringify(record, null, 2) + '\n');
+  const frame = frameService(folder, pin);
+  assert.deepEqual(serviceBytes(frame, pin), program);
+  for (const patch of [
+    { commit: 'c'.repeat(40) },
+    { size: 3 },
+    { target: 'linux-x64' },
+    { sha256: '0'.repeat(64) },
+    { lumenFormat: '24' },
+  ]) {
+    assert.throws(() => serviceBytes(frame, { ...pin, ...patch }));
+  }
+  for (const patch of [
+    { contract: {} },
+    { version: '1.0.0' },
+    { target: 'darwin-x64' },
+  ]) {
+    writeFileSync(file + '.json', JSON.stringify({ ...record, ...patch }));
+    assert.throws(() => frameService(folder, pin));
+  }
+  assert.throws(() => serviceBytes(program, pin));
+  frame[frame.length - 1] ^= 1;
+  assert.throws(() => serviceBytes(frame, pin));
+});

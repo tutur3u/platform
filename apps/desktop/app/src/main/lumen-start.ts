@@ -1,3 +1,5 @@
+import { signedIdentity } from './engine/identity.ts';
+import { run } from './this-mac/gate.ts';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, dialog, powerMonitor } from 'electron';
@@ -32,6 +34,9 @@ export function prepareLumen(
   if (!existsSync(engine)) return null;
   const made = createLumenService({
     nativeChatOnly: true,
+    ...(isPackaged
+      ? { signedIdentity: () => signedIdentity(engine, run) }
+      : {}),
     folder: lumenFolder(),
     engine,
     get language() {
