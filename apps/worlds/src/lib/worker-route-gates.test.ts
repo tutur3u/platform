@@ -51,7 +51,7 @@ afterEach(() => {
 
 function sessionCookie(userId: string, targetApp = 'worlds') {
   const { token } = createAppSessionToken(
-    { targetApp, userId, expiresInSeconds: 300 },
+    { targetApp, userId, email: 'alice@example.test', expiresInSeconds: 300 },
     { secret: SESSION_SECRET, now: new Date(NOW) }
   );
   return `${WORLDS_SESSION_COOKIE}=${token}`;
@@ -65,7 +65,9 @@ function switchingResponse() {
 
 function createWorkerFixture(flagValue: string | undefined) {
   const labsRoomFetch = vi.fn(async () => switchingResponse());
-  const worldRoomFetch = vi.fn(async () => switchingResponse());
+  const worldRoomFetch = vi.fn(async (_request: Request) =>
+    switchingResponse()
+  );
   const labsGet = vi.fn(() => ({ fetch: labsRoomFetch }));
   const worldGet = vi.fn(() => ({ fetch: worldRoomFetch }));
   const verifyAccess = vi.fn<LabsAccessVerifier>().mockResolvedValue('admin');
@@ -120,6 +122,7 @@ function createWorkerFixture(flagValue: string | undefined) {
     verifyAccess,
     labsGet,
     worldGet,
+    worldRoomFetch,
     store,
     execute,
   };
@@ -351,15 +354,57 @@ describe('Worlds Worker and Durable Object route gates', () => {
     expect(anonExplore.status).toBe(401);
     expect(f.worldGet).not.toHaveBeenCalled();
 
-    const memberExplore = await f.worker.fetch(
-      new Request(`${ORIGIN}${ROOM_SOCKET_PATH}`, {
+    const cookie = sessionCookie(MEMBER_ID);
+    const status = await f.worker.fetch(
+      new Request(ORIGIN + '/worlds/api/session', { headers: { cookie } }),
+      f.env
+    );
+    expect(status.headers.get('cache-control')).toBe('no-store');
+    const account = (await status.json()) as { binding: string };
+    expect(account).toEqual({
+      label: 'a***@example.test',
+      binding: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+    });
+    const join = (session: string, binding: string, worker = f.worker) =>
+      worker.fetch(
+        new Request(ORIGIN + ROOM_SOCKET_PATH, {
+          headers: {
+            origin: ORIGIN,
+            upgrade: 'websocket',
+            cookie: session,
+            'sec-websocket-protocol': 'worlds-v1, ' + binding,
+          },
+        }),
+        f.env
+      );
+    // Both Web and Worlds switched after the label was shown.
+    expect((await join(sessionCookie(STAFF_ID), account.binding)).status).toBe(
+      401
+    );
+    const missing = await f.worker.fetch(
+      new Request(ORIGIN + ROOM_SOCKET_PATH, {
         headers: {
           origin: ORIGIN,
           upgrade: 'websocket',
-          cookie: sessionCookie(MEMBER_ID),
+          cookie,
+          'sec-websocket-protocol': 'worlds-v1',
         },
       }),
       f.env
+    );
+    expect(missing.status).toBe(401);
+    expect((await join(cookie, 'wrong')).status).toBe(401);
+    const switchedWeb = createWorldsWorker({ checkAccount: async () => false });
+    expect((await join(cookie, account.binding, switchedWeb)).status).toBe(401);
+    expect(f.worldGet).not.toHaveBeenCalled();
+    const memberExplore = await join(cookie, account.binding);
+    const forwarded = f.worldRoomFetch.mock.calls[0]?.[0];
+    if (!forwarded) throw new Error('Expected a room upgrade');
+    expect(forwarded.headers.get('sec-websocket-protocol')).toBe('worlds-v1');
+    expect(forwarded.headers.get('cookie')).toBeNull();
+    expect(forwarded.url).not.toContain(account.binding);
+    expect([...forwarded.headers.values()].join(' ')).not.toContain(
+      account.binding
     );
     expect(memberExplore.status).toBe(101);
     expect(f.worldGet).toHaveBeenCalledTimes(1);

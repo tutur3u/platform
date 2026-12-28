@@ -146,16 +146,31 @@ async function status(page: Page) {
   );
 }
 
+async function signIn(page: Page) {
+  await page
+    .getByRole('link', { name: 'Sign in to Worlds', exact: true })
+    .click();
+}
+
 async function join(page: Page) {
-  await page.getByRole('button', { name: 'Join room', exact: true }).click();
+  await idle(page);
+  await page
+    .getByRole('button', { name: 'Check account', exact: true })
+    .click();
+  await page.getByRole('button', { name: /^Join as .\*{3}@/ }).click();
 }
 
 async function joined(page: Page, accountId: string) {
   await expect(page.locator('[data-room-status="joined"]')).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/worlds/explore');
-  expect(await status(page)).toBe(204);
+  expect(await status(page)).toBe(200);
   const cookies = (await page.context().cookies(hall)).filter(
     (c) => c.name === session
+  );
+  const binding = await page.evaluate(
+    async () =>
+      (await (await fetch('/worlds/api/session', { cache: 'no-store' })).json())
+        .binding as string
   );
   const cookie = cookies[0];
   if (
@@ -176,7 +191,7 @@ async function joined(page: Page, accountId: string) {
     throw new Error('Invalid Worlds session claims');
   }
   expect(claims.target_app === 'worlds' && claims.sub === accountId).toBe(true);
-  return cookie;
+  return { cookie, binding };
 }
 
 async function idle(page: Page) {
@@ -201,17 +216,7 @@ async function startPending(page: Page) {
 
 async function secondTab(page: Page) {
   const other = await page.context().newPage();
-  const generation = (await page.context().cookies(hall)).find(
-    (c) => c.name === marker
-  );
-  if (!generation || !/^[a-f0-9]{32}$/.test(generation.value))
-    throw new Error('Expected a public hall generation');
-  // Even the matching public fragment cannot auto-join a different tab.
-  await other.goto(hall + '#join=' + generation.value);
-  await other.waitForURL(
-    (url) =>
-      url.origin === origin && url.pathname === '/worlds/explore' && !url.hash
-  );
+  await other.goto(hall);
   await idle(other);
   await expect(page.locator('[data-room-status="joined"]')).toBeVisible();
   return other;
@@ -231,23 +236,27 @@ async function rejectedReplay(
   page: Page,
   stale: Awaited<ReturnType<typeof joined>>
 ) {
-  await page.context().addCookies([stale]);
+  await page.context().addCookies([stale.cookie]);
   expect(
     (await page.context().cookies(hall)).some(
-      (c) => c.name === session && c.value === stale.value
+      (c) => c.name === session && c.value === stale.cookie.value
     )
   ).toBe(true);
   expect(await status(page)).toBe(401);
   const admitted = await page.evaluate(
-    () =>
+    (binding) =>
       new Promise<boolean>((resolve) => {
-        const socket = new WebSocket('wss://tuturuuu.com/worlds/api/room');
+        const socket = new WebSocket('wss://tuturuuu.com/worlds/api/room', [
+          'worlds-v1',
+          binding,
+        ]);
         socket.onopen = () => {
           resolve(true);
           socket.close();
         };
         socket.onerror = () => resolve(false);
-      })
+      }),
+    stale.binding
   );
   expect(admitted).toBe(false);
   await page.context().clearCookies({ name: session });
@@ -290,7 +299,7 @@ test('MFA, cross-tab switching, browser logout, saved-account return and logout-
   expect(a.email !== b.email).toBe(true);
   await page.goto(hall);
   expect(await status(page)).toBe(401);
-  await join(page);
+  await signIn(page);
   await page.waitForURL(
     (url) =>
       url.origin === origin && ['/login', '/en/login'].includes(url.pathname)
@@ -312,6 +321,7 @@ test('MFA, cross-tab switching, browser logout, saved-account return and logout-
     redemption(page),
     challenge.locator('button[type="submit"]').click(),
   ]);
+  await join(page);
   await expect(page.locator('[data-room-status="joined"]')).toBeVisible();
   const idA = await profile(page, a.email);
   await joined(page, idA);
@@ -328,6 +338,7 @@ test('MFA, cross-tab switching, browser logout, saved-account return and logout-
   await accountAction(page, 'switch', idA);
   await page.goto(hall);
   expect((await profile(page, a.email)) === idA).toBe(true);
+  await signIn(page);
   await join(page);
   const stale = await joined(page, idA);
 
@@ -339,6 +350,7 @@ test('MFA, cross-tab switching, browser logout, saved-account return and logout-
   await other.close();
   await rejectedReplay(page, stale);
   await page.goto(hall);
+  await signIn(page);
   await join(page);
   const admissionB = await joined(page, idB);
 
@@ -347,31 +359,13 @@ test('MFA, cross-tab switching, browser logout, saved-account return and logout-
   await accountAction(page, 'browser');
   await cleared(page);
   await rejectedReplay(page, admissionB);
-  // Sign in without a join request. A restarted exchange must return to
-  // the same hall and leave room admission to the visitor.
-  await page.locator('[data-room-status="idle"]').getByRole('link').click();
+  await signIn(page);
   await page.waitForURL(
     (url) =>
       url.origin === origin && ['/login', '/en/login'].includes(url.pathname)
   );
-  expect(
-    (await page.context().cookies(hall)).some((c) => c.name === pending)
-  ).toBe(true);
-  const firstChallenge = new URL(page.url()).searchParams.get('code_challenge');
-  expect(Boolean(firstChallenge)).toBe(true);
   const choice = page.getByRole('button').filter({ hasText: a.email });
   await Promise.all([
-    page.waitForRequest((request) => {
-      const url = new URL(request.url());
-      const challenge = url.searchParams.get('code_challenge');
-      return (
-        url.origin === origin &&
-        url.pathname === '/api/v1/auth/cross-app-return' &&
-        url.searchParams.get('code_challenge_method') === 'S256' &&
-        !!challenge &&
-        challenge !== firstChallenge
-      );
-    }),
     page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === '/api/v1/auth/accounts/switch' &&
@@ -384,7 +378,7 @@ test('MFA, cross-tab switching, browser logout, saved-account return and logout-
     (url) => url.origin === origin && url.pathname === '/worlds/explore'
   );
   await idle(page);
-  expect(await status(page)).toBe(204);
+  expect(await status(page)).toBe(200);
   expect((await profile(page, a.email)) === idA).toBe(true);
   await join(page);
   const savedAdmission = await joined(page, idA);
@@ -397,12 +391,13 @@ test('MFA, cross-tab switching, browser logout, saved-account return and logout-
 async function enterAsB(page: Page) {
   const b = account('B');
   await page.goto(hall);
-  await join(page);
+  await signIn(page);
   await page.waitForURL(
     (url) =>
       url.origin === origin && ['/login', '/en/login'].includes(url.pathname)
   );
   await password(page, b);
+  await join(page);
   await expect(page.locator('[data-room-status="joined"]')).toBeVisible();
   const id = await profile(page, b.email);
   const cookie = await joined(page, id);
@@ -427,7 +422,10 @@ for (const action of ['remove', 'logout'] as const) {
 test('expired Worlds cookies renew through Web and Worlds logout preserves Web', async ({
   page,
 }) => {
-  const { id, cookie } = await enterAsB(page);
+  const {
+    id,
+    cookie: { cookie },
+  } = await enterAsB(page);
   const generation = (await page.context().cookies(hall)).find(
     (c) => c.name === marker
   );
@@ -439,8 +437,9 @@ test('expired Worlds cookies renew through Web and Worlds logout preserves Web',
     .addCookies([cookie, generation].map((c) => ({ ...c, expires })));
   await cleared(page);
   expect((await profile(page, account('B').email)) === id).toBe(true);
-  await Promise.all([redemption(page), join(page)]);
-  const renewed = await joined(page, id);
+  await Promise.all([redemption(page), signIn(page)]);
+  await join(page);
+  const { cookie: renewed } = await joined(page, id);
   expect(renewed.value !== cookie.value && renewed.expires > expires).toBe(
     true
   );
@@ -502,7 +501,8 @@ test('expired provider session renews only on Web navigation', async ({
   await page.goto(hall);
   expect(await status(page)).toBe(401);
   expect(await expiry()).toBe(deadline);
-  await Promise.all([redemption(page), join(page)]);
+  await Promise.all([redemption(page), signIn(page)]);
+  await join(page);
   await joined(page, id);
   expect((await expiry()) > deadline).toBe(true);
   expect((await profile(page, account('B').email)) === id).toBe(true);

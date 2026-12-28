@@ -1,4 +1,8 @@
-import { finishWebIdentityChange } from '@/lib/auth/web-identity';
+import { clearAppSessionCookie } from '@tuturuuu/auth/app-session';
+import {
+  finishWebIdentityChange,
+  trackWebIdentity,
+} from '@/lib/auth/web-identity';
 import { unstable_rethrow } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import {
@@ -20,14 +24,13 @@ export async function POST(request: NextRequest) {
   const rejection = guardAccountMutation(request);
   if (rejection) return rejection;
 
-  let endingSession = false;
+  const finishOnError = await trackWebIdentity(request);
   try {
-    const result = await logoutCurrentWebAccount(request, () => {
-      endingSession = true;
-    });
+    const result = await logoutCurrentWebAccount(request);
     const response = accountCorsJson(request, result, {
       status: result.errorCode === 'switch_conflict' ? 409 : 200,
     });
+    if (result.success) clearAppSessionCookie(response);
     if (result.success || result.redirectTo === '/login') {
       finishWebIdentityChange(response);
     }
@@ -51,6 +54,6 @@ export async function POST(request: NextRequest) {
       { diagnosticCode, error: 'Failed to log out account' },
       { status: 500 }
     );
-    return endingSession ? finishWebIdentityChange(response) : response;
+    return finishOnError(response, true);
   }
 }

@@ -111,19 +111,28 @@ uncached HEAD request to `/api/v1/auth/cross-app-return` with a four-second
 deadline and no retries. Only 204 admits the session. Publish Web first.
 
 Account changes and logout clear the scoped session, pending login and public
-generation marker. A pending apex sign-in keeps a ten-minute destination digest
-and optional join identifier without credentials. If Web removed the verifier,
-the Worker discards the handoff and starts one new S256 exchange for that exact
-destination. It consumes the restart cookie and never redeems the old code.
+generation marker. A missing or mismatched pending sign-in ends at a localized
+page with one button to start again. It never redeems the stale code or restarts
+on its own. Returning to Explore leaves the visitor outside the room.
+
+**Check account** reads a masked email and an opaque session binding from the
+uncached apex `/worlds/api/session` response. A session without a usable email
+cannot join. **Join as** names that account for the visitor alone. Every join,
+including a reconnect, requires a fresh click. The browser offers `worlds-v1`
+and the binding as WebSocket protocols. The Worker compares the binding with
+the exact signed Worlds cookie checked against Web. Only the fixed protocol
+reaches the room. Keep account labels and bindings out of URLs and logs.
 
 The hall leaves when its marker changes. As a fallback for browser-only account
-changes such as passkey sign-in, an open hall checks session status every 30
-seconds, at most 30 times per 15-minute connection. A denied or unavailable
-check ends the connection. The browser check does not shorten the server lease.
+changes, an open hall checks the binding every 30 seconds, at most 30 times per
+connection. A changed, denied or unavailable check ends the connection.
+The server lease lasts at most 15 minutes and ends by the one-hour session cap.
+Only pseudonymous hall movement is covered. Browser checks cannot revoke a
+server lease. Require server-side account revalidation during the lease before
+adding other capabilities or extending its duration.
+
 Web checks the provider access token without rotating it in a Worker subrequest.
 Only browser navigation through Web can renew an expired provider session.
-Automatic join requires the same tab's pending attempt, successful callback
-fragment and matching cookie. The fragment contains no credential.
 The code is still carried in the callback query. Worlds disables automatic
 invocation logs. Verify gateway and provider query redaction with synthetic
 traffic before routing the callback. Never retain the raw URL as evidence.

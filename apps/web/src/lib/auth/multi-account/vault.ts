@@ -7,7 +7,6 @@ import {
 } from '@tuturuuu/supabase/next/server';
 import type { SupabaseSession } from '@tuturuuu/supabase/next/user';
 import { revokeUserAiTempAuthTokens } from '@tuturuuu/utils/ai-temp-auth';
-import { accountSwitchConflict } from './account-switch-conflict';
 import { revokeCurrentUserSignOutCredentials } from '../sign-out-credentials';
 import {
   createDeviceSecret,
@@ -565,19 +564,9 @@ export async function updateCurrentWebAccount(
   return listAccountsForDevice(device);
 }
 
-// Once provider sign-out starts, even an exception may leave a changed browser session.
-async function signOutLocal(request: Request, onSignOut?: () => void) {
-  const supabase = await createClient(request);
-  await revokeCurrentUserSignOutCredentials(supabase);
-  onSignOut?.();
-  const { error } = await supabase.auth.signOut({ scope: 'local' });
-  if (error) throw new Error('Account sign-out incomplete');
-}
-
 export async function removeWebAccount(
   request: Request,
-  accountId: string,
-  onSignOut?: () => void
+  accountId: string
 ): Promise<WebAccountMutationResponse> {
   const device = await resolveDevice(request, { create: false });
 
@@ -594,14 +583,13 @@ export async function removeWebAccount(
     return { ...accounts, success: true };
   }
 
-  return removeAccountForDevice(request, device, accountId, onSignOut);
+  return removeAccountForDevice(request, device, accountId);
 }
 
 async function removeAccountForDevice(
   request: Request,
   device: WebAccountDevice,
-  accountId: string,
-  onSignOut?: () => void
+  accountId: string
 ): Promise<WebAccountMutationResponse> {
   const db = await getPrivateDb();
   const removed = await db
@@ -618,7 +606,6 @@ async function removeAccountForDevice(
   }
 
   const failClosed = async (result: WebAccountMutationResponse) => {
-    onSignOut?.();
     await clearAccountSwitchSession(request);
     try {
       await updateDeviceActiveUser(device.deviceId, null);
@@ -627,7 +614,14 @@ async function removeAccountForDevice(
     }
     return { ...result, activeAccountId: null, redirectTo: '/login' };
   };
-  if (removed.error) return failClosed(accountSwitchConflict());
+  const failure: WebAccountMutationResponse = {
+    accounts: [],
+    activeAccountId: null,
+    success: false,
+    errorCode: 'switch_conflict',
+    error: 'Account switch state changed',
+  };
+  if (removed.error) return failClosed(failure);
   try {
     const remaining = await getAccountRows(device.deviceId);
     const nextAccount = remaining.find((row) => row.user_id !== accountId);
@@ -640,10 +634,12 @@ async function removeAccountForDevice(
       return switched.success ? switched : failClosed(switched);
     }
   } catch {
-    return failClosed(accountSwitchConflict());
+    return failClosed(failure);
   }
 
-  await signOutLocal(request, onSignOut);
+  const supabase = await createClient(request);
+  await revokeCurrentUserSignOutCredentials(supabase);
+  await supabase.auth.signOut({ scope: 'local' });
   await updateDeviceActiveUser(device.deviceId, null);
 
   return {
@@ -654,19 +650,19 @@ async function removeAccountForDevice(
 }
 
 export async function logoutCurrentWebAccount(
-  request: Request,
-  onSignOut?: () => void
+  request: Request
 ): Promise<WebAccountMutationResponse> {
   const device = await resolveDevice(request, { create: false });
-  const active = device?.activeUserId;
-  if (device && active) {
+  if (device?.activeUserId) {
     const rows = await getAccountRows(device.deviceId).catch(() => []);
-    if (rows.some((row) => row.user_id === active)) {
-      return removeAccountForDevice(request, device, active, onSignOut);
+    if (rows.some((row) => row.user_id === device.activeUserId)) {
+      return removeAccountForDevice(request, device, device.activeUserId);
     }
   }
 
-  await signOutLocal(request, onSignOut);
+  const supabase = await createClient(request);
+  await revokeCurrentUserSignOutCredentials(supabase);
+  await supabase.auth.signOut({ scope: 'local' });
   return {
     ...(await listAccountsForDevice(device)),
     redirectTo: '/login',

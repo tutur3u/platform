@@ -12,6 +12,7 @@ import {
   hasAppLogoutFence,
   verifyAppSessionToken,
 } from '@tuturuuu/auth/app-session-core';
+import { createWorldsTranslator } from '../i18n/messages.ts';
 import {
   WORLDS_APEX_ORIGIN,
   WORLDS_BASE_PATH,
@@ -24,14 +25,6 @@ import {
 import { isActorId, isRecord } from '../multiplayer/admission.ts';
 
 const TARGET = 'worlds';
-// No verifier, token or identity. The callback may start one fresh exchange
-// for this exact destination if Web cleared login state during account choice.
-const RESTART_COOKIE = '__Secure-worlds_restart';
-function restartKey(next: URL) {
-  return createHash('sha256')
-    .update(next.pathname + next.search)
-    .digest('base64url');
-}
 const STATE_COOKIE = '__Secure-worlds_login_state';
 export const WORLDS_SESSION_COOKIE = '__Secure-worlds_session';
 /**
@@ -75,10 +68,10 @@ function verifyWorldsActor(
   const sessionExpiresAt = Math.min(exp, iat + WORLDS_SESSION_MAX_SECONDS);
   if (!isActorId(sub) || iat * 1000 > now || sessionExpiresAt * 1000 <= now)
     return null;
-  return { id: sub, sessionExpiresAt };
+  return { id: sub, sessionExpiresAt, email: result.claims.email };
 }
 
-export function resolveWorldsActor(
+function verifiedSession(
   request: Request,
   env: WorldsSessionEnv,
   now = Date.now()
@@ -102,7 +95,37 @@ export function resolveWorldsActor(
   }
 }
 
-/** Tells the page only whether its own Worlds sign-in still counts. */
+export function resolveWorldsActor(
+  request: Request,
+  env: WorldsSessionEnv,
+  now = Date.now()
+) {
+  const session = verifiedSession(request, env, now);
+  if (!session) return null;
+  const { id, sessionExpiresAt } = session;
+  return { id, sessionExpiresAt };
+}
+
+// Bind the label to the exact verified session, including its account and issue
+// time. The digest grants no access without the HttpOnly cookie and Web check.
+export function hallAccount(
+  request: Request,
+  env: WorldsSessionEnv,
+  now = Date.now()
+) {
+  const email = verifiedSession(request, env, now)?.email;
+  const token = readCookie(request, WORLDS_SESSION_COOKIE);
+  if (!token || typeof email !== 'string') return null;
+  const parts = /^([^@\s])[^@\s]*@([^@\s]+)$/u.exec(email);
+  if (!parts) return null;
+  return {
+    label: `${parts[1]}***@${parts[2]}`,
+    binding: createHash('sha256')
+      .update('worlds-hall:' + token)
+      .digest('base64url'),
+  };
+}
+
 export function handleWorldsSessionStatus(
   request: Request,
   env: WorldsSessionEnv,
@@ -113,12 +136,17 @@ export function handleWorldsSessionStatus(
     new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
   if (
     url.origin !== env.WORLDS_VIEWER_ORIGIN ||
+    url.origin !== WORLDS_APEX_ORIGIN ||
     url.pathname !== WORLDS_SESSION_STATUS_PATH
   )
     return answer(404);
   if (request.method !== 'GET') return answer(405);
   if (!resolveCoordinationSecrets(env)) return answer(503);
-  return answer(resolveWorldsActor(request, env, now) ? 204 : 401);
+  const account = hallAccount(request, env, now);
+  if (!account) return answer(401);
+  const headers = privateHeaders();
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return Response.json(account, { headers });
 }
 
 export function isWorldsConsolidationEnabled(env: WorldsSessionEnv) {
@@ -200,7 +228,6 @@ export async function handleWorldsSession(
     setCookie(headers, '__Secure-worlds_join', '', 0);
     setCookie(headers, WORLDS_SESSION_COOKIE, '', 0);
     setCookie(headers, STATE_COOKIE, '', 0);
-    setCookie(headers, RESTART_COOKIE, '', 0);
     return redirect(WORLDS_BASE_PATH);
   }
   if (
@@ -216,9 +243,15 @@ export async function handleWorldsSession(
   const secrets = resolveCoordinationSecrets(env);
   if (!secrets) return reject(503);
 
-  function begin(next: URL, join: string | null, retry: boolean) {
+  if (pathname === WORLDS_LOGIN_PATH) {
     const nonce = randomBytes(16).toString('base64url');
     const verifier = randomBytes(32).toString('base64url');
+    const nextPath = url.searchParams.get('nextUrl');
+    const next =
+      nextPath !== null
+        ? parseNextUrl(nextPath, url.origin)
+        : new URL(WORLDS_BASE_PATH, url.origin);
+    if (!next) return reject(400);
     next.searchParams.set('state', nonce);
     if (url.searchParams.get('lang') === 'vi')
       next.searchParams.set('lang', 'vi');
@@ -237,78 +270,58 @@ export async function handleWorldsSession(
       createHash('sha256').update(verifier).digest('base64url')
     );
     login.searchParams.set('code_challenge_method', 'S256');
-
-    const suffix =
-      next.pathname === '/worlds/explore' && join && /^[a-f0-9]{32}$/.test(join)
-        ? '.' + join
-        : '';
-    setCookie(headers, STATE_COOKIE, `${nonce}.${verifier}${suffix}`, 600);
-    if (url.origin === WORLDS_APEX_ORIGIN) {
-      setCookie(
-        headers,
-        RESTART_COOKIE,
-        retry ? '' : restartKey(next) + suffix,
-        retry ? 0 : 600
-      );
-    }
+    setCookie(headers, STATE_COOKIE, `${nonce}.${verifier}`, 600);
     return redirect(login.href);
-  }
-  if (pathname === WORLDS_LOGIN_PATH) {
-    const nextPath = url.searchParams.get('nextUrl');
-    const next =
-      nextPath !== null
-        ? parseNextUrl(nextPath, url.origin)
-        : new URL(WORLDS_BASE_PATH, url.origin);
-    if (!next) return reject(400);
-    return begin(next, url.searchParams.get('join'), false);
   }
 
   const token = url.searchParams.get('token');
   const next = parseNextUrl(url.searchParams.get('nextUrl'), url.origin);
-  const state = readCookie(request, STATE_COOKIE);
-  const restart = readCookie(request, RESTART_COOKIE);
-  const [nonce, verifier, join, extra] = (state ?? '').split('.');
+  const [nonce, verifier, extra] = (
+    readCookie(request, STATE_COOKIE) ?? ''
+  ).split('.');
   if (
     !token ||
     !/^[a-f0-9]{64}$/.test(token) ||
     url.searchParams.get('targetApp') !== TARGET ||
     hasAppLogoutFence(request) ||
-    !next ||
-    next.searchParams.getAll('state').length !== 1
+    !next
   )
     return reject(401);
   if (
-    url.origin === WORLDS_APEX_ORIGIN &&
-    restart &&
-    !request.headers
-      .get('cookie')
-      ?.split(';')
-      .some((part) => part.trim().startsWith(STATE_COOKIE + '='))
-  ) {
-    const [key, pendingJoin, extraPart] = restart.split('.');
-    if (
-      key !== restartKey(next) ||
-      extraPart !== undefined ||
-      (pendingJoin !== undefined && !/^[a-f0-9]{32}$/.test(pendingJoin))
-    )
-      return reject(401);
-    // Discard the original handoff without redeeming it. No token or
-    // verifier is copied into the fresh authorization request.
-    return begin(next, pendingJoin ?? null, true);
-  }
-  if (
+    next.searchParams.getAll('state').length !== 1 ||
     !nonce ||
     !/^[A-Za-z0-9_-]{22}$/.test(nonce) ||
     !verifier ||
     !/^[A-Za-z0-9_-]{43}$/.test(verifier) ||
-    (join !== undefined && !/^[a-f0-9]{32}$/.test(join)) ||
     extra !== undefined ||
     next.searchParams.get('state') !== nonce
-  )
-    return reject(401);
+  ) {
+    const lang = next.searchParams.get('lang') === 'vi' ? 'vi' : 'en';
+    const t = createWorldsTranslator(lang);
+    const title = t('explore.hud.start_again');
+    next.searchParams.delete('state');
+    const destination = (next.pathname + next.search)
+      .replaceAll('&', '&amp;')
+      .replaceAll('"', '&quot;')
+      .replaceAll('<', '&lt;');
+    headers.set('Content-Type', 'text/html; charset=utf-8');
+    headers.set(
+      'Content-Security-Policy',
+      "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    );
+    return new Response(
+      `<!doctype html><html lang="${lang}"><meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      <meta name="color-scheme" content="light dark"><title>${title}</title>
+      <main><h1>${title}</h1><form action="${WORLDS_LOGIN_PATH}">
+      <input type="hidden" name="nextUrl" value="${destination}">
+      <button name="lang" value="${lang}">${t('explore.hud.sign_in_again')}</button>
+      </form></main></html>`,
+      { status: 401, headers }
+    );
+  }
 
   setCookie(headers, STATE_COOKIE, '', 0);
-  if (restart) setCookie(headers, RESTART_COOKIE, '', 0);
   try {
     const response = await fetch(
       new Request(
@@ -350,17 +363,16 @@ export async function handleWorldsSession(
     }
     // This public generation marker grants no access. A switch or logout removes
     // it so an open hall in another tab can close its old socket as well.
-    const generation = join ?? randomBytes(16).toString('hex');
+    const generation = randomBytes(16).toString('hex');
     const lifetime = actor.sessionExpiresAt - Math.floor(Date.now() / 1000);
     if (lifetime <= 0) return reject(401);
     headers.append(
       'Set-Cookie',
       `__Secure-worlds_join=${generation}; Path=/worlds; Max-Age=${lifetime}; Secure; SameSite=Lax`
     );
-    if (join && next.pathname === '/worlds/explore') next.hash = 'join=' + join;
     setCookie(headers, WORLDS_SESSION_COOKIE, body.appSessionToken, lifetime);
     next.searchParams.delete('state');
-    return redirect(next.pathname + next.search + next.hash);
+    return redirect(next.pathname + next.search);
   } catch {
     return reject(503);
   }

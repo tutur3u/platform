@@ -44,7 +44,12 @@ afterEach(() => {
 /** Web signs people in to Worlds for eight hours by default. */
 const token = (userId = 'actor-1', expiresInSeconds = 8 * 60 * 60) =>
   createAppSessionToken(
-    { targetApp: 'worlds', userId, expiresInSeconds },
+    {
+      targetApp: 'worlds',
+      userId,
+      email: 'alice@example.test',
+      expiresInSeconds,
+    },
     { secret: sessionSecret, now: new Date(issuedAt) }
   ).token;
 
@@ -131,7 +136,7 @@ test('a Worlds sign-in counts for one hour from its issue, or less', () => {
 test('the page can ask whether its sign-in still counts', () => {
   const status = (session?: string, path = '/worlds/api/session') =>
     handleWorldsSessionStatus(request(path, session), env).status;
-  expect(status(token())).toBe(204);
+  expect(status(token())).toBe(200);
   expect(status()).toBe(401);
   expect(status(token(), '/worlds/api/session/')).toBe(404);
   vi.setSystemTime(issuedAt + HOUR_MS);

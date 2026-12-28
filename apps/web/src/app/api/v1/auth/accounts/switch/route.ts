@@ -1,4 +1,5 @@
-import { finishWebIdentityChange } from '@/lib/auth/web-identity';
+import { trackWebIdentity } from '@/lib/auth/web-identity';
+import { clearAppSessionCookie } from '@tuturuuu/auth/app-session';
 import { unstable_rethrow } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -41,6 +42,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { accountId, ...payload } = parsed.data;
+    const finishSwitch = await trackWebIdentity(request);
     const result = await switchWebAccount(request, accountId, payload);
     if (!result.success) {
       const status = result.errorCode === 'switch_conflict' ? 409 : 410;
@@ -68,8 +70,8 @@ export async function POST(request: NextRequest) {
     // Drop any previous-account app-session cookies on the shared origin so
     // mounted apps and satellites re-derive claims from the newly switched
     // Supabase session instead of reading stale tokens.
-    finishWebIdentityChange(response);
-    return response;
+    clearAppSessionCookie(response);
+    return finishSwitch(response);
   } catch (error) {
     unstable_rethrow(error);
 

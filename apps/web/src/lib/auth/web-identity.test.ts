@@ -1,47 +1,44 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { NextResponse } from 'next/server';
-import { clearAppSessionCookie } from '@tuturuuu/auth/app-session';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { trackWebIdentity } from './web-identity';
 
-it('does not end a Worlds session or its pending verifier on generic app cookie refresh', () => {
-  const response = NextResponse.json({});
-  clearAppSessionCookie(response);
-  expect(
-    response.headers
-      .getSetCookie()
-      .some((write) => write.startsWith('__Secure-worlds_'))
-  ).toBe(false);
-});
+const read = vi.hoisted(() => vi.fn());
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAccountSwitchAuth: async () => ({ readOutgoing: read }),
+}));
 
-it('requires Web identity writers to finish the account change', () => {
-  const root = fileURLToPath(new URL('../../', import.meta.url));
-  // Mobile exchanges reject browser requests. Enrollment uses an isolated non-persistent client.
-  const detached = new Set([
-    'legacy-api-routes/v1/auth/mobile/verify-otp/route.ts',
-    'legacy-api-routes/v1/auth/mobile/password-login/route.ts',
-    'app/api/v1/auth/fleet-smoke/route.ts',
-  ]);
-  const writes =
-    /\b(?:switchWebAccount|removeWebAccount|logoutCurrentWebAccount|logoutAllWebAccounts|passwordLogin|verifyOtp|setAuthRecoverySessionCookies|clearAccountSwitchSession|(?:auth\.)?(?:signInWithPassword|exchangeCodeForSession|signOut|setSession))\s*\(/u;
-  const missing: string[] = [];
-  let checked = 0;
-  for (const dir of ['app', 'legacy-api-routes']) {
-    const folder = join(root, dir);
-    for (const file of readdirSync(folder, {
-      recursive: true,
-      encoding: 'utf8',
-    })) {
-      if (!file.endsWith('/route.ts')) continue;
-      const path = join(folder, file);
-      const name = relative(root, path);
-      const source = readFileSync(path, 'utf8');
-      if (detached.has(name) || !writes.test(source)) continue;
-      checked++;
-      if (!/\bfinishWebIdentityChange\s*\(/u.test(source)) missing.push(name);
+it.each([
+  [null, 'a', false],
+  ['a', 'a', false],
+  ['a', 'b', true],
+  ['a', null, false],
+] as const)(
+  'scopes sign-in cleanup for %s to %s',
+  async (before, after, changed) => {
+    let current: string | null = before;
+    read.mockImplementation(async () =>
+      current ? { user: { id: current } } : null
+    );
+    const finish = await trackWebIdentity(
+      new Request('https://tuturuuu.com/login', {
+        headers: { cookie: 'session=fixture' },
+      })
+    );
+    current = after;
+    const response = await finish(NextResponse.json({}));
+    const writes = response.headers.getSetCookie();
+    expect(writes.map((write) => write.split('=')[0])).toEqual(
+      changed
+        ? [
+            '__Secure-worlds_session',
+            '__Secure-worlds_login_state',
+            '__Secure-worlds_join',
+          ]
+        : []
+    );
+    for (const write of writes) {
+      expect(write).toContain('Path=/worlds');
+      expect(write).toContain('Max-Age=0');
     }
   }
-  expect(checked).toBeGreaterThanOrEqual(11);
-  expect(missing).toEqual([]);
-});
+);

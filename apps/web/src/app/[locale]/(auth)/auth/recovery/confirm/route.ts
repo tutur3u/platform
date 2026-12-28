@@ -1,4 +1,4 @@
-import { finishWebIdentityChange } from '@/lib/auth/web-identity';
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import {
@@ -40,9 +40,10 @@ export async function GET(request: NextRequest, { params }: Params) {
       request,
       token,
     });
+    const finishSignIn = await trackWebIdentity(request);
     await setAuthRecoverySessionCookies(request, result.session);
 
-    return finishWebIdentityChange(
+    return finishSignIn(
       NextResponse.redirect(
         new URL(result.redirectTo, getAuthRecoveryRequestOrigin(request))
       )

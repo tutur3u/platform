@@ -14,6 +14,7 @@ import {
 import { OPTIONS as switchOPTIONS, POST as switchPOST } from './switch/route';
 
 const mocks = vi.hoisted(() => ({
+  readOutgoing: vi.fn(),
   connection: vi.fn(),
   createAuthDiagnosticCode: vi.fn(),
   listWebAccounts: vi.fn(),
@@ -25,6 +26,10 @@ const mocks = vi.hoisted(() => ({
   switchWebAccount: vi.fn(),
   unstable_rethrow: vi.fn(),
   updateCurrentWebAccount: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAccountSwitchAuth: async () => ({ readOutgoing: mocks.readOutgoing }),
 }));
 
 vi.mock('next/server', async (importOriginal) => {
@@ -286,11 +291,7 @@ describe('web multi-account API routes', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(mocks.removeWebAccount).toHaveBeenCalledWith(
-      request,
-      'user-2',
-      expect.any(Function)
-    );
+    expect(mocks.removeWebAccount).toHaveBeenCalledWith(request, 'user-2');
   });
 
   describe.each([
@@ -427,11 +428,14 @@ it('clears stale app-session cookies on successful account switch without settin
     redirectTo: '/en/personal/inbox',
     success: true,
   });
+  mocks.readOutgoing
+    .mockResolvedValueOnce({ user: { id: 'user-1' } })
+    .mockResolvedValueOnce({ user: { id: 'user-2' } });
   const response = await switchPOST(
     new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/switch', {
       method: 'POST',
       body: JSON.stringify({ accountId: 'user-2' }),
-      headers: jsonHeaders,
+      headers: { ...jsonHeaders, cookie: 'session=fixture' },
     })
   );
   expect(response.status).toBe(200);
@@ -514,14 +518,11 @@ it.each([
 ])(
   'invalidates the mounted session only when DELETE replaces or ends the active account (%j)',
   async (result) => {
-    mocks.removeWebAccount.mockImplementationOnce(async (_req, _id, notify) => {
-      if (result.redirectTo === '/login') notify();
-      return {
-        ...result,
-        accounts: [],
-        activeAccountId: result.accountId ?? null,
-        errorCode: result.success ? undefined : 'switch_conflict',
-      };
+    mocks.removeWebAccount.mockResolvedValueOnce({
+      ...result,
+      accounts: [],
+      activeAccountId: result.accountId ?? null,
+      errorCode: result.success ? undefined : 'switch_conflict',
     });
     const response = await DELETE(
       new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/user-1', {
@@ -584,16 +585,20 @@ it.each(['remove', 'logout'])(
     const request = new NextRequest(
       'https://tuturuuu.com/api/v1/auth/accounts/' +
         (remove ? 'user-1' : 'logout'),
-      { method: remove ? 'DELETE' : 'POST', headers: jsonHeaders }
+      {
+        method: remove ? 'DELETE' : 'POST',
+        headers: { ...jsonHeaders, cookie: 'session=fixture' },
+      }
     );
     const mutation = remove
       ? mocks.removeWebAccount
       : mocks.logoutCurrentWebAccount;
-    mutation.mockImplementationOnce(async (...args: unknown[]) => {
-      const notify = args.at(-1);
-      if (typeof notify === 'function') notify();
-      throw new Error('fixture account list unavailable');
-    });
+    mocks.readOutgoing
+      .mockResolvedValueOnce({ user: { id: 'user-1' } })
+      .mockResolvedValueOnce(null);
+    mutation.mockRejectedValueOnce(
+      new Error('fixture account list unavailable')
+    );
     const response = remove
       ? await DELETE(request, {
           params: Promise.resolve({ accountId: 'user-1' }),

@@ -1,4 +1,5 @@
-import { finishWebIdentityChange } from '@/lib/auth/web-identity';
+import { resolveWorldsApexTarget } from '@/lib/auth/worlds-return';
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import {
   readGoogleLoginFlow,
   recordGoogleLogin,
@@ -147,6 +148,12 @@ async function validateRedirectUrl(
       return null;
     }
 
+    const target = resolveWorldsApexTarget(url);
+    if (target !== undefined) {
+      if (!target || url.pathname !== target.verifyTokenPath) return null;
+      return { url: decodedUrl, isExternal: true, targetApp: target.targetApp };
+    }
+
     const internalAppDomain = getAppDomainByUrl(decodedUrl);
     const requestAppDomain = getAppDomainByUrl(requestOrigin);
 
@@ -237,10 +244,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // Create Supabase client for auth operations
   const supabase = await createClient();
 
+  const finishSignIn = await trackWebIdentity(request);
   let sessionExchanged = false;
   function redirectAfterExchange(destination: URL) {
     const response = NextResponse.redirect(destination);
-    return sessionExchanged ? finishWebIdentityChange(response) : response;
+    return sessionExchanged ? finishSignIn(response) : response;
   }
   if (_code) {
     const clearLocalSession = async () => {

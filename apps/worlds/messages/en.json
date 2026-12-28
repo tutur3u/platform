@@ -38,19 +38,23 @@
     "hud": {
       "blocked": "Blocked by {name}.",
       "blocked_wall": "That move leaves the hall.",
+      "check_account": "Check account",
+      "check_failed": "Could not verify your account. Try again or sign in.",
+      "checking": "Checking account…",
       "directions": {
         "east": "Move east",
         "north": "Move north",
         "south": "Move south",
         "west": "Move west"
       },
-      "join": "Join room",
+      "join": "Join as {account}",
       "keyboard_hint": "Use WASD or the arrow keys to move.",
       "leave": "Leave room",
       "movement_label": "Movement",
       "nearby": "{count} nearby",
-      "retry": "Try again",
       "sign_in": "Sign in to Worlds",
+      "sign_in_again": "Sign in again",
+      "start_again": "Please start again",
       "status": {
         "expired": "Room session expired. Sign in again if needed.",
         "idle": "Not in a room",

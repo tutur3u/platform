@@ -1,4 +1,4 @@
-import { finishWebIdentityChange } from '@/lib/auth/web-identity';
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import { Buffer } from 'node:buffer';
 import {
   createAdminClient,
@@ -289,6 +289,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const finishSignIn = await trackWebIdentity(request);
     const supabase = await createClient(request);
     const { data: verifyData, error: verifyError } =
       await supabase.auth.verifyOtp({
@@ -310,7 +311,7 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({ success: true });
     mirrorLocalE2ESupabaseBrowserCookie(request, response, verifyData.session);
 
-    return finishWebIdentityChange(response);
+    return finishSignIn(response);
   } catch (error) {
     console.error('[auth/dev-session] Unexpected error:', error);
     return NextResponse.json(

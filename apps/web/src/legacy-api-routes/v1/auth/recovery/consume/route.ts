@@ -1,4 +1,4 @@
-import { finishWebIdentityChange } from '@/lib/auth/web-identity';
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import { MAX_LONG_TEXT_LENGTH } from '@tuturuuu/utils/constants';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -48,9 +48,10 @@ export async function POST(request: NextRequest) {
       request,
     });
 
+    const finishSignIn = await trackWebIdentity(request);
     await setAuthRecoverySessionCookies(request, result.session);
 
-    return finishWebIdentityChange(
+    return finishSignIn(
       jsonWithCors({
         email: result.email,
         redirectTo: result.redirectTo,
