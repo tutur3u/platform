@@ -743,7 +743,15 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   Four [root script shards](/build/development-tools/ci-cd-pipelines#hosted-root-script-qualification)
   feed the stable `Root script tests (24)` check. Workspace
   weights come from Vitest durations, with a file-count estimate for new
-  workspaces. Each worker also runs one duration-balanced Vitest Meet Core
+  workspaces. Refresh `scripts/ci/test-shard-durations.json` with median
+  uncached Vitest seconds per workspace, rounded to at least one second.
+  Ignore replayed logs and retain estimates when fewer than three measurements
+  exist. In the four-worker plan, Web occupies the tail after its peers finish.
+  Its scheduling weight counts both Turbo slots while the second is idle.
+  Compare the last shard and both required verdicts on separate runs before
+  adopting new weights. Check the package multiset and all Meet Core partitions
+  with `scripts/ci/test-shards.test.js`.
+  Each worker also runs one duration-balanced Vitest Meet Core
   partition. Vitest discovers the test files, and the timing snapshot only
   assigns them to workers. The four Meet Core coverage reports live under
   `packages/meet-core/coverage/shard-*` so artifact collection preserves them.

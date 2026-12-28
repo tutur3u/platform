@@ -93,7 +93,12 @@ function planUnitShards(root, total) {
     .filter(({ name }) => !splitMeetCore || name !== MEET_CORE)
     .map(({ name, weight }) => ({
       name,
-      weight: durations[name] ?? weight * 2,
+      // Web finishes after its peers and leaves the second Turbo slot idle.
+      // Account for both slots during that tail without changing concurrency.
+      weight:
+        durations[name] == null
+          ? weight * 2
+          : durations[name] * (total === 4 && name === '@tuturuuu/web' ? 2 : 1),
     }));
   return planShards(weighted, total).map((shard, index) =>
     splitMeetCore ? { ...shard, meetCore: `${index + 1}/${total}` } : shard

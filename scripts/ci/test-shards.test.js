@@ -221,3 +221,37 @@ test('coverage is uploaded only after all complete workspace artifacts are colle
   assert.equal(steps[download].with['merge-multiple'], true);
   assert.equal(steps[download].with.pattern, 'coverage-shard-*');
 });
+
+test('the four-worker plan budgets both slots for the Web tail', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'web-tail-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'packages'));
+  fs.mkdirSync(path.join(root, 'scripts/ci'), { recursive: true });
+  const times = {
+    '@tuturuuu/web': 60,
+    a: 45,
+    b: 45,
+    c: 45,
+    d: 40,
+    e: 40,
+    f: 40,
+    g: 10,
+  };
+  for (const name of Object.keys(times)) {
+    const dir = path.join(root, 'apps', path.basename(name));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'package.json'),
+      JSON.stringify({ name, scripts: { test: 'vitest run' } })
+    );
+  }
+  fs.writeFileSync(
+    path.join(root, 'scripts/ci/test-shard-durations.json'),
+    JSON.stringify(times)
+  );
+  const plan = planUnitShards(root, 4);
+  const web = plan.find((shard) => shard.packages.includes('@tuturuuu/web'));
+  assert.deepEqual(web.packages, ['@tuturuuu/web']);
+  assert.equal(web.weight, 120);
+  assert.equal(planUnitShards(root, 1)[0].weight, 325);
+});
