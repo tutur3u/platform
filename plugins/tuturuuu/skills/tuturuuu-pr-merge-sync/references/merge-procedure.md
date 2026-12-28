@@ -27,27 +27,13 @@ does not authorize promotion.
    required checks, and PR workflow selection use the stack trunk. Fully linear
    history is required. Coordinate all affected worktrees before cascading
    rebase/sync; recheck changed heads, diffs, checks, and quiet windows.
-   Use `gh stack merge <highest-verified-pr> --merge --yes`; selecting a higher
-   PR includes all unmerged layers below it. The command has no head-match or
-   admin-bypass option in installed v0.2.1; this is a client limitation. For an
-   explicitly user-authorized native administrator merge, prefer asynchronous
-   REST with the current bottom PR's pinned `sha` and boolean `bypass_rules: true`
-   over unstacking; bypass cannot merge higher prefixes. Normal atomic prefix
-   merging remains the default. Require actor bypass permission and preserve every
-   complete-prefix CI, review and quiet gate. Re-read membership, all head/base pins
-   and trunk immediately beforehand; `sha` protects only the target head. Verify
-   the bottom merged, then re-read remaining native membership, heads/bases, CI,
-   reviews and quiet windows before each successor. Retain the response; HTTP 200
-   may have no UUID, so inspect its body and actual PR state. GET only when a UUID
-   is present; inspect an existing operation on 409 without blind retry. Follow
-   the stack policy's “Authorized native administrator merge” procedure; no CI bypass or
-   ruleset/security changes are authorized by this path.
-   Never substitute the ordinary single-PR merge/admin path for a native stack.
-   Queue acceptance is not merge completion: verify every selected PR merged.
+   Follow the [native squash procedure](../../../../../apps/docs/build/development-tools/stacked-pull-requests.mdx#merge-a-verified-prefix).
+   Record the selected heads, then inspect GitHub for an existing operation
+   before retrying any conflict or uncertain response. Verify every selected
+   PR merged before recording the resulting trunk SHA.
 
-   For manual chains, record the native-feature limitation and merge parents
-   individually first, using `gh pr merge --merge --match-head-commit <head>`
-   to preserve ancestry. Squash/rebase can duplicate landed work in child diffs.
+   For manual chains, record the native-feature limitation. Squash the parent
+   first. Check that the child diff excludes landed changes before continuing.
    For either workflow, confirm remaining membership, base, diff, and heads after
    advancing the stack, then rerun affected gates. `gh stack sync` may rewrite
    and push remaining branches; coordinate owners first and avoid automatic
@@ -63,9 +49,8 @@ does not authorize promotion.
    creation as the minimum start when no activity exists.
 5. Wait for PR checks to finish with only `success`, `skipped`, or `neutral`
    conclusions.
-6. Merge the PR, preferring normal merge first. Use admin merge only when the
-   user requested merge follow-through for an ordinary PR or manual chain and
-   GitHub reports a policy-only block after the gates above are clean.
+6. Squash-merge only after all gates pass. Resolve policy blocks through
+   the repository's required checks and reviews.
 7. Fetch the merge SHA. Fast-forward local `main` only if its checkout is safe
    and owned; do not switch or update another session's checkout.
 8. Verify every `main` workflow for the merge SHA is green. This is a hard gate:
@@ -125,7 +110,7 @@ rebuilt with `gh stack unstack --local` and
 group intact. Inspect the rebuilt catalog, rebase and push through native
 commands, then verify server membership, bases, heads and source scope. Rerun
 focused regressions and every exact-head merge gate. This local metadata recovery
-does not authorize remote unstacking, ordinary admin merges of native layers,
+does not authorize remote unstacking, merging native layers as ordinary PRs,
 rewriting other owners' work or bypassing any contiguous-prefix requirement.
 
 See the diagnostic steps in
@@ -170,25 +155,15 @@ never stage the note. Continue independent authorized work under current custody
 
 ## Merge And Sync Flow
 
-For a native stack, verify all selected layers as described in gate 0 and use
-`gh stack merge <highest-verified-pr> --merge --yes`. After completion, record
-all merged PRs and the resulting trunk SHA, inspect remaining retargeting/heads,
-and verify exact-main CI. For explicitly authorized administrator merges, use
-[the native REST procedure](../../../../../apps/docs/build/development-tools/stacked-pull-requests.mdx#authorized-native-administrator-merge)
-instead; preserve the same complete-prefix verification gates.
-
-For an ordinary PR or manual chain, after fresh exact-head gates and review clocks are verified:
+For a native stack, follow gate 0. For an ordinary PR or the verified bottom
+of a manual chain, recheck the head, reviews and quiet window before submission.
 
 ```bash
-gh pr merge <pr> --repo tutur3u/platform --match-head-commit <head-sha> --merge
+gh pr merge <pr> --repo tutur3u/platform --match-head-commit <head-sha> --squash
 ```
 
-If GitHub reports that branch policy prohibits the merge despite clean gates,
-and the user asked for merge follow-through, retry with:
-
-```bash
-gh pr merge <pr> --repo tutur3u/platform --match-head-commit <head-sha> --merge --admin
-```
+If a rule blocks the merge, resolve the unmet requirement and recheck the
+pinned head. If queued, wait for GitHub to report the actual merge.
 
 Then verify the exact merge SHA. Update local main only in an owned, clean
 checkout; the following branch-switch commands are conditional on that ownership:

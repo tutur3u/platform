@@ -6,12 +6,17 @@ import {
 } from '../../i18n/messages.ts';
 import type { RoomState } from '../../multiplayer/room-client.ts';
 import { SearchIcon } from '../shell/icons.tsx';
-import { WORLDS_LOGIN_PATH, withWorldsLocale } from '../shell/paths.ts';
+import {
+  WORLDS_LOGIN_PATH,
+  withWorldsLocale,
+  worldsSectionHref,
+} from '../shell/paths.ts';
 import { isTypingTarget, useSlashFocus } from '../shell/use-slash-focus.ts';
 import { ExploreBoothDrawer } from './ExploreBoothDrawer.tsx';
 import { boothButtonId, ExploreHallMap } from './ExploreHallMap.tsx';
 import { ExploreMultiplayerHud } from './ExploreMultiplayerHud.tsx';
 import {
+  boothForEnter,
   checkMove,
   filterBooths,
   HALL_BOOTHS,
@@ -27,7 +32,10 @@ import {
 export type ExploreHallViewProps = {
   locale: WorldsLocale;
   initialQuery?: string;
-  initialBoothId?: string | null;
+  /** The booth named by the URL. A change opens or closes the drawer. */
+  boothId?: string | null;
+  /** Reports the booth a visitor opens or closes, to keep the URL current. */
+  onBoothChange?: (number: number | null) => void;
   /** Replaces the room socket, for tests and previews. */
   connect?: ExploreRoomConnector;
   initialRoom?: RoomState;
@@ -36,15 +44,23 @@ export type ExploreHallViewProps = {
 export function ExploreHallView({
   locale,
   initialQuery = '',
-  initialBoothId = null,
+  boothId = null,
+  onBoothChange,
   connect = connectHallRoom,
   initialRoom = { status: 'idle' },
 }: ExploreHallViewProps) {
   const t = createWorldsTranslator(locale);
   const [query, setQuery] = useState(initialQuery);
   const [selected, setSelected] = useState(
-    initialBoothId ? { id: initialBoothId, focus: false } : null
+    boothId ? { id: boothId, focus: false } : null
   );
+  // Follow URL changes without remounting, which would drop the room socket.
+  const [urlBoothId, setUrlBoothId] = useState(boothId);
+  if (urlBoothId !== boothId) {
+    setUrlBoothId(boothId);
+    if ((selected?.id ?? null) !== boothId)
+      setSelected(boothId ? { id: boothId, focus: false } : null);
+  }
   const [room, setRoom] = useState<RoomState>(initialRoom);
   const [notice, setNotice] = useState<string | null>(null);
   const connection = useRef<ExploreRoomConnection | null>(null);
@@ -86,17 +102,34 @@ export function ExploreHallView({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  function join() {
+  function join(binding: string) {
     connection.current?.dispose();
     setNotice(null);
-    connection.current = connect(setRoom);
+    connection.current = connect(setRoom, binding);
+  }
+
+  function openBooth(item: { id: string; number: number }) {
+    setSelected({ id: item.id, focus: true });
+    onBoothChange?.(item.number);
   }
 
   function closeBooth() {
     const id = selected?.id;
     setSelected(null);
+    onBoothChange?.(null);
     if (id) document.getElementById(boothButtonId(id))?.focus();
   }
+
+  const hallHref = worldsSectionHref('explore');
+  // Signing in returns to the hall with the same booth and language.
+  const returnTo = withWorldsLocale(
+    booth ? `${hallHref}?booth=${booth.number}` : hallHref,
+    locale
+  );
+  const loginHref = withWorldsLocale(
+    `${WORLDS_LOGIN_PATH}?nextUrl=${encodeURIComponent(returnTo)}`,
+    locale
+  );
 
   return (
     <div className="space-y-4">
@@ -118,8 +151,9 @@ export function ExploreHallView({
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') setQuery('');
-              if (event.key === 'Enter' && matches?.length === 1 && matches[0])
-                setSelected({ id: matches[0].id, focus: true });
+              if (event.key !== 'Enter' || !matches) return;
+              const match = boothForEnter(query, matches);
+              if (match) openBooth(match);
             }}
             placeholder={t('explore.booth_search_placeholder')}
             autoComplete="off"
@@ -142,7 +176,7 @@ export function ExploreHallView({
             t={t}
             matchedIds={matchedIds}
             selectedId={booth?.id ?? null}
-            onSelect={(item) => setSelected({ id: item.id, focus: true })}
+            onSelect={openBooth}
             self={self}
             peers={room.status === 'joined' ? room.peers : []}
           />
@@ -151,7 +185,7 @@ export function ExploreHallView({
           <ExploreMultiplayerHud
             t={t}
             room={room}
-            loginHref={withWorldsLocale(WORLDS_LOGIN_PATH, locale)}
+            loginHref={loginHref}
             notice={notice}
             onJoin={join}
             onLeave={() => connection.current?.leave()}

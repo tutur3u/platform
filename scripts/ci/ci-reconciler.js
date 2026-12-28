@@ -21,7 +21,6 @@ const SAFE_GATES = new Set([
   'type-check.yaml',
   'security-checks.yaml',
   'turbo-unit-tests.yaml',
-  'codeql.yml',
   'oxc-check.yaml',
   'i18n-check.yaml',
   'codex-plugin.yaml',

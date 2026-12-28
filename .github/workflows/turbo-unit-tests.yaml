@@ -13,7 +13,9 @@ on:
       - 'docs/**'
       - 'apps/mobile/**'
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
+    # Opening with ready-for-ci emits both opened and labeled for one head.
+    # Only the label event should start the first validation.
+    types: [synchronize, reopened, ready_for_review, labeled, converted_to_draft]
   merge_group:
     types: [checks_requested]
   # Release-candidate dispatches give a pinned SHA its own evidence run.
@@ -49,6 +51,9 @@ jobs:
       code: ${{ needs.plan.result != 'success' && 'true' || (needs.plan.outputs.run == 'false' && 'false') || steps.classify.outputs.code }}
     steps:
       - name: Checkout change classifier and complete history
+        id: initial_checkout
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -56,6 +61,38 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts/ci/test-docs-only-gate.js
           sparse-checkout-cone-mode: false
+      - name: Set aside incomplete checkout
+        id: reset_checkout
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/failed-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+          echo 'Retrying GitHub-hosted checkout once'
+      - name: Retry checkout
+        id: retry_checkout
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: scripts/ci/test-docs-only-gate.js
+          sparse-checkout-cone-mode: false
+      - name: Verify checkout at requested commit
+        shell: bash
+        env:
+          FIRST: ${{ steps.initial_checkout.outcome }}
+          RETRY: ${{ steps.retry_checkout.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
+
       - name: Classify complete PR diff; pushes always retain tests
         id: classify
         run: node scripts/ci/test-docs-only-gate.js
@@ -94,6 +131,10 @@ jobs:
       shard1: ${{ steps.suite.outputs.shard1 }}
       shard2: ${{ steps.suite.outputs.shard2 }}
       shard3: ${{ steps.suite.outputs.shard3 }}
+      fingerprint0: ${{ steps.measure.outputs.fingerprint0 }}
+      fingerprint1: ${{ steps.measure.outputs.fingerprint1 }}
+      fingerprint2: ${{ steps.measure.outputs.fingerprint2 }}
+      fingerprint3: ${{ steps.measure.outputs.fingerprint3 }}
     needs: [check-ci]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
@@ -104,11 +145,43 @@ jobs:
       NODE_PATH: ${{ github.workspace }}/apps/web/node_modules
     steps:
       - name: Check out code
+        id: initial_checkout
+        timeout-minutes: 2
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
           filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
+      - name: Set aside incomplete checkout
+        id: reset_checkout
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/failed-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+          echo 'Retrying GitHub-hosted checkout once'
+      - name: Retry checkout
+        id: retry_checkout
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
+      - name: Verify checkout at requested commit
+        shell: bash
+        env:
+          FIRST: ${{ steps.initial_checkout.outcome }}
+          RETRY: ${{ steps.retry_checkout.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
 
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
@@ -133,13 +206,25 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: node scripts/run-script-tests.js --shard="$SHARD"
 
+      - name: Measure root inputs
+        timeout-minutes: 1
+        id: measure
+        if: github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        continue-on-error: true
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/ci/root-queue-comparison.js shard
+
   root-script-tests:
     name: Root script tests (24)
     needs: [check-ci, root-script-shards]
     if: ${{ (!cancelled() && needs.check-ci.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      receipt: ${{ steps.compare.outputs.receipt }}
     permissions:
+      actions: read
       contents: read
     steps:
       - name: Require all root script shards from one plan
@@ -155,6 +240,45 @@ jobs:
           [[ "$RESULT" == success && "$S0" =~ ^0-([a-f0-9]{64})$ ]]
           digest="${BASH_REMATCH[1]}"
           [[ "$S1" == "1-$digest" && "$S2" == "2-$digest" && "$S3" == "3-$digest" ]]
+
+      - name: Check out comparison script
+        timeout-minutes: 1
+        if: github.run_attempt == 1 && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci/root-queue-comparison.js
+          sparse-checkout-cone-mode: false
+      - name: Compare fresh root executions
+        timeout-minutes: 1
+        id: compare
+        if: github.run_attempt == 1 && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        continue-on-error: true
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          S0: ${{ needs.root-script-shards.outputs.shard0 }}
+          S1: ${{ needs.root-script-shards.outputs.shard1 }}
+          S2: ${{ needs.root-script-shards.outputs.shard2 }}
+          S3: ${{ needs.root-script-shards.outputs.shard3 }}
+          F0: ${{ needs.root-script-shards.outputs.fingerprint0 }}
+          F1: ${{ needs.root-script-shards.outputs.fingerprint1 }}
+          F2: ${{ needs.root-script-shards.outputs.fingerprint2 }}
+          F3: ${{ needs.root-script-shards.outputs.fingerprint3 }}
+        run: node scripts/ci/root-queue-comparison.js
+
+  root-input-record:
+    name: Root inputs ${{ needs.root-script-tests.outputs.receipt }}
+    needs: root-script-tests
+    if: ${{ (github.event_name == 'merge_group' && github.run_attempt == 1 && needs.root-script-tests.outputs.receipt != '' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    permissions:
+      contents: read
+    steps:
+      - name: Record comparison only
+        run: echo 'No root tests skipped.'
 
   backend-source-qualification:
     name: Rust source qualification (1.95)
@@ -241,7 +365,7 @@ jobs:
   # the legacy hosted token. A missing writer or signing key stays local.
   test-shards:
     name: Unit test shard (${{ matrix.shard }})
-    needs: [changes, check-ci, coverage-check-ci, cache-gate]
+    needs: [fetch-snapshots, changes, check-ci, coverage-check-ci, cache-gate]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group' && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
@@ -263,13 +387,15 @@ jobs:
       PROXY_API_KEY: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')) && secrets.PROXY_API_KEY || '' }}
       NEXT_PUBLIC_PROXY_API_KEY: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')) && secrets.NEXT_PUBLIC_PROXY_API_KEY || '' }}
 
+    permissions:
+      contents: read
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           clean: true
-          persist-credentials: ${{ runner.environment != 'self-hosted' }}
+          persist-credentials: false
       - name: Isolate persistent runner state
         if: runner.environment == 'self-hosted'
         uses: ./.github/actions/pr-runner-hygiene
@@ -278,40 +404,27 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
-          turbo-cache-family: unit-tests-${{ matrix.shard }}
-          turbo-cache-cross-lock-restore: 'true'
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
+
+      - name: Restore Turbo task snapshot
+        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: unit-tests-${{ matrix.shard }}
+          phase: restore
 
       - name: Install dependencies
         env:
           BUN_INSTALL_FLAGS: ${{ runner.environment == 'self-hosted' && '--ignore-scripts' || '' }}
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile $BUN_INSTALL_FLAGS
 
-      # Trusted main pushes and dispatches seed or restore the signed
-      # @tuturuuu/types build through the self-hosted cache. Every other event
-      # gets no API and stays local. A failed signed run falls back to a local
-      # build. Set the TURBO_REMOTE_CACHE_DISABLED repository variable to true
-      # to switch the remote cache off without a code change.
-      - name: Seed or restore signed types build
-        uses: ./.github/actions/run-with-turbo-remote-cache
-        with:
-          command: if [ -n "${TURBO_API:-}" ]; then node scripts/turbo-setup-cache.mjs --seed || { rm -rf packages/types/dist; node scripts/turbo-setup-cache.mjs; }; else node scripts/turbo-setup-cache.mjs; fi
-          api: ${{ needs.cache-gate.outputs.trusted == 'true' && vars.TURBO_REMOTE_CACHE_DISABLED != 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
-          require-signature: 'true'
-          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
-          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
-          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
-
       - name: Build workspace setup
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: bun turbo:local run build --concurrency=4 --filter=@tuturuuu/types --filter=@tuturuuu/supabase --filter=@tuturuuu/masonry --filter=@tuturuuu/internal-api --filter=tuturuuu
-          api: ${{ needs.cache-gate.outputs.trusted == 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
-          require-signature: 'true'
-          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
-          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
-          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
 
       - name: Test
         # Cap Turbo concurrency so parallel package test suites don't
@@ -321,11 +434,15 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage
-          api: ${{ needs.cache-gate.outputs.trusted == 'true' && 'https://turbo-cache.tuturuuu.com' || '' }}
-          require-signature: 'true'
-          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
-          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_CACHE_GHA_TOKEN || '' }}
-          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && 'tuturuuu' || '' }}
+
+      - name: Save Turbo task snapshot
+        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: unit-tests-${{ matrix.shard }}
+          phase: save
 
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -344,7 +461,7 @@ jobs:
     permissions:
       contents: read
     name: Unit test shard (${{ matrix.shard }})
-    needs: [changes, check-ci, coverage-check-ci]
+    needs: [fetch-snapshots, changes, check-ci, coverage-check-ci]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (((github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     timeout-minutes: 30
     runs-on: ubuntu-latest
@@ -365,11 +482,43 @@ jobs:
 
     steps:
       - name: Check out code
+        id: initial_checkout
+        timeout-minutes: 1
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
           clean: true
-          persist-credentials: ${{ runner.environment != 'self-hosted' }}
+          persist-credentials: false
+      - name: Set aside incomplete checkout
+        id: reset_checkout
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/failed-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+          echo 'Retrying GitHub-hosted checkout once'
+      - name: Retry checkout
+        id: retry_checkout
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          clean: true
+          persist-credentials: false
+      - name: Verify checkout at requested commit
+        shell: bash
+        env:
+          FIRST: ${{ steps.initial_checkout.outcome }}
+          RETRY: ${{ steps.retry_checkout.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
+
       - name: Isolate persistent runner state
         if: runner.environment == 'self-hosted'
         uses: ./.github/actions/pr-runner-hygiene
@@ -379,10 +528,17 @@ jobs:
         with:
           bun-version: 1.4.4
           cache-enabled: ${{ runner.environment != 'self-hosted' }}
-          turbo-cache-family: unit-tests-${{ matrix.shard }}
-          turbo-cache-cross-lock-restore: 'true'
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
+
+      - name: Restore Turbo task snapshot
+        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: unit-tests-${{ matrix.shard }}
+          phase: restore
 
       - name: Install dependencies
         env:
@@ -402,6 +558,15 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage
+
+      - name: Save Turbo task snapshot
+        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: unit-tests-${{ matrix.shard }}
+          phase: save
 
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -483,3 +648,134 @@ jobs:
           if [ "$RUST_QUALIFICATION_REQUIRED" = true ]; then
             test "$RUST_RESULT" = success
           fi
+
+  queue-verdict:
+    name: 'Queue verdict: Test'
+    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+    needs: [plan, changes, check-ci, root-script-tests, test-shards-pr, build]
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Require the planned Test checks
+        env:
+          PASSED: >-
+            ${{ needs.plan.result == 'success' &&
+                needs.plan.outputs.run == needs.plan.outputs.decision &&
+                needs.changes.result == 'success' && needs.check-ci.result == 'success' &&
+                needs.root-script-tests.result == 'success' && needs.build.result == 'success' &&
+                ((needs.plan.outputs.decision == 'true' && needs.changes.outputs.code == 'true' &&
+                  needs.test-shards-pr.result == 'success') ||
+                 (needs.plan.outputs.decision == 'false' && needs.plan.outputs.uncertain == 'false' &&
+                  needs.plan.outputs.reason == 'documentation-only diff' &&
+                  needs.changes.outputs.code == 'false' && needs.test-shards-pr.result == 'skipped')) }}
+        run: |
+          if [ "$PASSED" != true ]; then
+            echo "::error::Missing or unsuccessful Test checks for the selected plan."
+            exit 1
+          fi
+
+  publish-snapshots:
+    needs: test-shards
+    if: >-
+      (github.event_name != 'merge_group' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      needs.test-shards.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    environment: turbo-cache-main
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    env:
+      SNAPSHOT_FAMILY: unit-tests-${{ matrix.shard }}
+      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-archive.js
+            /scripts/ci/turbo-snapshot-transfer.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Download this run's candidate
+        id: candidate
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turbo-candidate-unit-tests-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: .turbo/candidate-unit-tests-${{ matrix.shard }}
+      - name: Sign complete tasks
+        if: steps.candidate.outcome == 'success'
+        id: signed
+        env:
+          SNAPSHOT_PHASE: publish
+          SNAPSHOT_SIGNING_KEY: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_SIGNING_KEY || '' }}
+        run: node scripts/ci/turbo-snapshot.js
+      - name: Save verified baseline for GitHub runners
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.signed.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turbo-snapshot-unit-tests-${{ matrix.shard }}
+          path: .turbo/snapshot-main/snapshot.json
+          retention-days: 3
+          include-hidden-files: true
+          if-no-files-found: error
+
+  fetch-snapshots:
+    needs: changes
+    if: >-
+      (needs.changes.outputs.code == 'true' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      github.repository == 'tutur3u/platform' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [unit-tests-0, unit-tests-1, unit-tests-2, unit-tests-3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/ci/turbo-snapshot*.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Retrieve signed main baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_FAMILY: ${{ matrix.family }}
+          SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        run: node scripts/ci/turbo-snapshot-artifact.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turbo-baseline-${{ matrix.family }}-${{ github.run_attempt }}
+          path: .turbo/snapshot-main/snapshot.json
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: ignore

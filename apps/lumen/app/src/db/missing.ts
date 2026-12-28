@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { lstatSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { LumenError } from '../errors';
 import { databasePath, systemFile } from '../paths';
@@ -22,7 +22,7 @@ const names = (folder: string) => {
 };
 
 /** What only gets into a data folder once there is a database. `logs.db` can come before it, in an upgrade. */
-const usedBefore = (home: string) => ['session-token', 'key-generations.json'].some((name) => existsSync(join(home, name)))
+export const usedBefore = (home: string) => ['session-token', 'key-generations.json', 'lumen.pid', 'secrets.json'].some((name) => lstatSync(join(home, name), { throwIfNoEntry: false }))
   || ([['projects', /^[0-9a-f-]{36}$/], ['raw', /^[0-9a-f]{64}$/], ['backups', /\.db$/], ['uploads', /\.zip$/], ['voice', /\.(?:kept|sound)$/]] as const)
     .some(([folder, name]) => names(join(home, folder)).some((item) => name.test(item)))
   || size(`${databasePath(home)}-wal`) > 0;
@@ -32,7 +32,7 @@ const usedBefore = (home: string) => ['session-token', 'key-generations.json'].s
  * and it looks as if nothing had ever been written. A folder that nobody has used yet still begins.
  */
 export function refuseMissing(home: string) {
-  if (!size(databasePath(home)) && usedBefore(home)) throw new LumenError(MAIN, 409, databasePath(home));
+  if (lstatSync(join(home, '.restore-pending'), { throwIfNoEntry: false }) || (!size(databasePath(home)) && usedBefore(home))) throw new LumenError(MAIN, 409, databasePath(home));
 }
 
 function begun(db: Database): string[] {
@@ -63,7 +63,14 @@ export function refuseMissingProject(first: Database, folder: string) {
   if (begun(first).includes(basename(folder)) || !names(folder).every((name) => systemFile(name) || beginning(folder, name))) throw new LumenError(PROJECT, 409, databasePath(folder));
 }
 
-export const missingExit = (error: unknown) => error instanceof LumenError && error.code === MAIN ? DATABASE_MISSING_EXIT : 1;
+export function missingExit(error: unknown) {
+  if (!(error instanceof LumenError)) return 1;
+  if (error.code === 'recovery_no_records') return 75;
+  if (error.code === 'recovery_copy_failed') return 76;
+  return error.code === MAIN ? DATABASE_MISSING_EXIT : 1;
+}
+
+export const dataExit = (code: number | null): code is 74 | 75 | 76 => code === DATABASE_MISSING_EXIT || code === 75 || code === 76;
 
 /** For the command line, which has no language of its own. The window of the Mac app says the same, in desktop/main.cjs. */
 export function missingWords(error: LumenError) {

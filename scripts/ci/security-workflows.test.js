@@ -9,8 +9,6 @@ const source = (file) => fs.readFileSync(path.join(workflowsDir, file), 'utf8');
 const expression = (body) => `\${{ ${body} }}`;
 const triggers = (workflow) => workflow.on ?? workflow.true;
 
-const classifier = readWorkflow('security-review-classifier.yaml');
-const codeql = readWorkflow('codeql.yml');
 const checks = readWorkflow('security-checks.yaml');
 
 test('dependency audit pins the Bun version and its official linux-x64 archive checksum together', () => {
@@ -25,163 +23,13 @@ test('dependency audit pins the Bun version and its official linux-x64 archive c
   );
 });
 
-test('security review classifier never touches pull request content', () => {
-  assert.deepEqual(Object.keys(triggers(classifier)), ['pull_request_target']);
-  for (const type of ['opened', 'synchronize', 'edited', 'unlabeled']) {
-    assert.ok(triggers(classifier).pull_request_target.types.includes(type));
-  }
-  assert.deepEqual(classifier.permissions, { contents: 'read' });
-  assert.deepEqual(Object.keys(classifier.jobs), ['classify']);
-  const job = classifier.jobs.classify;
-  assert.deepEqual(job.permissions, {
-    checks: 'write',
-    contents: 'read',
-    issues: 'write',
-    'pull-requests': 'write',
-  });
-  const [checkout, setupNode, classify, ...rest] = job.steps;
-  assert.deepEqual(rest, []);
-  assert.match(checkout.uses, /^actions\/checkout@[0-9a-f]{40}$/u);
-  assert.equal(
-    checkout.with.ref,
-    expression('github.event.repository.default_branch')
-  );
-  assert.equal(checkout.with['persist-credentials'], false);
-  assert.deepEqual(checkout.with['sparse-checkout'].trim().split('\n'), [
-    'scripts/ci/security-paths.js',
-    'scripts/ci/security-review-classification.js',
-  ]);
-  assert.match(setupNode.uses, /^actions\/setup-node@[0-9a-f]{40}$/u);
-  assert.equal(
-    classify.run,
-    'node scripts/ci/security-review-classification.js'
-  );
-  const text = source('security-review-classifier.yaml');
-  assert.doesNotMatch(text, /secrets\./u);
-  assert.doesNotMatch(text, /uses: \.\//u);
-  assert.doesNotMatch(
-    text,
-    /head\.ref|merge_commit_sha|bun install|npm (?:ci|install)/u
-  );
-  // The head SHA is only data for the check run, never a checkout ref.
-  assert.equal(
-    classify.env.HEAD_SHA,
-    expression('github.event.pull_request.head.sha')
-  );
-});
-
-test('CodeQL runs on pull requests and protected pushes with the extended suite', () => {
-  const on = triggers(codeql);
-  // merge_group: see scripts/ci/merge-group-workflow-policy.test.js.
-  assert.deepEqual(Object.keys(on).sort(), [
-    'merge_group',
-    'pull_request',
-    'push',
-    'workflow_call',
-    'workflow_dispatch',
-  ]);
-  assert.deepEqual(on.push.branches, ['main']);
-  // The only scan timer lives in security-checks.yaml (the review sweep is
-  // a separate API-only backstop).
-  assert.equal(on.schedule, undefined);
-  assert.match(codeql.concurrency.group, /codeql-/u);
-  // Protected pushes keep their scan attempts; pull requests can supersede.
-  assert.match(
-    String(codeql.concurrency['cancel-in-progress']),
-    /github\.event_name == 'push' && github\.ref != 'refs\/heads\/main'/u
-  );
-  assert.match(
-    String(codeql.concurrency['cancel-in-progress']),
-    /pull_request/u
-  );
-  const analyze = codeql.jobs.analyze;
-  assert.equal(analyze.needs, 'scope');
-  assert.equal(
-    analyze.strategy.matrix.language,
-    expression('fromJSON(needs.scope.outputs.languages)')
-  );
-  assert.equal(analyze.permissions['security-events'], 'write');
-  const [checkout, config, init, run, gate] = analyze.steps;
-  assert.equal(checkout.with['persist-credentials'], false);
-  // A diff-scoped protected push passes the trusted scope workspace list to
-  // CodeQL as a paths filter, for JavaScript/TypeScript only.
-  assert.equal(config.id, 'config');
-  assert.equal(
-    config.if,
-    "matrix.language == 'javascript-typescript' && needs.scope.outputs.paths != ''"
-  );
-  assert.equal(config.env.SCAN_PATHS, '${{ needs.scope.outputs.paths }}');
-  assert.match(config.run, /jq -cn --argjson paths "\$SCAN_PATHS"/u);
-  // Inline: init rejects a config file outside the workspace.
-  assert.equal(init.with.config, '${{ steps.config.outputs.config }}');
-  assert.equal(init.with['config-file'], undefined);
-  assert.equal(init.with.queries, 'security-extended');
-  assert.equal(init.with['build-mode'], 'none');
-  assert.match(
-    run.with.upload,
-    /github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'/u
-  );
-  assert.match(run.with.upload, /head\.repo\.full_name != github\.repository/u);
-  assert.match(run.with.upload, /'never'/u);
-  assert.match(run.with.upload, /'always'/u);
-  assert.equal(
-    gate.if,
-    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))"
-  );
-  // The PR merge commit's first parent, the merge group's queue base, or
-  // the pre-push SHA on a protected push. A numeric fetch-depth of 0 is falsy in
-  // the expression, so full history has to be the string '0'.
-  assert.match(String(checkout.with['fetch-depth']), /&& '0' \|\| 2/u);
-  assert.match(gate.run, /trusted="HEAD\^1"/u);
-  assert.match(gate.run, /trusted="\$PUSH_BEFORE_SHA"/u);
-  assert.match(
-    gate.run,
-    /git merge-base --is-ancestor "\$PUSH_BEFORE_SHA" HEAD/u
-  );
-  assert.match(
-    gate.run,
-    /The protected push base commit is missing or invalid/u
-  );
-  assert.equal(gate.env.PUSH_BEFORE_SHA, '${{ github.event.before }}');
-  assert.match(
-    gate.run,
-    /git show "\$trusted:scripts\/ci\/codeql-new-alerts\.js"/u
-  );
-  assert.match(gate.env.BASELINE_REF, /default_branch/u);
-  const upload = analyze.steps.find(
-    (step) => step.name === 'Upload main CodeQL results'
-  );
-  assert.equal(
-    upload.uses,
-    'github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066'
-  );
-  // A path-scoped analysis would close every alert outside its workspaces,
-  // so only whole-language main analyses upload.
-  assert.equal(
-    upload.if,
-    "(success() || failure()) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && steps.config.outputs.config == ''"
-  );
-  assert.equal(upload.with.sarif_file, '${{ runner.temp }}/codeql-sarif');
-  assert.equal(upload.with.category, '/language:${{ matrix.language }}');
-  assert.equal(analyze.steps.indexOf(upload), analyze.steps.indexOf(gate) + 1);
-  assert.equal(analyze.permissions['security-events'], 'write');
-  assert.equal(Object.keys(codeql.permissions).join(','), 'contents');
-});
-
 test('security checks keep one daily timer and a weekly deep pass', () => {
-  const schedules = [classifier, codeql, checks].flatMap(
+  const schedules = [checks].flatMap(
     (workflow) => triggers(workflow).schedule ?? []
   );
-  assert.deepEqual(schedules, [{ cron: '17 2 * * *' }]);
+  assert.deepEqual(schedules, [{ cron: '0 2 * * *' }]);
   const mode = checks.jobs.scope.steps.find((step) => step.id === 'mode');
   assert.match(mode.run, /date -u \+%u\)" = 1/u);
-  assert.equal(checks.jobs.codeql.uses, './.github/workflows/codeql.yml');
-  // A release-candidate dispatch sends codeql=false and runs the diff-scoped
-  // codeql.yml on its candidate ref instead (release-candidate-codeql.test.mjs).
-  assert.equal(
-    checks.jobs.codeql.if,
-    "needs.scope.outputs.register == 'true' && (github.event_name != 'workflow_dispatch' || inputs.codeql)"
-  );
 });
 
 test('scanner tooling is verified and configured from the trusted base', () => {
@@ -239,7 +87,7 @@ test('scanner tooling is verified and configured from the trusted base', () => {
   );
   assert.match(bunInstall.run, /sha256sum --check --strict/u);
   // No gate ever falls back to the checkout's copy of a trusted helper.
-  for (const file of ['security-checks.yaml', 'codeql.yml']) {
+  for (const file of ['security-checks.yaml']) {
     assert.doesNotMatch(source(file), /\bcp\s+scripts\//u, file);
   }
   assert.match(
@@ -255,7 +103,7 @@ test('scanner tooling is verified and configured from the trusted base', () => {
 });
 
 test('pull request scans run no package scripts and hold no secrets', () => {
-  for (const file of ['security-checks.yaml', 'codeql.yml']) {
+  for (const file of ['security-checks.yaml']) {
     const text = source(file);
     assert.doesNotMatch(text, /secrets\./u, file);
     assert.doesNotMatch(
@@ -264,10 +112,7 @@ test('pull request scans run no package scripts and hold no secrets', () => {
       file
     );
   }
-  for (const [file, workflow] of [
-    ['security-checks.yaml', checks],
-    ['codeql.yml', codeql],
-  ]) {
+  for (const [file, workflow] of [['security-checks.yaml', checks]]) {
     const on = Object.keys(triggers(workflow));
     assert.ok(!on.includes('pull_request_target'), file);
     assert.ok(!on.includes('workflow_run'), file);
@@ -275,12 +120,7 @@ test('pull request scans run no package scripts and hold no secrets', () => {
       const writes = Object.entries(job.permissions ?? {})
         .filter(([, level]) => level === 'write')
         .map(([scope]) => scope);
-      // Code scanning uploads are the only write; fork tokens are read-only.
-      assert.deepEqual(
-        writes.filter((scope) => scope !== 'security-events'),
-        [],
-        `${file}:${id}`
-      );
+      assert.deepEqual(writes, [], `${file}:${id}`);
       for (const step of job.steps ?? []) {
         if (step.uses?.startsWith('actions/checkout@')) {
           assert.equal(
@@ -367,19 +207,11 @@ test('no checkout-local selector or helper can skip or decide a security gate', 
   const testJobs = new Set(['security-checks.yaml/workflow-trust']);
   const executes =
     /(?:^|[\s;&|(])(?:node|bun|bunx|npx|python3?|bash|sh)\s+(?:--[\w-]+(?:=\S+)?\s+)*["']?(?:\.\/)?(?:scripts|\.github)\//mu;
-  for (const [file, workflow] of [
-    ['security-checks.yaml', checks],
-    ['codeql.yml', codeql],
-  ]) {
+  for (const [file, workflow] of [['security-checks.yaml', checks]]) {
     assert.doesNotMatch(source(file), /ci-check\.yml/u, `${file} switchboard`);
     for (const [id, job] of Object.entries(workflow.jobs)) {
       if (job.uses) {
-        assert.equal(
-          job.uses,
-          './.github/workflows/codeql.yml',
-          `${file}:${id}`
-        );
-        continue;
+        assert.fail('Unexpected reusable workflow');
       }
       if (testJobs.has(`${file}/${id}`)) continue;
       // Register-only jobs run on main's schedule (or a dispatch), never for a
@@ -419,7 +251,7 @@ test('no checkout-local selector or helper can skip or decide a security gate', 
 // same-named "Security review" check through GITHUB_TOKEN, and every such
 // check comes from the shared github-actions app. Until a dedicated GitHub App
 // writes the check (a repository-setting decision, see security-cadence.mdx),
-// only the three Security review writers may request checks: write.
+// only the two Security review writers may request checks: write.
 // Permission grants parsed as YAML (workflow and job level, block or inline
 // mappings, quoted values); run: scripts are never inspected.
 function permissionScopes(workflow) {
@@ -454,7 +286,6 @@ test('only the Security review writers can write check runs', () => {
     }
   }
   assert.deepEqual(writers, [
-    'security-review-classifier.yaml',
     'security-review-reclassify.yaml',
     'security-review-sweep.yaml',
   ]);

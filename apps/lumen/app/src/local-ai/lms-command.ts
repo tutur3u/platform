@@ -1,3 +1,4 @@
+import { refuseLmStudio, refuseOffline } from '../net/offline';
 import { LumenError } from '../errors';
 import { localErrorCode } from '../llm/local-errors';
 import { type LinkState, readLink } from './runs-here';
@@ -71,6 +72,7 @@ export class LmsCommand implements LmStudioCommand {
   }
 
   private async run(args: string[], signal: AbortSignal) {
+    refuseLmStudio();
     const path = this.find();
     if (!path || !(await this.verify(path, signal))) throw new LumenError('local_runtime_missing', 409);
     return this.output([path, ...args], signal);
@@ -101,6 +103,7 @@ export class LmsCommand implements LmStudioCommand {
 
   /** Changes nothing: it only asks what an update would bring. */
   async updates(signal: AbortSignal) {
+    refuseOffline();
     const { code, text } = await this.run(['runtime', 'update', '--dry-run'], signal);
     const updates = code === 0 ? parseUpdates(text) : undefined;
     if (!updates) throw new LumenError('local_engine_check_failed', 502);
@@ -108,6 +111,7 @@ export class LmsCommand implements LmStudioCommand {
   }
 
   async update(signal: AbortSignal) {
+    refuseOffline();
     const { code } = await this.run(['runtime', 'update', '--yes'], signal);
     signal.throwIfAborted();
     if (code !== 0) throw new LumenError('local_engine_update_failed', 502);

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { LumenError } from '../errors';
 import { localFetch, type LocalReply } from '../llm/local-fetch';
+import { refuseLmStudio } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 import { isLoopbackBaseURL } from './catalog';
 import type { LmStudioCommand } from './lms-command';
@@ -89,6 +90,7 @@ export class LmStudio {
    * `anyway` skips the memory check once. Only a person's own click sets it.
    */
   async ready(baseURL: string, model: string, saved: LoadSettings, signal: AbortSignal, anyway = false): Promise<LmStudioModel | undefined> {
+    refuseLmStudio();
     const found = await this.find(baseURL, model, signal);
     // Refused before loading: it would take memory and then fail.
     if (found?.type === 'embedding') throw new LumenError('local_model_purpose', 409);
@@ -167,6 +169,7 @@ export class LmStudio {
    * settings that last worked, and the failure is reported.
    */
   async reload(baseURL: string, model: string, next: LoadSettings, last: LoadSettings, signal: AbortSignal) {
+    refuseLmStudio();
     const found = await this.find(baseURL, model, signal);
     if (!found) throw new LumenError('local_settings_unsupported', 409);
     const before = found.loaded[0]?.context;

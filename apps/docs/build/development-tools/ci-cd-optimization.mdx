@@ -348,36 +348,9 @@ toolchain-aware Cargo cache, with writes restricted to protected branches.
 Flutter workflows cache dependencies and native tool state (pub, Gradle, and
 CocoaPods), never final APK, AAB, IPA, archive, or application-bundle outputs.
 Dependency resolution and the platform build always execute so a cache hit
-cannot skip validation. Managed uv and CodeQL caches remain owned by their
+cannot skip validation. Managed uv caches remain owned by their
 upstream actions rather than being duplicated.
 
-CodeQL runs from the checked-in `.github/workflows/codeql.yml`; GitHub default
-setup stays off. The complete scan runs nightly: `security-checks.yaml`
-schedules it at 02:17 UTC with every language. Pull requests and `main` pushes
-run it only when they touch security-sensitive paths: auth, middleware and
-`proxy.ts`, API routes, SQL and migrations, Supabase, `packages/internal-api`,
-`packages/auth*`, workflows and actions, and files named for crypto, secrets,
-sessions or tokens. Both triggers share one path list.
-
-A `main` push scan is diff-scoped (`scripts/ci/codeql-push-scope.js`). Its range
-starts at the newest `main` commit whose push scan succeeded; unreadable scan
-history or no scanned ancestor selects the full scan. Python and Actions scans
-stay whole-language (about two minutes each); JavaScript/TypeScript extracts,
-through a CodeQL `paths` filter, the touched `apps/*` or `packages/*`
-workspaces (deletions included), top-level directories or root files, plus the
-direct dependents of every touched package while the total stays within 30
-roots, so a changed helper is analyzed with its callers. A widely shared
-package (utils, types, ui) has more dependents than that; its cross-workspace
-effects wait for the nightly full scan instead of forcing every push scan to
-full. More than 30 directly touched roots, more than 400 commits, or an unsafe
-root selects the full scan. The new-alert gate's baseline is the newest completed
-`main` analysis, including the nightly scan listed under `security-checks.yaml`. Main pushes share one
-concurrency group without cancelling: the active scan finishes and a newer push
-replaces only the pending run, which the next range still covers. A scoped scan
-fails on new high or critical results but never uploads, because a partial
-analysis would close every alert outside its workspaces; the nightly full scan
-is the uploaded code-scanning baseline. No release or deploy gate waits on
-CodeQL.
 
 The full Dockerized E2E graph is created for E2E specs, Playwright and Docker
 configuration, database fixtures, package manifests, lockfiles, and its own
@@ -431,8 +404,7 @@ Every artifact upload must declare both retention and missing-file behavior.
 Required release outputs fail when absent; optional diagnostics may warn.
 Closed trusted pull requests delete cache entries scoped to their merge ref.
 Legacy broad Turbo, run-ID Supabase, final Flutter-output, and old Rust cache
-prefixes are removed manually only after their replacements demonstrate hits;
-default-branch CodeQL caches are never part of automated cleanup.
+prefixes are removed manually only after their replacements demonstrate hits.
 
 <Note>
   Earlier versions of these workflows ran an inline Turborepo `--dry-run=json`

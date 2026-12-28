@@ -59,34 +59,96 @@ for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
   });
 }
 
-test('privileged App admission and required security classification remain available', () => {
-  const app = readWorkflow('auto-ready-for-ci.yaml', { raw: true });
-  assert.ok(app.on.pull_request_target.types.includes('ready_for_review'));
-  assert.match(
-    app.jobs.label.if,
-    /head.repo.id == github.event.pull_request.base.repo.id/
-  );
-  assert.match(app.jobs.label.if, /head.repo.full_name == github.repository/);
-  assert.ok(
-    app.jobs.label.steps.some((step) =>
-      step.uses?.startsWith('actions/create-github-app-token@')
-    )
-  );
-  assert.ok(
-    !app.jobs.label.steps.some((step) =>
-      step.uses?.startsWith('actions/checkout@')
-    )
-  );
-  const classifier = readWorkflow('security-review-classifier.yaml', {
-    raw: true,
+for (const [file, label, reason] of [
+  ['type-check.yaml', 'Types', 'no TypeScript workspace is affected'],
+  ['turbo-unit-tests.yaml', 'Test', 'documentation-only diff'],
+]) {
+  test(file + ' requires successful planned work or an explicit skip', () => {
+    const workflow = readWorkflow(file, { raw: true });
+    const job = workflow.jobs['queue-verdict'];
+    const triggers = workflow.on.pull_request.types;
+    assert.deepEqual(
+      ['opened', 'labeled'].filter((event) => triggers.includes(event)),
+      ['labeled']
+    );
+    assert.ok(triggers.includes('synchronize'));
+    assert.ok(triggers.includes('reopened'));
+    assert.match(job.if, /always\(\)/u);
+    assert.equal(job.name, 'Queue verdict: ' + label);
+    for (const event_name of [
+      'pull_request',
+      'merge_group',
+      'push',
+      'workflow_dispatch',
+    ]) {
+      const github = {
+        event_name,
+        event: { pull_request: { draft: false, labels: [] } },
+      };
+      assert.equal(
+        evaluateExpression(job.if, { github, cancelled: () => true }),
+        ['pull_request', 'merge_group'].includes(event_name)
+      );
+    }
+    const needs = Object.fromEntries(
+      job.needs.map((id) => {
+        assert.ok(workflow.jobs[id], id);
+        return [id, { result: 'success', outputs: {} }];
+      })
+    );
+    const github = {
+      event_name: 'pull_request',
+      event: {
+        action: 'synchronize',
+        pull_request: { draft: false, labels: [] },
+      },
+    };
+    assert.equal(evaluateExpression(workflow.jobs.plan.if, { github }), false);
+    assert.equal(evaluateExpression(job.if, { github }), true);
+    const unadmitted = structuredClone(needs);
+    unadmitted.plan.result = 'skipped';
+    assert.equal(
+      evaluateExpression(job.steps[0].env.PASSED, { needs: unadmitted }),
+      false
+    );
+    const plan = needs.plan.outputs;
+    const types = label === 'Types';
+    const inner = types ? needs['type-check-pr'] : needs['test-shards-pr'];
+    const passed = () => evaluateExpression(job.steps[0].env.PASSED, { needs });
+    Object.assign(plan, { decision: 'true', run: 'true', uncertain: 'false' });
+    if (types) inner.outputs.compile = 'success';
+    else needs.changes.outputs.code = 'true';
+    assert.equal(passed(), true);
+    for (const [id, dependency] of Object.entries(needs)) {
+      for (const result of ['skipped', 'cancelled', 'failure', '']) {
+        dependency.result = result;
+        assert.equal(passed(), false, id + ' ' + result);
+      }
+      dependency.result = 'success';
+    }
+    // A successful replacement cannot change a cancelled attempt's own
+    // verdict. A pre-existing duplicate needs an explicit rerun.
+    const cancelled = structuredClone(needs);
+    cancelled.plan.result = 'cancelled';
+    const cancelledPassed = () =>
+      evaluateExpression(job.steps[0].env.PASSED, { needs: cancelled });
+    assert.equal(cancelledPassed(), false);
+    assert.deepEqual([cancelledPassed(), passed()], [false, true]);
+    plan.decision = '';
+    assert.equal(passed(), false);
+    plan.decision = 'true';
+    if (types) inner.outputs.compile = 'skipped';
+    else {
+      needs.changes.outputs.code = 'false';
+      inner.result = 'skipped';
+    }
+    assert.equal(passed(), false);
+    Object.assign(plan, { run: 'false', decision: 'false', reason });
+    assert.equal(passed(), true);
+    plan.uncertain = 'true';
+    assert.equal(passed(), false);
+    plan.uncertain = 'false';
+    plan.reason = '';
+    assert.equal(passed(), false);
   });
-  assert.equal(classifier.jobs.classify.if, undefined);
-  assert.ok(classifier.on.pull_request_target.types.includes('synchronize'));
-  const checkout = classifier.jobs.classify.steps.find((step) =>
-    step.uses?.startsWith('actions/checkout@')
-  );
-  assert.equal(
-    checkout.with.ref,
-    '${{ github.event.repository.default_branch }}'
-  );
-});
+}

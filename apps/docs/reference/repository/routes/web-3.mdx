@@ -48,6 +48,10 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/fleet/owner/grants/revoke` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/fleet/owner/grants/revoke/route.ts) |
 | `/api/v1/fleet/owner/grants` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/fleet/owner/grants/route.ts) |
 | `/api/v1/fleet/owner/projects` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/fleet/owner/projects/route.ts) |
+| `/api/v1/hive/access-requests/me` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/hive/access-requests/me/route.ts) |
+| `/api/v1/hive/servers/[serverId]/research-sessions` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/hive/servers/%5BserverId%5D/research-sessions/route.ts) |
+| `/api/v1/hive/servers/[serverId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/hive/servers/%5BserverId%5D/route.ts) |
+| `/api/v1/hive/servers` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/hive/servers/route.ts) |
 | `/api/v1/ieeai/handbook/stats` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/ieeai/handbook/stats/route.ts) |
 | `/api/v1/infrastructure/ai/provider-credentials/[id]/[action]` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/%5Bid%5D/%5Baction%5D/route.ts) |
 | `/api/v1/infrastructure/ai/provider-credentials/[id]` | PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/%5Bid%5D/route.ts) |
@@ -190,9 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/sso/saml/[clientId]/sso` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/saml/%5BclientId%5D/sso/route.ts) |
 | `/api/v1/sso/transactions/[transactionId]/decision` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/transactions/%5BtransactionId%5D/decision/route.ts) |
 | `/api/v1/sso/transactions/[transactionId]/name` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/sso/transactions/%5BtransactionId%5D/name/route.ts) |
-| `/api/v1/storage/analytics` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/analytics/route.ts) |
-| `/api/v1/storage/delete` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/delete/route.ts) |
-| `/api/v1/storage/download/[...path]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/download/%5B...path%5D/route.ts) |
-| `/api/v1/storage/folders` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/folders/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

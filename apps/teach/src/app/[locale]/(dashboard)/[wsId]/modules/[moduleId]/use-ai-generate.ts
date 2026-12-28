@@ -7,6 +7,8 @@ import {
   uploadWorkspaceUserGroupStorageFile,
 } from '@tuturuuu/internal-api';
 import { toast } from '@tuturuuu/ui/sonner';
+import { useTranslations } from 'next-intl';
+import { courseGenerationErrorKey } from './course-generation-error';
 import { moduleGroupsKey, modulesKey } from './use-module-detail';
 
 export type AiGenerateStage =
@@ -30,6 +32,7 @@ export interface AiGenerateState {
 
 export function useAiGenerate(wsId: string, courseId: string) {
   const qc = useQueryClient();
+  const t = useTranslations('teachModules.aiGenerate');
 
   function redirectToLogin() {
     if (typeof window === 'undefined') return;
@@ -129,7 +132,7 @@ export function useAiGenerate(wsId: string, courseId: string) {
         return;
       }
 
-      toast.error(`AI generation failed: ${err.message}`);
+      toast.error(t(courseGenerationErrorKey(err)));
     },
   });
 

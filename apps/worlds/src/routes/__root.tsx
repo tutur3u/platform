@@ -1,9 +1,9 @@
 import {
   createRootRoute,
-  type ErrorComponentProps,
   HeadContent,
   Outlet,
   Scripts,
+  useRouter,
 } from '@tanstack/react-router';
 import { StatusPage } from '@tuturuuu/ui/custom/status-page';
 import type { ReactNode } from 'react';
@@ -86,14 +86,16 @@ function WorldsNotFound() {
   );
 }
 
-function WorldsError({ reset }: ErrorComponentProps) {
+function WorldsError() {
+  const router = useRouter();
   return (
     <StatusPage
       variant="error"
       locale={useWorldsLocale()}
       appName="Worlds"
       appHref={WORLDS_BASE_PATH}
-      onRetry={reset}
+      // Reruns the failed loader; resetting the boundary alone rethrows.
+      onRetry={() => void router.invalidate()}
     />
   );
 }

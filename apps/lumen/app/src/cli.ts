@@ -1,4 +1,6 @@
 #!/usr/bin/env bun
+// First of all, so that nothing read after it can hold an open way out.
+import { refuseOffline } from './net/offline';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -25,6 +27,7 @@ import { windowsProcess, windowsStartScript } from './desktop/windows-runtime';
 import { EXPORT_FORMATS, exportCollection } from './domain/export';
 import { LIMITS } from './domain/fields';
 import { LumenError } from './errors';
+import { checkData } from './db/preflight';
 import { databasePath, lumenHome } from './paths';
 import { UNLOCK_COMMAND, unlockKeychain, useQuietKeychain } from './secrets/mac-keychain';
 import { redactStoredText } from './secrets/redact';
@@ -57,7 +60,11 @@ Data is stored in ~/.lumen (set LUMEN_HOME to change it).`;
 // An upgrade owns the data folder until migration and any rollback are done.
 async function withAppData<T>(home: string, action: (upgrading: boolean) => T | Promise<T>) {
   keychainMode();
-  const enter = (upgrading: boolean) => { refuseMissing(home); return action(upgrading); };
+  const enter = (upgrading: boolean) => {
+    refuseMissing(home);
+    checkData(databasePath(home), true, false, () => {}, false);
+    return action(upgrading);
+  };
   if (isUpgradeChild(home)) return enter(true);
   return withInstanceLock(home, async () => enter(false), true);
 }
@@ -190,6 +197,7 @@ async function main() {
       return console.log(VERSION);
     case 'update':
       if (!standalone) throw new LumenError('usage', 400, 'From a checkout, run bun run lumen upgrade.');
+      refuseOffline();
       return process.platform === 'win32' ? windowsUpdate(VERSION, args) : binaryUpdate(VERSION, args);
     case 'mcp':
       return mcpCommand(home, args, (action) => withAppData(home, action));
@@ -200,6 +208,7 @@ async function main() {
       return desktopCommand(home, args);
     case 'upgrade':
       if (standalone) throw new LumenError('usage', 400, 'Run lumen update.');
+      refuseOffline();
       return runUpgrade(home, args);
     case 'logs':
       return logsCommand(home, args);

@@ -170,7 +170,14 @@ describe('durable admission cost regressions', () => {
       responses.map((response) => response.json())
     );
     expect(results.filter((result) => result.allowed)).toHaveLength(1);
-    expect(writes).toHaveBeenCalledTimes(1);
+    expect(writes.mock.calls.map(([key]) => key)).toEqual([
+      'snapshot-operations-v1',
+      BUDGET_STORAGE_KEY,
+    ]);
+    expect(await f.storage.get('snapshot-operations-v1')).toEqual({
+      month: '2026-10',
+      count: 1,
+    });
     for (const action of ['trip', 'trip', 'trip']) {
       expect(
         (
@@ -201,7 +208,10 @@ describe('durable admission cost regressions', () => {
       writes.mock.calls.filter(([key]) => key === BUDGET_STORAGE_KEY)
     ).toHaveLength(3);
     // Exactly one additional write rotates the successful resume approval.
-    expect(writes).toHaveBeenCalledTimes(4);
+    expect(
+      writes.mock.calls.filter(([key]) => key === 'snapshot-operations-v1')
+    ).toHaveLength(1);
+    expect(writes).toHaveBeenCalledTimes(5);
   });
 
   it('fits the largest permitted batch into the configured subrequest envelope', async () => {

@@ -38,6 +38,23 @@ export const HALL_STAGES = HALL.objects.filter(
   (object) => object.kind === 'platform'
 );
 
+/** The booth number named by a query such as "23", "b23" or "gian 23". */
+function boothDigits(normalized: string): string | undefined {
+  return /^(?:b|booth|gian)?\s*0*(\d+)$/.exec(normalized)?.[1];
+}
+
+/** Enter opens the booth with the typed number, or else the only match. */
+export function boothForEnter(
+  query: string,
+  matches: readonly HallBooth[]
+): HallBooth | undefined {
+  const digits = boothDigits(normalizeSearch(query));
+  return (
+    matches.find((booth) => String(booth.number) === digits) ??
+    (matches.length === 1 ? matches[0] : undefined)
+  );
+}
+
 /** Booth number queries ("23", "b23", "booth 23", "gian 23") match by prefix. */
 export function filterBooths(
   query: string,
@@ -46,7 +63,7 @@ export function filterBooths(
 ): readonly HallBooth[] {
   const normalized = normalizeSearch(query);
   if (!normalized) return booths;
-  const digits = /^(?:b|booth|gian)?\s*0*(\d+)$/.exec(normalized)?.[1];
+  const digits = boothDigits(normalized);
   return booths.filter((booth) =>
     digits
       ? String(booth.number).startsWith(digits)

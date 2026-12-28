@@ -1,12 +1,14 @@
 name: Release @tuturuuu/ui package
 
+run-name: npm source ${{ inputs.source_sha || github.sha }}
+
 on:
-  push:
-    branches: [main]
-    paths:
-      - "packages/ui/package.json"
-      - ".github/workflows/release-ui-package.yaml"
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Hourly main commit (leave empty for manual release)
+        type: string
+        required: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,6 +19,16 @@ permissions:
   contents: read
 
 jobs:
+  verify-source:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/npm-source.yaml
+    with:
+      source_sha: ${{ inputs.source_sha }}
+      publisher: release-ui-package.yaml
+
   reject-non-main-ref:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -38,8 +50,8 @@ jobs:
       workflow_name: release-ui-package.yaml
 
   check-version-bump:
-    needs: [check-ci]
-    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
+    needs: [check-ci, verify-source]
+    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true' && needs.verify-source.outputs.ready == 'true'
     runs-on: ubuntu-latest
     outputs:
       should_release: ${{ steps.check.outputs.should_release }}
@@ -63,6 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.source_sha || github.sha }}
           persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -74,6 +87,8 @@ jobs:
       - name: Gate package release
         id: gate
         env:
+          PACKAGE_MANIFEST: "packages/ui/package.json"
+          HOURLY_SOURCE_SHA: ${{ inputs.source_sha }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/package-release-readiness.js gate-package-release packages/ui
 
@@ -94,6 +109,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
@@ -131,6 +149,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:

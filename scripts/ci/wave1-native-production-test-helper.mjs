@@ -261,13 +261,21 @@ export function setup(
       const run = {
         id: 123,
         head_sha: sha,
-        head_branch: 'production',
+        head_branch: state.runBranch ?? 'production',
         run_attempt: 1,
       };
       return Response.json({
         total_count: state.prior ? 2 : 1,
         workflow_runs: state.prior
-          ? [run, { ...run, id: 122, head_sha: 'b'.repeat(40) }]
+          ? [
+              run,
+              {
+                ...run,
+                id: 122,
+                head_sha: 'b'.repeat(40),
+                ...(state.priorBranch && { head_branch: state.priorBranch }),
+              },
+            ]
           : [run],
       });
     }
@@ -485,6 +493,7 @@ export function setup(
     assert.equal(versionOnly, !args.includes('--dry-run'));
     assert.equal(options.cwd, appRoot);
     assert.equal(options.env.GITHUB_TOKEN, undefined);
+    assert.equal(options.env.GH_TOKEN, undefined);
     assertRouteFree(
       JSON.parse(
         readFileSync(join(appRoot, 'dist/wave1/wrangler.json'), 'utf8')

@@ -64,8 +64,6 @@ function workspace(locale: SurfaceLocale, budget: SimulationBudget | null) {
       ]}
       economy={{ currency: 'TTR', totalSupply: 50000, circulating: 31000 }}
       sessions={sessions}
-      importableBoards={[{ id: 'b1', title: 'Hall' }]}
-      onImportBoard={noop}
     />
   );
 }
@@ -79,7 +77,7 @@ describe('WorldsLabsWorkspaceView', () => {
         labsCopy[locale].timelineSearchPlaceholder,
       ]);
       expect(html).toContain(labsCopy[locale].rosterTitle);
-      expect(html).toContain(labsCopy[locale].importBoard);
+      expect(html).not.toContain(labsCopy[locale].importBoard);
       expect(html).toContain('Harvest run');
     }
   );
@@ -98,6 +96,22 @@ describe('WorldsLabsWorkspaceView', () => {
       's1',
     ]);
     expect(filterSessions(sessions, '')).toHaveLength(2);
+  });
+
+  it('omits the import action when no server is selected', () => {
+    const html = renderToStaticMarkup(
+      <WorldsLabsWorkspaceView
+        locale="en"
+        servers={[{ id: 'srv', name: 'Valley' }]}
+        selectedServerId={null}
+        onSelectServer={() => {}}
+        budget={null}
+        agents={[]}
+        sessions={[]}
+      />
+    );
+    expect(html).not.toContain(labsCopy.en.importBoard);
+    expect(html).not.toContain('role="dialog"');
   });
 });
 
@@ -190,6 +204,7 @@ describe('WorldsLabsAccessRequestView', () => {
       );
     const pending = render('pending');
     expect(pending).toContain(labsCopy.en.accessPending);
+    expect(pending).toContain('Request saved.');
     expect(pending).toContain(labsCopy.en.refresh);
     expect(pending).not.toContain('<textarea');
     expect(render('approved')).toContain('href="/worlds/labs"');

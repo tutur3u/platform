@@ -46,12 +46,13 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 function sessionCookie(userId: string, targetApp = 'worlds') {
   const { token } = createAppSessionToken(
-    { targetApp, userId, expiresInSeconds: 300 },
+    { targetApp, userId, email: 'alice@example.test', expiresInSeconds: 300 },
     { secret: SESSION_SECRET, now: new Date(NOW) }
   );
   return `${WORLDS_SESSION_COOKIE}=${token}`;
@@ -65,7 +66,9 @@ function switchingResponse() {
 
 function createWorkerFixture(flagValue: string | undefined) {
   const labsRoomFetch = vi.fn(async () => switchingResponse());
-  const worldRoomFetch = vi.fn(async () => switchingResponse());
+  const worldRoomFetch = vi.fn(async (_request: Request) =>
+    switchingResponse()
+  );
   const labsGet = vi.fn(() => ({ fetch: labsRoomFetch }));
   const worldGet = vi.fn(() => ({ fetch: worldRoomFetch }));
   const verifyAccess = vi.fn<LabsAccessVerifier>().mockResolvedValue('admin');
@@ -92,7 +95,11 @@ function createWorkerFixture(flagValue: string | undefined) {
       maxRetries: 0,
     },
   };
-  const worker = createWorldsWorker({ verifyAccess, simulation });
+  const worker = createWorldsWorker({
+    checkAccount: async () => true,
+    verifyAccess,
+    simulation,
+  });
   const env = {
     WORLDS_CONSOLIDATION_ENABLED: flagValue,
     WORLDS_LABS_CRON_ENABLED: 'true',
@@ -116,6 +123,7 @@ function createWorkerFixture(flagValue: string | undefined) {
     verifyAccess,
     labsGet,
     worldGet,
+    worldRoomFetch,
     store,
     execute,
   };
@@ -259,6 +267,62 @@ describe('Worlds Worker and Durable Object route gates', () => {
     expect(stopFixture.storage.get('labs:stopped:v1')).toBe(true);
   });
 
+  it('does not return a label if the session expires while Web checks it', async () => {
+    const f = createWorkerFixture('true');
+    vi.setSystemTime(NOW + 299_000);
+    const checkAccount = vi.fn(async () => {
+      vi.setSystemTime(NOW + 300_000);
+      return true;
+    });
+    const response = await createWorldsWorker({ checkAccount }).fetch(
+      new Request(ORIGIN + '/worlds/api/session', {
+        headers: { cookie: sessionCookie(MEMBER_ID) },
+      }),
+      f.env
+    );
+    expect(checkAccount).toHaveBeenCalledOnce();
+    expect(response.status).toBe(401);
+    expect(await response.text()).toBe('');
+  });
+
+  it('refuses a stale account before status, room admission or a Labs read', async () => {
+    const f = createWorkerFixture('true');
+    const checkAccount = vi.fn(async () => false);
+    const worker = createWorldsWorker({
+      checkAccount,
+      verifyAccess: f.verifyAccess,
+    });
+    for (const path of [
+      '/worlds/api/session',
+      ROOM_SOCKET_PATH,
+      LABS_SOCKET_PATH + '?serverId=' + SERVER_ID,
+    ]) {
+      const response = await worker.fetch(
+        new Request(ORIGIN + path, {
+          headers: {
+            origin: ORIGIN,
+            upgrade: 'websocket',
+            cookie: sessionCookie(MEMBER_ID),
+          },
+        }),
+        f.env
+      );
+      expect(response.status).toBe(401);
+    }
+    expect(checkAccount).toHaveBeenCalledTimes(3);
+    const offline = createWorldsWorker({ checkAccount: async () => null });
+    const status = await offline.fetch(
+      new Request(ORIGIN + '/worlds/api/session', {
+        headers: { cookie: sessionCookie(MEMBER_ID) },
+      }),
+      f.env
+    );
+    expect(status.status).toBe(503);
+    expect(f.verifyAccess).not.toHaveBeenCalled();
+    expect(f.worldGet).not.toHaveBeenCalled();
+    expect(f.labsGet).not.toHaveBeenCalled();
+  });
+
   it('allows only intended actors onto Labs and Explore sockets when flag is on', async () => {
     const f = createWorkerFixture('true');
     const labsUrl = `${ORIGIN}${LABS_SOCKET_PATH}?serverId=${SERVER_ID}`;
@@ -309,17 +373,110 @@ describe('Worlds Worker and Durable Object route gates', () => {
     expect(anonExplore.status).toBe(401);
     expect(f.worldGet).not.toHaveBeenCalled();
 
-    const memberExplore = await f.worker.fetch(
-      new Request(`${ORIGIN}${ROOM_SOCKET_PATH}`, {
+    const cookie = sessionCookie(MEMBER_ID);
+    const status = await f.worker.fetch(
+      new Request(ORIGIN + '/worlds/api/session', { headers: { cookie } }),
+      f.env
+    );
+    expect(status.headers.get('cache-control')).toBe('no-store');
+    const account = (await status.json()) as { binding: string };
+    expect(account).toEqual({
+      label: 'a***@example.test',
+      binding: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+    });
+    const join = (session: string, binding: string, worker = f.worker) =>
+      worker.fetch(
+        new Request(ORIGIN + ROOM_SOCKET_PATH, {
+          headers: {
+            origin: ORIGIN,
+            upgrade: 'websocket',
+            cookie: session,
+            'sec-websocket-protocol': 'worlds-v1, ' + binding,
+          },
+        }),
+        f.env
+      );
+    // Both Web and Worlds switched after the label was shown.
+    expect((await join(sessionCookie(STAFF_ID), account.binding)).status).toBe(
+      401
+    );
+    const missing = await f.worker.fetch(
+      new Request(ORIGIN + ROOM_SOCKET_PATH, {
         headers: {
           origin: ORIGIN,
           upgrade: 'websocket',
-          cookie: sessionCookie(MEMBER_ID),
+          cookie,
+          'sec-websocket-protocol': 'worlds-v1',
         },
       }),
       f.env
     );
+    expect(missing.status).toBe(401);
+    expect((await join(cookie, 'wrong')).status).toBe(401);
+    const switchedWeb = createWorldsWorker({ checkAccount: async () => false });
+    expect((await join(cookie, account.binding, switchedWeb)).status).toBe(401);
+    expect(f.worldGet).not.toHaveBeenCalled();
+    const memberExplore = await join(cookie, account.binding);
+    const forwarded = f.worldRoomFetch.mock.calls[0]?.[0];
+    if (!forwarded) throw new Error('Expected a room upgrade');
+    expect(forwarded.headers.get('sec-websocket-protocol')).toBe('worlds-v1');
+    expect(forwarded.headers.get('cookie')).toBeNull();
+    expect(forwarded.url).not.toContain(account.binding);
+    expect([...forwarded.headers.values()].join(' ')).not.toContain(
+      account.binding
+    );
     expect(memberExplore.status).toBe(101);
     expect(f.worldGet).toHaveBeenCalledTimes(1);
+    // A second explicit Join can reuse the binding while both identities match.
+    expect((await join(cookie, account.binding)).status).toBe(101);
+    expect(f.worldGet).toHaveBeenCalledTimes(2);
   });
+});
+
+it('stops Labs page checks while disabled and rechecks the manager after a failed read', async () => {
+  const check = vi
+    .fn(async (_request: Request) => Response.json({ isAdmin: true }))
+    .mockRejectedValueOnce(new Error('offline'));
+  vi.stubGlobal('fetch', check);
+  const load = (flag: string) => {
+    const { worker, env } = createWorkerFixture(flag);
+    return worker.fetch(
+      new Request(ORIGIN + '/worlds/labs', {
+        headers: {
+          cookie: 'sb-fixture-auth-token=sample; __Secure-worlds_session=omit',
+        },
+      }),
+      env
+    );
+  };
+  const closed = await load('false');
+  expect(closed.status).toBe(404); // Start fixture handles the feature gate.
+  expect(closed.headers.has('cache-control')).toBe(false);
+  expect(check).not.toHaveBeenCalled();
+  expect((await load('true')).status).toBe(503);
+  expect(check).toHaveBeenCalledTimes(1);
+  const response = await load('true');
+  expect(response.status).toBe(404); // The test Start entry returns 404.
+  expect(response.headers.get('Cache-Control')).toContain('no-store');
+  expect(check).toHaveBeenCalledTimes(2);
+  expect(check.mock.calls[0]?.[0].headers.get('cookie')).toBe(
+    'sb-fixture-auth-token=sample'
+  );
+  await load('false');
+  expect(check).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  '/worlds/%6cabs',
+  '/worlds/LABS',
+  '/worlds/labs%2Frequest-access',
+  '/worlds//labs',
+])('rejects noncanonical Labs page %s before access checks', async (path) => {
+  const check = vi.fn();
+  vi.stubGlobal('fetch', check);
+  const { worker, env } = createWorkerFixture('true');
+  const response = await worker.fetch(new Request(ORIGIN + path), env);
+  expect(response.status).toBe(404);
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  expect(check).not.toHaveBeenCalled();
 });

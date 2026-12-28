@@ -19,7 +19,8 @@ const decision =
 const preflightIds = ['changed_files', 'check_config', 'release_relevance'];
 const heavyNames = [
   'Setup Bun',
-  'Restore Turbo fallback cache',
+  'Restore Turbo task snapshot',
+  'Save Turbo task snapshot',
   'Install dependencies',
   'Build workspace dependencies',
   'Run type check',
@@ -33,7 +34,6 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     push: { branches: ['main', 'release-please--branches--**'] },
     pull_request: {
       types: [
-        'opened',
         'synchronize',
         'reopened',
         'ready_for_review',
@@ -52,6 +52,11 @@ test('singleton keeps the Type Check context, event surface and runner with a re
     'plan',
     'type-check',
     'type-check-pr',
+    'queue-verdict',
+    'publish-snapshots',
+    'mirror-snapshots',
+    'compare-snapshots',
+    'fetch-snapshots',
   ]);
   assert.equal(job.name, 'Type Check');
   assert.equal(prJob.name, 'Type Check');
@@ -71,14 +76,27 @@ test('singleton keeps the Type Check context, event surface and runner with a re
       } = step.with;
       return { ...step, with: rest };
     });
+  // The PR and queue checkout has a bounded first try and one clean retry.
+  // Compare both checkout configurations before comparing the remaining steps.
+  const [first, reset, retry, verify, ...rest] = prJob.steps;
+  assert.deepEqual(first, {
+    ...job.steps[0],
+    id: 'initial_checkout',
+    'timeout-minutes': 1,
+    'continue-on-error': true,
+  });
+  assert.equal(reset.id, 'reset_checkout');
+  assert.equal(retry.uses, first.uses);
+  assert.deepEqual(retry.with, first.with);
+  assert.equal(verify.name, 'Verify checkout at requested commit');
   assert.deepEqual(
-    withoutCredentials(prJob.steps),
-    withoutCredentials(job.steps)
+    withoutCredentials(rest),
+    withoutCredentials(job.steps.slice(1))
   );
   assert.equal(job.concurrency, undefined);
   assert.deepEqual(workflow.permissions, { contents: 'read' });
   assert.deepEqual(job.permissions, { contents: 'read' });
-  assert.deepEqual(job.needs, ['plan']);
+  assert.deepEqual(job.needs, ['fetch-snapshots', 'plan']);
   assert.equal(workflow.jobs.plan.uses, './.github/workflows/ci-plan.yaml');
   assert.equal(workflow.jobs.plan.with.selector, 'typecheck');
   // The plan reads the last green main run of a superseding main push.
@@ -120,7 +138,14 @@ test('same preflight scripts precede every heavy step without error overrides', 
   for (const id of preflightIds) {
     const step = job.steps.find((entry) => entry.id === id);
     const original = shared.find((entry) => entry.id === id);
-    assert.equal(step.run, original.run);
+    const expected =
+      id === 'release_relevance'
+        ? original.run.replace(
+            'if [ "$CHANGED_SOURCE"',
+            'if [ "$GITHUB_EVENT_NAME" = merge_group ] || [ "$CHANGED_SOURCE"'
+          )
+        : original.run;
+    assert.equal(step.run, expected);
     assert.equal(step.shell, 'bash');
     assert.equal(
       step.if,
@@ -151,9 +176,12 @@ test('same preflight scripts precede every heavy step without error overrides', 
     const step = job.steps.find((entry) => entry.name === name);
     assert.ok(job.steps.indexOf(step) > lastPreflight);
     // Conditions without a status override retain Actions' implicit success().
-    assert.equal(step.if, decision);
+    const suffix = name.endsWith('task snapshot')
+      ? " && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''"
+      : '';
+    assert.equal(step.if, decision + suffix);
     // Only the cache accelerator may fail open, and only with a time bound.
-    const isCache = name === 'Restore Turbo fallback cache';
+    const isCache = Boolean(suffix);
     assert.equal(step['continue-on-error'], isCache ? true : undefined);
     assert.equal(step['timeout-minutes'], isCache ? 3 : undefined);
   }
@@ -166,7 +194,7 @@ test('same preflight scripts precede every heavy step without error overrides', 
   const typecheck = job.steps.find((entry) => entry.name === 'Run type check');
   assert.equal(
     typecheck.with.command,
-    'bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS'
+    'bun turbo:local run type-check --continue=always --concurrency=2 --log-order=stream $TYPECHECK_FILTERS $PILOT_SUMMARY'
   );
   assert.doesNotMatch(typecheck.with.command, /\$\{\{/);
   assert.match(
@@ -222,15 +250,22 @@ function fixture(
       { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
     ).trim();
   git('init', '-q');
+  git('config', 'diff.renames', 'true');
   fs.writeFileSync(path.join(dir, 'package.json'), '{"name":"fixture"}');
   const manifestPath = 'packages/sample/package.json';
   const manifest = path.join(dir, manifestPath);
   fs.mkdirSync(path.dirname(manifest), { recursive: true });
   fs.writeFileSync(manifest, '{"name":"fixture","version":"1.0.0"}');
   git('add', 'package.json', manifestPath);
+  if (change === 'rename') {
+    fs.writeFileSync(path.join(dir, 'source.ts'), 'export const value = 1;');
+    git('add', 'source.ts');
+  }
   git('commit', '-qm', 'baseline');
   const before = git('rev-parse', 'HEAD');
-  if (change === 'source')
+  if (change === 'rename')
+    git('mv', 'source.ts', 'packages/sample/CHANGELOG.md');
+  else if (change === 'source')
     fs.writeFileSync(path.join(dir, 'source.ts'), 'export const value = 1;\n');
   else
     fs.writeFileSync(
@@ -287,6 +322,10 @@ function runPreflight(options) {
       JSON.stringify({
         before,
         after,
+        merge_group:
+          event === 'merge_group'
+            ? { base_sha: before, head_sha: after }
+            : undefined,
         commits: [
           {
             modified: [
@@ -367,6 +406,20 @@ function runPreflight(options) {
 
 for (const [name, options, config, release, heavy] of [
   ['source change', {}, 'true', 'true', true],
+  [
+    'code renamed to a nested changelog',
+    { change: 'rename' },
+    'true',
+    'true',
+    true,
+  ],
+  [
+    'release-only merge group',
+    { change: 'release', event: 'merge_group' },
+    'true',
+    'true',
+    true,
+  ],
   ['release-only metadata', { change: 'release' }, 'true', 'false', false],
   ['disabled toggle', { disabled: true }, 'false', undefined, false],
   [

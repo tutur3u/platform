@@ -42,6 +42,21 @@ export function withoutCompiledCode(program, alone) {
 export default async function afterPack(context) {
   const { appOutDir, electronPlatformName, packager } = context;
   const isMac = electronPlatformName === 'darwin';
+  if (electronPlatformName === 'win32') {
+    const name = packager.appInfo.productFilename;
+    if (!name || /[\\/:]/u.test(name))
+      throw new Error('Invalid Windows product name');
+    const file = join(appOutDir, name + '.exe');
+    const bytes = await readFile(file);
+    // The linker can share the suffix with the diagnostic message. Allow
+    // only the two known layouts and require every occurrence to match.
+    const alone = bytes.includes(`\0${OFF}`) ? 1 : 0;
+    const patched = withoutCompiledCode(bytes, alone);
+    if (patched.includes(OFF))
+      throw new Error('Unexpected compile cache switch');
+    await writeFile(file, patched);
+    return;
+  }
   const path = isMac
     ? join(
         appOutDir,

@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { LumenError } from '../errors';
+import { LumenError, offlineOn } from '../errors';
 import { failedResponseCode } from '../llm/local-errors';
 import { localFetch } from '../llm/local-fetch';
+import { isOffline } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 
 const bytes = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional();
@@ -10,7 +11,7 @@ const running = z.object({ models: z.array(z.object({
 })).max(2_000) });
 /** Set for a model that Ollama passes on to another computer, its cloud included, whatever name the model was given. */
 export const ollamaRemote = { remote_host: z.unknown().optional(), remote_model: z.unknown().optional() };
-const shown = z.object(ollamaRemote);
+const shown = z.object({ ...ollamaRemote, details: z.object({ format: z.string().optional().catch(undefined) }).optional().catch(undefined) });
 export const runsElsewhere = (model: { remote_host?: unknown; remote_model?: unknown }) => Boolean(model.remote_host || model.remote_model);
 const LIST_MS = 1_500;
 const SHOW_MS = 10_000;
@@ -34,6 +35,7 @@ function readShown(text: string) {
  * given to another model at any time. Without an answer nothing is sent; one that does not know the model says so itself.
  * `root` is where the run itself goes, so both reach the same server. False when the answer says nothing about the model:
  * neither what it is nor, with 404, that there is no such model or question here.
+ * Offline only Ollama's own words about a file on this computer will do: another program at its address could pass the words on.
  */
 export async function checkRunsHere(baseURL: string, model: string, signal: AbortSignal, fetcher?: Fetch, root = new URL(baseURL).origin) {
   const response = await localFetch(baseURL, fetcher)(`${root}/api/show`, {
@@ -42,6 +44,7 @@ export async function checkRunsHere(baseURL: string, model: string, signal: Abor
   if (response.status >= 500) throw new LumenError('provider_error', 502, `HTTP ${response.status}`);
   const found = response.ok ? readShown(await response.text()) : undefined;
   if (found && runsElsewhere(found)) throw new LumenError('local_model_elsewhere', 409);
+  if (isOffline() && !found?.details?.format) throw offlineOn('offline_unproven');
   return Boolean(found) || response.status === 404;
 }
 

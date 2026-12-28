@@ -54,7 +54,7 @@ const REQUEST_SCOPED_CONTINUATIONS = Object.freeze({
 // The hourly driver keeps GitHub write credentials off the coordinator.
 const GITHUB_WORKFLOW_WAKE_EXCEPTIONS = Object.freeze({
   '.github/workflows/main-follow-driver.yaml': Object.freeze({
-    schedule: '17 * * * *',
+    schedule: '0 * * * *',
     rationale:
       'Hourly main-follow wake keeps tag and dispatch permissions in GitHub Actions.',
   }),

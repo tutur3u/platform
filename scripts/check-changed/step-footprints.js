@@ -15,7 +15,6 @@ const SCANS = new Set([
   'api-registry',
   'api-route-wrappers',
   'app-seo',
-  'branch-name',
   'browser-session-surface',
   'canonical-links',
   'canonical-routes',

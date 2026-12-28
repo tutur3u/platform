@@ -7,7 +7,10 @@ after merge or abandonment and verifies removal. Before pushing to the public
 commit outside `main` for private material. Follow the root `AGENTS.md` and
 `apps/docs/build/development-tools/git-guard.mdx` for the full rules.
 
-Use the landing queue for `main`. Open PRs only on explicit user request.
+On `tutur3u/platform`, submit changes to `main` through reviewed squash PRs.
+Never push directly to `main` or bypass repository protections. Keep security
+repairs private until the fix is live. On `upskii/platform`, open a PR only
+when the user explicitly asks.
 The guard allows ordinary branch creation and restricts subsequent updates
 by default.
 

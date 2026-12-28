@@ -126,3 +126,29 @@ these names never change.
 node --test scripts/lumen-packs/*.test.mjs
 node --test scripts/lumen-packs/worker.runtime.mjs   # in workerd, 100 MB file
 ```
+
+## Nightly downloads
+
+The separate `nightly` build target reads only the `NIGHTLY` binding. Its
+proposed routes are the exact `tuturuuu.com/desktop/nightly` address for a slash
+redirect and `tuturuuu.com/desktop/nightly/*`. Building the Worker does not
+attach either route. Leave the Stable routes and both retired preview feeds
+untouched.
+
+Versioned Nightly files use `fixed/<version>/Tuturuuu-Nightly-macos-arm64`
+with a `.dmg` or `.zip` extension. Protect the fixed prefix against replacement.
+The updater reads `latest/releases.json` from `current/releases.json`. The
+download listing reads `latest.json` from `current/latest.json`. Neither
+pointer is cached. Missing pointers return 404.
+
+Before activation, rehearse withdrawal in an isolated bucket with the runtime
+test below. Remove the update offer first and the listing second. Check GET
+and HEAD for both missing pointers, the immutable file and the unchanged
+Stable addresses. Withdrawal stops new offers. It cannot recall an update
+already downloaded. Keep the prior route configuration and Worker version
+available for a route rollback.
+
+```sh
+node --test scripts/lumen-packs/nightly.test.mjs
+node --test scripts/lumen-packs/worker.runtime.mjs
+```

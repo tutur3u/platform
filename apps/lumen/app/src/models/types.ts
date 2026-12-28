@@ -23,6 +23,9 @@ export interface ReadyModel extends FinderModel {
 export interface UnreadySource { provider: string; label: string; need: 'key' | 'setup' | 'wait' }
 
 export interface ModelList {
+  /** Desktop only. Time of capture in Unix milliseconds, or zero when no list is available. */
+  catalogUpdatedAt?: number;
+  catalogSource?: 'packed' | 'loaded' | 'none';
   models: ReadyModel[];
   more: UnreadySource[];
   /** The saved model of each job, ready or not. */

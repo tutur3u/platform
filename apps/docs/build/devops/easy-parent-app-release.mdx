@@ -292,9 +292,12 @@ Stop at the first error, note which steps finished, and undo only those.
 
 ## Automatic internal previews
 
-At 00:07, 04:07, 08:07, 12:07, 16:07 and 20:07 Vietnam time, the workflow checks main for changes.
+At 01:30, 05:30, 09:30, 13:30, 17:30 and 21:30 Vietnam time, the workflow checks main for changes.
 To run early, select **Run workflow** on main and choose **ship-now**.
 Leave the build number and SHA blank. This follows the same checks and queue.
+Push, schedule and ship-now share a 45-minute wait for main checks on the pinned commit.
+If checks remain pending, admission emits `EASY_ADMISSION_WAITING` without a main head.
+The scheduler may retry that result. Missing or failed checks stop admission.
 App changes on main enter the same queue immediately. A stale revision skips
 before allocation or delivery. A push during an upload leaves that transfer intact.
 An empty `EASY_REVIEWED_BRANCH` or a valid binding for an older commit requires
@@ -330,7 +333,9 @@ clear an abandoned attempt. Expiry alone never proves a failed transfer.
 
 Changes anywhere in the app folder (including tests and distribution scripts),
 its workspace dependencies, their locked packages
-or their patches trigger compilation for delivery. Environment-only edits do not. To pause scheduled and
+or their patches trigger compilation for delivery. The receipt comparison ignores
+only `distribution/admit.mjs`, `distribution/branch-ci.mjs` and `distribution/train.mjs`
+within the app. The moving-main check still includes them. Environment-only edits do not. To pause scheduled and
 ship-now runs, set repository variable `EASY_RELEASE_HOLD` to a JSON object
 such as `{"reason":"Maintenance","until":"2026-12-28T09:00:00Z"}`.
 Use UTC seconds. Delete the variable to resume early. New runs skip delivery cleanly during an active hold. Malformed holds fail validation.

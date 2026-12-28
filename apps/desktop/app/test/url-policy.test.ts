@@ -70,7 +70,7 @@ for (const [url, reason] of [
   ['file:///etc/passwd', 'unsupported-protocol'],
   ['blob:https://tuturuuu.com/1', 'unsupported-protocol'],
   ['smb://evil.example/share', 'unsupported-protocol'],
-  ['com.tuturuuu.desktop://open/tasks', 'unsupported-protocol'],
+  ['com.tuturuuu.desktop.nightly://open/tasks', 'unsupported-protocol'],
   ['about:blank', 'unsupported-protocol'],
   ['not a url', 'invalid-url'],
   ['', 'invalid-url'],

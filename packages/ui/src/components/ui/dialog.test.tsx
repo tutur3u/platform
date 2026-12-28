@@ -146,6 +146,8 @@ describe('a toast over an open dialog', () => {
 
     await press(action);
 
+    // Sonner removes the toast after its exit animation, while jsdom is still needed.
+    await waitFor(() => expect(action).not.toBeInTheDocument());
     expect(undo).toHaveBeenCalledOnce();
     expect(onOpenChange).not.toHaveBeenCalled();
   });

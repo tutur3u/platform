@@ -26,6 +26,7 @@ const failureKey = {
   'invalid-output': 'failedOutput',
   'input-unavailable': 'failedInput',
   'attempt-expired': 'failedExpired',
+  invalid: 'failedInvalid',
   unavailable: 'failedUnavailable',
 } as const satisfies Record<string, keyof StudioCopy>;
 

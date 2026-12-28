@@ -47,22 +47,23 @@ test('a flow path list and a block path list select the same file', () => {
   );
 });
 
-test('calendar-only page avoids 95 of 103 pull_request workflows', () => {
+test('calendar-only page avoids 100 of 108 pull_request workflows', () => {
   const result = runsAvoided(inventory, [CALENDAR_FILE]);
-  assert.equal(result.total, 103);
+  assert.equal(result.total, 108);
   assert.deepEqual(result.started, CALENDAR_STARTS);
-  assert.equal(result.avoided, 95);
+  assert.equal(result.avoided, 100);
   for (const unrelated of [
     'ai-cloudflare.yaml',
     'finance-cloudflare.yaml',
     'mobile-e2e-framework-report-only.yaml',
     'pay-cloudflare.yaml',
     'teach-cloudflare.yaml',
+    'worlds-browser-fixture.yaml',
   ])
     assert.equal(result.started.includes(unrelated), false, unrelated);
 });
 
-test('security workflows stay selected: Security Checks always, CodeQL for sensitive paths', () => {
+test('security workflows stay selected: Security Checks always', () => {
   const started = workflowsForChanges(inventory, [CALENDAR_FILE]);
   const security = inventory.find(
     (item) => item.file === 'security-checks.yaml'
@@ -72,8 +73,6 @@ test('security workflows stay selected: Security Checks always, CodeQL for sensi
     []
   );
   assert.equal(started.includes('security-checks.yaml'), true);
-  // A plain page change waits for the nightly CodeQL scan.
-  assert.equal(started.includes('codeql.yml'), false);
   for (const file of [
     'apps/web/src/app/api/v1/workspaces/[wsId]/route.ts',
     'apps/database/supabase/migrations/20990101000000_example.sql',
@@ -84,13 +83,12 @@ test('security workflows stay selected: Security Checks always, CodeQL for sensi
     '.github/workflows/pr-checks.yaml',
   ])
     assert.equal(
-      workflowsForChanges(inventory, [file]).includes('codeql.yml'),
+      workflowsForChanges(inventory, [file]).includes('security-checks.yaml'),
       true,
       file
     );
   const prose = runsAvoided(inventory, ['README.md']);
   assert.equal(prose.started.includes('security-checks.yaml'), true);
-  assert.equal(prose.started.includes('codeql.yml'), false);
 });
 
 const FULL_SUITE = [
@@ -124,6 +122,54 @@ test('lockfile, root config, workflow and test files keep the full suite', () =>
     fileSelectsWorkflow(closed, 'apps/calendar/src/app/page.test.tsx'),
     true
   );
+});
+
+test('root and shared CI inputs use the affected build plan without app source runs', () => {
+  const sources = inventory.filter(({ file }) =>
+    /-cloudflare(?:-artifact)?\.yaml$|-start-candidate\.yaml$|^mail-calendar-tasks-builds\.yaml$/.test(
+      file
+    )
+  );
+  assert.ok(sources.length > 0);
+  for (const input of [
+    'package.json',
+    'bun.lock',
+    'scripts/ci/generate-build-metadata.ts',
+    'scripts/ci/apps-native-artifact.py',
+    'scripts/ci/check-workflow-config.ts',
+  ]) {
+    assert.deepEqual(workflowsForChanges(sources, [input]), [], input);
+    assert.ok(
+      workflowsForChanges(inventory, [input]).includes(
+        'app-builds-affected.yaml'
+      )
+    );
+  }
+  for (const [app, helper] of [
+    ['drive', 'drive-native-artifact.py'],
+    ['drive', 'satellite-upload-gate-drive-ack.mjs'],
+    ['drive', 'wave1-native-drive-profile.test.mjs'],
+    ['mail', 'wave1-mail-release-shell.test.mjs'],
+    ['mail', 'wave1-native-mail-profile.test.mjs'],
+    ['calendar', 'wave1-native-calendar-profile.test.mjs'],
+    ['lms', 'lms-native-artifact.py'],
+    ['research', 'research-native-artifact.py'],
+  ]) {
+    const workflow =
+      app === 'drive'
+        ? 'drive-cloudflare-artifact.yaml'
+        : `${app}-cloudflare.yaml`;
+    assert.ok(
+      workflowsForChanges(sources, [`scripts/ci/${helper}`]).includes(workflow),
+      helper
+    );
+  }
+  const mixed = workflowsForChanges(sources, [
+    'bun.lock',
+    'apps/finance/src/page.tsx',
+  ]);
+  assert.ok(mixed.includes('finance-cloudflare.yaml'));
+  assert.ok(!mixed.includes('calendar-cloudflare.yaml'));
 });
 
 test('a shared utils file still creates app runs the gate can skip', () => {

@@ -1,5 +1,7 @@
 import { dirname, join } from 'node:path';
+import { checkedWorker, workerEnvironment } from '../desktop/verified';
 import { LumenError } from '../errors';
+import { OFFLINE } from '../net/offline';
 import { standalone } from '../standalone';
 import { awakeTimeout } from './awake';
 import { codeMime, languageOf, NOTEBOOK } from './code-types';
@@ -135,13 +137,19 @@ export async function readApart<T extends object>(bytes: Buffer, what: string, s
     // With Lumen's process number it can end when Lumen does, however that happens.
     const args = [what, String(limits.ms), String(limits.bytes), String(process.pid)];
     const env = Object.fromEntries(['TMPDIR', 'TEMP', 'TMP', 'SystemRoot'].flatMap((key) => process.env[key] ? [[key, process.env[key]]] : []));
-    const child = Bun.spawn(standalone ? [process.execPath, READ_COMMAND, ...args] : [process.execPath, join(import.meta.dir, 'document-child.ts'), ...args], {
+    // An empty value counts as on, so it goes along as well.
+    if (process.env[OFFLINE] !== undefined) env[OFFLINE] = process.env[OFFLINE];
+    const verified = workerEnvironment();
+    const child = verified
+      ? await checkedWorker('document', Buffer.concat([Buffer.from(JSON.stringify([...args, bytes.length]) + '\n'), bytes]), signal, limits.ms + 5000)
+      : Bun.spawn(standalone ? [process.execPath, READ_COMMAND, ...args] : [process.execPath, join(import.meta.dir, 'document-child.ts'), ...args], {
       cwd: standalone ? dirname(process.execPath) : import.meta.dir, env, windowsHide: true, stdin: bytes, stdout: 'pipe', stderr: 'ignore',
     });
     const end = () => child.kill('SIGKILL');
     // The child ends itself at its limits. This is for one that can no longer do that.
-    const stop = awakeTimeout(end, limits.ms + 5_000);
+    const stop = verified ? () => {} : awakeTimeout(end, limits.ms + 5_000);
     signal?.addEventListener('abort', end, { once: true });
+    if (signal?.aborted) end();
     try {
       const answer = await new Response(child.stdout).text();
       await child.exited;

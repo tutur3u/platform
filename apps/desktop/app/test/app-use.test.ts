@@ -100,3 +100,25 @@ test('only the workspaces used last are remembered', (t) => {
   assert.equal(use.visited('mail', 'w5'), true);
   assert.equal(use.visited('mail', 'w24'), true);
 });
+
+test('local history stays separate from the team site and follows the account', (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'local-history-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const file = join(folder, 'app-use.json');
+  const first = new AppUse(file);
+  first.belongsTo('anna');
+  first.opened('docs', 'w1');
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  saved.workspaces.w1 = { lumen: 8, research: 10, docs: 1 };
+  const input = JSON.stringify(saved);
+  writeFileSync(file, input);
+  const use = new AppUse(file);
+  use.belongsTo('anna');
+  assert.equal(use.recentLumen('w1'), true);
+  assert.equal(use.recentLumen('w2'), false);
+  assert.equal(use.mostUsed('w1')[0], 'docs');
+  assert.equal(use.visited('chat', 'w1'), false);
+  assert.equal(readFileSync(file, 'utf8'), input);
+  use.belongsTo('ben');
+  assert.equal(use.recentLumen('w1'), false);
+});

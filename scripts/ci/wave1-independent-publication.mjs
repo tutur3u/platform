@@ -39,7 +39,56 @@ export function wave1ReleaseRef(env, sha) {
   return 'refs/heads/main';
 }
 
-export function wave1EffectFence(env, sha, { recovery = false } = {}) {
+/**
+ * Refuses a run whose ref is not the one its publication path admits. For an
+ * independent release wave1ReleaseRef itself admits only main or the app's own
+ * release tag for this SHA; it returns the branch the source must be on, not
+ * the dispatched ref.
+ */
+export function assertWave1ReleaseRef(env, sha) {
+  const branch = wave1ReleaseRef(env, sha);
+  if (branch !== 'refs/heads/main') assert.equal(env.GITHUB_REF, branch);
+}
+
+/** The name GitHub records as this publication run's `head_branch`. */
+export function wave1RunBranch(env) {
+  if (env.WAVE1_INDEPENDENT_RELEASE !== 'true') return 'production';
+  return parseReleaseTagRef(env.GITHUB_REF)?.tagName ?? 'main';
+}
+
+/** Whether a run on this branch or tag may have published a wave-1 app. */
+export function isWave1PublisherBranch(name) {
+  return (
+    ['main', 'production'].includes(name) ||
+    parseReleaseTagRef(`refs/tags/${name}`) !== null
+  );
+}
+
+/**
+ * The upload step's only GitHub credential is the job's read token, for its
+ * own forward lease checks on a release-tag dispatch. Any other GitHub token
+ * there is refused. Everything else the step runs gets `uploadEnv`, which
+ * never holds the token.
+ */
+export function splitUploadEnv(env) {
+  const { GH_TOKEN: token, DC_RELEASE_READ_TOKEN: optIn, ...uploadEnv } = env;
+  assert.ok(!env.GITHUB_TOKEN, 'Read credentials forbidden in upload step');
+  if (!token) return { leaseEnv: uploadEnv, uploadEnv };
+  assert.ok(
+    optIn === 'true' &&
+      env.WAVE1_INDEPENDENT_RELEASE === 'true' &&
+      env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+      parseReleaseTagRef(env.GITHUB_REF) !== null,
+    'Upload step GitHub token needs the lease opt-in and a release tag'
+  );
+  return { leaseEnv: env, uploadEnv };
+}
+
+export function wave1EffectFence(
+  env,
+  sha,
+  { recovery = false, exec = execFileSync } = {}
+) {
   if (wave1ReleaseRef(env, sha) !== 'refs/heads/main') return undefined;
   const coordinatorEnv = { ...env };
   delete coordinatorEnv.WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN;
@@ -48,12 +97,12 @@ export function wave1EffectFence(env, sha, { recovery = false } = {}) {
     ? { ...coordinatorEnv, DC_RECOVERY: 'true' }
     : coordinatorEnv;
   return () => {
-    execFileSync(
+    exec(
       process.execPath,
       ['scripts/ci/deploy-coordinator-client.mjs', 'check'],
       { env: checkEnv, timeout: 30_000, stdio: 'inherit' }
     );
-    if (!recovery) assertProductionGitRef(sha, undefined, 'main');
+    if (!recovery) assertProductionGitRef(sha, exec, 'main');
   };
 }
 

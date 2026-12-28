@@ -16,15 +16,24 @@ export const MODULES = [
   'calendar',
   'dates',
   'dom',
+  'draft',
+  'find',
   'home',
-  'naming',
+  'nextdays',
   'panel',
+  'room',
   'saver',
+  'side',
   'start',
+  'tasklists',
+  'taskrow',
   'tasks',
   'text',
   'undo',
 ];
+
+/** What it shares with the other pages of the app. */
+const SHARED = ['side/list', 'side/plain'];
 
 /** Quarter hours of a day and places side by side, as the drawings name them. */
 function gridStyles(): string {
@@ -72,6 +81,9 @@ const asset = (name: string) =>
 const module = (name: string) =>
   new URL(`../../page/${name}.js`, import.meta.url);
 
+const shared = (name: string) =>
+  new URL(`../../shared/${name}.js`, import.meta.url);
+
 const FILES = new Map<string, [type: string, file: URL]>([
   ['/this-mac.css', ['text/css', asset('this-mac.css')]],
   ['/more.css', ['text/css', asset('more.css')]],
@@ -79,6 +91,10 @@ const FILES = new Map<string, [type: string, file: URL]>([
   ...MODULES.map((name): [string, [string, URL]] => [
     `/${name}.js`,
     ['text/javascript', module(name)],
+  ]),
+  ...SHARED.map((name): [string, [string, URL]] => [
+    `/shared/${name}.js`,
+    ['text/javascript', shared(name)],
   ]),
 ]);
 

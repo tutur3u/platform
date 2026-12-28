@@ -1,68 +1,47 @@
-import type { MenuItemConstructorOptions } from 'electron';
+import type { KeyboardEvent, MenuItemConstructorOptions } from 'electron';
 import { BAR_APPS, type BarItem } from './app-bar.ts';
-import { channelOf, PRODUCT_NAME } from './config.ts';
-import { ENGINE_VERSION } from './lumen/engine-version.ts';
-import { inVietnamese } from './menu-text.ts';
-import { type Strings, stringsFor } from './strings.ts';
+import { MENU_KEYS } from '../shared/menu-keys.ts';
+import { appMenu } from './lock/lock-menu.ts';
+import type { Strings } from './strings.ts';
 import type { Desk } from './this-mac/desk.ts';
 import type { MessageText } from './this-mac/message-text.ts';
 
+/** A part of Lumen, in an app that shows more of it than Chat. */
+type LumenPart = 'settings' | 'graph';
+
 export type MenuActions = {
-  open(app: BarItem): void;
+  open(app: BarItem | 'about'): void;
   /** Does something with the planner, whose screens come to the front. */
   withDesk(run: (desk: Desk) => Promise<void>): void;
+  /** The window can show Lumen. Chat can use its engine independently. */
   hasLumen: boolean;
-  /** Copies the data of the separate Lumen. Null where that isn't possible. */
-  fromLumen: (() => void) | null;
+  /** The app's own pages are there, and so Settings. */
+  hasPages: boolean;
   /** Nobody has chosen how to start, so nothing leads past the first page. */
   isChoosing: boolean;
+  /**
+   * Opens a part of Lumen. By its keys only while Lumen is in front, because
+   * they may mean something else in another app: false says that it did not.
+   * Null: no such entries.
+   */
+  openInLumen: ((part: LumenPart, byKeys: boolean) => boolean) | null;
+  /** Opens the search over all apps, or closes it. Null while it is off. */
+  search: ((byKeys: boolean) => void) | null;
   reminds: { get(): boolean; set(on: boolean): void };
-  /** Null until an update is downloaded. */
-  restart: (() => void) | null;
   back(): void;
   forward(): void;
   reload(): void;
+  /** What the lock adds to the menu of the app. Empty without a lock. */
+  updates?: MenuItemConstructorOptions[];
+  computer?: MenuItemConstructorOptions[];
+  lock: MenuItemConstructorOptions[];
 };
-
-/** What "About" says below the name, the version and the build. */
-export const aboutText = (
-  text: Strings,
-  product: string,
-  hasLumen: boolean
-): string =>
-  [
-    `${text.channel}: ${channelOf(product) ?? text.stable}`,
-    ...(hasLumen ? [`${text.lumen} ${ENGINE_VERSION}`] : []),
-  ].join('\n');
-
-/** The usual items of macOS, and above them what an update asks for. */
-const appMenu = (
-  text: Strings,
-  { restart }: MenuActions
-): MenuItemConstructorOptions => ({
-  label: PRODUCT_NAME,
-  role: 'appMenu',
-  ...(restart && {
-    submenu: [
-      { role: 'about' },
-      { label: text.restartToUpdate, click: () => restart() },
-      { type: 'separator' },
-      { role: 'services' },
-      { type: 'separator' },
-      { role: 'hide' },
-      { role: 'hideOthers' },
-      { role: 'unhide' },
-      { type: 'separator' },
-      { role: 'quit' },
-    ],
-  }),
-});
 
 /** Everything a page may not do: files, other planners and deleting. */
 function fileMenu(
-  text: Strings,
   t: MessageText,
-  { withDesk, reminds, isChoosing, fromLumen }: MenuActions,
+  settings: MenuItemConstructorOptions[],
+  { withDesk, reminds, isChoosing }: MenuActions,
   isMac: boolean
 ): MenuItemConstructorOptions {
   const item = (label: string, run: (desk: Desk) => Promise<void>) => ({
@@ -80,18 +59,10 @@ function fileMenu(
         submenu: [
           item(t.exportEvents, (desk) => desk.exportCopy('ics')),
           item(t.exportTasks, (desk) => desk.exportCopy('csv')),
+          item(t.exportContacts, (desk) => desk.exportCopy('vcf')),
         ],
       },
       item(t.importCopy, (desk) => desk.importCopy()),
-      ...(fromLumen
-        ? [
-            {
-              label: `${text.fromLumen}…`,
-              enabled: !isChoosing,
-              click: fromLumen,
-            },
-          ]
-        : []),
       {
         label: t.remind,
         type: 'checkbox',
@@ -107,9 +78,42 @@ function fileMenu(
       item(t.deleteAll, (desk) => desk.deleteAll()),
       ...(isMac
         ? []
-        : [{ type: 'separator' as const }, { role: 'quit' as const }]),
+        : [
+            { type: 'separator' as const },
+            ...settings,
+            { role: 'quit' as const },
+          ]),
     ],
   };
+}
+
+type Click = MenuItemConstructorOptions['click'];
+const byItsKeys = (event?: KeyboardEvent) =>
+  event?.triggeredByAccelerator === true;
+
+/** The keys of Settings belong to the app, so here Lumen's have none then. */
+function inLumen(
+  text: Strings,
+  { hasPages, isChoosing }: MenuActions,
+  openInLumen: MenuActions['openInLumen']
+): MenuItemConstructorOptions[] {
+  if (!openInLumen) return [];
+  const item = (label: string, part: LumenPart, accelerator?: string) => ({
+    label,
+    enabled: !isChoosing,
+    ...(accelerator && { accelerator }),
+    click: ((_item, _window, event) => {
+      openInLumen(part, byItsKeys(event));
+    }) satisfies Click,
+  });
+  return [
+    item(
+      text.lumenSettings,
+      'settings',
+      hasPages ? undefined : MENU_KEYS.settings
+    ),
+    item(text.lumenGraph, 'graph', 'CmdOrCtrl+Shift+G'),
+  ];
 }
 
 export function menuTemplate(
@@ -119,17 +123,48 @@ export function menuTemplate(
   isMac = process.platform === 'darwin'
 ): MenuItemConstructorOptions[] {
   const enabled = !actions.isChoosing;
-  const menus: MenuItemConstructorOptions[] = [
+  const { search } = actions;
+  const openInLumen = actions.hasLumen ? actions.openInLumen : null;
+  const canShowAbout = enabled && actions.hasPages;
+  const about: MenuItemConstructorOptions = {
+    label: text.about,
+    enabled: canShowAbout,
+    ...(canShowAbout && { click: () => actions.open('about') }),
+  };
+  const settings = actions.hasPages
+    ? [
+        {
+          label: `${text.settings}…`,
+          enabled,
+          accelerator: MENU_KEYS.settings,
+          // In Lumen they open the settings of Lumen, as in Lumen's own app.
+          click: ((_item, _window, event) => {
+            if (!byItsKeys(event) || !openInLumen?.('settings', true))
+              actions.open('settings');
+          }) satisfies Click,
+        },
+      ]
+    : [];
+  return [
     // Only macOS has a menu for the app itself.
-    ...(isMac ? [appMenu(text, actions)] : []),
-    fileMenu(text, t, actions, isMac),
+    ...(isMac
+      ? [
+          appMenu(about, [
+            ...settings,
+            ...(actions.updates ?? []),
+            ...(actions.computer ?? []),
+            ...actions.lock,
+          ]),
+        ]
+      : []),
+    fileMenu(t, settings, actions, isMac),
     { role: 'editMenu' },
     {
       label: text.view,
       submenu: [
         {
           label: text.reload,
-          accelerator: 'CmdOrCtrl+R',
+          accelerator: MENU_KEYS.reload,
           click: () => actions.reload(),
         },
         { type: 'separator' },
@@ -146,17 +181,28 @@ export function menuTemplate(
         {
           label: text.back,
           enabled,
-          accelerator: 'CmdOrCtrl+[',
+          accelerator: MENU_KEYS.back,
           click: () => actions.back(),
         },
         {
           label: text.forward,
           enabled,
-          accelerator: 'CmdOrCtrl+]',
+          accelerator: MENU_KEYS.forward,
           click: () => actions.forward(),
         },
         { type: 'separator' },
-        { label: t.thisMac, enabled, click: () => actions.open('mac') },
+        ...(search
+          ? [
+              {
+                label: text.search,
+                enabled,
+                accelerator: MENU_KEYS.search,
+                click: ((_item, _window, event) =>
+                  search(byItsKeys(event))) satisfies Click,
+              },
+            ]
+          : []),
+        { label: text.mac, enabled, click: () => actions.open('mac') },
         ...(actions.hasLumen
           ? [
               {
@@ -166,6 +212,7 @@ export function menuTemplate(
               },
             ]
           : []),
+        ...inLumen(text, actions, openInLumen),
         ...BAR_APPS.map((app, index) => ({
           label: text[app],
           enabled,
@@ -176,7 +223,4 @@ export function menuTemplate(
     },
     { role: 'windowMenu' },
   ];
-  // Electron names its own items in English only.
-  const isVietnamese = text === stringsFor('vi');
-  return isMac && isVietnamese ? inVietnamese(menus) : menus;
 }

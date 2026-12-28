@@ -87,7 +87,8 @@
     ".github/workflows/wave1-*",
     "apps/calendar/",
     "apps/calendar/**",
-    "scripts/ci/wave1-*"
+    "scripts/ci/wave1-*",
+    "scripts/ci/wave1-native-calendar-*"
   ],
   "chat": [
     ".github/actions/run-with-turbo-remote-cache/action.yml",
@@ -656,7 +657,9 @@
     ".github/workflows/wave1-*",
     "apps/mail/",
     "apps/mail/**",
-    "scripts/ci/wave1-*"
+    "scripts/ci/wave1-*",
+    "scripts/ci/wave1-mail-*",
+    "scripts/ci/wave1-native-mail-*"
   ],
   "mastermind": [
     ".github/actions/run-with-turbo-remote-cache/action.yml",

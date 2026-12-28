@@ -144,7 +144,11 @@
   "apps/whiteboards/src/app/": ["apps/desktop"],
   "apps/wiki/src/app/": ["apps/desktop"],
   "apps/workspace/src/app/": ["apps/desktop"],
+  "apps/worlds/src/labs-page": ["apps/web"],
   "apps/worlds/src/labs-simulation/": ["apps/database"],
+  "apps/worlds/src/multiplayer/admission.ts": ["apps/web"],
+  "apps/worlds/src/multiplayer/room-protocol.ts": ["apps/web"],
+  "apps/worlds/src/worker.ts": ["apps/web"],
   "packages/hive-ui/src/components/hive/": ["packages/ui"],
   "packages/internal-api/src/": [
     "packages/apis",

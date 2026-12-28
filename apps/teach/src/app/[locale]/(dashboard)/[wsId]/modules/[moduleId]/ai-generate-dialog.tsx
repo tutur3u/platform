@@ -13,6 +13,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
+import { courseGenerationErrorKey } from './course-generation-error';
 import { useAiGenerate } from './use-ai-generate';
 
 const ACCEPTED_TYPES = [
@@ -300,9 +301,11 @@ export function AiGenerateDialog({
               {mutation.isError && (
                 <div className="flex items-start gap-2 border border-border bg-destructive/10 px-3 py-2 text-destructive text-sm">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  {mutation.error.message}
+                  {t(courseGenerationErrorKey(mutation.error))}
                 </div>
               )}
+
+              <p className="text-muted-foreground text-xs">{t('cost')}</p>
 
               {/* Actions */}
               <div className="flex items-center justify-end gap-2">

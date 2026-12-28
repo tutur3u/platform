@@ -8,6 +8,7 @@ import {
   inputPlaceholders,
   pressKey,
   renderForTest,
+  settle,
   typeInto,
 } from '../shell/render-for-test.tsx';
 import {
@@ -25,12 +26,22 @@ let cleanup: (() => void) | undefined;
 afterEach(() => {
   cleanup?.();
   cleanup = undefined;
+  vi.unstubAllGlobals();
 });
 
 function render(props: ExploreHallViewProps) {
   const view = renderForTest(<ExploreHallView {...props} />);
   cleanup = view.unmount;
   return view.container;
+}
+
+async function join(container: HTMLElement) {
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ label: 'a***@example.test', binding: 'a'.repeat(43) })
+  );
+  clickOn(button(container, 'Check account'));
+  await settle();
+  clickOn(button(container, 'Join as a***@example.test'));
 }
 
 function fakeRoom() {
@@ -43,6 +54,14 @@ function fakeRoom() {
   });
   return { connect, connection, push: (state: RoomState) => push(state) };
 }
+
+const signInHref = (container: HTMLElement) =>
+  container.querySelector('a[href^="/worlds/login"]')?.getAttribute('href');
+
+const drawerBooth = (container: HTMLElement) =>
+  container
+    .querySelector('[data-testid="explore-booth-drawer"]')
+    ?.getAttribute('data-booth-id') ?? undefined;
 
 const joined = (x: number, z: number, peers = 0): RoomState => ({
   status: 'joined',
@@ -130,14 +149,14 @@ describe('ExploreHallView', () => {
     expect(document.activeElement?.getAttribute('data-booth-id')).toBe('b12');
   });
 
-  it('joins the room, moves with the keyboard and explains blocked moves', () => {
+  it('joins the room, moves with the keyboard and explains blocked moves', async () => {
     const room = fakeRoom();
     const container = render({ locale: 'en', connect: room.connect });
-    expect(
-      container.querySelector('a[href="/worlds/login?lang=en"]')
-    ).not.toBeNull();
+    expect(signInHref(container)).toBe(
+      '/worlds/login?nextUrl=%2Fworlds%2Fexplore%3Flang%3Den&lang=en'
+    );
 
-    clickOn(button(container, 'Join room'));
+    await join(container);
     expect(room.connect).toHaveBeenCalledOnce();
     expect(container.textContent).toContain('Joining room…');
 
@@ -166,7 +185,7 @@ describe('ExploreHallView', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       'Không thể vào'
     );
-    expect(button(container, 'Thử lại')).toBeDefined();
+    expect(button(container, 'Kiểm tra tài khoản')).toBeDefined();
     cleanup?.();
 
     const expired = render({
@@ -174,8 +193,41 @@ describe('ExploreHallView', () => {
       initialRoom: { status: 'expired' },
     });
     expect(expired.querySelector('[data-variant="warning"]')).not.toBeNull();
-    expect(
-      expired.querySelector('a[href="/worlds/login?lang=en"]')
-    ).not.toBeNull();
+    expect(signInHref(expired)).toContain('/worlds/login?');
+  });
+
+  it.each([
+    ['5', 'b05'],
+    ['gian 2', 'b02'],
+  ])('opens the booth numbered "%s" on Enter', (query, id) => {
+    const onBoothChange = vi.fn();
+    const container = render({ locale: 'en', onBoothChange });
+    const input = container.querySelector('input') as HTMLInputElement;
+    typeInto(input, query);
+    pressKey(input, 'Enter');
+    expect(drawerBooth(container)).toBe(id);
+    expect(onBoothChange).toHaveBeenCalledExactlyOnceWith(Number(id.slice(1)));
+    expect(signInHref(container)).toContain(
+      encodeURIComponent(`booth=${Number(id.slice(1))}`)
+    );
+
+    clickOn(button(container, 'Close'));
+    expect(onBoothChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('follows a new booth from the URL without leaving the room', async () => {
+    const room = fakeRoom();
+    const props = { locale: 'en', connect: room.connect } as const;
+    const view = renderForTest(<ExploreHallView {...props} boothId="b01" />);
+    cleanup = view.unmount;
+    await join(view.container);
+    room.push(joined(21, 31.35));
+
+    view.rerender(<ExploreHallView {...props} boothId="b07" />);
+    expect(drawerBooth(view.container)).toBe('b07');
+    view.rerender(<ExploreHallView {...props} boothId={null} />);
+    expect(drawerBooth(view.container)).toBeUndefined();
+    expect(room.connection.dispose).not.toHaveBeenCalled();
+    expect(view.container.textContent).toContain('In room');
   });
 });

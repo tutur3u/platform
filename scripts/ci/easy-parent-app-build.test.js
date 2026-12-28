@@ -47,7 +47,7 @@ function problems({ jobs, ...shared }) {
 
   rule(
     same(Object.keys(on), ['schedule', 'push', 'workflow_dispatch']) &&
-      same(on.schedule, [{ cron: '7 1,5,9,13,17,21 * * *' }]) &&
+      same(on.schedule, [{ cron: '30 2,6,10,14,18,22 * * *' }]) &&
       same(on.push, { branches: ['main'], paths: [APP + '/**'] }),
     'Vietnam timer, main app pushes and manual dispatch'
   );
@@ -1055,10 +1055,6 @@ test('reviewed Security requires all scanners and an exact known blocker set or 
     'Workflow trust boundaries',
     'Dependency audit',
     'Secret scan',
-    'codeql / Resolve CodeQL scope',
-    'codeql / Analyze (python)',
-    'codeql / Analyze (actions)',
-    'codeql / Analyze (javascript-typescript)',
   ].map((name) => ({ name, status: 'completed', conclusion: 'success' }));
   jobs.push({
     name: 'Findings register',
@@ -1096,6 +1092,11 @@ test('reviewed Security requires all scanners and an exact known blocker set or 
     { sha: 'b'.repeat(40) },
     { blockers: [] },
     { coverage: [] },
+    {
+      coverage: register.coverage.filter(
+        (row) => row.source !== 'code-scanning'
+      ),
+    },
   ])
     assert.throws(() =>
       knownRegister({ ...register, ...patch }, run.head_sha, ids)

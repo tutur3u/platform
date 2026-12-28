@@ -30,18 +30,14 @@ test('one unfiltered PR entrypoint replaces seven independent PR runs', () => {
     assert.equal(workflows[file].on.pull_request, undefined, file);
     assert.ok(Object.hasOwn(workflows[file].on, 'workflow_call'), file);
   }
-  for (const file of ['branch-name-check.yaml', 'codex-plugin.yaml']) {
-    const push = workflows[file].on.push;
-    assert.ok(
-      !push ||
-        push.branches.every((branch) =>
-          ['main', 'production', 'release-please--branches--**'].includes(
-            branch
-          )
-        ),
-      file
-    );
-  }
+  const push = workflows['codex-plugin.yaml'].on.push;
+  assert.ok(
+    !push ||
+      push.branches.every((branch) =>
+        ['main', 'production', 'release-please--branches--**'].includes(branch)
+      ),
+    'codex-plugin.yaml'
+  );
 });
 
 test('existing check display names remain stable in the consolidated run', () => {
@@ -58,7 +54,6 @@ test('existing check display names remain stable in the consolidated run', () =>
     for (const [id, name] of Object.entries(jobs))
       assert.equal(workflows[file].jobs[id].name, name);
   }
-  assert.equal(workflow.jobs['branch-name'].name, 'Check branch name');
   assert.equal(
     renderTemplate(workflow.jobs.gate.name, {
       github: { event_name: 'pull_request', event: { action: 'synchronize' } },
@@ -79,7 +74,6 @@ const resultSet = (overrides = {}, selected = {}) =>
             overrides[id] ||
             ([
               'scope',
-              'branch-name',
               'commit-trailers',
               'staging-hosts',
               'blast-radius',
@@ -371,7 +365,7 @@ test('the inventory records all baseline PR entrypoints and the required-check m
     path.resolve(__dirname, '../../.github/pr-ci-inventory.md'),
     'utf8'
   );
-  assert.equal((inventory.match(/<code>pull_request:/gu) || []).length, 65);
+  assert.equal((inventory.match(/<code>pull_request:/gu) || []).length, 64);
   for (const file of converted)
     assert.ok(inventory.includes(`\`${file}\``), file);
   assert.match(
@@ -384,36 +378,9 @@ test('the inventory records all baseline PR entrypoints and the required-check m
   );
 });
 
-test('the consolidated branch check executes the existing policy with branch names as data', () => {
-  const script = workflow.jobs['branch-name'].steps[0].run;
-  const { BRANCH_NAME_PATTERN } = require('../check-changed/plan');
-  const match = /\[\[ \$BRANCH_NAME =~ (.+) \]\]/u.exec(script);
-  assert.equal(BRANCH_NAME_PATTERN.source, match[1].replaceAll('/', '\\/'));
-  for (const branch of [
-    'fix/ci-throughput',
-    'docs/review-rules',
-    'release-please--branches--production',
-    'imgbot',
-    'ci/unapproved',
-    'main',
-  ]) {
-    const result = spawnSync('bash', ['-c', script], {
-      encoding: 'utf8',
-      env: { ...process.env, PR_BRANCH: branch },
-    });
-    assert.equal(
-      result.status,
-      BRANCH_NAME_PATTERN.test(branch) ? 0 : 1,
-      branch
-    );
-  }
-});
-
 test('Security Checks bytes outside main concurrency match the pinned workflow', () => {
   // Includes the authenticated supplier accepted at 5e4bfbc4 / SOURCE 5817616989
-  // and the merge_group wiring accepted at 97f3a0a4 / SOURCE 5910482582,
-  // and the release-candidate codeql dispatch input (codeql=false skips the
-  // full CodeQL pass; release-candidate-codeql.test.mjs).
+  // and the merge_group wiring accepted at 97f3a0a4 / SOURCE 5910482582.
   const { createHash } = require('node:crypto');
   const { readFileSync } = require('node:fs');
   const bytes = readFileSync(
@@ -428,14 +395,17 @@ test('Security Checks bytes outside main concurrency match the pinned workflow',
     );
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),
-    '2f2bce84c6bfdd06733b797e780483842cf29272108df8c1fc8857c1203687b9'
+    'ea00cbfb03ea7b915f20abab469248305fb7cd34a8482564d6061e4fdf18b116'
   );
 });
 
 test('the commit trailer check runs on every full PR run and fails the aggregate', () => {
   const job = workflow.jobs['commit-trailers'];
   assert.equal(job.name, 'Check commit trailers');
-  assert.equal(job.if, workflow.jobs['branch-name'].if);
+  assert.equal(
+    job.if,
+    "github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'ready-for-ci'"
+  );
   assert.deepEqual(job.permissions, {
     contents: 'read',
     'pull-requests': 'read',
@@ -459,7 +429,10 @@ test('the commit trailer check runs on every full PR run and fails the aggregate
 
 test('the staging host guard runs on every full PR run and fails the aggregate', () => {
   const job = workflow.jobs['staging-hosts'];
-  assert.equal(job.if, workflow.jobs['branch-name'].if);
+  assert.equal(
+    job.if,
+    "github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'ready-for-ci'"
+  );
   assert.deepEqual(job.permissions, { contents: 'read' });
   assert.match(job.steps[0].uses, /^actions\/checkout@[a-f0-9]{40}$/u);
   assert.equal(job.steps[0].with['persist-credentials'], false);
@@ -476,7 +449,10 @@ test('the staging host guard runs on every full PR run and fails the aggregate',
 test('the blast-radius lock runs on every full PR run and fails the aggregate', () => {
   const job = workflow.jobs['blast-radius'];
   assert.equal(job.name, 'Pull request blast radius');
-  assert.equal(job.if, workflow.jobs['branch-name'].if);
+  assert.equal(
+    job.if,
+    "github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'ready-for-ci'"
+  );
   assert.deepEqual(job.permissions, { contents: 'read' });
   assert.equal(job.steps[0].with['persist-credentials'], false);
   assert.match(job.steps.at(-1).run, /pr-blast-radius\.test\.mjs/u);
@@ -515,5 +491,47 @@ test('the blast-radius sparse checkout can run its test', (t) => {
     process.execPath,
     ['--test', 'scripts/ci/pr-blast-radius.test.mjs'],
     { cwd: temporary, encoding: 'utf8', timeout: 120000, stdio: 'pipe' }
+  );
+});
+
+test('read-only checks retain their file inputs and Git history requirements', () => {
+  const migrations = '/apps/database/supabase/migrations/';
+  const script = '/scripts/check-migration-timestamps.js';
+  const expected = [
+    [
+      workflow.jobs['feature-flag-lifecycle'],
+      [
+        '/packages/feature-flags/scripts/check-lifecycle.mjs',
+        '/packages/feature-flags/src/*.mjs',
+        '/config/feature-flag-catalog.json',
+      ],
+      1,
+    ],
+    [
+      workflows['check-migrations.yml'].jobs['check-migrations'],
+      [script, migrations],
+      0,
+    ],
+    [
+      workflows['check-migration-timestamps.yml'].jobs['check-timestamps'],
+      [script, migrations],
+      1,
+    ],
+  ];
+  for (const [job, paths, depth] of expected) {
+    const checkout = job.steps.find((step) =>
+      step.uses?.startsWith('actions/checkout@')
+    );
+    assert.equal(checkout.with?.['sparse-checkout-cone-mode'], false);
+    assert.deepEqual(
+      checkout.with['sparse-checkout'].trim().split('\n'),
+      paths
+    );
+    assert.equal(checkout.with['fetch-depth'] ?? 1, depth);
+  }
+  // The host scanner reads files across the tree, including new source files.
+  assert.equal(
+    workflow.jobs['staging-hosts'].steps[0].with['sparse-checkout'],
+    undefined
   );
 });

@@ -7,9 +7,7 @@ import {
   MIGRATION,
   admissionFixture,
   github,
-  jobs,
   marker,
-  run,
 } from './meet-release-gates-fixture.mjs';
 import { summaryMarkdown, writeSummary } from './meet-release-gates.mjs';
 import { admitMainGates } from './meet-main-release-gates.mjs';
@@ -20,7 +18,6 @@ test('a main release admits only with every receipt and prints them', async () =
   try {
     const { source, live } = fixture;
     const fake = github({
-      codeql: { [source]: { run: run(source, { id: 42 }), jobs: jobs() } },
       markers: [marker(live)],
     });
     const receipts = [];
@@ -33,12 +30,9 @@ test('a main release admits only with every receipt and prints them', async () =
     assert.equal(result.guardCode, 'MEET_RELEASE_ADMITTED');
     assert.equal(result.gates.ancestry.source, source);
     assert.equal(result.gates.ancestry.originMain, source);
-    assert.equal(result.gates.codeql.mode, 'exact');
-    assert.equal(result.gates.codeql.run.id, 42);
     assert.equal(result.gates.migrations.marker.sha, live);
     const summary = summaryMarkdown(result);
     assert.match(summary, /EP-4 source is on main \| PASS/u);
-    assert.match(summary, /EP-2 CodeQL \| PASS \| exact source, run 42/u);
     assert.match(
       summary,
       new RegExp(
@@ -50,7 +44,6 @@ test('a main release admits only with every receipt and prints them', async () =
     const file = join(fixture.repo.root, 'summary.md');
     writeSummary({ GITHUB_STEP_SUMMARY: file }, result);
     assert.equal(readFileSync(file, 'utf8'), summary);
-    assert.equal(receipts.at(-1).gates.codeql.mode, 'exact');
   } finally {
     rmSync(fixture.repo.root, { recursive: true, force: true });
   }
@@ -59,34 +52,10 @@ test('a main release admits only with every receipt and prints them', async () =
 test('a main release stops at the first missing receipt and says which', async () => {
   const fixture = admissionFixture();
   try {
-    const { source, live } = fixture;
-    const passing = {
-      codeql: { [source]: { run: run(source), jobs: jobs() } },
-      markers: [marker(live)],
-    };
+    const { source } = fixture;
     const scenarios = [
       [
-        { codeql: {}, markers: passing.markers },
-        'MEET_RELEASE_CODEQL_MISSING',
-        'codeql',
-        'EP-2 CodeQL \\| FAIL',
-      ],
-      [
-        {
-          codeql: {
-            [source]: {
-              run: run(source, { conclusion: 'failure' }),
-              jobs: jobs(),
-            },
-          },
-          markers: passing.markers,
-        },
-        'MEET_RELEASE_CODEQL_FAILED',
-        'codeql',
-        'EP-2 CodeQL \\| FAIL',
-      ],
-      [
-        { codeql: passing.codeql, markers: [] },
+        { markers: [] },
         'MEET_RELEASE_MIGRATION_MARKER_MISSING',
         'migrations',
         'EP-3 migrations confirmed in production \\| FAIL',
@@ -127,7 +96,6 @@ test('a main release stops at the first missing receipt and says which', async (
         EXPECTED_SOURCE_SHA: next,
       };
       const fake = github({
-        codeql: { [next]: { run: run(next), jobs: jobs() } },
         markers: [marker(pending.live)],
       });
       const fetcher = pending.fetcher(fake, next);
@@ -142,7 +110,6 @@ test('a main release stops at the first missing receipt and says which', async (
         /MEET_RELEASE_MIGRATIONS_PENDING:migrations/u
       );
       assert.deepEqual(receipts.at(-1).detail.pending.files, [MIGRATION]);
-      assert.equal(receipts.at(-1).gates.codeql.mode, 'exact');
       assert.equal(receipts.at(-1).gates.migrations, undefined);
     } finally {
       rmSync(pending.repo.root, { recursive: true, force: true });
@@ -244,7 +211,7 @@ test('the workflow can read deployment markers, ships the gate module to the dep
     assert.ok(suite.run.includes(`scripts/ci/${file}`), file);
 });
 
-test('the summary neutralizes an invalid source and an identical-tree ancestor', () => {
+test('the summary neutralizes an invalid source', () => {
   const hostile = 'deadbeef`.\n\n### Meet main release gates\n<!--';
   const summary = summaryMarkdown({
     source: hostile,
@@ -256,22 +223,6 @@ test('the summary neutralizes an invalid source and an identical-tree ancestor',
   assert.match(summary, /Source `deadbeef\?\./u);
   assert.match(summary, /Stopped: `MEET_RELEASE_DISPATCH`/u);
   const sha = 'a'.repeat(40);
-  const ancestor = summaryMarkdown({
-    source: sha,
-    guardCode: 'MEET_RELEASE_ADMITTED',
-    phase: 'complete',
-    gates: {
-      codeql: {
-        mode: 'ancestor',
-        source: sha,
-        ancestor: 'b'.repeat(40),
-        distance: 1,
-        run: { id: 1, attempt: 1 },
-        changed: { count: 0, files: [] },
-      },
-    },
-  });
-  assert.match(ancestor, /the trees are identical/u);
   const unknown = summaryMarkdown({ source: sha, gates: {} });
   assert.doesNotMatch(unknown, /All main release gates passed/u);
   assert.match(unknown, /Do not approve the environment deployment/u);
@@ -308,12 +259,11 @@ test('a production-ref release keeps its generic failure when the source is off 
   }
 });
 
-test('the realtime-only dispatch runs the same three gates and stops without them', async () => {
+test('the realtime-only dispatch runs the same two gates and stops without them', async () => {
   const fixture = admissionFixture();
   try {
     const { source, live } = fixture;
     const passing = {
-      codeql: { [source]: { run: run(source, { id: 42 }), jobs: jobs() } },
       markers: [marker(live)],
     };
     const attempt = (data, env = fixture.env) =>
@@ -326,12 +276,7 @@ test('the realtime-only dispatch runs the same three gates and stops without the
     const result = await attempt(passing);
     assert.equal(result.guardCode, 'MEET_RELEASE_ADMITTED');
     assert.equal(result.gates.ancestry.source, source);
-    assert.equal(result.gates.codeql.mode, 'exact');
     assert.equal(result.gates.migrations.marker.sha, live);
-    await assert.rejects(
-      attempt({ ...passing, codeql: {} }),
-      /MEET_RELEASE_CODEQL_MISSING:codeql/u
-    );
     await assert.rejects(
       attempt({ ...passing, markers: [] }),
       /MEET_RELEASE_MIGRATION_MARKER_MISSING:migrations/u
@@ -406,7 +351,6 @@ test('git path settings do not change what a main release finds', async () => {
       EXPECTED_SOURCE_SHA: next,
     };
     const fake = github({
-      codeql: { [next]: { run: run(next), jobs: jobs() } },
       markers: [marker(fixture.live)],
     });
     for (const admit of [admitRelease, admitMainGates])

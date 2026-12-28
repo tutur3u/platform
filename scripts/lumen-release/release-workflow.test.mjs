@@ -4,6 +4,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { readWorkflow } from '../ci/workflow-yaml-test-helper.js';
 import { desktopTests } from './desktop-tests.mjs';
 import { CHECKS } from './main-checks.mjs';
 import { JOBS } from './publish.mjs';
@@ -271,12 +272,94 @@ test('Linux leaves out exactly the desktop tests that need a Mac and do not skip
   assert.deepEqual(MAC_TESTS.desktop, need);
 });
 
+const engine = readWorkflow('desktop-engine-check.yaml', { raw: true });
+const verifier = await readFile(
+  join(root, lumen, 'release/service-check/check.py'),
+  'utf8'
+);
+const serviceTest = 'release/service.test.ts';
+const invocation = '    service_tests(binary, manifest, digest, record)';
+const verdict = "    passed(result, 'service', files)";
+const finalBytes =
+  "    require(hashlib.sha256(binary.read_bytes()).hexdigest() == digest and json.loads(manifest.read_text()) == record, 'final bytes')";
+
+// The native service is built separately from standalone Lumen. Its only
+// distributable input must come from the job that tested the compiled bytes.
+function serviceTests(definition, script) {
+  const { steps } = definition.jobs.unsigned;
+  const upload = steps.at(-1);
+  const verify = steps.at(-2);
+  assert.equal(verify['working-directory'], lumen);
+  assert.equal(verify.if, undefined);
+  assert.equal(verify['continue-on-error'], undefined);
+  assert.ok(verify.run.startsWith('set -euo pipefail\n'));
+  assert.ok(
+    verify.run.trimEnd().endsWith(' python3 release/service-check/check.py')
+  );
+  assert.match(upload.uses, /^actions\/upload-artifact@/u);
+  assert.equal(upload.if, undefined, 'upload must require success');
+  assert.deepEqual(upload.with.path.trim().split('\n'), [
+    `${lumen}/dist/service/lumen-darwin-arm64`,
+    `${lumen}/dist/service/lumen-darwin-arm64.json`,
+  ]);
+  // Match whole lines at function scope so a conditional call cannot count.
+  const [beforeMain, main] = script.split('\ndef main():\n');
+  const lines = main.split('\n');
+  const compile = lines.indexOf(
+    "    require(run([BUN, 'release/service.ts', NAME], LUMEN_OFFLINE='1').returncode == 0, 'compile')"
+  );
+  const check = lines.indexOf(invocation);
+  assert.ok(check >= 0, 'missing service test');
+  assert.ok(compile >= 0 && compile < check);
+  assert.ok(main.trimEnd().endsWith("if __name__ == '__main__':\n    main()"));
+
+  const helper = beforeMain
+    .split('\ndef service_tests(binary, manifest, digest, record):\n')[1]
+    .trimEnd()
+    .split('\n');
+  assert.deepEqual(helper.slice(0, 5), [
+    `    files = ['${serviceTest}']`,
+    '    try:',
+    "        result = run([BUN, 'test', str(ROOT / files[0])], TEMP, LUMEN_OFFLINE='1')",
+    '    except subprocess.TimeoutExpired as error:',
+    "        result = subprocess.CompletedProcess([], None, (error.stdout or b'').decode(errors='replace'))",
+  ]);
+  assert.equal(helper.at(-1), verdict, 'missing service verdict');
+  assert.equal(helper.at(-2), finalBytes, 'missing final byte check');
+  return [`${lumen}/${serviceTest}`];
+}
+
+test('the compiled service check covers the release test', () => {
+  assert.deepEqual(serviceTests(engine, verifier), [`${lumen}/${serviceTest}`]);
+});
+
+for (const [line, reason] of [
+  [invocation, /missing service test/u],
+  [verdict, /missing service verdict/u],
+  [finalBytes, /missing final byte check/u],
+]) {
+  test(`removing ${line.trim()} breaks release coverage`, () => {
+    const changed = verifier.replace(line, '');
+    assert.notEqual(changed, verifier);
+    assert.throws(() => serviceTests(engine, changed), reason);
+  });
+}
+
+test('uploading after a failed service check breaks release coverage', () => {
+  const changed = structuredClone(engine);
+  changed.jobs.unsigned.steps.at(-1).if = 'always()';
+  assert.throws(
+    () => serviceTests(changed, verifier),
+    /upload must require success/u
+  );
+});
+
 test('no test of Lumen lies where no release would find it', async () => {
   const files = execFileSync('git', ['ls-files', '-z', 'apps/lumen'], {
     cwd: root,
     encoding: 'utf8',
   });
-  // Bun finds all below `test`. Everything else is found beside the Mac app's code.
+  // Bun discovers the ordinary suite under test/. Inventory both release paths.
   const others = files
     .split('\0')
     .filter((name) => /(?:^|[/._])(?:test|spec)s?\.\w+$/u.test(name))
@@ -284,6 +367,9 @@ test('no test of Lumen lies where no release would find it', async () => {
   const found = await desktopTests(join(root, lumen), 'darwin');
   assert.deepEqual(
     others.sort(),
-    found.map((file) => `${lumen}/desktop/${basename(file)}`)
+    [
+      ...found.map((file) => `${lumen}/desktop/${basename(file)}`),
+      ...serviceTests(engine, verifier),
+    ].sort()
   );
 });

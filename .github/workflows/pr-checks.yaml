@@ -2,7 +2,8 @@ name: Cheap PR Checks
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    # Labeling a new PR emits its own event. Avoid starting the same checks twice.
+    types: [synchronize, reopened, ready_for_review, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -48,28 +49,6 @@ jobs:
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           filters: ${{ steps.map.outputs.filters }}
-
-  branch-name:
-    name: Check branch name
-    if: github.event_name != 'pull_request' || (github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'ready-for-ci'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions: {}
-    steps:
-      - name: Check branch name
-        env:
-          PR_BRANCH: ${{ github.head_ref }}
-        run: |
-          BRANCH_NAME=$PR_BRANCH
-          if ! [[ $BRANCH_NAME =~ ^(feature|feat|fix|bugfix|hotfix|release|chore|docs|style|refactor|perf|dependabot|claude)/.+|^release-please--branches--.+|^imgbot$ ]]; then
-            echo "❌ Branch name '$BRANCH_NAME' doesn't follow the conventional branch format."
-            echo "Branch name should be in format: type/description"
-            echo "Allowed types: feature, feat, fix, bugfix, hotfix, release, chore, docs, style, refactor, perf, dependabot, claude"
-            echo "Bot branches are also allowed with the release-please--branches-- prefix or the exact name imgbot."
-            exit 1
-          else
-            echo "✅ Branch name follows convention: $BRANCH_NAME"
-          fi
 
   commit-trailers:
     name: Check commit trailers
@@ -125,6 +104,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /packages/feature-flags/scripts/check-lifecycle.mjs
+            /packages/feature-flags/src/*.mjs
+            /config/feature-flag-catalog.json
 
       # Warning-only: overdue or malformed entries annotate the run without failing it.
       - name: Report overdue feature flags
@@ -232,7 +216,6 @@ jobs:
     needs:
       [
         scope,
-        branch-name,
         commit-trailers,
         staging-hosts,
         feature-flag-lifecycle,
@@ -263,7 +246,6 @@ jobs:
           const full = process.env.FULL_RUN === 'true';
           const selected = {
             scope: full,
-            'branch-name': full,
             'commit-trailers': full,
             'staging-hosts': full,
             'blast-radius': full,

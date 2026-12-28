@@ -1,3 +1,4 @@
+const { isDesktopDiagnostic } = require('./pr-label-gate');
 const hostedLabel =
   /^(?:ubuntu|macos|windows)-(?:latest|\d+(?:\.\d+)?)(?:-arm)?$|^xcode-27$/u;
 
@@ -119,8 +120,17 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
   // One of two hosted Macs, chosen when the release is started by hand.
   if (chosenMac.has(file) && route === '${{ inputs.runner }}') {
     const input = workflow.on?.workflow_dispatch?.inputs?.runner;
+    const triggers = Object.keys(workflow.on ?? {})
+      .sort()
+      .join();
     const exact =
-      Object.keys(workflow.on ?? {}).join() === 'workflow_dispatch' &&
+      (triggers === 'workflow_dispatch' ||
+        (file === 'desktop-nightly-release.yaml' &&
+          triggers === 'schedule,workflow_dispatch' &&
+          job.if?.startsWith(
+            "inputs.canary != true && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' &&"
+          ) &&
+          !job.if.includes('||'))) &&
       input?.type === 'choice' &&
       JSON.stringify(input.options) === '["macos-latest","macos-15"]';
     return exact ? input.options : [];
@@ -139,6 +149,14 @@ async function lintSelfHostedWorkflows(workflows) {
     for (const [id, job] of Object.entries(workflow.jobs || {})) {
       if (!Object.hasOwn(job, 'runs-on')) continue;
       if (isProtectedProductionJob(file, id, workflow, job)) continue;
+      if (
+        file === 'desktop-intel-diagnostic.yaml' &&
+        id === 'intel' &&
+        isDesktopDiagnostic(file, workflow) &&
+        !Object.hasOwn(job, 'environment') &&
+        job['runs-on'] === 'macos-26-intel'
+      )
+        continue;
       const labels = runnerLabels(file, workflow, job, DESKTOP_PLATFORMS);
       if (!labels.length || labels.some((label) => !hostedLabel.test(label))) {
         errors.push(

@@ -1,11 +1,14 @@
+import { createAppSessionToken } from '@tuturuuu/auth/app-session-core';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GET, POST } from './route';
+import { GET, HEAD, POST } from './route';
 
 const mocks = vi.hoisted(() => ({
   getExternalAppByReturnUrl: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
   rpc: vi.fn(),
+  resolveSession: vi.fn(),
+  readOutgoing: vi.fn(),
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -18,6 +21,8 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAccountSwitchAuth: async () => ({ readOutgoing: mocks.readOutgoing }),
+  createDetachedClient: () => ({ auth: { getUser: mocks.resolveSession } }),
   createAdminClient: vi.fn(async () => ({})),
   createClient: vi.fn(async () => ({
     auth: {
@@ -95,6 +100,65 @@ describe('cross-app return PKCE binding', () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
+  it.each([
+    ['user-1', 'user-1', 204],
+    ['user-1', 'user-2', 401],
+    ['user-1', null, 401],
+    ['user-1', 'offline', 503],
+    ['user-1', 'expired', 401],
+    ['user-1', 'error-500', 503],
+    ['user-1', 'stale-web-cookie', 401],
+  ] as const)(
+    'checks the Worlds subject %s against Web %s without minting',
+    async (userId, web, expected) => {
+      vi.stubEnv(
+        'TUTURUUU_APP_COORDINATION_SECRET',
+        'synthetic-test-worlds-account-secret-1234'
+      );
+      const { token } = createAppSessionToken({
+        targetApp: 'worlds',
+        userId,
+        expiresInSeconds: 60,
+      });
+      const stale = web === 'stale-web-cookie';
+      const cookie = stale
+        ? '; tuturuuu_web_app_session=' +
+          createAppSessionToken({
+            targetApp: 'web',
+            userId: 'user-2',
+            expiresInSeconds: 60,
+          }).token
+        : '';
+      mocks.readOutgoing.mockResolvedValue(
+        web ? { access_token: 'fixture-access' } : null
+      );
+      mocks.resolveSession.mockResolvedValue({
+        data: { user: web ? { id: stale ? userId : web } : null },
+        error:
+          web === 'expired'
+            ? Object.assign(new Error('expired'), { status: 401 })
+            : web === 'offline'
+              ? new Error('offline')
+              : web === 'error-500'
+                ? Object.assign(new Error('unavailable'), { status: 500 })
+                : null,
+      });
+      const response = await HEAD(
+        new NextRequest('https://tuturuuu.com/api/v1/auth/cross-app-return', {
+          method: 'HEAD',
+          headers: { cookie: '__Secure-worlds_session=' + token + cookie },
+        })
+      );
+      if (web && !stale)
+        expect(mocks.resolveSession).toHaveBeenCalledWith('fixture-access');
+      else expect(mocks.resolveSession).not.toHaveBeenCalled();
+      expect(response.status).toBe(expected);
+      expect(response.headers.get('Cache-Control')).toContain('no-store');
+      expect(response.body).toBeNull();
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
+  );
+
   it('mints a challenge-bound Worlds handoff for the verified Web actor', async () => {
     mocks.getSatelliteAppSessionUser.mockResolvedValue({ id: 'user-1' });
     const response = await post({
@@ -121,22 +185,6 @@ describe('cross-app return PKCE binding', () => {
     expect(callback.searchParams.get('targetApp')).toBe('worlds');
   });
 
-  it.each([worldsApex, worldsCallback])(
-    'rejects an apex return while Worlds is unmounted (%s)',
-    async (returnUrl) => {
-      expect(
-        (
-          await post({
-            returnUrl,
-            codeChallenge: challenge,
-            codeChallengeMethod: 'S256',
-          })
-        ).status
-      ).toBe(400);
-      expect(mocks.rpc).not.toHaveBeenCalled();
-    }
-  );
-
   it.each([
     [worldsApex, '/worlds'],
     [`https://tuturuuu.com${worldsNext}`, worldsNext],
@@ -144,7 +192,6 @@ describe('cross-app return PKCE binding', () => {
   ])(
     'mints a PKCE handoff on the Worlds mount for %s',
     async (returnUrl, nextUrl) => {
-      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
       const response = await post({
         returnUrl,
         codeChallenge: challenge,
@@ -167,7 +214,6 @@ describe('cross-app return PKCE binding', () => {
   );
 
   it('continues the signed-in Worlds Worker navigation with its state intact', async () => {
-    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
     const params = new URLSearchParams({
       returnUrl: worldsCallback,
       code_challenge: challenge,
@@ -199,7 +245,6 @@ describe('cross-app return PKCE binding', () => {
     '/worlds/%2e%2e/other',
     'https://evil.com/worlds',
   ])('rejects a destination outside the Worlds mount (%s)', async (nextUrl) => {
-    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
     const returnUrl = `${worldsApex}/verify-token?${new URLSearchParams({ nextUrl })}`;
     expect(
       (

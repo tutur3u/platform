@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Lumen } from '../src/main/lumen/lumen.ts';
+import type { Lumen } from '../src/main/covers.ts';
 import { type FakeContents, seen, WebContentsView } from './fake-electron.ts';
 import { at, launch, openWindow, real, tick } from './window-help.ts';
 
@@ -15,6 +15,10 @@ class FakeLumen {
   focused = 0;
   stays = false;
   colour = '';
+  shown = false;
+  setShown(isShown: boolean) {
+    this.shown = isShown;
+  }
   async open() {
     this.opened += 1;
     this.state = 'starting';
@@ -56,11 +60,9 @@ async function withLumen(
   /** Whether Lumen is what the person sees. */
   const inFront = () =>
     lumen.view !== null &&
-    opened.app.window.contentView.children.at(-1) === (lumen.view as object);
+    opened.stage().children.at(-1) === (lumen.view as object);
   const held = () =>
-    opened.app.window.contentView.children.some(
-      (child) => child === (lumen.view as object)
-    );
+    opened.stage().children.some((child) => child === (lumen.view as object));
   return { ...opened, lumen, inFront, held };
 }
 
@@ -78,13 +80,13 @@ test('Lumen opens without an account and asks the website for nothing', async (t
   assert.equal(marked().active, 'lumen');
   assert.equal(marked().waiting, true);
   lumen.state = 'open';
-  app.lumenChanged();
+  app.coverChanged();
   assert.equal(marked().waiting, false);
   // Beside the bar, over the whole rest of the window.
   assert.deepEqual(lumen.view?.bounds, {
-    x: 72,
+    x: 256,
     y: 0,
-    width: 1208,
+    width: 1024,
     height: 860,
   });
   press('tasks');
@@ -126,6 +128,45 @@ test('no web page comes in front of Lumen, or acts as if it were there', async (
       false
     );
   }
+});
+
+test('the window says whether the person has Lumen in front', async (t) => {
+  const { app, press } = await withLumen(t);
+  assert.equal(app.lumenInFront(), false);
+  press('lumen');
+  await tick();
+  assert.equal(app.lumenInFront(), true);
+  Object.assign(app.window, { minimized: true });
+  assert.equal(app.lumenInFront(), false);
+  Object.assign(app.window, { minimized: false });
+  assert.equal(app.lumenInFront(), true);
+  // At once, though Lumen stays visible until the next page has drawn.
+  press('drive');
+  assert.equal(app.lumenInFront(), false);
+  press('lumen');
+  assert.equal(app.lumenInFront(), true);
+});
+
+test('Lumen that starts out of sight stays there until the click', async (t) => {
+  const { front, inFront, held, lumen, page, press } = await withLumen(t);
+  await lumen.open();
+  await tick();
+  assert.equal(front(), page(0));
+  assert.equal(held(), false);
+  assert.equal(lumen.focused, 0);
+  assert.equal(lumen.shown, false);
+  press('lumen');
+  await tick();
+  assert.ok(inFront());
+  assert.equal(lumen.shown, true);
+  press('drive');
+  await page(1).draw();
+  await tick();
+  assert.equal(held(), false);
+  assert.equal(lumen.shown, false);
+  press('lumen');
+  await tick();
+  assert.equal(lumen.shown, true);
 });
 
 test('the page behind Lumen is there again, as it was', async (t) => {

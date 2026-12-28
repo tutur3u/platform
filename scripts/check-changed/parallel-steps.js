@@ -1,12 +1,17 @@
 // Overlapping steps, when CHECK_CHANGED_CONCURRENCY asks for them. Every step
 // still runs, and a failure neither cancels nor hides another step.
 
+const os = require('node:os');
 const { inResourceLane } = require('../trusted-ttr.js');
 const { collectedSpawner } = require('./collected-spawn.js');
 const { conflicts, footprintOf } = require('./step-footprints.js');
 
 const CONCURRENCY_ENV = 'CHECK_CHANGED_CONCURRENCY';
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+function defaultScanConcurrency() {
+  return Math.max(1, Math.min(4, os.availableParallelism()));
+}
 
 /** How many source scans may overlap; 1 runs every step on its own. */
 function checkConcurrency(options, env, log) {
@@ -115,6 +120,7 @@ async function runStepsTogether(steps, { root, limit, execute, report }) {
 module.exports = {
   CONCURRENCY_ENV,
   checkConcurrency,
+  defaultScanConcurrency,
   runOverlapping,
   runStepsTogether,
 };

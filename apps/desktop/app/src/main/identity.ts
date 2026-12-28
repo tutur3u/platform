@@ -23,6 +23,37 @@ export function isAuthCookie({ name, domain }: Omit<CookieLike, 'value'>) {
 export function identityOf(
   cookies: readonly CookieLike[]
 ): Identity | null | undefined {
+  const claims = claimsOf(cookies);
+  if (!claims) return claims;
+  if (typeof claims.sub !== 'string' || !claims.sub) return undefined;
+  if (typeof claims.session_id !== 'string' || !claims.session_id)
+    return undefined;
+  return {
+    person: claims.sub,
+    session: `${claims.session_id}/${claims.aal ?? ''}`,
+  };
+}
+
+/** For how long the sign-in still holds without being renewed. */
+export function signInLastsMs(
+  cookies: readonly CookieLike[],
+  now = Date.now()
+): number {
+  const ends = claimsOf(cookies)?.exp;
+  return typeof ends === 'number' ? Math.max(0, ends * 1000 - now) : 0;
+}
+
+/** When the sign-in ends, or NaN if the cookie does not say so in a way that can be trusted. */
+export function signInEndsAt(cookies: readonly CookieLike[]): number {
+  const ends = claimsOf(cookies)?.exp;
+  const at = typeof ends === 'number' ? Math.floor(ends * 1000) : Number.NaN;
+  return Number.isSafeInteger(at) ? at : Number.NaN;
+}
+
+/** Null when signed out and undefined when the cookie cannot be read. */
+function claimsOf(
+  cookies: readonly CookieLike[]
+): Record<string, unknown> | null | undefined {
   const parts = cookies
     .filter(isAuthCookie)
     .map(({ name, value }) => ({
@@ -37,16 +68,12 @@ export function identityOf(
       ? Buffer.from(joined.slice('base64-'.length), 'base64url').toString()
       : joined;
     const { access_token: token } = JSON.parse(json);
-    const claims = JSON.parse(
+    const claims: unknown = JSON.parse(
       Buffer.from(String(token).split('.')[1] ?? '', 'base64url').toString()
     );
-    if (typeof claims.sub !== 'string' || !claims.sub) return undefined;
-    if (typeof claims.session_id !== 'string' || !claims.session_id)
-      return undefined;
-    return {
-      person: claims.sub,
-      session: `${claims.session_id}/${claims.aal ?? ''}`,
-    };
+    return typeof claims === 'object' && claims !== null
+      ? { ...claims }
+      : undefined;
   } catch {
     return undefined;
   }

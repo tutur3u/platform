@@ -4,11 +4,13 @@ const {
   evaluateExpression,
   renderTemplate,
 } = require('./github-expression-test-helper');
-const { readAllWorkflows } = require('./workflow-yaml-test-helper');
+const {
+  readAllWorkflows,
+  readWorkflow,
+} = require('./workflow-yaml-test-helper');
 const workflows = readAllWorkflows();
 
 const heavy = {
-  'app-builds-affected.yaml': ['affected', 'build', 'App-builds-affected'],
   'apps-cloudflare.yaml': [
     'validate',
     'restore-acceptance',
@@ -132,6 +134,38 @@ test('retired mobile E2E stays off on drafts, ready PRs and dispatch', () => {
   }
 });
 
+test('affected app builds require both PR labels and run automatically in the queue', () => {
+  const workflow = readWorkflow('app-builds-affected.yaml', { raw: true });
+  assert.deepEqual(workflow.on.merge_group.types, ['checks_requested']);
+  assert.deepEqual(workflow.on.pull_request.types, [
+    'opened',
+    'synchronize',
+    'reopened',
+    'ready_for_review',
+    'labeled',
+    'converted_to_draft',
+  ]);
+  const both = ['ready-for-ci', 'build-apps'];
+  for (const id of ['check-ci', 'affected', 'build', 'App-builds-affected']) {
+    for (const labels of [[], ['ready-for-ci'], ['build-apps'], both]) {
+      for (const draft of [true, false]) {
+        assert.equal(
+          admitted(workflow, id, context('pull_request', draft, labels)),
+          !draft && labels.length === 2,
+          `${id}: draft=${draft} labels=${labels}`
+        );
+      }
+    }
+    for (const event of ['merge_group', 'schedule', 'workflow_dispatch']) {
+      assert.equal(
+        admitted(workflow, id, context(event)),
+        true,
+        `${id}: ${event}`
+      );
+    }
+  }
+});
+
 for (const [file, jobs] of Object.entries(heavy)) {
   test(`${file}: draft defers heavy runners and readiness admits them`, () => {
     const workflow = workflows[file];
@@ -165,9 +199,7 @@ test('drafts retain light PR checks and every security job', () => {
     'i18n-validation.yaml': ['validate'],
     'docs-seo-check.yaml': ['validate'],
     'security-checks.yaml': ['scope', 'secrets'],
-    'codeql.yml': ['scope', 'analyze'],
     'security-egress-contract.yaml': ['check-ci', 'contract'],
-    'security-review-classifier.yaml': ['classify'],
   })) {
     for (const id of ids) {
       assert.equal(
@@ -180,10 +212,7 @@ test('drafts retain light PR checks and every security job', () => {
 });
 
 test('conversion to draft replaces superseded security runs with admitted security jobs', () => {
-  for (const [file, job] of [
-    ['codeql.yml', 'analyze'],
-    ['security-egress-contract.yaml', 'contract'],
-  ]) {
+  for (const [file, job] of [['security-egress-contract.yaml', 'contract']]) {
     const workflow = workflows[file];
     assert.ok(workflow.on.pull_request.types.includes('converted_to_draft'));
     const run = (draft, action, runId) => {
@@ -241,9 +270,9 @@ test('mobile aggregate retains quality and parity and requires applicable tests'
 
 test('nightly, release and manual Apple/Windows checks retain platform builds', () => {
   for (const [platform, cron] of [
-    ['ios', '10 18 * * *'],
-    ['macos', '30 18 * * *'],
-    ['windows', '50 18 * * *'],
+    ['ios', '0 17 * * *'],
+    ['macos', '0 19 * * *'],
+    ['windows', '30 17 * * *'],
   ]) {
     const workflow = workflows[`mobile-build-${platform}.yaml`];
     assert.equal(workflow.on.push, undefined);

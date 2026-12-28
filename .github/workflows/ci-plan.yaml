@@ -7,6 +7,9 @@ on:
         required: true
         type: string
     outputs:
+      decision:
+        description: Explicit selector output before fallback defaults
+        value: ${{ jobs.plan.outputs.decision }}
       run:
         description: Whether the selector should run
         value: ${{ jobs.plan.outputs.run }}
@@ -33,25 +36,66 @@ jobs:
       actions: read
       contents: read
     outputs:
+      decision: ${{ steps.select.outcome == 'success' && steps.select.outputs.planned == 'true' && steps.select.outputs.run || '' }}
       run: ${{ steps.select.outputs.run || 'true' }}
       reason: ${{ steps.select.outputs.reason || 'plan output missing' }}
       filters: "${{ steps.select.outputs.filters || '--filter=!@tuturuuu/tanstack-web' }}"
       uncertain: ${{ steps.select.outputs.uncertain || 'true' }}
       apps: ${{ steps.select.outputs.apps || '[]' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Keep the broad job defaults if checkout cannot be verified.
+      - name: Checkout code
+        id: initial_checkout
+        timeout-minutes: 1
         continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
           persist-credentials: false
+      - name: Set aside incomplete checkout
+        id: reset_checkout
+        continue-on-error: true
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/failed-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+          echo 'Retrying GitHub-hosted checkout once'
+      - name: Retry checkout
+        id: retry_checkout
+        timeout-minutes: 2
+        continue-on-error: true
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: ${{ runner.environment != 'self-hosted' && 'blob:none' || '' }}
+          persist-credentials: false
+      - name: Verify checkout at requested commit
+        id: verify_checkout
+        continue-on-error: true
+        shell: bash
+        env:
+          FIRST: ${{ steps.initial_checkout.outcome }}
+          RETRY: ${{ steps.retry_checkout.outcome }}
+        run: |
+          set -euo pipefail
+          [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
+
       - id: main_base
+        if: steps.verify_checkout.outcome == 'success'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MAIN_SUPERSESSION_CHECK: 'true'
         run: node scripts/ci/main-supersession.mjs --github-output "$GITHUB_OUTPUT"
       - id: select
+        if: steps.verify_checkout.outcome == 'success'
         continue-on-error: true
         env:
           MAIN_SUPERSESSION_ACTIVE: ${{ steps.main_base.outputs.active || 'unknown' }}
@@ -65,7 +109,9 @@ jobs:
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
           SELECTOR: ${{ inputs.selector }}
         run: |
-          if ! node scripts/ci/ci-plan.mjs; then
+          if node scripts/ci/ci-plan.mjs; then
+            echo "planned=true" >> "$GITHUB_OUTPUT"
+          else
             echo "run=true" >> "$GITHUB_OUTPUT"
             echo "reason=plan script failed" >> "$GITHUB_OUTPUT"
             echo 'filters=--filter=!@tuturuuu/tanstack-web' >> "$GITHUB_OUTPUT"

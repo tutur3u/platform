@@ -10,11 +10,14 @@ on:
       recover_run:
         description: Last failed driver run ID after reconciliation
         type: string
+      recover_publisher:
+        description: Original failed publisher run ID if a later driver stopped before dispatch
+        type: string
       recover_reason:
         description: How the prior publisher was settled
         type: string
   schedule:
-    - cron: '17 * * * *'
+    - cron: '0 * * * *'
 
 permissions:
   contents: read
@@ -136,6 +139,8 @@ jobs:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           GITHUB_TOKEN: ${{ github.token }}
           MAIN_FOLLOW_DRIVER: ${{ vars.MAIN_FOLLOW_DRIVER }}
+          RECOVER_RUN: ${{ inputs.recover_run }}
+          RECOVER_PUBLISHER: ${{ inputs.recover_publisher }}
           MAIN_FOLLOW_RESOLVED: ${{ vars.MAIN_FOLLOW_RESOLVED }}
           MAIN_FOLLOW_APP: ${{ inputs.app }}
         run: node scripts/ci/main-follow-enqueue.mjs
@@ -205,11 +210,19 @@ jobs:
           MAIN_FOLLOW_PLAN_FILE: ${{ runner.temp }}/mf-plan.json
           MAIN_FOLLOW_RESULTS_FILE: ${{ runner.temp }}/mf-results.json
         run: node scripts/ci/main-follow-tagger.mjs --step=report
-      - name: Require successful publisher completion
+      - name: Verify publisher completion and production write state
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISHER_RUN: ${{ steps.confirm-or-fail.outputs.publisher_run }}
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          MAIN_FOLLOW_SELECTED: ${{ needs.plan-and-enqueue.outputs.selected }}
+          MAIN_FOLLOW_NEWEST_GREEN_SHA: ${{ needs.plan-and-enqueue.outputs.newest_green_sha }}
         run: |
           [[ "$PUBLISHER_RUN" =~ ^[1-9][0-9]*$ ]] || exit 1
-          gh run watch "$PUBLISHER_RUN" --interval 45 --exit-status
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLISHER_RUN" --jq .conclusion)" = success
+          gh run watch "$PUBLISHER_RUN" --interval 45
+          result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PUBLISHER_RUN" --jq 'select(.status=="completed" and .run_attempt==1) | .conclusion')
+          case "$result" in
+            success) exit 0 ;;
+            failure) node scripts/ci/main-follow-tagger.mjs --step=verify-failure ;;
+            *) exit 1 ;;
+          esac

@@ -6,13 +6,19 @@ const LOGIN = 'sb-project-auth-token';
 
 let creator = USER;
 let classes: unknown[] = [];
+let failing = '';
+let membership: { type: string } | null = null;
 let permissions: string[] = [];
 let reads: string[] = [];
 
 /** A query that ignores its filters and answers for its table. */
 function query(name: string, data: unknown) {
   reads.push(name);
-  const answer = Promise.resolve({ data, error: null });
+  const answer = Promise.resolve(
+    name === failing
+      ? { data: null, error: new Error('Database unavailable') }
+      : { data, error: null }
+  );
   const chain: unknown = new Proxy(answer, {
     get(target, key) {
       if (key === 'then') return target.then.bind(target);
@@ -29,7 +35,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
         table,
         {
           workspace_default_permissions: [{ permission: 'view_users' }],
-          workspace_members: { type: 'MEMBER' },
+          workspace_members: membership,
           workspace_user_linked_users: [
             { workspace_users: { workspace_user_groups_users: classes } },
           ],
@@ -72,6 +78,8 @@ const label = (workspace: string | undefined) =>
 beforeEach(() => {
   classes = [];
   creator = USER;
+  failing = '';
+  membership = { type: 'MEMBER' };
   permissions = [];
   reads = [];
 });
@@ -116,6 +124,53 @@ describe('database reads for the page label', () => {
     const removed = await label(WORKSPACE);
     expect(removed.session).toBe(both.session);
     expect(removed.access).not.toBe(both.access);
+  });
+
+  // A parent with only a parent link, or a learner who is only linked.
+  describe('of a person outside the workspace', () => {
+    beforeEach(() => {
+      creator = 'someone-else';
+      membership = null;
+    });
+
+    it('stays the same across loads and differs from a member', async () => {
+      const first = await label(WORKSPACE);
+      expect(first.access).toMatch(/^[a-f0-9]{64}$/u);
+      expect(await label(WORKSPACE)).toEqual(first);
+      membership = { type: 'GUEST' };
+      const guest = await label(WORKSPACE);
+      expect(guest.session).toBe(first.session);
+      expect(guest.access).not.toBe(first.access);
+    });
+
+    it('follows the classes they are linked to', async () => {
+      const first = await label(WORKSPACE);
+      classes = [{ group_id: 'one', role: 'STUDENT' }];
+      const linked = await label(WORKSPACE);
+      expect(linked.session).toBe(first.session);
+      expect(linked.access).not.toBe(first.access);
+      expect(await label(WORKSPACE)).toEqual(linked);
+    });
+
+    it.each(['workspace_members', 'workspace_user_linked_users', 'workspaces'])(
+      'never matches while %s cannot be read',
+      async (table) => {
+        const first = await label(WORKSPACE);
+        failing = table;
+        const labels = [await label(WORKSPACE), await label(WORKSPACE)];
+        for (const { session } of labels) expect(session).toBe(first.session);
+        expect(
+          new Set([first, ...labels].map(({ access }) => access)).size
+        ).toBe(3);
+      }
+    );
+  });
+
+  it('never matches for a member whose rights cannot be read', async () => {
+    creator = 'someone-else';
+    failing = 'workspace_default_permissions';
+    const first = await label(WORKSPACE);
+    expect((await label(WORKSPACE)).access).not.toBe(first.access);
   });
 
   it('needs none outside a workspace', async () => {

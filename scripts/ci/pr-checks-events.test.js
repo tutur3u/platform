@@ -77,12 +77,31 @@ function gate(results, ctx) {
   });
 }
 
+test('opening then admitting a PR selects one Cheap run and retains security', () => {
+  const types = workflow.on.pull_request.types;
+  assert.deepEqual(
+    ['opened', 'labeled'].filter((action) => types.includes(action)),
+    ['labeled']
+  );
+  for (const action of ['synchronize', 'reopened', 'ready_for_review']) {
+    assert.ok(types.includes(action));
+    assert.ok(runnable('scope', context(action)));
+  }
+  const security = readWorkflow('security-checks.yaml', { raw: true });
+  assert.equal(security.on.pull_request, null);
+  for (const id of ['scope', 'secrets']) {
+    assert.equal(security.jobs[id].if, undefined);
+    assert.equal(security.jobs[id]['runs-on'], 'ubuntu-latest');
+  }
+  assert.equal(security.jobs.secrets.needs, 'scope');
+});
+
 test('unrelated label events run only admission and the aggregate', () => {
   for (const ready of [true, false])
     for (const action of ['labeled', 'unlabeled']) {
       const ctx = context(action, 'security-review-required', ready);
       assert.equal(runnable('scope', ctx), false);
-      assert.equal(runnable('branch-name', ctx), false);
+      assert.equal(runnable('commit-trailers', ctx), false);
       const results = { scope: { result: 'skipped', outputs: {} } };
       for (const id of callers)
         assert.equal(runnable(id, ctx, results), false, id);
@@ -109,7 +128,7 @@ test('ready-for-ci label changes retain full selection and readiness admission',
   ]) {
     const ctx = context(action, 'ready-for-ci', ready);
     assert.equal(runnable('scope', ctx), true);
-    assert.equal(runnable('branch-name', ctx), true);
+    assert.equal(runnable('commit-trailers', ctx), true);
     for (const id of ['oxc', 'i18n', 'docs'])
       assert.equal(runnable(id, ctx), ready, id);
     for (const id of ['migration-timestamps', 'migrations', 'mobile', 'plugin'])
@@ -117,10 +136,10 @@ test('ready-for-ci label changes retain full selection and readiness admission',
   }
 });
 
-test('a failed branch check leaves selected validation eligible but fails the aggregate', () => {
-  assert.ok(workflow.jobs['branch-name']);
+test('a failed commit trailer check leaves selected validation eligible but fails the aggregate', () => {
+  assert.ok(workflow.jobs['commit-trailers']);
   const ctx = context();
-  const results = { 'branch-name': { result: 'failure', outputs: {} } };
+  const results = { 'commit-trailers': { result: 'failure', outputs: {} } };
   for (const id of callers) assert.equal(runnable(id, ctx, results), true, id);
   const completed = Object.fromEntries(
     Object.keys(workflow.jobs)
@@ -128,7 +147,7 @@ test('a failed branch check leaves selected validation eligible but fails the ag
       .map((id) => [
         id,
         {
-          result: id === 'branch-name' ? 'failure' : 'success',
+          result: id === 'commit-trailers' ? 'failure' : 'success',
           outputs:
             id === 'scope'
               ? Object.fromEntries(categories.map((key) => [key, 'true']))
@@ -228,7 +247,7 @@ test('metadata-only aggregates cannot replace the full-validation check name on 
       canonical
     );
   }
-  for (const action of ['opened', 'reopened', 'ready_for_review'])
+  for (const action of ['synchronize', 'reopened', 'ready_for_review'])
     assert.equal(
       renderTemplate(workflow.jobs.gate.name, context(action)),
       canonical

@@ -9,7 +9,7 @@ on:
   merge_group:
     types: [checks_requested]
   schedule:
-    - cron: '17 19 * * *'
+    - cron: '15 19 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
 jobs:
   check-ci:
-    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && contains(github.event.pull_request.labels.*.name, 'build-apps'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       actions: read
       contents: read
@@ -47,6 +47,7 @@ jobs:
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
+          range=""
           code=('apps/**' 'packages/**')
           # The caller's git path settings must not change what these patterns match.
           unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
@@ -63,15 +64,21 @@ jobs:
               echo "::error::The merge group base commit is missing or invalid; refusing to select affected apps."
               exit 1
             fi
+            range="$QUEUE_BASE_SHA..HEAD"
             json=$(EVENT_NAME=merge_group QUEUE_BASE_SHA="$QUEUE_BASE_SHA" HEAD_SHA="$GITHUB_SHA" node scripts/ci/ci-plan.mjs --affected-result)
             changed=$(git diff --quiet "$QUEUE_BASE_SHA" HEAD -- "${code[@]}" && echo false || echo true)
           else
+            range="origin/$BASE_REF...HEAD"
             json=$(EVENT_NAME=pull_request BASE_REF="$BASE_REF" HEAD_SHA="$GITHUB_SHA" node scripts/ci/ci-plan.mjs --affected-result)
             changed=$(git diff --quiet "origin/$BASE_REF...HEAD" -- "${code[@]}" && echo false || echo true)
           fi
+          if [ -n "$range" ]; then
+            export HIVE_STRIP_CHANGE
+            HIVE_STRIP_CHANGE=$(git diff --no-renames --name-only "$range" -- scripts/ci/strip-server-source-maps.sh)
+          fi
           SELECTION="$json" CODE_CHANGED="$changed" node scripts/ci/select-programming-apps.mjs
   build:
-    needs: [check-ci, affected]
+    needs: [fetch-snapshots, check-ci, affected]
     if: (always() && needs.check-ci.result == 'success' && needs.affected.result == 'success' && needs.affected.outputs.apps != '[]') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -87,13 +94,15 @@ jobs:
       NEXT_PUBLIC_WEB_APP_URL: https://tuturuuu.com
       NODE_OPTIONS: --max-old-space-size=8192
       NEXT_TELEMETRY_DISABLED: '1'
+    permissions:
+      contents: read
     steps:
       - name: Require a programming app name
         env:
           APP: ${{ matrix.app }}
         run: |
           case "$APP" in
-            web|learn|admin|mail|contacts|tasks) echo "Building @tuturuuu/$APP" ;;
+            web|learn|admin|mail|contacts|tasks|hive) echo "Building @tuturuuu/$APP" ;;
             *) echo "::error::Unexpected app: $APP"; exit 1 ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,13 +115,47 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+      - name: Restore Turbo task snapshot
+        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: app-${{ matrix.app }}
+          phase: restore
+
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Build Hive shared dependencies
+        if: matrix.app == 'hive'
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: bun turbo:local run build --concurrency=2 --filter='@tuturuuu/hive^...'
+          token: ''
+          team: ''
+      - name: Exercise source map removal on the Hive Worker
+        if: matrix.app == 'hive'
+        env:
+          NEXT_PUBLIC_APP_URL: https://hive.tuturuuu.com
+          TUTURUUU_NOINDEX: '1'
+        run: |
+          bun run --cwd apps/hive build:cloudflare
+          scripts/ci/strip-server-source-maps.sh apps/hive/dist/server
       - name: Build application and shared dependencies without deployment
+        if: matrix.app != 'hive'
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: bun turbo:local run build --concurrency=2 --filter=@tuturuuu/${{ matrix.app }}
           token: ''
           team: ''
+      - name: Save Turbo task snapshot
+        if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: ./.github/actions/setup-turbo-fallback-cache/snapshot
+        with:
+          family: app-${{ matrix.app }}
+          phase: save
+
   App-builds-affected:
     name: App builds (affected)
     needs: [check-ci, affected, build]
@@ -130,3 +173,107 @@ jobs:
           AFFECTED_RESULT: ${{ needs.affected.result }}
           BUILD_RESULT: ${{ needs.build.result }}
         run: node --input-type=module -e 'import { verdict } from "./scripts/ci/affected-apps.mjs"; const apps=JSON.parse(process.env.APPS||"[]"); const r=verdict({mode:process.env.MODE,apps,codeChanged:process.env.CODE_CHANGED==="true",results:Object.fromEntries(apps.map(a=>[a,process.env.BUILD_RESULT==="success"?"success":process.env.BUILD_RESULT]))}); if(process.env.AFFECTED_RESULT!=="success"||!r.pass) { console.error(r.reason); process.exit(1) }'
+
+  publish-snapshots:
+    needs: [affected, build]
+    if: >-
+      (github.event_name != 'merge_group' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      needs.build.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    environment: turbo-cache-main
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.affected.outputs.apps) }}
+    env:
+      SNAPSHOT_FAMILY: app-${{ matrix.app }}
+      SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-archive.js
+            /scripts/ci/turbo-snapshot-transfer.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Download this run's candidate
+        id: candidate
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: turbo-candidate-app-${{ matrix.app }}-${{ github.run_attempt }}
+          path: .turbo/candidate-app-${{ matrix.app }}
+      - name: Sign complete tasks
+        if: steps.candidate.outcome == 'success'
+        id: signed
+        env:
+          SNAPSHOT_PHASE: publish
+          SNAPSHOT_SIGNING_KEY: ${{ github.event_name != 'merge_group' && secrets.TURBO_SNAPSHOT_SIGNING_KEY || '' }}
+        run: node scripts/ci/turbo-snapshot.js
+      - name: Save verified baseline for GitHub runners
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          steps.signed.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turbo-snapshot-app-${{ matrix.app }}
+          path: .turbo/snapshot-main/snapshot.json
+          retention-days: 3
+          include-hidden-files: true
+          if-no-files-found: error
+  fetch-snapshots:
+    needs: affected
+    if: >-
+      (needs.affected.outputs.apps != '[]' && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != '' &&
+      github.repository == 'tutur3u/platform' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        family: ${{ fromJSON(needs.affected.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/ci/turbo-snapshot*.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Retrieve signed main baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SNAPSHOT_FAMILY: app-${{ matrix.family }}
+          SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        run: node scripts/ci/turbo-snapshot-artifact.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turbo-baseline-app-${{ matrix.family }}-${{ github.run_attempt }}
+          path: .turbo/snapshot-main/snapshot.json
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: ignore

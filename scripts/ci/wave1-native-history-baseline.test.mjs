@@ -410,6 +410,22 @@ for (const [description, contradict] of contradictions) {
   });
 }
 
+test('a cutoff may be a release-tag run, but not a run of another branch', async () => {
+  const cut = (head_branch) =>
+    fixture({
+      runs: [runOf(currentRun), runOf(cutoff, { head_branch })],
+      intercept: (url) =>
+        url.pathname.endsWith(`/actions/runs/${cutoff}`)
+          ? Response.json(runOf(cutoff, { head_branch }))
+          : undefined,
+    });
+  await cut(`release/calendar/${cutoffSha.slice(0, 12)}`).run();
+  await assert.rejects(
+    cut('feature').run(),
+    baselineError('cutoff-identity-mismatch')
+  );
+});
+
 test('a cutoff must be the exact completed run and attempt in both reads', async () => {
   const wrong = fixture({
     runs: [runOf(currentRun), runOf(cutoff, { run_attempt: 2 })],
@@ -525,9 +541,13 @@ test('the six-slot admission limit also covers simultaneous multi-attempt jobs',
 });
 
 test(
-  '148 historical GitHub runs with one-second REST reads finish below the time cap',
-  { timeout: 65_000 },
+  '148 historical GitHub runs with scaled REST reads finish below the scaled time cap',
+  { timeout: 15_000 },
   async (t) => {
+    // 50x proportional time scale: 20ms simulated REST read represents a 1,000ms
+    // call with an exact 60x proportional cap (1,200ms for 60s) and no extra slack.
+    const unitMs = 20;
+    const capMs = 60 * unitMs;
     const candidates = Array.from({ length: 148 }, (_, index) =>
       runOf(currentRun - index)
     );
@@ -544,8 +564,8 @@ test(
         runOf(cutoffRun),
       ],
       planner,
-      jobDelay: () => 1_000,
-      metadataDelay: 1_000,
+      jobDelay: () => unitMs,
+      metadataDelay: unitMs,
     });
     const start = performance.now();
     const result = await h.run();
@@ -554,12 +574,13 @@ test(
     assert.equal(h.jobsCompleted.length, 148);
     assert.equal(h.maxActiveJobs(), 6);
     assert.ok(
-      elapsed < 60_000,
-      'concurrent history must finish within 60 seconds'
+      elapsed < capMs,
+      `concurrent history must finish within scaled budget (${elapsed}ms >= ${capMs}ms)`
     );
     t.diagnostic(
       JSON.stringify({
         elapsedMs: elapsed,
+        unitMs,
         requests: h.reads.length,
         runsInspected: h.jobsCompleted.length,
         maxConcurrent: h.maxActiveJobs(),

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.37.0](https://github.com/tutur3u/platform/compare/sdk-v0.36.0...sdk-v0.37.0) (2026-12-28)
+
+
+### Features
+
+* **sdk:** check tags, commit texts and new issues in the Git guard ([#8525](https://github.com/tutur3u/platform/pull/8525))
+
+## [0.36.0](https://github.com/tutur3u/platform/compare/sdk-v0.35.0...sdk-v0.36.0) (2026-12-28)
+
+
+### Features
+
+* **sdk:** allow creation of ordinary work branches in the Git guard ([9b1cba0](https://github.com/tutur3u/platform/commit/9b1cba02583f142f7b51f1a1adb18f49dc2ddee3))
+* **sdk:** follow the pull request rule in the Git guard ([#8494](https://github.com/tutur3u/platform/pull/8494))
+
 ## [0.35.0](https://github.com/tutur3u/platform/compare/sdk-v0.34.1...sdk-v0.35.0) (2026-12-24)
 
 

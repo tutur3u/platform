@@ -43,17 +43,29 @@ function assertMainIsolation(policy, name, checkProduction = true) {
   }
 }
 
-for (const [file, workflow] of Object.entries(readAllWorkflows())) {
-  // Non-release-evidence workflows and CodeQL use per-workflow non-cancelling
-  // main queues; main-supersession-workflows.test.js and codeql-workflow.test.js
+const workflows = readAllWorkflows();
+
+test('Desktop Canary runs on its schedule or by dispatch and preserves an active run', () => {
+  const desktop = workflows['desktop-nightly-release.yaml'];
+  assert.deepEqual(Object.keys(desktop.on).sort(), [
+    'schedule',
+    'workflow_dispatch',
+  ]);
+  assert.deepEqual(desktop.on.schedule, [{ cron: '30 */4 * * *' }]);
+  assert.equal(pushesMain(desktop), false);
+  assert.equal(desktop.concurrency['cancel-in-progress'], false);
+});
+
+for (const [file, workflow] of Object.entries(workflows)) {
+  // Non-release-evidence workflows use per-workflow non-cancelling
+  // main queues; main-supersession-workflows.test.js
   // prove their bounded groups and isolated evidence runs, and
   // release-gates-main-push.test.js proves the release gates, including
   // Test's main lanes.
   if (
     !pushesMain(workflow) ||
     mainBoundedQueue.includes(file) ||
-    isMainLaneGate(file) ||
-    file === 'codeql.yml'
+    isMainLaneGate(file)
   )
     continue;
   test(`${file} preserves main validation attempts`, () => {
