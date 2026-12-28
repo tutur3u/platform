@@ -251,7 +251,16 @@ Compare the two Git tree IDs in the log. Squashing can
 change commit IDs without changing files.
 
 The job accepts up to ten PRs per push and five candidate heads per group.
-It makes at most 180 REST reads with no retries. A full page, incomplete
+A successful verdict can arrive before the workflow finishes. The audit
+checks pending first attempts every 20 seconds for up to ten minutes across
+all groups. Each must finish successfully with the original run and suite
+identity. A failed conclusion or timeout fails the audit.
+
+If only the timing caused a failure, verify that both original queue runs
+finished green on attempt one. Rerun only the advisory audit on the original
+push. Rerunning a queue workflow changes its attempt and invalidates proof.
+
+A full page, incomplete
 response, rerun, workflow change or ambiguous evidence requires manual
 investigation. Verify the bot sender and
 grouped squash format during rollout. This checks content equality only.
