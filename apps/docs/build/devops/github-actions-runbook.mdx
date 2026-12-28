@@ -801,7 +801,8 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   are configured. PR and merge queue jobs use read-only fallback restores
   without remote credentials. Inspect Turbo task counts to measure actual
   hits, and the workflow timeline to measure queue delay.
-- **Cheap PR Checks** checks out only the feature flag catalog, lifecycle
+- **Cheap PR Checks** starts with the `ready-for-ci` label or the next push.
+  It checks out only the feature flag catalog, lifecycle
   script and supporting modules for the lifecycle report. Both migration
   checks include the timestamp script and the complete migration directory.
   Keep the history needed for comparisons with the base branch. The staging
