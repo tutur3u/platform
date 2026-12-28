@@ -50,6 +50,9 @@ export const store: {
   queried: string[];
   /** Upserts fail, as a constraint or connection error would. */
   rejectUpserts: boolean;
+  deviceFailure?: 'read' | 'delete' | 'throw';
+  deviceDeletes: number;
+  cookieFailure?: 'session' | 'device';
   vaultConfigured: boolean;
 } = {
   devices: [],
@@ -57,6 +60,7 @@ export const store: {
   sessions: [],
   queried: [],
   rejectUpserts: false,
+  deviceDeletes: 0,
   vaultConfigured: true,
 };
 
@@ -134,6 +138,9 @@ class FakeQuery implements PromiseLike<QueryResult> {
   }
 
   maybeSingle() {
+    if (this.rows === store.devices && store.deviceFailure === 'read') {
+      return Promise.resolve({ data: null, error: { message: 'read failed' } });
+    }
     return Promise.resolve({ data: this.matches()[0] ?? null, error: null });
   }
 
@@ -188,6 +195,13 @@ class FakeQuery implements PromiseLike<QueryResult> {
     }
 
     if (this.mode === 'delete') {
+      if (this.rows === store.devices) {
+        store.deviceDeletes++;
+        if (store.deviceFailure === 'throw') throw new Error('delete failed');
+        if (store.deviceFailure === 'delete') {
+          return { data: null, error: { message: 'delete failed' } };
+        }
+      }
       for (const row of this.matches()) {
         this.rows.splice(this.rows.indexOf(row), 1);
       }
@@ -239,6 +253,7 @@ vi.mock('next/headers', () => ({
       get: (name: string) =>
         name === 'device-cookie' ? { value: 'device-1.secret-1' } : undefined,
       set: (name: string, value: string) => {
+        if (store.cookieFailure === 'device') throw new Error('cookie failed');
         cookieWrites.push(`${name}=${value}`);
       },
     }),
@@ -252,6 +267,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     }),
   createClient: () => Promise.resolve({ auth, rpc }),
   clearAccountSwitchSession: async () => {
+    if (store.cookieFailure === 'session') throw new Error('session failed');
     cookieWrites.push('signed-out');
   },
   createAccountSwitchAuth: () =>
@@ -292,7 +308,9 @@ vi.mock('./crypto', () => ({
     encryptCalls.n += 1;
     return `v2.${JSON.stringify(session)}`;
   },
-  getAllDeviceCookieClearTargets: () => [],
+  getAllDeviceCookieClearTargets: () => [
+    { name: 'device-cookie', options: { maxAge: 0 } },
+  ],
   getDeviceCookieName: () => 'device-cookie',
   getDeviceCookieOptions: () => ({}),
   getDeviceCookieReadNames: () => ['device-cookie'],

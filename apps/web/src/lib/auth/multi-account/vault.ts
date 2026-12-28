@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { completeLogoutAll } from './logout-all';
 import { switchStoredAccount } from './switch-stored-account';
 import {
   createAdminClient,
@@ -16,7 +17,6 @@ import {
   resolveMultiAccountSecret,
 } from './crypto';
 import {
-  clearDeviceCookie,
   getDeviceCredentialCandidates,
   setDeviceCookie,
 } from './device-cookies';
@@ -673,17 +673,19 @@ export async function logoutCurrentWebAccount(
 export async function logoutAllWebAccounts(
   request: Request
 ): Promise<WebAccountMutationResponse> {
-  const device = await resolveDevice(request, { create: false });
-  const supabase = await createClient(request);
-
-  await revokeCurrentUserSignOutCredentials(supabase);
-  await supabase.auth.signOut({ scope: 'local' });
-
-  if (device) {
+  await completeLogoutAll(request, async () => {
+    const device = await resolveDevice(request, {
+      create: false,
+      touch: false,
+    });
+    if (!device) return;
     const db = await getPrivateDb();
-    await db.from('web_account_devices').delete().eq('id', device.deviceId);
-  }
-  await clearDeviceCookie(request);
+    const { error } = await db
+      .from('web_account_devices')
+      .delete()
+      .eq('id', device.deviceId);
+    if (error) throw error;
+  });
 
   return {
     accounts: [],
