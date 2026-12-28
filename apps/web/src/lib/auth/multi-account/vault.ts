@@ -670,10 +670,20 @@ export async function logoutCurrentWebAccount(
   };
 }
 
+async function signOutCurrentSession(request: Request) {
+  const supabase = await createClient(request);
+  let revocationFailed = false;
+  await revokeCurrentUserSignOutCredentials(supabase).catch(() => {
+    revocationFailed = true;
+  });
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error || revocationFailed) throw new Error('Sign-out failed');
+}
+
 export async function logoutAllWebAccounts(
   request: Request
 ): Promise<WebAccountMutationResponse> {
-  await completeLogoutAll(request, async () => {
+  return completeLogoutAll(request, signOutCurrentSession, async () => {
     const device = await resolveDevice(request, {
       create: false,
       touch: false,
@@ -686,11 +696,4 @@ export async function logoutAllWebAccounts(
       .eq('id', device.deviceId);
     if (error) throw error;
   });
-
-  return {
-    accounts: [],
-    activeAccountId: null,
-    redirectTo: '/login',
-    success: true,
-  };
 }
