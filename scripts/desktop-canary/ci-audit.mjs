@@ -132,10 +132,14 @@ async function inspectBundle(app, phase) {
     stage = 'preload';
     assert.match(read('dist/preload/preload.cjs'), /browserOAuth:\s*false/u);
     stage = 'source';
-    assert.match(process.env.GITHUB_SHA, /^[0-9a-f]{40}$/u);
+    assert.match(
+      process.env.CANARY_SOURCE ?? process.env.GITHUB_SHA,
+      /^[0-9a-f]{40}$/u
+    );
     const source = read('dist/shared/build.js');
     assert.ok(
-      source.includes(process.env.GITHUB_SHA) && source.includes(engine.name)
+      source.includes(process.env.CANARY_SOURCE ?? process.env.GITHUB_SHA) &&
+        source.includes(engine.name)
     );
     stage = 'news';
     const news = read('dist/shared/news/built.js');

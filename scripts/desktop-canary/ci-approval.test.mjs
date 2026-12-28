@@ -30,9 +30,9 @@ import {
 import { ownerRecipient } from './ci-transport.mjs';
 import {
   checkConfig,
+  currentHead,
+  requireCheckedHead,
   prepareSnapshot,
-  privateTarget,
-  readHead,
   replaceSnapshot,
 } from './ci-snapshot.mjs';
 
@@ -54,7 +54,7 @@ function release(t, number = 48, keys = signing(), now = time) {
   const cipher = describe(file);
   const event = {
     run: '100' + number,
-    source: 'a'.repeat(40),
+    source: String(number).padStart(40, 'a'),
     sealed: now,
     recipient: hash(identity('a')),
     archive: hash('zip'),
@@ -79,7 +79,10 @@ function release(t, number = 48, keys = signing(), now = time) {
     GITHUB_RUN_ID: event.run,
     GITHUB_RUN_NUMBER: String(number - 21),
     GITHUB_SHA: event.source,
+    CANARY_SOURCE: event.source,
     CANARY_OWNER_ENABLED: 'true',
+    CANARY_OWNER_RECEIVER: 'true',
+    CANARY_FEED_REPLACE: 'true',
     CANARY_MINIMUM_BUILD: '47',
     CANARY_BUILD_RESULT: 'success',
     CANARY_ADMISSION_RESULT: 'success',
@@ -87,15 +90,8 @@ function release(t, number = 48, keys = signing(), now = time) {
     CANARY_EVIDENCE: JSON.stringify(event),
     CANARY_ZIP_SHA256: event.archive,
     CANARY_OWNER_RECIPIENT: identity('a'),
-    CANARY_RELEASE_RECEIPT: [
-      'owner',
-      event.run,
-      event.source,
-      String(number),
-      '47',
-      event.archive,
-      event.recipient,
-    ].join(':'),
+    CANARY_FEED_BOOTSTRAP: 'false',
+    CANARY_CHECKED_HEAD: 'a'.repeat(40),
     CANARY_APPROVAL_KEY: keys.privateKey,
     CANARY_APPROVAL_PUBLIC: keys.publicKey,
   };
@@ -166,6 +162,11 @@ test('publication switches cannot seal a receiver-disabled successor', (t) => {
   assert.throws(() => authorizeSeal(signingJob, policy, null));
   assert.throws(() => authorizeSeal(signingJob, null, age));
   authorizeSeal(signingJob, policy, age);
+  for (const value of ['True', ' true', '1', 'false', '', undefined]) {
+    const bad = { CANARY_OWNER_RECEIVER: value };
+    assert.throws(() => authorizeSeal({ ...signingJob, ...bad }, policy, age));
+    assert.throws(() => authorize({ ...env, ...bad }, 'canary-approval'));
+  }
 });
 
 test('refuse missing approval, mismatched run, source, build, artifact or recipient', (t) => {
@@ -178,14 +179,14 @@ test('refuse missing approval, mismatched run, source, build, artifact or recipi
     GITHUB_REF_PROTECTED: 'false',
     GITHUB_REF: 'refs/heads/other',
     GITHUB_RUN_NUMBER: '28',
-    GITHUB_SHA: 'b'.repeat(40),
+    CANARY_SOURCE: 'b'.repeat(40),
     GITHUB_EVENT_NAME: 'push',
     GITHUB_WORKFLOW_REF: 'other',
     CANARY_ADMISSION_RESULT: 'failure',
     CANARY_BUILD_RESULT: 'skipped',
     CANARY_SIGN_RESULT: 'cancelled',
     CANARY_OWNER_ENABLED: 'false',
-    CANARY_RELEASE_RECEIPT: '',
+    CANARY_CHECKED_HEAD: '',
     CANARY_ZIP_SHA256: hash('other'),
     CANARY_OWNER_RECIPIENT: identity('d'),
     CANARY_MINIMUM_BUILD: '46',
@@ -257,6 +258,47 @@ test('chunk boundaries, links, oversized and empty input', (t) => {
   assert.equal(cipher.chunks[1], hash(Buffer.alloc(1)));
 });
 
+test('empty bootstrap updates an existing feed but cannot create one', async (t) => {
+  const keys = signing();
+  const first = release(t, 48, keys);
+  const initial = memory();
+  const start = {
+    ...first.env,
+    CANARY_FEED_BOOTSTRAP: 'true',
+    CANARY_CHECKED_HEAD: 'empty',
+  };
+  prepareSnapshot(start, initial, first.incoming, time);
+  const next = release(t, 49, keys);
+  for (const value of ['', undefined, 'false']) {
+    const env = { ...next.env, CANARY_FEED_BOOTSTRAP: value };
+    const store = memory(initial.files);
+    assert.throws(() => currentHead(env, memory(), time));
+    assert.throws(() =>
+      candidate({ ...env, CANARY_CHECKED_HEAD: 'empty' }, next.cipher, time)
+    );
+    const prior = currentHead(env, store, time);
+    assert.equal(prior.source, first.env.CANARY_SOURCE);
+    requireCheckedHead(env, prior.head);
+    const incoming = { file: next.file, ...approval(env, next.cipher, time) };
+    await replaceSnapshot(
+      env,
+      store,
+      incoming,
+      async () => {},
+      () => time
+    );
+    assert.equal(store.current(), 'b'.repeat(40));
+  }
+  for (const value of ['true', 'True', '1', ' true'])
+    assert.throws(() =>
+      candidate(
+        { ...next.env, CANARY_FEED_BOOTSTRAP: value },
+        next.cipher,
+        time
+      )
+    );
+});
+
 test('snapshot keeps only two verified releases even when prior has expired', (t) => {
   const keys = signing();
   let previous;
@@ -268,6 +310,7 @@ test('snapshot keeps only two verified releases even when prior has expired', (t
     const env = {
       ...current.env,
       CANARY_FEED_BOOTSTRAP: previous ? 'false' : 'true',
+      CANARY_CHECKED_HEAD: previous ? 'a'.repeat(40) : 'empty',
     };
     prepareSnapshot(env, store, current.incoming, now);
     assert.equal(store.files.size, previous ? 6 : 3);
@@ -297,10 +340,19 @@ test('withdrawal is explicit, tip-bound and sticky', (t) => {
   const { env, incoming } = release(t);
   const store = memory(new Map());
   const withdraw = {
-    ...env,
+    GITHUB_REPOSITORY: env.GITHUB_REPOSITORY,
+    GITHUB_REF: env.GITHUB_REF,
+    GITHUB_REF_PROTECTED: env.GITHUB_REF_PROTECTED,
+    GITHUB_WORKFLOW_REF: env.GITHUB_WORKFLOW_REF,
+    GITHUB_RUN_ATTEMPT: env.GITHUB_RUN_ATTEMPT,
+    GITHUB_RUN_ID: env.GITHUB_RUN_ID,
+    GITHUB_RUN_NUMBER: env.GITHUB_RUN_NUMBER,
+    GITHUB_SHA: env.GITHUB_SHA,
+    CANARY_FEED_REPLACE: 'true',
     GITHUB_JOB: 'canary-withdraw',
     GITHUB_EVENT_NAME: 'workflow_dispatch',
     CANARY_WITHDRAW: 'true',
+    CANARY_OWNER_WITHDRAW_ENABLED: 'true',
     CANARY_EXPECTED_HEAD: store.head,
   };
   assert.throws(() => prepareSnapshot(env, store, undefined, time));
@@ -312,6 +364,11 @@ test('withdrawal is explicit, tip-bound and sticky', (t) => {
       time
     )
   );
+  for (const key of ['CANARY_OWNER_WITHDRAW_ENABLED', 'CANARY_FEED_REPLACE'])
+    for (const value of [undefined, '', 'false', 'True'])
+      assert.throws(() =>
+        authorize({ ...withdraw, [key]: value }, 'canary-withdraw')
+      );
   prepareSnapshot(withdraw, store, undefined, time);
   assert.deepEqual([...store.files.keys()], ['withdrawn']);
   assert.throws(() =>
@@ -323,6 +380,7 @@ test('withdrawal is explicit, tip-bound and sticky', (t) => {
 test('changed head, expiry before replacement and changed ciphertext block publication', async (t) => {
   const { env, incoming, file } = release(t);
   env.CANARY_FEED_BOOTSTRAP = 'true';
+  env.CANARY_CHECKED_HEAD = 'empty';
   const store = memory();
   let writes = 0;
   store.replace = () => {
@@ -348,30 +406,6 @@ test('changed head, expiry before replacement and changed ciphertext block publi
   assert.equal(writes, 0);
 });
 
-test('single private repository and branch, no fork or relaxed visibility', () => {
-  const env = { CANARY_FEED_REPO: 'example/owner', CANARY_FEED_ID: '123' };
-  const info = {
-    full_name: env.CANARY_FEED_REPO,
-    id: 123,
-    default_branch: 'main',
-    private: true,
-    visibility: 'private',
-    archived: false,
-    disabled: false,
-    permissions: { push: true },
-    fork: false,
-  };
-  assert.equal(
-    privateTarget(env, info),
-    'https://github.com/example/owner.git'
-  );
-  for (const name of Object.keys(info))
-    assert.throws(() => privateTarget(env, { ...info, [name]: undefined }));
-  const ref = 'a'.repeat(40) + '\trefs/heads/main';
-  assert.equal(readHead(ref), 'a'.repeat(40));
-  assert.throws(() => readHead(ref + '\n' + ref));
-});
-
 test('only publisher identity is read from global Git configuration', () => {
   const keys = 'user.name\0user.email\0';
   checkConfig(keys, 'publisher', 'publisher');
@@ -390,6 +424,7 @@ test('only publisher identity is read from global Git configuration', () => {
 test('read back the exact replacement and never retry ambiguous writes', async (t) => {
   const { env, incoming } = release(t);
   env.CANARY_FEED_BOOTSTRAP = 'true';
+  env.CANARY_CHECKED_HEAD = 'empty';
   const run = (store) =>
     replaceSnapshot(
       env,

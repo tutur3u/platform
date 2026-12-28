@@ -3,6 +3,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertSignerAbsent } from '../desktop-canary/signed-trial/run.mjs';
+import {
+  checkMain,
+  shouldBuild,
+  verifyProgression,
+} from '../desktop-canary/ci-main.mjs';
 import test from 'node:test';
 import expressions from '../ci/github-expression-test-helper.js';
 
@@ -150,7 +155,7 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   );
   assert.doesNotMatch(
     sign + build + admit,
-    /CANARY_APPROVAL_KEY|CANARY_FEED_TOKEN/u
+    /CANARY_APPROVAL_KEY|CANARY_FEED_WRITE_KEY/u
   );
   assert.doesNotMatch(
     approval + withdraw,
@@ -163,24 +168,299 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   const privileged = (job) =>
     job.split('\n      - ').filter((step) => step.includes('secrets.'));
   const steps = privileged(approval);
-  assert.equal(steps.length, 2);
-  for (const step of steps)
+  assert.equal(steps.length, 3);
+  assert.doesNotMatch(workflow, /CANARY_RELEASE_RECEIPT|CANARY_FEED_TOKEN/);
+  assert.match(steps[0], /ci-approval\.mjs current/);
+  assert.match(steps[1], /secrets\.CANARY_APPROVAL_KEY/);
+  assert.doesNotMatch(steps[1], /CANARY_FEED_WRITE_KEY/);
+  assert.match(steps[1], /ci-approval\.mjs approve/);
+  for (const step of [steps[0], steps[2], withdraw]) {
+    assert.doesNotMatch(step, /CANARY_APPROVAL_KEY/);
+    assert.match(step, /secrets\.CANARY_FEED_WRITE_KEY/);
+    assert.match(step, /secrets\.CANARY_FEED_HOST_KEY/);
+  }
+  for (const step of steps.slice(1))
     assert.ok(
-      step.includes(
-        'CANARY_RELEASE_RECEIPT: ${{ secrets.CANARY_RELEASE_RECEIPT }}'
+      step.includes('CANARY_CHECKED_HEAD: ${{ steps.current.outputs.head }}')
+    );
+  assert.match(steps[2], /ci-approval\.mjs publish/);
+  assert.equal(approval.match(/ci-main\.mjs/gu).length, 3);
+  assert.ok(
+    build.includes('ref: ${{ needs.canary-admission.outputs.source }}')
+  );
+  for (const job of [build, sign, approval]) {
+    assert.ok(
+      job.includes(
+        job === sign
+          ? 'ref: ${{ inputs.signed_trial && github.sha || needs.canary-admission.outputs.source }}'
+          : 'ref: ${{ needs.canary-admission.outputs.source }}'
       )
     );
-  assert.match(steps[0], /secrets\.CANARY_APPROVAL_KEY/u);
-  assert.doesNotMatch(steps[0], /CANARY_FEED_TOKEN/u);
-  assert.match(steps[0], /ci-approval\.mjs approve/u);
-  assert.doesNotMatch(steps[1], /CANARY_APPROVAL_KEY/u);
-  assert.match(steps[1], /secrets\.CANARY_FEED_TOKEN/u);
-  assert.match(steps[1], /ci-approval\.mjs publish/u);
-  assert.equal(approval.match(/ci-main\.mjs/gu).length, 2);
+    assert.ok(job.includes('test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"'));
+  }
+  for (const job of [build, sign, approval])
+    assert.ok(
+      job.includes(
+        'CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}'
+      )
+    );
   assert.equal(privileged(withdraw).length, 1);
   assert.match(withdraw, /secrets\.CANARY_EXPECTED_HEAD/u);
   assert.match(withdraw, /ci-approval\.mjs withdraw/u);
 });
+
+test('only confirmed delivery counts and uncertain writes require reconciliation', async () => {
+  const sha = 'f'.repeat(40);
+  const env = {
+    GITHUB_REPOSITORY: 'tutur3u/platform',
+    GITHUB_SHA: sha,
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_REF_PROTECTED: 'true',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_EVENT_NAME: 'schedule',
+    GITHUB_RUN_ID: '44',
+    CANARY_OWNER_RECEIVER: 'true',
+    CANARY_FEED_REPLACE: 'true',
+    CANARY_OWNER_ENABLED: 'true',
+  };
+  const read =
+    (conclusion, assisted = false) =>
+    async (path) => {
+      if (path === 'branches/main')
+        return { name: 'main', protected: true, commit: { sha } };
+      if (path.startsWith('actions/workflows/'))
+        return {
+          total_count: assisted ? 3 : 2,
+          workflow_runs: [
+            { id: 44 },
+            ...(assisted
+              ? [
+                  {
+                    id: 45,
+                    head_sha: sha,
+                    head_branch: 'main',
+                    status: 'completed',
+                  },
+                ]
+              : []),
+            { id: 43, head_sha: sha, head_branch: 'main', status: 'completed' },
+          ],
+        };
+      const id = path.includes('/45/') ? 45 : 43;
+      assert.equal(path, `actions/runs/${id}/attempts/1/jobs?per_page=100`);
+      const original = {
+        run_id: id,
+        head_sha: sha,
+        run_attempt: 1,
+        status: 'completed',
+      };
+      if (id === 45)
+        return {
+          total_count: 2,
+          jobs: [
+            {
+              ...original,
+              name: 'canary-sign',
+              conclusion: 'success',
+              steps: [
+                {
+                  name: 'Verify the signed ZIP and encrypt for one device',
+                  conclusion: 'skipped',
+                },
+              ],
+            },
+            { ...original, name: 'canary-approval', conclusion: 'skipped' },
+          ],
+        };
+      return {
+        total_count: 2,
+        jobs: [
+          {
+            ...original,
+            name: 'canary-sign',
+            conclusion: 'success',
+            steps: [
+              {
+                name: 'Verify the signed ZIP and encrypt for one device',
+                conclusion: 'success',
+              },
+            ],
+          },
+          {
+            ...original,
+            name: 'canary-approval',
+            conclusion,
+            steps: [
+              {
+                name: 'Revalidate the offer and replace only the private feed snapshot',
+                conclusion,
+              },
+            ],
+          },
+        ],
+      };
+    };
+  for (const key of [
+    'CANARY_OWNER_ENABLED',
+    'CANARY_OWNER_RECEIVER',
+    'CANARY_FEED_REPLACE',
+    'CANARY_FEED_BOOTSTRAP',
+    'CANARY_OWNER_WITHDRAW_ENABLED',
+  ]) {
+    assert.ok(admit.includes(key + ': ${{ vars.' + key + ' }}'));
+    for (const value of ['True', ' true', '1', 'FALSE', 'true ']) {
+      for (const event of ['workflow_dispatch', 'schedule'])
+        await assert.rejects(
+          shouldBuild(
+            { ...env, GITHUB_EVENT_NAME: event, [key]: value },
+            assert.fail
+          ),
+          new RegExp('Invalid ' + key)
+        );
+    }
+  }
+  await assert.rejects(
+    checkMain(
+      {
+        ...env,
+        CANARY_OWNER_RECEIVER: 'True',
+        CANARY_PREVIOUS_SOURCE: sha,
+        CANARY_SOURCE: sha,
+        GITHUB_JOB: 'canary-approval',
+      },
+      assert.fail
+    ),
+    /Invalid CANARY_OWNER_RECEIVER/
+  );
+  for (const value of [undefined, '', 'false'])
+    assert.equal(
+      await shouldBuild(
+        {
+          ...env,
+          GITHUB_EVENT_NAME: 'workflow_dispatch',
+          CANARY_OWNER_ENABLED: value,
+          CANARY_OWNER_RECEIVER: value,
+          CANARY_FEED_REPLACE: value,
+        },
+        read('success')
+      ),
+      true
+    );
+  for (const key of ['CANARY_OWNER_RECEIVER', 'CANARY_FEED_REPLACE'])
+    await assert.rejects(
+      shouldBuild({ ...env, [key]: 'false' }, read('success')),
+      /Incomplete owner delivery settings/
+    );
+  const empty =
+    (attempt, conclusion = 'cancelled') =>
+    async (path) => {
+      if (path.includes('/45/')) return { total_count: 0, jobs: [] };
+      const result = await read('success', true)(path);
+      if (result.workflow_runs)
+        Object.assign(result.workflow_runs[1], {
+          run_attempt: attempt,
+          conclusion,
+        });
+      return result;
+    };
+  assert.equal(await shouldBuild(env, empty(1)), false);
+  for (const history of [empty(2), empty(1, 'success'), empty(undefined)])
+    await assert.rejects(shouldBuild(env, history), /Reconcile original/);
+  for (const assisted of [false, true]) {
+    assert.equal(await shouldBuild(env, read('skipped', assisted)), true);
+    await assert.rejects(
+      shouldBuild(env, read('failure', assisted)),
+      /Reconcile/
+    );
+    assert.equal(await shouldBuild(env, read('success', assisted)), false);
+  }
+  const change = (mutate) => async (path) => {
+    const result = await read('failure', true)(path);
+    if (path.includes('/43/')) mutate(result.jobs[1]);
+    return result;
+  };
+  assert.equal(
+    await shouldBuild(
+      env,
+      change((job) => {
+        job.steps[0].conclusion = 'skipped';
+      })
+    ),
+    true
+  );
+  await assert.rejects(
+    shouldBuild(
+      env,
+      change((job) => {
+        delete job.steps;
+      })
+    ),
+    /Reconcile/
+  );
+  assert.equal(
+    await shouldBuild(
+      env,
+      change((job) => {
+        job.conclusion = 'skipped';
+        delete job.steps;
+      })
+    ),
+    true
+  );
+  const active = (attempt, conclusion) => async (path) => {
+    const result = await read(conclusion, true)(path);
+    if (result.workflow_runs)
+      Object.assign(result.workflow_runs.at(-1), {
+        run_attempt: attempt,
+        status: 'in_progress',
+      });
+    return result;
+  };
+  for (const attempt of [undefined, null, 0, -1, 1.5, '2', 2 ** 53])
+    await assert.rejects(
+      shouldBuild(env, active(attempt, 'success')),
+      /Reconcile unknown Canary attempt/
+    );
+  assert.equal(await shouldBuild(env, active(1, 'failure')), true);
+  assert.equal(await shouldBuild(env, active(2, 'success')), false);
+  await assert.rejects(
+    shouldBuild(env, active(2, 'failure')),
+    /Reconcile uncertain/
+  );
+  for (const duplicate of [false, true])
+    await assert.rejects(
+      shouldBuild(env, async (path) => {
+        const result = await read('success', true)(path);
+        if (path.includes('/43/')) {
+          if (duplicate) result.jobs.push(result.jobs[0]);
+          else result.jobs.shift();
+          result.total_count = result.jobs.length;
+        }
+        return result;
+      }),
+      duplicate ? /Reconcile original/ : /Reconcile missing signer/
+    );
+  for (const invalid of [
+    { run_id: 45 },
+    { head_sha: 'a'.repeat(40) },
+    { status: 'in_progress' },
+    { run_attempt: 2 },
+  ]) {
+    await assert.rejects(
+      shouldBuild(
+        env,
+        change((job) =>
+          Object.assign(job, invalid, { conclusion: 'skipped', steps: [] })
+        )
+      ),
+      /Reconcile original/
+    );
+  }
+  for (const status of ['failure', 'cancelled'])
+    await assert.rejects(shouldBuild(env, read(status)), /Reconcile/);
+  assert.equal(await shouldBuild(env, read('success')), false);
+});
+
 test('signed fixtures run alone on a protected manual dispatch', () => {
   const context = {
     github: {
@@ -230,7 +510,11 @@ test('signed fixtures run alone on a protected manual dispatch', () => {
   for (const [, condition] of nightly.matchAll(/^    if: (.+)$/gmu))
     assert.equal(evaluate(condition), false);
   assert.equal(evaluate(admit.match(/^    if: (.+)$/mu)[1]), false);
-  const steps = sign.split('\n      - ').slice(3);
+  assert.match(sign, /CANARY_OWNER_RECEIVER: 'false'/u);
+  const steps = sign
+    .split('\n      - ')
+    .slice(2)
+    .filter((step) => !step.startsWith('uses: actions/setup-node@'));
   assert.equal(
     steps.filter((step) => step.includes('signed-trial/run.mjs')).length,
     4
@@ -271,4 +555,32 @@ test('a trial cannot displace a pending withdrawal or scheduled build', () => {
   assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
   assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
   assert.equal(select({}, 'schedule'), 'desktop-private-canary');
+});
+
+test('a verified receiver requires strict advancement from the prior source', async () => {
+  const prior = 'a'.repeat(40);
+  const source = 'b'.repeat(40);
+  const env = {
+    CANARY_OWNER_RECEIVER: 'true',
+    CANARY_PREVIOUS_SOURCE: prior,
+    CANARY_SOURCE: source,
+  };
+  const compare =
+    (status, base = prior, behind = 0) =>
+    async (path) => {
+      assert.equal(path, 'compare/' + prior + '...' + source);
+      return { status, merge_base_commit: { sha: base }, behind_by: behind };
+    };
+  await verifyProgression(env, compare('ahead'));
+  for (const read of [
+    compare('identical'),
+    compare('behind'),
+    compare('diverged'),
+    compare('ahead', source),
+    compare('ahead', prior, 1),
+  ])
+    await assert.rejects(
+      verifyProgression(env, read),
+      /Offer must advance main/
+    );
 });

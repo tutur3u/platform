@@ -135,6 +135,53 @@ The receiver tests in `private-receiver.test.ts` and `private-update.test.ts`
 use fixtures. Verify the real signed update, withdrawal and rollback separately
 before enabling unattended delivery.
 
+### Automatic approval for an enrolled Canary
+
+On the scheduled owner route, admission follows the first parents of the event
+commit. It selects the newest main push with successful Test, TypeScript,
+Main Fast Checks, Security and Oxc runs and completed evidence jobs. The
+search is bounded to 100 commits and 100 recent pushes per workflow. Missing
+evidence blocks approval. A manual run must qualify at its exact requested
+commit. The package records the selected source even when the scheduler ran
+on a later commit. Protected jobs recheck the selected source and inspect the
+signed, notarized package before encrypting it. Admission refuses an older
+source if the comparison reports 300 or more files or the release inputs
+differ. A later qualifying push can clear this hold.
+
+Enable CANARY_OWNER_ENABLED only with CANARY_OWNER_RECEIVER and
+CANARY_FEED_REPLACE. Manual and scheduled admission reject incomplete settings before building.
+Use lowercase `true` to enable a switch and lowercase `false` or an empty
+value to disable it. Mixed case and whitespace are invalid.
+Only explicit `CANARY_FEED_BOOTSTRAP=true` permits creating the first offer.
+Clear it or set it to `false` for updates to an existing feed.
+A cancelled first attempt with a complete, empty job list never started
+delivery. Empty job lists on reruns still require reconciliation.
+Check original attempts in the latest 100 workflow runs. If that window
+cannot establish a baseline and older runs exist, reconcile the feed before
+resuming. A rerun cannot replace missing or uncertain original evidence.
+
+Only confirmed publication establishes the delivery baseline. Assisted builds
+and attempts that skipped the write leave pending changes eligible for the
+next schedule. If a write started and its outcome is uncertain, compare the
+current authenticated feed with the intended offer before resuming.
+
+Keep owner delivery disabled until the pinned receiver has passed its assisted
+installation. Configure the approval environment for protected main only.
+The workflow signs the offer automatically on attempt one after verifying the
+prior signed source, increasing build, recipient and archive. The approval
+step has no feed write key. The publisher checks the tip again and replaces
+only that snapshot under a lease. A changed tip or uncertain write requires
+reconciliation. Never retry a write based only on a lost response.
+
+Check immutable repository identity, private visibility, disabled Actions and
+the scope of each deploy key at provisioning and after any access change.
+The sender pins the repository name and SSH host and refuses anonymously
+visible repositories. An anonymous 404 cannot establish repository identity
+or distinguish private from internal visibility. Disable publishing and revoke
+feed access if the scope changes. Withdrawal targets one verified tip and
+leaves a marker that blocks publication. Exercise selection and replacement
+with the ci-green, ci-approval and ci-snapshot tests before a signed trial.
+
 ### Isolated signing trial
 
 Use only a reviewed protected main revision on the first manual attempt.

@@ -268,6 +268,7 @@ jobs:
       actions: read
     outputs:
       build: ${{ steps.main.outputs.build }}
+      source: ${{ steps.main.outputs.source }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -284,10 +285,18 @@ jobs:
           package-manager-cache: false
       - id: main
         env:
+          CANARY_FEED_BOOTSTRAP: ${{ vars.CANARY_FEED_BOOTSTRAP }}
+          CANARY_OWNER_WITHDRAW_ENABLED: ${{ vars.CANARY_OWNER_WITHDRAW_ENABLED }}
+          CANARY_FEED_REPLACE: ${{ vars.CANARY_FEED_REPLACE }}
+          CANARY_OWNER_ENABLED: ${{ vars.CANARY_OWNER_ENABLED }}
+          CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-canary/ci-main.mjs admit
 
   canary-build:
+    env:
+      CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
+      CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
     needs: canary-admission
     if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true'
     runs-on: macos-15
@@ -299,6 +308,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.canary-admission.outputs.source }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -307,7 +317,8 @@ jobs:
       - name: Check workflow and stage Canary
         run: |
           set -euo pipefail
-          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
+          test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"
+          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval,ci-green,ci-snapshot}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
           node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}
@@ -367,7 +378,9 @@ jobs:
     name: ${{ inputs.signed_trial && 'signed-keychain-trial' || 'canary-sign' }}
     env:
       CANARY_SIGNED_TRIAL: ${{ inputs.signed_trial }}
-    needs: canary-build
+      CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
+      CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
+    needs: [canary-admission, canary-build]
     if: (cancelled() == false) && ((github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.signed_trial == true && !inputs.canary && !inputs.withdraw_owner && !inputs.update_test && !inputs.public_version && github.sha == inputs.expected_sha && needs.canary-build.result == 'skipped') || (inputs.signed_trial != true && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && (github.run_attempt == 1 || github.run_attempt == 2) && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-build.result == 'success'))
     permissions:
       contents: read
@@ -382,7 +395,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.signed_trial && github.sha || needs.canary-admission.outputs.source }}
           persist-credentials: false
+      - name: Verify the admitted checkout
+        if: inputs.signed_trial != true
+        run: test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -390,6 +407,7 @@ jobs:
       - name: Verify trial source on protected main
         if: inputs.signed_trial
         env:
+          CANARY_OWNER_RECEIVER: 'false'
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -420,6 +438,9 @@ jobs:
         with:
           name: canary-unsigned-${{ github.run_id }}
           path: ${{ runner.temp }}/incoming
+      - name: Record Canary source ${{ needs.canary-admission.outputs.source }}
+        if: inputs.signed_trial != true
+        run: test -n "$CANARY_SOURCE"
       - name: Fetch and verify pinned age
         if: inputs.signed_trial != true
         run: node scripts/desktop-canary/ci-transport.mjs tool
@@ -485,6 +506,7 @@ jobs:
         id: seal
         if: inputs.signed_trial != true && vars.CANARY_OWNER_RECEIVER == 'true' && vars.CANARY_OWNER_ENABLED == 'true' && vars.CANARY_FEED_REPLACE == 'true' && github.run_attempt == 1
         env:
+          CANARY_FEED_REPLACE: ${{ vars.CANARY_FEED_REPLACE }}
           CANARY_OWNER_ENABLED: ${{ vars.CANARY_OWNER_ENABLED }}
           CANARY_DISPATCH: ${{ inputs.canary }}
           CANARY_UPDATE_TEST: ${{ inputs.update_test }}
@@ -504,6 +526,9 @@ jobs:
           if-no-files-found: error
 
   canary-approval:
+    env:
+      CANARY_SOURCE: ${{ needs.canary-admission.outputs.source }}
+      CANARY_OWNER_RECEIVER: ${{ vars.CANARY_OWNER_RECEIVER }}
     needs: [canary-admission, canary-build, canary-sign]
     if: inputs.signed_trial != true && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && vars.CANARY_OWNER_RECEIVER == 'true' && vars.CANARY_OWNER_ENABLED == 'true' && vars.CANARY_FEED_REPLACE == 'true' && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') && needs.canary-admission.result == 'success' && needs.canary-admission.outputs.build == 'true' && needs.canary-build.result == 'success' && needs.canary-sign.result == 'success' && needs.canary-sign.outputs.owner != '' && needs.canary-sign.outputs.owner_artifact != '' && needs.canary-sign.outputs.sha256 != ''
     permissions:
@@ -515,7 +540,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.canary-admission.outputs.source }}
           persist-credentials: false
+      - name: Verify the admitted checkout
+        run: test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -529,8 +557,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/desktop-canary/ci-main.mjs
-      - name: Check independent release receipt and sign the owner offer
+      - name: Check the previous signed offer
+        id: current
         env:
+          CANARY_OWNER_ENABLED: ${{ vars.CANARY_OWNER_ENABLED }}
+          CANARY_DISPATCH: ${{ inputs.canary }}
+          CANARY_UPDATE_TEST: ${{ inputs.update_test }}
+          CANARY_EXPECTED_SHA: ${{ inputs.expected_sha }}
+          CANARY_BUILD_RESULT: ${{ needs.canary-build.result }}
+          CANARY_SIGN_RESULT: ${{ needs.canary-sign.result }}
+          CANARY_ADMISSION_RESULT: ${{ needs.canary-admission.result }}
+          CANARY_EVIDENCE: ${{ needs.canary-sign.outputs.owner }}
+          CANARY_ZIP_SHA256: ${{ needs.canary-sign.outputs.sha256 }}
+          CANARY_MINIMUM_BUILD: ${{ vars.CANARY_MINIMUM_BUILD }}
+          CANARY_APPROVAL_PUBLIC: ${{ secrets.CANARY_APPROVAL_PUBLIC }}
+          CANARY_FEED_BOOTSTRAP: ${{ vars.CANARY_FEED_BOOTSTRAP }}
+          CANARY_FEED_REPLACE: ${{ vars.CANARY_FEED_REPLACE }}
+          CANARY_FEED_REPO: ${{ secrets.CANARY_FEED_REPO }}
+          CANARY_FEED_HOST_KEY: ${{ secrets.CANARY_FEED_HOST_KEY }}
+          CANARY_FEED_WRITE_KEY: ${{ secrets.CANARY_FEED_WRITE_KEY }}
+        run: node scripts/desktop-canary/ci-approval.mjs current
+      - name: Verify source progression and required checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANARY_PREVIOUS_SOURCE: ${{ steps.current.outputs.prior }}
+        run: |
+          test -n "$CANARY_PREVIOUS_SOURCE"
+          node scripts/desktop-canary/ci-main.mjs
+      - name: Sign the verified owner offer
+        env:
+          CANARY_FEED_BOOTSTRAP: ${{ vars.CANARY_FEED_BOOTSTRAP }}
+          CANARY_FEED_REPLACE: ${{ vars.CANARY_FEED_REPLACE }}
           CANARY_OWNER_ENABLED: ${{ vars.CANARY_OWNER_ENABLED }}
           CANARY_DISPATCH: ${{ inputs.canary }}
           CANARY_UPDATE_TEST: ${{ inputs.update_test }}
@@ -543,7 +600,7 @@ jobs:
           CANARY_ZIP_SHA256: ${{ needs.canary-sign.outputs.sha256 }}
           CANARY_MINIMUM_BUILD: ${{ vars.CANARY_MINIMUM_BUILD }}
           CANARY_APPROVAL_PUBLIC: ${{ secrets.CANARY_APPROVAL_PUBLIC }}
-          CANARY_RELEASE_RECEIPT: ${{ secrets.CANARY_RELEASE_RECEIPT }}
+          CANARY_CHECKED_HEAD: ${{ steps.current.outputs.head }}
           CANARY_APPROVAL_KEY: ${{ secrets.CANARY_APPROVAL_KEY }}
         run: node scripts/desktop-canary/ci-approval.mjs approve
       - name: Recheck protected main
@@ -564,13 +621,13 @@ jobs:
           CANARY_ZIP_SHA256: ${{ needs.canary-sign.outputs.sha256 }}
           CANARY_MINIMUM_BUILD: ${{ vars.CANARY_MINIMUM_BUILD }}
           CANARY_APPROVAL_PUBLIC: ${{ secrets.CANARY_APPROVAL_PUBLIC }}
-          CANARY_RELEASE_RECEIPT: ${{ secrets.CANARY_RELEASE_RECEIPT }}
+          CANARY_CHECKED_HEAD: ${{ steps.current.outputs.head }}
           CANARY_FEED_REPLACE: ${{ vars.CANARY_FEED_REPLACE }}
           CANARY_FEED_REPO: ${{ secrets.CANARY_FEED_REPO }}
-          CANARY_FEED_ID: ${{ secrets.CANARY_FEED_ID }}
+          CANARY_FEED_HOST_KEY: ${{ secrets.CANARY_FEED_HOST_KEY }}
           CANARY_PUBLISHER_CONFIG: ${{ secrets.CANARY_PUBLISHER_CONFIG }}
           CANARY_PUBLISHER_NAME: ${{ secrets.CANARY_PUBLISHER_NAME }}
-          CANARY_FEED_TOKEN: ${{ secrets.CANARY_FEED_TOKEN }}
+          CANARY_FEED_WRITE_KEY: ${{ secrets.CANARY_FEED_WRITE_KEY }}
           CANARY_FEED_BOOTSTRAP: ${{ vars.CANARY_FEED_BOOTSTRAP }}
         run: node scripts/desktop-canary/ci-approval.mjs publish
 
@@ -595,12 +652,13 @@ jobs:
         run: node scripts/desktop-canary/ci-main.mjs
       - name: Withdraw only the approved private feed tip
         env:
+          CANARY_OWNER_WITHDRAW_ENABLED: ${{ vars.CANARY_OWNER_WITHDRAW_ENABLED }}
           CANARY_WITHDRAW: ${{ inputs.withdraw_owner }}
           CANARY_EXPECTED_HEAD: ${{ secrets.CANARY_EXPECTED_HEAD }}
           CANARY_FEED_REPLACE: ${{ vars.CANARY_FEED_REPLACE }}
           CANARY_FEED_REPO: ${{ secrets.CANARY_FEED_REPO }}
-          CANARY_FEED_ID: ${{ secrets.CANARY_FEED_ID }}
+          CANARY_FEED_HOST_KEY: ${{ secrets.CANARY_FEED_HOST_KEY }}
           CANARY_PUBLISHER_CONFIG: ${{ secrets.CANARY_PUBLISHER_CONFIG }}
           CANARY_PUBLISHER_NAME: ${{ secrets.CANARY_PUBLISHER_NAME }}
-          CANARY_FEED_TOKEN: ${{ secrets.CANARY_FEED_TOKEN }}
+          CANARY_FEED_WRITE_KEY: ${{ secrets.CANARY_FEED_WRITE_KEY }}
         run: node scripts/desktop-canary/ci-approval.mjs withdraw

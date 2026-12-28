@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkOwnerSwitches } from './owner-switches.mjs';
 import {
   approved,
   CHUNK,
@@ -47,6 +48,7 @@ export function requireOwner(condition) {
 }
 
 export function authorize(env, job) {
+  checkOwnerSwitches(env);
   requireOwner(
     env.GITHUB_REPOSITORY === 'tutur3u/platform' &&
       env.GITHUB_REF === 'refs/heads/main' &&
@@ -63,6 +65,8 @@ export function authorize(env, job) {
     requireOwner(
       env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
         env.CANARY_WITHDRAW === 'true' &&
+        env.CANARY_OWNER_WITHDRAW_ENABLED === 'true' &&
+        env.CANARY_FEED_REPLACE === 'true' &&
         /^[a-f0-9]{40}$/.test(env.CANARY_EXPECTED_HEAD ?? '')
     );
     return;
@@ -70,12 +74,16 @@ export function authorize(env, job) {
   requireOwner(
     ['canary-sign', 'canary-approval'].includes(job) &&
       env.CANARY_OWNER_ENABLED === 'true' &&
+      env.CANARY_OWNER_RECEIVER === 'true' &&
+      env.CANARY_FEED_REPLACE === 'true' &&
+      /^[a-f0-9]{40}$/.test(env.CANARY_SOURCE ?? '') &&
       env.CANARY_BUILD_RESULT === 'success' &&
       (env.GITHUB_EVENT_NAME === 'schedule' ||
         (env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
           env.CANARY_DISPATCH === 'true' &&
           env.CANARY_UPDATE_TEST === 'false' &&
-          env.CANARY_EXPECTED_SHA === env.GITHUB_SHA))
+          env.CANARY_EXPECTED_SHA === env.GITHUB_SHA &&
+          env.CANARY_SOURCE === env.GITHUB_SHA))
   );
   if (job === 'canary-approval')
     requireOwner(
@@ -191,7 +199,7 @@ async function seal(env) {
     );
     const evidence = {
       run: env.GITHUB_RUN_ID,
-      source: env.GITHUB_SHA,
+      source: env.CANARY_SOURCE,
       sealed: Date.now(),
       recipient: hash(key),
       archive: clear.sha256,
@@ -219,7 +227,7 @@ export function candidate(env, cipher, now) {
   const expected = pin(event.pin, 'arm64');
   requireOwner(
     event.run === env.GITHUB_RUN_ID &&
-      event.source === env.GITHUB_SHA &&
+      event.source === env.CANARY_SOURCE &&
       event.recipient === hash(recipient(env.CANARY_OWNER_RECIPIENT)) &&
       expected.build === buildNumber(env.GITHUB_RUN_NUMBER) &&
       Number(minimumBuild) >= 47 &&
@@ -233,16 +241,9 @@ export function candidate(env, cipher, now) {
       typeof event.archive === 'string' &&
       /^[a-f0-9]{64}$/.test(event.archive) &&
       event.archive === env.CANARY_ZIP_SHA256 &&
-      env.CANARY_RELEASE_RECEIPT ===
-        [
-          'owner',
-          event.run,
-          event.source,
-          expected.build,
-          minimumBuild,
-          event.archive,
-          event.recipient,
-        ].join(':') &&
+      (env.CANARY_FEED_BOOTSTRAP === 'true'
+        ? env.CANARY_CHECKED_HEAD === 'empty'
+        : /^[a-f0-9]{40}$/.test(env.CANARY_CHECKED_HEAD ?? '')) &&
       JSON.stringify(event.cipher) === JSON.stringify(cipher)
   );
   return {
@@ -271,6 +272,20 @@ export function approval(env, cipher, now) {
 
 async function main(env, mode) {
   if (mode === 'seal') return seal(env);
+  if (mode === 'current') {
+    const { checkCurrent } = await import('./ci-snapshot.mjs');
+    const { head, source } = await checkCurrent(env);
+    requireOwner(
+      head === 'empty'
+        ? source === null
+        : /^[0-9a-f]{40}$/.test(head) && /^[0-9a-f]{40}$/.test(source)
+    );
+    appendFileSync(
+      env.GITHUB_OUTPUT,
+      'head=' + head + '\nprior=' + (source ?? 'empty') + '\n'
+    );
+    return;
+  }
   const inbox = join(env.RUNNER_TEMP, 'owner');
   const file = join(inbox, 'owner.age');
   if (mode === 'approve') {

@@ -1,7 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import {
+  OWNER_POLICY,
+  publicFeed,
+} from '../../apps/desktop/app/src/main/private-update/owner.ts';
+import { buildNumber } from './ci-pin.mjs';
 import { approved } from '../../apps/desktop/app/src/main/private-update/approval.ts';
 import {
   authorize,
@@ -14,39 +19,76 @@ import {
 
 const ref = 'refs/heads/main';
 const sha = /^[a-f0-9]{40}$/;
-const repository = /^[a-zA-Z0-9-]+\/[a-zA-Z0-9_-]+$/;
 const part = (record, i) => record.cipher.sha256 + '/' + i;
 
-export function privateTarget(env, info) {
+// A repository-scoped deploy key cannot query repository metadata. Check
+// immutable ID, private visibility, Actions and key scope at provisioning.
+// A 404 only means the slug is not visible to this anonymous request.
+export function feedTarget(env) {
+  const { CANARY_FEED_REPO: slug, CANARY_FEED_HOST_KEY: host } = env;
   requireOwner(
-    typeof env.CANARY_FEED_REPO === 'string' &&
-      repository.test(env.CANARY_FEED_REPO) &&
-      env.CANARY_FEED_REPO.toLowerCase() !== 'tutur3u/platform' &&
-      info.full_name === env.CANARY_FEED_REPO &&
-      Number.isSafeInteger(info.id) &&
-      info.id > 0 &&
-      String(info.id) === env.CANARY_FEED_ID &&
-      info.default_branch === 'main' &&
-      info.private === true &&
-      info.visibility === 'private' &&
-      info.fork === false &&
-      info.archived === false &&
-      info.disabled === false &&
-      info.permissions?.push === true
+    typeof slug === 'string' &&
+      /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9_-]{1,100}$/.test(slug) &&
+      slug.toLowerCase() !== 'tutur3u/platform' &&
+      typeof host === 'string' &&
+      /^ssh-ed25519 [A-Za-z0-9+/]{68}$/.test(host)
   );
-  return 'https://github.com/' + info.full_name + '.git';
+  const wire = Buffer.from(host.slice(12), 'base64');
+  requireOwner(
+    wire.subarray(0, 19).toString('hex') ===
+      '0000000b7373682d6564323535313900000020'
+  );
+  return {
+    url: 'git@github.com:' + slug + '.git',
+    visibility: 'https://api.github.com/repos/' + slug,
+    knownHosts: 'github.com ' + host + '\n',
+  };
+}
+
+export function pinnedTarget(env, pin = OWNER_POLICY) {
+  const target = feedTarget(env);
+  publicFeed(
+    Buffer.from(
+      JSON.stringify({
+        repository: env.CANARY_FEED_REPO,
+        hostKey: env.CANARY_FEED_HOST_KEY,
+        approvalPem: env.CANARY_APPROVAL_PUBLIC,
+      })
+    ),
+    pin
+  );
+  return target;
+}
+
+export async function checkVisibility(target, request = fetch) {
+  const response = await request(target.visibility, {
+    method: 'GET',
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(10000),
+  });
+  await response.body?.cancel();
+  requireOwner(response.status === 404 && !response.redirected);
 }
 
 export function readHead(text) {
   if (text === '') return '';
-  const [head, name] = text.split('\t');
-  requireOwner(sha.test(head) && name === ref && text === head + '\t' + ref);
+  const rows = text.replace(/\n$/, '').split('\n');
+  const head = rows[1]?.split('\t')[0];
+  requireOwner(
+    rows.length === 3 &&
+      rows[0] === 'ref: ' + ref + '\tHEAD' &&
+      sha.test(head) &&
+      rows[1] === head + '\tHEAD' &&
+      rows[2] === head + '\t' + ref
+  );
   return head;
 }
 
 // Historical metadata is used exclusively to retain the previous blobs and
 // enforce increasing builds. An expired record can never become the new offer.
-function retain(store, publicKey, next, now) {
+function historical(store, publicKey, now) {
   const bytes = store.read('offer.json', 4096);
   const signature = store.read('offer.sig', 64);
   const { expires } = JSON.parse(bytes.toString('utf8'));
@@ -60,7 +102,15 @@ function retain(store, publicKey, next, now) {
     'arm64',
     Math.min(now, expires - 1)
   );
-  requireOwner(Number(prior.pin.build) < Number(next.pin.build));
+  return { bytes, signature, prior };
+}
+
+function retain(store, publicKey, next, now) {
+  const { bytes, signature, prior } = historical(store, publicKey, now);
+  requireOwner(
+    prior.source !== next.source &&
+      Number(prior.pin.build) < Number(next.pin.build)
+  );
   const digest = createHash('sha256');
   for (const [i, expected] of prior.cipher.chunks.entries()) {
     const path = part(prior, i);
@@ -141,98 +191,147 @@ export function checkConfig(keys, author, expected) {
   );
 }
 
-function bareStore(dir, url, token, withdrawing, env) {
-  const identity = join(dir, 'publisher.gitconfig');
+// The agent is private to a single Git command. Only ssh-add consumes
+// the deploy key on stdin. No private key file or inherited agent is used.
+const runGit = [
+  'set -eu',
+  '/usr/bin/ssh-add -t 300 - >/dev/null 2>&1',
+  '/usr/bin/ssh-add -l | /usr/bin/awk \'$NF == "(ED25519)" { n++ } END { exit !(NR == 1 && n == 1) }\'',
+  'exec /usr/bin/git "$@" </dev/null',
+].join('\n');
+
+export function remoteGit(dir, config, key, args, execute = execFileSync) {
   requireOwner(
-    typeof env.CANARY_PUBLISHER_CONFIG === 'string' &&
-      env.CANARY_PUBLISHER_CONFIG.length <= 1024
+    isAbsolute(dir) &&
+      /^\/[A-Za-z0-9_./-]+$/.test(dir) &&
+      typeof key === 'string' &&
+      key.length <= 4096 &&
+      /^-----BEGIN OPENSSH PRIVATE KEY-----\n(?:[A-Za-z0-9+/=]{1,80}\n)+-----END OPENSSH PRIVATE KEY-----\n?$/.test(
+        key
+      )
   );
-  writeFileSync(identity, env.CANARY_PUBLISHER_CONFIG, {
+  const input = Buffer.from(key.endsWith('\n') ? key : key + '\n');
+  try {
+    return execute(
+      '/usr/bin/ssh-agent',
+      ['-t', '300', '/bin/sh', '-c', runGit, 'owner-git', ...args],
+      {
+        cwd: dir,
+        timeout: 240000,
+        maxBuffer: 4096,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        input,
+        env: {
+          ...config,
+          SSH_ASKPASS_REQUIRE: 'never',
+          GIT_SSH_VARIANT: 'ssh',
+          GIT_SSH_COMMAND: [
+            '/usr/bin/ssh -F /dev/null -T',
+            '-o BatchMode=yes -o ForwardAgent=no -o IdentityFile=none',
+            '-o PreferredAuthentications=publickey -o HostKeyAlgorithms=ssh-ed25519',
+            '-o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null',
+            '-o UpdateHostKeys=no -o UserKnownHostsFile=' +
+              join(dir, 'known_hosts'),
+            '-o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=2',
+          ].join(' '),
+        },
+      }
+    );
+  } catch {
+    // Do not relay subprocess output or key diagnostics to the workflow.
+    throw new Error('Private feed SSH operation failed');
+  } finally {
+    input.fill(0);
+  }
+}
+
+function bareStore(dir, target, mode, env) {
+  const { url, knownHosts } = target;
+  const writer = mode !== 'check';
+  const identity = writer ? join(dir, 'publisher.gitconfig') : '/dev/null';
+  writeFileSync(join(dir, 'known_hosts'), knownHosts, {
     flag: 'wx',
     mode: 0o600,
   });
-  const git = (args, { input, maxBuffer, remote = false } = {}) => {
-    const env = {
-      PATH: '/usr/bin:/bin',
-      HOME: process.env.HOME,
-      LC_ALL: 'C',
-      GIT_CONFIG_GLOBAL: identity,
-      GIT_CONFIG_NOSYSTEM: '1',
-      GIT_ALLOW_PROTOCOL: 'https',
-      GIT_TERMINAL_PROMPT: '0',
-      GIT_NO_REPLACE_OBJECTS: '1',
-    };
-    if (remote) {
-      env.GIT_CONFIG_COUNT = '1';
-      env.GIT_CONFIG_KEY_0 = 'http.https://github.com/.extraheader';
-      env.GIT_CONFIG_VALUE_0 =
-        'Authorization: Basic ' +
-        Buffer.from('x-access-token:' + token).toString('base64');
-    }
-    return execFileSync(
-      '/usr/bin/git',
-      [
-        '-c',
-        'credential.helper=',
-        '-c',
-        'http.followRedirects=false',
-        '-c',
-        'http.sslVerify=true',
-        ...args,
-      ],
-      {
-        cwd: dir,
-        env,
-        timeout: 240000,
-        maxBuffer: maxBuffer ?? 4096,
-        stdio: ['pipe', 'pipe', 'pipe'],
-        input,
-      }
+  const config = {
+    PATH: '/usr/bin:/bin',
+    HOME: dir,
+    LC_ALL: 'C',
+    GIT_CONFIG_GLOBAL: identity,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_ALLOW_PROTOCOL: 'ssh',
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_NO_REPLACE_OBJECTS: '1',
+    GIT_NO_LAZY_FETCH: '1',
+  };
+  const git = (args, { input, maxBuffer } = {}) =>
+    execFileSync('/usr/bin/git', args, {
+      cwd: dir,
+      env: config,
+      timeout: 240000,
+      maxBuffer: maxBuffer ?? 4096,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      input,
+    });
+  const remote = (args) => {
+    requireOwner(
+      ['ls-remote', 'fetch'].includes(args[0]) || (writer && args[0] === 'push')
     );
+    return remoteGit(dir, config, env.CANARY_FEED_WRITE_KEY, args);
   };
   const text = (args, options) => git(args, options).toString('utf8').trim();
-  const config = git([
-    'config',
-    '--global',
-    '--no-includes',
-    '--null',
-    '--name-only',
-    '--list',
-  ]).toString('utf8');
-  checkConfig(
-    config,
-    text(['config', '--global', '--no-includes', '--get', 'user.name']),
-    env.CANARY_PUBLISHER_NAME
-  );
+  if (writer) {
+    requireOwner(
+      typeof env.CANARY_PUBLISHER_CONFIG === 'string' &&
+        env.CANARY_PUBLISHER_CONFIG.length <= 1024
+    );
+    writeFileSync(identity, env.CANARY_PUBLISHER_CONFIG, {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    checkConfig(
+      git([
+        'config',
+        '--global',
+        '--no-includes',
+        '--null',
+        '--name-only',
+        '--list',
+      ]).toString('utf8'),
+      text(['config', '--global', '--no-includes', '--get', 'user.name']),
+      env.CANARY_PUBLISHER_NAME
+    );
+  }
   git(['init', '--bare', '--quiet', '--template=']);
   requireOwner(text(['ls-remote', '--get-url', url]) === url);
   const current = () =>
-    readHead(text(['ls-remote', '--refs', url], { remote: true }));
+    readHead(remote(['ls-remote', '--symref', url]).toString('utf8'));
   const head = current();
-  if (head && !withdrawing) {
-    git(
-      [
-        'fetch',
-        '--quiet',
-        '--no-tags',
-        '--depth=1',
-        '--no-recurse-submodules',
-        url,
-        ref,
-      ],
-      { remote: true }
-    );
+  if (head && mode !== 'withdraw') {
+    remote([
+      'fetch',
+      '--quiet',
+      '--no-tags',
+      '--depth=1',
+      '--no-recurse-submodules',
+      url,
+      ref,
+    ]);
     requireOwner(text(['rev-parse', 'FETCH_HEAD']) === head);
   }
-  return {
+  const reader = {
     head,
     current,
     withdrawn:
-      !withdrawing &&
+      mode !== 'withdraw' &&
       head !== '' &&
       text(['ls-tree', head, 'withdrawn']) !== '',
     read: (path, maxBuffer) =>
       git(['cat-file', 'blob', head + ':' + path], { maxBuffer }),
+  };
+  if (!writer) return reader;
+  return {
+    ...reader,
     add(path, input) {
       const oid = text(['hash-object', '-w', '--stdin'], { input });
       requireOwner(sha.test(oid));
@@ -254,48 +353,81 @@ function bareStore(dir, url, token, withdrawing, env) {
       ]);
     },
     replace(next) {
-      git(
-        [
-          'push',
-          '--quiet',
-          '--force-with-lease=' + ref + ':' + head,
-          url,
-          next + ':' + ref,
-        ],
-        { remote: true }
-      );
+      remote([
+        'push',
+        '--quiet',
+        '--force-with-lease=' + ref + ':' + head,
+        url,
+        next + ':' + ref,
+      ]);
     },
   };
 }
 
-export async function publish(env, incoming) {
-  authorize(env, incoming ? 'canary-approval' : 'canary-withdraw');
+export function currentHead(env, store, now) {
+  // SHA ordering has no ancestry semantics. The subsequent platform check
+  // must prove the signed source is a strict ancestor before approval.
+  requireOwner(
+    typeof env.CANARY_SOURCE === 'string' && sha.test(env.CANARY_SOURCE)
+  );
+  if (!store.head) {
+    requireOwner(store.head === '' && env.CANARY_FEED_BOOTSTRAP === 'true');
+    return { head: 'empty', source: null };
+  }
+  requireOwner(
+    sha.test(store.head) &&
+      !store.withdrawn &&
+      env.CANARY_FEED_BOOTSTRAP !== 'true'
+  );
+  const { prior } = historical(store, env.CANARY_APPROVAL_PUBLIC, now);
+  requireOwner(
+    prior.source !== env.CANARY_SOURCE &&
+      Number(prior.pin.build) < Number(buildNumber(env.GITHUB_RUN_NUMBER))
+  );
+  return { head: store.head, source: prior.source };
+}
+
+export function requireCheckedHead(env, head) {
+  requireOwner(
+    (head === '' || sha.test(head)) &&
+      (head === '' ? 'empty' : head) === env.CANARY_CHECKED_HEAD &&
+      (head === '') === (env.CANARY_FEED_BOOTSTRAP === 'true')
+  );
+}
+
+async function withFeed(env, mode, use) {
+  authorize(env, mode === 'withdraw' ? 'canary-withdraw' : 'canary-approval');
   requireOwner(
     env.CANARY_FEED_REPLACE === 'true' &&
-      repository.test(env.CANARY_FEED_REPO ?? '') &&
-      /^[a-zA-Z0-9_]{20,1024}$/.test(env.CANARY_FEED_TOKEN ?? '')
+      !env.CANARY_APPROVAL_KEY &&
+      !env.CANARY_SIGNING_AGE_KEY &&
+      isAbsolute(env.RUNNER_TEMP)
   );
-  const target = async () => {
-    const response = await fetch(
-      'https://api.github.com/repos/' + env.CANARY_FEED_REPO,
-      {
-        headers: { Authorization: 'Bearer ' + env.CANARY_FEED_TOKEN },
-        redirect: 'error',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(10000),
-      }
-    );
-    requireOwner(response.status === 200);
-    return privateTarget(env, await response.json());
-  };
-  const url = await target();
+  // Emergency withdrawal remains possible if a later build disables the
+  // receiver. It is bound to the protected target and exact authorized tip.
+  const target = mode === 'withdraw' ? feedTarget(env) : pinnedTarget(env);
+  await checkVisibility(target);
   const dir = mkdtempSync(join(env.RUNNER_TEMP, 'owner-feed-'));
   try {
-    const store = bareStore(dir, url, env.CANARY_FEED_TOKEN, !incoming, env);
-    await replaceSnapshot(env, store, incoming, async () => {
-      requireOwner((await target()) === url);
-    });
+    const store = bareStore(dir, target, mode, env);
+    return await use(store, () => checkVisibility(target));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+export async function checkCurrent(env) {
+  return withFeed(env, 'check', async (store, recheck) => {
+    const current = currentHead(env, store, Date.now());
+    await recheck();
+    requireOwner(store.current() === store.head);
+    return current;
+  });
+}
+
+export async function publish(env, incoming) {
+  return withFeed(env, incoming ? 'publish' : 'withdraw', (store, recheck) => {
+    if (incoming) requireCheckedHead(env, store.head);
+    return replaceSnapshot(env, store, incoming, recheck);
+  });
 }

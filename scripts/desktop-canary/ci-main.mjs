@@ -1,7 +1,9 @@
 import { appendFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
+import { greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
+import { checkOwnerSwitches } from './owner-switches.mjs';
 
 const repository = 'tutur3u/platform';
 const workflow = 'desktop-nightly-release.yaml';
@@ -53,6 +55,12 @@ async function checkUnusedSigner(env, read) {
 }
 
 export async function checkMain(env, read = get) {
+  checkOwnerSwitches(env);
+  if (
+    (env.GITHUB_JOB === 'canary-approval' || env.CANARY_PREVIOUS_SOURCE) &&
+    env.CANARY_OWNER_RECEIVER !== 'true'
+  )
+    throw new Error('Owner source verification requires the receiver');
   const sha = env.GITHUB_SHA;
   if (
     env.GITHUB_REPOSITORY !== repository ||
@@ -150,28 +158,123 @@ export async function shouldBuild(env, read = get) {
     !runs.some((run) => String(run.id) === env.GITHUB_RUN_ID)
   )
     throw new Error('Incomplete Canary history');
+  const owner = env.CANARY_OWNER_ENABLED === 'true';
   for (const run of runs) {
-    if (String(run.id) === env.GITHUB_RUN_ID || run.status !== 'completed')
-      continue;
+    if (String(run.id) === env.GITHUB_RUN_ID) continue;
+    if (run.status !== 'completed') {
+      if (!owner || run.run_attempt === 1) continue;
+      if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
+        throw new Error('Reconcile unknown Canary attempt');
+    }
     if (
       !/^[a-f0-9]{40}$/u.test(run.head_sha ?? '') ||
       run.head_branch !== 'main' ||
       !Number.isSafeInteger(run.id)
     )
       throw new Error('Unexpected Canary history');
+    // Only the original attempt can publish. A rerun can hide an uncertain write.
+    const query = owner ? 'attempts/1/jobs?' : 'jobs?filter=latest&';
     const { jobs, total_count: total } = await read(
-      `actions/runs/${run.id}/jobs?filter=latest&per_page=100`
+      `actions/runs/${run.id}/${query}per_page=100`
     );
     if (jobs.length !== total) throw new Error('Incomplete Canary jobs');
+    // Cancellation before a runner starts cannot publish an offer.
     if (
-      !jobs.some(
-        (job) => job.name === 'canary-sign' && job.conclusion === 'success'
-      )
+      owner &&
+      run.status === 'completed' &&
+      run.conclusion === 'cancelled' &&
+      run.run_attempt === 1 &&
+      Array.isArray(jobs) &&
+      jobs.length === 0
     )
       continue;
-    if (run.head_sha === sha) return false;
+    const signers = jobs.filter((job) => job.name === 'canary-sign');
+    const [signer] = signers;
+    if (
+      owner &&
+      (!jobs.length ||
+        signers.length > 1 ||
+        jobs.some(
+          (job) =>
+            job.run_id !== run.id ||
+            job.run_attempt !== 1 ||
+            job.head_sha !== run.head_sha ||
+            job.status !== 'completed'
+        ))
+    ) {
+      throw new Error('Reconcile original delivery history');
+    }
+    if (signer?.conclusion !== 'success') {
+      if (
+        owner &&
+        jobs.some(
+          (job) =>
+            job.name === 'canary-approval' && job.conclusion !== 'skipped'
+        )
+      )
+        throw new Error('Reconcile missing signer');
+      continue;
+    }
+    if (owner) {
+      const approvals = jobs.filter((job) => job.name === 'canary-approval');
+      const seal = signer.steps?.find(
+        (step) =>
+          step.name === 'Verify the signed ZIP and encrypt for one device'
+      );
+      // Assisted builds never establish a delivery baseline. Continue through
+      // them so they cannot hide a write whose outcome is still unknown.
+      if (!seal && !approvals.length) continue;
+      if (approvals.length !== 1 || !seal)
+        throw new Error('Reconcile unknown delivery status');
+      const [approval] = approvals;
+      if (seal.conclusion === 'skipped' && approval.conclusion === 'skipped')
+        continue;
+      const writes =
+        approval.steps?.filter(
+          (step) =>
+            step.name ===
+            'Revalidate the offer and replace only the private feed snapshot'
+        ) ?? [];
+      if (seal.conclusion !== 'success' || writes.length > 1)
+        throw new Error('Reconcile inconsistent delivery status');
+      if (approval.conclusion === 'skipped' && !writes.length) continue;
+      if (writes.length !== 1)
+        throw new Error('Reconcile missing publication evidence');
+      if (
+        writes[0].conclusion === 'skipped' &&
+        approval.conclusion !== 'success'
+      )
+        continue;
+      if (
+        writes[0].conclusion !== 'success' ||
+        approval.conclusion !== 'success'
+      )
+        throw new Error(
+          'Reconcile uncertain owner delivery before another scheduled write'
+        );
+    }
+    const marker = signer.steps?.find((step) =>
+      step.name.startsWith('Record Canary source ')
+    );
+    if (
+      marker &&
+      (marker.conclusion !== 'success' ||
+        !/^Record Canary source [0-9a-f]{40}$/.test(marker.name))
+    )
+      throw new Error('Invalid signed source');
+    const previous = marker ? marker.name.slice(-40) : run.head_sha;
+    if (previous === sha) return false;
+    if (env.CANARY_OWNER_RECEIVER === 'true') {
+      const comparison = await read('compare/' + previous + '...' + sha);
+      if (
+        comparison.status !== 'ahead' ||
+        comparison.merge_base_commit?.sha !== previous ||
+        comparison.behind_by !== 0
+      )
+        return false;
+    }
     const [before, current] = await Promise.all([
-      inputsAt(run.head_sha, read, { historical: true }),
+      inputsAt(previous, read, { historical: true }),
       inputsAt(sha, read),
     ]);
     return before !== current;
@@ -180,15 +283,54 @@ export async function shouldBuild(env, read = get) {
   return true;
 }
 
+export async function verifyProgression(env, read) {
+  const source = env.CANARY_SOURCE;
+  const prior = env.CANARY_PREVIOUS_SOURCE;
+  if (prior && prior !== 'empty') {
+    if (!/^[0-9a-f]{40}$/.test(prior)) throw new Error('Invalid prior source');
+    const compared = await read('compare/' + prior + '...' + source);
+    if (
+      compared.status !== 'ahead' ||
+      compared.merge_base_commit?.sha !== prior ||
+      compared.behind_by !== 0
+    )
+      throw new Error('Offer must advance main');
+  }
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   if (process.argv[2] === 'admit') {
-    const build = await shouldBuild(process.env);
+    const env = process.env;
+    await checkMain(env);
+    const source =
+      env.CANARY_OWNER_RECEIVER === 'true'
+        ? await greenSource(
+            get,
+            env.GITHUB_SHA,
+            env.GITHUB_EVENT_NAME !== 'schedule'
+          )
+        : env.GITHUB_SHA;
+    await sameReleaseInputs(get, source, env.GITHUB_SHA);
+    const build = await shouldBuild({ ...env, GITHUB_SHA: source });
+    appendFileSync(env.GITHUB_OUTPUT, 'source=' + source + '\n');
     appendFileSync(process.env.GITHUB_OUTPUT, `build=${build}\n`);
     if (!build) console.log('Desktop inputs already checked');
   } else {
     await checkMain(process.env);
+    if (process.env.CANARY_OWNER_RECEIVER === 'true') {
+      const source = process.env.CANARY_SOURCE;
+      if (
+        process.env.GITHUB_RUN_ATTEMPT !== '1' ||
+        !/^[a-f0-9]{40}$/.test(source ?? '')
+      )
+        throw new Error('Missing verified source');
+      await checkMain({ ...process.env, GITHUB_SHA: source });
+      await sameReleaseInputs(get, source, process.env.GITHUB_SHA);
+      await greenSource(get, source, true);
+      await verifyProgression(process.env, get);
+    }
   }
 }
