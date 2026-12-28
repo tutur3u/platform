@@ -46,11 +46,7 @@ export function lumenSettings(host: ReadHost): OwnTable {
         const still = () => {
           stay();
           const now = host.engine();
-          if (
-            now?.origin !== engine.origin ||
-            now.secret !== engine.secret ||
-            !compatible(now.contract)
-          )
+          if (now !== engine || !compatible(now.contract))
             throw new Failed('offline');
         };
         const selected = await host.project(page, engine);

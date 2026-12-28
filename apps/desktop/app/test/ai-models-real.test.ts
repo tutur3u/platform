@@ -62,7 +62,7 @@ test(
     });
     t.after(() => engine.stop());
     const session = await engine.ready;
-    t.diagnostic(`engine ${session.version}`);
+    assert.ok(session.contract);
     const project = await openedProject(session);
     const send = (method: string, path: string, body?: object) =>
       fetch(session.origin + path, {

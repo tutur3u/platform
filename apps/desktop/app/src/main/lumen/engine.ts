@@ -1,4 +1,8 @@
-import { admitsNativeService, nativeContract } from '../engine/contract.ts';
+import {
+  admitsNativeService,
+  nativeContract,
+  readMetadata,
+} from '../engine/contract.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
@@ -60,7 +64,7 @@ export type Session = {
   /** Goes to Lumen's own page and nowhere else, never to a log. */
   secret: string;
   /** What the running engine calls itself, for example 0.7.0. */
-  version: string;
+  version?: string;
   readonly contract?: unknown;
 };
 
@@ -432,7 +436,7 @@ const fits = (
 async function connect(
   home: string,
   pid: number,
-  contract: Contract | undefined,
+  { contract, offline, program }: EngineOptions,
   ended: AbortSignal,
   /** Where the folder really was before the engine started. */
   real: string
@@ -460,29 +464,26 @@ async function connect(
     throw new Error('The engine answers without its secret');
   const response = await ask({ 'x-lumen-token': secret });
   if (response.status !== 200) throw new Error('Engine authentication failed');
-  const meta = (await response.json()) as {
-    dataDir?: unknown;
-    version?: unknown;
-    desktopService?: unknown;
-    background?: unknown;
-    format?: unknown;
-  };
+  const meta = readMetadata(await response.text());
   if (typeof meta.dataDir !== 'string' || realpathSync(meta.dataDir) !== real)
     throw new Error('The engine opened another folder');
+  if (contract && !fits(contract, meta))
+    throw new Error("This engine isn't the one that came with the app");
+  if (contract?.native || Object.hasOwn(meta, 'contract')) {
+    if (!admitsNativeService(meta, offline))
+      throw new Error('Unsupported native service');
+    // Object identity ties every request to this verified launch. Never
+    // serialize the child, private profile or program into a page response.
+    const session = { origin, secret, contract: nativeContract };
+    Object.defineProperty(session, 'launch', {
+      value: Object.freeze({ pid, home: real, program, offline }),
+    });
+    return Object.freeze(session);
+  }
   const { version } = meta;
   if (typeof version !== 'string' || !/^[\w.+-]{1,40}$/.test(version))
     throw new Error('The engine named no version');
-  if (contract && !fits(contract, meta))
-    throw new Error("This engine isn't the one that came with the app");
-  const native = admitsNativeService(meta);
-  if (contract?.native && !native)
-    throw new Error('Unsupported native service');
-  return Object.freeze({
-    origin,
-    secret,
-    version,
-    ...(native ? { contract: nativeContract } : {}),
-  });
+  return Object.freeze({ origin, secret, version });
 }
 
 /** The engine's program reads settings from no folder of anybody's. */
@@ -645,8 +646,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     if (!Number.isSafeInteger(pid) || pid < 2)
       throw new Error('The engine did not start');
     if (!isWindows) startedAt = processAt(pid)?.startedAt;
-    const { contract } = options;
-    const session = await connect(home, pid, contract, ended.signal, real);
+    const session = await connect(home, pid, options, ended.signal, real);
     if (!passing) noteData(folder);
     return session;
   };

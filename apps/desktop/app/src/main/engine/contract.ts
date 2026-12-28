@@ -35,12 +35,22 @@ export function compatible(value: unknown): boolean {
   );
 }
 
-export function admitsNativeService(meta: unknown): boolean {
+export function admitsNativeService(meta: unknown, offline: boolean): boolean {
   return (
     object(meta) &&
     meta.desktopService === 1 &&
+    exactly(meta.features, offline ? ['keys', 'offline'] : ['keys']) &&
     meta.background === false &&
     meta.format === nativeContract.writeFormat &&
     compatible(meta.contract)
   );
+}
+
+// The service sends Response.json. Reject any encoding that loses information
+// during parsing, including duplicate keys at any depth.
+export function readMetadata(raw: string): Record<string, unknown> {
+  const meta: unknown = JSON.parse(raw);
+  if (!object(meta) || JSON.stringify(meta) !== raw)
+    throw new Error('Invalid service metadata');
+  return meta;
 }

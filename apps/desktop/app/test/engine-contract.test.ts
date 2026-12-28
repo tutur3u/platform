@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   admitsNativeService,
+  readMetadata,
   compatible,
   nativeContract,
 } from '../src/main/engine/contract.ts';
@@ -12,14 +13,22 @@ const contract = {
   features: ['chat', 'models', 'settings', 'web-state'],
   protections: ['refuse-missing-database', 'refuse-newer-format'],
 };
-const meta = { desktopService: 1, background: false, format: 23, contract };
+const meta = {
+  features: ['keys'],
+  desktopService: 1,
+  background: false,
+  format: 23,
+  contract,
+};
 
 test('only the reviewed service and data format can open a native session', () => {
   assert.deepEqual(nativeContract, contract);
-  assert.ok(admitsNativeService(meta));
+  assert.ok(admitsNativeService(meta, false));
   for (const version of ['0.6.5', '0.7.0', '0.7.1', '1.1.0']) {
-    assert.ok(admitsNativeService({ ...meta, version }));
-    assert.ok(!admitsNativeService({ ...meta, version, contract: undefined }));
+    assert.ok(admitsNativeService({ ...meta, version }, false));
+    assert.ok(
+      !admitsNativeService({ ...meta, version, contract: undefined }, false)
+    );
   }
   for (const invalid of [
     { desktopService: 2 },
@@ -30,7 +39,7 @@ test('only the reviewed service and data format can open a native session', () =
     { format: 24 },
     { format: '23' },
   ])
-    assert.ok(!admitsNativeService({ ...meta, ...invalid }));
+    assert.ok(!admitsNativeService({ ...meta, ...invalid }, false));
 });
 
 test('every route and protection is mandatory and no unreviewed set is accepted', () => {
@@ -64,4 +73,16 @@ test('every route and protection is mandatory and no unreviewed set is accepted'
     { ...contract, readFormats: [22, 23] },
   ])
     assert.equal(compatible(value), false);
+});
+
+test('ambiguous service metadata cannot authorize a session', () => {
+  const raw = JSON.stringify(meta);
+  assert.deepEqual(readMetadata(raw), meta);
+  for (const field of ['"background":false', '"writeFormat":23']) {
+    assert.throws(() => readMetadata(raw.replace(field, field + ',' + field)));
+  }
+  assert.ok(!admitsNativeService(meta, true));
+  assert.ok(
+    admitsNativeService({ ...meta, features: ['keys', 'offline'] }, true)
+  );
 });

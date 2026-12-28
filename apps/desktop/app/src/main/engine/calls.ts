@@ -8,7 +8,7 @@ export type EngineNow = {
   origin: string;
   /** Only this file puts it into a request. It is in no answer and no error. */
   secret: string;
-  version: string;
+  version?: string;
   readonly contract?: unknown;
 };
 

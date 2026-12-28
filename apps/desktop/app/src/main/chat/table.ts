@@ -211,8 +211,7 @@ export function createChatTable(host: ChatHost): OwnTable {
     );
     if (!isThere) throw new Failed('workspace_deleted');
     const now = engineNow();
-    if (now.origin !== engine.origin || now.secret !== engine.secret)
-      throw new Failed('offline');
+    if (now !== engine) throw new Failed('offline');
     first.set(page, wanted);
     return wanted;
   };
@@ -609,8 +608,7 @@ export function createChatTable(host: ChatHost): OwnTable {
           if (actor !== host.kept.actor() || accounts !== host.kept.accounts)
             throw new Failed('cancelled');
           const now = engineNow();
-          if (now.origin !== engine.origin || now.secret !== engine.secret)
-            throw new Failed('offline');
+          if (now !== engine) throw new Failed('offline');
         };
         const project = await projectOf(page, engine);
         const signal = () => AbortSignal.timeout(LIMIT_MS);

@@ -80,8 +80,7 @@ export function createReads(
     const still = () => {
       stay();
       const now = engineNow();
-      if (now.origin !== engine.origin || now.secret !== engine.secret)
-        throw new Failed('offline');
+      if (now !== engine) throw new Failed('offline');
     };
     const project = await host.project(page, engine);
     still();

@@ -51,7 +51,7 @@ test('real engine: a search elsewhere needs a yes', withReal, async (t) => {
   });
   t.after(() => engine.stop());
   const session = await engine.ready;
-  t.diagnostic(`engine ${session.version}`);
+  assert.ok(session.contract);
   const save = async (path: string, body: object) => {
     const { status } = await fetch(`${session.origin}${path}`, {
       method: 'PUT',

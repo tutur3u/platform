@@ -671,13 +671,26 @@ test(
     for (const status of [200, 201, 403, 500]) {
       const { service, data } = aService(t, { contract });
       letSay(data, 'status.json', status);
-      letSay(data, 'meta.json', { contract: nativeContract, version: '1.1.0' });
+      letSay(data, 'meta.json', {
+        contract: nativeContract,
+        features: ['keys', 'offline'],
+      });
       assert.equal(await service.open(), status === 200);
       if (status === 200) {
+        assert.equal(service.session?.version, undefined);
         assert.equal(service.session?.contract, nativeContract);
         assert.ok(Object.isFrozen(service.session));
       } else assert.equal(service.session, null);
       await service.close();
+    }
+    for (const offline of [true, false]) {
+      const wrong = aService(t, { contract, offline });
+      letSay(wrong.data, 'meta.json', {
+        contract: nativeContract,
+        features: offline ? ['keys'] : ['keys', 'offline'],
+      });
+      assert.equal(await wrong.service.open(), false);
+      assert.equal(wrong.service.session, null);
     }
     const missing = aService(t, { contract });
     assert.equal(await missing.service.open(), false);

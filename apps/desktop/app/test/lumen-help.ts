@@ -56,7 +56,7 @@ createServer((request, response) => {
   if (silent > 0) return writeFileSync(join(home, 'silent.json'), JSON.stringify(silent - 1));
   response.writeHead(known ? told('status.json', 200) : 401, { 'content-type': 'application/json' });
   if (known && request.url === '/api/answers') return response.end(JSON.stringify(told('answers.json', [])));
-  response.end(JSON.stringify(known ? { dataDir: home, version: '0.0.1', desktopService: 1, background: false, format: 23, env: process.env, helper: helper.pid, ...told('meta.json', {}) } : {}));
+  response.end(JSON.stringify(known ? { dataDir: home, version: told('meta.json', {}).contract ? undefined : '0.0.1', desktopService: 1, background: false, format: 23, env: process.env, helper: helper.pid, ...told('meta.json', {}) } : {}));
 }).listen(Number(process.argv[4]), '127.0.0.1', function () {
   writeFileSync(join(home, 'session-token'), token);
   // From here on the folder around the data has other rights.

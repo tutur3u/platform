@@ -85,7 +85,7 @@ test(
     });
     t.after(() => engine.stop());
     const session = await engine.ready;
-    t.diagnostic(`engine ${session.version}`);
+    assert.ok(session.contract);
     const set = await fetch(`${session.origin}/api/local-providers/ollama`, {
       method: 'PUT',
       headers: {

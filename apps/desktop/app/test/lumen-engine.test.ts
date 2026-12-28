@@ -243,7 +243,8 @@ test(
 
     const first = await start();
     const session = await first.ready;
-    assert.match(session.version, /^\d+\.\d+\.\d+/);
+    if (session.contract) assert.equal(session.version, undefined);
+    else assert.match(session.version ?? '', /^\d+\.\d+\.\d+/);
     const made = await ask(session, 'collections', {
       name: 'Made up',
       fields: [{ key: 'title', label: 'Title', type: 'text' }],

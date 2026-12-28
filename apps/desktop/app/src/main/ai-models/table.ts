@@ -106,11 +106,7 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
     const still = () => {
       if (!isCurrent()) throw new Failed('cancelled');
       const now = host.engine();
-      if (
-        now?.origin !== engine.origin ||
-        now.secret !== engine.secret ||
-        !compatible(now.contract)
-      )
+      if (now !== engine || !compatible(now.contract))
         throw new Failed('offline');
     };
     const project = projects.get(page) ?? (await host.project(page, engine));

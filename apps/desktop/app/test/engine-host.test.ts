@@ -180,3 +180,12 @@ test("only Chat's page reaches Lumen's data", () => {
     assert.equal(mayAsk('search', 'search', name, {}), false, name);
   }
 });
+
+test('project lookup cannot move to a replacement session with identical credentials', async (t) => {
+  const { now, service, host, page, engine } = await aHost(t);
+  const asked = engine();
+  now.onAsk = () => {
+    service.session = { ...asked };
+  };
+  await assert.rejects(host.project(page(), asked), code('offline'));
+});
