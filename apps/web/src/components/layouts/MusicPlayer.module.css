@@ -1,43 +1,10 @@
-.wave {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 200%;
-  height: 100%;
-  /* Flat line while paused, like the howler.js demo. */
-  transform: scaleY(0.02);
-  transition: transform 0.5s ease;
-}
-
-.playing {
-  transform: scaleY(1);
-}
-
-.wave path {
-  animation: drift 6s linear infinite paused;
-}
-
-.wave path:nth-child(2) {
-  animation-duration: 4s;
-}
-
-.wave path:nth-child(3) {
-  animation-duration: 3s;
-}
-
-.playing path {
-  animation-play-state: running;
-}
-
-/* The wave repeats every half width, so this loop has no seam. */
-@keyframes drift {
-  to {
-    transform: translateX(-50%);
-  }
+.arm {
+  transition: transform 0.7s cubic-bezier(0.3, 0.9, 0.4, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wave path {
-    animation: none;
+  .arm {
+    transition: none;
   }
 }
 
