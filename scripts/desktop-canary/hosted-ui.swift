@@ -190,6 +190,32 @@ func same(_ value: CFTypeRef?, _ expected: Element) -> Bool {
     guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return false }
     return CFEqual(value,expected)
 }
+// Read-only evidence before asking the system-wide AX service. No action
+// or fallback follows an absent or conflicting focus signal.
+func confirmInitialFocus() {
+    guard AXIsProcessTrusted(), sameApp(), app.isActive else { stop("initial-identity") }
+    note("trusted-active-child")
+    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+    else { stop("initial-workspace") }
+    note("workspace-frontmost")
+    guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],
+                                                kCGNullWindowID) as? [[String:Any]],
+          let top = rows.first(where: { ($0["kCGWindowLayer"] as? Int) == 0 }),
+          top["kCGWindowOwnerPID"] as? Int32 == pid else { stop("initial-window-order") }
+    note("window-order-frontmost")
+    guard attr(root,"AXFrontmost") as? Bool == true else { stop("initial-ax-frontmost") }
+    note("child-ax-frontmost")
+    guard let windows = attr(root,"AXWindows") as? [Element], windows.count == 1,
+          let first = windows.first else { stop("initial-window-count") }
+    owned(first)
+    note("child-single-owned-window")
+    guard same(attr(root,"AXFocusedWindow"),first) else { stop("initial-focused-window") }
+    note("child-focused-window")
+    guard same(attr(root,"AXMainWindow"),first) else { stop("initial-main-window") }
+    note("child-main-window")
+    guard same(attr(system,"AXFocusedApplication"),root) else { stop("initial-system-focus") }
+    note("system-focused-application")
+}
 func session(observingQuit: Bool = false) {
     guard ProcessInfo.processInfo.systemUptime < deadline else { stop("timeout") }
     guard let state = CGSessionCopyCurrentDictionary() as? [String:Any]
@@ -249,6 +275,7 @@ func window() -> Element {
     owned(w)
     return w
 }
+confirmInitialFocus()
 let mainWindow = window()
 func checkWindow() {
     guard CFEqual(window(),mainWindow) else { stop("window-changed") }
