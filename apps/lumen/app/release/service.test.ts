@@ -8,18 +8,19 @@ import { serviceOrigin, serviceURL } from '../test/service-endpoint';
 import { openApp, openProject } from '../src/app';
 import { contract } from '../src/service-contract';
 import { transferToWorker } from '../src/desktop/verified';
-import { checkData } from '../src/db/preflight';
+import { keepCrashCopy, rotateCrashCopies } from '../src/db/crash-copy';
+import { checkData, checkedFile } from '../src/db/preflight';
 import { openDatabase } from '../src/db/database';
 import { observedChat, type ChatDetail } from '../src/chat/types';
 import { ProjectKeys } from '../src/shared/keys';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Catalog, WORKSPACE_MIGRATION } from '../src/workspaces/catalog';
-import { closeSync, constants, fstatSync, openSync, existsSync, linkSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, existsSync, readdirSync, linkSync, lstatSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync, writeSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const program = resolve(import.meta.dir, '../dist/service/lumen-darwin-arm64');
 const environment = (home: string) => ({
@@ -783,8 +784,8 @@ for (const fault of ['trigger', 'orphan', 'wal']) {
       }
     } finally { db.close(); }
     if (fault === 'wal') writeFileSync(path + '-wal', Buffer.alloc(128, 77));
-    await refused(dir, 74);
-    await refused(dir, 74);
+    await refused(dir, fault === 'wal' ? 75 : 74);
+    await refused(dir, fault === 'wal' ? 75 : 74);
   }), 90000);
 }
 
@@ -825,7 +826,7 @@ for (const lost of ['root', 'catalog', 'trigger body']) {
   }), 120000);
 }
 
-for (const damage of ['header', 'frame', 'last header', 'both salts', 'none', 'recycled']) {
+for (const damage of ['header', 'frame', 'last header', 'both salts', 'no commit', 'none', 'recycled']) {
   test('only chat in a WAL without shared memory: ' + damage, () => fixture(async dir => {
     const path = join(dir, 'data', 'lumen.db');
     const source = join(dir, 'original.db');
@@ -833,22 +834,39 @@ for (const damage of ['header', 'frame', 'last header', 'both salts', 'none', 'r
     try {
       db.run('PRAGMA wal_autocheckpoint = 0');
       db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+      let previous: Buffer | undefined;
       if (damage === 'recycled') {
         db.exec('CREATE TABLE spare (block BLOB); INSERT INTO spare VALUES (zeroblob(131072))');
         db.run('PRAGMA wal_checkpoint(RESTART)');
+        previous = readFileSync(source + '-wal');
+        expect(previous.length).toBeGreaterThan(131072);
       }
       db.run("INSERT INTO chat_threads (id,title,scope,created_at,updated_at) VALUES ('one','Only chat','{}',1,1)");
       const wal = readFileSync(source + '-wal');
       expect(wal.length).toBeGreaterThan(56);
-      const last = wal.length - 24 - wal.readUInt32BE(8);
+      const stride = 24 + wal.readUInt32BE(8);
+      if (!previous) expect((wal.length - 32) % stride).toBe(0);
+      let last = wal.length - stride;
+      if (previous) {
+        // RESTART reuses the beginning of the file. Only the current salt pair
+        // identifies live frames. The older suffix need not end in a commit.
+        const salt = wal.subarray(16, 24);
+        expect(salt.equals(previous.subarray(16, 24))).toBe(false);
+        let end = 32;
+        while (end < wal.length && wal.subarray(end + 8, end + 16).equals(salt)) end += stride;
+        expect(end).toBeGreaterThan(32);
+        expect(end).toBeLessThan(wal.length);
+        expect(wal.subarray(end).equals(previous.subarray(end, wal.length))).toBe(true);
+        last = end - stride;
+      }
       expect(wal.readUInt32BE(last + 4)).toBeGreaterThan(0);
+      if (damage === 'no commit') expect(wal.readUInt32BE(36)).toBe(0);
       if (damage === 'last header') wal.fill(0, last, last + 24);
       if (damage === 'both salts') wal.fill(0, last + 8, last + 16);
       if (damage === 'header') wal[24] = wal[24]! ^ 1;
       if (damage === 'frame') wal[56] = wal[56]! ^ 1;
-      if (damage === 'recycled') expect(wal.length).toBeGreaterThan(131072);
       writeFileSync(path, readFileSync(source));
-      writeFileSync(path + '-wal', wal);
+      writeFileSync(path + '-wal', damage === 'no commit' ? wal.subarray(0, 32 + stride) : wal);
     } finally { db.close(); }
     expect(existsSync(path + '-shm')).toBe(false);
     if (damage === 'none' || damage === 'recycled') {
@@ -857,11 +875,147 @@ for (const damage of ['header', 'frame', 'last header', 'both salts', 'none', 'r
         .toEqual([{ title: 'Only chat' }]);
       expect(snapshot(join(dir, 'data'))).toEqual(before);
     } else {
-      await refused(dir, 74);
-      await refused(dir, 74);
+      await refused(dir, 75);
+      await refused(dir, 75);
     }
   }), 90000);
 }
+
+// Plain SQLite and preflight each see their own copy, without shared memory.
+for (const kind of ['empty', 'header only', 'broken header', 'first checksum', 'first salt', 'no commit',
+  'old frames', 'partial old', 'torn current', 'bad current checksum', 'damage before commit', 'copy blocked']) {
+  test('crash recovery: ' + kind, () => fixture(async dir => {
+    const home = join(dir, 'data'), path = join(home, 'lumen.db');
+    const source = join(dir, 'source.db'), plain = join(dir, 'plain.db');
+    const db = openDatabase(source);
+    const insert = (id: string) => db.query('INSERT INTO chat_threads (id,title,scope,created_at,updated_at) VALUES (?, ?, ?, 1, 1)').run(id, id, '{}');
+    let wal: Buffer;
+    try {
+      db.run('PRAGMA wal_autocheckpoint = 0');
+      insert('a');
+      db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+      db.exec('CREATE TABLE spare (block BLOB); INSERT INTO spare VALUES (zeroblob(131072))');
+      db.run('PRAGMA wal_checkpoint(RESTART)');
+      const previous = readFileSync(source + '-wal');
+      insert('b');
+      const first = readFileSync(source + '-wal');
+      const stride = 24 + first.readUInt32BE(8);
+      let end = 32;
+      while (end + stride <= first.length && first.subarray(end + 8, end + 16).equals(first.subarray(16, 24))) end += stride;
+      expect(end).toBeGreaterThan(32);
+      expect(first.readUInt32BE(end - stride + 4)).toBeGreaterThan(0);
+      insert('c');
+      const next = readFileSync(source + '-wal');
+      expect(next.subarray(0, end).equals(first.subarray(0, end))).toBe(true);
+      expect(next.subarray(end + 8, end + 16).equals(first.subarray(16, 24))).toBe(true);
+      wal = Buffer.from(first.subarray(0, end));
+      if (kind === 'empty') wal = Buffer.alloc(0);
+      if (kind === 'header only') wal = wal.subarray(0, 32);
+      if (kind === 'broken header' || kind === 'copy blocked') wal[24] = wal[24]! ^ 1;
+      if (kind === 'no commit') {
+        expect(wal.readUInt32BE(36)).toBe(0);
+        wal = wal.subarray(0, 32 + stride);
+      }
+      if (kind === 'first checksum') wal[48] = wal[48]! ^ 1;
+      if (kind === 'first salt') wal[40] = wal[40]! ^ 1;
+      if (kind === 'old frames' || kind === 'partial old') {
+        const length = stride + (kind === 'partial old' ? 13 : 0);
+        expect(previous.length).toBeGreaterThanOrEqual(end + length);
+        wal = Buffer.concat([wal, previous.subarray(end, end + length)]);
+      }
+      if (kind === 'torn current') wal = next.subarray(0, end + stride / 2);
+      if (kind === 'bad current checksum' || kind === 'damage before commit') {
+        wal = kind === 'damage before commit' ? next : next.subarray(0, end + stride);
+        wal[end + 16] = wal[end + 16]! ^ 1;
+        if (kind === 'damage before commit') {
+          let later = false;
+          for (let pos = end + stride; pos + stride <= wal.length; pos += stride) {
+            if (wal.subarray(pos + 8, pos + 16).equals(wal.subarray(16, 24)) && wal.readUInt32BE(pos + 4)) later = true;
+          }
+          expect(later).toBe(true);
+        }
+      }
+      for (const target of [path, plain]) {
+        writeFileSync(target, readFileSync(source));
+        writeFileSync(target + '-wal', wal);
+      }
+    } finally { db.close(); }
+    const before = snapshot(home);
+    const titles = (d: Database) => d.query('SELECT title FROM chat_threads ORDER BY title').values().flat();
+    const sqlite = new Database(plain, { readonly: true });
+    const expected = (() => { try { return titles(sqlite); } finally { sqlite.close(); } })();
+    const copy = ['broken header', 'first checksum', 'first salt', 'no commit', 'copy blocked'].includes(kind);
+    expect(expected).toEqual(copy || kind === 'empty' || kind === 'header only' ? ['a'] : ['a', 'b']);
+    expect(checkData(path, true, false, titles)).toEqual(expected);
+    expect(snapshot(home)).toEqual(before);
+    const checked = checkedFile(path, true, true);
+    expect(checked.recovery).toBe(copy);
+    const root = join(home, 'crash-copies');
+    if (kind === 'copy blocked') {
+      let remaining = lstatSync(path).size;
+      expect(() => keepCrashCopy(path, () => true, (fd, buffer, offset, size) => {
+        if (!remaining) throw Object.assign(new Error(), { code: 'ENOSPC' });
+        remaining -= size;
+        return writeSync(fd, buffer, offset, size);
+      })).toThrow('recovery_copy_failed');
+      expect(remaining).toBe(0);
+      expect(readdirSync(root)).toEqual([]);
+      rmSync(root, { recursive: true });
+      symlinkSync(dir, root);
+      await refused(dir, 76);
+    } else {
+      checked.reserve().close();
+      if (copy) {
+        const folders = readdirSync(root);
+        expect(folders).toHaveLength(1);
+        const kept = join(root, folders[0]!);
+        expect(lstatSync(kept).mode & 0o777).toBe(0o700);
+        for (const name of ['lumen.db', 'lumen.db-wal']) {
+          expect(lstatSync(join(kept, name)).mode & 0o777).toBe(0o600);
+          expect(readFileSync(join(kept, name)).equals(readFileSync(join(home, name)))).toBe(true);
+        }
+      } else expect(existsSync(root)).toBe(false);
+    }
+    expect(snapshot(home)).toEqual(before);
+    if (kind === 'broken header') {
+      const main = readFileSync(path);
+      for (let i = 0; i < 3; i++) keepCrashCopy(path, () => true);
+      rotateCrashCopies(home);
+      rotateCrashCopies(home);
+      const previous = readdirSync(root).sort();
+      expect(previous).toHaveLength(4);
+      writeFileSync(join(root, 'unknown'), 'untouched');
+      const link = join(root, '2000-01-01T00-00-00.000Z-ABCDEF');
+      symlinkSync(dir, link);
+      await session(dir, async (address, token) => {
+        const meta = await (await ask(address, '/api/meta', token)).json();
+        expect(meta).toMatchObject({ recovery: 'copy_kept' });
+      });
+      const after = readdirSync(root).filter(name => !['unknown', '2000-01-01T00-00-00.000Z-ABCDEF'].includes(name)).sort();
+      expect(after).toHaveLength(3);
+      expect(after.slice(0, 2)).toEqual(previous.slice(-2));
+      expect(lstatSync(link).isSymbolicLink()).toBe(true);
+      expect(readFileSync(join(root, 'unknown'), 'utf8')).toBe('untouched');
+      const latest = join(root, after[2]!);
+      expect(readFileSync(join(latest, 'lumen.db')).equals(main)).toBe(true);
+      expect(readFileSync(join(latest, 'lumen.db-wal')).equals(wal)).toBe(true);
+      expect(checkData(path, true, false, titles)).toEqual(['a']);
+    }
+  }), 60000);
+}
+
+test('a Studio entry alone counts as prior data in a child', () => fixture(async dir => {
+  const path = join(dir, 'data', 'lumen.db');
+  const db = openDatabase(path);
+  try {
+    db.run("INSERT INTO studio_entries (id,kind,title,body,created_at,updated_at) VALUES ('one','memory','Note','Text',1,1)");
+    db.run('PRAGMA wal_checkpoint(TRUNCATE)');
+  } finally { db.close(); }
+  writeFileSync(path + '-wal', Buffer.alloc(128, 77));
+  const before = snapshot(dirname(path));
+  expect(checkedFile(path, false, true).recovery).toBe(true);
+  expect(snapshot(dirname(path))).toEqual(before);
+}));
 
 // These checks simulate the parent's decision. Signed identity and update checks
 // belong to the packaged client, which owns the signing requirements.

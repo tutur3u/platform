@@ -70,7 +70,7 @@ def observed(result, test, number, words):
     return False
 
 
-def safe_tail(lines, test):
+def safe_tail(lines, test, limit=12):
     # Never echo arbitrary values, test titles, source snippets or absolute paths.
     tail = []
     for line in lines:
@@ -83,7 +83,7 @@ def safe_tail(lines, test):
             tail.append(line.split(' ', 1)[0])
         elif line.startswith(('Expected:', 'Received:')):
             tail.append(line.split(':', 1)[0] + ': [redacted]')
-    return tail[-12:]
+    return tail[-limit:]
 
 
 def check_fault(result, label, test, number, words):
@@ -176,6 +176,24 @@ def contract_controls():
             print('contract refused', stage, flush=True)
 
 
+def service_tests(binary, manifest, digest, record):
+    files = ['release/service.test.ts']
+    try:
+        result = run([BUN, 'test', str(ROOT / files[0])], TEMP, LUMEN_OFFLINE='1')
+    except subprocess.TimeoutExpired as error:
+        result = subprocess.CompletedProcess([], None, (error.stdout or b'').decode(errors='replace'))
+    if not coverage(result, files):
+        code = result.returncode
+        status = 'timeout' if code is None else f'signal {-code}' if code < 0 else f'exit {code}'
+        lines = result.stdout.splitlines()
+        # A failure early in the suite can be followed by many passing cases.
+        frames = safe_tail([line for line in lines if line.lstrip().startswith('at ')], 'service.test.ts', 10)
+        print('service', status, 'frames', frames, flush=True)
+        print('\n'.join(safe_tail(lines[-40:], 'service.test.ts', 40)), flush=True)
+    require(hashlib.sha256(binary.read_bytes()).hexdigest() == digest and json.loads(manifest.read_text()) == record, 'final bytes')
+    passed(result, 'service', files)
+
+
 def main():
     require(run(['git', 'rev-parse', 'HEAD']).stdout.strip() == COMMIT, 'source')
     require(run([BUN, '--version']).stdout.strip() == '1.4.4', 'runtime')
@@ -208,8 +226,7 @@ def main():
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
     require(record['commit'] == COMMIT and record['target'] == 'darwin-arm64' and record['sha256'] == digest
             and record['size'] == binary.stat().st_size, 'artifact')
-    passed(run([BUN, 'test', str(ROOT / 'release/service.test.ts')], TEMP, LUMEN_OFFLINE='1'), 'service', ['release/service.test.ts'])
-    require(hashlib.sha256(binary.read_bytes()).hexdigest() == digest and json.loads(manifest.read_text()) == record, 'final bytes')
+    service_tests(binary, manifest, digest, record)
     print('verified', NAME, record['size'], digest, flush=True)
 
 
