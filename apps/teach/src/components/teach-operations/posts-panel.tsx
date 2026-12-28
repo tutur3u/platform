@@ -110,27 +110,24 @@ export function PostsPanel({
   return (
     <section className="space-y-3">
       {posts.length === 0 ? (
-        <Empty
-          action={addButton}
-          className="rounded-lg border border-border"
-          description={t('no_posts_body')}
-          headingLevel={2}
-          icon={FileText}
-          title={t('no_posts')}
-        />
+        <div className="rounded-lg border border-border">
+          <Empty
+            action={addButton}
+            description={t('no_posts_body')}
+            headingLevel={2}
+            icon={FileText}
+            title={t('no_posts')}
+          />
+        </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-52 flex-1">
-              <Search
-                aria-hidden
-                className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
+            <div className="min-w-52 flex-1">
               <Input
                 aria-label={t('search_posts')}
-                className="pl-9"
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t('search_posts')}
+                startAdornment={<Search />}
                 type="search"
                 value={search}
               />
@@ -155,13 +152,14 @@ export function PostsPanel({
             {addButton}
           </div>
           {shown.length === 0 ? (
-            <Empty
-              announce
-              className="rounded-lg border border-border"
-              compact
-              icon={Search}
-              title={t('no_matching_posts')}
-            />
+            <div className="rounded-lg border border-border">
+              <Empty
+                announce
+                compact
+                icon={Search}
+                title={t('no_matching_posts')}
+              />
+            </div>
           ) : (
             <ul className="divide-y divide-border rounded-lg border border-border">
               {shown.map((post) => {

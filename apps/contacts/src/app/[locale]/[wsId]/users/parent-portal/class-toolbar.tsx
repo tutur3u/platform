@@ -134,7 +134,7 @@ function Choice({
       onValueChange={(next) => onChange(next === ANY ? '' : next)}
       value={value || ANY}
     >
-      <SelectTrigger aria-label={label} className="w-auto max-w-full gap-2">
+      <SelectTrigger aria-label={label} className="w-auto max-w-full">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

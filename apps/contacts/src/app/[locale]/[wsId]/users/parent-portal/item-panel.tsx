@@ -100,9 +100,7 @@ export function ItemPanel({
   return (
     <Sheet onOpenChange={(next) => !next && onClose()} open={open}>
       <SheetContent
-        className={
-          phone ? 'h-[80dvh] gap-0 rounded-t-xl' : 'w-full gap-0 sm:max-w-lg'
-        }
+        className={phone ? 'h-[80dvh] gap-0' : 'w-full gap-0 sm:max-w-lg'}
         side={phone ? 'bottom' : 'right'}
       >
         <SheetHeader className="pr-12">
@@ -120,7 +118,7 @@ export function ItemPanel({
           </SheetDescription>
         </SheetHeader>
         <Tabs
-          className="flex min-h-0 flex-1 flex-col gap-3 px-4"
+          className="mx-4 min-h-0 flex-1"
           onValueChange={(value) => onGroup(value as Group)}
           value={group}
         >
@@ -350,7 +348,7 @@ function HiddenNote({ count, onShow }: { count: number; onShow: () => void }) {
   return (
     <p className="text-muted-foreground text-sm">
       {t('hidden', { count })}{' '}
-      <Button className="h-auto p-0" onClick={onShow} variant="link">
+      <Button className="-mx-2" onClick={onShow} size="compact" variant="link">
         {t('show_hidden')}
       </Button>
     </p>

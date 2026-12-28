@@ -183,7 +183,7 @@ export function Announcements({
         <Select onValueChange={(next) => setShow(next as Show)} value={show}>
           <SelectTrigger
             aria-label={t('messages.filter.label')}
-            className="w-auto max-w-full gap-2"
+            className="w-auto max-w-full"
           >
             <SelectValue />
           </SelectTrigger>

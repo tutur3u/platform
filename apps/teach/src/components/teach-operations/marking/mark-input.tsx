@@ -64,13 +64,13 @@ export function MarkInput({
       : null;
 
   return (
-    <span className="inline-flex flex-col gap-1">
+    <span className="inline-flex flex-col gap-1 tabular-nums">
       <Input
         aria-describedby={message ? messageId : undefined}
         aria-invalid={message !== null}
         aria-label={label}
         autoComplete="off"
-        className={cn('h-9 w-16 text-right tabular-nums', className)}
+        className={cn('h-9 w-16 text-right', className)}
         data-mark-column={column}
         disabled={disabled}
         inputMode="decimal"
@@ -96,12 +96,7 @@ export function MarkInput({
 export function RetryButton({ onClick }: { onClick: () => void }) {
   const common = useTranslations('common');
   return (
-    <Button
-      className="h-auto p-0 text-xs"
-      onClick={onClick}
-      size="sm"
-      variant="link"
-    >
+    <Button className="-my-1.5" onClick={onClick} size="compact" variant="link">
       {common('retry')}
     </Button>
   );

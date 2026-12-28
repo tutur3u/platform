@@ -56,13 +56,14 @@ export function MarkingList({
 
   if (students.length === 0) {
     return (
-      <Empty
-        className="rounded-lg border border-border"
-        description={t('no_students_body')}
-        headingLevel={2}
-        icon={Users}
-        title={t('no_students')}
-      />
+      <div className="rounded-lg border border-border">
+        <Empty
+          description={t('no_students_body')}
+          headingLevel={2}
+          icon={Users}
+          title={t('no_students')}
+        />
+      </div>
     );
   }
 

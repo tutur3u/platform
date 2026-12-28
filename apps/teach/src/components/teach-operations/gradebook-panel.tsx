@@ -167,7 +167,7 @@ export function GradebookPanel({
                 align="end"
                 className="max-h-80 max-w-80 overflow-y-auto"
               >
-                <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
+                <DropdownMenuLabel variant="hint">
                   {t('restore_help')}
                 </DropdownMenuLabel>
                 {removed.map((column) => (
@@ -195,22 +195,24 @@ export function GradebookPanel({
       </div>
 
       {indicators.length === 0 ? (
-        <Empty
-          action={addButton}
-          className="rounded-lg border border-border"
-          description={t('no_columns_body')}
-          headingLevel={2}
-          icon={Gauge}
-          title={t('no_columns')}
-        />
+        <div className="rounded-lg border border-border">
+          <Empty
+            action={addButton}
+            description={t('no_columns_body')}
+            headingLevel={2}
+            icon={Gauge}
+            title={t('no_columns')}
+          />
+        </div>
       ) : students.length === 0 ? (
-        <Empty
-          className="rounded-lg border border-border"
-          description={t('no_students_body')}
-          headingLevel={2}
-          icon={Users}
-          title={t('no_students')}
-        />
+        <div className="rounded-lg border border-border">
+          <Empty
+            description={t('no_students_body')}
+            headingLevel={2}
+            icon={Users}
+            title={t('no_students')}
+          />
+        </div>
       ) : (
         <div
           className="overflow-hidden rounded-lg border border-border"
@@ -219,9 +221,9 @@ export function GradebookPanel({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="sticky left-0 z-10 h-auto bg-background py-4 align-top">
+                <th className="sticky left-0 z-10 bg-background px-4 py-4 text-left align-top font-medium text-muted-foreground">
                   {t('student')}
-                </TableHead>
+                </th>
                 {indicators.map((indicator) => {
                   const href = `/${wsId}/metrics/${indicator.id}?course=${courseId}`;
                   const marked = students.filter(
@@ -229,11 +231,8 @@ export function GradebookPanel({
                       (markOf(id, indicator.id)?.value ?? null) !== null
                   ).length;
                   return (
-                    <TableHead
-                      className="h-auto py-2 align-top"
-                      key={indicator.id}
-                    >
-                      <div className="flex items-center gap-1">
+                    <TableHead className="h-auto align-top" key={indicator.id}>
+                      <div className="flex items-center gap-1 pt-2">
                         <Link
                           className="max-w-48 truncate rounded-sm font-medium text-foreground underline-offset-4 hover:underline"
                           href={href}
@@ -256,7 +255,7 @@ export function GradebookPanel({
                           }
                         />
                       </div>
-                      <span className="font-normal text-muted-foreground text-xs tabular-nums">
+                      <span className="block pb-2 font-normal text-muted-foreground text-xs tabular-nums">
                         {t('progress', { marked, total: students.length })}
                       </span>
                     </TableHead>
@@ -272,13 +271,13 @@ export function GradebookPanel({
                   }
                   key={student.id}
                 >
-                  <TableHead
-                    className="sticky left-0 z-10 max-w-40 truncate bg-background font-medium text-foreground sm:max-w-none"
+                  <th
+                    className="sticky left-0 z-10 max-w-40 truncate bg-background px-4 text-left font-medium sm:max-w-none"
                     scope="row"
                     title={student.name}
                   >
                     {student.name}
-                  </TableHead>
+                  </th>
                   {indicators.map((indicator) => {
                     const mark = markOf(student.id, indicator.id);
                     const target = {
@@ -312,12 +311,6 @@ export function GradebookPanel({
                                 : 'write_feedback',
                               target
                             )}
-                            className={cn(
-                              'size-9',
-                              mark?.feedback
-                                ? 'text-primary'
-                                : 'text-muted-foreground/60'
-                            )}
                             onClick={() =>
                               setSelected({
                                 indicatorId: indicator.id,
@@ -325,7 +318,7 @@ export function GradebookPanel({
                               })
                             }
                             size="icon"
-                            variant="ghost"
+                            variant={mark?.feedback ? 'ghost' : 'muted'}
                           >
                             <FeedbackIcon aria-hidden className="size-4" />
                           </Button>

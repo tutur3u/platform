@@ -54,7 +54,7 @@ export function StudentPanel({
     // Not modal: the gradebook beside it stays usable.
     <Sheet modal={false} onOpenChange={(open) => !open && onClose()} open>
       <SheetContent
-        className={isMobile ? 'max-h-[80dvh] rounded-t-2xl' : undefined}
+        className={isMobile ? 'max-h-[80dvh]' : undefined}
         onInteractOutside={(event) => event.preventDefault()}
         side={isMobile ? 'bottom' : 'right'}
       >
@@ -73,7 +73,7 @@ export function StudentPanel({
             <Label>{t('mark')}</Label>
             <div className="flex items-center gap-2" data-mark-list>
               <MarkInput
-                className="w-24 text-lg"
+                className="w-24"
                 column={indicator.id}
                 disabled={readOnly}
                 label={t('mark_for', { student: student.name })}

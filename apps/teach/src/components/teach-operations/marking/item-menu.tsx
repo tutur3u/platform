@@ -30,9 +30,9 @@ export function ItemMenu({
       <DropdownMenuTrigger asChild>
         <Button
           aria-label={t('options_for', { name })}
-          className="size-8 shrink-0 text-muted-foreground"
+          className="size-8 shrink-0"
           size="icon"
-          variant="ghost"
+          variant="muted"
         >
           <Ellipsis aria-hidden className="size-4" />
         </Button>

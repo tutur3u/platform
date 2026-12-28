@@ -119,8 +119,9 @@ export function ClassView({
                     aria-label={t('by_class.open_column', {
                       group: t(`by_class.group.${group}`),
                     })}
-                    className="h-auto p-0"
+                    className="-mx-2"
                     onClick={() => onOpen(group)}
+                    size="compact"
                     variant="link"
                   >
                     {t(`by_class.group.${group}`)}

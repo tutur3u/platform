@@ -49,7 +49,7 @@ export function FeedbackField({
       <Textarea
         aria-invalid={failed}
         aria-label={label}
-        className="field-sizing-content min-h-9 resize-none py-1.5"
+        className="field-sizing-content min-h-9 resize-none"
         disabled={disabled}
         id={id}
         maxLength={limit}
@@ -73,13 +73,12 @@ export function FeedbackField({
             const next = `${text.trim()} ${t(`phrases.${phrase}`)}`.trim();
             return (
               <Button
-                className="h-7 px-2.5 font-normal text-xs"
                 disabled={next.length > limit}
                 key={phrase}
                 onClick={() => change(next)}
                 // Keeps the text field focused, so the phrases stay in place.
                 onMouseDown={(event) => event.preventDefault()}
-                size="sm"
+                size="compact"
                 variant="outline"
               >
                 {t(`phrases.${phrase}`)}
