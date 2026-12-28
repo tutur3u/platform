@@ -3,9 +3,11 @@ import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import {
   approveLaunch,
+  authorizeBuild,
   processCheck,
 } from '../src/main/engine/verified-launch.ts';
 import { aFolder, aProgram } from './lumen-help.ts';
+import { createLumenService } from '../src/main/lumen/service.ts';
 import { startEngine } from '../src/main/lumen/engine.ts';
 
 const profile = {
@@ -113,7 +115,11 @@ test('bind the running image and refuse a changed parent', async () => {
   await assert.rejects(check(11, 10), /Unverified/);
   assert.equal(calls, 2);
 });
-for (const port of [4747, 41111]) {
+for (const port of [
+  4747,
+  41111,
+  'Number(process.argv[4])===51111?51112:51111',
+]) {
   test(
     'no requests to an unexpected port ' + port,
     { skip: process.platform === 'win32' },
@@ -139,6 +145,63 @@ for (const port of [4747, 41111]) {
       t.after(() => engine.stop());
       await assert.rejects(engine.ready, /unexpected port/);
       assert.equal(request.mock.callCount(), 0);
+    }
+  );
+}
+
+test('the running app must authenticate both engine identities and its build together', async () => {
+  const signed = 'a'.repeat(64),
+    code = 'b'.repeat(40);
+  const check = async (tool: string, args: string[]) => {
+    assert.equal(tool, '/usr/bin/codesign');
+    assert.equal(args.at(-1), String(process.pid));
+    const rule = args[2] ?? '';
+    if (
+      !rule.includes('info[TuturuuuBuild] = "44"') ||
+      !rule.includes('info[TuturuuuEngineSHA256] = "' + signed + '"') ||
+      !rule.includes('info[TuturuuuEngineCDHash] = "' + code + '"')
+    )
+      throw new Error('mixed build');
+    return '';
+  };
+  const authorize = (build: number, sha: string, cd: string) =>
+    authorizeBuild('com.tuturuuu.desktop.canary', build, sha, cd, check);
+  assert.equal(typeof (await authorize(44, signed, code)), 'function');
+  await assert.rejects(authorize(44, signed, 'c'.repeat(40)), /mixed build/);
+  await assert.rejects(authorize(44, 'd'.repeat(64), code), /mixed build/);
+  await assert.rejects(authorize(45, signed, code), /mixed build/);
+});
+
+for (const language of ['en', 'vi'] as const) {
+  test(
+    'a swapped identity stops before launch and explains the refusal in ' +
+      language,
+    async (t) => {
+      const messages: string[] = [];
+      const service = createLumenService({
+        folder: aFolder(t),
+        engine: '/invalid/program',
+        keychain: false,
+        offline: true,
+        language,
+        refused: async () => null,
+        signedIdentity: async () => 'a'.repeat(64),
+        verifier: async () => {
+          throw new Error('private path');
+        },
+        ask: async (question) => {
+          messages.push(question.message);
+          return 0;
+        },
+      });
+      t.after(() => service.close());
+      assert.equal(await service.open(), false);
+      assert.equal(service.session, null);
+      assert.equal(messages.length, 1);
+      assert.match(
+        messages[0] ?? '',
+        language === 'vi' ? /không thể xác minh/ : /couldn’t verify/
+      );
     }
   );
 }

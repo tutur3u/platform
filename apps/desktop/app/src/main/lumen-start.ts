@@ -4,7 +4,8 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { app, dialog, powerMonitor } from 'electron';
 import type { AppWindow } from './app-window.ts';
-import { processCheck } from './engine/verified-launch.ts';
+import { BUILT } from '../shared/news/built.ts';
+import { authorizeBuild } from './engine/verified-launch.ts';
 import { BUNDLE_ID, LUMEN_OFFLINE } from './config.ts';
 import { appLanguage } from './language.ts';
 import { mustUnlockFirst } from './lock/ask-first.ts';
@@ -38,7 +39,7 @@ export function prepareLumen(
     ...(isPackaged
       ? {
           signedIdentity: () => signedIdentity(engine, run),
-          async verifier() {
+          async verifier(digest: string) {
             const hash = await run('/usr/bin/plutil', [
               '-extract',
               'TuturuuuEngineCDHash',
@@ -47,7 +48,13 @@ export function prepareLumen(
               '-',
               join(folder, '../../Info.plist'),
             ]);
-            return processCheck(BUNDLE_ID, hash.trim(), run);
+            return authorizeBuild(
+              BUNDLE_ID,
+              BUILT[0]?.number,
+              digest,
+              hash.trim(),
+              run
+            );
           },
         }
       : {}),

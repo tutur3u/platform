@@ -126,29 +126,46 @@ try {
         ]);
         const mount = join(temp, 'inspect-image');
         mkdirSync(mount, { mode: 0o700 });
-        execFileSync(
-          '/usr/bin/hdiutil',
-          [
-            'attach',
-            '-readonly',
-            '-nobrowse',
-            '-noautoopen',
-            '-mountpoint',
-            mount,
-            image,
-          ],
-          { stdio: 'pipe', timeout: 60000 }
-        );
+        const before = lstatSync(mount);
         try {
+          execFileSync(
+            '/usr/bin/hdiutil',
+            [
+              'attach',
+              '-readonly',
+              '-nobrowse',
+              '-noautoopen',
+              '-mountpoint',
+              mount,
+              image,
+            ],
+            { stdio: 'pipe', timeout: 60000 }
+          );
+          assert.notEqual(lstatSync(mount).dev, before.dev);
           assert.equal(
             await inspect(join(mount, PRODUCT + '.app'), true, signedEngine),
             digest
           );
         } finally {
-          execFileSync('/usr/bin/hdiutil', ['detach', mount], {
-            stdio: 'pipe',
-            timeout: 60000,
-          });
+          const mounted = lstatSync(mount);
+          if (mounted.isDirectory() && mounted.dev !== before.dev) {
+            const detach = () =>
+              execFileSync('/usr/bin/hdiutil', ['detach', mount], {
+                stdio: 'pipe',
+                timeout: 60000,
+              });
+            try {
+              detach();
+            } catch (error) {
+              const current = lstatSync(mount);
+              if (current.dev !== mounted.dev || current.ino !== mounted.ino)
+                throw error;
+              detach();
+            }
+          }
+          const restored = lstatSync(mount);
+          assert.equal(restored.dev, before.dev);
+          assert.equal(restored.ino, before.ino);
         }
         await notarize(image);
         stapleApp(app);

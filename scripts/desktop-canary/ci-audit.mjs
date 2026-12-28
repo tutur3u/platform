@@ -140,6 +140,18 @@ async function inspectBundle(app, phase, signedEngine) {
         hash(readFileSync(join(app, ENGINE)))
       );
       stage = 'signatures';
+      assert.match(info.TuturuuuEngineCDHash, /^[a-f0-9]{40}$/u);
+      execFileSync(
+        '/usr/bin/codesign',
+        [
+          '--verify',
+          '--strict',
+          '-R',
+          `=cdhash H"${info.TuturuuuEngineCDHash}"`,
+          join(app, ENGINE),
+        ],
+        { stdio: 'pipe' }
+      );
       await assertSignatures(app, TEAM);
       for (const [file, id] of [
         [app, IDENTIFIER],

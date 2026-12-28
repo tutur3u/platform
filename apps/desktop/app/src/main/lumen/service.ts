@@ -55,11 +55,27 @@ export type LumenServiceHost = {
   /** For tests: what the engine has to be. */
   contract?: Contract;
   signedIdentity?(): Promise<string>;
-  verifier?(): Promise<(pid: number, parent: number) => Promise<void>>;
+  verifier?(
+    digest: string
+  ): Promise<(pid: number, parent: number) => Promise<void>>;
   idleSeconds?(): number;
   report?(reason: string, milliseconds: number): void;
 };
 
+export const VERIFICATION_REFUSAL = {
+  en: {
+    message: 'Tuturuuu couldn’t verify the local engine.',
+    detail:
+      'Close and reopen Tuturuuu. If this happens again, reinstall the app from the official download page.',
+    buttons: ['OK'],
+  },
+  vi: {
+    message: 'Tuturuuu không thể xác minh bộ máy xử lý trên máy này.',
+    detail:
+      'Hãy đóng và mở lại Tuturuuu. Nếu lỗi vẫn xảy ra, hãy cài lại ứng dụng từ trang tải xuống chính thức.',
+    buttons: ['Đóng'],
+  },
+};
 const BUTTONS = {
   en: ['Go back', 'Leave anyway'],
   vi: ['Quay lại', 'Vẫn rời đi'],
@@ -139,15 +155,33 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     const isOver = () => turn !== mine || isLocked();
     await ending;
     if (isOver() || (await reason()) !== null || isOver()) return false;
+    let notified = false;
+    function verificationFailed() {
+      if (notified || isOver()) return;
+      notified = true;
+      void host.ask(VERIFICATION_REFUSAL[host.language]).catch(() => {});
+    }
     let made: Engine;
     try {
       // Samples that an older version left behind when it was killed.
       const samples = join(host.folder, 'samples-only');
       await throwAway(samples, host.engine).catch(() => {});
       if (isOver()) return false;
-      const identity = await host.signedIdentity?.();
-      const verify = await host.verifier?.();
-      if (identity && !verify) return false;
+      const identity = await host.signedIdentity?.().catch((error) => {
+        verificationFailed();
+        throw error;
+      });
+      const verify =
+        identity && host.verifier
+          ? await host.verifier(identity).catch((error) => {
+              verificationFailed();
+              throw error;
+            })
+          : undefined;
+      if (host.signedIdentity && (!identity || !verify)) {
+        verificationFailed();
+        return false;
+      }
       if (isOver()) return false;
       made = await startEngine({
         identity,
@@ -155,6 +189,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
           ? {
               approval: {
                 current: () => !isOver(),
+                refused: verificationFailed,
                 async check(pid: number, parent: number) {
                   if (isOver() || (await host.refused()) !== null || isOver())
                     throw new Error('Inactive session');

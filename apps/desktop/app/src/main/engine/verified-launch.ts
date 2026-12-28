@@ -17,6 +17,40 @@ const refuse = (): never => {
   throw new Error('Unverified engine process');
 };
 
+export async function authorizeBuild(
+  bundle: string,
+  build: number | null | undefined,
+  digest: string,
+  code: string,
+  run: (tool: string, args: string[]) => Promise<string>
+) {
+  if (
+    !build ||
+    !Number.isSafeInteger(build) ||
+    build < 1 ||
+    !/^[a-f0-9]{64}$/.test(digest)
+  )
+    refuse();
+  const check = processCheck(bundle, code, run);
+  const rule = [
+    'anchor apple generic',
+    `identifier "${bundle}"`,
+    'certificate 1[field.1.2.840.113635.100.6.2.6] exists',
+    'certificate leaf[field.1.2.840.113635.100.6.1.13] exists',
+    'certificate leaf[subject.OU] = "8H6TTBD6T8"',
+    `info[TuturuuuBuild] = "${build}"`,
+    `info[TuturuuuEngineSHA256] = "${digest}"`,
+    `info[TuturuuuEngineCDHash] = "${code}"`,
+  ].join(' and ');
+  await run('/usr/bin/codesign', [
+    '--verify',
+    '-R',
+    '=' + rule,
+    String(process.pid),
+  ]);
+  return check;
+}
+
 export function processCheck(
   bundle: string,
   hash: string,

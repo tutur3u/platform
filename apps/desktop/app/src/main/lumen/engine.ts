@@ -96,6 +96,7 @@ export type EngineOptions = {
   program: string;
   identity?: string;
   approval?: {
+    refused(): void;
     check(pid: number, parent: number): Promise<void>;
     current(): boolean;
   };
@@ -651,7 +652,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         gate.check,
         () => !ended.signal.aborted && gate.current(),
         () => {
-          if (!ended.signal.aborted) void stop();
+          if (!ended.signal.aborted && !guardian.stdin.writableEnded) {
+            gate.refused();
+            void stop();
+          }
         }
       );
     } else {
