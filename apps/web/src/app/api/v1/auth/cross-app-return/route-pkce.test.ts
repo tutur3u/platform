@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getExternalAppByReturnUrl: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
   rpc: vi.fn(),
+  resolveSession: vi.fn(),
 }));
 
 vi.mock('next/server', async (importOriginal) => ({
@@ -14,9 +15,12 @@ vi.mock('next/server', async (importOriginal) => ({
   connection: async () => undefined,
 }));
 
+vi.mock('@tuturuuu/auth/supabase-session-user', () => ({
+  resolveSupabaseSessionRequest: mocks.resolveSession,
+}));
+
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.getSatelliteAppSessionUser,
-  getSatelliteSupabaseSessionUser: async () => ({ id: 'user-1' }),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -101,7 +105,9 @@ describe('cross-app return PKCE binding', () => {
     ['user-1', 'user-1', 204],
     ['user-1', 'user-2', 401],
     ['user-1', null, 401],
-    ['user-2', 'user-2', 401],
+    ['user-1', 'offline', 503],
+    ['user-1', 'error-500', 503],
+    ['user-1', 'stale-web-cookie', 401],
   ] as const)(
     'checks the Worlds subject %s against Web %s without minting',
     async (userId, web, expected) => {
@@ -114,13 +120,28 @@ describe('cross-app return PKCE binding', () => {
         userId,
         expiresInSeconds: 60,
       });
-      mocks.getSatelliteAppSessionUser.mockResolvedValue(
-        web ? { id: web } : null
-      );
+      const stale = web === 'stale-web-cookie';
+      const cookie = stale
+        ? '; tuturuuu_web_app_session=' +
+          createAppSessionToken({
+            targetApp: 'web',
+            userId: 'user-2',
+            expiresInSeconds: 60,
+          }).token
+        : '';
+      mocks.resolveSession.mockResolvedValue({
+        user: web ? { id: stale ? userId : web } : null,
+        authError:
+          web === 'offline'
+            ? new Error('offline')
+            : web === 'error-500'
+              ? Object.assign(new Error('unavailable'), { status: 500 })
+              : null,
+      });
       const response = await HEAD(
         new NextRequest('https://tuturuuu.com/api/v1/auth/cross-app-return', {
           method: 'HEAD',
-          headers: { cookie: '__Secure-worlds_session=' + token },
+          headers: { cookie: '__Secure-worlds_session=' + token + cookie },
         })
       );
       expect(response.status).toBe(expected);

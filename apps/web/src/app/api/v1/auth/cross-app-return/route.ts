@@ -1,8 +1,9 @@
-import { verifyAppSessionToken } from '@tuturuuu/auth/app-session-core';
 import {
-  getSatelliteAppSessionUser,
-  getSatelliteSupabaseSessionUser,
-} from '@tuturuuu/satellite/auth';
+  getAppSessionClaimsFromRequest,
+  hasAppLogoutFence,
+  verifyAppSessionToken,
+} from '@tuturuuu/auth/app-session-core';
+import { resolveSupabaseSessionRequest } from '@tuturuuu/auth/supabase-session-user';
 import { requiresWorkerRedeemProof } from '@tuturuuu/auth/app-redeem-proof';
 import { connection, type NextRequest, NextResponse } from 'next/server';
 import {
@@ -153,14 +154,28 @@ export async function HEAD(request: NextRequest) {
   const answer = (status: number) =>
     new NextResponse(null, { status, headers: HANDOFF_NO_STORE });
   const token = request.cookies.get('__Secure-worlds_session')?.value;
-  if (!token || request.headers.has('authorization')) return answer(401);
+  if (
+    !token ||
+    hasAppLogoutFence(request) ||
+    request.headers.has('authorization')
+  )
+    return answer(401);
   const session = verifyAppSessionToken(token, { targetApp: 'worlds' });
   if (!session.ok) return answer(401);
   const { sub } = session.claims;
-  if (
-    (await getSatelliteAppSessionUser('web'))?.id !== sub ||
-    (await getSatelliteSupabaseSessionUser())?.id !== sub
-  )
-    return answer(401);
-  return answer(204);
+  const web = getAppSessionClaimsFromRequest(request, { targetApp: 'web' });
+  if (web && web.sub !== sub) return answer(401);
+  const { user, authError } = await resolveSupabaseSessionRequest();
+  if (authError) {
+    const status = 'status' in authError ? authError.status : undefined;
+    return answer(
+      status === 400 ||
+        status === 401 ||
+        status === 403 ||
+        authError.name === 'AuthSessionMissingError'
+        ? 401
+        : 503
+    );
+  }
+  return answer(user?.id === sub ? 204 : 401);
 }
