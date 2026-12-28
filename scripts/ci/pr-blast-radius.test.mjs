@@ -47,17 +47,18 @@ test('a flow path list and a block path list select the same file', () => {
   );
 });
 
-test('calendar-only page avoids 99 of 107 pull_request workflows', () => {
+test('calendar-only page avoids 100 of 108 pull_request workflows', () => {
   const result = runsAvoided(inventory, [CALENDAR_FILE]);
-  assert.equal(result.total, 107);
+  assert.equal(result.total, 108);
   assert.deepEqual(result.started, CALENDAR_STARTS);
-  assert.equal(result.avoided, 99);
+  assert.equal(result.avoided, 100);
   for (const unrelated of [
     'ai-cloudflare.yaml',
     'finance-cloudflare.yaml',
     'mobile-e2e-framework-report-only.yaml',
     'pay-cloudflare.yaml',
     'teach-cloudflare.yaml',
+    'worlds-browser-fixture.yaml',
   ])
     assert.equal(result.started.includes(unrelated), false, unrelated);
 });

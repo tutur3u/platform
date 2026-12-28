@@ -17,5 +17,6 @@ export const VAL_LINKS = {
 /** What Settings shows. `round` belongs to one person and one state. */
 export type ValSwitch =
   | { is: 'signed-out' }
+  | { is: 'unavailable' }
   | { is: 'off'; round: number; version: string }
   | { is: 'on'; round: number; hasKey: boolean };

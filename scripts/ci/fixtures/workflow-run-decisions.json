@@ -30,6 +30,7 @@
   "contacts-start-candidate.yaml": ["path-filters", "planner-affected-gate"],
   "coordination-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "coordinator-db-production-state.yaml": ["always"],
+  "coordinator-roadmap-status.yaml": ["always"],
   "creator-identity-contract.yaml": ["path-filters"],
   "credits-reader-provision.yaml": ["always"],
   "cron-control-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
@@ -40,6 +41,7 @@
   "desktop-beta.yaml": ["path-filters"],
   "desktop-app-tests.yaml": ["path-filters"],
   "desktop-canary-rehearsal.yaml": ["path-filters"],
+  "desktop-canary-signed-use.yaml": ["always"],
   "desktop-canary-transition.yaml": ["always"],
   "desktop-engine-check.yaml": ["always"],
   "desktop-intel-diagnostic.yaml": ["path-filters"],
@@ -85,6 +87,7 @@
   "inventory-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "inventory-offline-contract.yaml": ["path-filters"],
   "learn-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "learn-synthetic-build.yaml": ["always"],
   "lettin-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "lms-cloudflare.yaml": ["path-filters"],
   "lumen-linux-release.yaml": ["always"],
@@ -236,6 +239,7 @@
   "workspace-resource-grants-contract.yaml": ["path-filters"],
   "workspace-review-plan-grant-production.yaml": ["always"],
   "workspace-secrets-cloudflare.yaml": ["path-filters"],
+  "worlds-browser-fixture.yaml": ["path-filters"],
   "worlds-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "worlds-labs-readonly-inventory.yaml": ["always"]
 }
