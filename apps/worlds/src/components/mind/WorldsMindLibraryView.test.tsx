@@ -5,7 +5,6 @@ import { WorldsMindBoardFrame } from './WorldsMindBoardFrame.tsx';
 import { WorldsMindLibraryView } from './WorldsMindLibraryView.tsx';
 import {
   filterBoards,
-  labsHandoffHref,
   mindBoardHref,
   mindCopy,
   resolveMindCopy,
@@ -154,15 +153,7 @@ describe('WorldsMindBoardFrame', () => {
     ]);
     expect(html).toContain(mindCopy[locale].apply);
     expect(html).toContain(mindCopy[locale].patchApplied);
-    expect(html).toContain(
-      `href="${labsHandoffHref('ws', 'b1').replaceAll('&', '&amp;')}"`
-    );
+    expect(html).not.toContain(mindCopy[locale].sendToLabs);
     expect(html).toContain('href="/worlds/mind/ws"');
-  });
-
-  it('hands off to the canonical Labs route', () => {
-    expect(labsHandoffHref('ws', 'b1')).toBe(
-      '/worlds/labs?mindWs=ws&mindBoard=b1'
-    );
   });
 });

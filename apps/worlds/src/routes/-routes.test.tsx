@@ -10,7 +10,7 @@ import { edufestHall } from '@tuturuuu/worlds/edufest-hall';
 import { act, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { labsCopy } from '../components/labs/surface-copy.ts';
-import { labsHandoffHref, mindCopy } from '../components/mind/surface-copy.ts';
+import { mindCopy } from '../components/mind/surface-copy.ts';
 import { renderForTest } from '../components/shell/render-for-test.tsx';
 import { toggleWorldsTheme } from '../components/shell/WorldsPreferenceControls.tsx';
 import { studioCopy } from '../components/studio/surface-copy.ts';
@@ -32,7 +32,6 @@ import {
 } from '../lib/worlds-data.ts';
 import { HomePage } from './index.tsx';
 import { labsErrorIssue, LabsPage, Route as LabsRoute } from './labs.index.tsx';
-import { LabsAccessPage } from './labs.request-access.tsx';
 import { MindBoardPage } from './mind.$wsId.boards.$boardId.tsx';
 import { loadMindLibrary, MindLibraryPage } from './mind.$wsId.index.tsx';
 import { StudioPage } from './studio.$wsId.tsx';
@@ -94,22 +93,11 @@ const surfaces: Record<string, Surface> = {
               agents: [],
               economy: null,
               sessions: [],
-              importableBoards: [],
             }
           : null
       }
       selectedServerId={null}
       onSelectServer={noop}
-      onImportBoard={reject}
-    />
-  ),
-  '/labs/request-access': (locale, enabled) => (
-    <LabsAccessPage
-      locale={locale}
-      consolidationEnabled={enabled}
-      status={enabled ? 'none' : null}
-      onSubmit={reject}
-      onRefresh={reject}
     />
   ),
   '/studio/$wsId': (locale, enabled) => (
@@ -135,7 +123,6 @@ const titles = {
   '/mind/$wsId': (locale: 'en' | 'vi') => mindCopy[locale].libraryTitle,
   '/mind/$wsId/boards/$boardId': () => 'Roadmap',
   '/labs': (locale: 'en' | 'vi') => labsCopy[locale].title,
-  '/labs/request-access': (locale: 'en' | 'vi') => labsCopy[locale].accessTitle,
   '/studio/$wsId': (locale: 'en' | 'vi') => studioCopy[locale].title,
 } satisfies Record<keyof typeof surfaces, (locale: 'en' | 'vi') => string>;
 
@@ -268,10 +255,10 @@ describe('route state', () => {
 
 describe('Mind handoff to Labs', () => {
   it.each([undefined, 'team_workspace-1'])(
-    'loads and imports the preselected board for workspace %j',
+    'ignores an old board handoff from workspace %j',
     async (mindWs) => {
       const href = mindWs
-        ? labsHandoffHref(mindWs, 'b1')
+        ? `/worlds/labs?mindWs=${mindWs}&mindBoard=b1`
         : '/worlds/labs?mindBoard=b1';
       const url = new URL(href, 'https://worlds.test');
       url.searchParams.set('server', 's1');
@@ -302,28 +289,20 @@ describe('Mind handoff to Labs', () => {
         agents: [],
         economy: null,
         sessions: [],
-        importableBoards: [{ id: 'b1', title: 'Roadmap' }],
       }));
-      const importMindBoard = vi.fn(async () => {});
       const restore = provideWorldsData({
         ...unavailableWorldsData,
         getLabsWorkspace,
-        importMindBoard,
       });
       try {
         await router.load();
         render(<RouterProvider router={router} />);
-        expect(getLabsWorkspace).toHaveBeenCalledWith('s1', mindWs ?? null);
-        const confirm = document.querySelector<HTMLButtonElement>(
-          '[role="dialog"] button[type="submit"]'
+        expect(getLabsWorkspace).toHaveBeenCalledWith('s1');
+        expect(document.querySelector('[role="dialog"]')).toBeNull();
+        const importButton = [...document.querySelectorAll('button')].find(
+          (button) => button.textContent === labsCopy.en.importBoard
         );
-        expect(confirm?.disabled).toBe(false);
-        await act(async () => confirm?.click());
-        expect(importMindBoard).toHaveBeenCalledExactlyOnceWith(
-          's1',
-          'b1',
-          mindWs
-        );
+        expect(importButton).toBeUndefined();
       } finally {
         restore();
       }
@@ -394,16 +373,12 @@ describe('Mind board actions', () => {
     expect(applyButton(container, copy.apply)).toBeUndefined();
   });
 
-  it('keeps the language when sending the board to Labs', () => {
-    const container = board(reject);
-    expect(
-      [...container.querySelectorAll('a')]
-        .find((link) => link.textContent === mindCopy.vi.sendToLabs)
-        ?.getAttribute('href')
-    ).toBe(`${labsHandoffHref('personal', 'b1')}&lang=vi`);
+  it('offers no Mind handoff to Labs', () => {
+    expect(board(reject).textContent).not.toContain(mindCopy.vi.sendToLabs);
   });
 
   it('turns Labs 403 and unavailable errors into clear page states', () => {
+    expect(labsErrorIssue(new WorldsDataRequestError(401))).toBe('signed-out');
     expect(labsErrorIssue(new WorldsDataRequestError(403))).toBe('forbidden');
     expect(labsErrorIssue(new WorldsDataRequestError(404))).toBe('unavailable');
     expect(labsErrorIssue(new Error('offline'))).toBe('unavailable');
@@ -416,12 +391,23 @@ describe('Mind board actions', () => {
         loadIssue="forbidden"
         selectedServerId={null}
         onSelectServer={noop}
-        onImportBoard={reject}
       />
     );
     expect(heading(forbidden)).toBe(labsCopy.en.accessRequiredTitle);
-    expect(forbidden.querySelector('a')?.getAttribute('href')).toBe(
-      '/worlds/labs/request-access?lang=en'
+    expect(forbidden.querySelector('a')).toBeNull();
+    const signedOut = render(
+      <LabsPage
+        locale="en"
+        consolidationEnabled
+        workspace={null}
+        loadIssue="signed-out"
+        selectedServerId={null}
+        onSelectServer={noop}
+      />
+    );
+    expect(heading(signedOut)).toBe(labsCopy.en.signInTitle);
+    expect(signedOut.querySelector('a')?.getAttribute('href')).toContain(
+      '/worlds/login?nextUrl='
     );
 
     const unavailable = render(
@@ -432,7 +418,6 @@ describe('Mind board actions', () => {
         loadIssue="unavailable"
         selectedServerId={null}
         onSelectServer={noop}
-        onImportBoard={reject}
         onRetry={noop}
       />
     );

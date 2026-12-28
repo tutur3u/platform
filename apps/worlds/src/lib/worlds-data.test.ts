@@ -17,12 +17,9 @@ const mind = vi.hoisted(() => ({
   listMindBoards: vi.fn(),
 }));
 const hive = vi.hoisted(() => ({
-  createHiveMindSimulation: vi.fn(),
   getHiveSnapshot: vi.fn(),
-  getMyHiveAccessRequestStatus: vi.fn(),
   listHiveResearchSessions: vi.fn(),
   listHiveServers: vi.fn(),
-  requestHiveAccess: vi.fn(),
 }));
 const worlds = vi.hoisted(() => ({
   generateWorkspaceWorldDraft: vi.fn(),
@@ -137,24 +134,21 @@ describe('Mind adapter', () => {
 describe('Labs adapter', () => {
   beforeEach(() => {
     hive.listHiveServers.mockResolvedValue({
-      isAdmin: false,
+      isAdmin: true,
       servers: [{ id: 's1', name: 'Alpha', slug: 'alpha', enabled: true }],
     });
     mind.listMindBoards.mockResolvedValue({ boards: [board] });
   });
 
-  it('loads servers and personal Mind boards without a selected server', async () => {
+  it('lists servers without reading Mind boards or loading unselected details', async () => {
     await expect(data.getLabsWorkspace(null)).resolves.toEqual({
       servers: [{ id: 's1', name: 'Alpha' }],
       budget: null,
       economy: null,
       agents: [],
       sessions: [],
-      importableBoards: [{ id: 'b1', title: 'Roadmap' }],
     });
-    expect(mind.listMindBoards).toHaveBeenCalledWith({
-      workspaceId: 'personal',
-    });
+    expect(mind.listMindBoards).not.toHaveBeenCalled();
     expect(hive.getHiveSnapshot).not.toHaveBeenCalled();
   });
 
@@ -191,60 +185,26 @@ describe('Labs adapter', () => {
     expect(hive.getHiveSnapshot).toHaveBeenCalledTimes(1);
   });
 
-  it('imports a board into the selected server only', async () => {
-    await expect(data.importMindBoard(null, 'b1')).rejects.toMatchObject({
-      status: 400,
-    });
-    hive.createHiveMindSimulation.mockResolvedValue({});
-    await data.importMindBoard('s1', 'b1');
-    expect(hive.createHiveMindSimulation).toHaveBeenCalledWith('s1', {
-      boardId: 'b1',
-      workspaceId: 'personal',
-    });
-  });
-
-  it.each([
-    ['../evil', 'personal'],
-    ['%2e%2e', 'personal'],
-    [' ', 'personal'],
-    ['workspace\n', 'personal'],
-    ['team_workspace-1', 'team_workspace-1'],
-    [
-      '443beda5-06cd-4cc5-ab03-fa865f371c41',
-      '443beda5-06cd-4cc5-ab03-fa865f371c41',
-    ],
-  ])(
-    'uses the resolved Mind workspace for listing and importing (%j)',
-    async (mindWs, workspaceId) => {
-      await data.getLabsWorkspace(null, mindWs);
-      expect(mind.listMindBoards).toHaveBeenCalledExactlyOnceWith({
-        workspaceId,
+  it.each([false, undefined, 'true'])(
+    'rejects a non-manager result (%j) before reading details',
+    async (isAdmin) => {
+      hive.listHiveServers.mockResolvedValue({
+        isAdmin,
+        servers: [{ id: 's1' }],
       });
-
-      await data.importMindBoard('s1', 'b1', mindWs);
-      expect(hive.createHiveMindSimulation).toHaveBeenCalledExactlyOnceWith(
-        's1',
-        {
-          boardId: 'b1',
-          workspaceId,
-        }
-      );
+      await expect(data.getLabsWorkspace('s1')).rejects.toMatchObject({
+        status: 403,
+      });
+      expect(hive.getHiveSnapshot).not.toHaveBeenCalled();
+      expect(hive.listHiveResearchSessions).not.toHaveBeenCalled();
+      expect(mind.listMindBoards).not.toHaveBeenCalled();
     }
   );
 
-  it('reports access status and submits trimmed notes', async () => {
-    hive.getMyHiveAccessRequestStatus.mockResolvedValueOnce({
-      hasAccess: true,
-      status: 'none',
-    });
-    await expect(data.getLabsAccess()).resolves.toBe('approved');
-    hive.getMyHiveAccessRequestStatus.mockResolvedValueOnce({
-      hasAccess: false,
-      status: 'pending',
-    });
-    await expect(data.getLabsAccess()).resolves.toBe('pending');
-    await data.requestLabsAccess('   ');
-    expect(hive.requestHiveAccess).toHaveBeenCalledWith({ note: null });
+  it('exposes no import or request operations', () => {
+    expect(data).not.toHaveProperty('importMindBoard');
+    expect(data).not.toHaveProperty('requestLabsAccess');
+    expect(data).not.toHaveProperty('getLabsAccess');
   });
 });
 
@@ -339,8 +299,10 @@ describe('platform data source', () => {
     expect(error.status).toBe(500);
     expect(error.message).not.toContain('mind_boards');
 
-    hive.getMyHiveAccessRequestStatus.mockRejectedValueOnce(new TypeError('x'));
-    await expect(data.getLabsAccess()).rejects.toMatchObject({ status: null });
+    hive.listHiveServers.mockRejectedValueOnce(new TypeError('x'));
+    await expect(data.getLabsWorkspace(null)).rejects.toMatchObject({
+      status: null,
+    });
   });
 });
 
@@ -352,7 +314,7 @@ describe('data source registry', () => {
     const restore = provideWorldsData(data);
     expect(worldsData()).toBe(data);
     restore();
-    await expect(worldsData().getLabsAccess()).rejects.toBeInstanceOf(
+    await expect(worldsData().getLabsWorkspace(null)).rejects.toBeInstanceOf(
       WorldsDataUnavailableError
     );
   });
