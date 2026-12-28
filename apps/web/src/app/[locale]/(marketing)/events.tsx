@@ -15,7 +15,7 @@ type EventType = {
   date: string;
   location: string;
   type: string; // event category — drives the color-coded badge
-  href?: string; // present => renders a "See details" button
+  href?: string; // "See details" link; '' => button disabled until a link is added
 };
 
 const FACEBOOK_PAGE = `https://www.facebook.com/rmit.nct`;
@@ -25,6 +25,7 @@ const TYPE_STYLES: Record<string, string> = {
   Networking: 'bg-violet-500/90 text-white hover:bg-violet-500',
   Workshop: 'bg-sky-500/90 text-white hover:bg-sky-500',
   'Company Tour': 'bg-emerald-500/90 text-white hover:bg-emerald-500',
+  Social: 'bg-pink-500/90 text-white hover:bg-pink-500',
 };
 
 const DEFAULT_TYPE_STYLE =
@@ -89,14 +90,6 @@ const upcomingEvents: EventType[] = [
     location: 'TBA',
     type: 'Competition',
   },
-  {
-    src: '/media/logos/og-image.png',
-    title: 'NCT x SSET Net Company Tour',
-    description: 'Industry talks and networking with our partners.',
-    date: 'TBA',
-    location: 'TBA',
-    type: 'Company Tour',
-  },
 ];
 
 // Past: full info card, each links to its own Facebook post.
@@ -129,6 +122,15 @@ const pastEvents: EventType[] = [
     href: 'https://www.facebook.com/rmit.nct/posts/pfbid0ryErniNpqe3jkdQTksmho5dwpvpHYeex6on4u8nVbfgYgjGHBwQUcmvAGoGJpqcJl',
   },
   {
+    src: '/media/marketing/events/netcompany_company_tour.jpg',
+    title: 'NCT x SSET Net Company Tour',
+    description: 'Industry talks and networking with our partners.',
+    date: '17/12/2026',
+    location: 'Net Company',
+    type: 'Company Tour',
+    href: '', // TODO: add the tour's own post
+  },
+  {
     src: '/media/marketing/events/nct_AI_ws.jpg',
     title: 'AI Prompting Workshops',
     description: 'Hands-on sessions to learn to prompt AI ',
@@ -136,6 +138,15 @@ const pastEvents: EventType[] = [
     location: 'RMIT Campus',
     type: 'Workshop',
     href: FACEBOOK_PAGE, // TODO: replace with the workshop's own post
+  },
+  {
+    src: '/media/marketing/events/sec_santa.jpg',
+    title: 'Secret Santa',
+    description: 'A festive gift exchange for club members.',
+    date: '21/12/2026',
+    location: 'RMIT Campus',
+    type: 'Social',
+    href: '', // TODO: add the event's own post
   },
 ];
 
@@ -225,8 +236,14 @@ function EventCard({
             disabled
             className="mt-4 bg-white/20 text-white disabled:opacity-100"
           >
-            <Clock className="mr-1.5 h-4 w-4" />
-            Coming Soon
+            {event.href === '' ? (
+              'See details'
+            ) : (
+              <>
+                <Clock className="mr-1.5 h-4 w-4" />
+                Coming Soon
+              </>
+            )}
           </Button>
         )}
       </div>
@@ -284,7 +301,12 @@ export default function Events() {
 
       {/* Upcoming bento (no panel) */}
       <div className="grid grid-cols-1 gap-6 md:grid-cols-5">
-        <motion.div {...reveal(0.05)} className="md:col-span-3">
+        <motion.div
+          {...reveal(0.05)}
+          className={
+            upcomingEvents.length > 1 ? 'md:col-span-3' : 'md:col-span-5'
+          }
+        >
           <EventCard event={upcomingEvents[0]!} variant="featured" />
         </motion.div>
         <div className="flex flex-col gap-6 md:col-span-2">
