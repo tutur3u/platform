@@ -1,5 +1,8 @@
 import { autoImplementMethods } from 'next/dist/server/route-modules/app-route/helpers/auto-implement-methods';
-import { routeFamily } from '../../../../../../gateway/src/web-route-table';
+import {
+  routeFamily,
+  webRouteTable,
+} from '../../../../../../gateway/src/web-route-table';
 import { manifest } from '../../../../../../gateway/src/manifest';
 import { createHandler, type Env } from '../../../../../../gateway/src/worker';
 import { serveLabsPage } from '../../../../../../worlds/src/labs-page';
@@ -340,12 +343,22 @@ describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
       for (const method of ['POST', 'PATCH', 'PUT', 'DELETE'])
         expect((await call(path, method)).status).toBe(405);
     }
+    // Only the generic API catch-all owns this path. No Web import handler
+    // should match even when the gateway forwards the request to api-core.
+    const importPath = snapshotPath + '/mind-simulations';
+    expect(routeFamily(importPath, manifest.locales)).toBe('api-core');
     expect(
-      routeFamily(snapshotPath + '/mind-simulations', manifest.locales)
+      routeFamily(importPath, manifest.locales, {
+        ...webRouteTable,
+        routes: webRouteTable.routes.filter(
+          (route) => route.pattern !== '/api/[[...rest]]'
+        ),
+      })
     ).toBe('web-rest');
-    expect(
-      (await call(snapshotPath + '/mind-simulations', 'POST')).status
-    ).toBe(404);
+    const refused = await call(importPath, 'POST');
+    expect(refused.status).toBe(404);
+    if (mode === 'gateway')
+      expect(refused.headers.get('x-gateway-family')).toBe('api-core');
     for (const path of [
       serversPath + '/%00',
       serversPath + '/%zz',
