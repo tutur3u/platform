@@ -407,6 +407,64 @@ describe('queue with disk levels', () => {
     expect(await waiters()).toEqual([]);
   });
 
+  it(
+    'keeps a low fixed-floor waiter out of FIFO after bands turn off',
+    { timeout: 25000 },
+    async () => {
+      await configure({
+        diskBands: { ...bands, lowGiB: 60, resumeGiB: 63, fullGiB: 70 },
+      });
+      const marker = join(home, 'blocked');
+      let fixedProbes = 0;
+      const running = job(touch(marker), async (path) => {
+        if ((await readResourceConfig(home))?.diskBands) return low;
+        fixedProbes++;
+        return diskGate(path, { TTR_RESOURCES_MIN_FREE_GIB: '55' }, volume(52));
+      });
+      try {
+        await until(async () => Boolean((await waiters())[0]?.diskWait));
+        const original = (await waiters())[0]!.diskWait!;
+        await configure({});
+        await until(() => fixedProbes >= 2);
+        const healthy = job('', async () => ({ admit: true, freeGiB: 90 }));
+        try {
+          expect(
+            await Promise.race([healthy, sleep(3000).then(() => 'blocked')])
+          ).toBe(0);
+          expect((await waiters())[0]?.diskWait?.until).toBe(original.until);
+          vi.spyOn(Date, 'now').mockReturnValue(Date.parse(original.until));
+          expect(await running).toBe(75);
+          await expect(readFile(marker)).rejects.toThrow();
+          expect(await waiters()).toEqual([]);
+        } finally {
+          if ((await waiters()).length) process.emit('SIGTERM', 'SIGTERM');
+          await healthy;
+        }
+      } finally {
+        if ((await waiters()).length) process.emit('SIGTERM', 'SIGTERM');
+        await running;
+      }
+    }
+  );
+
+  it('rejects the first successful disk probe returned after expiry', async () => {
+    await configure({ diskBands: bands });
+    const marker = join(home, 'late');
+    let first = true;
+    const running = job(touch(marker), async () => {
+      if (first) {
+        first = false;
+        return low;
+      }
+      const wait = (await waiters())[0]!.diskWait!;
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse(wait.until) + 1);
+      return { admit: true, freeGiB: 90 };
+    });
+    expect(await running).toBe(75);
+    await expect(readFile(marker)).rejects.toThrow();
+    expect(await waiters()).toEqual([]);
+  });
+
   it('can be cancelled while it waits', async () => {
     await configure({ diskBands: bands });
     diskWaitPoll.ms = 60_000;
@@ -483,6 +541,12 @@ describe('queue with disk levels', () => {
     expect(nextDiskWait(first, low, bands, 239 * 60_000)?.since).toBe(
       first.since
     );
+    expect(nextDiskWait(first, low, undefined, 60_000)?.until).toBe(
+      first.until
+    );
+    expect(
+      nextDiskWait(first, low, { ...bands, maxWaitMinutes: 300 }, 60_000)?.until
+    ).toBe(first.until);
     expect(nextDiskWait(first, low, bands, 240 * 60_000)).toBeUndefined();
   });
 });

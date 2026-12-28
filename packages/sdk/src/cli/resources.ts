@@ -265,7 +265,7 @@ async function dispatchResourcesCommand(argv: string[]) {
     // An unreadable config is reported below; until then the fixed floor holds.
     const bypassBands = bypass ? activeBands : undefined;
     const trusted =
-      !shim && bypass ? trivialExecutable(name, shellEnv) : undefined;
+      !shim && bypassBands ? trivialExecutable(name, shellEnv) : undefined;
     if (
       bypass &&
       (await bypassDiskBlocked(

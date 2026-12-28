@@ -177,11 +177,14 @@ export type DiskWait = z.infer<typeof diskWaitSchema>;
 export function nextDiskWait(
   previous: DiskWait | undefined,
   gate: { reason: string; freeGiB?: number; resumeGiB?: number },
-  bands: DiskBands,
+  bands: DiskBands | undefined,
   now = Date.now()
 ): DiskWait | undefined {
   const since = previous?.since ?? new Date(now).toISOString();
-  const until = Date.parse(since) + bands.maxWaitMinutes * 60_000;
+  // The original deadline survives changes to the machine's disk policy.
+  const until = previous
+    ? Date.parse(previous.until)
+    : now + (bands?.maxWaitMinutes ?? 0) * 60_000;
   if (now >= until) return undefined;
   return {
     since,
