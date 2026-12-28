@@ -89,6 +89,8 @@ if (
 ) {
   const [which, destination, ...rest] = process.argv.slice(2);
   if (!destination || rest.length)
-    throw new Error('Usage: build.mjs packs|downloads|desktop|nightly <folder>');
+    throw new Error(
+      'Usage: build.mjs packs|downloads|desktop|nightly <folder>'
+    );
   console.log(await build(which, resolve(destination)));
 }

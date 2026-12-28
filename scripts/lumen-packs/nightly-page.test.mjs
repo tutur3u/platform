@@ -18,11 +18,16 @@ function request(path, data, size = 123, method = 'GET') {
   const NIGHTLY = {
     async get(key) {
       assert.equal(key, 'current/latest.json');
-      return data && Response.json(data);
+      return (
+        data && {
+          size: new TextEncoder().encode(JSON.stringify(data)).length,
+          json: async () => data,
+        }
+      );
     },
     async head(key) {
       assert.equal(key, 'fixed/1.2.3/' + IMAGE);
-      return { size };
+      return size === null ? null : { size };
     },
   };
   return worker.fetch(new Request(base + path, { method }), { NIGHTLY });
@@ -52,6 +57,7 @@ for (const [path, lang, warning] of [
     for (const [data, size, status] of [
       [null, 123, 200],
       [valid, 0, 503],
+      [valid, null, 503],
       [{ ...valid, version: '1.2.3-beta' }, 123, 503],
       [{ ...valid, macos: '<script>' }, 123, 503],
       [{ ...valid, app: 'com.tuturuuu.desktop' }, 123, 503],
@@ -66,3 +72,23 @@ for (const [path, lang, warning] of [
     }
   });
 }
+
+test('reject oversized listings before parsing them', async () => {
+  let parsed = false;
+  const response = await worker.fetch(new Request(base), {
+    NIGHTLY: {
+      async get() {
+        return {
+          size: 16385,
+          async json() {
+            parsed = true;
+            return valid;
+          },
+        };
+      },
+    },
+  });
+  assert.equal(response.status, 503);
+  assert.equal(parsed, false);
+  assert.ok(!(await response.text()).includes('.dmg'));
+});
