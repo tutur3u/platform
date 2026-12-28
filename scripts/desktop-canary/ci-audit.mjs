@@ -5,12 +5,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { pin as driverPin } from './driver/bundle.mjs';
+import { DEVICE, DEVICE_ID } from './native/device.mjs';
 import { buildNumber, engine } from './ci-pin.mjs';
 import {
   AGE,
   AGE_ENTITLEMENTS,
   AGE_ID,
   assertReceiver,
+  verifyReceiverPins,
   enabled,
 } from './receiver-material.mjs';
 import {
@@ -114,6 +116,7 @@ async function inspectBundle(app, phase) {
     stage = 'developer-id-gate';
     assertGate(read('dist/main/this-mac/gate.js'));
     stage = 'owner-receiver';
+    verifyReceiverPins(app, info, phase === 'signed');
     assertReceiver(app, phase, read('dist/main/private-update/owner.js'));
     stage = 'configuration';
     const config = read('dist/main/config.js');
@@ -154,7 +157,12 @@ async function inspectBundle(app, phase) {
       for (const [file, id] of [
         [app, IDENTIFIER],
         [join(app, ENGINE), ENGINE_IDENTIFIER],
-        ...(enabled ? [[join(app, AGE), AGE_ID]] : []),
+        ...(enabled
+          ? [
+              [join(app, AGE), AGE_ID],
+              [join(app, DEVICE), DEVICE_ID],
+            ]
+          : []),
       ]) {
         const rule = [
           'anchor apple generic',

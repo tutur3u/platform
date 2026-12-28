@@ -111,7 +111,12 @@ async function passed(read, run, required) {
 
 // Only walk first parents of the protected event commit. A run on a merged
 // branch, or an older success followed by a failing rerun, cannot qualify.
-export async function greenSource(read, tip, exact = false) {
+export async function greenSource(
+  read,
+  tip,
+  exact = false,
+  allowPending = false
+) {
   assert.match(tip, sha);
   const histories = await Promise.all(
     [...checks.keys()].map((file) => history(read, file, exact ? tip : null))
@@ -134,6 +139,28 @@ export async function greenSource(read, tip, exact = false) {
       if (results.every(Boolean)) return source;
     }
     source = parents.get(source);
+  }
+  // A pending tip must not hide a verified first parent. Defer only when
+  // the search found no eligible source and the tip has valid pending work.
+  if (allowPending) {
+    let pending = false;
+    for (const [index, names] of [...checks.values()].entries()) {
+      const run = histories[index].get(tip);
+      if (
+        run &&
+        ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(
+          run.status
+        ) &&
+        run.conclusion === null &&
+        Number.isSafeInteger(run.run_attempt) &&
+        run.run_attempt > 0
+      ) {
+        pending = true;
+      } else if (!(await passed(read, run, names))) {
+        throw new Error('Missing or failed pinned Canary checks');
+      }
+    }
+    if (pending) return null;
   }
   throw new Error('No verified main source in the available history');
 }

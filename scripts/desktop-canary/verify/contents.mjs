@@ -75,6 +75,7 @@ export async function assertFiles(
   );
   const wanted = new Set([...list.trimEnd().split('\n'), ...OURS]);
   if (receiver && !withoutEngine) {
+    wanted.add('Contents/Resources/updates/device.node');
     wanted.add('Contents/Resources/updates/age');
     wanted.add('Contents/Resources/updates/owner.json');
   }

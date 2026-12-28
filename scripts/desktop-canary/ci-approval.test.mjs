@@ -27,6 +27,8 @@ import {
   signedApp,
   snapshotArchive,
 } from './ci-approval.mjs';
+import { admit, recheckSource } from './ci-main.mjs';
+import { greenFixture } from './green-fixture.mjs';
 import { ownerRecipient } from './ci-transport.mjs';
 import {
   checkConfig,
@@ -461,4 +463,75 @@ test('inspection and encryption share the measured private copy', (t) => {
   assert.throws(() =>
     snapshotArchive(original, join(dir, 'other'), hash('approved'))
   );
+});
+
+test('admit, authorize sealing and sign an offer for the pinned green parent as main advances', async (t) => {
+  const { env, cipher, event } = release(t);
+  const dispatch = 'e'.repeat(40);
+  const clock = {
+    ...env,
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_SHA: dispatch,
+    CANARY_EXPECTED_SHA: dispatch,
+    CANARY_CLOCK: 'true',
+    CANARY_CLOCK_ENABLED: 'true',
+    CANARY_DISPATCH: 'true',
+    CANARY_PUBLIC_VERSION: '',
+    CANARY_UPDATE_TEST: 'false',
+  };
+  let current = dispatch;
+  const checks = greenFixture(dispatch, event.source, 'c'.repeat(40), (run) => {
+    if (run.head_sha === dispatch)
+      Object.assign(run, { status: 'queued', conclusion: null });
+  });
+  const read = async (path) => {
+    if (path === 'branches/main')
+      return { name: 'main', protected: true, commit: { sha: current } };
+    if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/'))
+      return {
+        workflow_runs: [{ id: Number(env.GITHUB_RUN_ID) }],
+        total_count: 1,
+      };
+    if (path.startsWith('compare/')) {
+      const [from, to] = path.slice(8).split('...');
+      assert.ok([dispatch, event.source].includes(from));
+      assert.ok([dispatch, current].includes(to));
+      return {
+        status: 'ahead',
+        merge_base_commit: { sha: from },
+        behind_by: 0,
+        files: [{ filename: 'docs/news.md' }],
+      };
+    }
+    if (current !== dispatch && path.startsWith('actions/workflows/'))
+      assert.ok(path.endsWith('&head_sha=' + event.source));
+    return checks(path);
+  };
+  const selected = await admit(clock, read);
+  assert.equal(selected.decision, 'selected');
+  assert.equal(selected.source, event.source);
+  for (const job of ['canary-sign', 'canary-approval']) {
+    current = (job === 'canary-sign' ? '1' : '2').repeat(40);
+    const stage = { ...clock, GITHUB_JOB: job, CANARY_SOURCE: selected.source };
+    await recheckSource(stage, read);
+    if (job === 'canary-sign')
+      authorizeSeal(stage, hash('policy'), hash('age'));
+    else {
+      const { bytes, signature } = approval(stage, cipher, time);
+      assert.equal(
+        approved(bytes, signature, env.CANARY_APPROVAL_PUBLIC, 'arm64', time)
+          .source,
+        selected.source
+      );
+      assert.throws(() =>
+        approval({ ...stage, CANARY_SOURCE: dispatch }, cipher, time)
+      );
+    }
+    for (const bad of [
+      { CANARY_CLOCK: 'false', CANARY_CLOCK_ENABLED: 'false' },
+      { CANARY_EXPECTED_SHA: selected.source },
+      { CANARY_SOURCE: '' },
+    ])
+      assert.throws(() => authorize({ ...stage, ...bad }, job));
+  }
 });

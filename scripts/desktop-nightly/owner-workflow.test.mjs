@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertSignerAbsent } from '../desktop-canary/signed-trial/run.mjs';
 import {
+  admit as admitSource,
   checkMain,
   shouldBuild,
   verifyProgression,
@@ -60,6 +61,24 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
     assert.equal(run(step, { github: { ...github, run_attempt: 2 } }), false);
   }
   assert.equal(run(upload, { steps: {} }), false);
+  const overridden = { ...vars, CANARY_CLOCK_ENABLED: 'true' };
+  const admission = admit.match(/^    if: (.+)$/mu)[1];
+  for (const condition of [admission, gate]) {
+    assert.equal(run(condition, { vars: overridden }), false);
+    assert.equal(
+      run(condition, {
+        vars: overridden,
+        inputs: { ...inputs, canary_clock: true },
+      }),
+      true
+    );
+  }
+  assert.equal(
+    run(admission, {
+      vars: { ...overridden, CANARY_OWNER_ENABLED: 'false' },
+    }),
+    true
+  );
   assert.equal(
     run(gate, {
       github: { ...github, event_name: 'schedule' },
@@ -134,6 +153,24 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
 });
 
 test('only the exact encrypted owner artifact reaches the approval job', () => {
+  const signing = sign.split('\n      - ');
+  assert.ok(
+    signing.some(
+      (step) =>
+        step.includes('id: inspect-receiver\n') &&
+        step.includes('ci-sign.mjs inspect')
+    )
+  );
+  assert.equal(workflow.match(/CANARY_DEVICE_SHA256:/gu).length, 1);
+  assert.ok(
+    signing.some(
+      (step) =>
+        step.includes('ci-sign.mjs sign') &&
+        step.includes(
+          'CANARY_DEVICE_SHA256: ${{ steps.inspect-receiver.outputs.device_sha256 }}'
+        )
+    )
+  );
   assert.match(approval, /^    environment: desktop-owner-approval$/mu);
   assert.match(withdraw, /^    environment: desktop-owner-withdraw$/mu);
   assert.match(
@@ -223,6 +260,25 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
     CANARY_FEED_REPLACE: 'true',
     CANARY_OWNER_ENABLED: 'true',
   };
+  const clock = {
+    ...env,
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    CANARY_CLOCK: 'true',
+    CANARY_CLOCK_ENABLED: 'true',
+    CANARY_EXPECTED_SHA: sha,
+    CANARY_PUBLIC_VERSION: '',
+  };
+  for (const change of [
+    { CANARY_CLOCK_ENABLED: 'false' },
+    { CANARY_OWNER_ENABLED: 'false' },
+    { CANARY_EXPECTED_SHA: 'other' },
+    { CANARY_PUBLIC_VERSION: '1.0.0' },
+    { GITHUB_RUN_ATTEMPT: '2' },
+  ])
+    await assert.rejects(
+      admitSource({ ...clock, ...change }, () => assert.fail()),
+      /pinned main/
+    );
   const read =
     (conclusion, assisted = false) =>
     async (path) => {
@@ -280,6 +336,7 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
             name: 'canary-sign',
             conclusion: 'success',
             steps: [
+              { name: 'Record Canary source ' + sha, conclusion: 'success' },
               {
                 name: 'Verify the signed ZIP and encrypt for one device',
                 conclusion: 'success',
@@ -301,6 +358,7 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
       };
     };
   for (const key of [
+    'CANARY_CLOCK_ENABLED',
     'CANARY_OWNER_ENABLED',
     'CANARY_OWNER_RECEIVER',
     'CANARY_FEED_REPLACE',
@@ -458,6 +516,7 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
   }
   for (const status of ['failure', 'cancelled'])
     await assert.rejects(shouldBuild(env, read(status)), /Reconcile/);
+  assert.equal(await shouldBuild(clock, read('success')), false);
   assert.equal(await shouldBuild(env, read('success')), false);
 });
 
@@ -498,6 +557,7 @@ test('signed fixtures run alone on a protected manual dispatch', () => {
     );
   for (const inputs of [
     { canary: true },
+    { canary_clock: true },
     { withdraw_owner: true },
     { signed_trial: false },
     { public_version: '1.0.0' },
@@ -550,8 +610,17 @@ test('trial cleanup refuses a residual signing input even without a trial direct
 });
 test('a trial cannot displace a pending withdrawal or scheduled build', () => {
   const group = workflow.match(/^  group: (.+)$/mu)[1];
-  const select = (inputs, event_name = 'workflow_dispatch') =>
-    expressions.evaluateExpression(group, { inputs, github: { event_name } });
+  const run = expressions.evaluateExpression;
+  const select = (inputs, event_name = 'workflow_dispatch', vars = {}) =>
+    run(group, { inputs, github: { event_name }, vars });
+  const vars = { CANARY_CLOCK_ENABLED: 'true' };
+  assert.equal(select({}, 'schedule', vars), 'desktop-suppressed-schedule');
+  const inputs = { canary: true, canary_clock: true };
+  const dispatch = select(inputs, 'workflow_dispatch', vars);
+  assert.equal(dispatch, 'desktop-private-canary');
+  const marker = admit.match(/- name: (.+)/u)[1];
+  assert.equal(run(marker, { inputs }), 'Reserve Canary clock slot');
+  assert.equal(run(marker, { inputs: {} }), 'Verify Canary admission');
   assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
   assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
   assert.equal(select({}, 'schedule'), 'desktop-private-canary');
@@ -583,4 +652,40 @@ test('a verified receiver requires strict advancement from the prior source', as
       verifyProgression(env, read),
       /Offer must advance main/
     );
+});
+
+test('clock admission excludes the GitHub schedule and emits exactly one decision', () => {
+  for (const job of [admit, sign, approval]) {
+    assert.ok(job.includes('CANARY_CLOCK: ${{ inputs.canary_clock }}'));
+    assert.ok(
+      job.includes('CANARY_CLOCK_ENABLED: ${{ vars.CANARY_CLOCK_ENABLED }}')
+    );
+  }
+  const gate = admit.match(/^    if: (.+)$/mu)[1];
+  const evaluate = (expression, event_name, enabled, decision) =>
+    expressions.evaluateExpression(expression, {
+      vars: { CANARY_CLOCK_ENABLED: enabled },
+      github: { event_name },
+      inputs: {
+        canary: event_name === 'workflow_dispatch',
+        canary_clock: event_name === 'workflow_dispatch',
+      },
+      steps: { main: { outputs: { decision } } },
+    });
+  assert.equal(evaluate(gate, 'schedule', 'true'), false);
+  assert.equal(evaluate(gate, 'schedule', 'false'), true);
+  assert.equal(evaluate(gate, 'workflow_dispatch', 'true'), true);
+  const signals = [
+    ...admit.matchAll(/- name: Canary clock (\w+)\n        if: (.+)/gu),
+  ];
+  for (const decision of ['pending', 'selected', 'unchanged']) {
+    assert.deepEqual(
+      signals
+        .filter(([, , condition]) =>
+          evaluate(condition, 'workflow_dispatch', 'true', decision)
+        )
+        .map(([, name]) => name),
+      [decision]
+    );
+  }
 });

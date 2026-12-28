@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import type { MenuItemConstructorOptions } from 'electron';
+import type { BaseWindow, MenuItemConstructorOptions } from 'electron';
+import { hasQuestion, isLocked, whileOpen } from '../lock/state.ts';
+import { enrollIdentity } from './device.ts';
 import type { Switches } from './policy.ts';
 import { directory, preferences, read } from './stage.ts';
 
@@ -36,7 +39,8 @@ export function items(
   root: string,
   vi: boolean,
   error: boolean,
-  change: (settings: Switches) => void
+  change: (settings: Switches) => void,
+  enroll?: () => void
 ): MenuItemConstructorOptions[] {
   const prefs = preferences(root);
   const toggle = (
@@ -57,6 +61,11 @@ export function items(
     ),
     toggle('prompt', vi ? 'Hỏi trước khi cài đặt' : 'Ask before installing'),
   ];
+  if (enroll)
+    submenu.push({
+      label: vi ? 'Đăng ký máy Mac này…' : 'Enroll this Mac…',
+      click: enroll,
+    });
   if (
     error ||
     (Object.values(prefs).some(Boolean) && overdue(root, Date.now()))
@@ -73,4 +82,59 @@ export function items(
     });
   }
   return [{ label: vi ? 'Cập nhật Canary' : 'Canary Updates', submenu }];
+}
+
+// Enrollment is local. Only public values are displayed for independent
+// verification. Neither consent nor enrollment changes the update switches.
+export async function enrollDevice(
+  window: BaseWindow,
+  vi: boolean,
+  current: () => boolean
+) {
+  try {
+    if (isLocked() || hasQuestion() || !current()) return;
+    const { dialog } = createRequire(import.meta.url)(
+      'electron'
+    ) as typeof import('electron');
+    const consent = await whileOpen(async (signal) => {
+      const answer = await dialog.showMessageBox(window, {
+        type: 'question',
+        defaultId: 0,
+        cancelId: 0,
+        signal,
+        message: vi
+          ? 'Đăng ký máy Mac này để nhận bản cập nhật Canary?'
+          : 'Enroll this Mac for Canary updates?',
+        detail: vi
+          ? 'Ứng dụng sẽ tạo hoặc dùng lại hai khóa trong Chuỗi khóa đăng nhập để tải và giải mã bản cập nhật. Chỉ các khóa công khai được hiển thị. Bạn cần xác minh riêng để cấp quyền truy cập.'
+          : 'The app will create or reuse two keys in your login Keychain to download and decrypt updates. Only public keys will be shown. Access requires separate verification.',
+        buttons: vi ? ['Hủy', 'Đăng ký'] : ['Cancel', 'Enroll'],
+      });
+      return answer.response === 1;
+    }, false);
+    if (!consent || isLocked() || hasQuestion() || !current()) return;
+    let detail: string;
+    try {
+      const { deployKey, recipient } = enrollIdentity();
+      detail = deployKey + '\n\n' + recipient;
+    } catch {
+      detail = vi
+        ? 'Không thể xác minh danh tính của máy Mac này. Hãy kiểm tra lại trước khi tiếp tục.'
+        : 'Couldn’t verify this Mac’s identity. Check enrollment before continuing.';
+    }
+    if (!current() || hasQuestion()) return;
+    await whileOpen(async (signal) => {
+      await dialog.showMessageBox(window, {
+        type: 'info',
+        signal,
+        message: vi
+          ? 'Khóa công khai của máy Mac này'
+          : 'This Mac’s public keys',
+        detail,
+        buttons: [vi ? 'Đóng' : 'Close'],
+      });
+    }, undefined);
+  } catch {
+    // A closed window or interrupted dialog cannot grant consent.
+  }
 }

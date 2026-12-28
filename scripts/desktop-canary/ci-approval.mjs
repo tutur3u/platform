@@ -83,7 +83,8 @@ export function authorize(env, job) {
           env.CANARY_DISPATCH === 'true' &&
           env.CANARY_UPDATE_TEST === 'false' &&
           env.CANARY_EXPECTED_SHA === env.GITHUB_SHA &&
-          env.CANARY_SOURCE === env.GITHUB_SHA))
+          (env.CANARY_CLOCK === 'true' ||
+            env.CANARY_SOURCE === env.GITHUB_SHA)))
   );
   if (job === 'canary-approval')
     requireOwner(

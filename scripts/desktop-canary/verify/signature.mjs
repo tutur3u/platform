@@ -11,6 +11,7 @@ import {
   parsePlist,
   readPlist,
 } from './app-info.mjs';
+import { DEVICE, DEVICE_ID } from '../native/device.mjs';
 import { DATABASE_MODULE, ENGINE } from './contents.mjs';
 
 export const TEAM = '8H6TTBD6T8';
@@ -143,9 +144,20 @@ export async function assertSignatures(
   for (const [path, grants] of [
     ...ofApp.map((path) => [path, GRANTS]),
     [join(app, ENGINE), ENGINE_GRANTS],
-    ...(receiver ? [[join(app, 'Contents/Resources/updates/age'), {}]] : []),
+    ...(receiver
+      ? [
+          [join(app, 'Contents/Resources/updates/age'), {}],
+          [join(app, DEVICE), {}],
+        ]
+      : []),
   ]) {
     assertOurs(path);
+    if (receiver && (path === app || path === join(app, DEVICE)))
+      assertRequirement(
+        show(path, '-r-').stdout,
+        team,
+        path === app ? IDENTIFIER : DEVICE_ID
+      );
     const xml = show(path, '--entitlements', '-', '--xml').stdout;
     assertSignedEntitlements(xml);
     if (!isDeepStrictEqual(parse(xml), grants))
