@@ -46,6 +46,7 @@ test('Settings remembers language and theme across a fresh offline launch', asyn
   expect(screen.getByTestId('language-vi')).toBeSelected();
   await press('demoSignIn');
   await screen.findByTestId('report-' + reportId);
+  expect(screen.getByText('Con đọc tự tin.')).toBeOnTheScreen();
   expect(screen.queryByTestId('demoNotice')).toBeNull();
   await press('accountMenu');
   expect(screen.getByText(/parent@example.test/)).toBeOnTheScreen();
@@ -53,4 +54,15 @@ test('Settings remembers language and theme across a fresh offline launch', asyn
   await press('confirmSignOut');
   await screen.findByTestId('demoEnter');
   expect(await services.auth.accessToken()).toBeNull();
+});
+
+test('the sample text follows a language change after entering', async () => {
+  jest.mocked(SecureStore.getItem).mockReturnValue(null);
+  await launch();
+  await press('demoEnter');
+  expect(await screen.findByText('Reads with confidence.')).toBeOnTheScreen();
+  await press('accountMenu');
+  await press('language-vi');
+  await press('settingsBack');
+  expect(await screen.findByText('Con đọc tự tin.')).toBeOnTheScreen();
 });
