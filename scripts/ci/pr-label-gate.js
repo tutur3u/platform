@@ -218,7 +218,45 @@ function protectedTriggerDigest(file, on) {
     .slice(0, 16);
 }
 
+// Remove these three temporary diagnostics and their exception by 15 January 2027.
+const DESKTOP_DIAGNOSTICS = Object.freeze({
+  'desktop-intel-diagnostic.yaml': 'intel',
+  'desktop-linux-diagnostic.yaml': 'package',
+  'desktop-windows-diagnostic.yaml': 'build',
+});
+
+function isDesktopDiagnostic(file, workflow) {
+  if (!Object.hasOwn(DESKTOP_DIAGNOSTICS, file)) return false;
+  const id = DESKTOP_DIAGNOSTICS[file];
+  const job = workflow.jobs?.[id];
+  const events = workflow.on ?? {};
+  const pr = events.pull_request;
+  return (
+    !!job &&
+    Object.keys(workflow.jobs).length === 1 &&
+    Object.keys(events).length === 2 &&
+    Object.hasOwn(events, 'workflow_dispatch') &&
+    JSON.stringify(pr?.types) === '["labeled"]' &&
+    JSON.stringify(pr?.paths) ===
+      JSON.stringify(['.github/workflows/' + file]) &&
+    job.if ===
+      `github.repository == 'tutur3u/platform' && github.run_attempt == '1' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha) || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.label.name == 'desktop-diagnostic' && contains(github.event.pull_request.labels.*.name, 'desktop-diagnostic')))` &&
+    JSON.stringify(workflow.permissions) === '{"contents":"read"}' &&
+    !Object.hasOwn(job, 'permissions') &&
+    !Object.hasOwn(job, 'environment') &&
+    !Object.hasOwn(job, 'strategy') &&
+    !Object.hasOwn(job, 'uses') &&
+    job['timeout-minutes'] === 25 &&
+    workflow.concurrency?.group ===
+      (id === 'package' ? 'desktop-linux-x64-diagnostic' : file.slice(0, -5)) &&
+    workflow.concurrency?.['cancel-in-progress'] === false &&
+    !/\bsecrets\b|github\s*(?:\.\s*token|\[)/iu.test(JSON.stringify(workflow))
+  );
+}
+
 module.exports = {
+  DESKTOP_DIAGNOSTICS,
+  isDesktopDiagnostic,
   labelExpressionToJs,
   ADMISSION_PR_WORKFLOWS,
   REUSABLE_GATED_WORKFLOWS,

@@ -1,0 +1,50 @@
+name: Desktop Intel diagnostic
+on:
+  pull_request:
+    types: [labeled]
+    paths:
+      - '.github/workflows/desktop-intel-diagnostic.yaml'
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Reviewed main commit
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: desktop-intel-diagnostic
+  cancel-in-progress: false
+jobs:
+  intel:
+    if: >-
+      github.repository == 'tutur3u/platform' && github.run_attempt == '1' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha) || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.label.name == 'desktop-diagnostic' && contains(github.event.pull_request.labels.*.name, 'desktop-diagnostic')))
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - name: Require a native hosted Intel Mac
+        env:
+          HOST: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$HOST" = github-hosted
+          test "$RUNNER_ARCH" = X64
+          test "$(uname -m)" = x86_64
+          test "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 0
+          sw_vers
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/desktop/app
+            apps/lumen/app
+            scripts/desktop-targets/intel
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          architecture: x64
+          package-manager-cache: false
+      - name: Compile and inspect without launching or uploading
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: bash scripts/desktop-targets/intel/diagnose.sh

@@ -1,0 +1,42 @@
+name: Diagnose Tuturuuu Linux x64 packaging
+run-name: Linux x64 diagnostic at ${{ inputs.expected_sha }}
+on:
+  pull_request:
+    types: [labeled]
+    paths:
+      - '.github/workflows/desktop-linux-diagnostic.yaml'
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full commit on main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-linux-x64-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: >-
+      github.repository == 'tutur3u/platform' && github.run_attempt == '1' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha) || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.label.name == 'desktop-diagnostic' && contains(github.event.pull_request.labels.*.name, 'desktop-diagnostic')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/desktop/app
+            apps/lumen/app
+            scripts/desktop-targets/linux
+            scripts/lumen-release
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build and inspect one unsigned Linux directory
+        run: bash scripts/desktop-targets/linux/diagnose.sh

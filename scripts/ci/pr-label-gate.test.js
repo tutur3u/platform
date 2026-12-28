@@ -7,6 +7,7 @@ const {
   renderTemplate,
 } = require('./github-expression-test-helper');
 const {
+  DESKTOP_DIAGNOSTICS,
   ADMISSION_PR_WORKFLOWS,
   REUSABLE_GATED_WORKFLOWS,
   ALWAYS_ON_PR_WORKFLOWS,
@@ -344,6 +345,7 @@ test('the gate admits only ready-for-ci PRs and never gates other events', () =>
 test('every PR-reachable workflow is classified exactly once', () => {
   const classified = [
     ...HEAVY_PR_WORKFLOWS,
+    ...Object.keys(DESKTOP_DIAGNOSTICS),
     ...ADMISSION_PR_WORKFLOWS,
     ...ALWAYS_ON_PR_WORKFLOWS,
     ...PAUSED_PR_WORKFLOWS,
