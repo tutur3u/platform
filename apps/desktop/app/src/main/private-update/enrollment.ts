@@ -2,8 +2,8 @@ export type UpdateBlock = 'chooser' | 'draft' | 'computer' | 'engine';
 
 const messages = {
   window: [
-    'Open the main Canary window to enroll this Mac.',
-    'Mở cửa sổ chính của Canary để đăng ký máy Mac này.',
+    'Enrollment could not start because the main window was closed.',
+    'Không thể bắt đầu đăng ký vì lúc đó cửa sổ chính đã đóng.',
   ],
   busy: [
     'Wait for the current update check or enrollment to finish.',
@@ -14,12 +14,12 @@ const messages = {
     'Canary chưa xác nhận khởi động thành công.',
   ],
   locked: [
-    'Unlock Canary to enroll this Mac.',
-    'Mở khóa Canary để đăng ký máy Mac này.',
+    'Enrollment could not start while Canary was locked.',
+    'Không thể bắt đầu đăng ký vì lúc đó Canary đang khóa.',
   ],
   question: [
-    'Answer the open dialog before enrolling this Mac.',
-    'Trả lời hộp thoại đang mở trước khi đăng ký máy Mac này.',
+    'Enrollment could not start while another dialog was open.',
+    'Không thể bắt đầu đăng ký vì lúc đó một hộp thoại khác đang mở.',
   ],
   chooser: [
     'Choose how to start Canary before enrolling this Mac.',
