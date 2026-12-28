@@ -31,12 +31,6 @@ export function mindBoardHref(wsId: string, boardId: string) {
   return `${mindLibraryHref(wsId)}/boards/${encodeURIComponent(boardId)}`;
 }
 
-/** Opens Labs with this board preselected in the Mind import dialog. */
-export function labsHandoffHref(wsId: string, boardId: string) {
-  const search = new URLSearchParams({ mindWs: wsId, mindBoard: boardId });
-  return `${labsHref}?${search}`;
-}
-
 export type MindBoardSummary = {
   id: string;
   title: string;

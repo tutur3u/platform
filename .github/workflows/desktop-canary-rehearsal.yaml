@@ -1,0 +1,41 @@
+name: Private Canary continuity rehearsal
+
+# Runs the setup of the continuity check up to the first app start, with a
+# throwaway keychain and invented data. No secret or environment is available.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths:
+      - .github/workflows/desktop-canary-rehearsal.yaml
+      - scripts/desktop-canary/continuity.mjs
+      - scripts/desktop-canary/hosted-ui.swift
+      - scripts/desktop-canary/ci-transport.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    if: (github.repository == 'tutur3u/platform' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare observer and pinned age
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          /usr/bin/xcrun swiftc -target arm64-apple-macos14.0 scripts/desktop-canary/hosted-ui.swift -o "$RUNNER_TEMP/observe"
+          node scripts/desktop-canary/ci-transport.mjs tool
+      - name: Rehearse the setup
+        run: node scripts/desktop-canary/continuity.mjs rehearse

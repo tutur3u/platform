@@ -87,4 +87,4 @@ jobs:
                 WORLDS_FIXTURE_CERT="$5/cert.pem" WORLDS_FIXTURE_KEY="$5/key.pem" \
                 bun apps/web/e2e/worlds-browser/run.ts </dev/null 2>/dev/null
             ' worlds "$outer" "$(id -u)" "$(id -g)" "$bun_dir" "$home" "$sha" | \
-            sed -n -E '/^Fixture failed at (isolation|browser|origin|restart|password|join|visitor|switch|consent|expiry|logout-all)$/p'
+            sed -n -E '/^Fixture failed at (isolation|browser|origin|restart|password|join|visitor|anonymous|sibling|foreign|switch|consent|expiry|logout-all)(-response)?$/p'

@@ -144,6 +144,7 @@
   "apps/whiteboards/src/app/": ["apps/desktop"],
   "apps/wiki/src/app/": ["apps/desktop"],
   "apps/workspace/src/app/": ["apps/desktop"],
+  "apps/worlds/src/labs-page": ["apps/web"],
   "apps/worlds/src/labs-simulation/": ["apps/database"],
   "packages/hive-ui/src/components/hive/": ["packages/ui"],
   "packages/internal-api/src/": [

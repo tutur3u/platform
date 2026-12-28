@@ -89,12 +89,15 @@ async function run() {
   async function denied(page: Page, binding: string, expected = 401) {
     const before = stats.calls;
     const index = stats.refusals.length;
+    const scenario = stage;
     await socket(page, binding, false);
+    stage = scenario + '-response';
     check(
       stats.calls === before &&
         stats.refusals.length === index + 1 &&
         stats.refusals[index] === expected
     );
+    stage = scenario;
   }
   try {
     const key = new X509Certificate(
@@ -178,10 +181,12 @@ async function run() {
       const anonymous = await visitor.newPage();
       await anonymous.goto(origin + '/worlds/explore');
       check((await visitor.cookies()).length === 0);
+      stage = 'anonymous';
       await denied(anonymous, first);
       await visitor.close();
 
       // A same-site sibling keeps the session cookie but changes Origin.
+      stage = 'sibling';
       const foreign = await context.newPage();
       const sibling = 'https://outside.tuturuuu.com/';
       await foreign.route(sibling, (route) =>
@@ -191,6 +196,8 @@ async function run() {
         })
       );
       await foreign.goto(sibling);
+      check(foreign.url() === sibling);
+      stage = 'foreign';
       await denied(foreign, first, 403);
       await foreign.close();
 

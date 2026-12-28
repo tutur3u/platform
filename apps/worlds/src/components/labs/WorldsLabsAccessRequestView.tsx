@@ -109,6 +109,11 @@ export function WorldsLabsAccessRequestView({
           {status === 'approved' && (
             <span className="text-sm">{copy.accessApprovedHint}</span>
           )}
+          {status === 'pending' && (
+            <span className="text-muted-foreground text-sm">
+              {copy.accessPendingHint}
+            </span>
+          )}
           {status === 'rejected' && (
             <span className="text-muted-foreground text-sm">
               {copy.accessRejectedHint}
