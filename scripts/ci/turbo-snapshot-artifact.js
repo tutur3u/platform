@@ -51,3 +51,16 @@ async function download(env, dir, send = fetch, unzip = execFileSync) {
 }
 
 module.exports = { download };
+
+async function fetchBaseline(env) {
+  const { policy } = require('./turbo-snapshot');
+  const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  if (!policy(env, event)) return;
+  await download(env, path.join('.turbo', 'snapshot-main'));
+}
+
+if (require.main === module) {
+  fetchBaseline(process.env).catch(() =>
+    console.warn('No usable Turbo baseline.')
+  );
+}

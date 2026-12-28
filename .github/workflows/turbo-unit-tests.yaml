@@ -679,9 +679,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SNAPSHOT_FAMILY: ${{ matrix.family }}
-          SNAPSHOT_PHASE: fetch
           SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
-        run: node scripts/ci/turbo-snapshot.js
+        run: node scripts/ci/turbo-snapshot-artifact.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: turbo-baseline-${{ matrix.family }}-${{ github.run_attempt }}

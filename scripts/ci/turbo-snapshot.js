@@ -407,20 +407,9 @@ function run(env) {
   }
 }
 
-async function fetchBaseline(env) {
-  const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
-  if (!policy(env, event)) return;
-  const { download } = require('./turbo-snapshot-artifact');
-  await download(env, path.join('.turbo', 'snapshot-main'));
-}
-
 if (require.main === module) {
   Promise.resolve()
-    .then(() =>
-      process.env.SNAPSHOT_PHASE === 'fetch'
-        ? fetchBaseline(process.env)
-        : run(process.env)
-    )
+    .then(() => run(process.env))
     .catch(() =>
       console.warn('Turbo snapshot unavailable. Continuing with local tasks.')
     );
