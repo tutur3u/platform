@@ -21,7 +21,8 @@ import {
   useStudents,
 } from './use-marking-data';
 
-const POST_FEEDBACK_LIMIT = 512;
+/** As much as Contacts takes for the same text. */
+const POST_FEEDBACK_LIMIT = 2000;
 /** Stands for the post's own tick when it lists no separate items. */
 const WHOLE_POST = 'post';
 
@@ -205,7 +206,6 @@ export function PostMarkingPage({ courseId, itemId, wsId }: Props) {
   const detail = query.data;
 
   const saveChange = (userId: string, change: MarkingChange) => {
-    const { homework_results: results } = resultOf(detail, userId);
     const { feedback, mark, tick } = change;
     return save(userId, {
       ...(feedback === undefined ? {} : { notes: feedback }),
@@ -213,7 +213,6 @@ export function PostMarkingPage({ courseId, itemId, wsId }: Props) {
       ...(mark
         ? {
             homework_results: {
-              ...results,
               [mark.id]: {
                 completed: mark.value !== null,
                 score: mark.value,
@@ -225,7 +224,6 @@ export function PostMarkingPage({ courseId, itemId, wsId }: Props) {
       ...(tick && tick.id !== WHOLE_POST
         ? {
             homework_results: {
-              ...results,
               [tick.id]: { completed: tick.value, score: null },
             },
           }

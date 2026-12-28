@@ -10,6 +10,7 @@ import {
   type TeachIndicatorValueChange,
   type TeachPostDetail,
   type TeachPostResult,
+  type TeachPostResultChange,
   updateWorkspaceCourseIndicators,
 } from '@tuturuuu/internal-api';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
@@ -112,8 +113,8 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
     queryKey,
   });
   const { mutateAsync } = useMutation({
-    mutationFn: ({ approval_status: _status, ...result }: TeachPostResult) =>
-      saveWorkspaceCoursePostResults(wsId, courseId, postId, [result]),
+    mutationFn: (change: TeachPostResultChange) =>
+      saveWorkspaceCoursePostResults(wsId, courseId, postId, [change]),
     mutationKey: markingKey(courseId),
     onSettled: () => {
       if (queryClient.isMutating({ mutationKey: markingKey(courseId) }) === 1) {
@@ -125,15 +126,26 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
     scope: { id: markingKey(courseId).join() },
   });
 
-  /** Shows the change at once and saves the student's whole result. */
+  /**
+   * Shows the change at once and saves only what changed, so it never undoes
+   * what a colleague or the student saved since the page loaded.
+   */
   const save = (
     userId: string,
-    change: Partial<Omit<TeachPostResult, 'user_id'>>
+    change: Omit<TeachPostResultChange, 'user_id'>
   ) => {
     void queryClient.cancelQueries({ queryKey });
     const detail = queryClient.getQueryData<TeachPostDetail>(queryKey);
-    const next = { ...resultOf(detail, userId), ...change };
     if (detail) {
+      const before = resultOf(detail, userId);
+      const next = {
+        ...before,
+        ...change,
+        homework_results: {
+          ...before.homework_results,
+          ...change.homework_results,
+        },
+      };
       queryClient.setQueryData<TeachPostDetail>(queryKey, {
         ...detail,
         results: [
@@ -142,7 +154,7 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
         ],
       });
     }
-    return mutateAsync(next);
+    return mutateAsync({ ...change, user_id: userId });
   };
 
   return { query, save };

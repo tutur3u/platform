@@ -73,7 +73,12 @@ export interface TeachPostResult {
   user_id: string;
 }
 
-export type TeachPostResultChange = Omit<TeachPostResult, 'approval_status'>;
+/**
+ * A result to save. An omitted field, or an item left out of
+ * `homework_results`, keeps what is saved.
+ */
+export type TeachPostResultChange = Pick<TeachPostResult, 'user_id'> &
+  Partial<Pick<TeachPostResult, 'homework_results' | 'is_completed' | 'notes'>>;
 
 export interface TeachPostDetail {
   permissions: { update: boolean };

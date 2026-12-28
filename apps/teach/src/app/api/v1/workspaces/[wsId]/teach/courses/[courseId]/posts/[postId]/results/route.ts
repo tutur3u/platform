@@ -2,16 +2,17 @@ import {
   cancelQueuedPostEmails,
   withCheckApprovalReset,
 } from '@tuturuuu/users-core/lib/post-approval-reset';
-import {
-  getExistingPostCheckStates,
-  recordPostCheckChanges,
-} from '@tuturuuu/users-core/lib/post-check-audit';
+import { recordPostCheckChanges } from '@tuturuuu/users-core/lib/post-check-audit';
 import { validatePostCheckParticipants } from '@tuturuuu/users-core/lib/post-check-participants';
 import {
   resolveHomeworkChecks,
   upsertPostChecks,
 } from '@tuturuuu/users-core/lib/post-check-write';
-import { HomeworkResultsSchema } from '@tuturuuu/users-core/lib/post-homework';
+import {
+  type HomeworkResults,
+  HomeworkResultsSchema,
+  readHomeworkResults,
+} from '@tuturuuu/users-core/lib/post-homework';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -28,17 +29,19 @@ const ParamsSchema = z.object({
   postId: z.guid(),
   wsId: z.string().min(1),
 });
+/** An omitted field, or an item left out of the results, keeps what is saved. */
 const ResultsSchema = z
   .array(
     z.strictObject({
-      homework_results: HomeworkResultsSchema,
-      is_completed: z.boolean(),
+      homework_results: HomeworkResultsSchema.optional(),
+      is_completed: z.boolean().optional(),
       notes: z
         .string()
         .trim()
-        .max(512)
+        .max(2000)
         .transform((text) => text || null)
-        .nullable(),
+        .nullable()
+        .optional(),
       user_id: z.guid(),
     })
   )
@@ -48,7 +51,11 @@ const ResultsSchema = z
     (results) =>
       new Set(results.map((result) => result.user_id)).size === results.length
   );
-type Result = z.output<typeof ResultsSchema>[number];
+type Result = {
+  homework_results: HomeworkResults;
+  is_completed: boolean;
+  notes: string | null;
+};
 
 /** Nothing ticked, marked or written: the student has no result. */
 const isBlank = (result: Result) =>
@@ -104,25 +111,50 @@ export const PUT = withSessionAuth(async (request, context, params) => {
   }
 
   try {
-    // Without results the tick is kept as it is: students tick it in Learn.
+    // Read now rather than taken from the page, which can be older than what a
+    // colleague saved or the student ticked in Learn.
+    const { data: rows, error: savedError } = await sbAdmin
+      .schema('private')
+      .from('user_group_post_checks')
+      .select('user_id, is_completed, notes, homework_results')
+      .eq('post_id', postId)
+      .in('user_id', userIds);
+    if (savedError) throw savedError;
+    const saved = new Map(rows.map((row) => [row.user_id, row]));
+    const before = new Map(rows.map((row) => [row.user_id, row.is_completed]));
+    const merged = body.data.map((change) => {
+      const row = saved.get(change.user_id);
+      return {
+        homework_results: {
+          ...readHomeworkResults(row?.homework_results),
+          ...change.homework_results,
+        },
+        is_completed: change.is_completed ?? row?.is_completed ?? false,
+        notes: change.notes === undefined ? (row?.notes ?? null) : change.notes,
+        user_id: change.user_id,
+      };
+    });
     const { checks, error } = await resolveHomeworkChecks(
       sbAdmin,
       postId,
-      body.data.map(({ homework_results, ...result }) => ({
-        ...result,
-        ...(Object.keys(homework_results).length > 0
-          ? { homework_results }
-          : {}),
-      }))
+      merged.map(({ homework_results, is_completed, user_id }, index) => {
+        const change = body.data[index];
+        return {
+          is_completed,
+          user_id,
+          ...(change?.notes === undefined ? {} : { notes: change.notes }),
+          // Without new results the tick stays as it is.
+          ...(change?.homework_results ? { homework_results } : {}),
+        };
+      })
     );
     if (error) throw error;
     if (!checks) return badRequest('A mark does not fit its homework item');
 
-    const before = await getExistingPostCheckStates(sbAdmin, postId, userIds);
     // A cleared result is removed, so it is not shown as homework not done. One
     // that was already emailed stays, with nothing in it.
     const blank = new Set(
-      body.data.filter(isBlank).map((result) => result.user_id)
+      merged.filter(isBlank).map((result) => result.user_id)
     );
     const removed = new Set<string>();
     if (blank.size > 0) {

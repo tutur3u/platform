@@ -106,7 +106,16 @@ beforeEach(() => {
   }));
   api.saveWorkspaceCoursePostResults.mockImplementation(
     async (_ws, _course, _post, [result]) => {
-      results = [{ ...result, approval_status: 'PENDING' }];
+      results = [
+        {
+          homework_results: {},
+          is_completed: false,
+          notes: null,
+          ...results[0],
+          ...result,
+          approval_status: 'PENDING',
+        },
+      ];
     }
   );
   api.listWorkspaceCoursePosts.mockResolvedValue({
@@ -251,19 +260,18 @@ it('marks an assignment out of its maximum', async () => {
   await waitFor(() =>
     expect(api.saveWorkspaceCoursePostResults).toHaveBeenCalledTimes(2)
   );
-  expect(api.saveWorkspaceCoursePostResults).toHaveBeenLastCalledWith(
-    'center',
-    'class-a',
-    'p',
+  // Each save holds only its change, so it never undoes a colleague's.
+  expect(
+    api.saveWorkspaceCoursePostResults.mock.calls.map((call) => call[3])
+  ).toEqual([
     [
       {
         homework_results: { item: { completed: true, score: 8 } },
-        is_completed: false,
-        notes: 'Good ideas.',
         user_id: 'an',
       },
-    ]
-  );
+    ],
+    [{ notes: 'Good ideas.', user_id: 'an' }],
+  ]);
   await screen.findByText('1/2 marked');
 });
 

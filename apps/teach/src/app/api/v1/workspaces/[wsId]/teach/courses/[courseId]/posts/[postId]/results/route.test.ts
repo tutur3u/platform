@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   can: true,
   deleted: [] as string[],
   emailed: [] as string[],
+  /** Items that are only ticked, besides the marked one. */
+  items: [] as string[],
   members: [] as string[],
   saved: [] as Record<string, unknown>[],
   written: [] as Record<string, unknown>[],
@@ -29,6 +31,12 @@ function table(name: string) {
         {
           homework_content: [
             { description: null, id: ITEM, max_score: 10, title: 'Essay' },
+            ...state.items.map((id) => ({
+              description: null,
+              id,
+              max_score: null,
+              title: 'Read',
+            })),
           ],
           id: POST,
         },
@@ -124,6 +132,7 @@ beforeEach(() => {
     can: true,
     deleted: [],
     emailed: [],
+    items: [],
     members: [AN, BINH],
     saved: [],
     written: [],
@@ -176,4 +185,55 @@ it('removes a cleared result, but keeps one that was emailed', async () => {
 it('does not save a result for a student who has none', async () => {
   expect(await save(result(AN, null))).toBe(200);
   expect(state.written).toEqual([]);
+});
+
+it('keeps what was saved since the page loaded', async () => {
+  state.saved = [result(AN, 5, 'a'.repeat(600)), result(BINH, 6)];
+  const { homework_results } = result(AN, 8);
+  expect(
+    await save(
+      { homework_results, user_id: AN },
+      { notes: 'Good.', user_id: BINH }
+    )
+  ).toBe(200);
+  expect(state.deleted).toEqual([]);
+  const [mark, feedback] = state.written;
+  expect(mark).toMatchObject({ is_completed: true, user_id: AN });
+  expect(mark).not.toHaveProperty('notes');
+  expect(feedback).toMatchObject({ notes: 'Good.', user_id: BINH });
+  expect(feedback).not.toHaveProperty('homework_results');
+});
+
+it('keeps a tick the student set in Learn', async () => {
+  state.saved = [
+    { homework_results: {}, is_completed: true, notes: 'Old', user_id: AN },
+  ];
+  expect(await save({ notes: null, user_id: AN })).toBe(200);
+  expect(state.deleted).toEqual([]);
+  expect(state.written).toMatchObject([{ is_completed: true, notes: null }]);
+});
+
+it('keeps the marks of the other homework items', async () => {
+  const other = id(7);
+  const done = { completed: true, score: null };
+  state.items = [other];
+  state.saved = [
+    {
+      homework_results: { [other]: done },
+      is_completed: false,
+      notes: null,
+      user_id: AN,
+    },
+  ];
+  const { homework_results } = result(AN, 8);
+  expect(await save({ homework_results, user_id: AN })).toBe(200);
+  expect(state.written).toMatchObject([
+    {
+      homework_results: {
+        [ITEM]: { completed: true, score: 8 },
+        [other]: done,
+      },
+      is_completed: true,
+    },
+  ]);
 });
