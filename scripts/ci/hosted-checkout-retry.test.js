@@ -13,10 +13,13 @@ const { test } = require('node:test');
 const { evaluateExpression } = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
-for (const [file, id, depth] of [
+for (const [file, id, depth, jobLimit] of [
   ['turbo-unit-tests.yaml', 'changes', 0],
   ['turbo-unit-tests.yaml', 'root-script-shards', 0],
   ['oxc-check.yaml', 'lint', 2],
+  ['turbo-unit-tests.yaml', 'test-shards-pr', 2, 30],
+  ['type-check.yaml', 'type-check-pr', 0, 20],
+  ['security-checks.yaml', 'workflow-trust', undefined, 15],
 ]) {
   test(
     file +
@@ -40,8 +43,15 @@ for (const [file, id, depth] of [
       for (const step of [reset, retry, verify])
         assert.equal(step['continue-on-error'], undefined);
       assert.equal(verify.if, undefined);
-      assert.equal(first['timeout-minutes'], 2);
-      assert.equal(retry['timeout-minutes'], 2);
+      if (jobLimit) {
+        assert.equal(job['timeout-minutes'], jobLimit);
+        assert.equal(first['timeout-minutes'], 1);
+        // The second attempt may use the rest of the original job budget.
+        assert.equal(retry['timeout-minutes'], undefined);
+      } else {
+        assert.equal(first['timeout-minutes'], 2);
+        assert.equal(retry['timeout-minutes'], 2);
+      }
       assert.equal(first.with['fetch-depth'], depth);
       assert.equal(retry.uses, first.uses);
       assert.deepEqual(retry.with, first.with);

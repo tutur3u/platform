@@ -71,9 +71,22 @@ test('singleton keeps the Type Check context, event surface and runner with a re
       } = step.with;
       return { ...step, with: rest };
     });
+  // The PR and queue checkout has a bounded first try and one clean retry.
+  // Compare both checkout configurations before comparing the remaining steps.
+  const [first, reset, retry, verify, ...rest] = prJob.steps;
+  assert.deepEqual(first, {
+    ...job.steps[0],
+    id: 'initial_checkout',
+    'timeout-minutes': 1,
+    'continue-on-error': true,
+  });
+  assert.equal(reset.id, 'reset_checkout');
+  assert.equal(retry.uses, first.uses);
+  assert.deepEqual(retry.with, first.with);
+  assert.equal(verify.name, 'Verify checkout at requested commit');
   assert.deepEqual(
-    withoutCredentials(prJob.steps),
-    withoutCredentials(job.steps)
+    withoutCredentials(rest),
+    withoutCredentials(job.steps.slice(1))
   );
   assert.equal(job.concurrency, undefined);
   assert.deepEqual(workflow.permissions, { contents: 'read' });
