@@ -5,10 +5,10 @@ import Darwin
 
 let environment = ProcessInfo.processInfo.environment
 let root = FileManager.default.currentDirectoryPath
+let build = Bundle.main.object(forInfoDictionaryKey: "TuturuuuBuild") as? String ?? ""
 guard environment["DISPOSABLE_PLANNER"] == "1", geteuid() != 0,
       root.hasSuffix("/continuity"), environment["HOME"] == root + "/profile",
       environment["CFFIXED_USER_HOME"] == environment["HOME"],
-      let build = Bundle.main.object(forInfoDictionaryKey: "TuturuuuBuild") as? String,
       ["900001","900002"].contains(build) else { exit(64) }
 let profile = URL(fileURLWithPath: root + "/profile")
 let chain = profile.appendingPathComponent("Library/Keychains/continuity.keychain-db")
