@@ -144,8 +144,10 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
 - `tutur3u/platform` is public. Before each branch push, have someone other
   than the author check every commit that is not yet on `main`. Never push
   secrets, personal data, private notes, or details of unfixed security issues.
-- Open pull requests in either repository only when the user explicitly asks.
-  Keep pushes to `main` in the landing queue. See the
+- On `tutur3u/platform`, every change to `main` goes through a squash-merged
+  pull request. Never push directly to `main` or bypass protection. Keep
+  security repairs private until the fix is live. On `upskii/platform`, open
+  a pull request only when the user explicitly asks. See the
   [Git guard](apps/docs/build/development-tools/git-guard.mdx) for local
   restrictions and the
   [stack policy](apps/docs/build/development-tools/stacked-pull-requests.mdx)
@@ -171,8 +173,8 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
   `fix/calendar-navigation` is recommended.
 - Do not manually bump `TUTURUUU_PLATFORM_VERSION`, package versions,
   changelogs, or plugin versions for ordinary authored work. Release Please owns
-  version updates. Keep release-please annotations intact, and use
-  `bun git-release-please` when merging generated release-please branches.
+  version updates. Keep release-please annotations intact. Squash-merge generated
+  release pull requests through the same protected process as other changes.
 - Add user-facing strings to both English and Vietnamese message bundles. If a
   shared UI key is added, update every app message bundle that ships that shared
   UI and run `bun i18n:sort`.
@@ -261,10 +263,12 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
 - Before every push, run the `bun check:changed` gate on a validation host. It
   type-checks all dependents and may build package declarations; see
   [pre-push checks](apps/docs/build/development-tools/pre-push-checks.mdx).
-- Lanes push once when exact-head local gates are green; batch review fixes
-  instead of pushing many small commits. Add `ready-for-ci` only after independent
-  review APPROVES and the PR is merge-ready. A local exact-head pass still counts
-  as green. See the
+- Batch review fixes. Use PR checks on `tutur3u/platform` and avoid duplicate
+  manual branch runs for the same commit. Apply `ready-for-ci` only to
+  non-draft PRs from the same repository. Authors may label ordinary internal
+  PRs immediately. Independently review outside contributions before admission.
+  Merge only after independent approval and successful checks on the current
+  revision. Keep the public-content review before each branch push. See the
   [label-gated PR CI runbook](apps/docs/build/devops/github-actions-runbook.mdx#label-gated-heavy-pr-ci-ready-for-ci).
 - `bun validate` does NOT compile Next apps or run migrations, so it cannot see
   `cacheComponents` violations, unresolved dynamic/side-effect imports, or a

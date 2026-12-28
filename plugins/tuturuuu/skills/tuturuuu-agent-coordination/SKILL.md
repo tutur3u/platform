@@ -36,7 +36,7 @@ Use the [operating model](references/program-orchestration.md#operating-model-an
 
 You may create remote work branches without asking. Follow the
 [Git guard guidance](references/git-guard.md) for ownership, public content
-review, cleanup and handling refusals. Open PRs only on explicit user request.
+review, cleanup, repository-specific PR requirements and handling refusals.
 
 ## On DONE
 
