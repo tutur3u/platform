@@ -272,8 +272,8 @@ test(
     t.after(() => service.close());
     assert.equal(await service.open(), true);
     deny = true;
-    const now = Date.now();
-    t.mock.method(Date, 'now', () => now + 11 * 60000);
+    const now = Date.now;
+    t.mock.method(Date, 'now', () => now() + 11 * 60000);
     assert.deepEqual(
       await Promise.all([service.maySendKey(), service.maySend()]),
       [false, false]

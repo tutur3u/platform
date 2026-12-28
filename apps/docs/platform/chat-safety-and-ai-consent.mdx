@@ -14,6 +14,22 @@ Decision (2026-11-28): both store-review requirements below ship before the publ
 
 Both rules are enforced on the server. Client checks only improve the experience.
 
+## Native Desktop Chat
+
+Tuturuuu updates its integrated Lumen features with the desktop app. About
+and copied app details show one Tuturuuu version. The shared engine build
+does not share accounts, local folders, saved keys or consent between clients.
+
+Native Chat requires a verified local service. The service must agree with the
+app about offline mode, data format and supported operations. If verification
+fails, the app stops the request and explains how to retry. It does not switch
+to a cloud provider. Cloud requests still require the selected model, current
+project and applicable consent. Opening a saved chat never submits a draft.
+
+The Desktop tests in `apps/desktop/app/test` cover About, engine identity,
+the service contract and launch refusals. See [Desktop release versioning](/build/devops/desktop-release-versioning)
+for the checks required before enabling a new engine build.
+
 ## RMIT Val in Desktop Chat
 
 RMIT Val is off by default. Only the packaged shared macOS Canary offers it.

@@ -1,7 +1,7 @@
 ---
 title: "Desktop Release Versioning"
 description: "Allocate desktop versions, recover failed drafts, and generate release notes."
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-28"
 audience: developers
 ---
 
@@ -18,8 +18,19 @@ The protected job verifies the framed record and executable against the
 independent source commit, target, unsigned size, digest and service contract.
 An older encrypted executable without that record is incompatible. After nested
 signing, the app seals the resulting executable digest in its own Info.plist.
-Check both signatures and the signed digest before startup. Keep the clients'
-profiles, permissions and credentials separate.
+Use a disposable signer with exclusive access to staging and output folders.
+The signing job checks the unsigned input again after setup, signs a private
+copy and records both the signed file digest and the code directory hash.
+Reopen the disk image and ZIP and compare the app archive and engine identity
+with the signing result. A build directory alone cannot prove either package.
+
+At startup, authenticate both values and the build number against the running
+app. Verify the guardian, service and worker processes before acknowledging
+their requests. Pass the real profile only to the approved service and require
+its PID and exact selected port before sending the session token. The protocol
+controls when a cooperating process receives input. It cannot prevent a
+replacement executable from running. Protect the installed app and its parent
+directories. Keep the clients' profiles, permissions and credentials separate.
 
 Run the transport tests and the Desktop engine identity, contract, service and
 native chat tests. Before promotion, exercise the packaged service on both
