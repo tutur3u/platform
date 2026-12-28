@@ -311,6 +311,51 @@ describe('queue with disk levels', () => {
     }
   );
 
+  it(
+    'reapplies the requested floor when a live host lowers its bands',
+    { timeout: 25_000 },
+    async () => {
+      await configure({
+        diskBands: { ...bands, fullGiB: 40, lowGiB: 30, resumeGiB: 33 },
+      });
+      const previous = process.exitCode;
+      vi.stubEnv('TTR_RESOURCES_HOME', home);
+      vi.stubEnv('TTR_RESOURCES_MIN_FREE_GIB', '25');
+      vi.stubEnv('TTR_RESOURCES_BYPASS', undefined);
+      vi.stubEnv('TTR_RESOURCES_IGNORE_DISK', undefined);
+      vi.stubEnv('TTR_STORAGE_RECOVER_FREE', undefined);
+      vi.stubEnv('TTR_STORAGE_RECOVER_FREE_PERCENT', undefined);
+      vi.spyOn(override, 'authorizeDiskException').mockResolvedValue(false);
+      const realGate = gate.diskGate;
+      const decisions: boolean[] = [];
+      vi.spyOn(gate, 'diskGate').mockImplementation(
+        async (path, env, _probe, disk) => {
+          const changed = disk?.bands.lowGiB === 15;
+          const free = changed && decisions.length ? 26 : 20;
+          const result = await realGate(path, env, volume(free), disk);
+          if (changed) decisions.push(result.admit);
+          if (disk?.waiting && !changed) await configure({ diskBands: bands });
+          return result;
+        }
+      );
+      try {
+        await runResourcesCommand([
+          'run',
+          '--ignore-pressure',
+          '--',
+          process.execPath,
+          '-e',
+          'process.exit(process.env.TTR_RESOURCES_MIN_FREE_GIB ? 1 : 0)',
+        ]);
+        expect(decisions.slice(0, 2)).toEqual([false, true]);
+        expect(process.exitCode).toBe(0);
+      } finally {
+        process.exitCode = previous;
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
   it('discards a probe when the operator turns bands off', async () => {
     await configure({ diskBands: bands });
     const started = Promise.withResolvers<void>();

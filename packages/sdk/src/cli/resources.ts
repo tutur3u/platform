@@ -24,7 +24,7 @@ import {
   diskAdmission,
 } from './resources-disk-admission';
 import { diskCommandOptions, runDiskCommand } from './resources-disk-command';
-import { resourceDiskEnvironment } from './resources-disk-gate';
+import { diskGate, resourceDiskEnvironment } from './resources-disk-gate';
 import {
   defaultResourcePriority,
   resolveTicketPriority,
@@ -247,6 +247,7 @@ async function dispatchResourcesCommand(argv: string[]) {
     const command = divider < 0 ? [] : argv.slice(divider + 1);
     const name = shim ? options[1] : command.shift();
     if (!name) throw new Error('Use ttr resources run -- COMMAND [ARGS...].');
+    const requestedFloor = process.env.TTR_RESOURCES_MIN_FREE_GIB;
     const activeBands = multiHost
       ? undefined
       : (await readResourceConfig(home).catch(() => undefined))?.diskBands;
@@ -418,6 +419,22 @@ async function dispatchResourcesCommand(argv: string[]) {
     const onSpawn = summary.root
       ? async () => snapshotTurboSummaries(summary)
       : undefined;
+    // Keep the original request separate from the sanitized child environment.
+    // A host policy change can make a previously lower floor more restrictive.
+    const checkDisk: typeof diskGate = (path, current, probe, disk) => {
+      const stricter =
+        disk &&
+        requestedFloor !== undefined &&
+        Number(requestedFloor) >= disk.bands.lowGiB;
+      return diskGate(
+        path,
+        stricter
+          ? { ...current, TTR_RESOURCES_MIN_FREE_GIB: requestedFloor }
+          : current,
+        probe,
+        disk
+      );
+    };
     process.exitCode = queued
       ? await queuedResourceCommand(
           home,
@@ -428,7 +445,7 @@ async function dispatchResourcesCommand(argv: string[]) {
           resourceLanes(total),
           undefined,
           undefined,
-          undefined,
+          checkDisk,
           onSpawn,
           priority
         )
