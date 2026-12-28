@@ -32,7 +32,10 @@ export function watchSignIn({
   onSettled,
   setTimer = setTimeout,
   clearTimer = (timer) => clearTimeout(timer as NodeJS.Timeout),
-}: Options): { changed(cookie: Omit<CookieLike, 'value'>): void } {
+}: Options): {
+  changed(cookie: Omit<CookieLike, 'value'>): void;
+  retry(): void;
+} {
   let known: Identity | undefined;
   let round = 0;
   let timer: unknown = null;
@@ -64,6 +67,13 @@ export function watchSignIn({
       onChanging();
       if (timer !== null) clearTimer(timer);
       timer = setTimer(() => void settle(mine, false), SETTLE_MS);
+    },
+    retry() {
+      round += 1;
+      const mine = round;
+      onChanging();
+      if (timer !== null) clearTimer(timer);
+      void settle(mine, false);
     },
   };
 }

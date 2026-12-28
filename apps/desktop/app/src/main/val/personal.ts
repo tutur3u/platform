@@ -1,4 +1,4 @@
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { BaseWindow } from 'electron';
 import type { ValService } from './actions.ts';
 import type { ValEnrollment } from './enroll.ts';
@@ -7,20 +7,29 @@ import { valSlot, type Encryption } from './slot.ts';
 import type { ProtectedVal, TrustedKeySession } from './start.ts';
 import { exchangeVal } from './transport.ts';
 
+/** Internal owner tag for the signed-out profile; stored in its own file. */
+export const SIGNED_OUT_ID = 'val-signed-out-local';
+
 export type PersonalOptions = {
   encryption: Encryption;
   prepare(folder: string): Promise<boolean>;
   allowed(): boolean;
   admit(): Promise<boolean>;
   enter(parent: BaseWindow, signal: AbortSignal): Promise<Buffer | null>;
+  localPath?: string;
+  onExpired?: () => void;
 };
 
 export function personalVal(path: string, options: PersonalOptions) {
-  const slot = valSlot(path, options.encryption);
+  const localPath = options.localPath ?? join(dirname(path), 'local.key');
+  const accountSlot = valSlot(path, options.encryption);
+  const localSlot = valSlot(localPath, options.encryption);
+  // string = valid account, null = signed-out local profile, undefined = unknown/paused
   let person: string | null | undefined;
   let active: TrustedKeySession | null = null;
   let stopped = false;
   let expires = 0;
+  let profileRev = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: PromiseWithResolvers<void> | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -37,41 +46,82 @@ export function personalVal(path: string, options: PersonalOptions) {
     sheet?.abort();
     deadline = setTimeout(() => {
       person = undefined;
+      profileRev++;
       active?.cancelVal();
       settle();
     }, 2000);
     deadline.unref();
   }
-  const fresh = () => !!person && Date.now() < expires;
+  const usable = () =>
+    person === null || (typeof person === 'string' && Date.now() < expires);
+  const targetFor = (owner: string | null | undefined) => {
+    if (owner === undefined) return null;
+    if (owner === null)
+      return { slot: localSlot, id: SIGNED_OUT_ID, path: localPath };
+    return { slot: accountSlot, id: owner, path };
+  };
   function expire() {
+    if (typeof person !== 'string') return;
     const remaining = expires - Date.now();
     if (remaining > 0) {
       timer = setTimeout(expire, Math.min(remaining, 2_147_483_647));
       timer.unref();
       return;
     }
-    person = undefined;
+    person = null;
+    expires = 0;
+    profileRev++;
     active?.cancelVal();
+    options.onExpired?.();
   }
-  // An expired cookie can still name a person. Never open or delete on that hint.
+  // Known signed-out or expired sessions use the isolated signed-out profile.
+  // Only unknown states (read errors or mid-change) pause Val.
   const follow = (next: string | null | undefined, until: number) => {
     clearTimeout(timer);
+    if (next === undefined) {
+      if (person !== undefined) {
+        profileRev++;
+        active?.cancelVal();
+      }
+      settle();
+      expires = 0;
+      person = undefined;
+      return undefined;
+    }
+    const isExpired =
+      typeof next === 'string' &&
+      (!Number.isSafeInteger(until) || Date.now() >= until);
+    if (next === null || isExpired) {
+      const sameLocal = person === null;
+      if (!sameLocal) {
+        profileRev++;
+        active?.cancelVal();
+      }
+      settle();
+      expires = 0;
+      person = null;
+      return null;
+    }
     const extendsSession =
       next === person &&
-      fresh() &&
+      typeof person === 'string' &&
+      Date.now() < expires &&
       Number.isSafeInteger(until) &&
       until > expires;
-    if (!extendsSession) active?.cancelVal();
+    if (!extendsSession) {
+      profileRev++;
+      active?.cancelVal();
+    }
     settle();
-    expires = Number.isSafeInteger(until) ? until : 0;
-    person = next && Date.now() >= expires ? undefined : next;
-    if (person) expire();
-    if (!extendsSession && person && !slot.settle(person))
+    expires = until;
+    person = next;
+    expire();
+    if (!extendsSession && !accountSlot.settle(next))
       console.warn('[Val] Key removal could not be confirmed');
-    return person;
+    return next;
   };
   const session = () => {
-    if (stopped || pending || !fresh()) return null;
+    if (stopped || pending || !usable()) return null;
     if (active?.current()) return active;
     const controller = new AbortController();
     const owner = person;
@@ -81,7 +131,7 @@ export function personalVal(path: string, options: PersonalOptions) {
       current: () =>
         !pending &&
         !stopped &&
-        fresh() &&
+        usable() &&
         owner === person &&
         active === mine &&
         !controller.signal.aborted,
@@ -90,36 +140,50 @@ export function personalVal(path: string, options: PersonalOptions) {
     active = mine;
     return mine;
   };
+  const generation = () => {
+    const target = targetFor(person);
+    return profileRev * 65536 + (target ? target.slot.generation() : 0);
+  };
   const api: ProtectedVal &
     ValEnrollment &
     Omit<ValService, 'confirm' | 'enroll'> = {
     session,
     settling: () => pending?.promise,
-    hasKey: (owner) => owner === person && slot.exists(),
-    removeKey: async (owner) =>
-      !pending && fresh() && owner === person && slot.remove(),
-    generation: slot.generation,
-    permitted: () => !!person && !stopped && options.allowed(),
+    hasKey: (owner) => {
+      if (owner !== person) return false;
+      const target = targetFor(owner);
+      return target ? target.slot.exists() : false;
+    },
+    removeKey: async (owner) => {
+      if (pending || !usable() || owner !== person) return false;
+      const target = targetFor(owner);
+      return target ? target.slot.remove() : false;
+    },
+    generation,
+    permitted: () => person !== undefined && !stopped && options.allowed(),
     keychainOnly: (s) =>
       s === active && s.current() && options.encryption.isEncryptionAvailable(),
     async verify(session, signal) {
-      if (!person || active !== session || !session.current() || signal.aborted)
+      const target = targetFor(person);
+      if (!target || active !== session || !session.current() || signal.aborted)
         return false;
-      const key = await slot.open(person);
+      const key = await target.slot.open(target.id);
       if (!key) return false;
       key.fill(0);
       return session.current() && !signal.aborted;
     },
     async readKeyStatus(s, signal) {
-      return person && s === active && s.current() && !signal.aborted
-        ? slot.state(person)
+      const target = targetFor(person);
+      return target && s === active && s.current() && !signal.aborted
+        ? target.slot.state(target.id)
         : 'unknown';
     },
     async enrollNative({ parent, current, signal }) {
       const owner = person;
-      if (!owner || !current() || !(await options.admit()) || !current())
+      const target = targetFor(owner);
+      if (!target || !current() || !(await options.admit()) || !current())
         return 'failed';
-      if (!(await options.prepare(dirname(path))) || !current())
+      if (!(await options.prepare(dirname(target.path))) || !current())
         return 'failed';
       sheet = new AbortController();
       const key = await options
@@ -131,23 +195,26 @@ export function personalVal(path: string, options: PersonalOptions) {
       try {
         if (!current() || !(await options.admit()) || !current())
           return 'cancelled';
-        return (await slot.save(owner, key, current)) ? 'saved' : 'failed';
+        return (await target.slot.save(target.id, key, current))
+          ? 'saved'
+          : 'failed';
       } finally {
         key.fill(0);
       }
     },
     async exchange(action, proof, signal, progress) {
       const owner = person;
+      const target = targetFor(owner);
       const valid = () =>
-        owner &&
+        !!target &&
         person === owner &&
         !signal.aborted &&
         options.allowed() &&
-        slot.generation() === proof.generation &&
+        generation() === proof.generation &&
         active?.current();
-      if (!owner || mark(owner) !== proof.owner || !valid())
+      if (!target || mark(target.id) !== proof.owner || !valid())
         return { kind: 'not sent' };
-      const key = await slot.open(owner);
+      const key = await target.slot.open(target.id);
       if (!key) return { kind: 'key-error' };
       try {
         if (!valid() || !(await options.admit()) || !valid())

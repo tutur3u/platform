@@ -25,17 +25,27 @@ export function accountServices(
   }
 ) {
   const window = () => host()?.window ?? null;
-  const options = personalOptions(plain, service, host);
+  const baseOptions = personalOptions(plain, service, host);
+  let val: ReturnType<typeof startVal> | undefined;
+  let retrySignIn: (() => void) | undefined;
   const personal =
-    options &&
-    personalVal(
-      join(app.getPath('userData'), 'val-private', 'owner.key'),
-      options
-    );
+    baseOptions &&
+    personalVal(join(app.getPath('userData'), 'val-private', 'owner.key'), {
+      ...baseOptions,
+      localPath: join(app.getPath('userData'), 'val-private', 'local.key'),
+      onExpired() {
+        val?.follow(null);
+        changed('account');
+      },
+    });
   const keys = personal?.api;
   if (personal) app.once('will-quit', personal.stop);
-  const val =
-    keys && startVal(join(app.getPath('userData'), 'val.json'), changed, keys);
+  val =
+    keys &&
+    startVal(join(app.getPath('userData'), 'val.json'), changed, keys, {
+      localPath: join(app.getPath('userData'), 'val-signed-out.json'),
+      onRetry: () => retrySignIn?.(),
+    });
   let expiry = 0;
   const follow = (next: string | null | undefined) => {
     if (!personal || !val) return;
@@ -45,6 +55,11 @@ export function accountServices(
     onExpiry: personal
       ? (until) => {
           expiry = until;
+        }
+      : undefined,
+    bindRetry: personal
+      ? (retry) => {
+          retrySignIn = retry;
         }
       : undefined,
     renewed() {

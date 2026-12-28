@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { KnownAnswer } from '../known-answer.ts';
 import { isLocked, onLockNews } from '../lock/state.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
-import { agreementTable, readAgreed, ValAgreement } from './agreement.ts';
-
+import { NOTICE_VERSION, type ValSwitch } from '../../shared/val/notice.ts';
+import { readAgreed, ValAgreement } from './agreement.ts';
 import { mark, review, stored } from './approval.ts';
+import { SIGNED_OUT_ID } from './personal.ts';
 
 export type TrustedKeySession = {
   readonly keys: 'all';
@@ -15,11 +17,16 @@ export type TrustedKeySession = {
 };
 
 export type ProtectedVal = {
-  /** Only the personal build supplies a main-process session. */
+  /** Only the Canary build supplies a main-process session. */
   session(): TrustedKeySession | null;
   settling?(): Promise<void> | undefined;
-  hasKey(person: string): boolean;
-  removeKey(person: string): Promise<boolean>;
+  hasKey(person: string | null): boolean;
+  removeKey(person: string | null): Promise<boolean>;
+};
+
+export type StartValOptions = {
+  localPath?: string;
+  onRetry?: () => void;
 };
 
 /** Replace a decision that cannot be deleted, even on a signed-out launch. */
@@ -36,34 +43,73 @@ export function clearValDecision(
   }
 }
 
+/** Exactly these fields, or null. */
+function fields<Name extends string>(value: unknown, names: readonly Name[]) {
+  if (typeof value !== 'object' || value === null) return null;
+  if (
+    Array.isArray(value) ||
+    Object.keys(value).length !== names.length ||
+    !names.every((name) => Object.hasOwn(value, name))
+  )
+    return null;
+  return value as Record<Name, unknown>;
+}
+
 export function startVal(
   path: string,
   changed: () => void,
-  keys?: ProtectedVal
+  keys?: ProtectedVal,
+  options?: StartValOptions
 ) {
+  const localPath =
+    options?.localPath ?? join(dirname(path), 'val-signed-out.json');
   let disposed = false;
   let bound: TrustedKeySession | null = null;
+  let publicRound = 0;
+  // string = signed-in account, null = signed-out local profile, undefined = unknown/paused
+  let scope: string | null | undefined;
+  let hasSettled = false;
+
   const invalidate = () => {
     const previous = bound;
     bound = null;
     previous?.signal.removeEventListener('abort', lost);
     previous?.cancelVal();
   };
+  const activeAgreement = () =>
+    scope === null
+      ? localAgreement
+      : typeof scope === 'string'
+        ? accountAgreement
+        : null;
+  const activeConsent = () =>
+    scope === null
+      ? { path: localPath, id: SIGNED_OUT_ID }
+      : typeof scope === 'string'
+        ? { path, id: scope }
+        : null;
+  const pauseAll = () => {
+    publicRound += 1;
+    invalidate();
+    accountAgreement.pause();
+    localAgreement.pause();
+    changed();
+  };
   function lost() {
     bound = null;
-    agreement.pause();
+    pauseAll();
   }
   function available() {
     if (disposed || keys?.settling?.()) return false;
     const session = keys?.session();
-    if (bound && bound !== session) agreement.pause();
+    if (bound && bound !== session) pauseAll();
     if (
       !session ||
       session.keys !== 'all' ||
       session.signal.aborted ||
       !session.current()
     ) {
-      if (bound) agreement.pause();
+      if (bound) pauseAll();
       return false;
     }
     if (!bound) {
@@ -72,35 +118,119 @@ export function startVal(
     }
     return true;
   }
-  const agreement = new ValAgreement({
-    known: new KnownAnswer(path, readAgreed, clearValDecision),
-    saved: (person) => stored(path, person),
-    stop: invalidate,
-    hasKey: (person) => keys?.hasKey(person) ?? false,
-    removeKey: async (person) =>
-      Boolean(keys && (await keys.removeKey(person)) && !keys.hasKey(person)),
-    changed,
-  });
-  const calls = agreementTable(agreement);
-  let person: string | null | undefined;
-  const follow = (next: string | null | undefined) => {
-    person = next;
-    if (next === undefined) agreement.pause();
-    else agreement.belongsTo(next);
+  const makeAgreement = (
+    consentPath: string,
+    ownerFor: (id: string) => string | null
+  ) =>
+    new ValAgreement({
+      known: new KnownAnswer(consentPath, readAgreed, clearValDecision),
+      saved: (id) => stored(consentPath, id),
+      stop: invalidate,
+      hasKey: (id) => {
+        const owner = ownerFor(id);
+        return owner === undefined ? false : (keys?.hasKey(owner) ?? false);
+      },
+      removeKey: async (id) => {
+        const owner = ownerFor(id);
+        return Boolean(
+          keys && (await keys.removeKey(owner)) && !keys.hasKey(owner)
+        );
+      },
+      changed() {
+        publicRound += 1;
+        changed();
+      },
+    });
+  const accountAgreement = makeAgreement(path, (id) => id);
+  const localAgreement = makeAgreement(localPath, () => null);
+
+  const publicState = (): ValSwitch => {
+    if (scope === undefined) return { is: 'unavailable' };
+    const agreement = activeAgreement();
+    if (!agreement || !available()) return { is: 'unavailable' };
+    return agreement.isOn
+      ? {
+          is: 'on',
+          round: publicRound,
+          hasKey: keys?.hasKey(scope) ?? false,
+        }
+      : { is: 'off', round: publicRound, version: NOTICE_VERSION };
   };
-  const mayUse = () =>
-    Boolean(person && !isLocked() && available() && agreement.isOn);
+
+  const follow = (next: string | null | undefined) => {
+    if (hasSettled && next === scope) return;
+    hasSettled = true;
+    if (next === undefined) {
+      scope = undefined;
+      pauseAll();
+      return;
+    }
+    if (next === null) {
+      // Preserve existing account cleanup on sign-out or expiry.
+      // Signed-out consent lives in its own file and survives sign-in/out.
+      accountAgreement.belongsTo(null);
+      scope = null;
+      localAgreement.belongsTo(SIGNED_OUT_ID);
+      publicRound += 1;
+      invalidate();
+      changed();
+      return;
+    }
+    localAgreement.pause();
+    scope = next;
+    accountAgreement.belongsTo(next);
+    publicRound += 1;
+    invalidate();
+    changed();
+  };
+
+  const mayUse = () => {
+    const agreement = activeAgreement();
+    return Boolean(agreement && !isLocked() && available() && agreement.isOn);
+  };
   const unsubscribe = onLockNews(() => {
-    if (isLocked()) agreement.pause();
+    if (isLocked()) pauseAll();
   });
+
   const table: OwnTable = {
-    ...calls,
-    run(name, value, current, page) {
-      if (person === null && name === 'val.switch' && !isLocked() && current())
-        return { ok: true, value: { is: 'signed-out' } };
-      if (isLocked() || !person || !current() || !available())
+    names: ['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
+    afterClick: ['val.accept', 'val.withdraw', 'val.retry'],
+    async run(name, value, current) {
+      if (isLocked() || !current()) return { ok: false, why: 'not-allowed' };
+      if (name === 'val.retry') {
+        if (scope === undefined) options?.onRetry?.();
+        return { ok: true, value: publicState() };
+      }
+      if (scope === undefined) {
+        return name === 'val.switch'
+          ? { ok: true, value: { is: 'unavailable' } }
+          : { ok: false, why: 'not-allowed' };
+      }
+      if (!available()) return { ok: false, why: 'not-allowed' };
+      const agreement = activeAgreement();
+      if (!agreement) return { ok: false, why: 'not-allowed' };
+      if (name === 'val.switch') return { ok: true, value: publicState() };
+      const inner = agreement.state;
+      if (inner.is === 'signed-out') return { ok: false, why: 'not-allowed' };
+      if (name === 'val.accept') {
+        const given = fields(value, ['round', 'version', 'agreed']);
+        const ok =
+          given?.agreed === true &&
+          given.round === publicRound &&
+          typeof given.version === 'string' &&
+          agreement.accept(inner.round, given.version);
+        return ok
+          ? { ok: true, value: publicState() }
+          : { ok: false, why: 'not-allowed' };
+      }
+      if (name !== 'val.withdraw') return { ok: false, why: 'not-allowed' };
+      const given = fields(value, ['round', 'withKey']);
+      if (given?.round !== publicRound || given.withKey !== true)
         return { ok: false, why: 'not-allowed' };
-      return calls.run(name, value, current, page);
+      const result = await agreement.withdraw(inner.round);
+      return result === 'not-allowed'
+        ? { ok: false, why: 'not-allowed' }
+        : { ok: true, value: result };
     },
   };
   return {
@@ -114,22 +244,37 @@ export function startVal(
     },
     mayUse,
     context() {
-      if (!person || !keys || isLocked() || !available() || !bound) return null;
-      const state = agreement.state;
-      if (state.is === 'signed-out') return null;
+      const agreement = activeAgreement();
+      if (
+        scope === undefined ||
+        !agreement ||
+        !keys ||
+        isLocked() ||
+        !available() ||
+        !bound
+      )
+        return null;
       return {
         session: bound,
-        round: state.round,
-        on: state.is === 'on',
-        saved: keys.hasKey(person),
+        round: publicRound,
+        on: agreement.isOn,
+        saved: keys.hasKey(scope),
       };
     },
     async remove(round: number) {
-      if (!keys || !person || isLocked() || !available()) return false;
-      const state = agreement.state;
-      if (state.is === 'signed-out' || state.round !== round) return false;
-      const owner = person;
+      const agreement = activeAgreement();
+      if (
+        scope === undefined ||
+        !agreement ||
+        !keys ||
+        isLocked() ||
+        !available()
+      )
+        return false;
+      if (round !== publicRound) return false;
+      const owner = scope;
       agreement.pause();
+      publicRound += 1;
       return (await keys.removeKey(owner)) && !keys.hasKey(owner);
     },
     async approve(
@@ -137,20 +282,20 @@ export function startVal(
       generation: number,
       current: () => boolean
     ) {
-      if (!person || !mayUse() || !current()) return null;
-      const owner = mark(person);
+      const consent = activeConsent();
+      if (!consent || !mayUse() || !current()) return null;
+      const expectedScope = scope;
+      const owner = mark(consent.id);
       const session = bound;
-      const saved = stored(path, person);
+      const saved = stored(consent.path, consent.id);
       if (!saved) return null;
       const snapshot = Object.freeze({ ...action });
       const valid = () =>
         mayUse() &&
         bound === session &&
         current() &&
-        person !== null &&
-        person !== undefined &&
-        mark(person) === owner &&
-        stored(path, person)?.at === saved.at;
+        scope === expectedScope &&
+        stored(consent.path, consent.id)?.at === saved.at;
       const consume = review(snapshot, valid);
       if (!valid()) return null;
       return Object.freeze({

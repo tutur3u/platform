@@ -9,7 +9,7 @@ import { startVal } from '../src/main/val/start.ts';
 import { NOTICE_VERSION } from '../src/shared/val/notice.ts';
 
 test('only Settings can read or change consent', () => {
-  for (const name of ['val.switch', 'val.accept', 'val.withdraw']) {
+  for (const name of ['val.switch', 'val.accept', 'val.withdraw', 'val.retry']) {
     assert.equal(mayAsk('settings', 'settings', name, {}), true);
     assert.equal(mayAsk('apps', 'chat', name, {}), false);
     assert.equal(mayAsk('search', 'search', name, {}), false);
