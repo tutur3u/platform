@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { signOutLocal } from './sign-out-local';
-import { switchStoredAccount } from './switch-stored-account';
 import {
   createAdminClient,
   clearAccountSwitchSession,
@@ -8,6 +6,7 @@ import {
 } from '@tuturuuu/supabase/next/server';
 import type { SupabaseSession } from '@tuturuuu/supabase/next/user';
 import { revokeUserAiTempAuthTokens } from '@tuturuuu/utils/ai-temp-auth';
+import { conflict, switchStoredAccount } from './switch-stored-account';
 import { revokeCurrentUserSignOutCredentials } from '../sign-out-credentials';
 import {
   createDeviceSecret,
@@ -565,6 +564,15 @@ export async function updateCurrentWebAccount(
   return listAccountsForDevice(device);
 }
 
+// Once provider sign-out starts, even an exception may leave a changed browser session.
+async function signOutLocal(request: Request, onSignOut?: () => void) {
+  const supabase = await createClient(request);
+  await revokeCurrentUserSignOutCredentials(supabase);
+  onSignOut?.();
+  const { error } = await supabase.auth.signOut({ scope: 'local' });
+  if (error) throw new Error('Account sign-out incomplete');
+}
+
 export async function removeWebAccount(
   request: Request,
   accountId: string,
@@ -618,14 +626,7 @@ async function removeAccountForDevice(
     }
     return { ...result, activeAccountId: null, redirectTo: '/login' };
   };
-  const failure: WebAccountMutationResponse = {
-    accounts: [],
-    activeAccountId: null,
-    success: false,
-    errorCode: 'switch_conflict',
-    error: 'Account switch state changed',
-  };
-  if (removed.error) return failClosed(failure);
+  if (removed.error) return failClosed(conflict());
   try {
     const remaining = await getAccountRows(device.deviceId);
     const nextAccount = remaining.find((row) => row.user_id !== accountId);
@@ -638,7 +639,7 @@ async function removeAccountForDevice(
       return switched.success ? switched : failClosed(switched);
     }
   } catch {
-    return failClosed(failure);
+    return failClosed(conflict());
   }
 
   await signOutLocal(request, onSignOut);

@@ -40,7 +40,7 @@ function advanceVersion(observed: string) {
   if (!Number.isFinite(value)) throw new Error('Account switch unavailable');
   return new Date(Math.max(Date.now(), value + 1)).toISOString();
 }
-function conflict(): WebAccountMutationResponse {
+export function conflict(): WebAccountMutationResponse {
   return {
     accounts: [],
     activeAccountId: null,
