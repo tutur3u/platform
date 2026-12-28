@@ -70,7 +70,19 @@ test('both reviewed pins are required and the compiled values must match', () =>
   ].join('\n');
   assertReceiver(null, 'build', compiled);
   assert.throws(() => assertReceiver(null, 'build', ''));
-  if (!enabled) {
+  assert.equal(enabled, true);
+  assert.throws(() =>
+    assertReceiver(null, 'build', compiled.replace(OWNER_POLICY, OWNER_AGE))
+  );
+  assert.throws(() =>
+    assertReceiver(null, 'build', compiled.replace(OWNER_AGE, OWNER_POLICY))
+  );
+  if (enabled) {
+    for (const missing of [undefined, ''])
+      assert.throws(() => embedReceiver(null, null, missing), {
+        code: 'ERR_ASSERTION',
+      });
+  } else {
     embedReceiver(null, null, undefined);
     embedReceiver(null, null, '');
     assert.throws(() => embedReceiver(null, null, '{}'));
