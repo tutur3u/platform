@@ -41,7 +41,7 @@ function run(label, expected) {
     label + ' ' + summary[1] + '/' + summary[2] + ' hits in ' + elapsed + ' ms'
   );
 }
-try {
+async function prove() {
   fs.mkdirSync(cwd);
   fs.mkdirSync(archive);
   const pkg = {
@@ -92,9 +92,86 @@ try {
   write('input.txt', 'changed');
   run('changed', 0);
   clear();
+  // Repeat the original input. Any surviving entry would yield a false hit.
+  write('input.txt', 'first');
+  const { transfer } = require('./turbo-snapshot-transfer');
+  const { readBounded } = require('./turbo-snapshot-artifact');
+  const repo = 'tutur3u/platform';
+  const event = { repository: { full_name: repo } };
+  const request = {
+    GITHUB_REPOSITORY: repo,
+    GITHUB_WORKFLOW_REF:
+      repo + '/.github/workflows/type-check.yaml@refs/heads/main',
+    GITHUB_WORKFLOW_SHA: 'a'.repeat(40),
+    GITHUB_SHA: 'a'.repeat(40),
+    GITHUB_ACTOR: 'fixture',
+    GITHUB_TRIGGERING_ACTOR: 'fixture',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_RUN_NUMBER: '1',
+    RUNNER_ENVIRONMENT: 'github-hosted',
+    SNAPSHOT_START_UTC: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    SNAPSHOT_FIRST_RUN: '1',
+    SNAPSHOT_FAMILY: options.family,
+    SNAPSHOT_PUBLIC_KEY: publicKey,
+    SNAPSHOT_METHOD: 'GET',
+    SNAPSHOT_TRANSFER: 'enabled',
+    SNAPSHOT_ACCESS_ID: 'fixture',
+    SNAPSHOT_ACCESS_SECRET: 'fixture',
+    SNAPSHOT_WORKER_TOKEN: 'fixture',
+  };
+  for (const [label, send] of [
+    ['full budget', async () => new Response(null, { status: 404 })],
+    [
+      'unreachable',
+      async () => {
+        throw new Error('offline');
+      },
+    ],
+  ]) {
+    const result = transfer(request, event, send, cache);
+    if (label === 'unreachable') await assert.rejects(result, /offline/);
+    else assert.equal(await result, false);
+    run(label, 0);
+    clear();
+  }
+  await assert.rejects(readBounded(new Response('oversize'), 4), /too large/);
+  run('oversized stream', 0);
+  clear();
+  const inputs = { ...options, source: archive, target: cache, publicKey };
+  assert.throws(
+    () => restore({ ...inputs, expandedLimit: 1024 }),
+    /Incomplete snapshot/
+  );
+  run('expansion limit', 0);
+  clear();
+  assert.throws(
+    () =>
+      restore({
+        ...inputs,
+        publicKey: generateKeyPairSync('ed25519').publicKey,
+      }),
+    /Invalid snapshot signature/
+  );
+  run('wrong signature', 0);
+  clear();
+  fs.mkdirSync(cache, { recursive: true });
+  const remove = fs.rmSync;
+  try {
+    fs.rmSync = (name, flags) => {
+      if (name.startsWith(cache + '-staged-'))
+        throw new Error('cleanup failed');
+      return remove(name, flags);
+    };
+    assert.throws(load, /cleanup failed/);
+  } finally {
+    fs.rmSync = remove;
+  }
+  run('failed cleanup', 0);
+  clear();
   fs.writeFileSync(path.join(archive, 'index.json'), '{}');
   assert.throws(load);
   run('damaged archive', 0);
-} finally {
-  fs.rmSync(root, { recursive: true, force: true });
 }
+prove().finally(() => fs.rmSync(root, { recursive: true, force: true }));

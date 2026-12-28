@@ -12,13 +12,24 @@ function assertCacheEnvironments(file, jobs) {
       ].includes(file),
       file
     );
-    assert.ok(['publish-snapshots', 'recover-snapshots'].includes(id), id);
+    assert.ok(
+      ['publish-snapshots', 'mirror-snapshots', 'recover-snapshots'].includes(
+        id
+      ),
+      id
+    );
     assert.equal(job.environment, 'turbo-cache-main');
     assert.deepEqual(job.permissions, { contents: 'read' });
     assert.equal(job['runs-on'], 'ubuntu-latest');
     assert.ok(job.if.includes("github.ref == 'refs/heads/main'"));
     assert.ok(job.if.includes("github.repository == 'tutur3u/platform'"));
-    assert.ok(job.if.includes("github.event_name == 'workflow_dispatch'"));
+    assert.ok(
+      job.if.includes(
+        id === 'mirror-snapshots'
+          ? "github.event_name == 'push'"
+          : "github.event_name == 'workflow_dispatch'"
+      )
+    );
   }
 }
 

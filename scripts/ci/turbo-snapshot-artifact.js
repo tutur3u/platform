@@ -7,6 +7,17 @@ const { decode, maxBytes } = require('./turbo-snapshot-transfer');
 
 const api = 'https://api.github.com/repos/tutur3u/platform/actions/artifacts';
 
+async function readBounded(response, limit) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const part of response.body) {
+    bytes += part.byteLength;
+    if (bytes > limit) throw new Error('Snapshot response too large');
+    chunks.push(part);
+  }
+  return Buffer.concat(chunks, bytes);
+}
+
 async function download(env, dir, send = fetch, unzip = execFileSync) {
   const family = env.SNAPSHOT_FAMILY;
   if (!env.GH_TOKEN || !env.SNAPSHOT_PUBLIC_KEY) return false;
@@ -22,7 +33,10 @@ async function download(env, dir, send = fetch, unzip = execFileSync) {
     api + '?per_page=30&name=turbo-snapshot-' + family
   );
   if (!list.ok) return false;
-  const artifact = (await list.json()).artifacts?.find(
+  const inventory = JSON.parse(
+    (await readBounded(list, 1024 * 1024)).toString('utf8')
+  );
+  const artifact = inventory.artifacts?.find(
     ({ expired, size_in_bytes: size, workflow_run: run }) =>
       !expired &&
       size <= maxBytes &&
@@ -35,8 +49,7 @@ async function download(env, dir, send = fetch, unzip = execFileSync) {
   const temp = fs.mkdtempSync(path.join(env.RUNNER_TEMP, 'turbo-artifact-'));
   try {
     const zip = path.join(temp, 'artifact.zip');
-    const data = Buffer.from(await response.arrayBuffer());
-    if (data.length > maxBytes) return false;
+    const data = await readBounded(response, maxBytes);
     fs.writeFileSync(zip, data);
     // Stream the single expected member; no path from the zip is ever written.
     const bundle = unzip('unzip', ['-p', zip, 'snapshot.json'], {
@@ -50,7 +63,7 @@ async function download(env, dir, send = fetch, unzip = execFileSync) {
   }
 }
 
-module.exports = { download };
+module.exports = { download, readBounded };
 
 async function fetchBaseline(env) {
   const { policy } = require('./turbo-snapshot');

@@ -52,7 +52,13 @@ test('only isolated main jobs can sign task snapshots', () => {
   ]) {
     const { jobs } = require('./workflow-yaml-test-helper').readWorkflow(file);
     for (const [id, job] of Object.entries(jobs)) {
-      if (!['recover-snapshots', 'publish-snapshots'].includes(id)) {
+      if (
+        ![
+          'recover-snapshots',
+          'publish-snapshots',
+          'mirror-snapshots',
+        ].includes(id)
+      ) {
         assert.doesNotMatch(
           JSON.stringify(job),
           /secrets\.TURBO_|turbo-setup-cache/
@@ -77,6 +83,13 @@ test('only isolated main jobs can sign task snapshots', () => {
       );
       assert.equal(job.steps[0].with['persist-credentials'], false);
       assert.equal(job.steps[0].with.ref, '${{ github.sha }}');
+      if (id === 'mirror-snapshots') {
+        assert.equal(job.needs, 'publish-snapshots');
+        assert.match(job.if, /github\.event_name == 'push'/);
+        assert.doesNotMatch(JSON.stringify(job), /SIGNING_KEY/);
+        assert.equal(job.steps.at(-1).env.SNAPSHOT_METHOD, 'PUT');
+        continue;
+      }
       if (id === 'recover-snapshots') {
         assert.match(job.if, /github\.event_name == 'workflow_dispatch'/);
         assert.doesNotMatch(
@@ -89,6 +102,10 @@ test('only isolated main jobs can sign task snapshots', () => {
         );
         continue;
       }
+      assert.doesNotMatch(
+        JSON.stringify(job),
+        /SNAPSHOT_ACCESS|SNAPSHOT_WORKER_TOKEN|SNAPSHOT_METHOD/
+      );
       assert.equal(
         job.steps.filter((x) =>
           JSON.stringify(x).includes('TURBO_SNAPSHOT_SIGNING_KEY')

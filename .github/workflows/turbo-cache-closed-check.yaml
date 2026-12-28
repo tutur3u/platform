@@ -10,7 +10,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository == 'tutur3u/platform' &&
-      github.ref == 'refs/heads/main' && github.run_attempt == 1
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.TURBO_SNAPSHOT_PROBE_RUN != '' && github.run_number == vars.TURBO_SNAPSHOT_PROBE_RUN
     runs-on: ubuntu-latest
     environment: turbo-cache-main
     timeout-minutes: 10

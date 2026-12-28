@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, sign, verify } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { safeArchive } = require('./turbo-snapshot-archive');
+const { safeArchive, maxExpanded } = require('./turbo-snapshot-archive');
 
 const entry = /^([0-9a-f]{16})(\.tar\.zst|-meta\.json|-manifest\.json)$/;
 const MiB = 1024 * 1024;
@@ -98,6 +98,7 @@ function pack({
     groups.set(hash, group);
   }
   const files = {};
+  const allowance = { remaining: maxExpanded };
   let changed = false;
   for (const { hash, files: names, bytes } of [...groups.values()].sort(
     (a, b) => b.time - a.time
@@ -106,7 +107,12 @@ function pack({
       bytes > limit ||
       !names.includes(hash + '.tar.zst') ||
       !names.includes(hash + '-meta.json') ||
-      (!stageOnly && !safeArchive(path.join(source, hash + '.tar.zst')))
+      (!stageOnly &&
+        !safeArchive(
+          path.join(source, hash + '.tar.zst'),
+          maxExpanded,
+          allowance
+        ))
     )
       continue;
     changed = true;
@@ -151,6 +157,7 @@ function restore({
   scope,
   publicKey,
   skip = new Set(),
+  expandedLimit = maxExpanded,
   code,
   now = Date.now(),
 }) {
@@ -183,6 +190,7 @@ function restore({
   if (!code || manifest.code !== code)
     throw new Error('Snapshot code mismatch');
   let remaining = budget(scope);
+  const allowance = { remaining: Math.min(maxExpanded, expandedLimit) };
   const hashes = new Set();
   for (const [name, expected] of Object.entries(manifest.files)) {
     const hash = entry.exec(name)?.[1];
@@ -198,7 +206,7 @@ function restore({
     if (
       !manifest.files[hash + '.tar.zst'] ||
       !manifest.files[hash + '-meta.json'] ||
-      !safeArchive(path.join(source, hash + '.tar.zst'))
+      !safeArchive(path.join(source, hash + '.tar.zst'), maxExpanded, allowance)
     )
       throw new Error('Incomplete snapshot');
   }
@@ -223,8 +231,17 @@ function install(source, target, names, skip) {
         );
     }
     replaceDirectory(staged, target);
-  } finally {
+  } catch (error) {
     fs.rmSync(staged, { recursive: true, force: true });
+    throw error;
+  }
+  try {
+    fs.rmSync(staged, { recursive: true, force: true });
+  } catch (error) {
+    // After an exchange the old tree may already be partly deleted. Do not
+    // swap it back or leave entries active without a successful restore.
+    fs.renameSync(target, staged + '-unused');
+    throw error;
   }
 }
 

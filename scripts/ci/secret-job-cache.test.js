@@ -93,15 +93,19 @@ const REVIEWED_SNAPSHOT_JOBS = {
   'app-builds-affected.yaml publish-snapshots':
     '474412de05583f9c4ca71a934964efb51c833e40cbe94084d00adb45e1e0cbbc',
   'turbo-cache-closed-check.yaml verify':
-    'a248c4a9f0fa5326721e3b2fc7ce79dd047ad80645b28604722185bf994d5b4f',
+    'cefc7babc695034ec12e9349c66f3c313294ec0880d5749b8b74fe121e388a2c',
   'turbo-unit-tests.yaml publish-snapshots':
-    'c1d213ce35d5884f3ada32dc2f659260562f652945e80f229ab1125c86ef6552',
+    '6a8a1a74bf8fbfde1d7f1633984179dde54d36255320168bfff423314263b001',
+  'turbo-unit-tests.yaml mirror-snapshots':
+    '8f49554494fcfde156dbf1700931014c796b732fd301b96635b747e0f361a67e',
   'turbo-unit-tests.yaml recover-snapshots':
-    '2932a5c90b40f780a8f8b29fe0b6e1d12cf1b740fbea2aa2df0d61061bd4724b',
+    '3ef22acde2f88c3c46ed783e2a9c04036ccafd25bf9bdee40c6ecf78ed3b53e6',
   'type-check.yaml publish-snapshots':
-    '576162524f7bfc07b3d1066419ea8980d05eec730b6c8d95bc7462b06688125c',
+    '7859ad9bd22dc8d2690c28f04766140703308a1d872562bcf1a9bd717c2f81a7',
+  'type-check.yaml mirror-snapshots':
+    'b29ce05a0c6761e211334a94faa42e4b423d5d733858b62ae43455aca8bfd519',
   'type-check.yaml recover-snapshots':
-    '5cfee1b7fe0cb67e7099292dc675b83a0c1ba651fada30ced745c4f6e07b7068',
+    'ef13630549705d930eef780284e994c43f71f8419b12ad54b2dbc89bf7321670',
 };
 
 const sorted = (value) =>

@@ -141,6 +141,20 @@ the two Access values. It checks an anonymous refusal and the disabled
 response before any artifact transfer. Transfer failures leave ordinary
 checks intact.
 
+The transfer pilot requires a UTC start in `TURBO_SNAPSHOT_START_UTC`
+(whole seconds, ISO 8601 with a trailing Z) and a first workflow run number
+for each workflow in `TURBO_SNAPSHOT_TYPE_FIRST_RUN` and
+`TURBO_SNAPSHOT_UNIT_FIRST_RUN`. Each window closes after 100 workflow
+numbers or 24 hours, whichever comes first. Only the first attempt can send.
+A push can mirror and a manual dispatch can recover. With four test groups
+and one type check the two windows allow at most 500 workflow requests,
+including refusals. The disabled check uses one separately selected
+`TURBO_SNAPSHOT_PROBE_RUN` and makes two requests. Do not roll the
+windows forward automatically. Disable `TURBO_SNAPSHOT_TRANSFER` to stop
+new transfers and block the host before the Worker to stop pending traffic.
+These bounds apply to the configured workflows. Verify ingress separately
+before routing any traffic. Signing jobs never receive transport credentials.
+
 Keep ordinary `bun turbo:local` builds local. Use a dedicated approved
 process for any signed fixture. Keep credentials out of project files,
 persistent shell profiles, commands and job logs.

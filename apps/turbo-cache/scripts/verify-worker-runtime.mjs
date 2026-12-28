@@ -55,6 +55,7 @@ async function seedPredecessor() {
             if (await this.storage.get('budget-v2') !== undefined)
               throw new Error('fixture already exists')
             await this.storage.put('budget-v2', ${JSON.stringify(prior)})
+            await this.storage.put('snapshot-operations-v1', { month: '${prior.month}', count: 19997 })
             return new Response(null, { status: 204 })
           }
         }
@@ -257,6 +258,23 @@ test(
       assert.equal(replay.status, 409);
       await replay.arrayBuffer();
       await checkStatus(writable ? 'enabled' : 'disabled');
+      if (writable) {
+        await worker.restart();
+        const last = await artifact('GET');
+        assert.equal(last.status, 200);
+        assert.equal(await last.text(), body);
+        await worker.restart();
+        await checkStatus('paused');
+        for (const method of ['GET', 'PUT']) {
+          const refused = await artifact(method);
+          assert.equal(refused.status, method === 'GET' ? 404 : 503);
+          assert.equal(
+            refused.headers.get('x-turbo-cache-denied'),
+            'monthly-operations'
+          );
+          await refused.arrayBuffer();
+        }
+      }
     } finally {
       await worker.close();
     }

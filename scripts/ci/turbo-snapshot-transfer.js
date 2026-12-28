@@ -1,10 +1,33 @@
 const { createHash, verify } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { policy, restore, replaceDirectory } = require('./turbo-snapshot');
+const {
+  policy,
+  restore,
+  replaceDirectory,
+  codeDigest,
+} = require('./turbo-snapshot');
 
 const maxBytes = 96 * 1024 * 1024;
 const worker = 'https://cache.tuturuuu.com/v8/artifacts/';
+
+// One first attempt per workflow number. The four unit shards and Type
+// Check can each make one request, including refusals. Never auto-renew.
+function inWindow(env, now = Date.now()) {
+  const first = Number(env.SNAPSHOT_FIRST_RUN);
+  const run = Number(env.GITHUB_RUN_NUMBER);
+  const start = Date.parse(env.SNAPSHOT_START_UTC);
+  return (
+    Number.isSafeInteger(first) &&
+    first > 0 &&
+    Number.isSafeInteger(run) &&
+    run >= first &&
+    run - first < 100 &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(env.SNAPSHOT_START_UTC) &&
+    start <= now &&
+    now - start < 86400000
+  );
+}
 
 function enabled(env, event) {
   const family = env.SNAPSHOT_FAMILY;
@@ -16,6 +39,10 @@ function enabled(env, event) {
         : null;
   return (
     workflow &&
+    inWindow(env) &&
+    ((env.SNAPSHOT_METHOD === 'PUT' && env.GITHUB_EVENT_NAME === 'push') ||
+      (env.SNAPSHOT_METHOD === 'GET' &&
+        env.GITHUB_EVENT_NAME === 'workflow_dispatch')) &&
     env.GITHUB_WORKFLOW_REF ===
       'tutur3u/platform/.github/workflows/' +
         workflow +
@@ -117,7 +144,9 @@ async function transfer(
   env,
   event,
   send = fetch,
-  dir = '.turbo/snapshot-main'
+  dir = env.SNAPSHOT_METHOD === 'PUT'
+    ? '.turbo/outgoing'
+    : '.turbo/snapshot-main'
 ) {
   if (!enabled(env, event)) return false;
   const family = env.SNAPSHOT_FAMILY;
@@ -133,10 +162,26 @@ async function transfer(
   };
   let body;
   if (method === 'PUT') {
-    const payload = encode(dir);
-    if (payload.body.length > maxBytes || !payload.tag) return false;
-    body = payload.body;
-    headers['x-artifact-tag'] = payload.tag;
+    const bundle = path.join(dir, 'snapshot.json');
+    const info = fs.lstatSync(bundle);
+    if (!info.isFile() || info.size > maxBytes) return false;
+    body = fs.readFileSync(bundle);
+    const { index } = JSON.parse(body);
+    const tag = index.signature;
+    const scratch = fs.mkdtempSync(path.join(env.RUNNER_TEMP, 'mirror-'));
+    try {
+      decode(
+        body,
+        tag,
+        path.join(scratch, 'verified'),
+        family,
+        env.SNAPSHOT_PUBLIC_KEY
+      );
+      if (JSON.parse(index.body).code !== codeDigest()) return false;
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+    headers['x-artifact-tag'] = tag;
     headers['content-type'] = 'application/octet-stream';
   }
   const response = await send(worker + id, {
@@ -178,7 +223,7 @@ async function transfer(
   return true;
 }
 
-module.exports = { transfer, enabled, encode, decode, maxBytes };
+module.exports = { inWindow, transfer, enabled, encode, decode, maxBytes };
 if (require.main === module) {
   Promise.resolve()
     .then(() =>

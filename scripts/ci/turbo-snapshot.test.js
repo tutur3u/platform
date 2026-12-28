@@ -358,12 +358,23 @@ test('the baseline download verifies one bundle before writing it', async (t) =>
 });
 
 test('only a hosted main attempt can transfer a verified snapshot, with no retries', async (t) => {
-  const { transfer } = require('./turbo-snapshot-transfer');
+  const { transfer, encode } = require('./turbo-snapshot-transfer');
   const { save, load, write } = fixture(t);
   write(a);
+  save.code = codeDigest();
   assert.ok(pack(save));
+  fs.writeFileSync(
+    path.join(save.target, 'snapshot.json'),
+    encode(save.target).body
+  );
   const env = {
     ...main,
+    RUNNER_TEMP: path.dirname(save.source),
+    GITHUB_RUN_NUMBER: '1000',
+    SNAPSHOT_FIRST_RUN: '901',
+    SNAPSHOT_START_UTC: new Date(Date.now() - 60000)
+      .toISOString()
+      .replace(/\.\d{3}Z$/, 'Z'),
     GITHUB_WORKFLOW_REF:
       repo.full_name + '/.github/workflows/type-check.yaml@refs/heads/main',
     RUNNER_ENVIRONMENT: 'github-hosted',
@@ -403,6 +414,11 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
     pr,
     { GITHUB_RUN_ATTEMPT: '2' },
     { SNAPSHOT_TRANSFER: '' },
+    { SNAPSHOT_FIRST_RUN: '900' },
+    { SNAPSHOT_FIRST_RUN: '1001' },
+    { SNAPSHOT_START_UTC: '2000-01-01T00:00:00Z' },
+    { SNAPSHOT_START_UTC: '' },
+    { SNAPSHOT_METHOD: 'GET' },
     { RUNNER_ENVIRONMENT: 'self-hosted' },
     { SNAPSHOT_ACCESS_SECRET: '' },
     { GITHUB_WORKFLOW_REF: 'other' },
@@ -416,7 +432,11 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
   }
   assert.equal(calls, 0);
   assert.ok(await transfer(env, event, send, save.target));
-  const get = { ...env, SNAPSHOT_METHOD: 'GET' };
+  const get = {
+    ...env,
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    SNAPSHOT_METHOD: 'GET',
+  };
   assert.ok(await transfer(get, event, send, load.target));
   assert.equal(calls, 2);
   const entry = path.join(load.target, a + '.tar.zst');
@@ -443,6 +463,33 @@ test('only a hosted main attempt can transfer a verified snapshot, with no retri
     false
   );
   assert.equal(calls, 4);
+  const missing = path.join(path.dirname(save.source), 'missing');
+  assert.equal(
+    await transfer(
+      get,
+      event,
+      async () => new Response(null, { status: 503 }),
+      missing
+    ),
+    false
+  );
+  await assert.rejects(
+    transfer(
+      get,
+      event,
+      async () => {
+        throw new Error('unreachable');
+      },
+      missing
+    ),
+    /unreachable/
+  );
+  payload.headers['x-artifact-tag'] = 'wrong';
+  await assert.rejects(
+    transfer(get, event, send, missing),
+    /Invalid snapshot signature/
+  );
+  assert.equal(fs.existsSync(missing), false);
 });
 
 test('repacking after 71 hours cannot renew an inherited task', (t) => {
@@ -582,5 +629,56 @@ test('task jobs cannot read unrelated artifacts or retain checkout credentials',
     assert.equal(fetchJob.permissions.actions, 'read');
     assert.equal(fetchJob.steps[0].with.ref, 'refs/heads/main');
     assert.match(fetchJob.if, /TURBO_SNAPSHOT_PUBLIC_KEY != ''/);
+  }
+});
+
+test('an oversized zip stops at the stream limit before extraction', async () => {
+  const { readBounded } = require('./turbo-snapshot-artifact');
+  let cancelled = false;
+  const body = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new Uint8Array(3));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  await assert.rejects(readBounded(new Response(body), 5), /too large/);
+  assert.ok(cancelled);
+  assert.equal(
+    (await readBounded(new Response('12345'), 5)).toString(),
+    '12345'
+  );
+});
+
+test('expanded archives share one limit before any entry is installed', (t) => {
+  const { save, load, write } = fixture(t);
+  for (let i = 0; i < 16; i++)
+    write(i.toString(16).repeat(16), archive('out', 65536));
+  assert.ok(pack(save));
+  assert.throws(
+    () => restore({ ...load, expandedLimit: 1024 * 1024 }),
+    /Incomplete snapshot/
+  );
+  assert.equal(fs.existsSync(load.target), false);
+});
+
+test('failed cleanup after exchange leaves no active cache for the next task', (t) => {
+  const { save, load, write } = fixture(t);
+  write(a);
+  assert.ok(pack(save));
+  fs.mkdirSync(load.target);
+  fs.writeFileSync(path.join(load.target, 'old'), 'old');
+  const remove = fs.rmSync;
+  const mock = t.mock.method(fs, 'rmSync', (file, options) => {
+    if (file.startsWith(load.target + '-staged-'))
+      throw new Error('cleanup failed');
+    remove(file, options);
+  });
+  try {
+    assert.throws(() => restore(load), /cleanup failed/);
+    assert.equal(fs.existsSync(load.target), false);
+  } finally {
+    mock.mock.restore();
   }
 });

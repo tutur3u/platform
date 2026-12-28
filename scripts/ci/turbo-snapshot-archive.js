@@ -55,14 +55,19 @@ function safeTar(tar) {
   return false;
 }
 
-function safeArchive(file, limit = maxExpanded) {
+function safeArchive(file, limit = maxExpanded, allowance) {
   try {
-    return safeTar(
-      zstdDecompressSync(fs.readFileSync(file), { maxOutputLength: limit })
-    );
+    const available = Math.min(limit, allowance?.remaining ?? maxExpanded);
+    if (available < 1024) return false;
+    const tar = zstdDecompressSync(fs.readFileSync(file), {
+      maxOutputLength: available,
+    });
+    if (allowance) allowance.remaining -= tar.length;
+    return safeTar(tar);
   } catch {
+    if (allowance) allowance.remaining = 0;
     return false;
   }
 }
 
-module.exports = { safeArchive };
+module.exports = { safeArchive, maxExpanded };
