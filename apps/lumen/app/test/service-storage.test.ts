@@ -2,10 +2,32 @@ import { expect, test } from 'bun:test';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDatabase } from '../src/db/database';
-import { checkedFile, LostData } from '../src/db/preflight';
+import { checkData, checkedFile, LostData } from '../src/db/preflight';
 import { databasePath } from '../src/paths';
 import { Catalog } from '../src/workspaces/catalog';
 import { temporaryHome } from './helpers';
+
+for (const failRead of [true, false]) {
+  test('preflight rejects a changed snapshot and preserves the first error, read fails: ' + failRead, () => {
+    const { home, cleanup } = temporaryHome();
+    const path = databasePath(home);
+    const original = new Error('read failed');
+    let caught: unknown;
+    try {
+      openDatabase(path).close();
+      try {
+        checkData(path, true, false, () => {
+          renameSync(path, join(home, 'moved.db'));
+          if (failRead) throw original;
+          return true;
+        });
+      } catch (error) { caught = error; }
+      expect(existsSync(join(home, 'moved.db'))).toBe(true);
+      if (failRead) expect(caught).toBe(original);
+      else expect(caught).toBeInstanceOf(LostData);
+    } finally { cleanup(); }
+  });
+}
 
 for (const state of ['missing', 'replacement', 'fresh', 'after reservation']) {
   test('no write after a checked path changes: ' + state, () => {

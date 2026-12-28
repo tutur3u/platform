@@ -61,7 +61,8 @@ async function session(dir: string, check: (address: string, token: string) => P
   const watcher = watch(home);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let again: ReturnType<typeof setInterval> | undefined;
-  let stage = 'startup', failed = false;
+  let stage = 'startup';
+  let failure: { error: unknown } | undefined;
   try {
     const noted = new Promise<void>((ready, reject) => {
       const read = () => { if (existsSync(notePath)) ready(); };
@@ -83,26 +84,25 @@ async function session(dir: string, check: (address: string, token: string) => P
     await check('http://127.0.0.1:' + note.port, token);
     expect(service.pid()).toBe(note.pid);
   } catch (error) {
-    failed = true;
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    clearInterval(again);
-    watcher.close();
-    service.child.stdin.end();
-    try {
-      const exit = await service.done;
-      if (failed || exit !== 0) console.error('service session', stage, 'guardian exit', exit);
-      expect(exit).toBe(0);
-      service.clean();
-      expect(existsSync(notePath)).toBe(false);
-      expect(service.pid()).toBeGreaterThan(1);
-      expect(() => process.kill(service.pid(), 0)).toThrow();
-    } catch (cleanup) {
-      if (!failed) throw cleanup;
-      console.error('service cleanup also failed');
-    }
+    failure = { error };
   }
+  clearTimeout(timer);
+  clearInterval(again);
+  try { watcher.close(); } catch (error) { failure ??= { error }; }
+  try { service.child.stdin.end(); } catch (error) { failure ??= { error }; }
+  try {
+    const exit = await service.done;
+    if (failure || exit !== 0) console.error('service session', stage, 'guardian exit', exit);
+    expect(exit).toBe(0);
+    service.clean();
+    expect(existsSync(notePath)).toBe(false);
+    expect(service.pid()).toBeGreaterThan(1);
+    expect(() => process.kill(service.pid(), 0)).toThrow();
+  } catch (error) {
+    if (failure) console.error('service cleanup also failed');
+    failure ??= { error };
+  }
+  if (failure) throw failure.error;
 }
 
 function ask(address: string, path: string, token?: string, options: { headers?: Record<string, string>; method?: string; body?: string } = {}) {

@@ -117,6 +117,22 @@ function verifyFrames(fd: number, header: Buffer, page: number, size: bigint) {
   }
 }
 
+// Run every cleanup in order. A failed read takes priority over a later
+// cleanup failure, but cleanup alone must still invalidate a successful read.
+function withCleanup<T>(work: () => T, ...cleanup: (() => void)[]): T {
+  let result: T;
+  let failure: { error: unknown } | undefined;
+  try {
+    result = work();
+  } finally {
+    for (const finish of cleanup) {
+      try { finish(); } catch (error) { failure ??= { error }; }
+    }
+  }
+  if (failure) throw failure.error;
+  return result;
+}
+
 export function checkData<T>(path: string, initial: boolean, active: boolean, read: (db: Database) => T, desktop = true): T | undefined {
   const onlyInitial = (withFiles: boolean) => {
     if (!initial) return false;
@@ -144,14 +160,14 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
   if (!active) {
     const header = Buffer.alloc(100);
     const fd = openSync(path, 'r');
-    try {
+    withCleanup(() => {
       if (readSync(fd, header, 0, header.length, 0) !== header.length ||
           !header.subarray(0, 16).equals(Buffer.from('SQLite format 3\0'))) throw new LostData();
       // A first migration may already have committed in WAL. Only SQLite
       // decides its version. Never mistake an incomplete log for a fresh DB.
       if (header.readUInt32BE(60) === 0 && (journal?.size ||
           (wal?.size ? wal.size < 32n : !onlyInitial(true)))) throw new LostData();
-    } finally { closeSync(fd); }
+    }, () => closeSync(fd));
   }
   const immutable = !active && !pending;
   if (!active && family(path).stamp !== before.stamp) throw new LostData();
@@ -159,7 +175,7 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
   // Inspect an inactive database with pending writes on a private snapshot.
   if (!active && wal?.size) {
     const fd = openSync(path + '-wal', 'r');
-    try {
+    withCleanup(() => {
       const header = Buffer.alloc(32);
       if (readSync(fd, header, 0, 32, 0) !== 32 ||
           ![0x377f0682, 0x377f0683].includes(header.readUInt32BE(0)) ||
@@ -168,10 +184,10 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
       if (page < 512 || page > 65536 || (page & (page - 1)) !== 0 ||
           (wal.size - 32n) % BigInt(24 + page) !== 0n) throw new LostData();
       verifyFrames(fd, header, page, wal.size);
-    } finally { closeSync(fd); }
+    }, () => closeSync(fd));
   }
   const scratch = !active && pending ? mkdtempSync(join(tmpdir(), 'lumen-check-')) : undefined;
-  try {
+  return withCleanup(() => {
     let source = path;
     if (scratch) {
       source = join(scratch, 'snapshot.db');
@@ -183,7 +199,7 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
     const db = immutable
       ? new Database(pathToFileURL(path).href + '?immutable=1', READONLY_URI)
       : new Database(source, { readonly: true });
-    try {
+    return withCleanup(() => {
       const row = db.query('PRAGMA user_version').get() as { user_version: number };
       if (row.user_version > MIGRATIONS.length) throw new Error('Newer service data');
       if (row.user_version === 0) {
@@ -193,13 +209,12 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
       }
       if (!active && row.user_version > 0) validateSchema(db, row.user_version, dirname(path), initial);
       return read(db);
-    } finally {
-      db.close();
-    }
-  } finally {
+    }, () => db.close());
+  }, () => {
     if (scratch) rmSync(scratch, { recursive: true, force: true });
+  }, () => {
     if (!active && family(path).stamp !== before.stamp) throw new LostData();
-  }
+  });
 }
 
 // The caller owns the instance lock. Carry the file and directory identities over
