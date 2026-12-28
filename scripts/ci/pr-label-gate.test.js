@@ -142,6 +142,7 @@ const PROTECTED_TRIGGERS = {
   'web-start-candidate.yaml': '0a3cc2c97958f5cd',
   'workspace-permission-scope-contract.yaml': '0a3cc2c97958f5cd',
   'workspace-resource-grants-contract.yaml': '01150c4f60054e64',
+  'worlds-browser-fixture.yaml': '44136fa355b3678a',
   'worlds-cloudflare.yaml': '4e117a1b623bd326',
   'chat-cloudflare.yaml': 'faba2bbf82ebc297',
   'drive-cloudflare-artifact.yaml': '0a3cc2c97958f5cd',
