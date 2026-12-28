@@ -19,9 +19,9 @@ import {
 } from './fictional';
 
 type ViewState =
-  | { page: 'start'; expired?: boolean }
+  | { page: 'start'; expired?: boolean; pending?: boolean }
   | { page: 'code' | 'factor' | 'blocked'; account: Account }
-  | { page: 'choose'; account: Account; denied?: Workspace }
+  | { page: 'choose'; account: Account }
   | { page: 'loading'; account: Account; workspace: Workspace }
   | {
       page: 'list';
@@ -42,19 +42,19 @@ export function SessionPreview({
   const theme = useTheme();
   const [state, setState] = useState<ViewState>({ page: 'start' });
   const [offline, setOffline] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [denied, setDenied] = useState<readonly Workspace[]>([]);
   const [input, setInput] = useState('');
   const [wrong, setWrong] = useState(false);
   const epoch = useRef(0);
   function enter(next: ViewState) {
     epoch.current++;
+    if (next.page === 'start') setDenied([]);
     setInput('');
     setWrong(false);
     setState(next);
   }
   function exit() {
-    if (offline) setPending(true);
-    enter({ page: 'start' });
+    enter({ page: 'start', pending: offline });
   }
   async function choose(account: Account, workspace: Workspace) {
     enter({ page: 'loading', account, workspace });
@@ -63,11 +63,10 @@ export function SessionPreview({
       const result = await (read ?? fictionalTasks(m))({ account, workspace });
       if (request !== epoch.current) return;
       if ('error' in result) {
-        enter(
-          result.error === 'MEMBERSHIP_DENIED'
-            ? { page: 'choose', account, denied: workspace }
-            : { page: 'start', expired: true }
-        );
+        if (result.error === 'MEMBERSHIP_DENIED') {
+          setDenied((previous) => [...previous, workspace]);
+          enter({ page: 'choose', account });
+        } else enter({ page: 'start', expired: true });
         return;
       }
       if (
@@ -79,7 +78,12 @@ export function SessionPreview({
         enter({ page: 'start', expired: true });
         return;
       }
-      enter({ page: 'list', account, workspace, items: result.items });
+      enter({
+        page: 'list',
+        account,
+        workspace,
+        items: result.items.filter((item) => !denied.includes(item.workspace)),
+      });
     } catch {
       if (request !== epoch.current) return;
       setOffline(true);
@@ -151,9 +155,9 @@ export function SessionPreview({
         return (
           <>
             <Text>{m.previewSessionWorkspaces}</Text>
-            {state.denied && <Text>{m.previewSessionDenied}</Text>}
+            {denied.length > 0 && <Text>{m.previewSessionDenied}</Text>}
             {(['personal', 'team'] as const)
-              .filter((w) => w !== state.denied)
+              .filter((w) => !denied.includes(w))
               .map((w) => (
                 <ListRow
                   key={w}
@@ -221,7 +225,7 @@ export function SessionPreview({
       }}
     >
       <Text>{m.previewSessionDemo}</Text>
-      {pending && state.page === 'start' && (
+      {state.page === 'start' && state.pending && (
         <Text>{m.previewSessionPending}</Text>
       )}
       {!offline && state.page !== 'start' && (
@@ -244,7 +248,8 @@ export function SessionPreview({
           setOffline(!offline);
           if (state.page === 'list' || state.page === 'loading')
             enter({ page: 'choose', account: state.account });
-          else if (state.page !== 'choose') enter({ page: 'start' });
+          else if (state.page !== 'choose' && state.page !== 'start')
+            enter({ page: 'start' });
         }}
       />
       {(state.page === 'list' || state.page === 'choose') && (

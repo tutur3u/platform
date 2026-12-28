@@ -163,3 +163,102 @@ test('Vietnamese preview keeps personal and team views distinct', async () => {
   await tap('Đăng xuất trên thiết bị này');
   expect(screen.queryByText('Xem lại bản nháp')).toBeNull();
 });
+
+test('a later online exit does not inherit a previous pending sign-out', async () => {
+  await start();
+  await signIn();
+  await tap('Simulate going offline');
+  await tap(exit);
+  await tap('Reconnect');
+  expect(screen.getByText(/Server confirmation is pending/)).toBeOnTheScreen();
+  await tap('Sample account B');
+  await code();
+  await tap(exit);
+  expect(screen.queryByText(/Server confirmation is pending/)).toBeNull();
+});
+
+test('denied teams stay hidden through personal reads until a new session', async () => {
+  await start(async (scope) =>
+    scope.workspace === 'team'
+      ? { error: 'MEMBERSHIP_DENIED' }
+      : {
+          scope,
+          items: [{ workspace: 'team', title: 'Removed', when: 'Today' }],
+        }
+  );
+  await signIn();
+  await tap('Studio');
+  await tap('Personal · All my workspaces');
+  expect(screen.queryByText('Removed')).toBeNull();
+  await tap('Change workspace');
+  expect(screen.queryByText('Studio')).toBeNull();
+  await tap(exit);
+  await tap('Sample account B');
+  await code();
+  expect(screen.getByText('Studio')).toBeOnTheScreen();
+});
+
+test('a wrong first code cannot open workspace selection', async () => {
+  await start();
+  await tap('Sample account A');
+  await code('000000');
+  expect(
+    screen.getByText('Use the sample code shown above.')
+  ).toBeOnTheScreen();
+  expect(screen.queryByText('Studio')).toBeNull();
+});
+
+test.each(['wrong scope', 'personal item'] as const)(
+  'rejects a team response with %s',
+  async (fault) => {
+    await start(async (scope) => ({
+      scope:
+        fault === 'wrong scope' ? { ...scope, workspace: 'personal' } : scope,
+      items: [
+        {
+          workspace: fault === 'wrong scope' ? 'team' : 'personal',
+          title: 'Wrong workspace',
+          when: 'Today',
+        },
+      ],
+    }));
+    await signIn();
+    await tap('Studio');
+    expect(screen.queryByText('Wrong workspace')).toBeNull();
+    expect(
+      screen.getByText('Session expired. Please sign in again.')
+    ).toBeOnTheScreen();
+  }
+);
+
+test('late responses stay hidden after going offline and reconnecting', async () => {
+  let resolve!: (reply: Reply) => void;
+  const pending = new Promise<Reply>((done) => {
+    resolve = done;
+  });
+  await start(() => pending);
+  await signIn();
+  await tap('Studio');
+  await tap('Simulate going offline');
+  await act(async () =>
+    resolve({
+      scope: { account: 'a', workspace: 'team' },
+      items: [{ workspace: 'team', title: 'Late', when: 'Today' }],
+    })
+  );
+  await tap('Reconnect');
+  expect(screen.queryByText('Late')).toBeNull();
+  expect(screen.getByText('Choose a workspace')).toBeOnTheScreen();
+});
+
+test('failed reads lock the view until explicit reconnection', async () => {
+  await start(async () => {
+    throw new Error('unavailable');
+  });
+  await signIn();
+  await tap('Studio');
+  expect(screen.getByText(/Offline. Reconnect/)).toBeOnTheScreen();
+  expect(screen.queryByText('Studio')).toBeNull();
+  await tap('Reconnect');
+  expect(screen.getByText('Choose a workspace')).toBeOnTheScreen();
+});
