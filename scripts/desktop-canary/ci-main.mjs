@@ -152,6 +152,11 @@ export async function shouldBuild(env, read = get) {
   )
     throw new Error('Incomplete Canary history');
   const owner = env.CANARY_OWNER_ENABLED === 'true';
+  if (
+    owner &&
+    (env.CANARY_OWNER_RECEIVER !== 'true' || env.CANARY_FEED_REPLACE !== 'true')
+  )
+    throw new Error('Incomplete owner delivery settings');
   for (const run of runs) {
     if (String(run.id) === env.GITHUB_RUN_ID) continue;
     if (run.status !== 'completed') {
@@ -171,6 +176,16 @@ export async function shouldBuild(env, read = get) {
       `actions/runs/${run.id}/${query}per_page=100`
     );
     if (jobs.length !== total) throw new Error('Incomplete Canary jobs');
+    // Cancellation before a runner starts cannot publish an offer.
+    if (
+      owner &&
+      run.status === 'completed' &&
+      run.conclusion === 'cancelled' &&
+      run.run_attempt === 1 &&
+      Array.isArray(jobs) &&
+      jobs.length === 0
+    )
+      continue;
     const signers = jobs.filter((job) => job.name === 'canary-sign');
     const [signer] = signers;
     if (

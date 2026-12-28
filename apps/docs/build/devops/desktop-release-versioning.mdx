@@ -148,7 +148,10 @@ signed, notarized package before encrypting it. Admission refuses an older
 source if the comparison reports 300 or more files or the release inputs
 differ. A later qualifying push can clear this hold.
 
-Owner delivery requires both CANARY_OWNER_RECEIVER and CANARY_OWNER_ENABLED.
+Enable CANARY_OWNER_ENABLED only with CANARY_OWNER_RECEIVER and
+CANARY_FEED_REPLACE. Scheduled admission refuses incomplete settings.
+A cancelled first attempt with a complete, empty job list never started
+delivery. Empty job lists on reruns still require reconciliation.
 Check original attempts in the latest 100 workflow runs. If that window
 cannot establish a baseline and older runs exist, reconcile the feed before
 resuming. A rerun cannot replace missing or uncertain original evidence.
@@ -174,3 +177,20 @@ or distinguish private from internal visibility. Disable publishing and revoke
 feed access if the scope changes. Withdrawal targets one verified tip and
 leaves a marker that blocks publication. Exercise selection and replacement
 with the ci-green, ci-approval and ci-snapshot tests before a signed trial.
+
+### Isolated signing trial
+
+Use only a reviewed protected main revision on the first manual attempt.
+Select only `signed_trial` and supply the exact main commit. Leave the
+public version blank. The signing job checks the protected source, builds
+two minimal app versions with the Canary identifier and grants, and signs
+them without a provisioning profile or notarization key. A separate step
+uses an isolated file Keychain and a third signing identity. Both approved
+versions must read the same synthetic pair before and after macOS refuses the
+other identity. A lookup failure or a locked store fails the trial.
+
+Require a successful cleanup step even on failure. The trial publishes no
+artifact. Its own concurrency group keeps pending withdrawals and builds intact.
+Cleanup checks sibling signing inputs even if the trial directory is gone.
+The workflow test covers isolation and scheduling. Verify the packaged
+Electron module and the device's login Keychain separately before activation.

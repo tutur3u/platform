@@ -155,7 +155,13 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   const privileged = sign
     .split('\n      - ')
     .filter((step) => step.includes('secrets.'));
-  assert.equal(privileged.length, 5);
+  assert.equal(privileged.length, 6);
+  const fixtureStep = privileged.shift();
+  assert.match(fixtureStep, /signed-trial\/run\.mjs sign/u);
+  assert.doesNotMatch(
+    fixtureStep,
+    /PROFILE|APP_STORE_CONNECT|AGE_KEY|ENGINE_URL/u
+  );
   const fetchStep = privileged.shift();
   assert.match(fetchStep, /CANARY_ENGINE_URL/u);
   assert.doesNotMatch(fetchStep, /SIGNING_AGE_KEY|MACOS_|APP_STORE_CONNECT/u);
@@ -304,7 +310,17 @@ test('only successful Canary signing consumes a protected main SHA', async () =>
       ],
     };
   };
+  const trialName = expressions.evaluateExpression(
+    sign.match(/^    name: (.+)$/mu)[1],
+    { inputs: { signed_trial: true } }
+  );
+  assert.equal(trialName, 'signed-keychain-trial');
+  assert.equal(
+    await shouldBuild(env, read([{ name: trialName, conclusion: 'success' }])),
+    true
+  );
   const built = { name: 'canary-build', conclusion: 'success' };
+
   for (const conclusion of [
     'cancelled',
     'skipped',

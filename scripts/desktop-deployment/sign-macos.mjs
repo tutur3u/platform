@@ -152,19 +152,41 @@ export function assertSignedEntitlements(
 
 // Commands handling private inputs never inherit stdout/stderr. The caller gets
 // only fixed stage/classification errors; the keychain, P12 and API key always leave with the runner.
-export async function withMacosSigning(
+export function withMacosSigning(callback, options) {
+  return signingSession(callback, false, options);
+}
+
+export async function withFixtureSigning(callback) {
+  if (
+    process.env.CANARY_SIGNED_TRIAL !== 'true' ||
+    process.env.GITHUB_JOB !== 'canary-sign' ||
+    process.env.DESKTOP_SIGNING_TEMP
+  )
+    throw new Error('Trial signer unavailable');
+  return signingSession(
+    ({ signStandaloneApp }) => callback({ signStandaloneApp }),
+    true
+  );
+}
+
+async function signingSession(
   callback,
+  fixtureOnly,
   { execute = execFileSync, inspect = spawnSync } = {}
 ) {
   const names = [
-    'MACOS_DEVELOPER_ID_PROFILE_B64',
+    ...(fixtureOnly ? [] : ['MACOS_DEVELOPER_ID_PROFILE_B64']),
     'MACOS_CERTIFICATE_P12_B64',
     'MACOS_CERTIFICATE_PASSWORD',
     'MACOS_SIGNING_IDENTITY',
     'APPLE_TEAM_ID',
-    'APP_STORE_CONNECT_API_KEY_ID',
-    'APP_STORE_CONNECT_ISSUER_ID',
-    'APP_STORE_CONNECT_PRIVATE_KEY_P8_B64',
+    ...(fixtureOnly
+      ? []
+      : [
+          'APP_STORE_CONNECT_API_KEY_ID',
+          'APP_STORE_CONNECT_ISSUER_ID',
+          'APP_STORE_CONNECT_PRIVATE_KEY_P8_B64',
+        ]),
   ];
   if (
     names.some((name) => !process.env[name]) ||
@@ -268,10 +290,11 @@ export async function withMacosSigning(
       certificate,
       Buffer.from(process.env.MACOS_CERTIFICATE_P12_B64, 'base64')
     );
-    await writePrivateInput(
-      key,
-      Buffer.from(process.env.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64, 'base64')
-    );
+    if (!fixtureOnly)
+      await writePrivateInput(
+        key,
+        Buffer.from(process.env.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64, 'base64')
+      );
     exec('security', ['create-keychain', '-p', password, keychain]);
     keychainCreated = true;
     exec('security', ['set-keychain-settings', '-lut', '21600', keychain]);

@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { assertSignerAbsent } from '../desktop-canary/signed-trial/run.mjs';
+import { shouldBuild } from '../desktop-canary/ci-main.mjs';
 import test from 'node:test';
 import expressions from '../ci/github-expression-test-helper.js';
-import { shouldBuild } from '../desktop-canary/ci-main.mjs';
+
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = read('../../.github/workflows/desktop-nightly-release.yaml');
-const [, canary] = workflow.split('\n  canary-admission:\n');
+const [nightly, canary] = workflow.split('\n  canary-admission:\n');
 const [admit, build, sign, approval, withdraw] = canary.split(
   /\n  canary-(?:build|sign|start|approval|withdraw):\n/u
 );
@@ -110,6 +114,7 @@ test('owner updates require governed opt-in and first-attempt Canary success', (
   assert.equal(run(gate, request), false);
   for (const change of [
     { canary: true },
+    { signed_trial: true },
     { update_test: true },
     { withdraw_owner: false },
   ])
@@ -181,7 +186,11 @@ test('only the exact encrypted owner artifact reaches the approval job', () => {
   );
   for (const job of [build, sign, approval]) {
     assert.ok(
-      job.includes('ref: ${{ needs.canary-admission.outputs.source }}')
+      job.includes(
+        job === sign
+          ? 'ref: ${{ inputs.signed_trial && github.sha || needs.canary-admission.outputs.source }}'
+          : 'ref: ${{ needs.canary-admission.outputs.source }}'
+      )
     );
     assert.ok(job.includes('test "$(git rev-parse HEAD)" = "$CANARY_SOURCE"'));
   }
@@ -206,6 +215,8 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
     GITHUB_RUN_ATTEMPT: '1',
     GITHUB_EVENT_NAME: 'schedule',
     GITHUB_RUN_ID: '44',
+    CANARY_OWNER_RECEIVER: 'true',
+    CANARY_FEED_REPLACE: 'true',
     CANARY_OWNER_ENABLED: 'true',
   };
   const read =
@@ -285,6 +296,26 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
         ],
       };
     };
+  for (const key of ['CANARY_OWNER_RECEIVER', 'CANARY_FEED_REPLACE'])
+    await assert.rejects(
+      shouldBuild({ ...env, [key]: 'false' }, read('success')),
+      /Incomplete owner delivery settings/
+    );
+  const empty =
+    (attempt, conclusion = 'cancelled') =>
+    async (path) => {
+      if (path.includes('/45/')) return { total_count: 0, jobs: [] };
+      const result = await read('success', true)(path);
+      if (result.workflow_runs)
+        Object.assign(result.workflow_runs[1], {
+          run_attempt: attempt,
+          conclusion,
+        });
+      return result;
+    };
+  assert.equal(await shouldBuild(env, empty(1)), false);
+  for (const history of [empty(2), empty(1, 'success'), empty(undefined)])
+    await assert.rejects(shouldBuild(env, history), /Reconcile original/);
   for (const assisted of [false, true]) {
     assert.equal(await shouldBuild(env, read('skipped', assisted)), true);
     await assert.rejects(
@@ -378,4 +409,100 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
   for (const status of ['failure', 'cancelled'])
     await assert.rejects(shouldBuild(env, read(status)), /Reconcile/);
   assert.equal(await shouldBuild(env, read('success')), false);
+});
+
+test('signed fixtures run alone on a protected manual dispatch', () => {
+  const context = {
+    github: {
+      repository: 'tutur3u/platform',
+      ref: 'refs/heads/main',
+      sha: 'head',
+      ref_protected: true,
+      event_name: 'workflow_dispatch',
+      run_attempt: 1,
+    },
+    inputs: {
+      canary: false,
+      signed_trial: true,
+      expected_sha: 'head',
+      update_test: false,
+      public_version: '',
+    },
+    needs: { 'canary-build': { result: 'skipped' } },
+  };
+  const gate = sign.match(/^    if: (.+)$/mu)[1];
+  const evaluate = (expression, change = {}) =>
+    expressions.evaluateExpression(expression, { ...context, ...change });
+  assert.equal(evaluate(gate), true);
+  for (const github of [
+    { ref_protected: false },
+    { ref: 'refs/heads/other' },
+    { event_name: 'schedule' },
+    { run_attempt: 2 },
+    { sha: 'other' },
+    { repository: 'fork/platform' },
+  ])
+    assert.equal(
+      evaluate(gate, { github: { ...context.github, ...github } }),
+      false
+    );
+  for (const inputs of [
+    { canary: true },
+    { withdraw_owner: true },
+    { signed_trial: false },
+    { public_version: '1.0.0' },
+    { update_test: true },
+  ])
+    assert.equal(
+      evaluate(gate, { inputs: { ...context.inputs, ...inputs } }),
+      false
+    );
+  for (const [, condition] of nightly.matchAll(/^    if: (.+)$/gmu))
+    assert.equal(evaluate(condition), false);
+  assert.equal(evaluate(admit.match(/^    if: (.+)$/mu)[1]), false);
+  assert.match(sign, /CANARY_OWNER_RECEIVER: 'false'/u);
+  const steps = sign
+    .split('\n      - ')
+    .slice(2)
+    .filter((step) => !step.startsWith('uses: actions/setup-node@'));
+  assert.equal(
+    steps.filter((step) => step.includes('signed-trial/run.mjs')).length,
+    4
+  );
+  for (const step of steps) {
+    if (
+      step.includes('signed-trial/run.mjs') ||
+      step.startsWith('name: Verify trial source')
+    ) {
+      assert.match(
+        step,
+        /if: (?:always\(\) && )?inputs\.signed_trial(?: && |\n)/u
+      );
+      if (!step.includes('run.mjs sign'))
+        assert.doesNotMatch(step, /secrets\./u);
+    } else assert.match(step, /if: inputs\.signed_trial != true(?: && |\n)/u);
+  }
+  assert.match(
+    sign,
+    /if: always\(\) && inputs\.signed_trial[^\n]+\n        run: node scripts\/desktop-canary\/signed-trial\/run\.mjs clean/u
+  );
+});
+
+test('trial cleanup refuses a residual signing input even without a trial directory', (t) => {
+  const parent = mkdtempSync(join(tmpdir(), 'trial-test-'));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const root = join(parent, 'trial');
+  assertSignerAbsent(root);
+  const file = join(parent, 'desktop-signing.p12');
+  writeFileSync(file, 'fixture');
+  assert.throws(() => assertSignerAbsent(root));
+  assert.equal(readFileSync(file, 'utf8'), 'fixture');
+});
+test('a trial cannot displace a pending withdrawal or scheduled build', () => {
+  const group = workflow.match(/^  group: (.+)$/mu)[1];
+  const select = (inputs, event_name = 'workflow_dispatch') =>
+    expressions.evaluateExpression(group, { inputs, github: { event_name } });
+  assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
+  assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
+  assert.equal(select({}, 'schedule'), 'desktop-private-canary');
 });
