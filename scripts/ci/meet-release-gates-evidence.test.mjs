@@ -177,6 +177,68 @@ test('EP-3 stops on a newest marker that lacks the recorder provenance', async (
     );
 });
 
+test('manual main migration markers require the exact first attempt', async () => {
+  const sha = 'a'.repeat(40);
+  const older = 'b'.repeat(40);
+  const path = '.github/workflows/supabase-production.yaml';
+  const check = (changes, payload = {}, job = {}) =>
+    productionMigrationMarker(
+      github({
+        markers: [
+          marker(sha, {
+            payload: {
+              markerKind: 'deployment',
+              refName: 'production',
+              ref: 'refs/heads/main',
+              workflowName: 'supabase-production.yaml',
+              sha,
+              runId: String(MARKER_RUN),
+              runAttempt: '1',
+              ...payload,
+            },
+            runInfo: {
+              event: 'workflow_dispatch',
+              head_branch: 'main',
+              head_sha: sha,
+              run_attempt: 1,
+              path,
+              ...changes,
+            },
+            job,
+          }),
+          marker(older),
+        ],
+      }).readJson
+    );
+
+  for (const suffix of ['', '@refs/heads/main']) {
+    assert.deepEqual(await check({ path: path + suffix }), { id: 100, sha });
+  }
+  const denied = (error) =>
+    error.guardCode === 'MEET_RELEASE_MIGRATION_MARKER_UNTRUSTED' &&
+    error.detail.marker === sha &&
+    error.detail.reason === 'run';
+  for (const change of [
+    { head_sha: older },
+    { head_sha: undefined },
+    { run_attempt: 2 },
+    { run_attempt: undefined },
+    { head_branch: 'feature/other' },
+    { path: path + '@refs/heads/production' },
+    { path: path + '@refs/tags/main' },
+    { path: '.github/workflows/supabase-staging.yaml' },
+    { repository: { full_name: 'fork/platform' } },
+    { head_repository: { full_name: 'fork/platform' } },
+  ]) {
+    await assert.rejects(check(change), denied);
+  }
+  await assert.rejects(check({}, { ref: 'refs/heads/production' }), denied);
+  await assert.rejects(
+    check({ run_attempt: 2 }, { runAttempt: '2' }, { run_attempt: 2 }),
+    denied
+  );
+});
+
 test('EP-3 refuses a source behind the marker whose migration was edited or deleted later', async () => {
   const dir = 'apps/database/supabase/migrations';
   for (const [change, accepted] of [

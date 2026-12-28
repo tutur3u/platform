@@ -448,13 +448,22 @@ async function verifyMarkerProvenance(deployment, status, payload, readJson) {
   )
     refuse('status');
   const runInfo = await readJson(`${API}/actions/runs/${run}`);
-  // The migration job runs for a Planner or staging completion on main (the
-  // run itself executes on main) or for a manual dispatch of production; a
-  // dispatch of any other branch would run that branch's copy of the workflow.
+  // The marker keeps its production label when dispatched from main.
+  // Bind this producer to the exact commit and original attempt while
+  // retaining the historical completion and production dispatch paths.
   const workflowPath = `.github/workflows/${MIGRATION_MARKER.workflowName}`;
   const trigger =
     (runInfo?.event === 'workflow_run' &&
       ['main', 'production'].includes(runInfo.head_branch) &&
+      [workflowPath, `${workflowPath}@refs/heads/main`].includes(
+        runInfo.path
+      )) ||
+    (runInfo?.event === 'workflow_dispatch' &&
+      runInfo.head_branch === 'main' &&
+      payload.ref === 'refs/heads/main' &&
+      runInfo.head_sha === deployment.sha &&
+      runInfo.run_attempt === 1 &&
+      attempt === 1 &&
       [workflowPath, `${workflowPath}@refs/heads/main`].includes(
         runInfo.path
       )) ||
