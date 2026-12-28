@@ -65,8 +65,10 @@ matching apex path, preserving suffix and query. Use 307 for the canary and
 Before the mount is live or while its binding is absent, Web handles ordinary
 `/worlds` requests. A bound Worlds Worker owns its responses, including 404s.
 A throwing binding returns `502 gateway mounted app unreachable`. Web's
-active-mount inventory excludes Worlds during the pending phase, keeping mounted
-login returns gated on acceptance. Enable the Web `worlds_consolidation` flag
+active-mount inventory excludes Worlds during the pending phase, so Web shows no
+links into the mount. Web does accept a sign-in return to `/worlds` in this
+phase, so that sign-in can be verified before those links exist; the return stays
+on `tuturuuu.com` and needs the Worker's PKCE challenge. Enable the Web `worlds_consolidation` flag
 for the intended workspaces once the mount is live and the Worlds shell has
 consolidation enabled. Until then, dashboard Mind and Hive links retain their
 satellite destinations by default.

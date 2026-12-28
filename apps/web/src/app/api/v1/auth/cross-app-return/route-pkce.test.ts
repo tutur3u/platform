@@ -121,22 +121,6 @@ describe('cross-app return PKCE binding', () => {
     expect(callback.searchParams.get('targetApp')).toBe('worlds');
   });
 
-  it.each([worldsApex, worldsCallback])(
-    'rejects an apex return while Worlds is unmounted (%s)',
-    async (returnUrl) => {
-      expect(
-        (
-          await post({
-            returnUrl,
-            codeChallenge: challenge,
-            codeChallengeMethod: 'S256',
-          })
-        ).status
-      ).toBe(400);
-      expect(mocks.rpc).not.toHaveBeenCalled();
-    }
-  );
-
   it.each([
     [worldsApex, '/worlds'],
     [`https://tuturuuu.com${worldsNext}`, worldsNext],
@@ -144,7 +128,6 @@ describe('cross-app return PKCE binding', () => {
   ])(
     'mints a PKCE handoff on the Worlds mount for %s',
     async (returnUrl, nextUrl) => {
-      vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
       const response = await post({
         returnUrl,
         codeChallenge: challenge,
@@ -167,7 +150,6 @@ describe('cross-app return PKCE binding', () => {
   );
 
   it('continues the signed-in Worlds Worker navigation with its state intact', async () => {
-    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
     const params = new URLSearchParams({
       returnUrl: worldsCallback,
       code_challenge: challenge,
@@ -199,7 +181,6 @@ describe('cross-app return PKCE binding', () => {
     '/worlds/%2e%2e/other',
     'https://evil.com/worlds',
   ])('rejects a destination outside the Worlds mount (%s)', async (nextUrl) => {
-    vi.stubEnv('NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS', 'worlds');
     const returnUrl = `${worldsApex}/verify-token?${new URLSearchParams({ nextUrl })}`;
     expect(
       (

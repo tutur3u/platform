@@ -3,7 +3,7 @@ import {
   mastermindCallbackOf,
 } from '@tuturuuu/auth/app-redeem-proof';
 import { normalizeAuthRedirectPath } from '@tuturuuu/auth/proxy';
-import { isAppMounted, SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
+import { SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
 import { getMountedAppVerifyTokenMatch } from '@tuturuuu/utils/internal-app-mounts';
 import {
   type AppDomain,
@@ -51,7 +51,9 @@ export function decodeReturnUrl(returnUrl: string) {
 }
 
 function resolveWorldsApexTarget(url: URL): ResolvedCrossAppTarget | null {
-  if (!isAppMounted('worlds') || url.username || url.password) return null;
+  // Not tied to the active mount list, which also turns on links into Worlds:
+  // sign-in has to work before those links do. The return stays on this origin.
+  if (url.username || url.password) return null;
 
   // Worlds keeps its own PKCE state and consumes a mount-relative handoff.
   const next =
