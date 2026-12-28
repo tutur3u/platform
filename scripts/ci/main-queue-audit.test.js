@@ -65,6 +65,7 @@ function fixture() {
     id: i + 1,
     check_suite_id: i + 10,
     run_attempt: 1,
+    created_at: '2026-01-01T01:00:00Z',
     event: 'merge_group',
     path: '.github/workflows/' + file,
     repository,
@@ -125,7 +126,13 @@ function fixture() {
       listJobsForWorkflowRunAttempt: ({ run_id }) =>
         page('jobs', [jobs[run_id - 1]]),
     },
-    checks: { listForRef: () => page('check_runs', checks) },
+    checks: {
+      listForSuite: ({ check_suite_id }) =>
+        page(
+          'check_runs',
+          checks.filter((c) => c.check_suite.id === check_suite_id)
+        ),
+    },
   };
   return {
     payload,
@@ -149,6 +156,74 @@ function fixture() {
 
 test('grouped squash uses the final tree despite distinct commit IDs', async () => {
   await fixture().audit();
+});
+
+function separateGroups() {
+  const f = fixture();
+  for (let i = 0; i < 2; i++) {
+    const run = f.runs[i];
+    run.head_branch = 'gh-readonly-queue/main/pr-2-' + first;
+    f.runs.push({
+      ...run,
+      id: run.id + 2,
+      head_sha: first,
+      head_branch: 'gh-readonly-queue/main/pr-1-' + before,
+      check_suite_id: run.check_suite_id + 2,
+    });
+    const check = f.checks[i];
+    f.checks.push({
+      ...check,
+      id: check.id + 2,
+      head_sha: first,
+      check_suite: { id: check.check_suite.id + 2 },
+    });
+    f.jobs.push({
+      ...f.jobs[i],
+      run_id: run.id + 2,
+      head_sha: first,
+      check_run_url:
+        'https://api.github.com/repos/' +
+        full_name +
+        '/check-runs/' +
+        (check.id + 2),
+    });
+  }
+  return f;
+}
+
+test('one push can land two independently verified queue groups', async () => {
+  const f = separateGroups();
+  f.checks.push({
+    ...f.checks[1],
+    id: 99,
+    check_suite: { id: 98 },
+    conclusion: 'skipped',
+  });
+  await f.audit();
+});
+
+test('a passing last group cannot cover missing earlier proof', async () => {
+  const f = separateGroups();
+  f.runs.pop();
+  await assert.rejects(f.audit(), /ambiguous queue run for type-check/);
+});
+
+test('another suite cannot supply a missing queue verdict', async () => {
+  const f = fixture();
+  f.checks[1].check_suite.id = 98;
+  await assert.rejects(f.audit(), /duplicate Queue verdict: Types/);
+});
+
+test('matching final tree cannot hide a changed intermediate squash', async () => {
+  const f = fixture();
+  const other = 'f'.repeat(40);
+  f.commits.set(other, {
+    ...f.commits.get(first),
+    sha: other,
+    tree: { sha: tree },
+  });
+  f.commits.get(head).parents[0].sha = other;
+  await assert.rejects(f.audit(), /Landed tree differs/);
 });
 
 for (const [reason, change, diagnostic] of [
@@ -239,7 +314,7 @@ for (const [reason, change, diagnostic] of [
   [
     'partial page',
     (f) => {
-      f.rest.checks.listForRef = () => ({
+      f.rest.checks.listForSuite = () => ({
         data: { total_count: 101, check_runs: f.checks },
       });
     },
