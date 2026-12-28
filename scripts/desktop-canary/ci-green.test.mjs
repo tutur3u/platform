@@ -31,13 +31,11 @@ function fixture(change = () => {}) {
       };
       const list = names.map((name) => ({
         name,
-        steps: execution
-          .get(name)
-          .map((step) => ({
-            name: step,
-            status: 'completed',
-            conclusion: 'success',
-          })),
+        steps: execution.get(name).map((step) => ({
+          name: step,
+          status: 'completed',
+          conclusion: 'success',
+        })),
         head_sha,
         run_id: id,
         run_attempt: 1,
