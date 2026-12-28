@@ -31,6 +31,7 @@
   "contacts-start-candidate.yaml": ["path-filters", "planner-affected-gate"],
   "coordination-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "coordinator-db-production-state.yaml": ["always"],
+  "coordinator-roadmap-status.yaml": ["always"],
   "creator-identity-contract.yaml": ["path-filters"],
   "credits-reader-provision.yaml": ["always"],
   "cron-control-cloudflare.yaml": ["path-filters", "planner-affected-gate"],

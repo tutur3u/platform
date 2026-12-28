@@ -146,6 +146,7 @@ test('every workflow targeting any of the 25 release environments enforces an en
     );
     const mainOnlyWorkflows = new Set([
       'coordinator-db-production-state.yaml',
+      'coordinator-roadmap-status.yaml',
       'finance-instruments-readback.yaml',
     ]);
     if (mainOnlyWorkflows.has(file)) {

@@ -1,0 +1,94 @@
+name: Roadmap coordinator status
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coordinator-roadmap-status
+  cancel-in-progress: false
+
+jobs:
+  verify-main-reachability:
+    name: Verify main reachability
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Verify main-only dispatch and commit reachability
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const repo = process.env.GITHUB_REPOSITORY || '';
+          const ref = process.env.GITHUB_REF || '';
+          const targetSha = process.env.GITHUB_SHA || '';
+          const eventName = process.env.GITHUB_EVENT_NAME || '';
+          const token = process.env.GH_TOKEN || '';
+          const SHA = /^[a-f0-9]{40}$/u;
+          const fail = (msg) => { console.error(`::error::${msg}`); process.exit(1); };
+          if (repo !== 'tutur3u/platform') fail(`Unexpected repository: ${repo}`);
+          if (eventName !== 'workflow_dispatch') fail(`Disallowed event: ${eventName}`);
+          if (ref !== 'refs/heads/main') fail(`Disallowed ref: ${ref} (only refs/heads/main is allowed)`);
+          if (!SHA.test(targetSha)) fail(`Invalid GITHUB_SHA: ${targetSha}`);
+          if (!token) fail('Missing GITHUB_TOKEN');
+          const api = async (path) => {
+            const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: 'application/vnd.github+json',
+                'User-Agent': 'tuturuuu-release-gate',
+              },
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) fail(`GitHub API ${path} returned ${res.status}`);
+            return res.json();
+          };
+          const refData = await api('git/ref/heads/main');
+          const main_sha = refData?.object?.sha || '';
+          if (refData?.ref !== 'refs/heads/main' || !SHA.test(main_sha)) fail('Cannot read refs/heads/main');
+          const TARGET_SHA = targetSha;
+          const cmp = await api(`compare/${TARGET_SHA}...${main_sha}`);
+          if (cmp?.status !== 'ahead' && cmp?.status !== 'identical') {
+            fail(`${TARGET_SHA} is not reachable from refs/heads/main (status=${cmp?.status}, behind=${cmp?.behind_by})`);
+          }
+          console.log(`Verified ${TARGET_SHA} reachable from refs/heads/main.`);
+          NODE
+
+  state:
+    name: Read Roadmap coordinator status
+    needs: verify-main-reachability
+    if: github.run_attempt == 1 && github.ref_protected == true && needs.verify-main-reachability.result == 'success' && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: deploy-coordinator-production
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout state helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            scripts/ci/coordinator-roadmap-status.mjs
+          sparse-checkout-cone-mode: false
+          clean: true
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Read Roadmap status
+        env:
+          DEPLOY_COORDINATOR_OPERATOR_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_OPERATOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          set +x
+          node scripts/ci/coordinator-roadmap-status.mjs
