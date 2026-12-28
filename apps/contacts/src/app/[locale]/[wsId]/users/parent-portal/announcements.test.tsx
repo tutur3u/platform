@@ -136,12 +136,16 @@ const people = {
 type Init = { method?: string; body?: string };
 let answers: Record<string, () => unknown>;
 const calls = () =>
-  mocks.json.mock.calls
-    .filter(([, init]: [string, Init?]) => init?.method)
-    .map(([to, init]: [string, Init]) => [
-      `${init.method} ${to.slice(path.length)}`,
-      init.body && JSON.parse(init.body),
-    ]);
+  (mocks.json.mock.calls as [string, Init?][]).flatMap(([to, init]) =>
+    init?.method
+      ? [
+          [
+            `${init.method} ${to.slice(path.length)}`,
+            init.body && JSON.parse(init.body),
+          ],
+        ]
+      : []
+  );
 const refuse = (code?: string) => () => {
   throw Object.assign(new Error('synthetic'), { code, status: 409 });
 };
