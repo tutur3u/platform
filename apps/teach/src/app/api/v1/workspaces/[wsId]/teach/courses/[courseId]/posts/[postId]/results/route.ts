@@ -1,13 +1,5 @@
-import {
-  cancelQueuedPostEmails,
-  withCheckApprovalReset,
-} from '@tuturuuu/users-core/lib/post-approval-reset';
-import { recordPostCheckChanges } from '@tuturuuu/users-core/lib/post-check-audit';
 import { validatePostCheckParticipants } from '@tuturuuu/users-core/lib/post-check-participants';
-import {
-  resolveHomeworkChecks,
-  upsertPostChecks,
-} from '@tuturuuu/users-core/lib/post-check-write';
+import { resolveHomeworkChecks } from '@tuturuuu/users-core/lib/post-check-write';
 import {
   type HomeworkResults,
   HomeworkResultsSchema,
@@ -86,7 +78,7 @@ export const PUT = withSessionAuth(async (request, context, params) => {
   const { data: post, error: postError } = await sbAdmin
     .schema('private')
     .from('user_group_posts')
-    .select('id')
+    .select('id, homework_content')
     .eq('id', postId)
     .eq('group_id', courseId)
     .maybeSingle();
@@ -116,12 +108,11 @@ export const PUT = withSessionAuth(async (request, context, params) => {
     const { data: rows, error: savedError } = await sbAdmin
       .schema('private')
       .from('user_group_post_checks')
-      .select('user_id, is_completed, notes, homework_results')
+      .select('user_id, is_completed, notes, homework_results, approval_status, email_id, review_revision, created_at')
       .eq('post_id', postId)
       .in('user_id', userIds);
     if (savedError) throw savedError;
     const saved = new Map(rows.map((row) => [row.user_id, row]));
-    const before = new Map(rows.map((row) => [row.user_id, row.is_completed]));
     const merged = body.data.map((change) => {
       const row = saved.get(change.user_id);
       return {
@@ -163,50 +154,28 @@ export const PUT = withSessionAuth(async (request, context, params) => {
         .filter(isBlank)
         .map((result) => result.user_id)
     );
-    const removed = new Set<string>();
-    if (blank.size > 0) {
-      const { data, error: removeError } = await sbAdmin
-        .schema('private')
-        .from('user_group_post_checks')
-        .delete()
-        .eq('post_id', postId)
-        .is('email_id', null)
-        .in('user_id', [...blank])
-        .select('user_id');
-      if (removeError) throw removeError;
-      for (const { user_id } of data) removed.add(user_id);
-      if (removed.size > 0) {
-        await cancelQueuedPostEmails(sbAdmin, postId, [...removed]);
-      }
-    }
-    const kept = checks.filter(
-      ({ user_id }) =>
-        !blank.has(user_id) || (before.has(user_id) && !removed.has(user_id))
-    );
-
-    const writes = await withCheckApprovalReset(
-      sbAdmin,
-      { always: true, canApprove: access.can('approve_posts'), postId, wsId },
-      kept
-    );
-    const { error: writeError } = await upsertPostChecks(
-      sbAdmin,
-      writes.map((check) => ({ ...check, post_id: postId }))
-    );
-    if (writeError) throw writeError;
-
-    const after = new Map(
-      kept.map((check) => [check.user_id, check.is_completed])
-    );
-    await recordPostCheckChanges(sbAdmin, {
-      changedBy: context.user.id,
-      changes: userIds.map((user_id) => ({
-        new_is_completed: after.get(user_id) ?? null,
-        previous_is_completed: before.get(user_id) ?? null,
-        user_id,
+    const db = sbAdmin.schema('private') as unknown as {
+      rpc: (name: 'save_teach_results', args: Record<string, unknown>) =>
+        PromiseLike<{ error: { code: string } | null }>;
+    };
+    const { error: writeError } = await db.rpc('save_teach_results', {
+      p_ws_id: wsId,
+      p_group_id: courseId,
+      p_post_id: postId,
+      p_actor: context.user.id,
+      p_can_approve: access.can('approve_posts'),
+      p_homework: post.homework_content,
+      p_changes: checks.map((patch) => ({
+        user_id: patch.user_id,
+        expected: saved.get(patch.user_id) ?? null,
+        blank: blank.has(patch.user_id),
+        patch,
       })),
-      postId,
     });
+    if (writeError?.code === 'PT409') {
+      return NextResponse.json({ message: 'Results changed. Reload before saving.' }, { status: 409 });
+    }
+    if (writeError) throw writeError;
   } catch (error) {
     return serverError('Error saving results', error);
   }

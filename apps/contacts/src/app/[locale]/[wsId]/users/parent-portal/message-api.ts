@@ -72,7 +72,7 @@ const audienceOf = ({ classIds, everyone, parentIds }: Audience) => ({
 
 export const listMessages = (wsId: string) =>
   api.json<{ drafts: MessageDraft[]; announcements: SentMessage[] }>(
-    messages(wsId),
+    messages(wsId, '?version=2'),
     { cache: 'no-store' }
   );
 
@@ -107,10 +107,10 @@ export const saveMessageDraft = (
     }
   );
 
-export const deleteMessageDraft = (wsId: string, id: string) =>
+export const deleteMessageDraft = (wsId: string, id: string, revision: number) =>
   api.json<{ deleted: true }>(
     messages(wsId, `/drafts/${encodePathSegment(id)}`),
-    { cache: 'no-store', method: 'DELETE' }
+    { cache: 'no-store', method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision }) }
   );
 
 /** Repeating a request with the same draft ID sends the message once. */
@@ -124,7 +124,7 @@ export const sendMessage = (
     audience: Audience;
   }
 ) =>
-  send<{ id: string; recipients: number }>('POST', messages(wsId), {
+  send<{ id: string; recipients: number }>('POST', messages(wsId, '?version=2'), {
     requestId: message.id,
     revision: message.revision,
     title: message.title,
@@ -136,12 +136,13 @@ export const sendMessage = (
 export const sendMessageToMore = (
   wsId: string,
   id: string,
-  audience: Audience
+  audience: Audience,
+  requestId: string
 ) =>
   send<{ id: string; recipients: number }>(
     'POST',
     messages(wsId, `/${encodePathSegment(id)}/send`),
-    audienceOf(audience)
+    { ...audienceOf(audience), requestId }
   );
 
 export const withdrawMessage = (wsId: string, id: string) =>

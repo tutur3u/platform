@@ -5,6 +5,8 @@ import {
 } from './staff-announcements';
 
 const deps = vi.hoisted(() => ({ getPermissions: vi.fn(), rpc: vi.fn() }));
+const gate = vi.hoisted(() => ({ CONTACTS_EDUCATION_EXTRAS: true }));
+vi.mock('@tuturuuu/users-core/lib/education-extras', () => gate);
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: deps.getPermissions,
 }));
@@ -40,7 +42,7 @@ const allow = (...granted: string[]) =>
     containsPermission: (permission: string) => granted.includes(permission),
   });
 
-const call = (action: StaffAnnouncementAction, body?: unknown, query = '') =>
+const call = (action: StaffAnnouncementAction, body?: unknown, query = ['list', 'announce'].includes(action.type) ? '?version=2' : '') =>
   handleStaffAnnouncements(
     new Request(`https://example.test/x${query}`, {
       method: body === undefined ? 'GET' : 'POST',
@@ -80,6 +82,15 @@ describe('staff messages to families', () => {
     }
   );
 
+  it('keeps the legacy shape and refuses to broaden a targeted request', async () => {
+    const data = { recipients: 1, announcements: [] };
+    deps.rpc.mockResolvedValue({ data, error: null });
+    expect(await (await call(list, undefined, '')).json()).toEqual(data);
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_announcements', base);
+    expect((await call(announce, message, '')).status).toBe(400);
+    expect(deps.rpc).toHaveBeenCalledTimes(1);
+  });
+
   it('lists drafts and sent messages', async () => {
     const data = {
       drafts: [
@@ -116,7 +127,7 @@ describe('staff messages to families', () => {
     const response = await call(list);
     expect(await response.json()).toEqual(data);
     expect(deps.rpc).toHaveBeenCalledWith(
-      'staff_parent_portal_announcements',
+      'staff_parent_portal_announcements_v2',
       base
     );
     expect((await call(list, undefined, '?ws=other')).status).toBe(400);
@@ -161,7 +172,7 @@ describe('staff messages to families', () => {
     deps.rpc.mockResolvedValue({ data: { id, recipients: 2 }, error: null });
     const response = await call(announce, message);
     expect(response.status).toBe(201);
-    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_announce', {
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_announce_v2', {
       ...base,
       p_actor: staff.id,
       p_request_id: id,
@@ -186,20 +197,21 @@ describe('staff messages to families', () => {
       ...audienceArgs,
     });
     deps.rpc.mockResolvedValue({ data: null, error: null });
-    expect((await call(remove)).status).toBe(200);
+    expect((await call(remove, { revision: 1 })).status).toBe(200);
     expect(deps.rpc).toHaveBeenLastCalledWith(
       'staff_parent_portal_delete_draft',
-      { ...base, p_id: id }
+      { ...base, p_id: id, p_revision: 1 }
     );
   });
 
   it('sends a message to more parents, with its words untouched', async () => {
     deps.rpc.mockResolvedValue({ data: { id, recipients: 1 }, error: null });
-    expect((await call(more, audience)).status).toBe(200);
+    expect((await call(more, { ...audience, requestId: id })).status).toBe(200);
     expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_send_more', {
       ...base,
       p_actor: staff.id,
       p_announcement_id: id,
+      p_request_id: id,
       ...audienceArgs,
     });
     expect((await call(more, { ...audience, title: 'New' })).status).toBe(400);
@@ -261,4 +273,15 @@ describe('staff messages to families', () => {
       404
     );
   });
+});
+
+it('refuses access before any database call when disabled', async () => {
+  gate.CONTACTS_EDUCATION_EXTRAS = false;
+  try {
+    deps.rpc.mockClear();
+    expect((await call({ type: 'list' })).status).toBe(404);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  } finally {
+    gate.CONTACTS_EDUCATION_EXTRAS = true;
+  }
 });

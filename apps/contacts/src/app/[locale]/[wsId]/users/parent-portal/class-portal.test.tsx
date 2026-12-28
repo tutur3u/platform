@@ -107,10 +107,14 @@ beforeEach(() => {
   // Publishes like the server: each sent item gets a release.
   publish = ({ families }) => ({
     results: families.map(({ items, verificationId }) => {
+      const added: { releaseId: string; version: string }[] = [];
       for (const found of Object.values(classes).flat()) {
         if (found.verificationId !== verificationId) continue;
         found.items = found.items.map((one) => {
-          const { source_id } = one as { source_id: string };
+          const { source_id, release_state } = one as { source_id: string; release_state: string };
+          if (items.some(({ id }) => id === source_id) && release_state !== 'published') {
+            added.push({ releaseId: source_id.replace('8c', '8d'), version: uuid(99) });
+          }
           return items.some(({ id }) => id === source_id)
             ? {
                 ...one,
@@ -120,7 +124,7 @@ beforeEach(() => {
             : one;
         });
       }
-      return { verificationId, published: items.length };
+      return { verificationId, published: items.length, added };
     }),
   });
   mocks.json.mockReset().mockImplementation(async (path, init) => {
@@ -188,6 +192,7 @@ describe('the parent portal by class', () => {
     expect(releases[0]).toEqual({
       verificationId: uuid(13),
       releaseId: uuid(50).replace('8c', '8d'),
+      version: uuid(99),
     });
   });
 
@@ -217,7 +222,7 @@ describe('the parent portal by class', () => {
       return {
         results: results.map((result) =>
           result.verificationId === uuid(23)
-            ? { ...result, published: 1 }
+            ? { ...result, published: 1, added: [] }
             : result
         ),
       };
@@ -235,6 +240,7 @@ describe('the parent portal by class', () => {
             {
               verificationId: uuid(13),
               releaseId: uuid(50).replace('8c', '8d'),
+      version: uuid(99),
             },
           ],
         },

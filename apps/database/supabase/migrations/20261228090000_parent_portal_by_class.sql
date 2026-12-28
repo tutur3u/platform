@@ -358,7 +358,8 @@ grant execute on function private.staff_parent_portal_classes(text, uuid) to ser
 -- parent has read the notification about the published item.
 create function private.staff_parent_portal_class(
   p_partner text, p_ws_id uuid, p_group_id uuid,
-  p_include_invoices boolean, p_include_reports boolean, p_include_scores boolean
+  p_include_invoices boolean, p_include_reports boolean, p_include_scores boolean,
+  p_include_posts boolean default false, p_include_attendance boolean default false
 ) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, pg_temp
@@ -438,6 +439,8 @@ begin
         'digest', i.digest, 'release_id', i.release_id, 'release_state', i.release_state,
         'published_at', i.published_at, 'invoice_created_at', inv.created_at,
         'feedback', note.comment,
+        'attachment', attachment.content,
+        'attachmentDigest', private.parent_portal_records_digest(attachment.content),
         'shared_comment', copies.by_release -> i.release_id::text ->> 'comment',
         'shared_details', copies.by_release -> i.release_id::text ->> 'details',
         'month', to_char(coalesce(
@@ -466,6 +469,14 @@ begin
       left join public.finance_invoices inv
         on i.kind = 'invoice' and inv.id = i.source_id and inv.ws_id = p_ws_id
         and inv.customer_id = f.contact_id
+      -- Class marks are selected individually. Never include them again in a report.
+      left join lateral (select case
+        when i.release_state = 'unavailable' then null
+        when i.kind = 'invoice' and p_include_invoices then private.parent_portal_invoice_details(inv.id)
+        when i.kind = 'report' and p_include_reports and i.release_state <> 'published' then
+          private.parent_portal_limit_records(private.parent_portal_build_report_records(report.id, active.id),
+            false, p_include_posts, p_include_attendance)
+        end as content) attachment on true
       left join private.parent_portal_exam_comments note
         on i.kind in ('attempt', 'metric') and i.release_state <> 'unavailable'
         and note.student_id = f.student_id
@@ -491,56 +502,80 @@ begin
   );
 end;
 $$;
-revoke all on function private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean)
+revoke all on function private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean, boolean, boolean)
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean) review=service-role-parent-portal-staff-preview
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean) review=service-role-parent-portal-staff-preview
 grant execute on function
-  private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean) to service_role;
+  private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean, boolean, boolean) to service_role;
 
--- Publishes one family's items with the class records and invoice details they
--- have now, for staff who send many families at once. Everything else is
--- checked by the publication it calls, including each item's digest.
+-- A receipt becomes unusable on any subsequent edit, including a legacy publication.
+alter table private.parent_portal_releases add column publication_version uuid;
+-- tuturuuu: no-grant (internal)
+create function private.parent_portal_stamp_release() returns trigger
+language plpgsql set search_path = pg_catalog, pg_temp as $$
+begin
+  new.publication_version := gen_random_uuid();
+  return new;
+end;
+$$;
+revoke all on function private.parent_portal_stamp_release() from public, anon, authenticated, service_role;
+create trigger parent_portal_stamp_release before insert or update on private.parent_portal_releases
+  for each row execute function private.parent_portal_stamp_release();
+
 create function private.staff_parent_portal_publish_with_details(
   p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid, p_items jsonb,
   p_include_scores boolean, p_include_posts boolean, p_include_attendance boolean
-) returns integer
-language plpgsql security definer
-set search_path = pg_catalog, pg_temp
-as $$
+) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
+  prior uuid[];
   detailed jsonb;
+  written integer;
 begin
-  if jsonb_typeof(p_items) is distinct from 'array'
-     or jsonb_array_length(p_items) not between 1 and 100 then
-    raise exception 'parent_portal_items_invalid' using errcode = '22023';
-  end if;
-  if not exists (
-    select 1 from private.parent_portal_verifications v
-    where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
-      and v.revoked_at is null
-  ) then
+  perform 1 from private.parent_portal_verifications v
+  where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
+    and v.revoked_at is null for update;
+  if not found then
     raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
   end if;
-  select jsonb_agg(it.value || case it.value ->> 'kind'
-    when 'report' then jsonb_strip_nulls(jsonb_build_object(
-      'recordsDigest', private.parent_portal_records_digest(private.parent_portal_limit_records(
-        private.parent_portal_build_report_records((it.value ->> 'id')::uuid, p_verification_id),
-        p_include_scores, p_include_posts, p_include_attendance)),
-      'includeScores', p_include_scores, 'includePosts', p_include_posts,
-      'includeAttendance', p_include_attendance))
-    when 'invoice' then jsonb_strip_nulls(jsonb_build_object(
-      'detailsDigest', private.parent_portal_records_digest(
-        private.parent_portal_invoice_details((it.value ->> 'id')::uuid))))
-    else '{}'::jsonb end order by it.ord)
-  into detailed
-  from jsonb_array_elements(p_items) with ordinality it(value, ord);
-  return private.staff_parent_portal_publish(
-    p_partner, p_ws_id, p_verification_id, p_actor, detailed);
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 100 then
+    raise exception 'parent_portal_items_invalid' using errcode = '22023';
+  end if;
+  select array(select r.id from private.parent_portal_releases r
+    where r.verification_id = p_verification_id and r.revoked_at is null for update) into prior;
+  select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+    'kind', it->>'kind', 'id', it->>'id', 'digest', it->>'digest',
+    'recordsDigest', case when it->>'kind' = 'report' then it->>'attachmentDigest' end,
+    'detailsDigest', case when it->>'kind' = 'invoice' then it->>'attachmentDigest' end,
+    'includeScores', false, 'includePosts', p_include_posts, 'includeAttendance', p_include_attendance)))
+  into detailed from jsonb_array_elements(p_items) it;
+  written := private.staff_parent_portal_publish(p_partner, p_ws_id, p_verification_id, p_actor, detailed);
+  return jsonb_build_object('published', written, 'added', coalesce((
+    select jsonb_agg(jsonb_build_object('releaseId', r.id, 'version', r.publication_version))
+    from private.parent_portal_releases r where r.verification_id = p_verification_id
+      and r.revoked_at is null and r.id <> all(prior) and r.published_by = p_actor
+  ), '[]'::jsonb));
 end;
 $$;
-revoke all on function private.staff_parent_portal_publish_with_details(
-  text, uuid, uuid, uuid, jsonb, boolean, boolean, boolean)
+revoke all on function private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)
   from public, anon, authenticated, service_role;
 -- tuturuuu: reviewed(function-grant): private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean) review=service-role-parent-portal-staff-write
-grant execute on function private.staff_parent_portal_publish_with_details(
-  text, uuid, uuid, uuid, jsonb, boolean, boolean, boolean) to service_role;
+grant execute on function private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean) to service_role;
+
+create function private.staff_parent_portal_undo_release(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_release_id uuid, p_actor uuid, p_version uuid
+) returns void language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  perform 1 from private.parent_portal_releases r where r.id = p_release_id
+    and r.verification_id = p_verification_id and r.publication_version = p_version
+    and r.published_by = p_actor and r.revoked_at is null for update;
+  if not found then
+    raise exception 'parent_portal_preview_stale' using errcode = 'PT409';
+  end if;
+  perform private.staff_parent_portal_revoke_release(p_partner,p_ws_id,p_verification_id,p_release_id,p_actor);
+end;
+$$;
+revoke all on function private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid)
+  from public, anon, authenticated, service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid) review=service-role-parent-portal-staff-write
+grant execute on function private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid) to service_role;

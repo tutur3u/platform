@@ -23,7 +23,7 @@ $$;
 create function pg_temp.announce(p_id integer, p_everyone boolean, p_groups integer[] default '{}',
   p_parents integer[] default '{}', p_title text default 'Holiday', p_revision integer default 0)
 returns integer language sql volatile as $$
-  select (private.staff_parent_portal_announce('easy', pg_temp.pid(10), pg_temp.pid(1), pg_temp.pid(p_id),
+  select (private.staff_parent_portal_announce_v2('easy', pg_temp.pid(10), pg_temp.pid(1), pg_temp.pid(p_id),
     p_revision, p_title, 'Closed.', p_everyone, pg_temp.pids(p_groups), pg_temp.pids(p_parents)) ->> 'recipients')::integer
 $$;
 create function pg_temp.sent(p_id integer) returns uuid language sql stable as $$
@@ -31,7 +31,7 @@ create function pg_temp.sent(p_id integer) returns uuid language sql stable as $
 $$;
 create function pg_temp.more(p_id integer, p_everyone boolean, p_groups integer[] default '{}',
   p_parents integer[] default '{}') returns integer language sql volatile as $$
-  select (private.staff_parent_portal_send_more('easy', pg_temp.pid(10), pg_temp.pid(1), pg_temp.sent(p_id),
+  select (private.staff_parent_portal_send_more('easy', pg_temp.pid(10), pg_temp.pid(1), pg_temp.sent(p_id), gen_random_uuid(),
     p_everyone, pg_temp.pids(p_groups), pg_temp.pids(p_parents)) ->> 'recipients')::integer
 $$;
 -- Who has a message, as test numbers.
@@ -40,7 +40,7 @@ create function pg_temp.has(p_id integer) returns integer[] language sql stable 
     where n.announcement_id = pg_temp.sent(p_id) order by 1)
 $$;
 create function pg_temp.listing() returns jsonb language sql stable as $$
-  select private.staff_parent_portal_announcements('easy', pg_temp.pid(10))
+  select private.staff_parent_portal_announcements_v2('easy', pg_temp.pid(10))
 $$;
 
 create temp table fns (f text, callable boolean) on commit drop;
@@ -50,8 +50,8 @@ insert into fns values
   ('private.parent_portal_deliver_message(text,uuid,uuid,boolean,uuid[],uuid[])', false),
   ('private.staff_parent_portal_message_people(text,uuid,uuid)', true),
   ('private.staff_parent_portal_save_draft(text,uuid,uuid,uuid,integer,text,text,boolean,uuid[],uuid[])', true),
-  ('private.staff_parent_portal_delete_draft(text,uuid,uuid)', true),
-  ('private.staff_parent_portal_send_more(text,uuid,uuid,uuid,boolean,uuid[],uuid[])', true);
+  ('private.staff_parent_portal_delete_draft(text,uuid,uuid,integer)', true),
+  ('private.staff_parent_portal_send_more(text,uuid,uuid,uuid,uuid,boolean,uuid[],uuid[])', true);
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r) cross join fns;
 select is(has_function_privilege('service_role', f, 'execute'), callable, 'server access to ' || f) from fns;
@@ -160,14 +160,36 @@ select lives_ok($$select private.staff_parent_portal_withdraw_announcement('easy
   pg_temp.pid(1), pg_temp.sent(107))$$, 'staff withdraw it');
 select throws_ok($$select pg_temp.more(107, true)$$, 'P0002', null, 'a withdrawn message goes to nobody');
 select throws_ok($$select private.staff_parent_portal_send_more('easy', pg_temp.pid(20), pg_temp.pid(1),
-  pg_temp.sent(104), true, '{}', '{}')$$, '0A000', null, 'another workspace sends none');
+  pg_temp.sent(104), gen_random_uuid(), true, '{}', '{}')$$, '0A000', null, 'another workspace sends none');
+
+select is(pg_temp.announce(109, false, '{}', '{3}'), 1, 'a separate message for retry');
+select is(jsonb_typeof(private.staff_parent_portal_announcements('easy', pg_temp.pid(10))->'recipients'),
+  'number', 'the old client still gets a recipient count');
+select is(private.staff_parent_portal_announce('easy', pg_temp.pid(10), pg_temp.pid(1),
+  pg_temp.pid(110), 'Reminder', 'Tomorrow')->>'recipients', '3', 'legacy broadcast still works');
+-- The second child is still eligible but did not qualify for Math.
+select ok(exists (select from private.parent_portal_visible_notices('easy', pg_temp.pid(2)) n
+  join private.parent_portal_notices d using (id) where d.announcement_id = pg_temp.sent(101)), 'class notice visible');
+delete from public.workspace_user_groups_users where group_id = pg_temp.pid(50) and user_id = pg_temp.pid(16);
+select ok(not exists (select from private.parent_portal_visible_notices('easy', pg_temp.pid(2)) n
+  join private.parent_portal_notices d using (id) where d.announcement_id = pg_temp.sent(101)), 'sibling cannot qualify inbox or push');
+select is(private.staff_parent_portal_send_more('easy', pg_temp.pid(10), pg_temp.pid(1),
+  pg_temp.sent(109), pg_temp.pid(777), false, array[pg_temp.pid(50)], '{}')->>'recipients', '0', 'no new class recipients');
+insert into public.workspace_user_groups_users (group_id,user_id,role) values (pg_temp.pid(50),pg_temp.pid(16),'STUDENT');
+select is(private.staff_parent_portal_send_more('easy', pg_temp.pid(10), pg_temp.pid(1),
+  pg_temp.sent(109), pg_temp.pid(777), false, array[pg_temp.pid(50)], '{}')->>'recipients', '0', 'retry returns original count');
+
+select is(pg_temp.has(109), '{3}', 'retry never reaches a newly eligible parent');
 
 -- Deleting a draft.
 select isnt(pg_temp.save(108, 0), null, 'one more draft');
-select throws_ok($$select private.staff_parent_portal_delete_draft('easy', pg_temp.pid(20), pg_temp.pid(108))$$,
+select throws_ok($$select private.staff_parent_portal_delete_draft('easy', pg_temp.pid(20), pg_temp.pid(108), 1)$$,
   '0A000', null, 'another workspace deletes none');
 select is(jsonb_array_length(pg_temp.listing() -> 'drafts'), 1, 'so it stays');
-select lives_ok($$select private.staff_parent_portal_delete_draft('easy', pg_temp.pid(10), pg_temp.pid(108))$$,
+select isnt(pg_temp.save(108, 1, 'Revised'), null, 'another teacher saves a newer draft');
+select throws_ok($$select private.staff_parent_portal_delete_draft('easy', pg_temp.pid(10), pg_temp.pid(108), 1)$$,
+  'PT409', null, 'a stale deletion preserves the draft');
+select lives_ok($$select private.staff_parent_portal_delete_draft('easy', pg_temp.pid(10), pg_temp.pid(108), 2)$$,
   'staff delete it');
 select is(jsonb_array_length(pg_temp.listing() -> 'drafts'), 0, 'and it leaves the list');
 select lives_ok($$select pg_temp.save(n, 0) from generate_series(300, 499) n$$, 'two hundred drafts');

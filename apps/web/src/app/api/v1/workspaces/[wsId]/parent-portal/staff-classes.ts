@@ -1,9 +1,12 @@
+import { CONTACTS_EDUCATION_EXTRAS } from '@tuturuuu/users-core/lib/education-extras';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { z } from 'zod';
+import { invoiceDetails } from '../../../partners/parent-portal-invoices';
 import {
   defaultRpc,
   fail,
   GUARDIAN_LIST_LIMIT,
+  recordsPreview,
   reply,
   STAFF_PARENT_PORTAL_PARTNER,
   type StaffRpc,
@@ -34,7 +37,7 @@ const publishBody = z.strictObject({
     .array(
       z.strictObject({
         verificationId: id,
-        items: z.array(z.strictObject({ kind, id, digest })).min(1).max(100),
+        items: z.array(z.strictObject({ kind, id, digest, attachmentDigest: digest.optional() })).min(1).max(100),
       })
     )
     .min(1)
@@ -43,7 +46,7 @@ const publishBody = z.strictObject({
 });
 const withdrawBody = z.strictObject({
   releases: z
-    .array(z.strictObject({ verificationId: id, releaseId: id }))
+    .array(z.strictObject({ verificationId: id, releaseId: id, version: id }))
     .min(1)
     .max(BULK_RELEASE_LIMIT)
     .refine((all) => unique(all.map((release) => release.releaseId))),
@@ -67,6 +70,8 @@ const classList = z.strictObject({
 const classItem = z.strictObject({
   kind,
   source_id: storedId,
+  attachment: z.union([recordsPreview.shape.records, invoiceDetails]).nullish(),
+  attachmentDigest: digest.nullish(),
   title: z.string().nullable(),
   grade: z.string().nullable(),
   amount: z.string().nullable(),
@@ -155,6 +160,7 @@ export async function handleStaffClasses(
   action: StaffClassAction,
   rpcFactory: () => Promise<StaffRpc> = defaultRpc
 ) {
+  if (!CONTACTS_EDUCATION_EXTRAS) return reply({ error: 'not_found' }, 404);
   const permissions = await getPermissions({
     wsId: rawWsId,
     user: { id: user.id, email: user.email ?? null },
@@ -208,6 +214,8 @@ export async function handleStaffClasses(
         p_include_invoices: canSee.invoice,
         p_include_reports: canSee.report,
         p_include_scores: canSee.metric,
+        p_include_posts: canSeePosts,
+        p_include_attendance: canSeeAttendance,
       });
       if (error) return fail(error);
       const parsed = classFamilies.safeParse(data);
@@ -248,18 +256,20 @@ export async function handleStaffClasses(
             p_actor: user.id,
             p_items: items,
           };
-          const { data, error } = await (details
-            ? rpc('staff_parent_portal_publish_with_details', {
-                ...args,
-                p_include_scores: canSee.metric,
-                p_include_posts: canSeePosts,
-                p_include_attendance: canSeeAttendance,
-              })
-            : rpc('staff_parent_portal_publish', args));
-          const published = count.safeParse(data);
+          const { data, error } = await rpc('staff_parent_portal_publish_with_details', {
+            ...args,
+            p_items: details ? items : items.map(({ kind, id, digest }) => ({ kind, id, digest })),
+            p_include_scores: false,
+            p_include_posts: canSeePosts,
+            p_include_attendance: canSeeAttendance,
+          });
+          const published = z.strictObject({
+            published: count,
+            added: z.array(z.strictObject({ releaseId: id, version: id })),
+          }).safeParse(data);
           return error || !published.success
             ? { verificationId, error: await refusal(error) }
-            : { verificationId, published: published.data };
+            : { verificationId, ...published.data };
         }),
       });
     }
@@ -271,8 +281,9 @@ export async function handleStaffClasses(
       const rpc = await rpcFactory();
       const errors = await eachOf(
         body.data.releases,
-        async ({ releaseId, verificationId }) => {
-          const { error } = await rpc('staff_parent_portal_revoke_release', {
+        async ({ releaseId, verificationId, version }) => {
+          const { error } = await rpc('staff_parent_portal_undo_release', {
+            p_version: version,
             ...base,
             p_verification_id: verificationId,
             p_release_id: releaseId,

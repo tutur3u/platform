@@ -1,3 +1,4 @@
+import { CONTACTS_EDUCATION_EXTRAS } from '@tuturuuu/users-core/lib/education-extras';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { z } from 'zod';
 import {
@@ -38,7 +39,27 @@ const draftBody = z.strictObject({
   body: text,
   ...audience,
 });
-const moreBody = z.strictObject(audience);
+const legacyBody = z.strictObject({
+  /** One per message the screen composes, so a repeated request sends once. */
+  requestId: id,
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().min(1).max(2000),
+});
+const legacyList = z.strictObject({
+  recipients: count,
+  announcements: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      title: z.string(),
+      body: z.string(),
+      sentAt: z.iso.datetime({ offset: true }),
+      withdrawn: z.boolean(),
+      recipients: count,
+      read: count,
+    })
+  ),
+});
+const moreBody = z.strictObject({ ...audience, requestId: id });
 
 const time = z.iso.datetime({ offset: true });
 const listed = z.strictObject({
@@ -115,6 +136,7 @@ export async function handleStaffAnnouncements(
   action: StaffAnnouncementAction,
   rpcFactory: () => Promise<StaffRpc> = defaultRpc
 ) {
+  if (!CONTACTS_EDUCATION_EXTRAS) return reply({ error: 'not_found' }, 404);
   const permissions = await getPermissions({
     wsId: rawWsId,
     user: { id: user.id, email: user.email ?? null },
@@ -130,6 +152,9 @@ export async function handleStaffAnnouncements(
   }
   // Only the list of people takes a query: the message to compare with.
   const query = new URL(request.url).searchParams;
+  const v2 = query.get('version') === '2' && query.getAll('version').length === 1 &&
+    (action.type === 'list' || action.type === 'announce');
+  if (v2) query.delete('version');
   const messageId = id
     .optional()
     .safeParse(query.get('announcementId') ?? undefined);
@@ -152,13 +177,18 @@ export async function handleStaffAnnouncements(
   ) => {
     const rpc = await rpcFactory();
     const { data, error } = await rpc(fn, { ...base, ...args });
+    if (error?.code === '54000' && fn === 'staff_parent_portal_announce') {
+      return reply({ error: 'daily_limit', code: 'daily_limit' }, 429);
+    }
     if (error) return refuse(error);
     const parsed = schema.safeParse(data);
     return parsed.success ? reply(parsed.data, status) : fail(null);
   };
 
   if (action.type === 'list') {
-    return answer('staff_parent_portal_announcements', {}, listed);
+    return v2
+      ? answer('staff_parent_portal_announcements_v2', {}, listed)
+      : answer('staff_parent_portal_announcements', {}, legacyList);
   }
   if (action.type === 'people') {
     return answer(
@@ -183,12 +213,17 @@ export async function handleStaffAnnouncements(
   if (action.type === 'delete_draft') {
     const draftId = id.safeParse(action.draftId);
     if (!draftId.success) return reply({ error: 'not_found' }, 404);
+    const body = z.strictObject({ revision: count.positive() }).safeParse(
+      await request.json().catch(() => undefined)
+    );
+    if (!body.success) return reply({ error: 'invalid_request' }, 400);
     const rpc = await rpcFactory();
     const { error } = await rpc('staff_parent_portal_delete_draft', {
+      p_revision: body.data.revision,
       ...base,
       p_id: draftId.data,
     });
-    return error ? fail(error) : reply({ deleted: true });
+    return error ? refuse(error) : reply({ deleted: true });
   }
 
   const input = await request.json().catch(() => undefined);
@@ -220,16 +255,27 @@ export async function handleStaffAnnouncements(
       {
         p_actor: user.id,
         p_announcement_id: announcementId.data,
+        p_request_id: body.data.requestId,
         ...audienceArgs(body.data),
       },
       sent
     );
   }
 
+  if (!v2) {
+    const legacy = legacyBody.safeParse(input);
+    if (!legacy.success) return reply({ error: 'invalid_request' }, 400);
+    return answer('staff_parent_portal_announce', {
+      p_actor: user.id,
+      p_request_id: legacy.data.requestId,
+      p_title: legacy.data.title,
+      p_body: legacy.data.body,
+    }, sent, 201);
+  }
   const body = announceBody.safeParse(input);
   if (!body.success) return reply({ error: 'invalid_request' }, 400);
   return answer(
-    'staff_parent_portal_announce',
+    'staff_parent_portal_announce_v2',
     {
       p_actor: user.id,
       p_request_id: body.data.requestId,
