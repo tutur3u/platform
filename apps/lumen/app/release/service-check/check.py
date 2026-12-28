@@ -141,7 +141,7 @@ def main():
         require(result.returncode == 0 and result.stdout.strip() == expected, 'offline')
     require(run(['node_modules/.bin/tsc', '--noEmit']).returncode == 0, 'types')
     evidence_controls()
-    tests = (HERE / 'tests.txt').read_text().splitlines()
+    tests = (HERE / 'unit-files.list').read_text().splitlines()
     require(len(set(tests)) == 29 and all((ROOT / test).is_file() for test in tests), 'tests')
     passed(run([*WALL, BUN, 'test', '--timeout', '60000', *['./' + test for test in tests]]), 'unit', tests)
     # This pair includes a positive control via this runner's non-loopback address.
