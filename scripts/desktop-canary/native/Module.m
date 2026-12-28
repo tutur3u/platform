@@ -122,13 +122,14 @@ static napi_value readDevice(napi_env env, napi_callback_info info) {
         return unavailable(env);
     if (length == 11 && !memcmp(account, "github-read", 11))
         return invoke(env, false, DeploymentSecret);
-    if (length == 10 && !memcmp(account, "age-device", 10))
-        return invoke(env, false, AgeSecret);
     return unavailable(env);
 }
 
+#import "Decrypt.h"
+
 NAPI_MODULE_INIT() {
     napi_property_descriptor methods[] = {
+        { .utf8name = "decrypt", .method = decryptDevice, .attributes = napi_default },
         { .utf8name = "enroll", .method = enrollDevice, .attributes = napi_default },
         { .utf8name = "read", .method = readDevice, .attributes = napi_default },
     };

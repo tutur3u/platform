@@ -116,6 +116,88 @@ test('pinned clock checks the tip, required jobs and publication history in orde
   );
 });
 
+test('a late GitHub schedule respects the original clock reservation after shutdown', async () => {
+  const env = {
+    GITHUB_REPOSITORY: 'tutur3u/platform',
+    GITHUB_SHA: tip,
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_REF_PROTECTED: 'true',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_EVENT_NAME: 'schedule',
+    GITHUB_RUN_ID: '44',
+    CANARY_CLOCK_ENABLED: 'false',
+    CANARY_OWNER_ENABLED: 'false',
+  };
+  const workflow = 'desktop-nightly-release.yaml';
+  const dispatch = {
+    id: 43,
+    head_branch: 'main',
+    head_sha: base,
+    event: 'workflow_dispatch',
+    workflow_id: 7,
+    run_attempt: 2,
+    display_title: 'Unrelated title',
+  };
+  const read =
+    (steps, override = {}) =>
+    async (path) => {
+      if (path === 'branches/main')
+        return { name: 'main', protected: true, commit: { sha: tip } };
+      if (path === 'actions/runs/44')
+        return {
+          ...dispatch,
+          id: 44,
+          head_sha: tip,
+          run_attempt: 1,
+          event: 'schedule',
+          created_at: '2026-12-29T08:45:00Z',
+          path: '.github/workflows/' + workflow,
+        };
+      if (path.startsWith('actions/workflows/')) {
+        if (path.endsWith('runs?branch=main&per_page=100'))
+          return { workflow_runs: [{ id: 44 }], total_count: 1 };
+        assert.equal(
+          decodeURIComponent(path),
+          `actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&created=>=2026-12-29T04:45:00Z&per_page=100`
+        );
+        return { workflow_runs: [dispatch], total_count: 1 };
+      }
+      assert.equal(path, 'actions/runs/43/attempts/1/jobs?per_page=100');
+      return {
+        total_count: 1,
+        jobs: [
+          {
+            name: 'canary-admission',
+            run_id: 43,
+            run_attempt: 1,
+            head_sha: base,
+            steps,
+            ...override,
+          },
+        ],
+      };
+    };
+  const reservation = [{ name: 'Reserve Canary clock slot' }];
+  assert.deepEqual(await admit(env, read(reservation)), {
+    build: false,
+    decision: 'reserved',
+  });
+  for (const change of [{ run_attempt: 2 }, { head_sha: side }, { run_id: 44 }])
+    await assert.rejects(
+      admit(env, read(reservation, change)),
+      /Reconcile clock/
+    );
+  await assert.rejects(admit(env, read([])), /Unknown clock/);
+  assert.deepEqual(
+    await admit(env, read([{ name: 'Verify Canary admission' }])),
+    {
+      build: true,
+      source: tip,
+      decision: 'selected',
+    }
+  );
+});
+
 function fixture(change = () => {}) {
   const repo = { full_name: 'tutur3u/platform' };
   const runs = [],

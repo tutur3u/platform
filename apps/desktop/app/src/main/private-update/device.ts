@@ -1,15 +1,25 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+  realpathSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { isAbsolute, join } from 'node:path';
 import { isMainThread } from 'node:worker_threads';
 import { ownerMaterial } from './material.ts';
 import { ID, NAME, PRODUCT, requirement } from './policy.ts';
 
-type Account = 'github-read' | 'age-device';
+type Account = 'github-read';
 type Device = {
   enroll(): { deployKey: string; recipient: string };
   read(kind: Account): Buffer;
+  decrypt(cipher: string, zip: string): Promise<void>;
 };
 
 function unavailable(): never {
@@ -46,31 +56,77 @@ function device(): Device {
   if (loaded) return loaded;
   if (!ownerMaterial(process.resourcesPath)) unavailable();
   const path = join(process.resourcesPath, 'updates/device.node');
-  const file = lstatSync(path);
-  if (
-    !file.isFile() ||
-    file.nlink !== 1 ||
-    file.mode & 0o022 ||
-    realpathSync(path) !== path
-  )
-    unavailable();
-  for (const [target, id] of [
-    [root, ID],
-    [path, ID + '.device'],
-  ] as const) {
-    execFileSync(
-      '/usr/bin/codesign',
-      ['--verify', '--strict', '-R', requirement(id), target],
-      {
-        cwd: '/',
-        env: { LC_ALL: 'C', PATH: '/usr/bin:/bin' },
-        stdio: 'ignore',
-        timeout: 20_000,
-      }
-    );
+  const descriptor = openSync(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
+  try {
+    const file = fstatSync(descriptor, { bigint: true });
+    const unchanged = () => {
+      const named = lstatSync(path, { bigint: true });
+      if (
+        !named.isFile() ||
+        named.nlink !== 1n ||
+        named.mode & 0o022n ||
+        named.size <= 0n ||
+        named.size > 32n * 1024n * 1024n ||
+        named.dev !== file.dev ||
+        named.ino !== file.ino ||
+        named.size !== file.size ||
+        named.ctimeNs !== file.ctimeNs ||
+        realpathSync(path) !== path
+      )
+        unavailable();
+    };
+    unchanged();
+    const options = {
+      cwd: '/',
+      env: { LC_ALL: 'C', PATH: '/usr/bin:/bin' },
+      timeout: 20_000,
+    };
+    for (const [target, id] of [
+      [root, ID],
+      [path, ID + '.device'],
+    ] as const) {
+      execFileSync(
+        '/usr/bin/codesign',
+        ['--verify', '--strict', '-R', requirement(id), target],
+        { ...options, stdio: 'ignore' }
+      );
+    }
+    const pin = execFileSync(
+      '/usr/bin/plutil',
+      [
+        '-extract',
+        'TuturuuuDeviceSHA256',
+        'raw',
+        '-o',
+        '-',
+        join(root, 'Contents/Info.plist'),
+      ],
+      { ...options, maxBuffer: 128, encoding: 'utf8' }
+    ).trim();
+    const bytes = Buffer.alloc(Number(file.size));
+    if (
+      readSync(descriptor, bytes, 0, bytes.length, 0) !== bytes.length ||
+      createHash('sha256').update(bytes).digest('hex') !== pin
+    )
+      unavailable();
+    unchanged();
+    // Keep the measured file open across dyld resolution. Never retry with
+    // the mutable bundle path if descriptor loading is unsupported.
+    const addon = { exports: {} as Device };
+    process.dlopen(addon, '/dev/fd/' + descriptor);
+    unchanged();
+    loaded = addon.exports;
+    return loaded;
+  } finally {
+    closeSync(descriptor);
   }
-  loaded = load(path) as Device;
-  return loaded;
+}
+
+export function decryptDevice(cipher: string, zip: string): Promise<void> {
+  return device().decrypt(cipher, zip);
 }
 
 // The caller owns the returned bytes and must wipe them after writing to stdin.
@@ -81,10 +137,7 @@ export function deviceRead(kind: Account): Buffer {
     bytes.length === 0 ||
     bytes.length >= 4096 ||
     bytes.includes(10) ||
-    bytes.includes(13) ||
-    (kind === 'age-device' &&
-      (bytes.length !== 74 ||
-        !bytes.subarray(0, 16).equals(Buffer.from('AGE-SECRET-KEY-1'))))
+    bytes.includes(13)
   ) {
     bytes.fill(0);
     unavailable();

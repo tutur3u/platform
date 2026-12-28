@@ -610,8 +610,17 @@ test('trial cleanup refuses a residual signing input even without a trial direct
 });
 test('a trial cannot displace a pending withdrawal or scheduled build', () => {
   const group = workflow.match(/^  group: (.+)$/mu)[1];
-  const select = (inputs, event_name = 'workflow_dispatch') =>
-    expressions.evaluateExpression(group, { inputs, github: { event_name } });
+  const run = expressions.evaluateExpression;
+  const select = (inputs, event_name = 'workflow_dispatch', vars = {}) =>
+    run(group, { inputs, github: { event_name }, vars });
+  const vars = { CANARY_CLOCK_ENABLED: 'true' };
+  assert.equal(select({}, 'schedule', vars), 'desktop-suppressed-schedule');
+  const inputs = { canary: true, canary_clock: true };
+  const dispatch = select(inputs, 'workflow_dispatch', vars);
+  assert.equal(dispatch, 'desktop-private-canary');
+  const marker = admit.match(/- name: (.+)/u)[1];
+  assert.equal(run(marker, { inputs }), 'Reserve Canary clock slot');
+  assert.equal(run(marker, { inputs: {} }), 'Verify Canary admission');
   assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
   assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
   assert.equal(select({}, 'schedule'), 'desktop-private-canary');

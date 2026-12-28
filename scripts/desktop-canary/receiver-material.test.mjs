@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkDevice, verifyDeviceInput } from './native/device.mjs';
+import { bindPrograms, payloadDigest } from './native/payload.mjs';
 import test from 'node:test';
 import {
   OWNER_AGE,
@@ -21,6 +22,8 @@ import {
 import { containsCredential } from '../desktop-deployment/audit-bundle.mjs';
 import { digest } from './driver/release.mjs';
 import {
+  ageCodeHash,
+  assertReceiverPins,
   approvedMaterial,
   assertReceiver,
   embedReceiver,
@@ -166,4 +169,97 @@ Load command 2
     bytes.writeUInt32LE(wrong, offset);
     assert.throws(() => checkDevice(bytes, commands, symbols, dynamic));
   }
+});
+
+function fixture(kind, signatureSize) {
+  const bytes = Buffer.alloc(256 + signatureSize);
+  bytes.writeUInt32LE(0xfeedfacf);
+  bytes.writeUInt32LE(0x0100000c, 4);
+  bytes.writeUInt32LE(kind, 12);
+  bytes.writeUInt32LE(2, 16);
+  bytes.writeUInt32LE(88, 20);
+  bytes.writeUInt32LE(0x19, 32);
+  bytes.writeUInt32LE(72, 36);
+  bytes.write('__LINKEDIT', 40);
+  bytes.writeUInt32LE(Math.ceil((bytes.length - 192) / 16384) * 16384, 64);
+  bytes.writeUInt32LE(192, 72);
+  bytes.writeUInt32LE(bytes.length - 192, 80);
+  bytes.writeUInt32LE(1, 92);
+  bytes.writeUInt32LE(0x1d, 104);
+  bytes.writeUInt32LE(16, 108);
+  bytes.writeUInt32LE(256, 112);
+  bytes.writeUInt32LE(signatureSize, 116);
+  bytes.writeUInt32BE(0xfade0cc0, 256);
+  bytes.writeUInt32BE(64, 260);
+  bytes.writeUInt32BE(1, 264);
+  bytes.writeUInt32BE(20, 272);
+  bytes.writeUInt32BE(0xfade0c02, 276);
+  bytes.writeUInt32BE(44, 280);
+  bytes.writeUInt32BE(256, 308);
+  return bytes;
+}
+
+test('a replacement before, during or after nested signing aborts packaging', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'nested-'));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const programs = [
+    ['device.node', 6],
+    ['age', 2],
+  ];
+  const read = (name) => readFileSync(join(dir, name));
+  const write = (name, bytes) =>
+    writeFileSync(join(dir, name), bytes, { mode: 0o700 });
+  for (const [changed, kind] of programs) {
+    const inputs = programs.map(([name, type]) => {
+      const input = fixture(type, 128);
+      write(name, input);
+      return [name, type, digest(input)];
+    });
+    const binding = bindPrograms(dir, inputs);
+    const swapped = fixture(kind, 128);
+    swapped[140] = 1;
+    write(changed, swapped);
+    assert.throws(() => binding.beforeSigning());
+    write(changed, fixture(kind, 128));
+    binding.beforeSigning();
+    for (const [name, type] of programs) write(name, fixture(type, 17000));
+    for (const offset of [24, 140, 230]) {
+      const replacement = fixture(kind, 17000);
+      replacement[offset] ^= 1;
+      write(changed, replacement);
+      assert.throws(() => binding.afterSigning());
+    }
+    write(changed, fixture(kind, 17000));
+    const verify = binding.afterSigning();
+    verify(read);
+    const replacedSignature = fixture(kind, 17000);
+    replacedSignature[300] = 1;
+    write(changed, replacedSignature);
+    assert.throws(() => verify(read));
+  }
+});
+
+test('refuse ambiguous signature boundaries and out-of-range Mach-O sizes', () => {
+  for (const offset of [
+    16, 20, 36, 40, 64, 72, 80, 92, 104, 108, 112, 116, 256, 264, 272, 276, 308,
+    351,
+  ]) {
+    const bytes = fixture(6, 128);
+    bytes[offset] ^= 1;
+    assert.throws(() => payloadDigest(bytes, 6), 'offset ' + offset);
+  }
+});
+
+test('receiver pins belong only to the signed owner app', () => {
+  const cd = 'b'.repeat(40);
+  const pins = { TuturuuuDeviceSHA256: 'a'.repeat(64), TuturuuuAgeCDHash: cd };
+  assert.equal(ageCodeHash('details\nCDHash=' + cd + '\n'), cd);
+  assert.throws(() => ageCodeHash('CDHash=' + cd + '\nCDHash=' + cd));
+  assert.throws(() => ageCodeHash('CDHash=' + cd + '0'));
+  assertReceiverPins({}, null);
+  assertReceiverPins({ ...pins }, pins);
+  assert.throws(() => assertReceiverPins(pins, null));
+  assert.throws(() => assertReceiverPins({}, pins));
+  for (const key of Object.keys(pins))
+    assert.throws(() => assertReceiverPins({ ...pins, [key]: 'other' }, pins));
 });

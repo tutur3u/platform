@@ -24,13 +24,15 @@ import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { assertFiles, ENGINE } from './verify/contents.mjs';
 import { embed, signingInput } from './driver/bundle.mjs';
 import { readPlain } from './driver/release.mjs';
-import { DEVICE, DEVICE_ID, verifyDeviceInput } from './native/device.mjs';
+import { DEVICE, DEVICE_ID, readProgram } from './native/device.mjs';
 import { TEAM } from './verify/signature.mjs';
 import {
   AGE,
   AGE_ENTITLEMENTS,
   AGE_ID,
+  bindReceiver,
   embedReceiver,
+  sealReceiverPins,
   enabled,
 } from './receiver-material.mjs';
 
@@ -105,17 +107,27 @@ try {
     check = 'signature';
     assert.equal(process.env.APPLE_TEAM_ID, TEAM);
     const digest = await inspect(app, false);
-    if (enabled)
-      verifyDeviceInput(join(app, DEVICE), process.env.CANARY_DEVICE_SHA256);
+    const receiver = bindReceiver(app, process.env.CANARY_DEVICE_SHA256);
+    let signed;
+    const verifyCopy = (folder) =>
+      signed?.((name) => readProgram(join(folder, name)));
     const computerUse = signingInput(app);
     const image = join(temp, 'Canary.dmg');
     const zip = join(temp, 'Canary.zip');
     await withMacosSigning(
       async ({ signStandaloneApp, notarize, stapleApp }) => {
+        receiver?.beforeSigning();
         await signStandaloneApp(app, {
           identifier: IDENTIFIER,
           ...(computerUse ? { computerUse } : {}),
           entitlements: ENTITLEMENTS,
+          afterNestedSigning: receiver
+            ? () => {
+                signed = receiver.afterSigning();
+                sealReceiverPins(app);
+                verifyCopy(app);
+              }
+            : undefined,
           programs: {
             ...(enabled
               ? {
@@ -132,12 +144,15 @@ try {
             },
           },
         });
+        if (enabled) assert.equal(typeof signed, 'function');
         signingInput(app, true);
         assert.equal(await inspect(app, true), digest);
+        verifyCopy(app);
         check = 'image';
         const dir = join(temp, 'image');
         mkdirSync(dir);
         execFileSync('/usr/bin/ditto', [app, join(dir, PRODUCT + '.app')]);
+        verifyCopy(join(dir, PRODUCT + '.app'));
         execFileSync('/usr/bin/hdiutil', [
           'create',
           '-volname',
@@ -152,14 +167,26 @@ try {
         stapleApp(app);
         signingInput(app, true);
         assert.equal(await inspect(app, true), digest);
+        verifyCopy(app);
       }
     );
     check = 'image';
+    if (enabled) assert.equal(typeof signed, 'function');
+    verifyCopy(app);
     execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
-    appendFileSync(
-      process.env.GITHUB_OUTPUT,
-      'sha256=' + hash(readFileSync(zip)) + '\n'
-    );
+    const archive = hash(readFileSync(zip));
+    if (signed) {
+      signed((name) =>
+        execFileSync('/usr/bin/unzip', ['-p', zip, PRODUCT + '.app/' + name], {
+          env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+          maxBuffer: 32 * 1024 * 1024,
+          timeout: 30_000,
+          stdio: 'pipe',
+        })
+      );
+      assert.equal(hash(readFileSync(zip)), archive);
+    }
+    appendFileSync(process.env.GITHUB_OUTPUT, 'sha256=' + archive + '\n');
   } else throw new Error('Unknown signing stage');
 } catch (error) {
   const failure = /^macOS signing failed at ([a-z-]+)\b/u.exec(

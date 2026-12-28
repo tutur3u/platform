@@ -584,7 +584,7 @@ test('a signed offer must still be the feed tip after verification', async (t) =
         return next(specifier, context);
       const code =
         specifier === './device.ts'
-          ? 'export const {deviceRead}=globalThis.tipFixture'
+          ? 'export const {deviceRead, decryptDevice}=globalThis.tipFixture'
           : specifier === 'node:child_process'
             ? 'export const {execFile}=globalThis.tipFixture'
             : null;

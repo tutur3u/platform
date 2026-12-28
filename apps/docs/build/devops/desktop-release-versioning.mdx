@@ -210,6 +210,12 @@ installation. Stop if the outcome of a prior attempt is unclear.
 To stop, disable `CANARY_OWNER_ENABLED` and read it back first. Pause the
 external clock, reject outstanding approvals and reconcile all in-flight runs.
 Only then clear `CANARY_CLOCK_ENABLED`, which restores scheduled admission.
+Suppressed schedules use a separate concurrency group so they cannot displace
+a pending clock dispatch or withdrawal. On resumption the GitHub schedule
+checks first-attempt admission records for clock reservations from one cron
+period (four hours) before its creation onward, including dispatches during
+queue delays. A reservation defers that schedule even if main moved or the
+dispatch failed. Incomplete evidence stops the run for reconciliation.
 
 ### Isolated signing trial
 

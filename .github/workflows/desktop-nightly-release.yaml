@@ -48,8 +48,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Not the group of the version before it, so that both can be signed at once.
-  group: ${{ inputs.signed_trial && 'desktop-signed-keychain-trial' || (inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
+  # A suppressed cron must not replace a pending dispatch or withdrawal.
+  group: ${{ github.event_name == 'schedule' && vars.CANARY_CLOCK_ENABLED == 'true' && 'desktop-suppressed-schedule' || inputs.signed_trial && 'desktop-signed-keychain-trial' || (inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
   cancel-in-progress: false
 
 jobs:
@@ -276,7 +276,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Refuse mixed modes, unprotected sources and reused build numbers
+      - name: ${{ inputs.canary_clock && 'Reserve Canary clock slot' || 'Verify Canary admission' }}
         env:
           ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && ((github.event_name == 'workflow_dispatch' && inputs.canary && !inputs.signed_trial && !inputs.withdraw_owner && !inputs.update_test && github.sha == inputs.expected_sha) || github.event_name == 'schedule') }}
         run: test "$ALLOWED" = true

@@ -417,7 +417,13 @@ async function signingSession(
       // macOS keeps saved keys for that name, so it must not depend on a file.
       async signStandaloneApp(
         app,
-        { identifier, entitlements, programs = {}, computerUse }
+        {
+          identifier,
+          entitlements,
+          programs = {},
+          computerUse,
+          afterNestedSigning,
+        }
       ) {
         verified = false;
         stage = 'standalone-signing-input';
@@ -455,6 +461,8 @@ async function signingSession(
           inspect
         );
         await signNested(app, entitlements, own, helper.root);
+        // The enclosing signature must seal the final nested program pins.
+        if (afterNestedSigning) await afterNestedSigning();
         sign(app, 'application', entitlements);
         exec(
           'codesign',

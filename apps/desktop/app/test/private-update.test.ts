@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { KeptText } from '../src/main/chat/kept-text.ts';
 import { awaitStartup } from '../src/main/private-update/startup.ts';
+import { READER, withAgent } from '../src/main/private-update/github.ts';
 import { HELPER } from '../src/main/private-update/helper.ts';
 import {
   compatible,
@@ -145,7 +146,15 @@ def Open3.capture3(*args)
     def status.success?; ENV['CASE'] != 'inventory failed'; end
     return [['reopened', 'offline reopened'].include?(ENV['CASE']) ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other', '', status]
   end
-  if args.first == '/usr/bin/ssh-agent'
+  if args.first == '/usr/bin/ssh-add'
+    raise unless args[1..3] == ['-t', '240', '-'] && ENV['SSH_AUTH_SOCK']
+    raise unless args.last.fetch(:stdin_data).include?('U1lOVEhFVElD')
+    status = Object.new
+    def status.success?; true; end
+    return ['', '', status]
+  end
+  if args.first == '/usr/bin/ruby'
+    raise unless args[0..4] == ARGV.drop(12) && ENV['SSH_AUTH_SOCK']
     raise unless args.last == 'a' * 40 && args[-3] == 'tip'
     raise if ENV['CASE'].start_with?('offline')
     status = Object.new
@@ -221,12 +230,11 @@ for (const outcome of [
         { mode: 0o600 }
       );
       const result = spawnSync(
-        '/usr/bin/ruby',
+        '/usr/bin/ssh-agent',
         [
-          '--disable-gems',
-          '-e',
-          harness + HELPER,
-          '--',
+          ...withAgent(HELPER, 240).map((arg, index) =>
+            index === 5 ? harness + arg : arg
+          ),
           live,
           staged,
           '1',
@@ -244,12 +252,22 @@ for (const outcome of [
             tip: 'a'.repeat(40),
             expires: outcome === 'expired' ? 0 : Date.now() + 60_000,
           }),
-          '/usr/bin/ssh-agent',
+          ...READER,
         ],
         {
-          env: { CASE: outcome },
+          env: {
+            CASE: outcome,
+            KEY_TTL: '240',
+            PATH: '/usr/bin:/bin',
+            TMPDIR: root,
+          },
           encoding: 'utf8',
-          input: outcome === 'cancel' ? '' : 'Y',
+          input:
+            Buffer.from(
+              '-----BEGIN OPENSSH PRIVATE KEY-----\nU1lOVEhFVElD\n-----END OPENSSH PRIVATE KEY-----\n'
+            ).toString('base64') +
+            '\n' +
+            (outcome === 'cancel' ? '' : 'Y'),
           timeout: 10_000,
         }
       );

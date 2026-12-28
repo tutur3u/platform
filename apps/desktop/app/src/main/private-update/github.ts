@@ -3,7 +3,7 @@ import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { type Approval, approved, requireUpdate } from './approval.ts';
-import { deviceRead } from './device.ts';
+import { decryptDevice, deviceRead } from './device.ts';
 import { ownerMaterial, signedAgeDigest } from './material.ts';
 import { ID, requirement } from './policy.ts';
 import { directory } from './stage.ts';
@@ -147,12 +147,10 @@ export function withAgent(script: string, lifetime: number) {
 
 export function writeIdentity(
   pipe: NodeJS.WritableStream,
-  kind: 'github-read' | 'age-device',
-  check?: () => void
+  kind: 'github-read'
 ) {
   const data = deviceRead(kind);
   try {
-    check?.();
     pipe.write(data, () => {
       data.fill(0);
     });
@@ -260,22 +258,5 @@ export async function decrypt(
     { env, timeout: 20_000, maxBuffer: 4096 }
   );
   requireUpdate(signedAgeDigest(age) === expected);
-  await new Promise<void>((resolve, reject) => {
-    const child = execFile(
-      age,
-      ['-d', '-i', '-', '-o', zip, cipher],
-      { env, timeout: 120_000, maxBuffer: 4096 },
-      (error) =>
-        error ? reject(new Error('Cannot decrypt update')) : resolve()
-    );
-    const input = child.stdin!;
-    input.on('error', reject);
-    try {
-      writeIdentity(input, 'age-device', () =>
-        requireUpdate(signedAgeDigest(age) === expected)
-      );
-    } finally {
-      input.end();
-    }
-  });
+  await decryptDevice(cipher, zip);
 }

@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import type { BaseWindow, MessageBoxOptions } from 'electron';
 import { setLocked } from '../src/main/lock/state.ts';
 import {
+  decryptDevice,
   deviceRead,
   enrollIdentity,
 } from '../src/main/private-update/device.ts';
 
 test('ordinary Node processes cannot load the signed Mac device module', () => {
   assert.throws(() => deviceRead('github-read'), /identity unavailable/);
-  assert.throws(() => deviceRead('age-device'), /identity unavailable/);
+  assert.throws(() => decryptDevice('cipher', 'zip'), /identity unavailable/);
   assert.throws(enrollIdentity, /identity unavailable/);
 });
 
@@ -91,4 +93,124 @@ test('enrollment needs fresh consent and shows only the public pair', async (t) 
   assert.equal(calls, 2);
   assert.match(boxes.at(-1)?.detail ?? '', /Couldn’t verify/);
   assert.doesNotMatch(JSON.stringify(boxes), /private diagnostic/);
+});
+
+test('only the measured descriptor can load, and swaps prevent credential access', async (t) => {
+  const url = new URL(
+    '../src/main/private-update/device.ts?fixture',
+    import.meta.url
+  );
+  const root = '/Applications/Tuturuuu (Canary).app/Contents';
+  const executable = root + '/MacOS/Tuturuuu (Canary)';
+  const bytes = Buffer.from('synthetic image');
+  const pin = createHash('sha256').update(bytes).digest('hex');
+  let fault = 'signature';
+  let inode = 1n;
+  const attempts: string[] = [];
+  let closed = 0;
+  let reads = 0;
+  const stat = () => ({
+    dev: 1n,
+    ino: inode,
+    ctimeNs: 0n,
+    size: BigInt(bytes.length),
+    mode: 0o755n,
+    isFile: () => true,
+    nlink: 1n,
+  });
+  const fixture = {
+    createRequire: () => (name: string) => {
+      assert.equal(name, 'electron');
+      return { app: { isPackaged: true, getPath: () => '/home' } };
+    },
+    constants: { O_NOFOLLOW: 1, O_RDONLY: 0, O_NONBLOCK: 2 },
+    realpathSync: (file: string) => file,
+    openSync: () => 44,
+    closeSync: () => closed++,
+    fstatSync: stat,
+    lstatSync: stat,
+    readSync: (fd: number, target: Buffer) => {
+      assert.equal(fd, 44);
+      if (fault === 'before') inode++;
+      return bytes.copy(target);
+    },
+    ownerMaterial: () => ({}),
+    execFileSync: (program: string) => {
+      if (fault === 'signature') throw new Error('wrong signer');
+      if (program === '/usr/bin/plutil')
+        return fault === 'pin' ? '0'.repeat(64) : pin;
+      assert.equal(program, '/usr/bin/codesign');
+    },
+  };
+  Object.assign(globalThis, { loaderFixture: fixture });
+  const hooks = registerHooks({
+    resolve(specifier, context, next) {
+      if (context.parentURL !== url.href) return next(specifier, context);
+      const fields: Record<string, string> = {
+        'node:module': 'createRequire',
+        'node:fs':
+          'constants,realpathSync,openSync,closeSync,fstatSync,lstatSync,readSync',
+        'node:child_process': 'execFileSync',
+        './material.ts': 'ownerMaterial',
+      };
+      if (!fields[specifier]) return next(specifier, context);
+      const code =
+        'export const {' + fields[specifier] + '}=globalThis.loaderFixture';
+      return {
+        url: 'data:text/javascript,' + encodeURIComponent(code),
+        format: 'module',
+        shortCircuit: true,
+      };
+    },
+  });
+  const replacements = {
+    platform: 'darwin',
+    arch: 'arm64',
+    type: 'browser',
+    execPath: executable,
+    argv: [executable],
+    resourcesPath: root + '/Resources',
+    dlopen(addon: { exports: object }, name: string) {
+      attempts.push(name);
+      if (fault === 'unsupported') throw new Error('no descriptor loading');
+      if (fault === 'during') inode++;
+      addon.exports = {
+        read: () => {
+          reads++;
+          return Buffer.from('fixture');
+        },
+      };
+    },
+  };
+  const original = Object.getOwnPropertyDescriptors(process);
+  t.after(() => {
+    for (const key of Object.keys(replacements)) {
+      const old = Object.getOwnPropertyDescriptor(original, key)?.value;
+      if (old) Object.defineProperty(process, key, old);
+      else Reflect.deleteProperty(process, key);
+    }
+    hooks.deregister();
+    Reflect.deleteProperty(globalThis, 'loaderFixture');
+  });
+  const api: typeof import('../src/main/private-update/device.ts') =
+    await import(url.href);
+  for (const [key, value] of Object.entries(replacements))
+    Object.defineProperty(process, key, { value, configurable: true });
+  const read = () => api.deviceRead('github-read');
+  assert.throws(read, /wrong signer/);
+  fault = 'pin';
+  assert.throws(read, /identity unavailable/);
+  fault = 'before';
+  assert.throws(read, /identity unavailable/);
+  assert.equal(attempts.length, 0);
+  fault = 'unsupported';
+  assert.throws(read, /no descriptor loading/);
+  fault = 'during';
+  assert.throws(read, /identity unavailable/);
+  assert.equal(reads, 0);
+  fault = '';
+  assert.deepEqual(read(), Buffer.from('fixture'));
+  assert.equal(reads, 1);
+  assert.equal(closed, 6);
+  assert.deepEqual(attempts, Array(3).fill('/dev/fd/44'));
 });

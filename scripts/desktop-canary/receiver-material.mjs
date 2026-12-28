@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { lstatSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -8,7 +9,14 @@ import {
   receiverEnabled,
 } from '../../apps/desktop/app/src/main/private-update/owner.ts';
 import { digest, readPlain } from './driver/release.mjs';
-import { buildDevice, DEVICE, inspectDevice } from './native/device.mjs';
+import {
+  buildDevice,
+  DEVICE,
+  inspectDevice,
+  readProgram,
+} from './native/device.mjs';
+import { bindPrograms } from './native/payload.mjs';
+import { readInfo } from './verify/app-info.mjs';
 
 export const enabled = receiverEnabled(OWNER_POLICY, OWNER_AGE);
 export const AGE = 'Contents/Resources/updates/age';
@@ -51,6 +59,14 @@ export function embedReceiver(app, program, input) {
   return digest(device);
 }
 
+export function bindReceiver(app, devicePin) {
+  if (!enabled) return;
+  return bindPrograms(app, [
+    [DEVICE, 6, devicePin],
+    [AGE, 2, OWNER_AGE],
+  ]);
+}
+
 export function assertReceiver(app, phase, compiled) {
   for (const [name, pin] of [
     ['OWNER_POLICY', OWNER_POLICY],
@@ -78,4 +94,60 @@ export function assertReceiver(app, phase, compiled) {
   assert.equal(phase, 'signed');
   publicFeed(policy, OWNER_POLICY);
   checkExecutable(program);
+}
+
+const deviceKey = 'TuturuuuDeviceSHA256';
+const ageKey = 'TuturuuuAgeCDHash';
+const options = {
+  env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+  encoding: 'utf8',
+  stdio: 'pipe',
+  timeout: 20_000,
+};
+
+export function ageCodeHash(details) {
+  const matches = [...details.matchAll(/^CDHash=([0-9a-f]{40})$/gmu)];
+  assert.equal(matches.length, 1);
+  return matches[0][1];
+}
+
+function receiverPins(app) {
+  const result = spawnSync(
+    '/usr/bin/codesign',
+    ['-d', '--verbose=4', join(app, AGE)],
+    options
+  );
+  assert.equal(result.status, 0);
+  return {
+    [deviceKey]: digest(readProgram(join(app, DEVICE))),
+    [ageKey]: ageCodeHash(result.stderr),
+  };
+}
+
+export function assertReceiverPins(info, pins) {
+  for (const key of [deviceKey, ageKey]) {
+    if (!pins) assert.ok(!Object.hasOwn(info, key));
+    else {
+      assert.equal(typeof pins[key], 'string');
+      assert.equal(info[key], pins[key]);
+    }
+  }
+}
+
+export function verifyReceiverPins(app, info, signed) {
+  assertReceiverPins(info, enabled && signed ? receiverPins(app) : null);
+}
+
+export function sealReceiverPins(app) {
+  assert.ok(enabled);
+  assertReceiverPins(readInfo(app), null);
+  const pins = receiverPins(app);
+  for (const [key, value] of Object.entries(pins)) {
+    execFileSync(
+      '/usr/bin/plutil',
+      ['-insert', key, '-string', value, join(app, 'Contents/Info.plist')],
+      options
+    );
+  }
+  assertReceiverPins(readInfo(app), pins);
 }

@@ -309,6 +309,65 @@ export async function verifyProgression(env, read) {
   }
 }
 
+// A delayed GitHub schedule can arrive after the override is cleared. Use
+// the schedule's creation time, not runner start time, to cover queue delays.
+async function clockReserved(env, read) {
+  if (env.CANARY_CLOCK_ENABLED === 'true') return true;
+  const id = env.GITHUB_RUN_ID;
+  if (!/^[1-9]\d*$/u.test(id ?? '')) throw new Error('Invalid run ID');
+  const current = await read('actions/runs/' + id);
+  const created = Date.parse(current.created_at);
+  if (
+    String(current.id) !== id ||
+    current.event !== 'schedule' ||
+    current.head_sha !== env.GITHUB_SHA ||
+    current.head_branch !== 'main' ||
+    current.path !== '.github/workflows/' + workflow ||
+    !Number.isSafeInteger(current.workflow_id) ||
+    !Number.isFinite(created)
+  )
+    throw new Error('Invalid scheduled Canary run');
+  const since = new Date(created - 4 * 60 * 60 * 1000)
+    .toISOString()
+    .replace(/\.\d{3}Z$/u, 'Z');
+  const { workflow_runs: runs, total_count: count } = await read(
+    `actions/workflows/${workflow}/runs?branch=main&event=workflow_dispatch&created=` +
+      encodeURIComponent('>=' + since) +
+      '&per_page=100'
+  );
+  if (runs.length !== count) throw new Error('Incomplete clock history');
+  for (const run of runs) {
+    if (
+      run.workflow_id !== current.workflow_id ||
+      run.event !== 'workflow_dispatch' ||
+      run.head_branch !== 'main' ||
+      !/^[a-f0-9]{40}$/u.test(run.head_sha ?? '') ||
+      !Number.isSafeInteger(run.id) ||
+      run.id < 1
+    )
+      throw new Error('Invalid clock history');
+    const { jobs, total_count: total } = await read(
+      `actions/runs/${run.id}/attempts/1/jobs?per_page=100`
+    );
+    const admissions = jobs.filter((job) => job.name === 'canary-admission');
+    const [job] = admissions;
+    if (
+      jobs.length !== total ||
+      admissions.length !== 1 ||
+      job.run_id !== run.id ||
+      job.run_attempt !== 1 ||
+      job.head_sha !== run.head_sha
+    )
+      throw new Error('Reconcile clock admission');
+    if (job.steps?.some((step) => step.name === 'Reserve Canary clock slot'))
+      return true;
+    if (job.conclusion === 'skipped') continue;
+    if (!job.steps?.some((step) => step.name === 'Verify Canary admission'))
+      throw new Error('Unknown clock reservation');
+  }
+  return false;
+}
+
 export async function admit(env, read = get) {
   const clock = env.CANARY_CLOCK === 'true';
   if (
@@ -322,6 +381,8 @@ export async function admit(env, read = get) {
   )
     throw new Error('Expected an enabled private clock on pinned main');
   await checkMain(env, read);
+  if (env.GITHUB_EVENT_NAME === 'schedule' && (await clockReserved(env, read)))
+    return { build: false, decision: 'reserved' };
   const source =
     env.CANARY_OWNER_RECEIVER === 'true'
       ? await greenSource(

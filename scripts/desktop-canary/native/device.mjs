@@ -66,17 +66,19 @@ function tool(cwd, args) {
 
 export function verifyDeviceInput(path, expected) {
   assert.match(expected, /^[0-9a-f]{64}$/u);
-  assert.equal(digest(deviceBytes(path)), expected);
+  const bytes = readProgram(path);
+  assert.equal(digest(bytes), expected);
+  return bytes;
 }
 
-function deviceBytes(path) {
+export function readProgram(path) {
   const stat = lstatSync(path);
   assert.ok(stat.mode & 0o100 && !(stat.mode & 0o6022));
   return readPlain(path, { oneName: true });
 }
 
 export function inspectDevice(path) {
-  const bytes = deviceBytes(path);
+  const bytes = readProgram(path);
   const base = realpathSync(process.env.RUNNER_TEMP);
   checkDevice(
     bytes,
@@ -140,6 +142,9 @@ export function buildDevice() {
       'Foundation',
       '-framework',
       'Security',
+      '-lobjc',
+      '-Xlinker',
+      '-adhoc_codesign',
       '-Xlinker',
       '-undefined',
       '-Xlinker',

@@ -12,6 +12,7 @@ import {
   AGE_ENTITLEMENTS,
   AGE_ID,
   assertReceiver,
+  verifyReceiverPins,
   enabled,
 } from './receiver-material.mjs';
 import {
@@ -115,6 +116,7 @@ async function inspectBundle(app, phase) {
     stage = 'developer-id-gate';
     assertGate(read('dist/main/this-mac/gate.js'));
     stage = 'owner-receiver';
+    verifyReceiverPins(app, info, phase === 'signed');
     assertReceiver(app, phase, read('dist/main/private-update/owner.js'));
     stage = 'configuration';
     const config = read('dist/main/config.js');
