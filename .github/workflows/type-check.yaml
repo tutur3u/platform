@@ -42,7 +42,8 @@ jobs:
     needs: [fetch-snapshots, plan]
     if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
-    timeout-minutes: 20
+    # Keep the original 20 minutes available before the two optional steps.
+    timeout-minutes: 22
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -205,6 +206,7 @@ jobs:
 
       - name: Stage the fresh Type Check for comparison
         id: pilot
+        timeout-minutes: 1
         if: steps.compile.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled'
         continue-on-error: true
         env:
@@ -215,6 +217,7 @@ jobs:
           SNAPSHOT_FAMILY: type-check
         run: node scripts/ci/turbo-snapshot-pilot.js stage
       - id: pilot_upload
+        timeout-minutes: 1
         if: steps.pilot.outputs.ready == 'true'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -402,6 +405,7 @@ jobs:
 
       - name: Stage the fresh Type Check for comparison
         id: pilot
+        timeout-minutes: 1
         if: steps.compile.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled'
         continue-on-error: true
         env:
@@ -412,6 +416,7 @@ jobs:
           SNAPSHOT_FAMILY: type-check
         run: node scripts/ci/turbo-snapshot-pilot.js stage
       - id: pilot_upload
+        timeout-minutes: 1
         if: steps.pilot.outputs.ready == 'true'
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -453,18 +458,19 @@ jobs:
   publish-snapshots:
     needs: type-check
     if: >-
+      ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
       github.event_name != 'merge_group' &&
       github.repository == 'tutur3u/platform' &&
       github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' &&
-      needs.type-check.result == 'success' && needs.type-check.outputs.candidate != ''
+      needs.type-check.result == 'success' && needs.type-check.outputs.candidate != '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     environment: turbo-cache-main
     outputs:
       signed: ${{ steps.save.outputs.artifact-id }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: 5
+    timeout-minutes: 2
     continue-on-error: true
     env:
       SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
@@ -512,11 +518,12 @@ jobs:
   mirror-snapshots:
     needs: publish-snapshots
     if: >-
+      ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
       github.event_name != 'merge_group' &&
       github.repository == 'tutur3u/platform' &&
       github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' &&
-      needs.publish-snapshots.outputs.signed != ''
+      needs.publish-snapshots.outputs.signed != '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     environment: turbo-cache-main
     outputs:
       elapsed: ${{ steps.roundtrip.outputs.transport }}
@@ -524,7 +531,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: 5
+    timeout-minutes: 3
     continue-on-error: true
     env:
       SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
@@ -574,15 +581,16 @@ jobs:
   compare-snapshots:
     needs: [mirror-snapshots, type-check]
     if: >-
+      ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
       github.event_name != 'merge_group' &&
       github.repository == 'tutur3u/platform' &&
       github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && vars.TURBO_PILOT_PUBLIC_KEY != '' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled' &&
-      needs.mirror-snapshots.outputs.result != ''
+      needs.mirror-snapshots.outputs.result != '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: 20
+    timeout-minutes: 12
     continue-on-error: true
     env:
       SNAPSHOT_TRANSFER: ${{ vars.TURBO_SNAPSHOT_TRANSFER }}
@@ -591,6 +599,8 @@ jobs:
       SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_PILOT_PUBLIC_KEY }}
       SNAPSHOT_FAMILY: type-check
     steps:
+      - name: Start setup timer
+        run: echo "SETUP_START_MS=$(date +%s%3N)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -607,7 +617,7 @@ jobs:
           bun-version: 1.4.4
       - name: Install comparison dependencies
         if: steps.window.outputs.ready == 'true'
-        run: bun install --frozen-lockfile
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Build comparison dependencies
         if: steps.window.outputs.ready == 'true'
         uses: ./.github/actions/run-with-turbo-remote-cache

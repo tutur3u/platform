@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -277,6 +277,130 @@ test(
       }
     } finally {
       await worker.close();
+    }
+  }
+);
+
+test(
+  'emitted pilot spends each operation once across concurrent requests and restart',
+  {
+    skip:
+      process.env.TURBO_CACHE_EXPECTED_MODE !== 'read-write' ||
+      process.env.TURBO_CACHE_TEST_BUILD_OUTPUT !== '1',
+    timeout: 60000,
+  },
+  async () => {
+    const { Miniflare, convertV4MiniflareOptions } = createRequire(
+      import.meta.resolve('@cloudflare/vite-plugin')
+    )('miniflare');
+    const parent = mkdtempSync(join(tmpdir(), 'cf-vite-worker-'));
+    const previous = process.env.CF_VITE_TEST_PERSIST_PATH;
+    process.env.CF_VITE_TEST_PERSIST_PATH = parent;
+    const token = randomUUID() + randomUUID();
+    const name = 'tuturuuu-turbo-cache';
+    const url =
+      'https://cache.tuturuuu.com/v8/artifacts/' +
+      digest('turbo-v3/Linux/X64/main/type-check');
+    const artifact = join(
+      root,
+      '.cloudflare/output/v1/workers/default/bundle/index.js'
+    );
+    try {
+      await seedPredecessor();
+      const options = {
+        host: '127.0.0.1',
+        port: 0,
+        cf: false,
+        enableDevRegistry: false,
+        telemetry: { enabled: false },
+        resourcePersistencePath: join(
+          process.env.CF_VITE_TEST_PERSIST_PATH,
+          'v3'
+        ),
+        name,
+        compatibilityDate: '2026-09-28',
+        durableObjects: {
+          BUDGET: { className: 'TurboCacheBudget', useSQLite: true },
+        },
+        r2Buckets: ['ARTIFACTS'],
+        bindings: {
+          TURBO_CACHE_MODE: 'read-write',
+          TURBO_CACHE_REQUIRE_SIGNATURE: 'true',
+          TURBO_CACHE_TOKENS: JSON.stringify([
+            {
+              id: 'pilot-' + Math.floor(Date.now() / 1000),
+              sha256: digest(token),
+              read: ['pilot'],
+              write: 'pilot',
+            },
+          ]),
+        },
+        modulesRoot: dirname(artifact),
+        modules: [
+          {
+            type: 'ESModule',
+            path: join(dirname(artifact), 'instrument.mjs'),
+            contents: `
+          import worker from './index.js';
+          export { TurboCacheBudget } from './index.js';
+          export default { async fetch(req,env,ctx) {
+            let ops=0;
+            const bucket={};
+            for(const method of ['head','put','get']) bucket[method]=(...args)=>{ops++;return env.ARTIFACTS[method](...args)};
+            const result=await worker.fetch(req,{...env,ARTIFACTS:bucket},ctx);
+            const response=new Response(result.body,result);
+            response.headers.set('x-fixture-ops',String(ops));
+            return response;
+          }};
+        `,
+          },
+          { type: 'ESModule', path: artifact },
+        ],
+      };
+      for (const restart of [false, true]) {
+        const worker = new Miniflare(convertV4MiniflareOptions(options));
+        try {
+          for (const method of ['PUT', 'GET']) {
+            const responses = await Promise.all(
+              Array.from({ length: 4 }, () =>
+                worker.dispatchFetch(url, {
+                  method,
+                  headers: {
+                    authorization: 'Bearer ' + token,
+                    'x-snapshot-slot': '0',
+                    'x-artifact-tag': 'c2lnbmF0dXJl',
+                  },
+                  ...(method === 'PUT' ? { body: 'pilot' } : {}),
+                })
+              )
+            );
+            const expected = restart ? 0 : 1;
+            assert.equal(
+              responses.filter((r) => r.ok).length,
+              expected,
+              method + ': ' + responses.map((r) => r.status)
+            );
+            assert.equal(
+              responses.reduce(
+                (n, r) => n + Number(r.headers.get('x-fixture-ops')),
+                0
+              ),
+              expected
+            );
+            for (const response of responses) {
+              if (response.ok && method === 'GET')
+                assert.equal(await response.text(), 'pilot');
+              else await response.arrayBuffer();
+            }
+          }
+        } finally {
+          await worker.dispose();
+        }
+      }
+    } finally {
+      if (previous === undefined) delete process.env.CF_VITE_TEST_PERSIST_PATH;
+      else process.env.CF_VITE_TEST_PERSIST_PATH = previous;
+      rmSync(parent, { recursive: true, force: true });
     }
   }
 );

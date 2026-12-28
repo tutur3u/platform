@@ -47,6 +47,29 @@ function summary(dir, restored = new Set()) {
   };
 }
 
+function timing(env, start, end) {
+  const duration = (value) => {
+    if (
+      typeof value !== 'string' ||
+      !/^[0-9]+$/.test(value) ||
+      !Number.isSafeInteger(Number(value))
+    )
+      throw new Error('Invalid comparison timing');
+    return Number(value);
+  };
+  const fresh = duration(env.FRESH_MS);
+  const transport = duration(env.TRANSPORT_MS);
+  const setup = start - duration(env.SETUP_START_MS);
+  if (
+    setup < 0 ||
+    end < start ||
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end)
+  )
+    throw new Error('Invalid comparison timing');
+  return { setup, saved: fresh - transport - (end - start) };
+}
+
 async function pilot(env, phase) {
   const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const current = () => allowed(env, event);
@@ -119,23 +142,23 @@ async function pilot(env, phase) {
     const warm = summary('.turbo/runs', restored);
     if (warm.inventory !== env.FRESH_INVENTORY)
       throw new Error('Task list or inputs changed');
-    const ms =
-      Number(env.FRESH_MS) - Number(env.TRANSPORT_MS) - (Date.now() - start);
-    if (!Number.isFinite(ms)) throw new Error('Missing comparison timing');
+    const { setup, saved } = timing(env, start, Date.now());
     fs.appendFileSync(
       env.GITHUB_STEP_SUMMARY,
       'Cloudflare entries reused: ' +
         warm.hits +
         '. GitHub cache hits: 0. Fresh Type Check: ' +
         env.FRESH_MS +
+        ' ms. Comparison setup: ' +
+        setup +
         ' ms. Comparison saving including transfer and restore: ' +
-        (ms / 60000).toFixed(2) +
+        (saved / 60000).toFixed(2) +
         ' min. Required run saved 0 min.\n'
     );
   } else if (phase !== 'check') throw new Error('Unknown pilot phase');
   if (current()) output('ready', 'true');
 }
-module.exports = { allowed, summary };
+module.exports = { allowed, summary, timing };
 if (require.main === module)
   pilot(process.env, process.argv[2]).catch(() => {
     console.error('Pilot incomplete. No comparison accepted.');

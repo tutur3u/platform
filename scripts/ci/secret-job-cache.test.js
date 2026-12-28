@@ -97,9 +97,9 @@ const REVIEWED_SNAPSHOT_JOBS = {
   'turbo-unit-tests.yaml publish-snapshots':
     '2f425746111a52ee8662ef901461e48fa9cb6df4f27fbdbada33c53866dcc6fa',
   'type-check.yaml mirror-snapshots':
-    'a275895520a93a66f18fd6502f2343ae2603049afdc9425fe3f55c5f46ceb9a5',
+    'f781039c68f5738c31f6366a10995ce3f45c5d7d4ee9b5a57396a7b3612ada39',
   'type-check.yaml publish-snapshots':
-    'db3f21b8af01247abf3efeb02155f43fa6cd532959a8c336adf77d9077857817',
+    '5b5507b7f6d6986e60333e7955c1db708b045c701162c7ca94568dfd5c8a167a',
 };
 
 const sorted = (value) =>

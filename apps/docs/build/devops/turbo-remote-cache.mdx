@@ -258,10 +258,10 @@ account pricing and live storage/stop acceptance remain release-owner gates.
   confirm the serving version, disabled status and no new storage admissions.
   Keep the same DO identity, bindings, fences, counters and reset history.
   Disable ingress separately when requests themselves must stop.
-- For an existing healthy budget a separately authorized
-  `POST /admin/fence` with `{"action":"trip"}` blocks new reservations.
-  Reserved operations may finish. Administrative calls can still touch
-  storage while the service is off. A trip cannot initialize storage.
+- Block the pilot host at the edge first. The pilot does not expose an
+  administrative route. Withdraw the pilot public variable, transfer switch
+  and temporary credentials. Confirm the block before removing the route.
+  Existing reservations can finish. Preserve all prior usage records.
 - Stop affected clients and use local execution. Changing a repository
   variable cannot disable a hardcoded endpoint. Preserve signing controls
   and reconcile all unknown outcomes before considering another attempt.

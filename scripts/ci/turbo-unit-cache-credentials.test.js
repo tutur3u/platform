@@ -168,3 +168,27 @@ test('the Type Check pilot cannot enable other jobs or feed release evidence', (
     /compare-snapshots|mirror-snapshots/
   );
 });
+
+test('the comparison reports setup separately and rejects incomplete measurements', () => {
+  const { timing } = require('./turbo-snapshot-pilot');
+  const env = { FRESH_MS: '300', TRANSPORT_MS: '20', SETUP_START_MS: '100' };
+  assert.deepEqual(timing(env, 150, 250), { setup: 50, saved: 180 });
+  for (const key of Object.keys(env)) {
+    for (const value of [
+      undefined,
+      '',
+      ' ',
+      '-1',
+      'NaN',
+      'Infinity',
+      '1.5',
+      '9007199254740992',
+    ])
+      assert.throws(
+        () => timing({ ...env, [key]: value }, 150, 250),
+        /Invalid comparison timing/
+      );
+  }
+  assert.throws(() => timing(env, 50, 250));
+  assert.throws(() => timing(env, 150, 149));
+});
