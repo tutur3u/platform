@@ -140,6 +140,30 @@ export function createLumenService(host: LumenServiceHost): LumenService {
   let engine: Engine | null = null;
   let session: Session | null = null;
   let blocked = false;
+  let pending: Parameters<Tell>[0] | undefined;
+  let presenting = false;
+  let requested = false;
+  const explain = async () => {
+    if (!pending || isLocked() || !host.notifyRecovery) return;
+    if (presenting) {
+      requested = true;
+      return;
+    }
+    presenting = true;
+    try {
+      do {
+        requested = false;
+        if (
+          await host.notifyRecovery(pending, [], () => blocked && !isLocked())
+        )
+          pending = undefined;
+      } while (requested && pending && !isLocked());
+    } catch {
+      /* A closing window can interrupt display. */
+    } finally {
+      presenting = false;
+    }
+  };
   let monitoring: AbortController | undefined;
   let opening: Promise<boolean> | null = null;
   /** Everything that is stopping. Nothing starts before it is gone. */
@@ -199,11 +223,8 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         turn === mine
       ) {
         blocked = true;
-        try {
-          host.notifyRecovery?.(error.why, [], () => !isOver());
-        } catch {
-          /* A window can be closing. Never retry the service. */
-        }
+        pending = error.why;
+        void explain();
       }
     };
     let made: Engine;
@@ -308,7 +329,11 @@ export function createLumenService(host: LumenServiceHost): LumenService {
   // A start that is under way when the app locks doesn't go on behind it. An
   // engine that runs already goes on with its answer; no page reaches it.
   onLockNews(() => {
-    if (!isLocked() || session) return;
+    if (!isLocked()) {
+      void explain();
+      return;
+    }
+    if (session) return;
     turn += 1;
     if (engine) stop();
   });
@@ -344,6 +369,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     },
     open() {
       if (session) return Promise.resolve(true);
+      if (blocked) void explain();
       if (blocked || isLocked()) return Promise.resolve(false);
       if (opening) return opening;
       const mine: Promise<boolean> = start().finally(() => {
@@ -413,6 +439,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       return (await host.ask(question)) === 1;
     },
     async close() {
+      pending = undefined;
       turn += 1;
       const last = opening;
       stop();

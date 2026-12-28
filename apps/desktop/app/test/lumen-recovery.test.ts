@@ -59,7 +59,7 @@ test(
   }
 );
 
-function fixture(t: test.TestContext, engine = aProgram(t)) {
+function fixture(t: test.TestContext, engine = aProgram(t), display?: Tell) {
   const folder = join(aFolder(t), 'Lumen');
   const data = join(folder, 'data');
   const notices: Parameters<Tell>[] = [];
@@ -79,6 +79,7 @@ function fixture(t: test.TestContext, engine = aProgram(t)) {
       return assert.fail('blocking dialog');
     },
     notifyRecovery(...args) {
+      if (display) return display(...args);
       notices.push(args);
       return true;
     },
@@ -274,4 +275,105 @@ test('a missing chat can still open a child and keep a copy', async (t) => {
   await assert.rejects(ask('/api/chat/missing'));
   assert.ok(await until(() => notices === 1));
   assert.equal(opens, 1);
+});
+
+test(
+  'a refusal during lock or just before lock survives until first visible display',
+  noWindows,
+  async (t) => {
+    const { setLocked } = await import('../src/main/lock/state.ts');
+    t.after(() => setLocked(false));
+    for (const during of [true, false]) {
+      const first = Promise.withResolvers<boolean>();
+      const visible: string[] = [];
+      let attempts = 0;
+      const { service, meta, starts } = fixture(t, aProgram(t), (kind) => {
+        attempts++;
+        if (!during && attempts === 1) return first.promise;
+        visible.push(kind);
+        return true;
+      });
+      meta({});
+      assert.ok(await service.open());
+      const count = starts();
+      const session = service.session!;
+      if (during) setLocked(true);
+      await assert.rejects(
+        send(
+          session,
+          { method: 'GET', path: '/fixture/exit75' },
+          null,
+          { sends: 128, takes: 128 },
+          AbortSignal.timeout(3000)
+        )
+      );
+      assert.ok(await until(() => !service.session));
+      assert.equal(attempts, during ? 0 : 1);
+      setLocked(true);
+      first.resolve(false);
+      await first.promise;
+      setLocked(false);
+      assert.equal(await service.open(), false);
+      setLocked(true);
+      setLocked(false);
+      assert.deepEqual(visible, ['no-earlier-records']);
+      assert.equal(starts(), count);
+      await service.close();
+    }
+  }
+);
+
+test('a reset after dispatch preserves the error and checks metadata without replay', async (t) => {
+  const { watchRecovery } = await import('../src/main/lumen/recovery.ts');
+  const home = aFolder(t),
+    engine = { origin: 'http://127.0.0.1:50000', secret: 'synthetic' };
+  const end = new AbortController();
+  t.after(() => end.abort());
+  const error = new Error('reset');
+  const calls: string[] = [];
+  const shown = Promise.withResolvers<void>();
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (url: string, options: RequestInit) => {
+      calls.push(new URL(url).pathname);
+      if (!url.endsWith('/api/meta')) throw error;
+      assert.equal(
+        new Headers(options.headers).get('x-lumen-token'),
+        engine.secret
+      );
+      return Response.json({
+        desktopService: 1,
+        format: 23,
+        features: ['keys', 'offline'],
+        background: false,
+        contract: nativeContract,
+        dataDir: home,
+        recovery: 'copy_kept',
+      });
+    }
+  );
+  watchRecovery(
+    engine,
+    home,
+    true,
+    () => true,
+    () => {
+      shown.resolve();
+      return true;
+    },
+    end.signal
+  );
+  await assert.rejects(
+    send(
+      engine,
+      { method: 'GET', path: '/api/chat/example' },
+      projectId,
+      { sends: 128, takes: 128 },
+      AbortSignal.timeout(3000)
+    ),
+    (e) => e === error
+  );
+  await shown.promise;
+  assert.deepEqual(calls, ['/api/chat/example', '/api/meta']);
 });

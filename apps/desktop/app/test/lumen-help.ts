@@ -51,6 +51,7 @@ const helper = spawn('/bin/sleep', ['600'], { stdio: 'ignore' });
 const told = (name, usual) => { try { return JSON.parse(readFileSync(join(home, name), 'utf8')); } catch { return usual; } };
 createServer((request, response) => {
   const known = request.headers['x-lumen-token'] === token;
+  if (known && request.url === '/fixture/exit75') process.exit(75);
   // So many questions about answers get none at all.
   const silent = request.url === '/api/answers' ? told('silent.json', 0) : 0;
   if (silent > 0) return writeFileSync(join(home, 'silent.json'), JSON.stringify(silent - 1));

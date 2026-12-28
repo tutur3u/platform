@@ -109,19 +109,23 @@ export async function open(
     throw new (declinesTooLarge ? Declined : Failed)('request_too_large');
   signal.throwIfAborted();
   sent?.();
-  const response = await fetch(engine.origin + path, {
-    method,
-    redirect: 'error',
-    signal,
-    headers: {
-      'x-lumen-token': engine.secret,
-      ...(project !== null && { 'x-lumen-project': project }),
-      ...(text !== undefined && { 'content-type': 'application/json' }),
-    },
-    ...(text !== undefined && { body: text }),
-  });
-  // Opening the database precedes dispatch, even for a missing chat.
-  if (project !== null) observers.get(engine)?.(project);
+  let response: Response;
+  try {
+    response = await fetch(engine.origin + path, {
+      method,
+      redirect: 'error',
+      signal,
+      headers: {
+        'x-lumen-token': engine.secret,
+        ...(project !== null && { 'x-lumen-project': project }),
+        ...(text !== undefined && { 'content-type': 'application/json' }),
+      },
+      ...(text !== undefined && { body: text }),
+    });
+  } finally {
+    // The database may already be open when a response is lost.
+    if (project !== null) observers.get(engine)?.(project);
+  }
   if (response.ok) return response;
   const { status } = response;
   const said = errorIn(parsed(await readLimited(response, ERROR_BYTES)));
