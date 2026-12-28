@@ -1,9 +1,13 @@
 // Explicit proof of the compiled Apple silicon program. No web page or model.
 import { expect, test } from 'bun:test';
+import { createInterface } from 'node:readline';
+import { createServer } from 'node:net';
+import { pdfFile, says as pdfLine } from '../test/pdf-files';
 import { Database } from 'bun:sqlite';
 import { serviceOrigin, serviceURL } from '../test/service-endpoint';
 import { openApp, openProject } from '../src/app';
 import { contract } from '../src/service-contract';
+import { transferToWorker } from '../src/desktop/verified';
 import { checkData } from '../src/db/preflight';
 import { openDatabase } from '../src/db/database';
 import { observedChat, type ChatDetail } from '../src/chat/types';
@@ -858,3 +862,241 @@ for (const damage of ['header', 'frame', 'last header', 'both salts', 'none', 'r
     }
   }), 90000);
 }
+
+// These checks simulate the parent's decision. Signed identity and update checks
+// belong to the packaged client, which owns the signing requirements.
+
+type Challenge = { kind: string; pid: number; nonce: string };
+async function verifiedSession(dir: string, mode: string) {
+  const empty = realpathSync(mkdtempSync(join(tmpdir(), 'launch-')));
+  const home = join(dir, 'data');
+  const before = snapshot(home);
+  const child = spawn(program, ['desktop-verified'], {
+    cwd: '/', env: { HOME: empty, TMPDIR: empty, LUMEN_OFFLINE: '1', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const done = new Promise<number | null>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+  child.stdin.on('error', () => {});
+  const timer = setTimeout(() => child.stdin.end(), 45000);
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const seen = new Set<string>();
+  const answer = (message: unknown) => child.stdin.write(JSON.stringify(message) + '\n');
+  async function challenge(kind: string, parent: number) {
+    const line = await lines.next();
+    if (line.done) throw new Error('Missing launch challenge');
+    const request = JSON.parse(line.value) as Challenge;
+    expect(Object.keys(request).sort()).toEqual(['kind', 'nonce', 'pid']);
+    expect(request.kind).toBe(kind);
+    expect(request.nonce).toMatch(/^[a-f0-9]{64}$/);
+    expect(seen.has(request.nonce)).toBe(false);
+    seen.add(request.nonce);
+    expect(request.pid).toBeGreaterThan(1);
+    const inspected = spawnSync('/bin/ps', ['-Eww', '-o', 'ppid=,command=', '-p', String(request.pid)], { encoding: 'utf8' });
+    expect(inspected.status).toBe(0);
+    expect(Number(inspected.stdout.trim().split(/\s+/)[0])).toBe(parent);
+    expect(inspected.stdout.includes(dir)).toBe(false);
+    expect(inspected.stdout.includes('LUMEN_KEYCHAIN=')).toBe(false);
+    return request;
+  }
+  try {
+    const first = await challenge('guardian', process.pid);
+    expect(first.pid).toBe(child.pid!);
+    expect(snapshot(home)).toEqual(before);
+    if (mode === 'timeout') {
+      expect(await done).toBe(1);
+      expect(snapshot(home)).toEqual(before);
+      return;
+    }
+    answer(first);
+    const service = await challenge('service', first.pid);
+    expect(snapshot(home)).toEqual(before);
+    if (!['allow', 'worker denial', 'abort upload', 'transfer loss'].includes(mode)) {
+      if (mode === 'duplicate') {
+        const profile = { home: dir, data: home, tmp: dir, port: 4819, keychain: false };
+        child.stdin.write('{"pid":1,' + JSON.stringify({ ...service, profile }).slice(1) + '\n');
+      }
+      else if (mode === 'cancel') child.stdin.end();
+      else if (mode === 'crash') process.kill(service.pid, 'SIGKILL');
+      else if (mode === 'replay') answer(first);
+      else {
+        const profile = { home: dir, data: home, tmp: dir, port: mode === 'reserved' ? 4747 : 4819, keychain: false };
+        answer({ ...service, pid: mode === 'pid' ? first.pid : service.pid, profile,
+          kind: mode === 'role' ? 'guardian' : service.kind, nonce: mode === 'nonce' ? first.nonce : service.nonce });
+      }
+      expect(await done).not.toBe(0);
+      expect(snapshot(home)).toEqual(before);
+      expect(() => process.kill(service.pid, 0)).toThrow();
+      return;
+    }
+    const port = await new Promise<number>((resolve, reject) => {
+      const probe = createServer().once('error', reject);
+      probe.listen(0, '127.0.0.1', () => {
+        const address = probe.address();
+        if (!address || typeof address === 'string') throw new Error('No test port');
+        probe.close(() => resolve(address.port));
+      });
+    });
+    answer({ ...service, profile: { home: dir, data: home, tmp: dir, port, keychain: false } });
+    const notePath = join(home, 'lumen.pid');
+    for (let left = 600; !existsSync(notePath) && left && child.exitCode === null; left--) await Bun.sleep(50);
+    const note = JSON.parse(readFileSync(notePath, 'utf8')) as Note;
+    expect(note.pid).toBe(service.pid);
+    expect(note.port).toBe(port);
+    const token = readFileSync(join(home, 'session-token'), 'utf8').trim();
+    const address = 'http://127.0.0.1:' + port;
+    expect((await ask(address, '/api/meta', token)).status).toBe(200);
+    const pdf = Buffer.from(pdfFile({ pages: [pdfLine('Paper boats')] }));
+    const payload = mode === 'transfer loss' ? Buffer.concat([pdf, Buffer.alloc(2097152, 32)]) : pdf;
+    const body = JSON.stringify({ name: 'paper.pdf', locale: 'en', data: payload.toString('base64') });
+    const abort = new AbortController();
+    const upload = fetch(address + '/api/chat-files', { signal: abort.signal, redirect: 'error',
+      headers: { 'content-type': 'application/json', 'x-lumen-token': token }, method: 'POST', body })
+      .then(reply => reply.ok, () => false);
+    const worker = await challenge('document', service.pid);
+    if (mode === 'abort upload') {
+      abort.abort();
+      expect(await upload).toBe(false);
+      await Bun.sleep(150);
+      expect(() => process.kill(worker.pid, 0)).not.toThrow();
+      answer(worker);
+      for (let left = 100; left; left--) {
+        try { process.kill(worker.pid, 0); } catch { break; }
+        await Bun.sleep(25);
+      }
+      expect(() => process.kill(worker.pid, 0)).toThrow();
+      expect((await ask(address, '/api/chat', token)).status).toBe(200);
+      child.stdin.end();
+      expect(await done).toBe(0);
+    } else if (mode === 'transfer loss') {
+      process.kill(worker.pid, 'SIGSTOP');
+      answer(worker);
+      await Bun.sleep(50);
+      process.kill(service.pid, 'SIGKILL');
+      expect(await upload).toBe(false);
+      expect(await done).toBe(1);
+      for (let left = 100; left; left--) {
+        try { process.kill(worker.pid, 0); } catch { break; }
+        await Bun.sleep(25);
+      }
+    } else if (mode === 'allow') {
+      answer(worker);
+      expect(await upload).toBe(true);
+      child.stdin.end();
+      expect(await done).toBe(0);
+      expect(existsSync(notePath)).toBe(false);
+    } else {
+      child.stdin.end();
+      expect(await upload).toBe(false);
+      await done;
+    }
+    for (const id of [worker.pid, service.pid]) expect(() => process.kill(id, 0)).toThrow();
+  } finally {
+    clearTimeout(timer);
+    child.stdin.end();
+    await done;
+    rmSync(empty, { recursive: true, force: true });
+  }
+}
+
+for (const mode of ['allow', 'worker denial', 'abort upload', 'transfer loss', 'duplicate', 'cancel', 'timeout', 'pid', 'role', 'nonce', 'reserved', 'replay', 'crash']) {
+  test('verified service handoff: ' + mode, () => fixture(dir => verifiedSession(dir, mode)), 60000);
+}
+
+test('worker without a request cannot unlock or open a profile', () => fixture(async dir => {
+  const before = snapshot(join(dir, 'data'));
+  const worker = spawn(program, ['verified-worker'], {
+    cwd: '/', env: { HOME: dir, TMPDIR: dir, LUMEN_OFFLINE: '1', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  const done = new Promise<number | null>((resolve, reject) => {
+    worker.once('error', reject);
+    worker.once('close', resolve);
+  });
+  worker.stdin.end();
+  expect(await done).toBe(1);
+  expect(snapshot(join(dir, 'data'))).toEqual(before);
+}), 30000);
+
+test('a checked worker that never reads is killed during transfer', async () => {
+  const child = Bun.spawn(['/bin/sleep', '12'], { stdin: 'pipe', stdout: 'pipe', stderr: 'ignore', env: {} });
+  const start = Date.now();
+  try {
+    await transferToWorker(child, Promise.resolve(), Buffer.alloc(4194304), 300).catch(() => {});
+    await child.exited;
+    expect(child.signalCode).toBe('SIGKILL');
+    expect(Date.now() - start).toBeLessThan(8000);
+  } finally { child.kill('SIGKILL'); await child.exited; }
+}, 15000);
+
+test('a worker refuses incomplete document bytes even when the partial text is valid', () => fixture(async dir => {
+  const worker = spawn(program, ['verified-worker'], {
+    cwd: '/', env: { HOME: dir, TMPDIR: dir, LUMEN_OFFLINE: '1', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
+  let output = 0;
+  worker.stdout.on('data', chunk => { output += chunk.length; });
+  const done = new Promise<number | null>((resolve, reject) => {
+    worker.once('error', reject);
+    worker.once('close', resolve);
+  });
+  worker.stdin.end(JSON.stringify(['text/html', '5000', '1073741824', String(process.pid), 30]) + '\n<p>short</p>');
+  expect(await done).toBe(1);
+  expect(output).toBe(0);
+}), 30000);
+
+test('cancel during approval reaps the waiting worker without writing any input', async () => {
+  const child = Bun.spawn(['/bin/cat'], { stdin: 'pipe', stdout: 'pipe', stderr: 'ignore', env: {} });
+  const cancel = new AbortController();
+  let writes = 0;
+  let approve!: () => void;
+  const approval = new Promise<void>(resolve => { approve = resolve; });
+  const sink = {
+    get signalCode() { return child.signalCode; },
+    get exitCode() { return child.exitCode; },
+    exited: child.exited,
+    kill: child.kill.bind(child),
+    stdin: {
+      write() { writes++; return 0; },
+      end() { return 0; },
+    },
+  };
+  try {
+    const transfer = transferToWorker(sink, approval, Buffer.from('synthetic document'), 3000, cancel.signal);
+    cancel.abort();
+    expect(() => process.kill(child.pid, 0)).not.toThrow();
+    approve();
+    await expect(transfer).rejects.toThrow();
+    expect(writes).toBe(0);
+    expect(child.signalCode).toBe('SIGKILL');
+    expect(() => process.kill(child.pid, 0)).toThrow();
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    await child.exited;
+  }
+}, 10000);
+
+test('the compiled worker expires on an incomplete header while the pipe stays open', () => fixture(async dir => {
+  const child = Bun.spawn([program, 'verified-worker'], {
+    cwd: '/', env: { HOME: dir, TMPDIR: dir, LUMEN_OFFLINE: '1', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
+    stdin: 'pipe', stdout: 'pipe', stderr: 'ignore',
+  });
+  const start = Date.now();
+  let rescued = false;
+  const rescue = setTimeout(() => { rescued = true; child.kill('SIGKILL'); }, 35000);
+  try {
+    await child.stdin.write('[');
+    await child.stdin.flush();
+    await child.exited;
+    expect(rescued).toBe(false);
+    expect(child.signalCode).toBe('SIGKILL');
+    expect(Date.now() - start).toBeGreaterThanOrEqual(19000);
+    expect(await new Response(child.stdout).text()).toBe('');
+  } finally {
+    clearTimeout(rescue);
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    await child.exited;
+  }
+}), 45000);

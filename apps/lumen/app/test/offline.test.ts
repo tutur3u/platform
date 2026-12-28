@@ -211,7 +211,7 @@ test('no other file starts a program', () => {
 });
 const STARTS = [
   'src/binary-update.ts', 'src/cli-instance.ts', 'src/cli-upgrade-runtime.ts', 'src/cli.ts', 'src/data/media.ts', 'src/data/picture-run.ts', 'src/data/text-extract.ts',
-  'src/desktop/guardian.ts', 'src/desktop/open.ts', 'src/desktop/unix.ts', 'src/desktop/windows-runtime.ts', 'src/desktop/windows.ts', 'src/local-ai/lms-command.ts',
+  'src/desktop/guardian.ts', 'src/desktop/open.ts', 'src/desktop/unix.ts', 'src/desktop/verified-guardian.ts', 'src/desktop/verified.ts', 'src/desktop/windows-runtime.ts', 'src/desktop/windows.ts', 'src/local-ai/lms-command.ts',
   'src/local-ai/machine.ts', 'src/local-ai/runtime-install.ts', 'src/mind/large-folders.ts', 'src/mind/picker.ts', 'src/previews/source-file.ts', 'src/samples/routes.ts',
   'src/secrets/key-viewer.ts', 'src/secrets/mac-keychain.ts', 'src/server/update-routes.ts', 'src/server/voice-routes.ts', 'src/update/windows.ts', 'src/upgrade-launch.ts',
   'src/voice/local-speech.ts', 'src/voice/speaker.ts',

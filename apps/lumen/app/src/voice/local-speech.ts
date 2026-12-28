@@ -1,3 +1,4 @@
+import { workerEnvironment } from '../desktop/verified';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -266,6 +267,7 @@ export class LocalSpeech {
   }
 
   private async load(model: SpeechModel, signal?: AbortSignal) {
+    if (workerEnvironment()) throw new LumenError('voice_local_missing', 409);
     if (this.worker?.model === model.id && this.worker.child.exitCode === null) return this.worker;
     await this.unload();
     if (!this.downloaded(model)) throw new LumenError('voice_local_missing', 409);

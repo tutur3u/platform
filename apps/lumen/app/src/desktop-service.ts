@@ -1,7 +1,7 @@
 // First, before any service or provider can capture a network implementation.
 import { isOffline } from './net/offline';
 import type { Database } from 'bun:sqlite';
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { readSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { checkData, checkedFile, LostData } from './db/preflight';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { openApp } from './app';
@@ -10,13 +10,16 @@ import { contract, requireContract } from './service-contract';
 import {
   checkout, findInstance, instanceRuntime, processStartedAt, removeInstance, withInstanceLock, writeInstance,
 } from './cli-instance';
-import { readDocument } from './data/document-child';
+import { RAW_MAX_BYTES } from './data/raw-types';
+import { readDocument, watchDocument } from './data/document-child';
 import { READ_COMMAND } from './data/text-extract';
 import { MIGRATIONS, openDatabase } from './db/database';
 import { LumenError } from './errors';
 import { desktopPicker } from './models/desktop-picker';
 import { SharedSettings } from './shared/settings';
 import type { ProjectFiles } from './workspaces/catalog';
+import { disposable, waitForProfile } from './desktop/verified';
+import { verifiedGuardian } from './desktop/verified-guardian';
 import { guardService, GUARD_COMMAND } from './desktop/guardian';
 import { databasePath } from './paths';
 import { SAMPLE_ASSETS } from './samples/types';
@@ -119,14 +122,69 @@ function serve(home: string, port: number) {
   }
 }
 
+async function readPipe(bytes: Buffer, offset: number, length: number) {
+  for (;;) {
+    try { return readSync(0, bytes, offset, length, null); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error;
+      await Bun.sleep(5);
+    }
+  }
+}
+
 export async function serviceMain() {
   process.umask(0o077);
   if (!standalone) throw new Error('Wrong target');
   requireContract(contract, MIGRATIONS.length);
   const [command, ...args] = process.argv.slice(2);
+  if (command === 'verified-worker') {
+    if (args.length || process.platform !== 'darwin') throw new Error('Unsupported worker');
+    disposable();
+    // stdin can be a blocking pipe. The reader cannot enforce its own deadline.
+    const deadline = await watchDocument(20000, 1024 * 1024 * 1024, process.ppid);
+    const header = Buffer.alloc(1024);
+    let end = 0;
+    while (end < header.length) {
+      if (await readPipe(header, end, 1) !== 1) throw new Error('Missing approval');
+      if (header[end] === 10) break;
+      end++;
+    }
+    if (end === header.length) throw new Error('Invalid request');
+    const line = header.toString('utf8', 0, end);
+    if (line === 'unlock') {
+      if (await readPipe(header, 0, 1)) throw new Error('Invalid request');
+      deadline.terminate();
+      return process.exit(unlockKeychain() ? 0 : 1);
+    }
+    const fields = JSON.parse(line);
+    if (!Array.isArray(fields) || fields.length !== 5 || fields[3] !== String(process.ppid) ||
+        typeof fields[0] !== 'string' || !fields.slice(1, 4).every(v => typeof v === 'string' && /^[1-9]\d{0,9}$/.test(v)) ||
+        !Number.isSafeInteger(fields[4]) || fields[4] < 0 || fields[4] > RAW_MAX_BYTES) throw new Error('Invalid request');
+    deadline.terminate();
+    // readDocument starts its independent parent, time and RSS watch first.
+    return readDocument(fields.slice(0, 4), async () => {
+      const body = Buffer.alloc(fields[4]);
+      let offset = 0;
+      while (offset < body.length) {
+        const size = await readPipe(body, offset, Math.min(65536, body.length - offset));
+        if (!size) throw new Error('Incomplete document');
+        offset += size;
+      }
+      if (await readPipe(header, 0, 1)) throw new Error('Excess document');
+      return body;
+    });
+  }
   if (command === READ_COMMAND) return readDocument(args);
   if (command === 'speech-worker') return (await import('./voice/speech-worker')).speechWorker(args);
   if (command === UNLOCK_COMMAND) return process.exit(unlockKeychain() ? 0 : 1);
+  if (command === 'desktop-verified' || command === 'verified-service') {
+    if (args.length || process.platform !== 'darwin') throw new Error('Unsupported launch');
+    if (command === 'desktop-verified') return verifiedGuardian();
+    const port = await waitForProfile();
+    const home = serviceHome();
+    keychainMode();
+    return withInstanceLock(home, async () => serve(home, port), true);
+  }
   const home = serviceHome();
   if (command === GUARD_COMMAND) return guardService(args);
   if (command !== 'start' || args.length !== 3 || args[0] !== '--port' || args[2] !== '--no-open' ||
