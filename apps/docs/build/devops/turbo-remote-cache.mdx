@@ -219,6 +219,22 @@ admission. Exact-commit CI builds and checks emitted output. Enabled artifact tr
 batch bounds have fixture coverage above. Hosted routing, rate-limit behavior,
 account pricing and live storage/stop acceptance remain release-owner gates.
 
+## Pilot reservations
+
+The global object records up to 1,000 pilot admissions including duplicate
+attempts, 50 write reservations and 2 GiB of cumulative reserved writes.
+Overwrites and failed uploads retain their charges. The next over-limit
+request trips the persistent fence before artifact storage. A duplicate
+consumes a request without reserving another write. Neither a restart nor
+a new month restores the pilot allowance. An operator reset of the fence
+does not replenish spent counters. Preserve them across upgrades.
+
+These counters cover requests reaching admission. Independently limit
+ingress and verify the provider totals, including refused calls, before
+enabling traffic. The emitted Worker test seeds two remaining requests,
+accepts one write and read, then verifies rejection without bucket operations
+on two successive restarts.
+
 ## Cutover checklist
 
 1. Keep `TURBO_CACHE_MODE=off`. Verify serving identity, traffic split, route,

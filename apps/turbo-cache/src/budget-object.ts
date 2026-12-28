@@ -1,3 +1,4 @@
+import { reservePilot } from './pilot-budget';
 import { sha256Hex } from './auth';
 import {
   admit,
@@ -139,11 +140,32 @@ export class TurboCacheBudget {
         const marker =
           slot === undefined ? null : 'pilot-v1-' + body.operation + '-' + slot;
         return await this.state.storage.transaction(async (txn) => {
-          if (marker && (await txn.get(marker)) !== undefined)
-            return json({ allowed: false, reason: 'duplicate' });
           const current = await txn.get<BudgetState>(BUDGET_STORAGE_KEY);
           if (current === undefined)
             return json({ allowed: false, reason: 'budget_unavailable' }, 503);
+          if (marker) {
+            const now = this.clock();
+            const state = rollState(current, now);
+            if (state.fence.tripped)
+              return json({ allowed: false, reason: 'fenced' });
+            const duplicate = (await txn.get(marker)) !== undefined;
+            // Count retries before returning the duplicate verdict, without
+            // charging another storage write for an already reserved slot.
+            if (
+              !(await reservePilot(
+                txn,
+                !duplicate && body.operation === 'class-a',
+                duplicate ? 0 : body.bytes
+              ))
+            ) {
+              await txn.put(
+                BUDGET_STORAGE_KEY,
+                trip(state, 'pilot-budget', now)
+              );
+              return json({ allowed: false, reason: 'fenced' });
+            }
+            if (duplicate) return json({ allowed: false, reason: 'duplicate' });
+          }
           const result = admit(
             current,
             body,
