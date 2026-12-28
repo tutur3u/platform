@@ -235,6 +235,7 @@
   "workspace-resource-grants-contract.yaml": ["path-filters"],
   "workspace-review-plan-grant-production.yaml": ["always"],
   "workspace-secrets-cloudflare.yaml": ["path-filters"],
+  "worlds-browser-fixture.yaml": ["path-filters"],
   "worlds-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "worlds-labs-readonly-inventory.yaml": ["always"]
 }
