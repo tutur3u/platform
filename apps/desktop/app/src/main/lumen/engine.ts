@@ -1,3 +1,4 @@
+import { admitsNativeService, nativeContract } from '../engine/contract.ts';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
@@ -60,6 +61,7 @@ export type Session = {
   secret: string;
   /** What the running engine calls itself, for example 0.7.0. */
   version: string;
+  readonly contract?: unknown;
 };
 
 export type Engine = {
@@ -77,6 +79,7 @@ export type Engine = {
 /** What the engine for the app's own pages has to say of itself. */
 export type Contract = {
   /** The version and the format of its data. Null: a run from source. */
+  native?: true;
   version: string | null;
   format: number | null;
 };
@@ -455,7 +458,9 @@ async function connect(
     });
   if ((await ask({})).status !== 401)
     throw new Error('The engine answers without its secret');
-  const meta = (await (await ask({ 'x-lumen-token': secret })).json()) as {
+  const response = await ask({ 'x-lumen-token': secret });
+  if (response.status !== 200) throw new Error('Engine authentication failed');
+  const meta = (await response.json()) as {
     dataDir?: unknown;
     version?: unknown;
     desktopService?: unknown;
@@ -469,7 +474,15 @@ async function connect(
     throw new Error('The engine named no version');
   if (contract && !fits(contract, meta))
     throw new Error("This engine isn't the one that came with the app");
-  return { origin, secret, version };
+  const native = admitsNativeService(meta);
+  if (contract?.native && !native)
+    throw new Error('Unsupported native service');
+  return Object.freeze({
+    origin,
+    secret,
+    version,
+    ...(native ? { contract: nativeContract } : {}),
+  });
 }
 
 /** The engine's program reads settings from no folder of anybody's. */

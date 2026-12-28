@@ -69,7 +69,8 @@ export function createBridge(host: BridgeHost): Bridge {
     if (!host.isOpen()) throw new Failed('locked');
     const engine = host.engine();
     if (!engine) throw new Failed('offline');
-    if (engine.version !== host.version) throw new Failed('other_version');
+    if (engine.contract !== undefined || engine.version !== host.version)
+      throw new Failed('other_version');
     return engine;
   };
 

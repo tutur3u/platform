@@ -1,3 +1,4 @@
+import { nativeContract } from '../src/main/engine/contract.ts';
 import assert from 'node:assert/strict';
 import {
   mkdirSync,
@@ -40,6 +41,7 @@ const SESSION = {
   origin: 'http://127.0.0.1:1',
   secret: 'an-invented-engine-secret',
   version: '0.7.0',
+  contract: nativeContract as unknown,
 };
 
 function start(t: TestContext, hasKeys?: boolean) {
@@ -257,7 +259,7 @@ test('the app gives what it has now, not what it had at the start', async (t) =>
   // Settings reads must observe the current session without starting Lumen.
   assert.deepEqual(await state(), offline);
   assert.equal(opened, 0);
-  lumen.session = { ...SESSION, version: '0.0.0' };
+  lumen.session = { ...SESSION, contract: null };
   assert.deepEqual(await state(), {
     ok: true,
     value: { code: 'other_version' },

@@ -101,7 +101,7 @@ const ASK_LIMIT_MS = 2_000;
 /** An engine that has long done nothing can need a moment, so it is asked once more. */
 const ASK_AGAIN_AFTER_MS = 1_000;
 /** What the engine that came with this app says of itself. */
-const PACKED: Contract = { version: SOURCE.engine, format: SOURCE.format };
+const PACKED: Contract = { native: true, version: null, format: SOURCE.format };
 
 export function createLumenService(host: LumenServiceHost): LumenService {
   let engine: Engine | null = null;

@@ -1,3 +1,4 @@
+import { nativeContract } from '../src/main/engine/contract.ts';
 import assert from 'node:assert/strict';
 import {
   createServer,
@@ -165,10 +166,16 @@ async function standIn(t: TestContext) {
 export async function aChatApp(t: TestContext, given: Partial<ChatHost> = {}) {
   const engine = await standIn(t);
   const now = {
-    engine: { origin: engine.origin, secret: SECRET, version: '0.7.0' } as {
+    engine: {
+      origin: engine.origin,
+      secret: SECRET,
+      contract: nativeContract,
+      version: '0.7.0',
+    } as {
       origin: string;
       secret: string;
       version: string;
+      contract: unknown;
     } | null,
     isOpen: true,
     files: true,

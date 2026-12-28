@@ -1,3 +1,4 @@
+import { compatible } from '../engine/contract.ts';
 import {
   AI_MODELS_CODES,
   type AiModelsState,
@@ -69,8 +70,6 @@ export type AiModelsHost = {
 };
 
 const KB = 1_024;
-/** Each was compared with these requests by hand. So is the next one. */
-const VERSIONS = ['0.7.0'];
 const NAMES = Object.keys(FROM_PAGE) as Name[];
 const CODES: ReadonlySet<string> = new Set(AI_MODELS_CODES);
 /** What the person can still say or see, but no page. */
@@ -103,11 +102,15 @@ export function aiModelsTable(host: AiModelsHost): OwnTable {
     if (!isCurrent()) throw new Failed('cancelled');
     const engine = host.engine();
     if (!engine) throw new Failed('offline');
-    if (!VERSIONS.includes(engine.version)) throw new Failed('other_version');
+    if (!compatible(engine.contract)) throw new Failed('other_version');
     const still = () => {
       if (!isCurrent()) throw new Failed('cancelled');
       const now = host.engine();
-      if (now?.origin !== engine.origin || now.secret !== engine.secret)
+      if (
+        now?.origin !== engine.origin ||
+        now.secret !== engine.secret ||
+        !compatible(now.contract)
+      )
         throw new Failed('offline');
     };
     const project = projects.get(page) ?? (await host.project(page, engine));

@@ -614,13 +614,13 @@ test('only the services that Chat knows are in the list and get a question', asy
   assert.deepEqual([sent().length, now.asked.length], [0, 0]);
 });
 
-test('the engine without a web is not asked about it', async (t) => {
+test('a legacy release label cannot bypass web consent', async (t) => {
   const { ask, say, now, heard, sent } = await aChatApp(t);
   say.web = { on: true };
   now.engine = now.engine && { ...now.engine, version: '0.6.5' };
-  assert.ok((await ask(CLOUD))?.value);
-  assert.equal(sent().length, 1);
-  assert.ok(!heard.some(({ url }) => url === '/api/web'));
+  assert.deepEqual(await ask(CLOUD), { code: 'web_on' });
+  assert.equal(sent().length, 0);
+  assert.ok(heard.some(({ url }) => url === '/api/web'));
 });
 
 test('no engine, another engine, a lock and samples say so', async (t) => {
@@ -632,11 +632,11 @@ test('no engine, another engine, a lock and samples say so', async (t) => {
   assert.deepEqual(await call('chats'), { code: 'offline' });
   assert.equal(now.starts, 1);
   for (const version of ['0.6.4', '0.6.50', '0.7.1', '0.8.0', '10.7.0']) {
-    now.engine = engine && { ...engine, version };
+    now.engine = engine && { ...engine, version, contract: null };
     assert.deepEqual(await call('chats'), { code: 'other_version' });
   }
   assert.deepEqual(heard, []);
-  for (const version of ['0.6.5', '0.7.0']) {
+  for (const version of ['0.6.5', '0.7.0', '1.1.0']) {
     now.engine = engine && { ...engine, version };
     assert.ok((await call('chats'))?.value, version);
   }

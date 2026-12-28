@@ -1,3 +1,4 @@
+import { compatible } from '../engine/contract.ts';
 import { randomUUID } from 'node:crypto';
 import { beginAnswer } from '../engine/answers.ts';
 import type { Language } from '../../page/dates.ts';
@@ -87,10 +88,6 @@ const CALLS = 16;
 const READERS = 4;
 const ROUNDS = 2;
 const KEPT = 8;
-/** Each was compared with these requests by hand. So is the next one. */
-const VERSIONS = ['0.6.5', '0.7.0'];
-/** It has no web search, so it doesn't know the question either. */
-const WITHOUT_WEB = '0.6.5';
 
 type Name = keyof typeof FROM_PAGE;
 const NAMES = Object.keys(FROM_PAGE) as Name[];
@@ -144,7 +141,7 @@ export function createChatTable(host: ChatHost): OwnTable {
     if (!host.isOpen()) throw new Failed('locked');
     const engine = host.engine();
     if (!engine) throw new Failed('offline');
-    if (!VERSIONS.includes(engine.version)) throw new Failed('other_version');
+    if (!compatible(engine.contract)) throw new Failed('other_version');
     return engine;
   };
   const start = async () => {
@@ -271,7 +268,7 @@ export function createChatTable(host: ChatHost): OwnTable {
    * Chat doesn't say so and shows no searches yet, so it doesn't ask at all.
    */
   const checkWeb = async (call: Call, { place }: Model) => {
-    if (place !== 'cloud' || call.engine.version === WITHOUT_WEB) return;
+    if (place !== 'cloud') return;
     const answer = await get(call, '/api/web', 8 * KB);
     if (shaped(() => webSwitch(answer)).on) throw new Failed('web_on');
   };

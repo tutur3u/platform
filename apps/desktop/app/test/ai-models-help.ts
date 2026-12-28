@@ -1,3 +1,4 @@
+import { nativeContract } from '../src/main/engine/contract.ts';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { TestContext } from 'node:test';
@@ -128,10 +129,16 @@ async function standIn(t: TestContext) {
 export async function aModelsApp(t: TestContext) {
   const { heard, say, origin } = await standIn(t);
   const now = {
-    engine: { origin, secret: SECRET, version: '0.7.0' } as {
+    engine: {
+      origin,
+      secret: SECRET,
+      contract: nativeContract,
+      version: '0.7.0',
+    } as {
       origin: string;
       secret: string;
       version: string;
+      contract: unknown;
     } | null,
     hasKeys: true,
     files: true,

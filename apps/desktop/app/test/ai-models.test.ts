@@ -434,7 +434,7 @@ test('only opening the page starts Lumen, and another version gets nothing', asy
   assert.equal(now.starts, 0);
   assert.deepEqual(await call('models.state'), { code: 'offline' });
   assert.equal(now.starts, 1);
-  now.engine = engine && { ...engine, version: '0.9.0' };
+  now.engine = engine && { ...engine, contract: {} };
   assert.deepEqual(await call('models.state'), { code: 'other_version' });
   assert.deepEqual(heard, []);
 });

@@ -1,3 +1,4 @@
+import { nativeContract } from '../src/main/engine/contract.ts';
 import assert from 'node:assert/strict';
 import {
   closeSync,
@@ -659,5 +660,27 @@ test(
     assert.ok(await service.open());
     assert.equal(await service.mayClose(), true);
     assert.equal(asked.length, 2);
+  }
+);
+
+test(
+  'native service requires authenticated success and the full contract',
+  noWindows,
+  async (t) => {
+    const contract: Contract = { native: true, version: null, format: 23 };
+    for (const status of [200, 201, 403, 500]) {
+      const { service, data } = aService(t, { contract });
+      letSay(data, 'status.json', status);
+      letSay(data, 'meta.json', { contract: nativeContract, version: '1.1.0' });
+      assert.equal(await service.open(), status === 200);
+      if (status === 200) {
+        assert.equal(service.session?.contract, nativeContract);
+        assert.ok(Object.isFrozen(service.session));
+      } else assert.equal(service.session, null);
+      await service.close();
+    }
+    const missing = aService(t, { contract });
+    assert.equal(await missing.service.open(), false);
+    assert.equal(missing.service.session, null);
   }
 );

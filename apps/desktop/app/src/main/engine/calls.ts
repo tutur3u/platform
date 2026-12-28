@@ -9,6 +9,7 @@ export type EngineNow = {
   /** Only this file puts it into a request. It is in no answer and no error. */
   secret: string;
   version: string;
+  readonly contract?: unknown;
 };
 
 export type Request = {

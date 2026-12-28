@@ -54,7 +54,7 @@ createServer((request, response) => {
   // So many questions about answers get none at all.
   const silent = request.url === '/api/answers' ? told('silent.json', 0) : 0;
   if (silent > 0) return writeFileSync(join(home, 'silent.json'), JSON.stringify(silent - 1));
-  response.writeHead(known ? 200 : 401, { 'content-type': 'application/json' });
+  response.writeHead(known ? told('status.json', 200) : 401, { 'content-type': 'application/json' });
   if (known && request.url === '/api/answers') return response.end(JSON.stringify(told('answers.json', [])));
   response.end(JSON.stringify(known ? { dataDir: home, version: '0.0.1', desktopService: 1, background: false, format: 23, env: process.env, helper: helper.pid, ...told('meta.json', {}) } : {}));
 }).listen(Number(process.argv[4]), '127.0.0.1', function () {
@@ -72,7 +72,12 @@ createServer((request, response) => {
 /** What the stand-in with this data says from now on. */
 export function letSay(
   data: string,
-  name: 'meta.json' | 'answers.json' | 'closes.json' | 'silent.json',
+  name:
+    | 'status.json'
+    | 'meta.json'
+    | 'answers.json'
+    | 'closes.json'
+    | 'silent.json',
   value: unknown
 ): void {
   mkdirSync(data, { recursive: true });
