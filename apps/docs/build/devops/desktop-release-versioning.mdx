@@ -140,6 +140,14 @@ If the exchange was attempted without a matching receipt, reconcile the app,
 backup and staging directory before another attempt. Never restore user data
 automatically.
 
+Build the owner receiver only on an exclusive, disposable GitHub-hosted Mac.
+Keep the signing account and its temporary directory inaccessible to other jobs.
+The signer checks the private copies of the two native programs before signing,
+compares their executable payloads after signing, and mounts the image read-only
+before signing it and before submission. Stop on any mismatch or failed detach.
+The app checks the module digest against the running app before loading it and
+validates the suspended decryption process before sending any key material.
+
 The receiver tests in `private-device.test.ts`, `private-receiver.test.ts` and `private-update.test.ts`
 use fixtures. Verify the real signed update, withdrawal and rollback separately
 before enabling unattended delivery.

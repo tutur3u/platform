@@ -366,10 +366,11 @@ async function signingSession(
       app,
       executableEntitlements,
       own = new Map(),
-      preserved
+      preserved,
+      isolatedDirectory
     ) => {
       async function visit(path) {
-        if (path === preserved) return;
+        if (path === preserved || path === isolatedDirectory) return;
         const stat = await lstat(path);
         if (stat.isSymbolicLink()) return;
         if (stat.isDirectory()) {
@@ -423,6 +424,7 @@ async function signingSession(
           programs = {},
           computerUse,
           afterNestedSigning,
+          isolatedPrograms,
         }
       ) {
         verified = false;
@@ -460,7 +462,21 @@ async function signingSession(
           identity,
           inspect
         );
-        await signNested(app, entitlements, own, helper.root);
+        if (isolatedPrograms) {
+          isolatedPrograms.signIsolated((name, staged) => {
+            const program = own.get(join(app, name));
+            if (!program) throw new Error('Unknown isolated program');
+            sign(staged, 'mach-o', program.entitlements, program.identifier);
+            exec('codesign', ['--verify', '--strict', staged], 'mach-o');
+          });
+        }
+        await signNested(
+          app,
+          entitlements,
+          own,
+          helper.root,
+          isolatedPrograms?.directory
+        );
         // The enclosing signature must seal the final nested program pins.
         if (afterNestedSigning) await afterNestedSigning();
         sign(app, 'application', entitlements);
@@ -580,10 +596,11 @@ async function signingSession(
         directEntitlements(execute, 'verify', signed.stdout);
         verified = true;
       },
-      async notarize(dmg) {
+      async notarize(dmg, beforeSubmit) {
         stage = 'signed-entitlements-verification';
         if (!verified) throw new Error('App signature not verified');
         sign(dmg, 'disk-image');
+        if (beforeSubmit) await beforeSubmit();
         const result = JSON.parse(
           exec('xcrun', [
             'notarytool',

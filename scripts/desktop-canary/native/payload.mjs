@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  rmdirSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { readFileSnapshotSync } from '../../safe-fs.js';
 import { digest } from '../driver/release.mjs';
-import { readProgram, verifyDeviceInput } from './device.mjs';
 
 // Both arm64 linkers emit a signature. Require its boundary to stay fixed.
 // codesign replaces the trailing SuperBlob and updates only its length and
@@ -80,27 +89,119 @@ export function payloadDigest(bytes, kind) {
   return digest(normalized);
 }
 
-// Derive the baseline from the same buffers that passed the independent
-// pins. Once signed, preserve even the signature bytes through distribution.
-export function bindPrograms(app, programs) {
-  const inputs = programs.map(([name, kind, pin]) => {
-    const bytes = verifyDeviceInput(join(app, name), pin);
-    return { name, kind, pin, payload: payloadDigest(bytes, kind) };
+function checkParents(file) {
+  for (let dir = dirname(file); ; dir = dirname(dir)) {
+    const stat = lstatSync(dir);
+    assert.ok(stat.isDirectory() && [0, process.getuid()].includes(stat.uid));
+    assert.ok(!(stat.mode & 0o022) || (stat.uid === 0 && stat.mode & 0o1000));
+    if (dir === dirname(dir)) return;
+  }
+}
+
+function snapshot(file) {
+  checkParents(file);
+  const { stat, data } = readFileSnapshotSync(file, {
+    maxBytes: 32 * 1024 * 1024,
   });
+  assert.ok(stat.nlink === 1 && stat.uid === process.getuid());
+  assert.ok(
+    stat.size === data.length && stat.mode & 0o100 && !(stat.mode & 0o6022)
+  );
   return {
-    beforeSigning() {
-      for (const { name, pin } of inputs)
-        verifyDeviceInput(join(app, name), pin);
+    data,
+    hash: digest(data),
+    identity: [stat.dev, stat.ino, stat.ctimeMs, stat.mode],
+  };
+}
+
+function unchanged(file, prior) {
+  const current = snapshot(file);
+  assert.equal(current.hash, prior.hash);
+  assert.deepEqual(current.identity, prior.identity);
+}
+
+// Both programs are copied from pinned buffers into a private sibling of the
+// app. The recursive signer must skip their whole resource directory.
+export function bindPrograms(app, programs) {
+  assert.equal(app, resolve(app));
+  const directory = join(app, 'Contents/Resources/updates');
+  const inputs = programs.map(([name, kind, pin]) => {
+    const file = join(app, name);
+    assert.equal(dirname(file), directory);
+    const original = snapshot(file);
+    assert.equal(original.hash, pin);
+    return {
+      name,
+      file,
+      kind,
+      original,
+      payload: payloadDigest(original.data, kind),
+    };
+  });
+  const beforeSigning = () => {
+    for (const input of inputs) unchanged(input.file, input.original);
+  };
+  let completed;
+  return {
+    directory,
+    beforeSigning,
+    signIsolated(sign) {
+      assert.ok(!completed);
+      beforeSigning();
+      const dir = mkdtempSync(join(dirname(app), '.receiver-'));
+      const staged = inputs.map((input) => ({
+        ...input,
+        path: join(dir, basename(input.name)),
+      }));
+      try {
+        const privateDir = lstatSync(dir);
+        assert.equal(privateDir.uid, process.getuid());
+        assert.equal(privateDir.mode & 0o7777, 0o700);
+        for (const entry of staged) {
+          writeFileSync(entry.path, entry.original.data, {
+            flag: 'wx',
+            mode: 0o700,
+          });
+          chmodSync(entry.path, 0o755);
+          entry.copy = snapshot(entry.path);
+          assert.equal(entry.copy.hash, entry.original.hash);
+        }
+        for (const entry of staged) {
+          beforeSigning();
+          unchanged(entry.path, entry.copy);
+          sign(entry.name, entry.path);
+          entry.signed = snapshot(entry.path);
+          assert.equal(entry.signed.identity[3] & 0o7777, 0o755);
+          assert.notEqual(entry.signed.hash, entry.original.hash);
+          assert.equal(
+            payloadDigest(entry.signed.data, entry.kind),
+            entry.payload
+          );
+        }
+        beforeSigning();
+        for (const entry of staged) {
+          unchanged(entry.file, entry.original);
+          unchanged(entry.path, entry.signed);
+          renameSync(entry.path, entry.file);
+          entry.installed = snapshot(entry.file);
+          assert.equal(entry.installed.hash, entry.signed.hash);
+        }
+        completed = staged.map(({ file, name, installed }) => ({
+          file,
+          name,
+          installed,
+        }));
+      } finally {
+        for (const entry of staged) rmSync(entry.path, { force: true });
+        rmdirSync(dir);
+      }
     },
     afterSigning() {
-      const signed = inputs.map(({ name, kind, payload }) => {
-        const bytes = readProgram(join(app, name));
-        assert.equal(payloadDigest(bytes, kind), payload);
-        return { name, hash: digest(bytes) };
-      });
+      assert.ok(completed);
+      for (const entry of completed) unchanged(entry.file, entry.installed);
       return (read) => {
-        for (const { name, hash } of signed)
-          assert.equal(digest(read(name)), hash);
+        for (const { name, installed } of completed)
+          assert.equal(digest(read(name)), installed.hash);
       };
     },
   };

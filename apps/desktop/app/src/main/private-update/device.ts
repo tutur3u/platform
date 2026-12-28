@@ -107,11 +107,22 @@ function device(): Device {
       { ...options, maxBuffer: 128, encoding: 'utf8' }
     ).trim();
     const bytes = Buffer.alloc(Number(file.size));
-    if (
-      readSync(descriptor, bytes, 0, bytes.length, 0) !== bytes.length ||
-      createHash('sha256').update(bytes).digest('hex') !== pin
-    )
+    if (readSync(descriptor, bytes, 0, bytes.length, 0) !== bytes.length)
       unavailable();
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    if (digest !== pin) unavailable();
+    // A replacement bundle can have a valid signature and a matching plist.
+    // Require the running Electron process to authorize these exact bytes.
+    execFileSync(
+      '/usr/bin/codesign',
+      [
+        '--verify',
+        '-R',
+        requirement(ID) + ' and info[TuturuuuDeviceSHA256] = "' + digest + '"',
+        String(process.pid),
+      ],
+      { ...options, stdio: 'ignore' }
+    );
     unchanged();
     // Keep the measured file open across dyld resolution. Never retry with
     // the mutable bundle path if descriptor loading is unsupported.

@@ -61,6 +61,20 @@ export function embedReceiver(app, program, input) {
 
 export function bindReceiver(app, devicePin) {
   if (!enabled) return;
+  // The private staging area protects against app-tree replacement. Only
+  // an exclusive disposable runner may have access as the signing user.
+  assert.equal(process.platform, 'darwin');
+  assert.equal(process.arch, 'arm64');
+  assert.ok(process.getuid() && process.geteuid() === process.getuid());
+  assert.equal(process.env.GITHUB_ACTIONS, 'true');
+  assert.equal(process.env.GITHUB_JOB, 'canary-sign');
+  assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
+  assert.notEqual(process.env.RUNNER_DEBUG, '1');
+  assert.equal(process.env.GITHUB_REPOSITORY, 'tutur3u/platform');
+  assert.equal(process.env.GITHUB_REF, 'refs/heads/main');
+  assert.equal(process.env.GITHUB_REF_PROTECTED, 'true');
+  assert.equal(process.env.CANARY_OWNER_RECEIVER, 'true');
+  assert.notEqual(process.env.CANARY_SIGNED_TRIAL, 'true');
   return bindPrograms(app, [
     [DEVICE, 6, devicePin],
     [AGE, 2, OWNER_AGE],

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
 import type { BaseWindow, MessageBoxOptions } from 'electron';
+import { ID, requirement } from '../src/main/private-update/policy.ts';
 import { setLocked } from '../src/main/lock/state.ts';
 import {
   decryptDevice,
@@ -135,11 +136,26 @@ test('only the measured descriptor can load, and swaps prevent credential access
       return bytes.copy(target);
     },
     ownerMaterial: () => ({}),
-    execFileSync: (program: string) => {
+    execFileSync: (program: string, args: string[]) => {
       if (fault === 'signature') throw new Error('wrong signer');
       if (program === '/usr/bin/plutil')
         return fault === 'pin' ? '0'.repeat(64) : pin;
       assert.equal(program, '/usr/bin/codesign');
+      if (args.at(-1) === String(process.pid)) {
+        const runningPin = fault === 'swapped bundle' ? 'a'.repeat(64) : pin;
+        const expected =
+          requirement(ID) +
+          ' and info[TuturuuuDeviceSHA256] = "' +
+          runningPin +
+          '"';
+        if (args[2] !== expected) throw new Error('running app rejected addon');
+        assert.deepEqual(args, [
+          '--verify',
+          '-R',
+          expected,
+          String(process.pid),
+        ]);
+      }
     },
   };
   Object.assign(globalThis, { loaderFixture: fixture });
@@ -200,6 +216,9 @@ test('only the measured descriptor can load, and swaps prevent credential access
   assert.throws(read, /wrong signer/);
   fault = 'pin';
   assert.throws(read, /identity unavailable/);
+  // The plist and file agree, but the live app was signed for a different addon.
+  fault = 'swapped bundle';
+  assert.throws(read, /running app rejected addon/);
   fault = 'before';
   assert.throws(read, /identity unavailable/);
   assert.equal(attempts.length, 0);
@@ -211,6 +230,6 @@ test('only the measured descriptor can load, and swaps prevent credential access
   fault = '';
   assert.deepEqual(read(), Buffer.from('fixture'));
   assert.equal(reads, 1);
-  assert.equal(closed, 6);
+  assert.equal(closed, 7);
   assert.deepEqual(attempts, Array(3).fill('/dev/fd/44'));
 });

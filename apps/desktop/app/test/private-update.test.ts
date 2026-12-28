@@ -259,7 +259,8 @@ for (const outcome of [
             CASE: outcome,
             KEY_TTL: '240',
             PATH: '/usr/bin:/bin',
-            TMPDIR: root,
+            // ssh-agent adds an unpredictable socket suffix under TMPDIR.
+            TMPDIR: tmpdir(),
           },
           encoding: 'utf8',
           input:

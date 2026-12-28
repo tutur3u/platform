@@ -133,7 +133,7 @@ NAPI_MODULE_INIT() {
         { .utf8name = "enroll", .method = enrollDevice, .attributes = napi_default },
         { .utf8name = "read", .method = readDevice, .attributes = napi_default },
     };
-    if (napi_define_properties(env, exports, 2, methods) != napi_ok)
+    if (napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods) != napi_ok)
         return unavailable(env);
     return exports;
 }

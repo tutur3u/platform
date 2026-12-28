@@ -5,6 +5,7 @@ import {
   lstatSync,
   writeFileSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   renameSync,
 } from 'node:fs';
@@ -19,6 +20,7 @@ import {
   IDENTIFIER,
   PRODUCT,
 } from './verify/app-info.mjs';
+import { inspectImage } from './image-check.mjs';
 import { engine } from './ci-pin.mjs';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { assertFiles, ENGINE } from './verify/contents.mjs';
@@ -112,7 +114,8 @@ try {
     const verifyCopy = (folder) =>
       signed?.((name) => readProgram(join(folder, name)));
     const computerUse = signingInput(app);
-    const image = join(temp, 'Canary.dmg');
+    const imageRoot = enabled ? mkdtempSync(join(temp, 'sealed-')) : temp;
+    const image = join(imageRoot, 'Canary.dmg');
     const zip = join(temp, 'Canary.zip');
     await withMacosSigning(
       async ({ signStandaloneApp, notarize, stapleApp }) => {
@@ -121,6 +124,7 @@ try {
           identifier: IDENTIFIER,
           ...(computerUse ? { computerUse } : {}),
           entitlements: ENTITLEMENTS,
+          isolatedPrograms: receiver,
           afterNestedSigning: receiver
             ? () => {
                 signed = receiver.afterSigning();
@@ -163,7 +167,14 @@ try {
           'UDZO',
           image,
         ]);
-        await notarize(image);
+        const checkDisk = async () => {
+          await inspectImage(imageRoot, image, PRODUCT, async (mounted) => {
+            assert.equal(await inspect(mounted, true), digest);
+            verifyCopy(mounted);
+          });
+        };
+        if (enabled) await checkDisk();
+        await notarize(image, enabled ? checkDisk : undefined);
         stapleApp(app);
         signingInput(app, true);
         assert.equal(await inspect(app, true), digest);

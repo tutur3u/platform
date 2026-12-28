@@ -3,13 +3,18 @@ import { generateKeyPairSync } from 'node:crypto';
 import {
   chmodSync,
   linkSync,
+  mkdirSync,
   mkdtempSync,
+  realpathSync,
+  renameSync,
+  readdirSync,
+  statSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { checkDevice, verifyDeviceInput } from './native/device.mjs';
 import { bindPrograms, payloadDigest } from './native/payload.mjs';
 import test from 'node:test';
@@ -19,6 +24,12 @@ import {
   publicFeed,
   receiverEnabled,
 } from '../../apps/desktop/app/src/main/private-update/owner.ts';
+import {
+  fixture as signerFixture,
+  prepareFixture,
+  validIdentities,
+  withMacosSigning,
+} from '../desktop-deployment/developer-id-fixture.mjs';
 import { containsCredential } from '../desktop-deployment/audit-bundle.mjs';
 import { digest } from './driver/release.mjs';
 import {
@@ -199,45 +210,159 @@ function fixture(kind, signatureSize) {
   return bytes;
 }
 
-test('a replacement before, during or after nested signing aborts packaging', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'nested-'));
-  t.after(() => rmSync(dir, { force: true, recursive: true }));
-  const programs = [
-    ['device.node', 6],
-    ['age', 2],
-  ];
-  const read = (name) => readFileSync(join(dir, name));
-  const write = (name, bytes) =>
-    writeFileSync(join(dir, name), bytes, { mode: 0o700 });
-  for (const [changed, kind] of programs) {
-    const inputs = programs.map(([name, type]) => {
-      const input = fixture(type, 128);
-      write(name, input);
-      return [name, type, digest(input)];
-    });
-    const binding = bindPrograms(dir, inputs);
-    const swapped = fixture(kind, 128);
-    swapped[140] = 1;
-    write(changed, swapped);
-    assert.throws(() => binding.beforeSigning());
-    write(changed, fixture(kind, 128));
-    binding.beforeSigning();
-    for (const [name, type] of programs) write(name, fixture(type, 17000));
-    for (const offset of [24, 140, 230]) {
-      const replacement = fixture(kind, 17000);
-      replacement[offset] ^= 1;
-      write(changed, replacement);
+const files = [
+  ['Contents/Resources/updates/device.node', 6],
+  ['Contents/Resources/updates/age', 2],
+];
+
+function setup(app) {
+  mkdirSync(join(app, 'Contents/Resources/updates'), {
+    recursive: true,
+    mode: 0o700,
+  });
+  const inputs = files.map(([name, kind]) => {
+    const bytes = fixture(kind, 128);
+    writeFileSync(join(app, name), bytes, { mode: 0o755 });
+    return [name, kind, digest(bytes)];
+  });
+  return bindPrograms(app, inputs);
+}
+
+const posix = { skip: process.platform === 'win32' };
+test(
+  'a replacement before, during or after nested signing aborts packaging',
+  posix,
+  (t) => {
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), 'nested-'));
+    t.after(() => rmSync(dir, { force: true, recursive: true }));
+    const app = join(dir, 'fixture.app');
+    const read = (name) => readFileSync(join(app, name));
+    const sign = (name, path) => {
+      const kind = files.find(([file]) => file === name)[1];
+      assert.equal(dirname(dirname(path)), dir);
+      assert.notEqual(dirname(path), app);
+      assert.equal(statSync(dirname(path)).mode & 0o7777, 0o700);
+      assert.ok(readFileSync(path).equals(fixture(kind, 128)));
+      writeFileSync(path, fixture(kind, 17000));
+    };
+    for (const [changed, kind] of files) {
+      const path = join(app, changed);
+      const swapped = fixture(kind, 128);
+      swapped[140] = 1;
+      const before = setup(app);
+      writeFileSync(path, swapped);
+      assert.throws(() => before.beforeSigning());
+      assert.throws(() => before.signIsolated(() => assert.fail()));
+      for (const bytes of [swapped, fixture(kind, 128)]) {
+        const binding = setup(app);
+        const called = [];
+        assert.throws(() =>
+          binding.signIsolated((name, staged) => {
+            called.push(staged);
+            writeFileSync(path + '.other', bytes, { mode: 0o755 });
+            renameSync(path + '.other', path);
+            sign(name, staged);
+          })
+        );
+        assert.equal(called.length, 1);
+        assert.equal(basename(called[0]), 'device.node');
+        assert.equal(dirname(dirname(called[0])), dir);
+        assert.deepEqual(readdirSync(dir), ['fixture.app']);
+        assert.throws(() => binding.afterSigning());
+      }
+      for (const offset of [24, 140, 230]) {
+        const binding = setup(app);
+        assert.throws(() =>
+          binding.signIsolated((name, staged) => {
+            sign(name, staged);
+            if (name !== changed) return;
+            const replacement = fixture(kind, 17000);
+            replacement[offset] ^= 1;
+            writeFileSync(staged, replacement);
+          })
+        );
+      }
+      const binding = setup(app);
+      binding.beforeSigning();
+      binding.signIsolated(sign);
+      const verify = binding.afterSigning();
+      verify(read);
+      const replacedSignature = fixture(kind, 17000);
+      replacedSignature[300] = 1;
+      writeFileSync(path, replacedSignature);
       assert.throws(() => binding.afterSigning());
+      assert.throws(() => verify(read));
     }
-    write(changed, fixture(kind, 17000));
-    const verify = binding.afterSigning();
-    verify(read);
-    const replacedSignature = fixture(kind, 17000);
-    replacedSignature[300] = 1;
-    write(changed, replacedSignature);
-    assert.throws(() => verify(read));
   }
-});
+);
+
+test(
+  'the recursive signer never signs either receiver path',
+  posix,
+  async () => {
+    await signerFixture(async (directory) => {
+      const dir = realpathSync(directory);
+      const app = join(dir, 'fixture.app');
+      const identifier = 'com.tuturuuu.desktop.canary';
+      await prepareFixture(app, identifier);
+      const isolatedPrograms = setup(app);
+      const entitlements = join(dir, 'empty.plist');
+      const xml = '<plist version="1.0"><dict></dict></plist>';
+      writeFileSync(entitlements, xml);
+      const programs = Object.fromEntries(
+        files.map(([name, kind]) => [
+          name,
+          {
+            entitlements,
+            identifier: identifier + (kind === 6 ? '.device' : '.age'),
+          },
+        ])
+      );
+      const seen = [];
+      await withMacosSigning(
+        ({ signStandaloneApp }) =>
+          signStandaloneApp(app, {
+            identifier,
+            entitlements,
+            programs,
+            isolatedPrograms,
+            afterNestedSigning() {
+              isolatedPrograms.afterSigning();
+            },
+          }),
+        {
+          execute(command, args) {
+            if (args[0] === 'find-identity') return validIdentities;
+            if (command === 'codesign' && args.includes('--force')) {
+              const target = args.at(-1);
+              seen.push(target);
+              if (target !== app) {
+                assert.equal(dirname(dirname(target)), dir);
+                const kind = basename(target) === 'age' ? 2 : 6;
+                assert.ok(readFileSync(target).equals(fixture(kind, 128)));
+                writeFileSync(target, fixture(kind, 17000));
+              }
+            }
+            return '';
+          },
+          inspect() {
+            return {
+              status: 0,
+              stdout: xml,
+              stderr:
+                'Identifier=' + identifier + '\nTeamIdentifier=TEAM123456\n',
+            };
+          },
+        }
+      );
+      assert.deepEqual(
+        seen.map((file) => basename(file)),
+        ['device.node', 'age', 'fixture.app']
+      );
+      for (const [name] of files) assert.ok(!seen.includes(join(app, name)));
+    });
+  }
+);
 
 test('refuse ambiguous signature boundaries and out-of-range Mach-O sizes', () => {
   for (const offset of [
