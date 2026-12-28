@@ -1,9 +1,31 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, sign, verify } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const { safeArchive } = require('./turbo-snapshot-archive');
 
 const entry = /^([0-9a-f]{16})(\.tar\.zst|-meta\.json|-manifest\.json)$/;
 const MiB = 1024 * 1024;
+// A signed result is reusable for this long, and only beside the same scripts,
+// database and root configuration that produced it.
+const lifetimeMs = 72 * 60 * 60 * 1000;
+// Tolerated clock difference between the signing and the restoring runner.
+const skewMs = 5 * 60 * 1000;
+
+// Workspace sources are inputs of Turbo's own task hashes. Tasks also read files
+// outside their workspace, which those hashes do not cover.
+function codeDigest(cwd = process.cwd()) {
+  const list = (...args) =>
+    execFileSync('git', ['ls-tree', 'HEAD', ...args], {
+      cwd,
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter((line) => line && !/\t(apps|packages)$/.test(line));
+  return createHash('sha256')
+    .update([...list(), ...list('apps/database')].join('\n'))
+    .digest('hex');
+}
 
 function policy(env, event) {
   const {
@@ -67,6 +89,8 @@ function pack({
   stageOnly = false,
   inherited = new Set(),
   limit = budget(scope),
+  code,
+  now = Date.now(),
 }) {
   const groups = new Map();
   for (const name of fs.readdirSync(source)) {
@@ -90,7 +114,8 @@ function pack({
     if (
       bytes > limit ||
       !names.includes(hash + '.tar.zst') ||
-      !names.includes(hash + '-meta.json')
+      !names.includes(hash + '-meta.json') ||
+      (!stageOnly && !safeArchive(path.join(source, hash + '.tar.zst')))
     )
       continue;
     if (!inherited.has(hash)) changed = true;
@@ -107,7 +132,15 @@ function pack({
   }
   if (!changed) return false;
   if (stageOnly) return true;
-  const body = JSON.stringify({ version: 1, scope, family, files });
+  if (!code) throw new Error('Missing code digest');
+  const body = JSON.stringify({
+    version: 2,
+    scope,
+    family,
+    code,
+    expires: now + lifetimeMs,
+    files,
+  });
   const signature =
     scope === 'main'
       ? sign(null, Buffer.from(body), key).toString('base64')
@@ -127,6 +160,8 @@ function restore({
   scope,
   publicKey,
   skip = new Set(),
+  code,
+  now = Date.now(),
 }) {
   const index = path.join(source, 'index.json');
   const stat = fs.lstatSync(index);
@@ -147,9 +182,15 @@ function restore({
   if (
     manifest.scope !== scope ||
     manifest.family !== family ||
-    manifest.version !== 1
+    manifest.version !== 2
   )
     throw new Error('Snapshot scope mismatch');
+  if (
+    !(manifest.expires > now && manifest.expires <= now + lifetimeMs + skewMs)
+  )
+    throw new Error('Expired snapshot');
+  if (code !== undefined && manifest.code !== code)
+    throw new Error('Snapshot code mismatch');
   let remaining = budget(scope);
   const hashes = new Set();
   for (const [name, expected] of Object.entries(manifest.files)) {
@@ -169,19 +210,34 @@ function restore({
     )
       throw new Error('Incomplete snapshot');
   }
-  fs.mkdirSync(target, { recursive: true });
-  for (const name of Object.keys(manifest.files)) {
-    if (!skip.has(name.slice(0, 16)))
-      fs.copyFileSync(
-        path.join(source, name),
-        path.join(target, name),
-        fs.constants.COPYFILE_EXCL
-      );
-  }
+  install(source, target, Object.keys(manifest.files), skip);
   return hashes;
 }
 
-module.exports = { policy, pack, restore };
+// Assemble the whole cache beside the target and switch over once, so that a
+// failed copy leaves the target as it was.
+function install(source, target, names, skip) {
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  const staged = fs.mkdtempSync(target + '-staged-');
+  try {
+    if (fs.existsSync(target))
+      fs.cpSync(target, staged, { recursive: true, preserveTimestamps: true });
+    for (const name of names) {
+      if (!skip.has(name.slice(0, 16)))
+        fs.copyFileSync(
+          path.join(source, name),
+          path.join(staged, name),
+          fs.constants.COPYFILE_EXCL
+        );
+    }
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(staged, target);
+  } finally {
+    fs.rmSync(staged, { recursive: true, force: true });
+  }
+}
+
+module.exports = { policy, pack, restore, codeDigest };
 
 function run(env) {
   const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -235,6 +291,7 @@ function run(env) {
             scope: area,
             publicKey,
             skip: main,
+            code: codeDigest(),
           });
           for (const hash of result) {
             if (area === 'main') main.add(hash);
@@ -260,7 +317,14 @@ function run(env) {
       const target = dir('main');
       fs.mkdirSync(target, { recursive: true });
       if (
-        !pack({ source, target, family, scope, key: env.SNAPSHOT_SIGNING_KEY })
+        !pack({
+          source,
+          target,
+          family,
+          scope,
+          key: env.SNAPSHOT_SIGNING_KEY,
+          code: codeDigest(),
+        })
       )
         return;
       const { body, signature } = JSON.parse(
@@ -275,6 +339,8 @@ function run(env) {
         )
       )
         return;
+      const { encode } = require('./turbo-snapshot-transfer');
+      fs.writeFileSync(path.join(target, 'snapshot.json'), encode(target).body);
       output('ready', 'true');
       break;
     }
@@ -299,6 +365,7 @@ function run(env) {
           family,
           scope,
           stageOnly: scope === 'main',
+          code: scope === 'main' ? undefined : codeDigest(),
           inherited: new Set(saved.main),
         })
       )
@@ -313,10 +380,21 @@ function run(env) {
   }
 }
 
+async function fetchBaseline(env) {
+  const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  if (!policy(env, event)) return;
+  const { download } = require('./turbo-snapshot-artifact');
+  await download(env, path.join('.turbo', 'snapshot-main'));
+}
+
 if (require.main === module) {
-  try {
-    run(process.env);
-  } catch {
-    console.warn('Turbo snapshot unavailable. Continuing with local tasks.');
-  }
+  Promise.resolve()
+    .then(() =>
+      process.env.SNAPSHOT_PHASE === 'fetch'
+        ? fetchBaseline(process.env)
+        : run(process.env)
+    )
+    .catch(() =>
+      console.warn('Turbo snapshot unavailable. Continuing with local tasks.')
+    );
 }

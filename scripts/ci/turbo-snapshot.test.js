@@ -4,7 +4,22 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { policy, pack, restore } = require('./turbo-snapshot');
+const { execFileSync } = require('node:child_process');
+const { zstdCompressSync } = require('node:zlib');
+const { policy, pack, restore, codeDigest } = require('./turbo-snapshot');
+const { safeArchive } = require('./turbo-snapshot-archive');
+
+// One tar member: a file by default, or a link to `link`.
+function archive(name = 'out.txt', size = 1, type = '0', link = '') {
+  const header = Buffer.alloc(512);
+  header.write(name, 0);
+  header.write(size.toString(8).padStart(11, '0'), 124);
+  header.write(type, 156);
+  header.write(link, 157);
+  const data = Buffer.alloc(Math.ceil(size / 512) * 512);
+  return zstdCompressSync(Buffer.concat([header, data, Buffer.alloc(1024)]));
+}
+const entryBytes = archive().length + 2;
 
 const repo = { full_name: 'tutur3u/platform' };
 const event = {
@@ -74,19 +89,20 @@ function fixture(t) {
   const { privateKey: key, publicKey } = generateKeyPairSync('ed25519');
   const family = 'type-check';
   const scope = 'main';
-  function write(hash, size = 1) {
-    fs.writeFileSync(path.join(source, hash + '.tar.zst'), Buffer.alloc(size));
+  function write(hash, bytes = archive()) {
+    fs.writeFileSync(path.join(source, hash + '.tar.zst'), bytes);
     fs.writeFileSync(path.join(source, hash + '-meta.json'), '{}');
   }
   return {
     write,
-    save: { source, target, family, scope, key },
+    save: { source, target, family, scope, key, code: 'code' },
     load: {
       source: target,
       target: path.join(root, 'cache'),
       family,
       scope,
       publicKey,
+      code: 'code',
     },
   };
 }
@@ -95,8 +111,8 @@ const b = 'b'.repeat(16);
 test('a signed task restores as a unit while an updated input has no matching entry', (t) => {
   const { write, save, load } = fixture(t);
   write(a);
-  write(b, 50);
-  assert.ok(pack({ ...save, limit: 10 }));
+  write(b, Buffer.concat([archive(), Buffer.alloc(entryBytes)]));
+  assert.ok(pack({ ...save, limit: entryBytes }));
   assert.deepEqual(restore(load), new Set([a]));
   assert.equal(fs.existsSync(path.join(load.target, b + '.tar.zst')), false);
   assert.equal(fs.existsSync(path.join(load.target, a + '-meta.json')), true);
@@ -127,6 +143,61 @@ test('private snapshots exclude inherited results and cannot seed main or anothe
   assert.throws(() => restore({ ...load, scope: 'pr-8' }), /scope/);
   assert.deepEqual(restore({ ...load, scope: 'pr-7' }), new Set([b]));
 });
+test('a snapshot expires and is bound to the code that produced it', (t) => {
+  const { write, save, load } = fixture(t);
+  write(a);
+  const now = Date.now();
+  assert.ok(pack({ ...save, now }));
+  assert.throws(() => restore({ ...load, code: 'other' }), /code/);
+  assert.throws(
+    () => restore({ ...load, now: now + 73 * 60 * 60 * 1000 }),
+    /Expired/
+  );
+  assert.throws(
+    () => restore({ ...load, now: now - 60 * 60 * 1000 }),
+    /Expired/
+  );
+  assert.equal(fs.existsSync(load.target), false);
+  assert.ok(restore(load));
+});
+
+test('a failed restore leaves the task cache as it was', (t) => {
+  const { write, save, load } = fixture(t);
+  write(a);
+  write(b);
+  assert.ok(pack(save));
+  fs.mkdirSync(load.target, { recursive: true });
+  fs.writeFileSync(path.join(load.target, b + '-meta.json'), 'local');
+  assert.throws(() => restore(load), /exist/i);
+  assert.deepEqual(fs.readdirSync(load.target), [b + '-meta.json']);
+  assert.deepEqual(fs.readdirSync(path.dirname(load.target)).sort(), [
+    'archive',
+    'cache',
+    'source',
+  ]);
+});
+
+test('only archives of plain files inside the workspace are signed', (t) => {
+  const { write, save } = fixture(t);
+  const file = path.join(save.source, a + '.tar.zst');
+  for (const [bytes, safe] of [
+    [archive('dist/a'), true],
+    [archive('dist/a', 0, '2', 'b'), true],
+    [archive('../a'), false],
+    [archive('/a'), false],
+    [archive('dist/a', 0, '2', '../../a'), false],
+    [archive('dist/a', 0, '2', '/etc/a'), false],
+    [archive('dist/a', 0, '1', 'b'), false],
+    [Buffer.from('not zstd'), false],
+  ]) {
+    write(a, bytes);
+    assert.equal(safeArchive(file), safe);
+  }
+  assert.equal(pack(save), false);
+  write(a, archive('a', 4096));
+  assert.equal(safeArchive(file, 1024), false);
+});
+
 test('full hits and incomplete or linked files produce no new archive', (t) => {
   const { write, save } = fixture(t);
   write(a);
@@ -157,10 +228,20 @@ test('only a queue targeting main may restore its signed baseline', () => {
 });
 
 test('a separate main publisher signs staged bytes and the merge queue only restores them', (t) => {
-  const { execFileSync } = require('node:child_process');
   const { write, save, load } = fixture(t);
   write(a);
   const cwd = path.dirname(save.source);
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args],
+      {
+        cwd,
+      }
+    );
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'fixture');
+  assert.match(codeDigest(cwd), /^[a-f0-9]{64}$/);
   const candidate = path.join(cwd, '.turbo/candidate-type-check');
   fs.mkdirSync(candidate, { recursive: true });
   assert.ok(
@@ -212,6 +293,44 @@ test('a separate main publisher signs staged bytes and the merge queue only rest
   assert.ok(fs.existsSync(path.join(cwd, '.turbo/cache', a + '.tar.zst')));
   assert.equal(run('save', queue), '');
   assert.equal(run('publish', { ...queue, ...signing }), '');
+});
+
+test('the baseline download verifies one bundle before writing it', async (t) => {
+  const { download } = require('./turbo-snapshot-artifact');
+  const { encode } = require('./turbo-snapshot-transfer');
+  const { save, load, write } = fixture(t);
+  write(a);
+  assert.ok(pack(save));
+  const bundle = encode(save.target).body;
+  const root = path.dirname(save.source);
+  const run = { head_branch: 'main', repository_id: 1, head_repository_id: 1 };
+  const env = {
+    GH_TOKEN: 'fixture',
+    RUNNER_TEMP: root,
+    SNAPSHOT_FAMILY: save.family,
+    SNAPSHOT_PUBLIC_KEY: load.publicKey,
+  };
+  const send = (workflowRun) => async (url) =>
+    url.endsWith('/zip')
+      ? new Response('zip')
+      : Response.json({
+          artifacts: [{ id: 5, size_in_bytes: 1, workflow_run: workflowRun }],
+        });
+  const dir = path.join(root, 'baseline');
+  for (const other of [
+    { ...run, head_branch: 'feature' },
+    { ...run, head_repository_id: 2 },
+  ])
+    assert.equal(await download(env, dir, send(other), () => bundle), false);
+  const tampered = JSON.parse(bundle);
+  tampered.files[0][1] = 'YWJj';
+  await assert.rejects(
+    download(env, dir, send(run), () => Buffer.from(JSON.stringify(tampered))),
+    /Invalid snapshot entry/
+  );
+  assert.equal(fs.existsSync(dir), false);
+  assert.ok(await download(env, dir, send(run), () => bundle));
+  assert.deepEqual(restore({ ...load, source: dir }), new Set([a]));
 });
 
 test('only a hosted main attempt can transfer a verified snapshot, with no retries', async (t) => {

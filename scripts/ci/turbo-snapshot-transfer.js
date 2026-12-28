@@ -66,7 +66,7 @@ function decode(buffer, tag, dir, family, publicKey) {
   if (
     manifest.family !== family ||
     manifest.scope !== 'main' ||
-    manifest.version !== 1 ||
+    manifest.version !== 2 ||
     !Array.isArray(files) ||
     files.length !== Object.keys(manifest.files).length
   )
@@ -103,6 +103,8 @@ function decode(buffer, tag, dir, family, publicKey) {
       path.join(temp, 'index.json'),
       path.join(checked, 'index.json')
     );
+    fs.writeFileSync(path.join(checked, 'snapshot.json'), buffer);
+    fs.rmSync(dir, { recursive: true, force: true });
     fs.renameSync(checked, dir);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
@@ -174,7 +176,7 @@ async function transfer(
   return true;
 }
 
-module.exports = { transfer, enabled };
+module.exports = { transfer, enabled, encode, decode, maxBytes };
 if (require.main === module) {
   Promise.resolve()
     .then(() =>

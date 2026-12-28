@@ -79,6 +79,16 @@ SHA-256 digests with Ed25519 in the protected `turbo-cache-main` environment.
 Task jobs receive only the public verification key. Affected app builds
 currently seed a baseline through a manual main run.
 
+The baseline travels as one artifact file. A job checks its signature before
+writing any of its content, and installs the cache only after every entry
+passes. A baseline expires after 72 hours and applies only where scripts,
+database files and root configuration match the producing commit, because Turbo
+task hashes do not cover files that tasks read outside their workspace. Only
+task archives made of plain files, directories and links inside the archive are
+signed. Jobs that fetch a baseline need `actions: read`. Without
+`TURBO_SNAPSHOT_PUBLIC_KEY`, Type Check and unit tests run uncached; they never
+restore an unsigned archive.
+
 A same-repository pull request can read the signed baseline and add up to
 16 MiB of its own results within its pull request ref. Main archives hold up
 to 64 MiB per family. Queue jobs read only signed main entries. Forks and

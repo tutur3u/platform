@@ -263,6 +263,9 @@ jobs:
       PROXY_API_KEY: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')) && secrets.PROXY_API_KEY || '' }}
       NEXT_PUBLIC_PROXY_API_KEY: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')) && secrets.NEXT_PUBLIC_PROXY_API_KEY || '' }}
 
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -278,8 +281,6 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
-          turbo-cache-family: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY == '' && format('unit-tests-{0}', matrix.shard) || '' }}
-          turbo-cache-cross-lock-restore: 'true'
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
 
@@ -335,6 +336,7 @@ jobs:
   # shard contexts with the variant below; exactly one of them runs.
   test-shards-pr:
     permissions:
+      actions: read
       contents: read
     name: Unit test shard (${{ matrix.shard }})
     needs: [changes, check-ci, coverage-check-ci]
@@ -372,8 +374,6 @@ jobs:
         with:
           bun-version: 1.4.4
           cache-enabled: ${{ runner.environment != 'self-hosted' }}
-          turbo-cache-family: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY == '' && format('unit-tests-{0}', matrix.shard) || '' }}
-          turbo-cache-cross-lock-restore: 'true'
           node-version: 24
           node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
 
@@ -551,7 +551,12 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-archive.js
             /scripts/ci/turbo-snapshot-transfer.js
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Download this run's candidate
         id: candidate
         continue-on-error: true
@@ -572,10 +577,13 @@ jobs:
           (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
           steps.signed.outputs.ready == 'true'
         continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: .turbo/snapshot-main
-          key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-unit-tests-${{ matrix.shard }}-main-${{ github.sha }}
+          name: turbo-snapshot-unit-tests-${{ matrix.shard }}
+          path: .turbo/snapshot-main/snapshot.json
+          retention-days: 3
+          include-hidden-files: true
+          if-no-files-found: error
 
       - name: Mirror the signed baseline when enabled
         if: steps.signed.outputs.ready == 'true' && vars.TURBO_SNAPSHOT_TRANSFER == 'enabled'
@@ -617,6 +625,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/ci/turbo-snapshot.js
+            /scripts/ci/turbo-snapshot-archive.js
             /scripts/ci/turbo-snapshot-transfer.js
       - name: Recover a signed baseline for subsequent runs
         id: recovered
@@ -634,7 +643,10 @@ jobs:
           github.event_name == 'workflow_dispatch' &&
           steps.recovered.outputs.ready == 'true'
         continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: .turbo/snapshot-main
-          key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-unit-tests-${{ matrix.shard }}-main-recovered-${{ github.sha }}
+          name: turbo-snapshot-unit-tests-${{ matrix.shard }}
+          path: .turbo/snapshot-main/snapshot.json
+          retention-days: 3
+          include-hidden-files: true
+          if-no-files-found: error

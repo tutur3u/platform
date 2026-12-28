@@ -76,7 +76,7 @@ try {
   execFileSync('git', ['add', '.'], { cwd, env });
   run('cold', 0);
   const { publicKey, privateKey: key } = generateKeyPairSync('ed25519');
-  const options = { family: 'type-check', scope: 'main' };
+  const options = { family: 'type-check', scope: 'main', code: 'proof' };
   assert.equal(pack({ ...options, source: cache, target: archive, key }), true);
   const clear = () => {
     fs.rmSync(path.join(cwd, '.turbo'), { recursive: true, force: true });

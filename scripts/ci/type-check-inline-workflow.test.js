@@ -19,7 +19,6 @@ const decision =
 const preflightIds = ['changed_files', 'check_config', 'release_relevance'];
 const heavyNames = [
   'Setup Bun',
-  'Restore Turbo fallback cache',
   'Restore Turbo task snapshot',
   'Save Turbo task snapshot',
   'Install dependencies',
@@ -82,7 +81,7 @@ test('singleton keeps the Type Check context, event surface and runner with a re
   );
   assert.equal(job.concurrency, undefined);
   assert.deepEqual(workflow.permissions, { contents: 'read' });
-  assert.deepEqual(job.permissions, { contents: 'read' });
+  assert.deepEqual(job.permissions, { actions: 'read', contents: 'read' });
   assert.deepEqual(job.needs, ['plan']);
   assert.equal(workflow.jobs.plan.uses, './.github/workflows/ci-plan.yaml');
   assert.equal(workflow.jobs.plan.with.selector, 'typecheck');
@@ -163,12 +162,9 @@ test('same preflight scripts precede every heavy step without error overrides', 
     const step = job.steps.find((entry) => entry.name === name);
     assert.ok(job.steps.indexOf(step) > lastPreflight);
     // Conditions without a status override retain Actions' implicit success().
-    const suffix =
-      name === 'Restore Turbo fallback cache'
-        ? " && vars.TURBO_SNAPSHOT_PUBLIC_KEY == ''"
-        : name.endsWith('task snapshot')
-          ? " && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''"
-          : '';
+    const suffix = name.endsWith('task snapshot')
+      ? " && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''"
+      : '';
     assert.equal(step.if, decision + suffix);
     // Only the cache accelerator may fail open, and only with a time bound.
     const isCache = Boolean(suffix);

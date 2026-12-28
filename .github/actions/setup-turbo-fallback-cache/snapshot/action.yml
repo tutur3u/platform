@@ -17,15 +17,16 @@ runs:
         SNAPSHOT_FAMILY: ${{ inputs.family }}
         SNAPSHOT_PHASE: plan
       run: node scripts/ci/turbo-snapshot.js
-    - name: Restore signed baseline
+    - name: Fetch signed baseline
       if: inputs.phase == 'restore' && steps.plan.outputs.scope != ''
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       continue-on-error: true
-      with:
-        path: .turbo/snapshot-main
-        key: turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-main-${{ steps.plan.outputs.base }}
-        restore-keys: |
-          turbo-v3-${{ runner.os }}-${{ runner.arch }}-${{ inputs.family }}-main-
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        SNAPSHOT_FAMILY: ${{ inputs.family }}
+        SNAPSHOT_PHASE: fetch
+      run: node scripts/ci/turbo-snapshot.js
     - name: Restore this pull request's additions
       if: inputs.phase == 'restore' && startsWith(steps.plan.outputs.scope, 'pr-')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

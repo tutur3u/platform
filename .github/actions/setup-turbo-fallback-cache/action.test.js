@@ -143,7 +143,7 @@ test('parsed keys prefer exact, same-lock, then opted-in same-config archives', 
   assert.equal(render(readonly.with.key, push).endsWith('-current'), true);
 });
 
-test('only Type Check opts in; tasks and credential gates stay independent of archive hits', () => {
+test('no signed-snapshot workflow restores the unsigned archive; tasks and credential gates stay independent of archive hits', () => {
   const consumers = [];
   for (const file of fs.readdirSync(path.join(root, '.github/workflows'))) {
     if (!/\.ya?ml$/.test(file)) continue;
@@ -185,7 +185,7 @@ test('only Type Check opts in; tasks and credential gates stay independent of ar
       }
     }
   }
-  assert.deepEqual(consumers, ['type-check.yaml']);
+  assert.deepEqual(consumers, []);
   assert.equal(action.inputs['cross-lock-restore'].default, 'false');
   for (const step of [trusted, writer, readonly])
     assert.equal(step.with.path, '.turbo/cache');
