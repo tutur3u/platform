@@ -307,7 +307,7 @@ jobs:
       - name: Check workflow and stage Canary
         run: |
           set -euo pipefail
-          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval}.test.mjs scripts/desktop-nightly/{canary-workflow,release-workflow}.test.mjs
+          node --test scripts/desktop-canary/{prepare,ci-transport,ci-approval}.test.mjs scripts/desktop-nightly/{canary-workflow,owner-workflow,release-workflow}.test.mjs
           node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}
