@@ -1,0 +1,73 @@
+name: Worlds browser fixture
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
+    paths:
+      - ".github/workflows/worlds-browser-fixture.yaml"
+      - "scripts/ci/setup-bun-with-backoff.sh"
+      - "apps/web/e2e/worlds-browser/**"
+      - "apps/web/src/**/worlds/**"
+      - "apps/web/src/**/worlds-*.ts"
+      - "apps/worlds/**"
+      - "packages/worlds/**"
+      - "packages/internal-api/src/worlds.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  chromium:
+    if: github.event.pull_request.draft == false && contains(github.event.pull_request.labels.*.name, 'ready-for-ci')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Bun
+        run: bash scripts/ci/setup-bun-with-backoff.sh 1.4.4 > /dev/null 2>&1
+
+      - name: Restore frozen dependencies
+        run: bun install --frozen-lockfile --ignore-scripts > /dev/null 2>&1
+
+      - name: Run synthetic Chromium with loopback only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          home=$(mktemp -d "$RUNNER_TEMP/worlds.XXXXXXXX")
+          trap 'rm -rf -- "$home"' EXIT
+          HOME="$home" apps/web/node_modules/.bin/playwright install --with-deps chromium > /dev/null 2>&1
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=tuturuuu.com \
+            -addext subjectAltName=DNS:tuturuuu.com -keyout "$home/key.pem" \
+            -out "$home/cert.pem" > /dev/null 2>&1
+          sha=$(git rev-parse HEAD)
+          outer=$(readlink /proc/self/ns/net)
+          bun_dir=$(dirname "$(command -v bun)")
+
+          # Hide host processes and service sockets, then drop privileges irreversibly.
+          sudo -n /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+            unshare --net --mount --pid --fork --mount-proc --propagation private \
+            bash -euc '
+              [[ -n "$1" && "$(readlink /proc/self/ns/net)" != "$1" && "$2" != 0 ]]
+              mount -t tmpfs tmpfs /run
+              mount -t tmpfs tmpfs /tmp
+              mount -t tmpfs tmpfs /var/tmp
+              mount -t tmpfs tmpfs /dev/shm
+              # Allow the unprivileged fixture to bind HTTPS in this namespace only.
+              sysctl -q -w net.ipv4.ip_unprivileged_port_start=443
+              ip link set lo up
+              [[ "$(ip -o link show | cut -d: -f2)" == " lo" ]]
+              exec setpriv --reuid="$2" --regid="$3" --clear-groups --no-new-privs \
+                --bounding-set=-all env -i PATH="$4:/usr/bin:/bin" HOME="$5" CI=true \
+                WORLDS_FIXTURE_SHA="$6" WORLDS_FIXTURE_ISOLATED=1 \
+                WORLDS_FIXTURE_CERT="$5/cert.pem" WORLDS_FIXTURE_KEY="$5/key.pem" \
+                bun apps/web/e2e/worlds-browser/run.ts </dev/null 2>/dev/null
+            ' worlds "$outer" "$(id -u)" "$(id -g)" "$bun_dir" "$home" "$sha" | \
+            sed -n -E '/^Fixture failed at (isolation|browser|origin|restart|password|join|switch|consent|expiry|logout-all)$/p'

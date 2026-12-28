@@ -148,6 +148,24 @@ and the isolated browser journey in `apps/web/e2e/worlds-sign-in.noauth.spec.ts`
 Use a two-minute provider access-token lifetime in the isolated renewal fixture.
 Keep the normal provider settings outside that fixture.
 
+### Synthetic browser coverage
+
+The Worlds browser fixture runs for relevant non-draft pull requests labeled
+`ready-for-ci`. It installs Chromium before entering a Linux network namespace
+with loopback only. A temporary certificate and process-local accounts let the
+browser exercise the Worlds Worker source over HTTPS and WebSockets. The job
+checks the checkout stamp and loopback address before submitting a form.
+
+The fixture covers English and Vietnamese restart, password and second-factor
+checks, simulated provider consent and cancellation, account changes across
+tabs, room admission, logout and renewal after an hour. A failure reports only
+a fixed stage name. Keep traces, screenshots and raw callback URLs disabled.
+
+The sign-in forms, identity service, hall HTML and room transport are substitutes.
+The checkout stamp identifies source, not a sealed deployment. Verify the built
+Web, Gateway and Worlds artifacts separately, including the rendered hall,
+real provider flow, room lifecycle and logging controls before cutover.
+
 ## Custom domain lifecycle
 
 An authorized workspace actor can claim a hostname for a world in that workspace.
