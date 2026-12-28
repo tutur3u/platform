@@ -1,5 +1,5 @@
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { LumenError } from '../errors';
 
 const made = new Set<string>();
@@ -97,6 +97,7 @@ export function keepCrashCopy(path: string, unchanged: () => boolean, write: Wri
     made.add(saved);
     syncDirectory(root);
     syncDirectory(home);
+    return basename(saved);
   } catch {
     try {
       if (stage && same()) {

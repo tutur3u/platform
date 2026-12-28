@@ -241,9 +241,12 @@ export function checkedFile(path: string, initial: boolean, desktop: boolean) {
   if (identity() !== original) throw new LostData();
   return {
     version, recovery,
-    reserve() {
+    reserve(onCopy?: (copyId: string) => void) {
       if (identity() !== original) throw new LostData();
-      if (recovery) keepCrashCopy(path, () => identity() === original);
+      if (recovery) {
+        const copyId = keepCrashCopy(path, () => identity() === original);
+        onCopy?.(copyId);
+      }
       rotateCrashCopies(folder);
       if (identity() !== original) throw new LostData();
       const fd = openSync(path, absent ? 'wx+' : 'r+', 0o600);
