@@ -40,7 +40,7 @@ test('audit runs only inline on a hosted main push with read permissions', () =>
   );
 });
 
-function fixture() {
+function fixture(clock = {}) {
   const payload = {
     before,
     after,
@@ -143,6 +143,7 @@ function fixture() {
     rest,
     audit: () =>
       script.runInNewContext({
+        ...clock,
         context: {
           payload,
           sha: after,
@@ -334,3 +335,73 @@ for (const [reason, change, diagnostic] of [
     await assert.rejects(f.audit(), diagnostic);
   });
 }
+
+function finishingRun(states) {
+  let now = 0;
+  const delays = [];
+  const f = fixture({
+    Date: class extends Date {
+      static now() {
+        return now;
+      }
+    },
+    setTimeout(resolve, ms) {
+      delays.push(ms);
+      now += ms;
+      resolve();
+    },
+  });
+  const original = { ...f.runs[0] };
+  Object.assign(f.runs[0], { status: 'queued', conclusion: null });
+  f.rest.actions.getWorkflowRun = ({ run_id }) => {
+    assert.equal(run_id, original.id);
+    return {
+      data: {
+        ...original,
+        ...(states.shift() ?? { status: 'in_progress', conclusion: null }),
+      },
+    };
+  };
+  return { ...f, delays };
+}
+
+test('waits for a late successful first attempt', async () => {
+  const f = finishingRun([
+    { status: 'in_progress', conclusion: null },
+    success,
+  ]);
+  await f.audit();
+  assert.deepEqual(f.delays, [20000, 20000]);
+});
+test('late failure is terminal even if a later response would be green', async () => {
+  const f = finishingRun([{ conclusion: 'failure' }, success]);
+  await assert.rejects(f.audit(), /Unsuccessful queue run/);
+  assert.deepEqual(f.delays, [20000]);
+});
+test('a completed failure never waits for a pending sibling', async () => {
+  const f = finishingRun([]);
+  f.runs[1].conclusion = 'failure';
+  await assert.rejects(f.audit(), /Unsuccessful queue run/);
+  assert.deepEqual(f.delays, []);
+});
+test('never finishing fails at the shared ten minute deadline', async () => {
+  const f = finishingRun([]);
+  await assert.rejects(f.audit(), /Queue completion timed out/);
+  assert.deepEqual(f.delays, Array(30).fill(20000));
+  assert.ok(workflow.jobs.audit['timeout-minutes'] > 10);
+});
+test('a new attempt or another suite cannot replace the selected run', async () => {
+  for (const change of [
+    { run_attempt: 2 },
+    { id: 42 },
+    { check_suite_id: 42 },
+    { head_sha: after },
+    { head_branch: 'another' },
+    { event: 'push' },
+    { path: 'wrong' },
+  ]) {
+    const f = finishingRun([change]);
+    await assert.rejects(f.audit(), /Invalid queue run identity/);
+    assert.deepEqual(f.delays, [20000]);
+  }
+});

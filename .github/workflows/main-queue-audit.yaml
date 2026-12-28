@@ -16,7 +16,7 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 14
     steps:
       - name: Compare landed and tested trees
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -76,6 +76,23 @@ jobs:
 
             // A push can contain several independently tested groups. Peel off
             // one proven suffix at a time, using only bases in the validated chain.
+            const pending = new Map();
+            const reports = [];
+            function inspect(run, original) {
+              requireProof(run.id === original.id && run.check_suite_id === original.check_suite_id &&
+                run.head_sha === original.head_sha && run.head_branch === original.head_branch &&
+                run.event === 'merge_group' && run.path === original.path &&
+                run.repository.full_name === full && run.head_repository.full_name === full &&
+                run.run_attempt === 1, 'Invalid queue run identity');
+              if (run.status === 'completed') {
+                requireProof(run.conclusion === 'success', 'Unsuccessful queue run ' + run.id);
+                pending.delete(run.id);
+                return;
+              }
+              requireProof(['queued', 'in_progress'].includes(run.status) && run.conclusion === null,
+                'Invalid queue run status');
+              pending.set(run.id, original);
+            }
             while (range.length) {
               const { pr, landed } = range.at(-1);
               const since = new Date(pr.created_at).toISOString().replace('.000Z', 'Z');
@@ -104,8 +121,9 @@ jobs:
                 requireProof(run.event === 'merge_group' && run.repository.full_name === full &&
                   run.head_repository.full_name === full && run.path === '.github/workflows/' + file &&
                   sha(run.head_sha) && Number.isSafeInteger(run.id) && Number.isSafeInteger(run.check_suite_id) &&
-                  run.run_attempt === 1 && run.status === 'completed' && run.conclusion === 'success',
+                  run.run_attempt === 1,
                   'Invalid queue run for ' + file);
+                inspect(run, run);
                 runs.push(run);
               }
               const [test, types] = runs;
@@ -155,6 +173,21 @@ jobs:
                 if (i === 0) requireProof(parent === base, 'Wrong queue base');
                 else cursor = await commit(parent);
               }
-              core.info(JSON.stringify({ before: base, after: landed.sha, prs: group.map(({ pr }) => pr.number),
+              reports.push(JSON.stringify({ before: base, after: landed.sha, prs: group.map(({ pr }) => pr.number),
                 head, runs: runs.map(r => r.id), landed: landed.tree.sha, tested: tested.tree.sha }));
             }
+
+            // Verdicts can precede workflow completion. Share one deadline across all groups.
+            const deadline = Date.now() + 600_000;
+            while (pending.size) {
+              const remaining = deadline - Date.now();
+              requireProof(remaining > 0, 'Queue completion timed out');
+              await new Promise(resolve => setTimeout(resolve, Math.min(20_000, remaining)));
+              for (const original of pending.values()) {
+                requireProof(Date.now() < deadline, 'Queue completion timed out');
+                const { data } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: original.id });
+                requireProof(Date.now() < deadline, 'Queue completion timed out');
+                inspect(data, original);
+              }
+            }
+            for (const report of reports) core.info(report);
