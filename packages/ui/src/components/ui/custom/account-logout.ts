@@ -1,7 +1,4 @@
-import {
-  listWebAccountsWithInternalApi,
-  switchWebAccountWithInternalApi,
-} from '@tuturuuu/internal-api/auth';
+import { listWebAccountsWithInternalApi } from '@tuturuuu/internal-api/auth';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { getCurrentUserProfile } from '@tuturuuu/internal-api/users';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -22,23 +19,6 @@ async function readActiveAccount() {
   return activeAccountId;
 }
 
-/**
- * Signs this browser in to the account that the server has moved on to. A plain
- * reload would not do: without the server's answer, the browser still has the
- * session of the account that left.
- */
-async function openAccount(accountId: string) {
-  const result = await switchWebAccountWithInternalApi(
-    accountId,
-    {},
-    { signal: AbortSignal.timeout(TIME_LIMIT_MS) }
-  );
-  if (!result.success) throw new Error('Account unavailable');
-  announceSessionEnding();
-  if (result.redirectTo) window.location.assign(result.redirectTo);
-  else window.location.reload();
-}
-
 /** A page restored by the Back button still shows the account that left. */
 function reloadWhenRestored(event: PageTransitionEvent) {
   if (event.persisted) window.location.reload();
@@ -48,7 +28,7 @@ function reloadWhenRestored(event: PageTransitionEvent) {
 // cannot make a second call safe, even if the same account is still visible.
 async function checkOutcome(original: string | null) {
   const active = await readActiveAccount();
-  if (active && original && active !== original) return openAccount(active);
+  if (active && original && active !== original) return 'changed' as const;
   if (active) return 'signed-in' as const;
   if (active !== null) throw new Error('Account list unavailable');
 
@@ -73,6 +53,7 @@ export async function runAccountLogout(options: {
     failed: string;
     retry: string;
     signedIn: string;
+    changed: string;
     reload: string;
   };
 }) {
@@ -82,9 +63,10 @@ export async function runAccountLogout(options: {
   toast.loading(copy.running, { id: TOAST_ID, action: undefined });
   try {
     if (attempt) {
-      if ((await checkOutcome(attempt.accountId)) === 'signed-in') {
+      const outcome = await checkOutcome(attempt.accountId);
+      if (outcome) {
         running = false;
-        toast.error(copy.signedIn, {
+        toast.error(outcome === 'changed' ? copy.changed : copy.signedIn, {
           id: TOAST_ID,
           duration: Number.POSITIVE_INFINITY,
           action: {
@@ -102,7 +84,20 @@ export async function runAccountLogout(options: {
       await logout();
     }
     window.addEventListener('pageshow', reloadWhenRestored);
+    // Staying at a beforeunload prompt cancels navigation without throwing.
+    const timer = window.setTimeout(() => {
+      window.removeEventListener('pagehide', cancel);
+      offerCheck();
+    }, 5000);
+    function cancel() {
+      window.clearTimeout(timer);
+    }
+    window.addEventListener('pagehide', cancel, { once: true });
   } catch {
+    offerCheck();
+  }
+
+  function offerCheck() {
     running = false;
     toast.error(copy.failed, {
       id: TOAST_ID,

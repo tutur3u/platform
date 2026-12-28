@@ -54,11 +54,13 @@ const copy = {
   retry: 'Check sign-out',
   reload: 'Reload page',
   signedIn: 'Still signed in',
+  changed: 'Another account is active',
 };
 const retryButton = { name: copy.retry };
 let visit = 0;
 
 afterEach(() => {
+  window.dispatchEvent(new Event('pagehide'));
   cleanup();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
@@ -223,36 +225,15 @@ describe('Workspace logout inside a private bridge page', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it.each([true, false])(
-    'switches once without another logout and retires the page only on success (success=%s)',
-    async (success) => {
-      const answer = Promise.withResolvers<{
-        success: boolean;
-        redirectTo?: string;
-      }>();
-      api.switchTo.mockReturnValueOnce(answer.promise);
-      const page = await retryAfterRefusal('second');
-      await screen.findByText(copy.running);
-      expectPending(page);
-      expect(screen.queryByRole('button', retryButton)).toBeNull();
-      expect(api.switchTo).toHaveBeenCalledExactlyOnceWith(
-        'second',
-        {},
-        { signal: expect.any(AbortSignal) }
-      );
-      answer.resolve(success ? { success, redirectTo: '/next' } : { success });
-      if (success) {
-        await waitFor(() => expect(screen.queryByRole('main')).toBeNull());
-        expect(page).not.toBeInTheDocument();
-        expect(screen.queryByText(copy.running)).toBeNull();
-        expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
-      } else {
-        await expectRetry(page);
-      }
-      expect(api.logout).toHaveBeenCalledOnce();
-      expect(api.switchTo).toHaveBeenCalledOnce();
-      expect(reload).not.toHaveBeenCalled();
-      expect(refresh).not.toHaveBeenCalled();
-    }
-  );
+  it('offers review without switching when a different account is active', async () => {
+    const page = await retryAfterRefusal('second');
+    expect(await screen.findByText(copy.changed)).toBeVisible();
+    expectPending(page);
+    expect(api.logout).toHaveBeenCalledOnce();
+    expect(api.switchTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: copy.reload }));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(assign).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

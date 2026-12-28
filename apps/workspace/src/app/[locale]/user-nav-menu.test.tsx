@@ -68,6 +68,7 @@ it.each([
         failed: catalog.account_switcher.logout_failed,
         retry,
         reload: catalog.account_switcher.logout_reload,
+        changed: catalog.account_switcher.logout_changed,
         signedIn: catalog.account_switcher.logout_signed_in,
       },
     });

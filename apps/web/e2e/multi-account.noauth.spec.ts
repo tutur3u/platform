@@ -422,7 +422,7 @@ test.describe('Multi-account server vault', () => {
 
   for (const withSecond of [true, false]) {
     const outcome = withSecond
-      ? 'switches to the stored account'
+      ? 'offers review without switching accounts'
       : 'checks the last browser session';
     test(`@smoke retry after a lost menu logout response ${outcome}`, async ({
       page,
@@ -460,12 +460,18 @@ test.describe('Multi-account server vault', () => {
         exact: true,
       });
       if (withSecond) {
-        await Promise.all([
-          page.waitForEvent('domcontentloaded'),
-          check.click(),
-        ]);
-        await expectSecondAccount(page);
-        expect(calls).toEqual([LOGOUT, SWITCH]);
+        await check.click();
+        await expect(
+          page.getByText(
+            'Another account is active. Reload the page to review your sign-in.'
+          )
+        ).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: 'Reload page' })
+        ).toBeVisible();
+        expect((await browserSession(page)) === original).toBe(true);
+        await expectVault(page, SECOND_USER.id, [SECOND_USER.id]);
+        expect(calls).toEqual([LOGOUT]);
       } else {
         const [profile] = await Promise.all([
           page.waitForResponse(

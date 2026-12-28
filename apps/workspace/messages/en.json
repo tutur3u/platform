@@ -521,6 +521,7 @@
     "logging_out": "Signing out…",
     "logout_all": "Log out of all accounts",
     "logout_all_error": "Failed to log out of all accounts",
+    "logout_changed": "Another account is active. Reload the page to review your sign-in.",
     "logout_failed": "Sign-out didn’t finish. You may still be signed in.",
     "logout_reload": "Reload page",
     "logout_retry": "Check sign-out",

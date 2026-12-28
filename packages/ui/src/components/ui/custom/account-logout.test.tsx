@@ -30,6 +30,7 @@ const copy = {
   failed: 'failed',
   retry: 'retry',
   signedIn: 'signed in',
+  changed: 'Another account is active',
   reload: 'reload',
 };
 const assign = vi.fn();
@@ -52,7 +53,11 @@ beforeEach(async () => {
   vi.resetModules();
   ({ runAccountLogout } = await import('./account-logout.js'));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  window.dispatchEvent(new Event('pagehide'));
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('runAccountLogout', () => {
   it('logs out once for a double click in a menu that stays open', async () => {
@@ -183,50 +188,42 @@ describe('runAccountLogout', () => {
     active('second');
     await press();
     expect(logout).toHaveBeenCalledOnce();
-    expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
+    expect(mocks.error).toHaveBeenLastCalledWith(
+      copy.changed,
+      expect.anything()
+    );
+    expect(mocks.switchTo).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
   });
 
-  it('opens the account that is active now, and logs out nobody else', async () => {
+  it('keeps recovery read-only when another tab or origin changes accounts', async () => {
     const ending = vi.fn();
     const stop = onSessionEnding(ending);
-    logout.mockRejectedValueOnce(new Error('synthetic'));
-    await press('first');
-    active('second');
-    await press('second');
-    await press('second');
+    logout.mockRejectedValueOnce(new Error('Interrupted'));
+    await press();
+    const pending = Promise.withResolvers<{
+      accounts: never[];
+      activeAccountId: string;
+    }>();
+    mocks.list.mockReturnValueOnce(pending.promise);
+    const check = press();
+    active('third');
+    pending.resolve({ accounts: [], activeAccountId: 'second' });
+    await check;
+    await press('third');
     stop();
+    expect(ending).not.toHaveBeenCalled();
     expect(logout).toHaveBeenCalledOnce();
-    expect(mocks.switchTo).toHaveBeenCalledExactlyOnceWith(
-      'second',
-      {},
-      { signal: expect.any(AbortSignal) }
-    );
-    expect(ending).toHaveBeenCalledOnce();
-    expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
+    expect(mocks.switchTo).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
-    expect(mocks.error).toHaveBeenCalledOnce();
+    expect(mocks.error).toHaveBeenLastCalledWith(
+      copy.changed,
+      expect.objectContaining({
+        action: expect.objectContaining({ label: copy.reload }),
+      })
+    );
   });
-
-  it.each([
-    ['fails', () => Promise.reject(new Error('synthetic'))],
-    ['is refused', () => Promise.resolve({ success: false, redirectTo: '/' })],
-  ])(
-    'says that it failed when opening the active account %s',
-    async (_, reply) => {
-      logout.mockRejectedValueOnce(new Error('synthetic'));
-      await press('first');
-      active('second');
-      mocks.switchTo.mockImplementationOnce(reply);
-      await press('second');
-      expect(mocks.error).toHaveBeenCalledTimes(2);
-      expect(assign).not.toHaveBeenCalled();
-      expect(reload).not.toHaveBeenCalled();
-
-      await press('second');
-      expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
-      expect(logout).toHaveBeenCalledOnce();
-    }
-  );
 
   it.each([
     ['cannot be read', () => Promise.reject(new Error('synthetic'))],
@@ -242,16 +239,44 @@ describe('runAccountLogout', () => {
     expect(mocks.error).toHaveBeenCalledTimes(2);
   });
 
-  it('limits how long it waits for the account list and the switch', async () => {
+  it('limits how long it waits for the account list', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     logout.mockRejectedValueOnce(new Error('synthetic'));
     await press();
     active('second');
     await press();
-    expect(timeout.mock.calls).toEqual([[10_000], [10_000]]);
+    expect(timeout.mock.calls).toEqual([[10_000]]);
     expect(mocks.list).toHaveBeenCalledExactlyOnceWith({
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it('offers a check after Stay without repeating logout', async () => {
+    vi.useFakeTimers();
+    await press();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mocks.error).toHaveBeenCalledWith(
+      copy.failed,
+      expect.objectContaining({
+        action: expect.objectContaining({ label: copy.retry }),
+      })
+    );
+    active('second');
+    await press();
+    expect(logout).toHaveBeenCalledOnce();
+    expect(mocks.switchTo).not.toHaveBeenCalled();
+    expect(mocks.error).toHaveBeenLastCalledWith(
+      copy.changed,
+      expect.anything()
+    );
+  });
+
+  it('cancels the fallback when navigation leaves the page', async () => {
+    vi.useFakeTimers();
+    await press();
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(mocks.error).not.toHaveBeenCalled();
   });
 
   it('reloads the page when the Back button restores it', async () => {
