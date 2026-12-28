@@ -150,7 +150,7 @@ jobs:
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         timeout-minutes: 3
         run: |
-          node --test scripts/ci/turbo-snapshot.test.js
+          node --test scripts/ci/turbo-snapshot.test.js scripts/ci/turbo-snapshot-io.test.js
           node scripts/ci/prove-turbo-snapshot.js
 
       # --frozen-lockfile accepts orphan entries that a plain install prunes,
@@ -349,7 +349,7 @@ jobs:
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         timeout-minutes: 3
         run: |
-          node --test scripts/ci/turbo-snapshot.test.js
+          node --test scripts/ci/turbo-snapshot.test.js scripts/ci/turbo-snapshot-io.test.js
           node scripts/ci/prove-turbo-snapshot.js
 
       # --frozen-lockfile accepts orphan entries that a plain install prunes,

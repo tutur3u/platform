@@ -3,8 +3,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { policy, codeDigest, pack, restore } = require('./turbo-snapshot');
-const { inWindow, transfer } = require('./turbo-snapshot-transfer');
+const {
+  policy,
+  codeDigest,
+  pack,
+  restore,
+  readSnapshotFile,
+} = require('./turbo-snapshot');
+const { inWindow, transfer, maxBytes } = require('./turbo-snapshot-transfer');
 
 function allowed(env, event) {
   return (
@@ -96,7 +102,13 @@ async function pilot(env, phase) {
     output('elapsed', fresh.ms);
   } else if (phase === 'roundtrip') {
     const start = Date.now();
-    if (!(await transfer({ ...env, SNAPSHOT_METHOD: 'PUT' }, event))) return;
+    let sent;
+    const upload = (url, options) => {
+      sent = createHash('sha256').update(options.body).digest('hex');
+      return fetch(url, options);
+    };
+    if (!(await transfer({ ...env, SNAPSHOT_METHOD: 'PUT' }, event, upload)))
+      return;
     if (
       !(await transfer(
         { ...env, SNAPSHOT_METHOD: 'GET' },
@@ -106,9 +118,8 @@ async function pilot(env, phase) {
       ))
     )
       return;
-    const bundle = fs.readFileSync(source + '/snapshot.json');
-    if (!bundle.equals(fs.readFileSync('.turbo/outgoing/snapshot.json')))
-      return;
+    const bundle = readSnapshotFile(source + '/snapshot.json', maxBytes);
+    if (createHash('sha256').update(bundle).digest('hex') !== sent) return;
     output('transport', Date.now() - start);
   } else if (phase === 'compare') {
     const start = Date.now();
