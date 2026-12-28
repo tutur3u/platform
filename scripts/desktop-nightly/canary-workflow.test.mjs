@@ -26,7 +26,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = read('../../.github/workflows/desktop-nightly-release.yaml');
 const [nightly, canary] = workflow.split('\n  canary-admission:\n');
 const [admit, build, sign] = canary.split(
-  /\n  canary-(?:build|sign|start):\n/u
+  /\n  canary-(?:build|sign|start|approval|withdraw):\n/u
 );
 
 test('Canary and Nightly cannot run together or reuse a run number', () => {
@@ -86,6 +86,7 @@ test('Canary and Nightly cannot run together or reuse a run number', () => {
       if (event_name === 'workflow_dispatch')
         for (const change of [
           { canary: false },
+          { withdraw_owner: true },
           { update_test: true },
           { expected_sha: 'bad' },
         ])
@@ -125,7 +126,9 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   );
   assert.match(build, /--publish never/u);
   assert.ok(
-    build.includes('scripts/desktop-canary/{prepare,ci-transport}.test.mjs')
+    build.includes(
+      'scripts/desktop-canary/{prepare,ci-transport,ci-approval}.test.mjs'
+    )
   );
   assert.match(build, /node --test scripts\/desktop-canary\/\*\.test\.mjs/u);
   assert.doesNotMatch(build, /secrets\.|LUMEN_ENGINE|ENGINE_URL/u);
@@ -139,24 +142,43 @@ test('only encrypted objects cross jobs and signing never launches the app', () 
   const uploads = canary
     .split('      - uses: actions/upload-artifact@')
     .slice(1);
-  assert.equal(uploads.length, 2);
+  const paths = [
+    'unsigned.age',
+    'Canary.zip.age',
+    '${{ runner.temp }}/owner.age',
+  ];
+  assert.equal(uploads.length, paths.length);
   for (const [index, step] of uploads.entries()) {
-    assert.ok(
-      step.includes(
-        '          path: ' + ['unsigned.age', 'Canary.zip.age'][index] + '\n'
-      )
-    );
+    assert.ok(step.includes('          path: ' + paths[index] + '\n'));
     assert.match(step, /^          retention-days: 1$/mu);
   }
   const privileged = sign
     .split('\n      - ')
     .filter((step) => step.includes('secrets.'));
-  assert.equal(privileged.length, 3);
+  assert.equal(privileged.length, 6);
+  const fixtureStep = privileged.shift();
+  assert.match(fixtureStep, /signed-trial\/run\.mjs sign/u);
+  assert.doesNotMatch(
+    fixtureStep,
+    /PROFILE|APP_STORE_CONNECT|AGE_KEY|ENGINE_URL/u
+  );
   const fetchStep = privileged.shift();
   assert.match(fetchStep, /CANARY_ENGINE_URL/u);
   assert.doesNotMatch(fetchStep, /SIGNING_AGE_KEY|MACOS_|APP_STORE_CONNECT/u);
   assert.match(privileged[0], /CANARY_SIGNING_AGE_KEY/u);
   assert.doesNotMatch(privileged[0], /APPLE_|MACOS_|APP_STORE_CONNECT/u);
+  const [inspection] = privileged.splice(1, 1);
+  assert.match(inspection, /ci-sign\.mjs inspect/u);
+  assert.deepEqual(inspection.match(/secrets\.\w+/gu), [
+    'secrets.CANARY_OWNER_PUBLIC_JSON',
+  ]);
+  assert.ok(inspection.includes("vars.CANARY_OWNER_RECEIVER == 'true' &&"));
+  assert.equal(workflow.match(/secrets\.CANARY_OWNER_PUBLIC_JSON/gu).length, 1);
+  const sealing = privileged.pop();
+  assert.deepEqual(sealing.match(/secrets\.\w+/gu), [
+    'secrets.CANARY_OWNER_RECIPIENT',
+  ]);
+  assert.match(sealing, /ci-approval\.mjs seal/u);
   assert.match(privileged[1], /ci-sign\.mjs sign/u);
   assert.doesNotMatch(privileged[1], /CANARY_SIGNING_AGE_KEY/u);
   for (const field of ['manifest', 'size', 'sha256'])
@@ -288,7 +310,17 @@ test('only successful Canary signing consumes a protected main SHA', async () =>
       ],
     };
   };
+  const trialName = expressions.evaluateExpression(
+    sign.match(/^    name: (.+)$/mu)[1],
+    { inputs: { signed_trial: true } }
+  );
+  assert.equal(trialName, 'signed-keychain-trial');
+  assert.equal(
+    await shouldBuild(env, read([{ name: trialName, conclusion: 'success' }])),
+    true
+  );
   const built = { name: 'canary-build', conclusion: 'success' };
+
   for (const conclusion of [
     'cancelled',
     'skipped',

@@ -1,12 +1,17 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import { GET } from './route';
+
+vi.mock('@/lib/auth/web-identity', { spy: true });
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
+  createAccountSwitchAuth: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAccountSwitchAuth: mocks.createAccountSwitchAuth,
   createClient: (...args: Parameters<typeof mocks.createClient>) =>
     mocks.createClient(...args),
 }));
@@ -37,6 +42,69 @@ describe('auth callback route', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  for (const code of [null, '']) {
+    for (const cookies of [false, true]) {
+      it(`only navigates for ${code === null ? 'missing' : 'empty'} code (cookies: ${cookies})`, async () => {
+        const url = new URL('http://localhost/api/auth/callback');
+        if (code !== null) url.searchParams.set('code', code);
+        url.searchParams.set('returnUrl', 'https://cms.tuturuuu.com');
+        const exchange = vi.fn();
+        mocks.createClient.mockResolvedValue({
+          auth: { exchangeCodeForSession: exchange },
+        });
+        const response = await GET(
+          new NextRequest(url, {
+            headers: cookies ? { cookie: 'fixture=present' } : {},
+          })
+        );
+        expect(response.headers.get('location')).toBe(
+          'http://localhost/login?returnUrl=https%3A%2F%2Fcms.tuturuuu.com'
+        );
+        expect(response.headers.has('set-cookie')).toBe(false);
+        expect(mocks.createClient).not.toHaveBeenCalled();
+        expect(trackWebIdentity).not.toHaveBeenCalled();
+        expect(mocks.createAccountSwitchAuth).not.toHaveBeenCalled();
+        expect(exchange).not.toHaveBeenCalled();
+      });
+    }
+  }
+
+  it('clears the previous Worlds identity after a successful account change', async () => {
+    const readOutgoing = vi
+      .fn()
+      .mockResolvedValueOnce({ user: { id: 'before' } })
+      .mockResolvedValueOnce({ user: { id: 'after' } });
+    mocks.createAccountSwitchAuth.mockResolvedValue({ readOutgoing });
+    const exchange = vi.fn().mockResolvedValue({
+      data: {
+        session: {
+          access_token: 'e30.e30.fixture',
+          user: {
+            id: 'after',
+            app_metadata: { provider: 'google' },
+            identities: [],
+          },
+        },
+      },
+      error: null,
+    });
+    mocks.createClient.mockResolvedValue({
+      auth: { exchangeCodeForSession: exchange },
+    });
+    const response = await GET(
+      new NextRequest(
+        'http://localhost/api/auth/callback?code=oauth-code&nextUrl=/workspace',
+        { headers: { cookie: 'fixture=present' } }
+      )
+    );
+    expect(exchange).toHaveBeenCalledExactlyOnceWith('oauth-code');
+    expect(readOutgoing).toHaveBeenCalledTimes(2);
+    expect(response.headers.get('location')).toBe('http://localhost/workspace');
+    expect(response.headers.get('set-cookie')).toContain(
+      '__Secure-worlds_session=;'
+    );
   });
 
   it.each([

@@ -64,8 +64,7 @@ export class ProjectNotes {
       const file = databasePath(this.catalog.folder(id));
       const now = [file, `${file}-wal`].map((path) => { const info = statSync(path, { throwIfNoEntry: false }); return info?.size ? `${info.mtimeMs}/${info.size}` : ''; }).join(' ');
       if (now === stamp) return { records, stamp, used };
-      const db = new Database(file, { readonly: true });
-      try { return { records: count(db), stamp: now, used }; } finally { db.close(); }
+      return this.catalog.readFile(file, db => ({ records: count(db), stamp: now, used }));
     } catch {
       // A project never opened, or one that cannot be read now. The list works without its number.
       return { used };

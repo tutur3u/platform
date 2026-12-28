@@ -306,12 +306,18 @@ test('malformed, duplicated or conflicting workflow rows stay required', async (
     );
   }
 });
-test('the advisory allowlist is exactly the five report-only workflows', () => {
+test('a failed main queue audit does not block a successful release', async () => {
+  const workflows = [[['31', '.github/workflows/main-queue-audit.yaml']]];
+  const audit = { ...red, workflowDatabaseId: '31' };
+  await waitReleaseMain(fixture([[passed, audit]], { workflows }).options);
+});
+test('the advisory allowlist covers only the five reports and queue audit', () => {
   assert.deepEqual([...ADVISORY_WORKFLOW_PATHS].sort(), [
     '.github/workflows/e2e-fixture-smoke-report-only.yaml',
     '.github/workflows/e2e-framework-report-only.yaml',
     '.github/workflows/e2e-smoke-report-only.yaml',
     '.github/workflows/mail-e2e-report-only.yaml',
+    '.github/workflows/main-queue-audit.yaml',
     '.github/workflows/mobile-e2e-framework-report-only.yaml',
   ]);
   for (const path of ADVISORY_WORKFLOW_PATHS) {

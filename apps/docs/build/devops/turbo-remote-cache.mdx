@@ -72,18 +72,35 @@ are why live control writes are removed.
 
 ## Trust model
 
-The scope table describes possible grants. It does not provision access.
+Type Check and each unit test shard can publish a separate signed baseline.
+An isolated GitHub-hosted job on the first attempt of a trusted main run
+accepts only the current run's successful candidate. It signs an index of
+SHA-256 digests with Ed25519 in the protected `turbo-cache-main` environment.
+Task jobs receive only the public verification key. Affected app builds
+currently seed a baseline through a manual main run.
 
-| Client | Possible reads | Possible writes |
-| --- | --- | --- |
-| Trusted main or production CI | `main` | `main` |
-| Separately approved branch CI | `branches`, `main` | `branches` |
-| Forks, Dependabot and untrusted jobs | None | None |
-| Approved trusted workstation | Its own scope, `main` | Its own scope |
+The baseline travels as one artifact file. A job checks its signature before
+writing any of its content, and installs the cache only after every entry
+passes. A baseline expires after 72 hours. Every family requires an identical
+Git tree, including files outside the workspace that a helper may read. A new
+commit with the same tree remains eligible. There are no cross-tree exceptions.
+The mobile flag registry and generated Dart enum also participate in the
+feature flag test hash. Only newly computed tasks are published, so packing a
+later run cannot renew an older result. Archives with links, extended headers
+or incomplete records are skipped. Linux runners atomically exchange existing
+cache directories using Python 3 and renameat2. If unavailable, the existing
+cache remains in place. Only a separate job running main's download helper has `actions: read` for
+snapshot retrieval. Task jobs consume a same-run bundle and verify it again.
+Without
+`TURBO_SNAPSHOT_PUBLIC_KEY`, Type Check and unit tests run uncached; they never
+restore an unsigned archive.
 
-Only trusted main or production CI may write `main`. A read-only client needs
-a server-side identity without write permission. Client cache flags can
-further restrict that permission. No ordinary local run exercises these grants.
+A same-repository pull request can read the signed baseline and add up to
+16 MiB of its own results within its pull request ref. Main archives hold up
+to 64 MiB per family. Queue jobs read only signed main entries. Forks and
+Dependabot skip snapshots. Signing, packaging and release builds remain fresh.
+A missing, damaged or incompatible archive falls back to local execution.
+Turbo still decides every hit from the current task inputs.
 
 ## Configuration names
 
@@ -109,19 +126,42 @@ Existing Cloudflare resources to verify before cutover
   under `v1/` after 7 days. Exclude `_control/` from expiry and cleanup. Never
   delete retained migration evidence or DO budget storage to clear a fence or
   recover an outage.
-- Custom domain `turbo-cache.tuturuuu.com` on the Worker.
+- Custom domain `cache.tuturuuu.com` on the Worker.
 
-The trusted steps in `turbo-unit-tests.yaml` specify the endpoint
-`https://turbo-cache.tuturuuu.com` and team `tuturuuu` directly. They use
-`TURBO_CACHE_GHA_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY` only for
-eligible trusted pushes and manual dispatches, with Dependabot excluded.
-The unit wrapper requires a usable signing key. Missing inputs leave it local.
-The two trusted Type Check steps use the separate API variable instead.
-The local launcher discards inherited remote options in either case, including
-the temporary signed configuration. Changing settings cannot make this
-launcher perform a remote lookup.
-The owner must separately verify server scope, restricted delivery and
-signing before provisioning. A workflow reference alone proves no access.
+### Type Check comparison
+
+Keep the general `TURBO_SNAPSHOT_PUBLIC_KEY` unset. The comparison uses
+`TURBO_PILOT_PUBLIC_KEY` only. While it is set, regular snapshot jobs,
+PR restores, queue restores and the disabled probe stay off. Main runs the
+required Type Check without reading cached results. Only a successful first
+push attempt on main may supply a candidate. Signing and transfer run in
+separate main-only jobs. Neither the required verdict nor a release consumes
+the comparison. Recovery is disabled.
+
+Before enabling transfer, restrict the host to service authentication before
+Worker invocation, verify all alternate addresses are closed and exercise
+the edge block. The disabled probe requires a single
+`TURBO_SNAPSHOT_PROBE_RUN` with transfer disabled and no pilot key. Remove
+the probe grant before opening the window. Use a single expiring service
+identity, a Worker token restricted to the pilot prefix and a dedicated
+snapshot key pair. Keep the private values in the main-only environment.
+
+`TURBO_SNAPSHOT_START_UTC` uses ISO 8601 whole seconds ending in Z.
+`TURBO_SNAPSHOT_TYPE_FIRST_RUN` selects the first eligible run number.
+With `TURBO_SNAPSHOT_TRANSFER` set to `enabled`, the window ends after
+50 consecutive run numbers or 24 hours, whichever comes first. Each number
+allows one upload and one read of the same signed Type Check file. The
+Worker token ID is `pilot-<start epoch seconds>`. Keep the original
+Durable Object and its per-method reservations across restarts. Never reset
+the pilot or extend a window automatically.
+
+The separate comparison reports matching task identifiers and hashes,
+restored hits and the time difference including transport and restore.
+A failed or missing comparison is inconclusive. An identical-tree round
+trip measures potential reuse only. The required run saves zero minutes.
+Disable transfer and block the host at the edge to stop pending traffic.
+An application counter cannot prevent invocation charges for repeated calls.
+Use a billing alert and independent usage checks. Stop on unexplained usage.
 
 Keep ordinary `bun turbo:local` builds local. Use a dedicated approved
 process for any signed fixture. Keep credentials out of project files,
@@ -139,9 +179,9 @@ is 50 hashes across four scopes: 200 artifact HEADs, one DO call and one
 rate-limit call, a conservative 202-operation envelope under the configured
 208-subrequest ceiling. There is no retry fan-out.
 
-The default monthly 2M class A allowance covers artifact PUTs. The daily
-100,000 class A, 1M class B and 20 GiB write-byte allowances cover artifact
-operations/bytes. DO requests, duration and transactional storage have separate
+The monthly allowance is 20,000 combined artifact operations. The daily
+limits are 20,000 writes, 200,000 reads and 2 GiB of uploaded data.
+DO requests, duration and transactional storage have separate
 pricing and are outside these R2 counters. Denied fresh isolates and status
 requests can still incur Worker or DO usage. Bound all ingress, retries,
 duration, retained storage and logs before assigning capacity. Check current
@@ -179,6 +219,22 @@ admission. Exact-commit CI builds and checks emitted output. Enabled artifact tr
 batch bounds have fixture coverage above. Hosted routing, rate-limit behavior,
 account pricing and live storage/stop acceptance remain release-owner gates.
 
+## Pilot reservations
+
+The global object records up to 1,000 pilot admissions including duplicate
+attempts, 50 write reservations and 2 GiB of cumulative reserved writes.
+Overwrites and failed uploads retain their charges. The next over-limit
+request trips the persistent fence before artifact storage. A duplicate
+consumes a request without reserving another write. Neither a restart nor
+a new month restores the pilot allowance. An operator reset of the fence
+does not replenish spent counters. Preserve them across upgrades.
+
+These counters cover requests reaching admission. Independently limit
+ingress and verify the provider totals, including refused calls, before
+enabling traffic. The emitted Worker test seeds two remaining requests,
+accepts one write and read, then verifies rejection without bucket operations
+on two successive restarts.
+
 ## Cutover checklist
 
 1. Keep `TURBO_CACHE_MODE=off`. Verify serving identity, traffic split, route,
@@ -186,11 +242,11 @@ account pricing and live storage/stop acceptance remain release-owner gates.
    writers. Preserve the same store, budget, reset history and spent markers
    on upgrade and rollback. Confirm disabled status and zero ordinary artifact
    storage access. A disabled response alone cannot establish capacity.
-2. A missing or malformed budget blocks ordinary reservations and both admin
-   operations. This build has **no initialization path**. Keep it off until
-   independent recovery and release review. Never create zero state, clear
-   counters or use test fixtures to recover the service. A prior operator
-   stop needs its own snapshot-bound reset approval.
+2. A missing or malformed budget blocks ordinary reservations. Authenticated
+   `POST /admin/budget/init` can migrate an absent record only and leaves it
+   fenced. Keep the service off pending independent recovery and release
+   review. Never clear counters or restore from test fixtures. A prior
+   operator stop requires a separate snapshot-bound reset approval.
 3. Require separate release, cost, activation and rollback decisions. An
    enabled trial needs a separately reviewed build and controls bound to an
    exact operator, interval, artifact and request budget. Verify the ingress
@@ -218,10 +274,10 @@ account pricing and live storage/stop acceptance remain release-owner gates.
   confirm the serving version, disabled status and no new storage admissions.
   Keep the same DO identity, bindings, fences, counters and reset history.
   Disable ingress separately when requests themselves must stop.
-- For an existing healthy budget a separately authorized
-  `POST /admin/fence` with `{"action":"trip"}` blocks new reservations.
-  Reserved operations may finish. Administrative calls can still touch
-  storage while the service is off. A trip cannot initialize storage.
+- Block the pilot host at the edge first. The pilot does not expose an
+  administrative route. Withdraw the pilot public variable, transfer switch
+  and temporary credentials. Confirm the block before removing the route.
+  Existing reservations can finish. Preserve all prior usage records.
 - Stop affected clients and use local execution. Changing a repository
   variable cannot disable a hardcoded endpoint. Preserve signing controls
   and reconcile all unknown outcomes before considering another attempt.

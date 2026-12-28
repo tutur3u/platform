@@ -58,6 +58,37 @@ describe('auth callback cross-app PKCE forwarding', () => {
     vi.unstubAllEnvs();
   });
 
+  it('confirms the registered apex callback with its original S256 challenge', async () => {
+    const returnUrl =
+      'https://tuturuuu.com/worlds/verify-token?nextUrl=%2Fworlds%2Fexplore';
+    const location = await locationOf({
+      returnUrl,
+      code_challenge: CHALLENGE,
+      code_challenge_method: 'S256',
+    });
+    expect(location.pathname).toBe('/login');
+    expect(location.searchParams.get('returnUrl')).toBe(returnUrl);
+    expect(location.searchParams.get('code_challenge')).toBe(CHALLENGE);
+    expect(location.searchParams.get('code_challenge_method')).toBe('S256');
+  });
+
+  it.each([
+    'https://tuturuuu.com.invalid/worlds/verify-token',
+    'https://tuturuuu.com/worlds/other',
+    'https://tuturuuu.com/worlds/verify-token?nextUrl=%2Fworlds%3FnextUrl%3D%2Fadmin',
+    'https://tuturuuu.com/worlds/verify-token?nextUrl=%2Fworlds&nextUrl=%2Fadmin',
+  ])('rejects an unregistered OAuth destination %s', async (returnUrl) => {
+    const location = await locationOf({
+      returnUrl,
+      code_challenge: CHALLENGE,
+      code_challenge_method: 'S256',
+    });
+    expect(location.origin).toBe('https://tuturuuu.com');
+    expect(location.pathname.startsWith('/worlds')).toBe(false);
+    expect(location.searchParams.has('returnUrl')).toBe(false);
+    expect(location.searchParams.has('code_challenge')).toBe(false);
+  });
+
   it('returns a registered external app to login with its returnUrl and S256 challenge', async () => {
     const location = await locationOf({
       code_challenge: CHALLENGE,

@@ -8,6 +8,7 @@ import type { ReportUsage } from '../generate/ai-logging';
 import { RecordExtractor } from '../generate/record-extractor';
 import { type GenerateInput, type Generator, type StreamRecords, type TextInput } from '../generate/types';
 import type { Logger } from '../logs/logger';
+import { refuseLmStudio } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 import { findInstalledModel, isLeftOut, isSafeLocalModelId } from '../local-ai/catalog';
 import { kindFromName, type ModelFacts, ollamaFacts } from '../local-ai/model-facts';
@@ -330,6 +331,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
   const optionsOf = (model: string, answer: boolean) => requestOptions({ reasoning: usual.get(model), ...settingsOf(model) }, provider.id, answer);
   /** Loads the model when needed and gives the name and the way to ask for it. `checks` are asked again where that way takes a second try. */
   async function loaded(baseURL: string, model: string, signal: AbortSignal, checks?: BeforeSending & { still: () => void }): Promise<{ name: string; context?: number; bytes?: number; send?: Fetch }> {
+    if (provider.id === 'lmstudio') refuseLmStudio();
     const base = proof.through(provider.id, model, baseFetch, checks);
     // Asked before a model is loaded, which can take minutes, and again right before each request.
     if (proof.needed && (provider.id !== 'lmstudio' || !findModel(await studio.models(baseURL, signal) ?? [], model)?.loaded.length)) {

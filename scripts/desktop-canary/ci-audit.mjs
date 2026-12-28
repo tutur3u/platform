@@ -7,11 +7,19 @@ import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { pin as driverPin } from './driver/bundle.mjs';
 import { buildNumber, engine } from './ci-pin.mjs';
 import {
+  AGE,
+  AGE_ENTITLEMENTS,
+  AGE_ID,
+  assertReceiver,
+  enabled,
+} from './receiver-material.mjs';
+import {
   assertInfo,
   ENGINE_IDENTIFIER,
   IDENTIFIER,
   PRODUCT,
   readInfo,
+  readPlist,
 } from './verify/app-info.mjs';
 import { assertContents, assertFiles, ENGINE } from './verify/contents.mjs';
 import {
@@ -57,13 +65,17 @@ async function inspectBundle(app, phase) {
   try {
     await auditBundle(app);
     stage = 'files';
-    await assertFiles(app, { withoutEngine: phase === 'build' });
+    await assertFiles(app, {
+      withoutEngine: phase === 'build',
+      receiver: enabled,
+    });
     stage = 'archive-layout';
     await assertContents(app);
     stage = 'electron-fuses';
     await assertFuses(app);
     stage = 'entitlements';
     assertEntitlementsFile();
+    if (enabled) assert.deepEqual(readPlist(AGE_ENTITLEMENTS), {});
     stage = 'app-info';
     const info = readInfo(app);
     assertInfo(info);
@@ -101,6 +113,8 @@ async function inspectBundle(app, phase) {
     };
     stage = 'developer-id-gate';
     assertGate(read('dist/main/this-mac/gate.js'));
+    stage = 'owner-receiver';
+    assertReceiver(app, phase, read('dist/main/private-update/owner.js'));
     stage = 'configuration';
     const config = read('dist/main/config.js');
     for (const setting of [
@@ -132,10 +146,11 @@ async function inspectBundle(app, phase) {
       assert.equal(hash(readFileSync(join(app, ENGINE))), engine.sha256);
     } else if (phase === 'signed') {
       stage = 'signatures';
-      await assertSignatures(app, TEAM);
+      await assertSignatures(app, TEAM, { receiver: enabled });
       for (const [file, id] of [
         [app, IDENTIFIER],
         [join(app, ENGINE), ENGINE_IDENTIFIER],
+        ...(enabled ? [[join(app, AGE), AGE_ID]] : []),
       ]) {
         const rule = [
           'anchor apple generic',

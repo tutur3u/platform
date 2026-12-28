@@ -30,19 +30,29 @@ import {
   WORLDS_CALLBACK_PATH,
   WORLDS_LOGIN_PATH,
   WORLDS_LOGOUT_PATH,
+  WORLDS_SESSION_STATUS_PATH,
   worldsLabsRedirect,
 } from './mount.ts';
-import { ROOM_SOCKET_PATH } from './multiplayer/room-protocol.ts';
+import {
+  ROOM_PROTOCOL,
+  ROOM_SOCKET_PATH,
+} from './multiplayer/room-protocol.ts';
 import {
   handleRoomUpgrade,
   type WorldsRoomEnv,
 } from './multiplayer/room-upgrade.ts';
 import {
+  hallAccount,
+  readCookie,
+  resolveWorldsActor,
+  WORLDS_SESSION_COOKIE,
   handleWorldsSession,
+  handleWorldsSessionStatus,
   isWorldsConsolidationEnabled,
   type WorldsSessionEnv,
 } from './session/session.ts';
 
+import { matchesWebAccount } from './session/web-account.ts';
 export { WorldRoom } from './multiplayer/room.ts';
 
 const LabsRoomImplementation = createLabsRoom();
@@ -94,6 +104,7 @@ export class LabsRoom extends LabsRoomImplementation {
 
 type WorldsWorkerEnv = WorldsRoomEnv & LabsUpgradeEnv & LabsScheduleEnv;
 type LabsWorkerDependencies = {
+  checkAccount?: typeof matchesWebAccount;
   verifyAccess?: LabsAccessVerifier;
   simulation?: LabsSimulationDependencies;
   build?: WorldsBuild;
@@ -101,8 +112,27 @@ type LabsWorkerDependencies = {
 
 export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
   return {
-    fetch(request: Request, env: WorldsWorkerEnv) {
+    async fetch(request: Request, env: WorldsWorkerEnv) {
       const { origin, pathname, search } = new URL(request.url);
+      let now = Date.now();
+      const checkAccount = deps.checkAccount ?? matchesWebAccount;
+      if (
+        origin === WORLDS_APEX_ORIGIN &&
+        (pathname === WORLDS_SESSION_STATUS_PATH ||
+          pathname === ROOM_SOCKET_PATH ||
+          (pathname === LABS_SOCKET_PATH &&
+            isWorldsConsolidationEnabled(env))) &&
+        resolveWorldsActor(request, env, now)
+      ) {
+        const token = readCookie(request, WORLDS_SESSION_COOKIE);
+        const match = token ? await checkAccount(request, token) : false;
+        now = Date.now();
+        if (match !== true)
+          return new Response(null, {
+            status: match === false ? 401 : 503,
+            headers: { 'Cache-Control': 'no-store' },
+          });
+      }
       if (
         pathname === WORLDS_LOGIN_PATH ||
         pathname === WORLDS_CALLBACK_PATH ||
@@ -111,8 +141,27 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
           origin !== WORLDS_APEX_ORIGIN &&
           (pathname === '/login' || pathname === '/verify-token'))
       )
-        return handleWorldsSession(request, env);
-      if (pathname === ROOM_SOCKET_PATH) return handleRoomUpgrade(request, env);
+        return handleWorldsSession(request, env, checkAccount);
+      if (pathname === WORLDS_SESSION_STATUS_PATH)
+        return handleWorldsSessionStatus(request, env, now);
+      if (pathname === ROOM_SOCKET_PATH) {
+        if (request.headers.get('upgrade')?.toLowerCase() === 'websocket') {
+          const account = hallAccount(request, env, now);
+          const offered = request.headers
+            .get('sec-websocket-protocol')
+            ?.split(',')
+            .map((value) => value.trim());
+          if (
+            origin !== WORLDS_APEX_ORIGIN ||
+            !account ||
+            offered?.length !== 2 ||
+            offered[0] !== ROOM_PROTOCOL ||
+            offered[1] !== account.binding
+          )
+            return new Response(null, { status: 401 });
+        }
+        return handleRoomUpgrade(request, env);
+      }
       if (pathname === LABS_SOCKET_PATH)
         return handleLabsRoomUpgrade(request, env, deps.verifyAccess);
       if (pathname === `${WORLDS_BASE_PATH}/api/build-info`) {

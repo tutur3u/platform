@@ -138,8 +138,14 @@ export function offer(root: string, current: Info) {
 export const slot = (root: string, expected: Pin) =>
   join(root, 'stage-' + expected.cdHash);
 
-export async function stage(root: string, current: Info, expected: Pin) {
-  const source = join(root, 'incoming', NAME);
+export async function stage(
+  root: string,
+  current: Info,
+  expected: Pin,
+  download: string
+) {
+  directory(download);
+  const source = join(download, NAME);
   compatible(current, await verify(source, expected), expected);
   const temp = await mkdtemp(join(root, '.copy-'));
   try {

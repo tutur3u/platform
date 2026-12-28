@@ -2,8 +2,9 @@ import { Database } from 'bun:sqlite';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
+import { checkData } from '../src/db/preflight';
 import { MIGRATIONS, openDatabase } from '../src/db/database';
-import { listBackups, restoreUpgradeDatabase } from '../src/db/upgrade-backup';
+import { backUpDatabase, listBackups, restoreUpgradeDatabase } from '../src/db/upgrade-backup';
 import { LumenError } from '../src/errors';
 import { factsForAsk } from '../src/facts/ask';
 import { factDate } from '../src/facts/dates';
@@ -81,11 +82,20 @@ describe('the change from format 22', () => {
     const rows = 'SELECT id, collection_id, data, created_at, updated_at, updated_by, deleted FROM records ORDER BY rowid';
     const before = db.query(rows).values();
     db.close();
-    const upgraded = openDatabase(databasePath(home.home));
+    const path = databasePath(home.home);
+    expect(checkData(path, true, false, handle => handle.query(rows).values())).toEqual(before);
+    const upgraded = openDatabase(path, undefined, () => backUpDatabase(home.home));
     expect(upgraded.query(rows).values()).toEqual(before);
     expect(upgraded.query('PRAGMA user_version').get()).toEqual({ user_version: MIGRATIONS.length });
     expect(upgraded.query('PRAGMA foreign_key_check').all()).toEqual([]);
     upgraded.close();
+    const [copy] = listBackups(home.home);
+    restoreUpgradeDatabase(home.home, join(home.home, 'backups', copy!.name));
+    const restored = new Database(path, { readonly: true });
+    try {
+      expect(restored.query('PRAGMA user_version').get()).toEqual({ user_version: from });
+      expect(restored.query(rows).values()).toEqual(before);
+    } finally { restored.close(); }
   });
 
   test('two starts at the same moment: the second finds the work done', () => {

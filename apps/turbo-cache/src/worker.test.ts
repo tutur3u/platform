@@ -215,7 +215,14 @@ describe('operation accounting', () => {
     expect(bucket.ops.get).toBe(4);
     expect(budget.fetches).toBe(4);
     expect(bucket.controlOps).toEqual({ get: 0, head: 0, put: 0 });
-    expect(storage.values.size).toBe(1);
+    expect([...storage.values.keys()].sort()).toEqual([
+      BUDGET_STORAGE_KEY,
+      'snapshot-operations-v1',
+    ]);
+    expect(await storage.get('snapshot-operations-v1')).toEqual({
+      month: '2026-10',
+      count: 5,
+    });
   });
 
   it('answers events and status without artifact operations or reservations', async () => {
@@ -353,4 +360,59 @@ it('pauses status and denies all storage access on future durable state', async 
   expect(await storage.get(BUDGET_STORAGE_KEY)).toEqual(future);
   expect(bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
   expect(bucket.controlOps).toEqual({ get: 0, head: 0, put: 0 });
+});
+
+it('checks pilot scope before budget access and charges each slot just once per method', async () => {
+  const url =
+    'https://cache.tuturuuu.com/v8/artifacts/7b15ce9feebc1a92062a1f8c7c2bc23ff1af9f5abd1f5c3c28a188376c39751d';
+  env.TURBO_CACHE_TOKENS = JSON.stringify([
+    {
+      id: 'pilot-' + clock.getTime() / 1000,
+      sha256: await sha256Hex(TOKENS.main),
+      read: ['pilot'],
+      write: 'pilot',
+    },
+  ]);
+  const send = (
+    method: string,
+    slot: string,
+    token: string = TOKENS.main,
+    endpoint = url
+  ) =>
+    handle(
+      new Request(endpoint, {
+        method,
+        headers: {
+          authorization: 'Bearer ' + token,
+          'x-snapshot-slot': slot,
+          'x-artifact-tag': 'c2lnbmF0dXJl',
+          'content-length': '4',
+        },
+        body: method === 'PUT' ? 'data' : undefined,
+      }),
+      env
+    );
+  expect((await send('GET', '0', 'wrong')).status).toBe(401);
+  for (const response of [
+    await send('HEAD', '0'),
+    await send('GET', '50'),
+    await send('GET', '-1'),
+    await send('GET', '0', TOKENS.main, url + 'x'),
+  ])
+    expect(response.status).toBe(403);
+  expect(budget.fetches).toBe(0);
+  expect((await send('PUT', '49')).status).toBe(202);
+  expect((await send('GET', '49')).status).toBe(200);
+  expect(budget.fetches).toBe(2);
+  for (const method of ['PUT', 'GET']) {
+    handle = createHandler({ deniedUntil: {}, now: () => clock });
+    expect((await send(method, '49')).headers.get('x-turbo-cache-denied')).toBe(
+      'duplicate'
+    );
+  }
+  expect(budget.fetches).toBe(4);
+  expect(bucket.ops).toEqual({ get: 1, head: 0, put: 1 });
+  clock = new Date(clock.getTime() + DAY_MS);
+  expect((await send('GET', '0')).status).toBe(403);
+  expect(budget.fetches).toBe(4);
 });

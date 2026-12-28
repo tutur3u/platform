@@ -1,6 +1,6 @@
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import type { RoomState } from '../../multiplayer/room-client.ts';
 import type { WorldsTranslator } from '../../i18n/messages.ts';
 import {
@@ -11,6 +11,7 @@ import {
   UsersIcon,
 } from '../shell/icons.tsx';
 import { EXPLORE_MOVE_STEP } from './explore-model.ts';
+import { type HallAccount, readHallAccount } from './explore-sign-in.ts';
 
 const MOVES = [
   {
@@ -49,7 +50,7 @@ type ExploreMultiplayerHudProps = {
   loginHref: string;
   /** Why the last move was not sent, if it was blocked. */
   notice?: string | null;
-  onJoin: () => void;
+  onJoin: (binding: string) => void;
   onLeave: () => void;
   onMove: (dx: number, dz: number) => void;
 };
@@ -63,6 +64,15 @@ export function ExploreMultiplayerHud({
   onLeave,
   onMove,
 }: ExploreMultiplayerHudProps) {
+  const [account, setAccount] = useState<
+    'idle' | 'checking' | 'failed' | HallAccount
+  >('idle');
+
+  async function checkAccount() {
+    setAccount('checking');
+    setAccount((await readHallAccount()) ?? 'failed');
+  }
+
   const inRoom = room.status === 'joining' || room.status === 'joined';
   const failed = room.status === 'expired' || room.status === 'unavailable';
   const hintId = useId();
@@ -111,14 +121,37 @@ export function ExploreMultiplayerHud({
           <Button type="button" variant="secondary" size="sm" onClick={onLeave}>
             {t('explore.hud.leave')}
           </Button>
+        ) : typeof account === 'string' ? (
+          <Button
+            type="button"
+            size="sm"
+            disabled={account === 'checking'}
+            onClick={checkAccount}
+          >
+            {account === 'checking'
+              ? t('explore.hud.checking')
+              : t('explore.hud.check_account')}
+          </Button>
         ) : (
-          <Button type="button" size="sm" onClick={onJoin}>
-            {room.status === 'unavailable'
-              ? t('explore.hud.retry')
-              : t('explore.hud.join')}
+          <Button
+            type="button"
+            size="sm"
+            className="h-auto max-w-full whitespace-normal break-all"
+            onClick={() => {
+              setAccount('idle');
+              onJoin(account.binding);
+            }}
+          >
+            {t('explore.hud.join', { account: account.label })}
           </Button>
         )}
       </div>
+
+      {account === 'failed' && (
+        <p role="alert" className="text-destructive text-sm">
+          {t('explore.hud.check_failed')}
+        </p>
+      )}
 
       {room.status === 'joined' && (
         <fieldset className="space-y-2" aria-describedby={hintId}>

@@ -1115,6 +1115,7 @@
         "label": "Teacher context",
         "placeholder": "For example: Focus on beginner-friendly explanations and include review questions after each module."
       },
+      "cost": "Creating a course uses AI credits: 100 for reading the file, plus more for writing the course, depending on its length. You're charged only once the course is saved.",
       "description": "Upload a PDF, Word document, or text file. AI will create structured modules, quizzes, and flashcards.",
       "dropzone": {
         "description": "PDF, Word (.docx), or plain text · max {maxSize} MB",

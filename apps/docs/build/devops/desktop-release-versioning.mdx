@@ -110,3 +110,44 @@ creation. Coverage: `release-version.test.mjs`, `publish.test.mjs`,
 
 See [Desktop Beta Distribution](/build/devops/desktop-beta-distribution) for
 package verification and signing requirements.
+
+## Private Canary updates
+
+The macOS Apple silicon Canary can check for an update from inside the app.
+The signed app must have a provisioned feed. A build without that configuration
+requires an assisted installation. Other channels do not use the private feed.
+Download, preparation, automatic installation and confirmation are separate
+preferences. All default to off. Choose automatic installation without confirmation
+only on an enrolled device whose owner has agreed to unattended restarts.
+
+The app checks the signed offer against its channel, device architecture,
+minimum installed build and expiry. It verifies the encrypted chunks and the
+decrypted archive, then checks the app signature and compatibility before staging.
+A staged download alone does not authorize installation. The offer must still
+be current, the app idle and ready to close, and the local service healthy.
+A successful launch must produce a matching startup receipt. Inspect the
+installed build and preserved local data before treating an update as delivered.
+If the exchange was attempted without a matching receipt, reconcile the app,
+backup and staging directory before another attempt. Never restore user data
+automatically.
+
+The receiver tests in `private-receiver.test.ts` and `private-update.test.ts`
+use fixtures. Verify the real signed update, withdrawal and rollback separately
+before enabling unattended delivery.
+
+### Isolated signing trial
+
+Use only a reviewed protected main revision on the first manual attempt.
+Select only `signed_trial` and supply the exact main commit. Leave the
+public version blank. The signing job checks the protected source, builds
+two minimal app versions with the Canary identifier and grants, and signs
+them without a provisioning profile or notarization key. A separate step
+uses an isolated file Keychain and a third signing identity. Both approved
+versions must read the same synthetic pair before and after macOS refuses the
+other identity. A lookup failure or a locked store fails the trial.
+
+Require a successful cleanup step even on failure. The trial publishes no
+artifact. Its own concurrency group keeps pending withdrawals and builds intact.
+Cleanup checks sibling signing inputs even if the trial directory is gone.
+The workflow test covers isolation and scheduling. Verify the packaged
+Electron module and the device's login Keychain separately before activation.

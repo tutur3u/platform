@@ -1,0 +1,61 @@
+name: Native engine verification
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full commit on main approved for this unsigned check
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: native-engine-verification
+  cancel-in-progress: false
+jobs:
+  unsigned:
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    env:
+      SOURCE: ${{ inputs.expected_sha }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Require the approved commit on main
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = tutur3u/platform
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          test "$SOURCE" = "$GITHUB_SHA"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: apps/lumen/app
+      - name: Check synthetic data and build the unsigned service
+        working-directory: apps/lumen/app
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -sm)" = 'Darwin arm64'
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          printf 'Source %s\n' "$SOURCE"
+          W=$(mktemp -d /private/tmp/native.XXXXXXXX)
+          mkdir "$W/home" "$W/tmp"
+          (
+            cd "$W"
+            curl -qfsSL --proto '=https' --proto-redir '=https' --max-time 180 https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip -o bun.zip
+            echo 'c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip' | shasum -a 256 -c -
+            unzip -q bun.zip bun-darwin-aarch64/bun
+            echo '0a2237cdcfa0d16ef501d9acca9f0026309ef348bea7393a64e8d1e3609565cc  bun-darwin-aarch64/bun' | shasum -a 256 -c -
+          )
+          clean=(/usr/bin/env -i "PATH=$W/bun-darwin-aarch64:$PATH" "HOME=$W/home" "TMPDIR=$W/tmp" "EXPECTED_SOURCE_COMMIT=$SOURCE" LUMEN_KEYCHAIN=off NO_COLOR=1)
+          "${clean[@]}" bun install --frozen-lockfile --ignore-scripts >"$W/install.log" 2>&1
+          "${clean[@]}" BUN_CONFIG_NO_INSTALL=1 BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 python3 release/service-check/check.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-engine-unsigned-test-${{ github.sha }}
+          path: |
+            apps/lumen/app/dist/service/lumen-darwin-arm64
+            apps/lumen/app/dist/service/lumen-darwin-arm64.json
+          if-no-files-found: error
+          retention-days: 3

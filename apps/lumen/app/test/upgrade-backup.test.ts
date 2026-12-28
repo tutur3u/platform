@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { expect, test } from 'bun:test';
-import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { backUpDatabase, pruneUpgradeBackups, restoreUpgradeDatabase } from '../src/db/upgrade-backup';
 import { databasePath } from '../src/paths';
@@ -54,4 +54,19 @@ test('the upgrade keeps five snapshots and leaves other files alone', () => {
   } finally {
     cleanup();
   }
+});
+
+test('a failed restore rename returns all sidecars intact', () => {
+  const { home, cleanup } = temporaryHome();
+  try {
+    const path = databasePath(home);
+    const backup = join(home, 'source.db');
+    new Database(backup, { create: true }).close();
+    mkdirSync(path);
+    const suffixes = ['-wal', '-shm', '-journal'];
+    for (const suffix of suffixes) writeFileSync(path + suffix, 'original' + suffix);
+    expect(() => restoreUpgradeDatabase(home, backup)).toThrow();
+    for (const suffix of suffixes) expect(readFileSync(path + suffix, 'utf8')).toBe('original' + suffix);
+    expect(existsSync(join(home, '.restore-pending'))).toBe(false);
+  } finally { cleanup(); }
 });

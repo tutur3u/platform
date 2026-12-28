@@ -5,7 +5,9 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../../../messages/en.json';
 import viMessages from '../../../../../messages/vi.json';
@@ -82,6 +84,42 @@ describe('ask-first logout', () => {
       expect(mocks.signOut).not.toHaveBeenCalled();
     }
   );
+
+  it('shows every button as not ready until the page can answer a press', async () => {
+    const page = <LogoutChoices target={target} email="fixture@example.test" />;
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(page);
+    document.body.append(container);
+    const buttons = within(container).getAllByRole('button');
+    const withoutDisabled = () =>
+      container.innerHTML.replaceAll(' disabled=""', '');
+    const serverPage = withoutDisabled();
+
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) {
+      expect(button.hasAttribute('disabled')).toBe(true);
+      fireEvent.click(button);
+    }
+
+    const onRecoverableError = vi.fn();
+    render(page, { container, hydrate: true, onRecoverableError });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(within(container).getAllByRole('button')).toEqual(buttons);
+    for (const button of buttons)
+      expect(button.hasAttribute('disabled')).toBe(false);
+    // Nothing else changes, so the page cannot jump.
+    expect(withoutDisabled()).toBe(serverPage);
+    expect(mocks.app).not.toHaveBeenCalled();
+    expect(mocks.browser).not.toHaveBeenCalled();
+    expect(mocks.push).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Log out of all of Tuturuuu' })
+    );
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/login'));
+    expect(mocks.browser).toHaveBeenCalledTimes(1);
+  });
 
   it('goes back to the registered app without changing any session', () => {
     view();
