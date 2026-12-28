@@ -3,6 +3,20 @@ const fs = require('node:fs');
 const { stripVTControlCharacters } = require('node:util');
 const { reportRows } = require('../e2e-satellite-cohorts');
 
+function assertMismatch(error) {
+  const message = stripVTControlCharacters(error.message);
+  const diagnostic = [message, error.stack, ...(error.log ?? [])].join('\n');
+  assert.doesNotMatch(
+    diagnostic,
+    /(?:browser|page|context|target|connection|session|worker).*?(?:closed|crash|disconnect|terminated|exited)|ECONN|ERR_NETWORK|out of memory|SIGKILL|SIGTERM|test timeout|execution context was destroyed/i
+  );
+  // Playwright may prepend a custom assertion description.
+  assert.match(message, /^(?:Error: )?expect\(.*?\)\.(?:not\.)?to[A-Z]/m);
+  const details = message.split('Call log:')[0];
+  assert.match(details, /^(?:- )?Expected(?:[: ]|$)/m);
+  assert.match(details, /^(?:\+ )?Received(?:[: ]|$)/m);
+}
+
 function evaluateNightly(plan, report, code) {
   assert.deepEqual(plan.errors, []);
   assert.deepEqual(report.errors, []);
@@ -19,24 +33,20 @@ function evaluateNightly(plan, report, code) {
         counts[test.status]++;
         const last = test.results.at(-1);
         assert.ok(last, 'Missing test result');
+        assert.ok(
+          test.expectedStatus === 'skipped' ||
+            test.results.some(
+              (attempt) => attempt.status !== 'skipped' || attempt.workerIndex >= 0
+            ),
+          'Unstarted test'
+        );
         for (const result of test.results) {
-          if (result.status === 'skipped') {
-            assert.ok(
-              test.expectedStatus === 'skipped' || result.workerIndex >= 0,
-              'Unstarted test'
-            );
-            continue;
-          }
+          if (result.status === 'skipped') continue;
           assert.ok(['passed', 'failed'].includes(result.status));
           executed++;
           if (result.status === 'failed') {
             assert.ok(result.errors.length > 0);
-            for (const error of result.errors) {
-              assert.match(
-                stripVTControlCharacters(error.message),
-                /^(?:Error: )?expect\(.*?\)\.(?:not\.)?to[A-Z]/
-              );
-            }
+            for (const error of result.errors) assertMismatch(error);
           }
         }
         if (test.status === 'unexpected') {

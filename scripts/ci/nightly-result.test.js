@@ -8,7 +8,12 @@ const { evaluateNightly, nightlyRun } = require('./nightly-result');
 function fixture() {
   const result = {
     status: 'failed',
-    errors: [{ message: 'Error: expect(locator).toBeVisible() failed' }],
+    errors: [
+      {
+        message:
+          'Error: expect(locator).toBeVisible() failed\nExpected: visible\nReceived: hidden',
+      },
+    ],
   };
   const entry = {
     projectName: 'chromium',
@@ -98,4 +103,29 @@ test('provisioning, stale or corrupt JSON and signals cannot pass', async (t) =>
   await invoke(failed(1));
   nightly.finish();
   assert.match(fs.readFileSync(summary, 'utf8'), /auth.spec.ts:15 login/);
+});
+
+test('custom descriptions preserve mismatches but nested browser failures block', () => {
+  const { plan, report, result } = fixture();
+  const error = result.errors[0];
+  error.message = 'Error: expected invitation\n\n' + error.message;
+  assert.equal(evaluateNightly(plan, report, 1).length, 1);
+  error.message += '\nCall log:\nTarget page, context or browser has been closed';
+  assert.throws(() => evaluateNightly(plan, report, 1));
+  error.message = 'Error: expect(locator).toBeVisible() failed';
+  assert.throws(() => evaluateNightly(plan, report, 1));
+});
+
+test('a serial skip requires a later execution unless explicitly skipped', () => {
+  const { plan, report, entry } = fixture();
+  entry.results = [{ status: 'skipped', workerIndex: -1 }];
+  entry.status = 'skipped';
+  report.stats.unexpected = 0;
+  report.stats.skipped = 1;
+  assert.throws(() => evaluateNightly(plan, report, 0), /Unstarted/);
+  entry.results.push({ status: 'passed', workerIndex: 1 });
+  entry.status = 'expected';
+  report.stats.skipped = 0;
+  report.stats.expected = 1;
+  assert.deepEqual(evaluateNightly(plan, report, 0), []);
 });
