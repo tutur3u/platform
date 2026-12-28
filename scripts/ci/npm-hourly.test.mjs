@@ -465,3 +465,35 @@ test('a newer source completes a partial publication after its dependency is vis
     ['independent', other],
   ]);
 });
+
+test('the thirtieth green candidate still verifies after two pending pushes', () => {
+  const ref = (i) => i.toString(16).padStart(40, '0');
+  const source = ref(32);
+  const api = (path) => {
+    if (path === 'commits/main') return { sha: ref(1) };
+    if (path.startsWith('git/commits/')) {
+      const candidate = path.split('/').at(-1);
+      return {
+        sha: candidate,
+        parents: [{ sha: ref(Number.parseInt(candidate, 16) + 1) }],
+      };
+    }
+    if (path.includes('/jobs?')) return { jobs: greenJobs() };
+    if (path.includes('release-sdk-package.yaml/runs'))
+      return { total_count: 0, workflow_runs: [] };
+    return {
+      workflow_runs: path.includes('head_sha=' + source)
+        ? [
+            {
+              head_sha: source,
+              id: 42,
+              status: 'completed',
+              conclusion: 'success',
+            },
+          ]
+        : [],
+    };
+  };
+  assert.equal(newestGreen(ref(3), api), source);
+  assert.equal(verifySource(source, api, 'release-sdk-package.yaml'), true);
+});
