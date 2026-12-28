@@ -168,6 +168,17 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
   assert.ok(existsSync(slot));
   offline.close();
   const next = start();
+  // A signed-out launch clears consent even though the encrypted slot remains.
+  assert.equal(next.canUse(), false);
+  const acceptAgain = async () => {
+    const reply = await next.ask('accept', {
+      agreed: true,
+      version: NOTICE_VERSION,
+    });
+    assert.ok(reply.ok);
+    assert.ok(next.canUse());
+  };
+  await acceptAgain();
   const beforeShortening = next.signal();
   next.changing();
   next.follow('one', Date.now() + 30000);
@@ -177,6 +188,10 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
   try {
     next.follow('one', clock + 1000);
     assert.ok(next.canUse());
+    time.mock.mockImplementation(() => clock + 999);
+    assert.ok(next.canUse());
+    time.mock.mockImplementation(() => clock + 1000);
+    assert.equal(next.canUse(), false);
     time.mock.mockImplementation(() => clock + 1001);
     assert.equal(next.canUse(), false);
     assert.ok(existsSync(slot));
@@ -196,6 +211,10 @@ test('explicit model load, streamed reply, restart, withdrawal and session renew
     assert.equal(next.canUse(), false);
     assert.ok(existsSync(slot));
     next.follow('one');
+    if (missing === null) {
+      assert.equal(next.canUse(), false);
+      await acceptAgain();
+    }
     assert.ok(next.canUse());
   }
   try {
