@@ -1,0 +1,149 @@
+'use client';
+
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  getWorkspaceCoursePost,
+  listWorkspaceCourseIndicators,
+  listWorkspaceCourseMembers,
+  saveWorkspaceCoursePostResults,
+  type TeachGradebook,
+  type TeachIndicatorValueChange,
+  type TeachPostDetail,
+  type TeachPostResult,
+  updateWorkspaceCourseIndicators,
+} from '@tuturuuu/internal-api';
+import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
+
+export interface Student {
+  id: string;
+  name: string;
+}
+
+export const gradebookKey = (wsId: string, courseId: string) =>
+  ['teach-indicators', wsId, courseId] as const;
+export const postsKey = (wsId: string, courseId: string) =>
+  ['teach-posts', wsId, courseId] as const;
+/** Every save of marks and feedback in a class, for the status line. */
+export const markingKey = (courseId: string) =>
+  ['teach-marking', courseId] as const;
+
+/** The class list, without teachers and archived contacts. */
+export function useStudents(wsId: string, courseId: string) {
+  return useQuery({
+    queryFn: () => listWorkspaceCourseMembers(wsId, courseId),
+    queryKey: ['teach-course-members', wsId, courseId],
+    select: ({ data }): Student[] =>
+      data
+        .filter((member) => member.role === 'STUDENT' && !member.archived)
+        .map((member) => ({
+          id: member.id,
+          name: resolveUserFullName(member),
+        })),
+  });
+}
+
+export function useGradebook(wsId: string, courseId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = gradebookKey(wsId, courseId);
+  const query = useQuery({
+    queryFn: () => listWorkspaceCourseIndicators(wsId, courseId),
+    queryKey,
+  });
+  const { mutateAsync } = useMutation({
+    mutationFn: (change: TeachIndicatorValueChange) =>
+      updateWorkspaceCourseIndicators(wsId, courseId, [change]),
+    mutationKey: markingKey(courseId),
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: markingKey(courseId) }) === 1) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    },
+    // One at a time, so an older save never lands on top of a newer one.
+    scope: { id: markingKey(courseId).join() },
+  });
+
+  /** Shows the change at once and saves it. */
+  const save = (change: TeachIndicatorValueChange) => {
+    void queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData<TeachGradebook>(queryKey, (gradebook) => {
+      if (!gradebook) return gradebook;
+      const isSame = (mark: TeachIndicatorValueChange) =>
+        mark.user_id === change.user_id &&
+        mark.indicator_id === change.indicator_id;
+      const before = gradebook.values.find(isSame);
+      return {
+        ...gradebook,
+        values: [
+          ...gradebook.values.filter((mark) => !isSame(mark)),
+          { feedback: null, value: null, ...before, ...change },
+        ],
+      };
+    });
+    return mutateAsync(change);
+  };
+
+  return { query, save };
+}
+
+const NO_RESULT: Omit<TeachPostResult, 'user_id'> = {
+  approval_status: 'PENDING',
+  homework_results: {},
+  is_completed: false,
+  notes: null,
+};
+
+export function resultOf(
+  detail: TeachPostDetail | undefined,
+  userId: string
+): TeachPostResult {
+  return (
+    detail?.results.find((result) => result.user_id === userId) ?? {
+      ...NO_RESULT,
+      user_id: userId,
+    }
+  );
+}
+
+export function usePostMarking(wsId: string, courseId: string, postId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = [...postsKey(wsId, courseId), 'detail', postId] as const;
+  const query = useQuery({
+    queryFn: () => getWorkspaceCoursePost(wsId, courseId, postId),
+    queryKey,
+  });
+  const { mutateAsync } = useMutation({
+    mutationFn: ({ approval_status: _status, ...result }: TeachPostResult) =>
+      saveWorkspaceCoursePostResults(wsId, courseId, postId, [result]),
+    mutationKey: markingKey(courseId),
+    onSettled: () => {
+      if (queryClient.isMutating({ mutationKey: markingKey(courseId) }) === 1) {
+        void queryClient.invalidateQueries({
+          queryKey: postsKey(wsId, courseId),
+        });
+      }
+    },
+    scope: { id: markingKey(courseId).join() },
+  });
+
+  /** Shows the change at once and saves the student's whole result. */
+  const save = (
+    userId: string,
+    change: Partial<Omit<TeachPostResult, 'user_id'>>
+  ) => {
+    void queryClient.cancelQueries({ queryKey });
+    const detail = queryClient.getQueryData<TeachPostDetail>(queryKey);
+    const next = { ...resultOf(detail, userId), ...change };
+    if (detail) {
+      queryClient.setQueryData<TeachPostDetail>(queryKey, {
+        ...detail,
+        results: [
+          ...detail.results.filter((result) => result.user_id !== userId),
+          next,
+        ],
+      });
+    }
+    return mutateAsync(next);
+  };
+
+  return { query, save };
+}

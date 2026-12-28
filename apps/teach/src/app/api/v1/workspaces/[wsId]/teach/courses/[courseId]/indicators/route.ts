@@ -7,6 +7,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
+import { TEACH_MARKING } from '@/lib/teach-course-request';
 
 const RouteParamsSchema = z.object({
   courseId: z.guid(),
@@ -16,19 +17,38 @@ const RouteParamsSchema = z.object({
 const CreateIndicatorSchema = z.object({
   factor: z.number().positive().optional(),
   is_weighted: z.boolean().optional(),
-  name: z.string().trim().min(1).max(255),
+  name: z.string().trim().min(1).max(128),
   unit: z.string().trim().max(64).optional(),
 });
 
 const UpdateIndicatorValuesSchema = z
   .array(
-    z.object({
-      indicator_id: z.guid(),
-      user_id: z.guid(),
-      value: z.number().nullable(),
-    })
+    z
+      .object({
+        feedback: z
+          .string()
+          .trim()
+          .max(2000)
+          .transform((text) => text || null)
+          .nullable()
+          .optional(),
+        indicator_id: z.guid(),
+        user_id: z.guid(),
+        value: z.number().nullable().optional(),
+      })
+      .refine(
+        (entry) => entry.value !== undefined || entry.feedback !== undefined
+      )
   )
-  .max(500);
+  .max(500)
+  .refine(
+    (entries) =>
+      new Set(entries.map((entry) => `${entry.user_id}:${entry.indicator_id}`))
+        .size === entries.length
+  );
+
+const PAGE_SIZE = 1000;
+const REMOVED_DAYS = 30;
 
 type UpdateIndicatorValue = z.infer<typeof UpdateIndicatorValuesSchema>[number];
 type IndicatorValueTargetValidationIssue = 'invalid-indicator' | 'invalid-user';
@@ -87,6 +107,37 @@ async function validateIndicatorValueTargets({
   return null;
 }
 
+/** Every mark of a class; the API answers at most `PAGE_SIZE` rows at once. */
+async function listMarks(db: TypedSupabaseClient, courseId: string) {
+  const marks: {
+    feedback: string | null;
+    indicator_id: string;
+    user_id: string;
+    value: number | null;
+  }[] = [];
+  for (;;) {
+    const { data, error } = await db
+      .from('user_indicators')
+      .select(
+        'user_id, indicator_id, value, feedback, user_group_metrics!inner(group_id)'
+      )
+      .eq('user_group_metrics.group_id', courseId)
+      .order('user_id')
+      .order('indicator_id')
+      .range(marks.length, marks.length + PAGE_SIZE - 1);
+    if (error) return { data: null, error };
+    marks.push(
+      ...data.map(({ feedback, indicator_id, user_id, value }) => ({
+        feedback,
+        indicator_id,
+        user_id,
+        value,
+      }))
+    );
+    if (data.length < PAGE_SIZE) return { data: marks, error: null };
+  }
+}
+
 export const GET = withSessionAuth(
   async (
     _request,
@@ -122,18 +173,27 @@ export const GET = withSessionAuth(
       );
     }
 
-    const [metricsResult, valuesResult] = await Promise.all([
+    const canDelete = access.can('delete_user_groups_scores');
+    const [metricsResult, valuesResult, removedResult] = await Promise.all([
       access.sbAdmin
         .from('user_group_metrics')
         .select('id, name, factor, unit, is_weighted, created_at')
         .eq('group_id', parsedParams.data.courseId)
         .order('created_at', { ascending: true }),
-      access.sbAdmin
-        .from('user_indicators')
-        .select(
-          'user_id, indicator_id, value, user_group_metrics!inner(group_id)'
-        )
-        .eq('user_group_metrics.group_id', parsedParams.data.courseId),
+      listMarks(access.sbAdmin, parsedParams.data.courseId),
+      canDelete
+        ? access.sbAdmin
+            .schema('private')
+            .from('removed_user_group_metrics')
+            .select('id, name, removed_at')
+            .eq('group_id', parsedParams.data.courseId)
+            .gte(
+              'removed_at',
+              new Date(Date.now() - REMOVED_DAYS * 86_400_000).toISOString()
+            )
+            .order('removed_at', { ascending: false })
+            .limit(50)
+        : { data: [], error: null },
     ]);
 
     if (metricsResult.error) {
@@ -156,13 +216,25 @@ export const GET = withSessionAuth(
       );
     }
 
+    if (removedResult.error) {
+      console.error('Failed to fetch removed Teach indicators', {
+        error: removedResult.error,
+      });
+      return NextResponse.json(
+        { message: 'Error fetching removed indicators' },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json({
       indicators: metricsResult.data ?? [],
-      values: (valuesResult.data ?? []).map((value) => ({
-        indicator_id: value.indicator_id,
-        user_id: value.user_id,
-        value: value.value,
-      })),
+      permissions: {
+        create: access.can('create_user_groups_scores'),
+        delete: canDelete,
+        update: access.can('update_user_groups_scores'),
+      },
+      removed: removedResult.data,
+      values: valuesResult.data,
     });
   },
   {
@@ -348,14 +420,27 @@ export const PATCH = withSessionAuth(
       wsId: access.normalizedWsId,
     });
 
-    const { error } = await access.sbAdmin.from('user_indicators').upsert(
-      parsedBody.data.map((value) => ({
-        creator_id: actorId,
-        indicator_id: value.indicator_id,
-        user_id: value.user_id,
-        value: value.value,
-      }))
+    // One write needs the same columns in every row, so rows that leave a field
+    // out are written apart and keep what is saved there.
+    const batches = new Map<string, UpdateIndicatorValue[]>();
+    for (const { feedback, indicator_id, user_id, value } of parsedBody.data) {
+      const row = {
+        indicator_id,
+        user_id,
+        ...(feedback === undefined ? {} : { feedback }),
+        ...(value === undefined ? {} : { value }),
+      };
+      const columns = Object.keys(row).join();
+      batches.set(columns, [...(batches.get(columns) ?? []), row]);
+    }
+    const saved = await Promise.all(
+      [...batches.values()].map((rows) =>
+        access.sbAdmin
+          .from('user_indicators')
+          .upsert(rows.map((row) => ({ ...row, creator_id: actorId })))
+      )
     );
+    const error = saved.find((result) => result.error)?.error;
 
     if (error) {
       console.error('Failed to save Teach indicator values', { error });
@@ -367,8 +452,5 @@ export const PATCH = withSessionAuth(
 
     return NextResponse.json({ message: 'success' });
   },
-  {
-    allowAppSessionAuth: { targetApp: 'teach' },
-    rateLimit: { maxRequests: 60, windowMs: 60000 },
-  }
+  TEACH_MARKING
 );

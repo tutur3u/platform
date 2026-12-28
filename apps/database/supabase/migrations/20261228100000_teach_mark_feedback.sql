@@ -1,0 +1,250 @@
+-- Teachers write feedback beside each gradebook mark, and can take back the
+-- removal of a gradebook column for 30 days.
+set local lock_timeout = '2s';
+set local statement_timeout = '15s';
+
+-- Feedback sits on the mark, so it is moved, merged and removed with it. It is
+-- for staff only: a guardian reads the copy staff share, and signed-in clients
+-- cannot select the column.
+alter table public.user_indicators
+  add column feedback text,
+  add constraint user_indicators_feedback_check
+    check (btrim(feedback) <> '' and char_length(feedback) <= 2000) not valid;
+revoke select on table public.user_indicators from anon, authenticated;
+grant select (user_id, indicator_id, value, creator_id, created_at)
+  on table public.user_indicators to authenticated;
+
+-- One place holds the draft comment on a gradebook mark. Drafts written in the
+-- Parent Portal move to their marks; the table keeps the drafts on tests.
+update public.user_indicators mark
+set feedback = note.comment
+from private.parent_portal_exam_comments note
+join public.workspace_user_linked_users link
+  on link.platform_user_id = note.student_id and link.ws_id = note.ws_id
+where note.metric_id = mark.indicator_id and link.virtual_user_id = mark.user_id;
+
+delete from private.parent_portal_exam_comments note
+using public.workspace_user_linked_users link, public.user_indicators mark
+where link.platform_user_id = note.student_id and link.ws_id = note.ws_id
+  and mark.indicator_id = note.metric_id and mark.user_id = link.virtual_user_id;
+
+alter table private.parent_portal_exam_comments
+  rename to parent_portal_attempt_comments;
+
+-- Every draft comment on a test or mark, by the account of the student.
+create view private.parent_portal_exam_comments
+with (security_invoker = true) as
+  select note.ws_id, note.student_id, note.attempt_id, null::uuid as metric_id, note.comment
+  from private.parent_portal_attempt_comments note
+  where note.attempt_id is not null
+  union all
+  select metric.ws_id, link.platform_user_id, null::uuid, metric.id, mark.feedback
+  from public.user_indicators mark
+  join public.user_group_metrics metric on metric.id = mark.indicator_id
+  join public.workspace_user_linked_users link
+    on link.virtual_user_id = mark.user_id and link.ws_id = metric.ws_id
+  where mark.feedback is not null;
+revoke all on table private.parent_portal_exam_comments
+  from public, anon, authenticated, service_role;
+
+-- Save or clear the draft comment on one test or mark of one verified family.
+-- A blank comment clears it. No guardian reads the draft.
+create or replace function private.staff_parent_portal_comment(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid,
+  p_kind text, p_source_id uuid, p_comment text
+) returns text
+language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  family private.parent_portal_verifications%rowtype;
+  cleaned text := nullif(btrim(p_comment), '');
+begin
+  if p_kind is null or p_kind not in ('attempt', 'metric') or p_source_id is null
+     or char_length(cleaned) > 2000 then
+    raise exception 'parent_portal_items_invalid' using errcode = '22023';
+  end if;
+  if private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
+    raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
+  end if;
+  select * into family from private.parent_portal_verifications
+  where id = p_verification_id and partner = p_partner and ws_id = p_ws_id
+    and revoked_at is null
+  for update;
+  if not found then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  end if;
+  if p_actor is null or p_actor in (family.parent_id, family.student_id) then
+    raise exception 'parent_portal_self_publication' using errcode = '42501';
+  end if;
+  if not private.parent_portal_family_ready(family.id) then
+    raise exception 'parent_portal_family_unavailable' using errcode = '55000';
+  end if;
+  if not exists (
+    select 1 from private.staff_parent_portal_preview(p_partner, p_ws_id, p_verification_id) p
+    where p.kind = p_kind and p.source_id = p_source_id and p.release_state <> 'unavailable'
+  ) then
+    raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
+  end if;
+
+  if p_kind = 'metric' then
+    update public.user_indicators mark set feedback = cleaned
+    where mark.indicator_id = p_source_id and mark.user_id = family.contact_id;
+  elsif cleaned is null then
+    delete from private.parent_portal_attempt_comments c
+    where c.student_id = family.student_id and c.attempt_id = p_source_id;
+  else
+    insert into private.parent_portal_attempt_comments
+      (ws_id, student_id, attempt_id, comment, updated_by)
+    values (p_ws_id, family.student_id, p_source_id, cleaned, p_actor)
+    on conflict (attempt_id, student_id) do update
+      set comment = excluded.comment, updated_by = excluded.updated_by,
+        updated_at = statement_timestamp();
+  end if;
+  return cleaned;
+end;
+$$;
+
+-- A removed gradebook column with its marks, feedback and categories. The
+-- column itself is gone from the gradebook, so no reader can still show it.
+create table private.removed_user_group_metrics (
+  id uuid primary key,
+  ws_id uuid not null references public.workspaces(id) on delete cascade,
+  group_id uuid not null references public.workspace_user_groups(id) on delete cascade,
+  name text not null,
+  removed_by uuid references public.users(id) on delete set null,
+  removed_at timestamptz not null default statement_timestamp(),
+  content jsonb not null
+);
+create index removed_user_group_metrics_group_idx
+  on private.removed_user_group_metrics (group_id, removed_at desc);
+create index removed_user_group_metrics_ws_idx on private.removed_user_group_metrics (ws_id);
+create index removed_user_group_metrics_removed_by_idx on private.removed_user_group_metrics (removed_by);
+create index removed_user_group_metrics_removed_at_idx on private.removed_user_group_metrics (removed_at);
+alter table private.removed_user_group_metrics enable row level security;
+revoke all on table private.removed_user_group_metrics
+  from public, anon, authenticated, service_role;
+grant select on table private.removed_user_group_metrics to service_role;
+
+-- Remove one column of one class and keep it for 30 days. What was shared with
+-- guardians ends with it. False when the class has no such column.
+create function private.remove_user_group_metric(
+  p_ws_id uuid, p_group_id uuid, p_metric_id uuid, p_actor uuid
+) returns boolean
+language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  metric public.user_group_metrics%rowtype;
+begin
+  delete from private.removed_user_group_metrics r
+  where r.removed_at < statement_timestamp() - interval '30 days';
+
+  -- The lock waits for marks being saved now, so none is lost.
+  select * into metric from public.user_group_metrics m
+  where m.id = p_metric_id and m.ws_id = p_ws_id and m.group_id = p_group_id
+  for update;
+  if not found then
+    return false;
+  end if;
+
+  insert into private.removed_user_group_metrics (id, ws_id, group_id, name, removed_by, content)
+  values (metric.id, metric.ws_id, metric.group_id, metric.name, p_actor, jsonb_build_object(
+    'metric', to_jsonb(metric),
+    'marks', coalesce((select jsonb_agg(to_jsonb(mark)) from public.user_indicators mark
+      where mark.indicator_id = metric.id), '[]'::jsonb),
+    'categories', coalesce((select jsonb_agg(link.category_id)
+      from private.user_group_metric_category_links link
+      where link.metric_id = metric.id), '[]'::jsonb)));
+  delete from public.user_group_metrics m where m.id = metric.id;
+  return true;
+end;
+$$;
+
+-- Put a removed column back with the marks of the students who still exist. It
+-- is not shared with guardians again. False when there is nothing to restore.
+create function private.restore_user_group_metric(
+  p_ws_id uuid, p_group_id uuid, p_metric_id uuid
+) returns boolean
+language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  saved jsonb;
+begin
+  delete from private.removed_user_group_metrics r
+  where r.id = p_metric_id and r.ws_id = p_ws_id and r.group_id = p_group_id
+    and r.removed_at >= statement_timestamp() - interval '30 days'
+  returning r.content into saved;
+  if saved is null then
+    return false;
+  end if;
+
+  insert into public.user_group_metrics
+    (id, name, unit, ws_id, created_at, factor, group_id, is_weighted)
+  select m.id, m.name, m.unit, p_ws_id, m.created_at, m.factor, p_group_id, m.is_weighted
+  from jsonb_populate_record(null::public.user_group_metrics, saved -> 'metric') m;
+  insert into public.user_indicators
+    (user_id, indicator_id, value, creator_id, created_at, feedback)
+  select mark.user_id, p_metric_id, mark.value,
+    (select c.id from public.workspace_users c where c.id = mark.creator_id),
+    mark.created_at, mark.feedback
+  from jsonb_populate_recordset(null::public.user_indicators, saved -> 'marks') mark
+  join public.workspace_users student on student.id = mark.user_id and student.ws_id = p_ws_id;
+  insert into private.user_group_metric_category_links (category_id, metric_id)
+  select category.id, p_metric_id
+  from jsonb_array_elements_text(saved -> 'categories') kept(id)
+  join private.user_group_metric_categories category on category.id = kept.id::uuid;
+  return true;
+end;
+$$;
+
+-- How many current students of a class have a result for each of its posts. A
+-- post with marks counts a student once every marked item has a score.
+create function private.user_group_post_marking_progress(p_group_id uuid)
+returns table (post_id uuid, marked bigint)
+language sql stable security definer
+set search_path = pg_catalog, pg_temp
+as $$
+  select post.id, count(result.user_id)
+  from private.user_group_posts post
+  cross join lateral (
+    select array_agg(item ->> 'id') as ids
+    from jsonb_array_elements(post.homework_content) item
+    where jsonb_typeof(item -> 'max_score') = 'number'
+  ) scored
+  left join lateral (
+    select done.user_id
+    from private.user_group_post_checks done
+    join public.workspace_user_groups_users member
+      on member.group_id = post.group_id and member.user_id = done.user_id
+      and member.role = 'STUDENT'
+    join public.workspace_users student on student.id = member.user_id and not student.archived
+    where done.post_id = post.id
+      and case when scored.ids is null
+        then done.is_completed or nullif(btrim(done.notes), '') is not null
+        else not exists (
+          select 1 from unnest(scored.ids) item(id)
+          where jsonb_typeof(done.homework_results -> item.id -> 'score') is distinct from 'number')
+        end
+  ) result on true
+  where post.group_id = p_group_id
+  group by post.id
+$$;
+
+revoke all on function
+  private.staff_parent_portal_comment(text, uuid, uuid, uuid, text, uuid, text),
+  private.remove_user_group_metric(uuid, uuid, uuid, uuid),
+  private.restore_user_group_metric(uuid, uuid, uuid),
+  private.user_group_post_marking_progress(uuid)
+  from public, anon, authenticated, service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_comment(text,uuid,uuid,uuid,text,uuid,text) review=service-role-parent-portal-staff-write
+grant execute on function
+  private.staff_parent_portal_comment(text, uuid, uuid, uuid, text, uuid, text)
+  to service_role;
+-- tuturuuu: reviewed(function-grant): private.remove_user_group_metric(uuid,uuid,uuid,uuid) review=service-role-teach-gradebook-write
+grant execute on function private.remove_user_group_metric(uuid, uuid, uuid, uuid) to service_role;
+-- tuturuuu: reviewed(function-grant): private.restore_user_group_metric(uuid,uuid,uuid) review=service-role-teach-gradebook-write
+grant execute on function private.restore_user_group_metric(uuid, uuid, uuid) to service_role;
+-- tuturuuu: reviewed(function-grant): private.user_group_post_marking_progress(uuid) review=service-role-teach-gradebook-read
+grant execute on function private.user_group_post_marking_progress(uuid) to service_role;

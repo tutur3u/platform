@@ -1,0 +1,179 @@
+import { NextRequest } from 'next/server';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+const id = (n: number) =>
+  `11111111-1111-4111-8111-${String(n).padStart(12, '0')}`;
+const POST = id(1);
+const COURSE = id(2);
+const ITEM = id(3);
+const AN = id(4);
+const BINH = id(5);
+const OUTSIDER = id(6);
+
+const state = vi.hoisted(() => ({
+  can: true,
+  deleted: [] as string[],
+  emailed: [] as string[],
+  members: [] as string[],
+  saved: [] as Record<string, unknown>[],
+  written: [] as Record<string, unknown>[],
+}));
+
+/** The few query calls the route makes, over the rows in `state`. */
+function table(name: string) {
+  let wanted: string[] = [];
+  let mode: 'delete' | 'read' = 'read';
+  const rows = () => {
+    if (name === 'user_group_posts') {
+      return [
+        {
+          homework_content: [
+            { description: null, id: ITEM, max_score: 10, title: 'Essay' },
+          ],
+          id: POST,
+        },
+      ];
+    }
+    if (name === 'workspace_user_groups_users') {
+      return state.members
+        .filter((user_id) => wanted.includes(user_id))
+        .map((user_id) => ({ user_id }));
+    }
+    if (name !== 'user_group_post_checks') return [];
+    const found = state.saved.filter((row) =>
+      wanted.includes(String(row.user_id))
+    );
+    if (mode === 'read') return found;
+    const gone = found.filter(
+      (row) => !state.emailed.includes(String(row.user_id))
+    );
+    state.deleted.push(...gone.map((row) => String(row.user_id)));
+    return gone;
+  };
+  const query: Record<string, unknown> = {
+    delete: () => {
+      mode = 'delete';
+      return query;
+    },
+    in: (column: string, values: string[]) => {
+      if (column === 'user_id') wanted = values;
+      return query;
+    },
+    insert: async () => ({ error: null }),
+    maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
+    single: async () => ({ data: rows()[0], error: null }),
+    then: (resolve: (value: unknown) => unknown) =>
+      Promise.resolve({ data: rows(), error: null }).then(resolve),
+    upsert: async (values: Record<string, unknown>[]) => {
+      state.written.push(...values);
+      return { error: null };
+    },
+  };
+  for (const call of ['eq', 'is', 'returns', 'select', 'update']) {
+    query[call] = () => query;
+  }
+  return query;
+}
+
+vi.mock('@/lib/api-auth', () => ({
+  withSessionAuth:
+    (handler: (...args: unknown[]) => Promise<Response>) =>
+    (request: NextRequest) =>
+      handler(
+        request,
+        { user: { id: id(9) } },
+        { courseId: COURSE, postId: POST, wsId: 'center' }
+      ),
+}));
+vi.mock('@tuturuuu/education-core/teach/api', () => ({
+  requireTeachWorkspaceAccess: async () => {
+    const db = { from: table };
+    return {
+      can: (permission: string) => permission !== 'approve_posts' || state.can,
+      normalizedWsId: id(8),
+      sbAdmin: { ...db, schema: () => db },
+      userId: id(9),
+    };
+  },
+  validateTeachCourse: async () => ({ id: COURSE }),
+}));
+
+const result = (
+  user_id: string,
+  score: number | null,
+  notes: string | null = null
+) => ({
+  homework_results: { [ITEM]: { completed: score !== null, score } },
+  is_completed: false,
+  notes,
+  user_id,
+});
+async function save(...results: object[]) {
+  const { PUT } = await import('./route');
+  const response = await PUT(
+    new NextRequest('http://localhost/results', {
+      body: JSON.stringify(results),
+      method: 'PUT',
+    })
+  );
+  return response.status;
+}
+
+beforeEach(() => {
+  Object.assign(state, {
+    can: true,
+    deleted: [],
+    emailed: [],
+    members: [AN, BINH],
+    saved: [],
+    written: [],
+  });
+});
+
+it('saves a mark as homework done, waiting for approval', async () => {
+  expect(await save(result(AN, 8, ' Good. '))).toBe(200);
+  expect(state.written).toEqual([
+    {
+      homework_results: { [ITEM]: { completed: true, score: 8 } },
+      is_completed: true,
+      notes: 'Good.',
+      post_id: POST,
+      user_id: AN,
+    },
+  ]);
+});
+
+it('ends an approval when someone who cannot approve changes the mark', async () => {
+  state.can = false;
+  state.saved = [{ ...result(AN, 7), approval_status: 'APPROVED' }];
+  expect(await save(result(AN, 8))).toBe(200);
+  expect(state.written[0]).toMatchObject({
+    approval_status: 'PENDING',
+    approved_by: null,
+  });
+});
+
+it('refuses a mark above the maximum before it removes anything', async () => {
+  state.saved = [result(BINH, 5)];
+  expect(await save(result(AN, 11), result(BINH, null))).toBe(400);
+  expect(state.deleted).toEqual([]);
+  expect(state.written).toEqual([]);
+});
+
+it('refuses someone who is not in the class', async () => {
+  expect(await save(result(OUTSIDER, 8))).toBe(400);
+  expect(state.written).toEqual([]);
+});
+
+it('removes a cleared result, but keeps one that was emailed', async () => {
+  state.saved = [result(AN, 5), result(BINH, 5)];
+  state.emailed = [BINH];
+  expect(await save(result(AN, null), result(BINH, null))).toBe(200);
+  expect(state.deleted).toEqual([AN]);
+  expect(state.written).toMatchObject([{ is_completed: false, user_id: BINH }]);
+});
+
+it('does not save a result for a student who has none', async () => {
+  expect(await save(result(AN, null))).toBe(200);
+  expect(state.written).toEqual([]);
+});

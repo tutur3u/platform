@@ -1,0 +1,102 @@
+-- Feedback on gradebook marks, and removing and restoring a gradebook column.
+-- Synthetic data only; rolls back.
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select no_plan();
+select set_config('request.jwt.claims', '{}', true);
+
+create function pg_temp.pid(n integer) returns uuid
+language sql immutable strict as $$
+  select ('a78d0000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
+$$;
+
+select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
+from (values ('anon'), ('authenticated')) roles(r)
+cross join (values ('private.remove_user_group_metric(uuid,uuid,uuid,uuid)'),
+  ('private.restore_user_group_metric(uuid,uuid,uuid)'),
+  ('private.user_group_post_marking_progress(uuid)')) fns(f);
+select ok(not has_column_privilege(r::name, 'public.user_indicators', 'feedback', 'select'),
+  r || ' cannot read feedback')
+from (values ('anon'), ('authenticated')) roles(r);
+select ok(has_column_privilege('authenticated', 'public.user_indicators', 'value', 'select'),
+  'a mark stays readable under its row policy');
+select ok(not has_table_privilege(r::name, t, 'select'), r || ' cannot read ' || t)
+from (values ('anon'), ('authenticated')) roles(r)
+cross join (values ('private.removed_user_group_metrics'),
+  ('private.parent_portal_exam_comments'), ('private.parent_portal_attempt_comments')) tables(t);
+
+insert into auth.users (id, email) values (pg_temp.pid(1), 'teach-feedback-owner@example.test');
+insert into public.workspaces (id, name, creator_id) values
+  (pg_temp.pid(10), 'Feedback center', pg_temp.pid(1)),
+  (pg_temp.pid(11), 'Other center', pg_temp.pid(1));
+insert into public.workspace_users (id, ws_id, full_name, archived) values
+  (pg_temp.pid(20), pg_temp.pid(10), 'First pupil', false),
+  (pg_temp.pid(21), pg_temp.pid(10), 'Second pupil', false),
+  (pg_temp.pid(22), pg_temp.pid(10), 'Archived pupil', true),
+  (pg_temp.pid(23), pg_temp.pid(10), 'Teacher', false);
+insert into public.workspace_user_groups (id, ws_id, name) values
+  (pg_temp.pid(30), pg_temp.pid(10), 'Class'), (pg_temp.pid(31), pg_temp.pid(10), 'Other class');
+insert into public.workspace_user_groups_users (group_id, user_id, role) values
+  (pg_temp.pid(30), pg_temp.pid(20), 'STUDENT'), (pg_temp.pid(30), pg_temp.pid(21), 'STUDENT'),
+  (pg_temp.pid(30), pg_temp.pid(22), 'STUDENT'), (pg_temp.pid(30), pg_temp.pid(23), 'TEACHER');
+insert into public.user_group_metrics (id, ws_id, group_id, name, unit, factor)
+values (pg_temp.pid(40), pg_temp.pid(10), pg_temp.pid(30), 'Unit 6', 'points', 2);
+insert into public.user_indicators (user_id, indicator_id, value, creator_id, feedback) values
+  (pg_temp.pid(20), pg_temp.pid(40), 8.5, pg_temp.pid(23), 'Clear progress.'),
+  (pg_temp.pid(21), pg_temp.pid(40), null, null, 'Was away.');
+
+select throws_ok($$update public.user_indicators set feedback = '  '
+  where indicator_id = pg_temp.pid(40)$$, '23514', null, 'blank feedback is refused');
+select throws_ok($$update public.user_indicators set feedback = repeat('x', 2001)
+  where indicator_id = pg_temp.pid(40)$$, '23514', null, 'feedback has a limit');
+
+select is(private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(31), pg_temp.pid(40), pg_temp.pid(1)),
+  false, 'a column of another class is not removed');
+select is(private.remove_user_group_metric(pg_temp.pid(11), pg_temp.pid(30), pg_temp.pid(40), pg_temp.pid(1)),
+  false, 'a column of another workspace is not removed');
+select is(private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40), pg_temp.pid(1)),
+  true, 'the column is removed');
+select is((select count(*)::int from public.user_indicators where indicator_id = pg_temp.pid(40)), 0,
+  'its marks leave the gradebook');
+select is(private.restore_user_group_metric(pg_temp.pid(11), pg_temp.pid(30), pg_temp.pid(40)),
+  false, 'another workspace cannot restore it');
+
+-- The second pupil leaves the workspace before the column comes back.
+delete from public.workspace_users where id = pg_temp.pid(21);
+select is(private.restore_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40)),
+  true, 'the column is restored');
+select results_eq($$select name, unit, factor::int from public.user_group_metrics where id = pg_temp.pid(40)$$,
+  $$values ('Unit 6', 'points', 2)$$, 'with its settings');
+select results_eq($$select user_id, value, creator_id, feedback from public.user_indicators
+  where indicator_id = pg_temp.pid(40)$$,
+  $$values (pg_temp.pid(20), 8.5::numeric, pg_temp.pid(23), 'Clear progress.')$$,
+  'with the marks and feedback of pupils who still exist');
+select is(private.restore_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40)),
+  false, 'it is restored once');
+
+select private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40), pg_temp.pid(1));
+update private.removed_user_group_metrics set removed_at = statement_timestamp() - interval '31 days'
+where id = pg_temp.pid(40);
+select is(private.restore_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(40)),
+  false, 'a column cannot be restored after 30 days');
+select private.remove_user_group_metric(pg_temp.pid(10), pg_temp.pid(30), pg_temp.pid(99), pg_temp.pid(1));
+select is((select count(*)::int from private.removed_user_group_metrics where id = pg_temp.pid(40)), 0,
+  'and is erased by the next removal');
+
+insert into private.user_group_posts (id, group_id, title, homework_content) values
+  (pg_temp.pid(50), pg_temp.pid(30), 'Writing', jsonb_build_array(
+    jsonb_build_object('id', pg_temp.pid(60), 'title', 'Writing', 'description', null, 'max_score', 10))),
+  (pg_temp.pid(51), pg_temp.pid(30), 'Reading', '[]');
+insert into private.user_group_post_checks (post_id, user_id, is_completed, notes, homework_results) values
+  (pg_temp.pid(50), pg_temp.pid(20), true, null, jsonb_build_object(pg_temp.pid(60),
+    jsonb_build_object('completed', true, 'score', 0))),
+  (pg_temp.pid(50), pg_temp.pid(22), true, null, jsonb_build_object(pg_temp.pid(60),
+    jsonb_build_object('completed', true, 'score', 9))),
+  (pg_temp.pid(51), pg_temp.pid(20), false, null, '{}');
+select results_eq($$select post_id, marked::int from private.user_group_post_marking_progress(pg_temp.pid(30)) order by 1$$,
+  $$values (pg_temp.pid(50), 1), (pg_temp.pid(51), 0)$$,
+  'progress counts a zero, and leaves out archived pupils and empty results');
+
+select * from finish();
+rollback;

@@ -62,6 +62,37 @@ Teach metadata and auth return URLs must resolve to absolute HTTP(S) app URLs. P
 
 Teach module quiz, quiz-set, and flashcard pages and module-layout counts verify the module belongs to the URL course and resolved workspace before reading linked content or private quiz answers; foreign modules return 404 (regression: `apps/teach/src/lib/course-module-pages.test.ts`).
 
+## Marking
+
+**Gradebook** (`/{wsId}/metrics`) and **Assignments** (`/{wsId}/assignments`)
+save marks and feedback automatically. Each gradebook column and each
+assignment opens a page that lists the class with one mark and one feedback
+field per student. Learner submissions are not shown there.
+
+- **Gradebook feedback:** each student's mark in a column holds up to 2,000
+  characters. Only staff can read it until it is sent from the
+  [Parent Portal in Contacts](./contacts#grades-and-exam-comments), which edits
+  the same text.
+- **Assignment results:** a saved mark or comment returns that student's result
+  to pending. Parents see it after approval in Contacts. Teach always applies
+  this rule, including when the Contacts education extras are off.
+- **Clearing a result:** removing the mark and the comment deletes the result
+  unless it was already emailed. Work that the learner ticked as done is kept.
+- **Deleting a column:** Teach hides the column with its marks and feedback, and
+  staff can restore it for 30 days. A restored column is not shared with parents
+  until staff send it again. A column that health records use cannot be deleted.
+  Deleting a column in Contacts, or an assignment in either app, is permanent.
+- **Lowering a maximum mark:** the change is refused while a saved mark is above
+  the new maximum.
+
+Creating, editing and deleting columns need the matching
+`create_user_groups_scores`, `update_user_groups_scores` and
+`delete_user_groups_scores` permissions.
+
+Regression coverage: `apps/database/supabase/tests/teach-mark-feedback.sql`,
+`apps/teach/src/components/teach-operations/teach-marking.test.tsx`, and
+`posts/[postId]/results/route.test.ts` in the Teach course API.
+
 ## Visual direction
 
 All non-`apps/web` education apps use the shared Neobrutalist design language from `apps/learn/DESIGN.md`: heavy foreground borders, offset shadows, paper-like surfaces, compact responsive grids, and theme-adaptive dynamic accents. Teach uses this language for public teacher orientation surfaces and protected dashboards.
