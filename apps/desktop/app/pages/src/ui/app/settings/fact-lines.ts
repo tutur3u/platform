@@ -69,8 +69,6 @@ export function versionInfo(
     ['V8', v8Of(versions?.v8) ?? missing],
     [t('appAbout.system'), systemOf(facts.system) ?? missing]
   );
-  if (facts.hasEngine === true)
-    runtime.push([t('appAbout.engine'), versionOf(facts.engine) ?? missing]);
 
   const tools: FactLine[] = [['Bun', versionOf(bundledWith) ?? missing]];
   const lines = [...overview, ...runtime, ...tools];

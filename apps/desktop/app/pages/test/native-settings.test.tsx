@@ -86,7 +86,7 @@ test('Models needs its own availability signal in both languages', () => {
   }
 });
 
-test('About still shows the packaged engine version without its window', () => {
+test('About shows only the app release even with a legacy engine number', () => {
   const facts: AppFacts = {
     name: 'Tuturuuu',
     version: '1.0.1',
@@ -116,7 +116,8 @@ test('About still shows the packaged engine version without its window', () => {
     ['vi', vi],
   ] as const) {
     const lines = factLines(facts, (key) => words[key], language);
-    expect(lines).toContainEqual([words['appAbout.engine'], '1.2.3']);
+    expect(lines.flat()).not.toContain('1.2.3');
+    expect(lines.flat()).toContain('1.0.1');
   }
 });
 

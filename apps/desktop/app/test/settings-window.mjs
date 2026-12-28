@@ -177,9 +177,9 @@ async function all() {
       );
       assert.equal(
         rows.filter((row) => row.endsWith(': ' + SOURCE.engine)).length,
-        1
+        0
       );
-      assert.equal(copied.split(SOURCE.engine).length, 2);
+      assert.ok(!copied.includes(SOURCE.engine));
       assert.deepEqual(copied.split('\n'), ['Tuturuuu', ...rows]);
       await picture('settings-about-details');
     }

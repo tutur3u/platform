@@ -17,7 +17,8 @@ export type AppFacts = {
   commit: string | null;
   /** An ISO time in UTC. */
   time: string | null;
-  engine: string | null;
+  /** Accepted from older clients only. Never display a separate engine release. */
+  engine?: string | null;
   system: string | null;
   runtime: {
     electron: string | null;

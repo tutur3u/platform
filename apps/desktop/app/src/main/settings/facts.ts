@@ -50,7 +50,6 @@ export const appFacts = (
     build: buildNumber(build?.number),
     commit: revision(SOURCE.commit),
     time: buildTime(build?.at),
-    engine: has.engine ? versionOf(SOURCE.engine) : null,
     runtime: {
       electron: versionOf(electron),
       chrome: versionOf(chrome),

@@ -47,7 +47,7 @@ test('both languages show one release, UTC build, runtime and desktop tools', ()
       expect(info.copy).toContain('25 Dec 2026');
       expect(info.copy).toContain('11:00:00 UTC');
     }
-    expect(info.copy.split('0.7.1')).toHaveLength(2);
+    expect(info.copy).not.toContain('0.7.1');
     expect(info.copy.split('1.0.1')).toHaveLength(2);
     expect(info.copy.split('154.0.9.2')).toHaveLength(2);
     expect(info.runtime.map(([, value]) => value)).toEqual([
@@ -56,7 +56,6 @@ test('both languages show one release, UTC build, runtime and desktop tools', ()
       '24.8.0',
       '15.6.75.113-electron.c7ba4130c1049e77',
       'macOS 26.0 (arm64)',
-      '0.7.1',
     ]);
     expect(info.tools).toEqual([['Bun', '1.3.9']]);
     expect(info.copy).not.toContain('Vite');
@@ -79,7 +78,7 @@ test('different browsers stay separate and a stale engine is hidden', () => {
   expect(lines.flat()).not.toContain('0.7.1');
   const { copy } = versionInfo(other, words('en'), 'en');
   expect(copy).not.toContain('0.7.1');
-  expect(copy).not.toContain(en['appAbout.engine']);
+  expect(copy).not.toContain('Lumen');
 });
 
 test('an unknown channel and missing runtime cannot add untrusted text', () => {
