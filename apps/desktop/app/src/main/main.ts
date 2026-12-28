@@ -560,7 +560,7 @@ function start(): void {
     changed: () => showMenu(),
     chosen: tellPages,
   });
-  let updates: () => MenuItemConstructorOptions[] = () => [];
+  let canaryUpdateItems: () => MenuItemConstructorOptions[] = () => [];
   showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -597,7 +597,7 @@ function start(): void {
             back: () => appWindow?.back(),
             forward: () => appWindow?.forward(),
             reload: () => appWindow?.reload(),
-            updates: updates(),
+            updates: canaryUpdateItems(),
             computer: computer?.items(appLanguage()),
             lock: lock?.items() ?? [],
           })
@@ -616,7 +616,7 @@ function start(): void {
 
   privateUpdates(isPlain, {
     menu(items) {
-      updates = items;
+      canaryUpdateItems = items;
       showMenu();
     },
     current: () => appWindow,
