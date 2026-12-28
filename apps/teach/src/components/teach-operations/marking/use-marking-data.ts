@@ -117,6 +117,7 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
     queryFn: () => getWorkspaceCoursePost(wsId, courseId, postId),
     queryKey,
   });
+  const displayed = query.data;
   const { mutateAsync } = useMutation({
     mutationFn: async ({ change, previous }: {
       change: TeachPostResultChange;
@@ -171,7 +172,7 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
         ],
       });
     }
-    const shown = resultOf(detail, userId);
+    const shown = resultOf(displayed, userId);
     const operation = mutateAsync({
       change: { ...change, user_id: userId, version: shown.mark_version },
       previous: pending.current.get(shown),
@@ -179,10 +180,12 @@ export function usePostMarking(wsId: string, courseId: string, postId: string) {
     const optimistic = resultOf(queryClient.getQueryData<TeachPostDetail>(queryKey), userId);
     const version = operation.then((result) => result.versions[userId] ?? null);
     pending.current.set(optimistic, version);
-    const clear = () => {
-      if (pending.current.get(optimistic) === version) pending.current.delete(optimistic);
-    };
-    void version.then(clear, clear);
+    pending.current.set(shown, version);
+    void version.catch(() => {
+      for (const row of [shown, optimistic]) {
+        if (pending.current.get(row) === version) pending.current.delete(row);
+      }
+    });
     return operation;
   };
 

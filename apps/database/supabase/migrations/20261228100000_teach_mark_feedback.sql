@@ -1,5 +1,6 @@
 -- Teachers write feedback beside each gradebook mark, and can take back the
 -- removal of a gradebook column for 30 days.
+begin;
 set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 
@@ -458,3 +459,5 @@ revoke all on function private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb
   from public,anon,authenticated,service_role;
 -- tuturuuu: reviewed(function-grant): private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) review=service-role-parent-portal-staff-write
 grant execute on function private.edit_teach_post(uuid,uuid,uuid,uuid,boolean,jsonb,jsonb) to service_role;
+
+commit;

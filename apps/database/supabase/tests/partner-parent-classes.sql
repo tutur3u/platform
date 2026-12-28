@@ -39,6 +39,9 @@ $$;
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r)
 cross join (values
+  ('private.parent_portal_review_digest(text,timestamptz,uuid)'),
+  ('private.staff_parent_portal_preview_checked(text,uuid,uuid,boolean,boolean,boolean,text,integer,integer)'),
+  ('private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb)'),
   ('private.parent_portal_is_homework(text)'),
   ('private.parent_portal_classes(uuid,uuid)'),
   ('private.staff_parent_portal_classes(text,uuid)'),

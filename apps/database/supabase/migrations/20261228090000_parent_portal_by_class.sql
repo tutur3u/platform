@@ -1,5 +1,6 @@
 -- Staff publish to parents one class at a time, or to every class at once.
 -- An approved report can go to the parent app whether or not it was emailed.
+begin;
 set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 
@@ -659,3 +660,5 @@ revoke all on function private.staff_parent_portal_publish_checked(text,uuid,uui
   from public,anon,authenticated,service_role;
 -- tuturuuu: reviewed(function-grant): private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb) review=service-role-parent-portal-staff-write
 grant execute on function private.staff_parent_portal_publish_checked(text,uuid,uuid,uuid,jsonb) to service_role;
+
+commit;

@@ -18,7 +18,14 @@ export function useDraft<T>({
   saved: T;
   text: string;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, updateDraft] = useState<string | null>(null);
+  // Keep the save callback from the first keystroke. A background refresh
+  // must not silently switch this draft to a colleague's newer revision.
+  const started = useRef<typeof onSave | null>(null);
+  const setDraft = (value: string) => {
+    started.current ??= onSave;
+    updateDraft(value);
+  };
   const [failed, setFailed] = useState(false);
   const sending = useRef<string | null>(null);
   const text = draft ?? savedText;
@@ -28,14 +35,16 @@ export function useDraft<T>({
     const parsed = parse(next);
     if (!parsed) return;
     if (parsed.value === saved && !failed && sending.current === null) {
-      setDraft(null);
+      started.current = null;
+      updateDraft(null);
       return;
     }
     sending.current = next;
     setFailed(false);
     try {
-      await onSave(parsed.value);
-      setDraft((current) => (current === next ? null : current));
+      await (started.current ?? onSave)(parsed.value);
+      if (sending.current === next) started.current = null;
+      updateDraft((current) => (current === next ? null : current));
     } catch {
       setFailed(true);
     } finally {

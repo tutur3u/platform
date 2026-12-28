@@ -156,6 +156,7 @@ function show(children: ReactNode) {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </NextIntlClientProvider>
   );
+  return client;
 }
 const field = (name: string) =>
   screen.findByRole<HTMLInputElement>('textbox', { name });
@@ -244,6 +245,24 @@ it('says what a deleted column takes with it, and can undo', async () => {
       'unit'
     )
   );
+});
+
+it('keeps the displayed version when another teacher saves during typing', async () => {
+  const row = {
+    user_id: 'an', notes: 'Before', is_completed: false, homework_results: {},
+    approval_status: 'PENDING', mark_version: 'before',
+  };
+  results = [row];
+  const client = show(<PostMarkingPage {...CLASS} itemId="p" />);
+  const mark = await field('Mark for An');
+  type(mark, '8');
+  results = [{ ...row, notes: 'Changed elsewhere', mark_version: 'after' }];
+  await client.refetchQueries();
+  await screen.findByDisplayValue('Changed elsewhere');
+  fireEvent.blur(mark);
+  await waitFor(() => expect(api.saveWorkspaceCoursePostResults).toHaveBeenCalledWith(
+    'center', 'class-a', 'p', [expect.objectContaining({ version: 'before' })]
+  ));
 });
 
 it('marks an assignment out of its maximum', async () => {

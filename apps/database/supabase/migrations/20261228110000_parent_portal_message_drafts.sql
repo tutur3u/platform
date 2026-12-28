@@ -1,6 +1,7 @@
 -- Staff write a message to parents, keep it as a draft, and choose who gets it:
 -- every parent, whole classes, single parents, or a mix. A sent message can go
 -- to more parents later. There is no limit on how many are sent.
+begin;
 set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 
@@ -506,3 +507,7 @@ as $$
       ))
   )
 $$;
+revoke all on function private.parent_portal_visible_notices(text, uuid)
+  from public, anon, authenticated, service_role;
+
+commit;

@@ -19,6 +19,10 @@ cross join (values ('private.save_teach_results(uuid,uuid,uuid,uuid,boolean,json
   ('private.remove_user_group_metric(uuid,uuid,uuid,uuid)'),
   ('private.restore_user_group_metric(uuid,uuid,uuid)'),
   ('private.user_group_post_marking_progress(uuid)')) fns(f);
+select ok(not has_table_privilege(r::name, v, 'select'),r || ' cannot read ' || v)
+from (values ('anon'), ('authenticated'), ('service_role')) roles(r)
+cross join (values ('private.parent_portal_metric_bindings'),
+  ('private.parent_portal_exam_comments'), ('private.parent_portal_unresolved_feedback')) views(v);
 select ok(not has_column_privilege(r::name, 'public.user_indicators', 'feedback', 'select'),
   r || ' cannot read feedback')
 from (values ('anon'), ('authenticated')) roles(r);

@@ -45,6 +45,7 @@ $$;
 
 create temp table fns (f text, callable boolean) on commit drop;
 insert into fns values
+  ('private.parent_portal_visible_notices(text,uuid)', false),
   ('private.parent_portal_recipients(text,uuid,boolean,uuid[],uuid[])', false),
   ('private.parent_portal_message_guard(text,uuid,uuid,uuid,boolean,uuid[],uuid[])', false),
   ('private.parent_portal_deliver_message(text,uuid,uuid,boolean,uuid[],uuid[])', false),
@@ -57,6 +58,15 @@ from (values ('anon'), ('authenticated')) roles(r) cross join fns;
 select is(has_function_privilege('service_role', f, 'execute'), callable, 'server access to ' || f) from fns;
 select ok(not has_table_privilege(r::name, 'private.parent_portal_message_drafts', 'select'),
   r || ' cannot read drafts') from (values ('anon'), ('authenticated'), ('service_role')) roles(r);
+
+set local role anon;
+select throws_ok($$select * from private.parent_portal_visible_notices('easy',null)$$,
+  '42501',null,'anonymous callers cannot read the internal notice projection');
+reset role;
+set local role authenticated;
+select throws_ok($$select * from private.parent_portal_visible_notices('easy',null)$$,
+  '42501',null,'signed-in callers cannot read the internal notice projection');
+reset role;
 
 -- Staff 1. Parent 2 has Sam (Math) and Mia (Art), parent 3 has Lee (Math),
 -- parent 4 has Kim (no class) and parent 5, not verified, has Lee too.
