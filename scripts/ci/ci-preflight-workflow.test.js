@@ -39,7 +39,9 @@ test('release relevance is opt-in and shares the exact full-history checkout', (
   const checkouts = gate.jobs.check.steps.filter((step) =>
     step.uses?.startsWith('actions/checkout@')
   );
-  assert.equal(checkouts.length, 1);
+  assert.equal(gate.jobs.check['timeout-minutes'], 10);
+  assert.equal(checkouts.length, 2);
+  assert.deepEqual(checkouts[1].with, checkouts[0].with);
   assert.equal(checkouts[0].with.ref, expression('github.sha'));
   assert.equal(checkouts[0].with['fetch-depth'], 0);
   assert.equal(checkouts[0].with['sparse-checkout-cone-mode'], false);
