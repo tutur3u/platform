@@ -8,7 +8,7 @@ import {
   appliedMigrations,
   localFixtureArgs,
   migrationArgs,
-} from '../../lettin/scripts/d1-migrations.mjs';
+} from '../../lettin/scripts/d1-helpers.cjs';
 import {
   assertSafeE2EEnvironment,
   LOCAL_E2E_APP_COORDINATION_SECRET,
