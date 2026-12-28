@@ -265,5 +265,10 @@ export function createIdentity(secret: string) {
     return result;
   }
 
-  return { fetch, password, otp: () => otp() };
+  return {
+    actors: { a: a.userId, b: b.userId },
+    fetch,
+    password,
+    otp: () => otp(),
+  };
 }

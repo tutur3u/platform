@@ -55,7 +55,14 @@ export async function startFixture() {
   const secret = randomBytes(48).toString('hex');
   const roomSecret = randomBytes(48).toString('hex');
   const identity = createIdentity(secret);
-  const stats = { rooms: 0, redeems: 0, refused: 0, faults: 0 };
+  const stats = {
+    rooms: 0,
+    redeems: 0,
+    refusals: [] as number[],
+    calls: 0,
+    faults: 0,
+  };
+  let expectedActor = identity.actors.a;
   const nativeFetch = globalThis.fetch;
   const realNow = Date.now;
   const clock = new AsyncLocalStorage<number>();
@@ -92,6 +99,7 @@ export async function startFixture() {
       idFromName: (name: string) => name,
       get: () => ({
         async fetch(request: Request) {
+          stats.calls++;
           const grant = request.headers
             .get('authorization')
             ?.replace(/^Bearer /, '');
@@ -99,6 +107,7 @@ export async function startFixture() {
             grant && (await verifyRoomAdmission(grant, roomSecret));
           if (
             !admission ||
+            admission.actorId !== expectedActor ||
             admission.leaseUntil - admission.issuedAt !== ROOM_LEASE_SECONDS ||
             ROOM_LEASE_SECONDS !== 900 ||
             request.headers.has('cookie') ||
@@ -164,8 +173,8 @@ export async function startFixture() {
           stats.faults++;
           return new Response(null, { status: 500 });
         }
-        if (response.status === 401 && request.headers.has('upgrade'))
-          stats.refused++;
+        if (request.headers.has('upgrade'))
+          stats.refusals.push(response.status);
         return response;
       });
     },
@@ -177,6 +186,9 @@ export async function startFixture() {
     commit,
     identity,
     cert,
+    expectActor(actor: 'a' | 'b') {
+      expectedActor = identity.actors[actor];
+    },
     advanceHour() {
       offset += 3600_000;
     },

@@ -86,6 +86,16 @@ let stage = 'isolation';
 async function run() {
   const fixture = await startFixture();
   const { stats, identity } = fixture;
+  async function denied(page: Page, binding: string, expected = 401) {
+    const before = stats.calls;
+    const index = stats.refusals.length;
+    await socket(page, binding, false);
+    check(
+      stats.calls === before &&
+        stats.refusals.length === index + 1 &&
+        stats.refusals[index] === expected
+    );
+  }
   try {
     const key = new X509Certificate(
       readFileSync(fixture.cert)
@@ -163,28 +173,51 @@ async function run() {
       const first = await status(page, 200);
       await socket(page, first, true);
       await socket(page, first, true);
+      stage = 'visitor';
+      const visitor = await browser.newContext({ serviceWorkers: 'block' });
+      const anonymous = await visitor.newPage();
+      await anonymous.goto(origin + '/worlds/explore');
+      check((await visitor.cookies()).length === 0);
+      await denied(anonymous, first);
+      await visitor.close();
+
+      // A same-site sibling keeps the session cookie but changes Origin.
+      const foreign = await context.newPage();
+      const sibling = 'https://outside.tuturuuu.com/';
+      await foreign.route(sibling, (route) =>
+        route.fulfill({
+          contentType: 'text/html',
+          body: '<!doctype html><title>Other origin</title>',
+        })
+      );
+      await foreign.goto(sibling);
+      await denied(foreign, first, 403);
+      await foreign.close();
+
       stage = 'switch';
       await post(other, '/fixture/switch');
       await status(page, 401);
-      await socket(page, first, false);
+      await denied(page, first);
       await other.goto(login());
+      fixture.expectActor('b');
       const second = await status(page, 200);
       check(second !== first);
-      await socket(page, first, false);
+      await denied(page, first);
       await socket(page, second, true);
       await post(other, '/fixture/logout');
       await status(page, 401);
-      await socket(page, second, false);
+      await denied(page, second);
 
       await page.goto(login());
       stage = 'consent';
       await page.locator('#oauth').click();
       await page.waitForURL('**/worlds/explore?**');
+      fixture.expectActor('a');
       const oauth = await status(page, 200);
       await socket(page, oauth, true);
       await post(other, '/worlds/logout', 200);
       await status(page, 401);
-      await socket(page, oauth, false);
+      await denied(page, oauth);
       await page.goto(login());
       const renewed = await status(page, 200);
       await socket(page, renewed, true);
@@ -192,7 +225,7 @@ async function run() {
       stage = 'expiry';
       fixture.advanceHour();
       await status(page, 401);
-      await socket(page, renewed, false);
+      await denied(page, renewed);
       await page.goto(login());
       const fresh = await status(page, 200);
       check(fresh !== renewed);
@@ -200,10 +233,11 @@ async function run() {
       stage = 'logout-all';
       await post(other, '/fixture/all');
       await status(page, 401);
-      await socket(page, fresh, false);
+      await denied(page, fresh);
       check(
         stats.rooms === 6 &&
-          stats.refused === 6 &&
+          stats.calls === 6 &&
+          stats.refusals.length === 8 &&
           stats.faults === 0 &&
           Number(stats.redeems) === 5
       );
