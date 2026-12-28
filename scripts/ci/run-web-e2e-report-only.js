@@ -324,12 +324,17 @@ async function main() {
       const { nightlyRun } = require('./nightly-result');
       const file = path.join(p.root, 'apps/web/test-results/nightly.json');
       const nightly = nightlyRun(file, p.env.GITHUB_STEP_SUMMARY);
-      await runWebE2E(args, {
-        frontend: 'next',
-        playwrightArgs: args,
-        env: { PLAYWRIGHT_JSON_OUTPUT_FILE: file },
-        nightly,
-      });
+      const stop = require('./nightly-memory').monitor(p.project);
+      try {
+        await runWebE2E(args, {
+          frontend: 'next',
+          playwrightArgs: args,
+          env: { PLAYWRIGHT_JSON_OUTPUT_FILE: file },
+          nightly,
+        });
+      } finally {
+        await stop();
+      }
       nightly.finish();
       return;
     }
