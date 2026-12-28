@@ -9,6 +9,7 @@ import ApplicationServices
 import Darwin
 
 typealias Element = AXUIElement
+let launcher = getppid()
 let args = CommandLine.arguments
 guard args.count == 6, ["save","verify","rollback","probe"].contains(args[1]),
       let pid = Int32(args[2]), pid > 1, args[3].hasPrefix("/"),
@@ -52,11 +53,19 @@ struct Birth: Equatable {
     let seconds: UInt64
     let micros: UInt64
 }
+guard launcher > 1 else { stop("launcher") }
+func sameLauncher(_ observerParent: pid_t, _ appParent: UInt32) -> Bool {
+    observerParent == launcher && appParent == UInt32(launcher)
+}
+if args[1] == "probe" {
+    guard !sameLauncher(1, 1), !sameLauncher(1, UInt32(launcher)),
+          !sameLauncher(launcher, 1) else { stop("reparent-control") }
+}
 func childBirth() -> Birth {
     var info = proc_bsdinfo()
     let size = Int32(MemoryLayout<proc_bsdinfo>.size)
     guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
-          info.pbi_pid == UInt32(pid), info.pbi_ppid == UInt32(getppid()),
+          info.pbi_pid == UInt32(pid), sameLauncher(getppid(), info.pbi_ppid),
           info.pbi_uid == geteuid(), info.pbi_ruid == getuid(),
           info.pbi_start_tvsec > 0 else { stop("child-identity") }
     var bytes = [CChar](repeating: 0, count: 4096)
