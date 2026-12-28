@@ -154,7 +154,11 @@ export async function shouldBuild(env, read = get) {
   const owner = env.CANARY_OWNER_ENABLED === 'true';
   for (const run of runs) {
     if (String(run.id) === env.GITHUB_RUN_ID) continue;
-    if (run.status !== 'completed' && !(owner && run.run_attempt > 1)) continue;
+    if (run.status !== 'completed') {
+      if (!owner || run.run_attempt === 1) continue;
+      if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1)
+        throw new Error('Reconcile unknown Canary attempt');
+    }
     if (
       !/^[a-f0-9]{40}$/u.test(run.head_sha ?? '') ||
       run.head_branch !== 'main' ||

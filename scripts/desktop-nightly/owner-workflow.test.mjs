@@ -326,18 +326,39 @@ test('only confirmed delivery counts and uncertain writes require reconciliation
     ),
     true
   );
+  const active = (attempt, conclusion) => async (path) => {
+    const result = await read(conclusion, true)(path);
+    if (result.workflow_runs)
+      Object.assign(result.workflow_runs.at(-1), {
+        run_attempt: attempt,
+        status: 'in_progress',
+      });
+    return result;
+  };
+  for (const attempt of [undefined, null, 0, -1, 1.5, '2', 2 ** 53])
+    await assert.rejects(
+      shouldBuild(env, active(attempt, 'success')),
+      /Reconcile unknown Canary attempt/
+    );
+  assert.equal(await shouldBuild(env, active(1, 'failure')), true);
+  assert.equal(await shouldBuild(env, active(2, 'success')), false);
   await assert.rejects(
-    shouldBuild(env, async (path) => {
-      const result = await read('failure', true)(path);
-      if (result.workflow_runs)
-        Object.assign(result.workflow_runs.at(-1), {
-          run_attempt: 2,
-          status: 'in_progress',
-        });
-      return result;
-    }),
+    shouldBuild(env, active(2, 'failure')),
     /Reconcile uncertain/
   );
+  for (const duplicate of [false, true])
+    await assert.rejects(
+      shouldBuild(env, async (path) => {
+        const result = await read('success', true)(path);
+        if (path.includes('/43/')) {
+          if (duplicate) result.jobs.push(result.jobs[0]);
+          else result.jobs.shift();
+          result.total_count = result.jobs.length;
+        }
+        return result;
+      }),
+      duplicate ? /Reconcile original/ : /Reconcile missing signer/
+    );
   for (const invalid of [
     { run_id: 45 },
     { head_sha: 'a'.repeat(40) },
