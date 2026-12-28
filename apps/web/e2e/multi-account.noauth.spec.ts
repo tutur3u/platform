@@ -455,8 +455,17 @@ test.describe('Multi-account server vault', () => {
         name: 'Check sign-out',
         exact: true,
       });
+      const [profile] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.request().method() === 'GET' &&
+            new URL(response.url()).pathname === '/api/v1/users/me/profile'
+        ),
+        check.click(),
+      ]);
       if (withSecond) {
-        await check.click();
+        expect(profile.status()).toBe(200);
+        expect((await profile.json()).id === TEST_USER.id).toBe(true);
         await expect(
           page.getByText(
             'The saved account changed. You may still be signed in.'
@@ -468,13 +477,6 @@ test.describe('Multi-account server vault', () => {
         await expect(check).toBeVisible();
         expect((await browserSession(page)) === original).toBe(true);
       } else {
-        const [profile] = await Promise.all([
-          page.waitForResponse(
-            (response) =>
-              new URL(response.url()).pathname === '/api/v1/users/me/profile'
-          ),
-          check.click(),
-        ]);
         expect(profile.status()).toBe(401);
         await expect(page).toHaveURL(/\/login(?:[?#]|$)/);
         await expect(
