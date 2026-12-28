@@ -519,17 +519,45 @@ test('unsigned additions must pass the same inner archive checks', (t) => {
   assert.equal(fs.existsSync(load.target), false);
 });
 
-test('different trees exclude tests that directly read external files', (t) => {
+test('every family requires an identical tree, even for indirect reads', (t) => {
   const { write, save, load } = fixture(t);
-  write(a, archive('packages/feature-flags/.turbo/turbo-test.log'));
-  write(b, archive('packages/fixture-pure/.turbo/turbo-test.log'));
-  const family = 'unit-tests-0';
-  assert.ok(pack({ ...save, family, tree: 'source' }));
-  assert.deepEqual(restore({ ...load, family, tree: 'other' }), new Set([b]));
-  assert.deepEqual(
-    restore({ ...load, family, tree: 'source', target: load.target + '-same' }),
-    new Set([a, b])
-  );
+  const cwd = path.dirname(save.source);
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args],
+      { cwd }
+    );
+  git('init', '-q');
+  git('commit', '--allow-empty', '-qm', 'base');
+  const code = codeDigest(cwd);
+  git('commit', '--allow-empty', '-qm', 'same tree');
+  assert.equal(codeDigest(cwd), code);
+  fs.mkdirSync(path.join(cwd, 'apps/other'), { recursive: true });
+  fs.writeFileSync(path.join(cwd, 'apps/other/indirect.txt'), 'new');
+  git('add', 'apps');
+  git('commit', '-qm', 'other workspace');
+  const changed = codeDigest(cwd);
+  assert.notEqual(changed, code);
+  write(a, archive('packages/fixture-pure/.turbo/turbo-test.log'));
+  for (const family of ['unit-tests-0', 'type-check', 'app-web']) {
+    const target = fs.mkdtempSync(save.target + '-');
+    assert.ok(pack({ ...save, target, family, code }));
+    const input = {
+      ...load,
+      source: target,
+      target: load.target + family,
+      family,
+    };
+    for (const different of [undefined, changed]) {
+      assert.throws(
+        () => restore({ ...input, code: different }),
+        /code mismatch/
+      );
+      assert.equal(fs.existsSync(input.target), false);
+    }
+    assert.deepEqual(restore({ ...input, code }), new Set([a]));
+  }
 });
 
 test('task jobs cannot read unrelated artifacts or retain checkout credentials', () => {

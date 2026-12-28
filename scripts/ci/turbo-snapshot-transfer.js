@@ -97,6 +97,9 @@ function decode(buffer, tag, dir, family, publicKey) {
       target: checked,
       family,
       scope: 'main',
+      // Transport checks the signed bundle in scratch space. The task job
+      // independently supplies its own HEAD tree before installing entries.
+      code: manifest.code,
       publicKey,
     });
     fs.copyFileSync(

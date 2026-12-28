@@ -1,80 +1,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, sign, verify } = require('node:crypto');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 const { safeArchive } = require('./turbo-snapshot-archive');
 
 const entry = /^([0-9a-f]{16})(\.tar\.zst|-meta\.json|-manifest\.json)$/;
 const MiB = 1024 * 1024;
-// A signed result is reusable for this long, and only beside the same scripts,
-// database and root configuration that produced it.
+// A signed result is reusable for this long, and only on the same source tree.
 const lifetimeMs = 72 * 60 * 60 * 1000;
 // Tolerated clock difference between the signing and the restoring runner.
 const skewMs = 5 * 60 * 1000;
 
-// Workspace sources are inputs of Turbo's own task hashes. Tasks also read files
-// outside their workspace, which those hashes do not cover.
+// Tasks may read outside their workspace through helpers or generated paths.
+// Bind every family to the complete tracked tree, including sparse checkouts.
 function codeDigest(cwd = process.cwd()) {
-  const list = (...args) =>
-    execFileSync('git', ['ls-tree', 'HEAD', ...args], {
-      cwd,
-      encoding: 'utf8',
-    })
-      .split('\n')
-      .filter((line) => line && !/\t(apps|packages)$/.test(line));
-  return createHash('sha256')
-    .update(
-      [
-        ...list(),
-        ...list(
-          'apps/database',
-          'apps/mobile/lib/core/feature_flags/mobile_flag.dart'
-        ),
-      ].join('\n')
-    )
-    .digest('hex');
-}
-
-// A test reading files directly can bypass the workspace dependency graph.
-// On a different source tree, only reuse identifiable tests without such reads.
-function filesystemTests(cwd = process.cwd()) {
-  const result = spawnSync(
-    'git',
-    [
-      'grep',
-      '-l',
-      '-E',
-      'node:fs|readFile|readDir|readdir|existsSync|globSync|Bun[.]file|from .fs',
-      'HEAD',
-      '--',
-      '*.ts',
-      '*.tsx',
-      '*.js',
-      '*.jsx',
-      '*.mjs',
-      '*.cjs',
-      '*.mts',
-      '*.cts',
-    ],
-    { cwd, encoding: 'utf8', maxBuffer: 8 * MiB }
-  );
-  if (![0, 1].includes(result.status))
-    throw new Error('Cannot classify test inputs');
-  const workspaces = new Set();
-  for (const line of result.stdout.split('\n')) {
-    const match =
-      /^HEAD:((?:apps|packages)\/[^/]+)\/.*(?:[.]test[.]|[.]spec[.]|__tests__\/|tests?\/)/.exec(
-        line
-      );
-    if (match) workspaces.add(match[1]);
-  }
-  return workspaces;
-}
-
-function treeId() {
-  return execFileSync('git', ['rev-parse', 'HEAD^{tree}'], {
+  const tree = execFileSync('git', ['rev-parse', '--verify', 'HEAD^{tree}'], {
+    cwd,
     encoding: 'utf8',
   }).trim();
+  return createHash('sha256').update(tree).digest('hex');
 }
 
 function policy(env, event) {
@@ -139,7 +83,6 @@ function pack({
   inherited = new Set(),
   limit = budget(scope),
   code,
-  tree,
   now = Date.now(),
 }) {
   const groups = new Map();
@@ -183,7 +126,6 @@ function pack({
   if (!code) throw new Error('Missing code digest');
   const body = JSON.stringify({
     version: 2,
-    tree,
     scope,
     family,
     code,
@@ -210,7 +152,6 @@ function restore({
   publicKey,
   skip = new Set(),
   code,
-  tree,
   now = Date.now(),
 }) {
   const index = path.join(source, 'index.json');
@@ -239,7 +180,7 @@ function restore({
     !(manifest.expires > now && manifest.expires <= now + lifetimeMs + skewMs)
   )
     throw new Error('Expired snapshot');
-  if (code !== undefined && manifest.code !== code)
+  if (!code || manifest.code !== code)
     throw new Error('Snapshot code mismatch');
   let remaining = budget(scope);
   const hashes = new Set();
@@ -253,36 +194,15 @@ function restore({
       throw new Error('Invalid snapshot entry');
     hashes.add(hash);
   }
-  const restricted =
-    tree && tree !== manifest.tree && family.startsWith('unit-tests-')
-      ? filesystemTests()
-      : null;
   for (const hash of hashes) {
-    const members = restricted ? [] : undefined;
     if (
       !manifest.files[hash + '.tar.zst'] ||
       !manifest.files[hash + '-meta.json'] ||
-      !safeArchive(path.join(source, hash + '.tar.zst'), undefined, members)
+      !safeArchive(path.join(source, hash + '.tar.zst'))
     )
       throw new Error('Incomplete snapshot');
-    if (restricted) {
-      const logs = members.filter((name) =>
-        name.endsWith('/.turbo/turbo-test.log')
-      );
-      const workspace =
-        logs.length === 1 &&
-        /^((?:apps|packages)\/[^/]+)\/[.]turbo\/turbo-test[.]log$/.exec(
-          logs[0]
-        )?.[1];
-      if (!workspace || restricted.has(workspace)) hashes.delete(hash);
-    }
   }
-  install(
-    source,
-    target,
-    Object.keys(manifest.files).filter((name) => hashes.has(name.slice(0, 16))),
-    skip
-  );
+  install(source, target, Object.keys(manifest.files), skip);
   return hashes;
 }
 
@@ -399,7 +319,6 @@ function run(env) {
             publicKey,
             skip: main,
             code: codeDigest(),
-            tree: treeId(),
           });
           for (const hash of result) {
             if (area === 'main') main.add(hash);
@@ -432,7 +351,6 @@ function run(env) {
           scope,
           key: env.SNAPSHOT_SIGNING_KEY,
           code: codeDigest(),
-          tree: treeId(),
         })
       )
         return;
@@ -474,7 +392,6 @@ function run(env) {
           family,
           scope,
           stageOnly: scope === 'main',
-          tree: treeId(),
           code: scope === 'main' ? undefined : codeDigest(),
           inherited: previous,
         })

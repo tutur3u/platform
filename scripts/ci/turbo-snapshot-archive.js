@@ -14,7 +14,7 @@ function text(block, start, length) {
 
 // Accept only ordinary tar members. Extended headers can override both paths
 // and sizes, so never try to interpret a subset of their records.
-function safeTar(tar, members) {
+function safeTar(tar) {
   if (tar.length % 512) return false;
   let offset = 0;
   while (offset + 1024 <= tar.length) {
@@ -46,7 +46,6 @@ function safeTar(tar, members) {
       text(header, 157, 100)
     )
       return false;
-    members?.push(name);
     const raw = text(header, 124, 12).trim();
     if (!/^[0-7]+$/.test(raw)) return false;
     const size = Number.parseInt(raw, 8);
@@ -56,11 +55,10 @@ function safeTar(tar, members) {
   return false;
 }
 
-function safeArchive(file, limit = maxExpanded, members) {
+function safeArchive(file, limit = maxExpanded) {
   try {
     return safeTar(
-      zstdDecompressSync(fs.readFileSync(file), { maxOutputLength: limit }),
-      members
+      zstdDecompressSync(fs.readFileSync(file), { maxOutputLength: limit })
     );
   } catch {
     return false;
