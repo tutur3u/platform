@@ -57,7 +57,26 @@ guard launcher > 1 else { stop("launcher") }
 func sameLauncher(_ observerParent: pid_t, _ appParent: UInt32) -> Bool {
     observerParent == launcher && appParent == UInt32(launcher)
 }
+func sessionFlag(_ value: Any?, _ expected: Bool) -> Bool {
+    guard let number = value as? NSNumber,
+          CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+    return number.boolValue == expected
+}
+func unlocked(_ lock: Any?, desktop: Bool) -> Bool {
+    if let lock { return sessionFlag(lock,false) }
+    return desktop
+}
+func uniqueFront(_ rows: [[String:Any]], _ expected: pid_t) -> Bool {
+    let windows = rows.filter { ($0["kCGWindowLayer"] as? Int) == 0 }
+    return windows.count == 1 && windows.first?["kCGWindowOwnerPID"] as? Int32 == expected
+}
 if args[1] == "probe" {
+    let one: [String:Any] = ["kCGWindowLayer":0, "kCGWindowOwnerPID":pid]
+    guard !unlocked(nil,desktop:false), unlocked(nil,desktop:true),
+          !unlocked(true,desktop:true), !unlocked("false",desktop:true),
+          !unlocked(NSNumber(value:0),desktop:true), unlocked(false,desktop:false),
+          uniqueFront([one],pid), !uniqueFront([one,one],pid),
+          !uniqueFront([],pid), !uniqueFront([one],1) else { stop("session-control") }
     guard !sameLauncher(1, 1), !sameLauncher(1, UInt32(launcher)),
           !sameLauncher(launcher, 1) else { stop("reparent-control") }
 }
@@ -114,12 +133,7 @@ func same(_ value: CFTypeRef?, _ expected: Element) -> Bool {
     guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return false }
     return CFEqual(value,expected)
 }
-func sessionFlag(_ value: Any?, _ expected: Bool) -> Bool {
-    guard let number = value as? NSNumber,
-          CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
-    return number.boolValue == expected
-}
-func session() {
+func session(observingQuit: Bool = false) {
     guard ProcessInfo.processInfo.systemUptime < deadline else { stop("timeout") }
     guard let state = CGSessionCopyCurrentDictionary() as? [String:Any]
     else { stop("session-unavailable") }
@@ -130,16 +144,28 @@ func session() {
     // CGSession.h spells LoginDone with one S after CG, unlike OnConsole.
     guard sessionFlag(state["kCGSessionLoginDoneKey"],true)
     else { stop("session-login") }
-    if let locked = state["CGSSessionScreenIsLocked"] {
-        guard sessionFlag(locked,false) else { stop("session-locked") }
-    } else {
-        // Require a visible user desktop without a login or lock screen.
-        guard let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
-                as? [[String:Any]], !rows.isEmpty,
+    let lock = state["CGSSessionScreenIsLocked"]
+    var console = stat()
+    guard stat("/dev/console",&console) == 0, console.st_uid == geteuid(),
+          CGDisplayIsActive(CGMainDisplayID()) != 0 else { stop("session-display") }
+    var confirmed = false
+    if lock == nil && !observingQuit {
+        // No input without independent focus, window and console ownership.
+        guard AXIsProcessTrusted(), sameApp(), app.isActive,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              same(attr(system,"AXFocusedApplication"),root),
+              let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],
+                      kCGNullWindowID) as? [[String:Any]],
+              uniqueFront(rows,pid),
               rows.allSatisfy({ row in
                   guard let owner = row["kCGWindowOwnerName"] as? String else { return false }
-                  return !["loginwindow", "ScreenSaverEngine", "LockScreen"].contains(owner)
+                  return !["loginwindow","ScreenSaverEngine","LockScreen"].contains(owner)
               }) else { stop("session-unconfirmed") }
+        confirmed = true
+    }
+    // Quit may already have removed the window. No input is permitted then.
+    if !observingQuit || lock != nil {
+        guard unlocked(lock,desktop:confirmed) else { stop("session-locked") }
     }
     let agents = ["SecurityAgent","authorizationhost","UserNotificationCenter","CoreServicesUIAgent"]
     guard !NSWorkspace.shared.runningApplications.contains(where: {
@@ -298,9 +324,9 @@ guard app.terminate() else { stop("normal-quit-refused") }
 note("normal-quit-requested-once")
 let quitLimit = ProcessInfo.processInfo.systemUptime + 12
 while !app.isTerminated {
-    session()
+    session(observingQuit:true)
     if ProcessInfo.processInfo.systemUptime >= quitLimit { stop("quit-timeout-or-prompt") }
     RunLoop.current.run(until: Date(timeIntervalSinceNow:0.1))
 }
-session()
+session(observingQuit:true)
 note("terminated-check-outer-exit-status")

@@ -14,6 +14,7 @@ on:
       - .github/workflows/desktop-canary-rehearsal.yaml
       - scripts/desktop-canary/continuity.mjs
       - scripts/desktop-canary/hosted-ui.swift
+      - scripts/desktop-canary/fixture.swift
       - scripts/desktop-canary/ci-transport.mjs
 
 permissions:
@@ -27,7 +28,7 @@ jobs:
   rehearse:
     if: (github.repository == 'tutur3u/platform' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.draft == false) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 16
     steps: &rehearsal
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,37 +43,8 @@ jobs:
           test "$(uname -m)" = arm64
           /usr/bin/xcrun swiftc -target arm64-apple-macos14.0 scripts/desktop-canary/hosted-ui.swift -o "$RUNNER_TEMP/observe"
           node scripts/desktop-canary/ci-transport.mjs tool
-      - name: Stage the shared app
-        run: node scripts/desktop-canary/prepare.mjs "$RUNNER_TEMP/canary"
-      - name: Fetch the pinned Bun and Electron
-        working-directory: ${{ runner.temp }}
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = arm64
-          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
-          mkdir electron-dist
-          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
-          fetch electron-dist/electron-v45.8.2-darwin-arm64.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip
-          shasum -a 256 -c - <<'SUMS'
-          c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip
-          4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-dist/electron-v45.8.2-darwin-arm64.zip
-          SUMS
-          unzip -q bun.zip
-          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
-      - name: Package the disposable app without credentials
-        working-directory: ${{ runner.temp }}/canary
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: |
-          set -euo pipefail
-          node scripts/desktop-canary/ci.mjs make
-          cd apps/desktop/app
-          bun install --frozen-lockfile --ignore-scripts
-          (cd pages && bun install --frozen-lockfile --ignore-scripts)
-          (cd "$RUNNER_TEMP/canary" && node scripts/desktop-canary/ci.mjs news)
-          bun run build
-          bun run build:pages
-          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
+      - name: Compile the independent disposable planner
+        run: /usr/bin/xcrun swiftc -target arm64-apple-macos14.0 scripts/desktop-canary/fixture.swift -o "$RUNNER_TEMP/planner"
       - name: Save, upgrade, roll back and seal the observations
         run: node scripts/desktop-canary/continuity.mjs rehearse
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -88,5 +60,5 @@ jobs:
     if: (github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.sha == inputs.expected_sha) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: macos-15
     environment: canary-signature-check
-    timeout-minutes: 30
+    timeout-minutes: 16
     steps: *rehearsal

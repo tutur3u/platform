@@ -71,6 +71,10 @@ async function sum(file) {
 async function prepare() {
   mkdirSync(root);
   for (const dir of [profile, env.TMPDIR]) mkdirSync(dir);
+  if (rehearsal) {
+    mkdirSync(evidence);
+    writeFileSync(join(evidence, 'started'), 'disposable');
+  }
   const identity = rehearsal ? disposableIdentity() : undefined;
   for (const name of names) {
     const pin = pins[name];
@@ -122,6 +126,16 @@ function verify(name) {
   const rule =
     '=anchor apple generic and identifier "com.tuturuuu.desktop.canary" and certificate leaf[subject.OU] = "8H6TTBD6T8" and ' +
     cert;
+  if (rehearsal) {
+    // An intact fixture must still fail the real release requirement.
+    const result = spawnSync(
+      '/usr/bin/codesign',
+      ['--verify', '--deep', '--strict', '-R', rule, app],
+      { env, stdio: 'ignore' }
+    );
+    assert.equal(result.status, 1);
+    assert.ok(!existsSync(join(app, 'Contents/Resources/lumen/lumen')));
+  }
   const requirement = rehearsal
     ? '=identifier "com.tuturuuu.desktop.canary"'
     : rule;
@@ -149,7 +163,7 @@ function seal() {
     readFileSync(new URL('./return.agepub', import.meta.url), 'utf8')
   );
   const logs = ['save.events', 'verify.events', 'rollback.events', 'result'];
-  if (rehearsal) logs.push('probe.events');
+  if (rehearsal) logs.push('probe.events', 'started');
   const files = logs.filter((name) => {
     const s = lstatSync(join(evidence, name), { throwIfNoEntry: false });
     return s?.isFile() && s.nlink === 1 && s.size < 16777216;
@@ -239,7 +253,11 @@ async function stage(app, mode, marker) {
   selection();
   quiet();
   const program = join(app, 'Contents/MacOS', appName);
-  const child = spawn(program, [], { cwd: root, env, stdio: 'ignore' });
+  const child = spawn(program, [], {
+    cwd: root,
+    env: rehearsal ? { ...env, DISPOSABLE_PLANNER: '1' } : env,
+    stdio: 'ignore',
+  });
   child.unref();
   assert.ok(child.pid);
   const until = Date.now() + 75000;
@@ -292,7 +310,7 @@ async function stage(app, mode, marker) {
   return saved();
 }
 async function check() {
-  mkdirSync(evidence);
+  if (!rehearsal) mkdirSync(evidence);
   assert.equal(pins.old.build, rehearsal ? 900001 : 21);
   assert.equal(pins.new.build, rehearsal ? 900002 : 44);
   for (const name of names)
@@ -306,6 +324,7 @@ async function check() {
   const second = await stage(next, 'verify', marker);
   assert.deepEqual(second, first);
   assert.deepEqual(await stage(old, 'rollback', marker), first);
+  if (rehearsal) await rehearseIdentity();
   writeFileSync(
     join(evidence, 'result'),
     JSON.stringify({
@@ -395,17 +414,24 @@ app.run()
 // release credentials, private engine or historical binaries are involved.
 async function makeFixture(name, file, identity) {
   const build = name === 'old' ? 900001 : 900002;
-  const source = join(temp, 'canary/apps/desktop/app/release/mac-arm64');
   const app = join(root, name + '-fixture', appName + '.app');
-  mkdirSync(join(root, name + '-fixture'));
-  run('/usr/bin/ditto', [join(source, appName + '.app'), app]);
-  run('/usr/bin/plutil', [
-    '-replace',
-    'TuturuuuBuild',
-    '-string',
-    String(build),
-    join(app, 'Contents/Info.plist'),
+  const contents = join(app, 'Contents');
+  mkdirSync(join(contents, 'MacOS'), { recursive: true });
+  run('/usr/bin/ditto', [
+    join(temp, 'planner'),
+    join(contents, 'MacOS', appName),
   ]);
+  writeFileSync(
+    join(contents, 'Info.plist'),
+    `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.tuturuuu.desktop.canary</string>
+<key>CFBundleExecutable</key><string>${appName}</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>${build}</string>
+<key>TuturuuuBuild</key><string>${build}</string>
+</dict></plist>`
+  );
   run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app]);
   const zip = join(root, name + '-fixture.zip');
   run('/usr/bin/ditto', ['-c', '-k', '--keepParent', app, zip]);
@@ -424,11 +450,10 @@ function disposableIdentity() {
   return run(join(temp, 'age/age-keygen'), []);
 }
 async function rehearse() {
-  await prepare();
-  assert.notEqual(pins.old.zip, pins.new.zip);
   try {
+    await prepare();
+    assert.notEqual(pins.old.zip, pins.new.zip);
     await check();
-    await rehearseIdentity();
   } finally {
     seal();
   }
