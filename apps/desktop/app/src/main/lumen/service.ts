@@ -439,7 +439,8 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       return (await host.ask(question)) === 1;
     },
     async close() {
-      pending = undefined;
+      // On macOS the same service survives the last window. An unseen
+      // refusal still explains why the next open cannot launch the engine.
       turn += 1;
       const last = opening;
       stop();

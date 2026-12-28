@@ -278,12 +278,13 @@ test('a missing chat can still open a child and keep a copy', async (t) => {
 });
 
 test(
-  'a refusal during lock or just before lock survives until first visible display',
+  'a refusal survives lock or window closure until first visible display',
   noWindows,
   async (t) => {
     const { setLocked } = await import('../src/main/lock/state.ts');
     t.after(() => setLocked(false));
-    for (const during of [true, false]) {
+    for (const timing of ['locked', 'before-lock', 'before-close']) {
+      const during = timing === 'locked';
       const first = Promise.withResolvers<boolean>();
       const visible: string[] = [];
       let attempts = 0;
@@ -309,10 +310,12 @@ test(
       );
       assert.ok(await until(() => !service.session));
       assert.equal(attempts, during ? 0 : 1);
-      setLocked(true);
+      if (timing === 'before-close') await service.close();
+      else setLocked(true);
       first.resolve(false);
       await first.promise;
       setLocked(false);
+      assert.equal(await service.open(), false);
       assert.equal(await service.open(), false);
       setLocked(true);
       setLocked(false);

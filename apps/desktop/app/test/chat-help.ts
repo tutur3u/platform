@@ -171,12 +171,7 @@ export async function aChatApp(t: TestContext, given: Partial<ChatHost> = {}) {
       secret: SECRET,
       contract: nativeContract,
       version: '0.7.0',
-    } as {
-      origin: string;
-      secret: string;
-      version: string;
-      contract: unknown;
-    } | null,
+    } as ReturnType<ChatHost['engine']>,
     isOpen: true,
     files: true,
     /** Clicks of the person that nothing has used yet. */
