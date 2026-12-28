@@ -144,6 +144,7 @@ export interface AppOptions {
   desktopPicker?: CatalogSnapshot;
   projectFiles?: ProjectFiles;
   checkedRoot?: ReturnType<typeof checkedFile>;
+  onRecovery?: () => void;
   pauseBackground?: boolean;
   /** Replaced in tests. */
   keychain?: Keychain;
@@ -199,6 +200,11 @@ function openProjectDatabase(home: string, checked: ReturnType<typeof checkedFil
   }, true, verify);
 }
 
+function warnRecovery(logger: Logger, options: AppOptions) {
+  logger.log('warn', 'app', 'database.recovery', 'The last change before the crash may be missing. A copy was kept in crash-copies.');
+  options.onRecovery?.();
+}
+
 /** Opens the local data and wires up everything the CLI and server share. */
 export function openApp(home: string, options: AppOptions = {}) {
   // Its own work starts further down, once it is known that the first project was not deleted.
@@ -233,7 +239,9 @@ export function openApp(home: string, options: AppOptions = {}) {
         catalog.readFile(databasePath(folder), () => {});
       }
       return catalog.using(folder, () => {
-        const db = openProjectDatabase(folder, checkedFile(databasePath(folder), false, !!options.projectFiles));
+        const checked = checkedFile(databasePath(folder), false, !!options.projectFiles);
+        const db = openProjectDatabase(folder, checked);
+        if (checked.recovery) warnRecovery(root.logger, options);
         const settings = new SharedSettings(db, root.db, root.store.shared);
         return { shared: settings, secrets: new SecretStore(folder, options.keychain), close: () => { settings.close(); db.close(); } };
       });
@@ -268,9 +276,9 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   if (project) refuseMissingProject(project.store.db, home);
   const fresh = back || existsSync(databasePath(home)) ? undefined : basename(home);
   let migration: { from: number; to: number } | undefined;
-  const checked = project ? undefined : options.checkedRoot;
   const mayCreate = !project || (!options.projectFiles && !!fresh);
-  const db = back?.store.db ?? openProjectDatabase(home, checked ?? checkedFile(databasePath(home), mayCreate, !!options.projectFiles), (from, to) => {
+  const checked = back ? undefined : (!project && options.checkedRoot) || checkedFile(databasePath(home), mayCreate, !!options.projectFiles);
+  const db = back?.store.db ?? openProjectDatabase(home, checked!, (from, to) => {
     migration = { from, to };
   });
   if (project) noteDatabases(project.store.db, project.home, [basename(home)]);
@@ -285,6 +293,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     manualRetention: true,
     verbose: () => store.getSetting('logs.verbose') === 'true',
   });
+  if (checked?.recovery) warnRecovery(logger, options);
   if (migration) logger.log('info', 'migration', 'schema', 'Migrated the database', migration);
   /** What may be under way to a model on another computer. A server of the person's own counts as one unless it is on this one. */
   const outgoing = new Outgoing(() => shared.staysHere);

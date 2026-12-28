@@ -70,7 +70,9 @@ function serve(home: string, port: number) {
   const existing = checkedRoot.version;
   useQuietKeychain();
   const background = false;
+  let recovered = false;
   const app = openApp(home, {
+    onRecovery: () => { recovered = true; },
     checkedRoot, projectFiles: projectFiles(),
     desktopPicker,
     autopilot: background,
@@ -95,6 +97,7 @@ function serve(home: string, port: number) {
       method: 'GET', path: '/api/meta',
       handle: () => ({
         desktopService: 1, background, format, contract, dataDir: home,
+        ...(recovered ? { recovery: 'copy_kept' } : {}),
         features: isOffline() ? ['keys', 'offline'] : ['keys'],
       }),
     });
@@ -195,6 +198,11 @@ export async function serviceMain() {
 
 // No command, name, directory, token, user text or model metadata in output.
 export function serviceFailure(error: unknown): never {
+  const code = missingExit(error);
+  if (code === 75 || code === 76) {
+    console.error(code === 75 ? 'No prior records. Keep lumen.db and lumen.db-wal.' : 'Cannot keep recovery copy. Check space and permissions.');
+    process.exit(code);
+  }
   const lost = missingExit(error) === 74 || error instanceof LostData || /^SQLITE_(CORRUPT|NOTADB)/.test(String((error as NodeJS.ErrnoException)?.code));
   console.error(lost ? 'Service data missing or damaged' : 'Service unavailable');
   process.exit(lost ? 74 : 1);

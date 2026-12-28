@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { DATABASE_MISSING_EXIT } from '../db/missing';
+import { dataExit } from '../db/missing';
 import { disposable, frames, LaunchGate, output } from './verified';
 
 export function verifiedGuardian() {
@@ -31,7 +31,7 @@ export function verifiedGuardian() {
     service.once('error', () => process.exit(1));
     service.once('exit', code => {
       signal('SIGKILL');
-      process.exit(code === DATABASE_MISSING_EXIT ? code : closing && code === 0 ? 0 : 1);
+      process.exit(dataExit(code) ? code : closing && code === 0 ? 0 : 1);
     });
     let state: 'start' | 'checking' | 'ready' = 'start';
     frames(service.stdout, request => {
