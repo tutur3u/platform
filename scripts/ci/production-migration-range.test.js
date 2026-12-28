@@ -464,42 +464,81 @@ for (const {
       assert.match(readFileSync(guard.summary, 'utf8'), /sync only/);
     if (requiresConnection) {
       const calls = join(data.dir, 'supabase-calls');
+      const ci = join(data.dir, 'scripts/ci');
+      mkdirSync(ci, { recursive: true });
+      for (const file of [
+        'check-pending-migrations.mjs',
+        'production-migration-only.mjs',
+      ]) {
+        writeFileSync(join(ci, file), readFileSync(join(__dirname, file)));
+      }
+      writeFileSync(
+        join(ci, 'deploy-coordinator-client.mjs'),
+        `import { appendFileSync, existsSync } from 'node:fs';
+const { CALLS, DEPLOY_COORDINATOR_MODE, DC_PROJECT, DC_ENVIRONMENT } = process.env;
+if (DEPLOY_COORDINATOR_MODE !== 'enforce' || DC_PROJECT !== 'database' ||
+    DC_ENVIRONMENT !== 'production' || process.argv[2] !== 'check') process.exit(2);
+appendFileSync(CALLS, 'lease check\\n');
+if (existsSync(CALLS + '.revoked')) process.exit(1);`
+      );
       writeFileSync(
         join(data.dir, 'supabase'),
         `#!/bin/sh
 echo "$*" >> "$CALLS"
 if [ "$1" = migration ]; then
-  cat <<'LEDGER'
+  if [ "$CASE" = revoke ]; then touch "$CALLS.revoked"; fi
+  remote=""
+  if grep -q '^db push' "$CALLS" && [ "$CASE" != unchanged ]; then
+    remote=20261206000000
+  fi
+  cat <<LEDGER
 Local | Remote | Time (UTC)
 ------|--------|-----------
 20261205000000 | 20261205000000 | 2026-12-05 00:00:00
-20261206000000 | | 2026-12-06 00:00:00
+20261206000000 | $remote | 2026-12-06 00:00:00
 LEDGER
 fi
 `,
         { mode: 0o755 }
       );
-      const result = spawnSync('bash', ['-e', '-c', mutation.run], {
+      const perform = (scenario) => spawnSync('bash', ['-e', '-c', mutation.run], {
         cwd: data.dir,
         env: {
           PATH: `${data.dir}:${process.env.PATH}`,
+          CASE: scenario,
           CALLS: calls,
           BASE_SHA: data.base,
           GITHUB_SHA: target,
-          GITHUB_WORKSPACE: repoRoot,
-          EXPECTED_PENDING_VERSIONS: '["20261206000000"]',
+          GITHUB_WORKSPACE: data.dir,
+          EXPECTED_PENDING_VERSIONS:
+            scenario === 'wrong' ? '["20261205000000"]' : '["20261206000000"]',
           HAS_MIGRATIONS: renderTemplate(mutation.env.HAS_MIGRATIONS, scope),
           PRODUCTION_PROJECT_ID: 'nzamlzqfdwaaxdefwraj',
         },
         encoding: 'utf8',
       });
+      const result = perform('ok');
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(readFileSync(calls, 'utf8').trimEnd().split('\n'), [
         'link --project-ref nzamlzqfdwaaxdefwraj',
         ...(pending
-          ? ['migration list --remote', 'db push --remote --include-all --yes']
+          ? [
+              'migration list --remote',
+              'lease check',
+              'db push --remote --include-all --yes',
+              'migration list --remote',
+            ]
           : []),
       ]);
+      if (pending && !requested) {
+        for (const scenario of ['wrong', 'unchanged', 'revoke']) {
+          writeFileSync(calls, '');
+          assert.equal(perform(scenario).status, 1, scenario);
+          const log = readFileSync(calls, 'utf8');
+          assert.equal(log.includes('db push'), scenario === 'unchanged');
+          assert.equal(log.includes('lease check'), scenario !== 'wrong');
+        }
+      }
     }
     scope.steps.migration_diff.outputs = {};
     assert.equal(
@@ -607,8 +646,8 @@ test('the complete Git range and live ledger must both match', (t) => {
     '20261206000000 | | 2026-12-06 00:00:00',
   ].join('\n');
   const approved = '["20261206000000"]';
-  const check = (input, expected = approved) =>
-    spawnSync(process.execPath, [join(__dirname, 'check-pending-migrations.mjs')], {
+  const check = (input, expected = approved, phase = 'before') =>
+    spawnSync(process.execPath, [join(__dirname, 'check-pending-migrations.mjs'), phase], {
       cwd: join(data.dir, 'apps/database'),
       input,
       env: {
@@ -632,4 +671,10 @@ test('the complete Git range and live ledger must both match', (t) => {
   assert.equal(check(listing.split('\n').slice(0, 3).join('\n')), 1);
   assert.equal(check(listing.replace('| 20261205000000 |', '| |')), 1);
   assert.equal(check(listing + '\ninvalid'), 1);
+  assert.equal(check(listing, approved, 'after'), 1);
+  const complete = listing.replace('| |', '| 20261206000000 |');
+  assert.equal(check(complete, approved, 'after'), 0);
+  writeFileSync(join(data.dir, migration), 'select 2;');
+  assert.equal(check(listing), 1);
+  assert.equal(check(complete, approved, 'after'), 1);
 });

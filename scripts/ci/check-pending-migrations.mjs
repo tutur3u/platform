@@ -1,5 +1,6 @@
 // Run from apps/database after linking the production project under the lease.
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { parseLedger } from './production-migration-only.mjs';
 
@@ -25,12 +26,30 @@ try {
   ) {
     throw new Error('Invalid dispatch');
   }
+  const phase = process.argv[2];
+  if (phase !== 'before' && phase !== 'after') throw new Error('Invalid phase');
+  const tracked = new Map();
+  for (const row of git('ls-tree', '-rz', GITHUB_SHA, '--', directory)
+    .split('\0')
+    .filter(Boolean)) {
+    const match = /^100644 blob ([a-f0-9]{40})\tsupabase\/migrations\/([^/]+)$/u.exec(row);
+    if (!match) throw new Error('Unexpected catalog entry');
+    tracked.set(match[2], match[1]);
+  }
   const catalog = readdirSync(directory, { withFileTypes: true })
     .map((file) => {
       if (!file.isFile()) throw new Error('Unexpected migration entry');
+      const bytes = readFileSync(directory + '/' + file.name);
+      const blob = createHash('sha1')
+        .update('blob ' + bytes.length + '\0')
+        .update(bytes)
+        .digest('hex');
+      if (tracked.get(file.name) !== blob) throw new Error('Changed migration');
+      tracked.delete(file.name);
       return version(file.name);
     })
     .sort();
+  if (tracked.size) throw new Error('Missing migration');
   const changes = git(
     'diff',
     '--relative',
@@ -57,7 +76,9 @@ try {
   if (
     !remote.length ||
     JSON.stringify(expected) !== JSON.stringify(added) ||
-    JSON.stringify(expected) !== JSON.stringify(pending)
+    (phase === 'before'
+      ? JSON.stringify(expected) !== JSON.stringify(pending)
+      : pending.length !== 0 || remote.length !== catalog.length)
   ) {
     throw new Error('Pending range differs');
   }

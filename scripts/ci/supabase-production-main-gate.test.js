@@ -85,8 +85,8 @@ test('Supabase production migration follows a staging-verified main commit', () 
     /run\.run_attempt === Number\(p\.runAttempt\)/,
     /step\.status === 'completed'/,
     /step\.conclusion === 'success'/,
-    /Cloudflare Web production deployment marker and staging migration are bound to \$\{target\}/,
-    /staging migration is bound to its tree-equal parent \$\{source\}/,
+    /Staging migration is bound to \$\{target\}/,
+    /Staging migration is bound to the tree-equal parent \$\{source\}/,
   ])
     assert.match(proof, pattern);
   assert.doesNotMatch(proof, /run\.conclusion === 'skipped'/);

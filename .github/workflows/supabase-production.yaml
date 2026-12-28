@@ -716,8 +716,15 @@ jobs:
           # lift a network ban on the runner's address for this project.
           if [ "$HAS_MIGRATIONS" = "true" ]; then
             set -euo pipefail
-            supabase migration list --remote | node "$GITHUB_WORKSPACE/scripts/ci/check-pending-migrations.mjs"
+            supabase migration list --remote | node "$GITHUB_WORKSPACE/scripts/ci/check-pending-migrations.mjs" before
+            # Renew the grant after the remote preflight and before any write.
+            env -u SUPABASE_ACCESS_TOKEN -u SUPABASE_DB_PASSWORD \
+              DEPLOY_COORDINATOR_MODE=enforce \
+              DEPLOY_COORDINATOR_ORIGIN=https://deploy.tuturuuu.com \
+              DC_PROJECT=database DC_ENVIRONMENT=production \
+              node "$GITHUB_WORKSPACE/scripts/ci/deploy-coordinator-client.mjs" check
             supabase db push --remote --include-all --yes
+            supabase migration list --remote | node "$GITHUB_WORKSPACE/scripts/ci/check-pending-migrations.mjs" after
           fi
 
       - name: Check production coordination
