@@ -5,6 +5,7 @@ import { ArrowRight, Building2, Rocket, Users } from '@ncthub/ui/icons';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Anton } from 'next/font/google';
 import Image from 'next/image';
+import NowPlaying from '@/components/layouts/NowPlaying';
 import { Link } from '@/i18n/routing';
 import SantaHat from './santa-hat';
 
@@ -79,7 +80,9 @@ export default function HeroSection() {
 
       {/* Glass panel — matches Who We Are / Departments; overflow-visible so the
           big N can spill past the panel edges. min-h so it grows on mobile. */}
-      <div className="@container relative flex min-h-[85svh] flex-col justify-center overflow-visible rounded-3xl border border-border/50 bg-linear-to-br from-brand-light-blue/15 via-background/60 to-brand-light-yellow/10 px-6 py-12 shadow-2xl backdrop-blur-xl sm:px-10 md:px-16 lg:py-0">
+      <div className="@container relative flex min-h-[85svh] flex-col justify-center overflow-visible rounded-3xl border border-border/50 bg-linear-to-br from-brand-light-blue/15 via-background/60 to-brand-light-yellow/10 px-6 pt-16 pb-12 shadow-2xl backdrop-blur-xl sm:px-10 md:px-16 lg:py-24">
+        <NowPlaying />
+
         {/* Wordmark — sized off the panel width so it always fits on one line */}
         <motion.h1
           initial={reduceMotion ? false : { opacity: 0, y: 30 }}

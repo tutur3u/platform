@@ -1,8 +1,13 @@
+import { atom } from 'jotai';
+
 export interface MusicTrack {
   title: string;
   artist: string;
   src: string;
 }
+
+/** Index of the song that is sounding, or null when nothing is. */
+export const nowPlayingAtom = atom<number | null>(null);
 
 // Add a song: put the MP3 in public/media/music and list it here.
 // These are commercial recordings: get a licence before deploying them.

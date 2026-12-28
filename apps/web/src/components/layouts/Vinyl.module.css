@@ -1,0 +1,26 @@
+.disc {
+  animation: spin 3s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sheen {
+  background: conic-gradient(
+    from 45deg,
+    rgb(255 255 255 / 0.2),
+    transparent 32deg 148deg,
+    rgb(255 255 255 / 0.2) 180deg,
+    transparent 212deg 328deg,
+    rgb(255 255 255 / 0.2)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disc {
+    animation: none;
+  }
+}

@@ -3093,8 +3093,11 @@
     "start_over": "Start over"
   },
   "music-player": {
+    "now-playing": "Currently playing",
     "title": "Music player",
     "open": "Open music player",
+    "expand": "Expand player",
+    "collapse": "Shrink player",
     "play": "Play",
     "pause": "Pause",
     "previous": "Previous song",

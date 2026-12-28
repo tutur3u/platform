@@ -3031,8 +3031,11 @@
     "start_over": "Bắt đầu lại"
   },
   "music-player": {
+    "now-playing": "Đang phát",
     "title": "Trình phát nhạc",
     "open": "Mở trình phát nhạc",
+    "expand": "Mở rộng trình phát",
+    "collapse": "Thu nhỏ trình phát",
     "play": "Phát",
     "pause": "Tạm dừng",
     "previous": "Bài trước",
