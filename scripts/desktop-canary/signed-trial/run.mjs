@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   appendFileSync,
@@ -23,6 +23,7 @@ import {
   assertRequirement,
   TEAM,
 } from '../verify/signature.mjs';
+import { command, options, withSigner } from './commands.mjs';
 
 let stage = 'gate';
 const here = import.meta.dirname;
@@ -92,24 +93,8 @@ function confirm(root) {
   assert.ok(readFileSync(file, 'utf8') === owned(root));
 }
 
-// Do not forward workflow settings or signing credentials to any child.
-function options(root, input) {
-  return {
-    cwd: root,
-    env: {
-      PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
-      LC_ALL: 'C',
-      TMPDIR: root,
-    },
-    timeout: 90000,
-    maxBuffer: 65536,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    input,
-  };
-}
-
 function run(root, file, args, input) {
-  return execFileSync(file, args, options(root, input));
+  return command(stage, file, args, options(root, input)).stdout;
 }
 
 function security(root, ...args) {
@@ -154,6 +139,7 @@ function sources(root) {
   const hash = createHash('sha256');
   for (const file of [
     join(here, 'run.mjs'),
+    join(here, 'commands.mjs'),
     join(here, 'Probe.m'),
     join(native, 'Device.h'),
     join(native, 'Material.swift'),
@@ -303,12 +289,12 @@ export function prepareTrial() {
 }
 
 function display(root, app, ...flags) {
-  const result = spawnSync(
+  const result = command(
+    stage,
     '/usr/bin/codesign',
     ['-d', ...flags, app],
     options(root)
   );
-  assert.ok(result.status === 0 && !result.error);
   return (flags.includes('-r-') ? result.stdout : result.stderr).toString();
 }
 
@@ -518,19 +504,31 @@ function differentSigner(root, manifest) {
     ),
     manifest.B
   );
-  run(root, '/usr/bin/codesign', [
-    '--force',
-    '--options',
-    'runtime',
-    '--timestamp=none',
-    '--keychain',
+  withSigner(
     path,
-    '--sign',
-    handle,
-    '--entitlements',
-    ENTITLEMENTS,
-    app,
-  ]);
+    initial(root).list,
+    {
+      set: (list) =>
+        security(root, 'list-keychains', '-d', 'user', '-s', ...list),
+      search: () => search(root),
+      restore: () => restore(root),
+    },
+    () =>
+      run(root, '/usr/bin/codesign', [
+        '--force',
+        '--options',
+        'runtime',
+        '--timestamp=none',
+        '--keychain',
+        path,
+        '--sign',
+        handle,
+        '--entitlements',
+        ENTITLEMENTS,
+        app,
+      ])
+  );
+  stage = 'inspect-control';
   const other = inspect(root, 'other');
   assert.equal(other.leaf, digest(der));
   return other;
