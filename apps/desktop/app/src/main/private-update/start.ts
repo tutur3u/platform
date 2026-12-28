@@ -16,9 +16,14 @@ import { appLanguage } from '../language.ts';
 import { hasQuestion, isLocked, whileOpen } from '../lock/state.ts';
 import { isMeetPage } from '../permissions.ts';
 import { eligible } from './approval.ts';
+import {
+  enrollmentMessage,
+  enrollmentReason,
+  type UpdateBlock,
+} from './enrollment.ts';
 import { latest, type Offer, ownerFeed, stillOffered } from './github.ts';
 import { cache, receive, received, source } from './receive.ts';
-import { enrollDevice, items, save } from './settings.ts';
+import { enrollDevice, explainEnrollment, items, save } from './settings.ts';
 import { awaitStartup } from './startup.ts';
 import { prepare, receipt } from './helper.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
@@ -36,7 +41,7 @@ import {
 type Host = {
   menu(items: () => MenuItemConstructorOptions[]): void;
   current(): AppWindow | null;
-  blocked(): boolean;
+  blocked(): UpdateBlock | false;
   refused(): Promise<string | null>;
 };
 
@@ -138,17 +143,40 @@ export function privateUpdates(plain: boolean, host: Host) {
   let pending: Offer | undefined;
   let error = false;
 
+  let feedback: 'locked' | 'question' | 'window' | undefined;
   const enroll = () => {
     const window = host.current();
+    const reason = enrollmentReason({
+      locked: isLocked(),
+      question: hasQuestion(),
+      window: !!window && !window.window.isDestroyed(),
+      busy,
+      proven,
+      blocked: () => host.blocked(),
+    });
     if (
       !window ||
-      busy ||
-      !proven ||
-      isLocked() ||
-      hasQuestion() ||
-      host.blocked()
-    )
+      reason === 'locked' ||
+      reason === 'question' ||
+      reason === 'window'
+    ) {
+      feedback =
+        reason === 'locked' || reason === 'question' ? reason : 'window';
+      refresh();
       return;
+    }
+    if (feedback) {
+      feedback = undefined;
+      refresh();
+    }
+    if (reason) {
+      void explainEnrollment(
+        window.window,
+        reason,
+        appLanguage() === 'vi'
+      ).catch(() => console.error('Could not show the enrollment notice'));
+      return;
+    }
     busy = true;
     void enrollDevice(
       window.window,
@@ -188,7 +216,8 @@ export function privateUpdates(plain: boolean, host: Host) {
           refresh();
           tick();
         },
-        enroll
+        enroll,
+        feedback && enrollmentMessage(feedback, appLanguage() === 'vi')
       )
     );
 
