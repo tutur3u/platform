@@ -1,0 +1,318 @@
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// The fixtures register the mocks, so they load before the component.
+import { mocks, renderWithClient, wsId } from './parent-portal-client.fixtures';
+import { ClassPortal } from './class-portal';
+
+vi.mock('@/lib/education-extras', () => ({ CONTACTS_EDUCATION_EXTRAS: true }));
+vi.mock('nuqs', async () => {
+  const { useState } = await import('react');
+  return {
+    parseAsString: { withOptions: () => null },
+    useQueryState: () => useState<string | null>(null),
+  };
+});
+
+const onMessage = vi.fn();
+const uuid = (n: number) =>
+  `8c000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const portal = `/api/v1/workspaces/${wsId}/parent-portal`;
+const [math, art] = [uuid(1), uuid(2)];
+const digest = 'a'.repeat(64);
+
+const item = (n: number, over: Record<string, unknown> = {}) => ({
+  kind: 'metric',
+  source_id: uuid(n),
+  title: `Mark ${n}`,
+  grade: '8',
+  amount: null,
+  paid_amount: null,
+  currency: null,
+  digest,
+  release_id: null,
+  release_state: 'unpublished',
+  published_at: null,
+  invoice_created_at: null,
+  feedback: null,
+  shared_comment: null,
+  shared_details: null,
+  month: '2026-12',
+  homework: false,
+  seen: false,
+  ...over,
+});
+const family = (
+  n: number,
+  childName: string,
+  items: object[],
+  over: Record<string, unknown> = {}
+) => ({
+  contactId: uuid(n),
+  childName,
+  linkId: uuid(n + 1),
+  parentId: uuid(n + 2),
+  parentName: `Parent of ${childName}`,
+  verificationId: uuid(n + 3),
+  revoked: false,
+  eligible: true,
+  learningUsed: 0,
+  invoicesUsed: 0,
+  items,
+  pending: [],
+  ...over,
+});
+
+type Family = ReturnType<typeof family>;
+let classes: Record<string, Family[]>;
+let publish: (body: {
+  families: { verificationId: string; items: { id: string }[] }[];
+}) => unknown;
+
+const posts = (path: string) =>
+  mocks.json.mock.calls
+    .filter(([called, init]) => called === path && init?.method === 'POST')
+    .map(([, init]) => JSON.parse(init.body));
+const press = (name: string | RegExp) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+const count = (key: string, values: object) =>
+  `by_class.${key}:${JSON.stringify(values)}`;
+// These components read the nested wording, which the mock names without it.
+const nested = (key: string, values: object) =>
+  count(key, values).replace('by_class.', '');
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', () => ({
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  mocks.toastError.mockReset();
+  mocks.toastSuccess.mockReset();
+  classes = {
+    [math]: [
+      family(10, 'Sam', [
+        item(50, { title: 'BTVN 1', homework: true }),
+        item(51, { title: 'Midterm' }),
+      ]),
+      family(20, 'Mia', [item(52, { title: 'Midterm' })]),
+      family(30, 'Kim', [], { verificationId: null }),
+    ],
+    [art]: [family(40, 'Lee', [item(53)])],
+  };
+  // Publishes like the server: each sent item gets a release.
+  publish = ({ families }) => ({
+    results: families.map(({ items, verificationId }) => {
+      for (const found of Object.values(classes).flat()) {
+        if (found.verificationId !== verificationId) continue;
+        found.items = found.items.map((one) => {
+          const { source_id } = one as { source_id: string };
+          return items.some(({ id }) => id === source_id)
+            ? {
+                ...one,
+                release_id: source_id.replace('8c', '8d'),
+                release_state: 'published',
+              }
+            : one;
+        });
+      }
+      return { verificationId, published: items.length };
+    }),
+  });
+  mocks.json.mockReset().mockImplementation(async (path, init) => {
+    if (path === `${portal}/classes`) {
+      return {
+        classes: [
+          { id: math, name: 'Math', published: true, students: 3, linked: 2 },
+          { id: art, name: 'Art', published: false, students: 1, linked: 1 },
+        ],
+        unclassed: 0,
+      };
+    }
+    if (path === `${portal}/publish`) return publish(JSON.parse(init.body));
+    if (path === `${portal}/withdraw`) return { failed: 0 };
+    if (path === `${portal}/families`) return { verificationId: uuid(99) };
+    const id = path.split('/').at(-1);
+    return {
+      families: structuredClone(classes[id] ?? []),
+      listLimit: 50,
+      canViewInvoices: true,
+      canViewReports: true,
+      canViewScores: true,
+      canViewPosts: true,
+      canViewAttendance: true,
+      canComment: true,
+    };
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function openMath() {
+  renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Math' }));
+  await screen.findByText('Sam');
+}
+
+describe('the parent portal by class', () => {
+  it('sends everything waiting in every class at once, then takes it back', async () => {
+    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    await screen.findByText(count('ready_to_send', { count: 4, parents: 3 }));
+    expect(screen.getByText('by_class.course_hidden')).toBeTruthy();
+    press('by_class.send_all');
+    // Kim's parent is named before anything is sent.
+    expect(await screen.findByText(/"name":"Kim"/u)).toBeTruthy();
+    expect(posts(`${portal}/publish`)).toEqual([]);
+    press(nested('send_items', { count: 4 }));
+    await screen.findByText(count('result', { count: 4, parents: 3 }));
+    const [body] = posts(`${portal}/publish`);
+    expect(body.details).toBe(true);
+    expect(body.families[0]).toEqual({
+      verificationId: uuid(13),
+      items: [50, 51].map((n) => ({ kind: 'metric', id: uuid(n), digest })),
+    });
+    await screen.findByText('by_class.nothing_to_send');
+
+    press('by_class.undo');
+    await waitFor(() =>
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('by_class.undone')
+    );
+    const [{ releases }] = posts(`${portal}/withdraw`);
+    expect(releases).toHaveLength(4);
+    expect(releases[0]).toEqual({
+      verificationId: uuid(13),
+      releaseId: uuid(50).replace('8c', '8d'),
+    });
+  });
+
+  it('sends only the chosen classes', async () => {
+    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    await screen.findByText(count('ready_to_send', { count: 4, parents: 3 }));
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: count('choose_class', { name: 'Art' }),
+      })
+    );
+    press(count('send_chosen', { count: 1 }));
+    press(nested('send_items', { count: 1 }));
+    await screen.findByText(count('result', { count: 1, parents: 1 }));
+    expect(posts(`${portal}/publish`)[0].families).toHaveLength(1);
+  });
+
+  it('filters homework and exams in the side panel, and sends just those', async () => {
+    await openMath();
+    press(/open_cell.*"group":"by_class\.group\.mark","name":"Sam"/u);
+    const panel = await screen.findByRole('dialog');
+    expect(within(panel).getByText('BTVN 1')).toBeTruthy();
+    expect(within(panel).getByText('Midterm')).toBeTruthy();
+    fireEvent.click(
+      within(panel).getByRole('radio', { name: 'by_class.marks.homework' })
+    );
+    expect(within(panel).queryByText('Midterm')).toBeNull();
+    expect(within(panel).getByText(/^hidden:/u)).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+
+    press(count('send_class', { parents: 1 }));
+    expect(await screen.findByText('filtered')).toBeTruthy();
+    press(nested('send_items', { count: 1 }));
+    await screen.findByText(count('result', { count: 1, parents: 1 }));
+    expect(posts(`${portal}/publish`)[0].families).toEqual([
+      {
+        verificationId: uuid(13),
+        items: [{ kind: 'metric', id: uuid(50), digest }],
+      },
+    ]);
+  });
+
+  it('leaves one test out for the whole class from the column title', async () => {
+    await openMath();
+    press(count('open_column', { group: 'by_class.group.mark' }));
+    const panel = await screen.findByRole('dialog');
+    const midterm = within(panel).getAllByRole('checkbox', {
+      name: 'select_item:{"item":"Midterm"}',
+    });
+    for (const box of midterm) fireEvent.click(box);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    expect(
+      screen.getByText(count('ready_to_send', { count: 1, parents: 1 }))
+    ).toBeTruthy();
+  });
+
+  it('keeps what went out when one family is refused', async () => {
+    const accept = publish;
+    publish = (body) => {
+      const [first, ...rest] = body.families;
+      return {
+        results: [
+          { verificationId: first?.verificationId, error: 'preview_stale' },
+          ...(accept({ families: rest }) as { results: object[] }).results,
+        ],
+      };
+    };
+    await openMath();
+    press(count('send_class', { parents: 2 }));
+    press(nested('send_items', { count: 3 }));
+    await screen.findByText(count('result', { count: 1, parents: 1 }));
+    expect(screen.getByText(/refusal\.preview_stale/u)).toBeTruthy();
+  });
+
+  it('verifies a parent only after staff confirm who they are', async () => {
+    await openMath();
+    press('verify');
+    expect(
+      await screen.findByText(
+        count('verify_title', { child: 'Kim', parent: 'Parent of Kim' })
+      )
+    ).toBeTruthy();
+    expect(posts(`${portal}/families`)).toEqual([]);
+    press('by_class.verify_yes');
+    await waitFor(() =>
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('verified')
+    );
+    expect(posts(`${portal}/families`)).toEqual([{ linkId: uuid(31) }]);
+  });
+
+  it('says a class failed instead of still counting it, and retries', async () => {
+    const answer = mocks.json.getMockImplementation();
+    mocks.json.mockImplementation(async (path, init) => {
+      if (path.endsWith(math)) {
+        throw Object.assign(new Error('x'), { status: 404 });
+      }
+      return answer?.(path, init);
+    });
+    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Math' }));
+    await screen.findByText('by_class.class_failed');
+    expect(screen.queryByText('by_class.counting')).toBeNull();
+    expect(screen.queryByText('by_class.nothing_to_send')).toBeNull();
+    mocks.json.mockImplementation(answer ?? (() => undefined));
+    press('records.retry');
+    await screen.findByText('Sam');
+  });
+
+  it('waits for every class before it offers to send', async () => {
+    let release = () => {};
+    const answer = mocks.json.getMockImplementation();
+    mocks.json.mockImplementation(async (path, init) => {
+      if (path.endsWith(art)) {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      return answer?.(path, init);
+    });
+    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    await screen.findByText('by_class.counting');
+    const button = screen.getByRole('button', { name: 'by_class.send_all' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => release());
+    release();
+    await screen.findByText(count('ready_to_send', { count: 4, parents: 3 }));
+  });
+});

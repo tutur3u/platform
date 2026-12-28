@@ -20405,6 +20405,9 @@ export type Database = {
       parent_portal_announcements: {
         Row: {
           body: string;
+          chosen: boolean;
+          everyone: boolean;
+          group_names: string[];
           id: string;
           partner: string;
           request_id: string;
@@ -20418,6 +20421,9 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           body: string;
+          chosen?: boolean;
+          everyone?: boolean;
+          group_names?: string[];
           id?: string;
           partner: string;
           request_id: string;
@@ -20430,6 +20436,9 @@ export type Database = {
         };
         Update: {
           body?: string;
+          chosen?: boolean;
+          everyone?: boolean;
+          group_names?: string[];
           id?: string;
           partner?: string;
           request_id?: string;
@@ -20590,6 +20599,57 @@ export type Database = {
             isOneToOne: true;
             referencedRelation: 'parent_portal_releases';
             referencedColumns: ['id'];
+          },
+        ];
+      };
+      parent_portal_message_drafts: {
+        Row: {
+          body: string;
+          everyone: boolean;
+          group_ids: string[];
+          id: string;
+          parent_ids: string[];
+          partner: string;
+          revision: number;
+          saved_at: string;
+          saved_by: string;
+          title: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          everyone: boolean;
+          group_ids: string[];
+          id: string;
+          parent_ids: string[];
+          partner: string;
+          revision?: number;
+          saved_at?: string;
+          saved_by: string;
+          title: string;
+          ws_id: string;
+        };
+        Update: {
+          body?: string;
+          everyone?: boolean;
+          group_ids?: string[];
+          id?: string;
+          parent_ids?: string[];
+          partner?: string;
+          revision?: number;
+          saved_at?: string;
+          saved_by?: string;
+          title?: string;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_message_drafts_ws_id_partner_fkey';
+            columns: ['ws_id', 'partner'];
+            isOneToOne: false;
+            referencedRelation: 'parent_portal_partners';
+            referencedColumns: ['ws_id', 'partner'];
           },
         ];
       };
@@ -37280,6 +37340,24 @@ export type Database = {
         Args: { p_report_id: string; p_verification_id: string };
         Returns: Json;
       };
+      parent_portal_classes: {
+        Args: { p_contact_id?: string; p_ws_id: string };
+        Returns: {
+          contact_id: string;
+          group_id: string;
+        }[];
+      };
+      parent_portal_deliver_message: {
+        Args: {
+          p_announcement_id: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_parent_ids: string[];
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: number;
+      };
       parent_portal_family_ready: {
         Args: { p_verification_id: string };
         Returns: boolean;
@@ -37291,6 +37369,10 @@ export type Database = {
       parent_portal_invoice_sha256: {
         Args: { p_amount: string; p_currency: string; p_paid: string };
         Returns: string;
+      };
+      parent_portal_is_homework: {
+        Args: { p_label: string };
+        Returns: boolean;
       };
       parent_portal_learning_sha256: {
         Args: { p_grade: string; p_title: string };
@@ -37313,12 +37395,30 @@ export type Database = {
         Args: { p_source_id: string; p_verification_id: string };
         Returns: boolean;
       };
+      parent_portal_message_guard: {
+        Args: {
+          p_actor: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_id: string;
+          p_parent_ids: string[];
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: undefined;
+      };
       parent_portal_partner_state: {
         Args: { p_partner: string; p_ws_id: string };
         Returns: string;
       };
       parent_portal_recipients: {
-        Args: { p_partner: string; p_ws_id: string };
+        Args: {
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_parent_ids: string[];
+          p_partner: string;
+          p_ws_id: string;
+        };
         Returns: {
           parent_id: string;
         }[];
@@ -39202,6 +39302,9 @@ export type Database = {
         Args: {
           p_actor: string;
           p_body: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_parent_ids: string[];
           p_partner: string;
           p_request_id: string;
           p_title: string;
@@ -39210,6 +39313,21 @@ export type Database = {
         Returns: Json;
       };
       staff_parent_portal_announcements: {
+        Args: { p_partner: string; p_ws_id: string };
+        Returns: Json;
+      };
+      staff_parent_portal_class: {
+        Args: {
+          p_group_id: string;
+          p_include_invoices: boolean;
+          p_include_reports: boolean;
+          p_include_scores: boolean;
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
+      staff_parent_portal_classes: {
         Args: { p_partner: string; p_ws_id: string };
         Returns: Json;
       };
@@ -39224,6 +39342,10 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: string;
+      };
+      staff_parent_portal_delete_draft: {
+        Args: { p_id: string; p_partner: string; p_ws_id: string };
+        Returns: undefined;
       };
       staff_parent_portal_families: {
         Args: {
@@ -39256,6 +39378,14 @@ export type Database = {
           p_invoice_id: string;
           p_partner: string;
           p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
+      staff_parent_portal_message_people: {
+        Args: {
+          p_announcement_id?: string;
+          p_partner: string;
           p_ws_id: string;
         };
         Returns: Json;
@@ -39318,6 +39448,19 @@ export type Database = {
         };
         Returns: number;
       };
+      staff_parent_portal_publish_with_details: {
+        Args: {
+          p_actor: string;
+          p_include_attendance: boolean;
+          p_include_posts: boolean;
+          p_include_scores: boolean;
+          p_items: Json;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: number;
+      };
       staff_parent_portal_report_records: {
         Args: {
           p_include_attendance: boolean;
@@ -39348,6 +39491,33 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: undefined;
+      };
+      staff_parent_portal_save_draft: {
+        Args: {
+          p_actor: string;
+          p_body: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_id: string;
+          p_parent_ids: string[];
+          p_partner: string;
+          p_revision: number;
+          p_title: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
+      staff_parent_portal_send_more: {
+        Args: {
+          p_actor: string;
+          p_announcement_id: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_parent_ids: string[];
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
       };
       staff_parent_portal_share_comment: {
         Args: {

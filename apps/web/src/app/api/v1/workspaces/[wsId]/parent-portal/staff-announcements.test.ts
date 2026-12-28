@@ -18,7 +18,19 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 const wsId = '7a000000-0000-4000-8000-000000000001';
 const staff = { id: '7a000000-0000-4000-8000-000000000002', email: null };
 const id = '7a000000-0000-4000-8000-000000000003';
-const message = { requestId: id, title: ' Holiday ', body: 'Closed.' };
+const audience = { everyone: false, classIds: [id], parentIds: [staff.id] };
+const audienceArgs = {
+  p_everyone: false,
+  p_group_ids: [id],
+  p_parent_ids: [staff.id],
+};
+const message = {
+  requestId: id,
+  title: ' Holiday ',
+  body: 'Closed.',
+  ...audience,
+};
+const draft = { revision: 2, title: '', body: 'Closed.', ...audience };
 const base = { p_partner: 'easy', p_ws_id: wsId };
 
 const allow = (...granted: string[]) =>
@@ -30,8 +42,8 @@ const allow = (...granted: string[]) =>
 const call = (action: StaffAnnouncementAction, body?: unknown, query = '') =>
   handleStaffAnnouncements(
     new Request(`https://example.test/x${query}`, {
-      method: action.type === 'list' ? 'GET' : 'POST',
-      ...(action.type !== 'list' && { body: JSON.stringify(body) }),
+      method: body === undefined ? 'GET' : 'POST',
+      ...(body !== undefined && { body: JSON.stringify(body) }),
     }),
     staff,
     'route-ws',
@@ -41,6 +53,10 @@ const call = (action: StaffAnnouncementAction, body?: unknown, query = '') =>
 
 const list = { type: 'list' } as const;
 const announce = { type: 'announce' } as const;
+const people = { type: 'people' } as const;
+const save = { type: 'save_draft', draftId: id } as const;
+const remove = { type: 'delete_draft', draftId: id } as const;
+const more = { type: 'send_more', announcementId: id } as const;
 const withdraw = { type: 'withdraw', announcementId: id } as const;
 const portal = ['manage_users', 'view_users_private_info', 'view_invoices'];
 
@@ -50,7 +66,7 @@ describe('staff messages to families', () => {
     allow(...portal);
   });
 
-  it.each([list, announce, withdraw])(
+  it.each([list, people, announce, save, remove, more, withdraw])(
     '$type needs the portal permissions',
     async (action) => {
       for (const missing of portal) {
@@ -63,9 +79,23 @@ describe('staff messages to families', () => {
     }
   );
 
-  it('lists messages with how many families got and read them', async () => {
+  it('lists drafts and sent messages', async () => {
     const data = {
-      recipients: 2,
+      drafts: [
+        {
+          id,
+          title: '',
+          body: 'Closed.',
+          everyone: false,
+          classIds: [id],
+          classNames: ['Math'],
+          // Seeded local accounts have no UUID version.
+          parentIds: ['00000000-0000-0000-0000-000000000005'],
+          revision: 2,
+          savedAt: '2026-12-24T01:00:00+00:00',
+          savedBy: null,
+        },
+      ],
       announcements: [
         {
           id,
@@ -73,6 +103,9 @@ describe('staff messages to families', () => {
           body: 'Closed.',
           sentAt: '2026-12-24T01:00:00+00:00',
           withdrawn: false,
+          everyone: false,
+          classNames: ['Math'],
+          chosen: true,
           recipients: 2,
           read: 1,
         },
@@ -88,6 +121,41 @@ describe('staff messages to families', () => {
     expect((await call(list, undefined, '?ws=other')).status).toBe(400);
   });
 
+  it('lists whom a message can go to, and who has it', async () => {
+    const data = {
+      classes: [{ id, name: 'Math' }],
+      people: [
+        {
+          parentId: '00000000-0000-0000-0000-000000000005',
+          parentName: 'Alex',
+          childName: null,
+          classIds: [id],
+          ready: true,
+        },
+      ],
+      received: [{ parentId: staff.id, read: false }],
+    };
+    deps.rpc.mockResolvedValue({ data, error: null });
+    expect(await (await call(people)).json()).toEqual(data);
+    expect(deps.rpc).toHaveBeenLastCalledWith(
+      'staff_parent_portal_message_people',
+      base
+    );
+    await call(people, undefined, `?announcementId=${id}`);
+    expect(deps.rpc).toHaveBeenLastCalledWith(
+      'staff_parent_portal_message_people',
+      { ...base, p_announcement_id: id }
+    );
+    for (const query of [
+      '?announcementId=x',
+      '?ws=other',
+      `?announcementId=${id}&ws=other`,
+    ]) {
+      expect((await call(people, undefined, query)).status).toBe(400);
+    }
+    expect(deps.rpc).toHaveBeenCalledTimes(2);
+  });
+
   it('sends as the signed-in staff member to the resolved workspace', async () => {
     deps.rpc.mockResolvedValue({ data: { id, recipients: 2 }, error: null });
     const response = await call(announce, message);
@@ -98,11 +166,57 @@ describe('staff messages to families', () => {
       p_request_id: id,
       p_title: 'Holiday',
       p_body: 'Closed.',
+      ...audienceArgs,
     });
   });
 
+  it('saves an unfinished draft and deletes it', async () => {
+    const data = { id, revision: 3, savedAt: '2026-12-24T01:00:00+00:00' };
+    deps.rpc.mockResolvedValue({ data, error: null });
+    expect(await (await call(save, draft)).json()).toEqual(data);
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_save_draft', {
+      ...base,
+      p_actor: staff.id,
+      p_id: id,
+      p_revision: 2,
+      p_title: '',
+      p_body: 'Closed.',
+      ...audienceArgs,
+    });
+    deps.rpc.mockResolvedValue({ data: null, error: null });
+    expect((await call(remove)).status).toBe(200);
+    expect(deps.rpc).toHaveBeenLastCalledWith(
+      'staff_parent_portal_delete_draft',
+      { ...base, p_id: id }
+    );
+  });
+
+  it('sends a message to more parents, with its words untouched', async () => {
+    deps.rpc.mockResolvedValue({ data: { id, recipients: 1 }, error: null });
+    expect((await call(more, audience)).status).toBe(200);
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_send_more', {
+      ...base,
+      p_actor: staff.id,
+      p_announcement_id: id,
+      ...audienceArgs,
+    });
+    expect((await call(more, { ...audience, title: 'New' })).status).toBe(400);
+  });
+
   it.each([
-    ['no request ID', { title: 'a', body: 'b' }],
+    { type: 'save_draft', draftId: 'x' } as const,
+    { type: 'delete_draft', draftId: 'x' } as const,
+    { type: 'send_more', announcementId: 'x' } as const,
+  ])('finds nothing for a made-up ID: $type', async (action) => {
+    expect((await call(action, draft)).status).toBe(404);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no request ID', { title: 'a', body: 'b', ...audience }],
+    ['no audience', { requestId: id, title: 'a', body: 'b' }],
+    ['a made-up class', { ...message, classIds: ['x'] }],
+    ['too many parents', { ...message, parentIds: Array(5001).fill(id) }],
     ['a blank title', { ...message, title: '  ' }],
     ['a long title', { ...message, title: 'a'.repeat(121) }],
     ['a long text', { ...message, body: 'a'.repeat(2001) }],
@@ -113,7 +227,8 @@ describe('staff messages to families', () => {
   });
 
   it.each([
-    ['54000', 429, 'daily_limit'],
+    ['40001', 409, 'message_changed'],
+    ['54000', 409, 'draft_limit'],
     ['55000', 409, 'no_recipients'],
     ['0A000', 403, 'portal_disabled'],
     ['PGRST202', 503, 'unavailable'],

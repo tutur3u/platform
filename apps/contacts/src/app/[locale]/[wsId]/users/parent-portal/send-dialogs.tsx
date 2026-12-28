@@ -1,0 +1,259 @@
+'use client';
+
+import { CircleCheck, TriangleAlert } from '@tuturuuu/icons';
+import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@tuturuuu/ui/dialog';
+import { useTranslations } from 'next-intl';
+import { type ReactNode, useState } from 'react';
+import type { ClassFamily } from './class-api';
+import { GROUPS, type Held, type SendPlan } from './class-model';
+
+export type SendOutcome = {
+  classIds: string[];
+  /** What reached a parent, to take back in one step. */
+  sent: { verificationId: string; kind: string; source_id: string }[];
+  parents: number;
+  failed: { family: ClassFamily; error: string }[];
+  held: Held[];
+};
+
+// Refusals the server names; anything else reads as a plain failure.
+const REFUSALS = [
+  'preview_stale',
+  'guardian_limit',
+  'family_unavailable',
+  'own_family',
+  'not_found',
+  'unknown',
+] as const;
+
+const refusalOf = (error: string) =>
+  REFUSALS.find((value) => value === error) ?? 'other';
+
+/** One question before anything is sent. */
+export function ConfirmDialog({
+  children,
+  confirm,
+  description,
+  destructive,
+  onClose,
+  onConfirm,
+  open,
+  pending,
+  title,
+}: {
+  children?: ReactNode;
+  confirm: string;
+  description?: string;
+  destructive?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  open: boolean;
+  pending: boolean;
+  title: string;
+}) {
+  const t = useTranslations('parent-portal');
+  return (
+    <Dialog onOpenChange={(next) => !next && !pending && onClose()} open={open}>
+      <LocalizedDialogContent
+        {...(!description && { 'aria-describedby': undefined })}
+      >
+        <DialogHeader>
+          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        {children}
+        <DialogFooter>
+          <Button disabled={pending} onClick={onClose} variant="ghost">
+            {t('cancel')}
+          </Button>
+          <Button
+            disabled={pending}
+            onClick={onConfirm}
+            variant={destructive ? 'destructive' : 'default'}
+          >
+            {confirm}
+          </Button>
+        </DialogFooter>
+      </LocalizedDialogContent>
+    </Dialog>
+  );
+}
+
+/** Asks what to do with the unsaved changes of a draft before leaving it. */
+export function LeaveDialog({
+  onClose,
+  onDiscard,
+  onSave,
+  pending,
+}: {
+  onClose: () => void;
+  onDiscard: () => void;
+  onSave: () => void;
+  pending: boolean;
+}) {
+  const t = useTranslations('parent-portal');
+  return (
+    <Dialog onOpenChange={(next) => !next && !pending && onClose()} open>
+      <LocalizedDialogContent>
+        <DialogHeader>
+          <DialogTitle>{t('messages.leave_title')}</DialogTitle>
+          <DialogDescription>{t('messages.leave_hint')}</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button disabled={pending} onClick={onDiscard} variant="ghost">
+            {t('messages.discard')}
+          </Button>
+          <Button disabled={pending} onClick={onSave}>
+            {t(pending ? 'messages.saving' : 'messages.save')}
+          </Button>
+        </DialogFooter>
+      </LocalizedDialogContent>
+    </Dialog>
+  );
+}
+
+/** Who gets what, and who does not, before one press sends it all. */
+export function SendDialog({
+  done,
+  filtered,
+  onClose,
+  onConfirm,
+  open,
+  pending,
+  plan,
+  title,
+}: {
+  /** Families answered so far. */
+  done: number;
+  filtered: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  open: boolean;
+  pending: boolean;
+  plan: SendPlan;
+  title: string;
+}) {
+  const t = useTranslations('parent-portal.by_class');
+  return (
+    <ConfirmDialog
+      confirm={
+        pending
+          ? t('sending', { done, total: plan.families.length })
+          : t('send_items', { count: plan.total })
+      }
+      onClose={onClose}
+      onConfirm={onConfirm}
+      open={open}
+      pending={pending}
+      title={title}
+      {...(filtered && { description: t('filtered') })}
+    >
+      <dl className="space-y-2 border-y py-3 text-sm">
+        {GROUPS.filter((group) => plan.counts[group] > 0).map((group) => (
+          <div className="flex justify-between gap-3" key={group}>
+            <dt>{t(`group.${group}`)}</dt>
+            <dd className="font-medium tabular-nums">{plan.counts[group]}</dd>
+          </div>
+        ))}
+      </dl>
+      <HeldList held={plan.held} />
+    </ConfirmDialog>
+  );
+}
+
+function HeldList({ held }: { held: Held[] }) {
+  const t = useTranslations('parent-portal');
+  if (held.length === 0) return null;
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="font-medium">{t('by_class.held_title')}</p>
+      <ul className="max-h-48 space-y-1 overflow-y-auto text-muted-foreground">
+        {held.map(({ count, family, reason }) => (
+          <li
+            className="wrap-anywhere"
+            key={`${family.linkId ?? family.contactId}/${reason}`}
+          >
+            {t('by_class.held_line', {
+              name: family.childName ?? t('unnamed_child'),
+              reason: t(`by_class.reason.${reason}`, { count }),
+            })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** What the last send did, with one step to take it back. */
+export function SendResultNote({
+  onUndo,
+  outcome,
+  undoing,
+}: {
+  onUndo: () => void;
+  outcome: SendOutcome;
+  undoing: boolean;
+}) {
+  const t = useTranslations('parent-portal');
+  const [listing, setListing] = useState(false);
+  const { failed, held, parents, sent } = outcome;
+  const Icon = failed.length > 0 ? TriangleAlert : CircleCheck;
+  return (
+    <div
+      className={`space-y-3 rounded-lg border p-4 text-sm ${failed.length > 0 ? 'border-warning' : 'border-success'}`}
+      role="status"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <Icon
+          className={`size-4 shrink-0 ${failed.length > 0 ? 'text-warning' : 'text-success'}`}
+        />
+        <p className="font-medium">
+          {t('by_class.result', { count: sent.length, parents })}
+        </p>
+        <div className="ml-auto flex flex-wrap gap-2">
+          {held.length > 0 && (
+            <Button
+              aria-expanded={listing}
+              onClick={() => setListing(!listing)}
+              size="sm"
+              variant="ghost"
+            >
+              {t(listing ? 'by_class.hide_held' : 'by_class.show_held')}
+            </Button>
+          )}
+          {sent.length > 0 && (
+            <Button
+              disabled={undoing}
+              onClick={onUndo}
+              size="sm"
+              variant="outline"
+            >
+              {t('by_class.undo')}
+            </Button>
+          )}
+        </div>
+      </div>
+      {failed.length > 0 && (
+        <ul className="space-y-1">
+          {failed.map(({ error, family }) => (
+            <li className="wrap-anywhere" key={family.verificationId}>
+              {t('by_class.held_line', {
+                name: family.childName ?? t('unnamed_child'),
+                reason: t(`by_class.refusal.${refusalOf(error)}`),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {listing && <HeldList held={held} />}
+    </div>
+  );
+}

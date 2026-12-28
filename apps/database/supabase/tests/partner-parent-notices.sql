@@ -30,7 +30,7 @@ $$;
 create function pg_temp.announce(p_request integer, p_title text default 'Holiday')
 returns jsonb language sql volatile as $$
   select private.staff_parent_portal_announce('easy', pg_temp.pid(10), pg_temp.pid(1),
-    pg_temp.pid(p_request), p_title, ' Closed on Friday. ')
+    pg_temp.pid(p_request), p_title, ' Closed on Friday. ', true, '{}', '{}')
 $$;
 create function pg_temp.token(n integer) returns text language sql immutable as $$
   select 'synthetic-device-token-' || n
@@ -59,12 +59,12 @@ insert into fns values
   ('private.save_partner_parent_device(text,uuid,text,text,text)', true),
   ('private.remove_partner_parent_device(text,uuid,text)', true),
   ('private.staff_parent_portal_announcements(text,uuid)', true),
-  ('private.staff_parent_portal_announce(text,uuid,uuid,uuid,text,text)', true),
+  ('private.staff_parent_portal_announce(text,uuid,uuid,uuid,text,text,boolean,uuid[],uuid[])', true),
   ('private.staff_parent_portal_withdraw_announcement(text,uuid,uuid,uuid)', true),
   ('private.claim_parent_portal_pushes(integer)', true),
   ('private.settle_parent_portal_pushes(uuid,uuid[],text[])', true),
   ('private.parent_portal_visible_notices(text,uuid)', false),
-  ('private.parent_portal_recipients(text,uuid)', false),
+  ('private.parent_portal_recipients(text,uuid,boolean,uuid[],uuid[])', false),
   ('private.parent_portal_note_release()', false),
   ('private.parent_portal_queue_push()', false);
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
@@ -170,10 +170,12 @@ set local role service_role;
 
 -- Messages from staff.
 select is(private.staff_parent_portal_announcements('easy', pg_temp.pid(10)),
-  '{"recipients":1,"announcements":[]}'::jsonb, 'a guardian of two children counts once');
+  '{"drafts":[],"announcements":[]}'::jsonb, 'nothing is written or sent yet');
 select throws_ok($$select pg_temp.announce(201, '  ')$$, '22023', null, 'a message needs a title');
-select is(pg_temp.announce(201) ->> 'recipients', '1', 'the message reaches the guardian');
-select is(pg_temp.announce(201) ->> 'id', pg_temp.announce(201) ->> 'id', 'a repeated request sends once');
+select is(pg_temp.announce(201) ->> 'recipients', '1', 'a guardian of two children gets the message once');
+create temp table sent_message on commit drop as
+  select (pg_temp.announce(201) ->> 'id')::uuid as id;
+select is((pg_temp.announce(201) ->> 'id')::uuid, id, 'a repeated request sends once') from sent_message;
 select is((select n - 'id' - 'createdAt' from jsonb_array_elements(pg_temp.notices(2)) n
   where n ->> 'kind' = 'announcement'),
   '{"kind":"announcement","title":"Holiday","body":"Closed on Friday.","read":false}'::jsonb,
@@ -182,19 +184,18 @@ select is(pg_temp.notices(3), '[]'::jsonb, 'an unverified parent does not get it
 select throws_ok($$select private.staff_parent_portal_announcements('easy', pg_temp.pid(20))$$,
   '0A000', null, 'a second workspace cannot list the messages');
 select throws_ok($$select private.staff_parent_portal_announce('easy', pg_temp.pid(20), pg_temp.pid(1),
-  pg_temp.pid(212), 'Holiday', 'Closed')$$, '0A000', null, 'or send one to these families');
+  pg_temp.pid(212), 'Holiday', 'Closed', true, '{}', '{}')$$, '0A000', null, 'or send one to these families');
 select throws_ok($$select private.staff_parent_portal_withdraw_announcement('easy', pg_temp.pid(20),
-  pg_temp.pid(1), (pg_temp.announce(201) ->> 'id')::uuid)$$, 'P0002', null, 'or withdraw one');
+  pg_temp.pid(1), (select id from sent_message))$$, 'P0002', null, 'or withdraw one');
 select is((select count(*) from jsonb_array_elements(pg_temp.notices(2)) n
   where n ->> 'kind' = 'announcement'), 1::bigint, 'so the guardian still reads only the first message');
 select throws_ok($$select private.staff_parent_portal_withdraw_announcement('easy', pg_temp.pid(10),
   pg_temp.pid(1), pg_temp.pid(99))$$, 'P0002', null, 'an unknown message cannot be withdrawn');
 select lives_ok($$select private.staff_parent_portal_withdraw_announcement('easy', pg_temp.pid(10),
-  pg_temp.pid(1), (pg_temp.announce(201) ->> 'id')::uuid)$$, 'staff withdraw the message');
+  pg_temp.pid(1), (select id from sent_message))$$, 'staff withdraw the message');
 select is((select count(*) from jsonb_array_elements(pg_temp.notices(2)) n
   where n ->> 'kind' = 'announcement'), 0::bigint, 'and it leaves the list');
-select lives_ok($$select pg_temp.announce(n) from generate_series(202, 210) n$$, 'ten messages a day');
-select throws_ok($$select pg_temp.announce(211)$$, '54000', null, 'and no more');
+select lives_ok($$select pg_temp.announce(n) from generate_series(202, 220) n$$, 'no limit on messages a day');
 
 -- Devices.
 select is(pg_temp.device(3, 1), false, 'an account without a child registers no phone');

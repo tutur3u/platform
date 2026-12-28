@@ -19,6 +19,7 @@ export function PreviewItem({
   childName,
   invoice,
   item,
+  labels,
   onChanged,
   onOpen,
   onSelect,
@@ -36,6 +37,8 @@ export function PreviewItem({
   childName: string;
   invoice: InvoiceState | undefined;
   item: ParentPortalPreviewItem;
+  /** Other words for the kind and state. A ticked item then stays closed. */
+  labels?: { kind: string; state: string };
   onChanged: () => Promise<unknown>;
   onOpen: () => void;
   onSelect: () => void;
@@ -111,7 +114,7 @@ export function PreviewItem({
         <div>
           <p className="wrap-anywhere font-medium">{label}</p>
           <p className="text-muted-foreground text-xs">
-            {t(`kind.${item.kind}`)}
+            {labels?.kind ?? t(`kind.${item.kind}`)}
             {item.grade ? ` · ${item.grade}` : ''}
           </p>
           {!CONTACTS_EDUCATION_EXTRAS && item.kind === 'report' && (
@@ -158,8 +161,8 @@ export function PreviewItem({
               )}
             </p>
           )}
-        {/* A ticked item always shows what it will share. */}
-        {opens && !selected && (
+        {/* Without its own labels, a ticked item always shows its content. */}
+        {opens && (labels || !selected) && (
           <Button
             aria-expanded={opened}
             onClick={onOpen}
@@ -177,7 +180,7 @@ export function PreviewItem({
             : 'outline'
         }
       >
-        {t(`state.${state}`)}
+        {labels?.state ?? t(`state.${state}`)}
       </Badge>
       {releaseId &&
       (state === 'published' ||
