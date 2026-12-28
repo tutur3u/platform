@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { BaseWindow, MenuItemConstructorOptions } from 'electron';
 import { hasQuestion, isLocked, whileOpen } from '../lock/state.ts';
 import { enrollIdentity } from './device.ts';
+import { enrollmentMessage, type UpdateBlock } from './enrollment.ts';
 import type { Switches } from './policy.ts';
 import { directory, preferences, read } from './stage.ts';
 
@@ -74,7 +75,8 @@ export function items(
   vi: boolean,
   error: boolean,
   change: (settings: Switches) => void,
-  enroll?: () => void
+  enroll?: () => void,
+  feedback?: string
 ): MenuItemConstructorOptions[] {
   const prefs = preferences(root);
   const toggle = (
@@ -97,6 +99,7 @@ export function items(
     toggle('prompt', vi ? 'Hỏi trước khi cài đặt' : 'Ask before installing'),
     { enabled: false, label: checkLabel(status.last, vi) },
   ];
+  if (feedback) submenu.push({ enabled: false, label: feedback });
   if (enroll)
     submenu.push({
       label: vi ? 'Đăng ký máy Mac này…' : 'Enroll this Mac…',
@@ -115,6 +118,24 @@ export function items(
     });
   }
   return [{ label: vi ? 'Cập nhật Canary' : 'Canary Updates', submenu }];
+}
+
+export async function explainEnrollment(
+  window: BaseWindow,
+  reason: UpdateBlock | 'busy' | 'startup',
+  vi: boolean
+) {
+  if (window.isDestroyed() || isLocked() || hasQuestion()) return;
+  const { dialog } = createRequire(import.meta.url)(
+    'electron'
+  ) as typeof import('electron');
+  await whileOpen(async (signal) => {
+    await dialog.showMessageBox(window, {
+      signal,
+      type: 'info',
+      message: enrollmentMessage(reason, vi),
+    });
+  }, undefined);
 }
 
 // Enrollment is local. Only public values are displayed for independent

@@ -23,7 +23,7 @@ import {
 } from './enrollment.ts';
 import { latest, type Offer, ownerFeed, stillOffered } from './github.ts';
 import { cache, receive, received, source } from './receive.ts';
-import { enrollDevice, items, save } from './settings.ts';
+import { enrollDevice, explainEnrollment, items, save } from './settings.ts';
 import { awaitStartup } from './startup.ts';
 import { prepare, receipt } from './helper.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
@@ -143,9 +143,8 @@ export function privateUpdates(plain: boolean, host: Host) {
   let pending: Offer | undefined;
   let error = false;
 
-  let explaining = false;
+  let feedback: 'locked' | 'question' | 'window' | undefined;
   const enroll = () => {
-    if (explaining) return;
     const window = host.current();
     const reason = enrollmentReason({
       locked: isLocked(),
@@ -155,26 +154,27 @@ export function privateUpdates(plain: boolean, host: Host) {
       proven,
       blocked: () => host.blocked(),
     });
-    if (reason || !window) {
-      // An app-level notice also works when the main window has closed.
-      explaining = true;
-      const explain = async (signal?: AbortSignal) => {
-        await dialog.showMessageBox({
-          signal,
-          type: 'info',
-          message: enrollmentMessage(
-            reason || 'window',
-            appLanguage() === 'vi'
-          ),
-        });
-      };
-      const notice =
-        reason === 'locked' ? explain() : whileOpen(explain, undefined);
-      void notice
-        .catch(() => console.error('Could not show the enrollment notice'))
-        .finally(() => {
-          explaining = false;
-        });
+    if (
+      !window ||
+      reason === 'locked' ||
+      reason === 'question' ||
+      reason === 'window'
+    ) {
+      feedback =
+        reason === 'locked' || reason === 'question' ? reason : 'window';
+      refresh();
+      return;
+    }
+    if (feedback) {
+      feedback = undefined;
+      refresh();
+    }
+    if (reason) {
+      void explainEnrollment(
+        window.window,
+        reason,
+        appLanguage() === 'vi'
+      ).catch(() => console.error('Could not show the enrollment notice'));
       return;
     }
     busy = true;
@@ -216,7 +216,8 @@ export function privateUpdates(plain: boolean, host: Host) {
           refresh();
           tick();
         },
-        enroll
+        enroll,
+        feedback && enrollmentMessage(feedback, appLanguage() === 'vi')
       )
     );
 
