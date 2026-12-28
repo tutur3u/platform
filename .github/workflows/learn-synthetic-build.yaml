@@ -50,23 +50,34 @@ jobs:
           chmod 755 synthetic-tools/bun
           ln -s bun synthetic-tools/bunx
           echo "$RUNNER_TEMP/synthetic-tools" >> "$GITHUB_PATH"
-      - name: Build and verify synthetic Learn output
+      - name: Install synthetic build dependencies
         run: |
           set -euo pipefail
           test "$(node -v)" = v24.22.0
           test "$(bun --version)" = 1.4.4
+          bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts --filter tutur3u --filter '@tuturuuu/learn' --filter '@tuturuuu/abuse-guard'
+          git diff --exit-code -- bun.lock
+      - name: Build synthetic Learn output with local caching
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          token: ''
+          team: ''
+          command: |
+            set -euo pipefail
+            sha="$SOURCE_SHA"
+            export SOURCE_SHA=$sha PLATFORM_BUILD_COMMIT_HASH=$sha PLATFORM_BUILD_REF_NAME=main PLATFORM_BUILD_ENVIRONMENT=production
+            export NEXT_PUBLIC_SUPABASE_URL=https://learn-ci.supabase.invalid NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_learn_ci_placeholder
+            export NEXT_PUBLIC_APP_URL=https://learn.tuturuuu.com NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
+            export NODE_OPTIONS=--max-old-space-size=8192
+            bun run --silent scripts/ci/generate-build-metadata.ts
+            bun turbo:local run build --filter="@tuturuuu/learn^..." --concurrency=2
+            (cd apps/learn && bun run build:cloudflare)
+      - name: Verify and seal synthetic Learn output
+        run: |
+          set -euo pipefail
           sha="$SOURCE_SHA"
           out="$RUNNER_TEMP/learn-synthetic-never-deploy"
           mkdir "$out"
-          bun install --frozen-lockfile --ignore-scripts --filter tutur3u --filter '@tuturuuu/learn' --filter '@tuturuuu/abuse-guard'
-          git diff --exit-code -- bun.lock
-          export SOURCE_SHA=$sha PLATFORM_BUILD_COMMIT_HASH=$sha PLATFORM_BUILD_REF_NAME=main PLATFORM_BUILD_ENVIRONMENT=production
-          export NEXT_PUBLIC_SUPABASE_URL=https://learn-ci.supabase.invalid NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_learn_ci_placeholder
-          export NEXT_PUBLIC_APP_URL=https://learn.tuturuuu.com NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com
-          export WRANGLER_SEND_METRICS=false NODE_OPTIONS=--max-old-space-size=8192
-          bun run --silent scripts/ci/generate-build-metadata.ts
-          bun turbo:local run build --filter="@tuturuuu/learn^..." --concurrency=2
-          (cd apps/learn && bun run build:cloudflare)
           python3 scripts/ci/learn-native-artifact.py config apps/learn
           export LEARN_SOURCE_SHA=$sha CUTOVER_ARTIFACT_PROFILE=production RUNNER_TEMP=$out
           node --input-type=module <<'JS'
