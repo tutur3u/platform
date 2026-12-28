@@ -182,6 +182,17 @@ feed access if the scope changes. Withdrawal targets one verified tip and
 leaves a marker that blocks publication. Exercise selection and replacement
 with the ci-green, ci-approval and ci-snapshot tests before a signed trial.
 
+### Private Canary clock
+
+Leave `CANARY_CLOCK_ENABLED` off unless a single external clock owns dispatch.
+Enabling it suppresses scheduled admission. Drain existing runs before switching.
+The clock sets `canary_clock` and `canary`, pins `expected_sha` to protected main
+and leaves the public version blank. It requires enabled owner delivery. Pending
+checks on that commit defer the build. Missing or failed checks stop admission.
+Only the selected decision starts a build. Unchanged publication inputs skip it.
+The operator must reconcile device receipts separately before dispatch. A
+published snapshot alone cannot prove installation.
+
 ### Isolated signing trial
 
 Use only a reviewed protected main revision on the first manual attempt.

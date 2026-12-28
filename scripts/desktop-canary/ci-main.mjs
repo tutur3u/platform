@@ -81,6 +81,7 @@ export async function checkMain(env, read = get) {
     throw new Error('Protected main moved or is unavailable');
   const tip = branch.commit.sha;
   if (tip === sha) return;
+  if (env.CANARY_CLOCK === 'true') throw new Error('Clock tip moved');
   const comparison = await read(`compare/${sha}...${tip}`);
   if (
     !['identical', 'ahead'].includes(comparison.status) ||
@@ -146,8 +147,12 @@ async function inputsAt(commit, read, { historical = false } = {}) {
 // Nightly and skipped jobs can leave a green run without a signed Canary.
 export async function shouldBuild(env, read = get) {
   await checkMain(env, read);
-  if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') return true;
-  if (env.GITHUB_EVENT_NAME !== 'schedule')
+  if (
+    env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+    env.CANARY_CLOCK !== 'true'
+  )
+    return true;
+  if (!['schedule', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME))
     throw new Error('Unexpected Canary trigger');
   const sha = env.GITHUB_SHA;
   const { workflow_runs: runs, total_count: count } = await read(
@@ -270,8 +275,11 @@ export async function shouldBuild(env, read = get) {
         comparison.status !== 'ahead' ||
         comparison.merge_base_commit?.sha !== previous ||
         comparison.behind_by !== 0
-      )
+      ) {
+        if (env.CANARY_CLOCK === 'true')
+          throw new Error('Reconcile clock source progression');
         return false;
+      }
     }
     const [before, current] = await Promise.all([
       inputsAt(previous, read, { historical: true }),
@@ -298,26 +306,42 @@ export async function verifyProgression(env, read) {
   }
 }
 
+export async function admit(env, read = get) {
+  const clock = env.CANARY_CLOCK === 'true';
+  if (
+    clock &&
+    (env.CANARY_CLOCK_ENABLED !== 'true' ||
+      env.CANARY_OWNER_ENABLED !== 'true' ||
+      env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+      env.GITHUB_RUN_ATTEMPT !== '1' ||
+      env.CANARY_EXPECTED_SHA !== env.GITHUB_SHA ||
+      env.CANARY_PUBLIC_VERSION !== '')
+  )
+    throw new Error('Expected an enabled private clock on pinned main');
+  await checkMain(env, read);
+  const source =
+    env.CANARY_OWNER_RECEIVER === 'true'
+      ? await greenSource(
+          read,
+          env.GITHUB_SHA,
+          env.GITHUB_EVENT_NAME !== 'schedule',
+          clock
+        )
+      : env.GITHUB_SHA;
+  if (!source) return { build: false, decision: 'pending' };
+  await sameReleaseInputs(read, source, env.GITHUB_SHA);
+  const build = await shouldBuild({ ...env, GITHUB_SHA: source }, read);
+  return { source, build, decision: build ? 'selected' : 'unchanged' };
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   if (process.argv[2] === 'admit') {
-    const env = process.env;
-    await checkMain(env);
-    const source =
-      env.CANARY_OWNER_RECEIVER === 'true'
-        ? await greenSource(
-            get,
-            env.GITHUB_SHA,
-            env.GITHUB_EVENT_NAME !== 'schedule'
-          )
-        : env.GITHUB_SHA;
-    await sameReleaseInputs(get, source, env.GITHUB_SHA);
-    const build = await shouldBuild({ ...env, GITHUB_SHA: source });
-    appendFileSync(env.GITHUB_OUTPUT, 'source=' + source + '\n');
-    appendFileSync(process.env.GITHUB_OUTPUT, `build=${build}\n`);
-    if (!build) console.log('Desktop inputs already checked');
+    const result = await admit(process.env);
+    for (const [key, value] of Object.entries(result))
+      appendFileSync(process.env.GITHUB_OUTPUT, key + '=' + value + '\n');
   } else {
     await checkMain(process.env);
     if (process.env.CANARY_OWNER_RECEIVER === 'true') {

@@ -137,3 +137,30 @@ test('an older candidate cannot inherit newer release code', async () => {
   }
   await assert.rejects(compare(Array(300).fill({ filename: 'docs/other' })));
 });
+
+test('clock waits on the exact tip and fails closed on mixed or malformed evidence', async () => {
+  const read = fixture((run) => {
+    if (run.id === 1)
+      Object.assign(run, { status: 'queued', conclusion: null });
+  });
+  assert.equal(await greenSource(read, tip, true, true), null);
+  assert.equal(await greenSource(fixture(), tip, true, true), tip);
+  for (const change of [
+    { conclusion: 'failure' },
+    { status: 'queued' },
+    { run_attempt: 0 },
+  ]) {
+    await assert.rejects(
+      greenSource(
+        fixture((run) => {
+          if (run.id === 1)
+            Object.assign(run, { status: 'in_progress', conclusion: null });
+          if (run.id === 4) Object.assign(run, change);
+        }),
+        tip,
+        true,
+        true
+      )
+    );
+  }
+});
