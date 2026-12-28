@@ -15,7 +15,7 @@ const digest = (value) => createHash('sha256').update(value).digest('hex');
 // Only this disposable, module-local predecessor seeds KV. Neither Worker
 // build has an initialization route. Use the plugin's own Miniflare version
 // and persistence layout so that the real Worker can reopen the same object.
-async function seedPredecessor() {
+async function seedPredecessor(operations = 19997) {
   const parent = process.env.CF_VITE_TEST_PERSIST_PATH;
   assert.ok(parent);
   assert.equal(dirname(parent), resolve(tmpdir()));
@@ -55,7 +55,7 @@ async function seedPredecessor() {
             if (await this.storage.get('budget-v2') !== undefined)
               throw new Error('fixture already exists')
             await this.storage.put('budget-v2', ${JSON.stringify(prior)})
-            await this.storage.put('snapshot-operations-v1', { month: '${prior.month}', count: 19997 })
+            await this.storage.put('snapshot-operations-v1', { month: '${prior.month}', count: ${operations} })
             return new Response(null, { status: 204 })
           }
         }
@@ -306,7 +306,7 @@ test(
       '.cloudflare/output/v1/workers/default/bundle/index.js'
     );
     try {
-      await seedPredecessor();
+      await seedPredecessor(19996);
       const options = {
         host: '127.0.0.1',
         port: 0,
@@ -357,24 +357,48 @@ test(
           { type: 'ESModule', path: artifact },
         ],
       };
-      for (const restart of [false, true]) {
+      for (const [slot, count, expected] of [
+        ['0', 4, 1],
+        ['0', 4, 0],
+        ['1', 1, 1],
+      ]) {
         const worker = new Miniflare(convertV4MiniflareOptions(options));
         try {
           for (const method of ['PUT', 'GET']) {
             const responses = await Promise.all(
-              Array.from({ length: 4 }, () =>
+              Array.from({ length: count }, () =>
                 worker.dispatchFetch(url, {
                   method,
                   headers: {
                     authorization: 'Bearer ' + token,
-                    'x-snapshot-slot': '0',
+                    'x-snapshot-slot': slot,
                     'x-artifact-tag': 'c2lnbmF0dXJl',
                   },
                   ...(method === 'PUT' ? { body: 'pilot' } : {}),
                 })
               )
             );
-            const expected = restart ? 0 : 1;
+            for (const response of responses) {
+              assert.match(
+                response.headers.get('x-fixture-ops') ?? '',
+                /^[01]$/
+              );
+              if (!response.ok) {
+                assert.equal(response.status, method === 'PUT' ? 503 : 404);
+                assert.match(
+                  response.headers.get('x-turbo-cache-denied') ?? '',
+                  /^(duplicate|paused)$/
+                );
+              }
+            }
+            if (expected === 0) {
+              assert.ok(
+                responses.some(
+                  (r) => r.headers.get('x-turbo-cache-denied') === 'duplicate'
+                ),
+                method + ' must reject a persisted duplicate'
+              );
+            }
             assert.equal(
               responses.filter((r) => r.ok).length,
               expected,
