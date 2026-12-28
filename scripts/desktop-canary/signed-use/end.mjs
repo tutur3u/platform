@@ -15,11 +15,22 @@ import {
   stopApps,
 } from './mac.mjs';
 
+const tries = async (action) => {
+  try {
+    await action();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const MODES = {
   async network() {
-    // Nothing of the app is left to use the network when it is back.
-    stopApps();
-    if (!(await connectionOn())) throw new Error('The network is off');
+    // Nothing of the app may be left to use the network when it is back. The
+    // network comes back in any case, or GitHub would never hear of a failure.
+    const areGone = await tries(stopApps);
+    const isOn = await connectionOn();
+    if (!areGone || !isOn) throw new Error('The app is left, or no network');
   },
   seal() {
     if (!readdirSync(PATHS.shown).length) throw new Error('Nothing to keep');
@@ -28,9 +39,9 @@ const MODES = {
     run('tar', '-cf', PATHS.tar, '-C', PATHS.shown, '.');
     run(PATHS.age, '-r', to, '-o', PATHS.sealed, PATHS.tar);
   },
-  remove() {
-    stopApps();
-    removeKeychain();
+  async remove() {
+    // Each on its own: what fails must not keep the others from being removed.
+    const done = [await tries(stopApps), await tries(removeKeychain)];
     const paths = [
       PATHS.root,
       PATHS.keychain,
@@ -40,8 +51,11 @@ const MODES = {
       PUBLIC.data,
       join(homedir(), 'Downloads', FILES.image.name),
     ];
-    for (const path of paths) rmSync(path, { force: true, recursive: true });
-    if (paths.some((path) => existsSync(path)))
+    for (const path of paths)
+      done.push(
+        await tries(() => rmSync(path, { force: true, recursive: true }))
+      );
+    if (done.includes(false) || paths.some((path) => existsSync(path)))
       throw new Error('Something is left');
   },
 };

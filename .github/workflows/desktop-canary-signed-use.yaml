@@ -1,10 +1,12 @@
 name: Signed Canary in use
-run-name: Signed Canary in use (${{ inputs.round }})
+run-name: Signed Canary in use
 
 # Uses the signed app on a Mac that never had it, with made-up entries and
 # without a network. By hand only, and never a second start by itself. The
 # environment canary-signature-check is limited to main and holds the key.
-# This log is public: it gets the names of steps and fixed words.
+# This log is public: it gets the names of steps and fixed words. What is typed
+# in below is public too: commits of this repository, a build number and sums of
+# files that nobody can get from them. Never type anything private there.
 on:
   workflow_dispatch:
     inputs:

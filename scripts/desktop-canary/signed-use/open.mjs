@@ -97,8 +97,8 @@ const MODES = {
     try {
       run('codesign', '--verify', '--deep', '--strict', '-R', RULE, app);
       await assertSignatures(app, TEAM);
-    } catch (error) {
-      throw new Stop(RED, `The signature is wrong: ${error?.message}`);
+    } catch {
+      throw new Stop(RED, 'The signature is wrong');
     }
     if (readInfo(app).TuturuuuBuild !== build)
       throw new Stop(RED, 'This is another build');
@@ -110,4 +110,5 @@ const MODES = {
 };
 
 const mode = process.argv[2];
-await step(`archive ${mode}`, MODES[mode]);
+// Nothing that a command or a request said is kept, and no picture.
+await step(`archive ${mode}`, MODES[mode], { isSecret: true });

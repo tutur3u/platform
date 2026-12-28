@@ -32,8 +32,11 @@ export const APPS = {
       ['press', '^Survey one$'],
     ],
     both: [['see', BOTH]],
-    /** What the control has to find instead: the first text without the end. */
-    lost: `^${FIRST}(?!${SECOND}$)`,
+    /** What the control has to read in this field: the first text alone. */
+    lost: [
+      ['click', '^Description$'],
+      ['focus', `^${FIRST}$`],
+    ],
   },
   cms: {
     tile: '^CMS$',

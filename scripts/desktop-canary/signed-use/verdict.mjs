@@ -2,7 +2,7 @@
 // Turns results into one fixed word per job, and those into one verdict.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { GREEN, judge, LOSS_SEEN, wordOfJob } from './words.mjs';
+import { GREEN, isRound, judge, LOSS_SEEN, wordOfJob } from './words.mjs';
 
 const E = process.env;
 
@@ -27,7 +27,7 @@ function ofRun() {
     attempt: E.ATTEMPT,
   });
   const text = [
-    `Round "${E.ROUND}": ${isGreen ? 'GREEN' : 'NOT GREEN'}`,
+    `Round "${isRound(E.ROUND) ? E.ROUND : 'unknown'}": ${isGreen ? 'GREEN' : 'NOT GREEN'}`,
     ...lines.map(
       ({ part, word, why }) => `- ${part}: ${word}${why ? ` (${why})` : ''}`
     ),

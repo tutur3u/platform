@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { APPS } from './steps.mjs';
+import { judgeOff, LAST_SECONDS, OFF_SECONDS, waysOut } from './offline.mjs';
 import { judge, ROUNDS, wordOfJob } from './words.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -19,6 +20,7 @@ const SCRIPTS = [
   'customer.mjs',
   'end.mjs',
   'mac.mjs',
+  'offline.mjs',
   'open.mjs',
   'steps.mjs',
   'use.mjs',
@@ -209,8 +211,75 @@ test('nothing leaves the Mac unlocked, or without the network', () => {
   }
   assert.equal(workflow.match(/upload-artifact@/gu).length, 2);
   const mac = read('./mac.mjs');
-  const back = mac.indexOf('sleep ${OFF_SECONDS}; for one; do');
-  assert.ok(back > 0 && back < mac.indexOf("...ENABLE, service, 'off'"));
+  // The way back waits, and is seen to wait, before anything is cut. It ends
+  // the app before the network returns.
+  const order = [
+    'offSince = performance.now()',
+    "spawn('sudo'",
+    'if (!isWaiting ||',
+    "...ENABLE, service, 'off'",
+  ].map((words) => mac.indexOf(words));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)));
+  assert.match(
+    mac,
+    /sleep \$\{OFF_SECONDS\}; pkill -KILL -f '\^\/Applications\/Tuturuuu'; for one; do/u
+  );
+  const end = read('./end.mjs');
+  assert.match(
+    end,
+    /await tries\(stopApps\);\n\s+const isOn = await connectionOn/u
+  );
+  assert.match(end, /if \(!areGone \|\| !isOn\) throw/u);
+});
+
+test('without a network needs no way out, no answer and enough time', () => {
+  const none = 'Routing tables\n\nInternet:\n127 127.0.0.1 UCS lo0\n';
+  const own = 'default fe80::%utun0 UGcIg utun0\n';
+  const back = 'default 192.168.64.1 UGScg en0\n';
+  const back6 = 'default fe80::1%en0 UGcg en0\n';
+  const facts = { seconds: 100, tables: [none, own], isReached: false };
+  assert.equal(judgeOff(facts), 'off');
+  // The way out is back, and the one request failed because a look-up is slow.
+  assert.equal(judgeOff({ ...facts, tables: [none + back, own] }), 'on');
+  assert.equal(judgeOff({ ...facts, tables: [none, own + back6] }), 'on');
+  assert.equal(judgeOff({ ...facts, isReached: true }), 'on');
+  for (const seconds of [LAST_SECONDS, OFF_SECONDS, 420, -1, Number.NaN])
+    assert.equal(judgeOff({ ...facts, seconds }), 'late');
+  assert.ok(LAST_SECONDS < OFF_SECONDS);
+  assert.equal(waysOut(none + own + back + back6).length, 2);
+  // At the restart and after the last thing that is read.
+  const use = read('./use.mjs').split('async function keeps(')[1];
+  const at = (words) => use.indexOf(words);
+  assert.ok(at("'network off at the restart', assertOff") > 0);
+  assert.ok(at("'network off at the restart'") < at("'second start'"));
+  assert.ok(at("'network still off', assertOff") > at("'after-the-restart'"));
+});
+
+test('a step with a secret keeps no error, address or picture', () => {
+  assert.match(
+    read('./open.mjs'),
+    /await step\(`archive \$\{mode\}`, MODES\[mode\], \{ isSecret: true \}\);/u
+  );
+  assert.doesNotMatch(
+    read('./open.mjs'),
+    /\bnote\(|picture\(|Stop\([^)]*\$\{error/u
+  );
+  const secret = read('./mac.mjs')
+    .split('if (isSecret) {')[1]
+    .split('} else')[0];
+  assert.doesNotMatch(secret, /stack|picture/u);
+  assert.match(
+    secret,
+    /error instanceof Stop \? error\.message : 'unexpected'/u
+  );
+  assert.match(workflow, /^run-name: Signed Canary in use$/mu);
+  const ran = verdict(
+    { ROUND: 'made\nup', WORDS: '{}', USE: 'success', ATTEMPT: '1' },
+    'run'
+  );
+  assert.equal(ran.status, 1);
+  assert.match(ran.stdout, /^Round "unknown": NOT GREEN$/mu);
+  assert.doesNotMatch(ran.stdout, /made/u);
 });
 
 test('the public log gets names of steps and fixed words only', () => {
@@ -268,14 +337,36 @@ test('each part of a round has a job, steps and an output', () => {
     assert.match(table, new RegExp(`^  (?:async )?${verb}(?::|\\()`, 'mu'));
 });
 
-test('the control accepts a loss and never the whole text', () => {
+test('the control reads the first text alone in its field', () => {
   const { both, lost, last } = APPS.forms;
   const first = 'first words 123';
   const [[, whole]] = both;
   assert.match(first + last, new RegExp(whole, 'u'));
-  assert.doesNotMatch(first + last, new RegExp(lost, 'u'));
-  assert.match(first, new RegExp(lost, 'u'));
-  assert.match(first + last.slice(0, 5), new RegExp(lost, 'u'));
   assert.doesNotMatch(first, new RegExp(whole, 'u'));
-  assert.doesNotMatch('', new RegExp(lost, 'u'));
+  assert.deepEqual(
+    lost.map(([verb]) => verb),
+    ['click', 'focus']
+  );
+  assert.equal(lost[0][1], '^Description$');
+  const alone = new RegExp(lost[1][1], 'u');
+  assert.match(first, alone);
+  for (const other of [
+    '',
+    first + last,
+    first + last.slice(0, 5),
+    `${first} x`,
+  ])
+    assert.doesNotMatch(other, alone);
+  // It counts only if the app had the last text and was really killed.
+  const use = read('./use.mjs');
+  assert.match(
+    use,
+    /if \(isControl\)\n\s+need\(arrived === 'true', NOT_TESTED/u
+  );
+  const hands = read('../../desktop-nightly/hands.swift');
+  assert.match(
+    hands,
+    /kill\(pid, SIGKILL\) != 0 \{ end\("not killed", 1\) \}/u
+  );
+  assert.match(hands, /hasArrived = focused\(app\) == before \+ words\[2\]/u);
 });

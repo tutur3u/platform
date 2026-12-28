@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,6 +15,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { APP } from '../../lumen-packs/desktop.mjs';
 import { DATA_NAME, PRODUCT } from '../verify/app-info.mjs';
+import { judgeOff, OFF_SECONDS } from './offline.mjs';
 import { NOT_TESTED, RED, Stop } from './words.mjs';
 
 const E = process.env;
@@ -36,6 +38,8 @@ export const PATHS = {
   /** Pictures and details. They leave this Mac only in the locked file. */
   shown: join(root, 'shown'),
   services: join(root, 'services.json'),
+  /** The way back writes this once it waits. */
+  waits: join(root, 'waits'),
   chains: join(root, 'chains.json'),
   hands: join(root, 'hands'),
   word: join(temp, 'signed-use-word'),
@@ -82,14 +86,25 @@ export function note(line) {
   appendFileSync(join(PATHS.shown, 'details.txt'), `${line}\n`);
 }
 let pictures = 0;
+const PNG = '89504e470d0a1a0a';
+/** Every picture is a part of the result, so a missing one stops the test. */
 export function picture(name) {
   mkdirSync(PATHS.shown, { recursive: true });
   pictures += 1;
-  works(
-    'screencapture',
-    '-x',
-    join(PATHS.shown, `${String(pictures).padStart(2, '0')}-${name}.png`)
-  );
+  const number = String(pictures).padStart(2, '0');
+  const path = join(PATHS.shown, `${number}-${name}.png`);
+  works('screencapture', '-x', path);
+  const start = existsSync(path) ? readFileSync(path).subarray(0, 8) : '';
+  if (start.toString('hex') !== PNG)
+    throw new Stop(NOT_TESTED, 'There is no picture');
+}
+/** Where something is wrong already, and that must not be replaced. */
+function pictureIfPossible(name) {
+  try {
+    picture(name);
+  } catch {
+    // The result is not green anyway.
+  }
 }
 
 export async function until(seconds, probe) {
@@ -116,10 +131,16 @@ const processesOf = (start) =>
     .map((line) => line.trim().match(/^(\d+) +(.*)$/u))
     .filter((parts) => parts?.[2].startsWith(start))
     .map(([, pid]) => Number(pid));
-export function stopApps() {
-  for (const { app } of [CANARY, PUBLIC])
-    for (const pid of processesOf(join(app, 'Contents')))
-      works('kill', '-KILL', String(pid));
+const ofApps = () =>
+  [CANARY, PUBLIC].flatMap(({ app }) => processesOf(join(app, 'Contents')));
+/** Fails unless nothing of the app is left. */
+export async function stopApps() {
+  const areGone = await until(15, () => {
+    const pids = ofApps().map(String);
+    if (pids.length) works('sudo', 'kill', '-KILL', ...pids);
+    return !ofApps().length;
+  });
+  if (!areGone) throw new Error('The app is still running');
 }
 
 /** Questions of macOS itself, as `name:pid`. */
@@ -131,7 +152,7 @@ export function prompts() {
 export function assertNoPrompt(word = RED) {
   const found = prompts();
   if (!found.length) return;
-  picture('question-of-macos');
+  pictureIfPossible('question-of-macos');
   throw new Stop(word, `macOS asks something: ${found.join()}`);
 }
 
@@ -160,6 +181,14 @@ export class Started {
   hands = (...args) => works(PATHS.hands, String(this.pid), ...args);
   shows = (pattern, seconds = 15) =>
     this.hands('wait', String(seconds), pattern);
+  /** Looked and not found. A look that failed says nothing, so it throws. */
+  lacks(pattern) {
+    const all = [String(this.pid), 'wait', '0', pattern];
+    const { status, stdout } = spawnSync(PATHS.hands, all, LIMITS);
+    if (status === 0) return false;
+    if (status === 1 && stdout.startsWith('not there: ')) return true;
+    throw new Stop(NOT_TESTED, 'The page could not be read');
+  }
   /** What it said, or null when it could not be done. */
   asked(...args) {
     const all = [String(this.pid), ...args];
@@ -192,7 +221,7 @@ export class Started {
   }
   async assertGone() {
     if (await until(15, () => !this.isRunning())) return;
-    picture('does-not-quit');
+    pictureIfPossible('does-not-quit');
     throw new Stop(RED, 'The app did not quit');
   }
 }
@@ -228,14 +257,24 @@ export function removeKeychain() {
     works('security', 'delete-keychain', PATHS.keychain);
 }
 
-/** The network comes back by itself after this, or no result could leave. */
-const OFF_SECONDS = 270;
 const ENABLE = ['networksetup', '-setnetworkserviceenabled'];
-const hasWayOut = () =>
-  ['inet', 'inet6'].some((kind) =>
-    /^default\b/mu.test(run('netstat', '-rn', '-f', kind))
-  );
-export const isOff = async () => !(await reaches());
+/** By a clock that nobody can set. */
+let offSince = Number.NaN;
+const judgeNow = async () => {
+  const isReached = await reaches();
+  return judgeOff({
+    isReached,
+    // After the request, which can take a while.
+    tables: ['inet', 'inet6'].map((kind) => run('netstat', '-rn', '-f', kind)),
+    seconds: (performance.now() - offSince) / 1000,
+  });
+};
+export async function assertOff() {
+  const state = await judgeNow();
+  if (state === 'late')
+    throw new Stop(NOT_TESTED, 'The network may be back by now');
+  if (state === 'on') throw new Stop(RED, 'The network was on');
+}
 
 export async function connectionOff() {
   if (!(await reaches()))
@@ -245,17 +284,22 @@ export async function connectionOff() {
     .split('\n');
   const services = lines.filter((line) => !line.startsWith('*'));
   writeFileSync(PATHS.services, JSON.stringify(services));
-  // The way back waits on its own before anything is switched off.
-  const back = `sleep ${OFF_SECONDS}; for one; do ${ENABLE.join(' ')} "$one" on; done`;
-  spawn('sudo', ['sh', '-c', back, 'sh', ...services], {
+  // The way back waits on its own before anything is switched off. It ends
+  // the app first, so the app never sees the network again.
+  const back = `: > "$0"; sleep ${OFF_SECONDS}; pkill -KILL -f '^/Applications/Tuturuuu'; for one; do ${ENABLE.join(' ')} "$one" on; done`;
+  rmSync(PATHS.waits, { force: true });
+  offSince = performance.now();
+  const waiting = spawn('sudo', ['sh', '-c', back, PATHS.waits, ...services], {
     detached: true,
     env,
     stdio: 'ignore',
-  })
-    .on('error', () => {})
-    .unref();
+  }).on('error', () => {});
+  waiting.unref();
+  const isWaiting = await until(10, () => existsSync(PATHS.waits));
+  if (!isWaiting || waiting.exitCode !== null || waiting.signalCode !== null)
+    throw new Stop(NOT_TESTED, 'Nothing would bring the network back');
   for (const service of services) run('sudo', ...ENABLE, service, 'off');
-  if (!(await until(20, () => !hasWayOut())) || !(await isOff()))
+  if (!(await until(20, async () => (await judgeNow()) === 'off')))
     throw new Stop(NOT_TESTED, 'The network is still on');
 }
 export async function connectionOn() {
@@ -267,9 +311,10 @@ export async function connectionOn() {
 
 /**
  * Runs one step. The log is public: it gets PASS, FAIL or NOT TESTED and the
- * name of the step. What went wrong is in the locked file.
+ * name of the step. What went wrong is in the locked file. The steps that hold
+ * a secret are `isSecret`: they keep a sentence of ours and nothing else.
  */
-export async function step(name, action) {
+export async function step(name, action, { isSecret = false } = {}) {
   try {
     await action();
     console.log(`PASS ${name}`);
@@ -277,8 +322,13 @@ export async function step(name, action) {
     const word = error instanceof Stop ? error.word : NOT_TESTED;
     writeFileSync(PATHS.word, word);
     try {
-      note(`${name}: ${word}: ${error?.stack ?? error}`);
-      if (existsSync(PATHS.hands)) picture('end');
+      if (isSecret) {
+        const code = error instanceof Stop ? error.message : 'unexpected';
+        note(`${name}: ${word}: ${code}`);
+      } else {
+        note(`${name}: ${word}: ${error?.stack ?? error}`);
+        if (existsSync(PATHS.hands)) pictureIfPossible('end');
+      }
     } catch {
       // The word is written, and nothing else may reach the log.
     }

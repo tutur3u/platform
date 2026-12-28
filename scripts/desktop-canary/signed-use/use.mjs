@@ -9,9 +9,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   assertFresh,
   assertNoPrompt,
+  assertOff,
   CANARY,
   connectionOff,
-  isOff,
   newKeychain,
   note,
   PATHS,
@@ -126,11 +126,9 @@ async function install() {
   await step('second start', async () => {
     const started = await Started.open(CANARY);
     await started.home();
-    need(
-      !started.shows('^Start on this Mac$', 0),
-      RED,
-      'The first page is back'
-    );
+    // Home is there behind the first page too, so that one has to be missing.
+    need(started.lacks('^Start on this Mac$'), RED, 'The first page is back');
+    need(started.shows('^Nothing planned today', 0), NOT_TESTED, 'home');
     await started.quit();
   });
   return GREEN;
@@ -174,6 +172,7 @@ async function keeps(part) {
       assertNoPrompt();
     }
   );
+  await step('network off at the restart', assertOff);
   await step('second start', async () => {
     started = await Started.open(CANARY);
     await started.home();
@@ -181,17 +180,12 @@ async function keeps(part) {
   });
   await step('entry', () => follow(started, plan.find));
   if (isControl)
-    await step('last text is missing', async () => {
-      need(started.shows(plan.lost, 20), NOT_TESTED, 'The control saw no loss');
-      for (const [, words] of plan.both)
-        need(!started.shows(words, 0), NOT_TESTED, 'Both texts are there');
-    });
+    await step('last text is missing', () => follow(started, plan.lost));
   else await step('both texts', () => follow(started, plan.both));
-  picture('after-the-restart');
+  await step('picture', () => picture('after-the-restart'));
   await step('no question of macOS', () => assertNoPrompt());
-  await step('network still off', async () =>
-    need(await isOff(), RED, 'The network was on')
-  );
+  // The last one that reads anything, so all before it was without a network.
+  await step('network still off', assertOff);
   await step('quick enough', () =>
     need(isQuick, NOT_TESTED, 'The app may have saved before it quit')
   );

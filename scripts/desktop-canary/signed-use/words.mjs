@@ -41,9 +41,11 @@ export function wordOfJob(part, written, outcomes) {
   return isEnded && isGood(part, written) ? written : NOT_TESTED;
 }
 
+export const isRound = (round) => Object.hasOwn(ROUNDS, round);
+
 /** The whole run. Without a control that saw the loss no app counts. */
 export function judge({ round, words, results, attempt }) {
-  const parts = Object.hasOwn(ROUNDS, round) ? ROUNDS[round] : [];
+  const parts = isRound(round) ? ROUNDS[round] : [];
   const hasControl = words.control === LOSS_SEEN;
   const lines = parts.map((part) => {
     const word = words[part];

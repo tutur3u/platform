@@ -183,20 +183,22 @@ case "spot" where words.count == 4:
   click(CGPoint(x: place.minX + place.width * x, y: place.minY + place.height * y))
   end("clicked", 0)
 // Types and ends the app in one go, because another start of this program would
-// take too long. Says the real time between the two, and if the app had the text.
+// take too long. Says the real time between the two, and if exactly this text came
+// behind what the field had before.
 case "last" where words.count == 5 && ["quit", "kill"].contains(words[3]):
-  guard let wait = Double(words[4]), let line = words[2].split(separator: "\n").last, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { end("not in front", 1) }
+  guard let wait = Double(words[4]), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { end("not in front", 1) }
+  let before = focused(app)
   AXUIElementSetMessagingTimeout(app, 0.1)
   type(words[2])
   let typed = DispatchTime.now().uptimeNanoseconds
   let due = typed + UInt64(wait * 1_000_000)
   var hasArrived = false
   while DispatchTime.now().uptimeNanoseconds < due {
-    if !hasArrived { hasArrived = focused(app).hasSuffix(line) }
+    if !hasArrived { hasArrived = focused(app) == before + words[2] }
     Thread.sleep(forTimeInterval: 0.01)
   }
   let gap = (DispatchTime.now().uptimeNanoseconds - typed) / 1_000_000
-  if words[3] == "kill" { kill(pid, SIGKILL) } else { press(12, .maskCommand) }
+  if words[3] == "quit" { press(12, .maskCommand) } else if kill(pid, SIGKILL) != 0 { end("not killed", 1) }
   end("gap \(gap) arrived \(hasArrived)", 0)
 case "close" where words.count == 2:
   let windows = (value(app, "AXWindows") as? [AXUIElement]) ?? []
