@@ -266,6 +266,24 @@ describe('Worlds Worker and Durable Object route gates', () => {
     expect(stopFixture.storage.get('labs:stopped:v1')).toBe(true);
   });
 
+  it('does not return a label if the session expires while Web checks it', async () => {
+    const f = createWorkerFixture('true');
+    vi.setSystemTime(NOW + 299_000);
+    const checkAccount = vi.fn(async () => {
+      vi.setSystemTime(NOW + 300_000);
+      return true;
+    });
+    const response = await createWorldsWorker({ checkAccount }).fetch(
+      new Request(ORIGIN + '/worlds/api/session', {
+        headers: { cookie: sessionCookie(MEMBER_ID) },
+      }),
+      f.env
+    );
+    expect(checkAccount).toHaveBeenCalledOnce();
+    expect(response.status).toBe(401);
+    expect(await response.text()).toBe('');
+  });
+
   it('refuses a stale account before status, room admission or a Labs read', async () => {
     const f = createWorkerFixture('true');
     const checkAccount = vi.fn(async () => false);

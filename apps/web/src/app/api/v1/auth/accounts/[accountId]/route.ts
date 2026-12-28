@@ -1,7 +1,4 @@
-import {
-  finishWebIdentityChange,
-  trackWebIdentity,
-} from '@/lib/auth/web-identity';
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import { unstable_rethrow } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import {
@@ -28,16 +25,14 @@ export async function DELETE(
 
   const { accountId } = await params;
 
-  const finishOnError = await trackWebIdentity(request);
+  const finishRemoval = await trackWebIdentity(request);
   try {
     const result = await removeWebAccount(request, accountId);
     const response = accountCorsJson(request, result, {
       status: result.errorCode === 'switch_conflict' ? 409 : 200,
     });
-    // Only removal of the active account switches sessions or signs out.
-    if (result.accountId || result.redirectTo === '/login')
-      finishWebIdentityChange(response);
-    return response;
+    // A missing device also returns /login without ending the Web session.
+    return finishRemoval(response, true);
   } catch (error) {
     unstable_rethrow(error);
 
@@ -57,6 +52,6 @@ export async function DELETE(
       { diagnosticCode, error: 'Failed to remove account' },
       { status: 500 }
     );
-    return finishOnError(response, true);
+    return finishRemoval(response, true);
   }
 }

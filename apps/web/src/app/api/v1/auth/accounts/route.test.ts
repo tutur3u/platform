@@ -511,13 +511,32 @@ it('clears app-session cookies on successful account logout but leaves them inta
 });
 
 it.each([
-  { accountId: 'user-2', redirectTo: '/personal', success: true },
-  { accountId: undefined, redirectTo: '/login', success: true },
-  { accountId: undefined, redirectTo: '/login', success: false },
-  { accountId: undefined, redirectTo: undefined, success: true },
+  {
+    accountId: 'user-2',
+    redirectTo: '/personal',
+    success: true,
+    after: 'user-2',
+  },
+  { accountId: undefined, redirectTo: '/login', success: true, after: null },
+  {
+    accountId: undefined,
+    redirectTo: '/login',
+    success: true,
+    after: 'user-1',
+  },
+  { accountId: undefined, redirectTo: '/login', success: false, after: null },
+  {
+    accountId: undefined,
+    redirectTo: undefined,
+    success: true,
+    after: 'user-1',
+  },
 ])(
   'invalidates the mounted session only when DELETE replaces or ends the active account (%j)',
-  async (result) => {
+  async ({ after, ...result }) => {
+    mocks.readOutgoing
+      .mockResolvedValueOnce({ user: { id: 'user-1' } })
+      .mockResolvedValueOnce(after ? { user: { id: after } } : null);
     mocks.removeWebAccount.mockResolvedValueOnce({
       ...result,
       accounts: [],
@@ -527,7 +546,7 @@ it.each([
     const response = await DELETE(
       new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/user-1', {
         method: 'DELETE',
-        headers: jsonHeaders,
+        headers: { ...jsonHeaders, cookie: 'session=fixture' },
       }),
       { params: Promise.resolve({ accountId: 'user-1' }) }
     );
@@ -535,7 +554,7 @@ it.each([
     const writes = response.headers
       .getSetCookie()
       .filter((c) => c.startsWith('__Secure-worlds_'));
-    expect(writes).toHaveLength(result.redirectTo ? 3 : 0);
+    expect(writes).toHaveLength(after === 'user-1' ? 0 : 3);
   }
 );
 

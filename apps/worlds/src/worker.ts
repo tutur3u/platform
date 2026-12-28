@@ -113,7 +113,7 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
   return {
     async fetch(request: Request, env: WorldsWorkerEnv) {
       const { origin, pathname, search } = new URL(request.url);
-      const now = Date.now();
+      let now = Date.now();
       const checkAccount = deps.checkAccount ?? matchesWebAccount;
       if (
         origin === WORLDS_APEX_ORIGIN &&
@@ -125,6 +125,7 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
       ) {
         const token = readCookie(request, WORLDS_SESSION_COOKIE);
         const match = token ? await checkAccount(request, token) : false;
+        now = Date.now();
         if (match !== true)
           return new Response(null, {
             status: match === false ? 401 : 503,
