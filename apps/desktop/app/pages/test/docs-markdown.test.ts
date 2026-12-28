@@ -1,9 +1,12 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { MarkdownManager } from '@tiptap/markdown';
 import { en, vi } from '../src/ui/app/texts/docs';
 import { textSchema } from '../src/ui/components/formatted-text/extensions';
 import {
   blocksOf,
+  isCrowded,
+  LONGEST,
   isSameElsewhere,
   MOST_SIGNS,
 } from '../src/ui/components/formatted-text/markdown';
@@ -361,17 +364,35 @@ test('a paragraph full of signs does not hold up saving', () => {
   expect(performance.now() - started).toBeLessThan(1_000);
   expect(text.startsWith('\\*\\*a \\*\\*a ')).toBe(true);
 }, 60_000);
-test('a long paragraph with as many signs as are read is saved soon', () => {
+test('saving checks the size of each escaped paragraph before parsing it', () => {
   const words = '**a '
     .repeat((MOST_SIGNS - 10) / 2)
-    .padEnd(200_000, 'x ')
+    .padEnd(LONGEST, 'x ')
     .trim();
-  const started = performance.now();
-  const text = file(p(words));
-  const took = performance.now() - started;
-  console.log(`saving as many signs as are read: ${Math.round(took)} ms`);
-  expect(took).toBeLessThan(2_000);
-  expect(text.length).toBeGreaterThan(words.length);
+  // The original fits, but escaping it adds both signs and characters.
+  // Check what reaches the parser even on a fast machine.
+  const { Lexer } = new MarkdownManager({ extensions: [] }).instance;
+  const parse = spyOn(Lexer.prototype, 'lex');
+  try {
+    const started = performance.now();
+    const text = file(p(words));
+    const took = performance.now() - started;
+    // Force escaping by starting with a complete pair of bold markers.
+    const prefix = '**bold** ';
+    const marked = prefix + words.slice(prefix.length);
+    const escaped = file(p(marked));
+    expect(escaped).toBe(marked.replaceAll('*', '\\*') + '\n');
+    expect(parse).toHaveBeenCalledWith(words);
+    for (const [input] of parse.mock.calls) {
+      expect(input.length).toBeLessThanOrEqual(LONGEST);
+      expect(isCrowded(input)).toBe(false);
+    }
+    expect(text).toBe(words + '\n');
+    // A slow hosted Mac took just over two seconds for the allowed parses.
+    expect(took).toBeLessThan(5_000);
+  } finally {
+    parse.mockRestore();
+  }
 }, 60_000);
 for (const [name, words] of [
   ['quotes', '> '.repeat(99_990).trim()],

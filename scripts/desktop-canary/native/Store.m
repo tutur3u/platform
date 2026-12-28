@@ -17,7 +17,7 @@ static const uint8_t version[] = { 'd', 'e', 'v', 'i', 'c', 'e', 0, 2 };
 typedef struct {
     uint8_t format[sizeof(version)];
     uint8_t binding[PairLength];
-} Marker;
+} TuturuuuDeviceMarker;
 
 static bool readerOnly(SecAccessRef access, SecTrustedApplicationRef reader) {
     CFArrayRef entries = NULL;
@@ -104,7 +104,7 @@ static bool verifiedPair(SecKeychainRef login, SecKeychainItemRef item,
     SecKeychainAttributeList attributes = { 3, fields };
     SecItemClass type = 0;
     if (SecKeychainItemCopyContent(item, &type, &attributes, NULL, NULL)) return false;
-    Marker marker = {0};
+    TuturuuuDeviceMarker marker = {0};
     valid = type == kSecGenericPasswordItemClass &&
         fieldIs(fields[0], deviceService, sizeof(deviceService) - 1) &&
         fieldIs(fields[1], deviceAccount, sizeof(deviceAccount) - 1) &&
@@ -126,7 +126,7 @@ static bool addPair(SecKeychainRef login, SecTrustedApplicationRef selfApp,
     bool valid = !SecAccessCreate(CFSTR("Canary update identity"),
                                   (__bridge CFArrayRef)trusted, &access) &&
                  access && readerOnly(access, selfApp);
-    Marker marker = {0};
+    TuturuuuDeviceMarker marker = {0};
     memcpy(marker.format, version, sizeof(version));
     uint8_t material[PairLength] = {0};
     valid = valid && !SecRandomCopyBytes(kSecRandomDefault, PairLength, material) &&

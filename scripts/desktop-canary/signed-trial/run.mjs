@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   appendFileSync,
@@ -23,6 +23,7 @@ import {
   assertRequirement,
   TEAM,
 } from '../verify/signature.mjs';
+import { command, options, withSigner } from './commands.mjs';
 
 let stage = 'gate';
 const here = import.meta.dirname;
@@ -92,24 +93,8 @@ function confirm(root) {
   assert.ok(readFileSync(file, 'utf8') === owned(root));
 }
 
-// Do not forward workflow settings or signing credentials to any child.
-function options(root, input) {
-  return {
-    cwd: root,
-    env: {
-      PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
-      LC_ALL: 'C',
-      TMPDIR: root,
-    },
-    timeout: 90000,
-    maxBuffer: 65536,
-    stdio: ['pipe', 'pipe', 'pipe'],
-    input,
-  };
-}
-
 function run(root, file, args, input) {
-  return execFileSync(file, args, options(root, input));
+  return command(stage, file, args, options(root, input)).stdout;
 }
 
 function security(root, ...args) {
@@ -154,6 +139,7 @@ function sources(root) {
   const hash = createHash('sha256');
   for (const file of [
     join(here, 'run.mjs'),
+    join(here, 'commands.mjs'),
     join(here, 'Probe.m'),
     join(native, 'Device.h'),
     join(native, 'Material.swift'),
@@ -180,7 +166,20 @@ function plist(version) {
   });
 }
 
+function compiler(root, name, tool, args) {
+  stage = `prepare-${name}-${tool}`;
+  const result = spawnSync('/usr/bin/xcrun', [tool, ...args], options(root));
+  if (!result.error && result.status === 0) return;
+  // Only compiler diagnostics, without paths, source lines or the command.
+  const diagnostic =
+    /\b(?:Probe\.m|Store\.m|Device\.h|Material\.swift):\d+:\d+: (?:fatal )?error: .+/gu;
+  for (const line of String(result.stderr).match(diagnostic) ?? [])
+    console.error('Compiler:', line.replace(/\/\S+/gu, '<path>').slice(0, 400));
+  throw new Error('Fixture compilation failed');
+}
+
 function compile(root, name, version) {
+  stage = 'prepare-' + name + '-plist';
   const app = bundle(root, name);
   mkdirSync(join(app, 'Contents/MacOS'), { recursive: true, mode: 0o700 });
   const info = join(app, 'Contents/Info.plist');
@@ -194,8 +193,7 @@ function compile(root, name, version) {
     )
   );
   const object = join(root, name + '.o');
-  run(root, '/usr/bin/xcrun', [
-    'clang',
+  compiler(root, name, 'clang', [
     '-fobjc-arc',
     '-Wall',
     '-Wno-deprecated-declarations',
@@ -209,8 +207,7 @@ function compile(root, name, version) {
     '-o',
     object,
   ]);
-  run(root, '/usr/bin/xcrun', [
-    'swiftc',
+  compiler(root, name, 'swiftc', [
     '-parse-as-library',
     join(native, 'Material.swift'),
     object,
@@ -221,6 +218,7 @@ function compile(root, name, version) {
     '-o',
     binary(app),
   ]);
+  stage = 'prepare-' + name + '-cleanup';
   rmSync(object);
 }
 
@@ -279,22 +277,24 @@ export function prepareTrial() {
   restore(root);
   compile(root, 'A', 1);
   compile(root, 'B', 2);
+  stage = 'prepare-control';
   const other = bundle(root, 'other');
   mkdirSync(join(other, 'Contents/MacOS'), { recursive: true, mode: 0o700 });
   for (const file of ['Contents/Info.plist', 'Contents/MacOS/' + PRODUCT])
     copyFileSync(join(bundle(root, 'B'), file), join(other, file));
+  stage = 'prepare-manifest';
   const manifest = inputs(root);
   write(join(root, 'inputs'), manifest);
   appendFileSync(process.env.GITHUB_OUTPUT, 'input=' + digest(manifest) + '\n');
 }
 
 function display(root, app, ...flags) {
-  const result = spawnSync(
+  const result = command(
+    stage,
     '/usr/bin/codesign',
     ['-d', ...flags, app],
     options(root)
   );
-  assert.ok(result.status === 0 && !result.error);
   return (flags.includes('-r-') ? result.stdout : result.stderr).toString();
 }
 
@@ -504,19 +504,31 @@ function differentSigner(root, manifest) {
     ),
     manifest.B
   );
-  run(root, '/usr/bin/codesign', [
-    '--force',
-    '--options',
-    'runtime',
-    '--timestamp=none',
-    '--keychain',
+  withSigner(
     path,
-    '--sign',
-    handle,
-    '--entitlements',
-    ENTITLEMENTS,
-    app,
-  ]);
+    initial(root).list,
+    {
+      set: (list) =>
+        security(root, 'list-keychains', '-d', 'user', '-s', ...list),
+      search: () => search(root),
+      restore: () => restore(root),
+    },
+    () =>
+      run(root, '/usr/bin/codesign', [
+        '--force',
+        '--options',
+        'runtime',
+        '--timestamp=none',
+        '--keychain',
+        path,
+        '--sign',
+        handle,
+        '--entitlements',
+        ENTITLEMENTS,
+        app,
+      ])
+  );
+  stage = 'inspect-control';
   const other = inspect(root, 'other');
   assert.equal(other.leaf, digest(der));
   return other;

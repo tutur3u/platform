@@ -19,6 +19,9 @@ export type AgreementHost = {
   clock?: () => Date;
 };
 
+/** An agreement always belongs to somebody or nobody. Only its caller can be unsure. */
+export type AgreementState = Exclude<ValSwitch, { is: 'unavailable' }>;
+
 export function readAgreed(saved: unknown): Agreed | null {
   if (typeof saved !== 'object' || saved === null) return null;
   const { version, at } = saved as Record<string, unknown>;
@@ -69,7 +72,7 @@ export class ValAgreement {
     return saved?.version === NOTICE_VERSION && saved.at === known.at;
   }
 
-  get state(): ValSwitch {
+  get state(): AgreementState {
     if (this.#person === null) return { is: 'signed-out' };
     const round = this.#round;
     return this.isOn

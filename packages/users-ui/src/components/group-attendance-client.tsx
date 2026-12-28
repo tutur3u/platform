@@ -53,12 +53,13 @@ export type InitialAttendanceProps = {
   initialMembers: AttendanceMember[];
   initialDate?: string; // yyyy-MM-dd
   initialSessionId?: string | null;
-  initialAttendance?: Record<string, AttendanceEntry>;
+  initialAttendance?: Record<string, AttendanceEntry> | null;
   initialShowManagers?: boolean;
   canUpdateAttendance: boolean;
   startingDate?: string | null;
   endingDate?: string | null;
   workspaceTimezone?: string;
+  onUnsavedMarksChange?: (hasUnsavedMarks: boolean) => void;
 };
 
 export default function GroupAttendanceClient({
@@ -72,6 +73,7 @@ export default function GroupAttendanceClient({
   initialSessionId,
   initialAttendance = {},
   initialShowManagers,
+  onUnsavedMarksChange,
   canUpdateAttendance,
   startingDate,
   endingDate,
@@ -228,7 +230,7 @@ export default function GroupAttendanceClient({
   const {
     data: attendance = {},
     isError: isAttendanceError,
-    isLoading: isLoadingAttendance,
+    isPending: isAttendancePending,
     refetch: refetchAttendance,
   } = useQuery({
     queryKey: attendanceKey,
@@ -244,7 +246,7 @@ export default function GroupAttendanceClient({
       initialDate &&
       format(currentDate, 'yyyy-MM-dd') === initialDate &&
       (activeSessionId ?? null) === (initialSessionId ?? null)
-        ? initialAttendance
+        ? (initialAttendance ?? undefined)
         : undefined,
     staleTime: 60 * 1000,
   });
@@ -389,6 +391,10 @@ export default function GroupAttendanceClient({
   const hasUnsavedMarks =
     pendingMap.size > 0 || saveAttendanceMutation.isPending;
   const warnUnsavedMarks = () => toast.warning(tAtt('unsaved_changes_message'));
+  useEffect(() => {
+    onUnsavedMarksChange?.(hasUnsavedMarks);
+    return () => onUnsavedMarksChange?.(false);
+  }, [hasUnsavedMarks, onUnsavedMarksChange]);
 
   // A lesson is opened automatically at most once while a class and day stay
   // open; opening the day again starts afresh. After any choice, even one that
@@ -511,7 +517,7 @@ export default function GroupAttendanceClient({
     sessionsReady &&
     !isMembersError &&
     !isAttendanceError &&
-    !isLoadingAttendance;
+    !isAttendancePending;
   // The retained lesson is for displaying the draft, never proof it still exists.
   const draftConflict =
     pendingMap.size > 0 &&
@@ -635,7 +641,7 @@ export default function GroupAttendanceClient({
                 {tAtt('retry')}
               </Button>
             </div>
-          ) : isLoadingAttendance ? (
+          ) : isAttendancePending ? (
             Array.from({ length: 4 }).map((_, i) => (
               <div
                 key={`skeleton-${i}`}

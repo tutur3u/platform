@@ -27,9 +27,13 @@ export function version(number, versionId, annotations, bindings, extra = {}) {
 /**
  * The history a record describes, newest first: two secret writes on the copy,
  * two versions that never led to the serving one, then the original. Where the
- * original is no upload itself, it is a secret write on the known one.
+ * original is no upload itself, it is a secret write on the known one. Copy and
+ * original carry the code marks the record names, or the same one.
  */
-export function history({ versionId, copyId, originalId, uploadId }) {
+export function history(lineage) {
+  const { versionId, copyId, originalId, uploadId, codeMarks } = lineage;
+  const made = { etag: codeMarks?.copy };
+  const source = { etag: codeMarks?.original };
   const site = { name: 'SITE', type: 'plain_text', text: 'x' };
   const first = [{ name: 'ASSETS', type: 'assets' }, site];
   const next = secretText('APP_COORDINATION_TOKEN_NEXT_SECRET');
@@ -42,15 +46,18 @@ export function history({ versionId, copyId, originalId, uploadId }) {
     html_handling: 'auto-trailing-slash',
   };
   return [
-    version(16, versionId, SECRET, [...carried, signer, browser], { assets }),
-    version(15, id(15), SECRET, [...carried, signer], { assets }),
-    version(14, copyId, COPIED, [...carried].reverse(), { assets }),
+    version(16, versionId, SECRET, [...carried, signer, browser], {
+      ...made,
+      assets,
+    }),
+    version(15, id(15), SECRET, [...carried, signer], { ...made, assets }),
+    version(14, copyId, COPIED, [...carried].reverse(), { ...made, assets }),
     version(13, id(13), COPIED, [], { etag: 'e9' }),
     version(12, id(12), SECRET, [secretText('OTHER_SECRET')], { etag: 'e9' }),
     ...(originalId === uploadId
       ? []
-      : [version(11, originalId, SECRET, carried)]),
-    version(10, uploadId, UPLOAD, first),
+      : [version(11, originalId, SECRET, carried, source)]),
+    version(10, uploadId, UPLOAD, first, source),
   ];
 }
 
