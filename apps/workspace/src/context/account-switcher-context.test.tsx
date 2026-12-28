@@ -151,8 +151,12 @@ describe('AccountSwitcherProvider', () => {
     lost.reject(new Error('lost response'));
     const label = 'account_switcher.logout_all_retry';
     fireEvent.click(await screen.findByText(label));
+    expect(mocks.logoutAll).toHaveBeenCalledOnce();
+    fireEvent.click(await screen.findByText('account_switcher.logout_all'));
     await waitFor(() => expect(mocks.logoutAll).toHaveBeenCalledTimes(2));
     fireEvent.click(await screen.findByText(label));
+    expect(mocks.logoutAll).toHaveBeenCalledTimes(2);
+    fireEvent.click(await screen.findByText('account_switcher.logout_all'));
     await screen.findByText('account_switcher.please_wait');
     expect(mocks.logoutAll).toHaveBeenCalledTimes(3);
     await act(async () => {

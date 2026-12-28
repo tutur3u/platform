@@ -187,13 +187,22 @@ export function AccountSwitcherProvider({
       }),
   });
   const logoutAllMutation = useMutation({
-    mutationFn: () => logoutAllWebAccountsWithInternalApi(),
+    mutationFn: () =>
+      logoutAllWebAccountsWithInternalApi({
+        signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
+        maxRetries: 0,
+      }),
     retry: false,
     networkMode: 'always',
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ['auth', 'login-view'] }),
+    onSettled: () => {
+      void queryClient
+        .invalidateQueries({ queryKey: ['auth', 'login-view'] })
+        .catch(() => {});
+    },
     // Refresh the list without navigating away from the retry dialog.
-    onError: invalidateAccounts,
+    onError: () => {
+      void invalidateAccounts().catch(() => {});
+    },
   });
 
   useEffect(() => {
@@ -352,8 +361,11 @@ export function AccountSwitcherProvider({
     }
 
     const response = await logoutAllMutation.mutateAsync();
-    await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutAllMutation, navigateAfterMutation]);
+    void invalidateAccounts().catch(() => {});
+    const target = getRedirectTarget(toAccountOperationResult(response));
+    if (target) window.location.assign(target);
+    else router.refresh();
+  }, [logoutAllMutation, invalidateAccounts, router]);
 
   const refreshAccounts = useCallback(async () => {
     await invalidateAccounts();

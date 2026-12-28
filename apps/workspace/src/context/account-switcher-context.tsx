@@ -110,7 +110,10 @@ function getRedirectTarget(response: AccountOperationResult) {
 }
 
 async function retryDeviceLogout() {
-  await logoutAllWebAccountsWithInternalApi();
+  await logoutAllWebAccountsWithInternalApi({
+    signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
+    maxRetries: 0,
+  });
   window.location.reload();
 }
 
@@ -198,11 +201,17 @@ export function AccountSwitcherProvider({
       }),
   });
   const logoutAllMutation = useMutation({
-    mutationFn: () => logoutAllWebAccountsWithInternalApi(),
+    mutationFn: () =>
+      logoutAllWebAccountsWithInternalApi({
+        signal: AbortSignal.timeout(ACCOUNT_LOGOUT_TIME_LIMIT_MS),
+        maxRetries: 0,
+      }),
     retry: false,
     networkMode: 'always',
     // Refresh the list without navigating away from the retry dialog.
-    onError: invalidateAccounts,
+    onError: () => {
+      void invalidateAccounts().catch(() => {});
+    },
   });
 
   useEffect(() => {
@@ -368,13 +377,19 @@ export function AccountSwitcherProvider({
         announceLogoutRecovery({
           message: t('account_switcher.logout_all_error'),
           retryLabel: t('account_switcher.logout_all_retry'),
+          confirmation: t('account_switcher.logout_all_confirm'),
+          confirmLabel: t('account_switcher.logout_all'),
+          cancelLabel: t('common.cancel'),
           pendingLabel: t('account_switcher.please_wait'),
           retry: retryDeviceLogout,
         });
         throw error;
       });
-    await navigateAfterMutation(toAccountOperationResult(response));
-  }, [logoutAllMutation, navigateAfterMutation, t]);
+    void invalidateAccounts().catch(() => {});
+    const target = getRedirectTarget(toAccountOperationResult(response));
+    if (target) window.location.assign(target);
+    else router.refresh();
+  }, [logoutAllMutation, invalidateAccounts, router, t]);
 
   const refreshAccounts = useCallback(async () => {
     await invalidateAccounts();
