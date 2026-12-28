@@ -369,7 +369,13 @@ test('the hook notes untracked translation inputs in other workspaces and does n
   // A dry run executes nothing, so it lists and notes nothing.
   const dry = run('packages/shared/src/a.ts', drafts, ['--dry-run']);
   assert.equal(dry.result, 0);
-  assert.deepEqual(dry.queries, [['packages/shared']]);
+  assert.deepEqual(dry.queries, [
+    [
+      'packages/shared',
+      'scripts/check-retired-ai-models.js',
+      'packages/ai/src/credits/retired-models.json',
+    ],
+  ]);
   assert.equal(dry.log.includes(NOTE), false);
   assert.equal(dry.ran.length, 0);
 

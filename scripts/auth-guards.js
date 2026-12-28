@@ -1,4 +1,5 @@
 const nativeDialogs = require('./check-native-dialogs/scope.js');
+const retiredAiModels = require('./check-retired-ai-models.js');
 
 /**
  * Static server runtime, auth and data-exposure guards. `bun check` runs them;
@@ -108,6 +109,13 @@ const AUTH_GUARDS = [
     ],
     committedTree: true,
     summary: 'Satellite API dispatch precedes matching dynamic pages',
+  },
+  {
+    name: 'retired-ai-models',
+    script: retiredAiModels.SCRIPT,
+    scanFile: retiredAiModels.isScannedFile,
+    inputs: [retiredAiModels.LIST_PATH],
+    summary: 'No request goes to an AI model that is switched off',
   },
 ];
 
