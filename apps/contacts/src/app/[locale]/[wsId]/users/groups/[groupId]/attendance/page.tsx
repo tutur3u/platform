@@ -201,10 +201,10 @@ async function getInitialAttendanceData(
     InitialAttendanceProps['initialAttendance']
   >[string];
 
-  const attendance: Record<string, AttendanceEntry> = buildAttendanceMap(
-    attendanceRows,
-    sessionId
-  );
+  // A failed read is not a day without marks: null makes the page read again.
+  const attendance: Record<string, AttendanceEntry> | null = attRes.error
+    ? null
+    : buildAttendanceMap(attendanceRows, sessionId);
 
   return {
     sessions: sessionData.data,

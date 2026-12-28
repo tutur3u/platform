@@ -38,6 +38,7 @@ import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
+import { toast } from '@tuturuuu/ui/sonner';
 import { LoadingRows } from '@/components/loading-rows';
 import GroupAttendanceClient from '@tuturuuu/users-ui/components/group-attendance-client';
 import { attendanceSessionRange } from '@tuturuuu/users-ui/components/group-attendance-utils';
@@ -117,6 +118,7 @@ export default function GroupAttendanceSelector({
   const [open, setOpen] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [, setSessionId] = useQueryState('session');
+  const [hasUnsavedMarks, setHasUnsavedMarks] = useState(false);
 
   const [query, setQuery] = useState('');
   const [debouncedQuery] = useDebounce(query, 300);
@@ -345,11 +347,19 @@ export default function GroupAttendanceSelector({
                             key={group.id}
                             value={group.name || ''}
                             onSelect={() => {
-                              // The chosen lesson belongs to the class left.
-                              if (group.id !== selectedGroupId)
-                                void setSessionId(null);
-                              setSelectedGroupId(group.id);
                               setOpen(false);
+                              if (group.id === selectedGroupId) return;
+                              if (hasUnsavedMarks) {
+                                toast.warning(
+                                  t(
+                                    'ws-user-group-attendance.unsaved_changes_message'
+                                  )
+                                );
+                                return;
+                              }
+                              // The chosen lesson belongs to the class left.
+                              void setSessionId(null);
+                              setSelectedGroupId(group.id);
                             }}
                           >
                             <Check
@@ -416,7 +426,8 @@ export default function GroupAttendanceSelector({
       </Card>
 
       {/* Attendance Manager */}
-      {selectedGroupId && selectedGroup && (
+      {/* A search can hide the open class; its editor holds unsaved marks. */}
+      {selectedGroupId && (
         <>
           <Separator />
           {isLoadingData && (
@@ -446,6 +457,7 @@ export default function GroupAttendanceSelector({
               startingDate={groupData.startingDate}
               endingDate={groupData.endingDate}
               workspaceTimezone={workspaceTimezone}
+              onUnsavedMarksChange={setHasUnsavedMarks}
             />
           )}
         </>
