@@ -31,8 +31,8 @@ let runtime;
 let address;
 
 /** Starts one built Worker with an empty local bucket. */
-async function start(which, binding) {
-  const output = await build(which, join(directory, which));
+async function start(which, binding, folder = which) {
+  const output = await build(which, join(directory, folder));
   const { compatibilityDate, manifest } = workers[which];
   return new Miniflare(
     convertV4MiniflareOptions({
@@ -255,7 +255,29 @@ test('the newest desktop app arrives whole without a redirect', async () => {
 
 test('withdraw Nightly offers and retain the signed file path', async () => {
   const nightly = await start('nightly', 'NIGHTLY');
+  let stable;
   try {
+    stable = await start('desktop', 'DESKTOP', 'stable-control');
+    const address = await stable.ready;
+    const control = await stable.getR2Bucket('DESKTOP');
+    await control.put('current/releases.json', 'stable-feed');
+    await control.put('current/latest.json', 'stable-list');
+    const unchanged = async () => {
+      for (const [path, text] of [
+        ['latest/releases.json', 'stable-feed'],
+        ['latest.json', 'stable-list'],
+      ]) {
+        const read = (method) =>
+          ask(path, {}, method, address, '/desktop/download/');
+        const body = await read('GET');
+        assert.equal(body.status, 200);
+        assert.equal(String(body.body), text);
+        const head = await read('HEAD');
+        assert.equal(head.status, 200);
+        assert.equal(head.headers.etag, body.headers.etag);
+      }
+    };
+    await unchanged();
     const to = await nightly.ready;
     const from = (path, method = 'GET') =>
       ask(path, {}, method, to, '/desktop/nightly/');
@@ -275,10 +297,16 @@ test('withdraw Nightly offers and retain the signed file path', async () => {
       assert.equal((await from(path)).status, 404);
       assert.equal((await from(path, 'HEAD')).status, 404);
       assert.equal(String((await from(file)).body), 'test-zip');
+      const head = await from(file, 'HEAD');
+      assert.equal(head.status, 200);
+      assert.equal(head.headers['content-length'], '8');
+      assert.equal(head.headers['cache-control'], YEAR);
+      assert.equal(head.body.length, 0);
+      await unchanged();
     }
     const other = await ask('latest.json', {}, 'GET', to, '/desktop/download/');
     assert.equal(other.status, 404);
   } finally {
-    await nightly.dispose();
+    await Promise.all([nightly.dispose(), stable?.dispose()]);
   }
 });
