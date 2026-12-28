@@ -69,6 +69,7 @@ interface Recording {
 }
 
 export interface RecordingOptions {
+  paused?: boolean;
   /** Hears once for every recording how it ended. */
   onFinish?: (outcome: string, model: string, ms: number) => void;
   /** Sends one piece to Google. Only for a recording the person has agreed to send. */
@@ -97,11 +98,12 @@ export class Recordings {
   private readonly takenBack = new Set<string>();
   /** How often the project was told to stay on this Mac. */
   private stayed = 0;
-  private readonly timer: ReturnType<typeof setInterval>;
+  private readonly timer?: ReturnType<typeof setInterval>;
 
   constructor(home: string, private readonly speech: Pick<LocalSpeech, 'transcribe' | 'status'>, private readonly key: Pick<AudioKey, 'find' | 'make'>,
     private readonly options: RecordingOptions = {}) {
     this.folder = join(home, 'voice');
+    if (options.paused) return;
     this.timer = setInterval(() => { for (const recording of this.open.values()) recording.quiet += 1; }, options.tickMs ?? TICK_MS);
     this.timer.unref();
   }
@@ -488,6 +490,7 @@ export class Recordings {
   }
 
   private left() {
+    if (this.options.paused) return [];
     let names: string[];
     try {
       names = readdirSync(this.folder);

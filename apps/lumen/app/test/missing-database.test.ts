@@ -1,5 +1,6 @@
+import { Database } from 'bun:sqlite';
 import { afterEach, expect, test } from 'bun:test';
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
 import { upgradeRuntime } from '../src/cli-upgrade-runtime';
@@ -50,7 +51,7 @@ function picture(folder: string, from = folder): string[] {
 test('a folder that was used and lost its database is refused in plain words, and nothing in it changes', () => {
   const at = place();
   // Each of these alone says that there was a database.
-  const signs = ['session-token', 'key-generations.json', `raw/${'a'.repeat(64)}`, 'backups/lumen-2026-12-24T10:00:00.000Z.db', `projects/${crypto.randomUUID()}/raw/x`,
+  const signs = ['lumen.pid', 'secrets.json', 'session-token', 'key-generations.json', `raw/${'a'.repeat(64)}`, 'backups/lumen-2026-12-24T10:00:00.000Z.db', `projects/${crypto.randomUUID()}/raw/x`,
     `uploads/${crypto.randomUUID()}.zip`, `voice/${crypto.randomUUID()}.kept`, 'lumen.db-wal'];
   signs.forEach((sign, index) => {
     const home = join(at.home, String(index));
@@ -61,6 +62,7 @@ test('a folder that was used and lost its database is refused in plain words, an
     const before = picture(home);
     const { code, said } = cli(home, 'collections');
     expect([sign, code]).toEqual([sign, 74]);
+    expect(cli(home, 'collections').code).toBe(74);
     expect(said).toContain(`Lumen’s database is missing or empty: ${join(home, 'lumen.db')}\nNothing was opened or changed.`);
     expect(said).toContain('Không tìm thấy cơ sở dữ liệu của Lumen');
     expect(picture(home)).toEqual(before);
@@ -194,3 +196,31 @@ test('a project of an earlier Lumen, which left no note, is refused too when any
   mkdirSync(folder(opened.id));
   expect(await at.start().ask(notes, opened.id).catch((error: { code: string }) => error.code)).toBe('project_database_missing');
 });
+
+test('a nonempty version-zero header cannot replace a used database', () => {
+  const { home } = place();
+  const db = new Database(join(home, 'lumen.db'), { create: true });
+  try { db.exec('VACUUM'); } finally { db.close(); }
+  expect(statSync(join(home, 'lumen.db')).size).toBeGreaterThan(0);
+  writeFileSync(join(home, 'session-token'), 'synthetic');
+  const before = picture(home);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect(cli(home, 'collections').code).toBe(74);
+    expect(picture(home)).toEqual(before);
+  }
+});
+
+for (const marker of ['session-token', 'secrets.json']) {
+  test.skipIf(process.platform === 'win32')('dangling prior-use marker: ' + marker, () => {
+    const { home } = place();
+    symlinkSync('absent', join(home, marker));
+    for (const blank of [false, true]) {
+      if (blank) writeFileSync(join(home, 'lumen.db'), '');
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(cli(home, 'collections').code).toBe(74);
+        expect(existsSync(join(home, 'lumen.db'))).toBe(blank);
+        if (blank) expect(statSync(join(home, 'lumen.db')).size).toBe(0);
+      }
+    }
+  });
+}

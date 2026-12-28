@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite';
+import { LumenError } from './errors';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { standalone } from './standalone';
@@ -8,7 +8,7 @@ import { desktopNoticePending, desktopRoutes } from './server/desktop-routes';
 import { Facts } from './facts/service';
 import { factRoutes } from './server/fact-routes';
 import { studioRoutes } from './server/studio-routes';
-import { Catalog } from './workspaces/catalog';
+import { Catalog, type ProjectFiles } from './workspaces/catalog';
 import { forgetSettings, tidySettings } from './workspaces/project-settings';
 import type { HeldHere } from './workspaces/held';
 import { projectRoutes } from './workspaces/routes';
@@ -45,6 +45,7 @@ import { ReviewService } from './review/service';
 import packageJson from '../package.json';
 import { backUpDatabase } from './db/upgrade-backup';
 import { openDatabase } from './db/database';
+import { checkedFile } from './db/preflight';
 import { noteDatabases, refuseMissingProject } from './db/missing';
 import { RelationshipStore } from './db/relationships';
 import { LearningService } from './learning/service';
@@ -108,12 +109,14 @@ import { llmGenerators } from './llm/generator';
 import { LOCAL_PROVIDERS, localBaseURL, localGenerators } from './llm/local';
 import { isLoopbackBaseURL } from './local-ai/catalog';
 import { ModelCatalog } from './model-catalog/service';
+import type { CatalogSnapshot } from './model-catalog/types';
 import { ModelChoices } from './models/choices';
 import { addressOf } from './models/saved';
 import { UsageStore } from './usage/service';
 import { usageRoutes } from './server/usage-routes';
 import { choiceRoutes } from './server/choice-routes';
 import { Logger } from './logs/logger';
+import { isOffline } from './net/offline';
 import type { Fetch } from './net/pinned-fetch';
 import type { Resolve } from './net/public-address';
 import { databasePath, ensurePrivateDir, logsPath } from './paths';
@@ -137,6 +140,12 @@ import { type Keychain, keychainMode, SecretStore } from './secrets/store';
 export const VERSION = packageJson.version;
 
 export interface AppOptions {
+  /** Set by the desktop service only: the models offered until a list is loaded. Never a source of prices. */
+  desktopPicker?: CatalogSnapshot;
+  projectFiles?: ProjectFiles;
+  checkedRoot?: ReturnType<typeof checkedFile>;
+  onRecovery?: (projectId: string | null, copyId: string) => void;
+  pauseBackground?: boolean;
   /** Replaced in tests. */
   keychain?: Keychain;
   /** The keys read so far, for a process that opens the same data folder again and again. */
@@ -182,12 +191,25 @@ export interface AppOptions {
   speech?: LocalSpeech;
 }
 
+function openProjectDatabase(home: string, checked: ReturnType<typeof checkedFile>, onCopy: (copyId: string) => void, migrated?: (from: number, to: number) => void) {
+  const verify = checked.reserve(onCopy);
+  return openDatabase(databasePath(home), migrated, () => {
+    const backup = backUpDatabase(home);
+    if (!backup) throw new LumenError('upgrade_backup', 500);
+    return backup;
+  }, true, verify);
+}
+
+function warnRecovery(logger: Logger) {
+  logger.log('warn', 'app', 'database.recovery', 'The last change before the crash may be missing. A copy was kept in crash-copies.');
+}
+
 /** Opens the local data and wires up everything the CLI and server share. */
 export function openApp(home: string, options: AppOptions = {}) {
   // Its own work starts further down, once it is known that the first project was not deleted.
   const root = openProject(home, { ...options, autopilot: false });
   try {
-    const catalog = new Catalog(root.db, home);
+    const catalog = new Catalog(root.db, home, options.projectFiles);
     const preferences = new Preferences(home);
     const defaults = new MainProject(root.store, catalog, root.copies);
     defaults.decide();
@@ -198,30 +220,36 @@ export function openApp(home: string, options: AppOptions = {}) {
         recordOrLog(root.audit, root.logger)({ actor: 'system', action: 'projects.erased', entity: id, outcome: 'accepted' });
       }, (folder) => new AudioKey(folder, options.keychain).forget());
     // Before the clean-up, which can change the list that says what may still come back.
-    tidySettings(preferences, trash, root.logger);
+    if (!options.pauseBackground) tidySettings(preferences, trash, root.logger);
     // Nobody asked for it now, so it must not raise a window either.
-    void withoutWindows(() => trash.sweep());
-    const projects = projectRoutes(catalog, trash, preferences, root, (folder) => openProject(folder, {
+    if (!options.pauseBackground) void withoutWindows(() => trash.sweep());
+    const projects = projectRoutes(catalog, trash, preferences, root, (folder) => catalog.using(folder, () => openProject(folder, {
       ...options,
       speech: root.speech,
       logsPath: options.logsPath === ':memory:' ? ':memory:' : undefined,
       updateRunner: options.updateRunner ?? updateRuntime(home),
-    }, { store: root.store, secrets: root.secrets, home }));
+    }, { store: root.store, secrets: root.secrets, home })));
     if (catalog.firstDeleted()) root.stop();
     else if (options.autopilot) root.start();
     const chooseMain = (id: unknown) => defaults.choose(id, (project) => {
       const folder = catalog.folder(project);
-      if (folder !== home) refuseMissingProject(root.db, folder);
-      const db = new Database(databasePath(folder));
-      db.run('PRAGMA busy_timeout = 5000');
-      const settings = new SharedSettings(db, root.db, root.store.shared);
-      return { shared: settings, secrets: new SecretStore(folder, options.keychain), close: () => { settings.close(); db.close(); } };
+      if (folder !== home) {
+        refuseMissingProject(root.db, folder);
+        catalog.readFile(databasePath(folder), () => {});
+      }
+      return catalog.using(folder, () => {
+        const checked = checkedFile(databasePath(folder), false, !!options.projectFiles);
+        const db = openProjectDatabase(folder, checked, copyId => options.onRecovery?.(folder === home ? null : basename(folder), copyId));
+        if (checked.recovery) warnRecovery(root.logger);
+        const settings = new SharedSettings(db, root.db, root.store.shared);
+        return { shared: settings, secrets: new SecretStore(folder, options.keychain), close: () => { settings.close(); db.close(); } };
+      });
     }, root.secrets);
     const desktop = desktopRoutes(options.desktop ?? (() => 'disabled'), root.store, id => catalog.folder(id));
     const packs = new PackFiles(join(home, 'sample-packs'));
     const downloads = new Downloads(packs, { fetch: options.fetch ?? fetch, version: VERSION });
     const samples = sampleRoutes({ samples: new Samples(options.samples, packs), downloads, db: root.db, catalog, trash, logger: root.logger, routes: projects.routes, pick: options.picker ?? systemPicker, home, run: options.runShown });
-    const watched = options.autopilot ? watchKeepDays(() => catalog.list().workspaces.flatMap(({ projects: all }) => all.map(({ id }) => id)).filter((id) => catalog.opens(id)).map((id) => catalog.folder(id))) : undefined;
+    const watched = options.autopilot && !options.pauseBackground ? watchKeepDays(() => catalog.list().workspaces.flatMap(({ projects: all }) => all.map(({ id }) => id)).filter((id) => catalog.opens(id)).map((id) => catalog.folder(id))) : undefined;
     return {
       ...root, ...projects,
       close() { watched?.(); downloads.close(); stopPreparing(); projects.close(); },
@@ -247,21 +275,25 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   if (project) refuseMissingProject(project.store.db, home);
   const fresh = back || existsSync(databasePath(home)) ? undefined : basename(home);
   let migration: { from: number; to: number } | undefined;
-  const db = back?.store.db ?? openDatabase(databasePath(home), (from, to) => {
+  const mayCreate = !project || (!options.projectFiles && !!fresh);
+  const checked = back ? undefined : (!project && options.checkedRoot) || checkedFile(databasePath(home), mayCreate, !!options.projectFiles);
+  const db = back?.store.db ?? openProjectDatabase(home, checked!,
+    copyId => options.onRecovery?.(project ? basename(home) : null, copyId), (from, to) => {
     migration = { from, to };
-  }, () => backUpDatabase(home));
+  });
   if (project) noteDatabases(project.store.db, project.home, [basename(home)]);
   const shared = new SharedSettings(db, first?.store.db, first?.store.shared, fresh);
   const store = new Store(db, undefined, shared);
-  dropLeftOut(store);
+  if (!options.pauseBackground) dropLeftOut(store);
   const audit = new AuditStore(db, home);
   const secrets = back?.secrets ?? new SecretStore(home, options.keychain, undefined, undefined, options.keyReads);
-  const keys = new ProjectKeys(store, secrets, first?.secrets);
+  const keys = new ProjectKeys(store, secrets, first?.secrets, options.pauseBackground);
   const copies = new KeyCopies(first?.store ?? store, first?.home ?? home, (folder) => new SecretStore(folder, options.keychain));
   const logger = new Logger(options.logsPath ?? logsPath(home), {
     manualRetention: true,
     verbose: () => store.getSetting('logs.verbose') === 'true',
   });
+  if (checked?.recovery) warnRecovery(logger);
   if (migration) logger.log('info', 'migration', 'schema', 'Migrated the database', migration);
   /** What may be under way to a model on another computer. A server of the person's own counts as one unless it is on this one. */
   const outgoing = new Outgoing(() => shared.staysHere);
@@ -286,7 +318,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   const ollama = new OllamaRun(toServers, guard);
   const proof = new RunsHere(() => shared.staysHere, options.localLink ?? (command && ((port, signal) => command.link(port, signal))), toServers);
   // Behind a stand-in for the cloud the list would still come from the real address.
-  const catalog = new ModelCatalog(home, options.listFetch ?? (options.fetch ? async () => { throw new Error('No list behind a stand-in'); } : undefined));
+  const catalog = new ModelCatalog(home, options.listFetch ?? (options.fetch ? async () => { throw new Error('No list behind a stand-in'); } : undefined), options.pauseBackground);
   const left = (provider: string) => catalog.wanted(provider);
   const usage = new UsageStore(db, catalog);
   const embeddings = new EmbeddingService(store, toServers, logger, builtin, usage, undefined, {
@@ -308,21 +340,23 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   const media = new MediaExtraction(keys, usage, toCloud, left);
   // Each project has its own: what was said in one is never offered in another.
   const audioKey = new AudioKey(home, options.keychain);
-  const kept = new KeptSounds(home, audioKey);
+  const kept = new KeptSounds(home, audioKey, undefined, options.pauseBackground);
   const data = dataRoutes(home, store, generation, media, kept);
   const pictures = new QuestionPictures({ store, raw: data.raw, generation, catalog });
   const insights = new InsightsService(store, usage, logger, options.fetch);
   const retention = new RetentionService(store, logger, audit, data.raw, () => answers.list().filter(({ state }) => state === 'waiting' || state === 'writing').map(({ chat }) => chat));
   const relationships = new RelationshipStore(db, store.links);
   const learning = new LearningService(store, relationships, generation);
-  const plans = new ChatPlans(store, relationships, generation);
+  const plans = new ChatPlans(store, relationships, generation, undefined, undefined, options.pauseBackground);
   const changes = new ChatChanges(store, relationships, generation, logger, undefined, undefined, plans,
     (action, entity) => recordOrLog(audit, logger)({ actor: 'user', action, entity, outcome: 'accepted' }));
   const speech = options.speech ?? new LocalSpeech(home, {
+    paused: options.pauseBackground,
     onFinish: (outcome) => audit.append({ actor: 'system', action: 'voice.local_download', outcome }),
   });
-  const voice = voiceRoutes({ natural: process.env.LUMEN_NATURAL_TALK === '1', records: { store, chat: new ChatStore(store, usage), embeddings }, secrets: keys, usage, logger, speech, fetch: options.fetch, left, connect: options.talk, audit: (event) => audit.append(event) });
+  const voice = voiceRoutes({ natural: process.env.LUMEN_NATURAL_TALK === '1', records: { store, chat: new ChatStore(store, usage, options.pauseBackground), embeddings }, secrets: keys, usage, logger, speech, fetch: options.fetch, left, connect: options.talk, audit: (event) => audit.append(event) });
   const recordings = new Recordings(home, speech, audioKey, {
+    paused: options.pauseBackground,
     kept, cloud: SWITCHES.voiceKeep ? voice.send : undefined,
     onFinish: (outcome, model, latencyMs) => {
       // Each request to Google has written its own line.
@@ -333,23 +367,25 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     },
   });
   shared.hereNow = () => { recordings.stayHere(); voice.stayHere(); outgoing.stop(); };
-  const speaker = options.speaker ?? new Speaker();
-  sealDismissed(store);
-  const mind = new Autopilot(home, store, relationships, new ReviewService(store, relationships), generation, logger, embeddings);
+  const speaker = options.speaker ?? new Speaker(options.pauseBackground ? { supported: false } : {});
+  if (!options.pauseBackground) sealDismissed(store);
+  const mind = new Autopilot(home, store, relationships, new ReviewService(store, relationships), generation, logger, embeddings, undefined, options.pauseBackground);
   generation.daily = mind.daily;
   changes.daily = dailyCost(store, generation, usage, mind.daily);
-  const choices = new ModelChoices({ store, generation, catalog, localFetch: options.localFetch });
+  const choices = new ModelChoices({ store, generation, catalog, localFetch: options.localFetch }, options.desktopPicker);
   const guidance = new GuidanceService({ store, relationships, mind, generation, embeddings, choices });
-  const profileFill = new ProfileFill({ store, relationships, generation, mind, embeddings, logger, backUp: () => backUpDatabase(home) });
+  const profileFill = new ProfileFill({ paused: options.pauseBackground, store, relationships, generation, mind, embeddings, logger, backUp: () => backUpDatabase(home) });
   const work = new WorkBoard(logger).add(readingWork(mind), mindWork(mind), indexWork(embeddings), downloadWork('model', jobs), downloadWork('speech', speech.jobs));
-  const chats = new ChatStore(store, usage);
+  const chats = new ChatStore(store, usage, options.pauseBackground);
   const answers = new AnswerRuns(chats.erasures, chats.exists);
   const readAgain = new ReadAgain(store, data.raw, () => mind.settings().running);
   const features = ['keys'];
+  // Whoever started Lumen offline can see that this one knows the switch and keeps to it.
+  if (isOffline()) features.push('offline');
   if (process.env.LUMEN_DOCUMENTATION_ENABLED === '1') features.push('wiki');
   if (options.desktop && desktopNoticePending(first?.store ?? store)) features.push('desktop-setup');
   const sourceFiles = new SourceFiles(store, home);
-  const originals = new ChatFiles({ store, raw: data.raw, lenses: data.lenses, media, sources: mind.sources, logger });
+  const originals = new ChatFiles({ store, raw: data.raw, lenses: data.lenses, media, sources: mind.sources, logger }, undefined, options.pauseBackground);
   const keepFolder = new KeepFolder(store, sourceFiles, originals, home);
   const routes: Route[] = [
     ...studioRoutes(store),
@@ -398,7 +434,12 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     from.leaving.add(tell);
     return () => from.leaving.delete(tell);
   });
-  const start = () => { mind.start(); embeddings.start(); void originals.catchUp(); };
+  const start = () => {
+    if (options.pauseBackground) return;
+    mind.start();
+    embeddings.start();
+    void originals.catchUp();
+  };
   let stopped = false;
   /** Ends all work of this project. Its database stays open: the first project's also holds the list of projects. */
   const stop = () => {

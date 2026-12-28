@@ -3,7 +3,7 @@ import {
   mastermindCallbackOf,
 } from '@tuturuuu/auth/app-redeem-proof';
 import { normalizeAuthRedirectPath } from '@tuturuuu/auth/proxy';
-import { isAppMounted, SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
+import { resolveWorldsApexTarget } from '@/lib/auth/worlds-return';
 import { getMountedAppVerifyTokenMatch } from '@tuturuuu/utils/internal-app-mounts';
 import {
   type AppDomain,
@@ -33,13 +33,6 @@ type ResolvedCrossAppTarget = {
   verifyTokenPath?: '/worlds/verify-token';
 };
 
-const WORLDS_MOUNT = '/worlds';
-const WORLDS_VERIFY_TOKEN = '/worlds/verify-token';
-
-function isWorldsMountPath(pathname: string) {
-  return pathname === WORLDS_MOUNT || pathname.startsWith(`${WORLDS_MOUNT}/`);
-}
-
 export function decodeReturnUrl(returnUrl: string) {
   // Decode only an encoded outer URL to preserve nested query separators.
   if (!/^https?%3a/i.test(returnUrl)) return returnUrl;
@@ -48,36 +41,6 @@ export function decodeReturnUrl(returnUrl: string) {
   } catch {
     return returnUrl;
   }
-}
-
-function resolveWorldsApexTarget(url: URL): ResolvedCrossAppTarget | null {
-  if (!isAppMounted('worlds') || url.username || url.password) return null;
-
-  // Worlds keeps its own PKCE state and consumes a mount-relative handoff.
-  const next =
-    url.pathname === WORLDS_VERIFY_TOKEN
-      ? (url.searchParams.get('nextUrl') ?? WORLDS_MOUNT)
-      : url.pathname + url.search;
-  const pathname = next.split('?', 1)[0] ?? '';
-  if (
-    !isWorldsMountPath(pathname) ||
-    pathname === WORLDS_VERIFY_TOKEN ||
-    pathname.startsWith(`${WORLDS_VERIFY_TOKEN}/`) ||
-    /%(?:25|2e|2f|5c)|[\\#]|\.\.|\/\//iu.test(pathname)
-  )
-    return null;
-  const destination = URL.parse(next, SHARED_APP_ORIGIN);
-  if (!destination || destination.pathname !== pathname || destination.hash)
-    return null;
-
-  return {
-    appName: 'worlds',
-    canonicalReturnUrl: destination.href,
-    kind: 'internal',
-    requiresToken: true,
-    targetApp: 'worlds',
-    verifyTokenPath: WORLDS_VERIFY_TOKEN,
-  };
 }
 
 /**
@@ -111,9 +74,8 @@ export function mapConfiguredUrlToApp(
       requiresToken: true,
       targetApp: 'mastermind',
     };
-  const url = URL.parse(returnUrl);
-  if (url?.origin === SHARED_APP_ORIGIN && isWorldsMountPath(url.pathname))
-    return resolveWorldsApexTarget(url);
+  const worlds = resolveWorldsApexTarget(URL.parse(returnUrl));
+  if (worlds !== undefined) return worlds;
 
   const mounted = getMountedAppVerifyTokenMatch(returnUrl);
 

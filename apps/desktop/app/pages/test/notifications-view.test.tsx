@@ -55,6 +55,28 @@ afterAll(() => {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 120));
 
+function waitForRow(title: string) {
+  return new Promise<void>((resolve, reject) => {
+    const observer = new window.MutationObserver(check);
+    const timer = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error('Notification row did not render'));
+    }, 2000);
+    function check() {
+      if (!document.body.textContent?.includes(title)) return;
+      clearTimeout(timer);
+      observer.disconnect();
+      resolve();
+    }
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    check();
+  });
+}
+
 const WS_ANNA_PERSONAL = '11111111-1111-4111-8111-111111111111';
 const WS_ANNA_STUDIO = '22222222-2222-4222-8222-222222222222';
 const WS_BEN_PERSONAL = '33333333-3333-4333-8333-333333333333';
@@ -232,7 +254,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
         <NotificationsView />
       </I18nProvider>
     );
-    await settle();
+    await waitForRow('Private task title on screen');
     expect(document.body.textContent).toContain('Private task title on screen');
 
     // 1. App locks while a list is visible: state fails -> rows & workspaces cleared.
@@ -247,7 +269,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
     // Restore Anna and test This Mac during failed toggle.
     mode = 'anna';
     for (const listener of changeListeners) listener();
-    await settle();
+    await waitForRow('Private task title on screen');
     expect(document.body.textContent).toContain('Private task title on screen');
 
     // 2. Switching to "This Mac" while mark-read fails must clear kept list.
@@ -268,7 +290,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
     // wsId must reset to null so Ben's list loads without error.
     mode = 'anna';
     for (const listener of changeListeners) listener();
-    await settle();
+    await waitForRow('Private task title on screen');
     const select = container.querySelector('select');
     expect(select).not.toBeNull();
     if (select) {
@@ -284,7 +306,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
     loadCalls.length = 0;
     mode = 'ben';
     for (const listener of changeListeners) listener();
-    await settle();
+    await waitForRow('Ben welcome message');
     expect(loadCalls.at(-1)?.wsId).toBe(null);
     expect(document.body.textContent).toContain('Ben welcome message');
     expect(document.body.textContent).not.toContain(
@@ -295,7 +317,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
     // with initial: null -> old title must NOT stay on screen while new list loads.
     mode = 'anna';
     for (const listener of changeListeners) listener();
-    await settle();
+    await waitForRow('Private task title on screen');
     expect(document.body.textContent).toContain('Private task title on screen');
 
     mode = 'fast-switch';
@@ -307,7 +329,7 @@ test('NotificationsView clears kept rows on lock, This Mac during failed toggle,
       'Private task title on screen'
     );
     benGate.release?.();
-    await settle();
+    await waitForRow('Ben welcome message');
     expect(document.body.textContent).toContain('Ben welcome message');
   } finally {
     root.unmount();

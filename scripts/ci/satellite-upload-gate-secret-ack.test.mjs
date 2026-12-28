@@ -110,7 +110,7 @@ async function refused(fixture, reason, options) {
 }
 
 test('each pinned secret write is acknowledged, deleting only the flag', async () => {
-  assert.deepEqual(workers, ['tuturuuu-infrastructure']);
+  assert.deepEqual(workers, ['tuturuuu-infrastructure', 'tuturuuu-git']);
   for (const worker of workers) {
     const fixture = state(worker);
     const { outcome, lines } = await inspect(fixture);
@@ -125,8 +125,9 @@ test('each pinned secret write is acknowledged, deleting only the flag', async (
   }
 });
 
-test('the first record names the Worker as the Admin publisher does', () => {
-  assert.equal(SERVING_WORKERS.admin.worker, workers[0]);
+test('each record names its Worker as the publisher does', () => {
+  const { admin, git } = SERVING_WORKERS;
+  assert.deepEqual([admin.worker, git.worker], workers);
 });
 
 test('another Worker is never read or changed, even in a pinned state', async () => {
@@ -222,6 +223,24 @@ test('a history that is not the recorded one is refused', async () => {
       edit(fixture);
       await refused(fixture, reason);
     }
+  }
+});
+
+test('a recorded pair of code marks is the only one accepted', async () => {
+  const worker = 'tuturuuu-git';
+  const { codeMarks, ...lineage } = PINNED_LINEAGES[worker];
+  const { copy, original } = codeMarks;
+  for (const marks of [
+    undefined,
+    { copy, original: copy },
+    { copy: original, original },
+    { copy: original, original: copy },
+    { copy: 'e2', original },
+    { copy, original: 'e2' },
+  ]) {
+    const fixture = state(worker);
+    fixture.versions = history({ ...lineage, codeMarks: marks });
+    await refused(fixture, 'pinned-copy-script');
   }
 });
 

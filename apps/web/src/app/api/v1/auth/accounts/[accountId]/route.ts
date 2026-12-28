@@ -1,3 +1,4 @@
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import { unstable_rethrow } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import {
@@ -24,11 +25,14 @@ export async function DELETE(
 
   const { accountId } = await params;
 
+  const finishRemoval = await trackWebIdentity(request);
   try {
     const result = await removeWebAccount(request, accountId);
-    return accountCorsJson(request, result, {
+    const response = accountCorsJson(request, result, {
       status: result.errorCode === 'switch_conflict' ? 409 : 200,
     });
+    // A missing device also returns /login without ending the Web session.
+    return finishRemoval(response, true);
   } catch (error) {
     unstable_rethrow(error);
 
@@ -43,10 +47,11 @@ export async function DELETE(
       stage: 'account_remove',
     });
 
-    return accountCorsJson(
+    const response = accountCorsJson(
       request,
       { diagnosticCode, error: 'Failed to remove account' },
       { status: 500 }
     );
+    return finishRemoval(response, true);
   }
 }

@@ -4,6 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   allowed: [] as string[],
+  marksError: null as Error | null,
   person: {} as Record<string, unknown>,
 }));
 
@@ -15,7 +16,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
           table === 'workspace_user_groups_users'
             ? [{ role: 'STUDENT', workspace_users: mocks.person }]
             : [],
-        error: null,
+        error: table === 'user_group_attendance' ? mocks.marksError : null,
       };
       const query = Object.assign(Promise.resolve(result), {
         eq: (): unknown => query,
@@ -60,6 +61,7 @@ const address = 'student@example.invalid';
 type Wrapper = ReactElement<{
   children: (props: { groupId: string; wsId: string }) => Promise<
     ReactElement<{
+      initialAttendance: unknown;
       initialMembers: AttendanceMember[];
       workspaceTimezone: string;
     }>
@@ -82,6 +84,7 @@ const loadMember = async () => (await loadPage()).initialMembers[0];
 
 beforeEach(() => {
   mocks.allowed = ['check_user_attendance'];
+  mocks.marksError = null;
   mocks.person = {
     archived: false,
     archived_until: null,
@@ -96,6 +99,12 @@ beforeEach(() => {
 
 it("passes on the workspace's time zone", async () => {
   expect((await loadPage()).workspaceTimezone).toBe('America/New_York');
+});
+
+it('does not pass on a failed read as a day without marks', async () => {
+  expect((await loadPage()).initialAttendance).toEqual({});
+  mocks.marksError = new Error('offline');
+  expect((await loadPage()).initialAttendance).toBeNull();
 });
 
 it('leaves out the email and keeps the name and the phone number', async () => {

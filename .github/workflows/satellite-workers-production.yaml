@@ -417,6 +417,8 @@ jobs:
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           DC_PROJECT: ${{ matrix.app }}
           DC_ENVIRONMENT: production
+          GH_TOKEN: ${{ github.token }}
+          DC_RELEASE_READ_TOKEN: 'true'
         run: node scripts/ci/satellite-workers-production.mjs publish
       - name: Retain the publication and rollback receipt
         if: always()

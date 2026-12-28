@@ -61,6 +61,18 @@ if (process.isMainFrame) {
   ipcRenderer.on(
     'pages:save',
     async (_event, number: unknown, updating?: boolean) => {
+      // Respect the page's existing leave guards without requesting a
+      // navigation or displaying a dialog. A missing reply vetoes the quit.
+      const busy = () =>
+        contextBridge.executeInMainWorld({
+          func: () =>
+            window.dispatchEvent(
+              new Event('tuturuuu:before-update', { cancelable: true })
+            ) &&
+            window.dispatchEvent(
+              new Event('beforeunload', { cancelable: true })
+            ),
+        }) !== true || hasDraft();
       const hasDraft = () =>
         Array.from(
           document.querySelectorAll('textarea, input, [contenteditable="true"]')
@@ -74,7 +86,7 @@ if (process.isMainFrame) {
             ? !!field.value
             : !!field.textContent;
         });
-      if (updating && hasDraft()) {
+      if (updating && busy()) {
         ipcRenderer.send('pages:saved', number, false);
         return;
       }
@@ -90,7 +102,7 @@ if (process.isMainFrame) {
       ipcRenderer.send(
         'pages:saved',
         number,
-        saved.every(Boolean) && (!updating || !hasDraft())
+        saved.every(Boolean) && (!updating || !busy())
       );
     }
   );

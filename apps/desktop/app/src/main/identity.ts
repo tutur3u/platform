@@ -43,6 +43,13 @@ export function signInLastsMs(
   return typeof ends === 'number' ? Math.max(0, ends * 1000 - now) : 0;
 }
 
+/** When the sign-in ends, or NaN if the cookie does not say so in a way that can be trusted. */
+export function signInEndsAt(cookies: readonly CookieLike[]): number {
+  const ends = claimsOf(cookies)?.exp;
+  const at = typeof ends === 'number' ? Math.floor(ends * 1000) : Number.NaN;
+  return Number.isSafeInteger(at) ? at : Number.NaN;
+}
+
 /** Null when signed out and undefined when the cookie cannot be read. */
 function claimsOf(
   cookies: readonly CookieLike[]

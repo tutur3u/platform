@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises';
 import { networkInterfaces } from 'node:os';
 // As a whole: taken out one by one, its functions no longer find each other and every address looks wrong.
 import * as ipaddr from 'ipaddr.js';
+import { refuseOffline } from './offline';
 
 export const ADDRESS_MOST = 2_000;
 /** Names that are kept for a computer itself or a network at home or at work, whatever a server there answers. */
@@ -63,6 +64,8 @@ const systemResolve: Resolve = (host) => lookup(host, { all: true });
  * and not look the name up again, as a second answer can be another one.
  */
 export async function resolvePublic(host: string, signal?: AbortSignal, resolve: Resolve = systemResolve, networks: Networks = ownNetworks) {
+  // Even the question where a name leads goes to another computer.
+  refuseOffline();
   signal?.throwIfAborted();
   // The system can take far longer over a name than anyone waits.
   let leave = () => {};

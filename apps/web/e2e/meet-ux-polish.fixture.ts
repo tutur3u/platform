@@ -120,7 +120,13 @@ for (const locale of ['en', 'vi'] as const) {
 
     // 3. Share dialog
     await page.getByRole('button', { name: m.share.button }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    const shareDialog = page.getByRole('dialog');
+    await expect(shareDialog).toBeVisible();
+    // The portal can be visible before the modal layer receives input.
+    await expect(shareDialog).toHaveCSS('pointer-events', 'auto');
+    await expect(
+      shareDialog.getByRole('textbox', { name: m.share.link, exact: true })
+    ).toBeFocused();
     await assertPlaceholdersInScope(page, '[role="dialog"]', locale, [
       m.share.link,
       m.meeting_code,

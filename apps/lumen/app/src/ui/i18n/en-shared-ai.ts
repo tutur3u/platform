@@ -1,5 +1,9 @@
 /** AI settings chosen once for every project, and what a project keeps for itself. */
 export const enSharedAi = {
+  'error.offline_on': 'Offline is on, so nothing was sent. Choose a model on this Mac, or turn Offline off.',
+  'error.offline_app': 'Offline is on, so Lumen doesn’t open other apps: they may use the internet by themselves. Open the app yourself, or turn Offline off.',
+  'error.offline_lmstudio': 'Offline is on, and LM Studio can pass work on to another computer, so Lumen sent it nothing. Choose a model from Ollama, or turn Offline off.',
+  'error.offline_unproven': 'Offline is on, and the program at this address did not show that the model runs on this Mac, so nothing was sent. Choose a model from Ollama, or turn Offline off.',
   'scope.title': 'Used in',
   'scope.default': 'Uses your default',
   'scope.own': 'Only for this project',

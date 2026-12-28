@@ -925,7 +925,8 @@ test('package publish workflows release from main version bumps', () => {
     assert.ok(
       workflow.includes(`PACKAGE_MANIFEST: "${packagePath}/package.json"`)
     );
-    assert.ok(checkVersionBumpJob.includes('inputs.source_sha == github.sha'));
+    assert.ok(checkVersionBumpJob.includes('needs: [check-ci, verify-source]'));
+    assert.ok(workflow.includes('uses: ./.github/workflows/npm-source.yaml'));
     assert.ok(
       releaseGateJob.includes('HOURLY_SOURCE_SHA: ${{ inputs.source_sha }}')
     );
