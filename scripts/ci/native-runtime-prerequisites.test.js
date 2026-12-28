@@ -481,6 +481,27 @@ test('native build identity records the environment its caller declares', () => 
   }
 });
 
+test('Workspace strips server maps before cf checks and seals both profiles', () => {
+  const { jobs } = readWorkflow('workspace-cloudflare.yaml');
+  for (const profile of ['native', 'production-artifact']) {
+    assert.equal(jobs[profile].uses, './.github/workflows/native-start-app.yaml');
+    assert.equal(jobs[profile].with['strip-server-source-maps'], true, profile);
+  }
+
+  const { steps } = readWorkflow('native-start-app.yaml').jobs.validate;
+  const strip = steps.findIndex(
+    (step) => step.name === 'Remove server source maps'
+  );
+  assert.ok(strip > 0);
+  assert.equal(steps[strip].if, 'inputs.strip-server-source-maps');
+  const qualify = steps.findIndex((step) =>
+    step.run?.includes('cf-dry-worker.mjs')
+  );
+  const seal = steps.findIndex((step) => step.run?.includes('seal "$APP_DIR"'));
+  assert.ok(qualify > strip);
+  assert.ok(seal > qualify);
+});
+
 test('Storefront cutover carries only workspace package builds', () => {
   const workflow = readWorkflow('storefront-cloudflare.yaml');
   const job = workflow.jobs['cutover-artifact'];
