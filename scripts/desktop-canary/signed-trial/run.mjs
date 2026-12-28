@@ -574,19 +574,23 @@ function releaseStores(root) {
   assert.ok(!failures.length);
 }
 
+export function assertSignerAbsent(root) {
+  assert.ok(!exists(signer(root)));
+  for (const file of [
+    'desktop-signing.p12',
+    'desktop-notary.p8',
+    'desktop-developer-id.provisionprofile',
+    'desktop-direct.entitlements',
+  ])
+    assert.ok(!exists(join(root, '..', file)));
+}
+
 export function runTrial() {
   const root = gate();
   confirm(root);
   try {
     const manifest = expected(root);
-    assert.ok(!exists(signer(root)));
-    for (const file of [
-      'desktop-signing.p12',
-      'desktop-notary.p8',
-      'desktop-developer-id.provisionprofile',
-      'desktop-direct.entitlements',
-    ])
-      assert.ok(!exists(join(root, '..', file)));
+    assertSignerAbsent(root);
     restore(root);
     const [first, second] = verifiedVersions(root);
     stage = 'temporary-signer';
@@ -636,7 +640,8 @@ export function cleanTrial() {
       rmSync(root, { recursive: true, force: true });
     }
   }
-  assert.ok(!exists(root) && !exists(signer(root)));
+  assert.ok(!exists(root));
+  assertSignerAbsent(root);
   console.log('Trial files and keychains removed');
 }
 

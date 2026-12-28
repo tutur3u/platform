@@ -45,7 +45,7 @@ permissions:
 
 concurrency:
   # Not the group of the version before it, so that both can be signed at once.
-  group: ${{ (inputs.signed_trial || inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
+  group: ${{ inputs.signed_trial && 'desktop-signed-keychain-trial' || (inputs.withdraw_owner || github.event_name != 'workflow_dispatch' || inputs.canary) && 'desktop-private-canary' || 'desktop-nightly-release-without-copy' }}
   cancel-in-progress: false
 
 jobs:

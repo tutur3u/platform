@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { assertSignerAbsent } from '../desktop-canary/signed-trial/run.mjs';
 import test from 'node:test';
 import expressions from '../ci/github-expression-test-helper.js';
 
@@ -249,4 +252,23 @@ test('signed fixtures run alone on a protected manual dispatch', () => {
     sign,
     /if: always\(\) && inputs\.signed_trial[^\n]+\n        run: node scripts\/desktop-canary\/signed-trial\/run\.mjs clean/u
   );
+});
+
+test('trial cleanup refuses a residual signing input even without a trial directory', (t) => {
+  const parent = mkdtempSync(join(tmpdir(), 'trial-test-'));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const root = join(parent, 'trial');
+  assertSignerAbsent(root);
+  const file = join(parent, 'desktop-signing.p12');
+  writeFileSync(file, 'fixture');
+  assert.throws(() => assertSignerAbsent(root));
+  assert.equal(readFileSync(file, 'utf8'), 'fixture');
+});
+test('a trial cannot displace a pending withdrawal or scheduled build', () => {
+  const group = workflow.match(/^  group: (.+)$/mu)[1];
+  const select = (inputs, event_name = 'workflow_dispatch') =>
+    expressions.evaluateExpression(group, { inputs, github: { event_name } });
+  assert.equal(select({ signed_trial: true }), 'desktop-signed-keychain-trial');
+  assert.equal(select({ withdraw_owner: true }), 'desktop-private-canary');
+  assert.equal(select({}, 'schedule'), 'desktop-private-canary');
 });

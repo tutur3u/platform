@@ -147,6 +147,7 @@ versions must read the same synthetic pair before and after macOS refuses the
 other identity. A lookup failure or a locked store fails the trial.
 
 Require a successful cleanup step even on failure. The trial publishes no
-artifact and its distinct job name cannot suppress a scheduled Canary.
+artifact. Its own concurrency group keeps pending withdrawals and builds intact.
+Cleanup checks sibling signing inputs even if the trial directory is gone.
 The workflow test covers isolation and scheduling. Verify the packaged
 Electron module and the device's login Keychain separately before activation.
