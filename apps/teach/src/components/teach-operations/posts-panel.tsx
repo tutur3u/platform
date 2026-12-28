@@ -30,14 +30,15 @@ const MAX_PAGES = 10;
 
 /** Every post of the class, so the search covers all of them. */
 async function listAllPosts(wsId: string, courseId: string) {
-  let list: TeachPostList | null = null;
-  for (let page = 0; page < MAX_PAGES; page += 1) {
+  let list = await listWorkspaceCoursePosts(wsId, courseId, {
+    limit: PAGE_SIZE,
+  });
+  for (let page = 1; list.nextCursor && page < MAX_PAGES; page += 1) {
     const next: TeachPostList = await listWorkspaceCoursePosts(wsId, courseId, {
+      cursor: list.nextCursor,
       limit: PAGE_SIZE,
-      ...(list?.nextCursor ? { cursor: list.nextCursor } : {}),
     });
-    list = { ...next, data: [...(list?.data ?? []), ...next.data] };
-    if (!next.nextCursor) break;
+    list = { ...next, data: [...list.data, ...next.data] };
   }
   return list;
 }
