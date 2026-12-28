@@ -10,6 +10,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import type { ReactNode } from 'react';
@@ -17,9 +18,20 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { MindRecovery } from './mind-recovery';
 
 const api = vi.hoisted(() => ({
+  auth: vi.fn(),
   flow: vi.fn(),
   listMindBoards: vi.fn(),
   getMindBoardGraphSnapshot: vi.fn(),
+}));
+vi.mock('@tuturuuu/supabase/next/client', () => ({
+  createClient: () => ({
+    auth: {
+      onAuthStateChange: (callback: unknown) => {
+        api.auth(callback);
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      },
+    },
+  }),
 }));
 vi.mock('@tuturuuu/internal-api/mind', () => api);
 vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => ({
@@ -148,7 +160,8 @@ it('loads the graph alone and exports only graph fields on explicit action', asy
   expect(api.listMindBoards).not.toHaveBeenCalled();
   expect(create).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('recovery.download'));
-  expect(click).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  expect(api.getMindBoardGraphSnapshot).toHaveBeenCalledTimes(2);
   const blob = vi.mocked(URL.createObjectURL).mock.calls[0]?.[0] as Blob;
   const reader = new FileReader();
   const text = new Promise((resolve) => {
@@ -249,3 +262,92 @@ it.each([
     expect(screen.queryByRole('link')).toBeNull();
   }
 );
+
+function changeSession(id: string | null) {
+  const notify = api.auth.mock.calls.at(-1)?.[0];
+  notify(id ? 'SIGNED_IN' : 'SIGNED_OUT', id ? { user: { id } } : null);
+}
+
+it.each([null, 'other'])(
+  'retires a visible graph immediately on session change to %s',
+  async (id) => {
+    api.getMindBoardGraphSnapshot.mockResolvedValue({
+      ...graph,
+      recoveryScope,
+    });
+    open(wsId, boardId);
+    await screen.findByText('First note');
+    const button = screen.getByText('recovery.download');
+    act(() => {
+      changeSession(id);
+      fireEvent.click(button);
+    });
+    expect(api.getMindBoardGraphSnapshot).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('recovery.unavailable')).toBeTruthy();
+    expect(screen.queryByText('First note')).toBeNull();
+    expect(screen.queryByText(board.title)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText('recovery.download')).toBeNull();
+  }
+);
+
+it.each([null, 'other'])(
+  'discards an outstanding list on session change to %s',
+  async (id) => {
+    const pending = Promise.withResolvers<unknown>();
+    api.listMindBoards.mockReturnValueOnce(pending.promise);
+    open(wsId);
+    await waitFor(() => expect(api.listMindBoards).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      changeSession(id);
+      pending.resolve({ recoveryScope, boards: [board] });
+      await pending.promise;
+    });
+    await returnToTab();
+    expect(screen.getByText('recovery.unavailable')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(api.listMindBoards).toHaveBeenCalledTimes(1);
+  }
+);
+
+it('refuses export when the server account changed without a browser event', async () => {
+  const create = vi.fn();
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = create;
+    }
+  );
+  api.getMindBoardGraphSnapshot
+    .mockResolvedValueOnce({ ...graph, recoveryScope })
+    .mockRejectedValueOnce(new InternalApiError('Account changed', 403));
+  open(wsId, boardId);
+  fireEvent.click(await screen.findByText('recovery.download'));
+  await screen.findByText('recovery.unavailable');
+  expect(create).not.toHaveBeenCalled();
+  expect(screen.queryByText(board.title)).toBeNull();
+});
+
+it('drops a late export response after local session retirement', async () => {
+  const create = vi.fn();
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = create;
+    }
+  );
+  const pending = Promise.withResolvers<unknown>();
+  api.getMindBoardGraphSnapshot
+    .mockResolvedValueOnce({ ...graph, recoveryScope })
+    .mockReturnValueOnce(pending.promise);
+  open(wsId, boardId);
+  fireEvent.click(await screen.findByText('recovery.download'));
+  await screen.findByText('loadingBoard');
+  await act(async () => {
+    window.dispatchEvent(new Event('tuturuuu:session-ending'));
+    pending.resolve({ ...graph, recoveryScope });
+    await pending.promise;
+  });
+  expect(screen.getByText('recovery.unavailable')).toBeTruthy();
+  expect(create).not.toHaveBeenCalled();
+});

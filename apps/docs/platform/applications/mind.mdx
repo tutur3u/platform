@@ -65,7 +65,9 @@ patch history. Keep the file private.
 The dashboard hides board data and export controls while it rechecks access.
 Its board list and graph GET requests supply the expected account. The server
 checks it against the authenticated account and returns the resolved workspace.
-A changed account, missing confirmation or mismatched board blocks the view.
+Signing out or switching accounts closes the view and discards pending reads.
+Download JSON rechecks access and exports only the fresh response.
+Missing confirmation or a mismatched board blocks the view.
 Clients that omit the recovery header keep the existing response. Opening an
 empty workspace creates nothing. Editing and autosave stay unavailable until
 writes can check both edit permission and the board version. The Web dashboard

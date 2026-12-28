@@ -2,6 +2,8 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
+import { createClient } from '@tuturuuu/supabase/next/client';
+import { onSessionEnding } from '@tuturuuu/utils/session-events';
 import type { MindBoardSnapshot } from '@tuturuuu/types/db';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
@@ -9,7 +11,7 @@ import { Empty } from '@tuturuuu/ui/empty';
 import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { type MindRoute, readMind } from './recovery-data';
 
 const MindCanvas = lazy(() => import('./mind-canvas'));
@@ -25,10 +27,44 @@ function downloadGraph(graph: MindBoardSnapshot) {
   setTimeout(URL.revokeObjectURL.bind(URL, url), 1000);
 }
 
-export function MindRecovery({ wsId, boardId }: MindRoute) {
+export function MindRecovery(route: MindRoute) {
+  const actor = useWorkspaceActor();
+  return <RecoverySession key={actor?.actorId} {...route} />;
+}
+
+function RecoverySession({ wsId, boardId }: MindRoute) {
   const t = useTranslations('mind');
   const actor = useWorkspaceActor();
   const client = useQueryClient();
+  const actorId = actor?.actorId;
+  const [revoked, setRevoked] = useState(false);
+  const blocked = useRef(false);
+  const generation = useRef(0);
+  useLayoutEffect(() => {
+    return () => {
+      generation.current++;
+    };
+  }, [wsId, boardId]);
+  useLayoutEffect(() => {
+    if (!actorId) return;
+    function revoke() {
+      blocked.current = true;
+      setRevoked(true);
+      const filter = { queryKey: ['mind-recovery', actorId] };
+      void client.cancelQueries(filter);
+      client.removeQueries(filter);
+    }
+    const off = onSessionEnding(revoke);
+    const {
+      data: { subscription },
+    } = createClient().auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || session?.user.id !== actorId) revoke();
+    });
+    return () => {
+      subscription.unsubscribe();
+      off();
+    };
+  }, [actorId, client]);
   const queryKey = [
     'mind-recovery',
     actor?.actorId,
@@ -37,20 +73,24 @@ export function MindRecovery({ wsId, boardId }: MindRoute) {
   ] as const;
   const query = useQuery({
     queryKey,
-    enabled: !!actor,
+    enabled: !!actor && !revoked,
     gcTime: 0,
     staleTime: 0,
     refetchOnWindowFocus: true,
     retry: false,
     placeholderData: undefined,
     queryFn: async ({ signal }) => {
-      if (!actor) throw new InternalApiError('Missing actor', 403);
+      if (!actor || blocked.current)
+        throw new InternalApiError('Missing actor', 403);
       actor.assertActive();
       const data = await readMind({ wsId, boardId }, actor.actorId, signal);
+      if (blocked.current || signal.aborted)
+        throw new InternalApiError('Session ended', 403);
       actor.assertActive();
       return data;
     },
   });
+  if (revoked) return <Empty role="alert" title={t('recovery.unavailable')} />;
   const base = `/${encodeURIComponent(wsId)}/mind`;
   const loading = (
     <p role="status">{t(boardId ? 'loadingBoard' : 'loadingBoards')}</p>
@@ -80,10 +120,11 @@ export function MindRecovery({ wsId, boardId }: MindRoute) {
         {graph && (
           <Button
             variant="outline"
-            onClick={() => {
+            onClick={async () => {
               // A refetch can start before React commits the loading state.
               const current = client.getQueryState(queryKey);
               if (
+                blocked.current ||
                 !actor ||
                 current?.fetchStatus !== 'idle' ||
                 current.status !== 'success' ||
@@ -91,7 +132,21 @@ export function MindRecovery({ wsId, boardId }: MindRoute) {
               )
                 return;
               actor.assertActive();
-              downloadGraph(graph);
+              const started = generation.current;
+              const fresh = await query.refetch({ cancelRefetch: false });
+              const latest = client.getQueryState(queryKey);
+              if (
+                blocked.current ||
+                started !== generation.current ||
+                !fresh.isSuccess ||
+                fresh.data.kind !== 'graph' ||
+                latest?.fetchStatus !== 'idle' ||
+                latest.status !== 'success' ||
+                latest.data !== fresh.data
+              )
+                return;
+              actor.assertActive();
+              downloadGraph(fresh.data.graph);
             }}
           >
             {t('recovery.download')}
