@@ -552,3 +552,20 @@ it('clears the room after a failed replacement signs the browser out', async () 
       .filter((c) => c.startsWith('__Secure-worlds_'))
   ).toHaveLength(3);
 });
+
+it('ends the mounted session on partial logout-all failure without reporting success', async () => {
+  mocks.logoutAllWebAccounts.mockRejectedValueOnce(new Error('fixture'));
+  const response = await logoutAllPOST(
+    new NextRequest('https://tuturuuu.com/api/v1/auth/accounts/logout-all', {
+      method: 'POST',
+      headers: jsonHeaders,
+    })
+  );
+  expect(response.status).toBe(500);
+  expect((await response.json()).success).not.toBe(true);
+  expect(
+    response.headers
+      .getSetCookie()
+      .filter((c) => c.startsWith('__Secure-worlds_'))
+  ).toHaveLength(3);
+});

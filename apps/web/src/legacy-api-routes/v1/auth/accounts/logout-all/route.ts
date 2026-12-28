@@ -39,10 +39,13 @@ export async function POST(request: NextRequest) {
       stage: 'account_logout_all',
     });
 
-    return accountCorsJson(
-      request,
-      { diagnosticCode, error: 'Failed to log out accounts' },
-      { status: 500 }
+    // Provider sign-out may already have succeeded before vault cleanup failed.
+    return finishWebIdentityChange(
+      accountCorsJson(
+        request,
+        { diagnosticCode, error: 'Failed to log out accounts' },
+        { status: 500 }
+      )
     );
   }
 }
