@@ -44,14 +44,32 @@ export function green(sha, api) {
 // aborts selection rather than treating an unknown check as a red one.
 export function newestGreen(tip, api, eligible = green) {
   let sha = tip;
-  while (sha) {
+  for (let count = 0; sha && count < 30; count++) {
     assert.match(sha, /^[a-f0-9]{40}$/);
     if (eligible(sha, api)) return sha;
+    if (count === 29) break;
     const commit = api('git/commits/' + sha);
     assert.equal(commit.sha, sha);
     sha = commit.parents[0]?.sha;
   }
   return null;
+}
+
+// A later push can advance main while the selected source is being prepared.
+function requireMainSource(sha, api) {
+  assert.match(sha, /^[a-f0-9]{40}$/);
+  const tip = api('commits/main').sha;
+  assert.match(tip, /^[a-f0-9]{40}$/);
+  assert.equal(
+    newestGreen(tip, api, (candidate) => candidate === sha),
+    sha,
+    'Source must remain on the first-parent history of main'
+  );
+}
+
+export function verifySource(sha, api) {
+  requireMainSource(sha, api);
+  assert.ok(green(sha, api), 'Selected source must still pass release checks');
 }
 
 export function runSource(run) {
@@ -148,7 +166,6 @@ export async function schedule({
   packages,
   dependencies,
   api,
-  tip = sha,
   history = lastPublished,
   exists = published,
   summary = (line) => {
@@ -212,7 +229,7 @@ export async function schedule({
       summary(line);
       return;
     }
-    if (api('commits/main').sha !== tip) throw new Error('Main moved');
+    requireMainSource(sha, api);
     api(
       `${path}/dispatches`,
       '-f',
@@ -261,18 +278,13 @@ if (import.meta.main) {
   if (mode === 'verify' && !sha) {
     console.log('Manual release from main');
   } else {
-    assert.equal(github('commits/main').sha, tip, 'Main moved');
-    const selected = newestGreen(tip, github);
-    assert.equal(github('commits/main').sha, tip, 'Main moved');
     if (mode === 'select') {
+      const selected = newestGreen(github('commits/main').sha, github);
       if (selected)
         appendFileSync(process.env.GITHUB_OUTPUT, `sha=${selected}\n`);
       else console.log('Waiting for successful checks on main');
     } else {
-      assert.ok(
-        selected && selected === sha,
-        'Expected newest verified main source'
-      );
+      verifySource(sha, github);
       if (mode === 'verify') {
         assert.ok(
           advances(lastPublished(PUBLISHER, github), sha, github),
@@ -295,7 +307,6 @@ if (import.meta.main) {
         );
         await schedule({
           sha,
-          tip,
           packages,
           dependencies: ({ packageDir }) =>
             workspaces.getWorkspaceDependencies({ repoRoot, packageDir }),

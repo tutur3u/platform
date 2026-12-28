@@ -9,7 +9,9 @@ import {
   newestGreen,
   published,
   schedule,
+  verifySource,
 } from './npm-hourly.mjs';
+import { greenJobs } from './main-follow-gate-fixture.mjs';
 import workspaces from './package-release-workspaces.js';
 
 const sha = 'a'.repeat(40);
@@ -129,7 +131,7 @@ test('failed dependency lookup leaves unrelated publishers eligible', async () =
   assert.deepEqual(sent, ['release-independent-package.yaml']);
 });
 
-test('active publishers are skipped and a moving main blocks dispatch', async () => {
+test('active publishers are skipped and a source outside main blocks dispatch', async () => {
   const { sent, options } = fixture();
   const { api } = options;
   options.api = (path, ...args) =>
@@ -137,7 +139,9 @@ test('active publishers are skipped and a moving main blocks dispatch', async ()
       ? { workflow_runs: [{ status: 'queued' }] }
       : path === 'commits/main'
         ? { sha: other }
-        : api(path, ...args);
+        : path === 'git/commits/' + other
+          ? { sha: other, parents: [] }
+          : api(path, ...args);
   await assert.rejects(schedule(options), AggregateError);
   assert.deepEqual(sent, []);
 });
@@ -325,15 +329,69 @@ test('publication history ignores skipped publishers and tracks the actual sourc
   }
 });
 
-test('dispatch keeps the selected SHA when main is ahead and rejects repeats', async () => {
+test('two newer commits between selection and verification preserve a green main source exactly once', async () => {
   const { options, sent } = fixture();
-  const api = options.api;
-  options.tip = other;
-  options.api = (path, ...args) =>
-    path === 'commits/main' ? { sha: other } : api(path, ...args);
+  const original = options.api;
+  const third = 'c'.repeat(40);
+  let head = sha;
+  let jobs = greenJobs();
+  let parents = [{ sha }];
+  const api = (path, ...args) => {
+    if (path === 'commits/main') return { sha: head };
+    if (path === 'git/commits/' + third)
+      return { sha: third, parents: [{ sha: other }] };
+    if (path === 'git/commits/' + other) return { sha: other, parents };
+    if (path.includes('head_sha=' + sha))
+      return {
+        workflow_runs: [
+          { id: 42, head_sha: sha, status: 'completed', conclusion: 'success' },
+        ],
+      };
+    if (path.includes('runs/42/jobs')) return { jobs };
+    return original(path, ...args);
+  };
+  const selected = newestGreen(head, api);
+  assert.equal(selected, sha);
+  head = other;
+  options.api = api;
+  verifySource(selected, api);
   await schedule(options);
-  assert.equal(sent.length, 2);
+  assert.deepEqual(sent, [
+    'release-dep-package.yaml',
+    'release-independent-package.yaml',
+  ]);
+  head = third;
+  verifySource(selected, api);
   sent.length = 0;
-  await schedule({ ...options, history: () => sha });
+  await schedule({ ...options, history: () => selected });
   assert.deepEqual(sent, []);
+  jobs = [];
+  assert.throws(() => verifySource(selected, api), /release checks/);
+  jobs = greenJobs();
+  parents = [{ sha: 'd'.repeat(40) }, { sha }];
+  assert.throws(
+    () =>
+      verifySource(selected, (path, ...args) =>
+        path === 'git/commits/' + 'd'.repeat(40)
+          ? { sha: 'd'.repeat(40), parents: [] }
+          : api(path, ...args)
+      ),
+    /first-parent/
+  );
+});
+
+test('unreachable sources stop after thirty first parents', () => {
+  let calls = 0;
+  const ref = (i) => i.toString(16).padStart(40, '0');
+  assert.throws(
+    () =>
+      verifySource(sha, (path) => {
+        if (path === 'commits/main') return { sha: ref(1) };
+        calls++;
+        assert.equal(path, 'git/commits/' + ref(calls));
+        return { sha: ref(calls), parents: [{ sha: ref(calls + 1) }] };
+      }),
+    /first-parent/
+  );
+  assert.equal(calls, 29);
 });
