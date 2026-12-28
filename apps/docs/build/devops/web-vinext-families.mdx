@@ -198,8 +198,7 @@ The workflow:
    not an ancestor of `origin/main` or `origin/production`, and checks that
    `HEAD` is that commit. Every job checks out `github.sha`, never an
    input-chosen commit, so no code outside the dispatched head runs with the
-   default branch's Actions cache scope (CodeQL
-   `actions/cache-poisoning/poisonable-step`).
+   default branch's Actions cache scope.
 2. Builds each family in its own job (Node from `.node-version`, Bun 1.4.4,
    frozen install, no caches, extra swap). It generates the build metadata
    with `PLATFORM_BUILD_ENVIRONMENT=production` and runs `build-family.sh`.

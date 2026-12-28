@@ -18,11 +18,6 @@
       "dispatch": true
     },
     { "file": "turbo-unit-tests.yaml", "name": "Test", "dispatch": false },
-    {
-      "file": "codeql.yml",
-      "name": "CodeQL Manual Fallback",
-      "dispatch": true
-    },
     { "file": "oxc-check.yaml", "name": "Oxc Check", "dispatch": true },
     { "file": "i18n-check.yaml", "name": "i18n Check", "dispatch": true },
     {

@@ -81,7 +81,7 @@ const body = (overrides: Record<string, unknown> = {}) => ({
       closureKey: 'f'.repeat(32),
     },
     {
-      workflow: 'codeql.yml',
+      workflow: 'cron-control-cloudflare.yaml',
       run: false,
       reason: 'no changed path matches the push filter',
     },
@@ -126,7 +126,7 @@ describe('CI registration', () => {
         'https://github.com/tutur3u/platform/actions/runs/4242/attempts/2',
     });
     expect(registration.plan[1]).toEqual({
-      workflow: 'codeql.yml',
+      workflow: 'cron-control-cloudflare.yaml',
       run: false,
       reason: 'no changed path matches the push filter',
       closureKey: null,

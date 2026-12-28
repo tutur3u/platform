@@ -193,6 +193,14 @@ Independent approval and successful checks on the current revision are both
 required before squash merge. Run focused pre-push checks on an admitted
 development machine. Skipped checks provide no verification.
 
+For Test and Types, opening a pull request does not start a run. Apply
+`ready-for-ci` once after the last push and after other labels. The label event
+starts both workflows. An unlabeled opening leaves the verdicts absent until
+another event. Any additional label retriggers both workflows. Further pushes to a labeled PR still run both checks.
+A cancelled attempt with a failing verdict still blocks the queue even when
+a second attempt on the same commit passes. Rerun the cancelled workflow on
+that commit and verify both verdicts before enqueueing.
+
 Add `ready-for-ci` by hand when a pull request is ready, for example with `gh pr edit <number> --add-label ready-for-ci`. No workflow adds it. GitHub blocks `pull_request_target` on public repositories by default, so do not add new workflows with that trigger. A label written with a workflow's `GITHUB_TOKEN` would not start the `labeled` CI event either.
 
 `security-review-sweep.yaml` records the `Security review` check for every open pull request. It runs on a schedule from the default branch and reads changed paths and reviews through the API. It never checks out or runs pull request code. GitHub may delay or drop scheduled runs, so a new pull request or commit can wait several hours for the check. Each run takes the pull requests whose number matches its run number modulo 8, then up to 40 others. Eight consecutive run numbers cover every open pull request when each run completes its part within the call budget. A submitted or dismissed review is recomputed sooner by `security-review-reclassify.yaml`. A review dismissed at the very moment a run posts can still be followed by a `success` until the next evaluation, so check the current reviews before relying on it. An approval counts only for the exact commit it was given on, from a configured reviewer who is not the author. When the author is the only configured reviewer in `SECURITY_REVIEWERS`, nobody else can approve: the sweep creates no check that asks for it and closes an open one as `neutral`. A second name in the variable, or an empty variable, ends this exception. `neutral` is not an approval, so the independent review is still needed before merge.
@@ -214,8 +222,7 @@ The merge queue automatically builds affected apps in the Web, Learn, Admin,
 Mail, Contacts and Tasks matrix. For an earlier build, add both `ready-for-ci`
 and `build-apps` to a non-draft pull request. Keep both labels for subsequent
 pushes. Scheduled runs, manual dispatches and separate Cloudflare qualification
-workflows retain their own triggers. CodeQL runs on sensitive pull request
-paths and scans every merge group.
+workflows retain their own triggers.
 
 ### Main queue audit
 
@@ -341,11 +348,7 @@ branch and path-filtered triggers and rejects missing or duplicate entries.
   `release-candidate.yaml` where accepted. For `beta-release` (which requires exact-SHA `main` evidence without
   ancestor fallback), rerun the cancelled Test run or dispatch
   `turbo-unit-tests.yaml` directly on `main`.
-- **Bounded CodeQL and off-peak report-only E2E.** `codeql.yml` retains `push`
-  on `main` and `production` (required by `vercel-production.yaml`'s
-  `codeql-coverage` gate, `beta-release`, `meet-standalone-release`, and
-  `codeql-push-scope`) while coalescing pending `main` pushes under
-  `main-ci-codeql` with `cancel-in-progress: false`. Report-only E2E workflows
+- **Off-peak report-only E2E.** Report-only E2E workflows
   do not trigger on `main` pushes and run on off-peak schedules (18:00–22:59
   UTC) with scheduled cache saves enabled.
 - **Range.** Incremental validation in `scripts/ci/main-supersession.json`
@@ -361,8 +364,8 @@ branch and path-filtered triggers and rejects missing or duplicate entries.
   configured.
 - **Exemptions.** Publication, migration, release, and repository mutation
   workflows retain their existing locks. Oxc's branch cleanup closes PRs
-  and deletes refs under a serialized job lock. CodeQL keeps its running
-  audit and coalesces pending pushes. Exact-artifact consumers and paused
+  and deletes refs under a serialized job lock.
+  Exact-artifact consumers and paused
   or specialized workflows have individual reasons in the inventory.
 
 ### Release tip keeper
@@ -394,7 +397,7 @@ completes one candidate SHA:
   attempt 2 in its own `sha-run_id-run_attempt` group, which is never coalesced
   or cancelled, and release admission reads the newest attempt.
 - **Never.** Its only write is `gh run rerun <run id>`; every other GitHub call
-  is a GET. It never cancels, never dispatches, never reruns CodeQL or a
+  is a GET. It never cancels, never dispatches, never reruns a
   failed run, and ignores attempt-2+ completions, so its own reruns cannot
   wake it. It has `actions: write` and `contents: read` and no secrets.
   `scripts/ci/release-tip-keeper-policy.js` pins the whole workflow (triggers,
@@ -422,7 +425,7 @@ plans keep those paths. Broad GitHub path triggers can still start the small
 affected-gate job, which skips build jobs when the app has no relevant change.
 Manual dispatch and production publication still use full app qualification.
 Rerun a failed validation run or dispatch the owning workflow for a fresh
-qualification of that app. CodeQL runs follow the [CodeQL promotion rule](/build/devops/codeql-promotion-rule).
+qualification of that app.
 
 ### Recover Security Checks with an audited base
 
@@ -486,8 +489,7 @@ publishes through `meet-cloudflare-production`, which needs `main` on its
 deployment branch policy (otherwise the dispatch stops at environment approval)
 and requires one reviewer. Because it skips the
 `production` fast-forward, admission also requires, and prints in the run
-summary: a successful CodeQL analysis on the exact source (or on a nearby
-ancestor that differs only in allowlisted non-executable files), no
+summary, no
 `supabase/migrations` file beyond the last production migration marker, and a
 source that is an ancestor of `origin/main`. The reviewer approves only after
 reading those receipts. See
@@ -537,7 +539,7 @@ Web marker follow their separate workflows.
 ### Independent Meet Realtime releases
 
 Dispatch `meet-realtime-cloudflare.yaml` with `release=true` and the
-exact main tip in `source_sha`. It requires the same CodeQL, migration-marker
+exact main tip in `source_sha`. It requires the same migration-marker
 and `origin/main` ancestry receipts as a main standalone Meet release
 (`scripts/ci/meet-main-release-gates.mjs`, receipts in the run summary), then
 qualifies the realtime closure, seals
@@ -796,9 +798,6 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   inputs. A first-attempt diff limited to the Bun lockfile and known Node-only
   package manifests may omit the Flutter matrix. Mobile analysis and native/web
   parity still run. Other admitted changes and reruns require all eight shards.
-- **CodeQL Manual Fallback** starts on every protected push and path-filtered PRs. Security Checks runs the nightly full baseline.
-  The production planner path (no other publisher) proves only that the exact SHA adds no high/critical result within the analyzed scope (diff-scoped languages and workspaces plus direct dependents, up to the root ceiling), compared with the full main analysis that was newest when its gate ran, which can be a later main commit. It depends on reserved tag names in ruleset `25693984`, whose changes need Security Desk approval.
-  Before any CodeQL Manual Fallback dispatch, CodeQL rerun or production promotion, apply the full [CodeQL promotion rule](/build/devops/codeql-promotion-rule) to the promoted SHA S: wait for a run at S in flight and never replace it; never dispatch or rerun while a later main CodeQL run or the nightly is in flight or due within 30 minutes, when main has an analysis newer than S, or when any attempt at or after S failed its new high/critical step (a failed gate reports `unsuccessful-run`); check that every gate line's baseline is a strict ancestor of S (or `none` with 0 results at head), and that no new open high/critical alert in the promotion range lacks a fix or Desk ruling. Otherwise revert or fix forward, and hold promotion. The error's dispatch hint is not authority to dispatch.
 
 ### Test and Type Check draft admission
 

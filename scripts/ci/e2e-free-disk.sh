@@ -10,6 +10,5 @@ sudo rm -rf \
   /usr/share/swift \
   /opt/az \
   /opt/ghc \
-  /opt/google \
-  /opt/hostedtoolcache/CodeQL || true
+  /opt/google || true
 df -h /

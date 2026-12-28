@@ -48,7 +48,7 @@ afterEach(async () => {
     await rm(home, { recursive: true, force: true });
 });
 
-describe('resources-admission-fence CodeQL and temp-file invariants', () => {
+describe('resources-admission-fence temp-file invariants', () => {
   it('passes explicit secure modes on every open() call and creates staged files with mkdtemp(0700) + O_CREAT|O_EXCL|O_NOFOLLOW(0600)', async () => {
     const src = await readFile(fenceSourcePath, 'utf8');
     // Match every `open(...)` call in resources-admission-fence.ts.

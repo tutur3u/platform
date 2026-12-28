@@ -2,7 +2,6 @@
   "abuse-guard-cloudflare.yaml": "Publication pins the exact artifact run.",
   "chat-realtime-cloudflare.yaml": "Publication pins the exact artifact run.",
   "ci-register.yaml": "The CI coordinator registers each push and consumes its delivery identity.",
-  "codeql.yml": "The audit keeps its active run and coalesces pending main pushes.",
   "cron-control-cloudflare.yaml": "Production deployment shares the workflow.",
   "discord-python-ci.yml": "The Discord Modal deployment workflow consumes this result.",
   "docker-setup-check.yaml": "The Docker runtime is paused.",
