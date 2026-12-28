@@ -18,7 +18,7 @@ type EventType = {
   href?: string; // present => renders a "See details" button
 };
 
-const FACEBOOK_PAGE =  `https://www.facebook.com/rmit.nct`;
+const FACEBOOK_PAGE = `https://www.facebook.com/rmit.nct`;
 // Each event category gets its own badge color.
 const TYPE_STYLES: Record<string, string> = {
   Competition: 'bg-amber-500/90 text-white hover:bg-amber-500',
@@ -84,7 +84,7 @@ const upcomingEvents: EventType[] = [
     src: '/media/logos/og-image.png',
     title: 'Neo League Season 3',
     description:
-      'Our flagship innovation challenge returns — bigger, bolder, and open to new builders.', // phải sửa 
+      'Our flagship innovation challenge returns — bigger, bolder, and open to new builders.', // phải sửa
     date: 'TBA',
     location: 'TBA',
     type: 'Competition',
@@ -108,7 +108,7 @@ const pastEvents: EventType[] = [
     date: '03/2026',
     location: 'RMIT Campus',
     type: 'Competition',
-    href: "https://www.facebook.com/rmit.neoleague",
+    href: 'https://www.facebook.com/rmit.neoleague',
   },
   {
     src: '/media/marketing/landing-page/event/nab_company.jpeg',
@@ -120,7 +120,7 @@ const pastEvents: EventType[] = [
     href: 'https://www.facebook.com/share/p/19rxE1dLpX/',
   },
   {
-    src: '/media/marketing/events/hardware_ws.jpg',
+    src: '/media/marketing/landing-page/event/nct_hardware_ws.jpg',
     title: 'Intro to Hardware Engineering Workshop',
     description: 'From soldering and ESP32 testing to project management.',
     date: '04/12/2026',
