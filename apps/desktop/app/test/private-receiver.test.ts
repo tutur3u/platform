@@ -127,6 +127,36 @@ function rootFor(t: test.TestContext) {
   return root;
 }
 
+test('Canary shows only successful check times in the selected language', (t) => {
+  const root = rootFor(t);
+  const label = (vi: boolean) => {
+    const menu = items(root, vi, false, () => {})[0]!;
+    assert.ok(Array.isArray(menu.submenu));
+    const status = menu.submenu.at(-1);
+    assert.equal(status?.enabled, false);
+    return status?.label;
+  };
+  save(root, 'switches', OFF);
+  assert.equal(label(false), 'Never checked');
+  assert.equal(label(true), 'Chưa từng kiểm tra');
+  const last = now - 4 * 86400000;
+  save(root, 'checked', last);
+  const options = { dateStyle: 'medium', timeStyle: 'short' } as const;
+  assert.equal(
+    label(false),
+    'Last successful check: ' + new Date(last).toLocaleString('en-US', options)
+  );
+  assert.equal(
+    label(true),
+    'Lần kiểm tra thành công gần nhất: ' +
+      new Date(last).toLocaleString('vi-VN', options)
+  );
+  save(root, 'checked', now + 86400000);
+  assert.equal(label(false), 'Last successful check unknown');
+  writeFileSync(join(root, 'checked.json'), 'broken');
+  assert.equal(label(true), 'Không rõ lần kiểm tra thành công gần nhất');
+});
+
 test('no activation by default or by legacy switches, and stale checks are visible in both languages', (t) => {
   const root = rootFor(t);
   assert.equal(ownerFeed(), null);
