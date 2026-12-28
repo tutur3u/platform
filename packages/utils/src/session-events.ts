@@ -26,6 +26,9 @@ export function onSessionEnding(listener: () => void): () => void {
 export type LogoutRecovery = {
   message: string;
   retryLabel: string;
+  confirmation: string;
+  confirmLabel: string;
+  cancelLabel: string;
   pendingLabel: string;
   retry: () => Promise<void>;
 };

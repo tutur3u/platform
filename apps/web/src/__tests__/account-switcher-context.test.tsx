@@ -368,6 +368,12 @@ describe('AccountSwitcherProvider', () => {
         fireEvent.click(
           dialog.getByRole('button', { name: labels.logout_all_retry })
         );
+        expect(
+          mocks.logoutAllWebAccountsWithInternalApi
+        ).toHaveBeenCalledOnce();
+        fireEvent.click(
+          dialog.getByRole('button', { name: labels.logout_all })
+        );
         await waitFor(() =>
           expect(mocks.routerRefresh).toHaveBeenCalledTimes(1)
         );
@@ -376,6 +382,51 @@ describe('AccountSwitcherProvider', () => {
         );
       }
     );
+
+    it('reports a refused sign-out without waiting for stalled refetches', async () => {
+      const client = new QueryClient();
+      const { result } = renderHook(() => useAccountSwitcher(), {
+        wrapper: createWrapper(client),
+      });
+      await waitFor(() => expect(result.current.isInitialized).toBe(true));
+      const refresh = Promise.withResolvers<void>();
+      vi.spyOn(client, 'invalidateQueries').mockReturnValue(refresh.promise);
+      mocks.logoutAllWebAccountsWithInternalApi.mockRejectedValueOnce(
+        new Error('refused')
+      );
+      try {
+        await act(async () => {
+          await expect(result.current.logoutAll()).rejects.toThrow('refused');
+        });
+        expect(client.invalidateQueries).toHaveBeenCalledTimes(2);
+      } finally {
+        refresh.resolve();
+      }
+    });
+
+    it('aborts a stalled logout without replaying it', async () => {
+      const { result } = await readyLogoutAll();
+      const controller = new AbortController();
+      const timer = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(controller.signal);
+      mocks.logoutAllWebAccountsWithInternalApi.mockImplementationOnce(
+        ({ signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) => {
+            signal.addEventListener(
+              'abort',
+              () => reject(new Error('timeout')),
+              { once: true }
+            );
+            controller.abort();
+          })
+      );
+      await act(async () => {
+        await expect(result.current.logoutAll()).rejects.toThrow('timeout');
+      });
+      expect(timer).toHaveBeenCalledWith(10_000);
+      expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledOnce();
+    });
 
     it('invalidates the separate login view after incomplete cleanup', async () => {
       const client = new QueryClient();

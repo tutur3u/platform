@@ -58,6 +58,8 @@ describe('Accounts settings switching', () => {
     fireEvent.click(
       dialog.getByRole('button', { name: 'account_switcher.logout_all_retry' })
     );
+    expect(mocks.logoutAll).toHaveBeenCalledTimes(1);
+    fireEvent.click(dialog.getByRole('button', { name }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(mocks.logoutAll).toHaveBeenCalledTimes(2);
     expect(

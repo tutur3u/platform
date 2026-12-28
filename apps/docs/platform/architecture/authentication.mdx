@@ -519,7 +519,10 @@ It offers **Reload page** only for a verified browser profile with a matching
 saved account or no active saved account. With no active saved account, a
 profile response of 401 opens sign-in. Cancelling navigation restores
 **Check sign-out** after five seconds.
-The separate logout page and sign-out of all accounts are unchanged. See
+The separate logout page is independent. Sign-out of all accounts clears app session
+and refresh cookies on success. A failed request offers a fresh confirmation
+before another attempt, since other tabs may have changed the saved accounts.
+The request has a ten-second deadline and failure reporting never waits for a list refresh. See
 `account-logout.test.tsx`, `account-logout-bridge.test.tsx` and
 `multi-account.noauth.spec.ts` for coverage.
 

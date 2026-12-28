@@ -162,6 +162,10 @@ describe('LoginForm saved-account chooser', () => {
           name: 'account_switcher.logout_all_retry',
         })
       );
+      expect(mocks.logoutAll).toHaveBeenCalledOnce();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'account_switcher.logout_all' })
+      );
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(mocks.logoutAll).toHaveBeenCalledTimes(2);
       expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
@@ -205,6 +209,10 @@ describe('LoginForm saved-account chooser', () => {
         screen.getByRole('button', {
           name: 'account_switcher.logout_all_retry',
         })
+      );
+      expect(mocks.logoutAll).toHaveBeenCalledOnce();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'account_switcher.logout_all' })
       );
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(mocks.logoutAll).toHaveBeenCalledTimes(2);

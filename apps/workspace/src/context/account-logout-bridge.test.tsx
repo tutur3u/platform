@@ -259,9 +259,16 @@ it.each([
   ['en', en],
   ['vi', viMessages],
 ] as const)('ships the recovery actions to the %s root shell', (_, catalog) => {
-  const { logout_all_error, logout_all_retry, please_wait } =
-    catalog.account_switcher;
+  const {
+    logout_all,
+    logout_all_confirm,
+    logout_all_error,
+    logout_all_retry,
+    please_wait,
+  } = catalog.account_switcher;
   expect(getPublicClientMessages(catalog).account_switcher).toEqual({
+    logout_all,
+    logout_all_confirm,
     logout_all_error,
     logout_all_retry,
     please_wait,

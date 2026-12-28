@@ -16,7 +16,7 @@ afterEach(() => {
 });
 const accounts = ['user-a', 'user-b'];
 
-async function setup() {
+async function setup(mixed = true) {
   vi.stubEnv(
     'WEB_MULTI_ACCOUNT_SESSION_SECRET',
     'test-vault-secret-'.repeat(2)
@@ -45,12 +45,14 @@ async function setup() {
   function present(cookie: string) {
     jar.setCookieSync(cookie + '; Path=/; HttpOnly; Secure', origin);
   }
-  present(first);
-  present(second);
-  jar.setCookieSync(
-    'sb-test-auth-token=session; Path=/; HttpOnly; Secure',
-    origin
-  );
+  if (mixed) {
+    present(first);
+    present(second);
+    jar.setCookieSync(
+      'sb-test-auth-token=session; Path=/; HttpOnly; Secure',
+      origin
+    );
+  }
   store.deviceDeletes = 0;
   store.devices = [1, 2].map((index) => ({
     active_user_id: 'user-a',
@@ -185,3 +187,23 @@ it('retains both device cookies until vault configuration recovers', async () =>
   expect(store.devices).toHaveLength(0);
   expect(jar.getCookieStringSync(origin)).toBe('');
 });
+
+it.each([false, true])(
+  'retires app credentials on successful logout (mixed: %s)',
+  async (mixed) => {
+    const { jar, post, present } = await setup(mixed);
+    const names = [
+      'tuturuuu_app_session',
+      'tuturuuu_web_app_session',
+      'tuturuuu_app_session_refresh',
+      'tuturuuu_web_app_session_refresh',
+    ];
+    for (const name of names) {
+      present(name + '=synthetic');
+      expect(jar.getCookieStringSync(origin)).toContain(name + '=');
+    }
+    expect((await post()).status).toBe(200);
+    for (const name of names)
+      expect(jar.getCookieStringSync(origin)).not.toContain(name + '=');
+  }
+);

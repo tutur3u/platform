@@ -31,6 +31,10 @@ export function LogoutAllButton({
   const [failed, setFailed] = useState(false);
 
   async function confirm() {
+    if (failed) {
+      setFailed(false);
+      return;
+    }
     setPending(true);
     try {
       await logoutAll();
