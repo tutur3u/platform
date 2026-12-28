@@ -350,11 +350,13 @@ describe.each(['direct', 'gateway'] as const)('Labs via %s', (mode) => {
     expect(
       routeFamily(importPath, manifest.locales, {
         ...webRouteTable,
-        routes: webRouteTable.routes.filter(
-          (route) => route.pattern !== '/api/[[...rest]]'
+        routes: webRouteTable.routes.map((route) =>
+          route.pattern === '/api/[[...rest]]'
+            ? { ...route, family: 'api-catch-all' }
+            : route
         ),
       })
-    ).toBe('web-rest');
+    ).toBe('api-catch-all');
     const refused = await call(importPath, 'POST');
     expect(refused.status).toBe(404);
     if (mode === 'gateway')
