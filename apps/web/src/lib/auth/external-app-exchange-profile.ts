@@ -1,4 +1,7 @@
-import { getConfirmedAuthEmail } from '@tuturuuu/supabase/next/user';
+import {
+  getConfirmedAuthEmail,
+  type SupabaseUser,
+} from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { ExchangeUserProfile } from './external-app-exchange-response';
 
@@ -74,11 +77,13 @@ export async function getAuthUserIdentity({
     throw new Error('Unable to verify app account identity');
   }
 
+  return authUserIdentity(data.user);
+}
+
+export function authUserIdentity(user: SupabaseUser): AuthUserIdentity {
   return {
-    email: getConfirmedAuthEmail(data.user),
-    metadata: isRecord(data.user?.user_metadata)
-      ? data.user.user_metadata
-      : null,
+    email: getConfirmedAuthEmail(user),
+    metadata: isRecord(user.user_metadata) ? user.user_metadata : null,
   };
 }
 

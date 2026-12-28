@@ -37,7 +37,7 @@ function account(...statuses: string[]) {
   mocks.createAdminClient.mockResolvedValue(admin);
   return admin.auth.admin.getUserById;
 }
-function renew(mfa?: ReturnType<typeof proof>) {
+function renewalRequest(mfa?: ReturnType<typeof proof>) {
   const { token: refreshToken } = createAppCoordinationToken(
     {
       expiresInSeconds: 86_400,
@@ -50,15 +50,20 @@ function renew(mfa?: ReturnType<typeof proof>) {
     },
     { secret: 'test-secret' }
   );
-  return POST(
-    createExchangeRequest({
-      appId: 'workspace-app',
-      appSecret: 'ttr_app_secret_test',
-      refreshToken,
-      requestedScopes: ['workspace:session'],
-      workspaceId,
-    })
-  );
+  return () =>
+    POST(
+      createExchangeRequest({
+        appId: 'workspace-app',
+        appSecret: 'ttr_app_secret_test',
+        refreshToken,
+        requestedScopes: ['workspace:session'],
+        workspaceId,
+      })
+    );
+}
+
+function renew(mfa?: ReturnType<typeof proof>) {
+  return renewalRequest(mfa)();
 }
 
 describe('renewing an app token on an account with an authenticator app', () => {
@@ -80,8 +85,9 @@ describe('renewing an app token on an account with an authenticator app', () => 
   });
 
   it('renews a token that records it', async () => {
-    account('verified');
+    const lookup = account('verified');
     expect((await renew(proof())).status).toBe(200);
+    expect(lookup).toHaveBeenCalledTimes(1);
   });
 
   it('asks again once a phone approval has ended', async () => {
@@ -123,9 +129,21 @@ describe('renewing an app token on an account with an authenticator app', () => 
   });
 
   it('is unavailable, and records no use, when the account cannot be read', async () => {
-    account('verified').mockRejectedValue(new Error('offline'));
-    const response = await renew(proof());
-    expect(response.status).toBe(503);
-    expect(mocks.redisSet).not.toHaveBeenCalled();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const lookup = account('verified').mockRejectedValueOnce(
+        new Error('offline')
+      );
+      const retry = renewalRequest(proof());
+      const response = await retry();
+      expect(response.status).toBe(503);
+      expect(mocks.redisSet).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + 3600_000);
+      expect((await retry()).status).toBe(200);
+      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(mocks.redisSet).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

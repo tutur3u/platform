@@ -44,6 +44,7 @@ import {
 import { PKCE_CODE_VERIFIER_PATTERN } from '@/lib/auth/cross-app-pkce';
 import {
   type AuthUserIdentity,
+  authUserIdentity,
   getAuthUserIdentity,
   getExchangeUserProfile,
 } from '@/lib/auth/external-app-exchange-profile';
@@ -238,13 +239,16 @@ async function exchangeAppToken(
     });
     if ('refusal' in binding) return binding.refusal;
     refreshBinding = binding;
+    const verified: { identity?: AuthUserIdentity } = {};
     const refreshResult = await verifyExternalAppRefreshToken({
       admin: sbAdmin,
       app: resolvedTarget.app,
       familyTtlSeconds: policy.internalAppRefreshTtlSeconds,
       ip,
       mayRenew: ({ mfa: carried, sub }) =>
-        isSessionRenewalAllowed(sub, carried ?? null),
+        isSessionRenewalAllowed(sub, carried ?? null, (user) => {
+          verified.identity = authUserIdentity(user);
+        }),
       replayGraceSeconds: policy.externalAppRefreshReplayGraceSeconds,
       refreshToken,
       targetApp: resolvedTarget.targetApp,
@@ -302,11 +306,8 @@ async function exchangeAppToken(
     userId = refreshClaims.sub;
     mfa = refreshClaims.mfa ?? null;
     assurance = sessionAssuranceFromAppCoordinationClaims(refreshClaims);
-    authIdentity = await getAuthUserIdentity({
-      sbAdmin,
-      sessionData: null,
-      userId,
-    });
+    if (!verified.identity) return mfaRequired();
+    authIdentity = verified.identity;
   } else {
     const crossAppToken = token;
 
