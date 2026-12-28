@@ -7,7 +7,10 @@ import { parseLedger } from './production-migration-only.mjs';
 const { BASE_SHA, GITHUB_SHA, EXPECTED_PENDING_VERSIONS } = process.env;
 const directory = 'supabase/migrations';
 const git = (...args) =>
-  execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync('git', args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 
 function version(name) {
   const match = /^(\d{14})_.+\.sql$/u.exec(name);
@@ -32,7 +35,8 @@ try {
   for (const row of git('ls-tree', '-rz', GITHUB_SHA, '--', directory)
     .split('\0')
     .filter(Boolean)) {
-    const match = /^100644 blob ([a-f0-9]{40})\tsupabase\/migrations\/([^/]+)$/u.exec(row);
+    const match =
+      /^100644 blob ([a-f0-9]{40})\tsupabase\/migrations\/([^/]+)$/u.exec(row);
     if (!match) throw new Error('Unexpected catalog entry');
     tracked.set(match[2], match[1]);
   }

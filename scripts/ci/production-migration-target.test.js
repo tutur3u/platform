@@ -525,7 +525,11 @@ for (const [label, event] of [
   ],
   [
     'manual production',
-    { event_name: 'workflow_dispatch', ref: 'refs/heads/production', event: {} },
+    {
+      event_name: 'workflow_dispatch',
+      ref: 'refs/heads/production',
+      event: {},
+    },
   ],
   [
     'manual tag named production',

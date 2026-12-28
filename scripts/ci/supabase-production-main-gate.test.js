@@ -63,7 +63,10 @@ test('Supabase production migration follows a staging-verified main commit', () 
     /Verify production marker producer\n\s+if: steps\.evaluate\.outputs\.should_deploy == 'true' && steps\.evaluate\.outputs\.main_source != 'true'/
   );
 
-  assert.match(evaluateJob, /Migration dispatch requires the exact main commit/);
+  assert.match(
+    evaluateJob,
+    /Migration dispatch requires the exact main commit/
+  );
   assert.match(
     evaluateJob,
     /vercel-production\.yaml\/runs\?branch=production&head_sha=\$TARGET_SHA&per_page=1/

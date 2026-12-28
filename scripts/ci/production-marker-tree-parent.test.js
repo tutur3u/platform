@@ -163,7 +163,7 @@ async function verify(options = {}) {
       env: {
         GITHUB_REPOSITORY: 'example/platform',
         TARGET_SHA: target,
-        GITHUB_EVENT_NAME: options.event,
+        GITHUB_EVENT_NAME: options.productionEvent || 'workflow_run',
         GH_TOKEN: 'synthetic',
       },
     },
@@ -309,8 +309,16 @@ test('an invalid exact marker blocks parent fallback', async () => {
 
 test('a manual write cannot use a tree-equal parent staging marker', async () => {
   await assert.rejects(
-    verify({ event: 'workflow_dispatch', relation: 'behind' }),
+    verify({ productionEvent: 'workflow_dispatch', relation: 'behind' }),
     /marker-missing/
   );
-  await verify({ event: 'workflow_dispatch', exact: true });
+  await verify({ productionEvent: 'workflow_dispatch', exact: true });
+  await assert.rejects(
+    verify({
+      productionEvent: 'workflow_dispatch',
+      event: 'workflow_dispatch',
+      exact: true,
+    }),
+    /eligible-marker-missing/
+  );
 });

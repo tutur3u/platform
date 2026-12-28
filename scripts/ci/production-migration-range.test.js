@@ -501,22 +501,25 @@ fi
 `,
         { mode: 0o755 }
       );
-      const perform = (scenario) => spawnSync('bash', ['-e', '-c', mutation.run], {
-        cwd: data.dir,
-        env: {
-          PATH: `${data.dir}:${process.env.PATH}`,
-          CASE: scenario,
-          CALLS: calls,
-          BASE_SHA: data.base,
-          GITHUB_SHA: target,
-          GITHUB_WORKSPACE: data.dir,
-          EXPECTED_PENDING_VERSIONS:
-            scenario === 'wrong' ? '["20261205000000"]' : '["20261206000000"]',
-          HAS_MIGRATIONS: renderTemplate(mutation.env.HAS_MIGRATIONS, scope),
-          PRODUCTION_PROJECT_ID: 'nzamlzqfdwaaxdefwraj',
-        },
-        encoding: 'utf8',
-      });
+      const perform = (scenario) =>
+        spawnSync('bash', ['-e', '-c', mutation.run], {
+          cwd: data.dir,
+          env: {
+            PATH: `${data.dir}:${process.env.PATH}`,
+            CASE: scenario,
+            CALLS: calls,
+            BASE_SHA: data.base,
+            GITHUB_SHA: target,
+            GITHUB_WORKSPACE: data.dir,
+            EXPECTED_PENDING_VERSIONS:
+              scenario === 'wrong'
+                ? '["20261205000000"]'
+                : '["20261206000000"]',
+            HAS_MIGRATIONS: renderTemplate(mutation.env.HAS_MIGRATIONS, scope),
+            PRODUCTION_PROJECT_ID: 'nzamlzqfdwaaxdefwraj',
+          },
+          encoding: 'utf8',
+        });
       const result = perform('ok');
       assert.equal(result.status, 0, result.stderr);
       assert.deepEqual(readFileSync(calls, 'utf8').trimEnd().split('\n'), [
@@ -647,16 +650,20 @@ test('the complete Git range and live ledger must both match', (t) => {
   ].join('\n');
   const approved = '["20261206000000"]';
   const check = (input, expected = approved, phase = 'before') =>
-    spawnSync(process.execPath, [join(__dirname, 'check-pending-migrations.mjs'), phase], {
-      cwd: join(data.dir, 'apps/database'),
-      input,
-      env: {
-        PATH: process.env.PATH,
-        BASE_SHA: data.base,
-        GITHUB_SHA: target,
-        EXPECTED_PENDING_VERSIONS: expected,
-      },
-    }).status;
+    spawnSync(
+      process.execPath,
+      [join(__dirname, 'check-pending-migrations.mjs'), phase],
+      {
+        cwd: join(data.dir, 'apps/database'),
+        input,
+        env: {
+          PATH: process.env.PATH,
+          BASE_SHA: data.base,
+          GITHUB_SHA: target,
+          EXPECTED_PENDING_VERSIONS: expected,
+        },
+      }
+    ).status;
   assert.equal(check(listing), 0);
   for (const invalid of [
     '',
