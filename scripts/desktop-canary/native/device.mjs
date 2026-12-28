@@ -7,6 +7,26 @@ import { digest, readPlain } from '../driver/release.mjs';
 export const DEVICE = 'Contents/Resources/updates/device.node';
 export const DEVICE_ID = 'com.tuturuuu.desktop.canary.device';
 
+// Resolve only these Node-API calls in the host. Require the linker to
+// resolve the Objective-C runtime and all remaining system dependencies.
+const hostImports = [
+  '_napi_create_async_work',
+  '_napi_create_buffer_copy',
+  '_napi_create_error',
+  '_napi_create_object',
+  '_napi_create_promise',
+  '_napi_create_string_utf8',
+  '_napi_define_properties',
+  '_napi_delete_async_work',
+  '_napi_get_cb_info',
+  '_napi_get_undefined',
+  '_napi_get_value_string_utf8',
+  '_napi_queue_async_work',
+  '_napi_reject_deferred',
+  '_napi_resolve_deferred',
+  '_napi_throw_error',
+];
+
 // The addon is an arm64 dynamic library. Only Node-API symbols may resolve
 // against the host process. All other dependencies must be system libraries.
 export function checkDevice(bytes, commands, exports, imports) {
@@ -20,8 +40,12 @@ export function checkDevice(bytes, commands, exports, imports) {
     .split('\n')
     .filter((line) => line.includes('dynamically looked up'));
   assert.ok(dynamic.length);
-  for (const line of dynamic)
-    assert.match(line, /\s_napi_[a-z0-9_]+ \(dynamically looked up\)$/u);
+  for (const line of dynamic) {
+    const symbol = line.match(
+      /\s(_napi_[a-z0-9_]+) \(dynamically looked up\)$/u
+    )?.[1];
+    assert.ok(hostImports.includes(symbol));
+  }
 
   const blocks = commands.split(/^Load command \d+\n/mu).slice(1);
   assert.equal(blocks.length, bytes.readUInt32LE(16));
@@ -99,65 +123,66 @@ export function buildDevice() {
   assert.equal(process.env.GITHUB_REF_PROTECTED, 'true');
   assert.equal(process.env.CANARY_OWNER_RECEIVER, 'true');
   assert.notEqual(process.env.CANARY_SIGNED_TRIAL, 'true');
+  const dir = mkdtempSync(
+    join(realpathSync(process.env.RUNNER_TEMP), 'device-')
+  );
+  try {
+    compileDevice(dir);
+    return inspectDevice(join(dir, 'device.node'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function compileDevice(dir) {
   const include = join(
     dirname(realpathSync(process.execPath)),
     '../include/node'
   );
   assert.ok(lstatSync(join(include, 'node_api.h')).isFile());
-  const dir = mkdtempSync(
-    join(realpathSync(process.env.RUNNER_TEMP), 'device-')
-  );
   const here = import.meta.dirname;
-  try {
-    for (const unit of ['Module', 'Binding']) {
-      tool(dir, [
-        'clang',
-        '-arch',
-        'arm64',
-        '-mmacosx-version-min=13.0',
-        '-fobjc-arc',
-        '-fvisibility=hidden',
-        '-Wall',
-        '-Wno-deprecated-declarations',
-        '-I',
-        include,
-        '-c',
-        join(here, unit + '.m'),
-        '-o',
-        unit + '.o',
-      ]);
-    }
+  for (const unit of ['Module', 'Binding']) {
     tool(dir, [
-      'swiftc',
-      '-target',
-      'arm64-apple-macosx13.0',
-      '-emit-library',
-      '-parse-as-library',
-      '-module-name',
-      'DeviceMaterial',
-      join(here, 'Material.swift'),
-      'Module.o',
-      'Binding.o',
-      '-framework',
-      'Foundation',
-      '-framework',
-      'Security',
-      '-lobjc',
-      '-Xlinker',
-      '-adhoc_codesign',
-      '-Xlinker',
-      '-undefined',
-      '-Xlinker',
-      'dynamic_lookup',
-      '-Xlinker',
-      '-install_name',
-      '-Xlinker',
-      '@rpath/device.node',
+      'clang',
+      '-arch',
+      'arm64',
+      '-mmacosx-version-min=13.0',
+      '-fobjc-arc',
+      '-fvisibility=hidden',
+      '-Wall',
+      '-Wno-deprecated-declarations',
+      '-I',
+      include,
+      '-c',
+      join(here, unit + '.m'),
       '-o',
-      'device.node',
+      unit + '.o',
     ]);
-    return inspectDevice(join(dir, 'device.node'));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
+  tool(dir, [
+    'swiftc',
+    '-target',
+    'arm64-apple-macosx13.0',
+    '-emit-library',
+    '-parse-as-library',
+    '-module-name',
+    'DeviceMaterial',
+    join(here, 'Material.swift'),
+    'Module.o',
+    'Binding.o',
+    '-framework',
+    'Foundation',
+    '-framework',
+    'Security',
+    '-lobjc',
+    '-Xlinker',
+    '-adhoc_codesign',
+    ...hostImports.flatMap((symbol) => ['-Xlinker', '-U', '-Xlinker', symbol]),
+    '-Xlinker',
+    '-install_name',
+    '-Xlinker',
+    '@rpath/device.node',
+    '-o',
+    'device.node',
+  ]);
 }
