@@ -325,6 +325,7 @@ export async function publish(
       capturedAt: new Date().toISOString(),
     };
     const decision = servingSourceDecision({
+      app,
       liveInfo,
       servingMessage: receipt.preimage.servingMessage,
       observedSha: env.SERVING_OBSERVED_SHA,

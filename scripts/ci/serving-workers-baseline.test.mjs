@@ -130,6 +130,44 @@ test('observed build evidence must identify the serving version before upload', 
   }
 });
 
+test('an unstamped observation needs the exact app and commit from the publisher', async () => {
+  for (const message of [
+    `learn ${SHA} replacing ${LIVE}`,
+    `admin ${LIVE}`,
+    `learn ${LIVE}`,
+  ]) {
+    const setup = unreadableHarness(() => false);
+    const fetchImpl = setup.options.fetchImpl;
+    const options = {
+      env: { ...ENABLED, SERVING_OBSERVED_SHA: LIVE },
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/versions/' + SERVING))
+          return Response.json({
+            success: true,
+            result: { annotations: { 'workers/message': message } },
+          });
+        if (
+          url.endsWith('/api/build-info') &&
+          !init?.headers?.['Cloudflare-Workers-Version-Overrides'] &&
+          servingPinned(setup.state)
+        )
+          return Response.json({ appName: 'learn', commitHash: LIVE });
+        return fetchImpl(url, init);
+      },
+    };
+    if (message !== `learn ${LIVE}`) {
+      await refused(setup, options, /origin does not prove the active Worker/);
+      continue;
+    }
+    const receipt = await publish('learn', SHA, setup.out, {
+      ...setup.options,
+      ...options,
+    });
+    assert.equal(receipt.outcome, 'published');
+    assert.equal(setup.uploads, 1);
+  }
+});
+
 test('the pinned serving version is replaced once and recorded', async () => {
   const setup = unreadableHarness(servingPinned);
   const ancestry = [];

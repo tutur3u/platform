@@ -128,6 +128,7 @@ export function sameVersions(actual, expected) {
 }
 
 export function servingSourceDecision({
+  app,
   liveInfo,
   servingMessage,
   observedSha,
@@ -170,6 +171,14 @@ export function servingSourceDecision({
     if (!unreadable && liveInfo.status !== 200)
       throw new Error('Serving build-info did not return HTTP 200');
     if (
+      !unreadable &&
+      liveInfo.build == null &&
+      servingMessage !== `${app} ${observedSha}`
+    )
+      throw new Error(
+        'The verification origin does not prove the active Worker version'
+      );
+    if (
       liveInfo.build != null &&
       liveInfo.build !== stampValue(config.worker, serving)
     )
@@ -179,11 +188,7 @@ export function servingSourceDecision({
   }
   let pinned = '';
   let accepted = false;
-  if (
-    (requireMatchingOrigin || (observedSha && liveInfo.build == null)) &&
-    !servingMessageMatches &&
-    !unreadable
-  ) {
+  if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
     const baseline = config.handUploadedBaseline;
     pinned = handUploadedSupersede(baseline, live, serving, mode);
     accepted = handUploadedBaselineAccepted(baseline, live, serving, other);
