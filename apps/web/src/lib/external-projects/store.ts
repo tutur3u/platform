@@ -2354,11 +2354,10 @@ export async function deleteWorkspaceExternalProjectAsset(
     throw new Error(error.message);
   }
 
+  await invalidateWorkspaceExternalProjectCache(workspaceId, [assetId]);
   if (isExternalProjectStoragePath(asset?.storage_path)) {
     await cleanupAssetPaths(admin, workspaceId, [asset.storage_path]);
   }
-
-  await invalidateWorkspaceExternalProjectCache(workspaceId, [assetId]);
   return { id: assetId };
 }
 

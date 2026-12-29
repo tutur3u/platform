@@ -110,3 +110,40 @@ it('defers cleanup until later sync entries can reuse a file', async () => {
   await cleanupAssetPaths(db as never, 'team', pending);
   expect(remove).not.toHaveBeenCalled();
 });
+
+it('continues cleanup after a storage error without logging paths', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const first = 'external-projects/demo/first.png';
+  const second = 'external-projects/demo/second.png';
+  remove.mockReset().mockRejectedValueOnce(new Error(first));
+  try {
+    await cleanupAssetPaths(fixture() as never, 'team', [first, second]);
+    expect(remove.mock.calls).toEqual([
+      ['team', first],
+      ['team', second],
+    ]);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(first);
+  } finally {
+    warn.mockRestore();
+  }
+});
+it.each([
+  { data: [], error: { message: 'failed' } },
+  { data: null, error: null },
+  { data: [], error: undefined },
+])('retains files when a lookup is inconclusive', async (response) => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  remove.mockReset();
+  const query = {
+    select: () => query,
+    eq: () => query,
+    limit: async () => response,
+  };
+  try {
+    await cleanupAssetPaths({ from: () => query } as never, 'team', [shared]);
+    expect(remove).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
+  }
+});
