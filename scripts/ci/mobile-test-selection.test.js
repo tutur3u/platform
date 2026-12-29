@@ -68,7 +68,7 @@ test('zero-based matrix calls each one-based Jest shard once', () => {
     assert.equal(run.status, 0, run.stderr);
     assert.equal(
       run.stdout.trim(),
-      `run test --runInBand --shard=${index + 1}/${shards.length}`
+      `x --no-install jest --runInBand --shard=${index + 1}/${shards.length}`
     );
   }
 });

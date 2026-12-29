@@ -172,7 +172,8 @@ The finished JavaScript must contain the sign-in request and must not contain
 the marker of the sample preview. Preview builds start from
 `index.preview.tsx` through `ENTRY_FILE` and must contain that marker. Neither
 may contain the marker of the [request check](/build/devops/mobile-request-check).
-On iPhone it also refuses, before using the key, a profile that has expired, is not an App Store profile, or belongs to another app or
+On iPhone it also refuses, before using the key, a profile that has expired, is
+not an App Store profile, or belongs to another app or
 certificate. The app signs with fewer rights than the profile grants. Add a
 right to `check-app-rights.js` only together with the feature that uses it.
 

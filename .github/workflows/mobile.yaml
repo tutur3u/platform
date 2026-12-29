@@ -75,7 +75,7 @@ jobs:
       - uses: ./.github/actions/setup-mobile-react-native
       - name: Type-check application and tests
         working-directory: apps/mobile-react-native
-        run: bun run type-check
+        run: bun x --no-install tsc --noEmit
       - name: Validate both native identities
         working-directory: apps/mobile-react-native
         run: |
@@ -101,7 +101,7 @@ jobs:
         working-directory: apps/mobile-react-native
         env:
           SHARD: ${{ matrix.shard }}
-        run: bun run test --runInBand --shard="$((SHARD + 1))/8"
+        run: bun x --no-install jest --runInBand --shard="$((SHARD + 1))/8"
 
   realtime-parity:
     name: Mobile and web Cloudflare parity

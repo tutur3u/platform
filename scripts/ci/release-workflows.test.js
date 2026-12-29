@@ -408,6 +408,7 @@ test('Release Please manifest tracks platform and workspace releases safely', ()
     .filter((workspacePath) => {
       if (['apps/web', 'apps/tanstack-web'].includes(workspacePath))
         return false;
+      if (workspacePath === 'apps/mobile') return true;
 
       return Boolean(workspaceVersions.get(workspacePath));
     })
@@ -437,6 +438,7 @@ test('Release Please manifest tracks platform and workspace releases safely', ()
       'packages/utils/src/platform-release.ts',
     ]
   );
+  assert.equal(config.packages['apps/mobile']['release-type'], 'dart');
   const mobile = config.packages['apps/mobile-react-native'];
   assert.equal(mobile['release-type'], 'node');
   assert.equal(mobile.component, 'mobile-react-native');
@@ -453,7 +455,6 @@ test('Release Please manifest tracks platform and workspace releases safely', ()
       continue;
     }
     if (workspacePath === 'apps/mobile') {
-      assert.equal(config.packages[workspacePath], undefined);
       const pubspec = fs.readFileSync(
         path.join(repoRoot, workspacePath, 'pubspec.yaml'),
         'utf8'
