@@ -246,6 +246,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   const app = copy.new_desktop;
   const sentences = [
     'native_gaps',
+    'native_research_export',
     'lumen_tar',
     'lumen_samples',
     'lumen_link',
@@ -418,7 +419,13 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         expect(link.getAttribute('href')).toBe(mac.url);
         const preceding = note.cloneNode(true) as Element;
         preceding.querySelector('.dl-links')!.remove();
+        const tarWarning =
+          version === '1.1.0' ? app.native_research_export : app.lumen_tar;
+        expect(note.textContent).not.toContain(
+          version === '1.1.0' ? app.lumen_tar : app.native_research_export
+        );
         for (const text of [
+          tarWarning,
           app.native_gaps,
           app.native_details,
           app.native_library,
@@ -431,6 +438,21 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       }
     }
   );
+
+  it('limits the research export warning to the Mac Stable offer', () => {
+    const version = '1.1.0';
+    apps = {
+      macos: null,
+      macosIntel: { ...intel, version },
+      windows: { ...packages.windows, version },
+      linux: { ...packages.linux, version },
+    };
+    const { main } = read(intelMac, locale);
+    expect(main.querySelector('#before-macosIntel')?.textContent).toContain(
+      app.native_research_export
+    );
+    expect(main.textContent?.split(app.native_research_export)).toHaveLength(2);
+  });
 
   const mac100 = {
     open: ['lumen_tar', 'lumen_link'],

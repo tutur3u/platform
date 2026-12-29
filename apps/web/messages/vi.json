@@ -7733,6 +7733,7 @@
       "native_details": "Bạn có thể trò chuyện và xem các dự án, bản ghi và ký ức hiện có. Bạn chưa thể tạo, đổi tên hoặc xóa dự án, sửa bản ghi hoặc ký ức, nhập hoặc xuất thư viện, thêm tệp làm nguồn, tạo bản sao lưu hoặc khôi phục thư viện từ bản sao lưu.",
       "native_gaps": "Nếu đang dùng bản 1.0.0, bạn có thể tiếp tục dùng bản này. Ứng dụng sẽ không tự động cập nhật lên 1.1.0.",
       "native_library": "Bạn cũng chưa thể quản lý tập dữ liệu hoặc hồ sơ, xem xét nội dung đã học, chạy Autopilot trong nền, dùng kỹ năng hoặc cài đặt mô hình cục bộ. Bạn không cần ứng dụng Lumen riêng. Dữ liệu từ ứng dụng đó sẽ không được tự động nhập.",
+      "native_research_export": "Bạn không thể xuất dữ liệu nghiên cứu thành tệp TAR trong bản 1.1.0. Nếu cần bản sao, hãy xuất dữ liệu trong bản 1.0.3 trước khi cập nhật. Dữ liệu nghiên cứu vẫn nằm trên máy Mac của bạn và tính năng xuất sẽ trở lại trong một phiên bản sau.",
       "native_review": "Xem thay đổi trước khi tải xuống",
       "password_store": "Công việc và Lịch cần có kho mật khẩu, chẳng hạn như GNOME Keyring. Ứng dụng sẽ báo cho bạn nếu thiếu.",
       "replaces": "Ứng dụng này thay thế ứng dụng Tuturuuu cũ trong thư mục Ứng dụng. Dữ liệu từ ứng dụng cũ và ứng dụng Lumen riêng không được chuyển sang.",

@@ -243,7 +243,12 @@ export function buildDownloadOptions(
           : t(`${system}.requirements`, { version: item.minimumOs });
     const deliberate = limits.includes('native_gaps');
     const base = file(platform, name, item.url);
-    const important = said('native_gaps', 'lumen_samples', 'lumen_tar');
+    const important = said('native_gaps', 'lumen_samples');
+    if (platform === 'macos' && item.version === '1.1.0') {
+      important.push(t('new_desktop.native_research_export'));
+    } else {
+      important.push(...said('lumen_tar'));
+    }
     const texts = deliberate
       ? [
           t('new_desktop.native_details'),
