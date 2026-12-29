@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { replaceMailInlineAttachmentUrls } from '@/lib/mail/inline-images';
 import {
   act,
   cleanup,
@@ -376,4 +377,32 @@ it('does not send without the files when a refused draft cannot be copied', asyn
   expect(api.send).toHaveBeenCalledOnce();
   expect(body().value).toBe('First body');
   expect(api.toast).toHaveBeenCalledWith('save_failed');
+});
+
+it('sends a pasted image by content id when a refused draft is copied', async () => {
+  mount(true);
+  const image = {
+    id: 'copied',
+    disposition: 'inline',
+    contentId: 'photo@example.test',
+    filename: 'photo.png',
+    sizeBytes: 4,
+  };
+  api.copy.mockResolvedValueOnce({ attachments: [image] });
+  api.send.mockRejectedValueOnce(
+    Object.assign(new Error('Refused'), {
+      status: 422,
+      code: 'MAIL_DELIVERY_REJECTED',
+    })
+  );
+  edit(
+    'Hello <img src="/api/v1/workspaces/personal/mail/mailboxes/mailbox/drafts/draft/attachments/attachment">'
+  );
+  await sendShortcut();
+  await sendShortcut();
+  const html = api.send.mock.calls[1]?.[1].bodyHtml;
+  expect(html).toContain('/drafts/draft-next/attachments/copied');
+  const outbound = replaceMailInlineAttachmentUrls(html, [image]);
+  expect(outbound).toContain('cid:photo%40example.test');
+  expect(outbound).not.toContain('/drafts/');
 });

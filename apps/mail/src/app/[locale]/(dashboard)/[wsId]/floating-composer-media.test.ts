@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
   send: vi.fn(),
+  copy: vi.fn(),
   remove: vi.fn(),
   upload: vi.fn(),
   toast: vi.fn(),
@@ -28,7 +29,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@tuturuuu/internal-api', () => ({
   createMailDraft: api.create,
   updateMailDraft: api.update,
-  copyMailDraftAttachments: vi.fn(),
+  copyMailDraftAttachments: api.copy,
   deleteMailDraftAttachment: api.remove,
   uploadMailDraftAttachment: api.upload,
 }));
@@ -640,4 +641,38 @@ describe('cancel and cleanup', () => {
       'att1'
     );
   });
+});
+
+it('keeps a file added while a refused draft is being copied', async () => {
+  mount({ ...draft, attachments: [attachment('old', 'attachment')] });
+  api.create.mockResolvedValueOnce({ message: { id: 'replacement' } });
+  api.update.mockResolvedValue({ message: { id: 'replacement' } });
+  api.copy.mockResolvedValueOnce({
+    attachments: [attachment('copied', 'attachment')],
+  });
+  api.send.mockRejectedValueOnce(
+    Object.assign(new Error('Refused'), {
+      status: 422,
+      code: 'MAIL_DELIVERY_REJECTED',
+    })
+  );
+  await sendShortcut();
+  fireEvent.click(screen.getByText('Add file'));
+  await settle();
+  expect(api.upload.mock.calls[0]?.[2]).toBe('replacement');
+  expect(send().disabled).toBe(true);
+  uploads[0]?.succeed();
+  await settle();
+  expect(api.editor.attachments.at(-1)).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: 'copied' }),
+      expect.objectContaining({ id: 'att1' }),
+    ])
+  );
+  expect(api.send).toHaveBeenCalledOnce();
+  await sendShortcut();
+  expect(api.send).toHaveBeenLastCalledWith(
+    'mailbox',
+    expect.objectContaining({ draftId: 'replacement' })
+  );
 });
