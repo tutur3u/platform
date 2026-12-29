@@ -84,6 +84,13 @@ test('distribution identities stay separate when building the private app', asyn
   prepare(folder);
   const staged = join(folder, 'apps/desktop/app');
   const stable = dirname(stableInput('package.json'));
+  // Only the build of Tuturuuu (Dev) may open the planner without a signature.
+  function withoutDev(main, files) {
+    assert.ok(main.includes("from './no-dev.ts'"));
+    assert.ok(!/['"]\.\/dev\//u.test(main));
+    assert.ok(files.includes('!dist/main/dev/**'));
+    assert.ok(!files.includes('!dist/main/no-dev.js'));
+  }
   async function check(root, channel, id, product, data, switched, feed) {
     const url = pathToFileURL(join(root, 'src/main/config.ts'));
     // Nightly and Canary occupy the same staging path at different times.
@@ -94,6 +101,7 @@ test('distribution identities stay separate when building the private app', asyn
     if (channel !== 'stable') {
       const main = readFileSync(join(root, 'src/main/main.ts'), 'utf8');
       const canary = channel === 'canary';
+      withoutDev(main, builder.files);
       assert.equal(main.includes("from './private-update/start.ts'"), canary);
       assert.equal(main.includes("from './no-private-update.ts'"), !canary);
       assert.equal(
@@ -167,6 +175,7 @@ test('distribution identities stay separate when building the private app', asyn
   const trialFiles = JSON.parse(
     preview('packaging/electron-builder.json')
   ).files;
+  withoutDev(trialMain, trialFiles);
   assert.ok(trialMain.includes("from './no-val.ts'"));
   assert.ok(!trialMain.includes("from './val/account.ts'"));
   assert.ok(trialFiles.includes('!dist/main/val/**'));

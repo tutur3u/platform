@@ -16,9 +16,16 @@ Both rules are enforced on the server. Client checks only improve the experience
 
 ## RMIT Val in Desktop Chat
 
-RMIT Val is off by default. Only the packaged shared macOS Canary offers it.
-Nightly, Stable, Trial and development builds exclude it. This choice is separate
-from Mira consent and does not enable Val on web or mobile.
+RMIT Val is off by default. Only the packaged shared macOS Canary offers it in
+full. Nightly, Stable and Trial builds exclude it, and so does a start from
+source. This choice is separate from Mira consent and does not enable Val on web
+or mobile.
+
+The packaged macOS app Tuturuuu (Dev) shows the switch, the notice and the
+agreement only. It is not signed by Tuturuuu, so its main process
+[takes, opens and sends no key](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-keyless.test.ts),
+and Settings names the Canary as the place to add one, in Labs also before Val
+is turned on.
 
 A Tuturuuu account is not needed. Open Settings → Labs and accept the current
 Val notice. A new notice version requires fresh consent. In AI models and keys,
