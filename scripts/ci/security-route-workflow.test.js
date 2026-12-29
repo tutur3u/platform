@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { readWorkflow, workflowsDir } = require('./workflow-yaml-test-helper');
@@ -19,7 +21,7 @@ test('the route check has its own daily workflow, apart from the secret scan', (
   const scan = inventory.steps.find((step) => step.run);
   assert.equal(
     scan.run,
-    'node scripts/ci/security-route-permissions.js "${{ runner.temp }}/routes.json"'
+    'node scripts/ci/security-route-permissions.js --summary'
   );
   assert.equal(scan['continue-on-error'], undefined);
   assert.doesNotMatch(
@@ -39,15 +41,43 @@ test('the route check holds read access only and uses no secrets', () => {
       if (step.uses?.startsWith('actions/checkout'))
         assert.equal(step.with['persist-credentials'], false);
     }
-    const upload = job.steps.find((step) =>
-      step.uses?.startsWith('actions/upload-artifact')
-    );
-    assert.equal(upload.if, 'always()');
-    assert.equal(upload.with['if-no-files-found'], 'error');
   }
   assert.doesNotMatch(
     text,
     /\bsecrets\b|github\.token|GITHUB_TOKEN|actions\/cache|--write-baseline|bun install|npm (?:ci|install)/
+  );
+});
+
+test('the daily run uploads nothing, a change uploads only its own findings', (t) => {
+  const uploads = (job) =>
+    job.steps.filter((step) =>
+      step.uses?.startsWith('actions/upload-artifact')
+    );
+  assert.equal(uploads(inventory).length, 0);
+  assert.equal(uploads(changes).length, 1);
+  const [upload] = uploads(changes);
+  assert.equal(upload.if, 'always()');
+  assert.equal(upload.with.path, '${{ runner.temp }}/route-findings.json');
+  assert.equal(upload.with['if-no-files-found'], 'error');
+
+  const cut = changes.steps.find((step) => step.run?.includes('jq'));
+  assert.equal(cut.if, 'always()');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'route-findings-'));
+  t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
+  const cutReport = () =>
+    spawnSync('bash', ['-e', '-c', cut.run], {
+      env: { PATH: process.env.PATH, RUNNER_TEMP: dir },
+    }).status;
+  assert.notEqual(cutReport(), 0, 'a missing report fails');
+  const findings = [{ kind: 'route', file: 'changed' }];
+  fs.writeFileSync(
+    path.join(dir, 'route-changes.json'),
+    JSON.stringify({ findings, current: ['other'], known: ['other'] })
+  );
+  assert.equal(cutReport(), 0);
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(dir, 'route-findings.json'), 'utf8')),
+    { findings }
   );
 });
 

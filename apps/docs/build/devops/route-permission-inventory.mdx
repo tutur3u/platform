@@ -4,9 +4,10 @@ description: What the API route authorization scan accepts, and what it cannot s
 ---
 
 The daily `route-permissions.yaml` workflow runs
-`node scripts/ci/security-route-permissions.js` to report uncovered API routes
-and expired or changed signed-in reviews. It is separate from the daily secret
-scan, so each reports its own result.
+`node scripts/ci/security-route-permissions.js --summary` to count uncovered API
+routes and expired or changed signed-in reviews. It is separate from the daily
+secret scan, so each reports its own result. The run fails when the count is not
+zero. Run the script without `--summary` in a full checkout to see each finding.
 
 ## What passes
 
@@ -32,7 +33,7 @@ incomplete, expired or changed entries for review.
 
 `scripts/ci/security-route-shared-reviews.json` pins each file that reviewed
 routes rely on, once, with its reviewer and review-by date. A change to such a
-file is one finding. The report lists every reviewed route that waits for it,
+file is one finding. The full output lists every reviewed route that waits for it,
 and none of those routes counts as reviewed until the file is reviewed again.
 
 Before you update a digest there, check the change against every route in the
@@ -44,7 +45,8 @@ shared file.
 The same workflow checks each pull request and each push to `main`. It fails for
 the routes and shared files the change touches, and for a finding the base does
 not have, such as a guard removed from a module that a route delegates to. It
-does not fail for older findings elsewhere. The daily run reports those.
+does not fail for older findings elsewhere. The daily run counts those. The uploaded
+report holds only the findings of the change.
 
 The check, its lists and its baseline come from the base commit. A change that
 edits them runs the base version first and then its own version, because a
