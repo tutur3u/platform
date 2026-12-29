@@ -119,46 +119,13 @@ test('only verified main push/manual input can be saved; never a PR or failed pr
   );
 });
 
-test('all mobile test shards prepare this input without changing their commands or security authority', () => {
+test('React Native CI has no dependency on Flutter native archives', () => {
   const mobile = readWorkflow('mobile.yaml', { raw: true });
   assert.deepEqual(mobile.permissions, { contents: 'read' });
-  const shards = mobile.jobs.tests.strategy.matrix.shard;
-  assert.ok(Array.isArray(shards) && shards.length > 0);
-  assert.deepEqual(
-    shards,
-    shards.map((_, index) => index)
+  assert.doesNotMatch(
+    JSON.stringify(mobile),
+    /cache-litertlm-native|setup-flutter/
   );
-  const steps = mobile.jobs.tests.steps;
-  const cache = steps.findIndex(
-    (s) => s.uses === './.github/actions/cache-litertlm-native'
-  );
-  const tests = steps.findIndex((s) => s.name === 'Run test shard');
-  assert.equal(cache + 1, tests);
-  assert.equal(steps[cache].if, undefined);
-  assert.equal(
-    steps[tests].run,
-    `node ../../scripts/ci/run-mobile-test-shard.mjs --total-shards ${shards.length} --shard-index ` +
-      '${{ matrix.shard }}'
-  );
-  const parity = mobile.jobs['realtime-parity'].steps;
-  const parityCache = parity.findIndex(
-    (s) => s.uses === './.github/actions/cache-litertlm-native'
-  );
-  const parityTest = parity.findIndex(
-    (s) => s.name === 'Verify native/web room protocol against local Cloudflare'
-  );
-  assert.equal(parityCache + 1, parityTest);
-  assert.equal(parity[parityCache].if, undefined);
-  assert.equal(
-    parity[parityTest].run,
-    'bun apps/meet-realtime/tests/mobile-local-check.ts'
-  );
-  for (const event of ['push', 'pull_request'])
-    assert.ok(
-      mobile.on[event].paths.includes(
-        '.github/actions/cache-litertlm-native/**'
-      )
-    );
 });
 
 for (const scenario of [

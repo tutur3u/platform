@@ -1,0 +1,41 @@
+// Synthetic addresses only.
+import { missingForRelease, readEnv } from '../src/config/env';
+
+const complete = {
+  supabaseUrl: 'https://db.example.test',
+  supabasePublishableKey: 'synthetic',
+  apiBaseUrl: 'https://platform.example.test',
+  turnstileSiteKey: 'synthetic',
+  turnstileBaseUrl: 'https://check.example.test',
+};
+
+test('a complete release has its values and the Tasks default', () => {
+  const env = readEnv(complete, true);
+  expect(env).toMatchObject(complete);
+  expect(env.tasksBaseUrl).toBe('https://tasks.tuturuuu.com');
+  expect(missingForRelease(env)).toEqual([]);
+});
+
+test('a release never falls back to a local service', () => {
+  expect(JSON.stringify(readEnv(undefined, true))).not.toContain('127.0.0.1');
+  expect(missingForRelease(readEnv(undefined, true))).toEqual([
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+    'TURNSTILE_SITE_KEY',
+    'TURNSTILE_BASE_URL',
+  ]);
+});
+
+test('unencrypted addresses are refused', () => {
+  const insecure = Object.fromEntries(
+    Object.entries({ ...complete, tasksBaseUrl: 'https://t.example.test' }).map(
+      ([name, value]) => [name, value.replace('https:', 'http:')]
+    )
+  );
+  expect(missingForRelease(readEnv(insecure, true))).toEqual([
+    'NEXT_PUBLIC_SUPABASE_URL',
+    'API_BASE_URL',
+    'TASKS_BASE_URL',
+    'TURNSTILE_BASE_URL',
+  ]);
+});

@@ -9,49 +9,39 @@ on:
     branches:
       - main
     paths:
-      - "apps/mobile/**"
-      - "apps/meet-realtime/**"
-      - "packages/realtime/**"
-      - "packages/types/src/mastermind/fixtures/ask-v2.fixture.json"
-      - "packages/ui/src/sorbet.css"
+      - "apps/mobile-react-native/**"
+      - "packages/ui/src/sorbet-tokens.json"
       - "bun.lock"
+      - "package.json"
+      - "bunfig.toml"
+      - ".npmrc"
       - ".github/actions/setup-bun-with-retry/**"
+      - ".github/actions/setup-mobile-react-native/**"
       - "scripts/ci/mobile-build-selection.ts"
       - "scripts/ci/setup-bun-with-backoff.sh"
-      - ".npmrc"
-      - "bunfig.toml"
-      - "package.json"
+      - "scripts/ci/run-with-backoff.sh"
       - ".github/workflows/mobile.yaml"
-      - "scripts/mobile-lucide/**"
-      - "scripts/check-mobile-lucide-sync.js"
-      - "scripts/check-mobile-shadcn-imports.js"
-      - "scripts/dart-directive-uris.js"
-      - "scripts/ci/run-mobile-test-shard.mjs"
-      - ".github/actions/setup-flutter-with-cache/**"
-      - ".github/actions/cache-litertlm-native/**"
+      - "apps/meet-realtime/**"
+      - "packages/realtime/**"
+      - "scripts/check-mobile.js"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
-      - "apps/mobile/**"
-      - "apps/meet-realtime/**"
-      - "packages/realtime/**"
-      - "packages/types/src/mastermind/fixtures/ask-v2.fixture.json"
-      - "packages/ui/src/sorbet.css"
+      - "apps/mobile-react-native/**"
+      - "packages/ui/src/sorbet-tokens.json"
       - "bun.lock"
+      - "package.json"
+      - "bunfig.toml"
+      - ".npmrc"
       - ".github/actions/setup-bun-with-retry/**"
+      - ".github/actions/setup-mobile-react-native/**"
       - "scripts/ci/mobile-build-selection.ts"
       - "scripts/ci/setup-bun-with-backoff.sh"
-      - ".npmrc"
-      - "bunfig.toml"
-      - "package.json"
+      - "scripts/ci/run-with-backoff.sh"
       - ".github/workflows/mobile.yaml"
-      - "scripts/mobile-lucide/**"
-      - "scripts/check-mobile-lucide-sync.js"
-      - "scripts/check-mobile-shadcn-imports.js"
-      - "scripts/dart-directive-uris.js"
-      - "scripts/ci/run-mobile-test-shard.mjs"
-      - ".github/actions/setup-flutter-with-cache/**"
-      - ".github/actions/cache-litertlm-native/**"
+      - "apps/meet-realtime/**"
+      - "packages/realtime/**"
+      - "scripts/check-mobile.js"
 
 permissions:
   contents: read
@@ -77,396 +67,41 @@ jobs:
     needs: [check-ci]
     if: (needs.check-ci.outputs.should_run == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    defaults:
-      run:
-        working-directory: apps/mobile
+    timeout-minutes: 15
     steps:
-      - name: 📚 Git Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: 🐦 Setup Flutter
-        uses: ./.github/actions/setup-flutter-with-cache
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          flutter-version: "3.50.0"
-          channel: stable
-
-      - name: 📦 Install Dependencies
-        run: flutter pub get --enforce-lockfile
-
-      - name: ✨ Check Formatting
-        id: format
-        env:
-          FORMAT_EVENT_SHA: ${{ github.sha }}
-          FORMAT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
+      - name: Type-check application and tests
+        working-directory: apps/mobile-react-native
+        run: bun x --no-install tsc --noEmit
+      - name: Validate both native identities
+        working-directory: apps/mobile-react-native
         run: |
-          python3 - <<'PY'
-          import hashlib
-          import json
-          import os
-          from pathlib import Path
-          import re
-          import selectors
-          import signal
-          import shutil
-          import subprocess
-          import sys
-          import tempfile
-          import time
-          from urllib.parse import unquote, urljoin, urlparse
-
-          root = Path(os.environ['GITHUB_WORKSPACE']).resolve()
-          out = Path(tempfile.mkdtemp(prefix='mobile-format-', dir=os.environ['RUNNER_TEMP']))
-          sha = lambda data: hashlib.sha256(data).hexdigest()
-
-          def run(args, seconds=15, limit=1048576, echo=False):
-              started = time.monotonic()
-              proc = subprocess.Popen(args, cwd=root / 'apps/mobile', stdout=subprocess.PIPE,
-                                      stderr=subprocess.STDOUT, start_new_session=True)
-              data = bytearray()
-              reason = None
-              selector = selectors.DefaultSelector()
-              selector.register(proc.stdout, selectors.EVENT_READ)
-              try:
-                  while selector.get_map():
-                      if time.monotonic() - started > seconds:
-                          reason = 'timeout'
-                          break
-                      for key, _ in selector.select(0.2):
-                          chunk = os.read(key.fd, 8192)
-                          if not chunk:
-                              selector.unregister(key.fileobj)
-                              continue
-                          if len(data) + len(chunk) > limit:
-                              reason = 'output-limit'
-                              break
-                          data.extend(chunk)
-                          if echo:
-                              sys.stdout.buffer.write(chunk)
-                              sys.stdout.buffer.flush()
-                      if reason:
-                          break
-                  if reason is None:
-                      proc.wait(timeout=max(0.1, seconds - (time.monotonic() - started)))
-              except subprocess.TimeoutExpired:
-                  reason = 'timeout'
-              finally:
-                  try:
-                      os.killpg(proc.pid, signal.SIGKILL)
-                  except ProcessLookupError:
-                      pass
-                  proc.wait(timeout=5)
-                  selector.close()
-                  proc.stdout.close()
-              try:
-                  os.killpg(proc.pid, 0)
-                  stopped = False
-              except ProcessLookupError:
-                  stopped = True
-              return bytes(data), {'exit': proc.returncode, 'boundFailure': reason,
-                  'processGroupStopped': stopped, 'bytes': len(data), 'sha256': sha(data)}
-
-          def git(*args, limit=1048576):
-              data, result = run(['git', '-C', str(root), *args], limit=limit)
-              if result['exit'] or result['boundFailure'] or not result['processGroupStopped']:
-                  raise ValueError('git-capture-failed')
-              return data
-
-          def digest(file, limit=2097152):
-              if file.is_symlink() or not file.is_file() or file.stat().st_size > limit:
-                  raise ValueError('context-not-bounded-regular-file')
-              return sha(file.read_bytes())
-
-          def allowed(name):
-              return bool(re.fullmatch(r'apps/mobile/(lib|test)/[A-Za-z0-9_./-]+\.dart', name)) and '..' not in Path(name).parts
-
-          def file_record(name, mode):
-              file = root / name
-              digest(file)
-              data = file.read_bytes()
-              data.decode('utf-8')
-              if b'\0' in data or bool(file.stat().st_mode & 0o111) != (mode == '100755'):
-                  raise ValueError('dart-mode-or-content-invalid')
-              return {'sha256': sha(data), 'bytes': len(data), 'mode': mode,
-                      'blob': hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()}
-
-          def context():
-              mobile = root / 'apps/mobile'
-              names = ['pubspec.yaml', 'pubspec.lock', 'analysis_options.yaml', '.dart_tool/package_config.json']
-              result = {name: digest(mobile / name) for name in names}
-              ancestors = {parent for name in before for parent in (root / name).parents
-                           if parent.is_relative_to(mobile)}
-              result['ancestorContext'] = {str((parent / name).relative_to(root)): digest(parent / name)
-                  for parent in ancestors for name in ['analysis_options.yaml', 'pubspec.yaml']
-                  if (parent / name).is_file()}
-              for parent in ancestors:
-                  options = parent / 'analysis_options.yaml'
-                  if options.is_file():
-                      includes = re.findall(r'^include:\s*(.+)$', options.read_text(), re.MULTILINE)
-                      if includes and includes != ['package:very_good_analysis/analysis_options.yaml']:
-                          raise ValueError('unsupported-analysis-include')
-              result['workflow'] = digest(root / '.github/workflows/mobile.yaml')
-              config = json.loads((mobile / '.dart_tool/package_config.json').read_text())
-              packages = [item for item in config['packages'] if item['name'] == 'very_good_analysis']
-              if len(packages) != 1:
-                  raise ValueError('analysis-include-unresolved')
-              package_root = urlparse(urljoin((mobile / '.dart_tool/package_config.json').as_uri(), packages[0]['rootUri']))
-              if package_root.scheme != 'file' or package_root.netloc.lower() not in ['', 'localhost'] or package_root.query or package_root.fragment:
-                  raise ValueError('analysis-root-not-local')
-              if not package_root.path.endswith('/'):
-                  package_root = package_root._replace(path=package_root.path + '/')
-              package_uri = packages[0].get('packageUri', '')
-              if not isinstance(package_uri, str):
-                  raise ValueError('analysis-package-uri-invalid')
-              uri = urlparse(urljoin(package_root.geturl(), package_uri))
-              if uri.scheme != 'file' or uri.netloc.lower() not in ['', 'localhost'] or uri.query or uri.fragment:
-                  raise ValueError('analysis-include-not-local')
-              package = Path(unquote(uri.path))
-              options = sorted(package.glob('analysis_options*.yaml'))
-              if not options or len(options) > 32:
-                  raise ValueError('analysis-include-unbounded')
-              result['analysisIncludeHashes'] = {file.name: digest(file) for file in options}
-              for tool in ['dart', 'flutter']:
-                  launcher = Path(shutil.which(tool)).resolve()
-                  if not launcher.is_relative_to(Path(os.environ['FLUTTER_ROOT']).resolve()):
-                      raise ValueError('tool-outside-selected-flutter')
-                  result[tool + 'Launcher'] = digest(launcher, 134217728)
-              result['dartExecutable'] = digest(Path(os.environ['FLUTTER_ROOT']) / 'bin/cache/dart-sdk/bin/dart', 134217728)
-              return result
-
-          def dirty_snapshot(raw):
-              result = {'count': 0, 'pathSha256': [], 'complete': False}
-              if type(raw) is not bytes or len(raw) > 1048576:
-                  return dict(result, reason='path-byte-limit-or-type')
-              if not raw:
-                  return dict(result, complete=True)
-              if not raw.endswith(b'\0'):
-                  return dict(result, reason='path-framing-invalid')
-              names = raw[:-1].split(b'\0')
-              result['count'] = min(len(names), 256)
-              if len(names) > 256:
-                  return dict(result, reason='path-count-limit', countTruncated=True)
-              if any(not name or name.startswith(b'/') or
-                     any(part in [b'', b'.', b'..'] for part in name.split(b'/')) for name in names):
-                  return dict(result, reason='path-relative-invalid')
-              return dict(result, complete=True, pathSha256=[sha(name) for name in names])
-
-          CAPTURE_ERROR_CODES = frozenset({
-              'analysis-include-not-local',
-              'analysis-include-unbounded',
-              'analysis-include-unresolved',
-              'analysis-package-uri-invalid',
-              'analysis-root-not-local',
-              'changed-path-scope-invalid',
-              'checkout-or-preimage-dirty',
-              'context-not-bounded-regular-file',
-              'dart-mode-or-content-invalid',
-              'formatter-context-changed',
-              'git-capture-failed',
-              'invalid-commit-identity',
-              'invalid-run-identity',
-              'patch-not-text',
-              'preformat-source-changed',
-              'preimage-blob-mismatch',
-              'source-byte-limit',
-              'tool-outside-selected-flutter',
-              'tracked-dart-scope-invalid',
-              'unsupported-analysis-include',
-              'version-capture-failed',
-          })
-
-          def capture_error(receipt, error, phase):
-              receipt['captureErrors'].append(type(error).__name__ + ':' + phase)
-              if type(error) is ValueError and len(error.args) == 1:
-                  code = error.args[0]
-                  if type(code) is str and code in CAPTURE_ERROR_CODES:
-                      receipt.setdefault('captureErrorCodes', []).append({'phase': phase, 'code': code})
-
-          receipt = {'version': 1, 'producerValid': False, 'captureErrors': []}
-          before = {}
-          source_bytes = 0
-          try:
-              for key in ['GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT']:
-                  if not re.fullmatch(r'[1-9][0-9]{0,19}', os.environ[key]):
-                      raise ValueError('invalid-run-identity')
-              receipt.update(runId=os.environ['GITHUB_RUN_ID'], runAttempt=os.environ['GITHUB_RUN_ATTEMPT'])
-              for key, env in [('eventCommit', 'FORMAT_EVENT_SHA'), ('prHeadCommit', 'FORMAT_PR_HEAD_SHA')]:
-                  value = os.environ.get(env, '')
-                  if value and not re.fullmatch(r'[a-f0-9]{40}', value):
-                      raise ValueError('invalid-commit-identity')
-                  receipt[key] = value or None
-              receipt['testedCommit'] = git('rev-parse', 'HEAD').decode().strip()
-              receipt['preformatIdentityMatches'] = receipt['eventCommit'] == receipt['testedCommit']
-              if not receipt['preformatIdentityMatches']:
-                  raise ValueError('checkout-or-preimage-dirty')
-              dirty = git('diff', '--name-only', '-z', 'HEAD')
-              receipt['preformatTrackedChanges'] = dirty_snapshot(dirty)
-              if dirty or not receipt['preformatTrackedChanges']['complete']:
-                  raise ValueError('checkout-or-preimage-dirty')
-              tree = git('ls-tree', '-rz', 'HEAD', '--', 'apps/mobile/lib', 'apps/mobile/test')
-              for entry in tree.split(b'\0'):
-                  if not entry:
-                      continue
-                  header, raw = entry.split(b'\t', 1)
-                  mode, kind, blob = header.decode().split()
-                  name = raw.decode()
-                  if not name.endswith('.dart'):
-                      continue
-                  if not allowed(name) or kind != 'blob' or mode not in ['100644', '100755'] or len(before) >= 4096:
-                      raise ValueError('tracked-dart-scope-invalid')
-                  before[name] = file_record(name, mode)
-                  source_bytes += before[name]['bytes']
-                  if source_bytes > 33554432:
-                      raise ValueError('source-byte-limit')
-                  if before[name]['blob'] != blob:
-                      raise ValueError('preimage-blob-mismatch')
-              receipt['context'] = context()
-              receipt['sourceManifestSha256'] = sha(json.dumps(before, sort_keys=True).encode())
-              dart, dart_result = run(['dart', '--version'], limit=65536)
-              flutter, flutter_result = run(['flutter', '--version', '--machine'], seconds=30, limit=65536)
-              if any(item['exit'] or item['boundFailure'] or not item['processGroupStopped'] for item in [dart_result, flutter_result]):
-                  raise ValueError('version-capture-failed')
-              version = json.loads(flutter)
-              receipt['tools'] = {key: version.get(key) for key in ['frameworkVersion', 'frameworkRevision', 'engineRevision', 'dartSdkVersion', 'channel']}
-              receipt['tools']['dartVersion'] = dart.decode().strip()
-              if git('diff', '--name-only', 'HEAD').strip():
-                  raise ValueError('preformat-source-changed')
-          except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
-              capture_error(receipt, error, 'preparation')
-
-          # This remains the original quality command; capture never converts its failure to success.
-          _, result = run(['dart', 'format', '--set-exit-if-changed', 'lib', 'test'], seconds=180, echo=True)
-          receipt['formatter'] = result
-          status = 124 if result['boundFailure'] == 'timeout' else 125 if result['boundFailure'] else result['exit']
-          if status < 0:
-              status = 128 - status
-          try:
-              if status != 0:
-                  names = [name.decode() for name in git('diff', '--name-only', '-z', 'HEAD').split(b'\0') if name]
-                  if not names or len(names) > 256 or any(not allowed(name) or name not in before for name in names):
-                      raise ValueError('changed-path-scope-invalid')
-                  if receipt.get('context') != context():
-                      raise ValueError('formatter-context-changed')
-                  receipt['files'] = [{'path': name, 'before': before[name],
-                                       'after': file_record(name, before[name]['mode'])} for name in names]
-                  patch = git('diff', '--full-index', '--binary', '--no-ext-diff', '--no-textconv',
-                              '--no-renames', 'HEAD', '--', *names, limit=4194304)
-                  if not patch or b'GIT binary patch' in patch:
-                      raise ValueError('patch-not-text')
-                  (out / 'format.patch').write_bytes(patch)
-                  receipt['patch'] = {'name': 'format.patch', 'bytes': len(patch), 'sha256': sha(patch)}
-                  receipt['producerValid'] = not receipt['captureErrors'] and result['exit'] == 1 and not result['boundFailure'] and result['processGroupStopped']
-          except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
-              capture_error(receipt, error, 'patch')
-          finally:
-              encoded = json.dumps(receipt, sort_keys=True, indent=2).encode()
-              if len(encoded) > 1048576:
-                  raise SystemExit(status or 1)
-              (out / 'receipt.json').write_bytes(encoded)
-              with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-                  output.write(f'artifact_dir={out}\nexit_code={status}\n')
-          sys.exit(status)
-          PY
-
-      - name: Retain hosted formatting patch on failure
-        if: failure() && steps.format.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: mobile-format-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ steps.format.outputs.artifact_dir }}
-          if-no-files-found: error
-          retention-days: 3
-
-      - name: 🕵️ Analyze
-        run: flutter analyze lib test
-
-      - name: 🔣 Lucide icons match the web
-        run: node ../../scripts/check-mobile-lucide-sync.js
-
-      - name: 🔡 Mira compatibility fold table is current
-        run: node tool/generate_assistant_compat_fold.mjs --check
-
-      - name: 🧹 shadcn_flutter import ratchet
-        env:
-          # The allowlist may only shrink relative to the PR base or the
-          # previous main commit.
-          RATCHET_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          # The check fails closed without a base, so always provide one.
-          if [ -z "$RATCHET_BASE" ] || [ "$RATCHET_BASE" = "0000000000000000000000000000000000000000" ]; then
-            RATCHET_BASE=main
-          fi
-          git fetch --no-tags --depth=1 origin "$RATCHET_BASE"
-          node ../../scripts/check-mobile-shadcn-imports.js --base FETCH_HEAD
-
-      - name: ✅ Bloc Lint
-        run: |
-          flutter pub global activate bloc_tools
-          bloc lint .
+          node node_modules/expo/bin/cli config --type public --json > "$RUNNER_TEMP/mobile.json"
+          node distribution/check-embedded-config.js "$RUNNER_TEMP/mobile.json" 1
 
   tests:
     name: Mobile Tests
     needs: [check-ci]
-    if: (needs.check-ci.outputs.should_run == 'true' && (github.run_attempt > 1 || toJSON(fromJSON(needs.check-ci.outputs.affected_jobs || '{}').tests) != 'false') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (needs.check-ci.outputs.should_run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7]
-    defaults:
-      run:
-        working-directory: apps/mobile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-flutter-with-cache
         with:
-          flutter-version: "3.50.0"
-          channel: stable
-      - name: Install dependencies
-        run: flutter pub get
-      - name: Prepare verified LiteRT-LM native input
-        uses: ./.github/actions/cache-litertlm-native
-
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
       - name: Run test shard
-        run: node ../../scripts/ci/run-mobile-test-shard.mjs --total-shards 8 --shard-index ${{ matrix.shard }}
-
-      - name: Verify configured Mastermind fixture transport
-        if: matrix.shard == 0
-        run: |
-          flutter test test/features/mastermind/access/fixture_transport_test.dart \
-            --flavor development --dart-define=MASTERMIND_FIXTURE=true \
-            --no-pub --concurrency=1 -r expanded \
-            --file-reporter=json:configured-mastermind-fixture.json
-          jq -s -e '
-            [.[] | select(.type == "testDone" and .hidden == false)] |
-            length == 10 and all(.[]; .result == "success" and .skipped == false)
-          ' configured-mastermind-fixture.json
-
-      - name: Verify Agenda wall time on a non-UTC device
-        if: matrix.shard == 0
+        working-directory: apps/mobile-react-native
         env:
-          TZ: Asia/Ho_Chi_Minh
-          CALENDAR_NATIVE_TZ_REGRESSION: "1"
-        run: flutter test test/features/calendar/widgets/agenda_view_test.dart --concurrency=1 -r expanded
-
-      - name: Verify configured OTP CAPTCHA guards
-        if: matrix.shard == 0
-        run: |
-          flutter test test/features/auth/view/login_email_mode_captcha_test.dart \
-            --dart-define=TURNSTILE_SITE_KEY=synthetic-site-key \
-            --dart-define=TURNSTILE_BASE_URL=https://turnstile.example.invalid \
-            --concurrency=1 -r expanded \
-            --file-reporter=json:configured-otp-captcha.json
-          jq -s -e '
-            [.[] | select(.type == "testDone" and .hidden == false)] |
-            length == 5 and all(.[]; .result == "success" and .skipped == false)
-          ' configured-otp-captcha.json
-
-      - name: Verify native device DST gap
-        if: matrix.shard == 0
-        env:
-          TZ: America/New_York
-        run: flutter test test/features/calendar/calendar_date_time_test.dart -r expanded
+          SHARD: ${{ matrix.shard }}
+        run: bun x --no-install jest --runInBand --shard="$((SHARD + 1))/8"
 
   realtime-parity:
     name: Mobile and web Cloudflare parity
@@ -476,21 +111,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.5.0
           node-version: 24
-      - uses: ./.github/actions/setup-flutter-with-cache
-        with:
-          flutter-version: "3.50.0"
-          channel: stable
-      - run: bun install --frozen-lockfile
-      - run: flutter pub get
-        working-directory: apps/mobile
-      - name: Prepare verified LiteRT-LM native input
-        uses: ./.github/actions/cache-litertlm-native
-
-      - name: Verify native/web room protocol against local Cloudflare
+      - run: bun install --frozen-lockfile --ignore-scripts --filter tutur3u --filter @tuturuuu/meet-realtime
+      - name: Check the shared channel protocol against local Cloudflare
         run: bun apps/meet-realtime/tests/mobile-local-check.ts
 
   build:
@@ -504,13 +132,7 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality.result }}
           TEST_RESULT: ${{ needs.tests.result }}
           REALTIME_RESULT: ${{ needs.realtime-parity.result }}
-          TEST_REQUIRED: ${{ github.run_attempt > 1 || toJSON(fromJSON(needs.check-ci.outputs.affected_jobs || '{}').tests) != 'false' }}
         run: |
           test "$QUALITY_RESULT" = success
           test "$REALTIME_RESULT" = success
-          if [ "$TEST_RESULT" = success ]; then
-            exit 0
-          fi
-          test "$TEST_REQUIRED" = false
-          test "$TEST_RESULT" = skipped
-          echo 'Flutter unit shards omitted for unrelated Node/Bun inputs; no Flutter test execution is claimed. Mobile analysis and realtime parity passed.' >> "$GITHUB_STEP_SUMMARY"
+          test "$TEST_RESULT" = success

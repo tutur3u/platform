@@ -324,14 +324,18 @@ async function playHeaders() {
   };
 }
 
-async function withEdit(headers, run) {
-  const base = `${GOOGLE_ORIGIN}/androidpublisher/v3/applications/${APP_ID}/edits`;
+async function withEdit(headers, run, packageId = APP_ID) {
+  if (![APP_ID, 'com.tuturuuu.app.mobile.dev'].includes(packageId)) {
+    throw new Error('Unsupported Google Play package');
+  }
+  const base = `${GOOGLE_ORIGIN}/androidpublisher/v3/applications/${packageId}/edits`;
   const edit = await json(base, { method: 'POST', headers, body: '{}' });
   const editUrl = `${base}/${encodeURIComponent(edit.id)}`;
   let committed = false;
   try {
-    await run(editUrl, async () => {
+    await run(editUrl, async (beforeCommit) => {
       await assertNothingPendingReview(editUrl, headers);
+      beforeCommit?.();
       // Never cancel a release that is already in Google review.
       await json(
         `${editUrl}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW`,
@@ -374,58 +378,84 @@ async function uploadBundle(editUrl, headers, aabPath) {
 }
 
 /** Uploads the AAB as a completed internal release with en-US notes. */
-export async function uploadInternal(buildNumber, aabPath, notesDir) {
+export async function uploadInternal(
+  buildNumber,
+  aabPath,
+  notesDir,
+  packageId = APP_ID,
+  recheck
+) {
   const english = (await readFile(`${notesDir}/whatsnew-en-US`, 'utf8')).trim();
   if (!english) throw new Error('Google Play en-US notes are empty');
   const headers = await playHeaders();
-  await withEdit(headers, async (editUrl, commit) => {
-    // Re-read inside the edit that writes the track: a newer release may have
-    // gone live since the job's earlier check.
-    const internal = await json(`${editUrl}/tracks/internal`, { headers });
-    if (!readableTrack(internal))
-      throw new Error(
-        `Google Play internal track is unreadable (${responseShape(internal)})`
-      );
-    if (hasNewerBuild(internal, buildNumber))
-      throw new Error(
-        `Google Play internal already serves a build newer than ${buildNumber}`
-      );
-    const bundle = await uploadBundle(editUrl, headers, aabPath);
-    if (String(bundle.versionCode) !== String(buildNumber))
-      throw new Error(
-        `Uploaded bundle has versionCode ${bundle.versionCode}, expected ${buildNumber}`
-      );
-    await json(`${editUrl}/tracks/internal`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({
-        track: 'internal',
-        releases: [
-          {
-            versionCodes: [String(buildNumber)],
-            status: 'completed',
-            releaseNotes: [{ language: 'en-US', text: english }],
-          },
-        ],
-      }),
-    });
-    await commit();
-  });
+  await withEdit(
+    headers,
+    async (editUrl, commit) => {
+      // Re-read inside the edit that writes the track: a newer release may have
+      // gone live since the job's earlier check.
+      const internal = await json(`${editUrl}/tracks/internal`, { headers });
+      if (!readableTrack(internal))
+        throw new Error(
+          `Google Play internal track is unreadable (${responseShape(internal)})`
+        );
+      if (hasNewerBuild(internal, buildNumber))
+        throw new Error(
+          `Google Play internal already serves a build newer than ${buildNumber}`
+        );
+      const bundle = await uploadBundle(editUrl, headers, aabPath);
+      if (String(bundle.versionCode) !== String(buildNumber))
+        throw new Error(
+          `Uploaded bundle has versionCode ${bundle.versionCode}, expected ${buildNumber}`
+        );
+      await json(`${editUrl}/tracks/internal`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          track: 'internal',
+          releases: [
+            {
+              versionCodes: [String(buildNumber)],
+              status: 'completed',
+              releaseNotes: [
+                { language: 'en-US', text: english },
+                ...(packageId === 'com.tuturuuu.app.mobile.dev'
+                  ? [
+                      {
+                        language: 'vi',
+                        text: (
+                          await readFile(`${notesDir}/whatsnew-vi`, 'utf8')
+                        ).trim(),
+                      },
+                    ]
+                  : []),
+              ],
+            },
+          ],
+        }),
+      });
+      await commit(recheck);
+    },
+    packageId
+  );
   console.log(`Committed Google Play internal build ${buildNumber}.`);
 }
 
-export async function internalHasBuild(buildNumber) {
+export async function internalHasBuild(buildNumber, packageId = APP_ID) {
   const headers = await playHeaders();
   let present = false;
-  await withEdit(headers, async (editUrl) => {
-    const internal = await json(`${editUrl}/tracks/internal`, { headers });
-    // A rerun of a superseded build must not re-upload or move the track back.
-    if (hasNewerBuild(internal, buildNumber))
-      throw new Error(
-        `Google Play internal already serves a build newer than ${buildNumber}`
-      );
-    present = Boolean(releaseForBuild(internal, buildNumber));
-  });
+  await withEdit(
+    headers,
+    async (editUrl) => {
+      const internal = await json(`${editUrl}/tracks/internal`, { headers });
+      // A rerun of a superseded build must not re-upload or move the track back.
+      if (hasNewerBuild(internal, buildNumber))
+        throw new Error(
+          `Google Play internal already serves a build newer than ${buildNumber}`
+        );
+      present = Boolean(releaseForBuild(internal, buildNumber));
+    },
+    packageId
+  );
   return present;
 }
 

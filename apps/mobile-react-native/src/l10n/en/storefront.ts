@@ -1,0 +1,77 @@
+export const enStorefront = {
+  storefrontAnalytics: 'Enable storefront analytics',
+  storefrontCheckoutMode: 'Checkout',
+  storefrontCompareAtPrice: 'Compare-at price',
+  storefrontCorners: 'Corner style',
+  storefrontCreate: 'New store',
+  storefrontCurrency: 'Currency',
+  storefrontDelete: 'Delete store',
+  storefrontDeleteConfirm:
+    'Delete this storefront and all of its listings? This cannot be undone.',
+  storefrontDeleted: 'Storefront deleted.',
+  storefrontDescription: 'Description',
+  storefrontEdit: 'Edit store',
+  storefrontEditorSubtitle:
+    'Configure identity, checkout, visibility, and the visual presentation of this store.',
+  storefrontEmptyBody:
+    'Turn inventory into a mobile-ready catalog and publish it when you are ready.',
+  storefrontEmptyTitle: 'Create your first storefront',
+  storefrontInventoryBadges: 'Show stock availability',
+  storefrontLayout: 'Product layout',
+  storefrontBundlesEditedOnWebsite: 'Bundles are edited on the website.',
+  storefrontListingCount:
+    '{count, plural, =1{1 listing} other{{count} listings}}',
+  storefrontListingCreate: 'Add listing',
+  storefrontListingDelete: 'Delete listing',
+  storefrontListingDeleteConfirm:
+    'Remove this product from the storefront? The inventory product is not deleted.',
+  storefrontListingDeleted: 'Listing deleted.',
+  storefrontListingEdit: 'Edit listing',
+  storefrontListingEditorSubtitle:
+    'Choose a stocked product and set how it appears in this storefront.',
+  storefrontListingSaved: 'Listing saved.',
+  storefrontListingTitle: 'Listing title',
+  storefrontListingValidationError:
+    'Choose a stocked product and enter a valid title, price, and order limit.',
+  storefrontListings: 'Listings',
+  storefrontListingsEmptyBody:
+    'Add products from Inventory to make this storefront useful to customers.',
+  storefrontListingsEmptyTitle: 'No listings yet',
+  storefrontMaxPerOrder: 'Max per order',
+  storefrontName: 'Store name',
+  storefrontPreview: 'Preview',
+  storefrontPrice: 'Price',
+  storefrontProduct: 'Product',
+  storefrontProductsRequired:
+    'Create a stocked inventory product before adding a storefront listing.',
+  storefrontPublished: 'Published',
+  storefrontSaved: 'Storefront saved.',
+  storefrontSearch: 'Search storefronts',
+  storefrontSlug: 'Public address',
+  storefrontStatus: 'Status',
+  storefrontStatusAll: 'All',
+  storefrontStatusArchived: 'Archived',
+  storefrontStatusDraft: 'Draft',
+  storefrontStatusPaused: 'Paused',
+  storefrontStatusPublished: 'Published',
+  storefrontStockRow: 'Warehouse and unit',
+  storefrontStores: 'Stores',
+  storefrontSubtitle:
+    'Publish products, control availability, and manage every customer-facing shop.',
+  storefrontSurface: 'Surface style',
+  storefrontTheme: 'Theme',
+  storefrontValidationError:
+    'Add a store name, a valid public address, and a three-letter currency code.',
+  storefrontVisibility: 'Visibility',
+  storefrontVisibilityPrivate: 'Private',
+  storefrontVisibilityPublic: 'Public',
+  inputPlaceholderListingTitle: 'e.g. Handmade notebook',
+  inputPlaceholderPrice: 'e.g. 150000',
+  inputPlaceholderQuantity: 'e.g. 10',
+  inputPlaceholderStorefrontCurrency: 'e.g. VND',
+  inputPlaceholderStorefrontDescription:
+    'Describe what customers can find here',
+  inputPlaceholderStorefrontName: 'e.g. Linh’s stationery',
+  inputPlaceholderStorefrontSearch: 'Search by storefront name',
+  inputPlaceholderStorefrontSlug: 'e.g. linh-stationery',
+} as const;

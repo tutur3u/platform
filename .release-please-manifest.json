@@ -20,6 +20,7 @@
   "apps/meet": "0.36.0",
   "apps/mind": "0.27.0",
   "apps/mobile": "0.27.0",
+  "apps/mobile-react-native": "0.1.0",
   "apps/nova": "0.43.0",
   "apps/playground": "0.7.0",
   "apps/tools": "0.23.0",

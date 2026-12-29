@@ -119,6 +119,17 @@
         { "type": "revert", "section": "Fixes" }
       ]
     },
+    "apps/mobile-react-native": {
+      "component": "mobile-react-native",
+      "package-name": "@tuturuuu/mobile-react-native",
+      "release-type": "node",
+      "changelog-sections": [
+        { "type": "feat", "section": "Highlights" },
+        { "type": "fix", "section": "Fixes" },
+        { "type": "perf", "section": "Fixes" },
+        { "type": "revert", "section": "Fixes" }
+      ]
+    },
     "apps/nova": {
       "component": "nova",
       "package-name": "@tuturuuu/nova"
