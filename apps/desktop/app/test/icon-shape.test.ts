@@ -11,7 +11,7 @@ function tileOf(png: Buffer) {
   // Eight bits each of red, green, blue and alpha, not interlaced.
   assert.deepEqual([...png.subarray(24, 29)], [8, 6, 0, 0, 0]);
   const parts: Buffer[] = [];
-  for (let at = 8; at < png.length; ) {
+  for (let at = 8; at < png.length;) {
     const size = png.readUInt32BE(at);
     if (png.toString('latin1', at + 4, at + 8) === 'IDAT')
       parts.push(png.subarray(at + 8, at + 8 + size));
