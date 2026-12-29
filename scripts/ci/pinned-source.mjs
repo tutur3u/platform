@@ -1,6 +1,6 @@
 // Run from trusted dispatch tooling. Callers keep the exclusive app claim
 // across the final live read, publish and destination readback.
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { requireMigrationTree } from './pinned-migrations.mjs';
@@ -29,15 +29,35 @@ function guarded(code, run) {
     check(false, code);
   }
 }
-function cli(args) {
-  return JSON.parse(
-    execFileSync('gh', [...args, '--hostname', 'github.com'], {
+// Qualification requires live GitHub responses. The local gh wrapper caches
+// relative workflow and job URLs. Use the canonical API URL for these GETs
+// and refuse stale fallback diagnostics, including on a zero exit.
+export function freshReleaseRead(args, run = spawnSync) {
+  const [method, path] = args;
+  check(
+    args.length === 2 &&
+      method === 'api' &&
+      typeof path === 'string' &&
+      path.startsWith('repos/' + repo + '/') &&
+      !path.includes('../') &&
+      !/[\\#\s]/u.test(path),
+    'PIN_INPUT'
+  );
+  const result = run(
+    'gh',
+    ['api', 'https://api.github.com/' + path, '--hostname', 'github.com'],
+    {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 20000,
       maxBuffer: 16 * 1024 * 1024,
-    })
+    }
   );
+  check(
+    result.status === 0 && !result.error && !result.stderr?.trim(),
+    'PIN_GATE'
+  );
+  return JSON.parse(result.stdout);
 }
 
 // The GitHub list may interleave second parents. Follow parent zero only.
@@ -145,6 +165,7 @@ function evidence(file, source, read) {
     const matches = jobs.filter((job) => job.name === name);
     // Main and untrusted Types jobs share a name. Exactly one executes.
     const [job] = matches.filter((j) => j.conclusion !== 'skipped');
+    const executed = job?.steps?.filter((step) => step.name === steps[name]);
     check(
       matches.length === (name === 'Type Check' ? 2 : 1) &&
         matches.every(
@@ -160,16 +181,21 @@ function evidence(file, source, read) {
         job.run_attempt === run.run_attempt &&
         job.status === 'completed' &&
         job.conclusion === 'success' &&
-        job.steps?.some(
-          (step) => step.conclusion === 'success' && step.name === steps[name]
-        ),
+        executed?.length === 1 &&
+        executed[0].status === 'completed' &&
+        executed[0].conclusion === 'success',
       'PIN_GATE'
     );
   }
   return { runId: run.id, attempt: run.run_attempt };
 }
 
-export function requirePinnedSource({ app, source, dispatch, gh = cli }) {
+export function requirePinnedSource({
+  app,
+  source,
+  dispatch,
+  gh = freshReleaseRead,
+}) {
   check(token(app) && validSha(source) && validSha(dispatch), 'PIN_INPUT');
   const read = (path) => gh(['api', 'repos/' + repo + '/' + path]);
   const { mainHead, date } = guarded('PIN_HISTORY', () =>
@@ -207,12 +233,13 @@ export function requirePinnedPublish({
   app,
   source,
   dispatch,
-  gh = cli,
+  gh = freshReleaseRead,
   claim,
   live,
   artifact,
   digest,
   toolVersions,
+  readCurrent,
 }) {
   check(
     claim?.app === app && claim?.source === source && token(claim?.id),
@@ -247,16 +274,42 @@ export function requirePinnedPublish({
       relation.behind_by === 0,
     'PIN_LIVE'
   );
-  return {
-    ...receipt,
-    liveBefore: live,
-    digest,
-    toolVersions: { ...toolVersions },
-    claimId: claim.id,
-  };
+  const claimId = claim.id;
+  const versions = { ...toolVersions };
+  return readProof(readCurrent, 'PIN_CLAIM', (current) => {
+    check(
+      current?.claim?.app === app &&
+        current.claim.source === source &&
+        current.claim.id === claimId,
+      'PIN_CLAIM'
+    );
+    check(current.live === live, 'PIN_LIVE');
+    return {
+      ...receipt,
+      liveBefore: live,
+      digest,
+      toolVersions: versions,
+      claimId,
+    };
+  });
 }
 
-export function confirmPinnedRelease({ receipt, live }) {
+// Remote adapters can await provider reads. Synchronous readers retain their
+// original return type. A missing or failed read can never yield a receipt.
+function readProof(read, code, verify) {
+  check(typeof read === 'function', code);
+  const value = guarded(code, read);
+  return value && typeof value.then === 'function'
+    ? Promise.resolve(value).then(verify, () => check(false, code))
+    : verify(value);
+}
+
+export function confirmPinnedRelease({
+  receipt,
+  live,
+  readDestination,
+  deploymentId,
+}) {
   check(
     receipt?.ok === true &&
       validSha(live) &&
@@ -267,7 +320,27 @@ export function confirmPinnedRelease({ receipt, live }) {
       /^[a-f0-9]{64}$/u.test(receipt.digest),
     'PIN_RECEIPT'
   );
-  return { ...receipt, liveAfter: live };
+  const snapshot = { ...receipt };
+  check(token(snapshot.app), 'PIN_RECEIPT');
+  return readProof(readDestination, 'PIN_RECEIPT', (observed) => {
+    check(
+      observed?.app === snapshot.app && observed.source === live,
+      'PIN_RECEIPT'
+    );
+    if (deploymentId !== undefined) {
+      check(
+        token(deploymentId) && observed.deploymentId === deploymentId,
+        'PIN_RECEIPT'
+      );
+    }
+    if (deploymentId === undefined || observed.digest !== undefined)
+      check(observed.digest === snapshot.digest, 'PIN_RECEIPT');
+    return {
+      ...snapshot,
+      liveAfter: live,
+      ...(deploymentId === undefined ? {} : { deploymentId }),
+    };
+  });
 }
 
 if (

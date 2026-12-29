@@ -98,7 +98,13 @@ async function fixture() {
         run_attempt: 1,
         status: 'completed',
         conclusion: 'success',
-        steps: [{ name: expected[i][index], conclusion: 'success' }],
+        steps: [
+          {
+            name: expected[i][index],
+            status: 'completed',
+            conclusion: 'success',
+          },
+        ],
       })),
     });
     if (i === 1) {
@@ -135,7 +141,15 @@ async function fixture() {
     return structuredClone(data.get(path));
   };
   const input = { app, source, dispatch, gh };
-  const publish = { ...input, live, claim, artifact, digest, toolVersions };
+  const publish = {
+    ...input,
+    live,
+    claim,
+    artifact,
+    digest,
+    toolVersions,
+    readCurrent: () => ({ claim: { ...claim }, live }),
+  };
   return { data, requests, head, rows, input, publish };
 }
 
@@ -304,14 +318,21 @@ test('only the selected source at the destination confirms a publish receipt', a
   assert.equal(receipt.digest, digest);
   assert.equal(receipt.claimId, claim.id);
   assert.deepEqual(receipt.toolVersions, toolVersions);
-  assert.deepEqual(confirmPinnedRelease({ receipt, live: source }), {
-    ...receipt,
-    liveAfter: source,
-  });
+  const readDestination = () => ({ app, source, digest });
+  assert.deepEqual(
+    confirmPinnedRelease({ receipt, live: source, readDestination }),
+    {
+      ...receipt,
+      liveAfter: source,
+    }
+  );
   for (const after of [live, main, undefined])
-    assert.throws(() => confirmPinnedRelease({ receipt, live: after }), {
-      code: 'PIN_RECEIPT',
-    });
+    assert.throws(
+      () => confirmPinnedRelease({ receipt, live: after, readDestination }),
+      {
+        code: 'PIN_RECEIPT',
+      }
+    );
   for (const invalid of [
     requirePinnedSource(input),
     { ...receipt, ok: false },
@@ -319,7 +340,12 @@ test('only the selected source at the destination confirms a publish receipt', a
     { ...receipt, digest: 'missing' },
   ])
     assert.throws(
-      () => confirmPinnedRelease({ receipt: invalid, live: source }),
+      () =>
+        confirmPinnedRelease({
+          receipt: invalid,
+          live: source,
+          readDestination,
+        }),
       { code: 'PIN_RECEIPT' }
     );
 });
@@ -335,5 +361,204 @@ test('a successful workflow cannot hide a skipped or empty required job', async 
     job.conclusion = 'success';
     job.steps = [];
     assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
+  }
+});
+
+test('required steps must be unique and completed, even when a job is green', async () => {
+  for (let i = 0; i < gates.length; i++) {
+    const { data, input } = await fixture();
+    const listing = data.get(
+      'actions/runs/' + (100 + i) + '/attempts/1/jobs?per_page=100'
+    );
+    for (const job of listing.jobs.filter(
+      (row) => row.conclusion === 'success'
+    )) {
+      const [good] = job.steps;
+      for (const invalid of [
+        [good, { ...good }],
+        [good, { ...good, conclusion: 'failure' }],
+        [{ ...good, status: 'in_progress' }],
+        [{ ...good, status: undefined }],
+      ]) {
+        job.steps = invalid;
+        assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
+      }
+      job.steps = [good];
+    }
+  }
+});
+
+test('Type Check requires exactly one successful run and one skipped job', async () => {
+  const { data, input } = await fixture();
+  const listing = data.get('actions/runs/101/attempts/1/jobs?per_page=100');
+  const [green, skipped] = listing.jobs;
+  const failed = { ...green, conclusion: 'failure' };
+  for (const jobs of [
+    [green, { ...green }],
+    [green, failed],
+    [failed, green],
+    [green],
+    [skipped],
+    [skipped, { ...skipped }],
+    [green, { ...skipped, status: 'in_progress' }],
+  ]) {
+    listing.jobs = jobs;
+    listing.total_count = jobs.length;
+    assert.throws(() => requirePinnedSource(input), { code: 'PIN_GATE' });
+  }
+});
+
+test('the final claim and live read follows all slow checks and rejects a second start', async () => {
+  const { publish, requests } = await fixture();
+  const readCurrent = () => {
+    requests.push('current');
+    return { claim: { ...claim }, live };
+  };
+  const receipt = requirePinnedPublish({ ...publish, readCurrent });
+  assert.equal(receipt.claimId, claim.id);
+  assert.equal(requests.at(-1), 'current');
+  assert(requests.includes(compare));
+  assert(requests.includes(migrations(live)));
+  assert.throws(
+    () => requirePinnedPublish({ ...publish, readCurrent: undefined }),
+    { code: 'PIN_CLAIM' }
+  );
+  for (const changed of [
+    undefined,
+    { ...claim, id: 'other' },
+    { ...claim, app: 'mail' },
+    { ...claim, source: main },
+  ]) {
+    assert.throws(
+      () =>
+        requirePinnedPublish({
+          ...publish,
+          readCurrent: () => ({ claim: changed, live }),
+        }),
+      { code: 'PIN_CLAIM' }
+    );
+  }
+  for (const changed of [undefined, source, main]) {
+    assert.throws(
+      () =>
+        requirePinnedPublish({
+          ...publish,
+          readCurrent: () => ({ claim, live: changed }),
+        }),
+      { code: 'PIN_LIVE' }
+    );
+  }
+});
+
+test('readback binds the observed app and source to the digest or expected deployment ID', async () => {
+  const { publish } = await fixture();
+  const receipt = requirePinnedPublish(publish);
+  const input = { receipt, live: source };
+  const deploymentId = 'deployment-17';
+  const observed = { app, source, deploymentId };
+  assert.equal(
+    confirmPinnedRelease({
+      ...input,
+      deploymentId,
+      readDestination: () => observed,
+    }).liveAfter,
+    source
+  );
+  assert.throws(() => confirmPinnedRelease(input), { code: 'PIN_RECEIPT' });
+  assert.throws(
+    () => confirmPinnedRelease({ ...input, readDestination: () => observed }),
+    { code: 'PIN_RECEIPT' }
+  );
+  for (const bad of [
+    null,
+    { app, source },
+    { app, source, digest: 'f'.repeat(64) },
+    { app: 'other', source, digest },
+    { app, source: main, digest },
+    { ...observed, deploymentId: 'wrong' },
+    { ...observed, source: main },
+    { ...observed, app: 'other' },
+  ]) {
+    assert.throws(
+      () =>
+        confirmPinnedRelease({
+          ...input,
+          deploymentId,
+          readDestination: () => bad,
+        }),
+      { code: 'PIN_RECEIPT' }
+    );
+  }
+});
+
+test('asynchronous reads finish before publish and destination confirmation', async () => {
+  const { publish } = await fixture();
+  const receipt = await requirePinnedPublish({
+    ...publish,
+    readCurrent: async () => ({ claim, live }),
+  });
+  assert.equal(receipt.claimId, claim.id);
+  await assert.rejects(
+    async () =>
+      requirePinnedPublish({
+        ...publish,
+        readCurrent: async () => ({ claim: null, live }),
+      }),
+    { code: 'PIN_CLAIM' }
+  );
+  await assert.rejects(
+    async () =>
+      requirePinnedPublish({
+        ...publish,
+        readCurrent: async () => ({ claim, live: main }),
+      }),
+    { code: 'PIN_LIVE' }
+  );
+  const input = { receipt, live: source };
+  const confirmed = await confirmPinnedRelease({
+    ...input,
+    readDestination: async () => ({ app, source, digest }),
+  });
+  assert.equal(confirmed.liveAfter, source);
+  await assert.rejects(
+    async () =>
+      confirmPinnedRelease({
+        ...input,
+        readDestination: async () => ({ app, source: main, digest }),
+      }),
+    { code: 'PIN_RECEIPT' }
+  );
+});
+
+test('failed provider reads and a wrong digest despite a matching deployment fail closed', async () => {
+  const { publish } = await fixture();
+  const fail = async () => {
+    throw new Error('unavailable');
+  };
+  await assert.rejects(
+    () => requirePinnedPublish({ ...publish, readCurrent: fail }),
+    { code: 'PIN_CLAIM' }
+  );
+  const receipt = requirePinnedPublish(publish);
+  const input = { receipt, live: source };
+  await assert.rejects(
+    () => confirmPinnedRelease({ ...input, readDestination: fail }),
+    { code: 'PIN_RECEIPT' }
+  );
+  for (const deploymentId of [undefined, 'version-123']) {
+    assert.throws(
+      () =>
+        confirmPinnedRelease({
+          ...input,
+          deploymentId,
+          readDestination: () => ({
+            app,
+            source,
+            deploymentId,
+            digest: 'e'.repeat(64),
+          }),
+        }),
+      { code: 'PIN_RECEIPT' }
+    );
   }
 });
