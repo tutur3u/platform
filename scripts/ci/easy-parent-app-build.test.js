@@ -632,17 +632,16 @@ test('the build scripts use bun x, because the runners have no bunx', () => {
   }
 });
 
-test("no other workflow or action names EASY's environment", () => {
+test('only EASY delivery and Apple status use protected environments', () => {
   const github = path.join(root, '.github');
+  const names = /easy-store-beta|easy-testflight-internal/iu;
   const naming = fs
     .readdirSync(github, { recursive: true })
     .filter((file) => /\.ya?ml$/u.test(file))
-    .filter((file) =>
-      /easy-store-beta|easy-testflight-internal/iu.test(
-        fs.readFileSync(path.join(github, file), 'utf8')
-      )
-    );
-  assert.deepEqual(naming, [path.join('workflows', FILE)]);
+    .filter((f) => names.test(fs.readFileSync(path.join(github, f), 'utf8')));
+  const files = [FILE, 'mobile-apple-review.yaml'];
+  const allowed = files.map((f) => path.join('workflows', f));
+  assert.deepEqual(naming.sort(), allowed);
 });
 
 test("the Tuturuuu app's store workflow does not know EASY", () => {

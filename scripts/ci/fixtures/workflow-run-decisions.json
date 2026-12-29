@@ -108,6 +108,7 @@
   "meet-wave1-first-publication.yaml": ["always"],
   "mind-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "mobile-api-mappings.yaml": ["always"],
+  "mobile-apple-review.yaml": ["always"],
   "mobile-build-android.yaml": ["path-filters"],
   "mobile-build-ios.yaml": ["path-filters"],
   "mobile-build-linux.yaml": ["path-filters"],

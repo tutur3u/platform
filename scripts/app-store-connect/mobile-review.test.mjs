@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { generateKeyPairSync, verify } from 'node:crypto';
-import { YAML } from 'bun';
+import { readWorkflow } from '../ci/workflow-yaml-test-helper.js';
 import { readMobileReview, runReview } from './mobile-review.mjs';
 
 const version = '0.27.63';
@@ -126,15 +125,7 @@ test('no provider diagnostics or retry on transport failures', async () => {
   }
 });
 
-const workflow = YAML.parse(
-  readFileSync(
-    new URL(
-      '../../.github/workflows/mobile-apple-review.yaml',
-      import.meta.url
-    ),
-    'utf8'
-  )
-);
+const workflow = readWorkflow('mobile-apple-review.yaml', { raw: true });
 
 test('only scheduled and manual main checks use the protected environment', () => {
   assert.deepEqual(workflow.on, {
