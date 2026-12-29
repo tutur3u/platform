@@ -8,6 +8,7 @@ import {
   readBearerToken,
   requestCarriesAppSessionCredential,
 } from '../app-session-credentials';
+import { resolveTrustedForwardedHost } from '../forwarded-host';
 import {
   getSupabaseAuthCookieSession,
   sanitizeSupabaseAuthCookies,
@@ -31,10 +32,6 @@ import {
   wrapDirectClientForProxyOnlyTables,
   wrapRequestClientForProxyOnlyTables,
 } from './protected-tables';
-import {
-  resolveRequestUrlFromHeaders,
-  resolveRequestUrlFromRequest,
-} from './request-url';
 import { sessionUserAgentHeaders } from './session-user-agent';
 
 const SUPABASE_SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
@@ -101,6 +98,39 @@ function createCookieHandler(
   };
 }
 
+function extractForwardedHeaderValue(value: string | null) {
+  return (
+    value
+      ?.split(',')
+      .map((entry) => entry.trim())
+      .find(Boolean) ?? null
+  );
+}
+
+function resolveRequestUrlFromHeaders(
+  headerStore: Pick<Headers, 'get'>
+): string | null {
+  // A client-supplied X-Forwarded-Host must not pick the auth cookie domain:
+  // honour it only for a configured origin, otherwise use the request Host.
+  const forwardedHost = resolveTrustedForwardedHost(
+    headerStore.get('x-forwarded-host')
+  );
+  const host =
+    forwardedHost ?? extractForwardedHeaderValue(headerStore.get('host'));
+
+  if (!host || /[\r\n]/u.test(host)) {
+    return null;
+  }
+
+  const forwardedProto =
+    (forwardedHost
+      ? extractForwardedHeaderValue(headerStore.get('x-forwarded-proto'))
+      : null) ?? 'https';
+  const protocol = forwardedProto.replace(/:$/u, '').toLowerCase();
+
+  return `${protocol === 'http' ? 'http' : 'https'}://${host}`;
+}
+
 async function getRequestUrlFromHeaders() {
   try {
     // Import `next/headers` lazily so this module's static graph stays free of
@@ -113,6 +143,12 @@ async function getRequestUrlFromHeaders() {
   } catch {
     return null;
   }
+}
+
+function resolveRequestUrlFromRequest(
+  request: Pick<Request, 'headers'> & Partial<Pick<Request, 'url'>>
+) {
+  return resolveRequestUrlFromHeaders(request.headers) ?? request.url ?? null;
 }
 
 async function readIncomingHeaderStore() {

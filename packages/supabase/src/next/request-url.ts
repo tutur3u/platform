@@ -36,9 +36,10 @@ export function resolveRequestUrlFromHeaders(
 
 /**
  * The public URL that scopes a request's auth cookies. `request.url` can carry
- * an internal host behind a proxy, so it is only the fallback. Every writer of
- * a session cookie has to use this URL: writers that disagree leave two cookies
- * with one name, and the browser sends the older one first.
+ * an internal host behind a proxy, so it is only the fallback. It follows the
+ * same rules as the server client in `server.ts`: writers of a session cookie
+ * that disagree leave two cookies with one name, and the browser sends the
+ * older one first.
  */
 export function resolveRequestUrlFromRequest(
   request: Pick<Request, 'headers'> & Partial<Pick<Request, 'url'>>
