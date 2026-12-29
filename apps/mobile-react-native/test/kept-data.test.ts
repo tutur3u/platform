@@ -3,16 +3,20 @@ import { hasKeptFlutterData } from '../src/flutter-upgrade/kept-data';
 
 jest.mock('expo-file-system', () => {
   class File {
-    constructor(
-      readonly name: string,
-      readonly size: number | null
-    ) {}
+    name: string;
+    size: number | null;
+    constructor(name: string, size: number | null) {
+      this.name = name;
+      this.size = size;
+    }
   }
   class Directory {
-    constructor(
-      readonly name: string,
-      readonly entries: unknown[] | null
-    ) {}
+    name: string;
+    entries: unknown[] | null;
+    constructor(name: string, entries: unknown[] | null) {
+      this.name = name;
+      this.entries = entries;
+    }
     get exists() {
       return this.entries !== null;
     }

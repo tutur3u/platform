@@ -10,6 +10,8 @@ const untranspiled = [
 
 module.exports = {
   preset: 'jest-expo',
+  // The first render of a file compiles its imports, which is slow on CI.
+  testTimeout: 20_000,
   roots: ['<rootDir>/src', '<rootDir>/test'],
   transformIgnorePatterns: [
     `/node_modules/(?!(${untranspiled}))`,

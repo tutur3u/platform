@@ -95,7 +95,7 @@ export const PASSWORD_LOGIN_PATH = '/api/v1/auth/password-login';
  * Supabase session from the returned refresh token.
  */
 export class TuturuuuAuthService implements AuthService {
-  /** From a successful primary sign-in until its second step is settled. */
+  /** From a successful primary sign-in until its session is complete. */
   private signingIn = false;
 
   constructor(
@@ -139,8 +139,9 @@ export class TuturuuuAuthService implements AuthService {
     // A renewal can also show that the account now needs a second step. Outside
     // a sign-in nobody is there to complete it, so the session ends.
     this.session.onSessionChange((session) => {
-      if (!session || this.signingIn) return;
-      if (this.session.needsSecondFactor(session)) this.discard();
+      if (!session) return;
+      if (!this.session.needsSecondFactor(session)) this.signingIn = false;
+      else if (!this.signingIn) this.discard();
     });
     await this.session.start();
     if (!this.stillPending()) return;

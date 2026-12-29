@@ -1,6 +1,6 @@
 // The real auth client, request filter and sign-in rules over a scripted
 // server. Synthetic accounts only.
-import { AuthClient } from '@supabase/auth-js';
+import { AuthClient, AuthRefreshDiscardedError } from '@supabase/auth-js';
 import {
   type AccountUser,
   PASSWORD_LOGIN_PATH,
@@ -129,8 +129,29 @@ test('a session of another account than the one signing in is ended', async () =
     failure: 'unknown',
   });
   expect(t.auth.currentUser).toBeNull();
+  // The app never heard of the other account.
+  expect(t.users.filter(Boolean)).toEqual([]);
   expect(t.requests).toContain(logout);
   expect(t.items.has(KEY)).toBe(false);
+});
+
+test('a sign-in is tried again when the earlier renewal was dropped', async () => {
+  const t = build(null, {
+    [PASSWORD_LOGIN_PATH]: signInAs('b'),
+    [refresh]: () => json(sessionOf('b')),
+  });
+  await t.auth.start();
+  const dropped = {
+    data: { session: null, user: null },
+    error: new AuthRefreshDiscardedError(),
+  };
+  jest
+    .spyOn(t.client, 'refreshSession')
+    .mockResolvedValueOnce(dropped as never);
+  expect(await t.auth.passwordLogin('b@example.test', 'pw')).toEqual({
+    status: 'ok',
+  });
+  expect(t.auth.currentUser?.id).toBe('b');
 });
 
 test('a second step that becomes due while the app is open ends the session', async () => {

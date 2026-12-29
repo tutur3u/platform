@@ -1,5 +1,6 @@
 import {
   type AuthClient as AuthClientClass,
+  isAuthRefreshDiscardedError,
   isAuthRetryableFetchError,
   type Session,
 } from '@supabase/auth-js';
@@ -67,6 +68,8 @@ export class SupabaseSessionBackend implements SessionBackend {
   private session: AuthSession | null = null;
   /** The sign-out in progress, which removes whatever session is stored. */
   private ending: Promise<boolean> | null = null;
+  /** While a new session is not yet known to be the right account's. */
+  private opening = false;
   private readonly listeners = new Set<(s: AuthSession | null) => void>();
 
   constructor(
@@ -86,7 +89,7 @@ export class SupabaseSessionBackend implements SessionBackend {
     this.session = parseStored(await this.storage.getItem(this.storageKey));
     this.auth.onAuthStateChange((event, session) => {
       // Signing out can refresh the token first, which is not a new sign-in.
-      if (this.ending) return;
+      if (this.ending || this.opening) return;
       // Reports null when its refresh is offline, which is not a sign-out.
       if (event !== 'INITIAL_SESSION') this.set(session);
     });
@@ -100,14 +103,27 @@ export class SupabaseSessionBackend implements SessionBackend {
     // Signing out waits for a renewal of the earlier session. A sign-out still
     // in progress would remove the new one.
     if (this.session || this.ending) await this.signOut().catch(() => false);
-    const { data, error } = await this.auth.refreshSession({
-      refresh_token: refreshToken,
-    });
-    if (error) throw error;
-    if (data.session?.user.id !== userId) {
-      await this.signOut().catch(() => false);
-      throw new Error('The session belongs to another account');
+    this.opening = true;
+    try {
+      const session = await this.exchange(refreshToken);
+      if (session?.user.id !== userId) {
+        await this.signOut().catch(() => false);
+        throw new Error('The session belongs to another account');
+      }
+      this.set(session);
+    } finally {
+      this.opening = false;
     }
+  }
+
+  private async exchange(refreshToken: string) {
+    const refresh = () =>
+      this.auth.refreshSession({ refresh_token: refreshToken });
+    let { data, error } = await refresh();
+    // The answer to the earlier session's renewal, dropped by its sign-out.
+    if (isAuthRefreshDiscardedError(error)) ({ data, error } = await refresh());
+    if (error) throw error;
+    return data.session;
   }
 
   async freshAccessToken(

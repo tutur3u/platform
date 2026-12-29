@@ -28,15 +28,13 @@ test('the scene alone creates the window and starts the main React root', () => 
   expect(() => useScene(legacy + 'UIWindow()')).toThrow();
 });
 
-test('prebuild installs the scene and every delivery boundary checks it', () => {
+test('prebuild installs the scene, and compiling and signing check it', () => {
   const read = (name: string) =>
     readFileSync(join(__dirname, '..', name), 'utf8');
   expect(read('app.config.ts')).toContain('./plugins/with-ios-scene.js');
-  for (const script of [
-    'build-ios.sh',
-    'verify-ipa.sh',
-    'upload-internal.sh',
-  ]) {
+  // Every signed file passes verify-ipa.sh before a job can upload it.
+  for (const script of ['build-ios.sh', 'verify-ipa.sh']) {
     expect(read('distribution/' + script)).toContain('check-ios-scene.sh');
   }
+  expect(read('distribution/build-ios.sh')).toContain('verify-ipa.sh');
 });
