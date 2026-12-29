@@ -493,3 +493,45 @@ test('the blast-radius sparse checkout can run its test', (t) => {
     { cwd: temporary, encoding: 'utf8', timeout: 120000, stdio: 'pipe' }
   );
 });
+
+test('read-only checks retain their file inputs and Git history requirements', () => {
+  const migrations = '/apps/database/supabase/migrations/';
+  const script = '/scripts/check-migration-timestamps.js';
+  const expected = [
+    [
+      workflow.jobs['feature-flag-lifecycle'],
+      [
+        '/packages/feature-flags/scripts/check-lifecycle.mjs',
+        '/packages/feature-flags/src/*.mjs',
+        '/config/feature-flag-catalog.json',
+      ],
+      1,
+    ],
+    [
+      workflows['check-migrations.yml'].jobs['check-migrations'],
+      [script, migrations],
+      0,
+    ],
+    [
+      workflows['check-migration-timestamps.yml'].jobs['check-timestamps'],
+      [script, migrations],
+      1,
+    ],
+  ];
+  for (const [job, paths, depth] of expected) {
+    const checkout = job.steps.find((step) =>
+      step.uses?.startsWith('actions/checkout@')
+    );
+    assert.equal(checkout.with?.['sparse-checkout-cone-mode'], false);
+    assert.deepEqual(
+      checkout.with['sparse-checkout'].trim().split('\n'),
+      paths
+    );
+    assert.equal(checkout.with['fetch-depth'] ?? 1, depth);
+  }
+  // The host scanner reads files across the tree, including new source files.
+  assert.equal(
+    workflow.jobs['staging-hosts'].steps[0].with['sparse-checkout'],
+    undefined
+  );
+});

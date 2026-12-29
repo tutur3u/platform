@@ -1,6 +1,7 @@
 import { guardRejection } from '@tuturuuu/utils/guard-rejection';
 import { type NextRequest, NextResponse } from 'next/server';
-import { appSessionFailureResponse } from './mfa-failure';
+import { appSessionFailureResponse, secondStepRedirect } from './mfa-failure';
+import { withRequestBasePath } from './redirect-path';
 
 const PRIVATE_NO_STORE = 'private, no-store';
 const ASSURANCE_ERRORS = new Set([
@@ -88,13 +89,31 @@ export function nonExpiringCookieCarrier(source?: Response | null) {
  * (`https://tuturuuu.com/<app>`). The shared provider cookies there belong to
  * Web, so this response never clears or expires a cookie it does not rewrite:
  * it carries only a provider cookie that a refresh rewrote, plus that
- * rewrite's stale-chunk deletions. It is always `private, no-store`.
+ * rewrite's stale-chunk deletions. It is always `private, no-store`. With
+ * `nextUrl`, the page in the form the mount's verify-token step reads, a page
+ * load that needs the second step goes to it and back to the page.
  */
 export function mountedSessionFailureResponse(
   request: NextRequest,
   error: string,
-  refreshed?: Response | null
+  refreshed?: Response | null,
+  nextUrl?: string
 ): NextResponse {
+  if (nextUrl && error === 'MFA required') {
+    const { origin } = request.nextUrl;
+    const back = new URL(withRequestBasePath(request, '/verify-token'), origin);
+    back.searchParams.set('nextUrl', nextUrl);
+    const login = new URL('/login', origin);
+    login.searchParams.set('returnUrl', back.href);
+    // A mount reads Web's session, so the step has to be on that session.
+    login.searchParams.set('mfa', 'totp');
+    const step = secondStepRedirect(
+      request,
+      login,
+      nonExpiringCookieCarrier(refreshed)
+    );
+    if (step) return step;
+  }
   const response = ASSURANCE_ERRORS.has(error)
     ? appSessionFailureResponse(
         request,

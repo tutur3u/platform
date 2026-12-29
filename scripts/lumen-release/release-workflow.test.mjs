@@ -278,7 +278,10 @@ const verifier = await readFile(
   'utf8'
 );
 const serviceTest = 'release/service.test.ts';
-const invocation = `    passed(run([BUN, 'test', str(ROOT / '${serviceTest}')], TEMP, LUMEN_OFFLINE='1'), 'service', ['${serviceTest}'])`;
+const invocation = '    service_tests(binary, manifest, digest, record)';
+const verdict = "    passed(result, 'service', files)";
+const finalBytes =
+  "    require(hashlib.sha256(binary.read_bytes()).hexdigest() == digest and json.loads(manifest.read_text()) == record, 'final bytes')";
 
 // The native service is built separately from standalone Lumen. Its only
 // distributable input must come from the job that tested the compiled bytes.
@@ -299,24 +302,48 @@ function serviceTests(definition, script) {
     `${lumen}/dist/service/lumen-darwin-arm64`,
     `${lumen}/dist/service/lumen-darwin-arm64.json`,
   ]);
-  const main = script.split('\ndef main():\n')[1];
-  assert.ok(main.includes(`\n${invocation}\n`), 'missing service test');
-  const compile = main.indexOf(
-    "    require(run([BUN, 'release/service.ts', NAME]"
+  // Match whole lines at function scope so a conditional call cannot count.
+  const [beforeMain, main] = script.split('\ndef main():\n');
+  const lines = main.split('\n');
+  const compile = lines.indexOf(
+    "    require(run([BUN, 'release/service.ts', NAME], LUMEN_OFFLINE='1').returncode == 0, 'compile')"
   );
-  const check = main.indexOf(invocation);
+  const check = lines.indexOf(invocation);
+  assert.ok(check >= 0, 'missing service test');
   assert.ok(compile >= 0 && compile < check);
-  assert.ok(check < main.indexOf("'final bytes')"));
   assert.ok(main.trimEnd().endsWith("if __name__ == '__main__':\n    main()"));
+
+  const helper = beforeMain
+    .split('\ndef service_tests(binary, manifest, digest, record):\n')[1]
+    .trimEnd()
+    .split('\n');
+  assert.deepEqual(helper.slice(0, 5), [
+    `    files = ['${serviceTest}']`,
+    '    try:',
+    "        result = run([BUN, 'test', str(ROOT / files[0])], TEMP, LUMEN_OFFLINE='1')",
+    '    except subprocess.TimeoutExpired as error:',
+    "        result = subprocess.CompletedProcess([], None, (error.stdout or b'').decode(errors='replace'))",
+  ]);
+  assert.equal(helper.at(-1), verdict, 'missing service verdict');
+  assert.equal(helper.at(-2), finalBytes, 'missing final byte check');
   return [`${lumen}/${serviceTest}`];
 }
 
-test('removing the compiled service test breaks release coverage', () => {
-  assert.throws(
-    () => serviceTests(engine, verifier.replace(invocation, '')),
-    /missing service test/u
-  );
+test('the compiled service check covers the release test', () => {
+  assert.deepEqual(serviceTests(engine, verifier), [`${lumen}/${serviceTest}`]);
 });
+
+for (const [line, reason] of [
+  [invocation, /missing service test/u],
+  [verdict, /missing service verdict/u],
+  [finalBytes, /missing final byte check/u],
+]) {
+  test(`removing ${line.trim()} breaks release coverage`, () => {
+    const changed = verifier.replace(line, '');
+    assert.notEqual(changed, verifier);
+    assert.throws(() => serviceTests(engine, changed), reason);
+  });
+}
 
 test('uploading after a failed service check breaks release coverage', () => {
   const changed = structuredClone(engine);

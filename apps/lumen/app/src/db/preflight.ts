@@ -3,6 +3,7 @@ import { closeSync, copyFileSync, fchmodSync, fstatSync, lstatSync, mkdtempSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { keepCrashCopy, rotateCrashCopies } from './crash-copy';
 import { usedBefore } from './missing';
 import { LumenError } from '../errors';
 import { MIGRATIONS } from './database';
@@ -69,9 +70,16 @@ function family(path: string) {
   return { file, wal, shm, journal, stamp: [file, wal, shm, journal].map(f => f?.stamp ?? '-').join('|') };
 }
 
-// SQLite file format sections 4.1–4.4. SQLite can read an earlier commit
-// when a checksum fails. Refuse that fallback before exposing the database.
-function verifyFrames(fd: number, header: Buffer, page: number, size: bigint) {
+// SQLite file format §§4.1–4.5. After a verified commit SQLite, on the
+// private snapshot, decides the recovery boundary. Old frames, torn writes
+// and apparent commits after a broken checksum are not a reason to lock out.
+function needsCopy(fd: number, size: bigint) {
+  const header = Buffer.alloc(32);
+  if (size < 32n) return true;
+  if (readSync(fd, header, 0, 32, 0) !== 32) throw new LostData();
+  const page = header.readUInt32BE(8);
+  if (![0x377f0682, 0x377f0683].includes(header.readUInt32BE(0)) ||
+      header.readUInt32BE(4) !== 3007000 || page < 512 || page > 65536 || (page & (page - 1)) !== 0) return true;
   const little = header.readUInt32BE(0) === 0x377f0682;
   let a = 0, b = 0;
   function add(bytes: Buffer) {
@@ -82,39 +90,36 @@ function verifyFrames(fd: number, header: Buffer, page: number, size: bigint) {
     }
   }
   add(header.subarray(0, 24));
-  if (a !== header.readUInt32BE(24) || b !== header.readUInt32BE(28)) throw new LostData();
+  if (a !== header.readUInt32BE(24) || b !== header.readUInt32BE(28)) return true;
   const frame = Buffer.alloc(24 + page);
-  let committed = false, generation = 0, random = 0;
-  const salt = header.readUInt32BE(16);
-  const sequence = header.readUInt32BE(12);
   for (let at = 32; BigInt(at) < size; at += frame.length) {
+    if (BigInt(at + frame.length) > size) return true;
     if (readSync(fd, frame, 0, frame.length, at) !== frame.length) throw new LostData();
-    if (!frame.readUInt32BE(0) || frame.readUInt32BE(0) === 0xffffffff) throw new LostData();
-    const age = (salt - frame.readUInt32BE(8)) >>> 0;
-    const second = frame.readUInt32BE(12);
-    if (age) {
-      // RESTART increments the first salt and randomizes the second.
-      // Only a completed live transaction may precede an older suffix.
-      if (!committed || age > sequence || age < generation || second === header.readUInt32BE(20) ||
-          (age === generation && random !== second)) throw new LostData();
-      if (generation !== age) {
-        generation = age;
-        random = second;
-        // The prefix for this older generation was overwritten. Its first
-        // remaining checksum seeds verification of the rest of the suffix.
-        a = frame.readUInt32BE(16);
-        b = frame.readUInt32BE(20);
-        if (!a && !b) throw new LostData();
-        continue;
-      }
-    } else {
-      if (generation || second !== header.readUInt32BE(20)) throw new LostData();
-      committed = frame.readUInt32BE(4) !== 0;
-    }
+    if (!frame.readUInt32BE(0) || frame.readUInt32BE(0) === 0xffffffff ||
+        !frame.subarray(8, 16).equals(header.subarray(16, 24))) return true;
     add(frame.subarray(0, 8));
     add(frame.subarray(24));
-    if (a !== frame.readUInt32BE(16) || b !== frame.readUInt32BE(20)) throw new LostData();
+    if (a !== frame.readUInt32BE(16) || b !== frame.readUInt32BE(20)) return true;
+    if (frame.readUInt32BE(4)) return false;
   }
+  // A header alone contains no transaction. A complete but uncommitted
+  // prefix can also be the remains of an interrupted first save.
+  return size > 32n;
+}
+
+// A schema alone is not evidence that this is someone's existing library.
+// Never treat a damaged first save as an invitation to create a replacement.
+function checkMain(path: string, root: boolean) {
+  const db = new Database(pathToFileURL(path).href + '?immutable=1', READONLY_URI);
+  try {
+    const version = (db.query('PRAGMA user_version').get() as { user_version: number }).user_version;
+    if (version < 1 || version > MIGRATIONS.length) throw new LostData();
+    validateSchema(db, version, dirname(path), root);
+    const tables = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('collections','records','chat_threads','local_projects','studio_entries','raw_inputs','facts','mind_sources','learning_items','data_lenses','dataset_snapshots','generations')").all() as { name: string }[];
+    if (!tables.some(({ name }) => db.query('SELECT 1 FROM "' + name + '" LIMIT 1').get())) {
+      throw new LumenError('recovery_no_records', 409, 'No saved records were found before the interrupted change. Keep lumen.db and lumen.db-wal together.');
+    }
+  } finally { db.close(); }
 }
 
 // Run every cleanup in order. A failed read takes priority over a later
@@ -133,7 +138,7 @@ function withCleanup<T>(work: () => T, ...cleanup: (() => void)[]): T {
   return result;
 }
 
-export function checkData<T>(path: string, initial: boolean, active: boolean, read: (db: Database) => T, desktop = true): T | undefined {
+export function checkData<T>(path: string, initial: boolean, active: boolean, read: (db: Database) => T, desktop = true, recovery?: () => void): T | undefined {
   const onlyInitial = (withFiles: boolean) => {
     if (!initial) return false;
     if (!desktop) {
@@ -175,16 +180,11 @@ export function checkData<T>(path: string, initial: boolean, active: boolean, re
   // Inspect an inactive database with pending writes on a private snapshot.
   if (!active && wal?.size) {
     const fd = openSync(path + '-wal', 'r');
-    withCleanup(() => {
-      const header = Buffer.alloc(32);
-      if (readSync(fd, header, 0, 32, 0) !== 32 ||
-          ![0x377f0682, 0x377f0683].includes(header.readUInt32BE(0)) ||
-          header.readUInt32BE(4) !== 3007000) throw new LostData();
-      const page = header.readUInt32BE(8);
-      if (page < 512 || page > 65536 || (page & (page - 1)) !== 0 ||
-          (wal.size - 32n) % BigInt(24 + page) !== 0n) throw new LostData();
-      verifyFrames(fd, header, page, wal.size);
-    }, () => closeSync(fd));
+    if (withCleanup(() => needsCopy(fd, wal.size), () => closeSync(fd))) {
+      if (journal?.size) throw new LostData();
+      checkMain(path, initial);
+      recovery?.();
+    }
   }
   const scratch = !active && pending ? mkdtempSync(join(tmpdir(), 'lumen-check-')) : undefined;
   return withCleanup(() => {
@@ -233,14 +233,21 @@ export function checkedFile(path: string, initial: boolean, desktop: boolean) {
     return [wal, shm, journal].map(entry => entry?.stamp ?? '-').join('|');
   };
   const prior = sidecars();
+  let recovery = false;
   const version = checkData(path, initial, false, db =>
-    (db.query('PRAGMA user_version').get() as { user_version: number }).user_version, desktop);
+    (db.query('PRAGMA user_version').get() as { user_version: number }).user_version, desktop, () => { recovery = true; });
   if (identity() !== original) throw new LostData();
   const absent = !family(path).file;
   if (identity() !== original) throw new LostData();
   return {
-    version,
-    reserve() {
+    version, recovery,
+    reserve(onCopy?: (copyId: string) => void) {
+      if (identity() !== original) throw new LostData();
+      if (recovery) {
+        const copyId = keepCrashCopy(path, () => identity() === original);
+        onCopy?.(copyId);
+      }
+      rotateCrashCopies(folder);
       if (identity() !== original) throw new LostData();
       const fd = openSync(path, absent ? 'wx+' : 'r+', 0o600);
       const matches = () => {

@@ -96,6 +96,21 @@ for (const [file, label, reason] of [
         return [id, { result: 'success', outputs: {} }];
       })
     );
+    const github = {
+      event_name: 'pull_request',
+      event: {
+        action: 'synchronize',
+        pull_request: { draft: false, labels: [] },
+      },
+    };
+    assert.equal(evaluateExpression(workflow.jobs.plan.if, { github }), false);
+    assert.equal(evaluateExpression(job.if, { github }), true);
+    const unadmitted = structuredClone(needs);
+    unadmitted.plan.result = 'skipped';
+    assert.equal(
+      evaluateExpression(job.steps[0].env.PASSED, { needs: unadmitted }),
+      false
+    );
     const plan = needs.plan.outputs;
     const types = label === 'Types';
     const inner = types ? needs['type-check-pr'] : needs['test-shards-pr'];

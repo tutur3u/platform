@@ -289,6 +289,52 @@ describe('number matching and request lifecycle', () => {
       expect(builder.update).not.toHaveBeenCalled();
     }
   );
+  it("records the approving phone's own second step", async () => {
+    const { approveMfaMobileApprovalChallenge } =
+      await import('./mfa-mobile-approval');
+    const verifiedAt = Math.floor(Date.now() / 1000) - 60;
+    mocks.userClient.auth.mfa.getAuthenticatorAssuranceLevel.mockResolvedValue({
+      data: { currentLevel: 'aal2', nextLevel: 'aal2' },
+      error: null,
+    });
+    mocks.userClient.auth.getClaims.mockResolvedValue({
+      data: {
+        claims: {
+          aal: 'aal2',
+          amr: [{ method: 'totp', timestamp: verifiedAt }],
+          session_id: 'phone-session',
+          sub: 'user-1',
+        },
+      },
+      error: null,
+    });
+    const row = createChallengeRow({
+      request_metadata: {
+        kind: MFA_MOBILE_APPROVAL_KIND,
+        pairCode: '123456',
+        requesterSessionId: 'desktop-session',
+      },
+      status: 'pending',
+    });
+    const update = createBuilder({ ...row, status: 'approved' });
+    mocks.adminClient.from
+      .mockReturnValueOnce(createBuilder(row))
+      .mockReturnValueOnce(update);
+    const result = await approveMfaMobileApprovalChallenge(
+      { challengeId: 'challenge-1', pairCode: '123456' },
+      context
+    );
+    expect(result.status).toBe(200);
+    expect(update.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        approval_metadata: expect.objectContaining({
+          requiredMfaProof: { sessionId: 'phone-session', verifiedAt },
+        }),
+        status: 'approved',
+      })
+    );
+  });
+
   it('persists a denial without consuming or approving the challenge', async () => {
     const { approveMfaMobileApprovalChallenge } =
       await import('./mfa-mobile-approval');

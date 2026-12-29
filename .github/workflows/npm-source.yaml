@@ -1,6 +1,9 @@
 name: Verify npm release source
 on:
   workflow_call:
+    outputs:
+      ready:
+        value: ${{ jobs.verify.outputs.ready }}
     inputs:
       source_sha:
         required: false
@@ -15,6 +18,8 @@ permissions:
 
 jobs:
   verify:
+    outputs:
+      ready: ${{ steps.source.outputs.ready }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -26,8 +31,12 @@ jobs:
           node-version: 24.21.0
           package-manager-cache: false
       - name: Verify hourly source against main and publication history
+        id: source
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
           PUBLISHER: ${{ inputs.publisher }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/npm-hourly.mjs verify
+      - name: Newer npm source ready
+        if: steps.source.outputs.ready == 'false'
+        run: echo 'Newer npm source ready'

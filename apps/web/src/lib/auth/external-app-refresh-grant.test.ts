@@ -79,13 +79,15 @@ function refresh(
   token: string,
   admin: TypedSupabaseClient,
   app: typeof liveApp = liveApp,
-  replayGraceSeconds = 30
+  replayGraceSeconds = 30,
+  mayRenew = async () => true
 ) {
   return verifyExternalAppRefreshToken({
     admin,
     app,
     familyTtlSeconds,
     ip: '203.0.113.7',
+    mayRenew,
     refreshToken: token,
     replayGraceSeconds,
     targetApp: 'fysh',
@@ -133,6 +135,44 @@ describe('external app refresh grant', () => {
     });
     expect(queries).toEqual(['workspace_members']);
     expectFamilyKept();
+  });
+
+  it('names a missing second step and keeps the family', async () => {
+    const { admin } = adminWith(member);
+
+    expect(
+      await refresh(refreshToken(), admin, liveApp, 30, async () => false)
+    ).toMatchObject({ denied: 'second_step' });
+    expectFamilyKept();
+  });
+
+  it('records no use when the second step cannot be checked', async () => {
+    const { admin } = adminWith(member);
+    const token = refreshToken();
+
+    expect(
+      await refresh(token, admin, liveApp, 30, async () => {
+        throw new Error('offline');
+      })
+    ).toBe('unavailable');
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(await refresh(token, admin)).toMatchObject({
+      claims: { workspace_id: workspaceId },
+    });
+  });
+
+  it('checks the second step only for a live grant', async () => {
+    const { admin } = adminWith(member);
+    const mayRenew = vi.fn(async () => true);
+
+    await refresh(
+      refreshToken(),
+      admin,
+      { ...liveApp, enabled: false },
+      30,
+      mayRenew
+    );
+    expect(mayRenew).not.toHaveBeenCalled();
   });
 
   it('reads nothing for a token without a workspace', async () => {

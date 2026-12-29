@@ -153,7 +153,7 @@ describe('mounted app auth with real mount admission and shared resolver', () =>
     const mfa = await auth.auth(request('/tasks'));
     expect(
       new URL(mfa.headers.get('location') ?? '').searchParams.get('mfa')
-    ).toBe('required');
+    ).toBe('totp');
     mocks.assurance.mockResolvedValue(new NextResponse(null, { status: 503 }));
     expect((await auth.auth(request('/tasks'))).status).toBe(503);
   });

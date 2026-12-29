@@ -12,6 +12,7 @@ import { BASE_URL, TTR_URL } from '@tuturuuu/meet-core/constants/common';
 import { meetChatFileProxyLimit } from '@tuturuuu/meet-core/features/call/lib/chat-attachment-policy';
 import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
 import { NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { meetAppUrl } from './features/studio/meet-links';
@@ -148,16 +149,24 @@ async function handleProxy(request: NextRequest) {
     const target = parleyMeetRedirectUrl(request.nextUrl, meetAppUrl);
     if (target) return NextResponse.redirect(target, 308);
   }
-  if (request.nextUrl.pathname.startsWith('/api/')) {
-    const denied = await guardApiProxyRequest(request, {
+  if (!request.nextUrl.pathname.startsWith('/api/'))
+    return handleGuardedRequest(request);
+  const guarded = async () =>
+    (await guardApiProxyRequest(request, {
       prefixBase: 'proxy:parley:api',
       maxPayloadBytes: meetChatFileProxyLimit(
         request.method,
         request.nextUrl.pathname
       ),
-    });
-    if (denied) return denied;
-  }
+    })) ?? handleGuardedRequest(request);
+  // On its own host Parley renews the session before the check. A mounted app
+  // never renews it.
+  return mountedAuth.isMounted(request)
+    ? guarded()
+    : guardBrowserApiSession(request, guarded);
+}
+
+async function handleGuardedRequest(request: NextRequest) {
   const path =
     request.nextUrl.pathname.replace(/^\/(en|vi)(?=\/|$)/u, '') || '/';
   const mounted = mountedAuth.isMounted(request);

@@ -166,7 +166,14 @@ const REVIEWED_PUBLIC_ROUTES = {
       'A CLI session for the token owner, with their id, email and session label.',
   },
   'apps/web/src/app/api/v1/auth/app-token/exchange/route.ts': {
-    digest: '1b3b30bb1c6db8bc06807c3c25ba2907af01e879f026c74b503efcc2353df51d',
+    digest: '0cbf9810abff6874de7d177233c99041120e715044e13ed78681900e537ae80d',
+    also: [
+      'packages/utils/src/required-mfa-policy.ts',
+      'packages/utils/src/session-assurance.ts',
+      'apps/web/src/lib/auth/external-app-refresh.ts',
+      'packages/utils/src/required-mfa-app-session.ts',
+      'apps/web/src/lib/auth/external-app-exchange-profile.ts',
+    ],
     reason:
       'External app token exchange that requires the app secret and one user credential: an app refresh token, or a cross-app token with a code verifier where PKCE applies.',
     returns: 'An app session scoped to that app.',
@@ -194,8 +201,12 @@ const REVIEWED_PUBLIC_ROUTES = {
     returns: 'The profile of the presented app session, within its scopes.',
   },
   'apps/web/src/app/api/v1/auth/cross-app-session/refresh/route.ts': {
-    digest: '9d2ef664a355cfbfe60db1f7620708879f1bb18083282df778705041fdd3cbd3',
-    also: ['apps/web/src/lib/auth/app-session-end.ts'],
+    digest: '80827d01608da50efa4cdd9b041b56667b903e6bd8b9ba97a798e787cbcf5f45',
+    also: [
+      'apps/web/src/lib/auth/app-session-end.ts',
+      'packages/utils/src/required-mfa-policy.ts',
+      'packages/utils/src/session-assurance.ts',
+    ],
     reason:
       'Cross-app refresh authenticated by the refresh token; Worker-only target apps also need a redeem proof.',
     returns: 'A renewed session for the token owner.',

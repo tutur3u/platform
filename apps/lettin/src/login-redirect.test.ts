@@ -324,3 +324,56 @@ it.each([
 ])('preserves safe mounted next destination %s as %s', (input, expected) => {
   expect(normalizeMountedNextPath(input, '/lettin')).toBe(expected);
 });
+
+const pageLoad = (url: string, basePath?: string) =>
+  new NextRequest(url, {
+    headers: { 'sec-fetch-mode': 'navigate' },
+    ...(basePath && { nextConfig: { basePath } }),
+  });
+
+it('sends a page load of the sign-in page to the second step', async () => {
+  mocks.refresh.mockResolvedValue({
+    ok: false,
+    error: 'MFA required',
+    response: new Response(null, {
+      headers: { 'set-cookie': 'sb-proj-auth-token=renewed; Path=/' },
+    }),
+  });
+  const response = await getLoginRedirect(
+    pageLoad('https://lettin.synthetic.test/login?next=/workspace/wiki')
+  );
+  expect(response.status).toBe(307);
+  const login = new URL(response.headers.get('location')!);
+  expect(`${login.origin}${login.pathname}`).toBe(
+    'https://web.synthetic.test/login'
+  );
+  expect(login.searchParams.get('mfa')).toBe('required');
+  const back = new URL(login.searchParams.get('returnUrl')!);
+  expect(`${back.origin}${back.pathname}`).toBe(
+    'https://lettin.synthetic.test/verify-token'
+  );
+  expect(back.searchParams.get('nextUrl')).toBe('/workspace/wiki');
+  expect(response.headers.getSetCookie()).toEqual([
+    'sb-proj-auth-token=renewed; Path=/',
+  ]);
+});
+
+it('sends a page load of the mounted sign-in page to the second step', async () => {
+  mocks.mountedSession.mockResolvedValue({ ok: false, error: 'MFA required' });
+  const response = await getLoginRedirect(
+    pageLoad(
+      'https://tuturuuu.com/lettin/login?next=%2Fworkspace%2Fwiki',
+      '/lettin'
+    )
+  );
+  expect(response.status).toBe(307);
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  const login = new URL(response.headers.get('location')!);
+  expect(`${login.origin}${login.pathname}`).toBe('https://tuturuuu.com/login');
+  expect(login.searchParams.get('mfa')).toBe('totp');
+  const back = new URL(login.searchParams.get('returnUrl')!);
+  expect(`${back.origin}${back.pathname}`).toBe(
+    'https://tuturuuu.com/lettin/verify-token'
+  );
+  expect(back.searchParams.get('nextUrl')).toBe('/workspace/wiki');
+});

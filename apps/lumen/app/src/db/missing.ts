@@ -63,7 +63,14 @@ export function refuseMissingProject(first: Database, folder: string) {
   if (begun(first).includes(basename(folder)) || !names(folder).every((name) => systemFile(name) || beginning(folder, name))) throw new LumenError(PROJECT, 409, databasePath(folder));
 }
 
-export const missingExit = (error: unknown) => error instanceof LumenError && error.code === MAIN ? DATABASE_MISSING_EXIT : 1;
+export function missingExit(error: unknown) {
+  if (!(error instanceof LumenError)) return 1;
+  if (error.code === 'recovery_no_records') return 75;
+  if (error.code === 'recovery_copy_failed') return 76;
+  return error.code === MAIN ? DATABASE_MISSING_EXIT : 1;
+}
+
+export const dataExit = (code: number | null): code is 74 | 75 | 76 => code === DATABASE_MISSING_EXIT || code === 75 || code === 76;
 
 /** For the command line, which has no language of its own. The window of the Mac app says the same, in desktop/main.cjs. */
 export function missingWords(error: LumenError) {

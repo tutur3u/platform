@@ -2,6 +2,7 @@ import type { NextRequest } from 'next/server';
 import type { GuardOptions } from './api-proxy-guard';
 import { verifiedSessionActorEnabled } from './api-proxy-guard-flags';
 import { enforceRequiredMfaRequest } from './required-mfa-runtime';
+import { recheckStoredSession } from './required-mfa-session-state';
 
 /**
  * Verifies account assurance for a proxied API request and returns the
@@ -21,7 +22,7 @@ export async function verifyProxyAssurance(
   let bearerActor: string | null = null;
   let sessionActor: string | null = null;
   if (options.assuranceAuthority === 'web' || trustedBypass)
-    return { response: null, bearerActor, sessionActor };
+    return { response: null, bearerActor, sessionActor, recheck: () => null };
   const response = await enforceRequiredMfaRequest(
     req,
     options.useVerifiedBearerActor
@@ -38,5 +39,11 @@ export async function verifyProxyAssurance(
         }
       : undefined
   );
-  return { response, bearerActor, sessionActor };
+  return {
+    response,
+    bearerActor,
+    sessionActor,
+    /** Run this once the request body has been read. */
+    recheck: () => recheckStoredSession(req),
+  };
 }

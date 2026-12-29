@@ -168,6 +168,9 @@ export function reduceSupabaseSessionValue(raw: string): string | null {
     // supabase-js only treats a stored value as a session when the key is
     // present; an empty refresh token makes any refresh attempt fail closed.
     reduced.refresh_token = '';
+    // With no end time stored, supabase-js never tries that refresh. The access
+    // token works until its own end, which the auth server checks.
+    reduced.expires_at = 0;
     return `${BASE64_PREFIX}${utf8ToBase64Url(JSON.stringify(reduced))}`;
   } catch {
     return null;

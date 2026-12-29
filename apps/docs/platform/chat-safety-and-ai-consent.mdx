@@ -20,12 +20,26 @@ RMIT Val is off by default. Only the packaged shared macOS Canary offers it.
 Nightly, Stable, Trial and development builds exclude it. This choice is separate
 from Mira consent and does not enable Val on web or mobile.
 
-Sign in, open Settings → Labs and accept the current Val notice. A new notice
-version requires fresh consent. Sign-out turns Val off and clears the agreement,
-leaving the saved key alone. If the Mac can neither remove nor replace the
-agreement, it can return after restart for the same account. While the account is
-uncertain, Val pauses without erasing the decision. In AI models and keys,
+A Tuturuuu account is not needed. Open Settings → Labs and accept the current
+Val notice. A new notice version requires fresh consent. In AI models and keys,
 enter your own key.
+
+Without a Tuturuuu account, Val has a signed-out profile on this Mac. Its
+agreement, key and temporary chats are separate from those of every account.
+Nothing moves or is copied between them, and neither falls back to the other's
+key. The signed-out agreement and key stay through a sign-in and sign-out.
+
+| Sign-in | What Val uses |
+|---|---|
+| Signed in | The account's own agreement and key |
+| Signed out | The signed-out profile. Signing out or switching accounts clears the account's agreement. Signing out leaves the account's key alone; another account's sign-in removes it. |
+| Session ended | The signed-out profile. The account's agreement and key wait for its return. |
+| Cannot be read, or its end is unknown | Neither. Val pauses without erasing anything, and Labs offers Retry. |
+
+Each change of profile stops an active request, drops its answer and clears the
+temporary chat. If the Mac can neither remove nor replace an account's agreement,
+it can return after restart for the same account.
+
 The app keeps it encrypted on this Mac with macOS Keychain protection. Loading
 models sends the key directly to RMIT. Turning Val off attempts to delete the
 local key and warns if deletion cannot be confirmed. Local deletion does not
@@ -43,6 +57,8 @@ Regression coverage includes [edition restrictions](https://github.com/tutur3u/p
 [consent and withdrawal](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-agreement.test.ts),
 [Send activation](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/pages-listeners.test.ts),
 [Stop and sign-out](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-actions.test.ts),
+[the signed-out profile](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-signed-out.test.ts),
+[account changes in Settings and Chat](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-account-change.test.ts),
 [direct requests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/val-transport.test.ts)
 and [Chat and Settings feedback](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/pages/test/val-hidden.test.tsx).
 

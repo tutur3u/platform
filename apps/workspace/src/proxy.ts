@@ -5,6 +5,7 @@ import {
   propagateAuthCookies,
 } from '@tuturuuu/auth/proxy';
 import { getSatelliteAppSessionUserFromRequest } from '@tuturuuu/satellite/auth-request';
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { getMalformedSupabaseAuthCookieNames } from '@tuturuuu/supabase/next/proxy';
 import {
@@ -457,18 +458,8 @@ function looksLikeWorkspaceApiKey(token: string): boolean {
   return /^ttr_[A-Za-z0-9_-]+$/.test(token);
 }
 
-function getBearerToken(headers: Headers) {
-  const authHeader = headers.get('authorization')?.trim();
-  if (!authHeader?.toLowerCase().startsWith('bearer ')) {
-    return null;
-  }
-
-  const token = authHeader.slice(7).trim();
-  return token || null;
-}
-
 function hasVerifiableSessionCredential(req: NextRequest) {
-  const bearerToken = getBearerToken(req.headers);
+  const bearerToken = readBearerToken(req.headers);
   return (
     hasSupabaseSessionCookie(req) ||
     (!!bearerToken && looksLikeSupabaseJwt(bearerToken))
@@ -583,12 +574,10 @@ function hasLikelyAuthenticatedApiCredential(req: NextRequest): boolean {
     return true;
   }
 
-  if (!trimmedHeader.toLowerCase().startsWith('bearer ')) {
-    return false;
-  }
-
-  const token = trimmedHeader.slice(7).trim();
-  return looksLikeSupabaseJwt(token) || looksLikeWorkspaceApiKey(token);
+  const token = readBearerToken(req.headers);
+  return (
+    !!token && (looksLikeSupabaseJwt(token) || looksLikeWorkspaceApiKey(token))
+  );
 }
 
 function hasMalformedAuthorizationHeader(req: NextRequest): boolean {
@@ -602,12 +591,7 @@ function hasMalformedAuthorizationHeader(req: NextRequest): boolean {
     return false;
   }
 
-  if (!trimmedHeader.toLowerCase().startsWith('bearer ')) {
-    return true;
-  }
-
-  const token = trimmedHeader.slice(7).trim();
-  return token.length === 0 || /\s/.test(token);
+  return !readBearerToken(req.headers);
 }
 
 function isLikelyBrowserRequest(req: NextRequest): boolean {

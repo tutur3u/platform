@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppCoordinationToken } from '../app-coordination-token';
+import { isMfaSessionProof, mfaProofTime } from '../required-mfa-policy';
 import { createMfaTransfer, readMfaTransfer } from '../required-mfa-transfer';
 
 const proof = {
@@ -16,6 +17,25 @@ describe('MFA proof transfer through caller-controlled metadata', () => {
     expect(readMfaTransfer(token, 'actor', 'mail')).toEqual(proof);
     expect(readMfaTransfer(token, 'victim', 'mail')).toBeNull();
     expect(readMfaTransfer(token, 'actor', 'infra')).toBeNull();
+  });
+  it('carries the time of a phone approval only with its end', () => {
+    const approvedAt = proof.verifiedAt + 1;
+    const approval = { ...proof, approvedAt, expiresAt: approvedAt + 60 };
+    expect(
+      readMfaTransfer(
+        createMfaTransfer('actor', 'mail', approval),
+        'actor',
+        'mail'
+      )
+    ).toEqual(approval);
+    expect(mfaProofTime(approval)).toBe(approvedAt);
+    expect(mfaProofTime(proof)).toBe(proof.verifiedAt);
+    for (const broken of [
+      { ...proof, approvedAt },
+      { ...approval, approvedAt: -1 },
+      { ...approval, approvedAt: approvedAt + 0.5 },
+    ])
+      expect(isMfaSessionProof(broken)).toBe(false);
   });
   it('rejects raw metadata and tokens without the transfer scope', () => {
     expect(readMfaTransfer(proof, 'actor', 'mail')).toBeNull();

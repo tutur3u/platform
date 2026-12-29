@@ -99,7 +99,7 @@ jobs:
 
   check-version-bump:
     needs: [check-ci, verify-source]
-    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
+    if: github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true' && needs.verify-source.outputs.ready == 'true'
     runs-on: ubuntu-latest
     outputs:
       should_release: ${{ steps.check.outputs.should_release }}

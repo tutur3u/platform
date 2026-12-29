@@ -333,8 +333,8 @@ test(
       user_metadata: {},
       created_at: '2026-01-01T00:00:00Z',
     };
-    const sessionCookie = (expiresAt) => {
-      const token = [
+    const sessionToken = (expiresAt) =>
+      [
         b64({ alg: 'HS256', typ: 'JWT' }),
         b64({
           sub: user.id,
@@ -344,8 +344,9 @@ test(
         }),
         'c2lnbmF0dXJl',
       ].join('.');
+    const sessionCookie = (expiresAt) => {
       return `sb-${ref}-auth-token=base64-${b64({
-        access_token: token,
+        access_token: sessionToken(expiresAt),
         refresh_token: 'withheld-refresh',
         provider_token: 'withheld-provider',
         provider_refresh_token: 'withheld-provider-refresh',
@@ -357,13 +358,33 @@ test(
     };
     const foreign =
       '__Host-ttr_session=withheld-handle; finance_filter=withheld-foreign';
+    const expiredAuthorization = `Bearer ${sessionToken(exp - 7200)}`;
+    let rejectedExpiredToken = false;
     let verified = user;
     upstream = (request) => {
       const { pathname } = new URL(request.url);
-      if (pathname === '/auth/v1/user')
+      if (pathname === '/auth/v1/user') {
+        const authorization = request.headers.get('authorization') ?? '';
+        const payload = /^Bearer [^.]+\.([^.]+)\.[^.]+$/u.exec(
+          authorization
+        )?.[1];
+        let expiry;
+        try {
+          expiry = JSON.parse(
+            Buffer.from(payload ?? '', 'base64url').toString()
+          ).exp;
+        } catch {
+          expiry = null;
+        }
+        if (typeof expiry !== 'number' || expiry * 1000 <= Date.now()) {
+          if (authorization === expiredAuthorization)
+            rejectedExpiredToken = true;
+          return Response.json({ code: 'bad_jwt' }, { status: 403 });
+        }
         return verified
           ? Response.json(verified)
           : Response.json({ message: 'invalid' }, { status: 401 });
+      }
       if (pathname === '/rest/v1/workspace_members')
         return Response.json([{ ws_id: workspaceId }]);
       if (pathname === '/auth/v1/token')
@@ -401,6 +422,15 @@ test(
         assert.match(cookies[0], /; Path=\/research(?:;|$)/u);
         assert.match(cookies[0], /; HttpOnly(?:;|$)/iu);
       } else {
+        assert.ok(rejectedExpiredToken, 'auth rejected the expired token');
+        assert.ok([302, 303, 307].includes(response.status), label);
+        assert.equal(
+          new URL(response.headers.get('location'), 'https://tuturuuu.com')
+            .pathname,
+          '/login',
+          label
+        );
+        assert.ok(!calls.some((line) => line.includes('/rest/v1/')), label);
         assert.deepEqual(cookies, [], `${label} writes no cookie`);
       }
       assert.deepEqual(

@@ -18,6 +18,7 @@ const PARTNER = 'https://fysh.example/auth/callback';
 
 const mocks = vi.hoisted(() => ({
   account: { proof: null, status: 'allowed', userId: 'user-1' } as {
+    approvalProof?: unknown;
     proof: unknown;
     status: string;
     userId?: string;
@@ -249,6 +250,34 @@ describe('cross-app return with a maximum second-factor age', () => {
       expect(await mint({ mfaMaxAge: 3600 })).toEqual(refused);
     }
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('hands over a phone approval, which never counts as a recent factor', async () => {
+    mocks.getClaims.mockResolvedValue({
+      data: {
+        claims: {
+          aal: 'aal1',
+          amr: [{ method: 'password', timestamp: NOW - 5 }],
+          session_id: 'session-1',
+          sub: 'user-1',
+        },
+      },
+      error: null,
+    });
+    const approvalProof = {
+      expiresAt: NOW + 600,
+      sessionId: 'phone-session',
+      verifiedAt: NOW - 5,
+    };
+    mocks.account = {
+      approvalProof,
+      proof: null,
+      status: 'allowed',
+      userId: 'user-1',
+    };
+    expect(await mint({ mfaMaxAge: 3600 })).toEqual(refused);
+    expect((await mint({})).status).toBe(200);
+    expect(mintedProof()).toEqual(approvalProof);
   });
 
   it('only ever adds a requirement: the account policy still decides first', async () => {

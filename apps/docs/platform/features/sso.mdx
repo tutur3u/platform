@@ -415,12 +415,14 @@ before the click, and `supabase/tests/sso-remembered-consent.sql` covers the dat
 The consent page's login link carries `mfa=totp` (decision, 2026-11-23). `/login`
 reads two exact hint values, and a hint can only add a requirement:
 
-- `mfa=totp` (SSO consent only): an aal1 session with a verified factor is always
-  challenged, and a mobile approval does not count as the authenticator code, so
-  the challenge hides the approve-on-phone panel.
-- `mfa=required` (the shared auth proxy, Finance and other satellites): an aal1
-  session with a verified factor is challenged, and approve-on-phone stays
-  available, because those surfaces accept a mobile approval.
+- `mfa=totp` (SSO consent, mounted apps and every app on a `*.tuturuuu.com`
+  host, which all read the browser session): an aal1 session with a verified
+  factor is always challenged, and a mobile approval does not count as the
+  authenticator code, so the challenge hides the approve-on-phone panel.
+- `mfa=required` (Web's own pages, and an app on a host outside the shared cookie
+  domain, which gets a session of its own): an aal1 session with a verified factor
+  is challenged, and approve-on-phone stays available, because those surfaces
+  accept a mobile approval.
 
 With no session the visitor signs in first and is then challenged; an account
 without a verified factor keeps today's policy (required enrolment only when the

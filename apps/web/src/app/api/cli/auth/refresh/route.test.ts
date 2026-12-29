@@ -34,15 +34,18 @@ vi.mock('@/lib/app-coordination/session-policy', () => ({
 
 describe('CLI auth refresh route', () => {
   let consoleWarn: ReturnType<typeof vi.spyOn>;
+  let refreshReplayGet: ReturnType<typeof vi.fn>;
   let refreshReplaySet: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'test-secret');
+    refreshReplayGet = vi.fn().mockResolvedValue(null);
     refreshReplaySet = vi.fn().mockResolvedValue('OK');
     vi.mocked(hasUpstashRestEnv).mockReturnValue(true);
     vi.mocked(getUpstashRestRedisClient).mockResolvedValue({
+      get: refreshReplayGet,
       set: refreshReplaySet,
     } as never);
     vi.mocked(createAdminClient).mockResolvedValue({
@@ -235,7 +238,7 @@ describe('CLI auth refresh route', () => {
       name: 'the replay store errors',
       configured: true,
       arrange: () =>
-        refreshReplaySet.mockRejectedValueOnce(new Error('redis unavailable')),
+        refreshReplayGet.mockRejectedValueOnce(new Error('redis unavailable')),
     },
     {
       name: 'production has no replay store',
@@ -263,6 +266,20 @@ describe('CLI auth refresh route', () => {
     expect(createAdminClient).not.toHaveBeenCalled();
   });
 
+  it.each(['replay', 'off'])(
+    'refuses a failed final replay write (%s)',
+    async (family) => {
+      vi.stubEnv('ABUSE_GUARD_FAMILIES', family);
+      vi.stubEnv('TUTURUUU_DEPLOY_ENV', 'production');
+      refreshReplaySet.mockRejectedValueOnce(new Error('write unavailable'));
+      const { refresh } = createCliAppSession({ userId: 'write-failure' });
+      const response = await POST(refreshRequest(refresh.token));
+      expect(refreshReplaySet).toHaveBeenCalledTimes(1);
+      expect(response.status).toBe(503);
+      expect(response.headers.get('Retry-After')).toBe('30');
+    }
+  );
+
   it('refreshes without a replay store only outside production', async () => {
     vi.stubEnv('TUTURUUU_DEPLOY_ENV', 'development');
     vi.mocked(hasUpstashRestEnv).mockReturnValue(false);
@@ -286,7 +303,7 @@ describe('CLI auth refresh route', () => {
   it('fails closed when the guard store owns replay fences and errors', async () => {
     // Assigning the family with no usable store configuration selects `off`.
     vi.stubEnv('ABUSE_GUARD_FAMILIES', 'replay');
-    refreshReplaySet.mockRejectedValueOnce(new Error('guard unavailable'));
+    refreshReplayGet.mockRejectedValueOnce(new Error('guard unavailable'));
     const oldSession = createCliAppSession({
       email: 'agent@example.com',
       userId: 'user-1',

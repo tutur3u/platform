@@ -13,7 +13,8 @@ function chatAccount(
   changed: () => void,
   changing: () => void,
   settledAgain: () => void,
-  onExpiry?: (until: number) => void
+  onExpiry?: (until: number) => void,
+  bindRetry?: (retry: () => void) => void
 ) {
   const { cookies } = session.fromPartition(SESSION_PARTITION);
   let person: string | null | undefined;
@@ -33,6 +34,7 @@ function chatAccount(
       changed();
     },
   });
+  bindRetry?.(() => signIn.retry());
   cookies.on('changed', (_event, cookie) => signIn.changed(cookie));
   return () => person;
 }
@@ -45,6 +47,7 @@ export function keptForAccount(host: {
   changing?(): void;
   renewed?(): void;
   onExpiry?(until: number): void;
+  bindRetry?(retry: () => void): void;
   restart?: KeptHost['restart'];
 }): KeptText {
   const kept = new KeptText({
@@ -56,7 +59,8 @@ export function keptForAccount(host: {
       },
       () => host.changing?.(),
       () => host.renewed?.(),
-      host.onExpiry
+      host.onExpiry,
+      host.bindRetry
     ),
     isOpen: () => !isLocked(),
   });
