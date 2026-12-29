@@ -75,8 +75,15 @@ function ios() {
   return {
     async start() {
       simctl(['bootstatus', phone.udid, '-b'], 600_000);
-      simctl(['install', phone.udid, build], 180_000);
-      simctl(['launch', phone.udid, APP], 180_000);
+      // A simulator that has just started can get stuck on its first install.
+      const install = () => simctl(['install', phone.udid, build], 300_000);
+      try {
+        install();
+      } catch (error) {
+        console.log(`Install again: ${error.message}`);
+        install();
+      }
+      simctl(['launch', phone.udid, APP], 300_000);
     },
     async stop() {
       simctl(['terminate', phone.udid, APP]);
