@@ -10,6 +10,7 @@
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "5.1.2",
     "acorn": "8.19.0",
+    "cf": "1.4.0",
     "e2e": "^0.24.0",
     "fast-check": "4.11.0",
     "lucide-static": "^1.61.0",
@@ -84,7 +85,7 @@
     "unzipper": "0.12.5",
     "plist": "5.2.2"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "private": true,
   "scripts": {
     "clean": "rm -rf bun.lock && find . -name node_modules -prune -o \\( -name .next -o -name .turbo \\) -type d -exec rm -rf {} + && bunx npkill --delete-all -y",

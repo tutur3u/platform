@@ -207,7 +207,7 @@ test('a page can’t hand in a key, and gets none', async (t) => {
 test('nothing about keys happens without a click', async (t) => {
   const { call, changesSent, now, table } = await aModelsApp(t);
   now.clicked = false;
-  for (const name of table.names.filter((one) => one !== 'models.state'))
+  for (const name of table.names.filter((one) => one !== 'models.local'))
     assert.equal(await call(name, ADD), 'failed', name);
   assert.deepEqual([now.windows, now.removals, changesSent()], [[], [], []]);
   assert.deepEqual(table.asks, ['keys.add', 'keys.remove']);
@@ -451,4 +451,38 @@ test('the question before a key goes says what it does, and Return says no', () 
   assert.match(vi.detail, /Mặc định/);
   assert.match(vi.detail, /mọi dự án Lumen dùng khóa đó/);
   assert.doesNotMatch(vi.detail, /chưa dùng được/);
+});
+
+test('passive model metadata never discovers providers or opens a key', async (t) => {
+  const { call, heard, now } = await aModelsApp(t);
+  now.clicked = false;
+  const { value } = await call('models.local');
+  assert.equal(value.discoveryPending, true);
+  assert.deepEqual(value.models, []);
+  assert.equal(value.providers[0].keys[0].state, 'saved');
+  assert.equal(await call('models.state'), 'failed');
+  assert.deepEqual(heard.map(({ url }) => url).sort(), [
+    '/api/keys',
+    '/api/meta',
+    '/api/mind/status',
+    '/api/settings',
+  ]);
+  assert.deepEqual(now.windows, []);
+  assert.equal(now.starts, 0);
+});
+
+test('even a deliberate check skips discovery when AI is off', async (t) => {
+  const { call, heard, say } = await aModelsApp(t);
+  say.ask = 'off';
+  assert.equal((await call('models.state')).value.isOff, true);
+  assert.ok(!heard.some(({ url }) => url === '/api/models/choices'));
+});
+
+test('adding a first key while off does not discover providers', async (t) => {
+  const { call, heard, now, say } = await aModelsApp(t);
+  say.ask = 'off';
+  say.openai.active = null;
+  assert.deepEqual(await call('keys.add', ADD), { code: 'turned_off' });
+  assert.ok(!heard.some(({ url }) => url === '/api/models/choices'));
+  assert.deepEqual(now.windows, []);
 });

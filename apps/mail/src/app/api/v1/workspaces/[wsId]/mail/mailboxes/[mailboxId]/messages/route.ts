@@ -65,6 +65,18 @@ export async function POST(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    if (message.status === 'failed') {
+      return NextResponse.json(
+        { error: 'Message was not sent', code: 'MAIL_DELIVERY_REJECTED' },
+        { status: 422 }
+      );
+    }
+    if (message.status !== 'sent') {
+      return NextResponse.json(
+        { error: 'Mail delivery could not be confirmed' },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ message });
   });
 }

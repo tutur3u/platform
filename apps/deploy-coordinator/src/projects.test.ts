@@ -114,7 +114,7 @@ describe('project catalog', () => {
         const file = typeof rule === 'string' ? rule : rule.reusable;
         const source = read(file);
         if (project.mainWorkflowRun) {
-          expect(['discord-modal', 'database']).toContain(project.id);
+          expect(project.id).toBe('discord-modal');
           expect(source).toContain('workflow_run:');
           expect(source).toContain("github.ref == 'refs/heads/main'");
           expect(source).toContain('mode: enforce');
@@ -132,6 +132,7 @@ describe('project catalog', () => {
             expect([
               'coordination',
               'cron-control',
+              'database',
               'desktop-beta',
               'devbox-control',
               'drive',

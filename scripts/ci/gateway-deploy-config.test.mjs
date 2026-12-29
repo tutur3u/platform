@@ -14,6 +14,7 @@ import test from 'node:test';
 import {
   assertServingGateway,
   captureGatewaySettings,
+  checkFamilySecrets,
   deployConfig,
   familySpec,
   gatewayFamilies,
@@ -677,4 +678,48 @@ test('sets the Start phase list from the deploy environment', () => {
     () => phased('ui-docs', activatedFamilies, env),
     /not an enabled Start phase/
   );
+});
+
+test('family secrets use the gateway CLI and require every declared name', () => {
+  const spec = { worker: 'example-family', required: ['FIRST', 'SECOND'] };
+  checkFamilySecrets(spec, (file, args, { cwd }) => {
+    assert.equal(file, join(cwd, 'node_modules/.bin/cf'));
+    assert.equal(
+      cwd,
+      fileURLToPath(new URL('../../apps/gateway', import.meta.url))
+    );
+    assert.deepEqual(args, [
+      'workers',
+      'secrets',
+      'list',
+      '--worker',
+      spec.worker,
+    ]);
+    return { status: 0, stdout: '[{"name":"SECOND"},{"name":"FIRST"}]' };
+  });
+  assert.throws(
+    () =>
+      checkFamilySecrets(spec, () => ({
+        status: 0,
+        stdout: '[{"name":"FIRST"}]',
+      })),
+    /missing a required secret/
+  );
+});
+
+test('even a family without required secrets needs a valid inventory', () => {
+  const spec = { worker: 'example-family', required: [] };
+  checkFamilySecrets(spec, () => ({ status: 0, stdout: '[]' }));
+  for (const result of [
+    { status: 1, stdout: '[]' },
+    { status: null, stdout: '[]' },
+    { status: 0, stdout: 'private-output' },
+    { status: 0, stdout: '{"result":[]}' },
+    { status: 0, stdout: '[{}]' },
+  ]) {
+    assert.throws(
+      () => checkFamilySecrets(spec, () => result),
+      /^Error: example-family: (invalid secret inventory|secret inventory failed)$/
+    );
+  }
 });

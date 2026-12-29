@@ -1,3 +1,4 @@
+import { markingReady } from '@/lib/marking-ready';
 import {
   getTeachActorWorkspaceUserId,
   requireTeachWorkspaceAccess,
@@ -7,6 +8,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
+import { TEACH_MARKING } from '@/lib/teach-course-request';
 
 const RouteParamsSchema = z.object({
   courseId: z.guid(),
@@ -16,19 +18,38 @@ const RouteParamsSchema = z.object({
 const CreateIndicatorSchema = z.object({
   factor: z.number().positive().optional(),
   is_weighted: z.boolean().optional(),
-  name: z.string().trim().min(1).max(255),
+  name: z.string().trim().min(1).max(128),
   unit: z.string().trim().max(64).optional(),
 });
 
 const UpdateIndicatorValuesSchema = z
   .array(
-    z.object({
-      indicator_id: z.guid(),
-      user_id: z.guid(),
-      value: z.number().nullable(),
-    })
+    z
+      .object({
+        feedback: z
+          .string()
+          .trim()
+          .max(2000)
+          .transform((text) => text || null)
+          .nullable()
+          .optional(),
+        indicator_id: z.guid(),
+        user_id: z.guid(),
+        value: z.number().nullable().optional(),
+      })
+      .refine(
+        (entry) => entry.value !== undefined || entry.feedback !== undefined
+      )
   )
-  .max(500);
+  .max(500)
+  .refine(
+    (entries) =>
+      new Set(entries.map((entry) => `${entry.user_id}:${entry.indicator_id}`))
+        .size === entries.length
+  );
+
+const PAGE_SIZE = 1000;
+const REMOVED_DAYS = 30;
 
 type UpdateIndicatorValue = z.infer<typeof UpdateIndicatorValuesSchema>[number];
 type IndicatorValueTargetValidationIssue = 'invalid-indicator' | 'invalid-user';
@@ -87,6 +108,47 @@ async function validateIndicatorValueTargets({
   return null;
 }
 
+/** Every mark of a class; the API answers at most `PAGE_SIZE` rows at once. */
+async function listMarks(
+  db: TypedSupabaseClient,
+  courseId: string,
+  ready: boolean
+) {
+  const marks: {
+    feedback: string | null;
+    indicator_id: string;
+    user_id: string;
+    value: number | null;
+  }[] = [];
+  for (;;) {
+    const query = ready
+      ? db.schema('private').rpc('read_teach_marks', { p_group_id: courseId })
+      : db
+          .from('user_indicators')
+          .select(
+            'user_id, indicator_id, value, user_group_metrics!inner(group_id)'
+          )
+          .eq('user_group_metrics.group_id', courseId);
+    const { data, error } = await query
+      .order('user_id')
+      .order('indicator_id')
+      .range(marks.length, marks.length + PAGE_SIZE - 1);
+    if (error) return { data: null, error };
+    marks.push(
+      ...data.map((row) => ({
+        feedback:
+          'feedback' in row && typeof row.feedback === 'string'
+            ? row.feedback
+            : null,
+        indicator_id: row.indicator_id,
+        user_id: row.user_id,
+        value: row.value,
+      }))
+    );
+    if (data.length < PAGE_SIZE) return { data: marks, error: null };
+  }
+}
+
 export const GET = withSessionAuth(
   async (
     _request,
@@ -122,18 +184,28 @@ export const GET = withSessionAuth(
       );
     }
 
-    const [metricsResult, valuesResult] = await Promise.all([
+    const ready = await markingReady(access.sbAdmin);
+    const canDelete = ready && access.can('delete_user_groups_scores');
+    const [metricsResult, valuesResult, removedResult] = await Promise.all([
       access.sbAdmin
         .from('user_group_metrics')
         .select('id, name, factor, unit, is_weighted, created_at')
         .eq('group_id', parsedParams.data.courseId)
         .order('created_at', { ascending: true }),
-      access.sbAdmin
-        .from('user_indicators')
-        .select(
-          'user_id, indicator_id, value, user_group_metrics!inner(group_id)'
-        )
-        .eq('user_group_metrics.group_id', parsedParams.data.courseId),
+      listMarks(access.sbAdmin, parsedParams.data.courseId, ready),
+      canDelete
+        ? access.sbAdmin
+            .schema('private')
+            .from('removed_user_group_metrics')
+            .select('id, name, removed_at')
+            .eq('group_id', parsedParams.data.courseId)
+            .gte(
+              'removed_at',
+              new Date(Date.now() - REMOVED_DAYS * 86_400_000).toISOString()
+            )
+            .order('removed_at', { ascending: false })
+            .limit(50)
+        : { data: [], error: null },
     ]);
 
     if (metricsResult.error) {
@@ -156,13 +228,25 @@ export const GET = withSessionAuth(
       );
     }
 
+    if (removedResult.error) {
+      console.error('Failed to fetch removed Teach indicators', {
+        error: removedResult.error,
+      });
+      return NextResponse.json(
+        { message: 'Error fetching removed indicators' },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json({
       indicators: metricsResult.data ?? [],
-      values: (valuesResult.data ?? []).map((value) => ({
-        indicator_id: value.indicator_id,
-        user_id: value.user_id,
-        value: value.value,
-      })),
+      permissions: {
+        create: access.can('create_user_groups_scores'),
+        delete: canDelete,
+        update: ready && access.can('update_user_groups_scores'),
+      },
+      removed: removedResult.data,
+      values: valuesResult.data,
     });
   },
   {
@@ -348,14 +432,31 @@ export const PATCH = withSessionAuth(
       wsId: access.normalizedWsId,
     });
 
-    const { error } = await access.sbAdmin.from('user_indicators').upsert(
-      parsedBody.data.map((value) => ({
-        creator_id: actorId,
-        indicator_id: value.indicator_id,
-        user_id: value.user_id,
-        value: value.value,
-      }))
+    const hasFeedback = parsedBody.data.some(
+      (row) => row.feedback !== undefined
     );
+    if (hasFeedback && !(await markingReady(access.sbAdmin))) {
+      return NextResponse.json(
+        { message: 'Feedback unavailable' },
+        { status: 404 }
+      );
+    }
+    // Score-only writes keep the old endpoint during either rollout order.
+    const { error } = hasFeedback
+      ? await access.sbAdmin.schema('private').rpc('save_teach_marks', {
+          p_actor: actorId,
+          p_ws_id: access.normalizedWsId,
+          p_group_id: parsedParams.data.courseId,
+          p_changes: parsedBody.data,
+        })
+      : await access.sbAdmin.from('user_indicators').upsert(
+          parsedBody.data.map(({ indicator_id, user_id, value }) => ({
+            indicator_id,
+            user_id,
+            value,
+            creator_id: actorId,
+          }))
+        );
 
     if (error) {
       console.error('Failed to save Teach indicator values', { error });
@@ -367,8 +468,5 @@ export const PATCH = withSessionAuth(
 
     return NextResponse.json({ message: 'success' });
   },
-  {
-    allowAppSessionAuth: { targetApp: 'teach' },
-    rateLimit: { maxRequests: 60, windowMs: 60000 },
-  }
+  TEACH_MARKING
 );

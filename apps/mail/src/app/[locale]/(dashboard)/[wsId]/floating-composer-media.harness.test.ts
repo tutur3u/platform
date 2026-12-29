@@ -50,6 +50,7 @@ const WORKLOAD = {
 };
 
 const api = vi.hoisted(() => ({
+  copy: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
@@ -64,7 +65,7 @@ const probe = vi.hoisted(() => ({
 vi.mock('@tuturuuu/internal-api', () => ({
   createMailDraft: api.create,
   updateMailDraft: api.update,
-  copyMailDraftAttachments: vi.fn(),
+  copyMailDraftAttachments: api.copy,
   deleteMailDraftAttachment: api.remove,
   uploadMailDraftAttachment: api.upload,
 }));
@@ -412,7 +413,7 @@ function summarize(runs: RunResult[]) {
   };
 }
 
-describe.skipIf(!enabled)('compose media before/after harness', () => {
+describe('compose media before/after harness', () => {
   beforeAll(() => {
     Object.defineProperty(Range.prototype, 'getClientRects', {
       configurable: true,
@@ -436,7 +437,69 @@ describe.skipIf(!enabled)('compose media before/after harness', () => {
   afterAll(() => vi.useRealTimers());
   afterEach(() => cleanup());
 
-  it(
+  it('keeps an inline upload and typed text during a refused draft copy', async () => {
+    installUploadMock();
+    const image = {
+      id: 'old',
+      filename: 'first.png',
+      contentId: 'one@example.test',
+      contentType: 'image/png',
+      disposition: 'inline' as const,
+      sizeBytes: 32,
+      protectedUrl: null,
+    };
+    const send = vi.fn().mockRejectedValueOnce(
+      Object.assign(new Error('Refused'), {
+        status: 422,
+        code: 'MAIL_DELIVERY_REJECTED',
+      })
+    );
+    api.create.mockResolvedValue({ message: { id: 'fresh' } });
+    api.update.mockImplementation((_w, _m, id) =>
+      Promise.resolve({ message: { id } })
+    );
+    api.copy.mockResolvedValue({ attachments: [{ ...image, id: 'copied' }] });
+    render(
+      h(FloatingComposer, {
+        initialDraft: {
+          ...initialDraft,
+          attachments: [image],
+          bodyHtml:
+            '<p>Start<img src="/api/v1/workspaces/personal/mail/mailboxes/mailbox/drafts/draft/attachments/old"></p>',
+        },
+        mailboxes: [mailbox],
+        onOpenChange: vi.fn(),
+        onSend: send,
+        open: true,
+        selectedMailboxId: mailbox.id,
+        sending: false,
+        workspaceId: 'personal',
+      })
+    );
+    await flushMicrotasks();
+    const editor = probe.editor as Editor;
+    const submit = async () => {
+      fireEvent.click(screen.getByText('send'));
+      await flushMicrotasks();
+    };
+    await submit();
+    expect(send).toHaveBeenCalledOnce();
+    pick('insert_images', [file('second.png', 'image/png')]);
+    await flushMicrotasks();
+    expect(api.copy).toHaveBeenCalledOnce();
+    expect(editor.getHTML()).toContain('/fresh/attachments/copied');
+    act(() => {
+      editor.commands.insertContent('writing');
+    });
+    await release();
+    expect(editor.getHTML()).toContain('/fresh/attachments/att-1');
+    await submit();
+    const html = send.mock.calls[1]?.[1].bodyHtml;
+    expect(html).toContain('writing');
+    expect(html).toContain('/fresh/attachments/copied');
+    expect(html).toContain('/fresh/attachments/att-1');
+  });
+  it.skipIf(!enabled)(
     'measures typing latency and editor renders under delayed uploads',
     { timeout: 300_000 },
     async () => {

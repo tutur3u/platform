@@ -20,7 +20,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test"
   },
-  "packageManager": "bun@1.4.1",
+  "packageManager": "bun@1.5.0",
   "portless": {
     "name": "tanstack.tuturuuu",
     "script": "dev:app"

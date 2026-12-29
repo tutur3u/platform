@@ -100,6 +100,7 @@ export const SERVING_WORKERS = {
     // The switchboard entry that builds this app; it holds publication too.
     buildWorkflow: 'infrastructure-cloudflare.yaml',
     mainOnlyBuild: true,
+    releaseTagScope: 'admin',
     unreadableLiveBaseline: {
       versionId: 'ca9781f2-f872-40e6-8706-9fa2330fd340',
       commit: '7254b8d502c2bdb026623537a12508eb5595a23a',
@@ -192,19 +193,24 @@ export function appConfig(app) {
  * The policy hold for one serving app: its own production workflow name, plus
  * the switchboard entry of the workflow that builds it when that differs
  * (its `buildWorkflow`). An app whose build seals
- * its production artifact only on main is held on any other ref.
+ * on main may also seal a scope-matched tag through release-tag-trust.
  */
 export function servingPublicationHold(
   app,
   { productionPublicationHold, switchboardHold },
-  { ref, config = SERVING_WORKERS[app] } = {}
+  { ref, source, config = SERVING_WORKERS[app] } = {}
 ) {
+  const releaseTag =
+    config?.releaseTagScope === app &&
+    typeof source === 'string' &&
+    SHA.test(source) &&
+    ref === 'refs/tags/release/' + app + '/' + source.slice(0, 12);
   return (
     productionPublicationHold(`${app}-cloudflare.yaml`) ??
     (config?.buildWorkflow
       ? switchboardHold(config.buildWorkflow)
       : undefined) ??
-    (config?.mainOnlyBuild && ref !== 'refs/heads/main'
+    (config?.mainOnlyBuild && ref !== 'refs/heads/main' && !releaseTag
       ? `held: ${app} seals its production artifact only on main`
       : undefined)
   );

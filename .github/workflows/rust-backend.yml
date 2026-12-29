@@ -161,7 +161,7 @@ jobs:
       - name: Setup bun
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.1
+          bun-version: 1.5.0
 
       - name: Use Node.js 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -301,7 +301,7 @@ jobs:
               echo "Use Environment secrets for secrets and Environment variables for non-secret identifiers."
               echo "CLOUDFLARE_API_TOKEN must be a Cloudflare API token scoped to this account with Workers Scripts edit access."
               echo "CLOUDFLARE_ACCOUNT_ID should be stored as a GitHub Environment variable; a secret with the same name is accepted only as a fallback."
-              echo "Worker runtime secrets are stored in Cloudflare, not GitHub. The deploy jobs check them with wrangler secret list before uploading."
+              echo "Worker runtime secrets are stored in Cloudflare, not GitHub. The deploy jobs check them with cf workers secrets list before uploading."
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -333,7 +333,7 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.1
+          bun-version: 1.5.0
 
       - name: Use Node.js 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -346,6 +346,7 @@ jobs:
       - name: Check Cloudflare deployment config
         run: node scripts/check-cloudflare-workers.js
 
+      - run: node --test scripts/ci/preview-worker-secrets.test.mjs
       - name: Check selected Worker secrets
         id: worker-secrets
         shell: bash
@@ -366,50 +367,23 @@ jobs:
             local worker_name="$3"
             local config_path="$4"
             local required_json="$5"
-            local secrets_file="$RUNNER_TEMP/${key}-worker-secrets.json"
             local missing_file="$RUNNER_TEMP/${key}-missing-secrets.txt"
-            local list_failed=false
-
-            case "$config_path" in
-              apps/backend/wrangler.jsonc)
-                bun wrangler secret list --config apps/backend/wrangler.jsonc --format json > "$secrets_file" || list_failed=true
-                ;;
-              apps/tanstack-web/wrangler.jsonc)
-                bun wrangler secret list --config apps/tanstack-web/wrangler.jsonc --format json > "$secrets_file" || list_failed=true
-                ;;
-              *)
-                echo "::error title=Invalid Worker config::Unexpected Worker config path ${config_path}."
-                return 1
-                ;;
+            case "$config_path:$worker_name" in
+              apps/backend/wrangler.jsonc:tuturuuu-backend|apps/tanstack-web/wrangler.jsonc:tuturuuu-tanstack-web) ;;
+              *) return 1 ;;
             esac
 
-            if [ "$list_failed" = "true" ]; then
-              echo "::warning title=action_required: ${label} Worker secret preflight unavailable::Wrangler could not list secret names for ${worker_name}. Check CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, account access, and that the Worker exists."
+            if ! node scripts/ci/preview-worker-secrets.mjs "$worker_name" "$required_json" "$missing_file"; then
+              echo "::warning title=action_required: ${label} Worker secret preflight unavailable::cf could not list secret names for ${worker_name}. Check CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN, account access, and that the Worker exists."
               {
                 echo "## action_required: ${label} Worker secret preflight unavailable"
                 echo
-                echo "Wrangler could not list secret names for \`${worker_name}\` using \`${config_path}\`."
+                echo "cf could not list secret names for \`${worker_name}\` using \`${config_path}\`."
                 echo "Confirm the \`cloudflare-workers-preview\` GitHub Environment has \`CLOUDFLARE_API_TOKEN\` and \`CLOUDFLARE_ACCOUNT_ID\`, the token can read Workers scripts in the account, and the Worker exists in that Cloudflare account."
-                echo "Set GitHub values in repository Settings -> Environments -> cloudflare-workers-preview. Set Worker runtime secrets in Cloudflare with \`bun wrangler secret put <NAME> --config ${config_path}\`."
+                echo "Set GitHub values in repository Settings -> Environments -> cloudflare-workers-preview. Set runtime secrets in the selected Worker’s Cloudflare dashboard."
               } >> "$GITHUB_STEP_SUMMARY"
               return 1
             fi
-
-            node - "$secrets_file" "$required_json" "$missing_file" <<'NODE'
-          const fs = require('node:fs');
-          const [, , secretsFile, requiredJson, missingFile] = process.argv;
-          const actualSecrets = JSON.parse(fs.readFileSync(secretsFile, 'utf8'));
-          const requiredSecrets = JSON.parse(requiredJson);
-          const actualNames = new Set(
-            actualSecrets
-              .map((secret) =>
-                typeof secret === 'string' ? secret : secret?.name
-              )
-              .filter(Boolean)
-          );
-          const missing = requiredSecrets.filter((name) => !actualNames.has(name));
-          fs.writeFileSync(missingFile, missing.join('\n'));
-          NODE
 
             if [ -s "$missing_file" ]; then
               local missing_csv
@@ -424,11 +398,7 @@ jobs:
                   echo "- \`${secret_name}\`"
                 done < "$missing_file"
                 echo
-                echo "Configure them in Cloudflare from a trusted shell authenticated to the correct account; Wrangler prompts for values and the workflow never prints secret values:"
-                while IFS= read -r secret_name; do
-                  [ -n "$secret_name" ] || continue
-                  echo "- \`bun wrangler secret put ${secret_name} --config ${config_path}\`"
-                done < "$missing_file"
+                echo "Configure the missing names in the selected Worker’s Cloudflare dashboard."
               } >> "$GITHUB_STEP_SUMMARY"
               return 1
             fi
@@ -488,7 +458,7 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.1
+          bun-version: 1.5.0
 
       - name: Use Node.js 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -542,7 +512,7 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.1
+          bun-version: 1.5.0
 
       - name: Use Node.js 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -589,7 +559,7 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.1
+          bun-version: 1.5.0
 
       - name: Use Node.js 24
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

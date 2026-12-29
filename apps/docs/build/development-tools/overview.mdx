@@ -260,12 +260,10 @@ The required gate remains `tsc` 7.0.2, including `run-tsc-build.js` and its
 cache invalidation. PR #6468 supplies optional tsrs 7.1-dev shadow/advisory pre-push
 comparison; it is not the required CI baseline. Keep both until a replacement
 proves all existing semantics. Do not remove TypeScript: declaration producers
-and editor tooling still require it. Bun 1.4.4 reports TypeScript 7.0.2 through
-`bun -p process.versions.typescript`, matching the repository compiler version.
-It embeds its own compiler and standard library; matching versions alone is not
-proof of diagnostic or build equivalence. The repository Bun pin remains owned
-by the separate Bun upgrade/security lane; this change does not update it.
-Native execution requires Bun 1.4.4, while `validate` works with the existing pin. See [Bun's native checker](https://bun.sh/docs/runtime/check).
+and editor tooling still require it. The native checker requires Bun 1.5.0.
+Inspect its embedded compiler with `bun -p process.versions.typescript`.
+A matching compiler version alone cannot establish diagnostic or build
+equivalence. See [Bun's native checker](https://bun.sh/docs/runtime/check).
 
 There are 89 root/workspace manifests; only the root defined `check` before
 the rename. Active scripts invoke `tsc` from TypeScript 7.0.2, often through

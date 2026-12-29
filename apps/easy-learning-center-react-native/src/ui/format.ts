@@ -47,6 +47,14 @@ const formatDay = (
 export const formatShortDay = (value: Day, language: Language): string =>
   formatDay(value, language, { day: 'numeric', month: 'short' });
 
+/** A day with its short weekday, for a line in a list. */
+export const formatListDay = (value: Day, language: Language): string =>
+  formatDay(value, language, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+
 /** A day with its weekday, as on a class page. */
 export const formatWeekday = (value: Day, language: Language): string =>
   formatDay(value, language, {

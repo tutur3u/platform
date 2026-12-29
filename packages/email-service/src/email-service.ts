@@ -210,6 +210,7 @@ export class EmailService {
 
         return {
           success: false,
+          deliveryOutcome: 'rejected',
           error: 'Rate limit exceeded',
           rateLimitInfo: {
             allowed: false,
@@ -273,6 +274,7 @@ export class EmailService {
 
         return {
           success: false,
+          deliveryOutcome: 'rejected',
           error: rateLimitResult.reason || 'Rate limit exceeded',
           rateLimitInfo: rateLimitResult,
           auditId: auditId || undefined,
@@ -355,6 +357,7 @@ export class EmailService {
 
       return {
         success: false,
+        deliveryOutcome: 'rejected',
         error: 'All recipients blocked or rate limited',
         blockedRecipients,
         auditId: auditId || undefined,
@@ -388,6 +391,7 @@ export class EmailService {
       }
       return {
         success: false,
+        deliveryOutcome: 'rejected',
         error: reservation.rateLimit.reason,
         rateLimitInfo: reservation.rateLimit,
         auditId: auditId || undefined,

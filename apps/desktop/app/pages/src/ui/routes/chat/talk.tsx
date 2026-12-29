@@ -18,7 +18,7 @@ import { ArrowDown, CircleAlert, WifiOff } from '@tuturuuu/icons/lucide';
 import { LumenLogo } from '../../components/lumen-logo';
 import { useI18n } from '../../i18n';
 import { useExpandedActivity } from './activity-line';
-import { chatKeys, chatQuery, modelsQuery, newChat } from './calls';
+import { beginChat, chatKeys, chatQuery, modelsQuery, preferredQuery } from './calls';
 import { firstChoice, isSame, shortName } from './choose';
 import { Composer, MOST } from './composer';
 import { IconButton } from './copy-button';
@@ -31,7 +31,7 @@ import { replyDraft } from './reply';
 import { SearchLine } from './search-line';
 import { turnsShown } from './turns-shown';
 import type { Chosen, Source, Turn } from './types';
-import { useAnswer } from './use-answer';
+import { arrived, awaitingReview, remember, rememberUnknown, useAnswer } from './use-answer';
 import { useWhy } from './why';
 import './chat.css';
 
@@ -83,7 +83,7 @@ export function Talk({
   const box = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   /** Made for the first question. When that question was refused, the next one uses it. */
-  const made = useRef<string>(undefined);
+  const made = useRef<{ chat: string; seen: string }>(undefined);
   const draft = () => drafts.of(chat);
   const { text, isUnsaved, isAside } = useSyncExternalStore(
     drafts.subscribe,
@@ -104,13 +104,13 @@ export function Talk({
   );
   const open = useQuery({ ...chatQuery(chat ?? ''), enabled: Boolean(chat) });
   const models = useQuery(modelsQuery);
+  const preferred = useQuery(preferredQuery);
   const expanded = useExpandedActivity();
   const answer = useAnswer(chat);
   const { pending } = answer;
   const samples =
     models.error instanceof ApiError &&
     models.error.code === 'not_with_samples';
-  const model = firstChoice(models.data, picked, open.data?.thread);
   const list = models.data?.models ?? [];
   const called = (used: { provider: string; model: string }) => {
     const known = list.find((item) => isSame(item, used));
@@ -121,7 +121,10 @@ export function Talk({
     picked ??
     (lastProvider && lastModel
       ? { provider: lastProvider, model: lastModel }
-      : undefined);
+      : preferred.data ?? undefined);
+  const model = before
+    ? list.find((item) => isSame(item, before) && (!picked || item.place === picked.place))
+    : firstChoice(models.data && { ...models.data, usual: null }, null, undefined);
   /** What was used before and isn't there now, or runs somewhere else now. It is never replaced quietly. */
   const gone = !model && models.data && before ? called(before) : undefined;
   const isCut = model?.place === 'cloud' && !isOnLine;
@@ -161,38 +164,58 @@ export function Talk({
   );
 
   async function send(question: string, replace?: string) {
-    if (sending || !models.data) return;
-    if (!model) return setChoosing(true);
+    if (sending || awaitingReview(pending)) return;
     if (isCut) return;
     setNotice('');
     setSending(true);
     atEnd.current = true;
     const person = drafts.person();
     try {
-      const id = chat ?? (made.current ??= (await newChat(client)).id);
-      const { seen } =
-        chat && open.data
-          ? open.data
-          : await client.fetchQuery({ ...chatQuery(id), staleTime: 0 });
-      if (person !== drafts.person()) return;
-      if (!replace) drafts.hold(chat, question, person);
-      const code = await answer.send({
-        chat: id,
+      const input = {
         question,
-        replace,
-        seen,
         locale: language,
-        provider: model.provider,
-        model: model.model,
-        place: model.place,
-        search: models.data.search.place,
-      });
+        picked: picked && {
+          provider: picked.provider,
+          model: picked.model,
+          place: picked.place,
+        },
+      };
+      if (chat && !open.data) {
+        void open.refetch();
+        setNotice(t('chat.app.stale'));
+        return;
+      }
+      if (!replace) drafts.hold(chat, question, person);
+      let id: string;
+      let code: string | undefined;
+      const existing = chat && open.data ? { chat, seen: open.data.seen } : made.current;
+      if (existing) {
+        id = existing.chat;
+        code = await answer.send({ ...input, ...existing, replace, resolve: true });
+      } else {
+        try {
+          const result = await beginChat(input);
+          if (person !== drafts.person()) return;
+          id = result.chat;
+          made.current = { chat: id, seen: result.seen };
+          code = result.code;
+          if (result.run) remember(id, question);
+          void client.invalidateQueries({ queryKey: chatKeys.lists });
+          void client.invalidateQueries({ queryKey: chatKeys.running });
+        } catch (error) {
+          if (person === drafts.person()) drafts.putBack(chat, question, person);
+          void client.invalidateQueries({ queryKey: chatKeys.lists });
+          throw error;
+        }
+      }
       if (person !== drafts.person()) return;
       if (code === undefined || code === 'unknown') {
         if (code === undefined) setEdited(undefined);
         // Nobody knows yet whether it was taken, so its words stay with its chat.
-        if (code === 'unknown' && !replace && !chat)
+        if (code === 'unknown' && !replace && !chat) {
+          rememberUnknown(id, question);
           drafts.hold(id, question, person);
+        }
         if (!replace && (code === undefined || !chat))
           drafts.release(chat, person);
         if (!chat) onOpen(id);
@@ -201,11 +224,14 @@ export function Talk({
       // Nothing was asked, so the words go back into the field.
       if (!replace) drafts.putBack(chat, question, person);
       if (code === 'stale') {
+        made.current = undefined;
         setNotice(t('chat.app.stale'));
         await client.invalidateQueries({ queryKey: chatKeys.chat(id) });
       } else if (code !== 'cancelled') setNotice(why(new ApiError(code)));
-      if (code === 'place_changed' || code === 'search_changed')
-        void models.refetch();
+      if (code === 'place_changed') {
+        setNotice(t('chat.app.noneChosen'));
+        void preferred.refetch();
+      }
     } catch (error) {
       setNotice(why(error));
     } finally {
@@ -219,10 +245,8 @@ export function Talk({
     const person = drafts.person();
     try {
       const now = await client.fetchQuery({ ...chatQuery(chat), staleTime: 0 });
-      const isThere = now.turns.some(
-        (turn) =>
-          turn.question === question && !turns.some(({ id }) => id === turn.id)
-      );
+      if (person !== drafts.person()) return;
+      const isThere = arrived(pending, turns, now.turns);
       if (question && !isThere) drafts.putBack(chat, question, person);
       else drafts.release(chat, person);
       answer.forget();
@@ -237,15 +261,20 @@ export function Talk({
     []
   );
   const busy = Boolean(pending && pending.failed === undefined);
-  const canAsk = !pending && Boolean(model) && !samples;
+  const canAsk = !pending && !samples;
   const editedAt = edited ? turns.findIndex(({ id }) => id === edited.id) : -1;
   const over = text.trim().length - MOST;
   const here = list.find(({ place }) => place === 'device');
   const choose = {
     text: t(gone ? 'chat.app.chooseOther' : 'chat.app.choose'),
-    press: () => setChoosing(true),
+    press: () => {
+      setChoosing(true);
+      void models.refetch();
+    },
   };
   const note = ((): Note | undefined => {
+    if (notice === t('chat.app.noneChosen'))
+      return { text: notice, isAlert: true, button: choose };
     if (notice) return { text: notice, isAlert: true };
     if (isUnsaved && text) return { text: t('chat.app.unsaved') };
     if (models.data && !list.length) return { text: t('chat.app.noModels') };
@@ -283,7 +312,7 @@ export function Talk({
           ) : (
             <ModelMenu
               model={model}
-              gone={gone}
+              gone={before?.model}
               open={isChoosing}
               onOpen={setChoosing}
               onVal={
@@ -395,7 +424,7 @@ export function Talk({
                   expanded={expanded}
                   model={model && shortName(model)}
                   onAgain={
-                    pending.question && model
+                    pending.failed !== 'unknown' && pending.question && model
                       ? () => void send(pending.question!, pending.replace)
                       : undefined
                   }
@@ -451,11 +480,11 @@ export function Talk({
               text={text}
               onText={(value) => drafts.write(chat, value)}
               field={field}
-              isOff={!model || isCut || busy || sending}
+              isOff={isCut || busy || sending || awaitingReview(pending)}
               describedBy={note && 'chat-note'}
               onStop={busy && pending?.run ? answer.stop : undefined}
               onSend={() => {
-                if (!busy) void send(text.trim());
+                if (!busy && !awaitingReview(pending)) void send(text.trim());
               }}
             />
             <SearchLine search={models.data?.search} />

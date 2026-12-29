@@ -2,7 +2,7 @@
   "name": "@tuturuuu/abuse-guard",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",
-    "cf": "1.0.0",
+    "cf": "1.4.0",
     "esbuild": "0.28.2",
     "miniflare": "^4.20260730.0",
     "typescript": "7.0.2",

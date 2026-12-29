@@ -70,6 +70,8 @@ export type BarView = {
   ): void;
   /** In full screen the buttons of the window are away. */
   setFull(full: boolean): void;
+  /** Folded, the page beside it has the button that opens it. */
+  setOutside(outside: boolean): void;
   /** Draws it again, with the apps that are in it now. */
   draw(): void;
   close(): void;
@@ -89,7 +91,12 @@ export function createBarView(options: {
   /** The search over all apps is there now. */
   hasSearch(): boolean;
   open(item: BarItem): void;
-  press(button: Press): void;
+  /** `at`: the button, in the sidebar. `byKey`: no mouse pressed it. */
+  press(button: Press, at: Rectangle | null, byKey: boolean): void;
+  /** The name of a button that the sidebar can't show itself, or null. */
+  hint?(text: unknown, at: Rectangle | null, byKey: boolean): void;
+  /** The keyboard came to the button that stands on the page. */
+  toOutside?(): void;
   /** The row of the person was pressed, which is here in the sidebar. */
   profile(at: Rectangle, byKey: boolean): void;
   /** Null when the pointer leaves. */
@@ -117,10 +124,19 @@ export function createBarView(options: {
   contents.ipc.on('bar:open', (_event, app: unknown) => {
     if (isBarItem(app)) options.open(app);
   });
-  contents.ipc.on('bar:press', (_event, name: unknown) => {
-    const button = PRESSES.find((other) => other === name);
-    if (button) options.press(button);
-  });
+  contents.ipc.on(
+    'bar:press',
+    (_event, name: unknown, at: unknown, byKey: unknown) => {
+      const button = PRESSES.find((other) => other === name);
+      if (button) options.press(button, placeFrom(at), byKey === true);
+    }
+  );
+  contents.ipc.on(
+    'bar:hint',
+    (_event, text: unknown, at: unknown, byKey: unknown) =>
+      options.hint?.(text, placeFrom(at), byKey === true)
+  );
+  contents.ipc.on('bar:outside', () => options.toOutside?.());
   contents.ipc.on('bar:profile', (_event, value: unknown, byKey: unknown) => {
     const at = placeFrom(value);
     if (at) options.profile(at, byKey === true);
@@ -143,6 +159,7 @@ export function createBarView(options: {
   let maxWidth = 420;
   let folded = false;
   let full = false;
+  let outside = false;
   const send = () => {
     if (state && !contents.isDestroyed())
       contents.send('bar:state', {
@@ -150,6 +167,7 @@ export function createBarView(options: {
         ...{
           waiting,
           folded,
+          outside,
           full,
           automatic,
           width,
@@ -218,6 +236,11 @@ export function createBarView(options: {
     setFull(value) {
       if (value === full) return;
       full = value;
+      send();
+    },
+    setOutside(value) {
+      if (value === outside) return;
+      outside = value;
       send();
     },
     draw,

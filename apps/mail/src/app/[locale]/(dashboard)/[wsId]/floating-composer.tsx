@@ -1,9 +1,7 @@
 'use client';
 import {
-  createMailDraft,
   type MailMailbox,
   type SendMailMessagePayload,
-  updateMailDraft,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
@@ -26,6 +24,12 @@ import {
   useRef,
   useState,
 } from 'react';
+import {
+  composerLimits,
+  DraftImages,
+  saveComposerDraft,
+  isRefusedSend,
+} from './mail-compose-prepare';
 import { pasteMailFiles } from './mail-composer-paste';
 import { MailComposerAttachments } from './mail-composer-attachments';
 import { MailComposerEditor } from './mail-composer-editor';
@@ -103,6 +107,10 @@ export function FloatingComposer({
   const [online, setOnline] = useState(true);
   const initializedRef = useRef(false);
   const closingRef = useRef(false);
+  const images = useRef(new DraftImages());
+  const refusedDraft = useRef<{ id: string; attachmentIds: string[] } | null>(
+    null
+  );
   const draftIdRef = useRef<string | null>(null);
   const dirtyVersionRef = useRef(0);
   const failedSaveVersionRef = useRef<number | null>(null);
@@ -112,6 +120,7 @@ export function FloatingComposer({
   const mediaBusyRef = useRef(false);
   const uploads = useMailComposerUploads({
     draftIdRef,
+    copying: () => Boolean(refusedDraft.current),
     ensureDraft: () => ensureDraftRef.current(),
     mailboxId,
     markDirty: () => markDirtyRef.current(),
@@ -141,6 +150,8 @@ export function FloatingComposer({
     setSubject(initialDraft?.subject ?? '');
     setBodyHtml(initialBody.html);
     setBodyText(initialBody.text);
+    images.current = new DraftImages();
+    refusedDraft.current = null;
     draftIdRef.current = initialDraft?.draftId ?? null;
     failedSaveVersionRef.current = null;
     uploads.reset(
@@ -220,22 +231,32 @@ export function FloatingComposer({
       saveChainRef.current = saveChainRef.current
         .catch(() => draftIdRef.current)
         .then(async () => {
-          const currentId = draftIdRef.current;
-          const response = currentId
-            ? await updateMailDraft(
-                workspaceId,
-                mailboxId,
-                currentId,
-                nextSnapshot
-              )
-            : await createMailDraft(workspaceId, mailboxId, nextSnapshot);
-          draftIdRef.current = response.message.id;
+          const before = images.current;
+          const saved = await saveComposerDraft(
+            workspaceId,
+            mailboxId,
+            mailboxes,
+            draftIdRef.current,
+            refusedDraft.current,
+            nextSnapshot,
+            before
+          );
+          if (images.current !== before) return null;
+          const { id, copies, images: next } = saved;
+          images.current = next;
+          refusedDraft.current = null;
+          draftIdRef.current = id;
+          if (copies) {
+            setBodyHtml(next.rewrite);
+            const owner = { workspaceId, mailboxId, draftId: id };
+            uploads.adopt(copies, owner, next.source);
+          }
           setSaveState('saved');
           if (failedSaveVersionRef.current === savingVersion) {
             failedSaveVersionRef.current = null;
           }
           if (dirtyVersionRef.current === savingVersion) setDirty(false);
-          return response.message.id;
+          return id;
         })
         .catch(() => {
           failedSaveVersionRef.current = savingVersion;
@@ -244,7 +265,7 @@ export function FloatingComposer({
         });
       return saveChainRef.current;
     },
-    [dirty, mailboxId, online, snapshot, workspaceId]
+    [dirty, mailboxId, online, snapshot, workspaceId, mailboxes, uploads.adopt]
   );
 
   const markDirty = () => {
@@ -285,26 +306,16 @@ export function FloatingComposer({
     if (online && saveState === 'offline' && dirty) void persist();
   }, [dirty, online, persist, saveState]);
 
-  const combinedRecipients = [...to, ...cc, ...bcc];
-  const recipientLimit = activeMailbox?.providerLimits.maxRecipients ?? 50;
-  const messageLimit =
-    activeMailbox?.providerLimits.maxMessageBytes ?? 5 * 1024 * 1024;
-  const estimatedBytes =
-    new Blob([subject, bodyHtml, bodyText]).size +
-    2048 +
-    attachments.reduce(
-      (total, attachment) =>
-        total + Math.ceil(attachment.sizeBytes / 3) * 4 + 512,
-      0
+  const { recipientLimit, messageLimit, estimatedBytes, withinLimits } =
+    composerLimits(
+      activeMailbox,
+      to.length + cc.length + bcc.length,
+      [subject, bodyHtml, bodyText],
+      attachments
     );
   const mediaBusy = !uploads.settled;
   mediaBusyRef.current = mediaBusy;
-  const canSend =
-    online &&
-    !mediaBusy &&
-    combinedRecipients.length > 0 &&
-    combinedRecipients.length <= recipientLimit &&
-    estimatedBytes <= messageLimit;
+  const canSend = online && !mediaBusy && withinLimits;
 
   const changeMailbox = async (nextMailboxId: string) => {
     if (!online) {
@@ -335,7 +346,28 @@ export function FloatingComposer({
     }
     if (dirtyVersionRef.current !== sendingVersion || mediaBusyRef.current)
       return;
-    await onSend(mailboxId, { ...snapshot, draftId: savedDraftId });
+    try {
+      await onSend(mailboxId, {
+        ...snapshot,
+        bodyHtml: images.current.rewrite(snapshot.bodyHtml),
+        draftId: savedDraftId,
+      });
+    } catch (error) {
+      // Only a definite rejection permits a new send identity.
+      if (
+        isRefusedSend(error) &&
+        savedDraftId &&
+        savedDraftId === draftIdRef.current
+      ) {
+        refusedDraft.current = {
+          id: savedDraftId,
+          attachmentIds: attachments.map((a) => a.id),
+        };
+        draftIdRef.current = null;
+        markDirty();
+      }
+      return;
+    }
     onOpenChange(false);
   };
   const requestSend = async () => {
@@ -413,6 +445,7 @@ export function FloatingComposer({
     <>
       <section
         ref={composerKeyboard.ref}
+        inert={sending}
         data-mail-composer
         tabIndex={-1}
         aria-label={t('new_message')}
@@ -642,7 +675,7 @@ export function FloatingComposer({
             onSend={() => void requestSend()}
             onUpload={uploads.addFiles}
             recipientLimit={recipientLimit}
-            recipients={combinedRecipients}
+            recipients={[...to, ...cc, ...bcc]}
             sending={sending}
             subject={subject}
             threadId={initialDraft?.threadId}

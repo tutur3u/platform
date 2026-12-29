@@ -134,11 +134,12 @@ for (const file of serialized) {
       workflows[file].concurrency;
     assert.equal(c['cancel-in-progress'], false);
     assert.equal(c.queue, 'max');
-    // Staging migrations, Cloudflare deploys, package releases and production E2E
+    // Staging and production migrations, Cloudflare deploys, package releases and production E2E
     // use main.
     const ref =
       file.endsWith('-cloudflare.yaml') ||
       file === 'supabase-staging.yaml' ||
+      file === 'supabase-production.yaml' ||
       /^release-[a-z-]+-package\.yaml$/u.test(file) ||
       [
         'release-sdk-dev.yaml',
@@ -148,6 +149,13 @@ for (const file of serialized) {
         ? 'refs/heads/main'
         : 'refs/heads/production';
     const first = context(ref, 'first', 1, 'workflow_dispatch');
+    if (file === 'supabase-production.yaml') {
+      assert.equal(render(c.group, first), 'supabase-production-migration');
+      assert.notEqual(
+        render(c.group, { ...first, ref: 'refs/heads/production' }),
+        render(c.group, first)
+      );
+    }
     assert.equal(
       render(c.group, first),
       render(c.group, context(ref, 'next', 2, 'workflow_dispatch'))
@@ -413,7 +421,7 @@ test('Cloudflare app PR validation never shares the production deploy lock', () 
     if (coordinator) {
       assert.equal(
         deploy.if,
-        "!cancelled() && needs.verify-main-reachability.result == 'success' && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.workflow_ref == format('tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@{0}', github.ref) && inputs.release == true && inputs.source_sha == github.sha && inputs.recovery == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == ''",
+        "!cancelled() && needs.verify-main-reachability.result == 'success' && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.workflow_ref == format('tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@{0}', github.ref) && inputs.release == true && inputs.source_sha != '' && (github.ref == 'refs/heads/main' || inputs.source_sha == github.sha) && inputs.recovery == '' && inputs.released_sha == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == ''",
         file
       );
     } else {

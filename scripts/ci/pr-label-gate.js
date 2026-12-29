@@ -22,8 +22,8 @@ const PUSH_TO_PR = {
   'oxc-check.yaml': PROTECTED_PUSH_BRANCHES,
   'discord-python-ci.yml': PROTECTED_PUSH_BRANCHES,
   'supabase-baseline.yaml': ['main', 'release-please--branches--**'],
-  'turbo-unit-tests.yaml': PROTECTED_PUSH_BRANCHES,
-  'type-check.yaml': PROTECTED_PUSH_BRANCHES,
+  'turbo-unit-tests.yaml': [...PROTECTED_PUSH_BRANCHES, 'land/**'],
+  'type-check.yaml': [...PROTECTED_PUSH_BRANCHES, 'land/**'],
 };
 
 const HEAVY_PR_WORKFLOWS = [

@@ -163,6 +163,7 @@ async function verify(options = {}) {
       env: {
         GITHUB_REPOSITORY: 'example/platform',
         TARGET_SHA: target,
+        GITHUB_EVENT_NAME: options.productionEvent || 'workflow_run',
         GH_TOKEN: 'synthetic',
       },
     },
@@ -226,7 +227,7 @@ test('exact-SHA path retains its proof and does not query parents or main', asyn
   const { requests, logs } = await verify({ exact: true });
   assert.deepEqual(logs, [
     `Staging source proof: source=${target} producer=201 attempt=1 deployment=301`,
-    `Cloudflare Web production deployment marker and staging migration are bound to ${target}. Proceeding with migration.`,
+    `Staging migration is bound to ${target}.`,
   ]);
   assert.equal(requests.length, 14);
   assert.ok(
@@ -241,7 +242,7 @@ for (const relation of ['identical', 'behind']) {
     const { logs, requests } = await verify({ relation });
     assert.deepEqual(logs, [
       `Staging source proof: source=${source} target=${target} tree=${tree} producer=201 attempt=1 deployment=301`,
-      `Cloudflare Web production deployment marker is bound to ${target}; staging migration is bound to its tree-equal parent ${source}. Proceeding with migration.`,
+      `Staging migration is bound to the tree-equal parent ${source}.`,
     ]);
     assert.ok(
       requests.includes(`${base}/contents/${workflowPath}?ref=${source}`)
@@ -303,5 +304,21 @@ test('an invalid exact marker blocks parent fallback', async () => {
   await assert.rejects(
     verify({ exact: true, badMarker: true }),
     /marker-source-contract/
+  );
+});
+
+test('a manual write cannot use a tree-equal parent staging marker', async () => {
+  await assert.rejects(
+    verify({ productionEvent: 'workflow_dispatch', relation: 'behind' }),
+    /marker-missing/
+  );
+  await verify({ productionEvent: 'workflow_dispatch', exact: true });
+  await assert.rejects(
+    verify({
+      productionEvent: 'workflow_dispatch',
+      event: 'workflow_dispatch',
+      exact: true,
+    }),
+    /eligible-marker-missing/
   );
 });

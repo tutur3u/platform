@@ -21,7 +21,10 @@ const resources: readonly (readonly [string, Label | 'portfolio'])[] = [
 ];
 
 /** The flagship header, with the marketing links visitors use on this page. */
-export function downloadDestinations(locale: Locale): Destinations {
+export function downloadDestinations(
+  locale: Locale,
+  nightly = false
+): Destinations {
   const { common, flagship, 'marketing-nav': marketing } = messages[locale];
   const link = (href: string, label: string) =>
     `<a href="${href}">${escapeText(label)}</a>`;
@@ -43,6 +46,6 @@ export function downloadDestinations(locale: Locale): Destinations {
   return {
     links: `${products}<button type="button" class="dl-more" popovertarget="resources">${label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="dl-menu" id="resources" popover>${more}</div>${rest}`,
     menu: `${products}${rest}<details class="dl-sub"><summary>${label}</summary><div>${more}</div></details>`,
-    language: (code) => `/${code}/download`,
+    language: (code) => `/${code}/download${nightly ? '?channel=nightly' : ''}`,
   };
 }

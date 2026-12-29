@@ -21,7 +21,7 @@ import {
 } from './calendar-cf-types-proof.mjs';
 import { manifest, validateOutput } from './calendar-native-artifact.mjs';
 
-const PIN = '1.0.0';
+const PIN = '1.4.0';
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 
 function regular(path) {
