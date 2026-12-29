@@ -108,10 +108,18 @@ describe('staff parent portal revoke body', () => {
     await call(revoke, JSON.stringify({ releaseId }));
     await call(revoke, JSON.stringify({ scope: 'family' }));
     expect(deps.rpc.mock.calls).toEqual([
-      ['staff_parent_portal_within', {
-        p_partner: 'easy', p_ws_id: wsId, p_group_ids: null, p_verification_id: familyId,
-        p_items: [{ releaseId, allowedKinds: ['attempt', 'metric', 'invoice'] }],
-      }],
+      [
+        'staff_parent_portal_within',
+        {
+          p_partner: 'easy',
+          p_ws_id: wsId,
+          p_group_ids: null,
+          p_verification_id: familyId,
+          p_items: [
+            { releaseId, allowedKinds: ['attempt', 'metric', 'invoice'] },
+          ],
+        },
+      ],
       [
         'staff_parent_portal_revoke_release',
         {

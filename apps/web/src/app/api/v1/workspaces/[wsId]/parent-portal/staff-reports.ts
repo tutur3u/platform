@@ -123,7 +123,7 @@ export async function handleStaffReports(
       contactId,
     })),
     p_actor: user.id,
-        p_group_ids: groupIds,
+    p_group_ids: groupIds,
     ...records,
   });
   if (error) return fail(error);

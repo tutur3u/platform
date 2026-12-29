@@ -389,9 +389,14 @@ export async function handleStaffParentPortal(
     rpc: StaffRpc,
     item: { kind: string; id: string } | { releaseId: string }
   ) =>
-    isWithinClasses(rpc, base, await access.groupIds(), verificationId?.data, [
-      item,
-    ], access.canShare);
+    isWithinClasses(
+      rpc,
+      base,
+      await access.groupIds(),
+      verificationId?.data,
+      [item],
+      access.canShare
+    );
 
   switch (action.type) {
     case 'families': {

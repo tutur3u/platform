@@ -86,7 +86,11 @@ const published = () =>
 describe('sharing from the reports page', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    allow('send_user_group_report_emails', 'view_user_groups_reports', 'view_user_groups_scores');
+    allow(
+      'send_user_group_report_emails',
+      'view_user_groups_reports',
+      'view_user_groups_scores'
+    );
     deps.groups.mockResolvedValue([uuid(3)]);
   });
 
@@ -98,12 +102,18 @@ describe('sharing from the reports page', () => {
   ])('denies %s status and send with only %s', async (kind, permission) => {
     allow(permission);
     expect((await call('status', [item(9, kind)])).status).toBe(403);
-    expect((await call('send', [{ ...item(9, kind), digest }])).status).toBe(403);
+    expect((await call('send', [{ ...item(9, kind), digest }])).status).toBe(
+      403
+    );
     expect(deps.rpc).not.toHaveBeenCalled();
   });
 
   it('does not reveal family status to managers without private access', async () => {
-    allow('manage_users', 'send_user_group_report_emails', 'view_user_groups_reports');
+    allow(
+      'manage_users',
+      'send_user_group_report_emails',
+      'view_user_groups_reports'
+    );
     expect((await call('status', [item(9)])).status).toBe(403);
     expect(deps.rpc).not.toHaveBeenCalled();
   });
@@ -139,7 +149,11 @@ describe('sharing from the reports page', () => {
     expect(body.items[0].families).toEqual([
       { verificationId: uuid(50), parentName: null, state: 'new' },
     ]);
-    allow('send_user_group_report_emails', 'view_user_groups_reports', 'view_users_private_info');
+    allow(
+      'send_user_group_report_emails',
+      'view_user_groups_reports',
+      'view_users_private_info'
+    );
     const named = await (await call('status', [item(9)])).json();
     expect(named.items[0].families[0].parentName).toBe('Alex');
   });

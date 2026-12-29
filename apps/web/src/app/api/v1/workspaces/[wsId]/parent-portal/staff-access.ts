@@ -36,8 +36,14 @@ export async function staffPortalAccess(
   const eligible = !managesUsers || manager;
   /** The kinds this person may also email. */
   const emails = {
-    report: eligible && can('send_user_group_report_emails') && can('view_user_groups_reports'),
-    daily: eligible && can('send_user_group_post_emails') && can('view_user_groups_posts'),
+    report:
+      eligible &&
+      can('send_user_group_report_emails') &&
+      can('view_user_groups_reports'),
+    daily:
+      eligible &&
+      can('send_user_group_post_emails') &&
+      can('view_user_groups_posts'),
   };
   const sender = emails.report || emails.daily;
   const scores = (manager || sender) && can('view_user_groups_scores');

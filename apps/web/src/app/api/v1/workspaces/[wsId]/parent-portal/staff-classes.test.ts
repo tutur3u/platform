@@ -258,10 +258,13 @@ describe('the parent portal by class', () => {
 
   it('does not let a manager send a report with view alone', async () => {
     allow(...required, 'view_user_groups_reports');
-    const response = await call({ type: 'publish' }, {
-      details: true,
-      families: [{ verificationId: uuid(10), items: [item('report')] }],
-    });
+    const response = await call(
+      { type: 'publish' },
+      {
+        details: true,
+        families: [{ verificationId: uuid(10), items: [item('report')] }],
+      }
+    );
     expect(response.status).toBe(403);
     expect(deps.rpc).not.toHaveBeenCalled();
   });

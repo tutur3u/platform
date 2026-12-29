@@ -422,7 +422,10 @@ describe('EASY parent reads', () => {
     for (const answer of [
       { data: null, error: { code: 'PGRST202' } },
       { data: { child, daily: [{ ...daily, email: 'x' }] }, error: null },
-      { data: { child: { ...child, id: reportId }, daily: [daily] }, error: null },
+      {
+        data: { child: { ...child, id: reportId }, daily: [daily] },
+        error: null,
+      },
     ]) {
       mocks.rpc.mockResolvedValueOnce({
         data: { child, reports: [] },

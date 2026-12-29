@@ -399,7 +399,9 @@ describe('daily reports', () => {
     controller.openDaily(old);
     const prior = await api.reports(childA);
     let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     jest.spyOn(api, 'reports').mockImplementationOnce(async () => {
       await held;
       return prior;
@@ -419,12 +421,18 @@ describe('daily reports', () => {
     await refresh;
     controller.openDaily(old);
     expect(controller.getSnapshot()).toMatchObject({
-      selectedChildId: null, daily: [], reports: [], openedDaily: null,
+      selectedChildId: null,
+      daily: [],
+      reports: [],
+      openedDaily: null,
     });
   });
 
   test('a stale daily row cannot reopen after switching children', async () => {
-    const controller = new ParentController(apiFor(twoChildren()), async () => {});
+    const controller = new ParentController(
+      apiFor(twoChildren()),
+      async () => {}
+    );
     await controller.refresh();
     const old = controller.getSnapshot().daily?.[0];
     if (!old) throw new Error('missing fixture');

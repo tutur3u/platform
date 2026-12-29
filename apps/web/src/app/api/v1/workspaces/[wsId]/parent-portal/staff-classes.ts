@@ -273,7 +273,14 @@ export async function handleStaffClasses(
       return reply({
         results: await eachOf(families, async ({ items, verificationId }) => {
           if (
-            !(await isWithinClasses(rpc, base, groupIds, verificationId, items, canSee))
+            !(await isWithinClasses(
+              rpc,
+              base,
+              groupIds,
+              verificationId,
+              items,
+              canSee
+            ))
           ) {
             return { verificationId, error: 'not_found' };
           }
@@ -322,9 +329,14 @@ export async function handleStaffClasses(
         body.data.releases,
         async ({ releaseId, verificationId, version }) => {
           if (
-            !(await isWithinClasses(rpc, base, groupIds, verificationId, [
-              { releaseId },
-            ], canSee))
+            !(await isWithinClasses(
+              rpc,
+              base,
+              groupIds,
+              verificationId,
+              [{ releaseId }],
+              canSee
+            ))
           ) {
             return { code: '42501' };
           }

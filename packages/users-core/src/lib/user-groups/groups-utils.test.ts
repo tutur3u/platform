@@ -58,13 +58,19 @@ describe('getUserGroupMembershipsForActor', () => {
   });
 
   it('limits portal sharing to explicit teacher assignments', async () => {
-    const role = vi.fn().mockResolvedValue({ data: [{ group_id: 'math' }], error: null });
+    const role = vi
+      .fn()
+      .mockResolvedValue({ data: [{ group_id: 'math' }], error: null });
     const actor = vi.fn(() => ({ eq: role }));
     mocks.createAdminClient.mockResolvedValue({
       from: () => ({ select: () => ({ eq: actor }) }),
     });
-    mocks.getWorkspaceUserLinkForUser.mockResolvedValue({ virtual_user_id: 'teacher' });
-    await expect(getUserGroupMembershipsForActor('school', 'staff', true)).resolves.toEqual(['math']);
+    mocks.getWorkspaceUserLinkForUser.mockResolvedValue({
+      virtual_user_id: 'teacher',
+    });
+    await expect(
+      getUserGroupMembershipsForActor('school', 'staff', true)
+    ).resolves.toEqual(['math']);
     expect(actor).toHaveBeenCalledWith('user_id', 'teacher');
     expect(role).toHaveBeenCalledWith('role', 'TEACHER');
   });

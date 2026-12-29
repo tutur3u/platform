@@ -373,11 +373,16 @@ export class ParentController extends Store<ParentState> {
     await this.onSessionLost();
   }
 
-  private async loadReports(generation: number, before: OpenedDaily | null = null): Promise<void> {
+  private async loadReports(
+    generation: number,
+    before: OpenedDaily | null = null
+  ): Promise<void> {
     const childId = this.getSnapshot().selectedChildId;
     if (childId === null) return;
     const request = ++this.reportRequest;
-    const current = () => generation === this.generation && request === this.reportRequest &&
+    const current = () =>
+      generation === this.generation &&
+      request === this.reportRequest &&
       childId === this.getSnapshot().selectedChildId;
     this.patch({ ...noReports, reportsStatus: 'loading', openedDaily: null });
     try {
@@ -415,7 +420,10 @@ export class ParentController extends Store<ParentState> {
     }
   }
 
-  private async loadDetail(generation: number, before: OpenedDaily | null = null): Promise<void> {
+  private async loadDetail(
+    generation: number,
+    before: OpenedDaily | null = null
+  ): Promise<void> {
     await Promise.all([
       this.loadChild(generation),
       this.loadReports(generation, before),
