@@ -307,14 +307,19 @@ async function readLedgerBuildHistory(
         const listed =
           githubApi(
             run,
-            `actions/workflows/mobile-deploy-stores.yaml/runs?head_sha=${entry.sha}&branch=${branch}&created=${date}&per_page=100&page=${page}`,
+            `actions/workflows/mobile-deploy-stores.yaml/runs?branch=${branch}&created=${date}&per_page=100&page=${page}`,
             '{workflow_runs:[.workflow_runs[]|{id,head_branch,head_sha,display_title}]}'
           ).workflow_runs ?? [];
         runs.push(
           ...listed.filter(
             (item) =>
               item.head_branch === branch &&
-              item.head_sha === entry.sha &&
+              (item.display_title ===
+                `Mobile Store Deployment ${entry.sha} (release)` ||
+                (item.head_sha === entry.sha &&
+                  !/^Mobile Store Deployment [a-f0-9]{40} /u.test(
+                    item.display_title
+                  ))) &&
               !item.display_title?.endsWith('(retry_ios_review)') &&
               !item.display_title?.endsWith('(release_ios_internal)')
           )
@@ -479,9 +484,13 @@ export async function originalBuildHistory(...args) {
     );
   }
 }
-export async function uploadedBuildTestNotes(...args) {
+export async function uploadedBuildTestNotes(version, number) {
+  const sourceSha =
+    process.env.PIN_MOBILE === 'true'
+      ? process.env.SOURCE_SHA
+      : process.env.GITHUB_SHA;
   try {
-    return await readUploadedBuildTestNotes(...args);
+    return await readUploadedBuildTestNotes(version, number, sourceSha);
   } catch (error) {
     throw new BetaHistoryUnavailableError(
       'Uploaded beta history is unavailable',

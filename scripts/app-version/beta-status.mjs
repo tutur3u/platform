@@ -272,7 +272,10 @@ if (
       version: process.env.APP_VERSION,
       build: process.env.APP_BUILD,
       label: process.env.APP_LABEL,
-      sha: process.env.GITHUB_SHA,
+      sha:
+        process.env.PIN_MOBILE === 'true'
+          ? process.env.SOURCE_SHA
+          : process.env.GITHUB_SHA,
       now: new Date(),
     });
     const request = (path, options) => github(path, { ...options, token });

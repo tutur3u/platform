@@ -354,21 +354,12 @@ test('store workflow promotes opted-in Play tracks, localizes notes, and alerts'
   assert.equal(write.env.RESULT_CHECK, '${{ needs.check-ci.result }}');
 });
 
-test('a superseded mobile commit releases the main head instead', () => {
+test('a superseded mobile commit stops without replacing the pin', () => {
   const workflow = readWorkflow('mobile-deploy-stores.yaml');
   const job = workflow.jobs['allocate-app-version'];
-  assert.deepEqual(job.permissions, { actions: 'write', contents: 'write' });
-  const dispatch = job.steps.find(
-    (step) => step.name === 'Release the main head instead'
-  );
-  assert.equal(
-    dispatch.if,
-    "steps.allocate.outputs.superseded == 'true' && inputs.mode != 'release_ios_internal'"
-  );
-  assert.match(
-    dispatch.run,
-    /mobile-deploy-stores\.yaml\/dispatches -f ref=main -f 'inputs\[mode\]=release'/
-  );
+  assert.deepEqual(job.permissions, { actions: 'read', contents: 'write' });
+  assert.equal(workflow.jobs['release-head-when-stale'], undefined);
+  assert.doesNotMatch(JSON.stringify(workflow.jobs), /\/dispatches/u);
   const iosUpload = workflow.jobs['publish-ios-testflight'].steps.find(
     (step) => step.name === 'Upload iOS IPA to TestFlight'
   );
@@ -404,26 +395,13 @@ function macosLedger(output) {
   return `\${{ needs.mobile-credentials-preflight.outputs.${output} }}`;
 }
 
-test('a stale review retry releases the main head once', () => {
+test('a stale review retry cannot start a new release', () => {
   const workflow = readWorkflow('mobile-deploy-stores.yaml');
   const retry = workflow.jobs['retry-ios-testflight-review'];
   assert.equal(
     retry.outputs.ledger_stale,
     '${{ steps.retry.outputs.ledger_stale }}'
   );
-  const recover = workflow.jobs['release-head-after-stale-retry'];
-  assert.deepEqual(recover.permissions, { actions: 'write', contents: 'read' });
-  assert.equal(
-    recover.if,
-    "always() && needs.retry-ios-testflight-review.outputs.ledger_stale == 'true'"
-  );
-  const run = recover.steps[0].run;
-  assert.match(run, /status=\$\{status\}/);
-  // Queued review retries cannot publish, so they never suppress recovery.
-  assert.match(run, /endswith\(\\"\(release\)\\"\)/);
-  assert.match(
-    workflow['run-name'],
-    /format\('Mobile Store Deployment \(\{0\}\)', inputs\.mode\)/
-  );
-  assert.match(run, /inputs\[mode\]=release' -f 'inputs\[force\]=true'/);
+  assert.equal(workflow.jobs['release-head-after-stale-retry'], undefined);
+  assert.match(workflow['run-name'], /inputs\.source_sha/u);
 });

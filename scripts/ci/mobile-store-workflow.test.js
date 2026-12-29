@@ -213,7 +213,7 @@ test('mobile store deployment workflow is main-dispatch-only beta delivery with 
       parsed.jobs['mobile-store-publish-gate'],
       'Require approved internal release SHA and group'
     ).run,
-    /APPROVED_SHA.*GITHUB_SHA/
+    /APPROVED_SHA.*SOURCE_SHA/
   );
   assert.match(
     step(ios, 'Verify exported iOS signature and build identity').run,

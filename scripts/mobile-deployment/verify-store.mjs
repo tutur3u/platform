@@ -592,7 +592,7 @@ function betaDistributionConfig(expectedBuildNumber) {
             'Uploaded beta build identity mismatch'
           );
         }
-        return uploadedBuildTestNotes(version, number, process.env.GITHUB_SHA);
+        return uploadedBuildTestNotes(version, number);
       }
       return originalBuildHistory(number, version);
     },

@@ -113,7 +113,7 @@ jobs:
           # store workflow serializes every run, so a run this check misses
           # only queues behind the one in flight.
           runs='repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/runs?event=workflow_dispatch&branch=main&per_page=100'
-          in_flight="$(gh api "$runs" --jq '[.workflow_runs[] | select(.status != "completed" and .event == "workflow_dispatch" and (.display_title == "Mobile Store Deployment (retry_ios_review)" or .display_title == "Mobile Store Deployment (release)" or .display_title == "Mobile Store Deployment (release_ios_internal)"))] | length')"
+          in_flight="$(gh api "$runs" --jq '[.workflow_runs[] | select(.status != "completed" and .event == "workflow_dispatch" and (.display_title == "Mobile Store Deployment (retry_ios_review)" or .display_title == "Mobile Store Deployment (release)" or (.display_title | test("^Mobile Store Deployment [0-9a-f]{40} [(]release[)]$")) or .display_title == "Mobile Store Deployment (release_ios_internal)"))] | length')"
           if [ "$in_flight" != 0 ]; then
             echo "A mobile store retry or release is in flight; skipping this retry."
             exit 0

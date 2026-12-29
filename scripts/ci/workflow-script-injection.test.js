@@ -25,7 +25,6 @@ const acceptedOutputInterpolations = {
   'e2e-tests.yaml': ['steps.buildx.outputs.name'],
   'mobile-deploy-stores.yaml': [
     'needs.mobile-credentials-preflight.outputs.build_number',
-    'steps.ios-ipa.outputs.local_path',
   ],
   'supabase-baseline.yaml': [
     'steps.cold.outputs.restored',

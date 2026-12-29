@@ -262,13 +262,19 @@ if (process.argv[1]?.endsWith('/release-history.mjs')) {
       },
       githubToken: process.env.GITHUB_TOKEN,
       version: process.env.MOBILE_BUILD_NAME,
-      sha: process.env.GITHUB_SHA,
+      sha:
+        process.env.PIN_MOBILE === 'true'
+          ? process.env.SOURCE_SHA
+          : process.env.GITHUB_SHA,
       date: new Date().toISOString().slice(0, 10),
     });
     const build = {
       version: process.env.MOBILE_BUILD_NAME,
       number: process.env.MOBILE_BUILD_NUMBER,
-      sourceSha: process.env.GITHUB_SHA,
+      sourceSha:
+        process.env.PIN_MOBILE === 'true'
+          ? process.env.SOURCE_SHA
+          : process.env.GITHUB_SHA,
     };
     if (
       !/^[1-9]\d*$/.test(build.number ?? '') ||

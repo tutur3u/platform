@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Adds Vietnamese What's New to the verified internal release and promotes the
 // same version code to opted-in Google Play testing tracks in one committed edit.
+import { createHash } from 'node:crypto';
+import { guardPlayWrite } from './pinned-store.mjs';
 import { appendFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -330,8 +332,9 @@ async function withEdit(headers, run) {
   const editUrl = `${base}/${encodeURIComponent(edit.id)}`;
   let committed = false;
   try {
-    await run(editUrl, async () => {
+    await run(editUrl, async (promotion = false) => {
       await assertNothingPendingReview(editUrl, headers);
+      await recheck(headers, promotion);
       // Never cancel a release that is already in Google review.
       await json(
         `${editUrl}:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW`,
@@ -357,10 +360,18 @@ const UPLOAD_TIMEOUT_MS = 15 * 60_000;
 
 async function uploadBundle(editUrl, headers, aabPath) {
   const url = `${editUrl.replace('/androidpublisher/', '/upload/androidpublisher/')}/bundles?uploadType=media`;
+  const bodyBytes = await readFile(aabPath);
+  if (
+    process.env.PIN_MOBILE === 'true' &&
+    createHash('sha256').update(bodyBytes).digest('hex') !==
+      process.env.PIN_DIGEST
+  )
+    throw new Error('Play upload bytes changed');
+  await recheck(headers, false);
   const response = await fetch(url, {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/octet-stream' },
-    body: await readFile(aabPath),
+    body: bodyBytes,
     redirect: 'error',
     signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   });
@@ -390,11 +401,24 @@ export async function uploadInternal(buildNumber, aabPath, notesDir) {
       throw new Error(
         `Google Play internal already serves a build newer than ${buildNumber}`
       );
+    if (releaseForBuild(internal, buildNumber))
+      throw new Error('Duplicate Google Play internal build');
+    if (
+      process.env.PIN_MOBILE === 'true' &&
+      String(buildNumber) !== process.env.PIN_BUILD
+    )
+      throw new Error('Play upload build mismatch');
     const bundle = await uploadBundle(editUrl, headers, aabPath);
     if (String(bundle.versionCode) !== String(buildNumber))
       throw new Error(
         `Uploaded bundle has versionCode ${bundle.versionCode}, expected ${buildNumber}`
       );
+    if (
+      process.env.PIN_MOBILE === 'true' &&
+      bundle.sha256 !== process.env.PIN_DIGEST
+    )
+      throw new Error('Play upload digest mismatch');
+    await recheck(headers, false);
     await json(`${editUrl}/tracks/internal`, {
       method: 'PUT',
       headers,
@@ -412,6 +436,61 @@ export async function uploadInternal(buildNumber, aabPath, notesDir) {
     await commit();
   });
   console.log(`Committed Google Play internal build ${buildNumber}.`);
+}
+
+export function committedPlayBuild(page) {
+  const published = page.releases.filter(
+    (release) =>
+      release.releaseLifecycleState === 'RELEASE_LIFECYCLE_STATE_PUBLISHED'
+  );
+  const artifacts = published[0]?.activeArtifacts;
+  const code = artifacts?.[0]?.versionCode;
+  if (
+    page.nextPageToken ||
+    published.length !== 1 ||
+    !Array.isArray(artifacts) ||
+    artifacts.length !== 1 ||
+    !Number.isSafeInteger(code) ||
+    code <= 0
+  )
+    throw new Error('Unproven committed Play build');
+  return { bundleId: APP_ID, build: String(code) };
+}
+
+async function recheck(headers, promotion) {
+  await guardPlayWrite(async () => {
+    const page = await json(
+      `${GOOGLE_ORIGIN}/androidpublisher/v3/applications/${APP_ID}/tracks/internal/releases`,
+      { headers }
+    );
+    return committedPlayBuild(page);
+  }, promotion);
+}
+
+export async function observePlay() {
+  const headers = await playHeaders();
+  let result;
+  await withEdit(headers, async (url) => {
+    const track = await json(`${url}/tracks/internal`, { headers });
+    const releases = track.releases;
+    if (
+      track.track !== 'internal' ||
+      releases?.length !== 1 ||
+      releases[0].status !== 'completed' ||
+      !Array.isArray(releases[0].versionCodes) ||
+      releases[0].versionCodes.length !== 1
+    )
+      throw new Error('Expected one completed Google Play internal build');
+    const build = releases[0].versionCodes[0];
+    const page = await json(`${url}/bundles`, { headers });
+    const matches = page.bundles.filter(
+      (item) => String(item.versionCode) === build
+    );
+    if (matches.length !== 1 || !/^[a-f0-9]{64}$/u.test(matches[0].sha256))
+      throw new Error('Unproven Play bundle identity');
+    result = { bundleId: APP_ID, build, digest: matches[0].sha256 };
+  });
+  return result;
 }
 
 export async function internalHasBuild(buildNumber) {
@@ -470,18 +549,24 @@ async function promotePlay(headers, buildNumber, english, tracks, status) {
     summary.vietnamese = notes.length > 0;
     if (!updates.length) return;
     for (const update of updates) {
+      await recheck(headers, true);
       await json(`${editUrl}/tracks/${encodeURIComponent(update.track)}`, {
         method: 'PUT',
         headers,
         body: JSON.stringify(update),
       });
     }
-    await commit();
+    await commit(true);
   });
   return summary;
 }
 
 export async function publishPlayBeta(buildNumber, notesDir) {
+  if (
+    process.env.PIN_MOBILE === 'true' &&
+    String(buildNumber) !== process.env.PIN_BUILD
+  )
+    throw new Error('Play promotion build mismatch');
   const tracks = parseBetaTracks(process.env.GOOGLE_PLAY_BETA_TRACKS);
   const english = await readFile(`${notesDir}/whatsnew-en-US`, 'utf8');
   const headers = await playHeaders();

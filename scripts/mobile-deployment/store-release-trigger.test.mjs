@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   ADMISSION_JOB,
-  DISPATCH_ARGS,
+  dispatchArgs,
   RELEASE_TITLE,
   earlierRelease,
   planStoreRelease,
@@ -91,20 +91,19 @@ test('the event SHA must be a full commit SHA', async () => {
     await assert.rejects(planStoreRelease(deps({ eventSha })));
 });
 
-test('the dispatch is an unpinned, unforced release on main', () => {
-  assert.deepEqual(
-    [...DISPATCH_ARGS],
-    [
-      'api',
-      '-X',
-      'POST',
-      'repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/dispatches',
-      '-f',
-      'ref=main',
-      '-f',
-      'inputs[mode]=release',
-    ]
-  );
+test('the dispatch is a pinned, unforced release on main', () => {
+  assert.deepEqual(dispatchArgs(tip), [
+    'api',
+    '-X',
+    'POST',
+    'repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/dispatches',
+    '-f',
+    'ref=main',
+    '-f',
+    'inputs[mode]=release',
+    '-f',
+    `inputs[source_sha]=${tip}`,
+  ]);
 });
 
 const run = (id, title, status = 'completed', head_sha = tip) => ({
@@ -120,9 +119,15 @@ const gh =
     const route = args.at(-1);
     const id = /\/actions\/runs\/(\d+)\/jobs\?filter=latest/u.exec(route)?.[1];
     if (id) return { jobs: jobs[id] ?? [] };
-    assert.match(route, new RegExp(`[?&]head_sha=${tip}&`, 'u'));
+    assert.doesNotMatch(route, /[?&]head_sha=/u);
     assert.match(route, /[?&]event=workflow_dispatch&branch=main&/u);
-    return { workflow_runs: runs.slice(0, 100) };
+    const page = Number(
+      new URL(route, 'https://example.invalid').searchParams.get('page')
+    );
+    return {
+      total_count: runs.length,
+      workflow_runs: runs.slice((page - 1) * 100, page * 100),
+    };
   };
 const admission = (status, conclusion = null) => ({
   name: ADMISSION_JOB,
@@ -230,6 +235,27 @@ test('a running admission is awaited while its run still shows as queued', async
   assert.equal(await earlierRelease(tip, listed, { sleep }), null);
 });
 
+test('an admitted failure beyond the first page still blocks redispatch', async () => {
+  const other = Array.from({ length: 100 }, (_, i) =>
+    run(i + 1, RELEASE_TITLE, 'completed', older)
+  );
+  const prior = {
+    ...ended(101),
+    head_sha: older,
+    display_title: `Mobile Store Deployment ${tip} (release)`,
+  };
+  const read = gh([...other, prior], {
+    101: [admission('completed', 'success')],
+  });
+  assert.equal(await earlierRelease(tip, read), 'release-failed');
+  assert.throws(() =>
+    releaseRuns(tip, () => ({ total_count: 101, workflow_runs: other }))
+  );
+  assert.throws(() =>
+    releaseRuns(tip, () => ({ total_count: 1001, workflow_runs: other }))
+  );
+});
+
 test('only ordinary releases of the commit are read', async () => {
   const others = [
     run(2, 'Mobile Store Deployment (retry_ios_review)', 'waiting'),
@@ -238,8 +264,10 @@ test('only ordinary releases of the commit are read', async () => {
   ];
   assert.deepEqual(releaseRuns(tip, gh(others)), []);
   // Any number of refused runs at the commit leaves it releasable.
-  const refused = Array.from({ length: 1_000 }, (_, id) => ended(id));
-  const jobs = refused.map(() => [admission('completed', 'failure')]);
+  const refused = Array.from({ length: 1_000 }, (_, id) => ended(id + 1));
+  const jobs = Object.fromEntries(
+    refused.map(({ id }) => [id, [admission('completed', 'failure')]])
+  );
   assert.equal(await earlierRelease(tip, gh(refused, jobs)), null);
 });
 
@@ -271,12 +299,16 @@ function world() {
     if (id) return { jobs: state.jobs[id] ?? [] };
     const sha = /[?&]head_sha=([0-9a-f]{40})/u.exec(route)?.[1];
     const status = /[?&]status=([a-z_]+)/u.exec(route)?.[1];
+    const runs = state.runs
+      .filter((r) => !sha || r.head_sha === sha)
+      .filter((r) => !status || r.status === status)
+      .sort((a, b) => b.id - a.id);
+    const page = Number(
+      new URL(route, 'https://example.invalid').searchParams.get('page')
+    );
     return {
-      workflow_runs: state.runs
-        .filter((r) => !sha || r.head_sha === sha)
-        .filter((r) => !status || r.status === status)
-        .sort((a, b) => b.id - a.id)
-        .slice(0, 100),
+      total_count: runs.length,
+      workflow_runs: runs.slice((page - 1) * 100, page * 100),
     };
   };
   state.completion = async (sha, gate) => {
@@ -302,10 +334,15 @@ function world() {
       }),
       admit: (commit) => assert.ok(isGreen(commit), 'gates'),
       execute: (args) => {
-        assert.deepEqual(args, [...DISPATCH_ARGS]);
+        assert.deepEqual(args, dispatchArgs(sha));
         state.onPost();
         state.runs.push(
-          run(state.runs.length + 1, RELEASE_TITLE, 'queued', state.main)
+          run(
+            state.runs.length + 1,
+            `Mobile Store Deployment ${sha} (release)`,
+            'queued',
+            state.main
+          )
         );
       },
     });
@@ -313,7 +350,8 @@ function world() {
   // Runs every queued store run to its end, in order.
   state.drain = () => {
     for (const item of state.runs.filter((r) => r.status !== 'completed')) {
-      const sha = item.head_sha;
+      const sha =
+        / ([a-f0-9]{40}) /u.exec(item.display_title)?.[1] ?? item.head_sha;
       const admitted = isGreen(sha);
       const fails = admitted && state.storeFails > 0;
       if (fails) state.storeFails -= 1;
@@ -413,11 +451,14 @@ test('main moving just before the dispatch does not strand the new tip', async (
     };
     await github.completion(older, GATES[3]);
     assert.equal(github.runs[0].head_sha, tip);
-    // The run is refused while the tip's gates run, or waits until they pass.
+    assert.equal(
+      github.runs[0].display_title,
+      `Mobile Store Deployment ${older} (release)`
+    );
     if (drainEarly) github.drain();
     for (const gate of GATES) await github.completion(tip, gate);
     github.drain();
-    assert.deepEqual(github.uploads, [tip], `drainEarly ${drainEarly}`);
+    assert.deepEqual(github.uploads, [older, tip], `drainEarly ${drainEarly}`);
   }
 });
 
@@ -506,7 +547,7 @@ test('a release that started and failed is never restarted for its commit', asyn
   assert.deepEqual(github.uploads, []);
 });
 
-test('a dispatched run that is unlisted or cancelled fails, unless main moved', async () => {
+test('a dispatched run that is unlisted or cancelled fails even when main moved', async () => {
   const start = (mainHead, listed = []) => {
     let posts = 0;
     const result = runStoreReleaseTrigger(
@@ -535,6 +576,6 @@ test('a dispatched run that is unlisted or cancelled fails, unless main moved', 
   assert.match(cancelled.error.message, /was cancelled/u);
   const listed = await start(() => tip, [run(2, RELEASE_TITLE, 'queued')]);
   assert.equal(listed.plan.runId, 2);
-  assert.equal(moved.plan.dispatch, true);
+  assert.match(moved.error.message, /not listed/u);
   assert.equal(moved.posts, 1);
 });

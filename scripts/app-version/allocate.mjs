@@ -384,7 +384,10 @@ if (
     if (assertCurrent || process.argv.includes('--report-stale')) {
       const stale = await isStale({
         request,
-        sha: process.env.GITHUB_SHA,
+        sha:
+          process.env.PIN_MOBILE === 'true'
+            ? process.env.SOURCE_SHA
+            : process.env.GITHUB_SHA,
         git: localGit,
         internalOnly,
       });
@@ -399,7 +402,10 @@ if (
       const reuseOnly = process.argv.includes('--reuse-only');
       const plan = await allocate({
         request,
-        sha: process.env.GITHUB_SHA,
+        sha:
+          process.env.PIN_MOBILE === 'true'
+            ? process.env.SOURCE_SHA
+            : process.env.GITHUB_SHA,
         // Resolved from this script so any working directory works.
         pubspec: reuseOnly
           ? undefined

@@ -7,13 +7,14 @@
 // A commit gets one release run: an open run is left to decide, and a run that
 // was admitted and then failed waits for a person. The store workflow also runs
 // one at a time and decides again whether the tree is already uploaded, the
-// version ledger gives a commit one build number, and each store job skips a
+// version ledger gives a commit one build number, and each store job refuses a
 // build its store already has. mobile-store-beta has no required reviewer:
 // the release runs once its own admission passes.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { freshReleaseRead } from '../ci/pinned-source.mjs';
 import { requireAppReleaseCi } from '../ci/independent-release-ci.mjs';
 import {
   decideStorePublish,
@@ -29,9 +30,14 @@ const WORKFLOW = 'mobile-deploy-stores.yaml';
 export const RELEASE_TITLE = 'Mobile Store Deployment (release)';
 export const ADMISSION_JOB = 'Admit main dispatch and Mobile release CI';
 
-// No expected_sha: the run releases the commit main points at when GitHub
-// creates it, and its own admission requires that commit's gates to be green.
-export const DISPATCH_ARGS = Object.freeze([
+// The dispatch ref selects trusted tooling. The input selects the checked build.
+export function dispatchArgs(sha) {
+  assert.match(sha ?? '', SHA);
+  return [...DISPATCH_ARGS, '-f', `inputs[source_sha]=${sha}`];
+}
+
+const PIN_TITLE = /^Mobile Store Deployment ([a-f0-9]{40}) \(release\)$/u;
+const DISPATCH_ARGS = Object.freeze([
   'api',
   '-X',
   'POST',
@@ -42,20 +48,48 @@ export const DISPATCH_ARGS = Object.freeze([
   'inputs[mode]=release',
 ]);
 
-const ordinaryRuns = (gh, filter = '') =>
-  gh([
-    'api',
-    `repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/runs?${filter}event=workflow_dispatch&branch=main&per_page=100`,
-  ]).workflow_runs.filter(
+function ordinaryRuns(gh, filter = '') {
+  const runs = new Map();
+  let total;
+  for (let page = 1; page <= 10; page++) {
+    const result = gh([
+      'api',
+      `repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/runs?${filter}event=workflow_dispatch&branch=main&per_page=100&page=${page}`,
+    ]);
+    total ??= result.total_count;
+    assert.ok(
+      Number.isSafeInteger(total) && total >= 0 && total <= 1000,
+      'Incomplete dispatch history'
+    );
+    assert.equal(result.total_count, total, 'Dispatch history moved');
+    assert.ok(Array.isArray(result.workflow_runs));
+    assert.equal(
+      result.workflow_runs.length,
+      Math.min(100, total - runs.size),
+      'Incomplete dispatch history'
+    );
+    for (const run of result.workflow_runs) {
+      assert.ok(
+        Number.isSafeInteger(run.id) && run.id > 0 && !runs.has(run.id),
+        'Ambiguous dispatch history'
+      );
+      runs.set(run.id, run);
+    }
+    if (runs.size === total) break;
+  }
+  assert.equal(runs.size, total);
+  return [...runs.values()].filter(
     (run) =>
-      run.event === 'workflow_dispatch' && run.display_title === RELEASE_TITLE
+      run.event === 'workflow_dispatch' &&
+      (run.display_title === RELEASE_TITLE || PIN_TITLE.test(run.display_title))
   );
+}
 
-/** Ordinary release runs among the newest 100 dispatches at `sha`. */
+/** Match the pinned source even when the dispatch ran on a newer main. */
 export function releaseRuns(sha, gh) {
   assert.match(sha ?? '', SHA, 'Release lookup needs a full SHA');
-  return ordinaryRuns(gh, `head_sha=${sha}&`).filter(
-    (run) => run.head_sha === sha
+  return ordinaryRuns(gh).filter(
+    (run) => (PIN_TITLE.exec(run.display_title)?.[1] ?? run.head_sha) === sha
   );
 }
 
@@ -169,9 +203,8 @@ const rereads = ({ reason }) =>
 /**
  * Plans, and plans once more a minute after a skip that late evidence can
  * cause, because no later completion may come. Sends at most one dispatch, then holds the commit's one slot until
- * the run is listed, so the next completion sees it. When main moved before
- * GitHub created the run, the run belongs to the new tip and none is awaited. A
- * run that stays unlisted fails the trigger run, so a person checks it.
+ * the run is listed, so the next completion sees it. An unlisted dispatch
+ * fails the trigger even if main advances before the run appears.
  */
 export async function runStoreReleaseTrigger({
   execute,
@@ -187,14 +220,13 @@ export async function runStoreReleaseTrigger({
   }
   if (!plan.dispatch) return plan;
   const known = new Set(releaseRuns(plan.sha, gh).map((run) => run.id));
-  execute([...DISPATCH_ARGS]);
+  execute(dispatchArgs(plan.sha));
   for (let attempt = 0; attempt < attempts; attempt++) {
     const started = releaseRuns(plan.sha, gh).find((run) => !known.has(run.id));
     // GitHub cancels a run that arrives at a full queue.
     if (started?.conclusion === 'cancelled')
       throw new Error('The dispatched release run was cancelled');
     if (started) return { ...plan, runId: started.id };
-    if (options.mainHead() !== plan.sha) return plan;
     await sleep(5_000);
   }
   throw new Error('The dispatched release run is not listed');
@@ -423,7 +455,7 @@ async function main(check) {
   const gh = retryRead(
     (args) => {
       const route = args.at(-1);
-      const data = readable(route, JSON.parse(runGh(args)));
+      const data = readable(route, freshReleaseRead(args));
       return withFinishedGate(route, jobsFinished(route, data), gate);
     },
     { check }

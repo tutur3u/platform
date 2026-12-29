@@ -28,8 +28,7 @@ Release Please owns `apps/mobile/pubspec.yaml` (currently the common version
 source). Mobile and desktop both publish the next unused patch of that
 `major.minor` from their own release history; desktop tags are
 `desktop-v<version>` with the run ID kept in the release body (see
-[desktop versions](/build/devops/desktop-beta-distribution#versions-and-release-notes)). Release dispatches on `main` run
-store delivery and the desktop release flow; desktop publication
+[desktop versions](/build/devops/desktop-beta-distribution#versions-and-release-notes)). Mobile store delivery is disabled. Desktop publication
 retains `DESKTOP_BETA_ENABLED`, platform selection, protected environment, bundle
 audit and provenance gates. Manual `desktop-beta.yaml` dispatch with
 `dry_run=true` produces an unsigned workflow artifact on a feature branch without
@@ -41,9 +40,9 @@ Windows identity comes from `windows/runner/Runner.rc` and
 AppId and registers `com.tuturuuu.app.mobile` for browser login. Inno Setup takes
 its version from pubspec; no manual version bump is needed.
 
-Android store delivery builds a production AAB signed with the upload keystore
-and sends it to Google Play internal testing. iOS archives/exports the production
-IPA, verifies and uploads Crashlytics symbols, and sends it to TestFlight. The
+When enabled, Android store delivery uses a signed production AAB for
+Google Play internal testing. The iOS publisher stops before signing until
+it can verify the uploaded IPA against an independent Apple record. The
 store workflow calculates build names from store metadata and uses a monotonic
 CI build number. macOS desktop delivery produces a universal DMG with Developer ID
 signing, notarization and stapling. Desktop packages are GitHub Release assets
@@ -461,44 +460,20 @@ Regression coverage: `normalize-release-notes.test.js`,
 `mobile-store-workflow.test.js`, `release-note-policy.test.js`, `release-history.test.mjs`,
 `build-test-notes.test.mjs`, and `release_notes_test.dart`.
 
-Store releases are dispatched on `main` for an exact `main` commit; a push never
-publishes. A dispatch with `mode=release` (the default) prepares and uploads a new
-Android internal and iOS TestFlight beta. Use `mode=retry_ios_review` to retry an
-existing iOS build without uploading a release. Both modes require enabled CI;
-publication additionally requires successful credential preflight. Other refs
-are excluded before credential jobs start. Vault OIDC validation requires a
-`workflow_dispatch` on `main`.
+The mobile store workflow, trigger and review queue are disabled. TestFlight
+publication stops before signing until the uploader can prove artifact identity
+against App Store Connect. A successful dispatch alone proves no delivery.
 
-`mobile-store-release-trigger.yaml` starts releases without an operator. When
-Security Checks, TypeScript Type Check, Oxc Check or Test finishes green on a
-`main` push, the trigger dispatches `mode=release` if all of these hold:
+For an authorized release, dispatch on trusted `main` with `mode=release` and
+the full checked `source_sha`. Keep that source through retries even if main
+moves. The trigger reads up to ten pages of 100 main dispatches. It stops on
+incomplete or inconsistent history. An admitted failure needs reconciliation
+before a new dispatch. A refused admission did not start delivery.
 
-- The commit is still the `main` tip.
-- No ordinary release run for the commit is open, and none was admitted and
-  then failed. A run that its own admission refused started nothing and does not
-  count. While a running release shows no outcome of its admission, the trigger
-  waits for that outcome.
-- The `apps/mobile` tree differs from the last fully uploaded tree, or a release
-  of another commit is open and may still replace that tree. In the second case
-  the new run queues behind the open one and decides when its turn comes.
-- The publisher's own admission (`requireAppReleaseCi`) accepts the commit.
-
-When the uploaded tree is unchanged or admission refuses, the trigger checks
-everything once more a minute later, because GitHub can list evidence late.
-
-The trigger reads these answers from GitHub each time and records nothing
-itself. A commit gets one ordinary store upload: the store workflow runs one at
-a time and checks the uploaded tree again, the version ledger gives a commit one
-ordinary build number, and each store job skips a build its store already has.
-Google Play discards an edit that fails before its commit, so when a person
-reruns that job, it sends the bundle again for the same build. Releases of
-different commits may queue behind each other and run one at a time.
-
-The `mobile-store-beta` environment has no required reviewer. It allows only
-`main`, admins cannot bypass it, and every job that uses it first runs the
-release admission (exact `main` pin and green release CI). The version ledger
-rechecks source order right before each store upload. A release therefore goes
-to TestFlight and Google Play internal without a person once its gates pass.
+The Android guard checks the live internal release and current allocation
+before writing. An existing or newer build blocks publication. Verify the
+destination package, version and bundle digest before recording delivery.
+Use `mode=retry_ios_review` only for an existing iOS build after clearance.
 
 Each skip logs its reason. The trigger never cancels a run, never forces a
 publish and reads no store credential. It retries failed reads. An answer counts
@@ -508,10 +483,12 @@ jobs or steps. All waiting and retrying
 shares one 15-minute limit. If GitHub still does not answer, the limit runs out,
 the dispatch fails, or the dispatched run is never listed or is cancelled, the
 run goes red and prints the command to start the release by hand. Check for a
-queued or running release first:
+queued or running release first. Only after release clearance, replace
+`CHECKED_FULL_SHA` with the exact 40-character commit that passed release checks.
+The workflow runs from trusted main and keeps that source across retries.
 
 ```bash
-gh workflow run mobile-deploy-stores.yaml --repo tutur3u/platform --ref main -f mode=release
+gh workflow run mobile-deploy-stores.yaml --repo tutur3u/platform --ref main -f mode=release -f source_sha=CHECKED_FULL_SHA
 ```
 
 Nothing wakes the trigger between gate completions, so a commit whose last
@@ -523,14 +500,12 @@ as the ordinary release of its commit.
 
 The Test workflow ignores pushes that only change `apps/mobile`, and admission
 needs a Test run. Such a commit is skipped as `not-admitted`, and its changes
-ship with the next `main` push that runs Test.
+remain pending until a later checked commit is selected.
 
-Every store mode, review retries included, shares one serialized concurrency
-group, so a retry and a release never submit the same build together. A refused
-admission also stops version allocation, which can otherwise dispatch a release
-of the `main` head. The publish decision passes over review retries and reads up
-to 2,000 store runs for the last upload. An older upload counts as none, so the
-next release publishes and records a new baseline.
+Store modes share a serialized concurrency group. Refused admission stops
+allocation. A superseded commit stops without dispatching a replacement.
+The publish decision reads up to 2,000 store runs for the last upload.
+Missing live evidence blocks the write even when history has no baseline.
 Regression coverage:
 `scripts/mobile-deployment/store-release-trigger.test.mjs`,
 `scripts/mobile-deployment/store-release-trigger-reads.test.mjs`,
@@ -552,9 +527,9 @@ the group is attached. Any other failure names the group kind (`Internal` or
 group is reported by its variable entry number, so logs carry no group ids or
 names from the verifier. Regression coverage:
 `scripts/mobile-deployment/verify-store-group-assignment.test.mjs`.
-For an approved iOS-only internal beta, dispatch on `main` with
-`mode=release_ios_internal` and `expected_sha` set to the approved full
-`main` commit and `internal_group` to the approved exact group name.
+After TestFlight activation, an approved internal beta requires dispatch on `main` with
+`mode=release_ios_internal`, both `source_sha` and `expected_sha` set to the same approved full
+commit and `internal_group` to the approved exact group name.
 Verify the intended tester account before dispatch. The protected job resolves
 and pins that group's ID and requires one internal tester and no other
 automatic internal group assignments. The export must carry Apple's Internal
@@ -605,8 +580,7 @@ from the [release ledger](/build/devops/app-release-versioning). Desktop uses
 the same ledger, so iOS, Android and desktop report one `X.Y.Z` and one build
 number for a released `main` commit. Reruns and the desktop workflow reuse the
 commit's entry. A commit older than the newest ledger entry is superseded: it
-publishes nothing and dispatches a release of the `main` head, which
-carries its changes. Each store also refuses a build below one it already
+publishes nothing. A later release requires a separate checked source selection. Each store also refuses a build below one it already
 serves. Release Please owns `X.Y` in `apps/mobile/pubspec.yaml`.
 Before building, the iOS and Mac jobs run `apple-guard.mjs`. When Apple already
 has the build they resume at verification, and they refuse a closed, behind or
@@ -654,17 +628,15 @@ A second committed edit then reuses that exact version code:
   Console must finish the app's first publish before testing releases go live
   automatically, so until then, check the testing tracks there for draft
   releases.
-- A rerun of the same build reuses its own `draft` testing release without
-  retrying. A `draft` release for an earlier build still blocks promotion, as it
+- Within a verified promotion, an existing matching `draft` needs no replacement. A `draft` release for an earlier build still blocks promotion, as it
   always has, because CI never replaces a draft. On a draft app, discard or
   finish that earlier draft in Play Console before the next build can promote to
   the testing tracks.
 
-Before building, the Android job checks whether the internal track already
-holds the run's version code. A rerun of a failed Android job reuses the
-preflight build number, so it skips the build and upload and goes straight to
-promotion. A track that already carries the build keeps its release list and
-release metadata; only missing Vietnamese notes are added.
+If the internal track already holds the allocated version code, the Android
+job stops before publication and promotion. Reconcile the existing release
+against the signed bundle and destination receipt before taking further action.
+Only a verified new internal delivery can proceed to promotion in the same run.
 
 Leave `GOOGLE_PLAY_BETA_TRACKS` empty to publish to internal testing only.
 Regression coverage: `scripts/mobile-deployment/play-beta.test.mjs` and
@@ -893,8 +865,8 @@ before a new external beta submission. The reviewer address must match the
 provisioning domain rule (`@tutur3u.com`); staff-domain and other addresses defer
 external submission. Provisioning separately rejects addresses reserved in
 `platform_email_roles`; the store metadata check does not query that table.
-It reports only whether access is configured, never credential values. A release dispatch uploads a new IPA
-before this check. A missing field defers external review, logs that it was
+It reports only whether access is configured, never credential values. The review retry uses an existing build. New IPA delivery remains blocked
+until the artifact identity check is available. A missing field defers external review, logs that it was
 not submitted, and leaves the store workflow green once internal distribution
 is verified. A green store workflow or beta group assignment does not mean
 external testers can install: verify the build is **Testing** for the external
@@ -978,7 +950,7 @@ and field pointer to inspect the rejected build's TestFlight information in
 App Store Connect before retrying the review workflow on `main`.
 
 Apple permits one external beta build per app version in review at a time. The
-review queue checks every hour and, only when
+review queue is disabled. When enabled, it checks every hour and, only when
 `TESTFLIGHT_EXTERNAL_BETA_GROUPS` is nonempty and a build's external review was
 deferred, dispatches `main`
 with `mode=retry_ios_review`, so it never starts a new release. It leaves existing

@@ -11,6 +11,7 @@ import {
   writeMainHeadOutput,
   writeObservedMainHead,
 } from './independent-release-ci.mjs';
+import { freshReleaseRead, requirePinnedSource } from './pinned-source.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[a-f0-9]{40}$/u;
@@ -75,7 +76,9 @@ export function admitWorkflowRelease({
   allowWorkflowRun = false,
   pinOnly = false,
   requireExplicitSource = false,
-  gh = githubApi,
+  gh = appDir === 'apps/mobile' && env.PIN_MOBILE === 'true'
+    ? freshReleaseRead
+    : githubApi,
   git = repositoryGit,
   head,
 } = {}) {
@@ -83,6 +86,34 @@ export function admitWorkflowRelease({
   const eventName = env.GITHUB_EVENT_NAME ?? '';
   let source;
   let mainHead;
+
+  if (appDir === 'apps/mobile' && env.PIN_MOBILE === 'true') {
+    assert.equal(env.GITHUB_REF, 'refs/heads/main');
+    assert.equal(eventName, 'workflow_dispatch');
+    assert.equal(env.GITHUB_REPOSITORY, REPOSITORY);
+    source = env.SOURCE_SHA;
+    assert.match(source ?? '', SHA, 'Mobile releases require source_sha');
+    const dispatch = env.GITHUB_SHA;
+    assert.equal(head ?? git(['rev-parse', 'HEAD']).trim(), dispatch);
+    const evidence = requirePinnedSource({
+      app: 'mobile',
+      source,
+      dispatch,
+      gh,
+    });
+    mainHead = evidence.mainHead;
+    for (const prior of readObservedMainHeads(env)) {
+      assertGitHubAncestor(
+        prior,
+        mainHead,
+        gh,
+        'Main was rewritten after admission'
+      );
+    }
+    writeObservedMainHead(env, mainHead);
+    writeMainHeadOutput(mainHead, env.GITHUB_OUTPUT);
+    return { appDir, source, mainHead, evidence };
+  }
 
   if (eventName === 'workflow_dispatch') {
     const requested = (env.SOURCE_SHA ?? '').trim();

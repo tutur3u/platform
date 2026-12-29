@@ -95,7 +95,7 @@ const EXPECTED = {
       {
         name: 'Show how to start the release by hand',
         if: 'failure() || cancelled()',
-        run: 'echo "::error title=Mobile store release not confirmed::Check for a queued or running release first. To start one by hand: gh workflow run mobile-deploy-stores.yaml --repo tutur3u/platform --ref main -f mode=release"',
+        run: 'echo "::error title=Mobile store release not confirmed::Check for a queued or running release first. To start one by hand: gh workflow run mobile-deploy-stores.yaml --repo tutur3u/platform --ref main -f mode=release -f source_sha=CHECKED_FULL_SHA"',
       },
     ],
   },

@@ -29,11 +29,29 @@ export function buildReceipt(env) {
   const failed = STAGES.filter(([key]) =>
     ['failure', 'cancelled'].includes(results[key])
   ).map(([key]) => key);
+  const proof = env.ANDROID_PROOF ? JSON.parse(env.ANDROID_PROOF) : null;
+  if (
+    env.PIN_MOBILE === 'true' &&
+    results.android === 'success' &&
+    (!proof?.ok ||
+      proof.claimId == null ||
+      proof.liveAfter !== env.SOURCE_SHA ||
+      proof.dispatch !== env.GITHUB_SHA ||
+      proof.platform !== 'android' ||
+      proof.build !== env.MOBILE_BUILD_NUMBER ||
+      proof.destination?.source !== proof.liveAfter ||
+      proof.destination?.app !== 'mobile' ||
+      proof.destination.digest !== proof.digest ||
+      !/^[a-f0-9]{64}$/u.test(proof.digest))
+  )
+    throw new Error('Missing pinned Android readback');
   const published = ['android', 'ios'].every(
     (key) => results[key] === 'success'
   );
   return {
-    sha: env.GITHUB_SHA,
+    sha: env.PIN_MOBILE === 'true' ? env.SOURCE_SHA : env.GITHUB_SHA,
+    ...(env.PIN_MOBILE === 'true' ? { dispatchSha: env.GITHUB_SHA } : {}),
+    ...(proof ? { androidProof: proof } : {}),
     run: `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}`,
     runAttempt: Number(env.GITHUB_RUN_ATTEMPT || 1),
     version: /^\d+\.\d+\.\d+$/u.test(env.MOBILE_BUILD_NAME ?? '')

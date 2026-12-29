@@ -44,8 +44,7 @@ test('every store mode shares one serialized concurrency group', () => {
   }
 });
 
-// Allocation can dispatch a forced release of the main head when it finds
-// itself superseded, so it runs only for a run whose admission succeeded.
+// Allocation writes the shared ledger, so admission must succeed first.
 test('a release run allocates only after its admission succeeds', () => {
   const allocate = stores.jobs['allocate-app-version'];
   assert.ok(allocate.needs.includes('release-admission'));
@@ -233,10 +232,10 @@ test('a failed or timed-out trigger run names the manual release command', () =>
   assert.equal(status, 0);
   assert.match(
     stdout,
-    /^::error title=[^:]+::.*gh workflow run mobile-deploy-stores\.yaml --repo tutur3u\/platform --ref main -f mode=release$/mu
+    /^::error title=[^:]+::.*gh workflow run mobile-deploy-stores\.yaml --repo tutur3u\/platform --ref main -f mode=release -f source_sha=CHECKED_FULL_SHA$/mu
   );
-  // The command works as printed: release needs no other input.
   const { inputs } = stores.on.workflow_dispatch;
+  assert.equal(inputs.source_sha.type, 'string');
   assert.ok(inputs.mode.options.includes('release'));
   for (const [name, input] of Object.entries(inputs))
     assert.ok(name === 'mode' || input.required !== true, name);
@@ -248,10 +247,11 @@ test('the trigger reads the store workflow by the names it defines', async () =>
   assert.equal(
     vm.runInNewContext(stores['run-name'].replace(/^\$\{\{|\}\}$/gu, ''), {
       github: { event_name: 'workflow_dispatch' },
-      inputs: { mode: 'release' },
-      format: (text, value) => text.replace('{0}', value),
+      inputs: { mode: 'release', source_sha: 'a'.repeat(40) },
+      format: (text, ...values) =>
+        text.replace(/\{(\d+)\}/gu, (_, i) => values[i]),
     }),
-    names.RELEASE_TITLE
+    `Mobile Store Deployment ${'a'.repeat(40)} (release)`
   );
 });
 

@@ -67,10 +67,10 @@ for (const uploadBranch of ['main', 'production']) {
             {
               id: 55,
               head_branch: uploadBranch,
-              head_sha: sha,
+              head_sha: uploadBranch === 'main' ? 'a'.repeat(40) : sha,
               display_title:
                 uploadBranch === 'main'
-                  ? 'Mobile Store Deployment (release)'
+                  ? `Mobile Store Deployment ${sha} (release)`
                   : 'Mobile Store Deployment',
             },
           ],

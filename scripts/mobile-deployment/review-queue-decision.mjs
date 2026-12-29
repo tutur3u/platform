@@ -51,6 +51,12 @@ export function isExternalBetaGroup(group) {
 /** The store mode of a run, from its dispatch title, or null. */
 export function runMode(run) {
   if (run?.event !== 'workflow_dispatch') return null;
+  if (
+    /^Mobile Store Deployment [a-f0-9]{40} \(release\)$/u.test(
+      run.display_title
+    )
+  )
+    return 'release';
   const match = /^Mobile Store Deployment \(([a-z_]+)\)$/u.exec(
     run.display_title ?? ''
   );

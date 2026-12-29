@@ -143,7 +143,7 @@ test('prepare-macos-store-listing runs main-dispatch-only with least privilege, 
 
   const listingText = workflow.slice(
     workflow.indexOf('  prepare-macos-store-listing:'),
-    workflow.indexOf('  release-head-when-stale:')
+    workflow.indexOf('  record-mobile-store-tree:')
   );
   assert.match(listingText, /with-apple-bundle\.mjs macos-listing/u);
   assert.match(

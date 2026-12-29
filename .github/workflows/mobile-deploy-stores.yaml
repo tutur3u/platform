@@ -1,7 +1,7 @@
 name: Mobile Store Deployment
 # Release dispatches are labeled so recovery can tell a run that publishes from
 # a review-retry run.
-run-name: ${{ github.event_name == 'workflow_dispatch' && format('Mobile Store Deployment ({0})', inputs.mode) || 'Mobile Store Deployment' }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Mobile Store Deployment {0}({1})', inputs.mode == 'release' && format('{0} ', inputs.source_sha) || '', inputs.mode) || 'Mobile Store Deployment' }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -32,6 +32,10 @@ on:
         description: macOS build number to attach (macos_listing; empty takes the newest)
         required: false
         type: string
+      source_sha:
+        description: Full checked main commit required for Android and iOS releases
+        type: string
+        required: false
       expected_sha:
         description: Approved full main SHA (required for release_ios_internal)
         type: string
@@ -50,6 +54,10 @@ permissions:
   actions: read
   contents: read
   deployments: read
+
+env:
+  PIN_MOBILE: ${{ (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && 'true' || 'false' }}
+  SOURCE_SHA: ${{ inputs.source_sha }}
 
 jobs:
   check-ci:
@@ -70,6 +78,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
     outputs:
       main_head: ${{ steps.admit.outputs.main_head }}
     steps:
@@ -83,8 +92,8 @@ jobs:
       - id: admit
         name: Admit exact main dispatch and Mobile release CI
         env:
+          SOURCE_SHA: ${{ (inputs.mode == 'macos_listing' || inputs.mode == 'retry_ios_review') && inputs.expected_sha || inputs.source_sha }}
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ inputs.expected_sha }}
         run: node scripts/ci/workflow-release-admission.mjs apps/mobile
 
   mobile-store-publish-gate:
@@ -92,7 +101,7 @@ jobs:
       actions: read
       contents: read
     name: Decide mobile store publish
-    needs: [check-ci]
+    needs: [check-ci, release-admission]
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && needs.check-ci.outputs.should_run == 'true'
     runs-on: ubuntu-latest
     outputs:
@@ -107,12 +116,13 @@ jobs:
           INTERNAL_GROUP: ${{ inputs.internal_group }}
         run: |
           set -euo pipefail
-          [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ && "$APPROVED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ && "$APPROVED_SHA" == "$SOURCE_SHA" ]]
           [[ -n "${INTERNAL_GROUP//[[:space:]]/}" && "${#INTERNAL_GROUP}" -le 100 ]]
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -122,17 +132,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FORCE_STORE_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && (inputs.force == true || inputs.mode == 'release_ios_internal') }}
           MAC_APP_STORE_ENABLED: ${{ vars.MAC_APP_STORE_ENABLED == 'true' }}
-          HEAD_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ inputs.source_sha }}
         run: node scripts/mobile-deployment/store-publish-gate.mjs
 
   allocate-app-version:
     permissions:
-      # Ledger tag refs, and a head release when this commit is superseded.
-      actions: write
+      actions: read
       contents: write
     name: Allocate shared app version
-    # Allocation can dispatch a release of the main head, so a refused run
-    # never reaches it.
     needs: [check-ci, release-admission, mobile-store-publish-gate]
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.mode == 'release' || inputs.mode == 'release_ios_internal') && needs.check-ci.outputs.should_run == 'true' && needs.release-admission.result == 'success' && needs.mobile-store-publish-gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
@@ -146,8 +153,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check out admitted Flutter source and retain dispatch tooling
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/mobile-deployment/checkout-pinned.sh
 
       # Desktop and mobile read one ledger, so a released commit gets the same
       # X.Y.Z and build number on every platform.
@@ -157,17 +169,6 @@ jobs:
           TESTFLIGHT_INTERNAL_ONLY: ${{ inputs.mode == 'release_ios_internal' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/app-version/allocate.mjs
-
-      # A newer main commit (for example a desktop-only change that never
-      # runs this workflow) allocated first. That commit contains this one, so a
-      # release of the main head carries these mobile changes forward.
-      - name: Release the main head instead
-        if: steps.allocate.outputs.superseded == 'true' && inputs.mode != 'release_ios_internal'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # force: the head may share this commit's mobile tree, and a store
-        # that failed here must still receive it.
-        run: gh api -X POST repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/dispatches -f ref=main -f 'inputs[mode]=release' -f 'inputs[force]=true'
 
   mobile-credentials-preflight:
     permissions:
@@ -190,6 +191,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -200,9 +202,12 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ inputs.expected_sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
         run: node scripts/ci/workflow-release-admission.mjs apps/mobile
+
+      - name: Check out admitted Flutter source and retain dispatch tooling
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/mobile-deployment/checkout-pinned.sh
 
       - name: Check mobile deployment CI token
         id: credentials
@@ -311,6 +316,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: mobile-store-beta
+    outputs:
+      proof: ${{ steps.confirm.outputs.proof }}
+    env:
+      PIN_PLATFORM: android
+      PIN_BUILD: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
     defaults:
       run:
         working-directory: apps/mobile
@@ -318,6 +328,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -325,9 +336,12 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ inputs.expected_sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
         run: node scripts/ci/workflow-release-admission.mjs apps/mobile
+
+      - name: Check out admitted Flutter source and retain dispatch tooling
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/mobile-deployment/checkout-pinned.sh
 
       - name: Register with the deployment coordinator
         id: coordinator
@@ -430,6 +444,15 @@ jobs:
         with:
           command: bun build:android --build-name=${{ needs.mobile-credentials-preflight.outputs.build_name }} --build-number=${{ needs.mobile-credentials-preflight.outputs.build_number }}
 
+      - name: Record verified Android artifact digest
+        if: steps.existing.outputs.present != 'true'
+        shell: bash
+        env:
+          PIN_PATH: build/app/outputs/bundle/productionRelease/app-production-release.aab
+        run: |
+          set -euo pipefail
+          echo "PIN_DIGEST=$(shasum -a 256 < "$PIN_PATH" | awk '{print $1}')" >> "$GITHUB_ENV"
+
       - name: Upload Android App Bundle artifact
         if: steps.existing.outputs.present != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -457,14 +480,29 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node ../../scripts/app-version/allocate.mjs --assert-current
 
+      - name: Check Android source, live build and signed artifact
+        env:
+          PRESENT: ${{ steps.existing.outputs.present }}
+          GH_TOKEN: ${{ github.token }}
+          PIN_PATH: build/app/outputs/bundle/productionRelease/app-production-release.aab
+        run: test "$PRESENT" = false && node ../../scripts/mobile-deployment/pinned-store.mjs before
+
       - name: Publish Android App Bundle to Google Play internal
         if: steps.existing.outputs.present != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         # One edit uploads the bundle and commits a completed internal release
         # with ERROR_IF_IN_REVIEW, so it never cancels a release in review.
         run: node ../../scripts/mobile-deployment/play-beta.mjs --upload "${{ needs.mobile-credentials-preflight.outputs.build_number }}" build/app/outputs/bundle/productionRelease/app-production-release.aab "$MOBILE_PLAY_NOTES"
 
       - name: Verify committed Google Play internal release
         run: node ../../scripts/mobile-deployment/verify-store.mjs android "${{ needs.mobile-credentials-preflight.outputs.build_number }}"
+
+      - name: Confirm Android store source
+        id: confirm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ../../scripts/mobile-deployment/pinned-store.mjs after
 
       - name: Recheck source order before Play promotion
         env:
@@ -473,6 +511,8 @@ jobs:
 
       - name: Add Vietnamese notes and promote to Google Play testing tracks
         env:
+          GH_TOKEN: ${{ github.token }}
+          ANDROID_PROOF: ${{ steps.confirm.outputs.proof }}
           GOOGLE_PLAY_BETA_TRACKS: ${{ vars.GOOGLE_PLAY_BETA_TRACKS || '' }}
         run: node ../../scripts/mobile-deployment/play-beta.mjs "${{ needs.mobile-credentials-preflight.outputs.build_number }}" "$MOBILE_PLAY_NOTES"
 
@@ -517,6 +557,8 @@ jobs:
       # manages signing with the vault App Store Connect API key (Admin role).
       TESTFLIGHT_INTERNAL_ONLY: ${{ inputs.mode == 'release_ios_internal' }}
       IOS_SIGNING_MODE: ${{ vars.IOS_SIGNING_MODE == 'cloud' && 'cloud' || 'manual' }}
+      PIN_PLATFORM: ios
+      PIN_BUILD: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
     defaults:
       run:
         working-directory: apps/mobile
@@ -524,6 +566,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -531,9 +574,15 @@ jobs:
         working-directory: ${{ github.workspace }}
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ inputs.expected_sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
         run: node scripts/ci/workflow-release-admission.mjs apps/mobile
+
+      - name: Check out admitted Flutter source and retain dispatch tooling
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/mobile-deployment/checkout-pinned.sh
+
+      - name: Require verifiable TestFlight upload identity before signing
+        run: node ../../scripts/mobile-deployment/pinned-store.mjs before
 
       - name: Register with the deployment coordinator
         id: coordinator
@@ -773,12 +822,14 @@ jobs:
       - name: Upload iOS IPA to TestFlight
         if: steps.existing.outputs.present != 'true' && steps.recheck.outputs.present != 'true'
         shell: bash
+        env:
+          PIN_PATH: ${{ steps.ios-ipa.outputs.local_path }}
         run: |
           set -euo pipefail
 
           xcrun altool --upload-app \
             --type ios \
-            --file "${{ steps.ios-ipa.outputs.local_path }}" \
+            --file "$PIN_PATH" \
             --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
             --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
 
@@ -878,15 +929,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Admit exact main dispatch and Mobile release CI
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ inputs.expected_sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
         run: node scripts/ci/workflow-release-admission.mjs apps/mobile
+
+      - name: Require matching macOS dispatch until desktop accepts source pins
+        run: test "$SOURCE_SHA" = "$GITHUB_SHA"
 
       - name: Register with the deployment coordinator
         id: coordinator
@@ -990,8 +1044,8 @@ jobs:
 
       - name: Re-verify exact main dispatch pin
         env:
-          GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.expected_sha }}
+          GH_TOKEN: ${{ github.token }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
         run: node scripts/ci/workflow-release-admission.mjs apps/mobile --pin-only
 
@@ -1013,42 +1067,6 @@ jobs:
         if: always()
         shell: bash
         run: rm -rf "$RUNNER_TEMP"/apple-bundle-macos-listing-*
-
-  release-head-when-stale:
-    permissions:
-      actions: write
-      contents: read
-    name: Release the main head after a stale attempt
-    needs:
-      [
-        allocate-app-version,
-        publish-android-internal,
-        publish-ios-testflight,
-        publish-macos-app-store,
-      ]
-    # A failed-job rerun keeps its old allocation. When a store step refused
-    # because a newer commit holds the ledger, one head release carries the work.
-    if: always() && inputs.mode != 'release_ios_internal' && needs.allocate-app-version.outputs.superseded == 'false' && (needs.publish-android-internal.result == 'failure' || needs.publish-ios-testflight.result == 'failure' || needs.publish-macos-app-store.result == 'failure')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/app-version
-
-      - name: Check whether a newer commit holds the ledger
-        id: stale
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/app-version/allocate.mjs --report-stale
-
-      - name: Release the main head
-        if: steps.stale.outputs.stale == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/dispatches -f ref=main -f 'inputs[mode]=release' -f 'inputs[force]=true'
 
   record-mobile-store-tree:
     permissions:
@@ -1129,7 +1147,7 @@ jobs:
           TESTFLIGHT: ${{ needs.publish-ios-testflight.result }}
         run: |
           printf '### Internal TestFlight\n\nSource `%s`\n\nVersion %s (%s)\n\nGate %s\n\nPreflight %s\n\nTestFlight %s\n' \
-            "$GITHUB_SHA" "$BUILD_NAME" "$BUILD_NUMBER" "$GATE" "$PREFLIGHT" "$TESTFLIGHT" >> "$GITHUB_STEP_SUMMARY"
+            "$SOURCE_SHA" "$BUILD_NAME" "$BUILD_NUMBER" "$GATE" "$PREFLIGHT" "$TESTFLIGHT" >> "$GITHUB_STEP_SUMMARY"
 
   mobile-store-receipt:
     permissions:
@@ -1165,6 +1183,7 @@ jobs:
           RESULT_CHECK: ${{ needs.check-ci.result }}
           RESULT_GATE: ${{ needs.mobile-store-publish-gate.result }}
           RESULT_PREFLIGHT: ${{ needs.mobile-credentials-preflight.result }}
+          ANDROID_PROOF: ${{ needs.publish-android-internal.outputs.proof }}
           RESULT_ANDROID: ${{ needs.publish-android-internal.result }}
           RESULT_IOS: ${{ needs.publish-ios-testflight.result }}
         run: node scripts/mobile-deployment/store-receipt.mjs write "$RUNNER_TEMP/mobile-store-receipt.json"
@@ -1202,13 +1221,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Admit exact main dispatch and Mobile release CI
         env:
-          GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ inputs.expected_sha }}
+          GH_TOKEN: ${{ github.token }}
           OBSERVED_MAIN_HEAD: ${{ needs.release-admission.outputs.main_head }}
         run: node scripts/ci/workflow-release-admission.mjs apps/mobile
 
@@ -1264,35 +1284,3 @@ jobs:
         run: |
           rm -rf "$RUNNER_TEMP/mobile-deployment" "$RUNNER_TEMP/mobile-review"
           rm -f "$RUNNER_TEMP/mobile-review-bundle.json" "$RUNNER_TEMP/mobile-review-bundle.json.headers" "$RUNNER_TEMP/mobile-review-oidc.json"
-
-  release-head-after-stale-retry:
-    permissions:
-      actions: write
-      contents: read
-    name: Release the main head after a stale review retry
-    needs: [retry-ios-testflight-review]
-    # The pending build belongs to a commit a newer one superseded (for example
-    # a desktop-only change that never ran this workflow). One head release
-    # uploads a newer iOS build carrying its changes.
-    if: always() && needs.retry-ios-testflight-review.outputs.ledger_stale == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Release the main head unless a store run is pending
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          # The review queue may retry every hour. Dispatch only when no
-          # run that can publish a replacement (a release dispatch) is queued or
-          # running; queued review retries never count.
-          pending=0
-          for status in queued in_progress waiting pending requested; do
-            count="$(gh api "repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/runs?status=${status}&branch=main&per_page=100" --jq "[.workflow_runs[] | select(.id != ${GITHUB_RUN_ID}) | select(.event == \"workflow_dispatch\" and (.display_title | endswith(\"(release)\")))] | length")"
-            pending=$((pending + count))
-          done
-          if [ "$pending" -gt 0 ]; then
-            echo "A mobile store run is already pending; it will carry the changes."
-            exit 0
-          fi
-          gh api -X POST repos/tutur3u/platform/actions/workflows/mobile-deploy-stores.yaml/dispatches -f ref=main -f 'inputs[mode]=release' -f 'inputs[force]=true'

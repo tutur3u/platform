@@ -317,7 +317,10 @@ export async function loadRecordedTree({
       return parseUploadedTree(readZipText(zip, UPLOADED_TREE_FILE));
     }
     try {
-      return readTree(run.head_sha);
+      const pin = /^Mobile Store Deployment ([a-f0-9]{40}) \(release\)$/u.exec(
+        run.display_title
+      );
+      return readTree(pin?.[1] ?? run.head_sha);
     } catch {
       // That upload commit is no longer reachable: no trustworthy baseline.
       return null;
