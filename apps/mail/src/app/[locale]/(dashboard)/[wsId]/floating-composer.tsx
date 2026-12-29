@@ -248,7 +248,8 @@ export function FloatingComposer({
           draftIdRef.current = id;
           if (copies) {
             setBodyHtml(next.rewrite);
-            uploads.adopt(copies, { workspaceId, mailboxId, draftId: id });
+            const owner = { workspaceId, mailboxId, draftId: id };
+            uploads.adopt(copies, owner, next.source);
           }
           setSaveState('saved');
           if (failedSaveVersionRef.current === savingVersion) {

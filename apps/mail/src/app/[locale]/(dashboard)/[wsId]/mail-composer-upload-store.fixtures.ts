@@ -47,6 +47,7 @@ export function fakeNodes() {
   >();
   const calls: string[] = [];
   const nodes: MailImageNodes = {
+    remapSources: () => {},
     insertPending: ({ uploadId, state }) => {
       instances.set(uploadId, { attachmentId: null, state });
       calls.push(`insert:${uploadId}:${state}`);

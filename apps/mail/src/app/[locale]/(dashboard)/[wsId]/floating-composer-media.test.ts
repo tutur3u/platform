@@ -46,6 +46,7 @@ const nodes = {
   references: vi.fn(() => 0),
   remove: vi.fn(() => true),
   removeReferences: vi.fn(),
+  remapSources: vi.fn(),
   resolve: vi.fn(() => true),
   setRemoving: vi.fn(),
   setSize: vi.fn(),

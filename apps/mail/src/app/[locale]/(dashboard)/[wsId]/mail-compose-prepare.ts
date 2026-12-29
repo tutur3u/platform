@@ -143,6 +143,11 @@ export class DraftImages {
     });
     return new DraftImages(paths);
   }
+  source = (src: string) =>
+    src.replace(
+      /(\/drafts\/[^/]+\/attachments\/[^?]+)(?=\?|$)/u,
+      (path) => this.paths.get(path) ?? path
+    );
   rewrite = (html: string) =>
     html.replace(
       /(<img\b[^>]*?\bsrc\s*=\s*["'](?:\/mail)?\/api\/v1\/workspaces\/[^/]+\/mail\/mailboxes\/[^/]+)(\/drafts\/[^/]+\/attachments\/[^?"']+)(?=[?"'])/giu,

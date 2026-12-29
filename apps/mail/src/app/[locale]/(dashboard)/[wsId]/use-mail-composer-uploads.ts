@@ -214,8 +214,14 @@ export function useMailComposerUploads({
       [store]
     ),
     adopt: useCallback(
-      (items: MailAttachment[], owner: MailMediaOwner) =>
-        store.adopt(items, owner),
+      (
+        items: MailAttachment[],
+        owner: MailMediaOwner,
+        rewrite: (src: string) => string
+      ) => {
+        nodesRef.current?.remapSources(rewrite);
+        store.adopt(items, owner);
+      },
       [store]
     ),
     reset: useCallback(
