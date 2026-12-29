@@ -82,7 +82,7 @@ function withoutReviewVerdict(file) {
   assert.deepEqual(
     verdict.split('\n').filter((line) => line.startsWith('    if:')),
     [
-      "    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}",
+      "    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/'))) }}",
     ]
   );
   const fields = [

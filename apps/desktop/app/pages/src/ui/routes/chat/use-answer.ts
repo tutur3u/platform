@@ -25,15 +25,37 @@ export interface Pending {
   far?: SoFar;
   /** How it ended, when it brought no answer. */
   failed?: string;
+  first?: boolean;
 }
 
 /** What was asked since the page was loaded, by chat. It stays while another chat is open. */
 const asked = new Map<
   string,
-  Pick<Pending, 'question' | 'replace'> & { person: number }
+  Pick<Pending, 'question' | 'replace' | 'failed'> & { person: number }
 >();
 export const remember = (chat: string, question: string, replace?: string) =>
   asked.set(chat, { question, replace, person: drafts.person() });
+
+export function rememberUnknown(chat: string, question: string) {
+  asked.set(chat, { question, person: drafts.person(), failed: 'unknown' });
+}
+
+export function unresolved(chat: string | undefined, person: number): Pending | undefined {
+  const saved = chat ? asked.get(chat) : undefined;
+  if (saved?.person === person && saved.failed === 'unknown')
+    return { question: saved.question, failed: 'unknown', first: true };
+}
+
+export const awaitingReview = (pending?: Pending) => pending?.failed === 'unknown';
+
+export function arrived(
+  pending: Pending | undefined,
+  before: readonly { id: string }[],
+  now: readonly { id: string; question: string }[]
+) {
+  return now.some((turn) => turn.question === pending?.question &&
+    (pending?.first || !before.some(({ id }) => id === turn.id)));
+}
 
 const codeOf = (error: unknown) =>
   error instanceof Error && 'code' in error
@@ -43,7 +65,7 @@ const codeOf = (error: unknown) =>
 /** The answer of one chat: asks, follows it while this chat is open, and picks it up again after another one was. */
 export function useAnswer(chat: string | undefined) {
   const client = useQueryClient();
-  const [pending, setPending] = useState<Pending>();
+  const [pending, setPending] = useState<Pending | undefined>(() => unresolved(chat, drafts.person()));
   const watching = useRef<AbortController>(undefined);
 
   const settle = useCallback(
@@ -66,7 +88,7 @@ export function useAnswer(chat: string | undefined) {
       const { signal } = (watching.current = new AbortController());
       const person = drafts.person();
       const saved = asked.get(id);
-      setPending({ ...(saved?.person === person ? saved : {}), run });
+      setPending({ ...(saved?.person === person ? saved : {}), failed: undefined, run });
       try {
         if (joining) await join(id, run);
         const end = await follow(
@@ -102,10 +124,14 @@ export function useAnswer(chat: string | undefined) {
     // An answer that began before this chat was opened, or before the page was loaded.
     void client
       .fetchQuery({ ...runningQuery, staleTime: 0 })
-      .then((list: Running[]) => {
+      .then(async (list: Running[]) => {
         const mine = list.find((item) => item.chat === chat);
         if (left || !mine || person !== drafts.person()) return;
-        if (mine.state === 'done') return settle(chat, person);
+        if (mine.state === 'done') {
+          await settle(chat, person);
+          if (!left && person === drafts.person()) setPending(undefined);
+          return;
+        }
         return watch(chat, mine.run, true);
       })
       .catch(() => {});

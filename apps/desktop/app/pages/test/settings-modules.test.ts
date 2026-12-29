@@ -73,11 +73,7 @@ test('only a running engine gets local reads, never from a retired session', asy
           'settings.facts',
           ...(current && hasEngine ? ['settings.chatDisplay'] : []),
           ...(current && engineRunning
-            ? [
-                'models.state',
-                'memoryPreferences.learning',
-                'memoryPreferences.use',
-              ]
+            ? ['memoryPreferences.learning', 'memoryPreferences.use']
             : []),
         ].sort()
       );

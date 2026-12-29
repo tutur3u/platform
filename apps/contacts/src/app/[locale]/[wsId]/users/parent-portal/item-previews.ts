@@ -1,8 +1,10 @@
 import { useQueries } from '@tanstack/react-query';
 import {
   type ParentPortalInvoicePreview,
+  type ParentPortalLesson,
   type ParentPortalPreviewItem,
   type ParentPortalReportRecords,
+  previewParentPortalDaily,
   previewParentPortalInvoice,
   previewParentPortalReportRecords,
 } from './api';
@@ -14,6 +16,7 @@ export type PreviewState<T> =
 
 export type ReportState = PreviewState<ParentPortalReportRecords>;
 export type InvoiceState = PreviewState<ParentPortalInvoicePreview>;
+export type DailyState = PreviewState<ParentPortalLesson>;
 
 /**
  * What the family reads when they open each given report or invoice, keyed by
@@ -90,4 +93,16 @@ export const useInvoicePreviews = (
     verificationId,
     ofKind(items, 'invoice'),
     previewParentPortalInvoice
+  );
+
+export const useDailyPreviews = (
+  wsId: string,
+  verificationId: string,
+  items: ParentPortalPreviewItem[]
+) =>
+  useItemPreviews(
+    wsId,
+    verificationId,
+    ofKind(items, 'daily'),
+    previewParentPortalDaily
   );

@@ -12,7 +12,7 @@ import { SOURCE } from '../../shared/build.ts';
 import { buildsHere, CHANNEL } from '../../shared/news/entries.ts';
 import type { AppFacts } from '../../shared/settings.ts';
 import { PRODUCT_NAME } from '../config.ts';
-import type { Updater } from '../updater.ts';
+import type { UpdateSettings } from '../../shared/updates.ts';
 
 /** The kind of system and its version, and nothing about the person. */
 function system(): string | null {
@@ -31,8 +31,13 @@ function system(): string | null {
 }
 
 export const appFacts = (
-  updater: Updater | null,
-  has: { lumen: boolean; engine: boolean; running?: boolean },
+  updates: UpdateSettings,
+  has: {
+    lumen: boolean;
+    engine: boolean;
+    running?: boolean;
+    disabled?: boolean;
+  },
   /** The apps that open here and not on the website. */
   apps: readonly AppId[],
   signedIn: boolean | null,
@@ -59,9 +64,10 @@ export const appFacts = (
       v8: v8Of(v8),
     },
     system: system(),
-    updates: updater?.now ?? null,
+    updates,
     hasLumen: has.lumen,
     hasEngine: has.engine,
+    engineDisabled: has.disabled === true,
     engineRunning: has.engine && has.running === true,
     models: has.engine,
     signedIn,

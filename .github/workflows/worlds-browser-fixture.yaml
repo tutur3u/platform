@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Bun
-        run: bash scripts/ci/setup-bun-with-backoff.sh 1.4.4 > /dev/null 2>&1
+        run: bash scripts/ci/setup-bun-with-backoff.sh 1.5.0 > /dev/null 2>&1
 
       - name: Restore frozen dependencies
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts > /dev/null 2>&1

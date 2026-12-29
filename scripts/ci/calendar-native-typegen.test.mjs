@@ -35,22 +35,22 @@ const original =
   '/// handwritten stub\ninterface CloudflareEnv { ASSETS: Fetcher; }\n';
 const generated = 'interface CloudflareEnv { GENERATED: string; }\n';
 
-const fakeBun = `#!/bin/bash
+const fakeGit = `#!/bin/bash
 set -euo pipefail
-[[ "$#" == 10 ]]
-[[ "$1" == x && "$2" == --no-install && "$3" == wrangler && "$4" == types ]]
-[[ "$5" == --config && "$6" == "$EXPECTED_CONFIG" ]]
-[[ "$7" == --env-interface && "$8" == CloudflareEnv && "$9" == --include-runtime=false ]]
-output="\${10}"
+[[ "$#" == 2 ]]
+[[ "$1" == show && "$2" == "$SOURCE_SHA:apps/calendar/cloudflare-env.d.ts" ]]
+outputs=("$RUNNER_TEMP"/calendar-typegen.*/cloudflare-env.d.ts)
+[[ "\${#outputs[@]}" == 1 ]]
+output="\${outputs[0]}"
 [[ "$output" == "$RUNNER_TEMP"/calendar-typegen.*/cloudflare-env.d.ts ]]
-[[ ! -e "$output" && ! -L "$output" ]]
+[[ -f "$output" && ! -L "$output" && ! -s "$output" ]]
 printf '%s' invoked > "$INVOCATION_RECEIPT"
 case "$TYPEGEN_MODE" in
   success|cf-failure) printf 'interface CloudflareEnv { GENERATED: string; }\\n' > "$output" ;;
   partial) printf 'partial' > "$output"; exit 17 ;;
-  missing) : ;;
+  missing) rm -- "$output" ;;
   empty) : > "$output" ;;
-  symlink) ln -s "$SYMLINK_TARGET" "$output" ;;
+  symlink) rm -- "$output"; ln -s "$SYMLINK_TARGET" "$output" ;;
   *) exit 91 ;;
 esac
 `;
@@ -90,7 +90,7 @@ for (const mode of [
       mkdirSync(join(app, 'dist', 'server'), { recursive: true });
       writeFileSync(config, '{}');
       writeFileSync(target, original);
-      writeFileSync(join(bin, 'bun'), fakeBun, { mode: 0o755 });
+      writeFileSync(join(bin, 'git'), fakeGit, { mode: 0o755 });
       writeFileSync(join(bin, 'node'), fakeNode, { mode: 0o755 });
       const unrelated = join(runnerTemp, 'owned-fixture.txt');
       const symlinkTarget = join(root, 'generated-target.d.ts');

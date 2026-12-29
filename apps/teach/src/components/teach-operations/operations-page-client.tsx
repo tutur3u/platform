@@ -14,10 +14,10 @@ import { Card, CardContent } from '@tuturuuu/ui/card';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { Link } from '@/i18n/navigation';
+import { Link, usePathname, useRouter } from '@/i18n/navigation';
 import { AttendancePanel } from './attendance-panel';
 import { CoursePicker } from './course-picker';
-import { MetricsPanel } from './metrics-panel';
+import { GradebookPanel } from './gradebook-panel';
 import { PostsPanel } from './posts-panel';
 import { ReportsPanel } from './reports-panel';
 
@@ -45,6 +45,8 @@ export function OperationsPageClient({
 }) {
   const t = useTranslations('teachOperations');
   const dashboard = useTranslations('teacherWorkspace');
+  const pathname = usePathname();
+  const router = useRouter();
   const [selectedCourseId, setSelectedCourseId] = useState(
     initialCourseId ?? ''
   );
@@ -102,7 +104,13 @@ export function OperationsPageClient({
           <CoursePicker
             activeCourseId={activeCourseId}
             courses={courses}
-            onChange={setSelectedCourseId}
+            onChange={(courseId) => {
+              setSelectedCourseId(courseId);
+              // Back from a marking page returns to the same class.
+              router.replace(`${pathname}?course=${courseId}`, {
+                scroll: false,
+              });
+            }}
           />
           {mode === 'attendance' ? (
             <AttendancePanel
@@ -124,7 +132,7 @@ export function OperationsPageClient({
               wsId={wsId}
             />
           ) : (
-            <MetricsPanel
+            <GradebookPanel
               courseId={activeCourseId}
               key={activeCourseId}
               wsId={wsId}

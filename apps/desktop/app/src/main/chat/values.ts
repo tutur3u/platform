@@ -61,6 +61,36 @@ export type Question = {
   seen: string;
   replace?: string;
 };
+export type CurrentQuestion = Omit<
+  Question,
+  'provider' | 'model' | 'place' | 'search'
+> & {
+  resolve: true;
+  picked: Chosen | null;
+};
+export const firstQuestion = exactly({
+  first: (value: unknown) => {
+    if (value !== true) throw new Refused();
+    return true;
+  },
+  question: filled(QUESTION),
+  locale: oneOf('en', 'vi'),
+  picked: orNull(exactly({ provider, model, place: shown })),
+}) as Check<Pick<CurrentQuestion, 'question' | 'locale' | 'picked'>>;
+
+export const currentQuestion = exactly({
+  chat: uuid,
+  question: filled(QUESTION),
+  locale: oneOf('en', 'vi'),
+  seen: words(64, /^[0-9a-f]{64}$/),
+  replace: maybe(uuid),
+  resolve: (value: unknown) => {
+    if (value !== true) throw new Refused();
+    return true;
+  },
+  picked: orNull(exactly({ provider, model, place: shown })),
+}) as Check<CurrentQuestion>;
+
 export type Label = {
   chat: string;
   title?: string;
@@ -79,6 +109,7 @@ export const FROM_PAGE = {
   chats: exactly({ q: maybe(words(120)) }) as Check<{ q?: string }>,
   chat: ofChat as Check<{ chat: string }>,
   models: nothing,
+  preferred: nothing,
   running: nothing,
   next: exactly({ run: uuid, after: whole(0, MOST_CHANGES) }) as Check<{
     run: string;
@@ -254,6 +285,7 @@ export type Model = {
   label: string;
   model: string;
   name?: string;
+  first?: boolean;
   place: Place;
 };
 export type Chosen = Pick<Model, 'provider' | 'model' | 'place'>;

@@ -112,7 +112,7 @@ export const RUNTIME = {
   // this Worker, not the zone origin (the retained Vercel app), as Calendar,
   // Mail and Meet already do. Apps add flags in start-bridge.config.ts.
   compatibilityFlags: REQUIRED_FLAGS,
-  bun: '1.4.4',
+  bun: '1.5.0',
   node: '24.22.0',
 };
 

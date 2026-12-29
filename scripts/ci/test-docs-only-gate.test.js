@@ -205,6 +205,7 @@ test('heavy jobs skip docs-only PRs while code, admission and summary contexts s
   assert.deepEqual(workflow.on.push.branches, [
     'main',
     'release-please--branches--**',
+    'land/**',
   ]);
   for (const id of ['test-shards-pr', 'coverage-upload']) {
     const job = workflow.jobs[id];

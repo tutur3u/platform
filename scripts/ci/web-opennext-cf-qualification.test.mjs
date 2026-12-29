@@ -14,14 +14,17 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readJsonc } from './gateway-deploy-config.mjs';
-import { qualifyFamilyOutput } from './web-opennext-cf-qualification.mjs';
+import {
+  assetInventory,
+  qualifyFamilyOutput,
+} from './web-opennext-cf-qualification.mjs';
 
 const configDir = fileURLToPath(
   new URL('../../apps/web/cloudflare/opennext/', import.meta.url)
 );
 const [configName] = globSync('*.api-identity.jsonc', { cwd: configDir });
 const configSource = join(configDir, configName);
-const publisher = new URL('./void-cf-publisher.mjs', import.meta.url);
+const dryWorker = new URL('./cf-dry-worker.mjs', import.meta.url);
 const bundlePrefix = '.cloudflare/output/v1/workers/default';
 
 async function fixture(t) {
@@ -114,7 +117,7 @@ test('qualifies the exact module and asset bytes with the pinned cf CLI', async 
   );
   const result = execFileSync(
     process.execPath,
-    [fileURLToPath(publisher), 'dry-run', '--build', options.destination],
+    [fileURLToPath(dryWorker), '--dry-run', 'prebuilt', options.destination],
     { encoding: 'utf8', env: { PATH: process.env.PATH }, timeout: 30_000 }
   );
   assert.equal(JSON.parse(result).dryRun, true);
@@ -159,4 +162,28 @@ test('rejects upload parts that escape the bundle directory', async (t) => {
     qualifyFamilyOutput(options),
     /unsafe family module path/u
   );
+});
+
+test('an empty or fully ignored family asset tree cannot qualify', async (t) => {
+  const { options, put } = await fixture(t);
+  put('.open-next/assets/.assetsignore', '*.txt');
+  await assert.rejects(
+    qualifyFamilyOutput(options),
+    /empty family asset inventory/
+  );
+});
+
+test('asset inventory distinguishes changed, missing and additional files', async (t) => {
+  const { put } = await fixture(t);
+  const file = put('.open-next/assets/sub/file.txt', 'expected');
+  const root = dirname(dirname(file));
+  const before = assetInventory(root, true);
+  assert.equal(before.size, 2);
+  writeFileSync(file, 'changed');
+  assert.notDeepEqual(assetInventory(root, true), before);
+  rmSync(file);
+  assert.notDeepEqual(assetInventory(root, true), before);
+  writeFileSync(file, 'expected');
+  put('.open-next/assets/new.bin', 'extra');
+  assert.notDeepEqual(assetInventory(root, true), before);
 });

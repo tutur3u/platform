@@ -30,12 +30,14 @@ import {
 } from '@tuturuuu/users-core/features/reports/report-month';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import type { AppTarget } from './parent-app-api';
 import {
   hasRecipientAddress,
   isBlockingDeliveryCategory,
   periodicDeliveryCategory,
 } from './periodic-delivery-category';
 import { periodicResendReason } from './periodic-resend';
+import { AppStatus } from './send-to-app';
 import {
   PeriodicStageBadge,
   PeriodicStatusBadge,
@@ -44,6 +46,7 @@ import {
 export type PeriodicDeliveryAction = 'test' | 'send' | 'retry' | 'cancel';
 
 export function PeriodicReportRow({
+  appTarget,
   approvalPending,
   generationPending,
   onApprove,
@@ -61,6 +64,8 @@ export function PeriodicReportRow({
   report,
   wsId,
 }: {
+  /** Where the report stands in the parent app, for centers that have one. */
+  appTarget?: AppTarget | undefined;
   /** Saves the estimated month of a report without one (edit permission). */
   onSetMonth?: (month: string) => void;
   onEditRecipient?: () => void;
@@ -194,6 +199,14 @@ export function PeriodicReportRow({
                 {t('test_send')}
               </span>
               <PeriodicStatusBadge delivery={report.test_delivery.status} />
+            </span>
+          )}
+          {appTarget && (
+            <span className="inline-flex flex-wrap items-center gap-1">
+              <span className="text-muted-foreground text-xs">
+                {t('parent_app')}
+              </span>
+              <AppStatus target={appTarget} />
             </span>
           )}
         </div>

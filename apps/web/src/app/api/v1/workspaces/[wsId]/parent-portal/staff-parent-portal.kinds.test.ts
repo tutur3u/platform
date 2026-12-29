@@ -1,3 +1,5 @@
+const extras = vi.hoisted(() => ({ CONTACTS_EDUCATION_EXTRAS: true }));
+vi.mock('@tuturuuu/users-core/lib/education-extras', () => extras);
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleStaffParentPortal } from './staff-parent-portal';
 
@@ -22,6 +24,7 @@ const releaseId = '7a000000-0000-4000-8000-000000000006';
 const sourceId = '7a000000-0000-4000-8000-000000000005';
 const digest = 'b'.repeat(64);
 const base = ['manage_users', 'view_users_private_info'];
+const sendReports = 'send_user_group_report_emails';
 const reports = 'view_user_groups_reports';
 const scores = 'view_user_groups_scores';
 const invoices = 'view_invoices';
@@ -101,9 +104,23 @@ describe('staff parent portal revoke body', () => {
   });
 
   it('withdraws one release or, only when asked, the whole family', async () => {
+    deps.rpc.mockResolvedValueOnce({ data: true, error: null });
     await call(revoke, JSON.stringify({ releaseId }));
     await call(revoke, JSON.stringify({ scope: 'family' }));
     expect(deps.rpc.mock.calls).toEqual([
+      [
+        'staff_parent_portal_within',
+        {
+          p_actor: staff.id,
+          p_partner: 'easy',
+          p_ws_id: wsId,
+          p_group_ids: null,
+          p_verification_id: familyId,
+          p_items: [
+            { releaseId, allowedKinds: ['attempt', 'metric', 'invoice'] },
+          ],
+        },
+      ],
       [
         'staff_parent_portal_revoke_release',
         {
@@ -128,17 +145,17 @@ describe('staff parent portal revoke body', () => {
 });
 
 describe('staff parent portal item kinds', () => {
-  it('lets staff without any content permission still withdraw', async () => {
+  it('lets managers stop a family but refuses individual items without their kind', async () => {
     allow(...base);
     deps.rpc.mockResolvedValue({ data: null, error: null });
     expect((await call(revoke, JSON.stringify({ releaseId }))).status).toBe(
-      200
+      404
     );
     expect(
       (await call(revoke, JSON.stringify({ scope: 'family' }))).status
     ).toBe(200);
     expect(deps.rpc.mock.calls.map((c) => c[0])).toEqual([
-      'staff_parent_portal_revoke_release',
+      'staff_parent_portal_within',
       'staff_parent_portal_revoke_family',
     ]);
   });
@@ -285,7 +302,7 @@ describe('staff parent portal class records', () => {
   });
 
   it('previews records only as far as the staff member may see', async () => {
-    allow(...base, reports, posts);
+    allow(...base, reports, posts, sendReports);
     deps.rpc.mockResolvedValue({ data: saved, error: null });
     const res = await call(records);
     expect(res.status).toBe(200);
@@ -296,10 +313,12 @@ describe('staff parent portal class records', () => {
         p_partner: 'easy',
         p_ws_id: wsId,
         p_verification_id: familyId,
+        p_actor: staff.id,
         p_report_id: sourceId,
         p_include_scores: false,
         p_include_posts: true,
         p_include_attendance: false,
+        p_group_ids: null,
       }
     );
   });
@@ -326,7 +345,7 @@ describe('staff parent portal class records', () => {
   ])(
     'shares class records only as far as %j allow',
     async (granted, [includeScores, includePosts, includeAttendance]) => {
-      allow(...base, ...granted);
+      allow(...base, sendReports, ...granted);
       deps.rpc.mockResolvedValue({ data: 1, error: null });
       const item = {
         kind: 'report',
@@ -400,7 +419,7 @@ describe('staff parent portal invoice details', () => {
   });
 
   it('shares the details staff previewed, and only with an invoice', async () => {
-    allow(...base, invoices, reports);
+    allow(...base, invoices, reports, sendReports);
     deps.rpc.mockResolvedValue({ data: 1, error: null });
     const sent = { id: sourceId, digest, detailsDigest: digest };
     const items = [
@@ -533,7 +552,7 @@ describe('staff parent portal comments', () => {
 describe('staff parent portal own family', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    allow(...base, reports);
+    allow(...base, reports, sendReports);
   });
 
   const refuse = (message?: string) =>
@@ -566,4 +585,73 @@ describe('staff parent portal own family', () => {
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: 'forbidden' });
   });
+});
+
+it('keeps expanded reads, comments and attachments off on the server', async () => {
+  extras.CONTACTS_EDUCATION_EXTRAS = false;
+  try {
+    allow(
+      'manage_users',
+      'view_users_private_info',
+      'view_user_groups_scores',
+      'view_user_groups_reports',
+      'view_invoices',
+      'update_user_groups_scores'
+    );
+    deps.rpc.mockClear();
+    expect(
+      (await call({ type: 'comment', verificationId: familyId }, '{}')).status
+    ).toBe(404);
+    expect(
+      (
+        await call({
+          type: 'records',
+          verificationId: familyId,
+          reportId: sourceId,
+        })
+      ).status
+    ).toBe(404);
+    expect(
+      (
+        await call({
+          type: 'invoice',
+          verificationId: familyId,
+          invoiceId: sourceId,
+        })
+      ).status
+    ).toBe(404);
+    for (const item of [
+      { kind: 'report', recordsDigest: digest },
+      { kind: 'invoice', detailsDigest: digest },
+    ]) {
+      expect(
+        (
+          await call(
+            publish,
+            JSON.stringify({ items: [{ ...item, id: sourceId, digest }] })
+          )
+        ).status
+      ).toBe(404);
+    }
+    expect(deps.rpc).not.toHaveBeenCalled();
+  } finally {
+    extras.CONTACTS_EDUCATION_EXTRAS = true;
+  }
+});
+
+it('refuses publication while the checked database function is unavailable', async () => {
+  allow('manage_users', 'view_users_private_info', reports, sendReports);
+  const body = JSON.stringify({
+    items: [{ id: sourceId, kind: 'report', digest }],
+  });
+  deps.rpc.mockReset().mockResolvedValueOnce({ error: { code: 'PGRST202' } });
+  const pending = await call(publish, body);
+  expect(pending.status).toBe(503);
+  expect(await pending.json()).toEqual({ error: 'unavailable' });
+  expect(deps.rpc.mock.calls.map(([name]) => name)).toEqual([
+    'staff_parent_portal_publish_checked',
+  ]);
+  deps.rpc.mockReset().mockResolvedValueOnce({ error: { code: '40001' } });
+  expect((await call(publish, body)).status).toBe(409);
+  expect(deps.rpc).toHaveBeenCalledTimes(1);
 });

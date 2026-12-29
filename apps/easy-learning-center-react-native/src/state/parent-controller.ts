@@ -1,7 +1,10 @@
 import { hasReceipt, type InvoiceDetails } from '../data/invoices';
 import type { Child, ChildDetail, Invoice } from '../data/models';
+import type { ItemNotice } from '../data/notices';
 import { ApiError, type ApiFailure, type ParentApi } from '../data/parent-api';
 import {
+  type DailyReport,
+  findHomework,
   findPlace,
   type Homework,
   type Lesson,
@@ -22,9 +25,12 @@ export type ParentState = {
   failure: ApiFailure | null;
   /** Loaded beside the detail, so a failure here leaves the other tabs. */
   reports: ReportSummary[];
+  /** Null when only the daily reports could not be read. */
+  daily: DailyReport[] | null;
   reportsStatus: LoadStatus;
   reportsFailure: ApiFailure | null;
   opened: OpenedReport | null;
+  openedDaily: OpenedDaily | null;
   openedInvoice: OpenedInvoice | null;
 };
 
@@ -35,6 +41,13 @@ export type OpenedReport = {
   failure: ApiFailure | null;
   /** The lesson shown over the report, if any. */
   place: Place | null;
+};
+
+/** The list already holds a daily report in full, so opening reads nothing. */
+export type OpenedDaily = {
+  report: DailyReport;
+  /** The homework item shown over it, if any. */
+  homework: Homework | null;
 };
 
 export type OpenedInvoice = {
@@ -48,11 +61,13 @@ export type OpenedInvoice = {
 
 const nothingOpen = {
   opened: null,
+  openedDaily: null,
   openedInvoice: null,
 } satisfies Partial<ParentState>;
 
 const noReports = {
   reports: [],
+  daily: [],
   reportsStatus: 'idle',
   reportsFailure: null,
 } satisfies Partial<ParentState>;
@@ -88,6 +103,7 @@ const failureOf = (error: unknown): ApiFailure =>
 export class ParentController extends Store<ParentState> {
   /** Bumped by every load, so a late answer never replaces a newer one. */
   private generation = 0;
+  private reportRequest = 0;
   private disposed = false;
   /** The place to return to once a refresh has read the report again. */
   private kept: { report: Report; place: Place } | null = null;
@@ -103,7 +119,7 @@ export class ParentController extends Store<ParentState> {
   readonly refresh = async (): Promise<void> => {
     if (this.disposed) return;
     const generation = ++this.generation;
-    const { opened, openedInvoice } = this.getSnapshot();
+    const { opened, openedInvoice, openedDaily } = this.getSnapshot();
     if (opened?.report && opened.place) {
       this.kept = { report: opened.report, place: opened.place };
     }
@@ -112,6 +128,7 @@ export class ParentController extends Store<ParentState> {
       detailStatus: 'idle',
       failure: null,
       ...noReports,
+      openedDaily: null,
       // The parent keeps their place; the text itself is read again.
       opened: opened && {
         summary: opened.summary,
@@ -142,7 +159,7 @@ export class ParentController extends Store<ParentState> {
       });
       const { opened: reading, openedInvoice: invoice } = this.getSnapshot();
       await Promise.all([
-        this.loadDetail(generation),
+        this.loadDetail(generation, keep ? openedDaily : null),
         reading && this.loadReport(reading.summary),
         invoice && this.openInvoice(invoice.summary, invoice.receipt),
       ]);
@@ -225,6 +242,28 @@ export class ParentController extends Store<ParentState> {
     if (opened?.report) this.patch({ opened: { ...opened, place } });
   }
 
+  readonly openDaily = (report: DailyReport): void => {
+    if (!this.getSnapshot().daily?.includes(report)) return;
+    this.patch({ openedDaily: { report, homework: null } });
+  };
+
+  readonly openDailyHomework = (homework: Homework): void => {
+    const { openedDaily } = this.getSnapshot();
+    if (openedDaily?.report.lesson.homework.includes(homework)) {
+      this.patch({ openedDaily: { ...openedDaily, homework } });
+    }
+  };
+
+  /** One step back: homework, the daily report, then the list. */
+  readonly closeDaily = (): void => {
+    const { openedDaily } = this.getSnapshot();
+    this.patch({
+      openedDaily: openedDaily?.homework
+        ? { ...openedDaily, homework: null }
+        : null,
+    });
+  };
+
   /** One step back: homework, its lesson, the report, then the list. */
   readonly closeReport = (): void => {
     const place = this.getSnapshot().opened?.place;
@@ -296,7 +335,7 @@ export class ParentController extends Store<ParentState> {
    * notice can be newer than the data on screen.
    */
   readonly showItem = async (
-    kind: 'report' | 'grade' | 'invoice',
+    kind: ItemNotice['kind'],
     childId: string,
     itemId: string | null
   ): Promise<void> => {
@@ -313,10 +352,12 @@ export class ParentController extends Store<ParentState> {
     });
     await this.loadDetail(generation);
     if (generation !== this.generation) return;
-    const { reports, detail } = this.getSnapshot();
+    const { reports, daily, detail } = this.getSnapshot();
     const report = reports.find(({ id }) => id === itemId);
     const invoice = detail?.invoices.find(({ id }) => id === itemId);
+    const day = daily?.find(({ id }) => id === itemId);
     if (kind === 'report' && report) await this.openReport(report);
+    if (kind === 'daily' && day) this.openDaily(day);
     if (kind === 'invoice' && invoice) await this.openInvoice(invoice);
   };
 
@@ -332,26 +373,60 @@ export class ParentController extends Store<ParentState> {
     await this.onSessionLost();
   }
 
-  private async loadReports(generation: number): Promise<void> {
+  private async loadReports(
+    generation: number,
+    before: OpenedDaily | null = null
+  ): Promise<void> {
     const childId = this.getSnapshot().selectedChildId;
     if (childId === null) return;
-    this.patch({ ...noReports, reportsStatus: 'loading' });
+    const request = ++this.reportRequest;
+    const current = () =>
+      generation === this.generation &&
+      request === this.reportRequest &&
+      childId === this.getSnapshot().selectedChildId;
+    this.patch({ ...noReports, reportsStatus: 'loading', openedDaily: null });
     try {
-      const reports = await this.api.reports(childId);
-      if (generation !== this.generation) return;
-      this.patch({ reports, reportsStatus: 'ready' });
+      const { daily, reports } = await this.api.reports(childId);
+      if (!current()) return;
+      // An open daily report shows the newer copy, or closes once it is gone.
+      const report = daily?.find(({ id }) => id === before?.report.id);
+      this.patch({
+        reports,
+        daily,
+        reportsStatus: 'ready',
+        openedDaily:
+          before && report
+            ? {
+                report,
+                homework:
+                  before.homework &&
+                  findHomework(
+                    before.report.lesson,
+                    before.homework,
+                    report.lesson
+                  ),
+              }
+            : null,
+      });
     } catch (error) {
-      if (generation !== this.generation) return;
+      if (!current()) return;
       const failure = failureOf(error);
       if (failure === 'unauthenticated') return this.loseSession();
-      this.patch({ reportsStatus: 'failed', reportsFailure: failure });
+      this.patch({
+        reportsStatus: 'failed',
+        reportsFailure: failure,
+        openedDaily: null,
+      });
     }
   }
 
-  private async loadDetail(generation: number): Promise<void> {
+  private async loadDetail(
+    generation: number,
+    before: OpenedDaily | null = null
+  ): Promise<void> {
     await Promise.all([
       this.loadChild(generation),
-      this.loadReports(generation),
+      this.loadReports(generation, before),
     ]);
   }
 

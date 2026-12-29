@@ -21,11 +21,11 @@ returns jsonb language sql stable as $$
 $$;
 create function pg_temp.publish(p_report integer, p_records text, p_scores boolean default true)
 returns integer language sql volatile as $$
-  select private.staff_parent_portal_publish('easy', pg_temp.pid(10), pg_temp.fam(), pg_temp.pid(1),
+  select private.staff_parent_portal_publish_checked('easy', pg_temp.pid(10), pg_temp.fam(), pg_temp.pid(1),
     (select jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('kind', 'report', 'id', p.source_id,
       'digest', p.digest, 'recordsDigest', p_records, 'includeScores', p_scores,
       'includePosts', true, 'includeAttendance', true)))
-     from private.staff_parent_portal_preview('easy', pg_temp.pid(10), pg_temp.fam()) p
+     from private.staff_parent_portal_preview_checked('easy', pg_temp.pid(10), pg_temp.fam(),true,true,true) p
      where p.kind = 'report' and p.source_id = pg_temp.pid(p_report)))
 $$;
 create function pg_temp.reports(p_parent integer, p_report uuid default null)
@@ -52,7 +52,7 @@ $$;
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r)
 cross join (values
-  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean)'),
+  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[],uuid)'),
   ('private.read_partner_parent_reports(text,uuid,uuid,uuid)'),
   ('private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb)'),
   ('private.parent_portal_build_report_records(uuid,uuid)'),
@@ -61,7 +61,7 @@ cross join (values
   ('private.parent_portal_mark_withdrawn(uuid,uuid)')) fns(f);
 select ok(has_function_privilege('service_role', f, 'execute'), 'the web server can call ' || f)
 from (values
-  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean)'),
+  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[],uuid)'),
   ('private.read_partner_parent_reports(text,uuid,uuid,uuid)'),
   ('private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb)')) fns(f);
 select ok(not has_function_privilege('service_role',
@@ -200,13 +200,22 @@ select is(pg_temp.staff(51) #> '{records,marks}', '[
   'marks leave out unpublished scores and classmates, and say which comment stays private');
 select ok(pg_temp.staff(51)::text not like '%SECRET%', 'staff notes are never copied');
 
--- Approving one student's result approves the pending post for that student.
+reset role;
+savepoint only_attendance;
+insert into public.user_group_attendance(group_id,user_id,date,status,notes,session_id)
+values (pg_temp.pid(50),pg_temp.pid(11),'2026-11-21','ABSENT','',null);
+select ok((pg_temp.staff(51,true,true,true) -> 'records')::text like '%2026-11-21%',
+  'attendance alone adds a date with permission');
+select ok((pg_temp.staff(51,true,true,false) -> 'records')::text not like '%2026-11-21%',
+  'private post IDs never expose an attendance-only date');
+rollback to savepoint only_attendance;
+-- Approval of a student's result cannot release a pending class post.
 reset role;
 insert into private.user_group_post_checks
   (post_id, user_id, is_completed, notes, approval_status, approved_by, approved_at) values
   (pg_temp.pid(82), pg_temp.pid(11), true, 'Well done', 'APPROVED', pg_temp.pid(11), now());
 set local role service_role;
-select ok(pg_temp.staff(51)::text like '%Draft post%', 'an approved result shows its pending post');
+select ok(pg_temp.staff(51)::text not like '%Draft post%', 'an approved result cannot show its pending post');
 reset role;
 update private.user_group_post_checks set approval_status = 'PENDING', approved_by = null, approved_at = null
   where post_id = pg_temp.pid(82);
@@ -253,6 +262,17 @@ select is(jsonb_array_length(pg_temp.reports(2) -> 'reports'), 2, 'both reports 
 select ok(not (pg_temp.reports(2) #> '{reports,0}') ? 'records', 'the list carries no class records');
 select is(pg_temp.reports(2, pg_temp.release(51)) #>> '{report,records,lessons,0,title}', 'Travel stories',
   'one report carries its lessons');
+select ok(pg_temp.reports(2, pg_temp.release(51))::text not like '%postIds%', 'source IDs stay private');
+reset role;
+savepoint pending_again;
+update private.user_group_posts set post_approval_status = 'PENDING', approved_by = null, approved_at = null
+where id = pg_temp.pid(80);
+select ok(pg_temp.reports(2, pg_temp.release(51))::text not like '%Travel stories%',
+  'losing post approval hides its saved lesson');
+select is(private.parent_portal_visible_records('{"lessons":[{"title":"Legacy"}]}'::jsonb,
+  null, false) #>> '{lessons,0,title}', 'Legacy', 'legacy lessons remain as approved');
+rollback to savepoint pending_again;
+set local role service_role;
 select is(pg_temp.reports(2, pg_temp.release(51)) #> '{report,attendance}',
   '{"present":1,"late":1,"absent":0}'::jsonb, 'and its attendance');
 select is(pg_temp.reports(2, pg_temp.release(52)) #> '{report,records}', 'null'::jsonb,
@@ -276,6 +296,8 @@ select is(pg_temp.reports(2, pg_temp.release(51)) #>> '{report,records,lessons,0
 select is(pg_temp.staff(51) ->> 'saved', 'true', 'staff see the published copy too');
 select is(pg_temp.staff(51, false) #> '{records,lessons,0,homework,0,score}', 'null'::jsonb,
   'without its scores when they may not see any');
+select ok(not exists (select from jsonb_array_elements(pg_temp.staff(51,false) -> 'reports') r
+  where r ->> 'score' is not null), 'comparison scores require score access too');
 select is((select jsonb_agg(r -> 'score' order by r ->> 'score') from jsonb_array_elements(pg_temp.staff(51) -> 'reports') r),
   '["8.5", null]'::jsonb, 'staff read the same scores the family can compare');
 
@@ -299,6 +321,26 @@ select is(pg_temp.speaking(pg_temp.reports(2, pg_temp.release(51)) #> '{report,r
 select is(jsonb_array_length(pg_temp.reports(2, pg_temp.release(51)) #> '{report,records,marks}'), 1,
   'and keeps the other marks');
 select is(pg_temp.speaking(pg_temp.staff(51) -> 'records'), null, 'staff see the same');
+
+-- Reinstating a deleted column must never make an old report reference it.
+reset role;
+create function pg_temp.check_restoration() returns boolean language plpgsql as $$
+declare hidden boolean;
+begin
+  begin
+    if not private.remove_user_group_metric(pg_temp.pid(10),pg_temp.pid(50),pg_temp.pid(75),pg_temp.pid(1))
+       then return false; end if;
+    if not private.restore_user_group_metric(pg_temp.pid(10),pg_temp.pid(50),pg_temp.pid(75))
+       then return false; end if;
+    hidden := pg_temp.reports(2, pg_temp.release(51)) #> '{report,records}' is not null
+      and pg_temp.speaking(pg_temp.reports(2, pg_temp.release(51)) #> '{report,records}') is null;
+    raise exception using errcode='Z0011';
+  exception when sqlstate 'Z0011' then return hidden;
+  end;
+end;
+$$;
+select ok(pg_temp.check_restoration(),'restoring the column keeps the withdrawn mark out of the guardian report');
+set local role service_role;
 
 -- A new report revision hides the report until it is published again.
 reset role;

@@ -207,6 +207,7 @@ function fakeBackend(overrides: Partial<UpdateBackend> = {}) {
     setFeedURL: ({ url, serverType }) =>
       void calls.push(`feed ${serverType} ${url}`),
     checkForUpdates: () => void calls.push('check'),
+    quitAndInstall: () => void calls.push('install'),
     on: () => {},
     ...overrides,
   };
@@ -259,6 +260,28 @@ test('a packaged macOS build binds its feed', () => {
   assert.deepEqual(calls, [`feed json ${UPDATE_FEED_URL}`, 'check']);
 });
 
+for (const code of [-60006, -60005]) {
+  test(`declined macOS authorization (${code}) prevents another prompt`, () => {
+    let emit = (_error: Error) => {};
+    let finish = () => {};
+    const { backend, calls } = fakeBackend({
+      on(event: string, listener: (error: Error) => void) {
+        if (event === 'error') emit = listener;
+        if (event === 'update-downloaded') finish = listener as () => void;
+      },
+    });
+    const updater = createUpdater({ ...feed, loadBackend: () => backend });
+    updater.check();
+    emit(Object.assign(new Error(), { domain: 'NSOSStatusErrorDomain', code }));
+    finish();
+    updater.check();
+    assert.equal(updater.isRefused, true);
+    assert.equal(updater.now?.is, 'failed');
+    assert.equal(updater.install(), false);
+    assert.deepEqual(calls.slice(1), ['check']);
+  });
+}
+
 test('a downloaded update waits for the app to quit', () => {
   let finish = () => {};
   const { backend, calls } = fakeBackend({
@@ -269,9 +292,12 @@ test('a downloaded update waits for the app to quit', () => {
   const updater = createUpdater({ ...feed, loadBackend: () => backend });
   updater.check();
   updater.check();
+  assert.equal(updater.install(), false);
   finish();
   updater.check();
   assert.deepEqual(calls.slice(1), ['check', 'check']);
+  assert.equal(updater.install(), true);
+  assert.equal(calls.at(-1), 'install');
 });
 
 test('an update that can not be made ready is neither offered nor asked for again', () => {
@@ -296,6 +322,7 @@ test('an update that can not be made ready is neither offered nor asked for agai
   updater.check();
   assert.deepEqual(seen, ['[updater] still marked', 'failed']);
   assert.equal(updater.now?.is, 'failed');
+  assert.equal(updater.install(), false);
   assert.equal(calls.filter((call) => call === 'check').length, 1);
 });
 

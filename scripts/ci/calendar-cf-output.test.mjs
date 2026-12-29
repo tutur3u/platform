@@ -408,6 +408,49 @@ test('output verification survives relocation and still detects source drift', a
   );
 });
 
+function calendarDryRun(f, target) {
+  return spawnSync(
+    process.execPath,
+    [
+      join(root, 'scripts/ci/cf-dry-worker.mjs'),
+      '--dry-run',
+      'calendar',
+      f.destination,
+      target,
+      sha,
+    ],
+    { cwd: f.app, encoding: 'utf8' }
+  );
+}
+
+test('Calendar dry run copies verified output into a new directory', async (t) => {
+  const f = fixture(t);
+  const receipt = await emitCalendarOutput(options(f));
+  const target = join(f.directory, 'dry-run');
+  const result = calendarDryRun(f, target);
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.equal(output.name, receipt.target);
+  assert.equal(output.sourceSha, sha);
+  assert.deepEqual(
+    await verifyCalendarOutput({ ...options(f), destination: target }),
+    receipt
+  );
+});
+
+test('Calendar dry run refuses an existing destination', async (t) => {
+  const f = fixture(t);
+  await emitCalendarOutput(options(f));
+  const target = join(f.directory, 'dry-run');
+  mkdirSync(target);
+  const result = calendarDryRun(f, target);
+  assert.ifError(result.error);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /ERR_FS_CP_EEXIST/);
+  assert.equal(existsSync(join(target, '.cloudflare')), false);
+});
+
 test('actual emit and verify CLI read modules as data without executing Worker code', (t) => {
   const f = fixture(t);
   f.put(

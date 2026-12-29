@@ -63,6 +63,37 @@ const scheduleReview = {
 };
 
 module.exports = {
+  'apps/mail/src/app/api/v1/workspaces/[wsId]/mail/mailboxes/[mailboxId]/messages/route.ts':
+    {
+      reviewer: 'independent reviewer (Mail messages route)',
+      reviewed: '2026-12-29',
+      review_by: '2027-01-22',
+      digest:
+        'd9b1a89906ff9405edf8dfd3fc6ef39e20f93d71dce7ccf5fbf84166be305240',
+      scope:
+        'GET and POST require a Supabase cookie or access bearer, or a Mail or Platform app session including Platform-target CLI access, and ANY membership in the route workspace. Non-staff also need a personal workspace and a managed mailbox or reviewer eligibility. Access to the active mailbox depends on the caller’s mailbox membership independently of the route workspace. GET permits any mailbox role. POST requires owner, admin or sender, with group sending governed by group policy instead. Group access requires a confirmed active personal mailbox in the same domain and limits reads, changes and sends to messages created by the caller. The authorized mailbox supplies the sender address. Lookup can initialize system labels.',
+      imports: [
+        ...commonImports,
+        'packages/auth/src/cli-session.ts',
+        'packages/supabase/src/next/user.ts',
+        'packages/utils/src/email/staff-session.ts',
+        'packages/utils/src/workspace-helper.ts',
+        'apps/mail/src/lib/mail/auth.ts',
+        'apps/mail/src/lib/mail/groups/policy.ts',
+        'apps/mail/src/lib/mail/mailbox-notification-access.ts',
+        'apps/mail/src/lib/mail/repository.ts',
+        'apps/mail/src/lib/mail/repository/bootstrap.ts',
+        'apps/mail/src/lib/mail/repository/shared.ts',
+        'apps/mail/src/lib/mail/reviewer-access.ts',
+        'apps/mail/src/lib/mail/route-utils.ts',
+        'apps/mail/src/lib/mail/repository/attachments.ts',
+        'apps/mail/src/lib/mail/repository/drafts.ts',
+        'apps/mail/src/lib/mail/repository/messages.ts',
+        'apps/mail/src/lib/mail/repository/search.ts',
+        'apps/mail/src/lib/mail/repository/send.ts',
+      ],
+    },
+
   'apps/calendar/src/app/api/v1/calendar/auth/accounts/route.ts': {
     ...review,
     digest: 'd912f496a90f188704272216e743662bb74d076defcda3cecce8c8b83e0c7875',

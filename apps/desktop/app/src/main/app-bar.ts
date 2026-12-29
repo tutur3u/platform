@@ -82,6 +82,9 @@ const hasIcon = (item: BarItem): item is BarItem & keyof typeof ICONS =>
 const icon = (name: keyof typeof ICONS, kind = '') =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"${kind && ` class="${kind}"`}>${ICONS[name]}</svg>`;
 
+/** Folds the sidebar, and opens it from the page beside it. */
+export const EXPAND_ICON = icon('fold');
+
 /** Colour in the grid of the open sidebar. False draws plain shapes there too. */
 const HAS_COLOUR = true;
 
@@ -222,7 +225,7 @@ export function barPageUrl(
     button('apps', text.apps),
   ].join('');
   const buttons = [
-    `<div class="strip"><button type="button" data-press="fold" class="fold" aria-label="${text.sidebar}" title="${text.sidebar}">${icon('fold')}</button></div>`,
+    `<div class="strip"><button type="button" data-press="fold" class="fold" aria-label="${text.sidebar}">${EXPAND_ICON}</button></div>`,
     '<div class="workspace">',
     `<button type="button" data-press="library" class="library" aria-haspopup="menu" aria-description="${text.library}">`,
     `${icon('online', 'online')}${icon('mac', 'here')}<span class="online" dir="auto">${text.online}</span><span class="here">${text.mac}</span>${icon('more', 'more')}</button>`,
@@ -234,7 +237,7 @@ export function barPageUrl(
       ? [
           '<div class="side" hidden><div class="side-top">',
           `<button type="button" data-press="back">${icon('back')}<span>${text.back}</span></button>`,
-          `<button type="button" class="side-apps" aria-expanded="false" aria-label="${text.apps}" title="${text.apps}">${icon('apps')}</button></div>`,
+          `<button type="button" class="side-apps" aria-expanded="false" aria-label="${text.apps}">${icon('apps')}</button></div>`,
           '<div class="side-nav"></div><div class="side-do"></div><div class="side-list"></div><p class="said" role="status"></p></div>',
           iconShapes(),
         ].join('')
@@ -256,7 +259,6 @@ export function barPageUrl(
 </style>
 <nav aria-label="Tuturuuu">${buttons}</nav>
 <div class="grip" tabindex="0" role="separator" aria-orientation="vertical" aria-label="${text.resizeSidebar}" aria-valuemin="224" aria-valuemax="420" aria-valuenow="256"></div>
-<div class="hint" role="tooltip" hidden></div>
 </html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }

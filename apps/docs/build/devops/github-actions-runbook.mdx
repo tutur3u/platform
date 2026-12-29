@@ -434,6 +434,13 @@ dependency graph and explicit cross-app ownership paths. If GitHub cannot
 establish a successful ancestor, the workflow runs its full qualification.
 A newer push therefore includes app changes from cancelled or failed runs.
 
+The affected gate allows one minute per checkout. After a failure it moves
+the partial workspace aside and retries once at the same commit. If neither
+checkout confirms that commit, or selection fails, run full qualification.
+Cancellation stops recovery. Only a successful selector returning literal
+`false` can skip qualification. An unreadable, invalid or mismatched ownership
+catalog runs all checks.
+
 Vitest unit test files under `packages/utils/src` and `packages/utils/test`
 are omitted from main app build selection. The shared test and type-check
 plans keep those paths. Broad GitHub path triggers can still start the small

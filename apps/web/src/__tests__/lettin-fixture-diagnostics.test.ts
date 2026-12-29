@@ -58,16 +58,18 @@ describe('Lettin fixture diagnostics', () => {
     expect(Date.now() - started).toBeLessThan(3000);
   });
 
-  it('runs local Wrangler through normal Bun while retaining all fixture bounds', () => {
+  it('runs local cf through normal Bun while retaining all fixture bounds', () => {
     const execute = vi.fn(() => undefined);
     const args = [
       '--no-install',
-      'wrangler',
+      'cf',
       'd1',
       'migrations',
       'apply',
-      'LETTIN_DB',
+      '00000000-0000-4000-8000-000000000000',
       '--local',
+      '--persist-to',
+      '.void',
     ];
     const before = [...args];
     runLettinFixtureCommand(args, '/owned/lettin', execute);
@@ -84,11 +86,7 @@ describe('Lettin fixture diagnostics', () => {
       throw error;
     });
     expect(() =>
-      runLettinFixtureCommand(
-        ['--no-install', 'wrangler'],
-        '/owned/lettin',
-        execute
-      )
+      runLettinFixtureCommand(['--no-install', 'cf'], '/owned/lettin', execute)
     ).toThrow(error);
     expect(execute).toHaveBeenCalledTimes(1);
   });

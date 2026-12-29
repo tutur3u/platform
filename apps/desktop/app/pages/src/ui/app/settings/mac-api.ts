@@ -7,6 +7,7 @@ import {
 import { useEffect } from 'react';
 import type { AppLockSetting } from '../../../../../src/shared/lock';
 import type { AppFacts, SettingsWay } from '../../../../../src/shared/settings';
+import type { Channel, UpdateWhen } from '../../../../../src/shared/updates';
 import { call, onChange, type OwnAnswer } from '../../this-mac';
 
 const MAC = 'settings-mac';
@@ -63,3 +64,14 @@ export async function leaveFor(way: SettingsWay): Promise<OwnAnswer> {
   return call('settings.go', way);
 }
 export const checkForUpdate = () => call('settings.check');
+export const retryUpdate = () => call('settings.retry');
+export const acceptUpdate = (version: string) =>
+  call('settings.accept', { version });
+export const updateBySelf = (on: boolean) =>
+  call('settings.updateAuto', { on });
+export const updateWhen = (when: UpdateWhen) =>
+  call('settings.updateWhen', { when });
+export const installUpdate = () => call('settings.install');
+/** The app asks before it opens the other one. */
+export const openChannel = (to: Channel) => call('settings.channel', { to });
+export const exportCopy = () => call('settings.export');

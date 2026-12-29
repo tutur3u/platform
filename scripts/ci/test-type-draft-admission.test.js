@@ -54,6 +54,7 @@ for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
     assert.deepEqual(workflow.on.push.branches, [
       'main',
       'release-please--branches--**',
+      'land/**',
     ]);
     assert.equal(workflow.on.pull_request_target, undefined);
   });
@@ -74,7 +75,6 @@ for (const [file, label, reason] of [
     assert.ok(triggers.includes('synchronize'));
     assert.ok(triggers.includes('reopened'));
     assert.match(job.if, /always\(\)/u);
-    assert.equal(job.name, 'Queue verdict: ' + label);
     for (const event_name of [
       'pull_request',
       'merge_group',
@@ -85,9 +85,14 @@ for (const [file, label, reason] of [
         event_name,
         event: { pull_request: { draft: false, labels: [] } },
       };
+      const candidate = ['pull_request', 'merge_group'].includes(event_name);
       assert.equal(
         evaluateExpression(job.if, { github, cancelled: () => true }),
-        ['pull_request', 'merge_group'].includes(event_name)
+        candidate
+      );
+      assert.equal(
+        evaluateExpression(job.name, { github }),
+        (candidate ? 'Queue verdict: ' : 'No candidate: ') + label
       );
     }
     const needs = Object.fromEntries(
@@ -150,5 +155,69 @@ for (const [file, label, reason] of [
     plan.uncertain = 'false';
     plan.reason = '';
     assert.equal(passed(), false);
+  });
+}
+
+for (const [file, label, trusted, untrusted] of [
+  ['type-check.yaml', 'Types', 'type-check', 'type-check-pr'],
+  ['turbo-unit-tests.yaml', 'Test', 'test-shards', 'test-shards-pr'],
+]) {
+  test(file + ' uses the secret-free queue checks for landing pushes', () => {
+    const { jobs, on } = readWorkflow(file, { raw: true });
+    assert.deepEqual(on.push.branches, [
+      'main',
+      'release-please--branches--**',
+      'land/**',
+    ]);
+    assert.equal(on.push.paths, undefined);
+    assert.equal(on.push['paths-ignore'], undefined);
+    const ready = {
+      result: 'success',
+      outputs: { should_run: 'true', run_checks: 'true' },
+    };
+    const scope = {
+      github: {
+        event_name: 'push',
+        ref: 'refs/heads/land/' + 'a'.repeat(40) + '-' + 'b'.repeat(40),
+        repository: 'tutur3u/platform',
+        run_attempt: 1,
+        event: {},
+      },
+      needs: {
+        changes: { outputs: { code: 'true' } },
+        'check-ci': ready,
+        'coverage-check-ci': ready,
+      },
+      secrets: { CODECOV_TOKEN: 'sentinel' },
+    };
+    const verdict = jobs['queue-verdict'];
+    assert.equal(evaluateExpression(jobs.plan.if, scope), true);
+    assert.equal(evaluateExpression(jobs[trusted].if, scope), false);
+    assert.equal(evaluateExpression(jobs[untrusted].if, scope), true);
+    assert.doesNotMatch(JSON.stringify(jobs[untrusted]), /secrets\./u);
+    assert.equal(evaluateExpression(verdict.if, scope), true);
+    assert.equal(
+      evaluateExpression(verdict.name, scope),
+      'Queue verdict: ' + label
+    );
+    for (const job of Object.values(jobs)) {
+      if (job.uses) {
+        assert.notEqual(job.secrets, 'inherit');
+        for (const value of Object.values(job.secrets ?? {}))
+          assert.equal(evaluateExpression(value, scope), '');
+      } else if (JSON.stringify(job).includes('secrets.')) {
+        assert.equal(evaluateExpression(job.if, scope), false, job.name);
+      }
+    }
+    for (const ref of ['main', 'landed/x', 'release-please--branches--main']) {
+      scope.github.ref = 'refs/heads/' + ref;
+      assert.equal(evaluateExpression(verdict.if, scope), false);
+      assert.equal(
+        evaluateExpression(verdict.name, scope),
+        'No candidate: ' + label
+      );
+      assert.equal(evaluateExpression(jobs[trusted].if, scope), true);
+      assert.equal(evaluateExpression(jobs[untrusted].if, scope), false);
+    }
   });
 }

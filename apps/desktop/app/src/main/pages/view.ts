@@ -6,6 +6,8 @@ import {
   WebContentsView,
 } from 'electron';
 import { isLocked, lockTurn } from '../lock/state.ts';
+import { onTitleRoom, pagesTitleRoom } from '../side/title-room.ts';
+import { keepColours } from '../theme/live-style.ts';
 import { isOutsideLink } from '../url-policy.ts';
 import {
   type Bridge,
@@ -196,6 +198,7 @@ export function createPagesView(options: {
   });
   view.setBackgroundColor(options.colour);
   const { webContents: contents } = view;
+  if (!isOver) keepColours(contents, pagesTitleRoom, onTitleRoom);
   own[kind] = contents;
   const bridge: Bridge = createBridge({
     ...options.bridge,
@@ -243,6 +246,9 @@ export function createPagesView(options: {
     const next: typeof page = {
       project,
       app: appIn(url),
+      get route() {
+        return route.signal;
+      },
       isCurrent: () =>
         page === next &&
         !contents.isDestroyed() &&
@@ -362,10 +368,21 @@ export function createPagesView(options: {
       const at = appIn(contents.mainFrame.url);
       if (!isInPlace() || !mayAsk(kind, asking.app, name, value, at))
         return refused;
+      if (
+        name === 'settings.startEngine' &&
+        (kind !== 'settings' ||
+          !/^\/settings\/(models|lumen-memory|projects|datasets|data|history|profile)(?:\/|$)/.test(
+            placeIn(contents.mainFrame.url)
+          ))
+      )
+        return refused;
       const turn = lockTurn();
       const lifetime = route.signal;
       let caller: Page = asking;
-      if (typeof name === 'string' && name.startsWith('val.')) {
+      if (
+        typeof name === 'string' &&
+        (name.startsWith('val.') || name === 'settings.startEngine')
+      ) {
         caller = {
           route: lifetime,
           project: asking.project,

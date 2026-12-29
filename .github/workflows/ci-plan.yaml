@@ -87,6 +87,27 @@ jobs:
           [[ "$FIRST" == success || ( "$FIRST" == failure && "$RETRY" == success ) ]]
           [[ "$(git rev-parse --verify HEAD)" == "$GITHUB_SHA" ]]
 
+      # A new landing branch has an all-zero push base. Bind the complete
+      # range to fetched main before allowing the planner to narrow checks.
+      - id: landing
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/')
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          CREATED: ${{ github.event.created }}
+        run: |
+          set -euo pipefail
+          [[ "$CREATED" == true && "$BEFORE" =~ ^0{40}$ && "$AFTER" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_REF" =~ ^refs/heads/land/([0-9a-f]{40})-([0-9a-f]{40})$ ]]
+          base="${BASH_REMATCH[1]}"
+          head="${BASH_REMATCH[2]}"
+          [[ "$head" == "$GITHUB_SHA" && "$head" != "$base" ]]
+          [[ "$(git rev-parse --verify HEAD)" == "$head" ]]
+          [[ "$(git rev-parse --verify refs/remotes/origin/main)" == "$base" ]]
+          git merge-base --is-ancestor "$base" "$head"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
       - id: main_base
         if: steps.verify_checkout.outcome == 'success'
         continue-on-error: true
@@ -103,7 +124,7 @@ jobs:
           MAIN_SUPERSESSION_CHECK: 'true'
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
-          BEFORE_SHA: ${{ github.event.before }}
+          BEFORE_SHA: ${{ steps.landing.outputs.base || github.event.before }}
           REF: ${{ github.ref }}
           HEAD_SHA: ${{ github.sha }}
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
