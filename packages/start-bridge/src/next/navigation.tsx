@@ -6,7 +6,8 @@ import {
   useRouter as useStartRouter,
 } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { createContext, useContext, useMemo } from 'react';
+import { useContext, useMemo } from 'react';
+import { BridgeParamsContext } from '../route-params';
 import { pageLifetime } from '../start/page-lifetime';
 import { reloadForSignIn } from '../start/session-expired';
 import { invalidateBridgePages } from '../start/page-events';
@@ -15,8 +16,7 @@ import { appRelativePathname, withAppBase } from '../start/base-path';
 
 export { RedirectType, unstable_rethrow } from '../rsc/navigation';
 
-/** Logical App Router params supplied by a catch-all page view. */
-export const BridgeParamsContext = createContext<Record<string, string>>({});
+export { BridgeParamsContext };
 
 // Reads the bridge request store through its global Symbol so this client
 // module never imports node:async_hooks.
