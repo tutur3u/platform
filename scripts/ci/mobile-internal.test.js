@@ -297,7 +297,9 @@ test('the Android preview accepts only the base module and approved permissions'
       verify,
       /python3 distribution\/check-android-manifest\.py "\$aab" "\$dir\/manifest.xml" "\$id"/
     );
-    const check = (modules, extra = '') => {
+    const rules =
+      'android:allowBackup="false" android:fullBackupContent="@xml/app_backup_rules" android:dataExtractionRules="@xml/app_data_extraction_rules"';
+    const check = (modules, extra = '', backup = rules) => {
       const bundle = join(dir, 'test.aab');
       const xml = join(dir, 'manifest.xml');
       const setup = spawnSync(
@@ -315,7 +317,7 @@ Path(sys.argv[2]).write_text(sys.argv[3])
           bundle,
           xml,
           `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-<uses-permission android:name="android.permission.INTERNET"/>${extra}</manifest>`,
+<uses-permission android:name="android.permission.INTERNET"/>${extra}<application ${backup}/></manifest>`,
           ...modules,
         ],
         { encoding: 'utf8' }
@@ -343,6 +345,14 @@ Path(sys.argv[2]).write_text(sys.argv[3])
           .stderr,
         /Unexpected permissions/
       );
+    }
+    for (const backup of [
+      '',
+      rules.replace('false', 'true'),
+      rules.replace('app_backup_rules', 'secure_store_backup_rules'),
+      rules.replace(/ android:dataExtractionRules=.*$/u, ''),
+    ]) {
+      assert.match(check(['base'], '', backup).stderr, /backup rules/);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

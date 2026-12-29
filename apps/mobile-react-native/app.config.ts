@@ -69,10 +69,14 @@ const config: ExpoConfig = {
       'expo-localization',
       { supportedLocales: { ios: ['en', 'vi'], android: ['en', 'vi'] } },
     ],
-    ['expo-secure-store', { faceIDPermission: false }],
+    [
+      'expo-secure-store',
+      { faceIDPermission: false, configureAndroidBackup: false },
+    ],
     'expo-status-bar',
     './plugins/with-unsigned-release.js',
     './plugins/with-ios-scene.js',
+    './plugins/with-no-backup.js',
   ],
   // Public client values only. distribution/check-embedded-config.js compares
   // them with the reviewed values before a store build is signed.

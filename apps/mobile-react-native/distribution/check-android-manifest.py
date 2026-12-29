@@ -1,10 +1,11 @@
-"""Verify the app's bundle modules and the permissions in its merged manifest."""
+"""Verify the bundle modules, permissions and backup rules of the built app."""
 
 import sys
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-ANDROID_NAME = "{http://schemas.android.com/apk/res/android}name"
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+ANDROID_NAME = f"{ANDROID}name"
 ALLOWED = {
     "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
@@ -31,6 +32,20 @@ def check(bundle, manifest, app_id):
     }
     if "android.permission.INTERNET" not in permissions or permissions - allowed:
         raise ValueError(f"Unexpected permissions: {sorted(permissions)}")
+
+    # A dependency's own rules would let Android copy stored values to another
+    # phone. plugins/with-no-backup.js excludes everything.
+    application = root.find("application")
+    expected = {
+        "allowBackup": "false",
+        "fullBackupContent": "@xml/app_backup_rules",
+        "dataExtractionRules": "@xml/app_data_extraction_rules",
+    }
+    if application is None or any(
+        application.get(f"{ANDROID}{name}") != value
+        for name, value in expected.items()
+    ):
+        raise ValueError("Unexpected backup rules")
 
 
 if __name__ == "__main__":

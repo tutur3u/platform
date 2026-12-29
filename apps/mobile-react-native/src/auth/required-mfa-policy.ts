@@ -1,4 +1,4 @@
-// Mirrors apps/mobile/lib/features/auth/required_mfa_policy.dart and the
+// Mirrors apps/mobile/lib/features/auth/required_mfa_policy.dart and
 // the copies in both EASY parent apps. Keep them in step.
 import type { Session } from '@supabase/auth-js';
 import { isRecord, type JsonRecord } from '../logic/shared/json';
