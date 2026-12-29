@@ -1561,7 +1561,7 @@ jobs:
           COMPILED_ATTEMPT: ${{ needs.rn-compile.outputs.attempt }}
         run: |
           if [ "$COMPILED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
-            echo "::error title=Rerun all jobs::The app compiled in attempt $COMPILED_ATTEMPT is deleted. Nothing was signed or uploaded. Choose 'Re-run all jobs'; the commit keeps its build number."
+            echo "::error title=Re-run all jobs::The app compiled in attempt $COMPILED_ATTEMPT is deleted. Nothing was signed or uploaded. Choose 'Re-run all jobs'; the commit keeps its build number."
             exit 1
           fi
 
@@ -1693,7 +1693,7 @@ jobs:
           COMPILED_ATTEMPT: ${{ needs.rn-compile.outputs.attempt }}
         run: |
           if [ "$COMPILED_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
-            echo "::error title=Rerun all jobs::The app compiled in attempt $COMPILED_ATTEMPT is deleted. Nothing was signed or uploaded. Choose 'Re-run all jobs'; the commit keeps its build number."
+            echo "::error title=Re-run all jobs::The app compiled in attempt $COMPILED_ATTEMPT is deleted. Nothing was signed or uploaded. Choose 'Re-run all jobs'; the commit keeps its build number."
             exit 1
           fi
 
