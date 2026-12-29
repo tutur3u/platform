@@ -24,12 +24,12 @@ Usage: ttr git guard <install|refresh|uninstall|status|allow-once|log> [options]
   log [--json] [--limit 20]        recent guard log entries
 
 New work branches are allowed. Existing branches are restricted by default.
-Protected branches allow fast-forwards only. On repositories listed under
-pullRequestRepos in the guard's config.json (default: tutur3u/platform), main
-changes only through pull requests: creating one with gh pr create is allowed, a
-direct push to main or production is refused, and other branches accept
-fast-forward pushes. A forced push needs allow-once. Elsewhere use the landing
-queue for main.
+On tutur3u/platform the landing writer prepares an approved land/<base>-<head>
+branch, then fast-forwards main once Test and Types pass on that exact commit.
+Use scripts/ci/land-main.mjs. A direct production push is refused.
+Repositories in pullRequestRepos accept gh pr create and fast-forward updates
+to work branches. Their protected branches stay closed to ordinary pushes.
+Use the landing queue for main elsewhere.
 New GitHub issues on guarded repositories are refused; use ttr tasks create.
 There, new commits with a co-author or AI line and tags that no release tool
 makes are refused as well.

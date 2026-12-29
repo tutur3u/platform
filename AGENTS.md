@@ -144,8 +144,11 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
 - `tutur3u/platform` is public. Before each branch push, have someone other
   than the author check every commit that is not yet on `main`. Never push
   secrets, personal data, private notes, or details of unfixed security issues.
-- On `tutur3u/platform`, every change to `main` goes through a squash-merged
-  pull request. Never push directly to `main` or bypass protection. Keep
+- On `tutur3u/platform`, send independently reviewed routine changes to the
+  single integration writer for [verified fast-forward landing](apps/docs/build/development-tools/git-guard.mdx#landing-on-main).
+  Use reviewed squash PRs while protections require them, for existing PRs,
+  outside contributions and changes excluded from direct landing.
+  Never bypass repository protections. Keep
   security repairs private until the fix is live. On `upskii/platform`, open
   a pull request only when the user explicitly asks. See the
   [Git guard](apps/docs/build/development-tools/git-guard.mdx) for local

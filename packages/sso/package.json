@@ -18,7 +18,7 @@
     "test:watch": "vitest",
     "type-check": "tsc --project tsconfig.typecheck.json"
   },
-  "packageManager": "bun@1.4.1",
+  "packageManager": "bun@1.5.0",
   "dependencies": {
     "@tuturuuu/utils": "workspace:*",
     "@xmldom/xmldom": "0.9.12",

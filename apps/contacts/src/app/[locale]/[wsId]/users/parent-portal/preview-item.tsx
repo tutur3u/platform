@@ -3,13 +3,15 @@
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { useLocale, useTranslations } from 'next-intl';
 import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import { groupDigits } from './amounts';
 import type { ParentPortalPreviewItem } from './api';
 import { ExamComment } from './exam-comment';
 import { InvoiceDetails } from './invoice-details';
-import type { InvoiceState, ReportState } from './item-previews';
+import type { DailyState, InvoiceState, ReportState } from './item-previews';
+import { LessonDetails } from './report-lesson';
 import { type RecordsVisibility, ReportRecords } from './report-records';
 
 /** One item staff can share, opening to exactly what the family reads. */
@@ -17,8 +19,10 @@ export function PreviewItem({
   busy,
   canComment,
   childName,
+  daily,
   invoice,
   item,
+  labels,
   onChanged,
   onOpen,
   onSelect,
@@ -34,8 +38,11 @@ export function PreviewItem({
   busy: boolean;
   canComment: boolean;
   childName: string;
+  daily?: DailyState | undefined;
   invoice: InvoiceState | undefined;
   item: ParentPortalPreviewItem;
+  /** Other words for the kind and state. A ticked item then stays closed. */
+  labels?: { kind: string; state: string };
   onChanged: () => Promise<unknown>;
   onOpen: () => void;
   onSelect: () => void;
@@ -59,21 +66,22 @@ export function PreviewItem({
           currency: item.currency ?? '',
         })
       : (item.title ?? t(`kind.${item.kind}`));
-  const group = item.kind === 'report' ? 'records' : 'invoice';
+  const group = item.kind === 'invoice' ? 'invoice' : 'records';
   const opens =
     CONTACTS_EDUCATION_EXTRAS &&
-    (item.kind === 'report' || item.kind === 'invoice') &&
+    ['report', 'daily', 'invoice'].includes(item.kind) &&
     state !== 'unavailable';
   const graded =
     CONTACTS_EDUCATION_EXTRAS &&
     (item.kind === 'attempt' || item.kind === 'metric') &&
     state !== 'unavailable';
   // Below the row's own line, so a phone gives the preview its full width.
-  const details = (report || invoice || graded) && (
+  const details = (report || daily || invoice || graded) && (
     <div className="basis-full space-y-2 sm:pl-7">
       {report && (
         <ReportRecords item={item} state={report} visibility={visibility} />
       )}
+      {daily && <DailyPreview state={daily} />}
       {invoice && (
         <InvoiceDetails
           childName={childName}
@@ -111,7 +119,7 @@ export function PreviewItem({
         <div>
           <p className="wrap-anywhere font-medium">{label}</p>
           <p className="text-muted-foreground text-xs">
-            {t(`kind.${item.kind}`)}
+            {labels?.kind ?? t(`kind.${item.kind}`)}
             {item.grade ? ` · ${item.grade}` : ''}
           </p>
           {!CONTACTS_EDUCATION_EXTRAS && item.kind === 'report' && (
@@ -158,8 +166,8 @@ export function PreviewItem({
               )}
             </p>
           )}
-        {/* A ticked item always shows what it will share. */}
-        {opens && !selected && (
+        {/* Without its own labels, a ticked item always shows its content. */}
+        {opens && (labels || !selected) && (
           <Button
             aria-expanded={opened}
             onClick={onOpen}
@@ -177,7 +185,7 @@ export function PreviewItem({
             : 'outline'
         }
       >
-        {t(`state.${state}`)}
+        {labels?.state ?? t(`state.${state}`)}
       </Badge>
       {releaseId &&
       (state === 'published' ||
@@ -197,5 +205,38 @@ export function PreviewItem({
       ) : null}
       {details}
     </li>
+  );
+}
+
+/** A daily report as the family reads it. */
+function DailyPreview({ state }: { state: DailyState }) {
+  const t = useTranslations('parent-portal');
+  if (state.status === 'ready') {
+    return (
+      <div className="rounded-lg border p-3 text-sm">
+        <LessonDetails lesson={state.preview} />
+      </div>
+    );
+  }
+  if (state.status === 'loading') {
+    return (
+      <div
+        aria-label={t('records.loading')}
+        className="space-y-2 rounded-lg border p-3"
+        role="status"
+      >
+        <Skeleton className="h-4 w-1/3" />
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="alert">
+      <p className="text-destructive text-sm">{t('daily_failed')}</p>
+      <Button onClick={state.retry} size="sm" variant="outline">
+        {t('records.retry')}
+      </Button>
+    </div>
   );
 }

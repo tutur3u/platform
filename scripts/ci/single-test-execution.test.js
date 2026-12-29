@@ -23,6 +23,7 @@ function admitted(job, needs, cancelled = false, event = 'push', pr = {}) {
     'cancelled',
     'github',
     'contains',
+    'startsWith',
     `return (${code});`
   )(
     needs,
@@ -40,7 +41,8 @@ function admitted(job, needs, cancelled = false, event = 'push', pr = {}) {
             }
           : {},
     },
-    (values, value) => values.includes(value)
+    (values, value) => values.includes(value),
+    (value, prefix) => String(value).startsWith(prefix)
   );
 }
 function gate(job, env) {

@@ -65,6 +65,14 @@ export type ReportRecords = {
   marks: Mark[] | null;
 };
 
+/** One class day: what was taught, the homework and the teacher's note. */
+export type DailyReport = {
+  id: string;
+  className: string | null;
+  publishedAt: Date;
+  lesson: Lesson;
+};
+
 export type Report = ReportSummary & { records: ReportRecords | null };
 
 const attendanceStatuses = ['PRESENT', 'LATE', 'ABSENT'] as const;
@@ -135,19 +143,29 @@ const parseHomework = (json: Json): Homework => ({
   maxScore: optionalString(json, 'maxScore'),
 });
 
+const parseLesson = (json: Json): Lesson => ({
+  date: requireDay(json, 'date'),
+  title: optionalString(json, 'title'),
+  summary: optionalString(json, 'summary'),
+  status:
+    json.status === null ? null : oneOf(json, 'status', attendanceStatuses),
+  feedback: optionalString(json, 'feedback'),
+  homework: requireList(json, 'homework').map(parseHomework),
+  homeworkCompleted: optionalBoolean(json, 'homeworkCompleted'),
+});
+
+function parseDaily(json: Json): DailyReport {
+  if (!isRecord(json.lesson)) throw new FormatError('lesson');
+  return {
+    id: requireString(json, 'id'),
+    className: optionalString(json, 'className'),
+    publishedAt: requireDate(json, 'publishedAt'),
+    lesson: parseLesson(json.lesson),
+  };
+}
+
 const parseRecords = (json: Json): ReportRecords => ({
-  lessons: requireList(json, 'lessons').map((lesson) => ({
-    date: requireDay(lesson, 'date'),
-    title: optionalString(lesson, 'title'),
-    summary: optionalString(lesson, 'summary'),
-    status:
-      lesson.status === null
-        ? null
-        : oneOf(lesson, 'status', attendanceStatuses),
-    feedback: optionalString(lesson, 'feedback'),
-    homework: requireList(lesson, 'homework').map(parseHomework),
-    homeworkCompleted: optionalBoolean(lesson, 'homeworkCompleted'),
-  })),
+  lessons: requireList(json, 'lessons').map(parseLesson),
   marks:
     json.marks === null
       ? null
@@ -161,14 +179,21 @@ const parseRecords = (json: Json): ReportRecords => ({
         })),
 });
 
-export function parseReports(json: Json): {
-  child: Child;
+export type ReportLists = {
   reports: ReportSummary[];
-} {
+  /** Newest day first, or null when the server could not read them. */
+  daily: DailyReport[] | null;
+};
+
+export function parseReports(json: Json): ReportLists & { child: Child } {
   if (!isRecord(json.child)) throw new FormatError('child');
   return {
     child: parseChild(json.child),
     reports: requireList(json, 'reports').map(parseSummary),
+    daily:
+      json.daily === undefined
+        ? null
+        : requireList(json, 'daily').map(parseDaily),
   };
 }
 
@@ -209,16 +234,22 @@ export function findPlace(
   const { homework } = place;
   return {
     lesson,
-    homework:
-      homework &&
-      findAgain(
-        place.lesson.homework,
-        homework,
-        lesson.homework,
-        (a, b) => a.title === b.title
-      ),
+    homework: homework && findHomework(place.lesson, homework, lesson),
   };
 }
+
+/** The same homework item in a newer copy of its lesson, if it is there. */
+export const findHomework = (
+  before: Lesson,
+  homework: Homework,
+  after: Lesson
+): Homework | null =>
+  findAgain(
+    before.homework,
+    homework,
+    after.homework,
+    (a, b) => a.title === b.title
+  );
 
 /** Records carry no IDs, so twins such as two untitled lessons go by order. */
 function findAgain<T>(

@@ -18,6 +18,7 @@ import { useBrandTheme } from './theme';
 
 const icons: Record<Notice['kind'], IconName> = {
   report: 'assignment',
+  daily: 'today',
   grade: 'star-outline',
   invoice: 'receipt-long',
   announcement: 'campaign',
@@ -33,6 +34,12 @@ const titles: Record<
     'noticeReports',
     'noticeReportUpdated',
     'noticeReportsUpdated',
+  ],
+  daily: [
+    'noticeDaily',
+    'noticeDailies',
+    'noticeDailyUpdated',
+    'noticeDailiesUpdated',
   ],
   grade: [
     'noticeGrade',

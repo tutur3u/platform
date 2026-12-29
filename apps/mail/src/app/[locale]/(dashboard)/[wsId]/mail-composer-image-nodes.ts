@@ -100,6 +100,7 @@ export function ensureUniqueMailImageIds(editor: Editor) {
  * add undo history, or touch the selection.
  */
 export interface MailImageNodes {
+  remapSources(rewrite: (src: string) => string): void;
   /** The server attachment an instance shows (null for a local or foreign source). */
   inspect(id: string): { attachmentId: string | null } | null;
   /** Instance ids of every image node currently in the document. */
@@ -170,6 +171,20 @@ export function createMailImageNodes(editor: Editor): MailImageNodes {
   };
 
   return {
+    remapSources(rewrite) {
+      if (editor.isDestroyed) return;
+      const tr = editor.state.tr;
+      for (const { attrs, pos } of images()) {
+        if (typeof attrs.src !== 'string') continue;
+        const src = rewrite(attrs.src);
+        if (src !== attrs.src)
+          tr.setNodeMarkup(pos, undefined, { ...attrs, src });
+      }
+      if (tr.docChanged)
+        editor.view.dispatch(
+          tr.setMeta('addToHistory', false).setMeta('preventUpdate', true)
+        );
+    },
     insertPending: ({ name, src, state, uploadId }) =>
       !editor.isDestroyed &&
       editor

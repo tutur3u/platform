@@ -537,6 +537,52 @@ describe('EmailService', () => {
       expect(sendSpy).toHaveBeenCalledOnce();
     });
 
+    it.each(['ip', 'workspace', 'reservation'])(
+      'classifies a %s limit before dispatch',
+      async (kind) => {
+        if (kind === 'ip') {
+          const { isIPBlocked } =
+            await import('@tuturuuu/utils/abuse-protection');
+          vi.mocked(isIPBlocked).mockResolvedValueOnce({
+            expiresAt: new Date(Date.now() + 60000),
+            blockLevel: 1,
+            reason: 'manual',
+            id: 'block',
+            blockedAt: new Date(),
+          });
+        } else if (kind === 'reservation') {
+          Reflect.set(service, 'blacklistChecker', {
+            checkEmails: async (allowed: string[]) => ({
+              allowed,
+              blocked: [],
+            }),
+          });
+          Reflect.set(service, 'rateLimiter', {
+            checkRateLimits: async () => ({ allowed: true }),
+            checkRecipientLimits: async () => new Map(),
+            reserveLessonDelivery: async () => ({
+              allowed: false,
+              rateLimit: { allowed: false, reason: 'limit' },
+            }),
+          });
+        } else {
+          Reflect.set(service, 'rateLimiter', {
+            checkRateLimits: async () => ({ allowed: false, reason: 'limit' }),
+          });
+        }
+        const result = await service.send({
+          recipients: { to: ['bound@example.test'] },
+          content: { subject: 'Synthetic', html: '<p>Test</p>' },
+          metadata:
+            kind === 'reservation'
+              ? { ...defaultMetadata, templateType: 'user-group-post' }
+              : { ...defaultMetadata, ipAddress: '192.0.2.1' },
+        });
+        expect(result.rateLimitInfo?.allowed).toBe(false);
+        expect(providerSend).not.toHaveBeenCalled();
+        expect(result.deliveryOutcome).toBe('rejected');
+      }
+    );
     it('should handle all recipients blocked', async () => {
       // Mock blacklist checker to block everyone
       (service as any).blacklistChecker = {
@@ -555,6 +601,8 @@ describe('EmailService', () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain('All recipients blocked');
       expect(result.blockedRecipients).toHaveLength(1);
+      expect(providerSend).not.toHaveBeenCalled();
+      expect(result.deliveryOutcome).toBe('rejected');
     });
   });
 

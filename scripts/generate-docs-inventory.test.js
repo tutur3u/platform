@@ -140,7 +140,7 @@ test('affectsDocsInventory detects added and removed package-less app directorie
 test('stale inventory check error tells developers how to refresh', (t) => {
   const { root, write } = tempRepo();
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  write('package.json', JSON.stringify({ packageManager: 'bun@1.4.4' }));
+  write('package.json', JSON.stringify({ packageManager: 'bun@1.5.0' }));
   write('bun.lock', JSON.stringify({ packages: {} }));
   write('packages/utils/src/seo-policy.json', '{}');
   write(

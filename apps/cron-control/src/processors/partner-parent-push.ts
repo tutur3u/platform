@@ -35,7 +35,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const TOKEN = /^[A-Za-z0-9_:.-]{20,1024}$/u;
 
 type Language = 'en' | 'vi';
-type Kind = 'report' | 'grade' | 'invoice' | 'announcement';
+type Kind = 'report' | 'daily' | 'grade' | 'invoice' | 'announcement';
 type Device = {
   token: string;
   platform: 'ios' | 'android';
@@ -68,6 +68,11 @@ const TEXT: Record<
       many: 'New reports are ready.',
       updated: 'A report was updated.',
     },
+    daily: {
+      new: 'A new daily report is ready.',
+      many: 'New daily reports are ready.',
+      updated: 'A daily report was updated.',
+    },
     grade: {
       new: 'A new grade is ready.',
       many: 'New grades are ready.',
@@ -89,6 +94,11 @@ const TEXT: Record<
       new: 'Có báo cáo mới.',
       many: 'Có các báo cáo mới.',
       updated: 'Báo cáo vừa được cập nhật.',
+    },
+    daily: {
+      new: 'Có báo cáo ngày mới.',
+      many: 'Có các báo cáo ngày mới.',
+      updated: 'Báo cáo ngày vừa được cập nhật.',
     },
     grade: {
       new: 'Có điểm mới.',
@@ -138,7 +148,13 @@ type Claimed = { partner: Partner; alert: Alert };
 function parseAlert(value: unknown): Claimed | null {
   const row = record(value);
   const partner = oneOf(row?.partner, Object.keys(PARTNERS) as Partner[]);
-  const kind = oneOf(row?.kind, ['report', 'grade', 'invoice', 'announcement']);
+  const kind = oneOf(row?.kind, [
+    'report',
+    'daily',
+    'grade',
+    'invoice',
+    'announcement',
+  ]);
   if (
     !row ||
     !partner ||

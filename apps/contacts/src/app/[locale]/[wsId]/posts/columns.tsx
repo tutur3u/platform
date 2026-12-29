@@ -2,6 +2,7 @@
 
 import { Check, X } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
+import { Checkbox } from '@tuturuuu/ui/checkbox';
 import type {
   ColumnDef,
   ColumnGeneratorOptions,
@@ -16,18 +17,24 @@ import {
   getPostEmailStatusAppearance,
   getPostReviewStageAppearance,
 } from './status-meta';
+import type { AppTarget } from '../reports/parent-app-api';
+import { AppStatus } from '../reports/send-to-app';
 import type { PostEmail } from './types';
 
 interface PostEmailExtraData {
   locale?: string;
+  /** Present when these rows can also go to the parent app. */
+  appTargetOf?: (post: PostEmail) => AppTarget | undefined;
 }
 
 export const getPostEmailColumns = ({
+  extraData,
   t,
   namespace,
 }: ColumnGeneratorOptions<PostEmail> & {
   extraData?: PostEmailExtraData;
 }): ColumnDef<PostEmail>[] => [
+  ...(extraData?.appTargetOf ? [selectColumn(t)] : []),
   {
     accessorKey: 'stage',
     header: ({ column }) => (
@@ -54,6 +61,9 @@ export const getPostEmailColumns = ({
       );
     },
   },
+  ...(extraData?.appTargetOf
+    ? [appColumn(t, `${namespace}`, extraData.appTargetOf)]
+    : []),
   {
     accessorKey: 'recipient',
     header: ({ column }) => (
@@ -265,3 +275,47 @@ export const getPostEmailColumns = ({
     },
   },
 ];
+
+type Translate = ColumnGeneratorOptions<PostEmail>['t'];
+
+const selectColumn = (t: Translate): ColumnDef<PostEmail> => ({
+  id: 'select',
+  header: ({ table }) => (
+    <Checkbox
+      aria-label={t('parent-portal.from_reports.choose_all')}
+      checked={
+        table.getIsAllPageRowsSelected() ||
+        (table.getIsSomePageRowsSelected() && 'indeterminate')
+      }
+      onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+    />
+  ),
+  cell: ({ row }) => (
+    <Checkbox
+      aria-label={t('parent-portal.from_reports.choose', {
+        name: row.original.recipient ?? '',
+      })}
+      checked={row.getIsSelected()}
+      onCheckedChange={(value) => row.toggleSelected(!!value)}
+    />
+  ),
+  enableHiding: false,
+  enableSorting: false,
+});
+
+const appColumn = (
+  t: Translate,
+  namespace: string,
+  targetOf: NonNullable<PostEmailExtraData['appTargetOf']>
+): ColumnDef<PostEmail> => ({
+  id: 'parent_app',
+  header: ({ column }) => (
+    <DataTableColumnHeader
+      t={t}
+      column={column}
+      title={t(`${namespace}.parent_app`)}
+    />
+  ),
+  cell: ({ row }) => <AppStatus target={targetOf(row.original)} />,
+  enableSorting: false,
+});
