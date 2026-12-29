@@ -181,7 +181,7 @@ test('what an app only came with is no choice', async (t) => {
   assert.deepEqual(await saved('Canary', 'canary', { ...came, icon: 'tet' }), [
     ...['tet', false, 'plain/tet.png'],
   ]);
-  // Canary has neon as long as it has no sign, so this was a choice.
+  // Either somebody chose this, or only hid the sign. The file cannot say.
   assert.deepEqual(await saved('Canary', 'canary', { ...came, badge: false }), [
     'night-sky',
     false,
@@ -191,6 +191,18 @@ test('what an app only came with is no choice', async (t) => {
   assert.deepEqual(await saved('Canary', 'canary', { ...came, ...chosen }), [
     ...['night-sky', true, 'canary/night-sky.png'],
   ]);
+});
+
+test('an icon that stays does not change with the badge', async (t) => {
+  const root = folder(t);
+  icons(root, 'canary', 'plain');
+  const kept = JSON.stringify({ icon: 'night-sky', badge: false });
+  writeFileSync(join(root, 'look.json'), kept);
+  await opened(root).call('badge', { badge: true });
+  const { dock, state } = opened(root);
+  const { icon, badge } = await state();
+  assert.deepEqual([icon, badge], ['night-sky', true]);
+  assert.deepEqual(dock, ['canary/night-sky.png']);
 });
 
 test('without icons that have no badge, there is no switch', async (t) => {

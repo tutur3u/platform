@@ -61,7 +61,8 @@ export class LookFile {
     const isOldIcon =
       !iconChosen &&
       icon === USUAL_ICON &&
-      (edition === 'plain' || (edition === 'canary' && badge === true));
+      (edition === 'plain' ||
+        (edition === 'canary' && badge === true && !badgeChosen));
     this.#saved = {
       ...readLook(saved),
       ...(signInDismissed === true && { signInDismissed: true as const }),
