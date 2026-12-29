@@ -49,9 +49,9 @@ case "$platform" in
       openssl x509 2> /dev/null)" || fail "the upload certificate could not be read"
     fingerprint="$(openssl x509 -outform DER <<< "$certificate" | shasum -a 256 | cut -d ' ' -f 1)"
     [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]] || fail "the upload certificate could not be read"
-    # Checked as soon as identity.json names the certificate Play registered.
+    # Play accepts this app from one upload certificate only.
     pinned="$(identity androidUploadCertificateSha256)"
-    [ -z "$pinned" ] || [ "$fingerprint" = "$pinned" ] || fail "the upload certificate is not the reviewed one"
+    [ "$fingerprint" = "$pinned" ] || fail "the upload certificate is not the reviewed one"
     unset MOBILE_RN_TRANSFER_PASSWORD "${!ANDROID_KEYSTORE_@}" "${!GOOGLE_PLAY_@}"
     MOBILE_RN_ANDROID_UPLOAD_KEY="$key" MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE="$certificate" \
       bash distribution/build-android.sh sign production "$number"

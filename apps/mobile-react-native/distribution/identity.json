@@ -10,6 +10,7 @@
       "displayName": "Tuturuuu",
       "appleTeamId": "8H6TTBD6T8",
       "appleCertificateSha256": "9f706c49949e414231ba0d08b60e7a8324f4f7e50436c39b526daf745e770ebe",
+      "androidUploadCertificateSha256": "2f16ac23bc618c23a46a0419d461613c5f6dc2dd24fb7cada944cecd9ee3cb0a",
       "publicConfig": {
         "supabaseUrl": "https://nzamlzqfdwaaxdefwraj.supabase.co",
         "supabasePublishableKey": "sb_publishable_Wr8hvpN-MQjydoHRZFwdnQ_nb67pK9U",

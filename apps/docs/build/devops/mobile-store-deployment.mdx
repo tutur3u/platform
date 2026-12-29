@@ -117,10 +117,10 @@ there.
 - The profile lists exactly one certificate, the vault's distribution
   certificate. `distribution/identity.json` pins the team and the certificate's
   SHA-256. Renewing the certificate needs a reviewed change of that value.
-- The Android upload certificate is checked the same way once
-  `androidUploadCertificateSha256` is set there. The receipt shows the
-  fingerprint that signed the build; compare it with the upload certificate in
-  Play Console before setting it.
+- The Android upload certificate is pinned there the same way, as
+  `androidUploadCertificateSha256`. It is the certificate that signed Flutter
+  build 1000045, which Play accepted. After an upload key reset, take the new
+  value from Play Console in a reviewed change.
 - Repository variables `PRODUCTION_SUPABASE_URL`,
   `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
   equal the reviewed values in `distribution/identity.json`.

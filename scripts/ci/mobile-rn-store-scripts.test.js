@@ -235,6 +235,10 @@ test('the iPhone profile and certificate are checked before the key is used', ()
     /^[0-9a-f]{64}$/
   );
   assert.match(
+    identity.flavors.production.androidUploadCertificateSha256,
+    /^[0-9a-f]{64}$/
+  );
+  assert.match(
     read('verify-ipa.sh'),
     /TFInternalTestingOnly raw -expect bool .* true/
   );
@@ -323,15 +327,42 @@ with zipfile.ZipFile(sys.argv[1], "w") as out:
     ],
     { stdio: 'ignore' }
   );
+  const exported = join(secrets, 'upload.der');
+  execFileSync(
+    'keytool',
+    [
+      '-exportcert',
+      '-keystore',
+      keystore,
+      '-alias',
+      'fixture',
+      '-storepass',
+      'store-fixture',
+      '-file',
+      exported,
+    ],
+    { stdio: 'ignore' }
+  );
+  const signer = digest(exported);
+  const copy = copyScripts(dir);
+  const pinTo = (value) => {
+    const changed = structuredClone(identity);
+    changed.flavors.production.androidUploadCertificateSha256 = value;
+    writeFileSync(
+      join(copy, 'distribution/identity.json'),
+      JSON.stringify(changed)
+    );
+  };
+  pinTo(signer);
   const play = join(secrets, 'play.json');
-  const sign = (overrides = {}, cwd = app) => {
+  const sign = (overrides = {}) => {
     rmSync(join(out, 'signed.aab'), { force: true });
     writeFileSync(play, '{"fixture":"play"}');
     return spawnSync(
       'bash',
       ['distribution/sign-store.sh', 'android', number],
       {
-        cwd,
+        cwd: copy,
         encoding: 'utf8',
         env: {
           ...env,
@@ -365,27 +396,27 @@ with zipfile.ZipFile(sys.argv[1], "w") as out:
   );
   assert.match(certificate, /^-----BEGIN CERTIFICATE-----/);
 
-  const signer = readFileSync(
-    join(env.MOBILE_RN_BUILD_DIR, 'certificate.sha256'),
-    'utf8'
-  ).trim();
-  const x509 = new X509Certificate(certificate);
-  assert.equal(signer, x509.fingerprint256.replaceAll(':', '').toLowerCase());
-  const copy = copyScripts(dir);
-  const pinnedTo = (value) => {
-    const changed = structuredClone(identity);
-    changed.flavors.production.androidUploadCertificateSha256 = value;
-    writeFileSync(
-      join(copy, 'distribution/identity.json'),
-      JSON.stringify(changed)
-    );
-    return sign({}, copy);
-  };
-  const other = pinnedTo('0'.repeat(64));
-  assert.equal(other.status, 1);
-  assert.match(other.stderr, /not the reviewed one/);
-  const reviewed = pinnedTo(signer);
-  assert.equal(reviewed.status, 0, reviewed.stderr);
+  assert.equal(
+    readFileSync(
+      join(env.MOBILE_RN_BUILD_DIR, 'certificate.sha256'),
+      'utf8'
+    ).trim(),
+    signer
+  );
+  assert.equal(
+    new X509Certificate(certificate).fingerprint256
+      .replaceAll(':', '')
+      .toLowerCase(),
+    signer
+  );
+  for (const value of ['0'.repeat(64), undefined]) {
+    pinTo(value);
+    const other = sign();
+    assert.equal(other.status, 1);
+    assert.match(other.stderr, /not the reviewed one/);
+    assert.equal(existsSync(join(out, 'signed.aab')), false);
+  }
+  pinTo(signer);
 
   assert.equal(sign({ MOBILE_RN_UPLOAD: 'true' }).status, 0);
   assert(existsSync(kept));
