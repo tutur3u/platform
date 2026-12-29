@@ -33,7 +33,7 @@ export const CHANGES: readonly Change[] = [
     id: 'records-edit',
     about: 'chat',
     kind: 'new',
-    channels: ['canary'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Add, edit and delete records in Lumen. Undo brings a deleted record back.',
       vi: 'Thêm, sửa và xóa bản ghi trong Lumen. Nút Hoàn tác khôi phục bản ghi vừa xóa.',
@@ -43,7 +43,7 @@ export const CHANGES: readonly Change[] = [
     id: 'memories-edit',
     about: 'chat',
     kind: 'new',
-    channels: ['canary'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Add, edit and delete saved memories in Lumen. You can undo a delete for a short time.',
       vi: 'Thêm, sửa và xóa ghi nhớ trong Lumen. Bạn có thể hoàn tác việc xóa trong thời gian ngắn.',
@@ -53,7 +53,7 @@ export const CHANGES: readonly Change[] = [
     id: 'projects-manage',
     about: 'tuturuuu',
     kind: 'new',
-    channels: ['canary'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Create, rename, open and delete projects in Settings, and restore deleted ones.',
       vi: 'Tạo, đổi tên, mở và xóa dự án trong Cài đặt, rồi khôi phục khi cần.',
@@ -83,7 +83,7 @@ export const CHANGES: readonly Change[] = [
     id: 'learning-answers',
     about: 'chat',
     kind: 'new',
-    channels: ['canary'],
+    channels: ['canary', 'dev'],
     text: {
       en: 'Let Lumen suggest what to remember from your questions. It is off until you turn it on, and you decide in Chat or Memory.',
       vi: 'Để Lumen gợi ý những điều cần nhớ từ câu hỏi của bạn. Tính năng này tắt cho đến khi bạn bật, và bạn quyết định trong Trò chuyện hoặc Ghi nhớ.',
