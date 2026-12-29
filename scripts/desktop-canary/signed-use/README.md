@@ -20,5 +20,7 @@ clean-up can remove a stand-in while something still uses it. `hostedOnly` in
 Name a stand-in by its whole path, never through the search path. End what a
 test has started before its files are removed.
 
-The checks of a pull request don't run this folder. Run it on a hosted Mac
+The checks of a pull request run this folder on Linux, and
+`bun run test:scripts` runs it on any computer. Both skip the tests for hosted
+Macs, so a green check says nothing about them. Run the folder on a hosted Mac
 before a change here is merged, and read that nothing was skipped.
