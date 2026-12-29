@@ -7730,6 +7730,10 @@
       "lumen_samples": "Lumen hiện chỉ có dữ liệu mẫu. Mọi thứ trong đó sẽ bị xóa khi bạn đóng Lumen.",
       "lumen_tar": "Tạm thời đừng lưu tệp TAR từ Lumen trong ứng dụng này: tệp có thể trống hoặc thiếu nội dung, nên hãy giữ lại tệp gốc.",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",
+      "native_details": "Bạn có thể trò chuyện và xem các dự án, bản ghi và ký ức hiện có. Bạn chưa thể tạo, đổi tên hoặc xóa dự án, sửa bản ghi hoặc ký ức, nhập hoặc xuất thư viện, thêm tệp làm nguồn, tạo bản sao lưu hoặc khôi phục thư viện từ bản sao lưu.",
+      "native_gaps": "Nếu đang dùng bản 1.0.0, bạn có thể tiếp tục dùng bản này. Ứng dụng sẽ không tự động cập nhật lên 1.1.0.",
+      "native_library": "Bạn cũng chưa thể quản lý tập dữ liệu hoặc hồ sơ, xem xét nội dung đã học, chạy Autopilot trong nền, dùng kỹ năng hoặc cài đặt mô hình cục bộ. Bạn không cần ứng dụng Lumen riêng. Dữ liệu từ ứng dụng đó sẽ không được tự động nhập.",
+      "native_review": "Xem thay đổi trước khi tải xuống",
       "password_store": "Công việc và Lịch cần có kho mật khẩu, chẳng hạn như GNOME Keyring. Ứng dụng sẽ báo cho bạn nếu thiếu.",
       "replaces": "Ứng dụng này thay thế ứng dụng Tuturuuu cũ trong thư mục Ứng dụng. Dữ liệu từ ứng dụng cũ và ứng dụng Lumen riêng không được chuyển sang.",
       "version_beta": "{version} beta"

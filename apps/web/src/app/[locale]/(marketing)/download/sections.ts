@@ -93,7 +93,7 @@ function pick(
       <p class="lead">${esc(lead)}</p>
       ${anchor(t, action, 'btn big pop', confetti())}
       <p class="dl-facts">${line(missing?.note ?? facts)}</p>
-      <div class="dl-ways"><a class="link" href="#devices">${others}</a>${note ? noteLink(note, note.title) : ''}</div>
+      <div class="dl-ways"><a class="link" href="#devices">${others}</a>${note && action.href !== `#before-${note.id}` ? noteLink(note, note.title) : ''}</div>
     </div>`;
 }
 
@@ -113,7 +113,7 @@ function row(
       )
     : `<span>${t('coming_soon')}</span>`;
   const more =
-    note && !isMobilePlatform(platform)
+    note && action?.href !== `#before-${note.id}` && !isMobilePlatform(platform)
       ? noteLink(note, note.shortTitle ?? note.title, about)
       : '';
   return `<li class="dl-row"${other ? '' : ` data-platform="${platform}"`}><div><h4>${esc(name)}</h4><p>${line(missing?.label ?? facts)}</p>${more}</div>${button}</li>`;

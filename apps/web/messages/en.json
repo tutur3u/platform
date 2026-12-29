@@ -7730,6 +7730,10 @@
       "lumen_samples": "Lumen shows samples only for now. Everything in it is deleted when you close it.",
       "lumen_tar": "For now, don’t save TAR files from Lumen in this app: they may be empty or incomplete, so keep your originals.",
       "mac_installation": "Open the .dmg and drag {app} into Applications.",
+      "native_details": "You can chat and browse existing projects, records and memories. You can’t yet create, rename or delete projects, edit records or memories, import or export a library, add files as sources, or create or restore a library backup here.",
+      "native_gaps": "If you use 1.0.0, you can stay on it. It won’t update automatically to 1.1.0.",
+      "native_library": "You also can’t manage datasets or profiles, review learning, run Autopilot in the background, use skills or install local models. You don’t need the separate Lumen app. Its data isn’t imported automatically.",
+      "native_review": "Review changes before downloading",
       "password_store": "Tasks and Calendar need a password store, such as GNOME Keyring. The app tells you if it’s missing.",
       "replaces": "It replaces the older Tuturuuu app in your Applications folder. Data from that app, or from the separate Lumen app, isn’t moved.",
       "version_beta": "{version} beta"
