@@ -552,7 +552,7 @@ test('the own pages reach nothing of a locked app', () => {
 test('Chat asks Lumen before every change', () => {
   const main = sources().find(({ name }) => name === 'main.ts')?.text ?? '';
   // Lumen looks at the app's own files again. No Lumen means no.
-  assert.deepEqual(main.match(/\bmaySend\s*:.*/g), [
+  assert.deepEqual(main.match(/\bmaySend\b.*/g), [
     'maySend: async () => (await lumen?.maySend()) ?? false,',
   ]);
 });

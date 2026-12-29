@@ -25,8 +25,8 @@ export const CHANGES: readonly Change[] = [
     channels: ['stable', 'nightly'],
     open: '/settings/updates',
     text: {
-      en: 'Choose when updates are installed: when your Mac is idle, after asking you, or the next time you quit.',
-      vi: 'Chọn thời điểm cài đặt bản cập nhật: khi máy rảnh, sau khi hỏi bạn hoặc khi bạn thoát ứng dụng.',
+      en: 'Choose when updates are installed: after a minute without using Tuturuuu, after asking you, or the next time you quit.',
+      vi: 'Chọn thời điểm cài đặt bản cập nhật: sau một phút không dùng Tuturuuu, sau khi hỏi bạn hoặc khi bạn thoát ứng dụng.',
     },
   },
   {
