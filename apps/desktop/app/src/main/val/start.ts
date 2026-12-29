@@ -17,7 +17,7 @@ export type TrustedKeySession = {
 };
 
 export type ProtectedVal = {
-  /** Only the Canary build supplies a main-process session. */
+  /** Only the builds in edition.ts supply a main-process session. */
   session(): TrustedKeySession | null;
   settling?(): Promise<void> | undefined;
   hasKey(person: string | null): boolean;
