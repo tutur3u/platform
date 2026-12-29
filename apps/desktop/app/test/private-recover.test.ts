@@ -412,7 +412,7 @@ test('only the exact two apps of an exchange go back', options, (t) => {
     JSON.stringify({ ...own, original: '1' }),
   ]) {
     write(wrong);
-    assert.throws(pending, undefined, wrong);
+    assert.throws(pending, Error, wrong);
   }
   write(text);
   chmodSync(root, 0o755);
