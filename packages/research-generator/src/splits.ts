@@ -40,6 +40,9 @@ export function assignSplits(
 
 export type DatasetPurpose = 'tuning' | 'evaluation';
 
+// Planted type error. This branch is never merged.
+export const plantedError: number = 'text';
+
 export class HeldOutAccessError extends Error {
   constructor() {
     super(
