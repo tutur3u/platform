@@ -44,7 +44,10 @@ function parentQuery() {
   const query: any = {
     eq: vi.fn(() => query),
     select: vi.fn(() => query),
-    single: vi.fn(async () => ({ data: { id: REQUEST_ID }, error: null })),
+    maybeSingle: vi.fn(async () => ({
+      data: { id: REQUEST_ID, user_id: VIEWER_ID },
+      error: null,
+    })),
   };
   return query;
 }

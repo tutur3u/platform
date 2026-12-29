@@ -1,5 +1,8 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
+import {
+  getPermissions,
+  verifyWorkspaceMembershipType,
+} from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -89,7 +92,29 @@ export const POST = withSessionAuth<{ wsId: string }>(
       );
     }
 
+    const permissions = await getPermissions({ user, wsId: normalizedWsId });
+    if (
+      !permissions?.containsPermission('manage_workspace_settings') ||
+      !permissions.containsPermission('manage_time_tracking_requests')
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const sbAdmin = await createAdminClient();
+    const { data: workspace, error: workspaceError } = await sbAdmin
+      .from('workspaces')
+      .select('personal')
+      .eq('id', normalizedWsId)
+      .maybeSingle();
+    if (workspaceError || !workspace) {
+      return NextResponse.json(
+        { error: 'Failed to verify workspace' },
+        { status: 500 }
+      );
+    }
+    if (workspace.personal) {
+      return NextResponse.json({ error: 'Invalid workspace' }, { status: 400 });
+    }
     const { data, error } = await sbAdmin
       .from('workspace_settings')
       .upsert({ ...parsedBody.data, ws_id: normalizedWsId })
