@@ -65,6 +65,7 @@ import { askToClose, askToLeave, askToOpen } from './questions.ts';
 import { isPlainStart } from './plain-start.ts';
 import { createProjectsTable } from './projects/table.ts';
 import { createRecordChanges } from './records/changes.ts';
+import { createRememberedChanges } from './remembered/changes.ts';
 import { hardenSession } from './session.ts';
 import { searchTable } from './search/table.ts';
 import { appFacts } from './settings/facts.ts';
@@ -448,6 +449,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
             settings?.otherProject();
           },
         }),
+        createRememberedChanges(changing),
         ai.table,
       ],
       () => !isLocked()

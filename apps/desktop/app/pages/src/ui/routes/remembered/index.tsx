@@ -4,11 +4,23 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { Plus } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { plainWords } from '../../../domain/plain-text';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { en, type RememberedWord, vi } from '../../app/texts/remembered';
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
+import {
+  en,
+  type RememberedWord,
+  vi,
+} from '../../app/texts/remembered';
+import { ChangeNotice } from '../../components/change-notice';
 import { Loading } from '../../components/loading';
 import { Page, PageTitle } from '../../components/page';
 import {
@@ -21,7 +33,8 @@ import { type Panel, useModuleChoice, usePanel } from '../chat/module-panel';
 import { useI18n } from '../../i18n';
 import { showDate } from '../../lib/dates';
 import { foldSearch } from '../../lib/settings-search';
-import { onClear } from '../../this-mac';
+import { type Notices, useNotices } from '../../lib/use-notices';
+import { onChange, onClear } from '../../this-mac';
 import { isGone, useWords as useTroubleWords, wordFor } from '../graph/words';
 import {
   learningQuery,
@@ -32,6 +45,8 @@ import {
   type Waiting,
   waitingQuery,
 } from './calls';
+import { useMemoryChanges } from './changes';
+import { MemoryForm } from './form';
 
 /** Shorter lists are read faster than searched. */
 const FEW = 4;
@@ -42,23 +57,43 @@ function useWords() {
   return (word: RememberedWord) => words[word];
 }
 
-/** What Lumen remembers for the person. It only reads. */
+/** What Lumen remembers for the person. */
 export function MemoryPage() {
   const client = useQueryClient();
   const [turn, setTurn] = useState(0);
-  useEffect(
-    () =>
-      // A lock or another account: nothing of what was read stays, in the store or on the page.
-      onClear(() => {
-        client.removeQueries({ queryKey: rememberedKeys.all });
-        setTurn((before) => before + 1);
-      }),
-    [client]
-  );
-  return <OpenMemory key={turn} />;
+  const [isWaiting, setIsWaiting] = useState(false);
+  useLayoutEffect(() => {
+    // A lock or another account: nothing of what was read stays, in the store or on the page.
+    const clear = onClear(() => {
+      client.removeQueries({ queryKey: rememberedKeys.all });
+      setIsWaiting(true);
+      setTurn((before) => before + 1);
+    });
+    const changed = onChange(() => setIsWaiting(false));
+    return () => {
+      clear();
+      changed();
+    };
+  }, [client]);
+  const notices = useNotices<string>();
+  const { last, drop } = notices;
+  useEffect(() => {
+    if (!last) return;
+    // Undo is there only while it works.
+    const timer = setTimeout(
+      () => drop(last.undo),
+      Math.max(0, (last.until ?? 0) - Date.now())
+    );
+    return () => clearTimeout(timer);
+  }, [last, drop]);
+  // What was typed is kept in `draft.ts`, and it comes back with the page.
+  return isWaiting ? null : <OpenMemory key={turn} notices={notices} />;
 }
 
-function OpenMemory() {
+function OpenMemory({ notices }: { notices: Notices<string> }) {
+  const word = useWords();
+  const { draft, isBusy, write, close, onSend, remove, undo } =
+    useMemoryChanges(notices);
   const { t } = useI18n();
   const saved = useQuery(savedQuery);
   const learning = useQuery(learningQuery);
@@ -89,17 +124,43 @@ function OpenMemory() {
     ];
     return {
       part: 'memory',
+      create: { id: 'add-memory', text: t('studio.memoryNew') },
+      add: () => write(null),
       groups: [{ id: 'memory-sections', rows }],
       selected: section,
       open(id) {
         if (rows.some((row) => row.id === id)) select(id);
       },
     };
-  }, [gone, isLearning, section, select, t]);
+  }, [gone, isLearning, section, select, t, write]);
   usePanel(panel);
   return (
     <Page className="relative space-y-6">
-      <PageTitle>{t('settings.tab.memory')}</PageTitle>
+      <div className="flex items-center justify-between gap-3">
+        <PageTitle>{t('settings.tab.memory')}</PageTitle>
+        {!gone && (
+          <Button type="button" size="sm" onClick={() => write(null)}>
+            <Plus aria-hidden="true" className="size-4" />
+            {t('studio.memoryNew')}
+          </Button>
+        )}
+      </div>
+      {!gone && (
+        <ChangeNotice
+          notices={notices}
+          label={word('undo')}
+          isBusy={isBusy}
+          onUndo={(id) => void undo(id)}
+        />
+      )}
+      {draft && !gone && (
+        <MemoryForm
+          key={draft.of?.id ?? 'new'}
+          first={draft}
+          onSend={onSend}
+          onClose={close}
+        />
+      )}
       {gone ? (
         <div className="rounded-xl border bg-card">
           <Trouble of={gone} />
@@ -107,7 +168,12 @@ function OpenMemory() {
       ) : (
         <>
           {(section === 'all' || section === 'saved') && (
-            <Saved notes={saved} recall={use.data?.recall} />
+            <Saved
+              notes={saved}
+              recall={use.data?.recall}
+              onEdit={write}
+              onRemove={(note) => void remove(note)}
+            />
           )}
           {isLearning && (section === 'all' || section === 'waiting') && (
             <WaitingList waiting={waiting} />
@@ -162,10 +228,16 @@ function Answer<Value>({
   );
 }
 
+type Actions = {
+  onEdit: (note: SavedNote) => void;
+  onRemove: (note: SavedNote) => void;
+};
+
 function Saved({
   notes,
   recall,
-}: {
+  ...actions
+}: Actions & {
   notes: Asked<SavedNote[]>;
   recall: boolean | undefined;
 }) {
@@ -179,12 +251,15 @@ function Saved({
         recall === undefined ? undefined : word(recall ? 'usedOn' : 'usedOff')
       }
     >
-      <Answer of={notes}>{(list) => <SavedNotes notes={list} />}</Answer>
+      <Answer of={notes}>{(list) => <SavedNotes notes={list} {...actions} />}</Answer>
     </SettingsSection>
   );
 }
 
-export function SavedNotes({ notes }: { notes: SavedNote[] }) {
+export function SavedNotes({
+  notes,
+  ...actions
+}: Actions & { notes: SavedNote[] }) {
   const { t } = useI18n();
   const word = useWords();
   const [query, setQuery] = useModuleChoice('memory-search', '');
@@ -221,7 +296,7 @@ export function SavedNotes({ notes }: { notes: SavedNote[] }) {
       {shown.length ? (
         <ul className="divide-y">
           {shown.map((note) => (
-            <Note key={note.id} note={note} />
+            <Note key={note.id} note={note} {...actions} />
           ))}
         </ul>
       ) : (
@@ -237,8 +312,13 @@ export function SavedNotes({ notes }: { notes: SavedNote[] }) {
 }
 
 /** One line, which opens the whole text. Parse the body only while expanded. */
-function Note({ note }: { note: SavedNote }) {
+function Note({
+  note,
+  onEdit,
+  onRemove,
+}: Actions & { note: SavedNote }) {
   const { t, language } = useI18n();
+  const word = useWords();
   const [expanded, setExpanded] = useState(false);
   const first = note.body.trim().split('\n', 1)[0] ?? '';
   const line = first.includes('<') ? first : plainWords(first);
@@ -266,6 +346,28 @@ function Note({ note }: { note: SavedNote }) {
         <div className="wrap-anywhere space-y-2 pr-4 pb-4 pl-10 text-sm md:pr-5 md:pl-11">
           {expanded && <SavedMarkdown text={note.body} />}
           <p className="text-muted-foreground text-xs">{byline}</p>
+          {expanded && (
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={t('studio.edit', { name: note.title })}
+                onClick={() => onEdit(note)}
+              >
+                {word('edit')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={t('studio.delete', { name: note.title })}
+                onClick={() => onRemove(note)}
+              >
+                {word('remove')}
+              </Button>
+            </div>
+          )}
         </div>
       </Disclosure>
     </li>

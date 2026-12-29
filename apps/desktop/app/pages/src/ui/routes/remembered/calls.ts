@@ -1,8 +1,9 @@
 import { queryOptions } from '@tanstack/react-query';
 import { ApiError } from '../../api';
+import { change } from '../../lib/change';
 import { call as callMac } from '../../this-mac';
 
-/** Asks the main process. The names are fixed there, and all of them only read. */
+/** Reads. The names are fixed in the main process. */
 async function call<Value>(name: string): Promise<Value> {
   const answer = await callMac(`remembered.${name}`);
   if (!answer.ok) throw new ApiError('not_done');
@@ -20,6 +21,32 @@ export interface SavedNote {
   createdAt: number;
   updatedAt: number;
 }
+
+/** Hears what became of one change, also when its form is gone by then. */
+export type Tell = {
+  done: (word: 'added' | 'saved') => void;
+  failed: (code: string) => void;
+};
+
+type Text = Pick<SavedNote, 'title' | 'body'>;
+export const addMemory = async (text: Text) =>
+  (await change('remembered.add', text)).code;
+/** Refused when the memory was changed since this page read it. */
+export const saveMemory = async (
+  { id, updatedAt }: Pick<SavedNote, 'id' | 'updatedAt'>,
+  text: Text
+) => (await change('remembered.save', { id, seen: updatedAt, ...text })).code;
+/**
+ * The app asks over the window before it deletes. Refused when the memory was
+ * changed since this page read it. The answer says how long Undo can work.
+ */
+export const removeMemory = ({
+  id,
+  updatedAt,
+}: Pick<SavedNote, 'id' | 'updatedAt'>) =>
+  change<{ undoMs: number }>('remembered.remove', { id, seen: updatedAt });
+export const bringBack = async (id: string) =>
+  (await change('remembered.bringBack', { id })).code;
 
 /** Something a chat offered to remember. Nobody has answered it yet. */
 export type Waiting = {

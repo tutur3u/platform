@@ -1,3 +1,4 @@
+import { change } from '../../lib/change';
 import { call } from '../../this-mac';
 import type { Collection, RecordData, StoredRecord } from '../../types';
 
@@ -27,20 +28,6 @@ export function matches(q: string): Promise<Matches> {
 
 export function detail(id: string): Promise<StoredRecord> {
   return read('records.detail', { id });
-}
-
-/** What a change says: a code when it did not work, and else its value. */
-type Changed<Value> = { code: string } | { code: null; value: Value };
-async function change<Value>(
-  name: string,
-  values: object
-): Promise<Changed<Value>> {
-  // It may have been sent before the reply was lost.
-  const answer = await call(name, values, 'unknown');
-  if (!answer.ok)
-    return { code: answer.why === 'unknown' ? 'unknown' : 'failed' };
-  const said = answer.value as { value: Value } | { code: string };
-  return 'code' in said ? said : { code: null, value: said.value };
 }
 
 export const addRecord = async (collection: string, data: RecordData) =>

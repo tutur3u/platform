@@ -4,17 +4,22 @@ import { Glob } from 'bun';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { OwnAnswer } from '../../src/shared/own-calls';
 import { ApiError } from '../src/ui/api';
-import { en, vi } from '../src/ui/app/texts/remembered';
+import { en, vi, wordFor } from '../src/ui/app/texts/remembered';
 import { I18nProvider } from '../src/ui/i18n';
 import { MemoryPage } from '../src/ui/routes/remembered';
 import {
+  addMemory,
+  bringBack,
   inChatsQuery,
   learningQuery,
+  removeMemory,
+  saveMemory,
   type SavedNote,
   savedQuery,
   type Waiting,
   waitingQuery,
 } from '../src/ui/routes/remembered/calls';
+import { draftOf, isTouched } from '../src/ui/routes/remembered/draft';
 
 let heard: [string, object][] = [];
 let say: () => OwnAnswer = () => ({ ok: false, why: 'failed' });
@@ -134,10 +139,42 @@ test('what waits shows only while chats may teach', () => {
   }
 });
 
-test('nothing on the page changes anything', () => {
+test('a page that only opened offers to add, and asks for nothing', () => {
   const html = shown(filled('review'));
   expect(html).toContain('Title a');
-  expect(html).not.toMatch(/<button|role="switch"|<form/);
+  expect(html).toContain('Add memory');
+  // Edit and Delete come with the opened memory.
+  expect(html.match(/<button/g)).toHaveLength(1);
+  expect(html).not.toMatch(/role="switch"|<form/);
+  expect(heard.filter(([name]) => !name.startsWith('remembered.'))).toEqual([]);
+});
+
+test('each change sends the text and what the page saw', async () => {
+  say = () => ({ ok: true, value: { value: null } });
+  const text = { title: 'T', body: 'B' };
+  expect(await addMemory(text)).toBeNull();
+  expect(await saveMemory(note('a', { updatedAt: 7 }), text)).toBeNull();
+  expect((await removeMemory(note('a', { updatedAt: 7 }))).code).toBeNull();
+  expect(await bringBack('a')).toBeNull();
+  expect(heard).toEqual([
+    ['remembered.add', text],
+    ['remembered.save', { id: 'a', seen: 7, ...text }],
+    ['remembered.remove', { id: 'a', seen: 7 }],
+    ['remembered.bringBack', { id: 'a' }],
+  ]);
+  say = () => ({ ok: true, value: { code: 'memory_changed' } });
+  expect((await removeMemory(note('a'))).code).toBe('memory_changed');
+  say = () => ({ ok: false, why: 'unknown' });
+  expect(await addMemory(text)).toBe('unknown');
+});
+
+test('a draft is unsaved only while it differs', () => {
+  const of = note('a');
+  expect(isTouched(draftOf(null))).toBe(false);
+  expect(isTouched(draftOf(of))).toBe(false);
+  expect(isTouched({ ...draftOf(of), body: '' })).toBe(true);
+  expect(wordFor('studio_full')).toBe('studio_full');
+  expect(wordFor('something_new')).toBe('notDone');
 });
 
 test('nothing saved says so, and a long list can be searched', () => {

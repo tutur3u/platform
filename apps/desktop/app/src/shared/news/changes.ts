@@ -40,6 +40,16 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'memories-edit',
+    about: 'chat',
+    kind: 'new',
+    channels: ['canary'],
+    text: {
+      en: 'Add, edit and delete saved memories in Lumen. You can undo a delete for a short time.',
+      vi: 'Thêm, sửa và xóa ghi nhớ trong Lumen. Bạn có thể hoàn tác việc xóa trong thời gian ngắn.',
+    },
+  },
+  {
     id: 'projects-manage',
     about: 'tuturuuu',
     kind: 'new',

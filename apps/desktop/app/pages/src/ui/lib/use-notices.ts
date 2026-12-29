@@ -4,7 +4,12 @@ import { onClear } from '../this-mac';
 /** What became of the last change. */
 export type Notice = { text: string; isProblem?: boolean };
 /** A change that can still be taken back, and what says so. */
-export type Way<Undo> = { text: string; undo: Undo };
+export type Way<Undo> = {
+  text: string;
+  undo: Undo;
+  /** When it stops working, if it does. */
+  until?: number;
+};
 
 /**
  * What a page says of its changes, and apart from it what can still be undone:
