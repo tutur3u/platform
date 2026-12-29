@@ -30,9 +30,11 @@ export function RecordList({
     () => new Map(collections.map((item) => [item.id, item])),
     [collections]
   );
-  const [rows, setRows] = useState(q ? undefined : records);
+  const [hits, setHits] = useState<Summary[]>();
+  // Without a search the list is always what was read last.
+  const rows = q ? hits : records;
   const [opened, open] = useState<Summary>();
-  const [start, setStart] = useState(0);
+  const [first, setFirst] = useState(0);
   const box = useRef<HTMLUListElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -41,7 +43,7 @@ export function RecordList({
     const timer = setTimeout(() => {
       void matches(q).then(
         (answer) => {
-          if (here) setRows(found(records, answer));
+          if (here) setHits(found(records, answer));
         },
         () => {
           if (here) fail();
@@ -66,9 +68,11 @@ export function RecordList({
         )}
       </div>
     );
+  // A row fewer may end the last part of the list.
+  const start = first < rows.length ? first : 0;
   const end = Math.min(start + PAGE, rows.length);
   const move = (next: number) => {
-    setStart(next);
+    setFirst(next);
     if (box.current) box.current.scrollTop = 0;
     box.current?.focus();
   };
