@@ -728,7 +728,6 @@ Regression coverage:
 
 A manual dispatch can start before the push gates of its SHA finish. Admission
 still refuses it, and the refusal starts with `Release CI is still running at
-
 <sha>` and names the running gates. Dispatch again after they pass; the refused
 run wrote nothing. Regression coverage:
 `scripts/ci/workflow-release-admission-running.test.mjs`.
