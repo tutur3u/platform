@@ -35,8 +35,8 @@ test('production prerequisite tooling comes from the workflow revision, not the 
   assert.match(deploy.if, /outputs\.trusted_trigger == 'true'/u);
   assert.match(deploy.if, /outputs\.should_deploy == 'true'/u);
   assert.match(deploy.if, /github\.event_name == 'workflow_dispatch'/u);
-  assert.match(deploy.if, /github\.event_name == 'workflow_run'/u);
-  assert.match(deploy.if, /github\.ref == 'refs\/heads\/production'/u);
+  assert.doesNotMatch(deploy.if, /workflow_run/u);
+  assert.match(deploy.if, /github\.ref_protected/u);
   assert.match(deploy.if, /github\.ref == 'refs\/heads\/main'/u);
   assert.equal(
     workflow.on.workflow_dispatch.inputs.user_ok_record_id.required,

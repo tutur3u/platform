@@ -29,6 +29,16 @@ export function isSessionAmr(value: unknown): value is string[] {
   );
 }
 
+/** Whether the account's own factors, as the provider returned them for a
+ * verified user, include a confirmed authenticator app. */
+export function hasVerifiedTotpFactor(
+  factors: readonly { factor_type: string; status: string }[] | undefined
+) {
+  return (factors ?? []).some(
+    (factor) => factor.factor_type === 'totp' && factor.status === 'verified'
+  );
+}
+
 /** Call only with cryptographically verified Supabase claims. */
 export function sessionAssuranceFromVerifiedClaims(
   claims: Record<string, unknown> | null | undefined

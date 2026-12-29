@@ -374,6 +374,22 @@ describe('saveCurrentWebAccount account cap', () => {
     }
   );
 
+  it('keeps the saved session when the current one cannot be renewed', async () => {
+    store.sessions = [sessionRow('user-1', 'saved-refresh')];
+    auth.getSession.mockResolvedValue({
+      data: { session: { ...session('user-1', 'current'), refresh_token: '' } },
+    });
+
+    const { saveCurrentWebAccount } = await import('./vault');
+
+    expect(await saveCurrentWebAccount(request())).toMatchObject({
+      errorCode: 'session_missing',
+      success: false,
+    });
+    expect(storedRefreshToken('user-1')).toBe('saved-refresh');
+    expect(encryptCalls.n).toBe(0);
+  });
+
   it('does not verify a session without an access token', async () => {
     auth.getSession.mockResolvedValue({
       data: { session: { ...session('user-z', 'forged-z'), access_token: '' } },

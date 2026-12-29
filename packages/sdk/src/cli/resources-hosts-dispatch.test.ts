@@ -454,7 +454,12 @@ describe('remote dispatch safeguards', { timeout: 30_000 }, () => {
       process.exitCode=await hostsRun({home:${JSON.stringify(path)},command:'vitest',args:[],jobClass:'heavy',registry:${JSON.stringify(remoteOnly)},deps:{
         fleet,commitPlan:async()=>({sha:'${'c'.repeat(40)}',prefix:''}),localDiskFreeGiB:async()=>100,pollMs:10,log:()=>{},runLocal:async()=>1,
         // Like runBoxOffload: stops the remote run on SIGTERM/SIGINT only.
-        runRemote:()=>new Promise((done)=>{process.once('SIGTERM',()=>{writeFileSync(${JSON.stringify(stopped)},'');done(143)});writeFileSync(${JSON.stringify(running)},'');})}});`
+        runRemote:()=>new Promise((done)=>{
+          // Model active work. Signal listeners alone do not keep Bun 1.5 alive.
+          const hold = setInterval(() => {}, 1000);
+          process.once('SIGTERM', () => { clearInterval(hold); writeFileSync(${JSON.stringify(stopped)},''); done(143); });
+          writeFileSync(${JSON.stringify(running)},'');
+        })}});`
     );
     const child = spawn(bun, [script], { stdio: 'ignore' });
     children.push(child);

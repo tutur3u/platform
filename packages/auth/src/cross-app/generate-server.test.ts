@@ -170,3 +170,22 @@ it('vouches for a browser origin only when the minting request is a cookie sessi
     await transferFor({ authorization: 'Bearer eyJhbGciOi.native' })
   ).toBeUndefined();
 });
+
+it('leaves the age of a phone approval to the CLI redemption', async () => {
+  const mint = (carried: Record<string, unknown>) => {
+    const { supabase } = client();
+    mocks.assurance.mockResolvedValue({ status: 'allowed', proof: carried });
+    return generateAssuredCrossAppToken(
+      new Request('https://example.com'),
+      supabase,
+      'platform',
+      'cli',
+      300,
+      {}
+    );
+  };
+  const step = { ...proof, verifiedAt: now - 3600 };
+  expect(await mint({ ...step, approvedAt: now - 5 })).toBe('handoff');
+  // The person's own step in this session keeps its own time limit.
+  expect(await mint(step)).toBeNull();
+});

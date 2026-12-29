@@ -352,7 +352,7 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Setup Java
         uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0

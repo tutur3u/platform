@@ -106,24 +106,32 @@ it('checks an internal provider-cookie alias before the cookie-only route', asyn
   expect(mocks.adminRpc).not.toHaveBeenCalled();
 });
 
-it.each([true, false])(
-  'checks assurance without refreshing the Worlds identity probe (required %s)',
-  async (required) => {
+it.each([
+  [true, true],
+  [true, false],
+  [false, true],
+  [false, false],
+] as const)(
+  'checks assurance without refreshing the Worlds identity probe (required %s, header %s)',
+  async (required, withHeader) => {
     mocks.required = required;
     const request = new NextRequest(
       'https://tuturuuu.com/api/v1/auth/cross-app-return',
       {
         method: 'HEAD',
         headers: {
+          ...(withHeader ? { authorization: 'Bearer opaque' } : {}),
           cookie:
             'sb-project-auth-token=' +
             JSON.stringify({ access_token: 'eyJcookie' }),
         },
       }
     );
+    const original = request.headers.get('cookie');
     const response = await guardBrowserApiSession(request, () =>
       enforceRequiredMfaRequest(request)
     );
+    expect(request.headers.get('cookie')).toBe(original);
     expect(mocks.updateSession).not.toHaveBeenCalled();
     expect(mocks.getUser).toHaveBeenCalledWith('eyJcookie');
     expect(response.status).toBe(required ? 403 : 200);
@@ -152,3 +160,35 @@ it.each([
     'sb-project-auth-token=new; Path=/',
   ]);
 });
+
+it.each([true, false])(
+  'defers a Worlds probe near renewal without changing credentials (header %s)',
+  async (withHeader) => {
+    const session = {
+      access_token: 'eyJcookie',
+      refresh_token: 'fixture',
+      expires_at: Math.floor(Date.now() / 1000) + 30,
+    };
+    const request = new NextRequest(
+      'https://tuturuuu.com/api/v1/auth/cross-app-return',
+      {
+        method: 'HEAD',
+        headers: {
+          ...(withHeader ? { authorization: 'Bearer opaque' } : {}),
+          cookie:
+            'sb-project-auth-token=base64-' +
+            Buffer.from(JSON.stringify(session)).toString('base64url'),
+        },
+      }
+    );
+    const original = request.headers.get('cookie');
+    const response = await guardBrowserApiSession(request, () =>
+      enforceRequiredMfaRequest(request)
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(request.headers.get('cookie')).toBe(original);
+    expect(mocks.updateSession).not.toHaveBeenCalled();
+    expect(mocks.getUser).not.toHaveBeenCalled();
+  }
+);

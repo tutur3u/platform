@@ -166,6 +166,6 @@ test('Hive qualification preserves the reviewed commands and execution policy', 
   });
   assert.equal(
     createHash('sha256').update(policy).digest('hex'),
-    '03e4a91526145b6c9e4931e7fb3311c1d6d7012d7e63b6db485e7b45491d7b19'
+    '303829fc0e4342d18b725e4652f514c7feba25052d333b0aa2b939cdca859bcd'
   );
 });

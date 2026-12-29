@@ -33,7 +33,7 @@ import {
   resolveCanonicalRequestOrigin,
   shouldPreserveCentralLoopbackCookies,
 } from './canonical-origin';
-import { appSessionFailureResponse } from './mfa-failure';
+import { appSessionFailureResponse, secondStepHint } from './mfa-failure';
 import {
   consumeMountedSharedSession,
   type MountedSharedSessionOptions,
@@ -53,6 +53,7 @@ import {
   copySetCookieHeaders,
   createNextResponseWithRequestHeaders,
   getSetCookieHeaders,
+  prependSetCookies,
   propagateAuthCookies,
 } from './response-cookies';
 import {
@@ -77,6 +78,7 @@ export {
 export {
   appSessionFailureResponse,
   preserveMfaRecoveryCookies,
+  secondStepRedirect,
 } from './mfa-failure';
 export { consumeMountedSharedSession, resolveMountedSharedSession };
 export { createMountedAppAuth } from './mounted-app-auth';
@@ -333,19 +335,15 @@ async function resolveAppSessionForRequest(
     if (claims && !appSessionClaims)
       return { error: 'MFA required', ok: false, response: res };
     if (appSessionClaims) {
-      if (
-        await requiresMfaVerification(
-          req,
-          aalFromClaims(claims),
-          appSessionClaims.sub,
-          sessionIdFromClaims(claims)
-        )
-      ) {
-        return {
-          error: 'MFA required',
-          ok: false,
-          response: res,
-        };
+      const refused = await requiresMfaVerification(
+        req,
+        aalFromClaims(claims),
+        appSessionClaims.sub,
+        sessionIdFromClaims(claims)
+      );
+      if (refused) {
+        const response = prependSetCookies(refused, res);
+        return { error: 'MFA required', ok: false, response };
       }
 
       const { requestHeaders, response } =
@@ -452,6 +450,7 @@ async function hasValidMobileMfaApproval(
   }
 }
 
+/** Null when nothing is owed, else the cookies the refusal wants changed. */
 async function requiresMfaVerification(
   req: NextRequest,
   aal: AuthenticatorAssuranceLevels | null,
@@ -461,14 +460,11 @@ async function requiresMfaVerification(
   const assurance = await enforceRequiredMfaRequest(req);
   if (assurance?.status === 503)
     throw new Error('Account assurance unavailable');
-  if (assurance) return true;
+  if (assurance) return assurance.headers.getSetCookie();
   const hasVerifiedMFA = await hasVerifiedTotpFactor(req, userId);
 
-  if (!(hasVerifiedMFA && aal === 'aal1')) {
-    return false;
-  }
-
-  return !(await hasValidMobileMfaApproval(req, userId, sessionId));
+  if (!(hasVerifiedMFA && aal === 'aal1')) return null;
+  return (await hasValidMobileMfaApproval(req, userId, sessionId)) ? null : [];
 }
 
 async function handleMFACheck(
@@ -496,7 +492,8 @@ async function handleMFACheck(
   }
 
   try {
-    if (await requiresMfaVerification(req, aal, userId, sessionId)) {
+    const refused = await requiresMfaVerification(req, aal, userId, sessionId);
+    if (refused) {
       const publicOrigin = resolveCanonicalRequestOrigin(
         req,
         webAppUrl,
@@ -520,7 +517,7 @@ async function handleMFACheck(
 
         const redirectResponse = authRedirect(loginUrl);
         clearMfaMobileApprovalCookie(redirectResponse);
-        return redirectResponse;
+        return prependSetCookies(refused, redirectResponse);
       } else {
         const existingReturnUrl = req.nextUrl.searchParams.get('returnUrl');
         const returnUrl =
@@ -555,11 +552,11 @@ async function handleMFACheck(
         if (returnUrl) {
           loginUrl.searchParams.set('returnUrl', returnUrl);
         }
-        loginUrl.searchParams.set('mfa', 'required');
+        loginUrl.searchParams.set('mfa', 'totp');
 
         const redirectResponse = authRedirect(loginUrl);
         clearMfaMobileApprovalCookie(redirectResponse);
-        return redirectResponse;
+        return prependSetCookies(refused, redirectResponse);
       }
     }
 
@@ -746,7 +743,7 @@ export function createCentralizedAuthProxy(options: CentralizedAuthOptions) {
             }
 
             const required = authRedirect(
-              new URL('/login?mfa=required', webAppUrl)
+              new URL('/login?mfa=totp', webAppUrl)
             );
             propagateAuthCookies(res, required);
             return required;
@@ -780,7 +777,7 @@ export function createCentralizedAuthProxy(options: CentralizedAuthOptions) {
 
           const redirectResponse = authRedirect(loginUrl);
           if (appSessionVerification.error === 'MFA required') {
-            loginUrl.searchParams.set('mfa', 'required');
+            loginUrl.searchParams.set('mfa', secondStepHint(loginUrl));
             const required = authRedirect(loginUrl);
             for (const cookie of appSessionVerification.response?.headers.getSetCookie() ??
               [])

@@ -9,6 +9,7 @@ import {
   normalizeAuthRedirectPath,
   propagateAuthCookies,
   refreshAppSessionForRequest,
+  secondStepRedirect,
   withRequestBasePath,
 } from '@tuturuuu/auth/proxy';
 import {
@@ -206,7 +207,8 @@ export async function getLoginRedirect(request: NextRequest) {
       return mountedSessionFailureResponse(
         request,
         session.error,
-        session.response
+        session.response,
+        nextPath
       );
     }
 
@@ -244,6 +246,10 @@ export async function getLoginRedirect(request: NextRequest) {
           sessionMode: 'supabase-first',
           targetApp: 'lettin',
         });
+  const returnUrl = new URL('/verify-token', BASE_URL);
+  returnUrl.searchParams.set('nextUrl', nextPath);
+  const loginUrl = new URL('/login', WEB_APP_URL);
+  loginUrl.searchParams.set('returnUrl', returnUrl.toString());
   if (
     session &&
     !session.ok &&
@@ -251,6 +257,10 @@ export async function getLoginRedirect(request: NextRequest) {
       session.error === 'MFA required' ||
       session.error === 'Account assurance unavailable')
   ) {
+    if (session.error === 'MFA required') {
+      const step = secondStepRedirect(request, loginUrl, session.response);
+      if (step) return step;
+    }
     return appSessionFailureResponse(request, session.error, session.response);
   }
   const verifiedRequest = {
@@ -261,10 +271,6 @@ export async function getLoginRedirect(request: NextRequest) {
   const hasSharedSession =
     hasWebAppSessionTokenFromRequest(verifiedRequest) ||
     hasSupportedSupabaseAuthCookie(verifiedRequest);
-  const returnUrl = new URL('/verify-token', BASE_URL);
-  returnUrl.searchParams.set('nextUrl', nextPath);
-  const loginUrl = new URL('/login', WEB_APP_URL);
-  loginUrl.searchParams.set('returnUrl', returnUrl.toString());
   const response = NextResponse.redirect(
     session?.ok && hasSharedSession ? new URL(nextPath, BASE_URL) : loginUrl
   );

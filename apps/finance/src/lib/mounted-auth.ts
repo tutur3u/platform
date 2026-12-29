@@ -66,7 +66,7 @@ export async function mountedFinanceAuth(request: NextRequest) {
   }
   const login = loginUrl();
   if (!session.ok && session.error === 'MFA required')
-    login.searchParams.set('mfa', 'required');
+    login.searchParams.set('mfa', 'totp');
   return NextResponse.redirect(login, {
     headers: { 'cache-control': 'private, no-store' },
   });

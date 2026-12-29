@@ -1,5 +1,14 @@
 import { statfs } from 'node:fs/promises';
 import {
+  type BandedDisk,
+  type DiskLines,
+  type DiskZone,
+  diskZone,
+  rememberZone,
+  volumeDevice,
+  volumeRanLow,
+} from './resources-disk-bands';
+import {
   authorizeDiskException,
   diskOverrideAllowed,
 } from './resources-disk-override';
@@ -53,14 +62,11 @@ export function resourceDiskFloorGiB(env: NodeJS.ProcessEnv = process.env) {
 
 export async function resourceDiskEnvironment(
   env: NodeJS.ProcessEnv,
-  args = process.argv.slice(2)
+  args = process.argv.slice(2),
+  floorGiB = defaultResourceFloor
 ) {
   const thresholds = [
-    [
-      'TTR_RESOURCES_MIN_FREE_GIB',
-      defaultResourceFloor,
-      () => resourceDiskFloorGiB(env),
-    ],
+    ['TTR_RESOURCES_MIN_FREE_GIB', floorGiB, () => resourceDiskFloorGiB(env)],
     [
       'TTR_STORAGE_MIN_FREE',
       defaultStorageBytes,
@@ -132,12 +138,20 @@ export function probeDiskWithTimeout(
   timeoutMs = 2_000,
   probe: (path: string) => Promise<DiskProbe> = probeDisk
 ) {
+  return boundedProbe(path, timeoutMs, () => probe(path));
+}
+
+function boundedProbe<T>(
+  path: string,
+  timeoutMs: number,
+  probe: () => Promise<T>
+) {
   if (pending.has(path))
     return Promise.reject(
       Object.assign(new Error('probe pending'), { code: 'EBUSY' })
     );
   pending.add(path);
-  const running = probe(path).finally(() => pending.delete(path));
+  const running = probe().finally(() => pending.delete(path));
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
@@ -159,22 +173,90 @@ const errnoCode = (error: unknown) => {
   return /^E[A-Z0-9]{1,20}$/u.test(code) ? code : 'EUNKNOWN';
 };
 
+// An explicit floor still counts: it can raise the low line of a band, and an
+// explicit TTR_STORAGE_RECOVER_FREE replaces the resume line.
+function bandLines({ bands }: BandedDisk, env: NodeJS.ProcessEnv): DiskLines {
+  const minPercent = percent(env.TTR_STORAGE_MIN_FREE_PERCENT, 0);
+  const recover = <T>(read: () => T, fallback: T) => {
+    try {
+      return read();
+    } catch {
+      return fallback;
+    }
+  };
+  const resumeBytes = bands.resumeGiB * GiB;
+  return {
+    low: {
+      bytes: Math.max(
+        bands.lowGiB * GiB,
+        bytes(env.TTR_STORAGE_MIN_FREE, 0),
+        env.TTR_RESOURCES_MIN_FREE_GIB === undefined
+          ? 0
+          : resourceDiskFloorGiB(env) * GiB
+      ),
+      percent: minPercent,
+      inodePercent: percent(
+        env[inodeThreshold],
+        defaultInodePercent,
+        inodeThreshold
+      ),
+    },
+    resume: {
+      bytes: recover(
+        () => bytes(env.TTR_STORAGE_RECOVER_FREE?.trim(), resumeBytes),
+        resumeBytes
+      ),
+      percent: recover(
+        () => percent(env.TTR_STORAGE_RECOVER_FREE_PERCENT?.trim(), minPercent),
+        minPercent
+      ),
+    },
+  };
+}
+
+async function readZone(
+  path: string,
+  volume: DiskProbe,
+  { bands, home, waiting }: BandedDisk,
+  lines: DiskLines,
+  remember = true
+) {
+  const device = await boundedProbe(`device:${path}`, 2_000, () =>
+    volumeDevice(path)
+  );
+  const ranLow = device !== undefined && (await volumeRanLow(home, device));
+  const reading = diskZone(volume, bands, lines, ranLow || !!waiting);
+  if (remember && device !== undefined)
+    await rememberZone(home, device, reading.zone, ranLow);
+  return reading;
+}
+
 export type DiskGate =
-  | { admit: true; freeGiB: number | undefined }
-  | { admit: false; unknown: boolean; reason: string };
+  // `gentle` is set between the low and the full line of a host with bands.
+  | { admit: true; freeGiB: number | undefined; gentle?: string }
+  | {
+      admit: false;
+      unknown: boolean;
+      reason: string;
+      freeGiB?: number;
+      resumeGiB?: number;
+    };
 export async function diskGate(
   path: string,
   env: NodeJS.ProcessEnv = process.env,
   probe: (path: string) => Promise<DiskProbe> = (path) =>
-    probeDiskWithTimeout(path)
+    probeDiskWithTimeout(path),
+  banded?: BandedDisk
 ): Promise<DiskGate> {
   if (await diskOverrideAllowed(env))
     return { admit: true, freeGiB: undefined };
-  env = await resourceDiskEnvironment(env);
+  env = await resourceDiskEnvironment(env, undefined, banded?.bands.lowGiB);
   let minBytes: number;
   let minPercent: number;
   let minInodePercent: number;
+  let lines: DiskLines | undefined;
   try {
+    if (banded) lines = bandLines(banded, env);
     minBytes = Math.max(
       bytes(env.TTR_STORAGE_MIN_FREE, defaultStorageBytes),
       resourceDiskFloorGiB(env) * GiB
@@ -196,14 +278,31 @@ export async function diskGate(
   // Block reasons reach queue status and logs, so they never include the
   // working path or raw filesystem error text.
   let volume: DiskProbe;
+  let reading: ReturnType<typeof diskZone> | undefined;
   try {
     volume = await probe(path);
+    if (banded && lines) reading = await readZone(path, volume, banded, lines);
   } catch (error) {
     return {
       admit: false,
       unknown: true,
       reason: `free disk on the job volume is unknown (${errnoCode(error)}), so the job does not start`,
     };
+  }
+  if (reading) {
+    return reading.zone === 'wait'
+      ? {
+          admit: false,
+          unknown: false,
+          reason: reading.reason,
+          freeGiB: reading.freeGiB,
+          resumeGiB: reading.resumeGiB,
+        }
+      : {
+          admit: true,
+          freeGiB: reading.freeGiB,
+          ...(reading.zone === 'gentle' ? { gentle: reading.reason } : {}),
+        };
   }
   const freeGiB = volume.freeBytes / GiB;
   const freePercent = (volume.freeBytes / volume.totalBytes) * 100;
@@ -225,14 +324,75 @@ export async function diskGate(
   return { admit: true, freeGiB };
 }
 
+/** Read-only: status never changes which volumes count as low. */
+async function bandedDiskStatus(
+  path: string,
+  env: NodeJS.ProcessEnv,
+  banded: BandedDisk,
+  probe: (path: string) => Promise<DiskProbe>
+): Promise<{
+  floorGiB: number | null;
+  admit: boolean;
+  unknown?: boolean;
+  reason?: string;
+  freeGiB?: number;
+  resumeGiB?: number;
+  zone?: DiskZone;
+}> {
+  let lines: DiskLines;
+  try {
+    lines = bandLines(banded, env);
+  } catch (error) {
+    return {
+      floorGiB: null,
+      admit: false,
+      unknown: true,
+      reason:
+        error instanceof Error
+          ? error.message
+          : 'Invalid admission disk floor.',
+    };
+  }
+  const floorGiB = lines.low.bytes / GiB;
+  try {
+    const { zone, freeGiB, resumeGiB, reason } = await readZone(
+      path,
+      await probe(path),
+      banded,
+      lines,
+      false
+    );
+    return {
+      floorGiB,
+      admit: zone !== 'wait',
+      freeGiB,
+      resumeGiB,
+      reason,
+      zone,
+    };
+  } catch (error) {
+    return {
+      floorGiB,
+      admit: false,
+      unknown: true,
+      reason: `free disk on the job volume is unknown (${errnoCode(error)})`,
+    };
+  }
+}
+
 export async function resourceDiskStatus(
   path: string,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  banded?: BandedDisk,
+  probe: (path: string) => Promise<DiskProbe> = (path) =>
+    probeDiskWithTimeout(path)
 ) {
-  env = await resourceDiskEnvironment({
-    ...env,
-    TTR_RESOURCES_IGNORE_DISK: undefined,
-  });
+  env = await resourceDiskEnvironment(
+    { ...env, TTR_RESOURCES_IGNORE_DISK: undefined },
+    undefined,
+    banded?.bands.lowGiB
+  );
+  if (banded) return bandedDiskStatus(path, env, banded, probe);
   let floorGiB: number;
   try {
     floorGiB = resourceDiskFloorGiB(env);

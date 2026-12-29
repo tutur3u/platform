@@ -1,3 +1,5 @@
+import { hasVerifiedTotpFactor } from './session-assurance';
+
 /** Server-owned app metadata; never read this policy from user_metadata. */
 export const REQUIRED_MFA_POLICY_KEY = 'tuturuuu_required_mfa';
 
@@ -16,7 +18,15 @@ export type MfaSessionProof = {
   primaryVerifiedAt?: number;
   /** Mobile approval remains time-bounded across access/refresh tokens. */
   expiresAt?: number;
+  /** When a mobile approval was given to `sessionId`'s requester. The step in
+   * `verifiedAt` is then the phone's own, which may be older. */
+  approvedAt?: number;
 };
+
+/** When this proof was given: at the approval, else at the step itself. */
+export function mfaProofTime(proof: MfaSessionProof) {
+  return proof.approvedAt ?? proof.verifiedAt;
+}
 
 /** Validate proof carried by a verified, server-signed app session. */
 export function isMfaSessionProof(value: unknown): value is MfaSessionProof {
@@ -38,7 +48,12 @@ export function isMfaSessionProof(value: unknown): value is MfaSessionProof {
     (proof.expiresAt === undefined ||
       (typeof proof.expiresAt === 'number' &&
         Number.isSafeInteger(proof.expiresAt) &&
-        proof.expiresAt > proof.verifiedAt))
+        proof.expiresAt > proof.verifiedAt)) &&
+    (proof.approvedAt === undefined ||
+      (typeof proof.approvedAt === 'number' &&
+        Number.isSafeInteger(proof.approvedAt) &&
+        proof.approvedAt >= 0 &&
+        proof.expiresAt !== undefined))
   );
 }
 
@@ -139,6 +154,27 @@ export function satisfiesRequiredMfaPolicy(
         proof.primaryVerifiedAt > policy.primaryVerifiedAfter &&
         proof.primaryVerifiedAt <= nowSeconds)) &&
     (proof.expiresAt === undefined || proof.expiresAt > nowSeconds)
+  );
+}
+
+/** Renewing a signed session issues a new one. With a confirmed authenticator
+ * app on the account it needs a session that records the second step, whether
+ * or not the policy is set. */
+export function allowsSessionRenewal(
+  user: {
+    app_metadata?: Record<string, unknown> | null;
+    factors?: Parameters<typeof hasVerifiedTotpFactor>[0];
+  },
+  proof: MfaSessionProof | null,
+  nowSeconds = Math.floor(Date.now() / 1000)
+) {
+  const policy = readRequiredMfaPolicy(user.app_metadata);
+  return satisfiesRequiredMfaPolicy(
+    policy.required || !hasVerifiedTotpFactor(user.factors)
+      ? policy
+      : { required: true, verifiedAfter: 0 },
+    proof,
+    nowSeconds
   );
 }
 

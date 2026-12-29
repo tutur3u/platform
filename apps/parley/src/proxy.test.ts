@@ -13,7 +13,9 @@ const f = vi.hoisted(() => ({
   guard: vi.fn(),
   intl: vi.fn(),
   headers: vi.fn(),
+  renew: vi.fn(),
 }));
+vi.mock('@tuturuuu/supabase/next/proxy', () => ({ updateSession: f.renew }));
 vi.mock('@tuturuuu/utils/api-proxy-guard', () => ({
   guardApiProxyRequest: f.guard,
 }));
@@ -270,3 +272,29 @@ it('disables subdomain session writers and enforces Parley eligibility when moun
   expect(unauthApi.status).toBe(401);
   expect(unauthApi.headers.getSetCookie()).toEqual([]);
 });
+
+it.each([
+  [false, 'new', 1],
+  [true, 'old', 0],
+])(
+  'checks the renewed session on its own host only (mounted %s)',
+  async (mounted, expected, renewals) => {
+    f.mountedIsMounted.mockReturnValue(mounted);
+    f.renew.mockImplementation(async (req: NextRequest) => {
+      req.cookies.set('sb-project-auth-token', 'new');
+      return { res: NextResponse.next(), claims: null };
+    });
+    f.guard.mockImplementation(async (req: NextRequest) => {
+      expect(req.cookies.get('sb-project-auth-token')?.value).toBe(expected);
+      return NextResponse.json({ code: 'MFA_REQUIRED' }, { status: 403 });
+    });
+    const response = await proxy(
+      new NextRequest('http://localhost:7834/api/meet-call/room/token', {
+        headers: { cookie: 'sb-project-auth-token=old' },
+      })
+    );
+    expect(response.status).toBe(403);
+    expect(f.guard).toHaveBeenCalledOnce();
+    expect(f.renew).toHaveBeenCalledTimes(renewals);
+  }
+);

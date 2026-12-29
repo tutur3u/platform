@@ -491,7 +491,7 @@ gh workflow run release-sdk-dev.yaml --ref main
 ```
 
 For a private premerge preview, use a clean checkout in an admitted build root.
-Use Node 24.21.0 and Bun 1.4.4, matching public package qualification. Do not build
+Use Node 24.21.0 and Bun 1.5.0, matching public package qualification. Do not build
 on a workstation while a resource hold applies.
 
 ```sh
@@ -2121,6 +2121,49 @@ exactly one remote dispatch and one local fallback, without a larger timeout.
 
 The bounded monitor emits JSONL memory-pressure, T3-tree resident-memory and top-process samples without arguments or environment values. RSS differs from Activity Monitor's footprint and can count shared pages multiple times.
 Offload full validation with `ttr box run --runner <remote-id> -- <command>` only after verifying a different machine and intended checkout. Same-machine runners/containers consume local RAM; resource setup does not configure runners, transmit credentials, or restart Docker.
+
+### Disk levels: wait instead of fail
+
+By default a heavy command is refused with exit 75 below the 50 GiB admission
+floor. An operator can switch a machine to disk levels, which slow heavy jobs
+down instead:
+
+```sh
+ttr resources disk                 # show the setting
+ttr resources disk --on            # 35 GiB full, 15 GiB low, start again at 18 GiB
+ttr resources disk --bands 50,20,25 --max-wait 2h
+ttr resources disk --off           # back to the fixed floor
+```
+
+| Free space | Heavy jobs |
+| --- | --- |
+| 35 GiB or more | Normal admission with all configured lanes |
+| 15 to 35 GiB | Accepted; one job at a time, at low process priority |
+| Below 15 GiB | Accepted; they wait and start by themselves at 18 GiB |
+
+- The setting is `diskBands` in the `config.json` of that machine. A machine
+  without it keeps the fixed floor. The low level cannot go below 15 GiB.
+- A waiting job prints why it waits and when it gives up. It checks the disk
+  every 30 seconds and returns exit 75 after the maximum wait (4 hours by
+  default). `ttr resources status` shows the same. Ctrl-C or `kill <pid>`
+  cancels it. It does not hold up jobs on another volume.
+- Light commands, and commands inside an admitted job, never wait for disk
+  space. A heavy command with `TTR_RESOURCES_BYPASS=1` has no place in the
+  queue, so it is still refused below the low level.
+- Running jobs are never stopped, and nothing is deleted automatically. The
+  message points to `ttr storage reclaim`, which previews what can be freed.
+- If `hosts.json` lists a runner with a free lane and enough space, the waiting
+  job names it. The job stays where it is.
+- An explicit `TTR_STORAGE_RECOVER_FREE` replaces the 18 GiB level.
+  The larger of that level, the low line plus 1 GiB and the configured
+  recovery percentage applies. A higher `TTR_RESOURCES_MIN_FREE_GIB` or
+  `TTR_STORAGE_MIN_FREE` raises the low level. Lowering them still needs the
+  operator opt-in below.
+- A volume that cannot be read is still refused.
+- `--host auto` and `--hosts` keep the per-host floors of `hosts.json`.
+
+`resources-disk-bands.test.ts` covers the levels, waiting, giving up,
+cancelling and the setting.
 
 ### Disk override policy
 

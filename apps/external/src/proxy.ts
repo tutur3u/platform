@@ -1,4 +1,5 @@
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { isMountedPath, MOUNT_BASE_PATH, MOUNT_HOST } from './mounted-surface';
@@ -37,12 +38,9 @@ export async function proxy(req: NextRequest): Promise<NextResponse> {
     );
   }
   if (req.nextUrl.pathname.startsWith('/api')) {
-    const guardResponse = await guardApiProxyRequest(req, {
-      prefixBase: 'proxy:external:api',
-    });
-    if (guardResponse) {
-      return guardResponse;
-    }
+    return guardBrowserApiSession(req, () =>
+      guardApiProxyRequest(req, { prefixBase: 'proxy:external:api' })
+    );
   }
 
   return NextResponse.next();

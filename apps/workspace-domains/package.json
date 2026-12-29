@@ -2,7 +2,7 @@
   "name": "@tuturuuu/workspace-domains",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "test": "vitest run",
     "type-check": "tsc --project tsconfig.json",

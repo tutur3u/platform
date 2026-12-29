@@ -2,10 +2,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { guard, refresh } = vi.hoisted(() => ({
+const { guard, refresh, renew } = vi.hoisted(() => ({
   guard: vi.fn(),
   refresh: vi.fn(),
+  renew: vi.fn(),
 }));
+vi.mock('@tuturuuu/supabase/next/proxy', () => ({ updateSession: renew }));
 vi.mock('@tuturuuu/utils/api-proxy-guard', () => ({
   guardApiProxyRequest: guard,
   hasAuthenticatedBearerToken: () => false,
@@ -95,5 +97,42 @@ describe('published WebGL asset delivery', () => {
     const response = await proxy(request(path, method, true));
     expect(response.status).toBe(401);
     expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe('browser sessions on public AI paths', () => {
+  beforeEach(() => {
+    guard.mockReset().mockResolvedValue(null);
+    refresh.mockReset();
+  });
+
+  it('checks and forwards /v1/ requests without cookies', async () => {
+    const response = await proxy(request('/v1/usage', 'GET', true));
+    const checked = guard.mock.calls[0]?.[0] as NextRequest;
+    expect(checked.headers.get('cookie')).toBeNull();
+    expect(checked.cookies.getAll()).toEqual([]);
+    expect(checked.headers.get('authorization')).toBe('Bearer invalid-fixture');
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    const forwarded = response.headers.get('x-middleware-override-headers');
+    expect(forwarded?.split(',')).toContain('authorization');
+    expect(forwarded?.split(',')).not.toContain('cookie');
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('renews the session before the check of a public asset', async () => {
+    renew.mockImplementationOnce(async (req: NextRequest) => {
+      req.cookies.set('sb-project-auth-token', 'new');
+      return { res: NextResponse.next(), claims: null };
+    });
+    const req = new NextRequest(`https://ai.example.test${WEBGL}`, {
+      headers: { cookie: 'sb-project-auth-token=old' },
+    });
+    guard.mockImplementationOnce(async (checked: NextRequest) => {
+      expect(checked.cookies.get('sb-project-auth-token')?.value).toBe('new');
+      return null;
+    });
+    expect((await proxy(req)).status).toBe(200);
+    expect(renew).toHaveBeenCalledOnce();
+    expect(guard).toHaveBeenCalledOnce();
   });
 });

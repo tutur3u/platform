@@ -70,6 +70,7 @@ describe('Research mount isolation', () => {
     );
     expect(decode(seen[AUTH]!)).toEqual({
       access_token: 'access-fixture',
+      expires_at: 0,
       refresh_token: '',
     });
   });

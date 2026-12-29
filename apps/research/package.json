@@ -2,7 +2,7 @@
   "name": "@tuturuuu/research",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "build:cloudflare": "vp build --configLoader runner",
     "test": "vitest run --config vitest.config.ts && node --test cloudflare/*.test.ts",

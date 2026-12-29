@@ -1,3 +1,4 @@
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   type AccountAssuranceDependencies,
@@ -22,6 +23,33 @@ const RECOVERY_PATHS = new Set([
   '/api/v1/auth/accounts/logout-all',
 ]);
 
+// The sign-in page and sign-out use these before the second step is done, so
+// they answer without it. Each authenticates its own caller, and the return
+// handler checks the account again before it issues anything. Unlike the paths
+// above, they keep the browser session refresh that runs before the check.
+const SECOND_STEP_PATHS = new Set([
+  // Finishes a new sign-in, which replaces the session the browser holds.
+  '/api/auth/callback',
+  // Signing out always works, whatever state the session is in.
+  '/api/auth/logout',
+  '/api/v1/auth/login-view',
+  '/api/v1/auth/recovery/consume',
+]);
+
+/** Whether a path answers before the account's second step is done. */
+export function isAccountAssuranceExemptPath(
+  pathname: string,
+  method?: string
+): boolean {
+  // GET and POST check the account before issuing a handoff. The Worlds
+  // HEAD probe only compares identities, so its assurance check stays here.
+  if (pathname === '/api/v1/auth/cross-app-return')
+    return method === 'GET' || method === 'POST';
+  return (
+    SECOND_STEP_PATHS.has(pathname) || isAccountAssuranceRecoveryPath(pathname)
+  );
+}
+
 export function isAccountAssuranceRecoveryPath(pathname: string): boolean {
   return (
     RECOVERY_PATHS.has(pathname) ||
@@ -43,13 +71,12 @@ export async function guardRequiredAccountMfa(
 ): Promise<NextResponse | null> {
   if (
     request.method === 'OPTIONS' ||
-    isAccountAssuranceRecoveryPath(request.nextUrl.pathname)
+    isAccountAssuranceExemptPath(request.nextUrl.pathname, request.method)
   )
     return null;
-  const authorization = request.headers.get('authorization');
   const cookies = request.headers.get('cookie') ?? '';
   const hasInteractiveCredential = Boolean(
-    authorization?.match(/^Bearer\s+(?:eyJ|ttr_app_)/i) ||
+    /^(?:eyJ|ttr_app_)/.test(readBearerToken(request.headers) ?? '') ||
     /(?:^|;\s*)(?:sb-[^=]+-auth-token(?:\.\d+)?|tuturuuu_(?:web_)?app_session)=/.test(
       cookies
     )

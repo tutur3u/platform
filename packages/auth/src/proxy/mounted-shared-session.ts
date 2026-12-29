@@ -242,8 +242,7 @@ export async function consumeMountedSharedSession(
         : destination
     );
     login.searchParams.set('returnUrl', callback.toString());
-    if (session.error === 'MFA required')
-      login.searchParams.set('mfa', 'required');
+    if (session.error === 'MFA required') login.searchParams.set('mfa', 'totp');
     const response = authRedirect(login);
     propagateAuthCookies(nonExpiringCookieCarrier(session.response), response);
     return response;

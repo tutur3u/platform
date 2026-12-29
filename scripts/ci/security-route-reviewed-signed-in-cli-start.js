@@ -29,6 +29,8 @@ module.exports = {
       'packages/supabase/src/next/server.ts',
       'packages/utils/src/required-mfa-policy.ts',
       'packages/utils/src/required-mfa-request.ts',
+      'packages/utils/src/request-verified-user.ts',
+      'packages/utils/src/session-assurance.ts',
     ],
   },
 };

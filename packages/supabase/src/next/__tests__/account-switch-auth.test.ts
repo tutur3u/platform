@@ -87,6 +87,19 @@ it('purely reads expired outgoing cookies, refreshes detached once, and emits no
     transport.mock.calls.filter(([u]) => String(u).includes('/token'))
   ).toHaveLength(1);
 });
+it('hands over no outgoing session that cannot be renewed', async () => {
+  const outgoing = { ...tokens(), refresh_token: '', expires_at: 0 };
+  state.cookies = [
+    {
+      name: 'sb-test-auth-token',
+      value: `base64-${stringToBase64URL(JSON.stringify(outgoing))}`,
+    },
+  ];
+  const auth = await createAccountSwitchAuth(
+    new Request('https://tuturuuu.com')
+  );
+  expect(await auth.readOutgoing()).toBeNull();
+});
 it('bounds a retryable provider failure to one HTTP refresh and no cookies', async () => {
   const transport = vi.fn<typeof fetch>(async () =>
     Response.json({ error: 'temporarily_unavailable' }, { status: 503 })

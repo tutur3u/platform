@@ -1,6 +1,8 @@
 import { guardRejection } from '@tuturuuu/utils/guard-rejection';
+import { resolveTuturuuuSharedCookieDomain } from '@tuturuuu/utils/shared-cookie';
 import { type NextRequest, NextResponse } from 'next/server';
 import { clearSupabaseAuthCookies } from '../app-session';
+import { authRedirect, buildCentralLoginUrl } from './central-login-url';
 
 const UNAVAILABLE_RETRY_AFTER_SECONDS = '30';
 
@@ -58,16 +60,56 @@ function unavailablePage() {
   });
 }
 
+/**
+ * How the sign-in page asks for the second step of an app outside Web (`mfa`),
+ * from the app's own address in `login`. Inside the shared cookie domain the
+ * app gets the browser session that the sign-in stores, so the step has to be
+ * on that session: `totp` asks for the authenticator code. On any other host
+ * the app gets a session of its own, which also carries an approval on the
+ * phone: `required`.
+ */
+export function secondStepHint(login: URL) {
+  const back = login.searchParams.get('returnUrl');
+  return back && resolveTuturuuuSharedCookieDomain(back) ? 'totp' : 'required';
+}
+
+/**
+ * Sends a page load to the central sign-in page for the account's second step.
+ * `login` holds the way back to the page and, for a mounted app, how to ask for
+ * the step. Null for every other request, which keeps the JSON answer.
+ */
+export function secondStepRedirect(
+  request: NextRequest,
+  login: URL,
+  refreshed?: Response
+) {
+  if (!isDocumentNavigation(request)) return null;
+  if (!login.searchParams.has('mfa'))
+    login.searchParams.set('mfa', secondStepHint(login));
+  const response = guardRejection(
+    request,
+    authRedirect(login),
+    'auth-assurance-required'
+  );
+  response.headers.set('X-Tuturuuu-Auth-Assurance', 'required');
+  for (const cookie of refreshed?.headers.getSetCookie() ?? [])
+    response.headers.append('set-cookie', cookie);
+  return response;
+}
+
 /** Keep the authenticated session available for enrollment/challenge. Clearing
  * it on MFA_REQUIRED causes a password-login loop and loses mobile approvals.
  * The two transient "unavailable" outcomes render an HTML page for document
  * navigations (iOS downloads a JSON 503 as a file) and keep the JSON body for
  * API, fetch and form callers. A login redirect would loop, because the
- * central session is still valid and lands back here. */
+ * central session is still valid and lands back here. With the app's own and the
+ * central address in `signIn`, a page load that needs the second step goes to
+ * it and back to the page. */
 export function appSessionFailureResponse(
   request: NextRequest,
   error: string,
-  refreshed?: Response
+  refreshed?: Response,
+  signIn?: { canonicalOrigins: readonly string[]; webAppUrl: string }
 ) {
   if (error === 'App session refresh unavailable') {
     if (isDocumentNavigation(request))
@@ -90,6 +132,19 @@ export function appSessionFailureResponse(
   }
   if (error === 'MFA required' || error === 'Account assurance unavailable') {
     const required = error === 'MFA required';
+    const step =
+      required && signIn
+        ? secondStepRedirect(
+            request,
+            buildCentralLoginUrl(
+              request,
+              signIn.webAppUrl,
+              signIn.canonicalOrigins
+            ),
+            refreshed
+          )
+        : null;
+    if (step) return step;
     if (!required && isDocumentNavigation(request)) {
       const page = guardRejection(
         request,

@@ -82,7 +82,7 @@ migrations; Cron Control job `finance-exchange-rates` refreshes exchange rates.
 | `refresh-posts-dashboard` | `*/10 * * * *` | REFRESH one materialized view | Retain: pure SQL in the database |
 | `cleanup-rate-limits` | `*/15 * * * *` | DELETE expired rate-limit windows | Retain: pure SQL in the database |
 | `normalize-task-sort-keys` | `0 * * * *` | Renumber task sort keys | Retain: pure SQL in the database |
-| `hard-delete-soft-deleted-items` | `5 * * * *` | DELETE tasks and boards soft-deleted over 30 days ago | Retain: pure SQL; storage objects belong to `tasks-cleanup-media` |
+| `hard-delete-soft-deleted-items` | `5 * * * *` | DELETE tasks and boards soft-deleted over 30 days ago | Retain, paused by `20261228080000_pause_trash_cleanup_job.sql`: pure SQL; storage objects belong to `tasks-cleanup-media` |
 
 Schedule declaration locations for the live jobs:
 

@@ -88,6 +88,11 @@
       "bun": "./src/next/auth-session-user.ts",
       "default": "./dist/next/auth-session-user.js"
     },
+    "./next/access-only-session": {
+      "types": "./dist/next/access-only-session.d.ts",
+      "bun": "./src/next/access-only-session.ts",
+      "default": "./dist/next/access-only-session.js"
+    },
     "./next/common": {
       "types": "./dist/next/common.d.ts",
       "bun": "./src/next/common.ts",
@@ -186,7 +191,7 @@
     "react": ">=19.2.7",
     "react-dom": ">=19.2.7"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "engines": {
     "node": ">=18.0.0"
   }
