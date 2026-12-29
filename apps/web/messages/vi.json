@@ -7635,6 +7635,17 @@
     "badge": "Tải Tuturuuu",
     "before_install": "Trước khi cài đặt",
     "beta_opt_in": "Tham gia bản beta",
+    "channel": {
+      "download": "Tải Nightly cho Mac",
+      "label": "Kênh phát hành máy tính",
+      "loading": "Đang kiểm tra bản Nightly…",
+      "missing": "Hiện chưa có bản Nightly cho Apple silicon.",
+      "nightly": "Nightly · Xem trước",
+      "other": "Chưa có bản Nightly cho thiết bị này.",
+      "preview": "Nightly là bản thử nghiệm và có thể không ổn định. Ứng dụng mở riêng và không sao chép dữ liệu từ bản ổn định.",
+      "stable": "Ổn định",
+      "system": "Mac dùng chip Apple silicon"
+    },
     "checksum": "Mã kiểm tra SHA-256",
     "cli": {
       "copied": "Đã sao chép",

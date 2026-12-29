@@ -14,6 +14,7 @@ import {
   isMobilePlatform,
   resolvePrimaryPlatform,
 } from '@/lib/download-platform';
+import { channelPicker, nightlyPanel } from './channel';
 import { type DownloadCopy, downloadCopy, messages } from './copy';
 import type {
   DownloadAction,
@@ -267,6 +268,13 @@ function goodToKnow(t: Text, locale: Locale, options: Options) {
   </div></section>`;
 }
 
+export function nightlyMain(locale: Locale, otherSystem: boolean) {
+  return `<main id="main" tabindex="-1"><section class="hero"><div class="wrap dl-top">
+    <div><h1>${esc(downloadCopy(locale)('title'))}</h1>${channelPicker(locale, true)}
+    ${nightlyPanel(locale, otherSystem)}</div>${picture(locale)}
+  </div></section></main>`;
+}
+
 export function downloadMain({
   locale,
   detected,
@@ -297,7 +305,7 @@ export function downloadMain({
 
   return `<main id="main" tabindex="-1" data-detected="${detected}" data-primary="${primary}" data-device="${device}" data-refine="${esc(JSON.stringify(refined))}">${inline(refineScript)}
   <section class="hero"><div class="wrap dl-top">
-    <div><h1>${t('title')}</h1>
+    <div><h1>${t('title')}</h1>${channelPicker(locale)}
       ${Array.from(picks, (platform) => pick(t, options[platform])).join('')}</div>
     ${picture(locale)}
   </div></section>

@@ -7635,6 +7635,17 @@
     "badge": "Download Tuturuuu",
     "before_install": "Before you install",
     "beta_opt_in": "Join the beta",
+    "channel": {
+      "download": "Download Nightly for Mac",
+      "label": "Desktop release",
+      "loading": "Checking for a Nightly build…",
+      "missing": "No Nightly download is available for Apple silicon right now.",
+      "nightly": "Nightly · Preview",
+      "other": "There’s no Nightly download for this device.",
+      "preview": "Nightly is a test version and may be unstable. It opens separately and doesn’t copy your Stable data.",
+      "stable": "Stable",
+      "system": "Mac with Apple silicon"
+    },
     "checksum": "SHA-256 checksum",
     "cli": {
       "copied": "Copied",

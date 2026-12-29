@@ -5,6 +5,18 @@ updatedAt: "2026-11-21"
 audience: developers
 ---
 
+## Public desktop downloads
+
+`/download` opens on Stable. The Apple silicon installer comes from
+`/desktop/download/latest.json`. Keep known issues attached to
+affected versions until a verified release resolves them. Legacy installers
+for Intel Macs, Windows and Linux retain their beta labels.
+
+`/download?channel=nightly` reads `/desktop/nightly/latest.json` without
+cookies or caching. The Nightly preview uses separate data. A missing or
+invalid listing offers no installer. Test the record and channel separation
+with `channel.test.ts` in the Web download route.
+
 ## Versions and release notes
 
 Desktop and mobile share one version train from the
