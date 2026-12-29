@@ -15,6 +15,12 @@ const KEYS = {
   'sign-ios': 'EASY_APPLE_DISTRIBUTION_KEY',
 };
 const PLATFORMS = ['android', 'ios'];
+const SAMPLE = "${{ inputs.platform == 'android-sample' }}";
+const CHECKED = {
+  android:
+    "${{ inputs.platform == 'android-sample' && 'easy-android-sample-checked' || 'easy-android-checked' }}",
+  ios: 'easy-ios-checked',
+};
 const READ = { actions: 'read', contents: 'read' };
 const ADMISSION = `node ${APP}/distribution/admit.mjs`;
 const INTERNAL = 'easy-testflight-internal';
@@ -76,7 +82,12 @@ function problems({ jobs, ...shared }) {
       inputs.platform.default === 'ship-now' &&
       !inputs.build_number.required &&
       !inputs.expected_sha.required &&
-      same(inputs.platform.options, ['ship-now', ...PLATFORMS]),
+      same(inputs.platform.options, [
+        'ship-now',
+        'android',
+        'android-sample',
+        'ios',
+      ]),
     'no input chooses the app'
   );
   rule(same(permissions, { contents: 'read' }), 'read-only by default');
@@ -239,15 +250,27 @@ function problems({ jobs, ...shared }) {
   );
   rule(
     jobs['sign-android'].if ===
-      "!cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+      "!cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' && github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')" &&
       jobs['check-android'].if ===
-        "!cancelled() && needs.sign-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+        "!cancelled() && needs.sign-android.result == 'success' && github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')" &&
       jobs['sign-ios'].if ===
         TRAIN +
           " || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')" &&
       jobs['google-beta'].if === '${{ false }}' &&
       jobs['google-beta'].steps.at(-1).run === 'exit 1',
     'no automatic store signing'
+  );
+  const checking = jobs['check-android'].steps.filter(
+    ({ env }) => env?.EASY_ANDROID_SAMPLE
+  );
+  rule(
+    jobs['compile-android'].env.EASY_ANDROID_SAMPLE === SAMPLE &&
+      checking.length === 1 &&
+      checking[0].env.EASY_ANDROID_SAMPLE === SAMPLE &&
+      checking[0].run.includes('distribution/verify-aab.sh') &&
+      jobs['check-android'].env.FILE ===
+        "${{ inputs.platform == 'android-sample' && 'easy-sample' || 'easy' }}-${{ inputs.build_number }}.aab",
+    'the check expects the app that was compiled'
   );
   for (const [name, job] of Object.entries(jobs)) {
     if (!['compile-ios', 'compile-simulator'].includes(name))
@@ -327,7 +350,7 @@ function problems({ jobs, ...shared }) {
       run?.includes(`distribution/verify-${platform === 'ios' ? 'ipa' : 'aab'}`)
     );
     const kept = check.steps.findIndex(
-      (step) => step.with?.name === `easy-${platform}-checked`
+      (step) => step.with?.name === CHECKED[platform]
     );
     rule(
       same(check.needs, [
@@ -481,6 +504,17 @@ for (const [rule, change] of [
     },
   ],
   ['no automatic store signing', ({ jobs }) => delete jobs['sign-android'].if],
+  [
+    'the check expects the app that was compiled',
+    ({ jobs }) => delete jobs['compile-android'].env.EASY_ANDROID_SAMPLE,
+  ],
+  [
+    'the check expects the app that was compiled',
+    ({ jobs }) => {
+      for (const { env } of jobs['check-android'].steps)
+        if (env) delete env.EASY_ANDROID_SAMPLE;
+    },
+  ],
   [
     'no input chooses the app',
     (w) => (w.on.workflow_dispatch.inputs.app_id = { required: true }),

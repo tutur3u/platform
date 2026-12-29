@@ -1,13 +1,13 @@
 ---
 title: "EASY parent app release"
 description: "Create the signing keys, build, check and upload the EASY Learning Center parent app, and undo each step."
-updatedAt: "2026-12-27"
+updatedAt: "2026-12-30"
 audience: developers
 ---
 
 The [EASY Parent App Build](https://github.com/tutur3u/platform/blob/main/.github/workflows/easy-parent-app-build.yaml)
 workflow builds, signs and checks the Android or iPhone app
-`com.tuturuuu.partner.easylearningcenter`. Main pushes compile unsigned builds. Scheduled runs and **ship-now** can deliver an internal iPhone preview. The manual **ios** and **android** choices keep a checked file for handoff.
+`com.tuturuuu.partner.easylearningcenter`. Main pushes compile unsigned builds. Scheduled runs and **ship-now** can deliver an internal iPhone preview. The manual **ios**, **android** and **android-sample** choices keep a checked file for handoff.
 
 EASY has its own signing keys in dedicated GitHub environments. The workflow never
 contacts the [mobile deployment vault](/build/devops/mobile-store-deployment), so
@@ -140,6 +140,19 @@ keeps a copy. See [If a key is lost](#if-a-key-is-lost).
 Run **EASY Parent App Build** on `main` with the platform, a build number higher
 than every earlier one, and the approved full commit. After compiling, the run
 waits for the approval.
+
+**android-sample** builds the Android app from `internal.tsx`, the same offline
+entry as the internal iPhone preview. It shows one made-up family, has no sign-in
+service and says on its first screen that everything is an example. It uses the
+same ID and signing key as **android**, so each file needs its own unused version
+code. `distribution/check-android-entry.sh` refuses the file when the sample and
+the connected app are mixed up. Its artifact is `easy-android-sample-checked` and
+the file is `easy-sample-<number>.aab`.
+
+<Warning>
+Upload an **android-sample** file to internal testing only. Never promote it to
+another track: families would get an app without their data.
+</Warning>
 
 ### Before approving a run
 
