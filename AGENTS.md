@@ -38,7 +38,10 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
   Exceptions: the owner explicitly asks for a dev server, or the Cloudflare
   realtime/Durable Object carve-out below. Finite local setup and tests needed
   to validate the authorized change may run without repeated confirmation.
-  Do not run builds on this machine; use CI builds for the exact commit instead.
+  The M3 Pro may always run private Tuturuuu (Dev) desktop builds without
+  further confirmation. Queue them with `ttr resources run`, isolate the Dev
+  bundle and profile, and leave running apps and other channels untouched.
+  For all other builds on this machine, use CI for the exact commit.
   This does not authorize deployments or production database writes.
 - Do not run `bun sb:push` or `bun sb:linkpush` from an agent checkout. The
   gated `supabase-production.yaml` workflow applies eligible migrations after
@@ -276,8 +279,8 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
 - `bun validate` does NOT compile Next apps or run migrations, so it cannot see
   `cacheComponents` violations, unresolved dynamic/side-effect imports, or a
   broken FK in a new migration. When you change an app's routes, pages, or
-  dependencies, require that app's real build to pass in CI for the exact commit;
-  do not run it on this machine. When you add a
+  dependencies, require that app's real build to pass in CI for the exact commit.
+  The private desktop Dev exception above does not replace CI. When you add a
   migration, apply it locally (`bun sb:reset`/`sb:up`) before trusting it.
 - For new or substantially edited TypeScript server/service orchestration,
   prefer `@tuturuuu/utils/effect` when typed expected errors, dependency

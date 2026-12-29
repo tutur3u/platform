@@ -1,7 +1,7 @@
 ---
 title: "Desktop Beta Distribution"
 description: "Build, verify, and publish Windows, macOS, and Linux beta packages without exposing signing credentials."
-updatedAt: "2026-12-27"
+updatedAt: "2026-12-29"
 audience: developers
 ---
 
@@ -86,6 +86,19 @@ The earlier package stays linked in that row or in the fold with the install hel
 because `verify-download-page.mjs` and existing users need it. Both Mac apps are named `Tuturuuu.app`, so the new one
 replaces the earlier one in Applications. `#lumen` and `#lumen-title` open the fold
 for people who come from an older app or use the separate Lumen app.
+
+## Private desktop builds on the M3 Pro
+
+Private Tuturuuu (Dev) builds have standing permission on the M3 Pro. Check
+`ttr resources status --json` and queue the build with `ttr resources run`.
+Use a separate bundle identifier, profile and staging directory. An open Dev
+session can stay running during a background build. Before replacing the app,
+verify the staged bundle and confirm Dev has quit. If process detection fails,
+leave the candidate staged. Keep the last working bundle outside Applications
+for rollback.
+
+This exception covers local Dev builds only. Release channels still require
+their exact-commit CI checks and publication approvals.
 
 ## Release workflow
 
