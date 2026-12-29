@@ -357,6 +357,7 @@ test('a page cannot make the app write without end', async (t) => {
 test('each version shows icons with its own sign, or none at all', () => {
   assert.equal(editionOf('Tuturuuu (Nightly)'), 'nightly');
   assert.equal(editionOf('Tuturuuu (Canary)'), 'canary');
+  assert.equal(editionOf('Tuturuuu (Dev)'), 'plain');
   assert.equal(editionOf('Tuturuuu'), 'standard');
   const set: string[] = [];
   const dock = { setIcon: (path: string) => void set.push(path) };
@@ -392,6 +393,9 @@ test('each version shows icons with its own sign, or none at all', () => {
     for (const { picture } of pictures)
       assert.match(picture, /^data:image\/png;base64,[A-Za-z\d+/]+=*$/);
   }
+  // Dev has the plain ones, so there is no sign that somebody could hide.
+  assert.equal(make('Tuturuuu (Dev)')?.canHideBadge, false);
+  assert.equal(make('Tuturuuu (Nightly)')?.canHideBadge, true);
   // This version has no pictures here, and Windows has no Dock.
   assert.equal(make('Tuturuuu'), null);
   assert.equal(make('Tuturuuu (Nightly)', 'win32'), null);

@@ -180,9 +180,10 @@ test('news keeps native actions and shows unavailable destinations as text', () 
     const news = body(
       drawNews(<News builds={[build]} />, language, ['lumen', 'chat'])
     );
-    const rows = [...news.querySelectorAll('li[tabindex]')];
+    const rows = [...news.querySelectorAll('li[data-change]')];
+    // The two about Tuturuuu stand together, before the one about Chat.
     expect(rows.map((row) => row.querySelector('button,a')?.localName)).toEqual(
-      [undefined, undefined, 'button', 'a']
+      [undefined, undefined, 'a', 'button']
     );
     const text = [
       '[Old](/settings/lumen)',

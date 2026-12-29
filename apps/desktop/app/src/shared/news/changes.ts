@@ -6,7 +6,7 @@ import type { Change } from './entries.ts';
  * change that people can see adds it here in the same commit, at the top if it
  * matters most. Everything here is public. A build shows the changes that no
  * earlier build of its channel had, so an old one can go once every channel
- * has it. The first five show at once: at most two of them about one topic.
+ * has it. The page puts the changes of one app together, in this order.
  */
 export const CHANGES: readonly Change[] = [
   {
@@ -395,6 +395,15 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: 'In Sheets, you can type Vietnamese straight over a chosen cell. If a first letter still comes out wrong, press Enter before you type.',
       vi: 'Trong Bảng tính, bạn có thể gõ tiếng Việt ngay vào ô đã chọn. Nếu chữ cái đầu vẫn sai dấu, hãy nhấn Enter trước khi gõ.',
+    },
+  },
+  {
+    id: 'whats-new-all-by-app',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'What’s new shows all changes of each build at once, grouped by app.',
+      vi: 'Mục Có gì mới hiện ngay mọi thay đổi của từng bản dựng, xếp theo ứng dụng.',
     },
   },
   ...EARLIER,

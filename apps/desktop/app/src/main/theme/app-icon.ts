@@ -14,9 +14,14 @@ export type AppIcon = {
   pictures(badge: boolean): IconPictures;
 };
 
-/** Each version packs its own pictures with its own sign, and the plain ones. */
+/**
+ * Each version packs its own pictures with its own sign, and the plain ones.
+ * Dev has no sign of its own, so it uses the plain ones.
+ */
 export const editionOf = (product: string): string =>
-  /\((Nightly|Canary)\)$/.exec(product)?.[1]?.toLowerCase() ?? 'standard';
+  /\(Dev\)$/.test(product)
+    ? 'plain'
+    : (/\((Nightly|Canary)\)$/.exec(product)?.[1]?.toLowerCase() ?? 'standard');
 
 export function createAppIcon(options: {
   product: string;
@@ -46,9 +51,11 @@ export function createAppIcon(options: {
     };
   };
   // Without its own pictures a version must not show those of another.
-  const own = setIn(editionOf(options.product));
+  const edition = editionOf(options.product);
+  const own = setIn(edition);
   if (!own) return null;
-  const plain = setIn('plain');
+  // Without a sign of its own there is none to hide.
+  const plain = edition === 'plain' ? null : setIn('plain');
   const setFor = (badge: boolean) => (badge ? own : (plain ?? own));
   // The packed app may have another icon, so the first one is always set.
   let shown: string | null = null;
