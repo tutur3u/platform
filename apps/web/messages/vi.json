@@ -7636,6 +7636,7 @@
     "before_install": "Trước khi cài đặt",
     "beta_opt_in": "Tham gia bản beta",
     "channel": {
+      "build": "bản dựng",
       "download": "Tải Nightly cho Mac",
       "label": "Kênh phát hành máy tính",
       "loading": "Đang kiểm tra bản Nightly…",
