@@ -352,7 +352,7 @@ test('root script ratchets receive complete parent history', () => {
 
 test('the hosted root gate requires four matching successful receipts', () => {
   const shards = workflow.jobs['root-script-shards'];
-  assert.equal(shards.name, 'Root script shard (${{ matrix.shard }})');
+  assert.equal(shards.name, 'Root script shard');
   assert.deepEqual(shards.strategy.matrix, { shard: [0, 1, 2, 3] });
   assert.equal(shards.strategy['fail-fast'], false);
   assert.equal(shards.strategy['max-parallel'], 4);

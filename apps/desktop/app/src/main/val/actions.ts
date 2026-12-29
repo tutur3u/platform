@@ -22,7 +22,9 @@ export type ValService = {
   readKeyStatus(
     session: TrustedKeySession,
     signal: AbortSignal
-  ): Promise<'present' | 'absent' | 'unknown' | 'damaged' | 'unavailable'>;
+  ): Promise<
+    'present' | 'absent' | 'unknown' | 'damaged' | 'unavailable' | 'elsewhere'
+  >;
   /** Requests secure native entry. No credential crosses a page call. */
   enroll(
     session: TrustedKeySession,
@@ -142,6 +144,9 @@ export function valActions(
           ? AbortSignal.any([page.route, session.signal])
           : session.signal;
         const status = await service.readKeyStatus(session, signal);
+        // This app takes no key, which matters only to somebody who uses Val.
+        if (valid() && !signal.aborted && status === 'elsewhere')
+          return ok(on || saved ? { on, saved, round, problem: status } : null);
         if (
           valid() &&
           !signal.aborted &&
@@ -235,6 +240,7 @@ export function valActions(
             valid() && gate.mayUse() && service.permitted() && !signal.aborted;
           // Require a fresh read even after a lost page reply, reload or restart.
           const status = await service.readKeyStatus(session, signal);
+          if (status === 'elsewhere') return invalid;
           if (status === 'damaged' || status === 'unavailable')
             return ok({ kind: 'key-error' });
           if (status !== 'absent' || !current())

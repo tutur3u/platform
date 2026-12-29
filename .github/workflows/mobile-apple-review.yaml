@@ -1,0 +1,34 @@
+name: Mobile Apple review
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-apple-review
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    environment:
+      name: easy-testflight-internal
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/app-store-connect/mobile-review.mjs
+          sparse-checkout-cone-mode: false
+      - name: Read iOS review status
+        env:
+          EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
+          EASY_ASC_KEY_ID: ${{ vars.EASY_ASC_KEY_ID }}
+          EASY_ASC_ISSUER_ID: ${{ vars.EASY_ASC_ISSUER_ID }}
+        run: node scripts/app-store-connect/mobile-review.mjs

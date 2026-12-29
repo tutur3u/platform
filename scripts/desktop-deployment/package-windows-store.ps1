@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Bundle, [Parameter(Mandatory=$true)][string]$Output, [Parameter(Mandatory=$true)][string]$Version)
+param([Parameter(Mandatory=$true)][string]$Bundle, [Parameter(Mandatory=$true)][string]$Output, [Parameter(Mandatory=$true)][string]$Version, [switch]$DesktopApp)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+\.0$' -or ($Version.Split('.') | Where-Object { [long]$_ -gt 65535 })) { throw 'Invalid Store package version' }
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('tuturuuu-msix-' + [Guid]::NewGuid())
@@ -7,6 +7,9 @@ try {
   Copy-Item -Path (Join-Path $Bundle '*') -Destination $stage -Recurse
   if (!(Test-Path (Join-Path $stage 'tuturuuu.exe'))) { throw 'Missing Windows executable' }
   $manifest = Get-Content (Join-Path $PSScriptRoot 'windows-store-manifest.xml') -Raw
+  if ($DesktopApp) {
+    $manifest = $manifest.Replace('com.tuturuuu.app.mobile', 'com.tuturuuu.desktop.nightly')
+  }
   $manifest.Replace('__PACKAGE_VERSION__', $Version) | Set-Content (Join-Path $stage 'AppxManifest.xml') -Encoding utf8
   New-Item -ItemType Directory -Path (Join-Path $stage 'Assets') | Out-Null
   Add-Type -AssemblyName System.Drawing

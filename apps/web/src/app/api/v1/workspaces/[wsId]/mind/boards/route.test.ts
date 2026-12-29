@@ -71,6 +71,27 @@ describe('Web Mind boards route', () => {
     mocks.createMindBoard.mockResolvedValue({ id: 'board-2', title: 'Beta' });
   });
 
+  it('binds recovery to the authenticated actor and normalized workspace', async () => {
+    const read = (actor: string) => {
+      const headers = { 'X-Mind-Recovery-Actor': actor };
+      return GET(
+        new NextRequest(
+          'https://tuturuuu.com/api/v1/workspaces/personal/mind/boards',
+          { headers }
+        ),
+        context
+      );
+    };
+    const denied = await read('another-account');
+    expect(denied.status).toBe(403);
+    expect(mocks.listMindBoards).not.toHaveBeenCalled();
+    const response = await read(USER_ID);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      recoveryScope: { actorId: USER_ID, workspaceId: WS_ID },
+    });
+  });
+
   it('wires handlers through withSessionAuth with allowAppSessionAuth', () => {
     expect(mocks.withSessionAuthCalls).toHaveLength(2);
     for (const options of mocks.withSessionAuthCalls) {

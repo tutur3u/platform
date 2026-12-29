@@ -582,6 +582,42 @@ Active tasks are non-deleted, not completed or closed, and outside `done` and
 list, label, or project is deleted is disabled automatically, preventing an
 empty selector from accidentally broadening its scope.
 
+## Creating a task with the caller's ID
+
+`POST /api/v1/workspaces/{wsId}/tasks` accepts an optional `id`, a UUID chosen by
+the caller. A client that works offline stores the ID before it sends anything.
+If the answer is lost, it sends the same request again and gets the same task.
+
+| Situation                                                              | Answer                                                                |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| The ID is unused                                                       | `201` with the new task                                               |
+| The caller created this task and may still view the board it is on now | `200` with the task as it is now; `deleted_at` is set if it is in the trash |
+| Any other task has the ID                                              | `409` with `code: "TASK_ID_UNAVAILABLE"`, always the same body        |
+| The lookup failed                                                      | `500`; send the same request again                                    |
+
+Rules for callers:
+
+- **A repeat changes nothing.** The fields of a repeated request are ignored. If
+  the person has edited the task since the first try, send an update after the
+  `200`.
+- **Set the rest afterwards.** `label_ids`, `project_ids`, `assignee_ids` and the
+  scheduling fields return `400` together with an `id`. They are written after
+  the task, and a failure there removes the task again. A repeat could then have
+  reported a task that no longer exists. Create the task first, then update it.
+- **Compare the ID in the answer.** A server from before this contract ignores
+  `id` and creates a task with an ID of its own. If the IDs differ, keep the ID
+  from the answer and do not send the request again. Compare without regard to
+  case: macOS writes UUIDs in upper case, and the database answers in lower case.
+- **A task that was deleted for good leaves nothing behind.** A repeat after that
+  creates it again. Moving a task to the trash is safe: the repeat finds it.
+- **A board in the trash is not a closed board.** Whoever may still view it gets
+  `200` for their own task on it. `deleted_at` is about the task, not its board.
+- A repeated answer has no `capacityWarnings`.
+
+Requests without an `id` behave as before. The code is in
+`packages/tasks-api/src/server/tasks/create-task-replay.ts`, with its tests in
+`route-create-replay.test.ts` beside it.
+
 ## Rich Text Editor Notes
 
 The task editor includes isolated React roots inside some Tiptap node views, especially task mention chips.

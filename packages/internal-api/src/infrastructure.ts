@@ -35,6 +35,7 @@ export { createInternalEmployee } from './infrastructure/internal-accounts';
 export * from './infrastructure/mobile';
 export * from './infrastructure/monitoring';
 export * from './infrastructure/native-settings';
+export * from './infrastructure/platform-jobs';
 export * from './infrastructure/realtime';
 export * from './infrastructure/review-accounts';
 export * from './infrastructure/types';

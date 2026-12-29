@@ -92,6 +92,7 @@ export function SatelliteAccountSwitcherMenu({
       listWebAccountsWithInternalApi({ baseUrl: centralUrl || undefined }),
     queryKey,
     retry: 1,
+    refetchOnWindowFocus: 'always',
     staleTime: 30_000,
   });
   const invalidateAccounts = () => queryClient.invalidateQueries({ queryKey });
@@ -113,8 +114,8 @@ export function SatelliteAccountSwitcherMenu({
         void invalidateAccounts();
         return;
       }
-      await invalidateAccounts();
       announceSessionEnding();
+      await invalidateAccounts();
       onAccountChanged(response);
     },
     onError: (error) => {
@@ -128,14 +129,15 @@ export function SatelliteAccountSwitcherMenu({
       removeWebAccountWithInternalApi(accountId, {
         baseUrl: centralUrl || undefined,
       }),
-    onSuccess: async (response, accountId) => {
+    onSuccess: async (response) => {
+      const changed =
+        response.redirectTo === '/login' ||
+        (response.success &&
+          (response.accountId ||
+            response.activeAccountId !== accountsQuery.data?.activeAccountId));
+      if (changed) announceSessionEnding();
       await invalidateAccounts();
-      if (
-        response.success &&
-        accountId === accountsQuery.data?.activeAccountId
-      ) {
-        onAccountChanged(response);
-      }
+      if (changed) onAccountChanged(response);
     },
   });
   const accounts = accountsQuery.data?.accounts ?? [];

@@ -241,6 +241,23 @@ describe('auth internal API helpers', () => {
   });
 
   it.each([
+    [500, { error: 'Failed to log out accounts', diagnosticCode: 'fixture' }],
+    [500, { success: true }],
+    [200, { success: false }],
+    [200, {}],
+  ] as const)(
+    'requires confirmed logout-all success for HTTP %i with %o',
+    async (status, body) => {
+      await expect(
+        logoutAllWebAccountsWithInternalApi({
+          baseUrl: 'https://internal.example.com',
+          fetch: async () => Response.json(body, { status }),
+        })
+      ).rejects.toThrow('Incomplete logout');
+    }
+  );
+
+  it.each([
     {
       path: 'logout',
       method: 'POST',

@@ -3,6 +3,8 @@ set -euo pipefail
 export LC_ALL=C
 [[ $(uname -sm) == 'Linux x86_64' && $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
 git rev-parse HEAD HEAD:apps/desktop/app HEAD:apps/lumen/app
+tools="$PWD/scripts/desktop-targets/linux"
+source_dir="$PWD/apps/lumen/app"
 work=$(mktemp -d "$RUNNER_TEMP/linux.XXXXXXXX")
 export BUN_INSTALL_CACHE_DIR="$work/cache"
 mkdir "$BUN_INSTALL_CACHE_DIR"
@@ -32,16 +34,25 @@ check_runtime
 (
   cd engine
   bun install --frozen-lockfile --ignore-scripts
-  # Restrict the pinned recipe to its single Linux target in this temporary copy.
-  echo '1a5c515872dd5c1ea130b2d3c8177a9050f7b8525629c5ef3e4b9ba5308cdb25  release/build.ts' | sha256sum -c -
-  sed "/^const targets = {/,/^} as const;/ { /'lumen-.*': 'bun-/ { /'lumen-linux-x64':/!d; }; }" \
-    release/build.ts > release/linux.ts
-  bun release/linux.ts --compile-only
-  [[ $(ls -A dist/preview) == lumen-linux-x64 ]]
+  # Keep the source checkout clean and preserve the commit in the service manifest.
+  mv node_modules "$source_dir/"
+  cd "$source_dir"
+  bun release/service.ts lumen-linux-x64
 )
 check_runtime
 cd desktop
-install -m 755 ../engine/dist/preview/lumen-linux-x64 engine/lumen
+service="$source_dir/dist/service/lumen-linux-x64"
+node - "$service" <<'NODE'
+const fs = require('node:fs');
+const file = process.argv[2];
+const record = JSON.parse(fs.readFileSync(file + '.json'));
+const bytes = fs.readFileSync(file);
+if (record.commit !== process.env.GITHUB_SHA || record.target !== 'linux-x64' ||
+    record.size !== bytes.length ||
+    record.sha256 !== require('node:crypto').createHash('sha256').update(bytes).digest('hex'))
+  throw new Error('Invalid Linux service manifest');
+NODE
+install -m 755 "$service" engine/lumen
 bun install --frozen-lockfile --ignore-scripts
 bun run build
 bun run build:pages
@@ -70,3 +81,4 @@ test -x "$out/tuturuuu"
 test -x "$resources/lumen/lumen"
 sha256sum "$resources/app.asar" "$resources/lumen/guardian.cjs"
 echo 'Unsigned Linux x64 directory inspected'
+bash "$tools/rehearse.sh" "$PWD/$out" "$(node -p "require('./package.json').version")" "$service.json"

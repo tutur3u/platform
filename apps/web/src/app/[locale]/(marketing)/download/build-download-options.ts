@@ -246,8 +246,8 @@ export function buildDownloadOptions(
     const important = said('native_gaps', 'lumen_samples');
     if (platform === 'macos' && item.version === '1.1.0') {
       important.push(t('new_desktop.native_research_export'));
-    } else {
-      important.push(...said('lumen_tar'));
+    } else if (limits.includes('lumen_tar')) {
+      important.push(t('new_desktop.lumen_tar', { version: item.version }));
     }
     const texts = deliberate
       ? [
@@ -269,6 +269,17 @@ export function buildDownloadOptions(
             important,
             texts,
             links: deliberate && base.action ? [base.action] : [],
+            restore:
+              system === 'macos' && item.version === '1.1.0'
+                ? {
+                    steps: t('new_desktop.native_restore'),
+                    action: {
+                      href: '/desktop/download/1.0.0/Tuturuuu-macos-arm64.dmg',
+                      label: t('new_desktop.native_restore_download'),
+                      external: false,
+                    },
+                  }
+                : undefined,
           }
         : undefined;
     const onMac = platform === 'macos';

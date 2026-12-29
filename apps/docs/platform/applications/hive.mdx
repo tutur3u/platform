@@ -14,7 +14,8 @@ Web serves `/worlds` while the gateway mount is pending publication.
 The dashboard route `/{wsId}/hive` requires the workspace's
 `worlds_consolidation` flag and either an active Worlds mount or a validated
 destination override to redirect to Labs. While the dashboard gate is closed,
-the route opens `https://hive.tuturuuu.com`.
+the dashboard displays an unavailable message in the current language.
+The dashboard test `mind/worlds-redirect.test.ts` covers both states.
 [Worlds hosting](/platform/features/worlds-hosting) covers activation.
 
 The satellite host uses the centralized Tuturuuu login handoff. Protected product APIs live in

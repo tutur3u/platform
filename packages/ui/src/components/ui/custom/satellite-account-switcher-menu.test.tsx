@@ -6,11 +6,16 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { onSessionEnding } from '@tuturuuu/utils/session-events';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SatelliteAccountSwitcherMenu } from './satellite-account-switcher-menu';
 
-const mocks = vi.hoisted(() => ({ switchAccount: vi.fn(), error: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  remove: vi.fn(),
+  switchAccount: vi.fn(),
+  error: vi.fn(),
+}));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: mocks.error } }));
 vi.mock('@tuturuuu/internal-api/auth', () => ({
   listWebAccountsWithInternalApi: async () => ({
@@ -24,7 +29,7 @@ vi.mock('@tuturuuu/internal-api/auth', () => ({
     ],
   }),
   switchWebAccountWithInternalApi: mocks.switchAccount,
-  removeWebAccountWithInternalApi: vi.fn(),
+  removeWebAccountWithInternalApi: mocks.remove,
 }));
 vi.mock('@tuturuuu/ui/dropdown-menu', () => {
   const Container = ({ children }: { children: ReactNode }) => <>{children}</>;
@@ -139,3 +144,50 @@ it('saves the mounted browser path and query at the time of the switch', async (
     queryClient.clear();
   }
 });
+
+it.each([true, false])(
+  'retires a replaced account before refreshing the list (replacement: %s)',
+  async (replacement) => {
+    const response = {
+      success: true,
+      activeAccountId: 'active',
+      accounts: [],
+      ...(replacement ? { accountId: 'active', redirectTo: '/personal' } : {}),
+    };
+    mocks.remove.mockResolvedValueOnce(response);
+    const invalidate = Promise.withResolvers<void>();
+    const client = new QueryClient();
+    const refresh = vi
+      .spyOn(client, 'invalidateQueries')
+      .mockReturnValue(invalidate.promise);
+    const retired = vi.fn();
+    const off = onSessionEnding(retired);
+    const navigate = vi.fn();
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <SatelliteAccountSwitcherMenu
+            centralUrl="https://example.test"
+            t={(key) => key}
+            onAccountChanged={navigate}
+          />
+        </QueryClientProvider>
+      );
+      const remove = await screen.findByRole('button', {
+        name: 'Fixture target',
+      });
+      fireEvent.click(remove);
+      await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+      expect(retired).toHaveBeenCalledTimes(replacement ? 1 : 0);
+      expect(navigate).not.toHaveBeenCalled();
+      invalidate.resolve();
+      await waitFor(() => expect(remove.hasAttribute('disabled')).toBe(false));
+      expect(navigate).toHaveBeenCalledTimes(replacement ? 1 : 0);
+      if (replacement) expect(navigate).toHaveBeenCalledWith(response);
+    } finally {
+      invalidate.resolve();
+      off();
+      client.clear();
+    }
+  }
+);

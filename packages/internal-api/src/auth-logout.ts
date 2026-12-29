@@ -1,5 +1,26 @@
-import type { BrowserSessionLogoutResponse } from './auth';
+import type {
+  BrowserSessionLogoutResponse,
+  WebAccountMutationResponse,
+} from './auth';
 import { getInternalApiClient, type InternalApiClientOptions } from './client';
+
+export async function logoutAllWebAccountsWithInternalApi(
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(options);
+  const response = await client.fetch('/api/v1/auth/accounts/logout-all', {
+    cache: 'no-store',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  });
+  const result = (await response
+    .json()
+    .catch(() => null)) as WebAccountMutationResponse | null;
+  if (!response.ok || result?.success !== true)
+    throw new Error('Incomplete logout');
+  return result;
+}
 
 export function logoutBrowserSessionWithInternalApi(
   options?: InternalApiClientOptions

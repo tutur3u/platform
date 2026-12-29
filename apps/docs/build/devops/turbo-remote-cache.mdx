@@ -281,3 +281,26 @@ on two successive restarts.
 - Stop affected clients and use local execution. Changing a repository
   variable cannot disable a hardcoded endpoint. Preserve signing controls
   and reconcile all unknown outcomes before considering another attempt.
+
+## Single-package domain comparison
+
+The manual domain trial runs only on the approved main commit and first run
+number in the protected main environment. Leave its selectors empty by default.
+Keep regular transfers off. Select the exact commit, run number and UTC start
+with `TURBO_DOMAIN_TRIAL_SHA`, `TURBO_DOMAIN_TRIAL_RUN` and
+`TURBO_DOMAIN_TRIAL_START`. Fresh, transfer and comparison jobs run sequentially on separate machines.
+Only the transfer job receives the service
+identity and a short-lived `TURBO_DOMAIN_TRIAL_TOKEN`. It stops initiating
+requests after 15 minutes. Never retry a spent slot.
+
+The trial checks one package with GitHub cache restores disabled. It signs a
+fresh result with an ephemeral key, checks rejection of missing and invalid
+credentials, writes and reads one snapshot, then verifies the returned bytes
+in a separate directory. Require the same task hash, exit code and diagnostic
+log on the hit. A changed TypeScript input must miss and match another fresh
+run. Match the recorded request identifiers to unsampled server events before
+counting a hit. A workflow pass alone is insufficient.
+
+Close the domain immediately after the comparison or on failure. Restore the
+disabled version, revoke the trial credential, remove selectors and verify the
+prior edge rules. Keep ordinary checks independent of trial results.
