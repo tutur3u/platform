@@ -422,12 +422,27 @@ test('cacheable JavaScript workflow commands use the remote-cache wrapper', () =
           node "$GITHUB_WORKSPACE/tools/scripts/desktop-stable/licences.mjs"
           node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
 `;
+  // Built outside the workspace, from a commit that may not reach a shared cache.
+  const devStep = `      - name: Build the app and its pages and package them unsigned
+        working-directory: \${{ runner.temp }}/dev/apps/desktop/app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.5.0
+          test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build
+          bun run build:pages
+          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
+`;
   let matches = 0;
   for (const workflowName of listWorkflowFiles()) {
     for (const step of readStepBlocks(readWorkflow(workflowName))) {
       if (
-        workflowName === 'desktop-stable-one-off.yaml' &&
-        step === stableStep
+        (workflowName === 'desktop-stable-one-off.yaml' &&
+          step === stableStep) ||
+        (workflowName === 'desktop-dev-sign.yaml' && step === devStep)
       ) {
         matches++;
         continue;
@@ -485,7 +500,11 @@ test('cacheable JavaScript workflow commands use the remote-cache wrapper', () =
       );
     }
   }
-  assert.equal(matches, 1, 'Expected exactly one isolated Stable build step');
+  assert.equal(
+    matches,
+    2,
+    'Expected one isolated build step for Stable and Dev'
+  );
 });
 
 test('package release caches and tarball handoffs follow the release policy', () => {

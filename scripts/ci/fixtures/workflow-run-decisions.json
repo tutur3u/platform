@@ -43,6 +43,7 @@
   "desktop-canary-rehearsal.yaml": ["path-filters"],
   "desktop-canary-signed-use.yaml": ["always"],
   "desktop-canary-transition.yaml": ["always"],
+  "desktop-dev-sign.yaml": ["always"],
   "desktop-engine-check.yaml": ["always"],
   "desktop-intel-diagnostic.yaml": ["path-filters"],
   "desktop-linux-diagnostic.yaml": ["path-filters"],

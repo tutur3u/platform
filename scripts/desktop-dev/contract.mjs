@@ -1,0 +1,92 @@
+// The one app that this folder signs, and who may ask for it. Everything here is
+// written out, so that neither the reviewed commit nor an input can change it.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+
+export const REPOSITORY = 'tutur3u/platform';
+export const WORKFLOW = 'desktop-dev-sign.yaml';
+export const ACTOR = 'vhpx';
+
+export const PRODUCT = 'Tuturuuu (Dev)';
+export const IDENTIFIER = 'com.tuturuuu.desktop.dev';
+/** The name of the data folder and of the Keychain entry. Never change it. */
+export const DATA_NAME = 'Tuturuuu Dev';
+/** macOS ties the engine's saved keys to this name. Never change it. */
+export const ENGINE_IDENTIFIER = `${IDENTIFIER}.engine`;
+
+/** No approval holds for longer than this. */
+export const LONGEST = 24 * 60 * 60 * 1000;
+
+const COMMIT = /^[a-f0-9]{40}$/u;
+const BUILD = /^[1-9][0-9]{3,8}$/u;
+const NAME = /^\S(?:.{0,98}\S)?$/u;
+const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
+
+export const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+
+/** What was typed in at the start. It only names the approval, and is public. */
+export function requestFrom(env) {
+  const request = { source: env.DEV_SOURCE_SHA, build: env.DEV_BUILD };
+  assert.match(request.source ?? '', COMMIT, 'Expected all 40 characters');
+  assert.match(request.build ?? '', BUILD, 'Invalid build number');
+  return request;
+}
+
+export const titleOf = ({ build, source }) =>
+  ['dev-sign', build, source].join(' ');
+
+/** The approval of a build is a file on main, which only a reviewed change adds. */
+export const approvalPath = ({ build }) =>
+  `scripts/desktop-dev/approvals/${build}.json`;
+
+function timeOf(text) {
+  assert.match(text ?? '', TIME, 'Invalid time');
+  const time = new Date(text);
+  assert.ok(!Number.isNaN(time.getTime()), 'Invalid time');
+  // Such as 30 February, which would count as a day in March.
+  assert.equal(time.toISOString(), text.replace('Z', '.000Z'), 'Invalid time');
+  return time.getTime();
+}
+
+/** Returns the tree that was reviewed, if the file approves this very build. */
+export function assertApproval(text, request, now = Date.now()) {
+  const {
+    source_tree: tree,
+    reviews,
+    valid_from: from,
+    until,
+    ...rest
+  } = JSON.parse(text);
+  assert.deepEqual(
+    rest,
+    {
+      schema: 1,
+      kind: 'dev-sign',
+      app: IDENTIFIER,
+      architecture: 'arm64',
+      source_sha: request.source,
+      build: request.build,
+      sign: true,
+      publish: false,
+    },
+    'The approval is for something else'
+  );
+  assert.match(tree ?? '', COMMIT, 'The approval names no tree');
+  assert.ok(
+    Array.isArray(reviews) && reviews.length > 0,
+    'The review is missing'
+  );
+  for (const { reviewer, ...review } of reviews) {
+    assert.match(reviewer ?? '', NAME, 'A review has no reviewer');
+    assert.deepEqual(
+      review,
+      { source_sha: request.source, result: 'yes' },
+      'A review is for something else'
+    );
+  }
+  const [start, end] = [from, until].map(timeOf);
+  assert.ok(start < end && end - start <= LONGEST, 'It holds for too long');
+  assert.ok(start <= now, 'The approval does not hold yet');
+  assert.ok(now < end, 'The approval has ended');
+  return tree;
+}
