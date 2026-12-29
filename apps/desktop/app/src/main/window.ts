@@ -225,6 +225,9 @@ export function windowContext(options: AppWindowOptions) {
         (covers.front !== null && !isHomeHere) || (atDesk && !leaving)
       ),
       leaving: atDesk && leaving,
+      hasOwnTop: covers.front
+        ? covers.isShown && covers.front === ownPages
+        : atDesk && !leaving && !arriving && !desk.asks && !desk.isFirst,
     });
     placeBar();
     tellPlace();
@@ -564,6 +567,7 @@ export function windowContext(options: AppWindowOptions) {
   const stay = (page: WebPage) => {
     state.closing = null;
     state.quitting = false;
+    state.installer = null;
     state.ownSaved = false;
     atDesk = false;
     covers.front = null;

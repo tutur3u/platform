@@ -321,5 +321,5 @@ test('a call never listens for devices nearby', async () => {
     'utf8'
   );
   const at = main.indexOf('\nneverListenForDevices(app.commandLine);');
-  assert.ok(at > 0 && at < main.indexOf('app.whenReady()'));
+  assert.ok(at > 0 && at < main.search(/\bapp\s*\.\s*whenReady\s*\(\s*\)/));
 });

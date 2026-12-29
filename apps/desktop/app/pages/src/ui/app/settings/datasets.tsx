@@ -11,6 +11,7 @@ export default function Datasets() {
   const { t } = useI18n();
   return (
     <LumenPage
+      kind="datasets"
       query={lumenQueries.datasets}
       line={({ project }) =>
         t('lumenRows.datasets.line', { project: project.name })
