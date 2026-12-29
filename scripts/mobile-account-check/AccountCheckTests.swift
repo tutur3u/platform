@@ -11,10 +11,14 @@ final class AccountCheckTests: XCTestCase {
   let app = XCUIApplication()
   var readings: [String: [Reading]] = [:]
 
+  // Runs after a failure as well, unlike the rest of the test.
+  override func tearDown() {
+    report("readings", try? JSONEncoder().encode(readings))
+  }
+
   func testTwoPeople() throws {
     continueAfterFailure = false
     app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-    defer { report("readings", try? JSONEncoder().encode(readings)) }
     report("first")
     app.launch()
     signIn("zebra@example.invalid")
@@ -56,7 +60,18 @@ final class AccountCheckTests: XCTestCase {
 
   func type(_ text: String, into id: String) {
     press(id)
-    element(id).typeText(text)
+    let field = element(id)
+    _ = app.keyboards.firstMatch.waitForExistence(timeout: 10)
+    // The simulator can lose letters while its keyboard opens. A password
+    // field shows one dot for each letter.
+    for _ in 1...3 {
+      field.typeText(text)
+      let shown = field.value as? String ?? ""
+      if shown == text || (id == "passwordField" && shown.count == text.count) { return }
+      print("\(id) shows \(shown.count) of \(text.count) letters; type again")
+      field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: shown.count))
+    }
+    XCTFail("\(id) did not take the text")
   }
 
   func signIn(_ email: String) {
@@ -77,15 +92,19 @@ final class AccountCheckTests: XCTestCase {
     return text
   }
 
-  /// Reads without a pause until a list shows, whoever it belongs to, and for
+  /// Reads several times a second until a list shows, whoever it belongs to, and for
   /// five more seconds.
   func readUntilSettled(_ phase: String) {
     let limit = Date().addingTimeInterval(90)
     while Date() < limit {
       let text = read(phase)
+      Thread.sleep(forTimeInterval: 0.1)
       if text.contains("Zebra plan") || text.contains("Mountain plan") {
         let settled = Date().addingTimeInterval(5)
-        while Date() < settled { _ = read(phase) }
+        while Date() < settled {
+          _ = read(phase)
+          Thread.sleep(forTimeInterval: 0.1)
+        }
         return
       }
     }

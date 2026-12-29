@@ -65,7 +65,12 @@ async function scenario(name, mixUp) {
   for (const { at, route, person } of server.log)
     console.log(`${new Date(at).toISOString()} ${route} ${person ?? '-'}`);
   for (const [phase, seen] of Object.entries(readings))
-    console.log(`${phase}: ${seen.map(({ text }) => named(text)).join(' ')}`);
+    console.log(
+      `${phase}: ${seen.length} readings, in turn: ${seen
+        .map(({ text }) => named(text))
+        .filter((name, index, all) => name !== all[index - 1])
+        .join(' ')}`
+    );
   if (problem) {
     console.log(phone.log().slice(-15_000));
     throw problem;

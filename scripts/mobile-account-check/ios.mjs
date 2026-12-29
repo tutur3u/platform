@@ -111,6 +111,10 @@ export function ios({ build }) {
       clearTimeout(timer);
       if (code !== 0) throw new Error(`The UI test ended with ${code}`);
     },
-    log: () => output,
+    log: () =>
+      output
+        .split('\n')
+        .filter((line) => !line.includes('Find the Target Application'))
+        .join('\n'),
   };
 }
