@@ -34,6 +34,8 @@ import { type HomePart, startHome } from './home/start.ts';
 import { prepareComputer } from './labs/prepare-computer.ts';
 import { LabsFile, labsTable } from './labs/labs-file.ts';
 import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
+import { dataHost } from './lumen-data/host.ts';
+import { createLumenData } from './lumen-data/table.ts';
 import { lumenFolder, prepareLumen, STAY } from './lumen-start.ts';
 import { type PreparedLock, prepareLock } from './lock/prepare.ts';
 import { lockTable } from './lock/table.ts';
@@ -434,6 +436,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
           kept,
         }),
         ...localLibrary.tables(),
+        createLumenData(dataHost(library, () => appWindow)),
         ai.table,
       ],
       () => !isLocked()
