@@ -11,6 +11,8 @@ import {
 } from '@tuturuuu/satellite/workspace-layout-helpers';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
+import { isValidTuturuuuEmail } from '@tuturuuu/utils/email/client';
+import { canOpenManagement } from '@/lib/management-access';
 import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import { cookies, headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
@@ -82,6 +84,9 @@ export default async function Layout({ children, params }: LayoutProps) {
           defaultCollapsed={defaultCollapsed}
           links={await getNavigationLinks({
             personalOrWsId: workspaceSlug,
+            showManagement:
+              isValidTuturuuuEmail(user.email) &&
+              (await canOpenManagement(user.id)),
           })}
           actions={
             <Suspense
