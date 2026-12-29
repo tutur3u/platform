@@ -95,8 +95,16 @@ test('Dev shows Val and keeps the agreement, but takes, opens and sends no key',
     for (let tries = 0; ; tries++) {
       const answer = await call('val.switch');
       assert.ok(answer.ok);
-      const state = answer.value as { is: string; round: number };
-      if (state.is !== 'unavailable') return state;
+      const state = answer.value as {
+        is: string;
+        round: number;
+        isKeyless?: true;
+      };
+      if (state.is !== 'unavailable') {
+        // Labs can say it before and after the agreement.
+        assert.equal(state.isKeyless, true);
+        return state;
+      }
       assert.ok(tries < 100, 'the sign-in is never known');
       await sleep(20);
     }
