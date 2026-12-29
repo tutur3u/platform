@@ -368,7 +368,8 @@ test('startup, busy deferral, overdue wake, offline and final veto before a heal
   });
 
   const overrides: Record<string, string> = {
-    '../update-activity.ts': 'export const activity={quietFor:seconds=>receiverFixture.quietFor(seconds)}',
+    '../update-activity.ts':
+      'export const activity={quietFor:seconds=>receiverFixture.quietFor(seconds)}',
     electron:
       'export const {app, BaseWindow, powerMonitor, webContents, dialog}=receiverFixture',
     '../../shared/news/entries.ts': "export const CHANNEL='canary'",
