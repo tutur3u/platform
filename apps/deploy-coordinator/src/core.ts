@@ -1,4 +1,8 @@
-import { assertForwardCas, resolveClaimCas } from './cas-guard';
+import {
+  assertForwardCas,
+  requireTaggedBaseline,
+  resolveClaimCas,
+} from './cas-guard';
 import {
   LIMITS,
   makeRoomForLane,
@@ -95,6 +99,7 @@ export class EnvironmentCore {
     }
     if (this.#qualifiedQueue() && input.kind === 'deploy')
       assertQualifiedCapacity(input, this.store);
+    requireTaggedBaseline(this.project, this.environment, input);
     assertForwardCas(this.store, input);
     const lane = this.#lane(input.lane, now);
     const laneIsOpen =
@@ -304,6 +309,9 @@ export class EnvironmentCore {
   ) {
     const { deployment } = this.#activeLease(id, grant, runId, now);
     if (this.store.readMeta().stopped) fail('STOPPED');
+    // Recheck the stored observation inside the lease before a forward write.
+    // A recovery operation must still be able to restore the prior version.
+    if (options?.requireLatest) assertForwardCas(this.store, deployment);
     const pendingWriteId = verifyCheckGuards(this.store, deployment, {
       qualifiedQueue: this.#qualifiedQueue(),
       satelliteProduction: isSatelliteProduction(

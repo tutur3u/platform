@@ -2509,6 +2509,7 @@
         "@tuturuuu/supabase": "workspace:*",
         "@tuturuuu/types": "workspace:*",
         "@tuturuuu/ui": "workspace:*",
+        "@tuturuuu/users-core": "workspace:*",
         "@tuturuuu/utils": "workspace:*",
         "ai": "^7.0.148",
         "cheerio": "^1.2.0",

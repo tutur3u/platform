@@ -23,6 +23,7 @@ vi.mock('next/server', async (importOriginal) => ({
 vi.mock('../staff-parent-portal', () => ({
   handleStaffParentPortal: mocks.handle,
 }));
+vi.mock('../staff-classes', () => ({ handleStaffClasses: mocks.handle }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => mocks.adminClient,
   createClient: async () => ({
@@ -78,6 +79,10 @@ vi.mock('@/lib/abuse-risk', () => ({
   }),
 }));
 
+import { GET as families } from '../classes/[classId]/route';
+import { GET as classes } from '../classes/route';
+import { POST as publishMany } from '../publish/route';
+import { POST as withdrawMany } from '../withdraw/route';
 import { POST as comment } from './[verificationId]/comments/route';
 import { GET as invoice } from './[verificationId]/invoices/[invoiceId]/route';
 import { POST as publish } from './[verificationId]/publish/route';
@@ -120,6 +125,18 @@ const routes = {
     suffix: `/${VERIFICATION}/revoke`,
   },
   verify: { handler: verify, method: 'POST', suffix: '' },
+  classes: { handler: classes, method: 'GET', suffix: '/../classes' },
+  families: { handler: families, method: 'GET', suffix: `/../classes/${ITEM}` },
+  publishMany: {
+    handler: publishMany,
+    method: 'POST',
+    suffix: '/../publish',
+  },
+  withdrawMany: {
+    handler: withdrawMany,
+    method: 'POST',
+    suffix: '/../withdraw',
+  },
 } as const;
 
 function path(suffix: string) {
@@ -146,6 +163,7 @@ function sessionRequest(
 function call(name: keyof typeof routes, request: NextRequest) {
   const params = routes[name].suffix
     ? {
+        classId: ITEM,
         invoiceId: ITEM,
         reportId: ITEM,
         verificationId: VERIFICATION,

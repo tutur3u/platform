@@ -126,3 +126,16 @@ settings dialog hides copy, edit and delete controls unless the caller holds
 one of those permissions. Regression coverage lives in
 `apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/time-tracking/categories/permissions.test.ts`
 and `apps/track/src/app/api/v1/workspaces/[wsId]/time-tracking/categories/permissions.test.ts`.
+
+## Requests and approvals
+
+Track uses the shared account at `/track` and the Track session on its own
+address. Within a workspace, request owners and members who can manage time
+tracking requests can read the history and participate in comments. Only the
+comment author may edit or delete a comment within the 15-minute window.
+
+Changing the late-entry approval limit requires both workspace settings and
+time tracking request management permissions. Personal workspaces do not use
+this limit. Track covers these rules in `src/proxy-data.test.ts`,
+`src/lib/time-tracking/request-access.test.ts` and the workspace settings
+route tests.

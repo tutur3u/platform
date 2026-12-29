@@ -94,7 +94,11 @@ for (const [file, { app, jobs }] of Object.entries(scopedCallers)) {
         `${id}: readiness remains required`
       );
     }
-    assert.equal(workflow.jobs['affected-gate']?.steps[1].with.app, app);
+    assert.equal(
+      workflow.jobs['affected-gate']?.steps.find((s) => s.id === 'app').with
+        .app,
+      app
+    );
   });
 }
 
@@ -140,13 +144,17 @@ for (const [file, workflow] of gated) {
     assert.equal(gate['timeout-minutes'], 5);
     assert.equal(gate.needs, undefined);
     // Step failures must never fail the job; run defaults to true.
-    assert.match(gate.outputs.run, /steps\.app\.outputs\.run \|\| 'true'/u);
+    assert.ok(
+      gate.outputs.run.includes(
+        "steps.app.outcome == 'success' && steps.app.outputs.run"
+      )
+    );
     assert.doesNotMatch(
       gate.outputs.run,
       /github\.ref == 'refs\/heads\/main' && steps\.app\.outputs\.run == 'false'/u
     );
-    const [checkout, step] = gate.steps;
-    assert.equal(gate.steps.length, 2);
+    const [checkout, reset, retry, step] = gate.steps;
+    assert.equal(gate.steps.length, 4);
     assert.equal(checkout['continue-on-error'], true);
     assert.equal(checkout.with['persist-credentials'], false);
     assert.equal(step.uses, './.github/actions/affected-gate');
@@ -156,7 +164,54 @@ for (const [file, workflow] of gated) {
       ? "github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')"
       : "github.event_name == 'pull_request'";
     assert.equal(checkout.if, selectable);
-    assert.equal(step.if, selectable);
+    assert.equal(checkout.with.ref, '${{ github.sha }}');
+    assert.equal(retry.uses, checkout.uses);
+    assert.deepEqual(retry.with, checkout.with);
+    assert.deepEqual(
+      gate.steps.map((s) => s.id),
+      ['initial_checkout', 'reset_checkout', 'retry_checkout', 'app']
+    );
+    for (const part of gate.steps) {
+      assert.equal(part['timeout-minutes'], 1);
+      assert.equal(part['continue-on-error'], true);
+    }
+    for (const [
+      initial,
+      clean,
+      second,
+      cancelled,
+      commit,
+      move,
+      again,
+      select,
+    ] of [
+      ['success', 'skipped', 'skipped', false, 'ok', false, false, true],
+      ['failure', 'success', 'success', false, 'ok', true, true, true],
+      ['failure', 'success', 'failure', false, 'ok', true, true, false],
+      ['failure', 'failure', 'skipped', false, 'ok', true, false, false],
+      ['failure', 'success', 'success', true, 'ok', false, false, false],
+      ['skipped', 'skipped', 'skipped', false, 'ok', false, false, false],
+      ['success', 'skipped', 'skipped', false, 'other', false, false, false],
+      ['failure', 'success', 'success', false, 'other', true, true, false],
+    ]) {
+      const steps = {
+        initial_checkout: { outcome: initial, outputs: { commit } },
+        reset_checkout: { outcome: clean },
+        retry_checkout: { outcome: second, outputs: { commit } },
+      };
+      for (const [part, want] of [
+        [reset, move],
+        [retry, again],
+        [step, select],
+      ])
+        assert.equal(
+          evaluateExpression(
+            part.if.replace('cancelled()', String(cancelled)),
+            { steps, github: { sha: 'ok' } }
+          ),
+          want
+        );
+    }
     for (const file of [
       'affected-apps.mjs',
       'affected-apps.extra-edges.json',
@@ -198,7 +253,9 @@ for (const [file, workflow] of gated) {
       // Skipped steps leave no outputs. A missing ref still runs.
       assert.equal(run(eventName, {}), 'true', eventName);
       assert.equal(
-        run(eventName, { app: { outputs: { run: 'false' } } }),
+        run(eventName, {
+          app: { outcome: 'success', outputs: { run: 'false' } },
+        }),
         'true',
         eventName
       );
@@ -206,23 +263,45 @@ for (const [file, workflow] of gated) {
     assert.equal(
       run(
         'push',
-        { app: { outputs: { run: 'false' } } },
+        { app: { outcome: 'success', outputs: { run: 'false' } } },
         'refs/heads/production'
       ),
       'true'
     );
     assert.equal(run('push', {}, 'refs/heads/main'), 'true');
     assert.equal(
-      run('push', { app: { outputs: { run: 'false' } } }, 'refs/heads/main'),
+      run(
+        'push',
+        { app: { outcome: 'success', outputs: { run: 'false' } } },
+        'refs/heads/main'
+      ),
       selectsMain(workflow) ? 'false' : 'true'
     );
     assert.equal(run('pull_request', {}), 'true');
+    for (const value of ['tru', 'fals', '', 'unknown', undefined]) {
+      assert.equal(
+        run('pull_request', {
+          app: { outcome: 'success', outputs: { run: value } },
+        }),
+        'true'
+      );
+    }
     assert.equal(
-      run('pull_request', { app: { outputs: { run: 'true' } } }),
+      run('pull_request', {
+        app: { outcome: 'failure', outputs: { run: 'false' } },
+      }),
       'true'
     );
     assert.equal(
-      run('pull_request', { app: { outputs: { run: 'false' } } }),
+      run('pull_request', {
+        app: { outcome: 'success', outputs: { run: 'true' } },
+      }),
+      'true'
+    );
+    assert.equal(
+      run('pull_request', {
+        app: { outcome: 'success', outputs: { run: 'false' } },
+      }),
       'false'
     );
   });
@@ -354,3 +433,98 @@ for (const [file, workflow] of gated) {
     assert.equal(evaluateExpression(checkCi.if, unlabeled), false);
   });
 }
+
+// Model the runner's step timeout using the limits in each workflow. A stalled
+// checkout never returns a commit. A timed-out step has a failure outcome even
+// when continue-on-error lets the job proceed.
+for (const both of [false, true]) {
+  test(
+    both
+      ? 'two stalled checkouts retain full qualification'
+      : 'a stalled checkout recovers on its only retry',
+    () => {
+      for (const [file, workflow] of gated) {
+        const gate = workflow.jobs['affected-gate'];
+        const steps = {};
+        const github = { event_name: 'pull_request', sha: 'selected' };
+        const evaluate = (value) =>
+          evaluateExpression(value.replace('cancelled()', 'false'), {
+            github,
+            steps,
+          });
+        let elapsed = 0;
+        const attempts = [];
+        for (const step of gate.steps) {
+          let outcome = 'skipped';
+          const outputs = {};
+          if (evaluate(step.if)) {
+            outcome = 'success';
+            if (step.uses?.startsWith('actions/checkout@')) {
+              attempts.push(evaluate(step.with.ref));
+              const runtime = both || attempts.length === 1 ? Infinity : 10;
+              const limit = step['timeout-minutes'] * 60;
+              elapsed += Math.min(runtime, limit);
+              if (runtime > limit) outcome = 'failure';
+              else outputs.commit = github.sha;
+            } else {
+              elapsed += step['timeout-minutes'] * 60;
+              if (step.id === 'app') outputs.run = 'false';
+            }
+          }
+          steps[step.id] = { outcome, outputs };
+        }
+        assert.deepEqual(attempts, [github.sha, github.sha], file);
+        assert.equal(steps.app.outcome, both ? 'skipped' : 'success', file);
+        assert.equal(evaluate(gate.outputs.run), both ? 'true' : 'false', file);
+        assert.ok(elapsed <= (gate['timeout-minutes'] - 1) * 60, file);
+      }
+    }
+  );
+}
+
+test('the composite action accepts only a literal lowercase false', (t) => {
+  const { execFileSync } = require('node:child_process');
+  const file = path.join(repoRoot, '.github/actions/affected-gate/action.yml');
+  const action = JSON.parse(
+    execFileSync(
+      'bun',
+      [
+        '-e',
+        'console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))',
+        file,
+      ],
+      { encoding: 'utf8' }
+    )
+  );
+  const decision = action.runs.steps.find((s) => s.id === 'decision');
+  assert.equal(decision.env.DECISION, '${{ steps.gate.outputs.run }}');
+  assert.equal(
+    action.outputs.run.value,
+    "${{ steps.decision.outputs.run || 'true' }}"
+  );
+  const dir = fs.mkdtempSync(
+    path.join(require('node:os').tmpdir(), 'gate-decision-')
+  );
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const output = path.join(dir, 'out');
+  for (const value of [
+    'false',
+    'FALSE',
+    'False',
+    'false ',
+    'fals',
+    'tru',
+    'true',
+    '',
+    'unknown',
+  ]) {
+    fs.writeFileSync(output, '');
+    execFileSync('bash', ['-ec', decision.run], {
+      env: { DECISION: value, GITHUB_OUTPUT: output },
+    });
+    assert.equal(
+      fs.readFileSync(output, 'utf8'),
+      value === 'false' ? 'run=false\n' : 'run=true\n'
+    );
+  }
+});

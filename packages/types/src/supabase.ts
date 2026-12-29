@@ -20405,6 +20405,9 @@ export type Database = {
       parent_portal_announcements: {
         Row: {
           body: string;
+          chosen: boolean;
+          everyone: boolean;
+          group_names: string[];
           id: string;
           partner: string;
           request_id: string;
@@ -20418,6 +20421,9 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           body: string;
+          chosen?: boolean;
+          everyone?: boolean;
+          group_names?: string[];
           id?: string;
           partner: string;
           request_id: string;
@@ -20430,6 +20436,9 @@ export type Database = {
         };
         Update: {
           body?: string;
+          chosen?: boolean;
+          everyone?: boolean;
+          group_names?: string[];
           id?: string;
           partner?: string;
           request_id?: string;
@@ -20450,60 +20459,7 @@ export type Database = {
           },
         ];
       };
-      parent_portal_devices: {
-        Row: {
-          id: string;
-          language: string;
-          parent_id: string;
-          partner: string;
-          platform: string;
-          seen_at: string;
-          token: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          id?: string;
-          language: string;
-          parent_id: string;
-          partner: string;
-          platform: string;
-          seen_at?: string;
-          token: string;
-        };
-        Update: {
-          id?: string;
-          language?: string;
-          parent_id?: string;
-          partner?: string;
-          platform?: string;
-          seen_at?: string;
-          token?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: 'parent_portal_devices_parent_id_fkey';
-            columns: ['parent_id'];
-            isOneToOne: false;
-            referencedRelation: 'nova_user_challenge_leaderboard';
-            referencedColumns: ['user_id'];
-          },
-          {
-            foreignKeyName: 'parent_portal_devices_parent_id_fkey';
-            columns: ['parent_id'];
-            isOneToOne: false;
-            referencedRelation: 'nova_user_leaderboard';
-            referencedColumns: ['user_id'];
-          },
-          {
-            foreignKeyName: 'parent_portal_devices_partner_fkey';
-            columns: ['partner'];
-            isOneToOne: false;
-            referencedRelation: 'parent_portal_partners';
-            referencedColumns: ['partner'];
-          },
-        ];
-      };
-      parent_portal_exam_comments: {
+      parent_portal_attempt_comments: {
         Row: {
           attempt_id: string | null;
           comment: string;
@@ -20566,6 +20522,59 @@ export type Database = {
           },
         ];
       };
+      parent_portal_devices: {
+        Row: {
+          id: string;
+          language: string;
+          parent_id: string;
+          partner: string;
+          platform: string;
+          seen_at: string;
+          token: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string;
+          language: string;
+          parent_id: string;
+          partner: string;
+          platform: string;
+          seen_at?: string;
+          token: string;
+        };
+        Update: {
+          id?: string;
+          language?: string;
+          parent_id?: string;
+          partner?: string;
+          platform?: string;
+          seen_at?: string;
+          token?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_devices_parent_id_fkey';
+            columns: ['parent_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'parent_portal_devices_parent_id_fkey';
+            columns: ['parent_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'parent_portal_devices_partner_fkey';
+            columns: ['partner'];
+            isOneToOne: false;
+            referencedRelation: 'parent_portal_partners';
+            referencedColumns: ['partner'];
+          },
+        ];
+      };
       parent_portal_invoice_copies: {
         Row: {
           details: NonNullable<Json>;
@@ -20593,6 +20602,57 @@ export type Database = {
           },
         ];
       };
+      parent_portal_message_drafts: {
+        Row: {
+          body: string;
+          everyone: boolean;
+          group_ids: string[];
+          id: string;
+          parent_ids: string[];
+          partner: string;
+          revision: number;
+          saved_at: string;
+          saved_by: string;
+          title: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          everyone: boolean;
+          group_ids: string[];
+          id: string;
+          parent_ids: string[];
+          partner: string;
+          revision?: number;
+          saved_at?: string;
+          saved_by: string;
+          title: string;
+          ws_id: string;
+        };
+        Update: {
+          body?: string;
+          everyone?: boolean;
+          group_ids?: string[];
+          id?: string;
+          parent_ids?: string[];
+          partner?: string;
+          revision?: number;
+          saved_at?: string;
+          saved_by?: string;
+          title?: string;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_message_drafts_ws_id_partner_fkey';
+            columns: ['ws_id', 'partner'];
+            isOneToOne: false;
+            referencedRelation: 'parent_portal_partners';
+            referencedColumns: ['ws_id', 'partner'];
+          },
+        ];
+      };
       parent_portal_notices: {
         Row: {
           announcement_id: string | null;
@@ -20601,6 +20661,7 @@ export type Database = {
           kind: string;
           parent_id: string;
           partner: string;
+          qualifying_links: Json | null;
           read_at: string | null;
           release_ids: string[];
           updated: boolean;
@@ -20614,6 +20675,7 @@ export type Database = {
           kind: string;
           parent_id: string;
           partner: string;
+          qualifying_links?: Json | null;
           read_at?: string | null;
           release_ids?: string[];
           updated?: boolean;
@@ -20626,6 +20688,7 @@ export type Database = {
           kind?: string;
           parent_id?: string;
           partner?: string;
+          qualifying_links?: Json | null;
           read_at?: string | null;
           release_ids?: string[];
           updated?: boolean;
@@ -20730,6 +20793,7 @@ export type Database = {
           id: string;
           invoice_id: string | null;
           metric_id: string | null;
+          publication_version: string | null;
           published_at: string;
           published_by: string;
           report_id: string | null;
@@ -20744,6 +20808,7 @@ export type Database = {
           id?: string;
           invoice_id?: string | null;
           metric_id?: string | null;
+          publication_version?: string | null;
           published_at: string;
           published_by: string;
           report_id?: string | null;
@@ -20757,6 +20822,7 @@ export type Database = {
           id?: string;
           invoice_id?: string | null;
           metric_id?: string | null;
+          publication_version?: string | null;
           published_at?: string;
           published_by?: string;
           report_id?: string | null;
@@ -20816,6 +20882,39 @@ export type Database = {
             isOneToOne: true;
             referencedRelation: 'parent_portal_releases';
             referencedColumns: ['id'];
+          },
+        ];
+      };
+      parent_portal_send_receipts: {
+        Row: {
+          intent: NonNullable<Json>;
+          partner: string;
+          request_id: string;
+          result: NonNullable<Json>;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          intent: NonNullable<Json>;
+          partner: string;
+          request_id: string;
+          result: NonNullable<Json>;
+          ws_id: string;
+        };
+        Update: {
+          intent?: NonNullable<Json>;
+          partner?: string;
+          request_id?: string;
+          result?: NonNullable<Json>;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_send_receipts_ws_id_partner_fkey';
+            columns: ['ws_id', 'partner'];
+            isOneToOne: false;
+            referencedRelation: 'parent_portal_partners';
+            referencedColumns: ['ws_id', 'partner'];
           },
         ];
       };
@@ -23737,6 +23836,59 @@ export type Database = {
         };
         Relationships: [];
       };
+      removed_user_group_metrics: {
+        Row: {
+          content: NonNullable<Json>;
+          group_id: string;
+          id: string;
+          name: string;
+          removed_at: string;
+          removed_by: string | null;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          content: NonNullable<Json>;
+          group_id: string;
+          id: string;
+          name: string;
+          removed_at?: string;
+          removed_by?: string | null;
+          ws_id: string;
+        };
+        Update: {
+          content?: NonNullable<Json>;
+          group_id?: string;
+          id?: string;
+          name?: string;
+          removed_at?: string;
+          removed_by?: string | null;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'removed_user_group_metrics_group_id_fkey';
+            columns: ['group_id'];
+            isOneToOne: false;
+            referencedRelation: 'posts_dashboard_view';
+            referencedColumns: ['group_id'];
+          },
+          {
+            foreignKeyName: 'removed_user_group_metrics_removed_by_fkey';
+            columns: ['removed_by'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'removed_user_group_metrics_removed_by_fkey';
+            columns: ['removed_by'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
       report_email_reply_identities: {
         Row: {
           application_sent_at: string | null;
@@ -25289,6 +25441,25 @@ export type Database = {
             referencedColumns: ['user_id'];
           },
         ];
+      };
+      teach_mark_feedback: {
+        Row: {
+          feedback: string;
+          indicator_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          feedback: string;
+          indicator_id: string;
+          user_id: string;
+        };
+        Update: {
+          feedback?: string;
+          indicator_id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
       };
       team_members: {
         Row: {
@@ -27363,6 +27534,7 @@ export type Database = {
           email_id: string | null;
           homework_results: NonNullable<Json>;
           is_completed: boolean;
+          mark_version: string;
           notes: string | null;
           post_id: string;
           rejected_at: string | null;
@@ -27383,6 +27555,7 @@ export type Database = {
           email_id?: string | null;
           homework_results?: NonNullable<Json>;
           is_completed: boolean;
+          mark_version?: string;
           notes?: string | null;
           post_id: string;
           rejected_at?: string | null;
@@ -27399,6 +27572,7 @@ export type Database = {
           email_id?: string | null;
           homework_results?: NonNullable<Json>;
           is_completed?: boolean;
+          mark_version?: string;
           notes?: string | null;
           post_id?: string;
           rejected_at?: string | null;
@@ -27508,6 +27682,7 @@ export type Database = {
           group_id: string;
           homework_content: NonNullable<Json>;
           id: string;
+          mark_version: string;
           notes: string | null;
           post_approval_status: Database['public']['Enums']['approval_status'];
           rejected_at: string | null;
@@ -27533,6 +27708,7 @@ export type Database = {
           group_id: string;
           homework_content?: NonNullable<Json>;
           id?: string;
+          mark_version?: string;
           notes?: string | null;
           post_approval_status?: Database['public']['Enums']['approval_status'];
           rejected_at?: string | null;
@@ -27551,6 +27727,7 @@ export type Database = {
           group_id?: string;
           homework_content?: NonNullable<Json>;
           id?: string;
+          mark_version?: string;
           notes?: string | null;
           post_approval_status?: Database['public']['Enums']['approval_status'];
           rejected_at?: string | null;
@@ -30890,6 +31067,82 @@ export type Database = {
         ComputedFields: never;
         Relationships: [];
       };
+      parent_portal_exam_comments: {
+        Row: {
+          attempt_id: string | null;
+          comment: string | null;
+          metric_id: string | null;
+          student_id: string | null;
+          ws_id: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      parent_portal_metric_bindings: {
+        Row: {
+          created_at: string;
+          platform_user_id: string;
+          virtual_user_id: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: 'workspace_user_linked_users_platform_user_id_fkey';
+            columns: ['platform_user_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'workspace_user_linked_users_platform_user_id_fkey';
+            columns: ['platform_user_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
+      parent_portal_unresolved_feedback: {
+        Row: {
+          id: string;
+          metric_id: string | null;
+          student_id: string;
+          updated_at: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          id?: string | null;
+          metric_id?: string | null;
+          student_id?: string | null;
+          updated_at?: string | null;
+          ws_id?: string | null;
+        };
+        Update: {
+          id?: string | null;
+          metric_id?: string | null;
+          student_id?: string | null;
+          updated_at?: string | null;
+          ws_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_exam_comments_student_id_fkey';
+            columns: ['student_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'parent_portal_exam_comments_student_id_fkey';
+            columns: ['student_id'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
       posts_dashboard_view: {
         Row: {
           created_at: string;
@@ -33519,6 +33772,18 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: Json;
+      };
+      edit_teach_post: {
+        Args: {
+          p_actor: string;
+          p_can_approve: boolean;
+          p_expected: Json;
+          p_group_id: string;
+          p_patch: Json;
+          p_post_id: string;
+          p_ws_id: string;
+        };
+        Returns: undefined;
       };
       education_learner_attempt_payload: {
         Args: { p_attempt_id: string; p_replayed: boolean };
@@ -37127,6 +37392,10 @@ export type Database = {
         };
         Returns: number;
       };
+      move_unambiguous_mark_feedback: {
+        Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
       mutate_platform_provider_credential: {
         Args: {
           p_actor_id: string;
@@ -37280,6 +37549,24 @@ export type Database = {
         Args: { p_report_id: string; p_verification_id: string };
         Returns: Json;
       };
+      parent_portal_classes: {
+        Args: { p_contact_id?: string; p_ws_id: string };
+        Returns: {
+          contact_id: string;
+          group_id: string;
+        }[];
+      };
+      parent_portal_deliver_message: {
+        Args: {
+          p_announcement_id: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_parent_ids: string[];
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: number;
+      };
       parent_portal_family_ready: {
         Args: { p_verification_id: string };
         Returns: boolean;
@@ -37291,6 +37578,10 @@ export type Database = {
       parent_portal_invoice_sha256: {
         Args: { p_amount: string; p_currency: string; p_paid: string };
         Returns: string;
+      };
+      parent_portal_is_homework: {
+        Args: { p_label: string };
+        Returns: boolean;
       };
       parent_portal_learning_sha256: {
         Args: { p_grade: string; p_title: string };
@@ -37313,16 +37604,67 @@ export type Database = {
         Args: { p_source_id: string; p_verification_id: string };
         Returns: boolean;
       };
+      parent_portal_message_guard: {
+        Args: {
+          p_actor: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_id: string;
+          p_parent_ids: string[];
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: undefined;
+      };
       parent_portal_partner_state: {
         Args: { p_partner: string; p_ws_id: string };
         Returns: string;
       };
-      parent_portal_recipients: {
-        Args: { p_partner: string; p_ws_id: string };
+      parent_portal_preview_source: {
+        Args: { p_partner: string; p_verification_id: string; p_ws_id: string };
         Returns: {
-          parent_id: string;
+          amount: string;
+          currency: string;
+          digest: string;
+          grade: string;
+          kind: string;
+          paid_amount: string;
+          published_at: string;
+          release_id: string;
+          release_state: string;
+          source_id: string;
+          title: string;
         }[];
       };
+      parent_portal_publish_reviewed: {
+        Args: {
+          p_actor: string;
+          p_items: Json;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: number;
+      };
+      parent_portal_recipients:
+        | {
+            Args: { p_partner: string; p_ws_id: string };
+            Returns: {
+              parent_id: string;
+            }[];
+          }
+        | {
+            Args: {
+              p_everyone: boolean;
+              p_group_ids: string[];
+              p_parent_ids: string[];
+              p_partner: string;
+              p_ws_id: string;
+            };
+            Returns: {
+              parent_id: string;
+            }[];
+          };
       parent_portal_records_digest: {
         Args: { p_records: Json };
         Returns: string;
@@ -37334,6 +37676,10 @@ export type Database = {
           period_start: string;
           zone: string;
         }[];
+      };
+      parent_portal_review_digest: {
+        Args: { p_digest: string; p_verified: string; p_version: string };
+        Returns: string;
       };
       parent_portal_time_zone: { Args: { p_zone: string }; Returns: string };
       parent_portal_visible_notices: {
@@ -38272,6 +38618,15 @@ export type Database = {
           wrapped_dek: string;
         }[];
       };
+      read_teach_marks: {
+        Args: { p_group_id: string };
+        Returns: {
+          feedback: string;
+          indicator_id: string;
+          user_id: string;
+          value: number;
+        }[];
+      };
       read_time_tracker_control: {
         Args: { p_actor_id: string; p_ws_id: string };
         Returns: Json;
@@ -38544,6 +38899,15 @@ export type Database = {
         Args: { p_checkout_id: string; p_now?: string; p_ws_id: string };
         Returns: undefined;
       };
+      remove_user_group_metric: {
+        Args: {
+          p_actor: string;
+          p_group_id: string;
+          p_metric_id: string;
+          p_ws_id: string;
+        };
+        Returns: boolean;
+      };
       remove_workspace_user_referral: {
         Args: {
           p_actor_user_id: string;
@@ -38735,6 +39099,10 @@ export type Database = {
         Args: { p_mailbox: string; p_user: string };
         Returns: undefined;
       };
+      restore_user_group_metric: {
+        Args: { p_group_id: string; p_metric_id: string; p_ws_id: string };
+        Returns: boolean;
+      };
       retire_owned_banner: {
         Args: { p_origin: string; p_url: string; p_user_id: string };
         Returns: undefined;
@@ -38766,6 +39134,27 @@ export type Database = {
           p_expected_revision?: number;
           p_problem: Json;
           p_problem_id?: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
+      save_teach_marks: {
+        Args: {
+          p_actor: string;
+          p_changes: Json;
+          p_group_id: string;
+          p_ws_id: string;
+        };
+        Returns: undefined;
+      };
+      save_teach_results: {
+        Args: {
+          p_actor: string;
+          p_can_approve: boolean;
+          p_changes: Json;
+          p_group_id: string;
+          p_homework: Json;
+          p_post_id: string;
           p_ws_id: string;
         };
         Returns: Json;
@@ -39209,7 +39598,43 @@ export type Database = {
         };
         Returns: Json;
       };
+      staff_parent_portal_announce_v2: {
+        Args: {
+          p_actor: string;
+          p_body: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_parent_ids: string[];
+          p_partner: string;
+          p_request_id: string;
+          p_revision: number;
+          p_title: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
       staff_parent_portal_announcements: {
+        Args: { p_partner: string; p_ws_id: string };
+        Returns: Json;
+      };
+      staff_parent_portal_announcements_v2: {
+        Args: { p_partner: string; p_ws_id: string };
+        Returns: Json;
+      };
+      staff_parent_portal_class: {
+        Args: {
+          p_group_id: string;
+          p_include_attendance?: boolean;
+          p_include_invoices: boolean;
+          p_include_posts?: boolean;
+          p_include_reports: boolean;
+          p_include_scores: boolean;
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
+      staff_parent_portal_classes: {
         Args: { p_partner: string; p_ws_id: string };
         Returns: Json;
       };
@@ -39224,6 +39649,15 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: string;
+      };
+      staff_parent_portal_delete_draft: {
+        Args: {
+          p_id: string;
+          p_partner: string;
+          p_revision: number;
+          p_ws_id: string;
+        };
+        Returns: undefined;
       };
       staff_parent_portal_families: {
         Args: {
@@ -39260,6 +39694,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      staff_parent_portal_message_people: {
+        Args: {
+          p_announcement_id?: string;
+          p_partner: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
       staff_parent_portal_preview: {
         Args: { p_partner: string; p_verification_id: string; p_ws_id: string };
         Returns: {
@@ -39274,6 +39716,38 @@ export type Database = {
           release_state: string;
           source_id: string;
           title: string;
+        }[];
+      };
+      staff_parent_portal_preview_checked: {
+        Args: {
+          p_include_invoices: boolean;
+          p_include_reports: boolean;
+          p_include_scores: boolean;
+          p_kind?: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: {
+          amount: string;
+          currency: string;
+          digest: string;
+          feedback: string;
+          grade: string;
+          invoice_created_at: string;
+          invoices_used: number;
+          kind: string;
+          learning_used: number;
+          paid_amount: string;
+          published_at: string;
+          release_id: string;
+          release_state: string;
+          result: string;
+          source_id: string;
+          title: string;
+          total_items: number;
         }[];
       };
       staff_parent_portal_preview_details: {
@@ -39318,6 +39792,29 @@ export type Database = {
         };
         Returns: number;
       };
+      staff_parent_portal_publish_checked: {
+        Args: {
+          p_actor: string;
+          p_items: Json;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: number;
+      };
+      staff_parent_portal_publish_with_details: {
+        Args: {
+          p_actor: string;
+          p_include_attendance: boolean;
+          p_include_posts: boolean;
+          p_include_scores: boolean;
+          p_items: Json;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
       staff_parent_portal_report_records: {
         Args: {
           p_include_attendance: boolean;
@@ -39349,6 +39846,34 @@ export type Database = {
         };
         Returns: undefined;
       };
+      staff_parent_portal_save_draft: {
+        Args: {
+          p_actor: string;
+          p_body: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_id: string;
+          p_parent_ids: string[];
+          p_partner: string;
+          p_revision: number;
+          p_title: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
+      staff_parent_portal_send_more: {
+        Args: {
+          p_actor: string;
+          p_announcement_id: string;
+          p_everyone: boolean;
+          p_group_ids: string[];
+          p_parent_ids: string[];
+          p_partner: string;
+          p_request_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
       staff_parent_portal_share_comment: {
         Args: {
           p_actor: string;
@@ -39370,6 +39895,17 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: Json;
+      };
+      staff_parent_portal_undo_release: {
+        Args: {
+          p_actor: string;
+          p_partner: string;
+          p_release_id: string;
+          p_verification_id: string;
+          p_version: string;
+          p_ws_id: string;
+        };
+        Returns: undefined;
       };
       staff_parent_portal_verify: {
         Args: {
@@ -40272,6 +40808,13 @@ export type Database = {
       user_group_activity_resource_type: {
         Args: { p_table_name: string };
         Returns: string;
+      };
+      user_group_post_marking_progress: {
+        Args: { p_group_id: string };
+        Returns: {
+          marked: number;
+          post_id: string;
+        }[];
       };
       user_resource_grant_role: {
         Args: {
