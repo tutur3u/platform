@@ -231,6 +231,7 @@ export const POST = withSessionAuth<Params>(
 
       if (content.lists.length > 0) {
         const listsToCreate = content.lists.map((list, index) => ({
+          id: crypto.randomUUID(),
           archived: list.archived || false,
           board_id: newBoardId,
           color: list.color,
@@ -241,21 +242,16 @@ export const POST = withSessionAuth<Params>(
           status: isValidListStatus(list.status) ? list.status : 'active',
         }));
 
-        const { data: createdLists, error: listsError } = await context.supabase
+        const { count: listCount, error: listsError } = await context.supabase
           .from('task_lists')
-          .insert(listsToCreate)
-          .select('id, position');
-
-        if (listsError || !createdLists) {
-          console.error('List creation error:', listsError);
+          .insert(listsToCreate, { count: 'exact' });
+        if (listsError || listCount !== listsToCreate.length) {
+          return NextResponse.json(
+            { error: 'Failed to create template lists', boardId: newBoardId },
+            { status: 500 }
+          );
         } else {
-          totalListsCreated = createdLists.length;
-
-          const listIdMap = new Map<number, string>();
-          for (const list of createdLists) {
-            if (list.position != null) listIdMap.set(list.position, list.id);
-          }
-
+          totalListsCreated = listCount;
           const allTasksToCreate: Array<{
             completed: boolean;
             creator_id: string;
@@ -271,8 +267,12 @@ export const POST = withSessionAuth<Params>(
             const originalList = content.lists[index];
             if (!originalList?.tasks?.length) continue;
 
-            const newListId = listIdMap.get(index);
-            if (!newListId) continue;
+            const newListId = listsToCreate[index]?.id;
+            if (!newListId)
+              return NextResponse.json(
+                { error: 'Missing template list', boardId: newBoardId },
+                { status: 500 }
+              );
 
             allTasksToCreate.push(
               ...originalList.tasks.map((task) => ({
@@ -289,17 +289,20 @@ export const POST = withSessionAuth<Params>(
           }
 
           if (allTasksToCreate.length > 0) {
-            const { data: createdTasks, error: tasksError } =
+            const { count: taskCount, error: tasksError } =
               await context.supabase
                 .from('tasks')
-                .insert(allTasksToCreate)
-                .select('id');
-
-            if (tasksError) {
-              console.error('Task insertion error:', tasksError);
-            } else {
-              totalTasksCreated = createdTasks?.length ?? 0;
+                .insert(allTasksToCreate, { count: 'exact' });
+            if (tasksError || taskCount !== allTasksToCreate.length) {
+              return NextResponse.json(
+                {
+                  error: 'Failed to create template tasks',
+                  boardId: newBoardId,
+                },
+                { status: 500 }
+              );
             }
+            totalTasksCreated = taskCount;
           }
         }
       }
