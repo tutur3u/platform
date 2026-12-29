@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import {
   fireEvent,
   render,
@@ -18,6 +22,7 @@ import { PlatformJobs } from './platform-jobs';
 const mocks = vi.hoisted(() => ({ list: vi.fn(), resume: vi.fn() }));
 vi.mock('@tuturuuu/internal-api/infrastructure', () => ({
   PLATFORM_JOB_FAILURE_STOP: 'failure-budget-exhausted',
+  PLATFORM_JOBS_ON_HOLD: ['job-on-hold'],
   listPlatformJobs: mocks.list,
   resumePlatformJob: mocks.resume,
 }));
@@ -68,13 +73,20 @@ function mount(locale: 'en' | 'vi' = 'en') {
     </QueryClientProvider>
   );
 }
-async function confirmResume() {
+async function openResume() {
   fireEvent.click(
     await screen.findByRole('button', { name: 'Resume job-stopped' })
   );
-  const dialog = await screen.findByRole('dialog');
+  await screen.findByRole('dialog');
   expect(mocks.resume).not.toHaveBeenCalled();
+}
+async function sendResume() {
+  const dialog = await screen.findByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Resume' }));
+}
+async function confirmResume() {
+  await openResume();
+  await sendResume();
 }
 
 beforeEach(() => {
@@ -123,27 +135,50 @@ it('resumes once after the confirmation and reads the list again', async () => {
 });
 
 it.each([
-  ['en', 'Resume', 'starts real calendar syncs for all workspaces'],
-  ['vi', 'Chạy lại', 'cho tất cả không gian làm việc'],
-] as const)('warns of real syncs in %s', async (locale, name, text) => {
-  mocks.list.mockResolvedValue([{ ...stopped, id: 'calendar-provider-sync' }]);
+  ['en', 'Resume', 'Waits for the Calendar update and the Pause button'],
+  ['vi', 'Chạy lại', 'Đang chờ bản cập nhật Lịch'],
+] as const)('shows a job on hold in %s', async (locale, name, text) => {
+  mocks.list.mockResolvedValue([{ ...stopped, id: 'job-on-hold' }]);
   mount(locale);
-  fireEvent.click(
-    await screen.findByRole('button', {
-      name: `${name} calendar-provider-sync`,
-    })
-  );
-  expect(await screen.findByRole('dialog')).toHaveTextContent(text);
+  const button = await screen.findByRole('button', {
+    name: `${name} job-on-hold`,
+  });
+  expect(button).toBeDisabled();
+  expect(button).toHaveAccessibleDescription(expect.stringContaining(text));
+  fireEvent.click(button);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(mocks.resume).not.toHaveBeenCalled();
 });
 
-it('leaves the calendar warning out for every other job', async () => {
+it('fails at once without a connection and sends nothing later', async () => {
+  mocks.resume.mockRejectedValue(new TypeError('network'));
   mount();
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Resume job-stopped' })
-  );
-  expect(await screen.findByRole('dialog')).not.toHaveTextContent(
-    'calendar syncs'
-  );
+  await openResume();
+  onlineManager.setOnline(false);
+  try {
+    await sendResume();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not confirm'
+    );
+    expect(mocks.resume).toHaveBeenCalledTimes(1);
+  } finally {
+    onlineManager.setOnline(true);
+  }
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+  expect(mocks.resume).toHaveBeenCalledTimes(1);
+});
+
+it('shows the answer, but no further resume, while the list cannot be read', async () => {
+  mocks.list
+    .mockResolvedValueOnce([stopped])
+    .mockRejectedValue(new InternalApiError('rate_limited', 429));
+  mount();
+  await confirmResume();
+  expect(await screen.findByRole('status')).toHaveTextContent('was resumed');
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Resume job-stopped' })
+  ).toBeDisabled();
 });
 
 it('changes nothing when the confirmation is cancelled', async () => {
@@ -172,6 +207,7 @@ it('asks for a fresh code, then for the confirmation again', async () => {
 });
 
 it.each([
+  [new InternalApiError('Unauthorized', 401), 'Your sign-in has ended'],
   [new InternalApiError('forbidden', 403), 'Your account cannot resume jobs'],
   [new InternalApiError('failed', 409), 'Nothing was changed. The list'],
   [new InternalApiError('rate_limited', 429), 'Too many attempts'],

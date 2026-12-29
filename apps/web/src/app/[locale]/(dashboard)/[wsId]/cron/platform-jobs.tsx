@@ -5,6 +5,7 @@ import { InternalApiError } from '@tuturuuu/internal-api/client';
 import {
   listPlatformJobs,
   PLATFORM_JOB_FAILURE_STOP,
+  PLATFORM_JOBS_ON_HOLD,
   type PlatformJob,
   resumePlatformJob,
 } from '@tuturuuu/internal-api/infrastructure';
@@ -24,7 +25,6 @@ import { useState } from 'react';
 import { Reauthenticate } from '@/app/[locale]/(auth)/sso/consent/reauthenticate';
 
 const QUERY_KEY = ['platform-jobs'] as const;
-const CALENDAR_SYNC_JOB = 'calendar-provider-sync';
 
 const STATUS_BADGES = {
   stopped: 'error',
@@ -55,7 +55,8 @@ const needsCode = (error: Error | null) =>
 function resumeErrorKey(error: Error) {
   if (needsCode(error)) return 'code_needed';
   const status = error instanceof InternalApiError ? error.status : 0;
-  if (status === 401 || status === 403) return 'not_allowed';
+  if (status === 401) return 'signed_out';
+  if (status === 403) return 'not_allowed';
   if (status === 404 || status === 409) return 'not_changed';
   if (status === 429) return 'too_many';
   // The answer was lost or refused behind Web: the job may have resumed.
@@ -78,11 +79,13 @@ export function PlatformJobs() {
   });
   const resume = useMutation({
     mutationFn: (id: string) => resumePlatformJob(id),
+    // Without a connection it fails at once and is never sent later.
+    networkMode: 'always',
     retry: false,
     // After any answer, also a lost one, the list shows what is true now.
     onSettled: () => {
       setConfirming(null);
-      return cache.invalidateQueries({ queryKey: QUERY_KEY });
+      void cache.invalidateQueries({ queryKey: QUERY_KEY });
     },
   });
   const ask = (id: string) => {
@@ -96,7 +99,11 @@ export function PlatformJobs() {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
   const rows = (jobs.data ?? [])
-    .map((job) => ({ job, status: statusOf(job) }))
+    .map((job) => ({
+      job,
+      onHold: PLATFORM_JOBS_ON_HOLD.includes(job.id),
+      status: statusOf(job),
+    }))
     .sort(
       (a, b) =>
         STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
@@ -158,7 +165,7 @@ export function PlatformJobs() {
       ) : (
         rows.length > 0 && (
           <ul className="divide-y rounded-lg border">
-            {rows.map(({ job, status }) => (
+            {rows.map(({ job, onHold, status }) => (
               <li
                 className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 key={job.id}
@@ -172,6 +179,11 @@ export function PlatformJobs() {
                     {job.state.consecutiveFailures > 0 &&
                       ` · ${t('failures', { count: job.state.consecutiveFailures })}`}
                   </p>
+                  {onHold && status === 'stopped' && (
+                    <p className="text-sm" id={`${job.id}-hold`}>
+                      {t('on_hold')}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge variant={STATUS_BADGES[status]}>
@@ -179,8 +191,15 @@ export function PlatformJobs() {
                   </Badge>
                   {status === 'stopped' && (
                     <Button
+                      aria-describedby={onHold ? `${job.id}-hold` : undefined}
                       aria-label={t('resume_job', { job: job.id })}
-                      disabled={resume.isPending}
+                      // Only a current list offers a resume.
+                      disabled={
+                        onHold ||
+                        resume.isPending ||
+                        jobs.isFetching ||
+                        jobs.isError
+                      }
                       onClick={() => ask(job.id)}
                       size="sm"
                     >
@@ -205,8 +224,6 @@ export function PlatformJobs() {
             <DialogTitle>{t('confirm_title')}</DialogTitle>
             <DialogDescription>
               {t('confirm_description', { job: confirming ?? '' })}
-              {confirming === CALENDAR_SYNC_JOB &&
-                ` ${t('confirm_calendar_sync')}`}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

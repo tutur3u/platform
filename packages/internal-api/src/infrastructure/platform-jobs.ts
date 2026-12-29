@@ -6,6 +6,10 @@ import {
 
 /** The stop reason of a job that used up its failure budget. */
 export const PLATFORM_JOB_FAILURE_STOP = 'failure-budget-exhausted';
+/** Jobs that wait for a release: Web's API refuses to resume them. */
+export const PLATFORM_JOBS_ON_HOLD: readonly string[] = [
+  'calendar-provider-sync',
+];
 
 export interface PlatformJobState {
   consecutiveFailures: number;
