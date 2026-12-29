@@ -177,7 +177,7 @@ test('same preflight scripts precede every heavy step without error overrides', 
     assert.ok(job.steps.indexOf(step) > lastPreflight);
     // Conditions without a status override retain Actions' implicit success().
     const suffix = name.endsWith('task snapshot')
-      ? " && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''"
+      ? " && vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''"
       : '';
     assert.equal(step.if, decision + suffix);
     // Only the cache accelerator may fail open, and only with a time bound.

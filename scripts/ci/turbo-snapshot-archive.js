@@ -14,13 +14,19 @@ function text(block, start, length) {
 
 // Accept only ordinary tar members. Extended headers can override both paths
 // and sizes, so never try to interpret a subset of their records.
-function safeTar(tar) {
+// With `workspace`, every member must lie inside it and the log that Turbo
+// writes for a type check must be among them, so that the archive itself
+// confirms which task it belongs to.
+function safeTar(tar, workspace) {
   if (tar.length % 512) return false;
   let offset = 0;
+  let logged = !workspace;
   while (offset + 1024 <= tar.length) {
     const header = tar.subarray(offset, offset + 512);
     if (header.every((byte) => byte === 0))
-      return offset > 0 && tar.subarray(offset).every((byte) => byte === 0);
+      return (
+        logged && offset > 0 && tar.subarray(offset).every((byte) => byte === 0)
+      );
     const checksum = text(header, 148, 8).trim();
     const sum = header.reduce(
       (total, byte, i) => total + (i >= 148 && i < 156 ? 32 : byte),
@@ -43,9 +49,12 @@ function safeTar(tar) {
       path.posix.isAbsolute(name) ||
       name.split('/').includes('..') ||
       name.includes('�') ||
-      text(header, 157, 100)
+      text(header, 157, 100) ||
+      (workspace && !name.startsWith(workspace + '/'))
     )
       return false;
+    if (workspace && name === workspace + '/.turbo/turbo-type-check.log')
+      logged = true;
     const raw = text(header, 124, 12).trim();
     if (!/^[0-7]+$/.test(raw)) return false;
     const size = Number.parseInt(raw, 8);
@@ -55,7 +64,7 @@ function safeTar(tar) {
   return false;
 }
 
-function safeArchive(file, limit = maxExpanded, allowance) {
+function safeArchive(file, limit = maxExpanded, allowance, workspace) {
   try {
     const available = Math.min(limit, allowance?.remaining ?? maxExpanded);
     if (available < 1024) return false;
@@ -63,7 +72,7 @@ function safeArchive(file, limit = maxExpanded, allowance) {
       maxOutputLength: available,
     });
     if (allowance) allowance.remaining -= tar.length;
-    return safeTar(tar);
+    return safeTar(tar, workspace);
   } catch {
     if (allowance) allowance.remaining = 0;
     return false;

@@ -6,7 +6,13 @@ const path = require('node:path');
 const test = require('node:test');
 const { execFileSync } = require('node:child_process');
 const { zstdCompressSync, zstdDecompressSync } = require('node:zlib');
-const { policy, pack, restore, codeDigest } = require('./turbo-snapshot');
+const {
+  policy,
+  pack,
+  restore,
+  codeDigest,
+  version,
+} = require('./turbo-snapshot');
 const { safeArchive } = require('./turbo-snapshot-archive');
 
 // One tar member: a file by default, or a link to `link`.
@@ -575,7 +581,7 @@ test('unsigned additions must pass the same inner archive checks', (t) => {
   const body = JSON.stringify({
     scope: 'pr-7',
     family: save.family,
-    version: 2,
+    version,
     code: save.code,
     expires: Date.now() + 60000,
     files,
@@ -588,7 +594,7 @@ test('unsigned additions must pass the same inner archive checks', (t) => {
   assert.equal(fs.existsSync(load.target), false);
 });
 
-test('every family requires an identical tree, even for indirect reads', (t) => {
+test('without strict digests every family requires an identical tree', (t) => {
   const { write, save, load } = fixture(t);
   const cwd = path.dirname(save.source);
   const git = (...args) =>
@@ -650,7 +656,13 @@ test('task jobs cannot read unrelated artifacts or retain checkout credentials',
     const fetchJob = jobs['fetch-snapshots'];
     assert.equal(fetchJob.permissions.actions, 'read');
     assert.equal(fetchJob.steps[0].with.ref, 'refs/heads/main');
-    assert.match(fetchJob.if, /TURBO_SNAPSHOT_PUBLIC_KEY != ''/);
+    // Type Check has its own switch, so that neither turns on the other.
+    assert.match(
+      fetchJob.if,
+      file === 'type-check.yaml'
+        ? /vars\.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY != ''/
+        : /vars\.TURBO_SNAPSHOT_PUBLIC_KEY != ''/
+    );
   }
 });
 
