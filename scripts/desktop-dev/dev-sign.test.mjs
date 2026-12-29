@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -10,12 +12,14 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { sharedInputs } from '../desktop-canary/prepare.mjs';
+import { assertSignedEntitlements } from '../desktop-deployment/sign-macos.mjs';
 import {
   assertAlone,
   assertFirstUse,
   assertSource,
   assertStillApproved,
   decide,
+  SIGNERS,
 } from './approval.mjs';
 import {
   assertArchive,
@@ -25,6 +29,8 @@ import {
   assertInfo,
   assertKnown,
   electronFiles,
+  ENGINE_ENTITLEMENTS,
+  ENTITLEMENTS,
   ruleOf,
 } from './audit.mjs';
 import {
@@ -34,9 +40,17 @@ import {
   requestFrom,
   sha256,
   titleOf,
+  WORKFLOW,
 } from './contract.mjs';
 import { engine } from './engine-pin.mjs';
 import { CHANGES, make } from './make.mjs';
+import {
+  assertFutureNames,
+  assertNames,
+  futureNames,
+  NAMES,
+  nestedIn,
+} from './names.mjs';
 import { engineIn } from './transport.mjs';
 
 const source = 'a'.repeat(40);
@@ -190,23 +204,61 @@ test('a run needs the same approval on main, its commit and a new number', async
     await assert.rejects(check());
 });
 
-test('it waits for nobody, but never signs beside another signer', async () => {
-  const read = (job) => async (path) =>
-    path.includes('/jobs')
-      ? { jobs: [job], total_count: 1 }
-      : { workflow_runs: [{ id: 1 }], total_count: 1 };
-  await assertAlone(read({ name: 'canary-build', status: 'in_progress' }));
-  await assertAlone(read({ name: 'canary-sign', status: 'queued' }));
-  for (const name of [
-    'canary-sign',
-    'signed-keychain-trial',
-    'Sign and notarize (release)',
-    'Sign and notarize the Mac app',
+test('it never signs while another run signs or may still sign', async () => {
+  const read =
+    (jobs, { workflow = '', status = 'in_progress', event } = {}) =>
+    async (path) => {
+      if (path.includes('/jobs')) return { jobs, total_count: jobs.length };
+      const found =
+        path.includes(`/${workflow}`) && path.includes(`status=${status}&`);
+      const runs = found ? [{ id: 1, event }] : [];
+      return { workflow_runs: runs, total_count: runs.length };
+    };
+  const job = (name, status) => ({ name, status });
+  const canary = { workflow: 'desktop-nightly-release.yaml' };
+  const stable = { workflow: 'desktop-stable-one-off.yaml' };
+  const skipped = job('Sign and notarize the Mac app', 'completed');
+  await assertAlone(read([], { workflow: 'none' }));
+  // Signed already, and only waiting for something else.
+  await assertAlone(read([skipped, job('canary-sign', 'completed')], canary));
+  await assertAlone(read([], { ...canary, event: 'pull_request' }));
+  for (const [jobs, run] of [
+    [[skipped, job('canary-sign', 'in_progress')], canary],
+    [[skipped, job('canary-sign', 'queued')], canary],
+    [[skipped, job('signed-keychain-trial', 'waiting')], canary],
+    [[skipped, job('canary-build', 'in_progress')], canary],
+    [[job('canary-sign', 'completed')], canary],
+    [
+      [
+        job('Sign and notarize (release)', 'completed'),
+        job('Sign and notarize (successor)', 'in_progress'),
+      ],
+      stable,
+    ],
+    [[job('Find the approval', 'completed')], { ...stable, status: 'waiting' }],
+    [[], { ...stable, status: 'queued' }],
+    [[], { ...stable, status: 'pending' }],
+    [[], { ...stable, status: 'requested' }],
+    [[], { workflow: 'desktop-beta.yaml' }],
+    [[], { workflow: 'lumen-release.yaml' }],
+    [[], { workflow: 'lumen-linux-release.yaml' }],
   ])
-    await assert.rejects(assertAlone(read({ name, status: 'in_progress' })));
+    await assert.rejects(assertAlone(read(jobs, run)), /Another app/u);
+  // An answer with something missing, and none at all.
   await assert.rejects(
     assertAlone(async () => ({ workflow_runs: [], total_count: 1 }))
   );
+  await assert.rejects(assertAlone(async () => ({})));
+});
+
+test('it knows every workflow that has the certificate', () => {
+  const folder = join(import.meta.dirname, '../../.github/workflows');
+  const found = readdirSync(folder).filter((name) =>
+    readFileSync(join(folder, name), 'utf8').includes(
+      'secrets.MACOS_CERTIFICATE_P12_B64'
+    )
+  );
+  assert.deepEqual(found.sort(), [WORKFLOW, ...Object.keys(SIGNERS)].sort());
 });
 
 const info = {
@@ -280,15 +332,22 @@ test('an unknown or missing file stops the signer', () => {
   assert.ok(files.includes('Contents/MacOS/Tuturuuu (Dev)'));
   assert.ok(!files.some((path) => path.includes('Canary')));
   const program = 'Contents/Resources/lumen/lumen';
-  const seal = 'Contents/_CodeSignature/CodeResources';
-  assertKnown(files, 'built');
-  assertKnown([...files, program], 'whole');
-  assertKnown([...files, program, seal], 'signed');
+  const seals = [
+    'Contents',
+    'Contents/Frameworks/Squirrel.framework/Versions/A',
+    'Contents/Frameworks/Tuturuuu (Dev) Helper (GPU).app/Contents',
+  ].map((folder) => `${folder}/_CodeSignature/CodeResources`);
+  const ticket = 'Contents/CodeResources';
+  assertKnown([...files, ...seals], 'built');
+  assertKnown([...files, program, ...seals], 'whole');
+  assertKnown([...files, program, ...seals, ticket], 'signed');
   for (const [found, phase] of [
     [[...files, program], 'built'],
     [files, 'whole'],
     [[...files, program, 'Contents/Helpers/extra'], 'whole'],
-    [[...files, program, seal], 'whole'],
+    [[...files, program, ticket], 'whole'],
+    [[...files, 'Contents/Helpers/_CodeSignature/CodeResources'], 'built'],
+    [[...files, 'Contents/_CodeSignature/CodeDirectory'], 'built'],
     [files.slice(1), 'built'],
   ])
     assert.throws(() => assertKnown(found, phase));
@@ -302,6 +361,93 @@ test('an unknown or missing file stops the signer', () => {
     { path: 'src/main.ts', unpacked: false },
   ])
     assert.throws(() => assertArchive([...inside, extra]));
+});
+
+test('every program inside keeps the name that belongs to it', async () => {
+  assertNames(NAMES);
+  const helper = 'Contents/Frameworks/Tuturuuu (Dev) Helper.app';
+  assert.equal(NAMES.get(helper), 'com.tuturuuu.desktop.dev.helper');
+  for (const [path, name] of [
+    [helper, 'com.tuturuuu.desktop.canary'],
+    [helper, 'com.tuturuuu.desktop'],
+    [helper, IDENTIFIER],
+    [`Contents/Frameworks/Mantle.framework`, 'com.tuturuuu.desktop.canary'],
+    ['Contents/Helpers/extra', 'extra'],
+  ])
+    assert.throws(() => assertNames(new Map([...NAMES, [path, name]])));
+  const less = new Map(NAMES);
+  less.delete(helper);
+  assert.throws(() => assertNames(less));
+  // Only without a certificate, and only behind a name without a dot.
+  const numbered = (path) =>
+    new Map([...NAMES, [path, `${NAMES.get(path)}-${source}`]]);
+  const shipIt =
+    'Contents/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt';
+  assertNames(numbered(shipIt), true);
+  assert.throws(() => assertNames(numbered(shipIt)));
+  assert.throws(() => assertNames(numbered(helper), true));
+
+  const app = mkdtempSync(join(tmpdir(), 'dev-names-'));
+  try {
+    const program = Buffer.from('cffaedfe0c000001', 'hex');
+    for (const path of [...NAMES.keys()].filter(
+      (name) => !/\.(?:app|framework)$/u.test(name)
+    )) {
+      mkdirSync(dirname(join(app, path)), { recursive: true });
+      writeFileSync(join(app, path), program);
+    }
+    writeFileSync(join(app, 'Contents/Resources/icon.icns'), 'icon');
+    assert.deepEqual((await nestedIn(app)).sort(), [...NAMES.keys()].sort());
+  } finally {
+    rmSync(app, { recursive: true, force: true });
+  }
+});
+
+test(
+  'macOS itself would give a helper the name of Canary, and this stops it',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const app = mkdtempSync(join(tmpdir(), 'dev-canary-'));
+    try {
+      const contents = join(
+        app,
+        'Contents/Frameworks/Tuturuuu (Dev) Helper.app/Contents'
+      );
+      mkdirSync(join(contents, 'MacOS'), { recursive: true });
+      copyFileSync(
+        process.execPath,
+        join(contents, 'MacOS/Tuturuuu (Dev) Helper')
+      );
+      writeFileSync(
+        join(contents, 'Info.plist'),
+        '<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.tuturuuu.desktop.canary</string><key>CFBundleExecutable</key><string>Tuturuuu (Dev) Helper</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>'
+      );
+      assert.deepEqual(
+        [...(await futureNames(app)).values()],
+        ['com.tuturuuu.desktop.canary', 'com.tuturuuu.desktop.canary']
+      );
+      await assert.rejects(assertFutureNames(app));
+    } finally {
+      rmSync(app, { recursive: true, force: true });
+    }
+  }
+);
+
+test('Dev is not signed with any Keychain group', () => {
+  const xml = (group) =>
+    `<plist version="1.0"><dict><key>keychain-access-groups</key><array><string>${group}</string></array></dict></plist>`;
+  for (const group of [
+    '8H6TTBD6T8.*',
+    '8H6TTBD6T8.com.tuturuuu.desktop',
+    '8H6TTBD6T8.com.tuturuuu.desktop.canary',
+    'ABCDE12345.com.example',
+  ])
+    assert.throws(() => assertSignedEntitlements(xml(group)), /Restricted/u);
+  for (const file of [ENTITLEMENTS, ENGINE_ENTITLEMENTS])
+    assert.doesNotMatch(
+      readFileSync(file, 'utf8'),
+      /keychain|application-identifier/u
+    );
 });
 
 test('the workflow keeps the reviewed commit away from the credentials', () => {

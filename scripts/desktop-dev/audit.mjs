@@ -38,6 +38,7 @@ import {
   sha256,
 } from './contract.mjs';
 import { engine } from './engine-pin.mjs';
+import { assertFutureNames, assertSignedNames, NAMES } from './names.mjs';
 
 export { ENGINE, ENGINE_ENTITLEMENTS, ENTITLEMENTS };
 
@@ -51,12 +52,24 @@ const OURS = [
   GUARDIAN,
   ENGINE,
 ];
-/** A signature adds the first of these to every bundle; Apple's ticket, one. */
-const OF_SIGNING =
-  /^Contents\/(?:Frameworks\/[^/]+\/(?:Versions\/A|Contents)\/)?_CodeSignature\/CodeResources$|^Contents\/CodeResources$/u;
 const HELPERS = ['', ' (GPU)', ' (Plugin)', ' (Renderer)'].map(
   (kind) => `Contents/Frameworks/${PRODUCT} Helper${kind}.app`
 );
+/**
+ * The packager signs without a certificate to set the switches of Electron, so
+ * every bundle has its seal from the start. Our signature replaces each one.
+ */
+const SEALS = new Set(
+  [
+    'Contents',
+    ...HELPERS.map((name) => `${name}/Contents`),
+    ...['Electron Framework', 'Mantle', 'ReactiveObjC', 'Squirrel'].map(
+      (name) => `Contents/Frameworks/${name}.framework/Versions/A`
+    ),
+  ].map((folder) => `${folder}/_CodeSignature/CodeResources`)
+);
+/** What Apple hands out for a notarized app. */
+const TICKET = 'Contents/CodeResources';
 
 /** Electron's own files, from the reviewed list of Canary under Dev's name. */
 export const electronFiles = () =>
@@ -72,8 +85,9 @@ export const electronFiles = () =>
 export function assertKnown(found, phase) {
   const wanted = new Set([...electronFiles(), ...OURS]);
   if (phase === 'built') wanted.delete(ENGINE);
-  const files =
-    phase === 'signed' ? found.filter((path) => !OF_SIGNING.test(path)) : found;
+  const files = found.filter(
+    (path) => !SEALS.has(path) && !(phase === 'signed' && path === TICKET)
+  );
   assert.deepEqual([...files].sort(), [...wanted].sort());
 }
 
@@ -251,12 +265,8 @@ function assertSigned(app) {
   const engineGrants = readPlist(ENGINE_ENTITLEMENTS);
   const program = join(app, ENGINE);
   const helpers = HELPERS.map((name) => join(app, name));
-  const module = join(
-    app,
-    'Contents/Resources/app.asar.unpacked',
-    DATABASE_MODULE
-  );
-  for (const path of [app, program, module, ...helpers]) {
+  const nested = [...NAMES.keys()].map((name) => join(app, name));
+  for (const path of [app, ...nested]) {
     const details = show(path, '--verbose=4').stderr;
     assert.match(
       details,
@@ -325,6 +335,9 @@ export async function inspect(app, { source, build }, phase) {
     if (phase === 'whole')
       assert.equal(sha256(await readFile(join(app, ENGINE))), engine.sha256);
     assertEngineRecord(info, phase, join(app, ENGINE));
+    check = 'names';
+    if (phase === 'whole') await assertFutureNames(app);
+    if (phase === 'signed') await assertSignedNames(app);
     check = 'signatures';
     if (phase === 'signed') assertSigned(app);
     return sha256(bytes);

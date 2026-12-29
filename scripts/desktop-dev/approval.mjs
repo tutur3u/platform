@@ -5,7 +5,8 @@
 //
 // `check` reads the file from the commit that started the run and once more from
 // main as it is now, so taking the file away stops the run at the next check.
-// `alone` makes sure that no other job is using the certificate.
+// `alone` stops the run while another workflow signs or is still going to. It is
+// a look and no lock: a run that starts a moment later is not held back.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,12 +21,29 @@ import {
   WORKFLOW,
 } from './contract.mjs';
 
-/** The other workflows whose jobs use the same certificate, with those jobs. */
+/**
+ * The other workflows with the same certificate, and each job that uses it. A
+ * run of them may still sign until GitHub lists every one of these as finished.
+ */
 export const SIGNERS = {
-  'desktop-stable-one-off.yaml': /^Sign and notarize\b/u,
-  'desktop-nightly-release.yaml':
-    /^(?:canary-sign|signed-keychain-trial|Sign and notarize\b.*)$/u,
+  'desktop-stable-one-off.yaml': [/^Sign and notarize\b/u],
+  'desktop-nightly-release.yaml': [
+    /^Sign and notarize the Mac app$/u,
+    /^(?:canary-sign|signed-keychain-trial)$/u,
+  ],
+  'desktop-beta.yaml': [/^Sign and stage the macOS beta$/u],
+  'lumen-release.yaml': [/^Sign and notarize the Mac app$/u],
+  'lumen-linux-release.yaml': [/^Sign and notarize the Mac app$/u],
 };
+/** The first one comes twice, for a run that changes its state meanwhile. */
+const OPEN = [
+  'in_progress',
+  'requested',
+  'queued',
+  'pending',
+  'waiting',
+  'in_progress',
+];
 
 const PAGE = 100;
 const PAGES = 20;
@@ -118,17 +136,23 @@ export async function assertFirstUse(request, env, read) {
     );
 }
 
-/** No other job uses the certificate now. */
+/** No other run is signing, and none that is open can still come to it. */
 export async function assertAlone(read) {
-  for (const [workflow, name] of Object.entries(SIGNERS)) {
-    const { workflow_runs: runs, total_count: count } = await read(
-      `actions/workflows/${workflow}/runs?status=in_progress&per_page=${PAGE}`
-    );
-    assert.ok(
-      Array.isArray(runs) && runs.length === count,
-      'The list of runs is incomplete'
-    );
-    for (const { id } of runs) {
+  for (const [workflow, signers] of Object.entries(SIGNERS)) {
+    const open = new Map();
+    for (const status of OPEN) {
+      const { workflow_runs: runs, total_count: count } = await read(
+        `actions/workflows/${workflow}/runs?status=${status}&per_page=${PAGE}`
+      );
+      assert.ok(
+        Array.isArray(runs) && runs.length === count,
+        'The list of runs is incomplete'
+      );
+      for (const run of runs) open.set(run.id, run);
+    }
+    for (const { id, event } of open.values()) {
+      // The checks of a pull request get no certificate.
+      if (event === 'pull_request') continue;
       const { jobs, total_count: total } = await read(
         `actions/runs/${id}/jobs?per_page=${PAGE}`
       );
@@ -136,12 +160,14 @@ export async function assertAlone(read) {
         Array.isArray(jobs) && jobs.length === total,
         'The list of jobs is incomplete'
       );
-      assert.ok(
-        !jobs.some(
-          (job) => job.status === 'in_progress' && name.test(job.name)
-        ),
-        'Another app is being signed now'
-      );
+      // GitHub does not list a job before its turn, so a missing one may come.
+      for (const name of signers) {
+        const found = jobs.filter((job) => name.test(job.name));
+        assert.ok(
+          found.length > 0 && found.every((job) => job.status === 'completed'),
+          'Another app is being signed, or is still going to be'
+        );
+      }
     }
   }
 }
