@@ -456,3 +456,71 @@ artifact. Its own concurrency group keeps pending withdrawals and builds intact.
 Cleanup checks sibling signing inputs even if the trial directory is gone.
 The workflow test covers isolation and scheduling. Verify the packaged
 Electron module and the device's login Keychain separately before activation.
+
+## When a Canary exchange is interrupted
+
+The helper of a private Canary update waits for the trial to end before it brings
+the last build back, and never ends it. Before it lets the app quit, it checks that
+the disk takes a megabyte. It opens settings and proofs once, without following a
+link, and checks owner, mode and the number of names of the open file.
+
+- `attempted` is written to the disk before the exchange. It names both builds and
+  both app folders by device and number.
+- The exchange is one step of the file system: after a power loss each place holds
+  one whole app. The helper compares both folders right before and after it, and
+  checks the signature again in the final place before anything starts there. A
+  program of the same person can change these folders at any time, so this is no
+  protection against one.
+- Only `installed.json` on the disk confirms the new build. It has to be a private
+  file with exactly the build and checksum of the exchange. A folder, a link or
+  another build of that name counts for nothing. While the disk is full, the helper
+  tries again for as long as the new app runs. Until the record is there, the new
+  app takes no other update.
+- A helper that is gone leaves the new build in place without that file. The next
+  start sees it before anything opens, and starts the way back. That one takes the
+  lock of the slot, verifies the last build and says that it is ready. Only then
+  does the app quit. If the lock is taken, a check fails or no answer comes within
+  two minutes, the app stays, opens and updates nothing.
+- The app also stays if something outside it runs from one of the two folders, such
+  as an engine without its guardian or the app of another person on this Mac. The
+  next start of the engine ends the one that was left, so a later start of the app
+  can go back. If something appears there after the app has quit, nothing is
+  exchanged, and the verified app in place opens again. An update looks the same way
+  before it lets the app quit.
+- macOS may give the disk another number after a restart. So a start finds both
+  folders by their own number, and then compares them with the disk as it is now.
+- After the app has quit, the last build is exchanged. Whichever of the two builds
+  is in place then is compared and verified there before it opens. If it is neither
+  of the two, or its check fails, nothing opens.
+- If the exchange itself fails, the new build opens and updates nothing. The next
+  start tries again. The last build stays in the slot.
+- If the folder of the updates can't be read, or a record in it is damaged, the app
+  opens and updates nothing. Its log has one fixed line without a path.
+
+This needs a new build that gets as far as its own start. Two cases need a person:
+a new build that can't start after its helper is gone, and a start where nothing
+opens. The first update from a build without this record has no such way back
+either, because the helper belongs to the build that is replaced.
+
+### Put the last build back by hand
+
+No step of the way back deletes an app, so both builds are still there. One is in
+the normal place, and the other is `Updates/stage-<hash>/Tuturuuu (Canary).app` in
+the data of the app. Which one is where depends on how far the exchange got.
+
+1. Quit Canary. Leave everything in `Updates` as it is.
+2. Read `before` in `attempted` of that folder. This is the number of the last build.
+   Compare it with `TuturuuuBuild` in `Contents/Info.plist` of both apps.
+3. Check the app that has this number with `codesign --verify --deep --strict` and
+   `spctl --assess --type execute --verbose=4`. The second one has to say
+   `source=Notarized Developer ID`. If a check fails, don't open this app. Keep it,
+   and install a signed Canary again.
+4. If the last build is in `Updates`, rename the app in the normal place, and copy
+   the last build there with `ditto`. If it is in the normal place already, copy
+   nothing: the app in `Updates` is the new build then.
+5. Open it. Keep the renamed app and the folder until it works. Never take a
+   download mark off by hand.
+
+[Recovery tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-recover.test.ts)
+end the helper at each point and start small apps in place of the real ones. They
+need macOS.

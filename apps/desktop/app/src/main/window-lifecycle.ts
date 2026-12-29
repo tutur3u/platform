@@ -298,6 +298,7 @@ export function attachWindow(
       workspace: () => apps.workspace,
       signIn: startSignIn,
     }),
+    planner: desk,
     desk() {
       if (state.signedIn !== null) {
         leaveCover();

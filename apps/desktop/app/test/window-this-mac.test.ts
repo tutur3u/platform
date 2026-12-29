@@ -182,6 +182,22 @@ test('typing after a restart does not invalidate a responsive planner', async (t
   assert.equal(screens.unsaved, true);
 });
 
+test('looking whether the planner answers brings nothing forward', async (t) => {
+  const { app, front } = await openWindow(t);
+  await tick();
+  const before = front();
+  assert.notEqual(before, 'this mac');
+  for (let count = 0; count < 3; count += 1) {
+    app.planner?.ready();
+    await app.planner?.healthy();
+  }
+  assert.equal(front(), before);
+  // The menu does bring it forward.
+  app.desk();
+  await tick();
+  assert.equal(front(), 'this mac');
+});
+
 test('the window closes only once what was typed is saved', async (t) => {
   const { app, own } = await signedOut(t);
   const [screens] = own();

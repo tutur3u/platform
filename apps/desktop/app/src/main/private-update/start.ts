@@ -11,7 +11,11 @@ import {
   webContents,
 } from 'electron';
 import { CHANNEL } from '../../shared/news/entries.ts';
-import type { UpdateDriver, UpdateNews } from '../../shared/updates.ts';
+import type {
+  UpdateDriver,
+  UpdateFault,
+  UpdateNews,
+} from '../../shared/updates.ts';
 import { choice, selected } from './choices.ts';
 import type { AppWindow } from '../app-window.ts';
 import { BUNDLE_ID } from '../config.ts';
@@ -34,16 +38,19 @@ import {
   save,
 } from './settings.ts';
 import { awaitStartup } from './startup.ts';
-import { prepare, receipt } from './helper.ts';
+import { prepare, receipt, STAYED } from './helper.ts';
+import { awaitConfirmed, goBack, pendingSwap } from './recover.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
 import {
   codeHash,
   directory,
   info,
+  MarkedApp,
   preferences,
   read,
   slot,
   stage,
+  unmarked,
   verify,
 } from './stage.ts';
 
@@ -100,21 +107,25 @@ async function acknowledge(
     (await codeHash(live, process.arch)) !== expected.cdHash
   )
     return;
-  const ok = await awaitStartup(async () => {
+  await awaitStartup(async () => {
     const window = host.current();
     if (!window) return false;
     const ready = () =>
       window === host.current() &&
       !window.window.isDestroyed() &&
       !isLocked() &&
-      window.desk().ready();
-    return ready() && (await window.desk().healthy()) && ready();
+      window.planner?.ready() === true;
+    // It looks for as long as this app runs, so it brings nothing forward.
+    return ready() && (await window.planner?.healthy()) === true && ready();
   });
-  if (ok) receipt(folder, match[2]!, expected.build);
-  return ok;
+  receipt(folder, match[2]!, expected.build);
+  // Only the record of the helper counts. Without it the next start goes back,
+  // so no other update may begin here.
+  return awaitConfirmed(folder, expected);
 }
 
-export function privateUpdates(plain: boolean, host: Host) {
+/** Null: this is not the installed Canary, so nothing here may exchange it. */
+function installed(plain: boolean) {
   if (
     CHANNEL !== 'canary' ||
     String(BUNDLE_ID) !== ID ||
@@ -123,7 +134,7 @@ export function privateUpdates(plain: boolean, host: Host) {
     !plain ||
     app.commandLine.hasSwitch('user-data-dir')
   )
-    return;
+    return null;
   const root = join(app.getPath('userData'), 'Updates');
   const live = join(dirname(process.execPath), '../..');
   if (
@@ -132,11 +143,52 @@ export function privateUpdates(plain: boolean, host: Host) {
       (base) => live === join(base, NAME)
     )
   )
-    return;
+    return null;
+  return { root, live };
+}
+
+/** The last build could not come back, so this one only updates nothing. */
+let hasStayed = false;
+
+/**
+ * Before anything opens: this build was put in place, and nobody confirmed it
+ * before the helper ended. True: the app must quit now. The way back is ready, and
+ * brings the last build once this one has quit.
+ */
+export async function returnsToLastBuild(plain: boolean): Promise<boolean> {
+  const place = installed(plain);
+  hasStayed = process.env[STAYED] !== undefined;
+  delete process.env[STAYED];
+  if (!place || process.env.TUTURUUU_UPDATE_TRIAL) return false;
+  // Neither line names a path or what went wrong. Until a start finds this in
+  // order, the build that is here updates nothing.
+  try {
+    const swap = pendingSwap(place.root, place.live);
+    if (!swap) return false;
+    if (!hasStayed) {
+      const last = await goBack(place.live, swap);
+      if (last.ready()) {
+        app.once('quit', last.commit);
+        console.info('[updates] Not confirmed: goes back');
+        return true;
+      }
+    }
+    console.info('[updates] Not confirmed: stays');
+  } catch {
+    console.warn('[updates] The last build can’t come back now');
+  }
+  hasStayed = true;
+  return false;
+}
+
+export function privateUpdates(plain: boolean, host: Host) {
+  const place = installed(plain);
+  if (!place) return;
+  const { root, live } = place;
 
   const trial = process.env.TUTURUUU_UPDATE_TRIAL;
   delete process.env.TUTURUUU_UPDATE_TRIAL;
-  let proven = !trial;
+  let proven = !trial && !hasStayed;
   if (trial) {
     void acknowledge(host, root, live, trial).then(
       (ok) => {
@@ -159,6 +211,7 @@ export function privateUpdates(plain: boolean, host: Host) {
   let notify: (() => void) | undefined;
   let step: NonNullable<UpdateNews['failed']> = 'check';
   let status: UpdateNews['is'] = 'idle';
+  let fault: UpdateFault = 'unknown';
   let currentBuild: string | null = null;
   let pendingSettings = '';
   let enrolled = false;
@@ -345,6 +398,7 @@ export function privateUpdates(plain: boolean, host: Host) {
               await verify(join(directoryPath, NAME), candidate),
               candidate
             );
+            await unmarked(join(directoryPath, NAME));
             if (!unchanged()) return;
             if (host.attach) await stillOffered(offer.authority);
             if (!unchanged() || offer.record.expires <= Date.now()) return;
@@ -480,10 +534,13 @@ export function privateUpdates(plain: boolean, host: Host) {
     const started = generation;
     try {
       return (await check(intent)) === true;
-    } catch {
+    } catch (error) {
       if (started === generation) {
-        due = deadline(15);
+        // The mark stays until macOS or the person removes it.
+        const isMarked = error instanceof MarkedApp;
+        due = deadline(isMarked ? 360 : 15);
         pending = undefined;
+        fault = isMarked ? 'marked' : 'unknown';
         status = 'failed';
       }
       return false;
@@ -510,7 +567,7 @@ export function privateUpdates(plain: boolean, host: Host) {
               : status,
           progress: null,
           failed: status === 'failed' ? step : null,
-          why: status === 'failed' ? 'unknown' : null,
+          why: status === 'failed' ? fault : null,
           canRetry: status === 'failed' && !error,
           current: currentBuild,
           available: valid && pending ? pending.record.pin.build : null,

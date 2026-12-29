@@ -22,6 +22,8 @@ export const updatesEn = {
   'appUpdates.refused':
     'The new version didn’t pass the safety check, so it wasn’t installed.',
   'appUpdates.space': 'There isn’t enough free space on this Mac.',
+  'appUpdates.marked':
+    'macOS hasn’t approved the new version, so it wasn’t installed. Download it and install it yourself.',
   'appUpdates.unknown': 'Something went wrong.',
   'appUpdates.current': 'Current version: {version}',
   'appUpdates.next': 'New version: {version}',
@@ -71,6 +73,8 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.refused':
     'Phiên bản mới không qua được bước kiểm tra an toàn nên chưa được cài đặt.',
   'appUpdates.space': 'Máy Mac này không còn đủ dung lượng trống.',
+  'appUpdates.marked':
+    'macOS chưa chấp thuận phiên bản mới nên chưa được cài đặt. Hãy tự tải xuống và cài đặt.',
   'appUpdates.unknown': 'Đã xảy ra lỗi.',
   'appUpdates.current': 'Phiên bản hiện tại: {version}',
   'appUpdates.next': 'Phiên bản mới: {version}',
@@ -124,6 +128,7 @@ export const UPDATE_FAULTS: Record<UpdateFault, Key> = {
   blocked: 'appUpdates.blocked',
   refused: 'appUpdates.refused',
   space: 'appUpdates.space',
+  marked: 'appUpdates.marked',
   unknown: 'appUpdates.unknown',
 };
 export const UPDATE_WHENS = {

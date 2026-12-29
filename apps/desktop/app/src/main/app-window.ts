@@ -48,6 +48,8 @@ export type AppWindow = {
   apps: AppsWindow;
   /** Other apps are in the bar now, or in another order. */
   drawBar(): void;
+  /** Whether the planner behind the window answers. It brings nothing forward. */
+  planner?: Pick<Desk, 'ready' | 'healthy'>;
   /** The screens of this Mac; the menu brings them to the front first. */
   desk(): Desk;
   /** Lumen or the app's own pages have another state, or another view. */
