@@ -15,7 +15,7 @@ export {
 } from './asset-delivery-url';
 
 import { createHash } from 'node:crypto';
-import { deleteWorkspaceStorageObjectByPath } from '@tuturuuu/storage-core/workspace-storage-provider';
+import { cleanupAssetPaths } from './asset-cleanup';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type {
@@ -1319,13 +1319,13 @@ export async function updateWorkspaceExternalProjectCollection(
   return data;
 }
 
-async function deleteWorkspaceExternalProjectAssetStoragePaths(
+async function collectAssetPaths(
   admin: AdminDb,
   workspaceId: string,
   entryIds: string[]
 ) {
   if (entryIds.length === 0) {
-    return;
+    return [];
   }
 
   const { data: relatedBlocks, error: relatedBlocksError } = await admin
@@ -1371,11 +1371,7 @@ async function deleteWorkspaceExternalProjectAssetStoragePaths(
     )
   );
 
-  await Promise.all(
-    storagePaths.map((storagePath) =>
-      deleteWorkspaceStorageObjectByPath(workspaceId, storagePath)
-    )
-  );
+  return storagePaths;
 }
 
 export async function deleteWorkspaceExternalProjectCollection(
@@ -1400,13 +1396,12 @@ export async function deleteWorkspaceExternalProjectCollection(
 
   const relatedEntryIds = (relatedEntries ?? []).map((entry) => entry.id);
 
+  const storagePaths = await collectAssetPaths(
+    admin,
+    workspaceId,
+    relatedEntryIds
+  );
   if (relatedEntryIds.length > 0) {
-    await deleteWorkspaceExternalProjectAssetStoragePaths(
-      admin,
-      workspaceId,
-      relatedEntryIds
-    );
-
     const { error: deleteAssetsError } = await admin
       .from('workspace_external_project_assets')
       .delete()
@@ -1449,6 +1444,7 @@ export async function deleteWorkspaceExternalProjectCollection(
   }
 
   await invalidateWorkspaceExternalProjectCache(workspaceId);
+  await cleanupAssetPaths(admin, workspaceId, storagePaths);
   return { id: collectionId };
 }
 
@@ -1860,12 +1856,6 @@ export async function deleteWorkspaceExternalProjectBlock(
     )
   );
 
-  await Promise.all(
-    storagePaths.map((storagePath) =>
-      deleteWorkspaceStorageObjectByPath(workspaceId, storagePath)
-    )
-  );
-
   const { error: deleteAssetsError } = await admin
     .from('workspace_external_project_assets')
     .delete()
@@ -1887,6 +1877,7 @@ export async function deleteWorkspaceExternalProjectBlock(
   }
 
   await invalidateWorkspaceExternalProjectCache(workspaceId);
+  await cleanupAssetPaths(admin, workspaceId, storagePaths);
   return { id: blockId };
 }
 
@@ -1954,14 +1945,13 @@ export async function deleteWorkspaceExternalProjectEntry(
   payload: {
     workspaceId: string;
   },
-  db?: AdminDb
+  db?: AdminDb,
+  deferred?: Set<string>
 ) {
   const admin = db ?? ((await createAdminClient()) as TypedSupabaseClient);
   const { workspaceId } = payload;
 
-  await deleteWorkspaceExternalProjectAssetStoragePaths(admin, workspaceId, [
-    entryId,
-  ]);
+  const storagePaths = await collectAssetPaths(admin, workspaceId, [entryId]);
 
   const { error: deleteAssetsError } = await admin
     .from('workspace_external_project_assets')
@@ -1994,6 +1984,9 @@ export async function deleteWorkspaceExternalProjectEntry(
   }
 
   await invalidateWorkspaceExternalProjectCache(workspaceId);
+  if (deferred) {
+    for (const path of storagePaths) deferred.add(path);
+  } else await cleanupAssetPaths(admin, workspaceId, storagePaths);
   return { id: entryId };
 }
 
@@ -2362,7 +2355,7 @@ export async function deleteWorkspaceExternalProjectAsset(
   }
 
   if (isExternalProjectStoragePath(asset?.storage_path)) {
-    await deleteWorkspaceStorageObjectByPath(workspaceId, asset.storage_path);
+    await cleanupAssetPaths(admin, workspaceId, [asset.storage_path]);
   }
 
   await invalidateWorkspaceExternalProjectCache(workspaceId, [assetId]);
