@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { evaluateExpression } = require('./github-expression-test-helper');
+const {
+  evaluateExpression,
+  renderTemplate,
+} = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
@@ -60,6 +63,19 @@ for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
   });
 }
 
+// GitHub evaluates job.if before expanding a matrix. A skipped job displays
+// the literal template. Only a running job can emit the required name.
+function verdictName(job, label, scope) {
+  const axis = label.toLowerCase();
+  assert.deepEqual(job.strategy, { matrix: { [axis]: [label] } });
+  assert.equal(job.name, 'Queue verdict: ${{ matrix.' + axis + ' }}');
+  if (!evaluateExpression(job.if, scope)) return job.name;
+  return renderTemplate(job.name, {
+    ...scope,
+    matrix: { [axis]: job.strategy.matrix[axis][0] },
+  });
+}
+
 for (const [file, label, reason] of [
   ['type-check.yaml', 'Types', 'no TypeScript workspace is affected'],
   ['turbo-unit-tests.yaml', 'Test', 'documentation-only diff'],
@@ -93,15 +109,12 @@ for (const [file, label, reason] of [
       const required = 'Queue verdict: ' + label;
       const runs = evaluateExpression(job.if, { github, cancelled: () => true });
       assert.equal(runs, candidate);
-      // A skipped job can expose its literal name instead of evaluating it.
-      const displayed = runs
-        ? evaluateExpression(job.name, { github })
-        : job.name;
+      const displayed = verdictName(job, label, { github });
       assert.equal(displayed === required, candidate);
-      assert.equal(
-        evaluateExpression(job.name, { github }),
-        candidate ? required : 'No candidate: ' + label
-      );
+      if (!candidate) {
+        assert.doesNotMatch(displayed, /github\.|needs\.|[|&]/u);
+        assert.ok(displayed.length < 40);
+      }
     }
     const needs = Object.fromEntries(
       job.needs.map((id) => {
@@ -205,7 +218,7 @@ for (const [file, label, trusted, untrusted] of [
     assert.doesNotMatch(JSON.stringify(jobs[untrusted]), /secrets\./u);
     assert.equal(evaluateExpression(verdict.if, scope), true);
     assert.equal(
-      evaluateExpression(verdict.name, scope),
+      verdictName(verdict, label, scope),
       'Queue verdict: ' + label
     );
     for (const job of Object.values(jobs)) {
@@ -220,10 +233,7 @@ for (const [file, label, trusted, untrusted] of [
     for (const ref of ['main', 'landed/x', 'release-please--branches--main']) {
       scope.github.ref = 'refs/heads/' + ref;
       assert.equal(evaluateExpression(verdict.if, scope), false);
-      assert.equal(
-        evaluateExpression(verdict.name, scope),
-        'No candidate: ' + label
-      );
+      assert.equal(verdictName(verdict, label, scope), verdict.name);
       assert.equal(evaluateExpression(jobs[trusted].if, scope), true);
       assert.equal(evaluateExpression(jobs[untrusted].if, scope), false);
     }
