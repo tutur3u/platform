@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { judge, judgeRecordings } from './judge.mjs';
 import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
 import { LISTS, PEOPLE, startStandIn } from './stand-in.mjs';
+import { startStandInThread } from './stand-in-thread.mjs';
 
 const { readWorkflow } = createRequire(import.meta.url)(
   '../ci/workflow-yaml-test-helper'
@@ -78,6 +79,8 @@ test('two separate lists pass, and mixed-up or old lists are noticed', async () 
   assert.deepEqual(verdict.problems, []);
   assert.deepEqual(verdict.unproven, []);
   assert(verdict.seconds > 0 && verdict.seconds < 60);
+  assert(verdict.signInSeconds > 0);
+  assert(verdict.signInSeconds < verdict.seconds);
 
   const mixedUp = judge(await play({ mixUp: true })).problems.join('\n');
   for (const where of ['after signing in', 'after a restart'])
@@ -91,6 +94,22 @@ test('two separate lists pass, and mixed-up or old lists are noticed', async () 
   assert.deepEqual(judge(await play({ keep: true })).problems, [
     "The first person's text was on the second person's screen after signing in",
   ]);
+});
+
+test('the server answers while the driver blocks its own thread', async () => {
+  const server = await startStandInThread({ port: 0 });
+  // Like adb in the Android driver, this lets nothing else run here.
+  const answer = execFileSync(
+    'curl',
+    ['-sS', '--max-time', '10', `http://127.0.0.1:${server.port}${LISTS[0]}`],
+    { encoding: 'utf8' }
+  );
+  assert.match(answer, /unknown/);
+  await server.stop();
+  assert.deepEqual(
+    server.log.map(({ route }) => route),
+    [`GET ${LISTS[0]}`]
+  );
 });
 
 test('each missing part of the proof is named', async () => {

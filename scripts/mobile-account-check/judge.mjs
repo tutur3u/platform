@@ -92,7 +92,13 @@ export function judge({ log, readings }) {
     ),
     'The first person was not signed out on the server before the second came'
   );
-  return { problems, unproven, seconds };
+  const timeOf = (route, person) =>
+    log.find((entry) => entry.route === route && entry.person === person)?.at;
+  const signInSeconds =
+    (timeOf('POST /api/v1/auth/password-login', 'second') -
+      timeOf('POST /auth/v1/logout', 'first')) /
+    1000;
+  return { problems, unproven, seconds, signInSeconds };
 }
 
 /** `found` maps a recording to the words read in its frames. */

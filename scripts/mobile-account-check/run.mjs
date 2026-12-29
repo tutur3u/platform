@@ -12,6 +12,7 @@ import { android, named } from './android.mjs';
 import { ios } from './ios.mjs';
 import { judge } from './judge.mjs';
 import { startStandIn } from './stand-in.mjs';
+import { startStandInThread } from './stand-in-thread.mjs';
 
 const [platform, build, folder] = process.argv.slice(2);
 if (!['android', 'ios'].includes(platform) || !build || !folder)
@@ -41,7 +42,12 @@ async function scenario(name, mixUp) {
       );
   };
   await phone.prepare();
-  const server = await startStandIn({ mixUp, onStep: step });
+  // The iPhone's UI test reports its steps to the server; the Android driver
+  // runs here and calls them itself.
+  const server =
+    platform === 'ios'
+      ? await startStandIn({ mixUp, onStep: step })
+      : await startStandInThread({ mixUp });
   let problem;
   try {
     await phone.use(step);
@@ -76,6 +82,7 @@ try {
   failed = normal.problems.length + normal.unproven.length > 0;
   lines.push(
     `- Seconds between the first person's last list and the second person's first request: ${normal.seconds}`,
+    `- Seconds between the first person's sign-out and the second person's sign-in: ${normal.signInSeconds}`,
     `- Screen readings after the second sign-in: ${normal.readings.second?.length}, after the restart: ${normal.readings.restart?.length}`
   );
   const mixedUp = await scenario('mixed-up', true);
