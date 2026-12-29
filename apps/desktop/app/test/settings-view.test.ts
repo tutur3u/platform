@@ -37,6 +37,8 @@ const NAMES = [
   'lumenSettings.data',
   'lumenSettings.history',
   'lumenSettings.profile',
+  'lumenData.export',
+  'lumenData.backup',
   'memoryPreferences.learning',
   'memoryPreferences.use',
   'settings.chatDisplay',

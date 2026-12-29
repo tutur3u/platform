@@ -38,6 +38,8 @@ import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
 import { accountPages } from './account-pages.ts';
 import { accountServices } from './no-val.ts';
+import { dataHost } from './lumen-data/host.ts';
+import { createLumenData } from './lumen-data/table.ts';
 import { lumenSettings } from './lumen-settings/table.ts';
 import { createGraphTable } from './graph/table.ts';
 import { habitsTable } from './habits/table.ts';
@@ -434,6 +436,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
         createGraphTable(library),
         engineControl(() => library.start()),
         lumenSettings(passive(library)),
+        createLumenData(dataHost(library, () => appWindow)),
         createRememberedTable(library),
         memoryPreferences(passive(library)),
         ai.table,

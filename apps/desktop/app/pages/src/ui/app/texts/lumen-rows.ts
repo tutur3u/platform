@@ -14,7 +14,7 @@ export const en = {
   'lumenRows.datasets.line':
     'These are the datasets of “{project}”. Creating and changing them isn’t possible here yet.',
   'lumenRows.data.line':
-    'These are the backups of “{project}”. They hold its data, but not the files you added. Making a backup, importing and exporting aren’t possible here yet.',
+    'These are the backups of “{project}”. They hold its data, but not the files you added. Importing and restoring aren’t possible here yet.',
   'lumenRows.history.line':
     'This is what changed in “{project}”. Creating, renaming and moving projects is noted in the history of your first project. This record can’t be changed or deleted here.',
   'lumenRows.profile.line':
@@ -24,6 +24,17 @@ export const en = {
   'lumenRows.noProjects': 'No projects yet.',
   'lumenRows.noDatasets': 'No datasets yet.',
   'lumenRows.records': 'Records: {n}',
+  'lumenRows.thisProject': 'This project',
+  'lumenRows.export': 'Export',
+  'lumenRows.export.hint':
+    'Saves the records of this project as a file, without chats and original files.',
+  'lumenRows.export.do': 'Export',
+  'lumenRows.export.done': 'The file is saved.',
+  'lumenRows.backup': 'Backup',
+  'lumenRows.backup.hint':
+    'Keeps a copy of this project on this Mac, without original files and Planner. The five newest copies are kept.',
+  'lumenRows.backup.do': 'Back Up Now',
+  'lumenRows.backup.done': 'The backup is made.',
   'lumenRows.backups': 'Backups',
   'lumenRows.noBackups': 'No backups yet.',
   'lumenRows.keeps': 'How long things are kept',
@@ -73,6 +84,20 @@ export const en = {
     'The project that Lumen opens with isn’t there any more.',
   'lumenRows.code.failed': 'This couldn’t be loaded. Try again.',
   'lumenRows.change.failed': 'That didn’t work. Try again.',
+  'lumenRows.change.disk_full':
+    'There isn’t enough space there. Nothing was saved. Free up some space, then try again.',
+  'lumenRows.change.not_saved':
+    'The file couldn’t be saved there. Choose another place.',
+  'lumenRows.change.wrong_ending':
+    'The name has to end in .json. Nothing was saved. Try again.',
+  'lumenRows.change.too_large':
+    'This project is too large to export. Nothing was saved.',
+  'lumenRows.change.changed':
+    'The backups have changed meanwhile, so nothing was done. Look at the list, then try again.',
+  'lumenRows.change.timeout':
+    'That took too long, so it was stopped. Nothing was changed. Try again.',
+  'lumenRows.change.unprotected':
+    'Tuturuuu couldn’t check its own files, so nothing was changed. Restart it, then try again.',
 } as const;
 
 export const vi: Record<keyof typeof en, string> = {
@@ -90,7 +115,7 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.datasets.line':
     'Đây là các bộ dữ liệu của “{project}”. Hiện chưa thể tạo hoặc thay đổi chúng tại đây.',
   'lumenRows.data.line':
-    'Đây là các bản sao lưu của “{project}”. Chúng chứa dữ liệu của dự án, nhưng không có các tệp bạn đã thêm. Hiện chưa thể tạo bản sao lưu, nhập hoặc xuất dữ liệu tại đây.',
+    'Đây là các bản sao lưu của “{project}”. Chúng chứa dữ liệu của dự án, nhưng không có các tệp bạn đã thêm. Hiện chưa thể nhập hoặc khôi phục dữ liệu tại đây.',
   'lumenRows.history.line':
     'Đây là những thay đổi trong “{project}”. Việc tạo, đổi tên và di chuyển dự án được ghi trong lịch sử của dự án đầu tiên. Không thể sửa hoặc xóa lịch sử này tại đây.',
   'lumenRows.profile.line':
@@ -100,6 +125,17 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.noProjects': 'Chưa có dự án nào.',
   'lumenRows.noDatasets': 'Chưa có bộ dữ liệu nào.',
   'lumenRows.records': 'Số bản ghi: {n}',
+  'lumenRows.thisProject': 'Dự án này',
+  'lumenRows.export': 'Xuất dữ liệu',
+  'lumenRows.export.hint':
+    'Lưu các bản ghi của dự án này thành một tệp, không có cuộc trò chuyện và tệp gốc.',
+  'lumenRows.export.do': 'Xuất',
+  'lumenRows.export.done': 'Đã lưu tệp.',
+  'lumenRows.backup': 'Sao lưu',
+  'lumenRows.backup.hint':
+    'Giữ một bản sao của dự án này trên máy Mac này, không có tệp gốc và Lịch trình. Năm bản mới nhất được giữ lại.',
+  'lumenRows.backup.do': 'Sao lưu ngay',
+  'lumenRows.backup.done': 'Đã tạo bản sao lưu.',
   'lumenRows.backups': 'Bản sao lưu',
   'lumenRows.noBackups': 'Chưa có bản sao lưu nào.',
   'lumenRows.keeps': 'Thời gian lưu giữ',
@@ -148,4 +184,18 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.code.workspace_deleted': 'Dự án mở cùng Lumen không còn nữa.',
   'lumenRows.code.failed': 'Không tải được. Hãy thử lại.',
   'lumenRows.change.failed': 'Chưa thực hiện được. Hãy thử lại.',
+  'lumenRows.change.disk_full':
+    'Nơi đó không đủ dung lượng nên chưa lưu gì. Hãy giải phóng dung lượng rồi thử lại.',
+  'lumenRows.change.not_saved':
+    'Không lưu được tệp ở nơi đó. Hãy chọn nơi khác.',
+  'lumenRows.change.wrong_ending':
+    'Tên phải kết thúc bằng .json. Chưa lưu gì. Hãy thử lại.',
+  'lumenRows.change.too_large':
+    'Dự án này quá lớn để xuất. Chưa lưu gì.',
+  'lumenRows.change.changed':
+    'Các bản sao lưu đã thay đổi trong lúc đó nên chưa làm gì. Hãy xem danh sách rồi thử lại.',
+  'lumenRows.change.timeout':
+    'Việc này mất quá nhiều thời gian nên đã dừng. Chưa có gì thay đổi. Hãy thử lại.',
+  'lumenRows.change.unprotected':
+    'Tuturuuu không kiểm tra được các tệp của mình nên chưa thay đổi gì. Hãy khởi động lại rồi thử lại.',
 };
