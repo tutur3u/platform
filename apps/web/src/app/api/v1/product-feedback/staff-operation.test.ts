@@ -475,6 +475,9 @@ describe('actual list/detail handler lifetime, prospective only', () => {
   it.each(['actor', 'list', 'detail'] as const)(
     'ignored %s success or 401/403 after stop is suppressed without retry',
     async (phase) => {
+      // Long enough that only the abort can stop the handler. A pause past a
+      // short deadline would stop it before the phase that this test awaits.
+      const patient = { ...policy, durationMs: 60_000 };
       for (const outcome of ['success', 401, 403] as const) {
         const controller = new AbortController();
         const started = deferred<void>();
@@ -500,8 +503,8 @@ describe('actual list/detail handler lifetime, prospective only', () => {
         });
         const pending =
           phase === 'detail'
-            ? createStaffDetailHandler(d, policy)(request, actor)
-            : createStaffListHandler(d, policy)(request);
+            ? createStaffDetailHandler(d, patient)(request, actor)
+            : createStaffListHandler(d, patient)(request);
         await started.promise;
         controller.abort('PRIVATE');
         await unavailableResponse(await pending);
