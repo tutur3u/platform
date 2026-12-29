@@ -251,10 +251,14 @@ console.log(ok ? ': OK' : ': FAILED');
 process.exit(ok ? 0 : 1);
 `
       );
-    const result = spawnSync('bash', ['-c', prepare.run], {
+    // Like the hosted runner: no startup files, which could put another gh
+    // ahead of the fake one on PATH.
+    const shell = ['--noprofile', '--norc', '-c', prepare.run];
+    const result = spawnSync('bash', shell, {
       encoding: 'utf8',
       env: {
         ...process.env,
+        BASH_ENV: undefined,
         PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         GH_TOKEN: 'fixture-auth',
         GITHUB_TOKEN: 'fixture-parent',
