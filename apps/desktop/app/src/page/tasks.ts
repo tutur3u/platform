@@ -295,7 +295,7 @@ export class Tasks implements View {
     const room = new Room(t, MOST.listName, () => end(target ?? 'open'));
     /** The store looks at the name without the spaces around it. */
     const fits = () => room.fitsIn(message, field.value.trim());
-    const save = async () => {
+    const save = async (): Promise<void> => {
       const name = field.value.trim();
       if (field.readOnly || this.#head.querySelector('input') !== field) return;
       if (target && name === field.dataset.original) return end(target);
@@ -306,6 +306,7 @@ export class Tasks implements View {
       );
       const sent = field.value;
       field.readOnly = true;
+      const isNew = !target;
       if (target) await this.sync.saw(target, field.dataset.original ?? '');
       const colour = LIST_COLOURS[this.#lists.length % LIST_COLOURS.length];
       const answer = await (target
@@ -320,8 +321,12 @@ export class Tasks implements View {
       if (answer.ok) {
         const saved = answer.value as { id: string; name?: string };
         target = saved.id;
-        field.setAttribute('data-original', saved.name ?? name);
-        if (current() && sent === field.value) end(target);
+        const kept = saved.name ?? name;
+        field.setAttribute('data-original', kept);
+        if (!current() || sent !== field.value) return;
+        // An earlier try was saved after all, with the name it had then.
+        if (isNew && kept !== name) return save();
+        end(target);
         return;
       }
       if (!current() || sent !== field.value) return;

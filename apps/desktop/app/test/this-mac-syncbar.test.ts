@@ -6,6 +6,8 @@ import type { ListRow } from '../src/page/api.ts';
 import { AddTask } from '../src/page/addtask.ts';
 import { statusOf, SyncBar } from '../src/page/syncbar.ts';
 import { syncText } from '../src/page/synctext.ts';
+import { Tasks } from '../src/page/tasks.ts';
+import { Undo } from '../src/page/undo.ts';
 import { app, page, put } from './fake-page.ts';
 
 Object.assign(document, { hasFocus: () => false });
@@ -199,4 +201,49 @@ test('a new task stays with the place where it was begun', async () => {
   added = 0;
   name.write('');
   assert.equal(added, 1);
+});
+
+test('a new list tried again keeps its ID and the name typed last', async () => {
+  app.asked.length = 0;
+  app.answers = {
+    sync: { ok: true, value: null },
+    lists: { ok: true, value: [] },
+    counts: { ok: true, value: { open: 0, done: 0 } },
+    tasks: { ok: true, value: [] },
+    add: { ok: false, why: 'failed' },
+  };
+  const tasks = new Tasks(page, new Undo(page.t));
+  const root = put(tasks.parts()[1] as HTMLElement);
+  await tasks.show('new');
+  const write = async (name: string) => {
+    root.find('aria-label', page.t.listName).write(name);
+    root
+      .all()
+      .find(({ textContent }) => textContent === page.t.add)
+      ?.dispatchEvent(new Event('click'));
+    await wait(5);
+  };
+  await write('Trip');
+  // Only the answer was lost: the list is there, with its first name.
+  const [first] = app.asked.filter(({ name }) => name === 'add');
+  assert.ok(first);
+  const { id } = first.value as { id: string };
+  app.answers.add = { ok: true, value: { id, name: 'Trip' } };
+  app.answers.change = { ok: true, value: { id, name: 'Trip to Huế' } };
+  await write('Trip to Huế');
+  const sent = app.asked.filter(({ name }) => ['add', 'change'].includes(name));
+  assert.deepEqual(
+    sent.map(({ name, value }) => {
+      const { id: at, fields } = value as {
+        id: string;
+        fields: { name: string };
+      };
+      return [name, at === id, fields.name];
+    }),
+    [
+      ['add', true, 'Trip'],
+      ['add', true, 'Trip to Huế'],
+      ['change', true, 'Trip to Huế'],
+    ]
+  );
 });
