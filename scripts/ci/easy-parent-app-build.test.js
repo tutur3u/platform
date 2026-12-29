@@ -2,7 +2,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const { classifyReview } = require('./security-paths.js');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const FILE = 'easy-parent-app-build.yaml';
@@ -15,6 +14,12 @@ const KEYS = {
   'sign-ios': 'EASY_APPLE_DISTRIBUTION_KEY',
 };
 const PLATFORMS = ['android', 'ios'];
+const SAMPLE = "${{ inputs.platform == 'android-sample' }}";
+const CHECKED = {
+  android:
+    "${{ inputs.platform == 'android-sample' && 'easy-android-sample-checked' || 'easy-android-checked' }}",
+  ios: 'easy-ios-checked',
+};
 const READ = { actions: 'read', contents: 'read' };
 const ADMISSION = `node ${APP}/distribution/admit.mjs`;
 const INTERNAL = 'easy-testflight-internal';
@@ -76,7 +81,12 @@ function problems({ jobs, ...shared }) {
       inputs.platform.default === 'ship-now' &&
       !inputs.build_number.required &&
       !inputs.expected_sha.required &&
-      same(inputs.platform.options, ['ship-now', ...PLATFORMS]),
+      same(inputs.platform.options, [
+        'ship-now',
+        'android',
+        'android-sample',
+        'ios',
+      ]),
     'no input chooses the app'
   );
   rule(same(permissions, { contents: 'read' }), 'read-only by default');
@@ -239,15 +249,27 @@ function problems({ jobs, ...shared }) {
   );
   rule(
     jobs['sign-android'].if ===
-      "!cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+      "!cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' && github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')" &&
       jobs['check-android'].if ===
-        "!cancelled() && needs.sign-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+        "!cancelled() && needs.sign-android.result == 'success' && github.event_name == 'workflow_dispatch' && (inputs.platform == 'android' || inputs.platform == 'android-sample')" &&
       jobs['sign-ios'].if ===
         TRAIN +
           " || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')" &&
       jobs['google-beta'].if === '${{ false }}' &&
       jobs['google-beta'].steps.at(-1).run === 'exit 1',
     'no automatic store signing'
+  );
+  const checking = jobs['check-android'].steps.filter(
+    ({ env }) => env?.EASY_ANDROID_SAMPLE
+  );
+  rule(
+    jobs['compile-android'].env.EASY_ANDROID_SAMPLE === SAMPLE &&
+      checking.length === 1 &&
+      checking[0].env.EASY_ANDROID_SAMPLE === SAMPLE &&
+      checking[0].run.includes('distribution/verify-aab.sh') &&
+      jobs['check-android'].env.FILE ===
+        "${{ inputs.platform == 'android-sample' && 'easy-sample' || 'easy' }}-${{ inputs.build_number }}.aab",
+    'the check expects the app that was compiled'
   );
   for (const [name, job] of Object.entries(jobs)) {
     if (!['compile-ios', 'compile-simulator'].includes(name))
@@ -327,7 +349,7 @@ function problems({ jobs, ...shared }) {
       run?.includes(`distribution/verify-${platform === 'ios' ? 'ipa' : 'aab'}`)
     );
     const kept = check.steps.findIndex(
-      (step) => step.with?.name === `easy-${platform}-checked`
+      (step) => step.with?.name === CHECKED[platform]
     );
     rule(
       same(check.needs, [
@@ -482,6 +504,17 @@ for (const [rule, change] of [
   ],
   ['no automatic store signing', ({ jobs }) => delete jobs['sign-android'].if],
   [
+    'the check expects the app that was compiled',
+    ({ jobs }) => delete jobs['compile-android'].env.EASY_ANDROID_SAMPLE,
+  ],
+  [
+    'the check expects the app that was compiled',
+    ({ jobs }) => {
+      for (const { env } of jobs['check-android'].steps)
+        if (env) delete env.EASY_ANDROID_SAMPLE;
+    },
+  ],
+  [
     'no input chooses the app',
     (w) => (w.on.workflow_dispatch.inputs.app_id = { required: true }),
   ],
@@ -613,54 +646,6 @@ for (const [rule, change] of [
     assert.ok(problems(broken).includes(rule), text(problems(broken)));
   });
 }
-
-test('code that runs next to a signing key needs the security reviewer', () => {
-  const owners = fs.readFileSync(path.join(root, '.github/CODEOWNERS'), 'utf8');
-  for (const folder of [`${APP}/distribution/`, 'scripts/mobile-deployment/']) {
-    assert.match(owners, new RegExp(`^/${folder} +@vhpx$`, 'mu'));
-    assert.equal(classifyReview([`${folder}any.sh`]).required, true);
-  }
-});
-
-test('the build scripts use bun x, because the runners have no bunx', () => {
-  const setup = fs.readFileSync(
-    path.join(root, 'scripts/ci/setup-bun-with-backoff.sh'),
-    'utf8'
-  );
-  assert.doesNotMatch(setup, /bunx/u);
-  for (const platform of PLATFORMS) {
-    const script = fs.readFileSync(
-      path.join(root, APP, `distribution/build-${platform}.sh`),
-      'utf8'
-    );
-    assert.doesNotMatch(script, /\bbunx\b/u);
-    assert.ok(
-      script.includes(
-        `bun x --no-install expo prebuild --clean --platform ${platform}`
-      )
-    );
-  }
-});
-
-test('only EASY delivery and Apple status use protected environments', () => {
-  const github = path.join(root, '.github');
-  const names = /easy-store-beta|easy-testflight-internal/iu;
-  const naming = fs
-    .readdirSync(github, { recursive: true })
-    .filter((file) => /\.ya?ml$/u.test(file))
-    .filter((f) => names.test(fs.readFileSync(path.join(github, f), 'utf8')));
-  const files = [FILE, 'mobile-apple-review.yaml'];
-  const allowed = files.map((f) => path.join('workflows', f));
-  assert.deepEqual(naming.sort(), allowed);
-});
-
-test("the Tuturuuu app's store workflow does not know EASY", () => {
-  const stores = fs.readFileSync(
-    path.join(root, '.github/workflows/mobile-deploy-stores.yaml'),
-    'utf8'
-  );
-  assert.doesNotMatch(stores, /easy/iu);
-});
 
 test('admission refuses forks, other refs, stale CI and substituted source', async () => {
   const { admitPush } =

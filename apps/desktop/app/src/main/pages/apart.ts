@@ -22,6 +22,10 @@ export const SETTINGS: readonly string[] = [
   'lumenSettings.data',
   'lumenSettings.history',
   'lumenSettings.profile',
+  'lumenData.export',
+  'lumenData.exportAll',
+  'lumenData.backup',
+  'lumenData.addFiles',
   'memoryPreferences.learning',
   'memoryPreferences.use',
   'settings.chatDisplay',
@@ -231,6 +235,7 @@ export function mayAsk(
     return view === 'apps' && app === 'team' && TEAM.includes(name);
   // Only Settings asks about them, and only by the names in its list.
   if (name.startsWith('lumenSettings.') && view !== 'settings') return false;
+  if (name.startsWith('lumenData.') && view !== 'settings') return false;
   if (name.startsWith('memoryPreferences.') && view !== 'settings')
     return false;
   if (isModels(name) && view !== 'settings') return false;

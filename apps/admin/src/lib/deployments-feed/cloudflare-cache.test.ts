@@ -78,6 +78,63 @@ describe('Cloudflare read budget', () => {
     expect(deployments).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps a failed refresh unconfirmed when the Worker turns cold', async () => {
+    const created = 10 * HOT_WINDOW_MS;
+    let now = created + HOT_WINDOW_MS - 10_000;
+    const cache = createCloudflareCache(() => now);
+    let fail = false;
+    const deployments = vi.fn(async () =>
+      fail ? null : [deployment(created)]
+    );
+    const source = {
+      scripts: async () => [SCRIPT],
+      deployments,
+      versions: async () => [],
+      errors: () => [],
+    };
+    const view = async () => {
+      const reader = cache.wrap(source);
+      await reader.deployments(SCRIPT);
+      await reader.versions(SCRIPT);
+      return reader.evidence(SCRIPT);
+    };
+    const first = now;
+    expect(await view()).toEqual({ at: first, failed: false });
+    fail = true;
+    now += 6_000;
+    expect(await view()).toEqual({ at: first, failed: true });
+    // Past the hot window the value counts as fresh, yet nothing was read.
+    now += 5_000;
+    expect(await view()).toEqual({ at: first, failed: true });
+    expect(deployments).toHaveBeenCalledTimes(2);
+    fail = false;
+    now += COLD_TTL_MS;
+    expect(await view()).toEqual({ at: now, failed: false });
+  });
+
+  it('gives each caller the evidence of its own answer', async () => {
+    const start = 10 * HOT_WINDOW_MS;
+    let now = start;
+    let version = 'v-a';
+    const cache = createCloudflareCache(() => now);
+    const source = {
+      scripts: async () => [SCRIPT],
+      deployments: async () => [deployment(start - 1000, version)],
+      versions: async () => [],
+      errors: () => [],
+    };
+    const slow = cache.wrap(source);
+    expect((await slow.deployments(SCRIPT))?.[0]?.versionId).toBe('v-a');
+    await slow.versions(SCRIPT);
+    version = 'v-b';
+    now += HOT_TTL_MS + 1000;
+    const quick = cache.wrap(source);
+    expect((await quick.deployments(SCRIPT))?.[0]?.versionId).toBe('v-b');
+    await quick.versions(SCRIPT);
+    expect(quick.evidence(SCRIPT)).toEqual({ at: now, failed: false });
+    expect(slow.evidence(SCRIPT)).toEqual({ at: start, failed: false });
+  });
+
   it('stops cold reads first and never exceeds the window budget', async () => {
     let now = 10 * HOT_WINDOW_MS;
     const cache = createCloudflareCache(() => now);

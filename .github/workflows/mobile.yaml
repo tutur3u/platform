@@ -83,7 +83,7 @@ jobs:
           node distribution/check-embedded-config.js "$RUNNER_TEMP/mobile.json" 1
 
   tests:
-    name: Mobile Tests (${{ matrix.shard }})
+    name: Mobile Tests
     needs: [check-ci]
     if: (needs.check-ci.outputs.should_run == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest

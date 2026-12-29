@@ -21,7 +21,10 @@ the signed upgrade and fallback.
 `/download?channel=nightly` reads `/desktop/nightly/latest.json` without
 cookies or caching. The Nightly preview uses separate data. A missing or
 invalid listing offers no installer. Test the record and channel separation
-with `channel.test.ts` in the Web download route.
+with `channel.test.ts` in the Web download route. The Nightly patch number
+must match the build number in `YYMMDDNN` format. Show the Vietnam build
+date and counter-bearing build number beside the major and minor version.
+Public counters run from 01 to 99. Reserve 00 for private rehearsals.
 
 ## Publishing Stable 1.1.0 for Apple silicon
 
@@ -243,6 +246,36 @@ creation. Coverage: `release-version.test.mjs`, `publish.test.mjs`,
 
 See [Desktop Beta Distribution](/build/devops/desktop-beta-distribution) for
 package verification and signing requirements.
+
+## Planner in Tuturuuu (Dev)
+
+The planner opens only in an app with our Developer ID signature. Tuturuuu (Dev)
+is built on one Mac and has none, so its staging script makes an exception
+at build time:
+
+- `src/main/main.ts` imports `./dev/planner.ts` instead of `./no-dev.ts`.
+- `packaging/electron-builder.json` leaves out `dist/main/no-dev.js` instead of
+  `dist/main/dev/**`.
+
+The exception also needs the channel `dev`, the product, the bundle ID and the
+data folder of Dev in a packaged macOS app. The app has to match its seal, and
+the seal has to name the bundle ID of Dev; only who signed it is left out. If one
+of these differs, the planner and Habits stay closed. No start argument,
+environment variable, file or setting opens them, and Dev still has to be started
+without a switch.
+
+Dev uses no Keychain for the planner and Habits. The key is in `dev-planner-key`
+in the data folder of Dev, readable only by the person who runs it. Dev says once
+that its data is for trying things out. It never opens or copies the data of
+another Tuturuuu app: before each step it looks for links and second names of
+files in its storage, and one of them closes both.
+
+Nightly, Canary, Trial and Stable keep the check for our signature. Their staging
+leaves the folder `dev` out, and the release checks refuse an archive that holds it. The
+[planner tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/dev-planner.test.ts)
+and the
+[staging tests](https://github.com/tutur3u/platform/blob/main/scripts/desktop-canary/prepare.test.mjs)
+cover these rules.
 
 ## Private Canary updates
 

@@ -506,6 +506,12 @@ enforce their own workspace permissions.
 | `POST /accounts/logout` | Removes the active saved account when present. Ordinary local sign-out remains available without one. |
 | `POST /accounts/logout-all` | Signs out the local session, removes the current device's saved accounts and clears its device cookie. |
 
+A large session is stored in numbered cookies. A switch or sign-out removes
+every one of them, so the next account never inherits a piece of the previous
+session. Session cookies take their domain from the public host of the request,
+as sign-in does, because `request.url` can name an internal host behind a proxy.
+`account-switch-cookie-scope.test.ts` covers both rules.
+
 Mutation origin and JSON requirements apply before vault access, including
 logout requests. The account route suite covers origin and media-type
 refusals and dispatch to the vault. The vault switch suite covers concurrent

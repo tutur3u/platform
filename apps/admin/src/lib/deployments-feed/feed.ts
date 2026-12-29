@@ -65,6 +65,8 @@ export interface FeedDependencies {
   cloudflare: FeedCloudflare | null;
   /** Commits never change, so facts are kept across snapshots. */
   commitCache: Map<string, CommitFacts>;
+  /** False leaves commit titles and authors out and looks none up. */
+  commits?: boolean;
   now: () => number;
 }
 
@@ -300,7 +302,7 @@ export async function buildDeploymentFeed(
     coordinator.projects.filter((p) => p.repository).map((p) => p.id)
   );
   const commits = await readCommits(
-    deps.github,
+    deps.commits === false ? null : deps.github,
     merged,
     external,
     deps.commitCache
