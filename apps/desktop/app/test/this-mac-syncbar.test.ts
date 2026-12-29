@@ -113,7 +113,13 @@ test('a sign-out that did not happen says so', async () => {
 
 test('a conflict shows both versions, and sends the choice', async () => {
   const conflict = {
-    ...{ id: TEAM, is: 'conflict' as const, why: null, kind: 'task' as const },
+    ...{
+      id: TEAM,
+      version: 'one',
+      is: 'conflict' as const,
+      why: null,
+      kind: 'task' as const,
+    },
     ...{ part: 'name', name: 'Rice' },
     mine: { name: 'Rice' },
     theirs: { name: 'Noodles', description: 'not the point' },
@@ -131,6 +137,7 @@ test('a conflict shows both versions, and sends the choice', async () => {
   assert.deepEqual(app.asked.find(({ name }) => name === 'syncChoose')?.value, {
     change: TEAM,
     keep: 'theirs',
+    version: 'one',
   });
 });
 

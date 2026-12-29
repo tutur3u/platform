@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { meta, setMeta } from '../this-mac/database.ts';
 import type { StoreOptions } from '../this-mac/store.ts';
 import type { Files, Folder, Folders } from './folders.ts';
@@ -24,6 +25,8 @@ const MOST_PARTS = 2_000;
 
 export type Problem = {
   id: string;
+  /** Another one as soon as anything in here is not the same. */
+  version: string;
   is: 'conflict' | 'refused';
   why: string | null;
   kind: 'list' | 'task';
@@ -34,6 +37,11 @@ export type Problem = {
   /** Under a deletion: what somebody else has changed in the entry since. */
   changed: string[];
 };
+
+const versioned = (problem: Omit<Problem, 'version'>): Problem => ({
+  ...problem,
+  version: createHash('sha256').update(JSON.stringify(problem)).digest('hex'),
+});
 
 export type WorkspaceOptions = Pick<StoreOptions, 'now' | 'names'> & {
   folders: Folders;
@@ -124,8 +132,9 @@ export class Workspace {
 
   /** Null while nobody may see it. What waits stays where it is. */
   get store(): SyncedStore | null {
-    const isShut = this.#isMarked || this.#isLocked();
-    return this.isReady && !isShut ? this.#store : null;
+    // First whether its files are open: the lock is read from one of them.
+    if (!this.isReady || this.#isMarked || this.#isLocked()) return null;
+    return this.#store;
   }
 
   #number(name: string): number {
@@ -193,11 +202,11 @@ export class Workspace {
             (field) => !same([field], theirs, one.before as Fields)
           )
         : [];
-      const problem: Problem = {
+      const problem = {
         ...{ id, is: state, why, kind, part, theirs, mine, changed },
         name: String(name ?? ''),
       };
-      return [problem];
+      return [versioned(problem)];
     });
   }
 
@@ -214,7 +223,11 @@ export class Workspace {
     );
   }
 
-  choose(id: string, keep: Keep): boolean {
+  /** `version`: of the problem as the person saw it. */
+  choose(id: string, keep: Keep, version: string): boolean {
+    // Something was typed or came in since then. Nobody has chosen about that.
+    if (this.problems().find((one) => one.id === id)?.version !== version)
+      return false;
     const asked = this.waiting().find((one) => one.id === id);
     // The access may have ended since the person saw two versions. Then "the
     // other one" is no word for throwing their own away.
@@ -414,11 +427,12 @@ export class Workspace {
   }
   /** Nobody asked the server for too long. */
   get isOver(): boolean {
+    if (!this.isReady) return false;
     const latest = Math.max(
       this.#options.now().getTime(),
       this.#number('seen_at')
     );
-    return this.isReady && latest - this.#number('confirmed_at') >= LONGEST_MS;
+    return latest - this.#number('confirmed_at') >= LONGEST_MS;
   }
 
   /** Its deletion may be written down, so nothing new may go in there. */

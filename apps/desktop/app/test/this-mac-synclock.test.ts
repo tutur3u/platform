@@ -8,7 +8,7 @@ import { AddTask } from '../src/page/addtask.ts';
 import { syncText } from '../src/page/synctext.ts';
 import { Tasks } from '../src/page/tasks.ts';
 import { Undo } from '../src/page/undo.ts';
-import { app, type FakeElement, page, put } from './fake-page.ts';
+import { app, FakeElement, page, put } from './fake-page.ts';
 
 Object.assign(document, { hasFocus: () => false });
 const t = syncText('en');
@@ -93,7 +93,14 @@ async function aScreen(first = view) {
 
 test('a lock takes everything of the workspace off the screen at once', async () => {
   const moved: Problem = {
-    ...{ id: TEAM, is: 'conflict', why: null, kind: 'task', part: 'list' },
+    ...{
+      id: TEAM,
+      version: 'one',
+      is: 'conflict',
+      why: null,
+      kind: 'task',
+      part: 'list',
+    },
     ...{ name: 'Mine', mine: { list: 'a' }, theirs: { list: 'b' } },
     changed: [],
   };
@@ -271,7 +278,14 @@ test('a task tried again says the same, and then only what is new', async () => 
 
 test('a deletion that needs a choice shows what the other one wrote', async () => {
   const problem: Problem = {
-    ...{ id: TEAM, is: 'conflict', why: null, kind: 'task', part: 'trash' },
+    ...{
+      id: TEAM,
+      version: 'one',
+      is: 'conflict',
+      why: null,
+      kind: 'task',
+      part: 'trash',
+    },
     ...{ name: 'Roses', mine: { trash: TEAM }, changed: ['description'] },
     theirs: { trash: null, name: 'Roses', description: 'Only the red ones' },
   };
@@ -281,6 +295,7 @@ test('a deletion that needs a choice shows what the other one wrote', async () =
   assert.deepEqual(asked('syncChoose')[0]?.value, {
     change: TEAM,
     keep: 'theirs',
+    version: 'one',
   });
   const { root: other } = await aScreen({
     ...view,
@@ -288,4 +303,133 @@ test('a deletion that needs a choice shows what the other one wrote', async () =
   });
   await press(other, t.discard);
   assert.equal(asked('syncChoose')[0]?.value.keep, 'discard');
+});
+
+type Said = { id: string; fields: Record<string, unknown> };
+const sent = () =>
+  app.asked
+    .filter(({ name }) => name === 'add' || name === 'change')
+    .map(({ name, value }) => ({ call: name, ...(value as Said) }));
+const lost = { ok: false as const, why: 'failed' as const };
+
+test('a task that is saved from behind another screen goes to its own list', async () => {
+  for (const place of ['an team', undefined]) {
+    const add = new AddTask(page, () => {});
+    const root = put(add.root);
+    add.update(LISTS, 'a', place);
+    root.find('aria-label', page.t.addTask).write('For the kitchen');
+    root.find('aria-label', page.t.list).write('b');
+    // Home is in front now, and the app quits.
+    put(new FakeElement('div') as unknown as HTMLElement);
+    app.asked.length = 0;
+    app.answers = { add: ok({}) };
+    assert.equal(add.hasDraft, true);
+    assert.equal(await add.add(), true);
+    assert.equal(sent()[0]?.fields.list, 'b');
+  }
+});
+
+test('a lock behind another screen takes the names of the lists as well', async () => {
+  const { tasks, root, shut } = await aScreen();
+  root.find('aria-label', page.t.addTask).write('My half task');
+  const work = tasks.parts()[1] as HTMLElement;
+  put(new FakeElement('div') as unknown as HTMLElement);
+  await shut();
+  assert.doesNotMatch(says(root), /Secret/);
+  put(work);
+  await tasks.refresh();
+  assert.doesNotMatch(says(root), /Secret/);
+  assert.match(says(root), /My half task/);
+  assert.doesNotMatch(JSON.stringify(app.lists.at(-1)), /Secret/);
+});
+
+test('a rename that waits for the lists does not bring a name back', async () => {
+  for (const isShut of [true, false]) {
+    const { tasks, root, shut } = await aScreen();
+    await tasks.show('a');
+    const lists = later<ReturnType<typeof ok>>();
+    app.answers.lists = lists.promise;
+    tasks.done({ is: 'menu', id: 'a', action: 'rename' } as never);
+    if (isShut) await shut();
+    lists.done(ok([list('a', 'Secret orchard'), LISTS[1]]));
+    await wait(5);
+    if (isShut) assert.doesNotMatch(says(root), /Secret/);
+    else assert.equal(root.find('data-list', 'a').value, 'Secret orchard');
+  }
+});
+
+test('nothing of a task goes to the next person', async () => {
+  const add = new AddTask(page, () => {});
+  const root = put(add.root);
+  add.update(LISTS, 'a', 'an team');
+  const name = root.find('aria-label', page.t.addTask);
+  const fill = () => {
+    name.write('Of An');
+    root.find('aria-label', page.t.due).value = '2026-12-31';
+    root.find('aria-label', page.t.priority).write('high');
+    root.find('aria-label', page.t.list).write('b');
+  };
+  fill();
+  app.answers = { add: lost };
+  assert.equal(await add.add(), false);
+  assert.ok(root.all().some((one) => one.textContent === page.t.tryAgain));
+  name.write('');
+  assert.ok(!root.all().some((one) => one.textContent === page.t.tryAgain));
+  assert.equal(await add.add(), true, 'nothing is left to add');
+  // An signs out, and Bình signs in. Both have a list with this ID.
+  add.wipe();
+  add.update(LISTS, 'a', 'binh team');
+  assert.equal(add.canUpdate(), true);
+  app.asked.length = 0;
+  app.answers = { add: ok({}) };
+  name.write('Of Bình');
+  assert.equal(await add.add(), true);
+  const [first] = sent();
+  assert.deepEqual(
+    [first?.fields.name, first?.fields.end, first?.fields.priority],
+    ['Of Bình', null, null]
+  );
+  assert.equal(first?.fields.list, 'a');
+});
+
+test('back to the first name after two lost answers says so', async () => {
+  const add = new AddTask(page, () => {});
+  const root = put(add.root);
+  add.update(LISTS, null, 'an team');
+  const name = root.find('aria-label', page.t.addTask);
+  app.asked.length = 0;
+  app.answers = { add: lost };
+  name.write('Rice');
+  await add.add();
+  app.answers = { add: ok({}), change: lost };
+  name.write('Bread');
+  assert.equal(await add.add(), false);
+  app.answers.change = ok({});
+  name.write('Rice');
+  assert.equal(await add.add(), true);
+  const last = sent().at(-1);
+  assert.deepEqual([last?.call, last?.fields], ['change', { name: 'Rice' }]);
+
+  // The same for the name of a list.
+  const { tasks, root: screen } = await aScreen();
+  await tasks.show('a');
+  await press(screen, page.t.rename);
+  const field = screen.find('data-list', 'a');
+  const enter = async (text: string) => {
+    field.value = text;
+    field.dispatchEvent(new Event('blur'));
+    await wait(5);
+  };
+  app.answers.change = lost;
+  await enter('Other garden');
+  app.answers.change = ok({ id: 'a' });
+  await enter('Secret garden');
+  assert.deepEqual(
+    sent().map(({ fields }) => fields.name),
+    ['Other garden', 'Secret garden']
+  );
+  assert.deepEqual(
+    asked('syncSaw').map(({ value }) => (value as Said).fields.name),
+    ['Secret garden', 'Other garden']
+  );
 });

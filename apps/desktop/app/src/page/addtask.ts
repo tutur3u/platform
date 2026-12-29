@@ -35,6 +35,11 @@ export class AddTask {
   #choice: HTMLElement = h('span', null);
   #priority = '';
   #adding = false;
+  /**
+   * Somebody writes a task here. Not read from the page: while another screen
+   * shows, all of this is out of the document, and the task is still there.
+   */
+  #isOpen = false;
   /** Where its lists are kept. Undefined in an app that has one place only. */
   #place: string | null | undefined;
   /** The same one each time that this task is tried again. */
@@ -44,6 +49,8 @@ export class AddTask {
    * says the same again, and what is new since then is a change of its own.
    */
   #sent: Record<string, unknown> | null = null;
+  /** Changed after that, and nobody knows whether it was saved. */
+  readonly #unsure = new Set<string>();
 
   constructor(page: Page, added: () => void) {
     this.#page = page;
@@ -58,7 +65,7 @@ export class AddTask {
         this.#fits();
         this.#showMore();
         // Nothing is left that belongs to a place which is no longer here.
-        if (!this.#away.hidden && !this.#more.isConnected) {
+        if (!this.#away.hidden && !this.#isOpen) {
           this.#away.hidden = true;
           this.#added();
         }
@@ -77,8 +84,9 @@ export class AddTask {
 
   /** `list`: the one now showing, or null. `place`: where all of them are. */
   update(lists: ListRow[], list: string | null, place?: string | null): void {
-    const isOpen = this.#more.isConnected;
+    const isOpen = this.#isOpen;
     if (this.#isShut) return;
+    if (!isOpen && this.#place !== place) this.#clear();
     if (!isOpen || this.#place === undefined) this.#place = place;
     // What somebody types here stays with the place and the list where they
     // began it, or it is not added at all.
@@ -115,12 +123,14 @@ export class AddTask {
     this.#sayAway(is && this.hasDraft ? 'draftShut' : null);
   }
   get hasDraft(): boolean {
-    return this.#more.isConnected || this.#name.value !== '';
+    return this.#isOpen || this.#name.value !== '';
   }
   wipe(): void {
     this.#lists = [];
     this.#list = null;
-    if (this.#more.isConnected) this.#drawChoice();
+    if (this.#isOpen) this.#drawChoice();
+    // Nobody writes one, so the next task may be somebody else's.
+    else this.#clear();
   }
 
   #sayAway(what: 'draftAway' | 'draftShut' | 'listAway' | null): void {
@@ -140,8 +150,7 @@ export class AddTask {
 
   /** Null: its list is no longer there, and nobody has chosen another one. */
   #goesTo(): string | null {
-    if (!this.#more.isConnected)
-      return this.#list ?? firstList(this.#lists)?.id ?? null;
+    if (!this.#isOpen) return this.#list ?? firstList(this.#lists)?.id ?? null;
     return this.#lists.some(({ id }) => id === this.#goal) ? this.#goal : null;
   }
 
@@ -228,15 +237,18 @@ export class AddTask {
     const first = this.#sent ?? fields;
     this.#sent = first;
     let answer = await send(first);
+    // Also what is back to the first words, if other ones may be saved now.
     const newer = Object.entries(fields).filter(
-      ([field, value]) => value !== first[field]
+      ([field, value]) => value !== first[field] || this.#unsure.has(field)
     );
     if (answer.ok && newer.length > 0) {
       const changes = Object.fromEntries(newer);
+      for (const field of Object.keys(changes)) this.#unsure.add(field);
       answer = await ask('change', { kind: 'task', id, fields: changes });
     } else if (!answer.ok && answer.why !== 'failed') {
       // A clear no: nothing was saved, so the task may begin anew.
       this.#sent = null;
+      this.#unsure.clear();
       if (newer.length > 0) {
         this.#sent = fields;
         answer = await send(fields);
@@ -253,19 +265,30 @@ export class AddTask {
       this.#message.replaceChildren(notSaved(t, answer.why, () => name, again));
       return false;
     }
-    this.#name.value = '';
-    this.#due.value = '';
-    this.#chosen = null;
-    this.#priority = '';
-    this.#hideMore();
+    this.#clear();
     this.#added();
     return true;
   }
 
+  /** Nothing of this task is left for the next one, whoever writes that. */
+  #clear(): void {
+    this.#name.value = '';
+    this.#due.value = '';
+    this.#chosen = null;
+    this.#goal = null;
+    this.#priority = '';
+    this.#hideMore();
+  }
+
   /** The field is empty. What comes next is another task. */
   #hideMore(): void {
+    this.#isOpen = false;
     this.#id = null;
     this.#sent = null;
+    this.#unsure.clear();
+    // Its buttons still know the name of the task that was not saved.
+    this.#message.hidden = true;
+    this.#message.replaceChildren();
     this.#line.classList.remove('open');
     for (const child of [...this.#line.children].slice(2)) child.remove();
     this.#more.remove();
@@ -273,10 +296,11 @@ export class AddTask {
 
   #showMore(): void {
     if (!this.#name.value.trim()) return this.#hideMore();
-    if (this.#more.isConnected) return;
+    if (this.#isOpen) return;
     const { t } = this.#page;
     this.#line.classList.add('open');
     this.#goal = this.#chosen ?? this.#goesTo();
+    this.#isOpen = true;
     this.#line.append(
       this.#choice,
       this.#due,

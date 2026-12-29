@@ -300,7 +300,7 @@ export class SyncBar {
 
   #problem(problem: Problem): HTMLElement {
     const t = this.#t;
-    const { id, name, mine, theirs, why } = problem;
+    const { id, version, name, mine, theirs, why } = problem;
     const isChoice = problem.is === 'conflict' && theirs !== null;
     const isDeletion = isChoice && problem.part === 'trash' && !!mine.trash;
     const isList = isDeletion && problem.kind === 'list';
@@ -316,7 +316,7 @@ export class SyncBar {
             ? t.noAccess
             : t.notTaken;
     const choose = (keep: Keep) => () =>
-      void this.#do(() => ask('syncChoose', { change: id, keep }));
+      void this.#do(() => ask('syncChoose', { change: id, keep, version }));
     const words = this.#words(mine);
     // Whoever deletes it has to see what somebody else wrote in there.
     const isNew = isDeletion && problem.changed.length > 0;

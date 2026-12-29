@@ -231,9 +231,13 @@ export class Tasks implements View {
     if (event.action === 'delete')
       return void this.#remove('list', list.id, list.name);
     if (event.action !== 'rename') return;
+    const isHere = this.#here();
     void this.show(list.id).then(() => {
-      if (this.#at === list.id && !this.#head.querySelector('input'))
-        this.#nameField(list);
+      if (!isHere() || this.#isCovered || this.#isHeld) return;
+      // As it is now, and not as it was when the menu opened.
+      const now = this.#lists.find(({ id }) => id === list.id);
+      if (now && this.#at === now.id && !this.#head.querySelector('input'))
+        this.#nameField(now);
     });
   }
 
@@ -288,7 +292,8 @@ export class Tasks implements View {
     if (this.#isHeld) return;
     if (this.#isCovered) {
       this.#add.root.hidden = !this.#add.hasDraft;
-      return;
+      // It may have been shut while another screen was in front.
+      return this.#drawSide({ open: 0, done: 0 });
     }
     const round = ++this.#round;
     const at = this.#at;
@@ -372,6 +377,8 @@ export class Tasks implements View {
     const id = crypto.randomUUID();
     /** What the first try said. Each later one says the same again. */
     let first: { name: string; status: string; colour: string } | null = null;
+    /** The last new name, if nobody knows whether it was saved. */
+    let unsure: string | null = null;
     const add = (fields: object) =>
       ask('add', {
         ...{ kind: 'list', id, fields },
@@ -384,7 +391,8 @@ export class Tasks implements View {
     const save = async (): Promise<void> => {
       const name = field.value.trim();
       if (field.readOnly || this.#head.querySelector('input') !== field) return;
-      if (target && name === field.dataset.original) return end(target);
+      const original = field.dataset.original ?? '';
+      if (target && name === original && unsure === null) return end(target);
       if (!name || !fits()) return;
       const current = watchDraft(
         () => this.#head.querySelector('input'),
@@ -395,9 +403,13 @@ export class Tasks implements View {
       const isNew = !target;
       let answer: Answer;
       if (target) {
-        await this.sync.saw(target, field.dataset.original ?? '');
+        // Back to the old name: then the other one is what has to go.
+        const seen = name === original ? (unsure ?? original) : original;
+        await this.sync.saw(target, seen);
         const fields = { name };
         answer = await ask('change', { kind: 'list', id: target, fields });
+        if (answer.ok) unsure = null;
+        else if (answer.why === 'failed') unsure = name;
       } else {
         const colour =
           LIST_COLOURS[this.#lists.length % LIST_COLOURS.length] ?? 'BLUE';

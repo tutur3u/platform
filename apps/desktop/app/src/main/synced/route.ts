@@ -40,7 +40,7 @@ export type Sessions = {
   word(place: string | null): string | null;
   stores(): { id: string; store: SyncedStore }[];
   syncNow(): Promise<void>;
-  choose(change: string, keep: Keep): boolean;
+  choose(change: string, keep: Keep, version: string): boolean;
   signIn(person: string): Promise<boolean>;
   signOut(): Promise<Left>;
   setOffline(is: boolean): void;
@@ -74,11 +74,12 @@ const OWN: Record<string, { fields: string[]; writes?: true; run: Own }> = {
   },
   syncNow: { fields: [], run: (all) => all.syncNow() },
   syncChoose: {
-    fields: ['change', 'keep'],
+    fields: ['change', 'keep', 'version'],
     writes: true,
-    run(all, { change, keep }) {
-      if (!isId(change) || !KEEP.includes(keep as Keep)) return no();
-      return all.choose(change, keep as Keep);
+    run(all, { change, keep, version }) {
+      const isKnown = isId(change) && KEEP.includes(keep as Keep);
+      if (!isKnown || typeof version !== 'string') return no();
+      return all.choose(change, keep as Keep, version);
     },
   },
   /** What a field showed before somebody began to write in it. */

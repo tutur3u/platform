@@ -140,7 +140,7 @@ test('two people change the same field: nothing is lost, and one chooses', async
     assert.deepEqual(one.tasks(), ['June'], 'their own words stay in sight');
     await two.sync();
     assert.deepEqual(two.tasks(), ['July'], 'nothing was overwritten');
-    assert.ok(one.account.workspace(TEAM)?.choose(problem?.id ?? '', keep));
+    assert.ok(one.choose(problem, keep));
     await one.sync();
     await two.sync();
     const name = keep === 'mine' ? 'June' : 'July';
@@ -165,7 +165,7 @@ test('deleting never takes an edit along that nobody saw', async (t) => {
   assert.equal(one.problems()[0]?.theirs?.description, 'Twice a week');
   await two.sync();
   assert.deepEqual(two.tasks(), [FIRST]);
-  one.account.workspace(TEAM)?.choose(one.problems()[0]?.id ?? '', 'mine');
+  one.choose(one.problems()[0], 'mine');
   await one.sync();
   await two.sync();
   assert.deepEqual(two.tasks(), []);
@@ -260,7 +260,7 @@ test('no sign-out while an answer is lost, a choice is open or a receipt is miss
     [left.is, left.is === 'unsent' && left.choices],
     ['unsent', 1]
   );
-  one.account.workspace(TEAM)?.choose(one.problems()[0]?.id ?? '', 'theirs');
+  one.choose(one.problems()[0], 'theirs');
   const receipts = server.receipts.bind(server);
   server.receipts = () => [];
   one.add('Not confirmed');
@@ -310,7 +310,7 @@ test('access taken away: the copy goes, nothing is sent, the words stay', async 
   assert.equal(server.state.spaces[TEAM]?.revision, revision);
   server.setMember(TEAM, 'binh', false);
   await one.sync();
-  one.account.workspace(TEAM)?.choose(problem?.id ?? '', 'discard');
+  one.choose(problem, 'discard');
   await one.sync();
   assert.deepEqual(readdirSync(one.root), []);
 });

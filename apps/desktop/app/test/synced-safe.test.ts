@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { chmodSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
 import { OWN, TEAM } from '../src/main/dev/test-server.ts';
+import { type Folder, Folders } from '../src/main/synced/folders.ts';
 import { aWorld } from './synced-help.ts';
 
 const FIRST = 'Water the plants';
@@ -108,19 +110,74 @@ test('a choice made too late never throws the person’s own words away', async 
   two.store.change('task', id, { name: 'July' });
   await two.sync();
   await one.sync();
-  const shown = one.problems()[0]?.id ?? '';
-  const choose = (keep: 'mine' | 'theirs' | 'discard') =>
-    one.account.workspace(TEAM)?.choose(shown, keep);
-  assert.equal(choose('discard'), false, 'not while there are two versions');
+  const [shown] = one.problems();
+  assert.equal(one.choose(shown, 'discard'), false, 'there are two versions');
   // The access ends while the two versions are on the screen.
   server.setMember(TEAM, 'an', false);
   await one.sync();
   assert.equal(one.problems()[0]?.is, 'refused');
-  assert.equal(choose('mine'), false);
-  assert.equal(choose('theirs'), false);
+  for (const keep of ['mine', 'theirs', 'discard'] as const)
+    assert.equal(one.choose(shown, keep), false, keep);
   assert.equal(one.problems()[0]?.mine.name, 'June');
-  assert.equal(choose('discard'), true);
+  for (const keep of ['mine', 'theirs'] as const)
+    assert.equal(one.choose(one.problems()[0], keep), false, keep);
+  assert.equal(one.choose(one.problems()[0], 'discard'), true);
   assert.deepEqual(one.problems(), []);
+});
+
+test('a choice counts only for the words that were on the card', async (t) => {
+  const { app } = aWorld(t);
+  const [one, two] = [await app('an'), await app('binh')];
+  await one.sync();
+  await two.sync();
+  const { id } = one.task(FIRST);
+  one.store.change('task', id, { name: 'June' });
+  two.store.change('task', id, { name: 'July' });
+  await two.sync();
+  await one.sync();
+  const [june] = one.problems();
+  // Still two versions under the same ID, and other words in one of them.
+  one.store.change('task', id, { name: 'August' });
+  const [august] = one.problems();
+  assert.deepEqual([august?.id, august?.is], [june?.id, 'conflict']);
+  for (const keep of ['theirs', 'mine'] as const)
+    assert.equal(one.choose(june, keep), false, keep);
+  assert.equal(one.problems()[0]?.mine.name, 'August');
+  assert.equal(one.choose(august, 'theirs'), true);
+  assert.deepEqual([one.tasks(), one.problems()], [['July'], []]);
+});
+
+test('while its files are opened anew a workspace is closed, and nothing fails', async (t) => {
+  const { app } = aWorld(t);
+  const one = await app('an');
+  const real = Folders.prototype.open;
+  let count = 0;
+  let held = 0;
+  t.mock.method(
+    Folders.prototype,
+    'open',
+    async function (this: Folders, folder: Folder) {
+      // The second time is after the files were closed.
+      if (++count > 1) {
+        await wait(5);
+        const { account } = one;
+        assert.ok(account.names().length > 0);
+        for (const space of account.workspaces()) {
+          if (space.folder.folder !== folder.folder) continue;
+          held++;
+          assert.deepEqual(
+            [space.store, space.isReady, space.isOver, space.isSent()],
+            [null, false, false, false]
+          );
+          assert.deepEqual(space.problems(), []);
+        }
+      }
+      return real.call(this, folder);
+    }
+  );
+  await one.sync();
+  assert.ok(held > 0, 'it was looked at meanwhile');
+  assert.deepEqual(one.tasks(), [FIRST]);
 });
 
 test('a deletion that is asked about shows what somebody else wrote', async (t) => {

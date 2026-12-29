@@ -225,9 +225,9 @@ export class SyncTrial implements Sessions {
     this.#changed();
   }
 
-  choose(change: string, keep: Keep): boolean {
+  choose(change: string, keep: Keep, version: string): boolean {
     const isDone = (this.#account?.workspaces() ?? []).some((one) =>
-      one.choose(change, keep)
+      one.choose(change, keep, version)
     );
     if (isDone) this.#changed();
     return isDone;

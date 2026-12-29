@@ -23,7 +23,7 @@ async function aPair(t: Parameters<typeof aWorld>[0]) {
     await one.sync();
   };
   const choose = (keep: 'mine' | 'theirs') =>
-    one.account.workspace(TEAM)?.choose(one.problems()[0]?.id ?? '', keep);
+    one.choose(one.problems()[0], keep);
   return { ...world, one, two, both, choose };
 }
 /** What the server has of an entry. */
@@ -150,14 +150,13 @@ test('to discard one change leaves the others alone', async (t) => {
   );
   // What goes with the new one is shown with it.
   assert.equal(all[2]?.mine.description, 'With more');
-  const space = one.account.workspace(TEAM);
-  space?.choose(all[0]?.id ?? '', 'discard');
+  one.choose(all[0], 'discard');
   await one.restart();
   assert.deepEqual(
     one.problems().map(({ mine }) => mine.description),
     ['My text', 'With more']
   );
-  one.account.workspace(TEAM)?.choose(all[2]?.id ?? '', 'discard');
+  one.choose(all[2], 'discard');
   assert.deepEqual(
     one.waiting().map(({ part }) => part),
     ['description']
@@ -314,10 +313,7 @@ test('others’ words are hidden while it is shut, and stay shut', async (t) => 
   clock.now += 30_000;
   const [problem] = one.problems();
   assert.deepEqual([problem?.theirs, problem?.mine], [null, { name: 'June' }]);
-  assert.equal(
-    one.account.workspace(TEAM)?.choose(problem?.id ?? '', 'mine'),
-    false
-  );
+  assert.equal(one.choose(problem, 'mine'), false);
   clock.now -= 30_000;
   assert.equal(one.account.workspace(TEAM)?.store, null, 'clock corrected');
   one.line.isOff = false;

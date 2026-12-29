@@ -21,7 +21,9 @@ import {
   type Remote,
   SignInAgain,
 } from '../src/main/synced/protocol.ts';
+import type { Keep } from '../src/main/synced/outbox.ts';
 import type { SyncedStore } from '../src/main/synced/store.ts';
+import type { Problem } from '../src/main/synced/workspace.ts';
 import { fakeKeychain, NAMES, temporary } from './this-mac-help.ts';
 
 export const START = new Date(2026, 11, 29, 9).getTime();
@@ -118,6 +120,11 @@ export function aWorld(t: TestContext, file: string | null = null) {
       sync: () => one.account.sync(),
       problems: () => one.account.workspace(TEAM)?.problems() ?? [],
       waiting: () => one.account.workspace(TEAM)?.waiting() ?? [],
+      /** About a problem as it was shown. */
+      choose: (shown: Problem | undefined, keep: Keep) =>
+        one.account
+          .workspace(TEAM)
+          ?.choose(shown?.id ?? '', keep, shown?.version ?? ''),
       /** Quit and open again. */
       async restart() {
         one.account.close();

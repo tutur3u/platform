@@ -173,7 +173,11 @@ test('an edit from elsewhere under an open task is never overwritten unseen', as
   const read = () =>
     two.ask<{ description: string }>('read', { kind: 'task', id });
   assert.equal((await read()).description, 'By two');
-  await one.ask('syncChoose', { change: problem?.id, keep: 'mine' });
+  await one.ask('syncChoose', {
+    change: problem?.id,
+    keep: 'mine',
+    version: problem?.version,
+  });
   await one.now();
   await two.now();
   assert.equal((await read()).description, 'By one');
@@ -355,6 +359,49 @@ test('to add again after a lost answer never replaces what others wrote', async 
   }
 });
 
+test('back to the first words after two lost answers: nothing is lost', async (t) => {
+  for (const isEdited of [false, true]) {
+    const { install } = await aTrial(t);
+    const [one, two] = [await install(), await install()];
+    await one.enter('an');
+    await two.enter('binh');
+    const [list] = await one.ask<Row[]>('lists');
+    const { place } = await one.view();
+    const id = crypto.randomUUID();
+    const fields = {
+      ...{ name: 'Rice', description: '', list: list?.id, priority: null },
+      ...{ start: null, end: null, completed: null },
+    };
+    const kind = 'task';
+    const add = () => one.ask('add', { kind, id, fields, place });
+    const name = (to: string) =>
+      one.ask('change', { kind, id, fields: { name: to } });
+    // Both are saved, and the page hears of neither.
+    await add();
+    await add();
+    await name('Bread');
+    await one.now();
+    await two.now();
+    if (isEdited) {
+      await two.ask('read', { kind, id });
+      await two.ask('change', { kind, id, fields: { name: 'By the other' } });
+      await two.now();
+      await one.now();
+    }
+    // What the form says when somebody goes back to the first name.
+    await add();
+    await name('Rice');
+    await one.now();
+    const { problems } = await one.view();
+    assert.deepEqual(
+      problems.map(({ mine, theirs }) => [mine.name, theirs?.name]),
+      isEdited ? [['Rice', 'By the other']] : []
+    );
+    assert.ok((await one.tasks()).includes('Rice'));
+    assert.ok(!(await one.tasks()).includes('Bread'));
+  }
+});
+
 test('a list that is gone is a clear no, and another place is not', async (t) => {
   const { install } = await aTrial(t);
   const one = await install();
@@ -441,7 +488,7 @@ test('the page hears of news at once, and a locked app writes nothing', async (t
   const no = () => false;
   for (const [name, value] of [
     ['syncSignOut', {}],
-    ['syncChoose', { change: OWN, keep: 'mine' }],
+    ['syncChoose', { change: OWN, keep: 'mine', version: 'v' }],
     ['syncSignIn', { person: 'an' }],
   ] as const)
     assert.equal((await one.calls(name, value, no)).ok, false, name);
@@ -449,8 +496,9 @@ test('the page hears of news at once, and a locked app writes nothing', async (t
   for (const [name, value] of [
     ['sync', { more: 1 }],
     ['syncAfter', { news: 'x' }],
-    ['syncChoose', { change: 'x', keep: 'mine' }],
+    ['syncChoose', { change: 'x', keep: 'mine', version: 'v' }],
     ['syncSaw', { kind: 'event', id: OWN, fields: {} }],
+    ['syncChoose', { change: OWN, keep: 'mine' }],
     ['syncPlace', { place: 'x' }],
   ] as const)
     assert.equal((await one.calls(name, value)).ok, false, name);
