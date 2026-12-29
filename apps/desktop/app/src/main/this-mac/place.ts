@@ -146,15 +146,14 @@ export class Place {
   }
 
   /**
-   * The first row that fits counts, from top to bottom. `ask` comes after the
+   * The first row that fits counts, from top to bottom. `ask` comes after each
    * wait for the Keychain; if it throws, no file is written or repaired.
    */
   async look(keychain: Keychain, ask: () => void = () => {}): Promise<Found> {
     let opened: Buffer | null = null;
     try {
       this.#finishMoves();
-      const [found, repair] = await this.#readKey(keychain);
-      ask();
+      const [found, repair] = await this.#readKey(keychain, ask);
       if (found.state === 'refused') return { state: 'key-refused' };
       if (found.state === 'foreign') return { state: 'key-foreign' };
       if (found.state !== 'good') return { state: 'key-damaged' };
@@ -298,11 +297,14 @@ export class Place {
    * one from it, but not one that a later app wrote.
    */
   async #readKey(
-    keychain: Keychain
+    keychain: Keychain,
+    ask: () => void
   ): Promise<[found: FoundKey, repair: () => void]> {
     const found: FoundKey[] = [];
-    for (const file of this.#keyFiles)
+    for (const file of this.#keyFiles) {
       found.push(await readKey(file, keychain));
+      ask();
+    }
     const good = found.findIndex(({ state }) => state === 'good');
     const nothing = () => {};
     if (good >= 0) {

@@ -51,8 +51,11 @@ export class Vision {
   #trouble: Trouble | null = null;
   /** The look at the disk, running or done. Whoever asks gets the same one. */
   #looking: Promise<VisionState> | null = null;
-  /** Who waits for this look. It goes on as long as one of them is still there. */
-  #askers: Ask[] = [];
+  /**
+   * Who waits for the look that is running. It goes on as long as one of them is
+   * still there. Null when none is running, so nobody is remembered after it.
+   */
+  #askers: Ask[] | null = null;
   #refused: Promise<Refusal | null> | null = null;
   /** One change of the file at a time. */
   #turn: Promise<unknown> = Promise.resolve();
@@ -66,15 +69,16 @@ export class Vision {
   /** After trouble, the next question looks again. */
   state(ask: Ask = () => {}): Promise<VisionState> {
     if (this.#looking) {
-      this.#askers.push(ask);
+      this.#askers?.push(ask);
       return this.#looking;
     }
     this.#askers = [ask];
     const looking = this.#look();
     this.#looking = looking;
     void looking.then(({ is }) => {
-      this.#askers = [];
-      if (is !== 'ready' && this.#looking === looking) this.#looking = null;
+      if (this.#looking !== looking) return;
+      this.#askers = null;
+      if (is !== 'ready') this.#looking = null;
     });
     return looking;
   }
@@ -159,7 +163,7 @@ export class Vision {
         return false;
       }
     };
-    if (!this.#askers.some(isHere)) throw new Error('Nobody waits any more');
+    if (!this.#askers?.some(isHere)) throw new Error('Nobody waits any more');
   };
 
   async #look(): Promise<VisionState> {

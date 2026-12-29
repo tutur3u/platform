@@ -10,11 +10,13 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { Changed } from '../src/main/this-mac/apps/entries.ts';
 import { setMeta } from '../src/main/this-mac/database.ts';
 import { NotAllowed } from '../src/main/this-mac/fields.ts';
 import type { VisionStore } from '../src/main/vision/store.ts';
-import type { Vision } from '../src/main/vision/vision.ts';
+import type { Ask, Vision } from '../src/main/vision/vision.ts';
 import { snapshot, temporary } from './this-mac-help.ts';
 import { boards, goal, photo, picture, textOf, uuid } from './vision-help.ts';
 
@@ -287,6 +289,51 @@ test('a lock during the wait for the Keychain leaves the key files alone', async
   assert.equal(existsSync(second), true);
 });
 
+test('a lock between the two key files reads no second one', async (t) => {
+  const { chain, start, vision } = await withBoard(t);
+  vision.close();
+  const open = chain.keychain.decryptStringAsync;
+  let count = 0;
+  let isOpen = true;
+  chain.keychain.decryptStringAsync = async (sealed) => {
+    count += 1;
+    isOpen = false;
+    return open(sealed);
+  };
+  const next = start();
+  const state = await next.state(() => {
+    if (!isOpen) throw new Error('locked');
+  });
+  assert.equal(state.is, 'unchecked');
+  assert.equal(count, 1);
+});
+
+/** Asks and saves for 50 pages, one after the other. */
+async function askOften(vision: Vision): Promise<WeakRef<Ask>[]> {
+  const all: WeakRef<Ask>[] = [];
+  for (let n = 0; n < 50; n += 1) {
+    const ask = () => assert.ok(n >= 0);
+    all.push(new WeakRef(ask));
+    await vision.state(ask);
+    await vision.storeToWrite(ask);
+  }
+  return all;
+}
+/** Once the boards are open, nobody who asked is kept in memory. */
+async function forgetsWhoAsked(vision: Vision) {
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc') as () => void;
+  const all = await askOften(vision);
+  await new Promise((resolve) => setImmediate(resolve));
+  collect();
+  // The engine itself may still hold the last one.
+  assert.ok(all.filter((one) => one.deref()).length <= 1);
+}
+test('whoever asked is not remembered once the boards are open', async (t) => {
+  const { vision } = await withBoard(t);
+  await forgetsWhoAsked(vision);
+});
+
 test('a lock during the first check of the app touches no file', async (t) => {
   const { root, start, vision } = await withBoard(t);
   vision.close();
@@ -443,6 +490,7 @@ test('without its key nothing is lost, and empty boards may take the place', asy
   const state = await next.state();
   assert.ok(state.is === 'key-damaged' && state.mayStartNew);
   assert.deepEqual(await next.startNew(yes), { is: 'ready' });
+  await forgetsWhoAsked(next);
   const store = await next.storeToWrite(yes);
   assert.deepEqual(store.boards(), []);
   assert.deepEqual(readFileSync(join(place, 'mac.db')), before);
