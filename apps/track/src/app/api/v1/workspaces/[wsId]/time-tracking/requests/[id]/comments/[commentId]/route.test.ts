@@ -175,7 +175,7 @@ describe('Track request comment workspace boundary', () => {
 
   it('normalizes a personal route workspace before membership and parent lookup', async () => {
     const parent = singleQuery(
-      { data: { id: REQUEST_ID }, error: null },
+      { data: { id: REQUEST_ID, user_id: USER_ID }, error: null },
       'maybeSingle'
     );
     const comment = singleQuery(
@@ -206,7 +206,7 @@ describe('Track request comment workspace boundary', () => {
     'preserves ownership denial and performs no mutation for %s',
     async (method, handler) => {
       const parent = singleQuery(
-        { data: { id: REQUEST_ID }, error: null },
+        { data: { id: REQUEST_ID, user_id: USER_ID }, error: null },
         'maybeSingle'
       );
       const comment = singleQuery(
@@ -230,7 +230,7 @@ describe('Track request comment workspace boundary', () => {
     'preserves the fifteen-minute window and performs no mutation for expired %s',
     async (method, handler) => {
       const parent = singleQuery(
-        { data: { id: REQUEST_ID }, error: null },
+        { data: { id: REQUEST_ID, user_id: USER_ID }, error: null },
         'maybeSingle'
       );
       const comment = singleQuery(
@@ -255,7 +255,7 @@ describe('Track request comment workspace boundary', () => {
 
   it('updates a self-owned comment in the normalized route workspace', async () => {
     const parent = singleQuery(
-      { data: { id: REQUEST_ID }, error: null },
+      { data: { id: REQUEST_ID, user_id: USER_ID }, error: null },
       'maybeSingle'
     );
     const comment = singleQuery(
@@ -286,7 +286,7 @@ describe('Track request comment workspace boundary', () => {
 
   it('deletes a self-owned comment in the normalized route workspace', async () => {
     const parent = singleQuery(
-      { data: { id: REQUEST_ID }, error: null },
+      { data: { id: REQUEST_ID, user_id: USER_ID }, error: null },
       'maybeSingle'
     );
     const comment = singleQuery(

@@ -114,7 +114,7 @@ describe('evaluatePush', () => {
     });
   });
 
-  it('refuses updating main only where it takes pull requests', () => {
+  it('keeps platform main closed unless the landing hook supplies evidence', () => {
     const on = (repo: string, ref: string, overrides = {}) =>
       evaluatePush(
         { ...config, ...overrides },
@@ -124,7 +124,7 @@ describe('evaluatePush', () => {
       )[0]!;
     expect(on('tutur3u/platform', 'main')).toMatchObject({
       allowed: false,
-      code: 'pull-request-only',
+      code: 'landing-required',
       overridable: false,
     });
     expect(on('tutur3u/platform', 'production')).toMatchObject({
@@ -144,7 +144,7 @@ describe('evaluatePush', () => {
     expect(on('upskii/platform', 'main').code).toBe('ff-allowed');
     expect(on('upskii/platform', 'feat/y').code).toBe('existing-branch');
     expect(on('tutur3u/platform', 'main', { pullRequestRepos: [] }).code).toBe(
-      'ff-allowed'
+      'landing-required'
     );
   });
 

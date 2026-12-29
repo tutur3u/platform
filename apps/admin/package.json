@@ -18,7 +18,7 @@
     "type-check:cloudflare": "tsc --noEmit -p tsconfig.cloudflare.json",
     "test:runtime": "node --test cloudflare/*.runtime.mjs"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "portless": {
     "name": "infra.tuturuuu",
     "script": "dev:app"

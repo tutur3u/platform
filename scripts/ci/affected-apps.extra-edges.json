@@ -72,6 +72,7 @@
   ],
   "apps/learn/src/app/": ["apps/desktop"],
   "apps/learn/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],
+  "apps/lettin/scripts/": ["apps/web"],
   "apps/lettin/src/app/": ["apps/desktop"],
   "apps/lms/cloudflare/worker": ["packages/start-bridge"],
   "apps/lumen/app/src/find/": ["apps/desktop"],

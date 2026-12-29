@@ -55,9 +55,10 @@ for (const [file, id, depth, jobLimit] of [
           assert.equal(verify.id, 'verify_checkout');
           assert.deepEqual(
             job.steps.slice(4).map((step) => step.id),
-            ['main_base', 'select']
+            ['landing', 'main_base', 'select']
           );
-          for (const step of job.steps.slice(4))
+          assert.equal(next['continue-on-error'], undefined);
+          for (const step of job.steps.slice(5))
             assert.equal(step.if, "steps.verify_checkout.outcome == 'success'");
         } else {
           // The second attempt may use the rest of the original job budget.
@@ -160,3 +161,76 @@ for (const [file, id, depth, jobLimit] of [
     }
   );
 }
+
+test('landing planner binds a new branch to the exact fetched base and head', (t) => {
+  const steps = readWorkflow('ci-plan.yaml').jobs.plan.steps;
+  const landing = steps.find((step) => step.id === 'landing');
+  const select = steps.find((step) => step.id === 'select');
+  assert.equal(
+    select.env.BEFORE_SHA,
+    '${{ steps.landing.outputs.base || github.event.before }}'
+  );
+  const cwd = mkdtempSync(join(tmpdir(), 'landing-range-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const env = { PATH: process.env.PATH, HOME: cwd, GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (...args) =>
+    execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  git('config', 'user.name', 'fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  const commit = () => {
+    git('commit', '--allow-empty', '-qm', 'fixture');
+    return git('rev-parse', 'HEAD');
+  };
+  const base = commit();
+  const middle = commit();
+  const head = commit();
+  git('update-ref', 'refs/remotes/origin/main', base);
+  const ref = 'refs/heads/land/' + base + '-' + head;
+  for (const [event_name, branch, allowed] of [
+    ['push', ref, true],
+    ['push', 'refs/heads/main', false],
+    ['workflow_dispatch', ref, false],
+    ['merge_group', ref, false],
+  ]) {
+    assert.equal(
+      evaluateExpression(landing.if, { github: { event_name, ref: branch } }),
+      allowed
+    );
+  }
+  const output = join(cwd, 'output');
+  const run = (overrides = {}) =>
+    spawnSync('bash', ['-c', landing.run], {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        ...env,
+        CREATED: 'true',
+        BEFORE: '0'.repeat(40),
+        AFTER: head,
+        GITHUB_SHA: head,
+        GITHUB_REF: ref,
+        GITHUB_OUTPUT: output,
+        ...overrides,
+      },
+    });
+  for (const overrides of [
+    { CREATED: 'false' },
+    { BEFORE: middle },
+    { AFTER: middle },
+    { GITHUB_SHA: middle },
+    { GITHUB_REF: ref.replace(head, middle) },
+    { GITHUB_REF: ref.replace(base, middle) },
+    { GITHUB_REF: ref + '/extra' },
+  ])
+    assert.notEqual(run(overrides).status, 0);
+  assert.ok(!readdirSync(cwd).includes('output'));
+  const accepted = run();
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(
+    require('node:fs').readFileSync(output, 'utf8'),
+    'base=' + base + '\n'
+  );
+  git('update-ref', 'refs/remotes/origin/main', middle);
+  assert.notEqual(run().status, 0, 'a newer main invalidates the range');
+});

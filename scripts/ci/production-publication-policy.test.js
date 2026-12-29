@@ -58,20 +58,69 @@ const heldPolicy = Object.fromEntries(
 );
 const heldReason = /held for wave-\d cutover/;
 
+const cfWrite =
+  /\b(?:cf|cloudflare)(?:@[^\s]+)?\s+(?:deploy\b|workers\s+(?:(?:versions|deployments)\s+create|triggers\s+deploy|secrets\s+(?:update|delete))|d1\s+migrations\s+apply)/u;
+
 const hasPublicationCommand = (publicationStepCommand) =>
+  cfWrite.test(publicationStepCommand) ||
   /vercel (?:pull|build|deploy)|wrangler (?:deploy|secret)|void-cf-publisher\.mjs (?:publish|assign)|'deploy', '--prebuilt'|cf deploy --prebuilt/.test(
     publicationStepCommand
   );
 
+const remoteMigration =
+  /\bdb:migrate:remote\b|\bd1-migrations\.mjs\s+[^;|\n]*--remote\b/u;
+
 function publicationWrites(jobs) {
   return Object.entries(jobs).filter(([, value]) =>
-    value.steps?.some(
-      (step) =>
-        hasPublicationCommand(step.run ?? step.with?.command ?? '') &&
-        !/--dry-run/.test(step.run ?? step.with?.command ?? '')
+    value.steps?.some((step) =>
+      (step.run ?? step.with?.command ?? '')
+        .replace(/\\\r?\n/g, ' ')
+        .split(/[;\n|]|&&/u)
+        .some(
+          (command) =>
+            remoteMigration.test(command) ||
+            (hasPublicationCommand(command) &&
+              !/(?:^|\s)--dry-run(?:\s|$)/u.test(command))
+        )
     )
   );
 }
+
+test('publication policy recognizes cf writes and keeps reads separate', () => {
+  for (const command of [
+    'bun x --no-install cf deploy --prebuilt',
+    'node_modules/.bin/cf workers versions create',
+    'cf workers deployments create',
+    'cf workers triggers deploy',
+    'cf workers secrets update',
+    'cf workers secrets delete',
+    'cf d1 migrations apply',
+  ])
+    assert.ok(hasPublicationCommand(command), command);
+  assert.equal(hasPublicationCommand('cf workers secrets list'), false);
+  assert.equal(hasPublicationCommand('cf workers versions get'), false);
+});
+
+test('a dry run cannot mask a separate publication in the same step', () => {
+  const writes = (run) => publicationWrites({ job: { steps: [{ run }] } });
+  const dry = 'cf deploy --prebuilt \\\n  --dry-run';
+  assert.deepEqual(writes(dry), []);
+  for (const separator of ['\n', '; ', ' && ', ' || '])
+    assert.equal(
+      writes(dry + separator + 'cf workers versions create').length,
+      1
+    );
+  assert.equal(writes('cf deploy --dry-run=false').length, 1);
+  for (const command of [
+    'bun run db:migrate:remote',
+    'node apps/lettin/scripts/d1-migrations.mjs --remote',
+    'cf workers versions create',
+  ]) {
+    assert.equal(writes(dry + ' | ' + command).length, 1);
+    assert.equal(writes(command + ' | ' + dry).length, 1);
+  }
+  assert.deepEqual(writes('node scripts/d1-migrations.mjs --local'), []);
+});
 
 const mutations = {
   missing(policy, app) {

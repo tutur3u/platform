@@ -77,8 +77,7 @@ import {
   sameVersions,
   sourceDecision,
   handUploadedBaselineAccepted,
-  handUploadedSupersede,
-  otherAppDecision,
+  servingSourceDecision,
   unreadableBaseline,
 } from './serving-workers-baseline.mjs';
 import {
@@ -325,46 +324,23 @@ export async function publish(
       liveBuild: live,
       capturedAt: new Date().toISOString(),
     };
-    const servingMessageMatches =
-      !other &&
-      SHA.test(live ?? '') &&
-      Boolean(receipt.preimage.servingMessage?.split(/\s+/u).includes(live));
-    const unreadable = unreadableBaseline(config, live, serving, {
+    const decision = servingSourceDecision({
+      app,
+      liveInfo,
+      servingMessage: receipt.preimage.servingMessage,
+      observedSha: env.SERVING_OBSERVED_SHA,
+      live,
+      other,
+      serving,
+      config,
       mode,
       supersede,
-      guarded: guardPublisherWrites,
+      guardPublisherWrites,
+      record,
+      requireMatchingOrigin,
+      sha,
+      isAncestor,
     });
-    if (unreadable)
-      record('unreadable-live-baseline-accepted', {
-        servingVersion: serving,
-        commit: unreadable.commit,
-        reason: unreadable.reason,
-      });
-    let pinned = '';
-    let accepted = false;
-    if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
-      const baseline = config.handUploadedBaseline;
-      pinned = handUploadedSupersede(baseline, live, serving, mode);
-      accepted = handUploadedBaselineAccepted(baseline, live, serving, other);
-      if (!accepted)
-        throw new Error(
-          'The verification origin does not prove the active Worker version'
-        );
-      record('hand-uploaded-baseline-accepted', {
-        live,
-        servingVersion: serving,
-        ...baseline,
-      });
-    }
-    // A pinned unreadable Worker is judged by its recorded source commit.
-    const decision = other
-      ? otherAppDecision(other, accepted)
-      : sourceDecision(
-          unreadable ? unreadable.commit : live,
-          sha,
-          isAncestor,
-          supersede || pinned
-        );
     record('source', { live, deployment: before.id, ...decision });
     if (decision.action === 'skip') {
       receipt.outcome = 'current';
@@ -693,7 +669,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const policy = await import('./production-publication-policy.ts');
     const stale = (await plan(args[0], { only })).filter(
       (app) =>
-        !servingPublicationHold(app, policy, { ref: process.env.GITHUB_REF })
+        !servingPublicationHold(app, policy, {
+          ref: process.env.GITHUB_REF,
+          source: args[0],
+        })
     );
     console.log(`stale: ${stale.join(', ') || 'none'}`);
     // One matrix leg per app: every leg waits for every build, so all of them
@@ -719,6 +698,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       ...servingReleaseFences(process.env, sha),
       hold: servingPublicationHold(app, policy, {
         ref: process.env.GITHUB_REF,
+        source: sha,
       }),
       // RUNNER_TEMP is per-job; elsewhere use a private directory, never a
       // predictable path in the shared temp dir.

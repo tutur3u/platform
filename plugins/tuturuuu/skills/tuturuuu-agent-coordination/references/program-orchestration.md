@@ -265,8 +265,7 @@ propagation; keep exact source and pending commitments in the private owner stor
 
 ## Completion and publication
 
-Publish verified work to the authorized branch without another prompt. On
-`tutur3u/platform`, always use a pull request and squash merge for main.
+Publish verified work to the authorized branch without another prompt.
 Follow the [repository admission rules](../../../../../AGENTS.md) for review,
 CI and private fixes. Keep explicit publication and release holds. Follow
 [$tuturuuu-commit](../../tuturuuu-commit/SKILL.md) for exact staging and checks.

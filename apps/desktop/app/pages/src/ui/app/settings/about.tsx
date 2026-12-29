@@ -1,44 +1,27 @@
 import { Disclosure, DisclosureTitle } from '../../components/disclosure';
-import { Copy, Gift, RefreshCw } from '@tuturuuu/icons/lucide';
+import { Copy, Gift } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
-import { type ReactNode, useLayoutEffect } from 'react';
-import type { AppFacts, UpdateNow } from '../../../../../src/shared/settings';
-import {
-  SettingsRow,
-  SettingsSection,
-  showPart,
-} from '../../components/settings-section';
-import { type Language, useI18n } from '../../i18n';
+import { useLayoutEffect } from 'react';
+import type { AppFacts } from '../../../../../src/shared/settings';
+import { SettingsRow, showPart } from '../../components/settings-section';
+import { useI18n } from '../../i18n';
 import type { MessageKey } from '../../i18n/en';
 import { copyText } from '../../lib/clipboard';
-import { dateLocale } from '../../lib/dates';
 import { AppLogo } from '../../routes/apps/app-logo';
 import { useIcons, useIconsFailed, useLook } from '../look/look-api';
 import { SettingsColumn } from './column';
 import { type FactLine, versionInfo } from './fact-lines';
 import { settingsHere } from './list';
-import { checkForUpdate, useAppFacts } from './mac-api';
+import { useAppFacts } from './mac-api';
+import { SourceNotice } from './source-notice';
+import { Updates } from './updates';
 
 const LINKS = [
   ['appAbout.website', 'https://tuturuuu.com'],
   ['appAbout.licence', 'https://github.com/tutur3u/platform/blob/main/LICENSE'],
   ['appAbout.privacy', 'https://tuturuuu.com/privacy'],
 ] as const satisfies readonly (readonly [MessageKey, string])[];
-
-const STATES: Record<UpdateNow['is'], MessageKey> = {
-  idle: 'appAbout.updatesIdle',
-  checking: 'appAbout.updatesChecking',
-  none: 'appAbout.updatesNone',
-  loading: 'appAbout.updatesLoading',
-  ready: 'appAbout.updatesReady',
-  failed: 'appAbout.updatesFailed',
-};
-const timeIn = (language: Language, at: number) =>
-  new Intl.DateTimeFormat(dateLocale(language), {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(at);
 
 function Versions({ lines }: { lines: FactLine[] }) {
   return (
@@ -121,48 +104,6 @@ function AppCard({ facts }: { facts: AppFacts }) {
   );
 }
 
-function Updates({
-  updates,
-  children,
-}: {
-  updates: UpdateNow | null;
-  children?: ReactNode;
-}) {
-  const { t, language } = useI18n();
-  const isBusy =
-    updates?.is === 'checking' ||
-    updates?.is === 'loading' ||
-    updates?.is === 'ready';
-  return (
-    <SettingsSection id="updates" title={t('place.updates')}>
-      {updates ? (
-        <SettingsRow
-          label={<span role="status">{t(STATES[updates.is])}</span>}
-          hint={
-            updates.at === null
-              ? undefined
-              : t('appAbout.updatesAt', { when: timeIn(language, updates.at) })
-          }
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isBusy}
-            onClick={() => void checkForUpdate()}
-          >
-            <RefreshCw aria-hidden="true" />
-            {t('appAbout.check')}
-          </Button>
-        </SettingsRow>
-      ) : (
-        <SettingsRow label={t('appAbout.updatesByHand')}>{null}</SettingsRow>
-      )}
-      {children}
-    </SettingsSection>
-  );
-}
-
 /** Which app this is, whether there is a newer one, and what to send when something is wrong. */
 export default function About({ part }: { part?: string }) {
   const { t } = useI18n();
@@ -194,6 +135,7 @@ export default function About({ part }: { part?: string }) {
           </SettingsRow>
         )}
       </Updates>
+      <SourceNotice version={facts.version} />
       <ul className="settings-section-heading flex flex-wrap gap-x-5 gap-y-2 text-sm">
         {LINKS.map(([name, address]) => (
           <li key={name}>

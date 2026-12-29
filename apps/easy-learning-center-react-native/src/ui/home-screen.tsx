@@ -20,6 +20,7 @@ import type { Language, Translate } from '../l10n/strings';
 import type { ItemNotice } from '../data/notices';
 import { type Notices, unreadCount } from '../state/notices';
 import type {
+  OpenedDaily,
   OpenedReport,
   ParentController,
   ParentState,
@@ -32,20 +33,25 @@ import { Wordmark } from './brand';
 import { formatPeriod, formatShortDay } from './format';
 import { InboxScreen } from './inbox-screen';
 import { InvoiceScreen } from './invoices/invoice-screen';
-import { ReportList } from './reports/report-list';
-import { ReportScreen } from './reports/report-screen';
+import { type ReportKind, ReportsBody } from './reports/reports-body';
 import { useBrandTheme } from './theme';
 import { GradeList, InvoiceList, type Section, sections } from './sections';
 import {
   ErrorView,
   MessageView,
-  type Refresher,
   SkeletonList,
   useRefresher,
 } from './state-views';
 
 // Titles follow each platform: centered on iOS, leading on Android.
 const appBarMode = Platform.OS === 'ios' ? 'center-aligned' : 'small';
+
+const noticeSections: Record<ItemNotice['kind'], Section> = {
+  report: 'reports',
+  daily: 'reports',
+  grade: 'grades',
+  invoice: 'invoices',
+};
 
 export function HomeScreen(props: {
   user: ParentUser;
@@ -74,6 +80,7 @@ export function HomeScreen(props: {
   );
   useEffect(() => void notices.setLanguage(language), [notices, language]);
   const [section, setSection] = useState<Section>('reports');
+  const [reportKind, setReportKind] = useState<ReportKind>('monthly');
   const [picking, setPicking] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -84,15 +91,18 @@ export function HomeScreen(props: {
   const unread = unreadCount(inbox);
   useEffect(() => notices.onTap(() => setSection('notifications')), [notices]);
   const report = section === 'reports' ? state.opened : null;
+  const daily = section === 'reports' ? state.openedDaily : null;
   const invoice = section === 'invoices' ? state.openedInvoice : null;
   const page = report
     ? { title: reportTitle(report, t, language), close: controller.closeReport }
-    : invoice
-      ? {
-          title: t(invoice.receipt ? 'receipt' : 'invoice'),
-          close: controller.closeInvoice,
-        }
-      : null;
+    : daily
+      ? { title: dailyTitle(daily, t, language), close: controller.closeDaily }
+      : invoice
+        ? {
+            title: t(invoice.receipt ? 'receipt' : 'invoice'),
+            close: controller.closeInvoice,
+          }
+        : null;
   const close = useRef(page?.close);
   close.current = page?.close;
   const paged = page !== null;
@@ -108,9 +118,9 @@ export function HomeScreen(props: {
 
   const openNotice = async (notice: ItemNotice) => {
     const { kind, childId, itemId } = notice;
-    setSection(
-      kind === 'report' ? 'reports' : kind === 'invoice' ? 'invoices' : 'grades'
-    );
+    setSection(noticeSections[kind]);
+    if (kind === 'report') setReportKind('monthly');
+    if (kind === 'daily') setReportKind('daily');
     await controller.showItem(kind, childId, itemId);
   };
 
@@ -176,6 +186,8 @@ export function HomeScreen(props: {
           <HomeBody
             state={state}
             section={section}
+            reportKind={reportKind}
+            onReportKind={setReportKind}
             controller={controller}
             onSignOut={() => setConfirming(true)}
           />
@@ -245,9 +257,17 @@ function reportTitle(
   return formatPeriod(summary.periodStart, summary.periodEnd, language);
 }
 
+const dailyTitle = (
+  { report, homework }: OpenedDaily,
+  t: Translate,
+  language: Language
+) => (homework ? t('homework') : formatShortDay(report.lesson.date, language));
+
 function HomeBody(props: {
   state: ParentState;
   section: Section;
+  reportKind: ReportKind;
+  onReportKind: (kind: ReportKind) => void;
   controller: ParentController;
   onSignOut: () => void;
 }) {
@@ -286,6 +306,8 @@ function HomeBody(props: {
       <ReportsBody
         state={state}
         controller={controller}
+        kind={props.reportKind}
+        onKind={props.onReportKind}
         onSignOut={props.onSignOut}
         refresher={refresher}
       />
@@ -319,57 +341,6 @@ function HomeBody(props: {
     />
   ) : (
     <GradeList detail={detail} refresher={refresher} />
-  );
-}
-
-function ReportsBody(props: {
-  state: ParentState;
-  controller: ParentController;
-  onSignOut: () => void;
-  refresher: Refresher;
-}) {
-  const { t } = useStrings();
-  const { state, controller, refresher } = props;
-  const { opened, reports, reportsStatus } = state;
-  if (opened) {
-    return (
-      <ReportScreen
-        opened={opened}
-        reports={reports}
-        onLesson={controller.openLesson}
-        onHomework={controller.openHomework}
-        onRetry={() => void controller.openReport(opened.summary)}
-        onSignOut={props.onSignOut}
-        refresher={refresher}
-      />
-    );
-  }
-  if (reportsStatus === 'failed') {
-    return (
-      <ErrorView
-        failure={state.reportsFailure}
-        onRetry={controller.retryReports}
-        onSignOut={props.onSignOut}
-        refresher={refresher}
-      />
-    );
-  }
-  if (reportsStatus !== 'ready') return <SkeletonList refresher={refresher} />;
-  if (reports.length === 0) {
-    return (
-      <MessageView
-        icon="assignment"
-        title={t('noReports')}
-        refresher={refresher}
-      />
-    );
-  }
-  return (
-    <ReportList
-      reports={reports}
-      onOpen={(report) => void controller.openReport(report)}
-      refresher={refresher}
-    />
   );
 }
 

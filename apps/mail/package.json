@@ -28,7 +28,7 @@
     "bridge:check": "bun ../../packages/start-bridge/src/codegen/cli.ts check .",
     "type-check:config": "tsc --noEmit --project tsconfig.config.json"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "portless": {
     "name": "mail.tuturuuu",
     "script": "dev:app"

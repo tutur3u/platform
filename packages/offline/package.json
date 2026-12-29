@@ -37,5 +37,5 @@
     "./route/prebuilt": "./src/route/prebuilt.ts",
     "./provider": "./src/provider/index.tsx"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.5.0"
 }

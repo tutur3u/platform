@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { MailRouteContext } from '../types';
 
 const mocks = vi.hoisted(() => ({
@@ -29,6 +29,10 @@ vi.mock('./shared', () => ({
 }));
 
 import { sendMailMessage } from './send';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 it.each(['TypeError', 'private synthetic name'])(
   'logs only a safe category for pre-send errors: %s',
@@ -68,8 +72,11 @@ it.each([
   'unclassified',
   'exception',
   'rejected',
+  'missingConfig',
   'persistence',
 ])('preserves the atomic send fence for %s outcomes', async (outcome) => {
+  const missingConfig = outcome === 'missingConfig';
+  if (missingConfig) vi.stubEnv('MAIL_CLOUDFLARE_API_TOKEN', undefined);
   let status = 'draft';
   let jobs = 0;
   const filters: [string, unknown][][] = [];
@@ -149,7 +156,10 @@ it.each([
             table === 'mail_mailboxes'
               ? { domain_id: 'domain' }
               : table === 'mail_domains'
-                ? { status: 'active', outbound_provider: 'ses' }
+                ? {
+                    status: 'active',
+                    outbound_provider: missingConfig ? 'cloudflare' : 'ses',
+                  }
                 : { id: 'job' },
           error: null,
         };
@@ -176,7 +186,11 @@ it.each([
   ]);
   const uncertain = ['unknown', 'unclassified', 'exception'].includes(outcome);
   expect(status).toBe(
-    uncertain ? 'sending' : outcome === 'rejected' ? 'failed' : 'sent'
+    uncertain
+      ? 'sending'
+      : outcome === 'rejected' || missingConfig
+        ? 'failed'
+        : 'sent'
   );
   if (uncertain || outcome === 'persistence') {
     const failure = results.find((result) => result.status === 'rejected');
@@ -196,5 +210,5 @@ it.each([
   for (const filter of filters)
     expect(filter).toContainEqual(['status', 'draft']);
   expect(jobs).toBe(1);
-  expect(mocks.send).toHaveBeenCalledTimes(1);
+  expect(mocks.send).toHaveBeenCalledTimes(missingConfig ? 0 : 1);
 });

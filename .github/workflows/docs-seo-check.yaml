@@ -44,7 +44,7 @@ jobs:
       - uses: ./.github/actions/setup-bun-with-retry
         if: needs.plan.result != 'success' || needs.plan.outputs.run != 'false'
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
           node-version: 24
           cache-enabled: ${{ runner.environment != 'self-hosted' }}
       - name: Require a marker for large docs deletions

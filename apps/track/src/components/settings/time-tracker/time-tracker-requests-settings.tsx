@@ -121,8 +121,14 @@ export function TimeTrackerRequestsSettings({
       );
 
       if (!response.ok) {
+        if (
+          response.status === 500 &&
+          window.location.hostname === 'track.tuturuuu.com'
+        ) {
+          throw new Error(t('saveOnSharedAddress'));
+        }
         const error = (await response.json()) as { error?: string };
-        throw new Error(error.error || 'Failed to update threshold');
+        throw new Error(error.error || t('error'));
       }
     },
     onSuccess: async () => {

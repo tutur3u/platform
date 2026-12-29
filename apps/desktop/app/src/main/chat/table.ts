@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { beginAnswer } from '../engine/answers.ts';
-import type { Language } from '../../page/dates.ts';
+import type { ChatHost, Call } from './host.ts';
 import type { EngineNow, Page } from '../pages/bridge.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { type Projects, projects } from '../pages/table.ts';
@@ -14,10 +14,10 @@ import {
   send,
   shaped,
 } from './engine.ts';
-import type { KeptText, Unsent } from './kept-text.ts';
+import type { Unsent } from './kept-text.ts';
 import { isAlone, withPlaces } from './places.ts';
-import { isTurnedOff, type Preferred, withPreferred } from './preferred.ts';
-import { Reader, type Times } from './reader.ts';
+import { isTurnedOff, withPreferred } from './preferred.ts';
+import { Reader } from './reader.ts';
 import {
   aChat,
   answers,
@@ -30,6 +30,9 @@ import {
   modelList,
   type Models,
   openChat,
+  currentQuestion,
+  firstQuestion,
+  type CurrentQuestion,
   type Question,
   type Search,
   searchIndex,
@@ -44,42 +47,7 @@ import {
   YES,
 } from './words.ts';
 
-/**
- * Everything that the Chat page may ask. A page sends a name and values. The
- * path, the method and the headers are made here, and only the fields named in
- * `values.ts` come back. A new name needs a security review.
- */
-export type ChatHost = {
-  /** Null while Lumen's engine doesn't run. A restart gives another secret. */
-  engine(): EngineNow | null;
-  canAsk?(): boolean;
-  /** Starts it, because somebody opened Chat. */
-  start(): Promise<boolean>;
-  /** Only samples are shown, and nothing of them stays. */
-  samples: boolean;
-  /** False while the app is locked. */
-  isOpen(): boolean;
-  /** Whether the app's own files are still what they were. */
-  maySend(): boolean | Promise<boolean>;
-  /**
-   * A question over the window. The first button and Escape are 0. Without a
-   * window nobody can answer, so that is 0 as well. The lock closes an open
-   * question, and none opens over the lock.
-   */
-  ask(question: Asked): Promise<number>;
-  /** Read for each question, so it is the one of now. */
-  readonly language: Language;
-  /**
-   * The model that the person chose for Chat in Settings, or null for none. An
-   * app that has this offers no other one elsewhere by itself.
-   */
-  preferred?(): Preferred | null;
-  /** Text that wasn't sent. */
-  kept: KeptText;
-  /** For tests: how long silence and a round may take. */
-  times?: Times;
-};
-
+export type { ChatHost } from './host.ts';
 const KB = 1_024;
 const MB = 1_024 * KB;
 const CALLS = 16;
@@ -101,26 +69,11 @@ const isKept = (name: Name): name is KeptName =>
 /** Everything else that is asked about samples says no. */
 const WITH_SAMPLES = new Set<Name>(['chats', 'chat', 'running']);
 /** They are asked when somebody opens Chat. Looking for answers starts nothing. */
-const OPENS = new Set<Name>(['chats', 'chat', 'models']);
+const OPENS = new Set<Name>(['chats', 'chat', 'models', 'ask']);
 /** Whether it was done can only be seen by reading again. */
 const UNSURE = new Set<Name>(['newChat', 'ask', 'label', 'deleteChat']);
 
 const of = (chat: string, rest = '') => `/api/chat/${chat}${rest}`;
-
-/** One call of one page. */
-type Call = {
-  page: Page;
-  /** Who was signed in when it came. */
-  actor: string | undefined;
-  accounts: number;
-  engine: EngineNow;
-  project: string;
-  /** Throws once the page, the engine or the lock isn't what it was. */
-  still(): void;
-  /** Something may have reached the engine that changes a thing. */
-  sent: boolean;
-  signal(): AbortSignal;
-};
 
 export function createChatTable(host: ChatHost): OwnTable {
   /** The first project that a page found stays its project. */
@@ -147,11 +100,16 @@ export function createChatTable(host: ChatHost): OwnTable {
     if (!VERSIONS.includes(engine.version)) throw new Failed('other_version');
     return engine;
   };
-  const start = async () => {
+  const callers = new Set<() => boolean>();
+  const start = async (current: () => boolean) => {
     if (!host.isOpen() || host.engine()) return;
-    starting ??= host.start().finally(() => {
-      starting = null;
-    });
+    callers.add(current);
+    starting ??= host
+      .start(() => [...callers].some((live) => live()))
+      .finally(() => {
+        callers.clear();
+        starting = null;
+      });
     await starting.catch(() => false);
   };
 
@@ -232,15 +190,14 @@ export function createChatTable(host: ChatHost): OwnTable {
   const worksAlone = (call: Call) =>
     isAlone((path) => get(call, path, MB), call.still);
   const readModels = async (call: Call): Promise<Models> => {
+    if (host.preferred && (await isTurnedOff((path) => get(call, path, MB))))
+      return { models: [], more: [], usual: null };
     const answer = await get(call, '/api/models/choices', MB);
     const list = await withPlaces(
       shaped(() => modelList(answer)),
       () => worksAlone(call)
     );
     if (!host.preferred) return list;
-    // Off in Lumen counts here too: no model is offered, and none is asked.
-    if (await isTurnedOff((path) => get(call, path, MB)))
-      return { ...list, models: [], usual: null };
     return withPreferred(list, host.preferred());
   };
   /**
@@ -370,7 +327,52 @@ export function createChatTable(host: ChatHost): OwnTable {
     return found;
   };
 
-  const ask = async (call: Call, asked: Question) => {
+  // The first Send is a single trusted gesture. Resolve the destination here,
+  // then use the same checks and consent dialog as any other question.
+  const resolveQuestion = async (call: Call, input: CurrentQuestion) => {
+    const chat = await readChat(call, input.chat);
+    if (chat.page.seen !== input.seen) throw new Failed('stale');
+    const thread: Record<string, unknown> = chat.page.thread;
+    const { provider, model } = thread;
+    const previous =
+      typeof provider === 'string' && typeof model === 'string'
+        ? { provider, model }
+        : null;
+    const followsDefault = !input.picked && !previous;
+    const saved = host.preferred?.();
+    const target = input.picked ?? previous ?? saved;
+    const { models } = await readModels(call);
+    const selected = target
+      ? models.find(
+          (m) => m.provider === target.provider && m.model === target.model
+        )
+      : (models.find((m) => m.place === 'device' && m.first) ??
+        models.find((m) => m.place === 'device'));
+    if (!selected || (input.picked && selected.place !== input.picked.place))
+      throw new Failed('place_changed');
+    const search = await readSearch(call);
+    const asked: Question = {
+      chat: input.chat,
+      question: input.question,
+      seen: input.seen,
+      locale: input.locale,
+      replace: input.replace,
+      provider: selected.provider,
+      model: selected.model,
+      place: selected.place,
+      search: search.place,
+    };
+    const stillChosen = () => {
+      if (!followsDefault) return;
+      const now = host.preferred?.();
+      if (now?.provider !== saved?.provider || now?.model !== saved?.model)
+        throw new Failed('place_changed');
+    };
+    stillChosen();
+    return ask(call, asked, stillChosen);
+  };
+
+  const ask = async (call: Call, asked: Question, stillChosen?: () => void) => {
     if (!call.actor) throw new Failed('cancelled');
     hasRoom();
     let now = await checkQuestion(call, asked);
@@ -393,6 +395,7 @@ export function createChatTable(host: ChatHost): OwnTable {
     const { chat, page } = { chat: asked.chat, page: call.page };
     const reader = new Reader({ chat, run: randomUUID(), page }, host.times);
     if (host.canAsk && !host.canAsk()) throw new Failed('cancelled');
+    stillChosen?.();
     call.sent = true;
     const answer = beginAnswer(call.engine, call.project);
     const response = await stream(call, reader, {
@@ -500,6 +503,41 @@ export function createChatTable(host: ChatHost): OwnTable {
         return shaped(() => aChat(answer));
       }
       case 'ask':
+        // Consume the click before creation, even if a cold start takes seconds.
+        if (given && typeof given === 'object' && 'first' in given) {
+          const { question, locale, picked } = firstQuestion(given);
+          if (!call.actor) throw new Failed('cancelled');
+          const answer = await change(call, {
+            method: 'POST',
+            path: '/api/chat',
+            body: {},
+          });
+          const { id } = shaped(() => aChat(answer));
+          call.sent = false;
+          call.still();
+          const { page } = await readChat(call, id);
+          if (page.thread.id !== id || page.turns.length)
+            throw new Failed('stale');
+          const base = { chat: id, seen: page.seen };
+          try {
+            const result = await resolveQuestion(call, {
+              ...base,
+              question,
+              locale,
+              picked,
+              resolve: true,
+            });
+            return { ...base, ...result };
+          } catch (error) {
+            const code =
+              call.sent && !(error instanceof Declined)
+                ? 'unknown'
+                : codeFor(error);
+            return { ...base, code };
+          }
+        }
+        if (given && typeof given === 'object' && 'resolve' in given)
+          return resolveQuestion(call, currentQuestion(given));
         return ask(call, FROM_PAGE.ask(given));
       case 'join':
         return join(call, FROM_PAGE.join(given));
@@ -552,7 +590,7 @@ export function createChatTable(host: ChatHost): OwnTable {
     const { chat } = kept ?? FROM_PAGE.unsent(given);
     let project = first.get(page);
     if (!project) {
-      await start();
+      await start(isCurrent);
       project = await projectOf(page, engineNow());
     }
     // A page that is gone must not take the place of a newer text.
@@ -581,12 +619,13 @@ export function createChatTable(host: ChatHost): OwnTable {
 
   return {
     names: NAMES.map((name) => `chat.${name}`),
-    afterClick: ['chat.ask', 'chat.deleteChat'],
+    afterClick: ['chat.ask', 'chat.deleteChat', 'chat.models'],
     asks: ['chat.ask', 'chat.deleteChat'],
     async run(given, value, isCurrent, page) {
       const name = nameOf(given);
       const no = (code: string) => ({ ok: true, value: { code } }) as const;
       if (!name) return no('invalid_request');
+      const route = name === 'ask' ? page.route : undefined;
       const actor = host.kept.actor();
       const accounts = host.kept.accounts;
       if (!since.has(page))
@@ -599,16 +638,28 @@ export function createChatTable(host: ChatHost): OwnTable {
       let call: Call | null = null;
       if (counted) calls += 1;
       try {
+        if (name === 'preferred') {
+          FROM_PAGE.preferred(value);
+          if (!isCurrent()) throw new Failed('cancelled');
+          return { ok: true, value: { value: host.preferred?.() ?? null } };
+        }
         if (isKept(name)) {
           const answer = await runKept(name, value, page, isCurrent);
           return { ok: true, value: { value: answer } };
         }
-        if (OPENS.has(name) || starting) await start();
+        if (OPENS.has(name) || starting)
+          await start(
+            () =>
+              !route?.aborted &&
+              isCurrent() &&
+              actor === host.kept.actor() &&
+              accounts === host.kept.accounts
+          );
         const engine = engineNow();
         if (host.samples && !WITH_SAMPLES.has(name))
           throw new Failed('not_with_samples');
         const still = () => {
-          if (!isCurrent()) throw new Failed('cancelled');
+          if (route?.aborted || !isCurrent()) throw new Failed('cancelled');
           if (actor !== host.kept.actor() || accounts !== host.kept.accounts)
             throw new Failed('cancelled');
           const now = engineNow();

@@ -10,7 +10,9 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const GITIGNORE_PATH = path.join(ROOT_DIR, '.gitignore');
 const ROOT_PACKAGE_JSON_PATH = path.join(ROOT_DIR, 'package.json');
 const PAUSED_CLOUDFLARE_SCRIPT = 'node scripts/paused-runtimes.js migration';
-const ROOT_CLI_DEV_DEPENDENCY = 'wrangler';
+const ROOT_CLI_DEV_DEPENDENCY = 'cf';
+const HOSTED_UPLOAD_DEPENDENCY = 'wrangler';
+const CF_VERSION = '1.4.0';
 
 const REQUIRED_CLOUDFLARE_SECRET_IGNORE_RULES = [
   '.dev.vars*',
@@ -46,10 +48,15 @@ function validateCloudflareSecretIgnoreRules(gitignoreContent) {
 function validateRootPackageJson(packageJson) {
   const errors = [];
 
-  if (!packageJson.devDependencies?.[ROOT_CLI_DEV_DEPENDENCY]) {
+  if (packageJson.devDependencies?.[ROOT_CLI_DEV_DEPENDENCY] !== CF_VERSION) {
     errors.push(
-      `package.json must include ${ROOT_CLI_DEV_DEPENDENCY} as a root devDependency.`
+      `package.json must include ${ROOT_CLI_DEV_DEPENDENCY} as a root devDependency pinned to ${CF_VERSION}.`
     );
+  }
+
+  // The hosted family uploader still reconciles the emitted module bytes.
+  if (!packageJson.devDependencies?.[HOSTED_UPLOAD_DEPENDENCY]) {
+    errors.push('The hosted uploader still needs its root devDependency.');
   }
 
   for (const [scriptName, expected] of [
@@ -94,6 +101,7 @@ if (require.main === module) {
 
 module.exports = {
   GITIGNORE_PATH,
+  HOSTED_UPLOAD_DEPENDENCY,
   PAUSED_CLOUDFLARE_SCRIPT,
   ROOT_CLI_DEV_DEPENDENCY,
   ROOT_DIR,

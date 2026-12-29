@@ -20,11 +20,7 @@ import test from 'node:test';
 import { beginAnswer } from '../src/main/engine/answers.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { setLocked } from '../src/main/lock/state.ts';
-import type { Contract } from '../src/main/lumen/engine.ts';
-import {
-  createLumenService,
-  type LumenServiceHost,
-} from '../src/main/lumen/service.ts';
+import { aService } from './lumen-service-help.ts';
 import {
   aFolder,
   aProgram,
@@ -35,41 +31,6 @@ import {
 } from './lumen-help.ts';
 
 const noWindows = { skip: process.platform === 'win32', timeout: 60_000 };
-/** What the stand-in says of itself. */
-const STAND_IN: Contract = { version: '0.0.1', format: 23 };
-
-function aService(t: test.TestContext, more: Partial<LumenServiceHost> = {}) {
-  const folder = join(aFolder(t), 'Lumen');
-  const program = more.engine ?? aProgram(t);
-  const asked: { message: string; buttons: string[] }[] = [];
-  const checks = { count: 0, why: null as string | null, button: 0 };
-  const service = createLumenService({
-    folder,
-    engine: program,
-    keychain: false,
-    offline: true,
-    language: 'en',
-    contract: STAND_IN,
-    async refused() {
-      checks.count += 1;
-      return checks.why;
-    },
-    async ask(question) {
-      asked.push(question);
-      return checks.button;
-    },
-    ...more,
-  });
-  t.after(async () => {
-    setLocked(false);
-    await service.close();
-  });
-  const data = join(folder, 'data');
-  const pid = (): number =>
-    JSON.parse(readFileSync(join(data, 'lumen.pid'), 'utf8')).pid;
-  return { service, folder, data, program, asked, checks, pid };
-}
-
 test(
   'nothing starts by itself, and two calls share one engine',
   noWindows,
@@ -661,3 +622,56 @@ test(
     assert.equal(asked.length, 2);
   }
 );
+
+test(
+  'local policy and lock prevent launch, then a deliberate retry shares one start',
+  noWindows,
+  async (t) => {
+    let off = true;
+    const { service, checks, folder } = aService(t, { disabled: () => off });
+    assert.equal(await service.open(), false);
+    off = false;
+    setLocked(true);
+    assert.equal(await service.open(), false);
+    assert.equal(checks.count, 0);
+    assert.equal(existsSync(folder), false);
+    setLocked(false);
+    checks.why = 'signature';
+    assert.equal(await service.open(), false);
+    checks.why = null;
+    const start = service.open();
+    assert.equal(service.open(), start);
+    assert.equal(await start, true);
+    off = true;
+    assert.equal(service.session, null);
+    assert.equal(await service.open(), false);
+    assert.equal(await service.maySendKey(), false);
+    assert.equal(await service.maySend(), false);
+  }
+);
+
+test('only live callers can complete a pending start', noWindows, async (t) => {
+  for (const second of [false, true]) {
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const { service, folder } = aService(t, {
+      async refused() {
+        entered.resolve();
+        await resume.promise;
+        return null;
+      },
+    });
+    let first = true;
+    let other = second;
+    const one = service.open(() => first);
+    await entered.promise;
+    const two = service.open(() => other);
+    first = false;
+    resume.resolve();
+    assert.deepEqual(await Promise.all([one, two]), [second, second]);
+    other = false;
+    assert.equal(Boolean(service.session), second);
+    if (!second) assert.equal(existsSync(folder), false);
+    await service.close();
+  }
+});

@@ -87,6 +87,15 @@ vi.mock('../users/reports/group-reports-selector', () => ({
 vi.mock('./periodic-email-readiness', () => ({
   PeriodicEmailReadiness: () => null,
 }));
+vi.mock('./use-parent-app', () => ({
+  monthlyAppReport: (report: unknown) => report,
+  useParentApp: () => ({ on: false, targetOf: () => undefined }),
+}));
+vi.mock('./send-to-app', () => ({
+  canReachParent: () => false,
+  SendToApp: () => null,
+  SendToAppDialog: () => null,
+}));
 vi.mock('./periodic-report-row', () => ({
   PeriodicReportRow: (props: Record<string, unknown>) => {
     state.row(props);

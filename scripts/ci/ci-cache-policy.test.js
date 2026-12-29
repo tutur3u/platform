@@ -28,7 +28,7 @@ function listWorkflowFiles() {
 }
 
 function readStepBlocks(source) {
-  const starts = [...source.matchAll(/^\s+- (?:name|uses|run):/gmu)].map(
+  const starts = [...source.matchAll(/^\s+- (?:id|name|uses|run):/gmu)].map(
     (match) => match.index
   );
 
@@ -387,6 +387,21 @@ test('workflow remote-cache credentials stay narrow and untrusted jobs get none'
       assert.match(line, /refs\/heads\/main/u, workflowName);
     }
   }
+});
+
+test('id-first checkout steps isolate shell commands from action inputs', () => {
+  const steps = readStepBlocks(`
+      - id: reset_checkout
+        run: echo reset
+      - id: verify
+        uses: ./verify
+        with:
+          unit-command: bun run type-check:cloudflare
+  `);
+  assert.equal(steps.length, 2);
+  assert.match(steps[0], /run: echo reset/);
+  assert.doesNotMatch(steps[0], /unit-command/);
+  assert.match(steps[1], /unit-command/);
 });
 
 test('cacheable JavaScript workflow commands use the remote-cache wrapper', () => {
