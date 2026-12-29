@@ -35,6 +35,7 @@ export function lumenPage() {
         clears.add(run);
         return () => clears.delete(run);
       },
+      onSave: () => () => {},
     },
   });
   const before = new Map<string, PropertyDescriptor | undefined>();

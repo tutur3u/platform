@@ -30,6 +30,16 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'records-edit',
+    about: 'chat',
+    kind: 'new',
+    channels: ['canary'],
+    text: {
+      en: 'Add, edit and delete records in Lumen. Undo brings a deleted record back.',
+      vi: 'Thêm, sửa và xóa bản ghi trong Lumen. Nút Hoàn tác khôi phục bản ghi vừa xóa.',
+    },
+  },
+  {
     id: 'projects-manage',
     about: 'tuturuuu',
     kind: 'new',

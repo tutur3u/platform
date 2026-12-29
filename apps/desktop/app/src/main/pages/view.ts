@@ -414,6 +414,7 @@ export function createPagesView(options: {
         isBehind: () => isBehind,
         view: kind,
         page: caller,
+        isInPlace: () => !lifetime.aborted && lockTurn() === turn,
       });
       return asking.isCurrent() ? answer : refused;
     }

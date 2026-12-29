@@ -2,7 +2,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DateText } from '../../components/date-text';
 import { useI18n } from '../../i18n';
-import { type Catalogue, matches, type Summary } from './calls';
+import type { StoredRecord } from '../../types';
+import { type Catalogue, matches, type Summary, type Tell } from './calls';
 import { RecordDetail } from './detail';
 import { found } from './rows';
 import { words } from './words';
@@ -14,10 +15,14 @@ export function RecordList({
   q,
   catalogue: { collections, records },
   fail,
+  onEdit,
+  onSend,
 }: {
   q: string;
   catalogue: Catalogue;
   fail: () => void;
+  onEdit?: (item: StoredRecord) => void;
+  onSend?: () => Tell;
 }) {
   const { language, collectionName, t } = useI18n();
   const text = words[language];
@@ -139,6 +144,14 @@ export function RecordList({
           fail={fail}
           close={() => open(undefined)}
           returnFocus={() => trigger.current?.focus()}
+          onEdit={
+            onEdit &&
+            ((item) => {
+              open(undefined);
+              onEdit(item);
+            })
+          }
+          onSend={onSend}
         />
       )}
     </>

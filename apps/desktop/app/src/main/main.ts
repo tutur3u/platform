@@ -64,6 +64,7 @@ import { saveTable } from './pages/save-file.ts';
 import { askToClose, askToLeave, askToOpen } from './questions.ts';
 import { isPlainStart } from './plain-start.ts';
 import { createProjectsTable } from './projects/table.ts';
+import { createRecordChanges } from './records/changes.ts';
 import { hardenSession } from './session.ts';
 import { searchTable } from './search/table.ts';
 import { appFacts } from './settings/facts.ts';
@@ -82,6 +83,7 @@ import {
 import type { UpdateBlock } from './private-update/enrollment.ts';
 import { privateUpdates } from './no-private-update.ts';
 import { knownIdle } from './engine/answers.ts';
+import type { Question } from './engine/changes.ts';
 import { FirstStart } from './this-mac/first-start.ts';
 import { type Refusal, refusal } from './this-mac/gate.ts';
 import { messageText } from './this-mac/message-text.ts';
@@ -254,6 +256,16 @@ function tellPages(reason?: 'account'): void {
   else searchBox?.pages.changed();
 }
 
+/** Asks over the window. Zero, which is no, without one and after a lock. */
+const askOver = async (question: Question): Promise<number> => {
+  const window = appWindow?.window;
+  if (!window) return 0;
+  return whileOpen(async (signal) => {
+    const box = { ...STAY, ...question, signal };
+    return (await dialog.showMessageBox(window, box)).response;
+  }, 0);
+};
+
 /** Only an app that was built with them has them. Nothing opens yet. */
 function preparePages(mac: ThisMac): OwnPages | null {
   const apps = pagesHere();
@@ -297,6 +309,13 @@ function preparePages(mac: ThisMac): OwnPages | null {
     () => settings,
     mayStart
   );
+  // Like a read, a change may start Lumen only while its page is in front.
+  const changing = {
+    ...library,
+    start: localLibrary.start,
+    ask: askOver,
+    language: appLanguage,
+  };
   /** One list for all views. `pages/apart.ts` says which of them reaches what. */
   const host = {
     calls: createOwnCalls(
@@ -410,14 +429,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
           canAsk: () => appWindow?.acceptsQuestions?.() === true,
           isOpen: () => !isLocked(),
           maySend: async () => (await lumen?.maySend()) ?? false,
-          async ask(question) {
-            const window = appWindow?.window;
-            if (!window) return 0;
-            return whileOpen(async (signal) => {
-              const box = { ...STAY, ...question, signal };
-              return (await dialog.showMessageBox(window, box)).response;
-            }, 0);
-          },
+          ask: askOver,
           get language() {
             return appLanguage();
           },
@@ -425,16 +437,10 @@ function preparePages(mac: ThisMac): OwnPages | null {
           kept,
         }),
         ...localLibrary.tables(),
+        createRecordChanges(changing),
         createProjectsTable({
           ...passive(library),
-          async ask(question) {
-            const window = appWindow?.window;
-            if (!window) return 0;
-            return whileOpen(async (signal) => {
-              const box = { ...STAY, ...question, signal };
-              return (await dialog.showMessageBox(window, box)).response;
-            }, 0);
-          },
+          ask: askOver,
           language: appLanguage,
           save: async () => (await pages?.save()) ?? true,
           moved() {

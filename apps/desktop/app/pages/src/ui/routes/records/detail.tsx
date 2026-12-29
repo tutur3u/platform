@@ -5,14 +5,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
+import { Pencil, Trash2 } from '@tuturuuu/icons/lucide';
+import { Button } from '@tuturuuu/ui/button';
 import { useEffect, useMemo, useState } from 'react';
 import { DateText } from '../../components/date-text';
 import { SavedMarkdown } from '../../components/saved-markdown';
 import { useI18n } from '../../i18n';
+import { useIsHere } from '../../lib/use-is-here';
 import type { Collection, StoredRecord } from '../../types';
-import { detail, type Summary } from './calls';
+import { detail, removeRecord, type Summary, type Tell } from './calls';
 import { shown } from './rows';
-import { words } from './words';
+import { words, wordsFor } from './words';
 
 export function RecordDetail({
   row,
@@ -21,6 +24,8 @@ export function RecordDetail({
   fail,
   close,
   returnFocus,
+  onEdit,
+  onSend,
 }: {
   row: Summary;
   collection?: Collection;
@@ -28,10 +33,28 @@ export function RecordDetail({
   fail: () => void;
   close: () => void;
   returnFocus: () => void;
+  onEdit?: (item: StoredRecord) => void;
+  /** Called right before something is sent. */
+  onSend?: () => Tell;
 }) {
   const { language, collectionName, fieldLabel, optionLabel } = useI18n();
   const text = words[language];
   const [item, setItem] = useState<StoredRecord>();
+  const [isBusy, setIsBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const isHere = useIsHere();
+  const remove = async () => {
+    if (isBusy || !onSend) return;
+    setIsBusy(true);
+    setProblem(null);
+    const tell = onSend();
+    const made = await removeRecord(row.id);
+    setIsBusy(false);
+    if (made.code === null) return tell.removed(made.value);
+    if (made.code === 'cancelled') return;
+    if (isHere.current) setProblem(wordsFor(made.code, language));
+    else tell.failed(made.code);
+  };
   const titles = useMemo(
     () => new Map(records.map(({ id, title }) => [id, title])),
     [records]
@@ -112,6 +135,32 @@ export function RecordDetail({
           </dl>
         ) : (
           <p role="status">{text.loading}</p>
+        )}
+        {problem && (
+          <p role="alert" className="text-destructive text-sm">
+            {problem}
+          </p>
+        )}
+        {item && collection && onEdit && onSend && (
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBusy}
+              onClick={() => void remove()}
+            >
+              <Trash2 aria-hidden="true" className="size-4" />
+              {text.remove}
+            </Button>
+            <Button
+              type="button"
+              disabled={isBusy}
+              onClick={() => onEdit(item)}
+            >
+              <Pencil aria-hidden="true" className="size-4" />
+              {text.edit}
+            </Button>
+          </div>
         )}
       </DialogContent>
     </Dialog>

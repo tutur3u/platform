@@ -133,7 +133,7 @@ const isTeams = (name: string): boolean => /^team(?:\.|$)/i.test(name);
 const TO_TEAM: readonly string[] = ['apps.team', 'apps.openTeam'];
 
 /**
- * Reads of Lumen's data. Only the page of Chat reaches them, whichever other
+ * Lumen's data, read and changed. Only the page of Chat reaches it, whichever other
  * page shares its document. A new name needs a security review.
  */
 const LIBRARY = /^(?:records|graph|remembered)\./;
