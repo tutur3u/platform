@@ -120,16 +120,17 @@ test('macOS About reopens the app at Settings with the current build only', asyn
     node: versions.node,
     v8: '15.6.75.113-electron.c7ba4130c1049e77',
   });
+  const { NO_UPDATES } = await import('../src/main/updates/start.ts');
   const { appFacts } = await import('../src/main/settings/facts.ts');
   const native = { lumen: false, engine: true };
-  const chat = appFacts(null, native, ['chat'], null, true);
+  const chat = appFacts(NO_UPDATES, native, ['chat'], null, true);
   assert.equal(chat.hasLumen, false);
   assert.equal(chat.hasEngine, true);
   assert.equal(chat.engine, SOURCE.engine);
   const absent = { lumen: true, engine: false };
-  assert.equal(appFacts(null, absent, [], null, false).engine, null);
+  assert.equal(appFacts(NO_UPDATES, absent, [], null, false).engine, null);
   Object.assign(process.versions, { v8: '15.6.75.113-electron.private' });
-  assert.equal(appFacts(null, native, [], null, false).runtime.v8, null);
+  assert.equal(appFacts(NO_UPDATES, native, [], null, false).runtime.v8, null);
   BUILD.version = '0.0.1';
   const stale = await read();
   assert.equal(stale.build, null);

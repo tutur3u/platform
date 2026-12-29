@@ -13,7 +13,7 @@ import {
   saveDevice,
 } from './parent-notices';
 import { parseParentInvoice } from './parent-portal-invoices';
-import { parseParentReports } from './parent-portal-reports';
+import { parseParentDaily, parseParentReports } from './parent-portal-reports';
 import {
   type ParentHandler,
   type PortalParams,
@@ -108,7 +108,10 @@ async function readPortal(
 }
 
 async function callPrivate(
-  fn: 'read_partner_parent_reports' | 'read_partner_parent_invoice',
+  fn:
+    | 'read_partner_parent_reports'
+    | 'read_partner_parent_daily'
+    | 'read_partner_parent_invoice',
   args: Record<string, string>
 ) {
   const db = await createAdminClient({ noCookie: true });
@@ -128,15 +131,40 @@ async function readReports(
   childId: string,
   reportId?: string
 ) {
-  const { data, error } = await callPrivate('read_partner_parent_reports', {
+  const owner = {
     p_partner: partner,
     p_parent_id: parentId,
     p_child_id: childId,
-    ...(reportId ? { p_report_id: reportId } : {}),
-  });
+  };
+  const [{ data, error }, daily] = await Promise.all([
+    callPrivate('read_partner_parent_reports', {
+      ...owner,
+      ...(reportId ? { p_report_id: reportId } : {}),
+    }),
+    reportId ? null : readDaily(owner, childId),
+  ]);
   if (error) return unavailable();
   const body = parseParentReports(data, childId, reportId);
-  return body ? NextResponse.json(body) : notFound();
+  return body
+    ? NextResponse.json({ ...body, ...(daily && { daily }) })
+    : notFound();
+}
+
+/** Null when they cannot be read, so the monthly reports still open. */
+async function readDaily(owner: Record<string, string>, childId: string) {
+  try {
+    const { data, error } = await callPrivate(
+      'read_partner_parent_daily',
+      owner
+    );
+    if (error) throw error;
+    return parseParentDaily(data, childId);
+  } catch (error) {
+    console.error('Failed to read daily reports', {
+      code: (error as { code?: unknown }).code,
+    });
+    return null;
+  }
 }
 
 async function readInvoice(
@@ -160,7 +188,7 @@ async function readInvoice(
  * A route for one signed-in parent: Bearer only, with a verified session that
  * has passed the account's second step. The handler gets the parent's ID.
  */
-function parentRoute(handle: ParentHandler) {
+function parentRoute(handle: ParentHandler, { appWrite = false } = {}) {
   const authorized = withSessionAuth<PortalParams>(
     async (request, { user, supabase }, params) => {
       const token = getRequestBearerToken(request.headers);
@@ -198,7 +226,16 @@ function parentRoute(handle: ParentHandler) {
       }
       return handle(request, user.id, params);
     },
-    { rateLimit: { windowMs: 60_000, maxRequests: 60 } }
+    {
+      rateLimit: { windowMs: 60_000, maxRequests: 60 },
+      // The parent app cannot solve the browser challenge that writes ask for.
+      // These writes only mark the signed-in parent's own notices and set
+      // which account a phone's push token belongs to.
+      // Rate limits, suspensions and server reputation challenges still apply.
+      ...(appWrite && {
+        stepUpExempt: async (user) => !user.is_anonymous,
+      }),
+    }
   );
 
   return async (
@@ -249,6 +286,12 @@ export const getEasyReport = parentPortalGet('easy', 'report');
 export const getEasyInvoice = parentPortalGet('easy', 'invoice');
 
 export const listEasyNotices = parentRoute(listNotices('easy'));
-export const markEasyNoticesRead = parentRoute(markNoticesRead('easy'));
-export const saveEasyDevice = parentRoute(saveDevice('easy'));
-export const removeEasyDevice = parentRoute(removeDevice('easy'));
+export const markEasyNoticesRead = parentRoute(markNoticesRead('easy'), {
+  appWrite: true,
+});
+export const saveEasyDevice = parentRoute(saveDevice('easy'), {
+  appWrite: true,
+});
+export const removeEasyDevice = parentRoute(removeDevice('easy'), {
+  appWrite: true,
+});

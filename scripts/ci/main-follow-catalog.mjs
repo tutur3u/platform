@@ -43,6 +43,9 @@ const controlEntry = (app) => ({
 
 export const CATALOG_BY_APP = Object.freeze({
   roadmap: servingEntry('roadmap'),
+  admin: servingEntry('admin'),
+  contacts: servingEntry('contacts'),
+  track: servingEntry('track'),
   learn: servingEntry('learn'),
   teach: servingEntry('teach'),
   nova: servingEntry('nova'),

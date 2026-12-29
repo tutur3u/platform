@@ -359,25 +359,23 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
       const logged = log().length;
       const push = git(['push', ...args], clean);
       expect(push.status).not.toBe(0);
-      expect(push.stderr).toContain(
-        'changes only through squash-merged pull requests'
-      );
+      expect(push.stderr).toContain('requires scripts/ci/land-main.mjs');
       expect(log().slice(logged)).toContainEqual(
         expect.objectContaining({
           event: 'refused',
           repo: 'tutur3u/platform',
           ref: 'main',
-          code: 'pull-request-only',
+          code: 'landing-required',
         })
       );
       expect(main()).toBe(before);
       expect(remoteHas(bare, 'feat/mixed')).toBe(false);
     });
 
-    it('names the pull request way in one line', () => {
+    it('names the verified landing path in one line', () => {
       const push = git(['push', 'origin', 'HEAD:main'], clean);
       expect(push.stderr.match(/ttr git guard: .*\n/gu)).toEqual([
-        'ttr git guard: main on tutur3u/platform changes only through squash-merged pull requests; push a new branch and run gh pr create.\n',
+        'ttr git guard: main on tutur3u/platform requires scripts/ci/land-main.mjs with approved commits and exact Test and Types verdicts before main.\n',
       ]);
       expect(push.stderr).not.toContain('allow-once');
     });
@@ -592,6 +590,7 @@ echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     expect(status.status).toBe(0);
     const value = JSON.parse(status.stdout);
     expect(value).toMatchObject({
+      landingVersion: 1,
       enabled: true,
       machine: 'test-box',
       hook: { installed: true, current: true, globalActive: true },

@@ -2,25 +2,84 @@
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
 import { Announcements } from './announcements';
+import { ClassPortal } from './class-portal';
+import { MessageEditor } from './message-editor';
+import { isUnsaved, NOBODY, type OpenMessage } from './message-model';
 import { ParentPortalClient } from './parent-portal-client';
 
-/** What each family can see, and messages to all of them. */
-export function ParentPortalTabs({ wsId }: { wsId: string }) {
-  const t = useTranslations('parent-portal');
+/** What parents can see, class by class, and messages to them. */
+export function ParentPortalTabs({
+  canManage,
+  wsId,
+}: {
+  canManage: boolean;
+  wsId: string;
+}) {
   if (!CONTACTS_EDUCATION_EXTRAS) return <ParentPortalClient wsId={wsId} />;
+  // Messages go to parents of any class, so they are for managers.
+  if (!canManage) {
+    return (
+      <ClassPortal canManage={false} onMessage={() => undefined} wsId={wsId} />
+    );
+  }
+  return <PortalTabs wsId={wsId} />;
+}
+
+function PortalTabs({ wsId }: { wsId: string }) {
+  const t = useTranslations('parent-portal');
+  const [tab, setTab] = useState('families');
+  // Kept here, so a look at the classes does not lose a half-written message.
+  const [message, setMessage] = useState<OpenMessage | null>(null);
+  // Where staff asked to go while the open message has unsaved changes.
+  const [next, setNext] = useState<{ to: OpenMessage | null } | null>(null);
+  const move = (to: OpenMessage | null) => {
+    setNext(null);
+    setMessage(to);
+  };
+  const open = (to: OpenMessage | null) =>
+    message && isUnsaved(message) ? setNext({ to }) : move(to);
   return (
-    <Tabs defaultValue="families">
+    <Tabs onValueChange={setTab} value={tab}>
       <TabsList>
-        <TabsTrigger value="families">{t('families')}</TabsTrigger>
+        <TabsTrigger value="families">{t('by_class.classes')}</TabsTrigger>
         <TabsTrigger value="messages">{t('messages.tab')}</TabsTrigger>
       </TabsList>
       <TabsContent value="families">
-        <ParentPortalClient wsId={wsId} />
+        <ClassPortal
+          canManage
+          onMessage={(classId) => {
+            open({
+              id: crypto.randomUUID(),
+              revision: 0,
+              title: '',
+              body: '',
+              audience: { ...NOBODY, classIds: [classId] },
+              dirty: false,
+            });
+            setTab('messages');
+          }}
+          wsId={wsId}
+        />
       </TabsContent>
       <TabsContent value="messages">
-        <Announcements wsId={wsId} />
+        {message ? (
+          <MessageEditor
+            key={message.id}
+            leaving={next !== null}
+            message={message}
+            onChange={setMessage}
+            onClose={() => move(null)}
+            onLeave={() => move(next?.to ?? null)}
+            onOpen={open}
+            onStay={() => setNext(null)}
+            wsId={wsId}
+          />
+        ) : (
+          <Announcements onOpen={open} wsId={wsId} />
+        )}
       </TabsContent>
     </Tabs>
   );

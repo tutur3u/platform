@@ -8,7 +8,7 @@ import { TABLE } from '../pages/table.ts';
 // The surface of Shared base's EngineHost used by this page.
 type Host = {
   engine(): EngineNow | null;
-  start(): Promise<boolean>;
+  start(current?: () => boolean): Promise<boolean>;
   project(page: Page, engine: EngineNow): Promise<string>;
   isOpen(): boolean;
   turn(): () => boolean;
@@ -69,7 +69,7 @@ export function createRecordsTable(host: Host): OwnTable {
         const first = prepare(key, given);
         const before = host.engine();
         if (!before) {
-          const started = await host.start();
+          const started = await host.start(active);
           if (!active() || !started) return refused();
         }
         const engine = before ?? host.engine();

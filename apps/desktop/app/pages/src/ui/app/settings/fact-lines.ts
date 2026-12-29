@@ -15,7 +15,7 @@ declare const DESKTOP_PAGES_BUN: string;
 const pagesBun =
   typeof DESKTOP_PAGES_BUN === 'string' ? DESKTOP_PAGES_BUN : null;
 
-const CHANNELS = {
+export const CHANNELS = {
   stable: 'appAbout.stable',
   nightly: 'appAbout.nightly',
   canary: 'appAbout.canary',

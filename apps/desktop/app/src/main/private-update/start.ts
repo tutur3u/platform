@@ -1,3 +1,4 @@
+import { activity } from '../update-activity.ts';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,6 +11,8 @@ import {
   webContents,
 } from 'electron';
 import { CHANNEL } from '../../shared/news/entries.ts';
+import type { UpdateDriver, UpdateNews } from '../../shared/updates.ts';
+import { choice, selected } from './choices.ts';
 import type { AppWindow } from '../app-window.ts';
 import { BUNDLE_ID } from '../config.ts';
 import { appLanguage } from '../language.ts';
@@ -23,7 +26,13 @@ import {
 } from './enrollment.ts';
 import { latest, type Offer, ownerFeed, stillOffered } from './github.ts';
 import { cache, receive, received, source } from './receive.ts';
-import { enrollDevice, explainEnrollment, items, save } from './settings.ts';
+import {
+  checkStatus,
+  enrollDevice,
+  explainEnrollment,
+  items,
+  save,
+} from './settings.ts';
 import { awaitStartup } from './startup.ts';
 import { prepare, receipt } from './helper.ts';
 import { compatible, ID, NAME, pin, type Pin, PRODUCT } from './policy.ts';
@@ -39,13 +48,14 @@ import {
 } from './stage.ts';
 
 type Host = {
+  attach?(driver: UpdateDriver): () => void;
   menu(items: () => MenuItemConstructorOptions[]): void;
   current(): AppWindow | null;
   blocked(): UpdateBlock | false;
   refused(): Promise<string | null>;
 };
 
-async function ask(window: AppWindow, build: string) {
+async function ask(window: AppWindow, build: string, now = false) {
   const vi = appLanguage() === 'vi';
   return whileOpen(async (signal) => {
     const result = await dialog.showMessageBox(window.window, {
@@ -54,12 +64,16 @@ async function ask(window: AppWindow, build: string) {
       cancelId: 0,
       signal,
       message: vi ? 'Cập nhật Tuturuuu (Canary)?' : 'Update Tuturuuu (Canary)?',
-      detail: vi
-        ? `Ứng dụng sẽ khởi động lại với bản ${build} khi bạn ngừng làm việc.`
-        : `The app will restart with build ${build} when you’re idle.`,
+      detail: now
+        ? vi
+          ? `Khởi động lại để cài đặt bản ${build}?`
+          : `Restart to install build ${build}?`
+        : vi
+          ? `Ứng dụng sẽ khởi động lại với bản ${build} khi bạn ngừng làm việc.`
+          : `The app will restart with build ${build} when you’re idle.`,
       buttons: vi ? ['Để sau', 'Cập nhật'] : ['Later', 'Update'],
     });
-    return result.response === 1;
+    return !signal.aborted && result.response === 1;
   }, false);
 }
 
@@ -142,6 +156,18 @@ export function privateUpdates(plain: boolean, host: Host) {
   let due = 0;
   let pending: Offer | undefined;
   let error = false;
+  let notify: (() => void) | undefined;
+  let step: NonNullable<UpdateNews['failed']> = 'check';
+  let status: UpdateNews['is'] = 'idle';
+  let currentBuild: string | null = null;
+  let pendingSettings = '';
+  let enrolled = false;
+  let committing = false;
+  const ready = () =>
+    pending &&
+    pending.record.expires > Date.now() &&
+    JSON.stringify(preferences(root)) === pendingSettings &&
+    status === 'ready';
 
   let feedback: 'locked' | 'question' | 'window' | undefined;
   const enroll = () => {
@@ -196,49 +222,66 @@ export function privateUpdates(plain: boolean, host: Host) {
     Date.now() + minutes * 60000 + Math.floor(Math.random() * 60000);
 
   const refresh = () =>
-    host.menu(() =>
-      items(
-        root,
-        appLanguage() === 'vi',
-        error,
-        (prefs) => {
-          if (isLocked() || hasQuestion()) return;
-          generation++;
-          pending = undefined;
-          asked = accepted = undefined;
-          due = 0;
-          try {
-            save(root, 'switches', prefs);
-            error = false;
-          } catch {
-            error = true;
-          }
-          refresh();
-          tick();
-        },
-        enroll,
-        feedback && enrollmentMessage(feedback, appLanguage() === 'vi')
-      )
-    );
+    notify
+      ? notify()
+      : host.menu(() =>
+          items(
+            root,
+            appLanguage() === 'vi',
+            error,
+            (prefs) => {
+              if (isLocked() || hasQuestion()) return;
+              generation++;
+              pending = undefined;
+              asked = accepted = undefined;
+              due = 0;
+              try {
+                save(root, 'switches', prefs);
+                error = false;
+              } catch {
+                error = true;
+              }
+              refresh();
+              tick();
+            },
+            enroll,
+            feedback && enrollmentMessage(feedback, appLanguage() === 'vi')
+          )
+        );
 
-  const check = async () => {
+  type Intent = 'accept' | 'tick' | 'check' | 'install' | 'quit';
+  const check = async (intent: Intent): Promise<boolean | undefined> => {
+    const manual = intent === 'install' || intent === 'quit';
     const prefs = preferences(root);
-    if (error || !Object.values(prefs).some(Boolean)) return;
+    if (error || (intent === 'tick' && !Object.values(prefs).some(Boolean)))
+      return;
+    if (manual && (!ready() || (intent === 'quit' && !prefs.onQuit))) return;
     const settings = JSON.stringify(prefs);
     const started = generation;
     const unchanged = () =>
       generation === started && JSON.stringify(preferences(root)) === settings;
     if (pending && pending.record.expires <= Date.now()) pending = undefined;
-    if (Date.now() >= due) {
+    const consent = intent === 'accept' ? pending : undefined;
+    if (
+      intent === 'accept' &&
+      (!consent || status !== 'available' || settings !== pendingSettings)
+    )
+      return;
+    if (!manual && (consent || intent === 'check' || Date.now() >= due)) {
+      step = 'check';
+      status = 'checking';
       pending = undefined;
       due = deadline(15);
+      notify?.();
       try {
-        if (await host.refused()) return;
+        if (await host.refused()) throw new Error('Check refused');
         const current = await verify(live);
         if (!unchanged()) return;
         const offer = await latest(root, feed);
         if (!unchanged()) return;
+        currentBuild = String(current.TuturuuuBuild);
         save(root, 'checked', Date.now());
+        status = 'none';
         due = deadline(60);
         if (!eligible(offer.record, current.TuturuuuBuild)) return;
         const candidate = offer.record.pin;
@@ -247,20 +290,81 @@ export function privateUpdates(plain: boolean, host: Host) {
           existsSync(join(slot(root, candidate), 'attempted'))
         )
           return;
-        if (prefs.autoDownload)
+        const agreed =
+          consent &&
+          consent.authority.tip === offer.authority.tip &&
+          JSON.stringify(consent.record.pin) === JSON.stringify(candidate);
+        if (
+          !agreed &&
+          (consent ||
+            (prefs.prompt && host.attach) ||
+            !Object.values(prefs).some(Boolean))
+        ) {
+          status = 'available';
+          pending = offer;
+          pendingSettings = settings;
+          return;
+        }
+        pending = offer;
+        pendingSettings = settings;
+        if (prefs.autoDownload || agreed) {
+          step = 'download';
+          status = 'loading';
+          notify?.();
           await receive(root, current, offer, unchanged, source(feed));
+          enrolled = true;
+        }
         if (!unchanged() || offer.record.expires <= Date.now()) return;
         if (!existsSync(slot(root, candidate))) {
-          if (!received(root, candidate)) return;
-          if (prefs.autoStage)
+          if (!received(root, candidate)) {
+            status = 'available';
+            return;
+          }
+          if (prefs.autoStage || agreed) {
+            step = 'prepare';
+            status = 'preparing';
+            notify?.();
             await stage(root, current, candidate, cache(root, candidate));
+          }
         }
-        if (unchanged()) pending = offer;
+        if (unchanged() && offer.record.expires > Date.now()) {
+          pendingSettings = settings;
+          pending = offer;
+          const directoryPath = slot(root, candidate);
+          if (existsSync(directoryPath)) {
+            step = 'prepare';
+            directory(directoryPath);
+            const stored = pin(
+              read(join(directoryPath, 'manifest.json')),
+              process.arch
+            );
+            if (JSON.stringify(stored) !== JSON.stringify(candidate))
+              throw new Error('Wrong staged build');
+            compatible(
+              current,
+              await verify(join(directoryPath, NAME), candidate),
+              candidate
+            );
+            if (!unchanged()) return;
+            if (host.attach) await stillOffered(offer.authority);
+            if (!unchanged() || offer.record.expires <= Date.now()) return;
+            status = 'ready';
+          } else status = 'available';
+        }
       } finally {
         refresh();
       }
     }
-    if (!pending || (!prefs.autoInstall && !prefs.prompt)) return;
+    if (
+      intent === 'check' ||
+      intent === 'accept' ||
+      (host.attach && prefs.prompt && !manual) ||
+      !pending ||
+      settings !== pendingSettings ||
+      (!manual && !prefs.autoInstall && !prefs.prompt)
+    )
+      return;
+    step = 'install';
     const offer = pending;
     const { authority, record } = offer;
     const candidate = record.pin;
@@ -290,7 +394,7 @@ export function privateUpdates(plain: boolean, host: Host) {
         );
     const key = authority.tip + settings;
     if (!clear()) return;
-    if (prefs.prompt && accepted !== key) {
+    if (!manual && prefs.prompt && accepted !== key) {
       if (asked === key) return;
       compatible(
         await info(live),
@@ -306,7 +410,14 @@ export function privateUpdates(plain: boolean, host: Host) {
       accepted = key;
       await delay(3000);
     }
-    const idle = () => clear() && powerMonitor.getSystemIdleTime() >= 60;
+    if (
+      !host.attach &&
+      intent === 'install' &&
+      !(await ask(window, candidate.build, true))
+    )
+      return;
+    if (manual) await delay(3000);
+    const idle = () => clear() && activity.quietFor(manual ? 3 : 60);
     if (!idle() || !window.desk().ready()) return;
     if (!(await window.desk().healthy()) || !idle()) return;
     const installed = await verify(live);
@@ -348,26 +459,119 @@ export function privateUpdates(plain: boolean, host: Host) {
       await window.quitForUpdate?.(() => {
         if (!idle() || !helper.ready() || !window.desk().ready()) return false;
         app.once('quit', helper.commit);
+        committing = true;
         armed = true;
         return true;
       });
     } finally {
       if (!armed) helper.cancel();
     }
+    return armed;
   };
-  const tick = () => {
-    if (!proven || busy) return;
+  const run = async (intent: Intent) => {
+    if (
+      !proven ||
+      busy ||
+      committing ||
+      (intent !== 'tick' && (hasQuestion() || isLocked()))
+    )
+      return false;
     busy = true;
     const started = generation;
-    void check()
-      .catch(() => {
-        if (started === generation) due = deadline(15);
+    try {
+      return (await check(intent)) === true;
+    } catch {
+      if (started === generation) {
+        due = deadline(15);
         pending = undefined;
-      })
-      .finally(() => {
-        busy = false;
-      });
+        status = 'failed';
+      }
+      return false;
+    } finally {
+      busy = false;
+      notify?.();
+    }
   };
+  const tick = () => {
+    void run('tick');
+  };
+  if (host.attach) {
+    notify = host.attach({
+      read() {
+        const prefs = preferences(root);
+        const valid =
+          pending &&
+          pending.record.expires > Date.now() &&
+          pendingSettings === JSON.stringify(prefs);
+        return {
+          is:
+            (status === 'ready' || status === 'available') && !valid
+              ? 'idle'
+              : status,
+          progress: null,
+          failed: status === 'failed' ? step : null,
+          why: status === 'failed' ? 'unknown' : null,
+          canRetry: status === 'failed' && !error,
+          current: currentBuild,
+          available: valid && pending ? pending.record.pin.build : null,
+          checkedAt: checkStatus(root, Date.now()).last ?? null,
+          auto: Object.values(prefs).some(Boolean),
+          when: selected(prefs),
+          modes: ['idle', 'ask', 'quit'],
+          enrollment: enrolled ? 'enrolled' : 'unknown',
+        };
+      },
+      prefer(next) {
+        if (committing || isLocked() || hasQuestion())
+          throw new Error('Update choice unavailable');
+        save(root, 'switches', choice(next));
+        generation++;
+        pending = undefined;
+        asked = accepted = undefined;
+        due = 0;
+        status = 'idle';
+        refresh();
+        tick();
+      },
+      enroll,
+      check() {
+        void run('check');
+      },
+      retry() {
+        if (status === 'failed') void run('check');
+      },
+      accept(version) {
+        if (pending?.record.pin.build === version) void run('accept');
+      },
+      install: () => run('install'),
+    });
+    let deferredQuit = false;
+    app.prependListener('before-quit', (event) => {
+      if (
+        deferredQuit ||
+        event.defaultPrevented ||
+        committing ||
+        busy ||
+        !proven ||
+        !ready() ||
+        !preferences(root).onQuit ||
+        !host.current()?.canQuitForUpdate?.() ||
+        host.blocked()
+      )
+        return;
+      event.preventDefault();
+      deferredQuit = true;
+      void run('quit')
+        .then((armed) => {
+          // Let the ordinary quit path ask about unsaved work if updating failed.
+          if (!armed && !isLocked() && !hasQuestion() && activity.quietFor(3))
+            app.quit();
+        })
+        .finally(() => {
+          deferredQuit = false;
+        });
+    });
+  }
   refresh();
   setTimeout(
     () => {

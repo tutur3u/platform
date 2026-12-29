@@ -86,54 +86,66 @@ const workloads: readonly Workload[] = [
   },
 ];
 
-function medianMs(fn: () => void, rounds: number, innerRuns: number): number {
-  const samples: number[] = [];
-  for (let round = 0; round < rounds; round += 1) {
-    const started = performance.now();
-    for (let i = 0; i < innerRuns; i += 1) fn();
-    samples.push(performance.now() - started);
-  }
+function cpuMs(run: () => void): number {
+  const start = process.threadCpuUsage();
+  run();
+  const { user, system } = process.threadCpuUsage(start);
+  return (user + system) / 1_000;
+}
+
+function median(samples: number[]): number {
   samples.sort((a, b) => a - b);
-  return samples[Math.floor(samples.length / 2)] ?? 0;
+  return samples[Math.floor(samples.length / 2)]!;
 }
 
 describe('linear-time scanner scaling guarantees', () => {
-  it('completes all 200k-character pathological workloads within a generous bound', () => {
+  it('completes all 200k-character pathological workloads within a generous CPU budget', () => {
     const size = 200_000;
     const inputs = workloads.map((workload) => ({
       workload,
       input: workload.build(size),
     }));
-    const started = performance.now();
-    for (const { workload, input } of inputs) {
-      expect(input.length).toBeGreaterThanOrEqual(size - 8);
-      workload.run(input);
-    }
-    expect(performance.now() - started).toBeLessThan(3_000);
+    const elapsed = cpuMs(() => {
+      for (const { workload, input } of inputs) {
+        expect(input.length).toBeGreaterThanOrEqual(size - 8);
+        workload.run(input);
+      }
+    });
+    expect(elapsed).toBeLessThan(3_000);
   });
 
-  it('scales linearly per workload and overall from 50k to 100k to 200k characters', () => {
-    const sizes = [50_000, 100_000, 200_000] as const;
+  it('scales linearly per workload from 50k to 100k to 200k characters', () => {
+    for (const { name, build, run } of workloads) {
+      const small = build(50_000);
+      const medium = build(100_000);
+      const large = build(200_000);
+      const measure = (input: string) =>
+        cpuMs(() => {
+          run(input);
+          run(input);
+        });
 
-    // Warm up JIT tiers once before timing.
-    for (const workload of workloads) {
-      workload.run(workload.build(4_000));
-    }
+      // Warm up all sizes before comparing work on this thread. Other workers
+      // and time spent waiting for a CPU should not affect the ratios.
+      run(small);
+      run(medium);
+      run(large);
 
-    for (const workload of workloads) {
-      const [s50k, s100k, s200k] = sizes.map((size) => workload.build(size));
-      const t50k = medianMs(() => workload.run(s50k!), 3, 2);
-      const t100k = medianMs(() => workload.run(s100k!), 3, 2);
-      const t200k = medianMs(() => workload.run(s200k!), 3, 2);
+      const ratio100Over50 = [];
+      const ratio200Over100 = [];
+      const ratio200Over50 = [];
+      for (let round = 0; round < 5; round += 1) {
+        const t50 = measure(small);
+        const t100 = measure(medium);
+        const t200 = measure(large);
+        ratio100Over50.push(t100 / Math.max(t50, 1));
+        ratio200Over100.push(t200 / Math.max(t100, 1));
+        ratio200Over50.push(t200 / Math.max(t50, 1));
+      }
 
-      // Protect against sub-millisecond timer noise with a small denominator floor.
-      const ratio100Over50 = t100k / Math.max(t50k, 1);
-      const ratio200Over100 = t200k / Math.max(t100k, 1);
-      const ratio200Over50 = t200k / Math.max(t50k, 1);
-
-      expect(ratio100Over50, `${workload.name} 100k/50k`).toBeLessThan(4);
-      expect(ratio200Over100, `${workload.name} 200k/100k`).toBeLessThan(4);
-      expect(ratio200Over50, `${workload.name} 200k/50k`).toBeLessThan(8);
+      expect(median(ratio100Over50), `${name} 100k/50k`).toBeLessThan(4);
+      expect(median(ratio200Over100), `${name} 200k/100k`).toBeLessThan(4);
+      expect(median(ratio200Over50), `${name} 200k/50k`).toBeLessThan(8);
     }
   });
 });

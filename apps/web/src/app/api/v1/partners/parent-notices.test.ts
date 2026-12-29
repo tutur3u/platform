@@ -9,6 +9,10 @@ import { GET as list } from './easy/parent/notifications/route';
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   claims: vi.fn(),
+  options: [] as {
+    rateLimit?: unknown;
+    stepUpExempt?: (user: object) => Promise<boolean>;
+  }[],
   user: { id: '01000000-0000-4000-8000-000000000001' } as object,
 }));
 
@@ -29,16 +33,21 @@ vi.mock('@tuturuuu/utils/required-mfa-supabase-session', () => ({
 // Session admission itself is covered by parent-portal.test.ts.
 vi.mock('@/lib/api-auth', () => ({
   withSessionAuth:
-    (handle: (...args: unknown[]) => Promise<NextResponse>) =>
-    (request: NextRequest) =>
-      handle(
+    (
+      handle: (...args: unknown[]) => Promise<NextResponse>,
+      options: (typeof mocks.options)[number]
+    ) =>
+    (request: NextRequest) => {
+      mocks.options.push(options);
+      return handle(
         request,
         {
           user: mocks.user,
           supabase: { auth: { getClaims: mocks.claims } },
         },
         {}
-      ),
+      );
+    },
 }));
 
 const parent = '01000000-0000-4000-8000-000000000001';
@@ -95,6 +104,24 @@ describe('EASY parent notices', () => {
       },
       error: null,
     });
+  });
+
+  it('waives the browser challenge for the writes of the parent app only', async () => {
+    mocks.rpc.mockResolvedValue({ data: true, error: null });
+    for (const [name, handler, body] of routes) {
+      mocks.options.length = 0;
+      await handler(request(body));
+      const [options] = mocks.options;
+      expect(options?.rateLimit).toEqual({ windowMs: 60_000, maxRequests: 60 });
+      if (name === 'list') {
+        expect(options?.stepUpExempt).toBeUndefined();
+        continue;
+      }
+      expect(await options?.stepUpExempt?.({ id: parent })).toBe(true);
+      expect(
+        await options?.stepUpExempt?.({ id: parent, is_anonymous: true })
+      ).toBe(false);
+    }
   });
 
   it('lists notices of the verified parent only', async () => {

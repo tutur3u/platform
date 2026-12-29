@@ -103,7 +103,16 @@ test('About still shows the packaged engine version without its window', () => {
       node: null,
       v8: null,
     },
-    updates: null,
+    updates: {
+      update: null,
+      channels: {
+        current: 'canary',
+        choices: ['stable', 'nightly', 'canary'],
+        ready: [],
+        canOpen: false,
+        opening: null,
+      },
+    },
     hasLumen: false,
     hasEngine: true,
     models: false,

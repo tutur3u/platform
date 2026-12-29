@@ -172,7 +172,7 @@ jobs:
           node scripts/ci/check-ai-byok-cohort.mjs
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
           cache-enabled: "false"
           package-cache-enabled: "false"
       - name: Add swap for the family build

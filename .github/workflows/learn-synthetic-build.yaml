@@ -43,9 +43,9 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           curl -q -fsSL --proto '=https' --proto-redir '=https' -o node.tar.xz https://nodejs.org/dist/v24.22.0/node-v24.22.0-linux-x64.tar.xz
-          curl -q -fsSL --proto '=https' --proto-redir '=https' -o bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+          curl -q -fsSL --proto '=https' --proto-redir '=https' -o bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip
           echo 'cc2f601cee82d9a5a233302fe307abc600727035fd7d2c3a3571755989e95008  node.tar.xz' | sha256sum -c -
-          echo 'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip' | sha256sum -c -
+          echo 'a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e  bun.zip' | sha256sum -c -
           mkdir synthetic-tools
           tar -xJf node.tar.xz -C synthetic-tools --strip-components=2 node-v24.22.0-linux-x64/bin/node
           unzip -p bun.zip bun-linux-x64/bun > synthetic-tools/bun
@@ -56,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(node -v)" = v24.22.0
-          test "$(bun --version)" = 1.4.4
+          test "$(bun --version)" = 1.5.0
           bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts --filter tutur3u --filter '@tuturuuu/learn' --filter '@tuturuuu/abuse-guard'
           git diff --exit-code -- bun.lock
       - name: Build synthetic Learn output with local caching

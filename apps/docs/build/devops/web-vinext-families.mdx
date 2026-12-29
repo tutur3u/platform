@@ -199,7 +199,7 @@ The workflow:
    `HEAD` is that commit. Every job checks out `github.sha`, never an
    input-chosen commit, so no code outside the dispatched head runs with the
    default branch's Actions cache scope.
-2. Builds each family in its own job (Node from `.node-version`, Bun 1.4.4,
+2. Builds each family in its own job (Node from `.node-version`, Bun 1.5.0,
    frozen install, no caches, extra swap). It generates the build metadata
    with `PLATFORM_BUILD_ENVIRONMENT=production` and runs `build-family.sh`.
 3. Seals the build with `scripts/ci/web-vinext-seal.mjs seal`, re-verifies it

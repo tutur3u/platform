@@ -107,7 +107,7 @@ test('the native key is deterministic and changes with each toolchain dimension'
     arch: 'x64',
     node: '24.22.3',
     abi: '137',
-    bun: '1.4.4+fixture',
+    bun: '1.5.0+fixture',
   };
   const key = hashToolchain(input);
   assert.match(key, /^[0-9a-f]{64}$/u);

@@ -75,13 +75,20 @@ export async function cancelQueuedPostEmails(
   if (error) throw error;
 }
 
+interface EditScope {
+  /** Applies the reset wherever Contacts' education extras are off too. */
+  always?: boolean;
+  canApprove: boolean;
+  postId: string;
+  wsId: string;
+}
+
 /** Approval is on unless the workspace turned it off. */
 async function needsApproval(
   sbAdmin: TypedSupabaseClient,
-  wsId: string,
-  canApprove: boolean
+  { always = CONTACTS_EDUCATION_EXTRAS, canApprove, wsId }: EditScope
 ) {
-  if (!CONTACTS_EDUCATION_EXTRAS || canApprove) return false;
+  if (!always || canApprove) return false;
   const { data, error } = await sbAdmin
     .from('workspace_configs')
     .select('value')
@@ -99,10 +106,10 @@ async function needsApproval(
  */
 export async function withPostApprovalReset(
   sbAdmin: TypedSupabaseClient,
-  scope: { canApprove: boolean; postId: string; wsId: string },
+  scope: EditScope,
   patch: PostPatch
 ): Promise<Tables['user_group_posts']['Update']> {
-  if (!(await needsApproval(sbAdmin, scope.wsId, scope.canApprove))) {
+  if (!(await needsApproval(sbAdmin, scope))) {
     return patch;
   }
   const privateDb = sbAdmin.schema('private');
@@ -138,10 +145,10 @@ export async function withPostApprovalReset(
  */
 export async function withCheckApprovalReset<T extends CheckEdit>(
   sbAdmin: TypedSupabaseClient,
-  scope: { canApprove: boolean; postId: string; wsId: string },
+  scope: EditScope,
   checks: T[]
 ): Promise<Array<T & { reset_approval?: true }>> {
-  if (!(await needsApproval(sbAdmin, scope.wsId, scope.canApprove))) {
+  if (!(await needsApproval(sbAdmin, scope))) {
     return checks;
   }
   const { data, error } = await sbAdmin

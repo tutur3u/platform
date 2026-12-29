@@ -47,7 +47,7 @@ export class NoState extends Error {}
 export const modelsQuery = queryOptions({
   queryKey: ['settings-mac', 'models'],
   queryFn: async () => {
-    const answer = await models.state();
+    const answer = await ask<AiModelsState>('models.local');
     if ('code' in answer) throw new NoState(answer.code);
     return answer.value;
   },

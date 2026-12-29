@@ -117,6 +117,8 @@ test('Hive strips references before runtime and checks restored bytes before upl
   const runs = steps
     .map((step) => step.run ?? step.with?.command ?? '')
     .join('\n');
+  const dryCommand =
+    'node scripts/ci/cf-dry-worker.mjs --dry-run void "$EMITTED_CONFIG" "$RUNNER_TEMP/hive-restored-dry-run" "$SOURCE_SHA"';
   let cursor = -1;
   for (const command of [
     'bun run build:cloudflare',
@@ -128,7 +130,7 @@ test('Hive strips references before runtime and checks restored bytes before upl
     'hive-native-artifact.py verify "$restored"',
     'cmp "$RUNNER_TEMP/hive-native-artifact.json" "$RUNNER_TEMP/hive-restored.json"',
     'hive-native-artifact.py config "$restored"',
-    'deploy --dry-run --config "$EMITTED_CONFIG"',
+    dryCommand,
   ]) {
     const index = runs.indexOf(command);
     assert.ok(index > cursor, command);
@@ -136,7 +138,7 @@ test('Hive strips references before runtime and checks restored bytes before upl
   }
   const restored = steps.find((step) => step.id === 'restored');
   assert.match(restored.run, /hive-native-artifact\.py config "\$restored"/u);
-  const dryRun = steps.find((step) => step.run?.includes('deploy --dry-run'));
+  const dryRun = steps.find((step) => step.run?.includes(dryCommand));
   assert.equal(
     dryRun.env.EMITTED_CONFIG,
     '${{ steps.restored.outputs.config }}'
@@ -166,6 +168,6 @@ test('Hive qualification preserves the reviewed commands and execution policy', 
   });
   assert.equal(
     createHash('sha256').update(policy).digest('hex'),
-    '03e4a91526145b6c9e4931e7fb3311c1d6d7012d7e63b6db485e7b45491d7b19'
+    '50698b8a4238f9ff66aa0c996fb8ea78c608eb57ade277366e7539fcb7177a8a'
   );
 });

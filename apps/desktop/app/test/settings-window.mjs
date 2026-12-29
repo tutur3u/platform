@@ -51,7 +51,16 @@ async function until(probe, what, ms = 10_000) {
 let hasEngine = true;
 const facts = () => ({
   ...appFacts(
-    null,
+    {
+      update: null,
+      channels: {
+        current: 'canary',
+        choices: ['stable', 'nightly', 'canary'],
+        ready: [],
+        canOpen: false,
+        opening: null,
+      },
+    },
     { lumen: false, engine: hasEngine },
     ['notes'],
     false,

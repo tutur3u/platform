@@ -6,7 +6,7 @@ import {
   type AiModelsState,
 } from '../../src/shared/ai-models';
 import { groupsOf } from '../src/ui/app/settings/model-choice';
-import Models from '../src/ui/app/settings/models';
+import { ModelControls as Models } from '../src/ui/app/settings/models';
 import {
   freeName,
   models,

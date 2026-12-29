@@ -1,3 +1,4 @@
+import { canViewTimeRequest } from '@/lib/time-tracking/request-access';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   MAX_LONG_TEXT_LENGTH,
@@ -58,7 +59,7 @@ export async function PATCH(
     const { data: parentRequest, error: parentRequestError } = await sbAdmin
       .schema('private')
       .from('time_tracking_requests')
-      .select('id')
+      .select('id, user_id')
       .eq('id', requestId)
       .eq('workspace_id', resolvedWorkspaceId)
       .maybeSingle();
@@ -70,7 +71,14 @@ export async function PATCH(
       );
     }
 
-    if (!parentRequest) {
+    if (
+      !parentRequest ||
+      !(await canViewTimeRequest(
+        user,
+        resolvedWorkspaceId,
+        parentRequest.user_id
+      ))
+    ) {
       return NextResponse.json({ error: 'Request not found' }, { status: 404 });
     }
 
@@ -201,7 +209,7 @@ export async function DELETE(
     const { data: parentRequest, error: parentRequestError } = await sbAdmin
       .schema('private')
       .from('time_tracking_requests')
-      .select('id')
+      .select('id, user_id')
       .eq('id', requestId)
       .eq('workspace_id', resolvedWorkspaceId)
       .maybeSingle();
@@ -213,7 +221,14 @@ export async function DELETE(
       );
     }
 
-    if (!parentRequest) {
+    if (
+      !parentRequest ||
+      !(await canViewTimeRequest(
+        user,
+        resolvedWorkspaceId,
+        parentRequest.user_id
+      ))
+    ) {
       return NextResponse.json({ error: 'Request not found' }, { status: 404 });
     }
 

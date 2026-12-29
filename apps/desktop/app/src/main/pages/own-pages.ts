@@ -10,6 +10,11 @@ import { createPagesView, DRAWN_LIMIT_MS, type PagesView } from './view.ts';
 export type OwnPages = Cover & {
   /** What the bar marks while they are in front. */
   readonly item: string;
+  chatDemand(): Promise<() => boolean>;
+  startForChat(
+    current: () => boolean,
+    start: (active: () => boolean) => Promise<boolean>
+  ): Promise<boolean>;
   /** Which page is open, or null while none is. */
   readonly place: string | null;
   /** What the page in front gives to the sidebar. */
@@ -88,6 +93,13 @@ export function createOwnPages(host: {
   /** It has to forget, but was still loading. */
   let isStale = false;
   let isFront = false;
+  let epoch = 0;
+  let promotion = Promise.withResolvers<void>();
+  const leave = () => {
+    epoch++;
+    promotion.resolve();
+    promotion = Promise.withResolvers<void>();
+  };
   const { side } = host;
   /** These pages, as one that can give the list. */
   const sidePage: SidePage = {
@@ -137,6 +149,7 @@ export function createOwnPages(host: {
       toOld() {},
       moved(to) {
         if (shown !== mine || !PLACE.test(to) || to === place) return;
+        leave();
         place = to;
         news();
       },
@@ -206,6 +219,7 @@ export function createOwnPages(host: {
   };
 
   const close = async () => {
+    leave();
     const last = shown;
     clearTimeout(limit);
     shown = null;
@@ -220,11 +234,41 @@ export function createOwnPages(host: {
 
   return {
     side,
+    async startForChat(current, start) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const front = await this.chatDemand();
+        let interrupted = false;
+        const active = () => {
+          if (!current() || !front()) interrupted = true;
+          return !interrupted;
+        };
+        if (!active()) return false;
+        if (await start(active)) return true;
+        // Only renew interrupted demand, never retry an actual launch failure.
+        if (!interrupted || !current()) return false;
+      }
+      return false;
+    },
+    async chatDemand() {
+      const mine = epoch;
+      if (!isFront && !isDrawn && shown) await promotion.promise;
+      return () =>
+        epoch === mine &&
+        isFront &&
+        !isBehind &&
+        state === 'open' &&
+        itemOf(next ?? place) === 'chat';
+    },
     setShown(is) {
+      if (isFront && !is) leave();
+      const returned = is && !isFront;
       isFront = is;
+      if (is) promotion.resolve();
+      if (returned && itemOf(place) === 'chat') changed();
       tellSide();
     },
     left() {
+      leave();
       isFront = false;
       tellSide();
     },
@@ -256,8 +300,11 @@ export function createOwnPages(host: {
     },
     back: () => state === 'open' && (shown?.back() ?? false),
     setBehind(is) {
+      const returned = isBehind && !is;
+      if (!isBehind && is) leave();
       isBehind = is;
       shown?.setBehind(is);
+      if (returned && isFront && itemOf(place) === 'chat') changed();
     },
     loadAnew(item) {
       if (itemOf(place) !== item) return;
