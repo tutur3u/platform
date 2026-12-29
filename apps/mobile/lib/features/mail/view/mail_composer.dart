@@ -353,6 +353,12 @@ class _MailComposerState extends State<MailComposer> {
     });
   }
 
+  void _retainRejectedDraft() {
+    _rejectedSource = _draftId;
+    _draftId = null;
+    _dirty = true;
+  }
+
   Future<void> _send() async {
     final recipients = [
       ..._addresses(_to.text),
@@ -371,17 +377,34 @@ class _MailComposerState extends State<MailComposer> {
     await _perform(() async {
       await _save();
       try {
-        await widget.repository.send(widget.workspaceId, widget.mailboxId, {
-          ..._payload,
-          'draftId': _draftId,
-        });
+        final response = await widget.repository.send(
+          widget.workspaceId,
+          widget.mailboxId,
+          {..._payload, 'draftId': _draftId},
+        );
+        final message = response['message'];
+        final status = message is Map<String, dynamic>
+            ? message['status']
+            : null;
+        if (status == 'failed' &&
+            message is Map<String, dynamic> &&
+            message['id'] == _draftId &&
+            _draftId != null) {
+          _retainRejectedDraft();
+          throw StateError('Mail delivery rejected');
+        }
+        if (status != 'sent' && status != 'queued') {
+          throw const ApiException(
+            message: 'Mail delivery needs review',
+            statusCode: 0,
+            failureKind: ApiFailureKind.response,
+          );
+        }
       } on ApiException catch (error) {
         if (error.failureKind == ApiFailureKind.http &&
             error.statusCode == 422 &&
             error.code == 'MAIL_DELIVERY_REJECTED') {
-          _rejectedSource = _draftId;
-          _draftId = null;
-          _dirty = true;
+          _retainRejectedDraft();
         }
         rethrow;
       }
