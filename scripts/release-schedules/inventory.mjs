@@ -34,6 +34,7 @@ export const NOT_RELEASES = new Set([
   'e2e-framework-report-only.yaml',
   'e2e-smoke-report-only.yaml',
   'mail-e2e-report-only.yaml',
+  'mobile-apple-review.yaml',
   'mobile-build-ios.yaml',
   'mobile-build-macos.yaml',
   'mobile-build-windows.yaml',
