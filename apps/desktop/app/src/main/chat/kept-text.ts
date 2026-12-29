@@ -70,6 +70,14 @@ export class KeptText {
   get hasUnsent(): boolean {
     return this.#texts.size !== 0;
   }
+  /** Whether a sign-out would take a text away. */
+  get hasUnsentOfAccount(): boolean {
+    const person = this.person();
+    return [...this.#texts.values()].some(
+      (one) =>
+        one.person !== '' && (person === undefined || one.person === person)
+    );
+  }
   #loaded = false;
   #aside = false;
   #saved = true;

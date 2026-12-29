@@ -20,6 +20,7 @@ import { PinFile } from './apps/pin-file.ts';
 import { openAppIn } from './apps/calls.ts';
 import { appsTable, teamTables } from './apps/tables.ts';
 import { hasUnsent } from './chat/account.ts';
+import { guardUnsent } from './chat/unsent-question.ts';
 import { chatDisplay } from './chat/display.ts';
 import { createChatTable } from './chat/table.ts';
 import { startChoices } from './choices/start.ts';
@@ -182,7 +183,11 @@ function showWindow(initialUrl?: string): void {
   appWindow = createAppWindow({
     ...planner,
     lumen: null,
-    mayClose: async (unattended) => (await lumen?.mayClose(unattended)) ?? true,
+    mayClose: guardUnsent(
+      () => appWindow,
+      showWindow,
+      () => lumen
+    ),
     pages,
     ...{ settings, home, pins, side },
     search: searchBox,

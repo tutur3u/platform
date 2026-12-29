@@ -69,6 +69,7 @@ export function keptForAccount(host: {
 
 let unsent: KeptText | undefined;
 export const hasUnsent = () => unsent?.hasUnsent ?? false;
+export const hasUnsentOfAccount = () => unsent?.hasUnsentOfAccount ?? false;
 /** The one place for them. It outlives a page and a window. */
 export const unsentTexts = (
   host: Parameters<typeof keptForAccount>[0]

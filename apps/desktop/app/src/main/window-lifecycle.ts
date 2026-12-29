@@ -129,7 +129,7 @@ export function attachWindow(
     state.ownSaved =
       saved &&
       (await covers.mayClose()) &&
-      ((await options.mayClose?.()) ?? true);
+      ((await options.mayClose?.(false, state.quitting)) ?? true);
     state.asking = false;
     if (window.isDestroyed()) return;
     if (state.ownSaved) return window.close();
