@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(63);
+select plan(65);
 -- Accounts are created by the auth server role, which seeds platform roles through create_user_profile.
 -- Switch only when this session is not already admitted and can assume it: the local runner is non-superuser postgres.
 do $assume$
@@ -25,7 +25,10 @@ insert into public.users (id) values ('00000000-0000-4000-8000-000000009901') on
 insert into auth.mfa_factors (id,user_id,factor_type,status,created_at,updated_at) values ('00000000-0000-4000-8000-000000009904','00000000-0000-4000-8000-000000009901','totp','verified',to_timestamp(1),to_timestamp(1));
 insert into auth.sessions(id,user_id,factor_id,aal,created_at) values ('00000000-0000-4000-8000-000000009903','00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009904','aal2',to_timestamp(1));
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000009901","role":"authenticated","aal":"aal1","session_id":"00000000-0000-4000-8000-000000009903"}', true);
+update auth.mfa_factors set status = 'unverified' where id = '00000000-0000-4000-8000-000000009904';
 select ok(public.account_required_mfa_satisfied(), 'Missing policy preserves normal RLS behavior');
+update auth.mfa_factors set status = 'verified' where id = '00000000-0000-4000-8000-000000009904';
+select ok(not public.account_required_mfa_satisfied(), 'A confirmed authenticator app asks for the second step without a policy');
 update auth.users set raw_app_meta_data = '{"tuturuuu_required_mfa":{"required":true,"verifiedAfter":100}}'
 where id = '00000000-0000-4000-8000-000000009901';
 select ok(not public.account_required_mfa_satisfied(), 'Fresh server policy rejects existing AAL1 JWT');
@@ -61,7 +64,10 @@ select ok(not public.account_required_mfa_satisfied(), 'Expired mobile approval 
 update auth.users set raw_app_meta_data = '{"tuturuuu_required_mfa":null}' where id = '00000000-0000-4000-8000-000000009901';
 select ok(not public.account_required_mfa_satisfied(), 'Malformed null policy fails closed');
 update auth.users set raw_app_meta_data = '{"tuturuuu_required_mfa":{"required":false}}' where id = '00000000-0000-4000-8000-000000009901';
+select ok(not public.account_required_mfa_satisfied(), 'Disabled policy leaves the second step of a confirmed authenticator app');
+update auth.mfa_factors set status = 'unverified' where id = '00000000-0000-4000-8000-000000009904';
 select ok(public.account_required_mfa_satisfied(), 'Explicitly disabled policy is honored');
+update auth.mfa_factors set status = 'verified' where id = '00000000-0000-4000-8000-000000009904';
 select ok(not has_function_privilege('authenticated', 'public.required_mfa_enforcement_version()', 'EXECUTE'), 'Readiness probe is admin-only');
 select ok(has_function_privilege('service_role', 'public.required_mfa_enforcement_version()', 'EXECUTE'), 'Service role can probe enforcement readiness');
 -- Deparse the exact expression used by the enforcement migration on this server.
