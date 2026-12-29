@@ -35,6 +35,11 @@ export const en = {
     'Saves the records of this project as a file, without chats and original files.',
   'lumenRows.export.do': 'Export',
   'lumenRows.export.done': 'The file is saved.',
+  'lumenRows.exportAll': 'Export everything',
+  'lumenRows.exportAll.hint':
+    'Saves the records of this project, the original files and their text as one TAR file.',
+  'lumenRows.exportAll.do': 'Export All',
+  'lumenRows.exportAll.done': 'The file is saved.',
   'lumenRows.backup': 'Backup',
   'lumenRows.backup.hint':
     'Keeps a copy of this project on this Mac, without original files and Planner. The five newest copies are kept.',
@@ -91,9 +96,14 @@ export const en = {
   'lumenRows.change.disk_full':
     'There isn’t enough space there. Nothing was saved. Free up some space, then try again.',
   'lumenRows.change.not_saved':
-    'The file couldn’t be saved there. Choose another place.',
+    'The file couldn’t be saved there, so nothing was saved. Choose another place.',
   'lumenRows.change.wrong_ending':
     'The name has to end in .json. Nothing was saved. Try again.',
+  'lumenRows.change.wrong_ending_tar':
+    'The name has to end in .tar. Nothing was saved. Try again.',
+  'lumenRows.change.not_exported':
+    'The export didn’t finish, so nothing was saved. Try again.',
+  'lumenRows.change.nothingSaved': 'Nothing was saved.',
   'lumenRows.change.too_large':
     'This project is too large to export. Nothing was saved.',
   'lumenRows.change.too_many':
@@ -142,6 +152,11 @@ export const vi: Record<keyof typeof en, string> = {
     'Lưu các bản ghi của dự án này thành một tệp, không có cuộc trò chuyện và tệp gốc.',
   'lumenRows.export.do': 'Xuất',
   'lumenRows.export.done': 'Đã lưu tệp.',
+  'lumenRows.exportAll': 'Xuất toàn bộ',
+  'lumenRows.exportAll.hint':
+    'Lưu các bản ghi của dự án này, tệp gốc và nội dung chữ của chúng thành một tệp TAR.',
+  'lumenRows.exportAll.do': 'Xuất toàn bộ',
+  'lumenRows.exportAll.done': 'Đã lưu tệp.',
   'lumenRows.backup': 'Sao lưu',
   'lumenRows.backup.hint':
     'Giữ một bản sao của dự án này trên máy Mac này, không có tệp gốc và Lịch trình. Năm bản mới nhất được giữ lại.',
@@ -198,9 +213,14 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.change.disk_full':
     'Nơi đó không đủ dung lượng nên chưa lưu gì. Hãy giải phóng dung lượng rồi thử lại.',
   'lumenRows.change.not_saved':
-    'Không lưu được tệp ở nơi đó. Hãy chọn nơi khác.',
+    'Không lưu được tệp ở nơi đó nên chưa lưu gì. Hãy chọn nơi khác.',
   'lumenRows.change.wrong_ending':
     'Tên phải kết thúc bằng .json. Chưa lưu gì. Hãy thử lại.',
+  'lumenRows.change.wrong_ending_tar':
+    'Tên phải kết thúc bằng .tar. Chưa lưu gì. Hãy thử lại.',
+  'lumenRows.change.not_exported':
+    'Chưa xuất xong nên chưa lưu gì. Hãy thử lại.',
+  'lumenRows.change.nothingSaved': 'Chưa lưu gì.',
   'lumenRows.change.too_large':
     'Dự án này quá lớn để xuất. Chưa lưu gì.',
   'lumenRows.change.too_many':

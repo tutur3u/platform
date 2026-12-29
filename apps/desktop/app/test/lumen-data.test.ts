@@ -15,6 +15,7 @@ import { CONTENT, EXPORT, fixture, folder, id, No } from './lumen-data-host.ts';
 
 const NAMES = [
   'lumenData.export',
+  'lumenData.exportAll',
   'lumenData.backup',
   'lumenData.addFiles',
 ] as const;

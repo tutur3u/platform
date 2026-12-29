@@ -5,6 +5,8 @@ import { exactly, only, words } from '../pages/check.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { suggestedName, writeBeside } from '../pages/save-file.ts';
 import { addFiles, TOLD } from './add-files.ts';
+import { diskCode } from './disk.ts';
+import { exportAll } from './export-all.ts';
 import { isWholeExport } from './export-file.ts';
 import { exportName, mayBackUp, mayExport } from './words.ts';
 import { type DataHost, type Work, work } from './work.ts';
@@ -20,13 +22,6 @@ const BACKUPS_KEPT = 5;
 
 const exported = only({ content: words(EXPORT_BYTES) });
 const nothing = exactly({});
-
-/** Fixed words for what the disk said. Its own would name a folder. */
-function diskCode(error: unknown): string {
-  const { code } = (error ?? {}) as { code?: string };
-  if (code === 'ENOSPC' || code === 'EDQUOT') return 'disk_full';
-  return 'not_saved';
-}
 
 /**
  * Writes the project that is open to one file at a place that the person chose
@@ -94,6 +89,7 @@ async function backUp(host: DataHost, now: Work): Promise<null> {
 
 const RUN = {
   'lumenData.export': exportProject,
+  'lumenData.exportAll': exportAll,
   'lumenData.backup': backUp,
   'lumenData.addFiles': addFiles,
 } as const;

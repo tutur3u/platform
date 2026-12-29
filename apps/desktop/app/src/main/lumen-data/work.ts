@@ -5,6 +5,7 @@ import {
   type EngineNow,
   Failed,
   LIMIT_MS,
+  open,
   type Request,
   send,
   shaped,
@@ -31,6 +32,8 @@ export type DataHost = EngineHost & {
   open(extensions: string[]): Promise<string[] | null>;
   /** Says something that needs no answer. */
   tell(said: { message: string; detail: string }): Promise<void>;
+  /** How much the person can still write there. Null if the disk doesn’t say. */
+  free(folder: string): Promise<number | null>;
   /** Where the app keeps its own files. */
   readonly folder: string;
   /** Read for each question, so it is the one of now. */
@@ -40,6 +43,9 @@ export type DataHost = EngineHost & {
 /** Each was compared with these requests by hand. So is the next one. */
 const VERSIONS: readonly string[] = ['0.7.0'];
 const KB = 1_024;
+/** The engine gathers all records before the first part comes. */
+const FIRST_PART_MS = 5 * 60_000;
+const NEXT_PART_MS = 60_000;
 
 export type Limits = { sends?: number; takes: number; within?: number };
 
@@ -52,6 +58,11 @@ export type Work = {
   /** Throws once anything isn't what it was when the call began. */
   still(): void;
   get(path: string, limits: Limits): Promise<unknown>;
+  /**
+   * Hands on a long answer as it comes. It ends when nothing more has come for a
+   * while, so a large one may take its time.
+   */
+  read(path: string, take: (part: Uint8Array) => Promise<void>): Promise<void>;
   /**
    * Asks the app once more whether it may, and sends it once. `ready` looks right
    * before that whether what the person agreed to still holds, and throws if not.
@@ -134,6 +145,34 @@ export async function work<Value>(
       project: { id, name: project.name },
       still,
       get: (path, limits) => ask({ method: 'GET', path }, limits),
+      async read(path, take) {
+        still();
+        const late = new AbortController();
+        let timer: NodeJS.Timeout | undefined;
+        const wait = (ms: number) => {
+          timer = setTimeout(
+            () => late.abort(new DOMException('', 'TimeoutError')),
+            ms
+          );
+        };
+        try {
+          wait(FIRST_PART_MS);
+          const request = { method: 'GET', path } as const;
+          const { signal } = late;
+          const answer = await open(engine, request, id, 4 * KB, signal);
+          for await (const part of answer.body ?? []) {
+            // How long the disk takes doesn’t count.
+            clearTimeout(timer);
+            still();
+            await take(part);
+            wait(NEXT_PART_MS);
+          }
+        } finally {
+          clearTimeout(timer);
+          late.abort();
+          still();
+        }
+      },
       async change(request, limits, ready) {
         if (!(await host.maySend())) throw new Failed('unprotected');
         await ready?.();

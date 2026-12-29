@@ -7,6 +7,13 @@ const en = {
   exportBody:
     'The file holds the texts of this project’s records, and anyone who has the file can read them. Keep it somewhere safe.\n\nChats, history and the original files you added aren’t in it. Keys saved in Tuturuuu and your sign-in aren’t either. Text in a record that looks like a key is hidden.',
   exportYes: 'Choose Where to Save',
+  allTitle: (project: string) => `Export everything in “${project}”?`,
+  allBody:
+    'The file holds this project’s records, the original files you added and their text. Anyone who has the file can open all of it. Original files are saved exactly as they are, so keys or private details in them aren’t hidden. Keep the file somewhere safe.\n\nYour chats, the history, keys saved in Tuturuuu and your sign-in aren’t in it.',
+  allSize: (size: string) => `The file will be about ${size}.`,
+  allNoSize: 'Tuturuuu can’t tell yet how large the file will be.',
+  allWait:
+    'A large project takes a while. Leave Settings open until it’s done.',
   backupTitle: 'Make a backup?',
   backupYes: 'Make Backup',
   keeps: 'Tuturuuu keeps only the five newest backups of a project.',
@@ -28,6 +35,13 @@ const vi: typeof en = {
   exportBody:
     'Tệp chứa nội dung các bản ghi của dự án này, và ai có tệp đều đọc được. Hãy cất tệp ở nơi an toàn.\n\nTệp không có các cuộc trò chuyện, lịch sử và tệp gốc bạn đã thêm. Khóa đã lưu trong Tuturuuu và thông tin đăng nhập cũng không có trong đó. Đoạn chữ trông giống khóa trong bản ghi sẽ được ẩn đi.',
   exportYes: 'Chọn nơi lưu',
+  allTitle: (project) => `Xuất toàn bộ “${project}”?`,
+  allBody:
+    'Tệp chứa các bản ghi của dự án này, các tệp gốc bạn đã thêm và nội dung chữ của chúng. Ai có tệp đều mở được tất cả. Tệp gốc được lưu nguyên vẹn, nên khóa hoặc thông tin riêng tư trong đó không được ẩn đi. Hãy cất tệp ở nơi an toàn.\n\nTệp không có các cuộc trò chuyện, lịch sử, khóa đã lưu trong Tuturuuu và thông tin đăng nhập của bạn.',
+  allSize: (size) => `Tệp sẽ có dung lượng khoảng ${size}.`,
+  allNoSize: 'Tuturuuu chưa biết tệp sẽ lớn bao nhiêu.',
+  allWait:
+    'Dự án lớn sẽ mất một lúc. Hãy để cửa sổ Cài đặt mở cho đến khi xong.',
   backupTitle: 'Tạo bản sao lưu?',
   backupYes: 'Tạo bản sao lưu',
   keeps: 'Tuturuuu chỉ giữ năm bản sao lưu mới nhất của mỗi dự án.',
@@ -50,6 +64,33 @@ export function mayExport(language: Language, project: string): Question {
   return {
     message: t.exportTitle(project),
     detail: t.exportBody,
+    buttons: [t.exportYes, t.cancel],
+  };
+}
+
+/** In the units that Finder uses. */
+function sizeWords(language: Language, bytes: number): string {
+  const [unit, one] =
+    bytes >= 1e9 ? (['gigabyte', 1e9] as const) : (['megabyte', 1e6] as const);
+  const style = { style: 'unit', unit, maximumFractionDigits: 1 } as const;
+  // Never nothing, also for a project that is nearly empty.
+  return new Intl.NumberFormat(language, style).format(
+    Math.max(bytes / one, 0.1)
+  );
+}
+
+/** `size` is what the engine counted, or null if it couldn’t. */
+export function mayExportAll(
+  language: Language,
+  project: string,
+  size: number | null
+): Question {
+  const t = wordsIn(language);
+  const large =
+    size === null ? t.allNoSize : t.allSize(sizeWords(language, size));
+  return {
+    message: t.allTitle(project),
+    detail: `${t.allBody}\n\n${large} ${t.allWait}`,
     buttons: [t.exportYes, t.cancel],
   };
 }

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, beforeEach, type TestContext } from 'node:test';
 import { createLumenData } from '../src/main/lumen-data/table.ts';
 import type { Question } from '../src/main/lumen-data/work.ts';
+import { archiveOf, ENTRIES } from './lumen-archive-help.ts';
 
 /** An empty folder for each test, and the engine and the app around the calls. */
 const root = mkdtempSync(join(tmpdir(), 'lumen-data-'));
@@ -36,6 +37,11 @@ export const CONTENT = JSON.stringify(EXPORT);
 const listOf = (times: number[]) => ({
   backups: times.map((createdAt) => ({ createdAt, size: 1, name: 'hidden' })),
 });
+const counted = { originals: 3_000, media: 0, records: 500 };
+export const SPACE = {
+  ...{ app: 'lumen', counting: false },
+  count: { at: 1, bytes: 9_999, types: { ...counted, versions: 7, search: 8 } },
+};
 /** An answer of the engine that is not a yes. */
 export class No {
   readonly status: number;
@@ -62,6 +68,7 @@ export function fixture(t: TestContext) {
     yes: true,
     path: join(folder, 'Example.json') as string | null,
     times: [1_000],
+    free: 1e12 as number | null,
     chosen: null as string[] | null,
     content: CONTENT,
     /** Runs when the app reaches this step, before it is answered. */
@@ -92,10 +99,14 @@ export function fixture(t: TestContext) {
       const own = await step(name);
       if (own instanceof No)
         return Response.json({ error: own.error }, { status: own.status });
+      if (own instanceof Response) return own;
       if (own !== undefined) return Response.json(own);
       if (name === 'GET /api/workspaces') return Response.json(directory);
       if (name === 'GET /api/data/export')
         return Response.json({ fileName: 'hidden', content: state.content });
+      if (name === 'GET /api/activity/storage') return Response.json(SPACE);
+      if (name === 'GET /api/data/research-export')
+        return new Response(archiveOf(ENTRIES));
       if (name === 'GET /api/backups')
         return Response.json(listOf(state.times));
       assert.equal(name, 'POST /api/backups');
@@ -129,6 +140,10 @@ export function fixture(t: TestContext) {
     async choose(name) {
       await step(`choose ${name.replace(/\d{4}-\d\d-\d\d/, 'DAY')}`);
       return state.path;
+    },
+    async free() {
+      await step('free');
+      return state.free;
     },
     async open() {
       await step('open');

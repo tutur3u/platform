@@ -7,7 +7,12 @@ import {
 import { useI18n } from '../../i18n';
 import type { LumenChanging } from './lumen-change';
 
-const ACTIONS = ['addFiles', 'export', 'backup'] as const;
+const ACTIONS = ['addFiles', 'export', 'exportAll', 'backup'] as const;
+/** Said after a no where a person may wonder what lies on the disk now. */
+const CANCELLED: Partial<Record<(typeof ACTIONS)[number], MessageKey>> = {
+  export: 'lumenRows.change.nothingSaved',
+  exportAll: 'lumenRows.change.nothingSaved',
+};
 
 /**
  * What a person can do with the data of the project that is open. The app finds
@@ -35,6 +40,7 @@ export function DataActions({ isBusy, change }: LumenChanging) {
               if (isBusy) return;
               void change(`lumenData.${action}`, {}, {
                 done: `lumenRows.${action}.done`,
+                cancelled: CANCELLED[action],
               });
             }}
           >

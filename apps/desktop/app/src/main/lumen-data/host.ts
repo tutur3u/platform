@@ -1,3 +1,4 @@
+import { statfs } from 'node:fs/promises';
 import { app, dialog, type OpenDialogOptions } from 'electron';
 import type { AppWindow } from '../app-window.ts';
 import { chooseFile } from '../choose-file.ts';
@@ -65,6 +66,14 @@ export function dataHost(
         const box = { type: 'info' as const, message, detail, signal };
         await dialog.showMessageBox(window, box);
       }, undefined);
+    },
+    async free(folder) {
+      try {
+        const { bavail, bsize } = await statfs(folder);
+        return bavail * bsize;
+      } catch {
+        return null;
+      }
     },
     folder: app.getPath('userData'),
     get language() {

@@ -38,6 +38,7 @@ const NAMES = [
   'lumenSettings.history',
   'lumenSettings.profile',
   'lumenData.export',
+  'lumenData.exportAll',
   'lumenData.backup',
   'lumenData.addFiles',
   'memoryPreferences.learning',

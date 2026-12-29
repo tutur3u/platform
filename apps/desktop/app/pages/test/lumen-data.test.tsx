@@ -20,7 +20,7 @@ const answers = (own: unknown) => (name: string) => ({
 });
 const asked = () =>
   app.asked.filter(({ name }) => name !== 'settings.startEngine');
-const ACTIONS = ['addFiles', 'export', 'backup'] as const;
+const ACTIONS = ['addFiles', 'export', 'exportAll', 'backup'] as const;
 
 test('opening the page does nothing, and each button sends its name alone', async () => {
   for (const [language, words] of [
@@ -59,6 +59,23 @@ test('a no says nothing, and a failure says what became of it', async () => {
     if (words) expect(page.html()).toContain(words);
     expect(page.html()).not.toContain(en['lumenRows.backup.done']);
     await page.end();
+  }
+}, 20_000);
+
+test('a no to an export says that nothing was saved, and as no problem', async () => {
+  for (const [language, words] of [
+    ['en', en],
+    ['vi', vi],
+  ] as const) {
+    app.navigator.language = language;
+    for (const action of ['export', 'exportAll'] as const) {
+      app.answer = answers({ code: 'cancelled' });
+      const page = await mount(Data);
+      await page.press(words[`lumenRows.${action}.do`]);
+      expect(page.has('[role="alert"]')).toBe(false);
+      expect(page.html()).toContain(words['lumenRows.change.nothingSaved']);
+      await page.end();
+    }
   }
 }, 20_000);
 
@@ -102,6 +119,7 @@ test('every code that the app gives here has words', () => {
   for (const code of [
     ...['disk_full', 'not_saved', 'wrong_ending', 'too_large'],
     ...['changed', 'timeout', 'unprotected'],
+    ...['wrong_ending_tar', 'not_exported'],
   ])
     expect(changeWords(code) as string).toBe(`lumenRows.change.${code}`);
 });

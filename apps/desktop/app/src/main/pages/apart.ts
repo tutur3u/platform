@@ -23,6 +23,7 @@ export const SETTINGS: readonly string[] = [
   'lumenSettings.history',
   'lumenSettings.profile',
   'lumenData.export',
+  'lumenData.exportAll',
   'lumenData.backup',
   'lumenData.addFiles',
   'memoryPreferences.learning',

@@ -36,6 +36,8 @@ export function useLumenChange() {
       /** When it isn't known whether it worked. */
       unknown?: MessageKey;
       done?: MessageKey;
+      /** After a no, which is no problem. */
+      cancelled?: MessageKey;
     } = {}
   ): Promise<boolean> {
     if (busy.current) return false;
@@ -49,6 +51,7 @@ export function useLumenChange() {
     if (!code) setDone(words.done ?? null);
     else if (code === 'unknown')
       setProblem(words.unknown ?? 'lumenRows.change.unknown');
+    else if (code === 'cancelled') setDone(words.cancelled ?? null);
     else setProblem(changeWords(code));
     await client.invalidateQueries({ queryKey: LUMEN_KEY });
     busy.current = false;
