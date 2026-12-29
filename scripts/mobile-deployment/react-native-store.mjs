@@ -9,7 +9,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -112,11 +118,20 @@ export function recheckSource(env, run = execFileSync) {
   });
 }
 
-async function main() {
-  const env = process.env;
-  const recheck = () => recheckSource(env);
+const STORES = {
+  assertNewestIosBuild,
+  connectApple,
+  publishAndroid,
+  publishIos,
+  recheckSource,
+  uploadIpa,
+};
+
+/** Returns `uploaded`, or `already-present` when an earlier attempt sent it. */
+export async function deliver(env, path, stores = STORES) {
+  const recheck = () => stores.recheckSource(env);
   requireStoreDispatch(env);
-  const file = resolve(process.argv[2]);
+  const file = resolve(path);
   requireSignedFile(readFileSync(file), env.MOBILE_RN_SIGNED_SHA256);
   const number = env.MOBILE_BUILD_NUMBER;
   // One ledger number belongs to one commit, so a rerun may continue.
@@ -125,31 +140,41 @@ async function main() {
     const notes = mkdtempSync(join(tmpdir(), 'mobile-rn-notes-'));
     try {
       writeFileSync(join(notes, 'whatsnew-en-US'), NOTES);
-      await publishAndroid({ ...common, id: STORE_PACKAGE, file, notes });
+      return await stores.publishAndroid({
+        ...common,
+        id: STORE_PACKAGE,
+        file,
+        notes,
+      });
     } finally {
       rmSync(notes, { recursive: true, force: true });
     }
-  } else {
-    const { apple, appId } = await connectApple(STORE_PACKAGE);
-    const groupId = await internalGroupId(
-      apple,
-      appId,
-      env.TESTFLIGHT_INTERNAL_GROUP_NAME
-    );
-    // publishIos compares internal-only builds; this covers the Flutter ones.
-    await assertNewestIosBuild(apple, appId, number);
-    await publishIos({
-      ...common,
-      apple,
-      appId,
-      groupId,
-      upload: () => uploadIpa(file),
-    });
   }
-  console.log(
-    `Verified ${env.MOBILE_PLATFORM} internal build ${number} for ${STORE_PACKAGE}.`
+  const { apple, appId } = await stores.connectApple(STORE_PACKAGE);
+  const groupId = await internalGroupId(
+    apple,
+    appId,
+    env.TESTFLIGHT_INTERNAL_GROUP_NAME
   );
+  // publishIos compares internal-only builds; this covers the Flutter ones.
+  await stores.assertNewestIosBuild(apple, appId, number);
+  return stores.publishIos({
+    ...common,
+    apple,
+    appId,
+    groupId,
+    upload: () => stores.uploadIpa(file),
+  });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  await main();
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  const result = await deliver(process.env, process.argv[2]);
+  if (process.env.GITHUB_OUTPUT)
+    appendFileSync(process.env.GITHUB_OUTPUT, `result=${result}\n`);
+  console.log(
+    `Verified ${process.env.MOBILE_PLATFORM} internal build ${process.env.MOBILE_BUILD_NUMBER} for ${STORE_PACKAGE} (${result}).`
+  );
+}

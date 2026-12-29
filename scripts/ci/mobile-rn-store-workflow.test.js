@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 const test = require('node:test');
 const { evaluateExpression } = require('./github-expression-test-helper');
@@ -82,6 +83,7 @@ test('each mode starts only the jobs of its own app and platform', () => {
       'rn-qualify',
       'rn-compile',
       `rn-deliver-${platform}`,
+      'rn-clean-up',
     ]);
   const others = inputs.mode.options.filter((mode) => !mode.startsWith('rn_'));
   assert.deepEqual(others, [
@@ -109,7 +111,7 @@ test('each mode starts only the jobs of its own app and platform', () => {
     );
     assert.deepEqual(
       startedJobs(`rn_internal_${platform}`, { enabled: 'false' }),
-      ['rn-check-ci']
+      ['rn-check-ci', 'rn-clean-up']
     );
   }
   // Neither side waits for or reads the other.
@@ -248,11 +250,6 @@ test('the job that signs runs no package code and takes only the reported file',
       '${{ steps.signed.outputs.digest }}'
     );
     assert(stepAt(job, /sign-store\.sh/) < job.steps.indexOf(deliver));
-    const [artifact] = job.steps.filter((step) =>
-      step.uses?.startsWith('actions/upload-artifact@')
-    );
-    assert.match(artifact.with.path, /\/signed\.(?:aab|ipa)$/);
-    assert.equal(artifact.if, "always() && steps.signed.outcome == 'success'");
   }
   const android = jobs['rn-deliver-android'];
   assert.match(code(android), /verify-aab\.sh "\$file" production/);
@@ -264,8 +261,83 @@ test('the job that signs runs no package code and takes only the reported file',
   );
 });
 
+test('one app file passes between jobs and the run deletes it after every outcome', () => {
+  const uploads = reactNative.flatMap((id) =>
+    (jobs[id].steps ?? [])
+      .filter((step) => step.uses?.startsWith('actions/upload-artifact@'))
+      .map((step) => [id, step.with])
+  );
+  assert.deepEqual(
+    uploads.map(([id]) => id),
+    ['rn-compile', 'rn-deliver-android', 'rn-deliver-ios']
+  );
+  assert.equal(uploads[0][1]['retention-days'], 1);
+  for (const [id, artifact] of uploads.slice(1)) {
+    assert.equal(artifact.path, '${{ runner.temp }}/rn-receipt.json', id);
+    assert.match(artifact.name, /^rn-receipt-(android|ios)-/);
+  }
+  // Nothing else on GitHub keeps them either.
+  for (const id of reactNative)
+    assert.doesNotMatch(text(jobs[id]), /actions\/cache|gh release/);
+
+  const clean = jobs['rn-clean-up'];
+  assert.deepEqual(
+    clean.needs,
+    reactNative.filter((id) => id !== 'rn-clean-up')
+  );
+  assert.match(clean.if, /^always\(\) && /);
+  assert.deepEqual(clean.permissions, { actions: 'write', contents: 'read' });
+  for (const id of reactNative.filter((id) => id !== 'rn-clean-up'))
+    assert.notEqual(jobs[id].permissions.actions, 'write', id);
+  assert.match(code(clean), /mobile-rn-artifacts\.mjs/);
+  assert.equal(
+    clean.steps.at(-1).env.COMPILED_ARTIFACT_ID,
+    '${{ needs.rn-compile.outputs.artifact }}'
+  );
+  assert.doesNotMatch(text(clean), /continue-on-error|expected_sha/);
+  const names = readFileSync('scripts/ci/mobile-rn-artifacts.mjs', 'utf8');
+  for (const platform of platforms) {
+    assert(names.includes(`'rn-unsigned-${platform}'`));
+    const download = jobs[`rn-deliver-${platform}`].steps.find((step) =>
+      step.uses?.startsWith('actions/download-artifact@')
+    );
+    assert.equal(download.with.name, `rn-unsigned-${platform}`);
+  }
+});
+
+test('a rerun of only the failed jobs stops before it signs anything', () => {
+  assert.match(code(jobs['rn-compile']), /echo "attempt=\$GITHUB_RUN_ATTEMPT"/);
+  for (const platform of platforms) {
+    const [first] = jobs[`rn-deliver-${platform}`].steps;
+    assert.equal(
+      first.env.COMPILED_ATTEMPT,
+      '${{ needs.rn-compile.outputs.attempt }}'
+    );
+    const run = (compiled, current) =>
+      spawnSync('bash', ['-e', '-c', first.run], {
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH,
+          COMPILED_ATTEMPT: compiled,
+          GITHUB_RUN_ATTEMPT: current,
+        },
+      });
+    assert.equal(run('2', '2').status, 0);
+    for (const compiled of ['1', '']) {
+      const refused = run(compiled, '2');
+      assert.equal(refused.status, 1);
+      assert.match(
+        refused.stdout,
+        /Nothing was signed or uploaded.*Re-run all jobs/
+      );
+    }
+  }
+});
+
 test('every job works on the approved commit, and main may move on', () => {
-  for (const id of reactNative.filter((id) => jobs[id].steps)) {
+  for (const id of reactNative.filter(
+    (id) => jobs[id].steps && id !== 'rn-clean-up'
+  )) {
     const checkout = jobs[id].steps.find((step) =>
       step.uses?.startsWith('actions/checkout@')
     );

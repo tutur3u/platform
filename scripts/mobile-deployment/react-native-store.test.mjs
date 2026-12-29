@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { publishAndroid, publishIos } from './react-native-internal.mjs';
+import { receipt } from './react-native-receipt.mjs';
 import {
+  deliver,
   internalGroupId,
   recheckSource,
   requireSignedFile,
@@ -122,9 +126,9 @@ test('Play receives the public package once and a rerun does not repeat it', asy
       served.push(`${id}:${number}`);
     },
   };
-  await publishAndroid(options);
+  assert.equal(await publishAndroid(options), 'uploaded');
   assert.deepEqual(calls, ['recheck', 'upload com.tuturuuu.app.mobile']);
-  await publishAndroid(options);
+  assert.equal(await publishAndroid(options), 'already-present');
   assert.equal(calls.length, 2);
 });
 
@@ -194,12 +198,100 @@ test('a TestFlight rerun continues with the build of the first attempt', async (
       uploads++;
     },
   };
-  await publishIos({ ...options, resume: true });
+  assert.equal(
+    await publishIos({ ...options, resume: true }),
+    'already-present'
+  );
   assert.equal(uploads, 0);
   await assert.rejects(publishIos(options), /fresh/);
   // A build that external testers could receive is never continued.
   audience = 'APP_STORE_ELIGIBLE';
   await assert.rejects(publishIos({ ...options, resume: true }));
+});
+
+test('a delivery sends the checked file and stops for a newer Flutter build', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'mobile-rn-deliver-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'signed');
+  writeFileSync(file, 'signed');
+  const digest = createHash('sha256').update('signed').digest('hex');
+  const calls = [];
+  const note = (name, value) => async (options) => {
+    calls.push(name);
+    if (name.startsWith('publish')) assert.equal(options.number, '1000046');
+    return value;
+  };
+  const group = {
+    id: 'group',
+    attributes: { name: 'Team', isInternalGroup: true },
+  };
+  const stores = {
+    recheckSource() {},
+    uploadIpa() {},
+    connectApple: async () => ({
+      apple: async () => ({ data: [group] }),
+      appId: 'app',
+    }),
+    assertNewestIosBuild: async (_apple, _app, number, internalOnly) => {
+      assert.equal(number, '1000046');
+      assert(!internalOnly, 'Flutter builds are not internal-only');
+      calls.push('newest');
+    },
+    publishIos: note('publishIos', 'uploaded'),
+    publishAndroid: note('publishAndroid', 'uploaded'),
+  };
+  const ios = {
+    ...env,
+    MOBILE_RN_SIGNED_SHA256: digest,
+    TESTFLIGHT_INTERNAL_GROUP_NAME: 'Team',
+  };
+  const android = {
+    ...ios,
+    MOBILE_PLATFORM: 'android',
+    MOBILE_MODE: 'rn_internal_android',
+  };
+  assert.equal(await deliver(ios, file, stores), 'uploaded');
+  assert.deepEqual(calls.splice(0), ['newest', 'publishIos']);
+  assert.equal(await deliver(android, file, stores), 'uploaded');
+  assert.deepEqual(calls.splice(0), ['publishAndroid']);
+
+  for (const platform of [ios, android])
+    for (const other of ['0'.repeat(64), undefined])
+      await assert.rejects(
+        deliver({ ...platform, MOBILE_RN_SIGNED_SHA256: other }, file, stores)
+      );
+  assert.deepEqual(calls, [], 'another file reaches no store');
+  await assert.rejects(
+    deliver(ios, file, {
+      ...stores,
+      assertNewestIosBuild: async () => {
+        throw Error('newer build');
+      },
+    }),
+    /newer build/
+  );
+  assert.deepEqual(calls, []);
+});
+
+test('the receipt says what happened and never claims an unconfirmed upload', () => {
+  const values = {
+    ...env,
+    GITHUB_RUN_ID: '77',
+    GITHUB_RUN_ATTEMPT: '2',
+    MOBILE_RN_COMPILED_SHA256: '1'.repeat(64),
+    MOBILE_RN_SIGNED_SHA256: '2'.repeat(64),
+    MOBILE_RN_CERTIFICATE_SHA256: '3'.repeat(64),
+  };
+  const result = (overrides) => receipt({ ...values, ...overrides }).result;
+  assert.equal(result({ DELIVERY_RESULT: 'uploaded' }), 'uploaded');
+  assert.equal(
+    result({ DELIVERY_RESULT: 'already-present' }),
+    'already-present'
+  );
+  assert.equal(result({ DELIVERY_RESULT: '' }), 'unconfirmed');
+  assert.equal(result({ MOBILE_RN_UPLOAD: 'false' }), 'prepared');
+  assert.throws(() => result({ DELIVERY_RESULT: 'other' }));
+  assert.throws(() => result({ MOBILE_RN_SIGNED_SHA256: '' }));
 });
 
 test('no delivery code can name another track or an external audience', () => {

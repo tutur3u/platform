@@ -112,7 +112,7 @@ const CONTRACT_TESTS = [
   {
     file: 'scripts/mobile-deployment/react-native-store.test.mjs',
     inputs: [
-      /^scripts\/mobile-deployment\/(?:react-native-store|react-native-internal|play-beta|verify-store|build-test-notes)\.mjs$/,
+      /^scripts\/mobile-deployment\/(?:react-native-store|react-native-receipt|react-native-internal|play-beta|verify-store|build-test-notes)\.mjs$/,
       /^scripts\/(?:app-version\/(?:allocate|ledger)|ci\/workflow-release-admission)\.mjs$/,
     ],
   },

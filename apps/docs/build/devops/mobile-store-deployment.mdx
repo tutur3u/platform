@@ -117,6 +117,10 @@ there.
 - The profile lists exactly one certificate, the vault's distribution
   certificate. `distribution/identity.json` pins the team and the certificate's
   SHA-256. Renewing the certificate needs a reviewed change of that value.
+- The Android upload certificate is checked the same way once
+  `androidUploadCertificateSha256` is set there. The receipt shows the
+  fingerprint that signed the build; compare it with the upload certificate in
+  Play Console before setting it.
 - Repository variables `PRODUCTION_SUPABASE_URL`,
   `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
   equal the reviewed values in `distribution/identity.json`.
@@ -126,20 +130,26 @@ there.
 ### Run it
 
 1. Dispatch from `main` with `mode`, the full `expected_sha` and `upload` off.
-   The run ends with a signed, checked file in the artifact `rn-signed-android`
-   or `rn-signed-ios` and writes to no store. It does reserve a build number.
+   The run compiles, signs and checks the app and writes to no store. It proves
+   that this commit can be delivered and reserves its build number. It leaves a
+   receipt, not an app file.
 2. Dispatch again with the same `expected_sha` and `upload` on. iPhone also
    needs the exact name in `internal_group`. The commit keeps its build number
-   and version. The run builds the commit again, delivers it and waits until the
-   store shows it to the internal testers.
+   and version. The run compiles and signs the commit again, delivers that file
+   and waits until the store shows it to the internal testers. Its checksum
+   differs from the one of the first run.
 3. Install from the tester link and check the start, sign-in and an update over
    an installed Flutter build. The run does not open the app.
 
 `main` may move on between and during the runs. The commit must be on `main`,
 still belong to it at each check, and have its release checks green. A run
-started while those checks are running waits up to 45 minutes for them. Rerun
-failed jobs after an interrupted delivery: a build the store already holds is
-not uploaded twice.
+started while those checks are running waits up to 45 minutes for them.
+
+After a failed or interrupted run, choose **Re-run all jobs**, or dispatch again.
+**Re-run failed jobs** stops with "Rerun all jobs", because the compiled file of
+the earlier attempt is deleted. Nothing depends on that file: the ledger returns
+the same number for the same commit, and a build the store already holds under
+that number is confirmed and assigned but not uploaded again.
 
 | Job            | Does                                                                             | Has keys |
 | -------------- | -------------------------------------------------------------------------------- | -------- |
@@ -148,6 +158,7 @@ not uploaded twice.
 | `rn-qualify`   | Runs the mobile suite and the delivery guards                                    | no       |
 | `rn-compile`   | Compiles without signing and reports the file's SHA-256                          | no       |
 | `rn-deliver-*` | Compares that SHA-256, signs, checks and, with `upload`, delivers                | yes      |
+| `rn-clean-up`  | Deletes the app files from GitHub and reads back that none is listed             | no       |
 
 The delivery job installs no package and runs no package code. It checks the
 identity, version, servers, permissions and rights against the reviewed values.
@@ -158,8 +169,15 @@ that has expired, is not an App Store profile, or belongs to another app or
 certificate. The app signs with fewer rights than the profile grants. Add a
 right to `check-app-rights.js` only together with the feature that uses it.
 
-Anyone signed in to GitHub can download the artifacts. The iPhone file contains
-its provisioning profile and with it the team name and the public certificate.
+Anyone signed in to GitHub can download artifacts of this repository, so no app
+file is kept there. The signed app never becomes an artifact. The unsigned one
+passes from the compile job to the delivery job and is deleted when the run
+ends, also when it fails, is cancelled or has `upload` off. A red `rn-clean-up`
+means a file may still be listed: rerun that job, or delete the file on the run
+page. It expires after one day in any case. The artifact
+`rn-receipt-<platform>-<attempt>` stays for 90 days with the commit, number,
+checksums, certificate fingerprint and store result.
+
 The vault's audit log shows the commit the run was started from, which can be
 newer than `expected_sha`.
 
@@ -177,6 +195,7 @@ newer than `expected_sha`.
 
 Regression coverage: `scripts/ci/mobile-rn-store-workflow.test.js`,
 `scripts/ci/mobile-rn-store-scripts.test.js`,
+`scripts/ci/mobile-rn-artifacts.test.mjs`,
 `scripts/mobile-deployment/react-native-store.test.mjs` and
 `scripts/app-version/react-native-ledger.test.mjs`. They use synthetic keys and
 store responses.
@@ -254,9 +273,10 @@ release gates; passing crypto tests alone does not verify a mobile release.
 Each store release uses one protected CI token and a GitHub OIDC identity. The
 vault allows one Android bundle fetch per workflow run. It allows two iOS
 fetches: the shared preflight reads App Store Connect release metadata, then
-the macOS job retrieves signing assets. Further requests in the same run and
-attempt receive `replay_detected`. If the macOS fetch returns HTTP 401 after a
-successful preflight, check the vault replay policy before rerunning the job.
+the macOS job retrieves signing assets. In `rn_internal_ios` the first fetch
+signs the app and the second, only with `upload` on, delivers it. Further
+requests in the same run and attempt receive `replay_detected`. If the macOS
+fetch returns HTTP 401 after a successful preflight, check the vault replay policy before rerunning the job.
 
 The bundle endpoint accepts an OIDC token only when every claim matches a
 `main` release dispatch of the deployment workflow:

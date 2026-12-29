@@ -132,7 +132,8 @@ export async function publishIos({
       attached.every((item) => item.id === groupId),
       'Unexpected recipient group'
     );
-    if (attached.length && ready) return;
+    if (attached.length && ready)
+      return uploaded ? 'already-present' : 'uploaded';
     if (!assigned && !attached.length) {
       recheck();
       await assignBetaGroup(apple, build.id, group);
@@ -153,7 +154,7 @@ export async function publishAndroid({
   resume = false,
 }) {
   const uploaded = await present(number, id);
-  if (resume && uploaded === true) return;
+  if (resume && uploaded === true) return 'already-present';
   assert.equal(uploaded, false, 'Use a fresh Play build number');
   recheck();
   await upload(number, file, notes, id, recheck);
@@ -162,6 +163,7 @@ export async function publishAndroid({
     true,
     'Play did not confirm the internal release'
   );
+  return 'uploaded';
 }
 
 export function uploadIpa(file, env = process.env) {

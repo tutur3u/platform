@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
+const { createHash, X509Certificate } = require('node:crypto');
 const {
   chmodSync,
   cpSync,
@@ -324,14 +324,14 @@ with zipfile.ZipFile(sys.argv[1], "w") as out:
     { stdio: 'ignore' }
   );
   const play = join(secrets, 'play.json');
-  const sign = (overrides = {}) => {
+  const sign = (overrides = {}, cwd = app) => {
     rmSync(join(out, 'signed.aab'), { force: true });
     writeFileSync(play, '{"fixture":"play"}');
     return spawnSync(
       'bash',
       ['distribution/sign-store.sh', 'android', number],
       {
-        cwd: app,
+        cwd,
         encoding: 'utf8',
         env: {
           ...env,
@@ -364,6 +364,28 @@ with zipfile.ZipFile(sys.argv[1], "w") as out:
     'utf8'
   );
   assert.match(certificate, /^-----BEGIN CERTIFICATE-----/);
+
+  const signer = readFileSync(
+    join(env.MOBILE_RN_BUILD_DIR, 'certificate.sha256'),
+    'utf8'
+  ).trim();
+  const x509 = new X509Certificate(certificate);
+  assert.equal(signer, x509.fingerprint256.replaceAll(':', '').toLowerCase());
+  const copy = copyScripts(dir);
+  const pinnedTo = (value) => {
+    const changed = structuredClone(identity);
+    changed.flavors.production.androidUploadCertificateSha256 = value;
+    writeFileSync(
+      join(copy, 'distribution/identity.json'),
+      JSON.stringify(changed)
+    );
+    return sign({}, copy);
+  };
+  const other = pinnedTo('0'.repeat(64));
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /not the reviewed one/);
+  const reviewed = pinnedTo(signer);
+  assert.equal(reviewed.status, 0, reviewed.stderr);
 
   assert.equal(sign({ MOBILE_RN_UPLOAD: 'true' }).status, 0);
   assert(existsSync(kept));

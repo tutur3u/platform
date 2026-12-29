@@ -47,11 +47,17 @@ case "$platform" in
       openssl pkey 2> /dev/null)" || fail "the upload key could not be read"
     certificate="$(openssl pkcs12 -in "$work/upload.p12" -nokeys -clcerts -passin env:MOBILE_RN_TRANSFER_PASSWORD 2> /dev/null |
       openssl x509 2> /dev/null)" || fail "the upload certificate could not be read"
+    fingerprint="$(openssl x509 -outform DER <<< "$certificate" | shasum -a 256 | cut -d ' ' -f 1)"
+    [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]] || fail "the upload certificate could not be read"
+    # Checked as soon as identity.json names the certificate Play registered.
+    pinned="$(identity androidUploadCertificateSha256)"
+    [ -z "$pinned" ] || [ "$fingerprint" = "$pinned" ] || fail "the upload certificate is not the reviewed one"
     unset MOBILE_RN_TRANSFER_PASSWORD "${!ANDROID_KEYSTORE_@}" "${!GOOGLE_PLAY_@}"
     MOBILE_RN_ANDROID_UPLOAD_KEY="$key" MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE="$certificate" \
       bash distribution/build-android.sh sign production "$number"
     # Public, for the check that runs without the key.
     printf '%s\n' "$certificate" > "$MOBILE_RN_BUILD_DIR/upload-certificate.pem"
+    printf '%s\n' "$fingerprint" > "$MOBILE_RN_BUILD_DIR/certificate.sha256"
     ;;
   ios)
     : "${APPLE_DISTRIBUTION_CERTIFICATE_P12_PATH:?}" "${APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD:?}"
@@ -74,6 +80,8 @@ case "$platform" in
     unset "${!APPLE_@}"
     MOBILE_RN_APPLE_DISTRIBUTION_KEY="$key" MOBILE_RN_APPLE_CERTIFICATE="$certificate" \
       MOBILE_RN_APPLE_TEAM_ID="$team" bash distribution/build-ios.sh sign production "$number"
+    mkdir -p "$MOBILE_RN_BUILD_DIR"
+    sha256 "$work/certificate.cer" > "$MOBILE_RN_BUILD_DIR/certificate.sha256"
     ;;
   *) fail "unknown platform $platform" ;;
 esac
