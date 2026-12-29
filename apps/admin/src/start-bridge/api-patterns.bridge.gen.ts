@@ -216,6 +216,7 @@ export const appApiPatterns = [
   "/api/v1/infrastructure/rate-limits/live-usage",
   "/api/v1/infrastructure/rate-limits/rules/[ruleId]",
   "/api/v1/infrastructure/rate-limits/workspace-secrets",
+  "/api/v1/infrastructure/release-schedules",
   "/api/v1/infrastructure/resolve-workspace-id",
   "/api/v1/infrastructure/review-accounts",
   "/api/v1/infrastructure/review-accounts/[userId]",
