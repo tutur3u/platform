@@ -22,7 +22,7 @@ import {
 } from './class-model';
 
 const GRID =
-  'grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]';
+  'grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]';
 
 /** Stable across siblings and a student's second parent. */
 export const familyKey = (family: ClassFamily) =>
@@ -47,7 +47,8 @@ export function ClassView({
   /** Opens one student's items, or a whole column without a student. */
   onOpen: (group: Group, family?: ClassFamily) => void;
   onTick: (picks: Choice[], on: boolean) => void;
-  onVerify: (family: ClassFamily) => void;
+  /** Only for staff who manage parents. */
+  onVerify?: (family: ClassFamily) => void;
   ticks: Ticks;
 }) {
   const t = useTranslations('parent-portal');
@@ -153,7 +154,7 @@ export function ClassView({
                 {t(`by_class.reason.${linkOf(family) as 'verify'}`)}
               </p>
             </div>
-            {linkOf(family) === 'verify' && (
+            {onVerify && linkOf(family) === 'verify' && (
               <Button
                 disabled={disabled}
                 onClick={() => onVerify(family)}
@@ -227,7 +228,7 @@ function Cell({
 }) {
   const t = useTranslations('parent-portal');
   const items = shownItems(family, filters, group);
-  const pending = group === 'report' ? shownPending(family, filters).length : 0;
+  const pending = shownPending(family, filters, group).length;
   const picks = sendable([family], filters, group);
   const waiting = waitingCount(picks, ticks);
   const on = picks.filter(({ item }) => isTicked(family, item, ticks)).length;

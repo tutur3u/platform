@@ -24,7 +24,7 @@ const notices = z.strictObject({
       z.discriminatedUnion('kind', [
         z.strictObject({
           ...common,
-          kind: z.enum(['report', 'grade', 'invoice']),
+          kind: z.enum(['report', 'daily', 'grade', 'invoice']),
           /** True when every item was already shared and has been corrected. */
           updated: z.boolean(),
           childId: z.uuid(),

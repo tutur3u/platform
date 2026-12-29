@@ -12,7 +12,7 @@ import {
   parseReport,
   parseReports,
   type Report,
-  type ReportSummary,
+  type ReportLists,
 } from './reports';
 import type { Language } from '../l10n/strings';
 import { type Fetch, OfflineError, send } from './request';
@@ -100,17 +100,17 @@ export class ParentApi {
     return detail;
   }
 
-  /** Published reports of one child, newest period first. */
-  async reports(childId: string): Promise<ReportSummary[]> {
+  /** Monthly and daily reports of one child, newest first. */
+  async reports(childId: string): Promise<ReportLists> {
     if (!uuid.test(childId)) throw new ApiError('invalidRequest');
-    const { child, reports } = await this.get(
+    const { child, daily, reports } = await this.get(
       `${CHILDREN_PATH}/${childId}/reports`,
       parseReports
     );
     if (child.id.toLowerCase() !== childId.toLowerCase()) {
       throw new ApiError('malformed');
     }
-    return reports;
+    return { daily, reports };
   }
 
   /** One report with its class records. */

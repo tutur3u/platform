@@ -302,6 +302,7 @@ describe('staff parent portal class records', () => {
         p_include_scores: false,
         p_include_posts: true,
         p_include_attendance: false,
+        p_group_ids: null,
       }
     );
   });

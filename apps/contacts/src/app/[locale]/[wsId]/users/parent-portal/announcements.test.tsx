@@ -171,7 +171,7 @@ const confirm = () => {
   );
 };
 async function start(open?: string) {
-  renderWithClient(<ParentPortalTabs wsId={wsId} />);
+  renderWithClient(<ParentPortalTabs canManage wsId={wsId} />);
   press('messages.tab');
   if (open) fireEvent.click(await screen.findByRole('button', { name: open }));
 }
@@ -285,7 +285,7 @@ describe('messages to parents', () => {
   });
 
   it('starts from a class, and asks before dropping what was written', async () => {
-    renderWithClient(<ParentPortalTabs wsId={wsId} />);
+    renderWithClient(<ParentPortalTabs canManage wsId={wsId} />);
     press('message Math');
     expect((await box('Math')).checked).toBe(true);
     type('messages.title', 'Trip');

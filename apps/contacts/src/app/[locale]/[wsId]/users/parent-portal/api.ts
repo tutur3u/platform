@@ -32,7 +32,12 @@ export type ParentPortalUsage = {
   invoicesMax: number;
 };
 
-export type ParentPortalItemKind = 'report' | 'attempt' | 'metric' | 'invoice';
+export type ParentPortalItemKind =
+  | 'report'
+  | 'daily'
+  | 'attempt'
+  | 'metric'
+  | 'invoice';
 
 export type ParentPortalPreviewItem = {
   kind: ParentPortalItemKind;
@@ -277,6 +282,18 @@ export function previewParentPortalReportRecords(
 ) {
   return api.json<ParentPortalReportRecords>(
     `${base(wsId)}/${encodePathSegment(verificationId)}/reports/${encodePathSegment(reportId)}`,
+    { cache: 'no-store' }
+  );
+}
+
+/** What the family reads in one daily report. */
+export function previewParentPortalDaily(
+  wsId: string,
+  verificationId: string,
+  postId: string
+) {
+  return api.json<ParentPortalLesson>(
+    `${base(wsId)}/${encodePathSegment(verificationId)}/daily/${encodePathSegment(postId)}`,
     { cache: 'no-store' }
   );
 }

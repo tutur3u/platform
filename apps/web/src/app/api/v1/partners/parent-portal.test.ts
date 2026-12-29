@@ -386,14 +386,50 @@ describe('EASY parent reads', () => {
       data: { child, reports: [] },
       error: null,
     });
+    const daily = {
+      id: reportId,
+      className: 'Math',
+      publishedAt: '2026-01-01T00:00:00+00:00',
+      lesson: {
+        date: '2026-01-01',
+        title: 'Unit 3',
+        summary: 'We read a story.',
+        status: null,
+        feedback: null,
+        homework: [],
+        homeworkCompleted: true,
+      },
+    };
+    mocks.rpc.mockResolvedValueOnce({
+      data: { child, daily: [daily] },
+      error: null,
+    });
     const listed = await load();
     expect(listed.status).toBe(200);
     expect(listed.headers.get('cache-control')).toBe('private, no-store');
-    expect(mocks.rpc).toHaveBeenLastCalledWith('read_partner_parent_reports', {
+    expect(await listed.json()).toEqual({ child, reports: [], daily: [daily] });
+    const owner = {
       p_partner: 'easy',
       p_parent_id: parent,
       p_child_id: child.id,
-    });
+    };
+    expect(mocks.rpc.mock.calls.slice(-2)).toEqual([
+      ['read_partner_parent_reports', owner],
+      ['read_partner_parent_daily', owner],
+    ]);
+
+    // Daily reports that cannot be read leave the monthly ones.
+    for (const answer of [
+      { data: null, error: { code: 'PGRST202' } },
+      { data: { child, daily: [{ ...daily, email: 'x' }] }, error: null },
+    ]) {
+      mocks.rpc.mockResolvedValueOnce({
+        data: { child, reports: [] },
+        error: null,
+      });
+      mocks.rpc.mockResolvedValueOnce(answer);
+      expect(await (await load()).json()).toEqual({ child, reports: [] });
+    }
 
     mocks.rpc.mockResolvedValueOnce({
       data: { child, report: null },

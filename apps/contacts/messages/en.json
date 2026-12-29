@@ -4010,11 +4010,12 @@
       "attempt": "Test score",
       "invoice": "Invoice",
       "metric": "Gradebook mark",
-      "report": "Monthly report"
+      "report": "Monthly report",
+      "daily": "Daily report"
     },
     "loading": "Loading…",
     "next_page": "Next",
-    "no_access_description": "You need permission to manage contacts and view their private information, and to view reports, scores or invoices.",
+    "no_access_description": "You need permission to send reports by email, or to manage contacts and view their private information. You also need to view reports, daily reports, scores or invoices.",
     "no_access_title": "You can't manage the parent portal",
     "no_families": "No guardian has an accepted link in this workspace yet.",
     "no_items": "Nothing can be shared with this family yet.",
@@ -4261,7 +4262,8 @@
         "sent": "Sent",
         "seen": "Seen",
         "withdrawn": "Withdrawn",
-        "unavailable": "Hidden from parents"
+        "unavailable": "Hidden from parents",
+        "approved": "Approved reports"
       },
       "link": {
         "label": "Parent",
@@ -4278,9 +4280,10 @@
         "held": "Something held back"
       },
       "group": {
-        "report": "Reports",
+        "report": "Monthly reports",
         "mark": "Marks",
-        "invoice": "Invoices"
+        "invoice": "Invoices",
+        "daily": "Daily reports"
       },
       "tab": "{group} ({count})",
       "choose_all_classes": "Choose all classes",
@@ -4308,7 +4311,6 @@
       "section_waiting": "{count, plural, one {Waiting: 1 student} other {Waiting: # students}}",
       "section_unreached": "{count, plural, one {Parent not reached: 1 student} other {Parent not reached: # students}}",
       "section_done": "{count, plural, one {Up to date: 1 student} other {Up to date: # students}}",
-      "pending_hint": "Approve this report before sending it.",
       "chosen": "{count, plural, =0 {Nothing chosen} other {# chosen}}",
       "stop_sharing": "Stop sharing",
       "hidden": "{count, plural, one {1 item is hidden by the filters.} other {# items are hidden by the filters.}}",
@@ -4335,7 +4337,11 @@
         "ineligible": "can't be shared with now",
         "pending": "{count, plural, one {1 report not approved} other {# reports not approved}}",
         "full": "{count, plural, one {1 item over the 50-item limit} other {# items over the 50-item limit}}",
-        "unticked": "{count, plural, one {1 item you left out} other {# items you left out}}"
+        "unticked": "{count, plural, one {1 item you left out} other {# items you left out}}",
+        "rejected": "{count, plural, one {1 report rejected} other {# reports rejected}}",
+        "generating": "{count, plural, one {1 report still being written} other {# reports still being written}}",
+        "unfinished": "{count, plural, one {1 report without a comment} other {# reports without a comment}}",
+        "not_ticked": "{count, plural, one {homework not marked for 1 day} other {homework not marked for # days}}"
       },
       "refusal": {
         "preview_stale": "something changed; check it and send again",
@@ -4357,7 +4363,88 @@
       "verify_yes": "Yes, verify",
       "stop_title": "Stop sharing {child} with {parent}?",
       "stop_hint": "They lose access to everything already sent.",
-      "message_class": "Message this class"
+      "message_class": "Message this class",
+      "blocked": {
+        "pending": {
+          "label": "Not approved",
+          "hint": "Approve this report in Reports before sending it."
+        },
+        "rejected": {
+          "label": "Rejected",
+          "hint": "This report was rejected. Correct it and have it approved before sending it."
+        },
+        "generating": {
+          "label": "Being written",
+          "hint": "This report is still being written."
+        },
+        "unfinished": {
+          "label": "No comment yet",
+          "hint": "Write the teacher's comment before sending this report."
+        },
+        "not_ticked": {
+          "label": "Homework not marked",
+          "hint": "Mark the homework as done or not done, then approve the result."
+        }
+      }
+    },
+    "daily_failed": "This daily report could not be loaded.",
+    "from_reports": {
+      "send": "Send to parent app ({count})",
+      "choose": "Choose {name}",
+      "choose_all": "Choose every row shown",
+      "close": "Close",
+      "retry": "Try again",
+      "failed": "The parent app status could not be loaded.",
+      "checking": "Checking who can receive these…",
+      "nothing": "None of these can be sent now",
+      "confirm": "{count, plural, one {Send 1 report} other {Send # reports}} to {parents, plural, one {1 parent?} other {# parents?}}",
+      "confirm_send": "{count, plural, =0 {Send} one {Send 1 report} other {Send # reports}}",
+      "sending": "Sending…",
+      "email_apart": "This does not send an email.",
+      "will_send": "{count, plural, one {Will be sent: 1 report} other {Will be sent: # reports}}",
+      "with_records": "Monthly reports include the class posts and attendance you can see, but no marks.",
+      "not_sent": "{count, plural, one {Not sent: 1 report} other {Not sent: # reports}}",
+      "sent": "{count, plural, =0 {Nothing was sent} one {Sent 1 report to the parent app} other {Sent # reports to the parent app}}",
+      "no_answer": "No answer from the server. Check the status before sending again.",
+      "status": {
+        "new": "Not sent",
+        "changed": "Edited, send again",
+        "sent": "Sent",
+        "seen": "Seen",
+        "partly": "Sent to {sent} of {total} parents"
+      },
+      "short": {
+        "pending": "Not approved",
+        "rejected": "Rejected",
+        "generating": "Being written",
+        "unfinished": "No comment yet",
+        "not_ticked": "Homework not marked",
+        "too_old": "Over 60 days old",
+        "class_hidden": "Course not published",
+        "no_parent": "No parent linked",
+        "not_verified": "Parent not verified",
+        "ineligible": "Can't be shared with"
+      },
+      "reason": {
+        "pending": "Not approved yet. Approve them first.",
+        "rejected": "Rejected. Correct them and have them approved first.",
+        "generating": "Still being written.",
+        "unfinished": "No teacher's comment yet.",
+        "not_ticked": "Homework is not marked as done or not done.",
+        "too_old": "Daily reports can be sent for 60 days after the class.",
+        "class_hidden": "The course is not published, so parents can't see its reports.",
+        "no_parent": "No parent is linked to this student in the app.",
+        "not_verified": "The parent is waiting for verification in Parent portal.",
+        "ineligible": "This parent can't be shared with now.",
+        "already_sent": "Parents already have these.",
+        "preview_stale": "The report changed while you were sending. Check it and send again.",
+        "guardian_limit": "The parent's list is full. Withdraw an item in Parent portal first.",
+        "family_unavailable": "This parent can't be shared with now.",
+        "own_family": "You belong to this family. Ask a colleague to send it.",
+        "not_found": "No longer available.",
+        "other": "Could not be sent. Try again.",
+        "other_class": "You do not have access to this class."
+      }
     }
   },
   "post-email-data-table": {
@@ -4432,7 +4519,8 @@
     "stale_queue_warning": "This approved recipient has been queued for more than 1 hour. Delivery is waiting on the queue processor.",
     "subject": "Subject",
     "undeliverable": "Undeliverable",
-    "view_post": "View Post"
+    "view_post": "View Post",
+    "parent_app": "Parent app"
   },
   "qr": {
     "image_upload": {
@@ -4739,7 +4827,8 @@
     "weekly": "Weekly",
     "worklist": "Reports",
     "workspace_timezone": "Workspace timezone",
-    "yearly": "Yearly"
+    "yearly": "Yearly",
+    "parent_app": "Parent app"
   },
   "satellite-account-settings": {
     "accounts": "Accounts",

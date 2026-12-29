@@ -1,7 +1,13 @@
 import { CONTACTS_EDUCATION_EXTRAS } from '@tuturuuu/users-core/lib/education-extras';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import { z } from 'zod';
 import { invoiceDetails } from '../../../partners/parent-portal-invoices';
+import {
+  isWithinClasses,
+  PORTAL_KINDS,
+  staffPortalAccess,
+} from './staff-access';
+import { eachOf, refusal } from './staff-batches';
 import {
   defaultRpc,
   fail,
@@ -14,7 +20,7 @@ import {
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const count = z.number().int().min(0);
-const kind = z.enum(['report', 'attempt', 'metric', 'invoice']);
+const kind = z.enum(PORTAL_KINDS);
 const digest = z.string().regex(/^[0-9a-f]{64}$/u);
 const month = z
   .string()
@@ -26,8 +32,6 @@ const NO_CLASS = 'none';
 /** Families sent in one request; staff screens send larger groups in parts. */
 export const BULK_FAMILY_LIMIT = 25;
 export const BULK_RELEASE_LIMIT = 100;
-// Each family is one transaction, so a few at a time keep the pool free.
-const CONCURRENCY = 5;
 
 const unique = (keys: string[]) => new Set(keys).size === keys.length;
 const publishBody = z.strictObject({
@@ -104,6 +108,10 @@ const classItem = z.strictObject({
   shared_comment: z.string().nullable(),
   shared_details: z.enum(['current', 'edited', 'missing']).nullable(),
   month,
+  /** The day of a class post. */
+  day: z.iso.date().nullable(),
+  /** Approved before the workspace began sharing reports this way. */
+  older: z.boolean(),
   homework: z.boolean(),
   seen: z.boolean(),
 });
@@ -122,7 +130,20 @@ const classFamilies = z.strictObject({
       invoicesUsed: count.nullable(),
       items: z.array(classItem),
       pending: z.array(
-        z.strictObject({ id: storedId, title: z.string(), month })
+        z.strictObject({
+          kind: z.enum(['report', 'daily']),
+          id: storedId,
+          title: z.string().nullable(),
+          month,
+          day: z.iso.date().nullable(),
+          reason: z.enum([
+            'pending',
+            'rejected',
+            'generating',
+            'unfinished',
+            'not_ticked',
+          ]),
+        })
       ),
     })
   ),
@@ -134,34 +155,10 @@ export type StaffClassAction =
   | { type: 'publish' }
   | { type: 'withdraw' };
 
-/** Runs a few at a time and keeps the order of `values`. */
-async function eachOf<T, R>(values: T[], run: (value: T) => Promise<R>) {
-  const results: R[] = new Array(values.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < values.length) {
-      const index = next;
-      next += 1;
-      results[index] = await run(values[index] as T);
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, values.length) }, worker)
-  );
-  return results;
-}
-
-/** The refusal a single family's request would answer with. */
-async function refusal(error: Parameters<typeof fail>[0]) {
-  const body: { error: string } = await fail(error).json();
-  return body.error;
-}
-
 /**
- * The parent portal by class. Access follows the page for one family:
- * manage_users and view_users_private_info, plus the permission for each kind
- * of item, and kinds a staff member cannot see are neither listed nor
- * published. Publishing answers for each family on its own, because one that
+ * The parent portal by class. Managers reach every class, and staff who send
+ * report emails reach their own. Kinds a staff member cannot see are neither
+ * listed nor published. Publishing answers for each family on its own, because one that
  * changed or is no longer eligible must not hold back the others. Withdrawing
  * discloses nothing, so it needs no permission for the kind.
  */
@@ -173,24 +170,11 @@ export async function handleStaffClasses(
   rpcFactory: () => Promise<StaffRpc> = defaultRpc
 ) {
   if (!CONTACTS_EDUCATION_EXTRAS) return reply({ error: 'not_found' }, 404);
-  const permissions = await getPermissions({
-    wsId: rawWsId,
-    user: { id: user.id, email: user.email ?? null },
-    request,
-  });
-  if (!permissions) return reply({ error: 'not_found' }, 404);
-  const can = (
-    permission: Parameters<typeof permissions.containsPermission>[0]
-  ) => permissions.containsPermission(permission);
-  const canSee = {
-    invoice: can('view_invoices'),
-    report: can('view_user_groups_reports'),
-    attempt: can('view_user_groups_scores'),
-    metric: can('view_user_groups_scores'),
-  };
+  const access = await staffPortalAccess(request, user, rawWsId);
+  if (!access) return reply({ error: 'not_found' }, 404);
+  const { can, canSee } = access;
   if (
-    !can('manage_users') ||
-    !can('view_users_private_info') ||
+    !access.allowed ||
     (action.type !== 'withdraw' && !Object.values(canSee).some(Boolean))
   ) {
     return reply({ error: 'forbidden' }, 403);
@@ -200,8 +184,9 @@ export async function handleStaffClasses(
   }
   const base = {
     p_partner: STAFF_PARENT_PORTAL_PARTNER,
-    p_ws_id: permissions.wsId,
+    p_ws_id: access.wsId,
   };
+  const groupIds = await access.groupIds();
   const canSeePosts = can('view_user_groups_posts');
   const canSeeAttendance = can('check_user_attendance');
 
@@ -211,12 +196,25 @@ export async function handleStaffClasses(
       const { data, error } = await rpc('staff_parent_portal_classes', base);
       if (error) return fail(error);
       const parsed = classList.safeParse(data);
-      return parsed.success ? reply(parsed.data) : fail(null);
+      if (!parsed.success) return fail(null);
+      return reply(
+        groupIds === null
+          ? parsed.data
+          : {
+              classes: parsed.data.classes.filter((group) =>
+                groupIds.includes(group.id)
+              ),
+              unclassed: 0,
+            }
+      );
     }
     case 'class': {
       const classId =
         action.classId === NO_CLASS ? null : id.safeParse(action.classId);
       if (classId && !classId.success) {
+        return reply({ error: 'not_found' }, 404);
+      }
+      if (groupIds && !(classId && groupIds.includes(classId.data))) {
         return reply({ error: 'not_found' }, 404);
       }
       const rpc = await rpcFactory();
@@ -228,16 +226,24 @@ export async function handleStaffClasses(
         p_include_scores: canSee.metric,
         p_include_posts: canSeePosts,
         p_include_attendance: canSeeAttendance,
+        p_include_daily: canSee.daily,
+        p_group_ids: groupIds,
       });
       if (error) return fail(error);
       const parsed = classFamilies.safeParse(data);
       if (!parsed.success) return fail(null);
+      const named = can('view_users_private_info');
       return reply({
         families: parsed.data.families.map((family) => ({
           ...family,
+          childName: named
+            ? family.childName
+            : nameWithoutEmail(family.childName),
+          parentName: named ? family.parentName : null,
           items: family.items.filter((item) => canSee[item.kind]),
         })),
         listLimit: GUARDIAN_LIST_LIMIT,
+        canViewDaily: canSee.daily,
         canViewInvoices: canSee.invoice,
         canViewReports: canSee.report,
         canViewScores: canSee.metric,
@@ -262,6 +268,11 @@ export async function handleStaffClasses(
       const rpc = await rpcFactory();
       return reply({
         results: await eachOf(families, async ({ items, verificationId }) => {
+          if (
+            !(await isWithinClasses(rpc, base, groupIds, verificationId, items))
+          ) {
+            return { verificationId, error: 'not_found' };
+          }
           const args = {
             ...base,
             p_verification_id: verificationId,
@@ -306,6 +317,13 @@ export async function handleStaffClasses(
       const errors = await eachOf(
         body.data.releases,
         async ({ releaseId, verificationId, version }) => {
+          if (
+            !(await isWithinClasses(rpc, base, groupIds, verificationId, [
+              { releaseId },
+            ]))
+          ) {
+            return { code: '42501' };
+          }
           const { error } = await rpc('staff_parent_portal_undo_release', {
             p_version: version,
             ...base,

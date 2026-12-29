@@ -45,14 +45,14 @@ cross join (values
   ('private.parent_portal_is_homework(text)'),
   ('private.parent_portal_classes(uuid,uuid)'),
   ('private.staff_parent_portal_classes(text,uuid)'),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean)'),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[])'),
   ('private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)')) fns(f);
 select is(has_function_privilege('service_role', f, 'execute'), callable, 'service role and ' || f)
 from (values
   ('private.parent_portal_is_homework(text)', false),
   ('private.parent_portal_classes(uuid,uuid)', false),
   ('private.staff_parent_portal_classes(text,uuid)', true),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean)', true),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[])', true),
   ('private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)', true))
   fns(f, callable);
 
@@ -158,7 +158,8 @@ select results_eq($$select n from pg_temp.items(51, 31) where (item ->> 'homewor
 select is((select item ->> 'month' from pg_temp.items(50, 31) where n = 60), '2026-11',
   'a report belongs to its period');
 select is((select f -> 'pending' from jsonb_array_elements(pg_temp.families(50)) f where f ->> 'childName' = 'Sam'),
-  jsonb_build_array(jsonb_build_object('id', pg_temp.pid(61), 'title', 'Report 61', 'month', '2026-12')),
+  jsonb_build_array(jsonb_build_object('kind', 'report', 'id', pg_temp.pid(61), 'title', 'Report 61',
+    'month', '2026-12', 'day', null, 'reason', 'pending')),
   'a report waiting for approval is named, not offered');
 select is((select jsonb_agg(distinct i ->> 'kind') from jsonb_array_elements(
     pg_temp.families(50, false, false, true)) f, jsonb_array_elements(f -> 'items') i), '["metric"]'::jsonb,

@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { PermissionsResult } from '@tuturuuu/utils/workspace-helper';
+import { CONTACTS_EDUCATION_EXTRAS } from './education-extras';
 
 export const EASY_PARENT_PORTAL_PARTNER = 'easy';
 export const ENABLE_EDUCATION_SECRET = 'ENABLE_EDUCATION';
@@ -39,20 +40,48 @@ type AdminClientFactory = (options: { noCookie: true }) => Promise<{
   schema(name: 'private'): unknown;
 }>;
 
-/**
- * Staff access for the EASY parent portal requires contact management,
- * private contact profile visibility, and permission to see at least one kind
- * of item (reports, scores or invoices), matching the page and staff API.
- */
-export function canAccessStaffParentPortal(
-  permissions?: Pick<PermissionsResult, 'containsPermission'> | null
-): boolean {
-  return Boolean(
+type Permissions = Pick<PermissionsResult, 'containsPermission'> | null;
+
+/** Staff who verify parents, message them and reach every class. */
+export const canManageParentPortal = (permissions?: Permissions): boolean =>
+  Boolean(
     permissions?.containsPermission('manage_users') &&
-    permissions.containsPermission('view_users_private_info') &&
-    (permissions.containsPermission('view_user_groups_reports') ||
-      permissions.containsPermission('view_user_groups_scores') ||
-      permissions.containsPermission('view_invoices'))
+    permissions.containsPermission('view_users_private_info')
+  );
+
+/** Staff who may share the reports they email, by kind. */
+export const canSendToParentApp = (permissions?: Permissions) => ({
+  report:
+    CONTACTS_EDUCATION_EXTRAS &&
+    Boolean(permissions?.containsPermission('send_user_group_report_emails')),
+  daily:
+    CONTACTS_EDUCATION_EXTRAS &&
+    Boolean(permissions?.containsPermission('send_user_group_post_emails')),
+});
+
+/**
+ * Opens the EASY parent portal to managers and to staff who send report
+ * emails, who reach their own classes. Both need permission to see at least
+ * one kind of item, matching the page and staff API.
+ */
+export function canAccessStaffParentPortal(permissions?: Permissions): boolean {
+  if (!permissions) return false;
+  const can = (
+    permission: Parameters<PermissionsResult['containsPermission']>[0]
+  ) => permissions.containsPermission(permission);
+  if (canManageParentPortal(permissions)) {
+    return (
+      can('view_user_groups_reports') ||
+      can('view_user_groups_scores') ||
+      can('view_invoices') ||
+      (CONTACTS_EDUCATION_EXTRAS && can('view_user_groups_posts'))
+    );
+  }
+  const sends = canSendToParentApp(permissions);
+  return (
+    (sends.report && can('view_user_groups_reports')) ||
+    (sends.daily && can('view_user_groups_posts')) ||
+    ((sends.report || sends.daily) && can('view_user_groups_scores'))
   );
 }
 

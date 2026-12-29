@@ -13,12 +13,15 @@ import type { PeriodicReport } from '@tuturuuu/internal-api/reports';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 import {
   DELIVERY_CATEGORIES,
   type DeliveryCategory,
 } from './periodic-delivery-category';
 
 export function PeriodicDeliveryWorklist({
+  appAction,
+  chosenCount = 0,
   reports,
   total,
   categoryCounts,
@@ -38,6 +41,10 @@ export function PeriodicDeliveryWorklist({
   onResendSelected,
   onResendScope,
 }: {
+  /** Sends the ticked rows to the parent app, for centers that have one. */
+  appAction?: ReactNode;
+  /** Every ticked row, whichever way it can be sent. */
+  chosenCount?: number;
   reports: PeriodicReport[];
   total?: number;
   categoryCounts?: Record<DeliveryCategory, number>;
@@ -83,7 +90,9 @@ export function PeriodicDeliveryWorklist({
             >
               {t('select_visible_eligible')}
             </Button>
-            {(selectedCount > 0 || resendSelectedCount > 0) && (
+            {(chosenCount > 0 ||
+              selectedCount > 0 ||
+              resendSelectedCount > 0) && (
               <Button size="sm" variant="ghost" onClick={onClear}>
                 {t('clear_selection')}
               </Button>
@@ -95,6 +104,7 @@ export function PeriodicDeliveryWorklist({
             >
               {t('review_selected', { count: selectedCount })}
             </Button>
+            {appAction}
             {canResend && (
               <>
                 <Button

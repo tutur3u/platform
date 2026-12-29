@@ -4,14 +4,20 @@ import { FormatError } from '../src/data/models';
 import { parseReport, parseReports, scoreChange } from '../src/data/reports';
 import { supportedLanguages, translator } from '../src/l10n/strings';
 import { formatPeriod, weekdayLetters } from '../src/ui/format';
+import { NOTICES_PATH, NOTICES_READ_PATH } from '../src/data/parent-api';
 import {
   apiFor,
   childA,
   childB,
+  dailyId,
+  dailyJson,
   FakeAuth,
   FakeBackend,
   json,
   lessonJson,
+  noticeIds,
+  noticesJson,
+  olderDailyId,
   parent,
   recordsJson,
   renderApp,
@@ -373,4 +379,103 @@ describe('Report tab', () => {
       expect(screen.getByText(t('attendance'))).toBeOnTheScreen();
     }
   );
+});
+
+describe('daily reports', () => {
+  const showDaily = async () =>
+    fireEvent.press(await screen.findByTestId('reports-daily'));
+  const withDaily = (daily: object[] | undefined) => () =>
+    json({ ...reportsJson(childA), daily });
+
+  test('the switch shows one list at a time', async () => {
+    await start();
+    expect(await screen.findByText('December 2025')).toBeOnTheScreen();
+    expect(screen.queryByTestId('dailyList')).toBeNull();
+    await showDaily();
+    expect(screen.queryByText('December 2025')).toBeNull();
+    expect(
+      screen.getByLabelText(
+        'Wed, Dec 17, Reading, Unit 3 · Animals, Homework done'
+      )
+    ).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('Wed, Dec 10, Reading, Homework not done')
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('reports-monthly'));
+    expect(screen.getByText('December 2025')).toBeOnTheScreen();
+  });
+
+  test('a day opens in full and Back returns to the daily list', async () => {
+    await start();
+    await showDaily();
+    await fireEvent.press(screen.getByTestId(`daily-${dailyId}`));
+    for (const text of [
+      'Reading · Wednesday, December 17',
+      'Read a story about a farm.',
+      'Asked good questions.',
+    ]) {
+      expect(screen.getByText(text)).toBeOnTheScreen();
+    }
+    await fireEvent.press(screen.getByTestId('homework-0'));
+    expect(screen.getByText('Exercises 1 to 4.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('closePage'));
+    expect(screen.getByTestId('lessonScreen')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('closePage'));
+    expect(screen.getByTestId('dailyList')).toBeOnTheScreen();
+  });
+
+  test('a refresh shows the newer copy, and closes a withdrawn day', async () => {
+    const backend = twoChildren();
+    const { session } = await start(backend);
+    const refresh = () =>
+      act(async () => session.getSnapshot().controller?.refresh());
+    await showDaily();
+    await fireEvent.press(screen.getByTestId(`daily-${dailyId}`));
+    backend.routes[reportsPath(childA)] = withDaily([
+      dailyJson({ feedback: 'Edited note.' }),
+    ]);
+    await refresh();
+    expect(await screen.findByText('Edited note.')).toBeOnTheScreen();
+    backend.routes[reportsPath(childA)] = withDaily([]);
+    await refresh();
+    expect(await screen.findByText('No daily reports yet')).toBeOnTheScreen();
+  });
+
+  test('days that could not be read leave the monthly reports', async () => {
+    const backend = twoChildren();
+    backend.routes[reportsPath(childA)] = withDaily(undefined);
+    await start(backend);
+    expect(await screen.findByText('December 2025')).toBeOnTheScreen();
+    await showDaily();
+    expect(screen.getByText(/unavailable right now/)).toBeOnTheScreen();
+    backend.routes[reportsPath(childA)] = withDaily([dailyJson()]);
+    await fireEvent.press(screen.getByText('Try again'));
+    expect(await screen.findByTestId(`daily-${dailyId}`)).toBeOnTheScreen();
+  });
+
+  test('a notice opens its day', async () => {
+    const backend = twoChildren();
+    const [, report] = noticesJson().notices;
+    backend.routes[NOTICES_PATH] = () =>
+      json({
+        notices: [
+          { ...report, kind: 'daily', itemId: olderDailyId, title: null },
+        ],
+      });
+    backend.routes[NOTICES_READ_PATH] = () => json({ ok: true });
+    await start(backend);
+    await fireEvent(
+      await screen.findByTestId('bottom-navigation-bar-content'),
+      'layout',
+      { nativeEvent: { layout: { width: 390, height: 80 } } }
+    );
+    await fireEvent.press(screen.getByTestId('tab-notifications'));
+    expect(screen.getByText('New daily report')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId(`notice-${noticeIds.report}`));
+    expect(
+      await screen.findByText('Reading · Wednesday, December 10')
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('closePage'));
+    expect(screen.getByTestId('dailyList')).toBeOnTheScreen();
+  });
 });

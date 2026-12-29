@@ -44,6 +44,8 @@ const item = (n: number, over: Record<string, unknown> = {}) => ({
   shared_comment: null,
   shared_details: null,
   month: '2026-12',
+  day: null,
+  older: false,
   homework: false,
   seen: false,
   ...over,
@@ -154,6 +156,7 @@ beforeEach(() => {
     return {
       families: structuredClone(classes[id] ?? []),
       listLimit: 50,
+      canViewDaily: true,
       canViewInvoices: true,
       canViewReports: true,
       canViewScores: true,
@@ -169,14 +172,16 @@ afterEach(() => {
 });
 
 async function openMath() {
-  renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+  renderWithClient(<ClassPortal canManage onMessage={onMessage} wsId={wsId} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Math' }));
   await screen.findByText('Sam');
 }
 
 describe('the parent portal by class', () => {
   it('sends everything waiting in every class at once, then takes it back', async () => {
-    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    renderWithClient(
+      <ClassPortal canManage onMessage={onMessage} wsId={wsId} />
+    );
     await screen.findByText(count('ready_to_send', { count: 4, parents: 3 }));
     expect(screen.getByText('by_class.course_hidden')).toBeTruthy();
     press('by_class.send_all');
@@ -244,7 +249,9 @@ describe('the parent portal by class', () => {
         ),
       };
     };
-    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    renderWithClient(
+      <ClassPortal canManage onMessage={onMessage} wsId={wsId} />
+    );
     await screen.findByText(count('ready_to_send', { count: 4, parents: 2 }));
     press('by_class.send_all');
     const confirm = screen.getByRole('button', {
@@ -273,8 +280,81 @@ describe('the parent portal by class', () => {
     );
   });
 
+  it('says why a report cannot be sent and leaves it out', async () => {
+    classes[math] = [
+      family(
+        10,
+        'Sam',
+        [
+          item(60, {
+            kind: 'daily',
+            title: null,
+            grade: null,
+            day: '2026-12-29',
+          }),
+        ],
+        {
+          pending: [
+            {
+              kind: 'report',
+              id: uuid(61),
+              title: 'December report',
+              month: '2026-12',
+              day: null,
+              reason: 'pending',
+            },
+            {
+              kind: 'daily',
+              id: uuid(62),
+              title: null,
+              month: '2026-12',
+              day: '2026-12-28',
+              reason: 'not_ticked',
+            },
+          ],
+        }
+      ),
+    ];
+    await openMath();
+    press(/open_cell.*group\.report/u);
+    const panel = await screen.findByRole('dialog');
+    expect(within(panel).getByText('December report')).toBeTruthy();
+    expect(within(panel).getByText('blocked.pending.hint')).toBeTruthy();
+    expect(within(panel).queryByRole('checkbox')).toBeNull();
+    fireEvent.keyDown(panel, { key: 'Escape' });
+
+    press(count('send_class', { parents: 1 }));
+    // Both blocked reports are named with their own reason, not sent.
+    const asked = await screen.findByRole('dialog');
+    expect(within(asked).getByText(/reason\.pending/u)).toBeTruthy();
+    expect(within(asked).getByText(/reason\.not_ticked/u)).toBeTruthy();
+    press(nested('send_items', { count: 1 }));
+    await screen.findByText(count('result', { count: 1, parents: 1 }));
+    expect(posts(`${portal}/publish`)[0].families).toEqual([
+      {
+        verificationId: uuid(13),
+        items: [{ kind: 'daily', id: uuid(60), digest, expectedVersion: null }],
+      },
+    ]);
+  });
+
+  it('leaves verifying, messages and stopping to managers', async () => {
+    renderWithClient(
+      <ClassPortal canManage={false} onMessage={onMessage} wsId={wsId} />
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Math' }));
+    await screen.findByText('Kim');
+    expect(screen.queryByText('verify')).toBeNull();
+    expect(screen.queryByText('by_class.message_class')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: count('send_class', { parents: 2 }) })
+    ).toBeTruthy();
+  });
+
   it('sends only the chosen classes', async () => {
-    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    renderWithClient(
+      <ClassPortal canManage onMessage={onMessage} wsId={wsId} />
+    );
     await screen.findByText(count('ready_to_send', { count: 4, parents: 3 }));
     fireEvent.click(
       screen.getByRole('checkbox', {
@@ -370,7 +450,9 @@ describe('the parent portal by class', () => {
       }
       return answer?.(path, init);
     });
-    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    renderWithClient(
+      <ClassPortal canManage onMessage={onMessage} wsId={wsId} />
+    );
     fireEvent.click(await screen.findByRole('button', { name: 'Math' }));
     await screen.findByText('by_class.class_failed');
     expect(screen.queryByText('by_class.counting')).toBeNull();
@@ -391,7 +473,9 @@ describe('the parent portal by class', () => {
       }
       return answer?.(path, init);
     });
-    renderWithClient(<ClassPortal onMessage={onMessage} wsId={wsId} />);
+    renderWithClient(
+      <ClassPortal canManage onMessage={onMessage} wsId={wsId} />
+    );
     await screen.findByText('by_class.counting');
     const button = screen.getByRole('button', { name: 'by_class.send_all' });
     expect((button as HTMLButtonElement).disabled).toBe(true);

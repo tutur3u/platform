@@ -52,7 +52,7 @@ $$;
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r)
 cross join (values
-  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean)'),
+  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[])'),
   ('private.read_partner_parent_reports(text,uuid,uuid,uuid)'),
   ('private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb)'),
   ('private.parent_portal_build_report_records(uuid,uuid)'),
@@ -61,7 +61,7 @@ cross join (values
   ('private.parent_portal_mark_withdrawn(uuid,uuid)')) fns(f);
 select ok(has_function_privilege('service_role', f, 'execute'), 'the web server can call ' || f)
 from (values
-  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean)'),
+  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[])'),
   ('private.read_partner_parent_reports(text,uuid,uuid,uuid)'),
   ('private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb)')) fns(f);
 select ok(not has_function_privilege('service_role',

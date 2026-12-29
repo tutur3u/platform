@@ -6160,6 +6160,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/families/{verificationId}/daily/{postId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/daily/[postId]/route.ts",
+    "sourceSha256": "f495a107e83793d91245ffb5348e47723e9847accdb3c3c8318ff3d55c43fff6",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/parent-portal/families/{verificationId}/invoices/{invoiceId}",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -6225,6 +6235,26 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/publish/route.ts",
     "sourceSha256": "647e9264d47db15f7f13c0d5eb3f85a290d93086557324549d0c963fa07a0d88",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/reports/send",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/reports/send/route.ts",
+    "sourceSha256": "80e8d8f3cb7eca31040fefa027099afe2e317658c4615cfe4039cdc08ac28b4e",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/reports/status",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/reports/status/route.ts",
+    "sourceSha256": "a20abf597bdc9703ffbd6746aeae4355afa9877ec7181596b4dd2faf36a4d873",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
