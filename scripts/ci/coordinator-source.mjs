@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { currentVersion } from './control-worker-release.mjs';
+import { currentVersion } from './control-worker-version.mjs';
 import { verifyBuildOutputSeal } from './cf-build-output-tree.mjs';
 import {
   confirmPinnedRelease,
