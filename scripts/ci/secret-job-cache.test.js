@@ -94,6 +94,8 @@ const REVIEWED_SNAPSHOT_JOBS = {
     'd37462e9d89b92c9aff6cc4532a885d198740149721cb93d681a75b65e23d551',
   'turbo-cache-closed-check.yaml verify':
     '96854b547b5a23004b3414d50d421d2158119481ecee8304d6210a5665c79693',
+  'turbo-cache-domain-trial.yaml compare':
+    '1fb2313e86736c56e494ce4e018f3a61980437038b1967b871713191931a3ff4',
   'turbo-unit-tests.yaml publish-snapshots':
     '2f425746111a52ee8662ef901461e48fa9cb6df4f27fbdbada33c53866dcc6fa',
   'type-check.yaml mirror-snapshots':

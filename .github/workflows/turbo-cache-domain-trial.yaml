@@ -1,0 +1,45 @@
+name: Compare one package on the cache domain
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: turbo-cache-domain-trial
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.sha == vars.TURBO_DOMAIN_TRIAL_SHA &&
+      vars.TURBO_DOMAIN_TRIAL_RUN != '' &&
+      github.run_number == vars.TURBO_DOMAIN_TRIAL_RUN &&
+      vars.TURBO_SNAPSHOT_TRANSFER != 'enabled' && vars.TURBO_PILOT_PUBLIC_KEY == ''
+    environment: turbo-cache-main
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          cache-enabled: 'false'
+          package-cache-enabled: 'false'
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: node scripts/ci/turbo-domain-trial.js fresh
+      - name: Verify access and transfer one signed snapshot
+        env:
+          TRIAL_ID: ${{ secrets.TURBO_SNAPSHOT_ACCESS_ID }}
+          TRIAL_SECRET: ${{ secrets.TURBO_SNAPSHOT_ACCESS_SECRET }}
+          TRIAL_TOKEN: ${{ secrets.TURBO_DOMAIN_TRIAL_TOKEN }}
+          TRIAL_START: ${{ vars.TURBO_DOMAIN_TRIAL_START }}
+          TRIAL_SHA: ${{ vars.TURBO_DOMAIN_TRIAL_SHA }}
+          TRIAL_RUN: ${{ vars.TURBO_DOMAIN_TRIAL_RUN }}
+        run: node scripts/ci/turbo-domain-trial.js transfer
+      - run: node scripts/ci/turbo-domain-trial.js compare
