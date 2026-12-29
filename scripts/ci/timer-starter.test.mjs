@@ -2,21 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import {
-  choose,
-  dueSlot,
-  markName,
-  STARTS,
-  start,
-  WAIT_MS,
-} from './timer-starter.mjs';
+import { choose, dueSlot, markName, STARTS, start } from './timer-starter.mjs';
 
 const require = createRequire(import.meta.url);
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const REPOSITORY_ID = 536896722;
 const OWN_RUN = 7001;
-const NOW = Date.parse('2026-12-30T21:00:00Z');
+const NOW = Date.parse('2026-12-31T06:00:00Z');
 const SWEEP = 'security-review-sweep.yaml';
 const SCAN = 'security-scan.yaml';
 const SCAN_SLOT = '2026-12-30T20:15:00Z';
@@ -77,7 +70,7 @@ const mark = (file, slot, id = OWN_RUN, extra = {}) => ({
   },
 });
 const allRan = Object.fromEntries(
-  STARTS.map(({ file }) => [file, [run('2026-12-30T20:59:00Z')]])
+  STARTS.map(({ file }) => [file, [run('2026-12-31T05:59:00Z')]])
 );
 const look = (fake) => choose({ ...fake.github, log: () => {}, now: NOW });
 const pick = async (fake) => {
@@ -90,10 +83,10 @@ test('the list holds only these reviewed workflows', () => {
   // A new entry needs both readers and Iris: it must publish nothing, take no
   // input and be no evidence for a release.
   assert.deepEqual(STARTS, [
-    { file: 'desktop-staged-cleanup.yaml', hour: 18, minute: 15 },
-    { file: 'route-permissions.yaml', hour: 20, minute: 0 },
-    { file: 'security-scan.yaml', hour: 20, minute: 15 },
-    { file: 'security-review-sweep.yaml', hour: null, minute: 30 },
+    { file: 'desktop-staged-cleanup.yaml', hour: 18, minute: 15, wait: 540 },
+    { file: 'route-permissions.yaml', hour: 20, minute: 0, wait: 540 },
+    { file: 'security-scan.yaml', hour: 20, minute: 15, wait: 540 },
+    { file: 'security-review-sweep.yaml', hour: null, minute: 30, wait: 20 },
   ]);
   assert.ok(Object.isFrozen(STARTS) && STARTS.every(Object.isFrozen));
 });
@@ -111,17 +104,16 @@ test('each entry has the time of its file and a manual start without inputs', ()
   }
 });
 
-test('a slot is due 20 minutes after its time', () => {
+test('a slot is due when its wait is over', () => {
   const at = (entry, time) => dueSlot(entry, Date.parse(time));
-  const hourly = { hour: null, minute: 30 };
-  const daily = { hour: 20, minute: 15 };
-  assert.equal(WAIT_MS, 20 * 60_000);
+  const hourly = { hour: null, minute: 30, wait: 20 };
+  const daily = { hour: 20, minute: 15, wait: 540 };
   assert.equal(at(hourly, '2026-12-30T10:49:59Z'), '2026-12-30T09:30:00Z');
   assert.equal(at(hourly, '2026-12-30T10:50:00Z'), '2026-12-30T10:30:00Z');
   assert.equal(at(hourly, '2027-01-01T00:10:00Z'), '2026-12-31T23:30:00Z');
-  assert.equal(at(daily, '2026-12-30T20:34:59Z'), '2026-12-29T20:15:00Z');
-  assert.equal(at(daily, '2026-12-30T20:35:00Z'), SCAN_SLOT);
-  assert.equal(at(daily, '2027-01-01T03:00:00Z'), '2026-12-31T20:15:00Z');
+  assert.equal(at(daily, '2026-12-31T05:14:59Z'), '2026-12-29T20:15:00Z');
+  assert.equal(at(daily, '2026-12-31T05:15:00Z'), SCAN_SLOT);
+  assert.equal(at(daily, '2027-01-01T05:15:00Z'), '2026-12-31T20:15:00Z');
 });
 
 test('it chooses the first overdue workflow and only reads', async () => {
@@ -135,15 +127,22 @@ test('it chooses the first overdue workflow and only reads', async () => {
   for (const { url } of fake.calls)
     if (url.pathname.endsWith('/runs')) {
       assert.equal(url.searchParams.get('branch'), 'main');
-      assert.match(url.searchParams.get('created'), /^>=2026-12-30T\d\d:/u);
+      assert.match(url.searchParams.get('created'), /^>=2026-12-3[01]T\d\d:/u);
     }
 });
 
 test('a run by the timer or by hand closes the slot', async () => {
   assert.equal(await pick(fakeGitHub({ runs: allRan })), null);
-  const byHand = [run('2026-12-30T20:31:00Z', 'workflow_dispatch')];
+  const byHand = [run('2026-12-31T05:31:00Z', 'workflow_dispatch')];
   const fake = fakeGitHub({ runs: { ...allRan, [SWEEP]: byHand } });
   assert.equal(await pick(fake), null);
+});
+
+test('a late run by the timer keeps the starter from running the slot again', async () => {
+  const late = [run('2026-12-31T04:50:00Z')];
+  const fake = fakeGitHub({ runs: { ...allRan, [SCAN]: late } });
+  assert.equal(await pick(fake), null);
+  assert.equal(fake.posts().length, 0);
 });
 
 test('a mark closes the slot, also when no run is visible', async () => {

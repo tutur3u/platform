@@ -437,14 +437,16 @@ overdue workflow.
   `on`. Any other value, or none, stops it and uses no runner.
 - **List.** `STARTS` in the script names the only workflows it can start. They
   publish nothing and take no input. A test fails when the list changes.
-- **Due.** GitHub's own timer gets 20 minutes. After that, a slot without a
+- **Due.** GitHub's own timer goes first: it gets 20 minutes for the hourly
+  workflow and 9 hours for the daily ones, which it usually starts 3 to 8 hours
+  late. After that, a slot without a
   timed or manual run on `main` is overdue until the next slot is.
 - **Once.** Before it asks GitHub, the run uploads a small artifact named
   `timer-start-<file>-<slot>`, kept for 7 days. A slot with that mark is never
   asked for again, also after a refused or lost answer; the run then fails and
   names the workflow. Start that workflow by hand if the slot matters.
-  GitHub's own timer can still run later for the same slot, often hours later.
-  That is harmless for these four.
+  GitHub's own timer can still run even later for the same slot. That is
+  harmless for these four.
 - **Unreadable.** A workflow whose runs or marks cannot be read is not started
   and does not block the others; the run fails at the end and names it.
 - **Release gate.** `scripts/ci/wait-release-main.mjs` counts every run on the

@@ -17,8 +17,6 @@ import { fileURLToPath } from 'node:url';
 const REPOSITORY = 'tutur3u/platform';
 const API = `https://api.github.com/repos/${REPOSITORY}/actions`;
 const HOUR_MS = 60 * 60_000;
-/** GitHub's own timer is often late; it gets this long first. */
-export const WAIT_MS = 20 * 60_000;
 const TIMEOUT_MS = 20_000;
 const MARK_PAGES = 5;
 
@@ -26,18 +24,21 @@ const MARK_PAGES = 5;
 // their files, in UTC. The first entry that is due wins, so the hourly one is
 // last. Not security-checks.yaml: release checks accept a manual run on main as
 // evidence for its commit (scripts/ci/beta-release.mjs).
+//
+// GitHub's own timer gets `wait` minutes first, so that a slot does not run
+// twice. In December 2026 it started the daily three 3 to 8 hours late.
 export const STARTS = Object.freeze(
   [
-    { file: 'desktop-staged-cleanup.yaml', hour: 18, minute: 15 },
-    { file: 'route-permissions.yaml', hour: 20, minute: 0 },
-    { file: 'security-scan.yaml', hour: 20, minute: 15 },
-    { file: 'security-review-sweep.yaml', hour: null, minute: 30 },
+    { file: 'desktop-staged-cleanup.yaml', hour: 18, minute: 15, wait: 540 },
+    { file: 'route-permissions.yaml', hour: 20, minute: 0, wait: 540 },
+    { file: 'security-scan.yaml', hour: 20, minute: 15, wait: 540 },
+    { file: 'security-review-sweep.yaml', hour: null, minute: 30, wait: 20 },
   ].map(Object.freeze)
 );
 
-/** The newest slot that is at least WAIT_MS old, as an ISO time. */
-export function dueSlot({ hour, minute }, now) {
-  const latest = now - WAIT_MS;
+/** The newest slot whose wait is over, as an ISO time. */
+export function dueSlot({ hour, minute, wait }, now) {
+  const latest = now - wait * 60_000;
   const slot = new Date(latest);
   slot.setUTCMinutes(minute, 0, 0);
   if (hour !== null) slot.setUTCHours(hour);
