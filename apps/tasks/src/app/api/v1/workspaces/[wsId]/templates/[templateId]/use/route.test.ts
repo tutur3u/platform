@@ -101,6 +101,10 @@ it.each(['task_lists', 'tasks'])(
     fail = table;
     const response = await useTemplate();
     expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({
+      boardId: 'board',
+      error: expect.stringContaining('Board created'),
+    });
     if (table === 'task_lists') expect(tasks).not.toHaveBeenCalled();
   }
 );

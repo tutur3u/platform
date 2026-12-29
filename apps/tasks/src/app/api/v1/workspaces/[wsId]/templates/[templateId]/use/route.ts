@@ -246,8 +246,17 @@ export const POST = withSessionAuth<Params>(
           .from('task_lists')
           .insert(listsToCreate, { count: 'exact' });
         if (listsError || listCount !== listsToCreate.length) {
+          console.error('Template list insertion failed', {
+            code: listsError?.code,
+            expected: listsToCreate.length,
+            inserted: listCount,
+          });
           return NextResponse.json(
-            { error: 'Failed to create template lists', boardId: newBoardId },
+            {
+              error:
+                'Board created, but some template lists could not be saved',
+              boardId: newBoardId,
+            },
             { status: 500 }
           );
         } else {
@@ -294,9 +303,15 @@ export const POST = withSessionAuth<Params>(
                 .from('tasks')
                 .insert(allTasksToCreate, { count: 'exact' });
             if (tasksError || taskCount !== allTasksToCreate.length) {
+              console.error('Template task insertion failed', {
+                code: tasksError?.code,
+                expected: allTasksToCreate.length,
+                inserted: taskCount,
+              });
               return NextResponse.json(
                 {
-                  error: 'Failed to create template tasks',
+                  error:
+                    'Board created, but some template tasks could not be saved',
                   boardId: newBoardId,
                 },
                 { status: 500 }
