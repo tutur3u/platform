@@ -38,7 +38,8 @@ export async function getUserGroupMemberships(wsId: string): Promise<string[]> {
 
 export async function getUserGroupMembershipsForActor(
   wsId: string,
-  actorAuthUid: string
+  actorAuthUid: string,
+  teacherOnly = false
 ): Promise<string[]> {
   // Satellite pages identify the actor with a Tuturuuu app-session JWT, not a
   // Supabase browser cookie. Reusing the implicit cookie client here turns the
@@ -51,10 +52,13 @@ export async function getUserGroupMembershipsForActor(
     workspaceUser?.virtual_user_id ?? workspaceUser?.platform_user_id;
   if (!userId) return [];
 
-  const { data, error } = await sbAdmin
+  const memberships = sbAdmin
     .from('workspace_user_groups_users')
     .select('group_id')
     .eq('user_id', userId);
+  const { data, error } = await (teacherOnly
+    ? memberships.eq('role', 'TEACHER')
+    : memberships);
   if (error) throw error;
 
   return Array.from(

@@ -1,4 +1,4 @@
-import { getReportReadGroupIds } from '@tuturuuu/users-core/routes/users/reports/group-read-access';
+import { getPortalTeacherGroupIds } from '@tuturuuu/users-core/routes/users/reports/group-read-access';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { StaffRpc } from './staff-parent-portal';
 
@@ -31,11 +31,13 @@ export async function staffPortalAccess(
   const can = (
     permission: Parameters<typeof permissions.containsPermission>[0]
   ) => permissions.containsPermission(permission);
-  const manager = can('manage_users') && can('view_users_private_info');
+  const managesUsers = can('manage_users');
+  const manager = managesUsers && can('view_users_private_info');
+  const eligible = !managesUsers || manager;
   /** The kinds this person may also email. */
   const emails = {
-    report: can('send_user_group_report_emails'),
-    daily: can('send_user_group_post_emails'),
+    report: eligible && can('send_user_group_report_emails') && can('view_user_groups_reports'),
+    daily: eligible && can('send_user_group_post_emails') && can('view_user_groups_posts'),
   };
   const sender = emails.report || emails.daily;
   const scores = (manager || sender) && can('view_user_groups_scores');
@@ -50,6 +52,7 @@ export async function staffPortalAccess(
     wsId: permissions.wsId,
     can,
     canSee,
+    canShare: { ...canSee, ...emails },
     emails,
     manager,
     allowed: manager || sender,
@@ -57,11 +60,7 @@ export async function staffPortalAccess(
     groupIds: () =>
       manager
         ? Promise.resolve(null)
-        : getReportReadGroupIds({
-            request,
-            wsId: permissions.wsId,
-            canManageUsers: can('manage_users'),
-          }),
+        : getPortalTeacherGroupIds(request, permissions.wsId),
   };
 }
 
@@ -71,14 +70,18 @@ export async function isWithinClasses(
   base: { p_partner: string; p_ws_id: string },
   groupIds: string[] | null,
   verificationId: string | undefined,
-  items: ({ kind: string; id: string } | { releaseId: string })[]
+  items: ({ kind: string; id: string } | { releaseId: string })[],
+  canShare: Record<PortalKind, boolean>
 ) {
-  if (groupIds === null) return true;
-  if (groupIds.length === 0) return false;
+  if (groupIds === null && items.every((item) => 'kind' in item)) return true;
+  if (groupIds?.length === 0) return false;
+  const allowedKinds = PORTAL_KINDS.filter((kind) => canShare[kind]);
   const { data, error } = await rpc('staff_parent_portal_within', {
     ...base,
     p_verification_id: verificationId,
-    p_items: items,
+    p_items: items.map((item) =>
+      'releaseId' in item ? { releaseId: item.releaseId, allowedKinds } : item
+    ),
     p_group_ids: groupIds,
   });
   return !error && data === true;

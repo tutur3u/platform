@@ -119,9 +119,10 @@ and `class-model.test.ts` and `class-portal.test.tsx` in
 the email sends the ticked rows to verified parents. The two are separate: the
 button never sends an email, and an email never shares a report in the app.
 
-- **Who can send:** monthly reports need `send_user_group_report_emails` and
-  daily reports `send_user_group_post_emails`, the permissions the emails need.
-  These staff also open the parent portal page, for the classes they can open.
+- **Who can send:** monthly reports require both `send_user_group_report_emails`
+  and `view_user_groups_reports`. Daily reports require both `send_user_group_post_emails`
+  and `view_user_groups_posts`. Teachers may share only in their assigned classes.
+  Managers also need `view_users_private_info` for family access.
   They can withdraw single items there. Verifying parents, stopping sharing with
   a family and messages stay with staff who hold
   `manage_users` and `view_users_private_info`, and invoices with those who also
@@ -133,21 +134,24 @@ button never sends an email, and an email never shares a report in the app.
   an older version, or why it cannot be sent.
 - **Daily reports:** one student's result on one class post, with the post's
   content, whether the homework is done and the note on this student. It can be
-  sent once the homework is ticked done or not done and the result is approved,
+  sent once both the post and the individual homework result are approved,
   for 60 days after the class. A family keeps what it has after that, unless the
   result is edited. It never shows a mark or a score.
 - **Marks:** have no approval and no email. Staff share them from the parent
   portal page.
 - **Reports from before:** nothing already emailed is shared by itself. A report
   approved before the center began sharing (`reports_from` in
-  `private.parent_portal_partners`) can still be chosen.
+  `private.parent_portal_partners`) can still be chosen. Previously sent monthly
+  reports retain their lessons. New copies omit pending posts and hide lessons
+  whose source posts lose approval or are withdrawn from the family.
 - **In the parent app:** the **Report** tab switches between **Monthly** and
   **Daily**. Daily lists the newest 60 class days. If only the daily reports
   cannot be read, the monthly ones stay available.
-- **Release order:** `web` deploys first, because the production migrations run
-  after it, then `cron-control`, Contacts and the app. Keep
-  `CONTACTS_EDUCATION_EXTRAS` off until the migrations are applied: the new
-  requests need them and are refused while it is off. An app version without the switch ignores daily reports
+- **Release order:** Apply and verify the migrations before enabling the new
+  requests. Check the existing website against the upgraded database. Then
+  release the website, `cron-control`, Contacts and the app. Keep
+  `CONTACTS_EDUCATION_EXTRAS` off until the migrations are applied.
+  An app version without the switch ignores daily reports
   and their notifications.
 - **Exceptions:** only the React Native parent app shows daily reports.
   `CONTACTS_EDUCATION_EXTRAS` hides the button and keeps the parent portal page

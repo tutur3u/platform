@@ -53,10 +53,12 @@ export const canManageParentPortal = (permissions?: Permissions): boolean =>
 export const canSendToParentApp = (permissions?: Permissions) => ({
   report:
     CONTACTS_EDUCATION_EXTRAS &&
-    Boolean(permissions?.containsPermission('send_user_group_report_emails')),
+    (!permissions?.containsPermission('manage_users') || canManageParentPortal(permissions)) &&
+    Boolean(permissions?.containsPermission('send_user_group_report_emails') && permissions.containsPermission('view_user_groups_reports')),
   daily:
     CONTACTS_EDUCATION_EXTRAS &&
-    Boolean(permissions?.containsPermission('send_user_group_post_emails')),
+    (!permissions?.containsPermission('manage_users') || canManageParentPortal(permissions)) &&
+    Boolean(permissions?.containsPermission('send_user_group_post_emails') && permissions.containsPermission('view_user_groups_posts')),
 });
 
 /**
@@ -77,6 +79,7 @@ export function canAccessStaffParentPortal(permissions?: Permissions): boolean {
       (CONTACTS_EDUCATION_EXTRAS && can('view_user_groups_posts'))
     );
   }
+  if (can('manage_users')) return false;
   const sends = canSendToParentApp(permissions);
   return (
     (sends.report && can('view_user_groups_reports')) ||

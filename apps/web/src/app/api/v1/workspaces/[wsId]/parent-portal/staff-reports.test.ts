@@ -12,7 +12,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: deps.getPermissions,
 }));
 vi.mock('@tuturuuu/users-core/routes/users/reports/group-read-access', () => ({
-  getReportReadGroupIds: deps.groups,
+  getPortalTeacherGroupIds: deps.groups,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(() => {
@@ -86,15 +86,33 @@ const published = () =>
 describe('sharing from the reports page', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    allow('send_user_group_report_emails', 'view_user_groups_scores');
+    allow('send_user_group_report_emails', 'view_user_groups_reports', 'view_user_groups_scores');
     deps.groups.mockResolvedValue([uuid(3)]);
   });
 
-  it('takes the permission each kind of email takes', async () => {
+  it.each([
+    ['report', 'send_user_group_report_emails'],
+    ['daily', 'send_user_group_post_emails'],
+    ['report', 'view_user_groups_reports'],
+    ['daily', 'view_user_groups_posts'],
+  ])('denies %s status and send with only %s', async (kind, permission) => {
+    allow(permission);
+    expect((await call('status', [item(9, kind)])).status).toBe(403);
+    expect((await call('send', [{ ...item(9, kind), digest }])).status).toBe(403);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it('does not reveal family status to managers without private access', async () => {
+    allow('manage_users', 'send_user_group_report_emails', 'view_user_groups_reports');
+    expect((await call('status', [item(9)])).status).toBe(403);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it('requires the corresponding permission for each kind', async () => {
     answer([]);
     expect((await call('status', [item(9)])).status).toBe(200);
     expect((await call('status', [item(9, 'daily')])).status).toBe(403);
-    allow('send_user_group_post_emails');
+    allow('send_user_group_post_emails', 'view_user_groups_posts');
     expect((await call('status', [item(9, 'daily')])).status).toBe(200);
     expect((await call('status', [item(9), item(8, 'daily')])).status).toBe(
       403
@@ -120,7 +138,7 @@ describe('sharing from the reports page', () => {
     expect(body.items[0].families).toEqual([
       { verificationId: uuid(50), parentName: null, state: 'new' },
     ]);
-    allow('send_user_group_report_emails', 'view_users_private_info');
+    allow('send_user_group_report_emails', 'view_user_groups_reports', 'view_users_private_info');
     const named = await (await call('status', [item(9)])).json();
     expect(named.items[0].families[0].parentName).toBe('Alex');
   });

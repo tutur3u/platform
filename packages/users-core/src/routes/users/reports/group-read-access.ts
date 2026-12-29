@@ -16,3 +16,9 @@ export async function getReportReadGroupIds({
     ? getUserGroupMembershipsForActor(wsId, actorAuthUid)
     : [];
 }
+
+/** Sharing family data requires a teacher assignment, not just membership. */
+export async function getPortalTeacherGroupIds(request: Request, wsId: string) {
+  const uid = await resolveRequestActorAuthUid(request);
+  return uid ? getUserGroupMembershipsForActor(wsId, uid, true) : [];
+}

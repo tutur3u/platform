@@ -172,7 +172,7 @@ export async function handleStaffClasses(
   if (!CONTACTS_EDUCATION_EXTRAS) return reply({ error: 'not_found' }, 404);
   const access = await staffPortalAccess(request, user, rawWsId);
   if (!access) return reply({ error: 'not_found' }, 404);
-  const { can, canSee } = access;
+  const { can, canShare: canSee } = access;
   if (
     !access.allowed ||
     (action.type !== 'withdraw' && !Object.values(canSee).some(Boolean))
@@ -269,7 +269,7 @@ export async function handleStaffClasses(
       return reply({
         results: await eachOf(families, async ({ items, verificationId }) => {
           if (
-            !(await isWithinClasses(rpc, base, groupIds, verificationId, items))
+            !(await isWithinClasses(rpc, base, groupIds, verificationId, items, canSee))
           ) {
             return { verificationId, error: 'not_found' };
           }
@@ -320,7 +320,7 @@ export async function handleStaffClasses(
           if (
             !(await isWithinClasses(rpc, base, groupIds, verificationId, [
               { releaseId },
-            ]))
+            ], canSee))
           ) {
             return { code: '42501' };
           }

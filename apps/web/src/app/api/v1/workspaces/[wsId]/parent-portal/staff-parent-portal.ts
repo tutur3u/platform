@@ -391,7 +391,7 @@ export async function handleStaffParentPortal(
   ) =>
     isWithinClasses(rpc, base, await access.groupIds(), verificationId?.data, [
       item,
-    ]);
+    ], access.canShare);
 
   switch (action.type) {
     case 'families': {
@@ -630,7 +630,7 @@ export async function handleStaffParentPortal(
         )
       )
         return reply({ error: 'not_found' }, 404);
-      if (parsed.data.items.some((item) => !canSeeKind(item.kind))) {
+      if (parsed.data.items.some((item) => !access.canShare[item.kind])) {
         return reply({ error: 'forbidden' }, 403);
       }
       const rpc = await rpcFactory();

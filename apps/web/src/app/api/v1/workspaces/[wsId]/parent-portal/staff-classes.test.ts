@@ -7,7 +7,7 @@ const deps = vi.hoisted(() => ({
   rpc: vi.fn(),
 }));
 vi.mock('@tuturuuu/users-core/routes/users/reports/group-read-access', () => ({
-  getReportReadGroupIds: deps.groups,
+  getPortalTeacherGroupIds: deps.groups,
 }));
 const gate = vi.hoisted(() => ({ CONTACTS_EDUCATION_EXTRAS: true }));
 vi.mock('@tuturuuu/users-core/lib/education-extras', () => gate);
@@ -101,7 +101,7 @@ const family = (items: unknown[]) => ({
 describe('the parent portal by class', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    allow(...required, ...kinds);
+    allow(...required, ...kinds, 'send_user_group_report_emails');
   });
 
   it.each([
@@ -252,6 +252,16 @@ describe('the parent portal by class', () => {
     );
   });
 
+  it('does not let a manager send a report with view alone', async () => {
+    allow(...required, 'view_user_groups_reports');
+    const response = await call({ type: 'publish' }, {
+      details: true,
+      families: [{ verificationId: uuid(10), items: [item('report')] }],
+    });
+    expect(response.status).toBe(403);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
   it('refuses a kind staff cannot see before anything is published', async () => {
     allow(...required, 'view_user_groups_reports');
     const response = await call(
@@ -304,10 +314,9 @@ describe('the parent portal by class', () => {
   });
 
   it('withdraws many items, treating one already gone as done', async () => {
-    // Withdrawing needs no permission for the kind.
-    allow(...required);
-    deps.rpc.mockImplementation(async (_fn, args) => ({
-      data: null,
+    allow(...required, ...kinds, 'send_user_group_report_emails');
+    deps.rpc.mockImplementation(async (fn, args) => ({
+      data: fn === 'staff_parent_portal_within' ? true : null,
       error:
         args.p_release_id === uuid(21)
           ? { code: 'P0002' }

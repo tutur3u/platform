@@ -16,7 +16,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getPermissions: deps.getPermissions,
 }));
 vi.mock('@tuturuuu/users-core/routes/users/reports/group-read-access', () => ({
-  getReportReadGroupIds: deps.groups,
+  getPortalTeacherGroupIds: deps.groups,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(),
