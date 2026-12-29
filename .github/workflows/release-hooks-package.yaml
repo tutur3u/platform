@@ -194,8 +194,9 @@ jobs:
           compression-level: 0
 
   publish-npm:
-    needs: [prepare-publish-npm]
-    if: github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true'
+    needs: [prepare-publish-npm, verify-source]
+    name: ${{ needs.verify-source.outputs.verified_attempt == github.run_attempt && 'publish-npm' || 'Publication skipped - re-run all jobs to verify this attempt' }}
+    if: github.ref == 'refs/heads/main' && needs.prepare-publish-npm.outputs.should_publish == 'true' && needs.verify-source.outputs.verified_attempt == github.run_attempt
     runs-on: ubuntu-latest
     environment: hooks-release-production
 

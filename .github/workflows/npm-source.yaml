@@ -2,6 +2,8 @@ name: Verify npm release source
 on:
   workflow_call:
     outputs:
+      verified_attempt:
+        value: ${{ jobs.verify.outputs.verified_attempt }}
       ready:
         value: ${{ jobs.verify.outputs.ready }}
     inputs:
@@ -20,6 +22,7 @@ jobs:
   verify:
     outputs:
       ready: ${{ steps.source.outputs.ready }}
+      verified_attempt: ${{ steps.proof.outputs.attempt }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -40,3 +43,7 @@ jobs:
       - name: Newer npm source ready
         if: steps.source.outputs.ready == 'false'
         run: echo 'Newer npm source ready'
+      - name: Record the successful source check for this attempt
+        id: proof
+        if: steps.source.outputs.ready == 'true'
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
