@@ -35,7 +35,6 @@ export function DataActions({ isBusy, change }: LumenChanging) {
             variant="outline"
             size="sm"
             aria-disabled={isBusy}
-            className="aria-disabled:opacity-60"
             onClick={() => {
               if (isBusy) return;
               void change(`lumenData.${action}`, {}, {
