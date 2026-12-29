@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { exceptionReceipt } from './exception-pr-receipt.mjs';
 const head = 'a'.repeat(40);
-function proof({ change = {}, check = {}, move = false, count = 1 } = {}) {
+function proof({
+  workflow = {},
+  change = {},
+  check = {},
+  move = false,
+  count = 1,
+} = {}) {
   let reads = 0;
   const api = (path) => {
     if (path === 'pulls/42') {
@@ -15,6 +21,22 @@ function proof({ change = {}, check = {}, move = false, count = 1 } = {}) {
         head: { sha: move && reads === 2 ? 'b'.repeat(40) : head },
       };
     }
+    if (path.startsWith('actions/runs/')) {
+      const id = Number(path.split('/').at(-1));
+      return {
+        id,
+        repository: { full_name: 'tutur3u/platform' },
+        event: 'pull_request',
+        head_sha: head,
+        path:
+          '.github/workflows/' +
+          (id === 101 ? 'turbo-unit-tests.yaml' : 'type-check.yaml'),
+        status: 'completed',
+        conclusion: 'success',
+        check_suite_id: id + 100,
+        ...workflow,
+      };
+    }
     assert(path.startsWith('commits/' + head + '/check-runs?filter=latest&'));
     const name = new URLSearchParams(path.split('?')[1]).get('check_name');
     const types = name === 'Queue verdict: Types';
@@ -23,6 +45,10 @@ function proof({ change = {}, check = {}, move = false, count = 1 } = {}) {
       check_runs: [
         {
           id: types ? 2 : 1,
+          details_url:
+            'https://github.com/tutur3u/platform/actions/runs/' +
+            (types ? '102/job/2' : '101/job/1'),
+          check_suite: { id: types ? 202 : 201 },
           name,
           head_sha: head,
           app: { id: 15368 },
@@ -75,4 +101,29 @@ test('refuses absent, stale, unrelated, held and self reviews', () => {
     { number: 43 },
   ])
     assert.throws(() => proof({ change }));
+});
+
+test('receipt binds each workflow and caps freshness at two minutes', () => {
+  const now = Date.now();
+  const result = proof({
+    change: { expiresAt: new Date(now + 3600000).toISOString() },
+  });
+  assert(Date.parse(result.expiresAt) <= Date.now() + 120000);
+  for (const workflow of [
+    { event: 'push' },
+    { head_sha: 'b'.repeat(40) },
+    { path: '.github/workflows/other.yaml' },
+    { check_suite_id: 1 },
+    { conclusion: 'skipped' },
+    { repository: { full_name: 'other/repo' } },
+  ])
+    assert.throws(() => proof({ workflow }));
+  assert.throws(() =>
+    proof({
+      check: {
+        details_url:
+          'https://github.com/tutur3u/platform/actions/runs/102/job/3',
+      },
+    })
+  );
 });

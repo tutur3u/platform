@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   checkReview,
   readLandingEvidence,
@@ -447,4 +449,34 @@ test('candidate and main have distinct effective fetch and push routes', () => {
     /landing-writer\/config/u
   );
   for (const p of pushes) assert(p.args.includes('--no-follow-tags'));
+});
+
+test('the chained writer hook independently limits each route to a single allowed ref', () => {
+  const hook = fileURLToPath(new URL('./landing-pre-push.sh', import.meta.url));
+  const writer = [
+    'main-writer',
+    'git@github-landing-writer:tutur3u/platform.git',
+  ];
+  const origin = ['origin', 'https://github.com/tutur3u/platform.git'];
+  const zero = '0'.repeat(40);
+  const line = (ref, old = base, id = head) =>
+    [id, id, ref, old].join(' ') + '\n';
+  const main = line('refs/heads/main');
+  const candidate = line('refs/heads/' + branch, zero);
+  const run = (route, input) =>
+    spawnSync('sh', [hook, ...route], { input }).status;
+  assert.equal(run(writer, main), 0);
+  assert.equal(run(origin, candidate), 0);
+  for (const input of [
+    line('refs/tags/release/test', zero),
+    line('refs/heads/other'),
+    line('refs/heads/main', base, zero),
+    main + candidate,
+    candidate,
+    '',
+  ])
+    assert.equal(run(writer, input), 1);
+  assert.equal(run(origin, main), 1);
+  assert.equal(run(['origin', writer[1]], candidate), 1);
+  assert.equal(run(['main-writer', origin[1]], main), 1);
 });

@@ -44,6 +44,7 @@ export function exceptionReceipt(
         pr.head?.sha === head
     );
   };
+  const started = Date.now();
   checkHead();
   const checks = ['Test', 'Types'].map((label) => {
     const name = 'Queue verdict: ' + label;
@@ -68,9 +69,34 @@ export function exceptionReceipt(
         Number.isSafeInteger(run.id) &&
         run.id > 0
     );
-    return { name, id: run.id, conclusion: run.conclusion };
+    const match =
+      /^https:\/\/github\.com\/tutur3u\/platform\/actions\/runs\/([1-9]\d*)\/job\/([1-9]\d*)$/u.exec(
+        run.details_url
+      );
+    assert(match && match[2] === String(run.id));
+    const workflow = api('actions/runs/' + match[1]);
+    const file = label === 'Test' ? 'turbo-unit-tests.yaml' : 'type-check.yaml';
+    assert(
+      workflow?.id === Number(match[1]) &&
+        workflow.repository?.full_name === 'tutur3u/platform' &&
+        workflow.event === 'pull_request' &&
+        workflow.head_sha === head &&
+        workflow.path === '.github/workflows/' + file &&
+        workflow.status === 'completed' &&
+        workflow.conclusion === 'success' &&
+        Number.isSafeInteger(workflow.check_suite_id) &&
+        workflow.check_suite_id === run.check_suite?.id
+    );
+    return {
+      name,
+      id: run.id,
+      workflow: workflow.id,
+      conclusion: run.conclusion,
+    };
   });
-  assert(checks[0].id !== checks[1].id);
+  assert(
+    checks[0].id !== checks[1].id && checks[0].workflow !== checks[1].workflow
+  );
   checkHead();
   const r = review(number, head);
   assert(
@@ -89,13 +115,15 @@ export function exceptionReceipt(
       /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/u.test(expiresAt) &&
       Date.parse(expiresAt) > Date.now()
   );
+  const deadline = Math.min(started + 120000, Date.parse(expiresAt));
+  assert(Date.now() < deadline);
   return {
     number,
     head,
     owner,
     reviewer,
     receipt,
-    expiresAt,
+    expiresAt: new Date(deadline).toISOString(),
     checks,
     checkedAt: new Date().toISOString(),
   };

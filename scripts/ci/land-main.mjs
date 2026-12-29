@@ -110,6 +110,16 @@ function installedGuard(cwd) {
       state.gh.active,
     'Install and activate the landing-aware guard before publishing'
   );
+  const chain = gitIn(cwd)(['config', '--get', 'ttr-guard.chainHooksPath']);
+  assert(chain.startsWith('/'), 'Require an absolute writer hook directory');
+  const routeHook = join(chain, 'pre-push');
+  accessSync(routeHook, constants.X_OK);
+  assert(
+    readFileSync(routeHook).equals(
+      readFileSync(new URL('./landing-pre-push.sh', import.meta.url))
+    ),
+    'Unexpected writer route hook'
+  );
   const path = join(repo.effectiveHooksPath, 'pre-push');
   accessSync(path, constants.X_OK);
   const hook = readFileSync(path, 'utf8').split('\n');
@@ -251,6 +261,7 @@ function execute(sources) {
       const base = main();
       for (const file of [
         'scripts/ci/land-main.mjs',
+        'scripts/ci/landing-pre-push.sh',
         'packages/sdk/src/cli/git-guard-landing.mjs',
       ]) {
         const local = readFileSync(

@@ -29,11 +29,13 @@ test('auditDeployKeys enforces exact single pinned key id and fingerprint', () =
   const sample = {
     id: EXPECTED_DEPLOY_KEY_ID,
     title: 'writer',
+    enabled: true,
     read_only: false,
     key: SAMPLE_KEY,
   };
   for (const change of [
     { id: 173431124 },
+    { enabled: false },
     { read_only: true },
     { title: 'previous' },
   ]) {
@@ -51,6 +53,7 @@ test('auditDeployKeys enforces exact single pinned key id and fingerprint', () =
         {
           id: EXPECTED_DEPLOY_KEY_ID,
           title: 'writer',
+          enabled: true,
           read_only: false,
           key: SAMPLE_KEY,
         },
@@ -66,6 +69,7 @@ test('auditDeployKeys enforces exact single pinned key id and fingerprint', () =
       {
         id: EXPECTED_DEPLOY_KEY_ID,
         title: 'writer',
+        enabled: true,
         read_only: false,
         key: SAMPLE_KEY,
       },
@@ -92,6 +96,7 @@ test('auditDeployKeys enforces exact single pinned key id and fingerprint', () =
       {
         id: EXPECTED_DEPLOY_KEY_ID,
         title: 'writer',
+        enabled: true,
         read_only: false,
         key: SAMPLE_KEY,
       },
@@ -108,7 +113,9 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
       name: 'Release tags immutable',
       target: 'tag',
       enforcement: 'active',
-      conditions: { ref_name: { include: ['refs/tags/release/**'] } },
+      conditions: {
+        ref_name: { include: ['refs/tags/release/**'], exclude: [] },
+      },
       rules: [
         { type: 'update' },
         { type: 'deletion' },
@@ -121,11 +128,13 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
       name: 'Release tag creation',
       target: 'tag',
       enforcement: 'active',
-      conditions: { ref_name: { include: ['refs/tags/release/**'] } },
+      conditions: {
+        ref_name: { include: ['refs/tags/release/**'], exclude: [] },
+      },
       rules: [{ type: 'creation' }],
       bypass_actors: [
-        { actor_type: 'RepositoryRole', actor_id: 5 },
-        { actor_type: 'DeployKey', actor_id: null },
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+        { actor_type: 'DeployKey', actor_id: null, bypass_mode: 'always' },
       ],
     },
     {
@@ -148,10 +157,39 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
       name: 'Protect main',
       target: 'branch',
       enforcement: 'active',
-      bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5 }],
+      bypass_actors: [
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+      ],
     },
   ];
   assert.deepEqual(auditRulesets(healthy), []);
+  for (const i of [1, 2]) {
+    const rule = healthy[i];
+    for (const change of [
+      { target: 'other' },
+      { enforcement: 'disabled' },
+      {
+        conditions: {
+          ref_name: {
+            ...rule.conditions.ref_name,
+            exclude: ['~DEFAULT_BRANCH'],
+          },
+        },
+      },
+      {
+        bypass_actors: rule.bypass_actors.map((a) => ({
+          ...a,
+          bypass_mode: 'exempt',
+        })),
+      },
+    ]) {
+      assert(
+        auditRulesets(
+          healthy.map((v, j) => (i === j ? { ...v, ...change } : v))
+        ).some((f) => f.rulesetId === rule.id)
+      );
+    }
+  }
   const main = healthy[2];
   for (const change of [
     { enforcement: 'disabled' },
@@ -177,7 +215,9 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
     {
       ...healthy[1],
       rules: [],
-      bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5 }],
+      bypass_actors: [
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+      ],
     },
     healthy[2],
   ]);
@@ -193,7 +233,9 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
   const immDrift = auditRulesets([
     {
       ...healthy[0],
-      bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5 }],
+      bypass_actors: [
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+      ],
     },
     healthy[1],
     healthy[2],
@@ -207,8 +249,8 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
     {
       ...healthy[3],
       bypass_actors: [
-        { actor_type: 'RepositoryRole', actor_id: 5 },
-        { actor_type: 'DeployKey', actor_id: null },
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+        { actor_type: 'DeployKey', actor_id: null, bypass_mode: 'always' },
       ],
     },
   ]);

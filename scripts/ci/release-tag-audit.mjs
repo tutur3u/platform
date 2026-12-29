@@ -86,6 +86,7 @@ export function auditDeployKeys(
     }
     if (
       key?.id !== expectedId ||
+      key.enabled !== true ||
       key.read_only !== false ||
       fingerprint !== expectedFingerprint
     ) {
@@ -182,32 +183,45 @@ export function auditRulesets(rulesets) {
         enforcement: creation.enforcement,
       });
     }
-    const actors = Array.isArray(creation.bypass_actors)
-      ? creation.bypass_actors
-      : [];
-    const unexpected = actors.filter(
-      (a) =>
-        !(
-          (a?.actor_type === 'RepositoryRole' && a?.actor_id === 5) ||
-          a?.actor_type === 'DeployKey'
-        )
-    );
-    if (unexpected.length > 0) {
+    const actors = creation.bypass_actors;
+    if (
+      creation.target !== 'tag' ||
+      !Array.isArray(actors) ||
+      actors.length !== 2 ||
+      !actors.some(
+        (a) =>
+          a?.actor_type === 'RepositoryRole' &&
+          a.actor_id === 5 &&
+          a.bypass_mode === 'always'
+      ) ||
+      !actors.some(
+        (a) =>
+          a?.actor_type === 'DeployKey' &&
+          a.actor_id === null &&
+          a.bypass_mode === 'always'
+      )
+    ) {
       findings.push({
         code: 'CREATION_RULESET_UNEXPECTED_BYPASS',
         rulesetId: CREATION_RULESET_ID,
-        unexpected,
       });
     }
-    if (!actors.some((a) => a?.actor_type === 'DeployKey')) {
+    if (
+      !Array.isArray(actors) ||
+      !actors.some((a) => a?.actor_type === 'DeployKey')
+    ) {
       findings.push({
         code: 'CREATION_RULESET_DEPLOY_KEY_BYPASS_MISSING',
         rulesetId: CREATION_RULESET_ID,
       });
     }
     const includes = creation.conditions?.ref_name?.include;
+    const excludes = creation.conditions?.ref_name?.exclude;
     if (
       !Array.isArray(includes) ||
+      includes.length !== 1 ||
+      !Array.isArray(excludes) ||
+      excludes.length !== 0 ||
       !includes.includes('refs/tags/release/**')
     ) {
       findings.push({
@@ -219,7 +233,7 @@ export function auditRulesets(rulesets) {
     const ruleTypes = new Set(
       (Array.isArray(creation.rules) ? creation.rules : []).map((r) => r?.type)
     );
-    if (!ruleTypes.has('creation')) {
+    if (creation.rules?.length !== 1 || !ruleTypes.has('creation')) {
       findings.push({
         code: 'CREATION_RULESET_RULE_MISSING',
         rulesetId: CREATION_RULESET_ID,
