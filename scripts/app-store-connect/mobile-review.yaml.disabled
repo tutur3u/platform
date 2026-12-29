@@ -1,0 +1,74 @@
+name: Mobile review
+on:
+  schedule:
+    - cron: '17 * * * *'
+permissions: {}
+jobs:
+  review:
+    if: ${{ false }}
+    environment: mobile-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      id-token: write
+    steps:
+      - name: Read review status
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          async function get(url, token) {
+            if (!token || typeof token !== 'string') throw new Error();
+            const response = await fetch(url, {
+              method: 'GET',
+              redirect: 'error',
+              cache: 'no-store',
+              signal: AbortSignal.timeout(15000),
+              headers: { Authorization: 'Bearer ' + token },
+            });
+            if (response.status !== 200 || response.redirected) throw new Error();
+            return response.json();
+          }
+          try {
+            const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            if (url.protocol !== 'https:' || !url.hostname.endsWith('.actions.githubusercontent.com')) {
+              throw new Error();
+            }
+            url.searchParams.set('audience', 'tuturuuu-mobile-review');
+            const { value } = await get(url, process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+            const result = await get(
+              'https://infrastructure.tuturuuu.com/api/v1/mobile-review',
+              value
+            );
+            const { version, state, releaseType } = result;
+            if (
+              Object.keys(result).length !== 3 ||
+              version !== '0.27.63' ||
+              ![
+                'ACCEPTED',
+                'DEVELOPER_REJECTED',
+                'DEVELOPER_REMOVED_FROM_SALE',
+                'IN_REVIEW',
+                'INVALID_BINARY',
+                'METADATA_REJECTED',
+                'PENDING_APPLE_RELEASE',
+                'PENDING_CONTRACT',
+                'PENDING_DEVELOPER_RELEASE',
+                'PREPARE_FOR_SUBMISSION',
+                'PROCESSING_FOR_DISTRIBUTION',
+                'PROCESSING_FOR_APP_STORE',
+                'READY_FOR_DISTRIBUTION',
+                'READY_FOR_SALE',
+                'READY_FOR_REVIEW',
+                'REJECTED',
+                'REMOVED_FROM_SALE',
+                'WAITING_FOR_EXPORT_COMPLIANCE',
+                'WAITING_FOR_REVIEW',
+              ].includes(state) ||
+              !['MANUAL', 'AFTER_APPROVAL', 'SCHEDULED'].includes(releaseType)
+            ) throw new Error();
+            console.log(`iOS ${version} · ${state} · releaseType ${releaseType}`);
+          } catch {
+            console.error('Mobile review unavailable');
+            process.exitCode = 1;
+          }
+          JS
