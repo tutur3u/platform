@@ -1,4 +1,4 @@
-export const words = {
+const texts = {
   en: {
     title: 'Records',
     search: 'Search records',
@@ -15,6 +15,47 @@ export const words = {
     refresh: 'Refresh',
     yes: 'Yes',
     no: 'No',
+    add: 'Add record',
+    addTo: 'Add to {name}',
+    newRecord: 'New record',
+    editRecord: 'Edit record',
+    edit: 'Edit',
+    remove: 'Delete…',
+    save: 'Save changes',
+    cancel: 'Cancel',
+    textHint: 'Type here',
+    numberHint: 'For example, 12.5',
+    noChoice: 'Nothing chosen',
+    linkHint: 'Find a record to link',
+    unlink: 'Remove link',
+    found: 'Records found',
+    leave: 'You haven’t saved your changes.',
+    lost: 'The collection of this unsaved record isn’t there any more. Copy your text if you need it, then discard the changes.',
+    keepWriting: 'Keep editing',
+    discard: 'Discard changes',
+    isNeeded: 'this field can’t be empty.',
+    noNumber: 'this isn’t a number.',
+    added: 'The record was added.',
+    saved: 'Your changes were saved.',
+    removed: 'The record was deleted.',
+    undo: 'Undo',
+    undone: 'The record is back.',
+    busy: 'Another change is still running. Try again in a moment.',
+    offline:
+      'Lumen isn’t ready, so nothing was changed. Try again in a moment.',
+    other_version:
+      'This page doesn’t work with this version of Lumen yet. Nothing was changed.',
+    record_changed:
+      'This record was changed elsewhere while it was open here. Nothing was overwritten. Copy your text, then open the record again.',
+    invalid_record:
+      'One of these values doesn’t fit its field. Look through them and try again.',
+    not_found: 'This record isn’t there any more.',
+    limit_reached: 'There is no room for more records in this project.',
+    history_deleted_version:
+      'This record can’t be brought back with Undo any more.',
+    unknown:
+      'It isn’t clear whether that worked. Look at the list before you try again.',
+    notDone: 'That didn’t work, and nothing was changed. Try again.',
   },
   vi: {
     title: 'Bản ghi',
@@ -32,5 +73,57 @@ export const words = {
     refresh: 'Làm mới',
     yes: 'Có',
     no: 'Không',
+    add: 'Thêm bản ghi',
+    addTo: 'Thêm vào {name}',
+    newRecord: 'Bản ghi mới',
+    editRecord: 'Sửa bản ghi',
+    edit: 'Sửa',
+    remove: 'Xóa…',
+    save: 'Lưu thay đổi',
+    cancel: 'Hủy',
+    textHint: 'Nhập tại đây',
+    numberHint: 'Ví dụ: 12,5',
+    noChoice: 'Chưa chọn',
+    linkHint: 'Tìm bản ghi để liên kết',
+    unlink: 'Gỡ liên kết',
+    found: 'Bản ghi tìm thấy',
+    leave: 'Bạn chưa lưu các thay đổi.',
+    lost: 'Bộ sưu tập của bản ghi chưa lưu này không còn nữa. Hãy sao chép nội dung nếu cần, rồi bỏ thay đổi.',
+    keepWriting: 'Tiếp tục sửa',
+    discard: 'Bỏ thay đổi',
+    isNeeded: 'không được để trống.',
+    noNumber: 'đây không phải là số.',
+    added: 'Đã thêm bản ghi.',
+    saved: 'Đã lưu thay đổi.',
+    removed: 'Đã xóa bản ghi.',
+    undo: 'Hoàn tác',
+    undone: 'Đã khôi phục bản ghi.',
+    busy: 'Một thay đổi khác vẫn đang chạy. Hãy thử lại sau giây lát.',
+    offline:
+      'Lumen chưa sẵn sàng nên chưa có gì thay đổi. Hãy thử lại sau giây lát.',
+    other_version:
+      'Trang này chưa dùng được với phiên bản Lumen này. Chưa có gì thay đổi.',
+    record_changed:
+      'Bản ghi này đã được thay đổi ở nơi khác trong lúc đang mở tại đây. Không có gì bị ghi đè. Hãy sao chép nội dung của bạn rồi mở lại bản ghi.',
+    invalid_record:
+      'Có giá trị không phù hợp với trường của nó. Hãy xem lại rồi thử lại.',
+    not_found: 'Bản ghi này không còn nữa.',
+    limit_reached: 'Dự án này không còn chỗ cho bản ghi mới.',
+    history_deleted_version:
+      'Không thể khôi phục bản ghi này bằng nút Hoàn tác nữa.',
+    unknown:
+      'Chưa rõ thao tác đã thành công hay chưa. Hãy xem lại danh sách trước khi thử lại.',
+    notDone: 'Chưa thực hiện được và chưa có gì thay đổi. Hãy thử lại.',
   },
 };
+export type RecordWord = keyof (typeof texts)['en'];
+export const words: Record<'en' | 'vi', Record<RecordWord, string>> = texts;
+
+const CODES = [
+  ...(['busy', 'offline', 'other_version', 'record_changed'] as const),
+  ...(['invalid_record', 'not_found', 'limit_reached'] as const),
+  ...(['history_deleted_version', 'unknown'] as const),
+];
+/** The sentence for a change that did not work. */
+export const wordsFor = (code: string, language: 'en' | 'vi'): string =>
+  words[language][CODES.find((known) => known === code) ?? 'notDone'];

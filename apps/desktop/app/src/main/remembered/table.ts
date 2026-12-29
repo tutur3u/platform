@@ -2,7 +2,6 @@ import { createReads, type Read, type ReadHost } from '../engine/reads.ts';
 import {
   exactly,
   list,
-  named,
   oneOf,
   only,
   orNull,
@@ -11,6 +10,7 @@ import {
   yesNo,
 } from '../pages/check.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
+import { id, learned, mode, ofTurn, turnPath, uuid } from './learned.ts';
 
 /**
  * "Remembered", because memory means the computer's memory elsewhere in the app.
@@ -18,8 +18,6 @@ import type { OwnTable } from '../pages/own-calls.ts';
  * whether chats use and add to them.
  */
 const KB = 1_024;
-const ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
-const id = words(80, ID);
 const text = words(20_000);
 const when = whole();
 
@@ -51,37 +49,17 @@ const entry = only({
   updatedAt: when,
 });
 
-const waiting = only({
-  id,
-  kind: oneOf('link', 'fact', 'concept', 'clarify'),
-  stale: yesNo,
-  threadTitle: text,
-  question: text,
-});
-const titles = named(ID, orNull(only({ title: text })), 1_000);
-const parts = {
-  link: only({ sourceId: id, targetId: id }),
-  fact: only({ text }),
-  concept: only({ title: text }),
-  clarify: only({ mention: text }),
-};
+const asking = only({ threadTitle: text, question: text });
 
-/** One question to the person, flat: the page needs neither ids of records nor the sentence it came from. */
+/** One question to the person, with the name of its chat. */
 function asked(given: unknown) {
-  const { kind, threadTitle, question, ...item } = waiting(given);
-  const about = { ...item, kind, chat: threadTitle || question };
-  const { payload, records } = given as { payload: unknown; records: unknown };
-  const part = parts[kind as keyof typeof parts](payload);
-  if (kind !== 'link')
-    return { ...about, text: part.text ?? part.title ?? part.mention };
-  const known = new Map(Object.entries(titles(records)));
-  const title = (id: unknown) => known.get(id as string)?.title ?? null;
-  return { ...about, from: title(part.sourceId), to: title(part.targetId) };
+  const { threadTitle, question } = asking(given);
+  return { ...learned(given), chat: threadTitle || question };
 }
 
 /**
- * Everything that the Memory page may ask. It only reads. A new name needs a
- * security review. Of the state of Lumen's own work only `recall` comes back:
+ * Everything that the Memory page may read, and Chat of its own answers. What
+ * changes something is in `changes.ts`. A new name needs a security review. Of the state of Lumen's own work only `recall` comes back:
  * the rest of that answer names models, costs and files.
  */
 const READS = {
@@ -94,11 +72,17 @@ const READS = {
   waiting: read('/api/learning/review', 4_096 * KB, (given) =>
     list(asked, 200)(only({ items: (items) => items })(given).items)
   ),
-  learning: read(
-    '/api/learning/settings',
-    64 * KB,
-    only({ mode: oneOf('off', 'review', 'auto') })
-  ),
+  learning: read('/api/learning/settings', 64 * KB, only({ mode })),
+  /** What one message offered. It looks for nothing new. */
+  learned: {
+    row: {
+      sends: KB,
+      takes: 4_096 * KB,
+      values: exactly({ turn: uuid }),
+      request: ({ turn }) => ({ method: 'GET', path: turnPath(turn) }),
+      answer: ofTurn,
+    },
+  },
   use: read('/api/mind/status', 1_024 * KB, (given) =>
     only({ recall: yesNo })(only({ settings: (all) => all })(given).settings)
   ),

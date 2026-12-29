@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { lumenSettings } from '../src/main/lumen-settings/table.ts';
 import {
+  deletedOf,
   historyOf,
   keepsOf,
   profileOf,
@@ -47,7 +48,16 @@ const me = {
   people: null,
   preferences: null,
 };
+const gone = '33333333-3333-4333-8333-333333333333';
+const deleted = {
+  days: 30,
+  projects: [
+    { ...project, workspace: 'Demo', deletedAt: 5, first: true },
+    { id: gone, name: 'Old', workspace: 'Demo', deletedAt: 5, size: 'hidden' },
+  ],
+};
 const sample: Record<string, unknown> = {
+  '/api/deleted-projects': deleted,
   '/api/workspaces': directory,
   '/api/collections': [
     {
@@ -99,7 +109,7 @@ function fixture(t: TestContext) {
       assert.equal(new URL(url).origin, engine.origin);
       assert.equal(
         new Headers(request.headers).get('x-lumen-project'),
-        path === '/api/workspaces' ? null : id
+        ['/api/workspaces', '/api/deleted-projects'].includes(path) ? null : id
       );
       assert.equal(request.body, undefined);
       assert.equal(request.method, 'GET');
@@ -293,7 +303,34 @@ test('opening any Settings page leaves a stopped engine alone', async (t) => {
   state.running = true;
   assert.deepEqual(await ask('projects'), {
     ok: true,
-    value: { value: projectsOf(directory) },
+    value: {
+      value: { ...projectsOf(directory), deleted: deletedOf(deleted).projects },
+    },
   });
   assert.equal(state.starts, 0);
+});
+
+test('the list of projects is there also when the one in use is gone', async (t) => {
+  const { state, ask } = fixture(t);
+  state.reply = async (path) =>
+    path === '/api/workspaces' ? { ...directory, opens: gone } : sample[path];
+  const answer = await ask('projects');
+  assert.ok(answer.ok);
+  const { value } = answer.value as { value: { opens: unknown } };
+  assert.equal(value.opens, null);
+  assert.equal(state.projects, 0, 'it needs no project of its own');
+});
+
+test('a deleted project says until when it can come back, the first one always', () => {
+  assert.deepEqual(deletedOf(deleted), {
+    days: 30,
+    projects: [
+      { ...project, workspace: 'Demo', until: null },
+      {
+        ...{ id: gone, name: 'Old', workspace: 'Demo' },
+        until: 5 + 30 * 86_400_000,
+      },
+    ],
+  });
+  assert.throws(() => deletedOf({ ...deleted, days: 0 }));
 });

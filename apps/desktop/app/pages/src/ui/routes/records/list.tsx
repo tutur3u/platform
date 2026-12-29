@@ -2,7 +2,8 @@ import { Button } from '@tuturuuu/ui/button';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DateText } from '../../components/date-text';
 import { useI18n } from '../../i18n';
-import { type Catalogue, matches, type Summary } from './calls';
+import type { StoredRecord } from '../../types';
+import { type Catalogue, matches, type Summary, type Tell } from './calls';
 import { RecordDetail } from './detail';
 import { found } from './rows';
 import { words } from './words';
@@ -14,10 +15,14 @@ export function RecordList({
   q,
   catalogue: { collections, records },
   fail,
+  onEdit,
+  onSend,
 }: {
   q: string;
   catalogue: Catalogue;
   fail: () => void;
+  onEdit?: (item: StoredRecord) => void;
+  onSend?: () => Tell;
 }) {
   const { language, collectionName, t } = useI18n();
   const text = words[language];
@@ -25,9 +30,11 @@ export function RecordList({
     () => new Map(collections.map((item) => [item.id, item])),
     [collections]
   );
-  const [rows, setRows] = useState(q ? undefined : records);
+  const [hits, setHits] = useState<Summary[]>();
+  // Without a search the list is always what was read last.
+  const rows = q ? hits : records;
   const [opened, open] = useState<Summary>();
-  const [start, setStart] = useState(0);
+  const [first, setFirst] = useState(0);
   const box = useRef<HTMLUListElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -36,7 +43,7 @@ export function RecordList({
     const timer = setTimeout(() => {
       void matches(q).then(
         (answer) => {
-          if (here) setRows(found(records, answer));
+          if (here) setHits(found(records, answer));
         },
         () => {
           if (here) fail();
@@ -61,9 +68,11 @@ export function RecordList({
         )}
       </div>
     );
+  // A row fewer may end the last part of the list.
+  const start = first < rows.length ? first : 0;
   const end = Math.min(start + PAGE, rows.length);
   const move = (next: number) => {
-    setStart(next);
+    setFirst(next);
     if (box.current) box.current.scrollTop = 0;
     box.current?.focus();
   };
@@ -139,6 +148,14 @@ export function RecordList({
           fail={fail}
           close={() => open(undefined)}
           returnFocus={() => trigger.current?.focus()}
+          onEdit={
+            onEdit &&
+            ((item) => {
+              open(undefined);
+              onEdit(item);
+            })
+          }
+          onSend={onSend}
         />
       )}
     </>

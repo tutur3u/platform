@@ -128,6 +128,8 @@ export type PagesView = {
     channel: 'pages:go' | 'pages:change' | 'pages:clear',
     value?: string
   ): void;
+  /** Another project of Lumen opens now. The next question finds it anew. */
+  forgetProject(): void;
   /** Ends the document that is there and loads the same place once more. */
   loadAnew(): void;
   /** Something was done in the sidebar, or with null: it needs the list. */
@@ -413,6 +415,7 @@ export function createPagesView(options: {
         isBehind: () => isBehind,
         view: kind,
         page: caller,
+        isInPlace: () => !lifetime.aborted && lockTurn() === turn,
       });
       return asking.isCurrent() ? answer : refused;
     }
@@ -526,6 +529,9 @@ export function createPagesView(options: {
       if (contents.isDestroyed()) return;
       if (isAgain && channel === 'pages:go') later = value ?? null;
       else if (page) contents.send(channel, value);
+    },
+    forgetProject() {
+      lumenPage = undefined;
     },
     loadAnew() {
       if (!page || contents.isDestroyed()) return;

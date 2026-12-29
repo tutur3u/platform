@@ -11,14 +11,19 @@ import { createRememberedTable } from '../src/main/remembered/table.ts';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const SECRET = 'made-up-secret-that-no-page-may-see-0000000';
+const TURN = '44444444-4444-4444-8444-444444444444';
+const one = (id: string) => `${id.repeat(8)}-0000-4000-8000-000000000000`;
 /** Must be in no answer to the page. */
 const HIDDEN = 'only-the-engine-knows';
 const PATHS = {
   saved: '/api/studio',
   waiting: '/api/learning/review',
   learning: '/api/learning/settings',
+  learned: `/api/learning/turns/${TURN}`,
   use: '/api/mind/status',
 };
+/** Everything else takes no value at all. */
+const VALUES: Partial<Record<string, object>> = { learned: { turn: TURN } };
 type Name = keyof typeof PATHS;
 const NAMES = Object.keys(PATHS) as Name[];
 
@@ -32,13 +37,14 @@ const note = {
   updatedAt: 2,
 };
 const item = (id: string, kind: string, payload: object, more = {}) => ({
-  id,
+  id: one(id),
   kind,
+  status: 'proposed',
   stale: false,
   threadTitle: 'Bread',
   question: 'What about bread?',
   threadId: HIDDEN,
-  turnId: HIDDEN,
+  turnId: TURN,
   origin: 'model',
   result: null,
   payload: { ...payload, sentence: HIDDEN },
@@ -60,35 +66,112 @@ const GOOD: Record<string, unknown> = {
   },
   [PATHS.waiting]: {
     items: [
-      item('a', 'link', { sourceId: 'bread', targetId: 'gone', label: HIDDEN }),
+      item('a', 'link', {
+        sourceId: 'bread',
+        targetId: 'gone',
+        label: 'made of',
+      }),
       item('b', 'fact', { text: 'Rye is dark.', subjects: [HIDDEN] }),
       item('c', 'concept', { title: 'Oven' }, { threadTitle: '' }),
-      item('d', 'clarify', { mention: 'Lan', options: [HIDDEN] }),
+      item('d', 'clarify', { mention: 'Lan', options: ['bread', 'gone'] }),
     ],
   },
   [PATHS.learning]: { mode: 'review', model: true, collectionId: HIDDEN },
+  [PATHS.learned]: {
+    ...{ mode: 'auto', model: true, modelUsed: HIDDEN },
+    items: [
+      item(
+        'a',
+        'clarify',
+        { mention: 'Lan', options: ['bread'] },
+        {
+          status: 'undone',
+          result: {
+            ...{ choice: 'bread', existing: true, records: [HIDDEN] },
+            ...{ kept: ['bread'], keptLinks: ['bread'] },
+          },
+        }
+      ),
+      item(
+        'b',
+        'fact',
+        { text: 'Rye' },
+        { status: 'accepted', result: { records: ['bread'] } }
+      ),
+      item(
+        'c',
+        'fact',
+        { text: 'Oat' },
+        { status: 'auto', result: { records: ['gone'], auto: true } }
+      ),
+      item(
+        'd',
+        'link',
+        { sourceId: 'bread', targetId: 'bread', label: 'made of' },
+        {
+          status: 'accepted',
+          result: {
+            relationships: [HIDDEN],
+            relationshipRevisions: [
+              { id: HIDDEN, label: 'baked in', updatedAt: 1 },
+            ],
+          },
+        }
+      ),
+    ],
+  },
   [PATHS.use]: {
     current: HIDDEN,
     ai: { provider: HIDDEN },
     settings: { recall: true, autonomy: HIDDEN },
   },
 };
-const about = { stale: false, chat: 'Bread' };
+const kept = { turn: TURN, status: 'proposed', stale: false };
+const about = { ...kept, chat: 'Bread' };
 const SEEN: Record<Name, unknown> = {
   saved: [note],
   waiting: [
-    { ...about, id: 'a', kind: 'link', from: 'Bread', to: null },
-    { ...about, id: 'b', kind: 'fact', text: 'Rye is dark.' },
+    {
+      ...{ ...about, id: one('a'), kind: 'link' },
+      ...{ from: 'Bread', to: null, label: 'made of' },
+    },
+    { ...about, id: one('b'), kind: 'fact', text: 'Rye is dark.' },
     {
       ...about,
-      id: 'c',
+      id: one('c'),
       kind: 'concept',
       text: 'Oven',
       chat: 'What about bread?',
     },
-    { ...about, id: 'd', kind: 'clarify', text: 'Lan' },
+    {
+      ...{ ...about, id: one('d'), kind: 'clarify', text: 'Lan' },
+      options: [{ id: 'bread', title: 'Bread' }],
+    },
   ],
   learning: { mode: 'review' },
+  learned: {
+    mode: 'auto',
+    items: [
+      {
+        ...{ ...kept, id: one('a'), kind: 'clarify', text: 'Lan' },
+        ...{ status: 'undone', choice: 'Bread', existing: true, kept: 2 },
+        ...{ options: [{ id: 'bread', title: 'Bread' }], made: null },
+      },
+      // Named as they were saved, not as they were offered.
+      {
+        ...{ ...kept, id: one('b'), kind: 'fact', text: 'Rye' },
+        ...{ status: 'accepted', made: 'Bread' },
+      },
+      {
+        ...{ ...kept, id: one('c'), kind: 'fact', text: 'Oat' },
+        ...{ status: 'auto', made: null },
+      },
+      {
+        ...{ ...kept, id: one('d'), kind: 'link', status: 'accepted' },
+        ...{ from: 'Bread', to: 'Bread', label: 'baked in' },
+      },
+    ],
+  },
   use: { recall: true },
 };
 
@@ -134,7 +217,7 @@ async function aMemory(t: TestContext) {
   const own = createOwnCalls([table], () => now.isOpen);
   const page = { project: null, isCurrent: () => true } satisfies Page;
   /** What the page gets: `{ value }`, `{ code }`, or null for a plain no. */
-  const call = async (name: string, values: unknown = {}) => {
+  const call = async (name: string, values: unknown = VALUES[name] ?? {}) => {
     const answer = await own(`remembered.${name}`, values, {
       wasClicked: () => false,
       page,
@@ -151,7 +234,9 @@ test('the table is this list, it only reads, and only named fields come back', a
   const { table, call, heard } = await aMemory(t);
   assert.deepEqual(
     table.names,
-    ['saved', 'waiting', 'learning', 'use'].map((name) => `remembered.${name}`)
+    ['saved', 'waiting', 'learning', 'learned', 'use'].map(
+      (name) => `remembered.${name}`
+    )
   );
   assert.equal(table.afterClick, undefined);
   assert.equal(table.asks, undefined);
@@ -173,7 +258,7 @@ test('any value and any other name is refused, and starts nothing', async (t) =>
   for (const name of NAMES)
     for (const values of [{ project: PROJECT }, { limit: 1 }, null, [1]])
       assert.deepEqual(await call(name, values), { code: 'invalid_request' });
-  for (const name of ['save', 'delete', 'accept', 'skills', 'scan'])
+  for (const name of ['save', 'delete', 'answer', 'skills', 'look'])
     assert.equal(await call(name), null, name);
   assert.deepEqual([heard, now.starts], [[], 0]);
 });
@@ -217,7 +302,10 @@ test('an answer that is not as expected shows nothing of it', async (t) => {
     ['saved', { entries: [{ ...note, kind: 'memory', origin: HIDDEN }] }],
     ['waiting', { items: [item('a', 'secret', {})] }],
     ['waiting', { items: [item('a', 'fact', {})] }],
-    ['waiting', { items: [item('../a', 'fact', { text: 'x' })] }],
+    [
+      'waiting',
+      { items: [{ ...item('a', 'fact', { text: 'x' }), id: '../a' }] },
+    ],
     ['waiting', { items: [null] }],
     ['learning', { mode: HIDDEN }],
     ['use', { settings: { recall: HIDDEN } }],

@@ -22,6 +22,9 @@ export const SETTINGS: readonly string[] = [
   'lumenSettings.data',
   'lumenSettings.history',
   'lumenSettings.profile',
+  // The question before a project is deleted stands over the window.
+  ...['projects.create', 'projects.rename', 'projects.open'],
+  ...['projects.delete', 'projects.restore'],
   'lumenData.export',
   'lumenData.exportAll',
   'lumenData.backup',
@@ -134,7 +137,7 @@ const isTeams = (name: string): boolean => /^team(?:\.|$)/i.test(name);
 const TO_TEAM: readonly string[] = ['apps.team', 'apps.openTeam'];
 
 /**
- * Reads of Lumen's data. Only the page of Chat reaches them, whichever other
+ * Lumen's data, read and changed. Only the page of Chat reaches it, whichever other
  * page shares its document. A new name needs a security review.
  */
 const LIBRARY = /^(?:records|graph|remembered)\./;
@@ -235,6 +238,7 @@ export function mayAsk(
     return view === 'apps' && app === 'team' && TEAM.includes(name);
   // Only Settings asks about them, and only by the names in its list.
   if (name.startsWith('lumenSettings.') && view !== 'settings') return false;
+  if (/^projects(?:\.|$)/i.test(name) && view !== 'settings') return false;
   if (name.startsWith('lumenData.') && view !== 'settings') return false;
   if (name.startsWith('memoryPreferences.') && view !== 'settings')
     return false;

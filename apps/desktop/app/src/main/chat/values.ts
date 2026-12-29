@@ -230,6 +230,9 @@ const detail = only({
       provider: cut(120),
       model: cut(200),
       createdAt: when,
+      hasLearningReceipt: maybe(yesNo),
+      // Earlier versions of the question that something was kept of.
+      priorReceipts: maybe(list(only({ id: uuid }), 10_000)),
       activity: maybe((value) => value),
     }),
     300

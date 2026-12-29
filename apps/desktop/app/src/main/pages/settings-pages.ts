@@ -27,6 +27,8 @@ export type OverPages = {
   focus(): void;
   /** Something on this Mac changed, so the page asks again. */
   changed(reason?: 'account' | 'changing'): void;
+  /** Another project of Lumen opens now. What is typed here stays. */
+  otherProject(): void;
   close(): void;
 };
 export type SettingsPages = OverPages;
@@ -215,6 +217,10 @@ function createOverPages(
       if (page && !page.isDestroyed()) page.focus();
     },
     changed,
+    otherProject() {
+      shown?.forgetProject();
+      changed();
+    },
     close() {
       deferred = null;
       close();

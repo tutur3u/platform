@@ -37,6 +37,8 @@ const NAMES = [
   'lumenSettings.data',
   'lumenSettings.history',
   'lumenSettings.profile',
+  ...['projects.create', 'projects.rename', 'projects.open'],
+  ...['projects.delete', 'projects.restore'],
   'lumenData.export',
   'lumenData.exportAll',
   'lumenData.backup',

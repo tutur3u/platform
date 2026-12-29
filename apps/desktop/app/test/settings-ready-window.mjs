@@ -154,6 +154,7 @@ function aMac(signedIn, running = true) {
         workspaces: [{ id: 'demo', name: 'Demo', projects: [project] }],
         opens: 'example',
         start: 'first',
+        deleted: [],
       },
     }),
     'lumenSettings.datasets': () => ({ value: { project, datasets: [] } }),

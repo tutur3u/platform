@@ -14,10 +14,14 @@ session.fromPartition = () => own;
 const { createPagesView } = await import('../src/main/pages/view.ts');
 const { PAGES_ORIGIN } = await import('../src/main/pages/files.ts');
 const { createOwnCalls } = await import('../src/main/pages/own-calls.ts');
+const { setLocked } = await import('../src/main/lock/state.ts');
 
 /** The view, with one call of the app that says what reached it. */
 async function aView() {
   const reached: unknown[] = [];
+  /** Calls that wait, each with what ends it. It says whether it still counts. */
+  const waiting: (() => void)[] = [];
+  const stayed: boolean[] = [];
   const view = createPagesView({
     kind: 'apps',
     colour: '#ffffff',
@@ -38,6 +42,15 @@ async function aView() {
             return { ok: true, value: 'here' };
           },
         },
+        {
+          names: ['records.save', 'records.list'],
+          inPlace: ['records.save'],
+          async run(_name, _value, isCurrent) {
+            await new Promise<void>((resolve) => void waiting.push(resolve));
+            stayed.push(isCurrent());
+            return { ok: true, value: null };
+          },
+        },
       ],
       () => true
     ),
@@ -48,12 +61,12 @@ async function aView() {
     lost() {},
   });
   const contents = seen.contents.at(-1) as FakeContents;
-  await view.show();
+  await view.show('/chat/records');
   const app = (senderFrame: object | null, name = 'chat.list') =>
     contents.ipc.handlers.get('pages:own')?.({ senderFrame }, name, 'mine');
   const lumen = (senderFrame: object | null) =>
     contents.ipc.handlers.get('pages:call')?.({ senderFrame }, 1, 'meta', {});
-  return { app, contents, lumen, reached };
+  return { app, contents, lumen, reached, stayed, waiting };
 }
 
 const refused = { ok: false, why: 'failed' };
@@ -72,6 +85,34 @@ test('only the page itself reaches the app, and only by a name of the list', asy
     assert.deepEqual(await lumen(frame), cancelled);
   }
   assert.deepEqual(reached, ['mine']);
+});
+
+test('a change ends once its place is left or the app was locked', async () => {
+  const { app, contents, stayed, waiting } = await aView();
+  const { mainFrame } = contents;
+  const url = mainFrame.url;
+  const during = async (name: string, what: () => void) => {
+    const answer = app(mainFrame, name);
+    what();
+    waiting.pop()?.();
+    await answer;
+    return stayed.pop();
+  };
+  const leave = () => {
+    mainFrame.url = `${PAGES_ORIGIN}/#/chat`;
+    contents.emit('did-navigate-in-page', {}, mainFrame.url, true);
+    mainFrame.url = url;
+  };
+  const lock = () => {
+    setLocked(true);
+    setLocked(false);
+  };
+  assert.equal(await during('records.save', () => {}), true);
+  assert.equal(await during('records.save', leave), false);
+  assert.equal(await during('records.save', lock), false);
+  // The next one begins anew, and reading may go on.
+  assert.equal(await during('records.save', () => {}), true);
+  assert.equal(await during('records.list', leave), true);
 });
 
 test('the page can’t write a file by itself', async () => {

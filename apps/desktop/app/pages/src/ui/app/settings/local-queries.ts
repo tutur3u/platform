@@ -24,7 +24,8 @@ export const memoryQuery = queryOptions({
     return { mode, recall } as const;
   },
   retry: false,
-  staleTime: Infinity,
+  // The Memory page can change it meanwhile.
+  staleTime: 0,
 });
 
 export const activityQuery = queryOptions({

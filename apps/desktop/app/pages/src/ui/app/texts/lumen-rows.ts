@@ -10,7 +10,7 @@ export const en = {
   'place.words.profile': 'profile me name role goals preferences lumen',
   'lumenRows.loading': 'Loading…',
   'lumenRows.projects.line':
-    'You can see your projects here. Creating and changing them isn’t possible here yet.',
+    'Chat, Records, Graph and Memory show the project that is in use.',
   'lumenRows.datasets.line':
     'These are the datasets of “{project}”. Creating and changing them isn’t possible here yet.',
   'lumenRows.data.line':
@@ -19,7 +19,29 @@ export const en = {
     'This is what changed in “{project}”. Creating, renaming and moving projects is noted in the history of your first project. This record can’t be changed or deleted here.',
   'lumenRows.profile.line':
     'This is your profile in “{project}”. Changing it isn’t possible here yet.',
-  'lumenRows.opens': 'Opens with Tuturuuu',
+  'lumenRows.opens': 'In use',
+  'lumenRows.project.new': 'New project',
+  'lumenRows.project.newIn': 'New project in {workspace}',
+  'lumenRows.project.name': 'Project name',
+  'lumenRows.project.example': 'For example, Garden',
+  'lumenRows.project.create': 'Create',
+  'lumenRows.project.save': 'Save name',
+  'lumenRows.project.open': 'Open',
+  'lumenRows.project.openOne': 'Open {name}',
+  'lumenRows.project.actions': 'Actions for {name}',
+  'lumenRows.project.rename': 'Rename',
+  'lumenRows.project.delete': 'Delete…',
+  'lumenRows.project.deleted': 'Deleted projects',
+  'lumenRows.project.until': 'From {workspace}. Can be restored at least until {date}.',
+  'lumenRows.project.always': 'From {workspace}. Can be restored at any time.',
+  'lumenRows.project.restore': 'Restore',
+  'lumenRows.project.restoreOne': 'Restore {name}',
+  'lumenRows.done.created': 'The project was created.',
+  'lumenRows.done.renamed': 'The project was renamed.',
+  'lumenRows.done.opened': 'The project is open now.',
+  'lumenRows.done.deleted':
+    'The project was deleted. You can restore it below.',
+  'lumenRows.done.restored': 'The project was restored.',
   'lumenRows.sample': 'Sample',
   'lumenRows.noProjects': 'No projects yet.',
   'lumenRows.noDatasets': 'No datasets yet.',
@@ -66,6 +88,9 @@ export const en = {
   'lumenRows.by.import': 'Import',
   'lumenRows.by.system': 'Tuturuuu',
   'lumenRows.what.project-added': 'Project created',
+  'lumenRows.what.project-renamed': 'Project or workspace renamed',
+  'lumenRows.what.project-deleted': 'Project or workspace deleted',
+  'lumenRows.what.project-restored': 'Project restored',
   'lumenRows.what.dataset-added': 'Dataset created',
   'lumenRows.what.logs-cleared': 'Logs cleared',
   'lumenRows.what.backup-created': 'Backup created',
@@ -90,9 +115,27 @@ export const en = {
   'lumenRows.code.other_version':
     'This page doesn’t work with this version of Tuturuuu yet.',
   'lumenRows.code.workspace_deleted':
-    'The project that Tuturuuu opens with isn’t there any more.',
+    'The project that was in use isn’t there any more. Open another one under Projects.',
   'lumenRows.code.failed': 'This couldn’t be loaded. Try again.',
   'lumenRows.change.failed': 'That didn’t work. Try again.',
+  'lumenRows.change.busy':
+    'Another change is still running. Try again in a moment.',
+  'lumenRows.change.workspace_invalid_name':
+    'This name can’t be used. Choose one with 1 to 72 characters, without passwords or keys.',
+  'lumenRows.change.workspace_duplicate':
+    'This workspace already has a project with this name. Choose another name.',
+  'lumenRows.change.workspace_missing':
+    'This project isn’t in the list any more. Nothing was changed.',
+  'lumenRows.change.workspace_last':
+    'This is your only project, so it can’t be deleted. Create another one first.',
+  'lumenRows.change.limit_reached':
+    'You have the most projects there can be. Delete one before you add another.',
+  'lumenRows.change.project_changed':
+    'The project changed while you were asked, so it was not deleted. Look at it and try again.',
+  'lumenRows.change.project_unavailable':
+    'This project’s files are missing or can’t be opened now, so it wasn’t opened.',
+  'lumenRows.change.unsaved':
+    'Something you typed couldn’t be saved, so this project was left as it is. Go back to the app, copy your text and try again.',
   'lumenRows.change.disk_full':
     'There isn’t enough space there. Nothing was saved. Free up some space, then try again.',
   'lumenRows.change.not_saved':
@@ -127,7 +170,7 @@ export const vi: Record<keyof typeof en, string> = {
   'place.words.profile': 'hồ sơ tôi tên vai trò mục tiêu sở thích lumen',
   'lumenRows.loading': 'Đang tải…',
   'lumenRows.projects.line':
-    'Bạn có thể xem các dự án tại đây. Hiện chưa thể tạo hoặc thay đổi dự án tại đây.',
+    'Trò chuyện, Bản ghi, Đồ thị và Ghi nhớ hiển thị dự án đang dùng.',
   'lumenRows.datasets.line':
     'Đây là các bộ dữ liệu của “{project}”. Hiện chưa thể tạo hoặc thay đổi chúng tại đây.',
   'lumenRows.data.line':
@@ -136,7 +179,31 @@ export const vi: Record<keyof typeof en, string> = {
     'Đây là những thay đổi trong “{project}”. Việc tạo, đổi tên và di chuyển dự án được ghi trong lịch sử của dự án đầu tiên. Không thể sửa hoặc xóa lịch sử này tại đây.',
   'lumenRows.profile.line':
     'Đây là hồ sơ của bạn trong “{project}”. Hiện chưa thể thay đổi hồ sơ tại đây.',
-  'lumenRows.opens': 'Mở cùng Tuturuuu',
+  'lumenRows.opens': 'Đang dùng',
+  'lumenRows.project.new': 'Dự án mới',
+  'lumenRows.project.newIn': 'Dự án mới trong {workspace}',
+  'lumenRows.project.name': 'Tên dự án',
+  'lumenRows.project.example': 'Ví dụ: Khu vườn',
+  'lumenRows.project.create': 'Tạo',
+  'lumenRows.project.save': 'Lưu tên',
+  'lumenRows.project.open': 'Mở',
+  'lumenRows.project.openOne': 'Mở {name}',
+  'lumenRows.project.actions': 'Thao tác với {name}',
+  'lumenRows.project.rename': 'Đổi tên',
+  'lumenRows.project.delete': 'Xóa…',
+  'lumenRows.project.deleted': 'Dự án đã xóa',
+  'lumenRows.project.until':
+    'Từ {workspace}. Có thể khôi phục ít nhất đến {date}.',
+  'lumenRows.project.always':
+    'Từ {workspace}. Có thể khôi phục bất cứ lúc nào.',
+  'lumenRows.project.restore': 'Khôi phục',
+  'lumenRows.project.restoreOne': 'Khôi phục {name}',
+  'lumenRows.done.created': 'Đã tạo dự án.',
+  'lumenRows.done.renamed': 'Đã đổi tên dự án.',
+  'lumenRows.done.opened': 'Dự án đã được mở.',
+  'lumenRows.done.deleted':
+    'Đã xóa dự án. Bạn có thể khôi phục dự án bên dưới.',
+  'lumenRows.done.restored': 'Đã khôi phục dự án.',
   'lumenRows.sample': 'Mẫu',
   'lumenRows.noProjects': 'Chưa có dự án nào.',
   'lumenRows.noDatasets': 'Chưa có bộ dữ liệu nào.',
@@ -183,6 +250,9 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.by.import': 'Nhập dữ liệu',
   'lumenRows.by.system': 'Tuturuuu',
   'lumenRows.what.project-added': 'Đã tạo dự án',
+  'lumenRows.what.project-renamed': 'Đã đổi tên dự án hoặc không gian làm việc',
+  'lumenRows.what.project-deleted': 'Đã xóa dự án hoặc không gian làm việc',
+  'lumenRows.what.project-restored': 'Đã khôi phục dự án',
   'lumenRows.what.dataset-added': 'Đã tạo tập dữ liệu',
   'lumenRows.what.logs-cleared': 'Đã xóa nhật ký',
   'lumenRows.what.backup-created': 'Đã tạo bản sao lưu',
@@ -207,9 +277,28 @@ export const vi: Record<keyof typeof en, string> = {
     'Tuturuuu chưa sẵn sàng nên hiện chưa thể hiển thị gì. Có thể Tuturuuu đang khởi động hoặc đang sao chép dữ liệu của bạn. Hãy thử lại sau giây lát.',
   'lumenRows.code.other_version':
     'Trang này chưa dùng được với phiên bản Tuturuuu này.',
-  'lumenRows.code.workspace_deleted': 'Dự án mở cùng Tuturuuu không còn nữa.',
+  'lumenRows.code.workspace_deleted':
+    'Dự án đang dùng không còn nữa. Hãy mở một dự án khác trong mục Dự án.',
   'lumenRows.code.failed': 'Không tải được. Hãy thử lại.',
   'lumenRows.change.failed': 'Chưa thực hiện được. Hãy thử lại.',
+  'lumenRows.change.busy':
+    'Một thay đổi khác vẫn đang chạy. Hãy thử lại sau giây lát.',
+  'lumenRows.change.workspace_invalid_name':
+    'Không thể dùng tên này. Hãy chọn tên từ 1 đến 72 ký tự, không chứa mật khẩu hoặc khóa.',
+  'lumenRows.change.workspace_duplicate':
+    'Không gian làm việc này đã có dự án trùng tên. Hãy chọn tên khác.',
+  'lumenRows.change.workspace_missing':
+    'Dự án này không còn trong danh sách. Chưa có gì thay đổi.',
+  'lumenRows.change.workspace_last':
+    'Đây là dự án duy nhất nên không thể xóa. Hãy tạo một dự án khác trước.',
+  'lumenRows.change.limit_reached':
+    'Bạn đã có số dự án tối đa. Hãy xóa một dự án trước khi thêm dự án khác.',
+  'lumenRows.change.project_changed':
+    'Dự án đã thay đổi trong lúc bạn được hỏi nên chưa bị xóa. Hãy xem lại rồi thử lại.',
+  'lumenRows.change.project_unavailable':
+    'Các tệp của dự án này bị thiếu hoặc hiện không mở được, nên dự án chưa được mở.',
+  'lumenRows.change.unsaved':
+    'Có nội dung bạn đã nhập nhưng chưa lưu được nên dự án được giữ nguyên. Hãy quay lại ứng dụng, sao chép nội dung đó rồi thử lại.',
   'lumenRows.change.disk_full':
     'Nơi đó không đủ dung lượng nên chưa lưu gì. Hãy giải phóng dung lượng rồi thử lại.',
   'lumenRows.change.not_saved':

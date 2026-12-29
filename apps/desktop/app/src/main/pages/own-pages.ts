@@ -1,5 +1,6 @@
 import type { Cover } from '../covers.ts';
 import { isLocked, onLockNews } from '../lock/state.ts';
+import { appIn, isApart } from '../../shared/apps/apart.ts';
 import { kindAt } from './apart.ts';
 import type { SideLists, SidePage } from '../side/lists.ts';
 import type { BridgeHost } from './bridge.ts';
@@ -32,6 +33,11 @@ export type OwnPages = Cover & {
    * of what it knew stays in its memory. Only for one that keeps nothing.
    */
   loadAnew(item: string): void;
+  /**
+   * Another project of Lumen opens now. A document keeps the one that it found
+   * first, so it ends, and Chat opens at its list. Save before this.
+   */
+  otherProject(): void;
   /** Something on this Mac changed, so the page asks again. */
   changed(reason?: 'account' | 'changing'): void;
   /** False if something typed could not be saved. The page then says so. */
@@ -205,13 +211,14 @@ export function createOwnPages(host: {
     state = isThere ? 'open' : 'failed';
     if (isThere) void mine.drawn(itemOf(next ?? place)).then(end);
     else end();
+    // First, so that the new document hears where to go, and not the last one.
+    if (isStale && isThere) mine.loadAnew();
+    isStale = false;
     if (next !== null) {
       if (isThere) mine.send('pages:go', next);
       else place = next;
       next = null;
     }
-    if (isStale && isThere) mine.loadAnew();
-    isStale = false;
     // Locked again by now: then the next unlock tells it.
     if (missed && !isLocked()) changed();
     missed = false;
@@ -310,6 +317,24 @@ export function createOwnPages(host: {
       if (itemOf(place) !== item) return;
       if (state === 'open') shown?.loadAnew();
       else if (state === 'starting') isStale = true;
+    },
+    otherProject() {
+      const at = next ?? place;
+      const isChat = itemOf(at) === 'chat';
+      if (state === 'closed' || state === 'failed') {
+        // An address of the last project leads nowhere in this one.
+        if (isChat) place = '/chat';
+        return;
+      }
+      // These documents never ask Lumen anything.
+      if (isApart(appIn(`#${at}`))) return;
+      if (state === 'starting') {
+        isStale = true;
+        if (isChat) next = '/chat';
+        return;
+      }
+      shown?.loadAnew();
+      if (isChat && shown) void turnTo(shown, '/chat');
     },
     changed,
     save: async (updating = false) =>
