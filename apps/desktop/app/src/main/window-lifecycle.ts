@@ -134,7 +134,12 @@ export function attachWindow(
       mayClose =
         saved &&
         (await covers.mayClose()) &&
-        ((await options.mayClose?.(false, state.quitting)) ?? true);
+        ((await options.mayClose?.(
+          false,
+          // The installer closes the window as well, and ends the app right after.
+          state.quitting || state.installer !== null
+        )) ??
+          true);
     } catch {
       // Nobody knows what would be lost. It stays, and the next try asks again.
     }

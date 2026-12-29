@@ -427,7 +427,16 @@ test('the window says whether the whole app ends', async (t) => {
   await close();
   // Somebody stayed, so the next close is only that of the window again.
   await close();
+  // An update ends the app too, although nobody has chosen to quit.
+  assert.equal(
+    opened.closeForUpdate?.(() => {}),
+    true
+  );
+  for (let turn = 0; turn < 3; turn++) await tick();
+  await close();
   assert.deepEqual(heard, [
+    [false, false],
+    [false, true],
     [false, false],
     [false, true],
     [false, false],
@@ -454,4 +463,37 @@ test('a question that fails keeps the window, and the next close asks again', as
   assert.equal(opened.window.isDestroyed(), false);
   await close();
   assert.equal(turns, 2);
+});
+
+test('an update that the person starts asks about unsent text first', async (t) => {
+  await start(t, '');
+  sidebar.mayClose = mayClose;
+  t.after(() => {
+    sidebar.mayClose = undefined;
+  });
+  const { app: opened } = await openWindow(t, null, undefined, null);
+  await settled();
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  await type('Not sent');
+  state.window = { window: opened.window as never };
+  let installs = 0;
+  const update = async () => {
+    const isTaken = opened.closeForUpdate?.(() => void (installs += 1));
+    assert.equal(isTaken, true);
+    for (let turn = 0; turn < 5; turn++) await tick();
+  };
+  seen.boxes.length = 0;
+  seen.button = STAYS;
+  await update();
+  assert.equal(seen.boxes.length, 1);
+  assert.equal(opened.window.isDestroyed(), false);
+  assert.equal(installs, 0);
+  assert.equal((await kept.read(PROJECT, null)).text, 'Not sent');
+
+  seen.button = LEAVES;
+  await update();
+  assert.equal(seen.boxes.length, 2);
+  assert.equal(opened.window.isDestroyed(), true);
+  // The installer runs once, and after the yes nothing holds it back.
+  assert.equal(installs, 1);
 });
