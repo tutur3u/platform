@@ -12,6 +12,7 @@ import { PinFile } from './apps/pin-file.ts';
 import { openAppIn } from './apps/calls.ts';
 import { appsTable, teamTables } from './apps/tables.ts';
 import { hasUnsent } from './chat/account.ts';
+import { guardUnsent } from './chat/unsent-question.ts';
 import { chatDisplay } from './chat/display.ts';
 import { createChatTable } from './chat/table.ts';
 import { startChoices } from './choices/start.ts';
@@ -90,6 +91,7 @@ import { registerOwnScheme } from './this-mac/view.ts';
 import { type AppLook, startLook } from './theme/start.ts';
 import { lookTable } from './theme/table.ts';
 import { ownColour } from './theme/theme.ts';
+import { firstBlock } from './updates/blocks.ts';
 import { NO_UPDATES, startUpdates, type Updates } from './updates/start.ts';
 import { decideNavigation } from './url-policy.ts';
 import { opensEntry } from '../shared/search/groups.ts';
@@ -164,7 +166,11 @@ function showWindow(initialUrl?: string): void {
   appWindow = createAppWindow({
     ...planner,
     lumen: null,
-    mayClose: async (unattended) => (await lumen?.mayClose(unattended)) ?? true,
+    mayClose: guardUnsent(
+      () => appWindow,
+      showWindow,
+      () => lumen
+    ),
     pages,
     ...{ settings, home, pins, side },
     search: searchBox,
@@ -506,10 +512,12 @@ function handleProtocolUrl(raw: string): void {
 
 function updateBlocked(): false | UpdateBlock {
   const engine = lumen?.session;
-  if (isChoosing) return 'chooser';
-  if (hasUnsent()) return 'draft';
-  if (computer?.blocksUpdate) return 'computer';
-  return engine && !knownIdle(engine) ? 'engine' : false;
+  return firstBlock({
+    chooser: isChoosing,
+    computer: computer?.blocksUpdate ?? false,
+    engine: !!engine && !knownIdle(engine),
+    draft: hasUnsent(),
+  });
 }
 
 async function begin() {
