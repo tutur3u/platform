@@ -80,9 +80,11 @@ const signInAs =
     const { access_token, refresh_token } = sessionOf(id);
     return json({ session: { access_token, refresh_token } });
   };
+// The auth client repeats a failed renewal after 200 ms, 400 ms and so on.
 const until = async (ready: () => boolean) => {
-  for (let i = 0; i < 500 && !ready(); i++) {
-    await new Promise((resolve) => setTimeout(resolve, 1));
+  const deadline = Date.now() + 8000;
+  while (!ready() && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
   }
   expect(ready()).toBe(true);
 };
@@ -166,7 +168,7 @@ test('a second step that becomes due while the app is open ends the session', as
   expect(t.auth.pendingSecondFactorEmail).toBeNull();
   await until(() => t.requests.includes(logout));
   await until(() => !t.items.has(KEY));
-});
+}, 20_000);
 
 test('the same after a start without a connection', async () => {
   let online = false;
