@@ -6,6 +6,7 @@ begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '20s';
 
+-- tuturuuu: reviewed(dynamic-sql-review): static SQL that switches one existing cron job to not active; no EXECUTE, no GRANT or REVOKE.
 do $$
 declare
   cleanup_job_id bigint;
