@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Run on a validation host from the React Native workspace.
 set -euo pipefail
-export CI=1 APP_VARIANT=development
+source distribution/common.sh
+flavor=development
+choose_entry
+export CI=1 APP_VARIANT="$flavor"
 case "${1:-}" in
   android)
     node node_modules/expo/bin/cli prebuild --platform android --no-install
@@ -20,7 +23,7 @@ case "${1:-}" in
       -derivedDataPath "$out" CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build
     apps=("$out"/Build/Products/Release-iphonesimulator/*.app)
     [[ ${#apps[@]} == 1 ]]
-    test -s "${apps[0]}/main.jsbundle"
+    node distribution/check-bundle.js "${apps[0]}/main.jsbundle" "$flavor"
     test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "${apps[0]}/Info.plist")" = com.tuturuuu.app.mobile.dev
     ditto -c -k --keepParent "${apps[0]}" "${RUNNER_TEMP:-$PWD}/ios-dev-app.zip"
     ;;

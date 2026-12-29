@@ -1,4 +1,4 @@
-"""Verify the preview's bundle modules and the permissions in its merged manifest."""
+"""Verify the app's bundle modules and the permissions in its merged manifest."""
 
 import sys
 from xml.etree import ElementTree
@@ -8,11 +8,11 @@ ANDROID_NAME = "{http://schemas.android.com/apk/res/android}name"
 ALLOWED = {
     "android.permission.INTERNET",
     "android.permission.ACCESS_NETWORK_STATE",
-    "com.tuturuuu.app.mobile.dev.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 
 
-def check(bundle, manifest):
+def check(bundle, manifest, app_id):
+    allowed = ALLOWED | {f"{app_id}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"}
     with ZipFile(bundle) as archive:
         manifests = [
             name for name in archive.namelist()
@@ -29,8 +29,8 @@ def check(bundle, manifest):
         for node in root
         if node.tag.startswith("uses-permission")
     }
-    if "android.permission.INTERNET" not in permissions or permissions - ALLOWED:
-        raise ValueError(f"Unexpected preview permissions: {sorted(permissions)}")
+    if "android.permission.INTERNET" not in permissions or permissions - allowed:
+        raise ValueError(f"Unexpected permissions: {sorted(permissions)}")
 
 
 if __name__ == "__main__":

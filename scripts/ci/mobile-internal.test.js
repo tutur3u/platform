@@ -99,7 +99,7 @@ test('compilation has no credentials and only the unsigned artifact crosses jobs
     const cwd = 'apps/mobile-react-native';
     assert.match(readFileSync(cwd + '/' + file, 'utf8'), /same_file/);
     for (const [variant, number] of [
-      ['production', '1'],
+      ['staging', '1'],
       ['development', '0'],
       ['development', '01'],
     ]) {
@@ -122,8 +122,11 @@ test('both platform identities and build numbers must match the preview', () => 
     version,
     android: { package: id, versionCode: 17 },
     ios: { bundleIdentifier: id, buildNumber: '17' },
+    // The test app opens sample data and needs no server.
+    extra: { supabaseUrl: '', apiBaseUrl: '' },
   };
-  checkConfig(config, '17');
+  const expected = { flavor: 'development', number: '17', version };
+  checkConfig(config, expected);
   for (const key of [
     'scheme',
     'name',
@@ -137,9 +140,15 @@ test('both platform identities and build numbers must match the preview', () => 
     const [first, last] = key.split('.');
     if (last) changed[first][last] = 'unexpected';
     else changed[first] = 'unexpected';
-    assert.throws(() => checkConfig(changed, '17'));
+    assert.throws(() => checkConfig(changed, expected));
   }
-  assert.throws(() => checkConfig(config, '18'));
+  assert.throws(() => checkConfig(config, { ...expected, number: '18' }));
+  assert.throws(() =>
+    checkConfig(
+      { ...config, extra: { apiBaseUrl: 'https://other.example' } },
+      expected
+    )
+  );
 });
 
 test('the iOS signing password never appears in a process list', () => {
@@ -185,8 +194,8 @@ test('the signed app may carry only the rights of the preview', () => {
     'beta-reports-active': true,
   };
   const groups = 'keychain-access-groups';
-  checkEntitlements(rights, team);
-  checkEntitlements({ ...rights, [groups]: [id] }, team);
+  checkEntitlements(rights, team, 'development');
+  checkEntitlements({ ...rights, [groups]: [id] }, team, 'development');
 
   for (const extra of [
     { [groups]: [`${team}.com.tuturuuu.app.mobile`] },
@@ -201,12 +210,12 @@ test('the signed app may carry only the rights of the preview', () => {
     { 'com.apple.developer.team-identifier': 'ZZZZZ12345' },
   ])
     assert.throws(
-      () => checkEntitlements({ ...rights, ...extra }, team),
+      () => checkEntitlements({ ...rights, ...extra }, team, 'development'),
       JSON.stringify(extra)
     );
   for (const key of Object.keys(rights)) {
     const { [key]: _, ...missing } = rights;
-    assert.throws(() => checkEntitlements(missing, team), key);
+    assert.throws(() => checkEntitlements(missing, team, 'development'), key);
   }
 });
 
@@ -230,10 +239,11 @@ test('the signed app holds no nested program and no scheme of the public app', (
   }
 
   const id = 'com.tuturuuu.app.mobile.dev';
-  checkSchemes([id, 'exp+tuturuuu-mobile', id]);
-  assert.throws(() => checkSchemes([]));
-  assert.throws(() => checkSchemes([id, 'com.tuturuuu.app.mobile']));
-  assert.throws(() => checkSchemes([id, 'https']));
+  const check = (schemes) => checkSchemes(schemes, 'development');
+  check([id, 'exp+tuturuuu-mobile', id]);
+  assert.throws(() => check([]));
+  assert.throws(() => check([id, 'com.tuturuuu.app.mobile']));
+  assert.throws(() => check([id, 'https']));
 });
 
 test('both platforms check the finished app before an upload', () => {
@@ -285,7 +295,7 @@ test('the Android preview accepts only the base module and approved permissions'
     );
     assert.match(
       verify,
-      /python3 distribution\/check-android-manifest\.py "\$aab" "\$dir\/manifest.xml"/
+      /python3 distribution\/check-android-manifest\.py "\$aab" "\$dir\/manifest.xml" "\$id"/
     );
     const check = (modules, extra = '') => {
       const bundle = join(dir, 'test.aab');
@@ -317,6 +327,7 @@ Path(sys.argv[2]).write_text(sys.argv[3])
           'apps/mobile-react-native/distribution/check-android-manifest.py',
           bundle,
           xml,
+          'com.tuturuuu.app.mobile.dev',
         ],
         { encoding: 'utf8' }
       );
@@ -330,7 +341,7 @@ Path(sys.argv[2]).write_text(sys.argv[3])
       assert.match(
         check(['base'], `<${tag} android:name="android.permission.CAMERA"/>`)
           .stderr,
-        /Unexpected preview permissions/
+        /Unexpected permissions/
       );
     }
   } finally {

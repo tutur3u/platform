@@ -4,6 +4,22 @@
     "development": {
       "suffix": ".dev",
       "displayName": "[DEV] Tuturuuu"
+    },
+    "production": {
+      "suffix": "",
+      "displayName": "Tuturuuu",
+      "appleTeamId": "8H6TTBD6T8",
+      "appleCertificateSha256": "9f706c49949e414231ba0d08b60e7a8324f4f7e50436c39b526daf745e770ebe",
+      "publicConfig": {
+        "supabaseUrl": "https://nzamlzqfdwaaxdefwraj.supabase.co",
+        "supabasePublishableKey": "sb_publishable_Wr8hvpN-MQjydoHRZFwdnQ_nb67pK9U",
+        "apiBaseUrl": "https://tuturuuu.com",
+        "turnstileSiteKey": "0x4AAAAAACFREAh7hBTozwxB",
+        "turnstileBaseUrl": "https://tuturuuu.com"
+      },
+      "optionalPublicConfig": {
+        "tasksBaseUrl": "https://tasks.tuturuuu.com"
+      }
     }
   }
 }

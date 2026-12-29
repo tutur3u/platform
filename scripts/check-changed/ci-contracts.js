@@ -96,6 +96,27 @@ const CONTRACT_TESTS = [
     ],
   },
   {
+    file: 'scripts/ci/mobile-rn-store-workflow.test.js',
+    inputs: [
+      /^\.github\/workflows\/mobile-deploy-stores\.yaml$/,
+      /^tuturuuu\.ci\.ts$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/mobile-rn-store-scripts.test.js',
+    inputs: [
+      /^apps\/mobile-react-native\/(?:distribution\/|plugins\/|app\.config\.ts$)/,
+      /^scripts\/mobile-deployment\/(?:verify-profile\.swift|fetch-apple-bundle\.sh|with-apple-bundle\.mjs)$/,
+    ],
+  },
+  {
+    file: 'scripts/mobile-deployment/react-native-store.test.mjs',
+    inputs: [
+      /^scripts\/mobile-deployment\/(?:react-native-store|react-native-internal|play-beta|verify-store|build-test-notes)\.mjs$/,
+      /^scripts\/(?:app-version\/(?:allocate|ledger)|ci\/workflow-release-admission)\.mjs$/,
+    ],
+  },
+  {
     file: 'scripts/ci/mobile-test-selection.test.js',
     inputs: [
       /^\.github\/workflows\/mobile\.yaml$/,

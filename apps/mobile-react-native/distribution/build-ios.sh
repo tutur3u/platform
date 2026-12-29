@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Build one MOBILE_RN iPhone app for App Store Connect. Uploads nothing.
 #
-#   build-ios.sh compile <development> <build number>
-#   build-ios.sh sign    <development> <build number>
+#   build-ios.sh compile <development|production> <build number>
+#   build-ios.sh sign    <development|production> <build number>
 #
 # Run both from the app folder with MOBILE_RN_BUILD_DIR set to a private folder and
-# the public values listed in README.md. `compile` refuses credentials, so no
+# the public values listed in README.md. A production build also takes
+# MOBILE_BUILD_NAME, the store version. `compile` refuses credentials, so no
 # package's build code ever runs next to them. `sign` runs no package code and
 # must run in its own job, only on a GitHub-hosted runner. It takes:
 #   MOBILE_RN_COMPILED_SHA256        SHA-256 of unsigned.tar.gz from the compile job
@@ -13,7 +14,7 @@
 #   MOBILE_RN_APPLE_CERTIFICATE      its Apple Distribution certificate (base64, public)
 #   MOBILE_RN_APPLE_PROFILE          MOBILE_RN's App Store profile (base64, public)
 #   MOBILE_RN_APPLE_TEAM_ID          the team ID (public)
-#
+# identity.json pins the team and certificate of the production flavor.
 set -euo pipefail
 source distribution/common.sh
 
@@ -27,6 +28,8 @@ compile() {
   local workspaces
   refuse_credentials
   [ ! -e "$out" ] || fail "$out exists; use a new build number"
+  node distribution/check-embedded-config.js --environment "$flavor"
+  choose_entry
   mkdir -p "$out"
   export APP_VARIANT="$flavor" MOBILE_BUILD_NUMBER="$number" CI=1
   node node_modules/expo/bin/cli prebuild --platform ios --no-install
@@ -41,8 +44,20 @@ compile() {
     -destination generic/platform=iOS \
     -archivePath "$out/MOBILE_RN.xcarchive" \
     CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
+  check_contents "$out/MOBILE_RN.xcarchive"
   COPYFILE_DISABLE=1 tar -czf "$compiled" -C "$out" MOBILE_RN.xcarchive
   echo "Unsigned archive: $(sha256 "$compiled")"
+}
+
+# Reads the app's own files inside the archive $1; opens no key.
+check_contents() {
+  local apps
+  shopt -s nullglob
+  apps=("$1"/Products/Applications/*.app)
+  [ "${#apps[@]}" -eq 1 ] || fail "expected one app in the archive"
+  node distribution/check-embedded-config.js "${apps[0]}/EXConstants.bundle/app.config" "$flavor" "$number"
+  node distribution/check-bundle.js "${apps[0]}/main.jsbundle" "$flavor"
+  bash distribution/check-ios-scene.sh "${apps[0]}" || fail "the app does not start through its scene"
 }
 
 # Unpacks plain files and folders of the archive only, so nothing in it can
@@ -69,7 +84,7 @@ cleanup() {
 keychain_command() { printf '%s\n' "$1" | security -i; }
 
 sign() {
-  local id profile uuid password options ipas key="${MOBILE_RN_APPLE_DISTRIBUTION_KEY:-}"
+  local id profile uuid password options ipas pinned fingerprint profiles key="${MOBILE_RN_APPLE_DISTRIBUTION_KEY:-}"
   # No program started below inherits the key.
   unset MOBILE_RN_APPLE_DISTRIBUTION_KEY
   only_github_hosted
@@ -83,11 +98,21 @@ sign() {
   work="$(mktemp -d)"
   trap cleanup EXIT
   unpack "$work"
+  check_contents "$work/MOBILE_RN.xcarchive"
   id="$(app_id)"
   /usr/bin/base64 -D <<< "$MOBILE_RN_APPLE_CERTIFICATE" > "$work/certificate.cer"
   /usr/bin/base64 -D <<< "$MOBILE_RN_APPLE_PROFILE" > "$work/mobile.mobileprovision"
   profile="$work/profile.plist"
-  security cms -D -i "$work/mobile.mobileprovision" > "$profile"
+  security cms -D -i "$work/mobile.mobileprovision" > "$profile" 2> /dev/null || fail "the profile is not readable"
+  pinned="$(identity appleTeamId)"
+  [ -z "$pinned" ] || [ "$pinned" = "$MOBILE_RN_APPLE_TEAM_ID" ] || fail "the key belongs to another team"
+  pinned="$(identity appleCertificateSha256)"
+  [ "$flavor" != production ] || [ -n "$pinned" ] || fail "no reviewed signing certificate"
+  [ -z "$pinned" ] || [ "$(sha256 "$work/certificate.cer")" = "$pinned" ] ||
+    fail "the signing certificate is not the reviewed one"
+  # App Store type, right app and team, not expired.
+  APPLE_TEAM_ID="$MOBILE_RN_APPLE_TEAM_ID" APPLE_BUNDLE_ID="$id" APPLE_PROFILE_KIND=react-native \
+    swift ../../scripts/mobile-deployment/verify-profile.swift "$profile" || fail "the profile cannot be used"
   [ "$(/usr/libexec/PlistBuddy -c 'Print Entitlements:application-identifier' "$profile")" = "$MOBILE_RN_APPLE_TEAM_ID.$id" ] ||
     fail "the profile belongs to another app"
   # The profile accepts MOBILE_RN's certificate only, never one of another app.
@@ -118,9 +143,15 @@ sign() {
       keychain_command "set-key-partition-list -S apple-tool:,apple: -s -k $password \"$keychain\"" &&
       security list-keychains -d user -s "$keychain" login.keychain-db
   } > /dev/null 2>&1 || fail "could not open the signing certificate"
+  # Xcode finds identities only through the search list. The fingerprint picks
+  # this certificate even when the runner holds another one of the same name.
+  fingerprint="$(shasum -a 1 "$work/certificate.cer" | cut -d ' ' -f 1 | tr '[:lower:]' '[:upper:]')"
+  security find-identity -v -p codesigning | grep -F "$fingerprint" > /dev/null ||
+    fail "the signing identity is not visible to Xcode"
   rm -f "$work/key.pem" "$work/mobile.p12" "$work/password"
-  mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-  installed="$HOME/Library/MobileDevice/Provisioning Profiles/$uuid.mobileprovision"
+  profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  mkdir -p "$profiles"
+  installed="$profiles/$uuid.mobileprovision"
   [ ! -e "$installed" ] || { installed=""; fail "profile already present"; }
   cp "$work/mobile.mobileprovision" "$installed"
 
@@ -129,7 +160,7 @@ sign() {
   plutil -insert method -string app-store-connect "$options"
   plutil -insert destination -string export "$options"
   plutil -insert signingStyle -string manual "$options"
-  plutil -insert signingCertificate -string "Apple Distribution" "$options"
+  plutil -insert signingCertificate -string "$fingerprint" "$options"
   plutil -insert teamID -string "$MOBILE_RN_APPLE_TEAM_ID" "$options"
   plutil -insert provisioningProfiles -json "{\"$id\":\"$uuid\"}" "$options"
   plutil -insert manageAppVersionAndBuildNumber -bool false "$options"

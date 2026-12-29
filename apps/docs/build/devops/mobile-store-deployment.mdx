@@ -1,12 +1,15 @@
 ---
-title: "React Native internal delivery"
-description: "Qualify and distribute the Tuturuuu phone preview to internal testers."
-updatedAt: "2026-12-26"
+title: 'React Native internal delivery'
+description: 'Qualify and distribute the Tuturuuu phone app to internal testers.'
+updatedAt: '2026-12-30'
 audience: developers
 ---
 
-The phone app lives in `apps/mobile-react-native`. The preview uses sample
-data and the separate identifier `com.tuturuuu.app.mobile.dev` on both
+The phone app lives in `apps/mobile-react-native` and has two flavors.
+`production` is the store entry `com.tuturuuu.app.mobile`; it reaches internal
+testers only, see [Internal release under the public
+identifier](#internal-release-under-the-public-identifier). `development` is a
+preview: it uses sample data and the separate identifier `com.tuturuuu.app.mobile.dev` on both
 platforms. Keep the public installation on the device. A preview cannot read
 its private files or demonstrate a successful in-place upgrade.
 
@@ -34,7 +37,7 @@ renewal, bound presence, message delivery beyond the first ticket expiry and
 disconnect cleanup. Device networking, the hosted service and screen capture
 need separate acceptance.
 
-## Internal release
+## Internal release of the preview
 
 Register the development identifier in each store, complete its first-upload
 requirements, and confirm the Play internal tester list and the intended
@@ -45,10 +48,10 @@ credentials scoped to the development app. Keep public release keys separate.
 Protect the GitHub environment `mobile-react-native-internal` with main-only
 deployment branches and required reviewers. Configure these fields there.
 
-| Target | Variables | Secrets |
-| --- | --- | --- |
-| Android | `MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE` (PEM) | `MOBILE_RN_ANDROID_UPLOAD_KEY` (PEM), `MOBILE_RN_PLAY_SERVICE_ACCOUNT` (JSON) |
-| iOS | `MOBILE_RN_APPLE_TEAM_ID`, `MOBILE_RN_APPLE_CERTIFICATE` (base64 DER), `MOBILE_RN_CONNECT_KEY_ID`, `MOBILE_RN_CONNECT_ISSUER_ID`, `MOBILE_RN_INTERNAL_GROUP_ID` | `MOBILE_RN_APPLE_PROFILE` (base64 App Store profile), `MOBILE_RN_APPLE_DISTRIBUTION_KEY` (PEM), `MOBILE_RN_CONNECT_PRIVATE_KEY` (p8) |
+| Target  | Variables                                                                                                                                                       | Secrets                                                                                                                              |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Android | `MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE` (PEM)                                                                                                                    | `MOBILE_RN_ANDROID_UPLOAD_KEY` (PEM), `MOBILE_RN_PLAY_SERVICE_ACCOUNT` (JSON)                                                        |
+| iOS     | `MOBILE_RN_APPLE_TEAM_ID`, `MOBILE_RN_APPLE_CERTIFICATE` (base64 DER), `MOBILE_RN_CONNECT_KEY_ID`, `MOBILE_RN_CONNECT_ISSUER_ID`, `MOBILE_RN_INTERNAL_GROUP_ID` | `MOBILE_RN_APPLE_PROFILE` (base64 App Store profile), `MOBILE_RN_APPLE_DISTRIBUTION_KEY` (PEM), `MOBILE_RN_CONNECT_PRIVATE_KEY` (p8) |
 
 1. Confirm the exact main commit passed release CI and mobile checks. Set
    `MOBILE_RN_INTERNAL_ENABLED` to `true` in the protected environment only
@@ -89,6 +92,94 @@ rights, no app extension and no URL scheme except the preview's. The Android
 check covers the identifier, debugging and URL schemes and prints the
 permissions. If a legitimate first export contains another entry, have it
 reviewed before adding it to `check-app-rights.js`.
+
+## Internal release under the public identifier
+
+Two modes of **Mobile Store Deployment** (`mobile-deploy-stores.yaml`) build the
+React Native app as `com.tuturuuu.app.mobile`, where it replaces the Flutter app
+for internal testers. `rn_internal_android` delivers to the Google Play track
+`internal`. `rn_internal_ios` delivers a build marked TestFlight Internal Only
+to one internal group. Neither mode can name another track or audience.
+
+They live in this workflow because the vault answers no other one. Their jobs
+are named `rn-*` and share nothing with the Flutter jobs, which these modes
+never start. `mobile-internal.yaml` in `tuturuuu.ci.ts` is the switch for all
+React Native internal delivery, so `mobile-deploy-stores.yaml` stays `false`
+there.
+
+### Before the first run
+
+- The workflow is enabled in GitHub.
+- Environment `mobile-store-beta` has `MOBILE_DEPLOYMENT_CI_TOKEN` and
+  `MOBILE_RN_APPLE_PROFILE`: the base64 text, in one line, of an App Store
+  profile for `com.tuturuuu.app.mobile`. It replaces the vault's own profile.
+  Everything else comes from the active vault version.
+- The profile lists exactly one certificate, the vault's distribution
+  certificate. `distribution/identity.json` pins the team and the certificate's
+  SHA-256. Renewing the certificate needs a reviewed change of that value.
+- Repository variables `PRODUCTION_SUPABASE_URL`,
+  `PRODUCTION_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
+  equal the reviewed values in `distribution/identity.json`.
+- The internal TestFlight group has at least one tester. No internal group of
+  the app, the chosen one included, receives all builds automatically.
+
+### Run it
+
+1. Dispatch from `main` with `mode`, the full `expected_sha` and `upload` off.
+   The run ends with a signed, checked file in the artifact `rn-signed-android`
+   or `rn-signed-ios` and writes to no store. It does reserve a build number.
+2. Dispatch again with the same `expected_sha` and `upload` on. iPhone also
+   needs the exact name in `internal_group`. The commit keeps its build number
+   and version. The run builds the commit again, delivers it and waits until the
+   store shows it to the internal testers.
+3. Install from the tester link and check the start, sign-in and an update over
+   an installed Flutter build. The run does not open the app.
+
+`main` may move on between and during the runs. The commit must be on `main`,
+still belong to it at each check, and have its release checks green. A run
+started while those checks are running waits up to 45 minutes for them. Rerun
+failed jobs after an interrupted delivery: a build the store already holds is
+not uploaded twice.
+
+| Job            | Does                                                                             | Has keys |
+| -------------- | -------------------------------------------------------------------------------- | -------- |
+| `rn-admission` | Requires the commit on `main` with green release checks                          | no       |
+| `rn-allocate`  | Takes the number and version from the [release ledger](./app-release-versioning) | no       |
+| `rn-qualify`   | Runs the mobile suite and the delivery guards                                    | no       |
+| `rn-compile`   | Compiles without signing and reports the file's SHA-256                          | no       |
+| `rn-deliver-*` | Compares that SHA-256, signs, checks and, with `upload`, delivers                | yes      |
+
+The delivery job installs no package and runs no package code. It checks the
+identity, version, servers, permissions and rights against the reviewed values.
+The finished JavaScript must contain the sign-in request and must not contain
+the marker of the sample preview. Preview builds start from
+`index.preview.tsx` through `ENTRY_FILE` and must contain that marker. On iPhone it also refuses, before using the key, a profile
+that has expired, is not an App Store profile, or belongs to another app or
+certificate. The app signs with fewer rights than the profile grants. Add a
+right to `check-app-rights.js` only together with the feature that uses it.
+
+Anyone signed in to GitHub can download the artifacts. The iPhone file contains
+its provisioning profile and with it the team name and the public certificate.
+The vault's audit log shows the commit the run was started from, which can be
+newer than `expected_sha`.
+
+### Go back
+
+- To stop, cancel the run, or set `mobile-internal.yaml` to `false`.
+- Before other testers install a bad iPhone build, expire it in App Store
+  Connect. TestFlight then offers the previous build that is still valid.
+- Google Play never serves a lower number again. Fix the commit and deliver a
+  new one, or bring the Flutter app back through the path below: its next build
+  takes a higher number from the same ledger. Its visible version can be equal
+  to or below the React Native one, which Play and TestFlight accept.
+- Try the way back on one phone first. No automatic test covers a Flutter build
+  installed over the React Native app.
+
+Regression coverage: `scripts/ci/mobile-rn-store-workflow.test.js`,
+`scripts/ci/mobile-rn-store-scripts.test.js`,
+`scripts/mobile-deployment/react-native-store.test.mjs` and
+`scripts/app-version/react-native-ledger.test.mjs`. They use synthetic keys and
+store responses.
 
 ## Urgent fix for the public Flutter app
 
@@ -170,58 +261,58 @@ successful preflight, check the vault replay policy before rerunning the job.
 The bundle endpoint accepts an OIDC token only when every claim matches a
 `main` release dispatch of the deployment workflow:
 
-| Claim | Required value |
-| --- | --- |
-| `repository`, `repository_id`, `repository_owner_id` | `tutur3u/platform` and its immutable numeric ids |
-| `ref` | `refs/heads/main` |
-| `environment` | `mobile-store-beta` |
-| `workflow_ref`, `job_workflow_ref` | `mobile-deploy-stores.yaml@refs/heads/main`, so a reusable workflow cannot mint the token |
-| `event_name` | `workflow_dispatch`; a push never receives store credentials |
-| `runner_environment` | `github-hosted`; store signing never runs on self-hosted runners |
+| Claim                                                | Required value                                                                            |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `repository`, `repository_id`, `repository_owner_id` | `tutur3u/platform` and its immutable numeric ids                                          |
+| `ref`                                                | `refs/heads/main`                                                                         |
+| `environment`                                        | `mobile-store-beta`                                                                       |
+| `workflow_ref`, `job_workflow_ref`                   | `mobile-deploy-stores.yaml@refs/heads/main`, so a reusable workflow cannot mint the token |
+| `event_name`                                         | `workflow_dispatch`; a push never receives store credentials                              |
+| `runner_environment`                                 | `github-hosted`; store signing never runs on self-hosted runners                          |
 
 A missing or non-string claim is rejected the same way as a wrong one.
 
 ## Android Signing
 
-| Field | What it is | Where to get it |
-| --- | --- | --- |
-| `ANDROID_KEYSTORE_ALIAS` | Alias of the signing key inside the upload keystore. | Chosen when you run [`keytool -genkeypair -alias <alias>`](https://developer.android.com/studio/publish/app-signing). |
-| `ANDROID_KEYSTORE_PASSWORD` | Password protecting the keystore file. | Set when generating the keystore with `keytool`. |
-| `ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD` | Password protecting the private key entry (often the same as the keystore password). | Set when generating the keystore with `keytool`. |
-| `android_upload_keystore` (file) | The Java keystore (`.jks`) used to sign Android release builds. | Generate with [`keytool -genkeypair -v -keystore upload-keystore.jks ...`](https://developer.android.com/studio/publish/app-signing#generate-key). |
+| Field                                   | What it is                                                                           | Where to get it                                                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ANDROID_KEYSTORE_ALIAS`                | Alias of the signing key inside the upload keystore.                                 | Chosen when you run [`keytool -genkeypair -alias <alias>`](https://developer.android.com/studio/publish/app-signing).                              |
+| `ANDROID_KEYSTORE_PASSWORD`             | Password protecting the keystore file.                                               | Set when generating the keystore with `keytool`.                                                                                                   |
+| `ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD` | Password protecting the private key entry (often the same as the keystore password). | Set when generating the keystore with `keytool`.                                                                                                   |
+| `android_upload_keystore` (file)        | The Java keystore (`.jks`) used to sign Android release builds.                      | Generate with [`keytool -genkeypair -v -keystore upload-keystore.jks ...`](https://developer.android.com/studio/publish/app-signing#generate-key). |
 
 ## Google Play
 
-| Field | What it is | Where to get it |
-| --- | --- | --- |
-| `GOOGLE_PLAY_PACKAGE_NAME` | Play application ID (e.g. `com.tuturuuu.app.mobile`); must match the Android `applicationId`. | [Google Play Console](https://play.google.com/console) → App information. |
-| `GOOGLE_PLAY_TRACK` | Release track (`internal`, `alpha`, `beta`, `production`). | [Play release tracks](https://support.google.com/googleplay/android-developer/answer/9859348). |
-| `google_play_service_account_json` (file) | Service-account JSON with Play Developer API access for automated publishing. | [Google Cloud Console](https://console.cloud.google.com/iam-admin/serviceaccounts) → create JSON key, then grant access in Play Console → Users and permissions. See the [publisher API setup](https://developers.google.com/android-publisher/getting_started). |
+| Field                                     | What it is                                                                                    | Where to get it                                                                                                                                                                                                                                                  |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOOGLE_PLAY_PACKAGE_NAME`                | Play application ID (e.g. `com.tuturuuu.app.mobile`); must match the Android `applicationId`. | [Google Play Console](https://play.google.com/console) → App information.                                                                                                                                                                                        |
+| `GOOGLE_PLAY_TRACK`                       | Release track (`internal`, `alpha`, `beta`, `production`).                                    | [Play release tracks](https://support.google.com/googleplay/android-developer/answer/9859348).                                                                                                                                                                   |
+| `google_play_service_account_json` (file) | Service-account JSON with Play Developer API access for automated publishing.                 | [Google Cloud Console](https://console.cloud.google.com/iam-admin/serviceaccounts) → create JSON key, then grant access in Play Console → Users and permissions. See the [publisher API setup](https://developers.google.com/android-publisher/getting_started). |
 
 ## Apple Signing
 
-| Field | What it is | Where to get it |
-| --- | --- | --- |
-| `APPLE_BUNDLE_ID` | iOS bundle identifier (e.g. `com.tuturuuu.app.mobile`). | [Apple Developer → Identifiers](https://developer.apple.com/account/resources/identifiers/list). |
-| `APPLE_TEAM_ID` | 10-character Apple Developer Team ID. | [Apple Developer → Membership](https://developer.apple.com/account). |
-| `APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD` | Password used when exporting the distribution certificate `.p12`. | Chosen by you during Keychain Access export. |
-| `apple_distribution_certificate_p12` (file) | Apple distribution certificate (with private key) exported as `.p12`. | [Apple Developer → Certificates](https://developer.apple.com/account/resources/certificates/list); export from Keychain Access. |
-| `apple_app_store_provisioning_profile` (file) | App Store provisioning profile (`.mobileprovision`) tying the bundle ID to the certificate. | [Apple Developer → Profiles](https://developer.apple.com/account/resources/profiles/list). |
+| Field                                         | What it is                                                                                  | Where to get it                                                                                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `APPLE_BUNDLE_ID`                             | iOS bundle identifier (e.g. `com.tuturuuu.app.mobile`).                                     | [Apple Developer → Identifiers](https://developer.apple.com/account/resources/identifiers/list).                                |
+| `APPLE_TEAM_ID`                               | 10-character Apple Developer Team ID.                                                       | [Apple Developer → Membership](https://developer.apple.com/account).                                                            |
+| `APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD`     | Password used when exporting the distribution certificate `.p12`.                           | Chosen by you during Keychain Access export.                                                                                    |
+| `apple_distribution_certificate_p12` (file)   | Apple distribution certificate (with private key) exported as `.p12`.                       | [Apple Developer → Certificates](https://developer.apple.com/account/resources/certificates/list); export from Keychain Access. |
+| `apple_app_store_provisioning_profile` (file) | App Store provisioning profile (`.mobileprovision`) tying the bundle ID to the certificate. | [Apple Developer → Profiles](https://developer.apple.com/account/resources/profiles/list).                                      |
 
 ## App Store Connect API
 
-| Field | What it is | Where to get it |
-| --- | --- | --- |
-| `APP_STORE_CONNECT_API_KEY_ID` | Key ID of the App Store Connect API key. | [App Store Connect → Integrations](https://appstoreconnect.apple.com/access/integrations/api). |
-| `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID that pairs with the API key. | Same Integrations page (shown above the keys list). |
-| `app_store_connect_private_key_p8` (file) | API private key (`.p8`); downloadable only once. | Same Integrations page → generate key. |
+| Field                                     | What it is                                       | Where to get it                                                                                |
+| ----------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `APP_STORE_CONNECT_API_KEY_ID`            | Key ID of the App Store Connect API key.         | [App Store Connect → Integrations](https://appstoreconnect.apple.com/access/integrations/api). |
+| `APP_STORE_CONNECT_ISSUER_ID`             | Issuer ID that pairs with the API key.           | Same Integrations page (shown above the keys list).                                            |
+| `app_store_connect_private_key_p8` (file) | API private key (`.p8`); downloadable only once. | Same Integrations page → generate key.                                                         |
 
 ## Firebase
 
-| Field | What it is | Where to get it |
-| --- | --- | --- |
-| `android_google_services_json` (file) | Firebase Android config (`google-services.json`). | [Firebase Console](https://console.firebase.google.com) → Project settings → Android app. |
-| `ios_google_service_info_plist` (file) | Firebase iOS config (`GoogleService-Info.plist`). | Firebase Console → Project settings → iOS app. |
+| Field                                  | What it is                                        | Where to get it                                                                           |
+| -------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `android_google_services_json` (file)  | Firebase Android config (`google-services.json`). | [Firebase Console](https://console.firebase.google.com) → Project settings → Android app. |
+| `ios_google_service_info_plist` (file) | Firebase iOS config (`GoogleService-Info.plist`). | Firebase Console → Project settings → iOS app.                                            |
 
 ## Apple validation builds
 
@@ -427,17 +518,17 @@ include a user session or account credentials.
 These preset env vars are baked into the build. Custom env vars can be added but
 have no built-in guidance.
 
-| Field | What it is | Where to get it |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL. | [Supabase dashboard](https://supabase.com/dashboard) → Project Settings → Data API. |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable (anon) key. | Supabase dashboard → Project Settings → API Keys. |
-| `API_BASE_URL` | Base URL of the Tuturuuu platform API. | Your production web deployment URL (internal). |
-| `TURNSTILE_SITE_KEY` | Public Cloudflare Turnstile site key required for production password sign-in. | [Cloudflare → Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile). |
-| `TURNSTILE_BASE_URL` | HTTPS URL hosting the Turnstile challenge page, required for production password sign-in. | Your production web app URL (internal). |
-| `GOOGLE_WEB_CLIENT_ID` | Google OAuth 2.0 web client ID. | [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials). |
-| `GOOGLE_IOS_CLIENT_ID` | Google OAuth 2.0 iOS client ID. | Same Credentials page (iOS client). |
-| `MOBILE_TASK_DESCRIPTION_EDITING_ENABLED` | Feature flag for rich task-description editing (`true`/`false`). | Set manually (internal). |
-| `MOBILE_CALENDAR_INTEGRATIONS_ENABLED` | Feature flag for calendar integrations (`true`/`false`). | Set manually (internal). |
+| Field                                     | What it is                                                                                | Where to get it                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`                | Supabase project URL.                                                                     | [Supabase dashboard](https://supabase.com/dashboard) → Project Settings → Data API.      |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`    | Supabase publishable (anon) key.                                                          | Supabase dashboard → Project Settings → API Keys.                                        |
+| `API_BASE_URL`                            | Base URL of the Tuturuuu platform API.                                                    | Your production web deployment URL (internal).                                           |
+| `TURNSTILE_SITE_KEY`                      | Public Cloudflare Turnstile site key required for production password sign-in.            | [Cloudflare → Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile).           |
+| `TURNSTILE_BASE_URL`                      | HTTPS URL hosting the Turnstile challenge page, required for production password sign-in. | Your production web app URL (internal).                                                  |
+| `GOOGLE_WEB_CLIENT_ID`                    | Google OAuth 2.0 web client ID.                                                           | [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials). |
+| `GOOGLE_IOS_CLIENT_ID`                    | Google OAuth 2.0 iOS client ID.                                                           | Same Credentials page (iOS client).                                                      |
+| `MOBILE_TASK_DESCRIPTION_EDITING_ENABLED` | Feature flag for rich task-description editing (`true`/`false`).                          | Set manually (internal).                                                                 |
+| `MOBILE_CALENDAR_INTEGRATIONS_ENABLED`    | Feature flag for calendar integrations (`true`/`false`).                                  | Set manually (internal).                                                                 |
 
 ### Release builds require https backends
 
@@ -469,8 +560,8 @@ cleartext localhost fallback. This is enforced in three places:
 
 ## CI Tokens
 
-| Field | What it is | Where to get it |
-| --- | --- | --- |
+| Field      | What it is                                                                                   | Where to get it                                             |
+| ---------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Token name | A human-readable label for a CI token the deploy workflow uses to authenticate to the vault. | Chosen by you; the token value is shown once at issue time. |
 
 ## Activating Changes
@@ -609,6 +700,7 @@ Regression coverage:
 
 A manual dispatch can start before the push gates of its SHA finish. Admission
 still refuses it, and the refusal starts with `Release CI is still running at
+
 <sha>` and names the running gates. Dispatch again after they pass; the refused
 run wrote nothing. Regression coverage:
 `scripts/ci/workflow-release-admission-running.test.mjs`.
@@ -820,12 +912,12 @@ promoted anywhere is visible in its receipt.
 Configure these optional GitHub repository variables. The review scheduler reads
 the repository-level external opt-in before entering any environment:
 
-| Variable | Default | Effect |
-| --- | --- | --- |
-| `TESTFLIGHT_BETA_ENABLED` | `true` | Set `false` to skip automatic group assignment. The internal group's own automatic distribution setting still applies. |
-| `TESTFLIGHT_BETA_GROUPS` | empty | Optional internal group names or IDs. Empty or `all` selects internal groups only. |
-| `TESTFLIGHT_EXTERNAL_BETA_GROUPS` | empty | Explicit opt-in: comma-separated exact external group names or IDs. `all` is rejected. Empty disables external assignment, review submission and notification, including the review queue. |
-| `GOOGLE_PLAY_BETA_TRACKS` | empty | Explicit opt-in: comma-separated Play testing track IDs that receive the verified internal version code. Empty keeps Android on internal testing only. |
+| Variable                          | Default | Effect                                                                                                                                                                                     |
+| --------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `TESTFLIGHT_BETA_ENABLED`         | `true`  | Set `false` to skip automatic group assignment. The internal group's own automatic distribution setting still applies.                                                                     |
+| `TESTFLIGHT_BETA_GROUPS`          | empty   | Optional internal group names or IDs. Empty or `all` selects internal groups only.                                                                                                         |
+| `TESTFLIGHT_EXTERNAL_BETA_GROUPS` | empty   | Explicit opt-in: comma-separated exact external group names or IDs. `all` is rejected. Empty disables external assignment, review submission and notification, including the review queue. |
+| `GOOGLE_PLAY_BETA_TRACKS`         | empty   | Explicit opt-in: comma-separated Play testing track IDs that receive the verified internal version code. Empty keeps Android on internal testing only.                                     |
 
 After TestFlight verification, CI adds a Vietnamese (`vi`) What to Test beside
 the verified en-US notes when Apple accepts that locale. It is best effort: a
@@ -1203,7 +1295,6 @@ cancel system consent, switch apps, rotate, stop from system UI, mute on iOS,
 change account/workspace, reconnect Live, and lock/unlock the device. Confirm the
 assistant receives the selected screen and that no frames continue after stop.
 Simulator tests and passing Dart tests do not prove background broadcast delivery.
-
 
 ### Device-bound secure storage and Linux development releases
 

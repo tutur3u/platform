@@ -1,11 +1,11 @@
 import type { ExpoConfig } from 'expo/config';
 import identity from './distribution/identity.json';
-import { version } from './package.json';
+import { version as packageVersion } from './package.json';
 
 type Flavor = keyof typeof identity.flavors;
 
-// Only the test app has an identity here. The public id belongs to the app in
-// apps/mobile until this one can replace it without losing what is stored.
+// `development` installs next to the public app. `production` is the store entry
+// that apps/mobile also uses, so it is built only for the stores' internal tracks.
 const flavor = (process.env.APP_VARIANT || 'development') as Flavor;
 if (!Object.hasOwn(identity.flavors, flavor)) {
   throw new Error(
@@ -19,6 +19,16 @@ const applicationId = `${identity.baseId}${suffix}`;
 const buildNumber = process.env.MOBILE_BUILD_NUMBER || '1';
 if (!/^[1-9]\d{0,8}$/.test(buildNumber)) {
   throw new Error('MOBILE_BUILD_NUMBER must be a whole number from 1.');
+}
+
+// The release ledger gives store builds their version, which continues the
+// numbering of the app they update. The test app keeps the package version.
+const version =
+  flavor === 'production'
+    ? (process.env.MOBILE_BUILD_NAME ?? '')
+    : packageVersion;
+if (!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version)) {
+  throw new Error('MOBILE_BUILD_NAME must be major.minor.patch.');
 }
 
 const config: ExpoConfig = {
@@ -48,6 +58,10 @@ const config: ExpoConfig = {
       'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.VIBRATE',
+      // Declared by a dependency of expo-secure-store for a lock on stored
+      // values that this app does not use.
+      'android.permission.USE_BIOMETRIC',
+      'android.permission.USE_FINGERPRINT',
     ],
   },
   plugins: [
@@ -58,7 +72,22 @@ const config: ExpoConfig = {
     ['expo-secure-store', { faceIDPermission: false }],
     'expo-status-bar',
     './plugins/with-unsigned-release.js',
+    './plugins/with-ios-scene.js',
   ],
+  // Public client values only. distribution/check-embedded-config.js compares
+  // them with the reviewed values before a store build is signed.
+  extra: {
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
+    supabasePublishableKey:
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? '',
+    apiBaseUrl: process.env.API_BASE_URL ?? '',
+    turnstileSiteKey: process.env.TURNSTILE_SITE_KEY ?? '',
+    turnstileBaseUrl: process.env.TURNSTILE_BASE_URL ?? '',
+    // The app has its own default for this one.
+    ...(process.env.TASKS_BASE_URL && {
+      tasksBaseUrl: process.env.TASKS_BASE_URL,
+    }),
+  },
 };
 
 export default config;

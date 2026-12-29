@@ -105,15 +105,16 @@ export async function publishIos({
   upload,
   recheck,
   pause = delay,
+  resume = false,
 }) {
   await requireGroup(apple, appId, groupId);
   await assertNewestIosBuild(apple, appId, number, true);
-  assert(
-    !(await findBuild(apple, appId, number)),
-    'Use a fresh TestFlight build number'
-  );
+  // With resume, a rerun continues with the build an earlier attempt uploaded.
+  // Only callers whose number belongs to one commit may do that.
+  const uploaded = Boolean(await findBuild(apple, appId, number));
+  assert(resume || !uploaded, 'Use a fresh TestFlight build number');
   recheck();
-  await upload();
+  if (!uploaded) await upload();
   let assigned = false;
   for (let attempt = 0; attempt < 60; attempt++) {
     if (attempt) await pause(30000);
@@ -148,18 +149,37 @@ export async function publishAndroid({
   recheck,
   present = internalHasBuild,
   upload = uploadInternal,
+  id = packageId,
+  resume = false,
 }) {
-  assert.equal(
-    await present(number, packageId),
-    false,
-    'Use a fresh Play build number'
-  );
+  const uploaded = await present(number, id);
+  if (resume && uploaded === true) return;
+  assert.equal(uploaded, false, 'Use a fresh Play build number');
   recheck();
-  await upload(number, file, notes, packageId, recheck);
+  await upload(number, file, notes, id, recheck);
   assert.equal(
-    await present(number, packageId),
+    await present(number, id),
     true,
     'Play did not confirm the internal release'
+  );
+}
+
+export function uploadIpa(file, env = process.env) {
+  execFileSync(
+    'xcrun',
+    [
+      'altool',
+      '--upload-app',
+      '--type',
+      'ios',
+      '--file',
+      file,
+      '--apiKey',
+      env.APP_STORE_CONNECT_API_KEY_ID,
+      '--apiIssuer',
+      env.APP_STORE_CONNECT_ISSUER_ID,
+    ],
+    { stdio: 'ignore', timeout: 600000 }
   );
 }
 
@@ -200,23 +220,7 @@ async function main() {
       number,
       recheck,
       groupId: env.MOBILE_RN_INTERNAL_GROUP_ID,
-      upload: () =>
-        execFileSync(
-          'xcrun',
-          [
-            'altool',
-            '--upload-app',
-            '--type',
-            'ios',
-            '--file',
-            file,
-            '--apiKey',
-            env.APP_STORE_CONNECT_API_KEY_ID,
-            '--apiIssuer',
-            env.APP_STORE_CONNECT_ISSUER_ID,
-          ],
-          { stdio: 'ignore', timeout: 600000 }
-        ),
+      upload: () => uploadIpa(file),
     });
   }
   console.log(

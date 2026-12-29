@@ -1,7 +1,7 @@
 ---
-title: "App Release Versioning"
-description: "One shared version and build number for iOS, Android, macOS, Windows and Linux releases."
-updatedAt: "2026-11-21"
+title: 'App Release Versioning'
+description: 'One shared version and build number for iOS, Android, macOS, Windows and Linux releases.'
+updatedAt: '2026-11-21'
 audience: developers
 ---
 
@@ -83,16 +83,35 @@ Allocation needs `contents: write` for tag refs only. The Windows Store draft
 workflow keeps read-only permissions and runs `allocate.mjs --reuse-only`. It
 fails when no desktop or mobile release has allocated the commit yet.
 
+### React Native entries
+
+The React Native app (`apps/mobile-react-native`) updates the same store entry,
+so it takes numbers from this ledger. Its entries also carry
+`"app": "react-native"` and `"internalOnly": true`; one without the internal
+mark is invalid. `allocate.mjs` plans them with `RELEASE_APP=react-native` and
+`SOURCE_SHA`:
+
+- `B` is one above the highest `app-b<B>` ref, and at least `1000046`.
+- `X.Y.Z` is one patch above the highest version of any other entry and of the
+  Flutter pubspec, and at least `0.27.64`. It never falls below an earlier React
+  Native entry, and several builds can share it. A version equal to a public one
+  could belong to an App Store train that is already closed.
+- One commit keeps one entry, for both platforms and for preparing and
+  delivering. A number is taken even when nothing is delivered.
+- An older commit is refused once a newer one holds a React Native entry. Flutter
+  and desktop entries do not count for this, and React Native entries never
+  supersede or change a Flutter or desktop release beyond the taken number.
+
 ## Platform mapping
 
-| Platform | Version | Build |
-| --- | --- | --- |
-| iOS (TestFlight) | `CFBundleShortVersionString = X.Y.Z` | `CFBundleVersion = B` |
-| Android (Play) | `versionName = X.Y.Z` | `versionCode = B` |
-| macOS (direct and Mac App Store) | `X.Y.Z` | `CFBundleVersion = B` |
-| Windows (direct download) | `X.Y.Z` | `B` in the release tag and the updater |
-| Windows Store | `(X+1).Y.Z.0` (MSIX needs a nonzero first part, revision 0, parts up to 65535) | none |
-| Linux | `X.Y.Z` | `B` in the release tag and the updater |
+| Platform                         | Version                                                                        | Build                                  |
+| -------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------- |
+| iOS (TestFlight)                 | `CFBundleShortVersionString = X.Y.Z`                                           | `CFBundleVersion = B`                  |
+| Android (Play)                   | `versionName = X.Y.Z`                                                          | `versionCode = B`                      |
+| macOS (direct and Mac App Store) | `X.Y.Z`                                                                        | `CFBundleVersion = B`                  |
+| Windows (direct download)        | `X.Y.Z`                                                                        | `B` in the release tag and the updater |
+| Windows Store                    | `(X+1).Y.Z.0` (MSIX needs a nonzero first part, revision 0, parts up to 65535) | none                                   |
+| Linux                            | `X.Y.Z`                                                                        | `B` in the release tag and the updater |
 
 Desktop releases are tagged `desktop-v<X.Y.Z>-<B>`, and desktop builds embed
 `DESKTOP_RELEASE_RUN_ID=<B>`. The Windows runner resource reads Flutter's

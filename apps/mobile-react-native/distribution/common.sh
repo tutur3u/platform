@@ -5,8 +5,10 @@ fail() { echo "MOBILE_RN build: $1" >&2; exit 1; }
 # Reads <flavor> <build number>.
 read_build() {
   flavor="${1:-}"; number="${2:-}"
-  case "$flavor" in development) ;; *) fail "unknown store flavor $flavor" ;; esac
+  case "$flavor" in development | production) ;; *) fail "unknown store flavor $flavor" ;; esac
   [[ "$number" =~ ^[1-9][0-9]{0,8}$ ]] || fail "the build number must be a whole number from 1"
+  [ "$flavor" != production ] || [[ "${MOBILE_BUILD_NAME:-}" =~ ^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$ ]] ||
+    fail "MOBILE_BUILD_NAME must be major.minor.patch"
 }
 
 # Packages run their own code while the app compiles, so nothing secret may be
@@ -23,6 +25,15 @@ refuse_credentials() {
   done < <(compgen -e)
 }
 
+# The app's own entry connects to the servers. The test app opens the sample
+# screens, which have an entry of their own. Both native builds read ENTRY_FILE.
+choose_entry() {
+  unset ENTRY_FILE
+  [ "$flavor" = development ] || return 0
+  [ -f index.preview.tsx ] || fail "index.preview.tsx, the sample entry, is missing"
+  export ENTRY_FILE=index.preview.tsx
+}
+
 only_github_hosted() {
   [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || fail "signing runs only on a GitHub-hosted runner"
 }
@@ -35,4 +46,9 @@ same_file() {
   [ "$(sha256 "$1")" = "$2" ] || fail "this is not the file the compile job reported"
 }
 
-app_id() { printf '%s\n' com.tuturuuu.app.mobile.dev; }
+# Reads one field of the chosen flavor from identity.json.
+identity() {
+  node -p 'const i = require("./distribution/identity.json"), f = i.flavors[process.argv[1]];
+    ({ id: i.baseId + f.suffix, ...f })[process.argv[2]] ?? ""' "$flavor" "$1"
+}
+app_id() { identity id; }

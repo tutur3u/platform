@@ -102,7 +102,7 @@ const PROTECTED_TRIGGERS = {
   'mastermind-cloudflare.yaml': 'b77e6a8a0d895a20',
   'meet-cloudflare.yaml': '8d6bfc721f550ffa',
   'mobile-build-android.yaml': 'b4a1b999633880ae',
-  'mobile-build-ios.yaml': '1223a8396111881f',
+  'mobile-build-ios.yaml': 'f11831b2fbd770c6',
   'mobile-build-linux.yaml': '7469a02578f1c4c3',
   'mobile-build-macos.yaml': '360889713c92f10c',
   'mobile-build-windows.yaml': '50b2111122ed301c',

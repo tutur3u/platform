@@ -112,6 +112,13 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
     return Object.values(desktopPlatforms).map(({ runner }) => runner);
   }
   if (
+    file === 'mobile-deploy-stores.yaml' &&
+    route ===
+      "${{ inputs.mode == 'rn_internal_ios' && 'xcode-27' || 'ubuntu-latest' }}"
+  ) {
+    return ['xcode-27', 'ubuntu-latest'];
+  }
+  if (
     route ===
     "${{ github.event_name == 'workflow_dispatch' && inputs.target == 'ios' && 'macos-15' || 'ubuntu-latest' }}"
   ) {
