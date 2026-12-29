@@ -228,13 +228,13 @@ test('each GET carries a short-lived signature scoped to its own path', async ()
   }
 });
 
-test('invalid credentials stop before any request and only log generic failure', async () => {
+test('key load failures stop before any request', async () => {
   for (const name of Object.keys(env)) {
     for (const value of ['', 'invalid', undefined]) {
       assert.deepEqual(await simulate({ ...env, [name]: value }, fixtures()), {
         exit: 1,
         calls: [],
-        lines: ['Mobile review unavailable'],
+        lines: ['Mobile review unavailable · key load'],
       });
     }
   }
@@ -245,5 +245,74 @@ test('provider-controlled strings cannot enter the status log', async () => {
   pages[1].data[0].attributes.appVersionState = 'IN_REVIEW\n::warning::private';
   const { exit, lines } = await simulate(env, pages);
   assert.equal(exit, 1);
-  assert.deepEqual(lines, ['Mobile review unavailable']);
+  assert.deepEqual(lines, ['Mobile review unavailable · reading response']);
+});
+
+async function expectFailure(request, stage, signer) {
+  const lines = [];
+  const exit = await runReview(
+    env,
+    request,
+    (line) => lines.push(line),
+    signer
+  );
+  assert.equal(exit, 1);
+  assert.deepEqual(lines, [`Mobile review unavailable · ${stage}`]);
+}
+
+test('signing errors stop before connecting', async () => {
+  let calls = 0;
+  await expectFailure(
+    () => calls++,
+    'signing',
+    () => {
+      throw new Error('private signing detail');
+    }
+  );
+  assert.equal(calls, 0);
+});
+
+test('connection errors on the second GET report the current stage', async () => {
+  let calls = 0;
+  await expectFailure(() => {
+    if (++calls === 1) return Response.json(fixtures()[0]);
+    throw new Error('private connection detail');
+  }, 'connection');
+  assert.equal(calls, 2);
+});
+
+test('Apple response reports only status and a recognized code', async () => {
+  await expectFailure(
+    () =>
+      Response.json(
+        { errors: [{ code: 'FORBIDDEN_ERROR', detail: 'private' }] },
+        { status: 403 }
+      ),
+    'Apple response HTTP 403 FORBIDDEN_ERROR'
+  );
+  await expectFailure(
+    () => new Response('private', { status: 502 }),
+    'Apple response HTTP 502'
+  );
+});
+
+test('invalid success JSON fails while reading the response', async () => {
+  await expectFailure(() => new Response('private'), 'reading response');
+});
+
+test('secrets in error text and untrusted codes never reach output', async () => {
+  const secret = 'PRIVATE_DIAGNOSTIC_TEXT';
+  await expectFailure(() => {
+    throw new Error(secret);
+  }, 'connection');
+  for (const code of [secret, env.EASY_ASC_KEY_ID, 'NOT_AUTHORIZED\nprivate']) {
+    await expectFailure(
+      () =>
+        Response.json(
+          { errors: [{ code, title: secret, detail: env.EASY_ASC_ISSUER_ID }] },
+          { status: 401 }
+        ),
+      'Apple response HTTP 401'
+    );
+  }
 });

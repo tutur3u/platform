@@ -95,7 +95,48 @@ function encode(value) {
   return Buffer.from(JSON.stringify(value)).toString('base64url');
 }
 
-export async function runReview(env, request, log) {
+// Never forward arbitrary provider strings, even when they look like codes.
+const appleCodes = new Set([
+  'NOT_AUTHORIZED',
+  'FORBIDDEN_ERROR',
+  'NOT_FOUND',
+  'NOT_FOUND_ERROR',
+  'PARAMETER_ERROR',
+  'PARAMETER_ERROR.INVALID',
+  'PARAMETER_ERROR.INVALID_VALUE',
+  'PARAMETER_ERROR.MISSING',
+  'PARAMETER_ERROR.UNKNOWN',
+  'PARAMETER_ERROR.INVALID_ATTRIBUTE',
+  'PARAMETER_ERROR.INVALID_FILTER',
+  'ENTITY_ERROR',
+  'ENTITY_ERROR.ATTRIBUTE.INVALID',
+  'ENTITY_ERROR.ATTRIBUTE.REQUIRED',
+  'FORBIDDEN_ERROR.NOT_AUTHORIZED',
+  'METHOD_NOT_ALLOWED',
+  'UNAUTHORIZED',
+  'TOO_MANY_REQUESTS',
+  'BAD_REQUEST',
+  'RATE_LIMIT_EXCEEDED',
+  'UNEXPECTED_ERROR',
+  'SERVICE_UNAVAILABLE',
+]);
+
+async function appleFailure(response) {
+  const { status } = response;
+  const stage = 'Apple response';
+  if (!Number.isInteger(status) || status < 100 || status > 599) return stage;
+  const label = `${stage} HTTP ${status}`;
+  try {
+    const code = (await response.json())?.errors?.[0]?.code;
+    if (appleCodes.has(code)) return `${label} ${code}`;
+  } catch {
+    // A non-JSON response still has a usable HTTP status.
+  }
+  return label;
+}
+
+export async function runReview(env, request, log, signer = sign) {
+  let stage = 'key load';
   try {
     const kid = env.EASY_ASC_KEY_ID;
     const iss = env.EASY_ASC_ISSUER_ID;
@@ -109,7 +150,8 @@ export async function runReview(env, request, log) {
     if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1')
       throw new Error();
 
-    const result = await readMobileReview((url, options) => {
+    const result = await readMobileReview(async (url, options) => {
+      stage = 'signing';
       const now = Math.floor(Date.now() / 1000);
       const header = encode({ alg: 'ES256', kid, typ: 'JWT' });
       const claims = encode({
@@ -120,21 +162,28 @@ export async function runReview(env, request, log) {
         scope: [`GET ${new URL(url).pathname}`],
       });
       const data = `${header}.${claims}`;
-      const signature = sign('sha256', Buffer.from(data), {
+      const signature = signer('sha256', Buffer.from(data), {
         key,
         dsaEncoding: 'ieee-p1363',
       }).toString('base64url');
-      return request(url, {
+      stage = 'connection';
+      const response = await request(url, {
         ...options,
         headers: { Authorization: `Bearer ${data}.${signature}` },
       });
+      if (response.status !== 200 || response.redirected) {
+        stage = await appleFailure(response);
+        throw new Error();
+      }
+      stage = 'reading response';
+      return response;
     });
     log(
       `iOS ${result.version} · ${result.state} · releaseType ${result.releaseType}`
     );
     return 0;
   } catch {
-    log('Mobile review unavailable');
+    log(`Mobile review unavailable · ${stage}`);
     return 1;
   }
 }
