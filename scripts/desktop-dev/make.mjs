@@ -96,8 +96,10 @@ function copySource(from, folder) {
       recursive: true,
       force: false,
       errorOnExist: true,
+      // Of the folders named release, only the app's own holds build output.
       filter: (file) =>
-        !['node_modules', 'dist', 'release', '.git'].includes(basename(file)),
+        !['node_modules', 'dist', '.git'].includes(basename(file)) &&
+        file !== join(from, APP, 'release'),
     });
   copy(APP);
   for (const file of sharedInputs) copy(file);

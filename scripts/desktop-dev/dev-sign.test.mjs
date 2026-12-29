@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -559,8 +560,13 @@ test('the source becomes Dev and nothing else', async () => {
       'scripts/desktop-canary/template/desktop-canary/news.mjs',
       "import { writeFileSync } from 'node:fs';\nexport const writeNews = async (folder, own, given) => writeFileSync(`${folder}/news.json`, JSON.stringify(given));\n"
     );
+    // The licences stand in a folder with the name of the build output.
+    write(`${app}/pages/release/notices.ts`, 'licences');
+    write(`${app}/release/old.zip`, 'built before');
     const made = join(folder, 'made');
     await make(from, made, request);
+    assert.ok(existsSync(join(made, app, 'pages/release/notices.ts')));
+    assert.ok(!existsSync(join(made, app, 'release')));
     const read = (path) => readFileSync(join(made, path), 'utf8');
     const config = read(`${app}/src/main/config.ts`);
     assert.match(config, /UPDATE_FEED_URL: string \| null = null;/u);
