@@ -8,6 +8,7 @@ import { I18nProvider } from '../src/ui/i18n';
 const asked: string[] = [];
 let disabled = false;
 let starts = 0;
+const firstStart = Promise.withResolvers<boolean>();
 const { window, document } = parseHTML(
   '<!doctype html><html><head></head><body><div id="root"></div></body></html>'
 );
@@ -21,7 +22,7 @@ Object.assign(window, {
       if (name === 'settings.startEngine')
         return {
           ok: true,
-          value: ++starts === 2,
+          value: ++starts === 1 ? await firstStart.promise : starts === 2,
         };
       if (name === 'val.keyState')
         return { ok: true, value: { on: false, saved: true, round: 1 } };
@@ -81,6 +82,15 @@ test('built ahead behind another page, it asks this Mac for nothing', async () =
 
   await show('visible');
   expect(asked).toEqual(['settings.facts', 'settings.startEngine']);
+  const pending = () =>
+    document.querySelector('[data-local-section=models] [data-slot=skeleton]');
+  expect(pending()).not.toBeNull();
+  const status = document.querySelector('[data-local-section=models] [role=status]');
+  expect(status?.classList.contains('sr-only')).toBe(true);
+  expect(status?.textContent).toBe('Loading…');
+  firstStart.resolve(false);
+  await settle();
+  expect(pending()).toBeNull();
   const button = () =>
     document.querySelector<HTMLButtonElement>(
       '[data-local-section=models] button'
@@ -94,6 +104,7 @@ test('built ahead behind another page, it asks this Mac for nothing', async () =
     'settings.startEngine',
     'settings.startEngine',
   ]);
+  expect(pending()).toBeNull();
   expect(document.body.textContent).toContain('Delete key');
   expect([...asked].sort()).toEqual(['models.local', 'val.keyState']);
 

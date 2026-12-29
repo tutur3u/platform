@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@tuturuuu/ui/button';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
   SettingsRow,
@@ -113,7 +114,10 @@ export function LocalSection({
                 : vi ? 'Thử lại' : 'Try again'}
             </Button>
           ) : (
-            <span role="status">{vi ? 'Đang tải…' : 'Loading…'}</span>
+            <>
+              <span className="sr-only" role="status">{vi ? 'Đang tải…' : 'Loading…'}</span>
+              <Skeleton aria-hidden="true" className="h-8 w-20" />
+            </>
           )}
         </SettingsRow>
         {failed && !unavailable && (

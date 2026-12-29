@@ -85,7 +85,7 @@ function Values<Value, Key extends readonly string[]>({
     <>
       {' '}
       {shown !== undefined && (
-        <p className="settings-column-hint">{line(shown)}</p>
+        <p className="px-4 text-muted-foreground text-sm md:px-5">{line(shown)}</p>
       )}
       {changing.problem && (
         <p ref={said} role="alert" className="text-destructive text-sm">
