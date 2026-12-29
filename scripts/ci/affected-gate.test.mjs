@@ -186,6 +186,11 @@ function repo() {
       })
     );
   }
+  mkdirSync(path.join(cwd, 'scripts/ci'), { recursive: true });
+  writeFileSync(
+    path.join(cwd, 'scripts/ci/ci-plan-catalog.json'),
+    JSON.stringify({ alpha: ['apps/alpha/'], beta: ['apps/beta/'] })
+  );
   git('add', '.');
   git('commit', '-qm', 'init');
   // `origin` is the repo itself so the gate's base fetch resolves locally.
@@ -536,5 +541,58 @@ test('repository prose preserves the empty build verdict only for package tests'
     }
   } finally {
     r.close();
+  }
+});
+
+test('a missing, malformed or partial catalog keeps cross-app checks running', (t) => {
+  const r = repo();
+  t.after(r.close);
+  const file = path.join(r.cwd, 'scripts/ci/ci-plan-catalog.json');
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: r.cwd, stdio: 'ignore' });
+  const app = 'meet';
+  for (const name of [app, 'meet-realtime']) {
+    mkdirSync(path.join(r.cwd, 'apps', name), { recursive: true });
+    writeFileSync(
+      path.join(r.cwd, 'apps', name, 'package.json'),
+      JSON.stringify({ name })
+    );
+  }
+  writeFileSync(
+    file,
+    JSON.stringify({ meet: ['apps/meet/', 'apps/meet-realtime/**'] })
+  );
+  git('add', '.');
+  git('commit', '-qm', 'catalog');
+  git('branch', '-f', 'main', 'HEAD');
+  git('fetch', '-q', 'origin');
+  writeFileSync(
+    path.join(r.cwd, 'apps/meet-realtime/package.json'),
+    JSON.stringify({ name: 'meet-realtime', version: '1.0.1' })
+  );
+  git('commit', '-qam', 'change realtime');
+  const env = prEnv(app);
+  const options = { cwd: r.cwd, extraEdges: {} };
+  assert.equal(planFromEnv(env, options).uncertain, false);
+  assert.equal(gate(env, options).run, true);
+  rmSync(file);
+  const check = () => {
+    assert.equal(planFromEnv(env, options).uncertain, true);
+    assert.equal(gate(env, options).run, true);
+  };
+  check();
+  writeFileSync(file, JSON.stringify({ meet: ['apps/meet/'] }));
+  check();
+  for (const invalid of [
+    '{',
+    '{}',
+    '[]',
+    'null',
+    '{"meet":[]}',
+    '{"meet":["apps/meet/",null]}',
+  ]) {
+    writeFileSync(file, invalid);
+    git('commit', '-qam', 'invalid catalog');
+    check();
   }
 });

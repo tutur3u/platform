@@ -1,11 +1,12 @@
 vi.mock('@tuturuuu/supabase/next/user', () => ({
-  getVerifiedAuthUser: async () => ({
-    id: 'user-1',
-    email: 'member@tuturuuu.com',
-    email_confirmed_at: '2026-01-01',
-    identities: [{ provider: 'email', identity_data: {} }],
-  }),
+  getVerifiedAuthUser: mocks.verified,
 }));
+const staff = {
+  id: 'user-1',
+  email: 'member@tuturuuu.com',
+  email_confirmed_at: '2026-01-01',
+  identities: [{ provider: 'email', identity_data: {} }],
+};
 
 /** @vitest-environment jsdom */
 
@@ -15,6 +16,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TimeTrackerManagementPage from './page';
 
 const mocks = vi.hoisted(() => ({
+  verified: vi.fn(),
   getGroupedSessionsPaginated: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
   getTimeTrackingStats: vi.fn(),
@@ -47,6 +49,7 @@ vi.mock('./client', () => ({
 describe('TimeTrackerManagementPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.verified.mockResolvedValue(staff);
     mocks.getSatelliteAppSessionUser.mockResolvedValue({
       email: 'member@tuturuuu.com',
       id: 'user-1',
@@ -57,6 +60,21 @@ describe('TimeTrackerManagementPage', () => {
     });
     mocks.getTimeTrackingStats.mockResolvedValue(undefined);
     mocks.createAdminClient.mockResolvedValue({ client: 'admin' });
+  });
+
+  it('stops a non-staff account before returning the workspace tree', async () => {
+    mocks.verified.mockResolvedValue({
+      ...staff,
+      app_metadata: { qa_test: true },
+    });
+    await expect(
+      TimeTrackerManagementPage({
+        params: Promise.resolve({ wsId: 'personal' }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NOT_FOUND');
+    expect(mocks.getGroupedSessionsPaginated).not.toHaveBeenCalled();
+    expect(mocks.getTimeTrackingStats).not.toHaveBeenCalled();
   });
 
   it('renders management for a root member in the selected workspace', async () => {

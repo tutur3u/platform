@@ -17,7 +17,7 @@ function parseYaml(relPath) {
       'ruby',
       [
         '-e',
-        "require 'yaml'; require 'json'; puts JSON.generate(YAML.load_file(ARGV.fetch(0)))",
+        "require 'yaml'; require 'json'; puts JSON.generate(YAML.safe_load(File.read(ARGV.fetch(0)), aliases: true))",
         fullPath,
       ],
       { cwd: REPO_ROOT, encoding: 'utf8', stdio: 'pipe' }

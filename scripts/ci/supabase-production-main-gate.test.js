@@ -1,4 +1,4 @@
-// supabase-production.yaml follows main: the automatic production migration
+// supabase-production.yaml follows main: the manual production migration
 // target is the staging-verified main commit while it is current on main.
 const { readStagingProof } = require('./fixtures/staging-proof-source.cjs');
 const test = require('node:test');
@@ -56,18 +56,16 @@ test('Supabase production migration follows a staging-verified main commit', () 
   assert.doesNotMatch(evaluateJob, /no longer the main tip/);
   assert.match(
     evaluateJob,
-    /elif \[ "\$EVENT_NAME" = "workflow_run" \]; then[\s\S]*production-migration-sql-guard\.mjs[\s\S]*ELIGIBLE=main/
+    /elif \[ "\$EVENT_NAME" = "workflow_run" \] \|\| \[ "\$CURRENT_REF_NAME" = main \]; then[\s\S]*production-migration-sql-guard\.mjs[\s\S]*ELIGIBLE=main/
   );
   assert.match(
     evaluateJob,
     /Verify production marker producer\n\s+if: steps\.evaluate\.outputs\.should_deploy == 'true' && steps\.evaluate\.outputs\.main_source != 'true'/
   );
 
-  // Manual production-branch dispatches keep the planner and Cloudflare
-  // marker prerequisites; the deploy job's main-source guard refuses them.
   assert.match(
     evaluateJob,
-    /manual dispatches must run from the production branch/
+    /Migration dispatch requires the exact main commit/
   );
   assert.match(
     evaluateJob,
@@ -90,17 +88,16 @@ test('Supabase production migration follows a staging-verified main commit', () 
     /run\.run_attempt === Number\(p\.runAttempt\)/,
     /step\.status === 'completed'/,
     /step\.conclusion === 'success'/,
-    /Cloudflare Web production deployment marker and staging migration are bound to \$\{target\}/,
-    /staging migration is bound to its tree-equal parent \$\{source\}/,
+    /Staging migration is bound to \$\{target\}/,
+    /Staging migration is bound to the tree-equal parent \$\{source\}/,
   ])
     assert.match(proof, pattern);
   assert.doesNotMatch(proof, /run\.conclusion === 'skipped'/);
 
   assert.match(evaluateJob, /ref: \$\{\{ github\.sha \}\}/);
-  assert.match(
-    deployJob,
-    /needs: \[evaluate-prerequisites\][\s\S]*if: github\.repository == 'tutur3u\/platform' && \(\(github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/production' && inputs\.list_only != true\) \|\| \(github\.event_name == 'workflow_run' && github\.ref == 'refs\/heads\/main'\)\) && needs\.evaluate-prerequisites\.outputs\.trusted_trigger == 'true' && needs\.evaluate-prerequisites\.outputs\.should_deploy == 'true'\r?\n/
-  );
+  assert.match(deployJob, /needs: \[evaluate-prerequisites\]/);
+  assert.match(deployJob, /inputs\.expected_sha == github\.sha/);
+  assert.match(deployJob, /inputs\.expected_pending_versions != ''/);
   assert.match(
     deployJob,
     /ref: \$\{\{ needs\.evaluate-prerequisites\.outputs\.target_sha \}\}/

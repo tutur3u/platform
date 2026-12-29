@@ -147,11 +147,14 @@ for (const overrides of [
 
 for (const [label, overrides, target] of [
   [
-    'manual production pins dispatch commit',
-    { EVENT_NAME: 'workflow_dispatch', CURRENT_REF_NAME: 'production' },
+    'manual main pins dispatch commit',
+    {
+      EVENT_NAME: 'workflow_dispatch',
+      EXPECTED_SHA: productionSha,
+      EXPECTED_PENDING_VERSIONS: '["20261206000000"]',
+    },
     productionSha,
   ],
-  ['manual main stays prohibited', { EVENT_NAME: 'workflow_dispatch' }, ''],
   [
     'planner on production never selects a target',
     {
@@ -274,6 +277,7 @@ function expressionValue(expression, github) {
     expression,
     {
       github,
+      inputs: {},
       format: (pattern, value) => pattern.replace('{0}', String(value)),
     },
     { timeout: 100 }
@@ -323,10 +327,10 @@ for (const conclusion of [
 
 for (const [label, event] of [
   [
-    'manual production',
+    'manual main',
     {
       event_name: 'workflow_dispatch',
-      ref: 'refs/heads/production',
+      ref: 'refs/heads/main',
       event: {},
     },
   ],
@@ -520,8 +524,12 @@ for (const [label, event] of [
     },
   ],
   [
-    'manual main',
-    { event_name: 'workflow_dispatch', ref: 'refs/heads/main', event: {} },
+    'manual production',
+    {
+      event_name: 'workflow_dispatch',
+      ref: 'refs/heads/production',
+      event: {},
+    },
   ],
   [
     'manual tag named production',
@@ -628,4 +636,35 @@ test('staging config and admission execute on app-only checkouts without helpers
       );
     }
   }
+});
+
+for (const changes of [
+  { EXPECTED_SHA: '' },
+  { EXPECTED_SHA: stagingSha },
+  { CURRENT_REF_NAME: 'production' },
+  { EXPECTED_PENDING_VERSIONS: '' },
+  { SYNC_REQUESTED: 'true' },
+]) {
+  test(`manual dispatch rejects ${JSON.stringify(changes)}`, (t) => {
+    const setup = fixture(t, {
+      EVENT_NAME: 'workflow_dispatch',
+      CURRENT_REF_NAME: 'main',
+      EXPECTED_SHA: productionSha,
+      EXPECTED_PENDING_VERSIONS: '["20261206000000"]',
+      ...changes,
+    });
+    assert.notEqual(setup.run(resolveStep).status, 0);
+  });
+}
+
+test('manual main requires the same SQL and staging proof', (t) => {
+  const setup = fixture(t, {
+    EVENT_NAME: 'workflow_dispatch',
+    CURRENT_REF_NAME: 'main',
+  });
+  const result = setup.run(evaluateStep, { TARGET_SHA: productionSha });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(setup.output(), 'main_source=true\nshould_deploy=true\n');
+  assert.match(setup.requests(), /^GUARD /);
+  assert.match(setup.requests(), /environment=supabase-staging/);
 });

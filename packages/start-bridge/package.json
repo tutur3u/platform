@@ -78,7 +78,7 @@
     "type-check": "tsc --noEmit -p tsconfig.json",
     "routes": "bun src/codegen/cli.ts"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "peerDependencies": {
     "@tanstack/react-router": "1.170.45",
     "@tanstack/react-start": "1.169.3",

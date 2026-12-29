@@ -36,6 +36,7 @@ import {
   resolveWebAbuseDecision,
 } from './abuse-risk';
 import { setLogDrainUserContext } from './infrastructure/log-drain';
+import { mountedApiSession } from './mounted-api-session';
 import { checkRateLimit, type RateLimitConfig } from './rate-limit';
 
 export type AuthorizedRequest = {
@@ -343,6 +344,8 @@ export async function resolveSessionAuthContext(
   request: Pick<NextRequest, 'headers' | 'url'>,
   options?: Pick<SessionAuthOptions, 'allowAppSessionAuth'>
 ): Promise<SessionAuthResolution> {
+  const mounted = await mountedApiSession(request);
+  if (mounted) return mounted;
   const allowAppSessionAuth = options?.allowAppSessionAuth ?? true;
 
   if (allowAppSessionAuth) {
@@ -560,20 +563,6 @@ function applyAdaptiveRateLimitHeaders(
   }
 }
 
-/**
- * Wraps a session-auth route handler with:
- * 1. IP block check (cheap Redis lookup)
- * 2. IP rate limit — BEFORE the expensive `getUser()` call
- * 3. Supabase `getUser()` authentication
- * 4. On 401: records auth failure for auto-blocking
- * 5. User suspension check (returns 403 if suspended)
- * 6. Calls the actual handler
- *
- * @example
- * export const GET = withSessionAuth(async (req, { user, supabase }) => {
- *   return NextResponse.json({ userId: user.id });
- * });
- */
 export function withSessionAuth<T = unknown>(
   handler: (
     request: NextRequest,
@@ -653,48 +642,58 @@ export function withSessionAuth<T = unknown>(
       }
     }
 
-    // 4. Authenticate with Redis temp auth or app-session JWTs.
-    const tempAuth = options?.allowAiTempAuth
-      ? await validateAiTempAuthRequest(request)
-      : { status: 'missing' as const };
+    const mounted = await mountedApiSession(request);
+    if (mounted && !mounted.ok) return mounted.response;
+    const tempAuth =
+      !mounted && options?.allowAiTempAuth
+        ? await validateAiTempAuthRequest(request)
+        : { status: 'missing' as const };
 
     if (tempAuth.status === 'revoked') {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (tempAuth.status === 'valid') {
-      const tempUser = tempAuth.context.user as SupabaseUser;
-      const tempSupabase = (await createClient(request)) as TypedSupabaseClient;
+    const session =
+      mounted ??
+      (tempAuth.status === 'valid'
+        ? {
+            user: tempAuth.context.user as SupabaseUser,
+            supabase: (await createClient(request)) as TypedSupabaseClient,
+          }
+        : null);
+    if (session) {
+      const { user, supabase } = session;
       setLogDrainUserContext({
-        userEmail: tempUser.email,
-        userId: tempUser.id,
+        userEmail: user.email,
+        userId: user.id,
       });
 
-      try {
-        const { checkUserSuspension } =
-          await import('@tuturuuu/utils/abuse-protection/user-suspension');
-        const suspension = await checkUserSuspension(tempUser.id);
-        if (suspension.suspended) {
-          return NextResponse.json(
-            {
-              error: 'Forbidden',
-              message: suspension.reason ?? 'Account suspended',
-            },
-            { status: 403 }
-          );
+      if (!mounted) {
+        try {
+          const { checkUserSuspension } =
+            await import('@tuturuuu/utils/abuse-protection/user-suspension');
+          const suspension = await checkUserSuspension(user.id);
+          if (suspension.suspended) {
+            return NextResponse.json(
+              {
+                error: 'Forbidden',
+                message: suspension.reason ?? 'Account suspended',
+              },
+              { status: 403 }
+            );
+          }
+        } catch {
+          // User suspension module not yet available or failed — fail-open
         }
-      } catch {
-        // User suspension module not yet available or failed — fail-open
       }
-
       const adaptiveControls = await applyAdaptiveSessionControls({
-        authKind: 'temp',
+        authKind: mounted ? 'session' : 'temp',
         endpoint,
         ipAddress,
         isRead,
         rateLimit: options?.rateLimit,
         request,
-        user: tempUser,
+        user,
       });
       if (adaptiveControls.response) {
         return adaptiveControls.response;
@@ -702,7 +701,7 @@ export function withSessionAuth<T = unknown>(
 
       const response = await handler(
         request,
-        { user: tempUser, supabase: tempSupabase },
+        { user, supabase },
         routeContext?.params
           ? await Promise.resolve(routeContext.params)
           : ({} as T)
@@ -729,7 +728,7 @@ export function withSessionAuth<T = unknown>(
         method: request.method,
         response,
         route: endpoint,
-        userId: tempUser.id,
+        userId: user.id,
       });
 
       return response;

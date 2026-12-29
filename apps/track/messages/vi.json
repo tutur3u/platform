@@ -10108,6 +10108,7 @@
         "resumeThresholdHelp": "Khi tiếp tục một phiên sau một khoảng thời gian nghỉ dài hơn số phút này, một hộp thoại xác nhận sẽ được hiển thị. Đặt thành 0 hoặc để trống để tắt xác nhận.",
         "resumeThresholdLabel": "Ngưỡng xác nhận tiếp tục nghỉ (phút)",
         "save": "Lưu Thay Đổi",
+        "saveOnSharedAddress": "Chưa lưu được cài đặt. Hãy thử lại tại tuturuuu.com/track.",
         "saving": "Đang lưu...",
         "statusChangeGracePeriodHelp": "Đặt số phút người duyệt có thể hoàn tác yêu cầu giữa Đã duyệt và Đã từ chối. Đặt 0 để tắt thao tác này.",
         "statusChangeGracePeriodLabel": "Thời gian gia hạn hoàn tác trạng thái (phút)",

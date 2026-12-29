@@ -1,0 +1,326 @@
+import { CONTACTS_EDUCATION_EXTRAS } from '@tuturuuu/users-core/lib/education-extras';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { z } from 'zod';
+import { invoiceDetails } from '../../../partners/parent-portal-invoices';
+import {
+  defaultRpc,
+  fail,
+  GUARDIAN_LIST_LIMIT,
+  recordsPreview,
+  reply,
+  STAFF_PARENT_PORTAL_PARTNER,
+  type StaffRpc,
+} from './staff-parent-portal';
+
+const id = z.uuid().transform((value) => value.toLowerCase());
+const count = z.number().int().min(0);
+const kind = z.enum(['report', 'attempt', 'metric', 'invoice']);
+const digest = z.string().regex(/^[0-9a-f]{64}$/u);
+const month = z
+  .string()
+  .regex(/^\d{4}-\d{2}$/u)
+  .nullable();
+
+/** Stands for the families of students who are in no listed class. */
+const NO_CLASS = 'none';
+/** Families sent in one request; staff screens send larger groups in parts. */
+export const BULK_FAMILY_LIMIT = 25;
+export const BULK_RELEASE_LIMIT = 100;
+// Each family is one transaction, so a few at a time keep the pool free.
+const CONCURRENCY = 5;
+
+const unique = (keys: string[]) => new Set(keys).size === keys.length;
+const publishBody = z.strictObject({
+  /** Adds each report's class records and each invoice's details. */
+  details: z.boolean(),
+  families: z
+    .array(
+      z.strictObject({
+        verificationId: id,
+        items: z
+          .array(
+            z.strictObject({
+              kind,
+              id,
+              digest,
+              expectedVersion: z.guid().nullable(),
+              attachmentDigest: digest.optional(),
+            })
+          )
+          .min(1)
+          .max(100),
+      })
+    )
+    .min(1)
+    .max(BULK_FAMILY_LIMIT)
+    .refine((all) => unique(all.map((family) => family.verificationId))),
+});
+const withdrawBody = z.strictObject({
+  releases: z
+    .array(z.strictObject({ verificationId: id, releaseId: id, version: id }))
+    .min(1)
+    .max(BULK_RELEASE_LIMIT)
+    .refine((all) => unique(all.map((release) => release.releaseId))),
+});
+
+// Any ID the database holds. Seeded accounts have IDs outside the UUID versions
+// that `z.uuid` accepts, and one of them must not fail the whole class.
+const storedId = z.guid();
+const classList = z.strictObject({
+  classes: z.array(
+    z.strictObject({
+      id: storedId,
+      name: z.string(),
+      published: z.boolean(),
+      students: count,
+      linked: count,
+    })
+  ),
+  unclassed: count,
+});
+const classItem = z.strictObject({
+  kind,
+  source_id: storedId,
+  expectedVersion: storedId.nullable(),
+  attachment: z.union([recordsPreview.shape.records, invoiceDetails]).nullish(),
+  attachmentDigest: digest.nullish(),
+  title: z.string().nullable(),
+  grade: z.string().nullable(),
+  amount: z.string().nullable(),
+  paid_amount: z.string().nullable(),
+  currency: z.string().nullable(),
+  digest,
+  release_id: storedId.nullable(),
+  release_state: z.enum([
+    'unpublished',
+    'published',
+    'changed',
+    'revoked',
+    'unavailable',
+  ]),
+  published_at: z.string().nullable(),
+  invoice_created_at: z.string().nullable(),
+  feedback: z.string().nullable(),
+  shared_comment: z.string().nullable(),
+  shared_details: z.enum(['current', 'edited', 'missing']).nullable(),
+  month,
+  homework: z.boolean(),
+  seen: z.boolean(),
+});
+const classFamilies = z.strictObject({
+  families: z.array(
+    z.strictObject({
+      contactId: storedId,
+      childName: z.string().nullable(),
+      linkId: storedId.nullable(),
+      parentId: storedId.nullable(),
+      parentName: z.string().nullable(),
+      verificationId: storedId.nullable(),
+      revoked: z.boolean(),
+      eligible: z.boolean(),
+      learningUsed: count.nullable(),
+      invoicesUsed: count.nullable(),
+      items: z.array(classItem),
+      pending: z.array(
+        z.strictObject({ id: storedId, title: z.string(), month })
+      ),
+    })
+  ),
+});
+
+export type StaffClassAction =
+  | { type: 'classes' }
+  | { type: 'class'; classId: string }
+  | { type: 'publish' }
+  | { type: 'withdraw' };
+
+/** Runs a few at a time and keeps the order of `values`. */
+async function eachOf<T, R>(values: T[], run: (value: T) => Promise<R>) {
+  const results: R[] = new Array(values.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < values.length) {
+      const index = next;
+      next += 1;
+      results[index] = await run(values[index] as T);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, values.length) }, worker)
+  );
+  return results;
+}
+
+/** The refusal a single family's request would answer with. */
+async function refusal(error: Parameters<typeof fail>[0]) {
+  const body: { error: string } = await fail(error).json();
+  return body.error;
+}
+
+/**
+ * The parent portal by class. Access follows the page for one family:
+ * manage_users and view_users_private_info, plus the permission for each kind
+ * of item, and kinds a staff member cannot see are neither listed nor
+ * published. Publishing answers for each family on its own, because one that
+ * changed or is no longer eligible must not hold back the others. Withdrawing
+ * discloses nothing, so it needs no permission for the kind.
+ */
+export async function handleStaffClasses(
+  request: Request,
+  user: { id: string; email?: string | null },
+  rawWsId: string,
+  action: StaffClassAction,
+  rpcFactory: () => Promise<StaffRpc> = defaultRpc
+) {
+  if (!CONTACTS_EDUCATION_EXTRAS) return reply({ error: 'not_found' }, 404);
+  const permissions = await getPermissions({
+    wsId: rawWsId,
+    user: { id: user.id, email: user.email ?? null },
+    request,
+  });
+  if (!permissions) return reply({ error: 'not_found' }, 404);
+  const can = (
+    permission: Parameters<typeof permissions.containsPermission>[0]
+  ) => permissions.containsPermission(permission);
+  const canSee = {
+    invoice: can('view_invoices'),
+    report: can('view_user_groups_reports'),
+    attempt: can('view_user_groups_scores'),
+    metric: can('view_user_groups_scores'),
+  };
+  if (
+    !can('manage_users') ||
+    !can('view_users_private_info') ||
+    (action.type !== 'withdraw' && !Object.values(canSee).some(Boolean))
+  ) {
+    return reply({ error: 'forbidden' }, 403);
+  }
+  if (new URL(request.url).search) {
+    return reply({ error: 'invalid_request' }, 400);
+  }
+  const base = {
+    p_partner: STAFF_PARENT_PORTAL_PARTNER,
+    p_ws_id: permissions.wsId,
+  };
+  const canSeePosts = can('view_user_groups_posts');
+  const canSeeAttendance = can('check_user_attendance');
+
+  switch (action.type) {
+    case 'classes': {
+      const rpc = await rpcFactory();
+      const { data, error } = await rpc('staff_parent_portal_classes', base);
+      if (error) return fail(error);
+      const parsed = classList.safeParse(data);
+      return parsed.success ? reply(parsed.data) : fail(null);
+    }
+    case 'class': {
+      const classId =
+        action.classId === NO_CLASS ? null : id.safeParse(action.classId);
+      if (classId && !classId.success) {
+        return reply({ error: 'not_found' }, 404);
+      }
+      const rpc = await rpcFactory();
+      const { data, error } = await rpc('staff_parent_portal_class', {
+        ...base,
+        p_group_id: classId?.data ?? null,
+        p_include_invoices: canSee.invoice,
+        p_include_reports: canSee.report,
+        p_include_scores: canSee.metric,
+        p_include_posts: canSeePosts,
+        p_include_attendance: canSeeAttendance,
+      });
+      if (error) return fail(error);
+      const parsed = classFamilies.safeParse(data);
+      if (!parsed.success) return fail(null);
+      return reply({
+        families: parsed.data.families.map((family) => ({
+          ...family,
+          items: family.items.filter((item) => canSee[item.kind]),
+        })),
+        listLimit: GUARDIAN_LIST_LIMIT,
+        canViewInvoices: canSee.invoice,
+        canViewReports: canSee.report,
+        canViewScores: canSee.metric,
+        canViewPosts: canSeePosts,
+        canViewAttendance: canSeeAttendance,
+        canComment: canSee.metric && can('update_user_groups_scores'),
+      });
+    }
+    case 'publish': {
+      const body = publishBody.safeParse(
+        await request.json().catch(() => undefined)
+      );
+      if (!body.success) return reply({ error: 'invalid_request' }, 400);
+      const { details, families } = body.data;
+      if (
+        families.some((family) =>
+          family.items.some((item) => !canSee[item.kind])
+        )
+      ) {
+        return reply({ error: 'forbidden' }, 403);
+      }
+      const rpc = await rpcFactory();
+      return reply({
+        results: await eachOf(families, async ({ items, verificationId }) => {
+          const args = {
+            ...base,
+            p_verification_id: verificationId,
+            p_actor: user.id,
+            p_items: items,
+          };
+          const { data, error } = await rpc(
+            'staff_parent_portal_publish_with_details',
+            {
+              ...args,
+              p_items: details
+                ? items
+                : items.map(({ kind, id, digest, expectedVersion }) => ({
+                    kind,
+                    id,
+                    digest,
+                    expectedVersion,
+                  })),
+              p_include_scores: false,
+              p_include_posts: canSeePosts,
+              p_include_attendance: canSeeAttendance,
+            }
+          );
+          const published = z
+            .strictObject({
+              published: count,
+              added: z.array(z.strictObject({ releaseId: id, version: id })),
+            })
+            .safeParse(data);
+          return error || !published.success
+            ? { verificationId, error: await refusal(error) }
+            : { verificationId, ...published.data };
+        }),
+      });
+    }
+    case 'withdraw': {
+      const body = withdrawBody.safeParse(
+        await request.json().catch(() => undefined)
+      );
+      if (!body.success) return reply({ error: 'invalid_request' }, 400);
+      const rpc = await rpcFactory();
+      const errors = await eachOf(
+        body.data.releases,
+        async ({ releaseId, verificationId, version }) => {
+          const { error } = await rpc('staff_parent_portal_undo_release', {
+            p_version: version,
+            ...base,
+            p_verification_id: verificationId,
+            p_release_id: releaseId,
+            p_actor: user.id,
+          });
+          // Already withdrawn is what was asked for.
+          return error && error.code !== 'P0002' ? error : null;
+        }
+      );
+      const failed = errors.filter((error) => error !== null);
+      return failed.length === errors.length
+        ? fail(failed[0] ?? null)
+        : reply({ failed: failed.length });
+    }
+  }
+}

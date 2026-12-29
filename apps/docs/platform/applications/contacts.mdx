@@ -52,16 +52,60 @@ family they belong to; the page says so and asks for a colleague instead
 
 `CONTACTS_EDUCATION_EXTRAS` in `packages/users-core/src/lib/education-extras.ts`
 defaults to false. Staff can verify families, preview ordinary items, share
-them and withdraw access. Expanded report records, invoice details, exam
-comments and announcements below require the flag. Class posts without
+them and withdraw access. Publishing by class, expanded report records, invoice
+details, exam comments and announcements below require the flag. Class posts without
 homework retain ordinary checks and notes. Existing homework and marks are
 read-only, including individual and bulk resets. Approval still checks the
 content shown. With the switch off, editing a post or a student result preserves
 its approval and queued emails. With it on, Contacts warns before edits that
 require another review and cancel affected queued emails.
 
+An approved report can be shared whether or not it was emailed, with the switch
+on or off. An unapproved report cannot be shared.
+
 Regression coverage lives in `parent-portal-client.basic.test.tsx` and
 `homework.test.tsx` alongside the respective Contacts pages.
+
+### Publishing by class
+
+The page lists every current class with what is waiting, opens one class as
+students against reports, marks and invoices, and sends to one class, the chosen
+classes or all of them in one step.
+
+- **What starts ticked:** new items and items edited since they were sent,
+  invoices included. Withdrawn items and invoices whose family has no details
+  start unticked. A tick belongs to one version of an item.
+- **What is sent:** the ticked items the filters show, and nothing else. The
+  confirmation counts parents and items and names each student held back, with
+  the reason. An overview search picks whole classes; it never sends part of one.
+- **Reports:** approval is enough. A report can go to the parent app whether or
+  not it was emailed. An unapproved report is named but cannot be sent.
+- **Parents:** staff verify each parent by hand. Sending never verifies anyone.
+- **Homework or exams:** online tests are exams. A gradebook mark is homework
+  when its name or one of its categories contains "BTVN", "Bài tập" or
+  "Homework", with or without accents; every other mark is an exam. Homework
+  marks entered on a class post reach parents inside the monthly report only.
+- **Class of an item:** an invoice for no class, or for a class the student has
+  left, is listed in each of the student's classes and sent once. Archived and
+  guest groups are not listed. Families of students in no listed class share
+  one row, **Not in a class**.
+- **Side panel:** a cell opens one student's items by month, where staff also
+  preview, comment on and withdraw them. A column title opens one tick per test,
+  report or month of invoices for the whole class.
+- **One family at a time:** each family is sent as a whole or not at all. A
+  refusal is shown for that family and holds back no other. **Take back this
+  send** withdraws what the last send newly shared. An update to something the
+  family could already read stays, and so does a family for which a colleague
+  shared one of the same items first.
+- **Limit:** a family reads at most 50 results and 50 invoices, so the newest
+  items go first and the rest are named as held back.
+- **Seen** means the parent opened the notification about the item.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-classes.sql`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-classes.test.ts`,
+and `class-model.test.ts` and `class-portal.test.tsx` in
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/`.
 
 ### EASY in Admin
 
@@ -220,11 +264,22 @@ there, and messages from staff.
 - **From publication:** a notice exists only for something the family can open.
   Items published together share one notice per child and type. Withdrawing an
   item removes its notice; publishing a correction marks it as updated.
-- **Messages:** **Messages** on the parent portal page sends one text to every
-  verified family and shows how many have read it. Before sending, a confirmation
-  shows how many families get it and what they will see. It needs the same permissions
-  as the page. A workspace can send 10 a day. Withdrawing a message removes it
-  from the app; an alert already on a phone stays.
+- **Messages:** **Messages** on the parent portal page keeps drafts and sent
+  messages. **Message this class** in an open class starts one with that class
+  chosen. Both need the same permissions as the page.
+- **Drafts:** a message can be saved unfinished and sent later. Every staff member
+  with access to the page sees and edits the same drafts, at most 200 per
+  workspace. A draft that someone else changed, sent or deleted since it was
+  opened is neither overwritten nor sent.
+- **Who gets it:** all parents, classes, single parents or a mix. A parent gets a
+  message once, however many children or classes match. Classes and **All
+  parents** are looked up when the message is sent, not when the draft is saved.
+  Parents that staff have not verified are listed and cannot be chosen.
+- **After sending:** the words cannot be changed. The message can go to more
+  parents, which skips those who have it, or be copied to a new draft.
+  Withdrawing it removes it from the app; an alert already on a phone stays.
+- **No sending limit:** staff can send any number of messages. The list shows the
+  newest 200 sent messages, with how many parents have read each one.
 - **Kept for 180 days,** at most the newest 50 per parent account.
 - **Phone alerts** are off by default for each partner. They say only what type
   of update it is, never a name, mark, amount or message text. The parent turns
@@ -235,9 +290,11 @@ there, and messages from staff.
 
 Regression coverage:
 `apps/database/supabase/tests/partner-parent-notices.sql`,
+`apps/database/supabase/tests/partner-parent-messages.sql`,
 `apps/web/src/app/api/v1/partners/parent-notices.test.ts`,
 `apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-announcements.test.ts`,
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/announcements.test.tsx`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/message-model.test.ts`,
 `apps/cron-control/src/partner-parent-push.test.ts` and
 `apps/easy-learning-center-react-native/test/notices.test.tsx`.
 

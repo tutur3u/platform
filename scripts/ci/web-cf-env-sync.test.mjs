@@ -507,6 +507,24 @@ test('cf binding reads use the latest version and map an absent Worker', () => {
   );
 });
 
+test('cf accepts only a definitive missing Worker API error', () => {
+  const read = (stderr) =>
+    cfReadBindings({
+      worker: 'tuturuuu-web-x',
+      env: {},
+      spawn: () => ({ status: 1, stdout: '', stderr }),
+    });
+  const error = { kind: 'api', status: 404, errors: [{ code: 10007 }] };
+  assert.equal(read(`warning\n${JSON.stringify({ error })}\n`), null);
+  for (const stderr of [
+    '[10007] earlier warning\ntransport failed',
+    JSON.stringify({ error: { ...error, status: 403 } }),
+    JSON.stringify({ error: { ...error, errors: [{ code: 100070 }] } }),
+    JSON.stringify({ error: { ...error, kind: 'transport' } }),
+  ])
+    assert.throws(() => read(stderr), /versions list .* failed/);
+});
+
 // Run -------------------------------------------------------------------------
 
 function fakes({

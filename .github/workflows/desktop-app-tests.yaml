@@ -49,8 +49,8 @@ jobs:
           set -euo pipefail
           test "$(uname -m)" = arm64
           curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o bun.zip \
-            https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
-          echo 'c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip' | shasum -a 256 -c -
+            https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip
+          echo 'f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67  bun.zip' | shasum -a 256 -c -
           unzip -q bun.zip
           echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
       - name: Make the distribution copy

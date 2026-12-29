@@ -34,7 +34,7 @@
     "build:legacy": "next build --turbopack",
     "start:legacy": "next start -p 7815"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "portless": {
     "name": "inventory.tuturuuu",
     "script": "dev:app"

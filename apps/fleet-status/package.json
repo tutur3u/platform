@@ -2,7 +2,7 @@
   "name": "@tuturuuu/fleet-status",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "build": "vp build",
     "test": "vitest run",
@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.1",
-    "cf": "1.0.0",
+    "cf": "1.4.0",
     "esbuild": "0.28.2",
     "miniflare": "5.20261019.2-beta",
     "typescript": "7.0.2",
