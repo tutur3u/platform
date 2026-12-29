@@ -27,6 +27,8 @@ export function assertCleanupTime(env, now = Date.now()) {
 
 const REPOSITORY = 'tutur3u/platform';
 const WORKFLOW = '.github/workflows/desktop-stable-one-off.yaml';
+/** The last step of each job that tries the signed files. */
+const END = 'The checks ended in time';
 const FILES = ['Tuturuuu-macos-arm64.zip', 'Tuturuuu-macos-arm64.dmg'];
 const NUMBER = /^[1-9]\d*$/u;
 const TRIES = 6;
@@ -75,6 +77,39 @@ export function doomedOf(run, results) {
     `stable-candidate-release-${run}`,
     `stable-receipt-${run}`,
   ].filter((name) => !kept.includes(name));
+}
+
+/**
+ * GitHub can also call a job cancelled whose steps all passed, when its Mac was
+ * silent for too long. Nobody stopped such a run, so it counts as failed: there
+ * is no receipt, and the signed files stay for another check.
+ */
+export async function withoutLost(run, results, send) {
+  const isCancelled = ([, result]) => result === 'cancelled';
+  const cancelled = Object.entries(results).filter(isCancelled);
+  if (!cancelled.length) return results;
+  if (!cancelled.every(([name]) => ['upgrade', 'idle'].includes(name)))
+    return results;
+  assert.match(run ?? '', NUMBER, 'The run has no number');
+  const { status, value } = await send(
+    'GET',
+    `actions/runs/${run}/jobs?filter=latest&per_page=100`
+  );
+  // Without the whole list, it counts as stopped by somebody.
+  if (status !== 200 || !Array.isArray(value?.jobs)) return results;
+  if (value.jobs.length !== value.total_count) return results;
+  const jobs = value.jobs.filter((job) => job.conclusion === 'cancelled');
+  const isWhole = ({ steps }) =>
+    Array.isArray(steps) &&
+    steps.some((one) => one.name === END && one.conclusion === 'success') &&
+    steps.every((one) => ['success', 'skipped'].includes(one.conclusion));
+  if (jobs.length < cancelled.length || !jobs.every(isWhole)) return results;
+  return Object.fromEntries(
+    Object.entries(results).map(([name, result]) => [
+      name,
+      result === 'cancelled' ? 'failure' : result,
+    ])
+  );
 }
 
 /** The complete list, or an error. */
@@ -230,7 +265,11 @@ async function byHand() {
 async function afterRun() {
   const { ARTIFACT_IDS, GITHUB_RUN_ATTEMPT, GITHUB_RUN_ID, JOB_RESULTS } =
     process.env;
-  const results = JSON.parse(JOB_RESULTS);
+  const results = await withoutLost(
+    GITHUB_RUN_ID,
+    JSON.parse(JOB_RESULTS),
+    send
+  );
   const deleted = await forget(
     {
       run: GITHUB_RUN_ID,

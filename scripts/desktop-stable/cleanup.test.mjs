@@ -7,6 +7,7 @@ import {
   forget,
   forgetKept,
   keptOf,
+  withoutLost,
 } from './cleanup.mjs';
 import { CHECKS } from './contract.mjs';
 
@@ -96,6 +97,47 @@ test('no app stays when it was not signed or somebody stopped the run', async ()
     assert.ok(namesIn(left).every((name) => name.includes('pictures')));
   }
   assert.equal(doomedOf(run, {}).length, 5);
+});
+
+test('a job that GitHub lost after its last step does not cost the signed files', async () => {
+  const step = (name, conclusion = 'success') => ({ name, conclusion });
+  const end = step('The checks ended in time');
+  const whole = [step('Start without a network'), step('Go back', 'skipped')];
+  const job = (steps, conclusion = 'cancelled') => ({ conclusion, steps });
+  const lost = { ...green, upgrade: 'cancelled', receipt: 'failure' };
+  const read = (results, jobs, change = {}) =>
+    withoutLost(run, results, async (method, path) => {
+      assert.equal(method, 'GET');
+      assert.equal(path, `actions/runs/${run}/jobs?filter=latest&per_page=100`);
+      const value = { jobs, total_count: jobs.length, ...change.value };
+      return { status: 200, ...change, value };
+    });
+  const passed = job([...whole, end]);
+  const other = job([step('Build'), step('Broken', 'failure')], 'failure');
+  const result = await read(lost, [passed, other]);
+  // It is no success, so there is no receipt either.
+  assert.deepEqual(result, { ...lost, upgrade: 'failure' });
+  const { left, done } = ask(all, { results: result });
+  await done;
+  const names = namesIn(left).filter((name) => !name.includes('pictures'));
+  assert.deepEqual(names, candidates);
+  for (const [results, jobs, change] of [
+    // Somebody stopped it, or a limit did.
+    [lost, [job([...whole, step(end.name, 'cancelled')])]],
+    [lost, [job(whole)]],
+    [lost, [job([step('Broken', 'failure'), end])]],
+    [lost, [job(undefined)]],
+    [lost, [passed, job([step('Start', 'cancelled')])]],
+    [{ ...lost, idle: 'cancelled' }, [passed]],
+    [{ ...lost, receipt: 'cancelled' }, [passed, passed]],
+    [{ ...green, sign: 'cancelled' }, [passed]],
+    // GitHub did not say it, or not all of it.
+    [lost, []],
+    [lost, [passed], { status: 500 }],
+    [lost, [passed], { value: { total_count: 2 } }],
+  ])
+    assert.equal(await read(results, jobs, change), results);
+  assert.equal(await withoutLost(run, green), green);
 });
 
 test('a run that broke off early has less to delete', async () => {

@@ -318,6 +318,28 @@ test('rollback waits for the detached recovery even when the network came back e
   );
 });
 
+test('the network may come back only after the last look without it', () => {
+  const use = readFileSync(join(import.meta.dirname, 'use.mjs'), 'utf8');
+  const order = [
+    "step('network still off', assertOff)",
+    "assertStopped('The app did not quit offline')",
+    'letNetworkBack();',
+    'await finishRecovery(recovery)',
+    'await networkReturned()',
+  ].map((words) => use.indexOf(words));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)));
+  assert.equal(use.split('letNetworkBack();').length, 2);
+  // After the word is given, nothing can count as offline any more.
+  const mac = readFileSync(
+    join(import.meta.dirname, '../desktop-canary/signed-use/mac.mjs'),
+    'utf8'
+  );
+  assert.match(
+    mac,
+    /function letNetworkBack\(\) \{\n {2}offSince = Number\.NaN;\n {2}writeFileSync\(PATHS\.over, ''\);/u
+  );
+});
+
 import { settingsFirst } from './settings.mjs';
 
 test('model settings come first and every page must load without an error', async () => {

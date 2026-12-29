@@ -19,6 +19,8 @@ import {
   assertOff,
   connectionOff,
   isThere,
+  letNetworkBack,
+  networkReturned,
   newKeychain,
   note,
   PATHS,
@@ -363,11 +365,13 @@ async function offline() {
   await step('quit without a network', () => started.quit());
   await step('offline recovery finished before rollback', async () => {
     await assertStopped('The app did not quit offline');
+    letNetworkBack();
     need(
       await finishRecovery(recovery),
       'Network recovery did not finish cleanly',
       NOT_TESTED
     );
+    need(await networkReturned(), 'The network did not come back', NOT_TESTED);
   });
 }
 

@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { APPS } from './steps.mjs';
-import { judgeOff, LAST_SECONDS, OFF_SECONDS, waysOut } from './offline.mjs';
+import {
+  judgeOff,
+  LAST_SECONDS,
+  OFF_SECONDS,
+  wayBack,
+  waysOut,
+} from './offline.mjs';
 import { judge, ROUNDS, wordOfJob } from './words.mjs';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -220,16 +234,68 @@ test('nothing leaves the Mac unlocked, or without the network', () => {
     "...ENABLE, service, 'off'",
   ].map((words) => mac.indexOf(words));
   assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)));
-  assert.match(
-    mac,
-    /sleep \$\{OFF_SECONDS\}; n=0; while \[ \$n -lt 10 \] && pkill -KILL -f '\^\/Applications\/Tuturuuu'; do [^']+; done; for one; do/u
-  );
+  assert.match(mac, /const back = wayBack\(ENABLE\.join\(' '\)\);/u);
   const end = read('./end.mjs');
   assert.match(
     end,
     /await tries\(stopApps\);\n\s+const isOn = await connectionOn/u
   );
   assert.match(end, /if \(!areGone \|\| !isOn\) throw/u);
+});
+
+/** Runs the way back with a made-up app and a made-up network. */
+async function returns(t, { seconds, isAsked, isOld, found }) {
+  const folder = mkdtempSync(join(tmpdir(), 'way-back-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const [log, waits] = [join(folder, 'log'), join(folder, 'waits')];
+  const tool = (name, text) =>
+    writeFileSync(join(folder, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  tool(
+    'pkill',
+    `echo "$*" >> '${log}'\n[ "$(grep -c KILL '${log}')" -le ${found} ]`
+  );
+  tool('made-up-network', `echo "$*" >> '${log}'`);
+  if (isOld) writeFileSync(`${waits}-over`, '');
+  const since = performance.now();
+  const child = spawn(
+    '/bin/sh',
+    ['-c', wayBack('made-up-network', seconds), waits, 'Wi-Fi', 'USB LAN'],
+    { env: { PATH: `${folder}:/usr/bin:/bin` }, stdio: 'ignore' }
+  );
+  const ended = once(child, 'exit');
+  while (!existsSync(waits)) {
+    assert.ok(performance.now() - since < 10_000, 'It never waited');
+    await sleep(20);
+  }
+  assert.ok(!existsSync(log), 'Something was touched while it waited');
+  if (isAsked) writeFileSync(`${waits}-over`, '');
+  assert.deepEqual(await ended, [0, null]);
+  const lines = readFileSync(log, 'utf8').trim().split('\n');
+  assert.deepEqual(lines.slice(-2), ['Wi-Fi on', 'USB LAN on']);
+  const tries = lines.slice(0, -2);
+  for (const line of tries)
+    assert.equal(line, '-KILL -f ^/Applications/Tuturuuu');
+  return {
+    tries: tries.length,
+    seconds: (performance.now() - since) / 1000,
+  };
+}
+
+test('the network comes back only after the app, by itself or when it may', async (t) => {
+  const [asked, alone, old, stuck] = await Promise.all([
+    returns(t, { seconds: 60, isAsked: true, found: 0 }),
+    returns(t, { seconds: 3, found: 2 }),
+    // A word of an earlier time does not count.
+    returns(t, { seconds: 3, isOld: true, found: 0 }),
+    returns(t, { seconds: 1, found: 99 }),
+  ]);
+  assert.ok(asked.seconds < 30);
+  assert.ok(alone.seconds >= 3 && old.seconds >= 3);
+  assert.deepEqual(
+    [asked, alone, old, stuck].map(({ tries }) => tries),
+    [1, 3, 1, 10]
+  );
+  assert.ok(wayBack('made-up-network').includes(`-lt ${OFF_SECONDS} ]`));
 });
 
 test('without a network needs three proofs that agree, and enough time', () => {
