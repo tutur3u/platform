@@ -22,11 +22,14 @@ import {
   without,
 } from '../src/ui/routes/vision/edit';
 import {
-  scaleAt,
-  stepFrom,
-  WHOLE,
-  wholeIn,
-} from '../src/ui/routes/vision/use-scale';
+  boardPoint,
+  boundsOf,
+  dotsOf,
+  fitted,
+  revealed,
+  turned,
+  zoomed,
+} from '../src/ui/routes/vision/view';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const text = (n: number, more: object = {}): NewItem =>
@@ -141,17 +144,68 @@ test('something new lies beside what is there, and layers change places', () => 
   expect(layered(three, uuid(3), 1)).toBe(three);
 });
 
-test('in a narrow window the board can be read first, and fits in one step', () => {
-  const narrow = wholeIn(400, 700);
-  expect(SPACE.width * scaleAt(narrow, WHOLE)).toBeLessThanOrEqual(400);
-  expect(scaleAt(narrow, 0)).toBeGreaterThan(narrow);
-  expect(stepFrom(narrow, 0, -1)).toBe(WHOLE);
-  expect(stepFrom(narrow, WHOLE, 1)).toBe(0);
-  // In a large one both are the same, so no button does nothing.
-  const large = wholeIn(1400, 900);
-  expect(scaleAt(large, WHOLE)).toBe(scaleAt(large, 0));
-  expect(stepFrom(large, 0, -1)).toBeUndefined();
-  expect(stepFrom(large, WHOLE, 1)).toBe(1);
-  expect(stepFrom(large, 4, 1)).toBeUndefined();
-  expect(wholeIn(10, 10)).toBeGreaterThan(0);
+test('a board opens with everything on it in sight, clear of the tools', () => {
+  const all = [
+    { x: 0, y: 0, w: 40, h: 40 },
+    { x: 1_200, y: 900, w: 400, h: 100 },
+  ];
+  expect(boundsOf(all)).toEqual({ x: 0, y: 0, w: 1_600, h: 1_000 });
+  expect(boundsOf([])).toEqual({ x: 0, y: 0, w: 1_600, h: 1_000 });
+  for (const [width, height] of [
+    [1_400, 900],
+    [400, 700],
+    [900, 300],
+  ] as const) {
+    const { x, y, scale } = fitted(boundsOf(all), { width, height });
+    for (const one of all) {
+      expect(x + one.x * scale).toBeGreaterThanOrEqual(39);
+      expect(y + one.y * scale).toBeGreaterThanOrEqual(39);
+      expect(x + (one.x + one.w) * scale).toBeLessThanOrEqual(width - 39);
+      expect(y + (one.y + one.h) * scale).toBeLessThanOrEqual(height - 103);
+    }
+  }
+  // Something small isn't blown up, and no window is too small.
+  const size = { width: 1_400, height: 900 };
+  expect(fitted({ x: 500, y: 500, w: 100, h: 100 }, size).scale).toBe(1);
+  expect(fitted(boundsOf(all), { width: 5, height: 5 }).scale).toBeGreaterThan(0);
+});
+
+test('zooming keeps the place under the pointer, and has an end', () => {
+  const at = { x: 300, y: 200 };
+  let view = { x: 17, y: -40, scale: 0.8 };
+  const before = boardPoint(view, at);
+  for (const to of [1.7, 0.3, 1]) {
+    view = zoomed(view, to, at);
+    expect(view.scale).toBe(to);
+    expect(boardPoint(view, at).x).toBeCloseTo(before.x);
+    expect(boardPoint(view, at).y).toBeCloseTo(before.y);
+  }
+  expect(zoomed(view, 99, at).scale).toBe(4);
+  expect(zoomed(view, 0, at).scale).toBe(0.05);
+  const turn = { dx: 5, dy: 9, isZoom: false };
+  expect(turned(view, turn, at)).toEqual({ x: view.x - 5, y: view.y - 9, scale: 1 });
+  expect(turned(view, { ...turn, isZoom: true }, at).scale).toBeLessThan(1);
+  // A wheel that jumps doesn't throw one off the board.
+  const jump = turned(view, { dx: 0, dy: 900, isZoom: true }, at);
+  expect(jump.scale).toBeGreaterThan(0.7);
+});
+
+test('the keyboard brings into sight what it reaches, and no more', () => {
+  const size = { width: 800, height: 600 };
+  const view = { x: 0, y: 0, scale: 1 };
+  const seen = { x: 100, y: 100, w: 200, h: 100 };
+  expect(revealed(view, seen, size)).toEqual(view);
+  expect(revealed(view, { ...seen, x: 700 }, size).x).toBe(-140);
+  expect(revealed(view, { ...seen, x: -300 }, size).x).toBe(340);
+  expect(revealed(view, { ...seen, y: 500 }, size).y).toBe(-104);
+  // A long number is no move, so a board that fits goes on to fit.
+  for (let width = 401; width < 1_400; width += 7) {
+    const box = { x: 13, y: 7, w: 1_171, h: 613 };
+    const whole = fitted(box, { width, height: 611 });
+    expect(revealed(whole, box, { width, height: 611 })).toBe(whole);
+  }
+  // Of what is larger than the window, the start is seen.
+  expect(revealed(view, { x: 0, y: 0, w: 2_000, h: 100 }, size).x).toBe(40);
+  for (const scale of [0.05, 0.3, 1, 4])
+    expect(dotsOf(scale)).toBeGreaterThanOrEqual(22);
 });

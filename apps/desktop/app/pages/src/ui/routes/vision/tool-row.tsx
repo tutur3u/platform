@@ -1,5 +1,6 @@
 import {
   Goal,
+  Grip,
   ImagePlus,
   type LucideIcon,
   Maximize,
@@ -11,8 +12,9 @@ import {
   ZoomOut,
 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { useRef } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n';
+import type { Look } from './use-view';
 
 interface Props {
   isAdding: boolean;
@@ -23,9 +25,9 @@ interface Props {
   onUndo?: () => void;
   onRedo?: () => void;
   onDetails?: () => void;
-  onCloser?: () => void;
-  onFurther?: () => void;
-  onWhole: () => void;
+  look: Look;
+  hasDots: boolean;
+  onDots: () => void;
 }
 
 const FILES = '.jpg,.jpeg,.png,.webp,.gif,.heic,.heif';
@@ -38,20 +40,27 @@ export function ToolRow({
   onUndo,
   onRedo,
   onDetails,
-  onCloser,
-  onFurther,
-  onWhole,
+  look,
+  hasDots,
+  onDots,
 }: Props) {
   const { t } = useI18n();
+  const percent = useSyncExternalStore(look.watch, look.percent, look.percent);
   const files = useRef<HTMLInputElement>(null);
-  const icon = (label: string, Icon: LucideIcon, run?: () => void) => (
+  const icon = (
+    label: string,
+    Icon: LucideIcon,
+    run?: () => void,
+    isOn?: boolean
+  ) => (
     <Button
       type="button"
       size="icon"
-      variant="ghost"
+      variant={isOn ? 'secondary' : 'ghost'}
       className="size-8"
       aria-label={label}
       title={label}
+      aria-pressed={isOn}
       disabled={!run}
       onClick={run}
     >
@@ -67,19 +76,23 @@ export function ToolRow({
     <Button
       type="button"
       size="sm"
-      variant="outline"
+      variant="ghost"
+      className="h-8 px-2"
+      aria-label={label}
+      title={label}
       disabled={isOff}
       onClick={run}
     >
       <Icon aria-hidden="true" className="size-4" />
-      {label}
+      <span className="hidden lg:inline">{label}</span>
     </Button>
   );
+  const line = <span className="mx-1 h-5 border-l" aria-hidden="true" />;
   return (
     <div
       role="group"
       aria-label={t('vision.tools')}
-      className="flex flex-wrap items-center gap-1.5 px-4 py-2"
+      className="absolute bottom-4 left-1/2 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-2xl border bg-card p-1 text-card-foreground shadow-lg"
     >
       {add(
         t('vision.photo'),
@@ -103,15 +116,27 @@ export function ToolRow({
       />
       {add(t('vision.text'), Type, onText)}
       {add(t('vision.goal'), Goal, onGoal)}
-      <span className="mx-1 h-5 border-l" aria-hidden="true" />
+      {line}
       {icon(t('vision.undo'), Undo2, onUndo)}
       {icon(t('vision.redo'), Redo2, onRedo)}
-      <span className="ml-auto flex items-center gap-1.5">
-        {icon(t('vision.further'), ZoomOut, onFurther)}
-        {icon(t('vision.fit'), Maximize, onWhole)}
-        {icon(t('vision.closer'), ZoomIn, onCloser)}
-        {icon(t('vision.details'), SlidersHorizontal, onDetails)}
-      </span>
+      {line}
+      {icon(t('vision.further'), ZoomOut, () => look.step(-1))}
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="h-8 min-w-14 px-1 tabular-nums"
+        aria-label={t('vision.full', { percent })}
+        title={t('vision.full', { percent })}
+        onClick={() => look.full()}
+      >
+        {percent}%
+      </Button>
+      {icon(t('vision.closer'), ZoomIn, () => look.step(1))}
+      {icon(t('vision.fit'), Maximize, () => look.fit())}
+      {icon(t('vision.dots'), Grip, onDots, hasDots)}
+      {line}
+      {icon(t('vision.details'), SlidersHorizontal, onDetails)}
     </div>
   );
 }

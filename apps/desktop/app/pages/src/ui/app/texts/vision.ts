@@ -14,11 +14,16 @@ export const en = {
   'vision.redo': 'Redo',
   'vision.closer': 'Zoom in',
   'vision.further': 'Zoom out',
-  'vision.fit': 'Fit to window',
+  'vision.fit': 'Fit everything',
+  'vision.full': '{percent}%. Show at 100%',
+  'vision.dots': 'Dots in the background',
+  'vision.view': 'View of the board',
+  'vision.viewKeys':
+    'Arrow keys move the view, with Shift further. Plus and minus zoom. 0 shows the board at 100%, and 1 fits everything.',
   'vision.board': 'Board',
   'vision.empty': 'This board is empty',
   'vision.emptyHint':
-    'Drop a photo here, paste one, or start with one of the buttons above.',
+    'Drop a photo here, paste one, or start with one of the buttons below.',
   'vision.drop': 'Drop the photos here',
   'vision.keys':
     'Arrow keys move it, with Shift further. Option and the arrow keys change its size. Enter opens its details. The square brackets change its layer. Delete removes it.',
@@ -125,11 +130,16 @@ export const vi: Record<keyof typeof en, string> = {
   'vision.redo': 'Làm lại',
   'vision.closer': 'Phóng to',
   'vision.further': 'Thu nhỏ',
-  'vision.fit': 'Vừa cửa sổ',
+  'vision.fit': 'Hiện tất cả',
+  'vision.full': '{percent}%. Xem ở mức 100%',
+  'vision.dots': 'Chấm trên nền',
+  'vision.view': 'Khung nhìn của bảng',
+  'vision.viewKeys':
+    'Phím mũi tên để di chuyển khung nhìn, giữ thêm Shift để đi xa hơn. Phím cộng và trừ để phóng to, thu nhỏ. Phím 0 để xem ở mức 100%, phím 1 để hiện tất cả.',
   'vision.board': 'Bảng',
   'vision.empty': 'Bảng này còn trống',
   'vision.emptyHint':
-    'Thả ảnh vào đây, dán ảnh, hoặc bắt đầu bằng một nút ở trên.',
+    'Thả ảnh vào đây, dán ảnh, hoặc bắt đầu bằng một nút ở dưới.',
   'vision.drop': 'Thả ảnh vào đây',
   'vision.keys':
     'Phím mũi tên để di chuyển, giữ thêm Shift để đi xa hơn. Option và phím mũi tên để đổi kích thước. Enter để mở chi tiết. Phím ngoặc vuông để đổi lớp. Delete để xóa.',

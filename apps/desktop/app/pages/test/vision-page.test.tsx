@@ -389,3 +389,73 @@ test('photos that could not be read are asked for again', async () => {
   expect(document.querySelector('[role="alert"]')).toBeNull();
   expect(document.querySelector('img')).not.toBeNull();
 });
+
+test('looking around never changes the board, and the dots can be switched off', async () => {
+  answer = () => ({ ok: true, value: [] });
+  const kept = Object.getPrototypeOf(document.createElement('div'));
+  const own = ['clientWidth', 'clientHeight'].map(
+    (name) => [name, Object.getOwnPropertyDescriptor(kept, name)] as const
+  );
+  for (const [name] of own)
+    Object.defineProperty(kept, name, { configurable: true, value: 800 });
+  try {
+    const { all, onDraft } = drafts();
+    await show(<BoardEditor initial={board} onDraft={onDraft} />);
+    const view = document.querySelector('[data-vision-view]');
+    const surface = document.querySelector('[data-vision-surface]');
+    const where = () => surface?.getAttribute('style') ?? '';
+    const zoom = () =>
+      [...document.querySelectorAll('button')]
+        .map((one) => one.textContent?.trim() ?? '')
+        .find((text) => /^\d+%$/.test(text));
+    // All of it is seen at first: 800 wide things in 720.
+    expect(zoom()).toBe('90%');
+    let before = where();
+    const moved = (is: boolean) => {
+      expect(where() !== before).toBe(is);
+      before = where();
+    };
+    await press('ArrowRight', {}, view as Element);
+    moved(true);
+    await press('+', {}, view as Element);
+    moved(true);
+    expect(zoom()).toBe('113%');
+    await press('-');
+    moved(true);
+    await press('0');
+    expect(zoom()).toBe('100%');
+    // The zoom of the whole app stays with the app.
+    before = where();
+    await press('+', { metaKey: true });
+    moved(false);
+    await press('1');
+    expect(zoom()).toBe('90%');
+    await click(en['vision.closer']);
+    expect(zoom()).toBe('113%');
+    await click(en['vision.fit']);
+    expect(zoom()).toBe('90%');
+
+    const dots = () => button(en['vision.dots']);
+    expect(dots()?.getAttribute('aria-pressed')).toBe('true');
+    expect(view?.getAttribute('style')).toContain('radial-gradient');
+    await click(en['vision.dots']);
+    expect(dots()?.getAttribute('aria-pressed')).toBe('false');
+    expect(view?.getAttribute('style')).not.toContain('radial-gradient');
+    expect(all).toEqual([]);
+
+    // Something new comes into sight, however far away one looks.
+    for (let n = 0; n < 9; n++)
+      await press('ArrowRight', { shiftKey: true }, view as Element);
+    await click(en['vision.goal']);
+    const { x, w } = all.at(-1)?.items.at(-1) ?? { x: 0, w: 0 };
+    const [, from, scale] =
+      /translate\((-?[\d.]+)px.*scale\(([\d.]+)\)/.exec(where()) ?? [];
+    const left = Number(from) + x * Number(scale);
+    expect(left).toBeGreaterThanOrEqual(39);
+    expect(left + w * Number(scale)).toBeLessThanOrEqual(761);
+  } finally {
+    for (const [name, one] of own)
+      if (one) Object.defineProperty(kept, name, one);
+      else Reflect.deleteProperty(kept, name);
+  }
+});

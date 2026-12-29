@@ -3,6 +3,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import {
   type DragEvent,
   type KeyboardEvent,
+  type PointerEvent,
   useEffect,
   useId,
   useRef,
@@ -16,6 +17,7 @@ import {
   SPACE,
 } from '../../../../../src/shared/vision/board';
 import { useI18n } from '../../i18n';
+import { readPreference, writePreference } from '../../preferences';
 import { type EditorProps, useWhy } from '../../office/item-page';
 import { BoardItem } from './board-item';
 import { addPhoto, convertPhoto } from './calls';
@@ -38,11 +40,16 @@ import {
 import { drawPhoto, PhotoRefused } from './photo-file';
 import { ToolRow } from './tool-row';
 import { usePhotos } from './use-photos';
-import { useScale } from './use-scale';
+import { useView } from './use-view';
 
 const STEP = 10;
 const FAR = 50;
 const LONGEST_SIDE = 420;
+/** So far an arrow key moves the view, in points of the screen. */
+const PAN = 60;
+const DOTS_KEY = 'vision.dots';
+const DOTS =
+  'radial-gradient(color-mix(in oklab, var(--foreground) 14%, transparent) 1px, transparent 1.5px)';
 const ARROWS: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -53,12 +60,21 @@ const isField = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (/^(?:INPUT|TEXTAREA|SELECT)$/.test(target.tagName) ||
     target.isContentEditable);
+/** False for what was chosen with the pointer, as that is seen already. */
+const isByKeyboard = (target: Element) => {
+  try {
+    return target.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+};
 
 /** The open board. The page around it saves each change. */
 export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
   const { t } = useI18n();
   const reason = useWhy();
   const help = useId();
+  const viewHelp = useId();
   const [steps, setSteps] = useState(() => firstStep(initial));
   const now = useRef(steps);
   const [chosen, setChosen] = useState<string>();
@@ -67,12 +83,16 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
   const [isAdding, setIsAdding] = useState(false);
   const adding = useRef(false);
   const [said, setSaid] = useState('');
-  const frame = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const isHere = useRef(true);
-  const { scale, closer, further, whole } = useScale(frame);
   const board = steps.now;
   const { items } = board;
+  const { frame, surface, look } = useView(items);
+  const [hasDots, setHasDots] = useState(
+    () => readPreference(DOTS_KEY) !== 'off'
+  );
+  /** Something is pulled, so it is shown how far it can go. */
+  const [isPulling, setIsPulling] = useState(false);
   const { photos, isFailed, again } = usePhotos(photosOf(board));
   const item = items.find(({ id }) => id === chosen);
 
@@ -98,7 +118,7 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
         id && page.current?.querySelector(`[data-vision-item="${id}"]`);
       (one ? (one as HTMLElement) : frame.current)?.focus();
     });
-  const openDetails = () => {
+  const openFields = () => {
     setIsOpen(true);
     requestAnimationFrame(() =>
       page.current
@@ -108,16 +128,11 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
         ?.focus()
     );
   };
-
-  /** Where one looks now, in the measure of the board. */
-  const middle = () => {
-    const box = frame.current;
-    if (!box?.clientWidth) return undefined;
-    return {
-      x: (box.scrollLeft + box.clientWidth / 2) / scale,
-      y: (box.scrollTop + box.clientHeight / 2) / scale,
-    };
+  const openDetails = () => {
+    openFields();
+    if (item) look.reveal(item);
   };
+
   const hasRoom = () => {
     if (now.current.now.items.length < MOST.items) return true;
     toast.error(t('vision.no.items', { count: MOST.items }));
@@ -133,25 +148,26 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
     if (!edit(added(now.current.now, [one]))) return;
     setChosen(one.id);
     setSaid(t('vision.said.added'));
+    look.reveal(one);
   };
   const addText = () => {
     if (!hasRoom()) return;
     add({
       kind: 'text',
       id: crypto.randomUUID(),
-      ...placeFor(items, { w: 420, h: 130 }, middle()),
+      ...placeFor(items, { w: 420, h: 130 }, look.middle()),
       text: '',
       size: 'l',
       colour: 'plain',
     });
-    openDetails();
+    openFields();
   };
   const addGoal = () => {
     if (!hasRoom()) return;
     add({
       kind: 'goal',
       id: crypto.randomUUID(),
-      ...placeFor(items, { w: 420, h: 230 }, middle()),
+      ...placeFor(items, { w: 420, h: 230 }, look.middle()),
       title: '',
       note: '',
       due: null,
@@ -159,7 +175,7 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
       colour: 'mint',
       links: [],
     });
-    openDetails();
+    openFields();
   };
 
   const addFiles = (files: File[], at?: { x: number; y: number }) => {
@@ -192,7 +208,7 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
           ...placeFor(
             now.current.now.items,
             { w: width * by, h: height * by },
-            at ?? middle()
+            at ?? look.middle()
           ),
           photo: id,
           alt: '',
@@ -247,10 +263,14 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
       const by = event.shiftKey ? FAR : STEP;
       const [dx, dy] = [way[0] * by, way[1] * by];
       const { x, y, w, h } = one;
-      if (event.altKey)
-        return box(one.id, pulled(one, dx, dy), 'sized', `size ${one.id}`);
+      if (event.altKey) {
+        const next = pulled(one, dx, dy);
+        box(one.id, next, 'sized', `size ${one.id}`);
+        return look.reveal(next);
+      }
       const next = onBoard({ x: x + dx, y: y + dy, w, h });
-      return box(one.id, next, 'moved', `move ${one.id}`);
+      box(one.id, next, 'moved', `move ${one.id}`);
+      return look.reveal(next);
     }
     if (key === 'Enter' || key === ' ') {
       event.preventDefault();
@@ -267,6 +287,55 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
       setChosen(undefined);
       frame.current?.focus();
     }
+  };
+
+  /** For the view, wherever the keyboard is on this page, but not in a field. */
+  const pressView = (event: KeyboardEvent) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || isField(event.target)) return;
+    const { key } = event;
+    const way = event.target === frame.current ? ARROWS[key] : undefined;
+    if (way) {
+      const by = event.shiftKey ? -4 * PAN : -PAN;
+      look.pan(way[0] * by, way[1] * by);
+    } else {
+      if (key === '+' || key === '=') look.step(1);
+      else if (key === '-') look.step(-1);
+      else if (key === '0') look.full();
+      else if (key === '1') look.fit();
+      else return;
+      setSaid(`${look.percent()}%`);
+    }
+    event.preventDefault();
+  };
+  /** The background is pulled, or anything with the middle button. */
+  const pan = useRef<{ pointer: number; x: number; y: number }>(undefined);
+  const beginPan = (event: PointerEvent) => {
+    const isItem = (event.target as HTMLElement).closest(
+      '[data-vision-item], [data-vision-handle]'
+    );
+    if (event.button !== 1 && (isItem || event.button !== 0)) return;
+    if (!isItem) {
+      setChosen(undefined);
+      setIsOpen(false);
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pan.current = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+    };
+  };
+  const movePan = (event: PointerEvent) => {
+    const from = pan.current;
+    if (from?.pointer !== event.pointerId) return;
+    // It was let go where nobody told this page.
+    if (!event.buttons) return endPan(event);
+    look.pan(event.clientX - from.x, event.clientY - from.y);
+    [from.x, from.y] = [event.clientX, event.clientY];
+  };
+  const endPan = (event: PointerEvent) => {
+    if (pan.current?.pointer === event.pointerId) pan.current = undefined;
   };
 
   // These reach the board wherever the keyboard is, but not a field.
@@ -301,20 +370,14 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
     if (!hasFiles(event)) return;
     event.preventDefault();
     setIsOver(false);
-    const surface = page.current
-      ?.querySelector('[data-vision-surface]')
-      ?.getBoundingClientRect();
-    const at = surface && {
-      x: (event.clientX - surface.left) / scale,
-      y: (event.clientY - surface.top) / scale,
-    };
-    addFiles([...event.dataTransfer.files], at);
+    addFiles([...event.dataTransfer.files], look.point(event));
   };
 
   return (
     <div
       ref={page}
-      className="flex h-full min-h-0 flex-col"
+      className="flex h-full min-h-0 flex-col md:flex-row"
+      onKeyDown={pressView}
       onDragOver={(event) => {
         if (!hasFiles(event)) return;
         event.preventDefault();
@@ -327,61 +390,51 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
       }}
       onDrop={drop}
     >
-      <ToolRow
-        isAdding={isAdding}
-        onFiles={(files) => addFiles(files)}
-        onText={addText}
-        onGoal={addGoal}
-        onUndo={steps.past.length ? undo : undefined}
-        onRedo={steps.future.length ? redo : undefined}
-        onDetails={item && openDetails}
-        onCloser={closer}
-        onFurther={further}
-        onWhole={whole}
-      />
       <p role="status" className="sr-only">
         {said}
       </p>
       <p id={help} className="sr-only">
         {t('vision.keys')}
       </p>
-      {isFailed && (
-        <div
-          role="alert"
-          className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm"
-        >
-          <p className="mr-auto">{t('vision.notLoaded')}</p>
-          <Button size="sm" variant="outline" onClick={again}>
-            {t('app.retry')}
-          </Button>
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <p id={viewHelp} className="sr-only">
+        {t('vision.viewKeys')}
+      </p>
+      <div className="relative min-h-0 min-w-0 flex-1">
         <div
           ref={frame}
-          tabIndex={-1}
-          className="relative min-h-0 min-w-0 flex-1 overflow-auto bg-muted/40 p-4"
-          onPointerDown={({ target }) => {
-            if ((target as HTMLElement).closest('[data-vision-item]')) return;
-            setChosen(undefined);
-            setIsOpen(false);
-          }}
+          tabIndex={0}
+          role="group"
+          aria-label={t('vision.view')}
+          aria-describedby={viewHelp}
+          data-vision-view=""
+          // The dots take the place of the tint for the focus, so it lies over them.
+          data-choice=""
+          className="absolute inset-0 cursor-grab touch-none overflow-clip bg-background outline-none active:cursor-grabbing"
+          style={{ backgroundImage: hasDots ? DOTS : 'none' }}
+          onPointerDown={beginPan}
+          onPointerMove={movePan}
+          onPointerUp={endPan}
+          onPointerCancel={endPan}
+          onLostPointerCapture={endPan}
         >
           <div
-            className={`relative mx-auto overflow-hidden rounded-2xl border bg-background ${isOver ? 'border-primary' : ''}`}
+            ref={surface}
             data-vision-surface=""
-            style={{ width: SPACE.width * scale, height: SPACE.height * scale }}
+            className="absolute top-0 left-0"
+            style={{
+              width: SPACE.width,
+              height: SPACE.height,
+              transformOrigin: '0 0',
+            }}
           >
-            <ul
-              aria-label={t('vision.board')}
-              className="absolute top-0 left-0"
-              style={{
-                width: SPACE.width,
-                height: SPACE.height,
-                transform: `scale(${scale})`,
-                transformOrigin: '0 0',
-              }}
-            >
+            {isPulling && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 border-foreground/30 border-dashed"
+                style={{ borderWidth: 'calc(1px / var(--vision-scale, 1))' }}
+              />
+            )}
+            <ul aria-label={t('vision.board')}>
               {items.map((one, index) => (
                 <BoardItem
                   key={one.id}
@@ -394,48 +447,78 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
                   data={
                     one.kind === 'photo' ? photos.get(one.photo) : undefined
                   }
-                  scale={scale}
+                  look={look}
                   isChosen={one.id === chosen}
                   onChoose={() => setChosen(one.id)}
+                  onSeen={(target) => {
+                    if (isByKeyboard(target)) look.reveal(one);
+                  }}
                   onOpen={openDetails}
+                  onPull={setIsPulling}
                   onBox={(next, how) => box(one.id, next, how)}
                   onKey={press(one)}
                 />
               ))}
             </ul>
-            {(isOver || !items.length) && (
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
-                <p className="rounded-lg bg-background px-3 py-1 font-semibold">
-                  {t(isOver ? 'vision.drop' : 'vision.empty')}
-                </p>
-                {!isOver && (
-                  <p className="text-muted-foreground text-sm">
-                    {t('vision.emptyHint')}
-                  </p>
-                )}
-              </div>
-            )}
           </div>
         </div>
-        {isOpen && item && (
-          <Details
-            key={item.id}
-            item={item}
-            onChange={(part, of) =>
-              edit(
-                changed(now.current.now, item.id, part),
-                `${of} ${item.id}`
-              )
-            }
-            onLayer={(by) => layer(item.id, by)}
-            onRemove={() => remove(item.id)}
-            onClose={() => {
-              setIsOpen(false);
-              focusOn(item.id);
-            }}
-          />
+        {(isOver || !items.length) && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center">
+            <p className="rounded-lg bg-background px-3 py-1 font-semibold">
+              {t(isOver ? 'vision.drop' : 'vision.empty')}
+            </p>
+            {!isOver && (
+              <p className="rounded-lg bg-background px-3 text-muted-foreground text-sm">
+                {t('vision.emptyHint')}
+              </p>
+            )}
+          </div>
         )}
+        {isFailed && (
+          <div
+            role="alert"
+            className="absolute inset-x-4 top-4 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3 text-sm"
+          >
+            <p className="mr-auto">{t('vision.notLoaded')}</p>
+            <Button size="sm" variant="outline" onClick={again}>
+              {t('app.retry')}
+            </Button>
+          </div>
+        )}
+        <ToolRow
+          isAdding={isAdding}
+          look={look}
+          hasDots={hasDots}
+          onDots={() => {
+            writePreference(DOTS_KEY, hasDots ? 'off' : 'on');
+            setHasDots(!hasDots);
+          }}
+          onFiles={(files) => addFiles(files)}
+          onText={addText}
+          onGoal={addGoal}
+          onUndo={steps.past.length ? undo : undefined}
+          onRedo={steps.future.length ? redo : undefined}
+          onDetails={item && openDetails}
+        />
       </div>
+      {isOpen && item && (
+        <Details
+          key={item.id}
+          item={item}
+          onChange={(part, of) =>
+            edit(
+              changed(now.current.now, item.id, part),
+              `${of} ${item.id}`
+            )
+          }
+          onLayer={(by) => layer(item.id, by)}
+          onRemove={() => remove(item.id)}
+          onClose={() => {
+            setIsOpen(false);
+            focusOn(item.id);
+          }}
+        />
+      )}
     </div>
   );
 }
