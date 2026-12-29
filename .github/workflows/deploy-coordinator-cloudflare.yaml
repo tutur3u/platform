@@ -13,6 +13,7 @@ on:
       - '.github/actions/setup-bun-with-retry/**'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
+      - 'scripts/ci/coordinator-source.mjs'
       - 'scripts/ci/control-worker-release.mjs'
       - 'scripts/ci/independent-release-ci.mjs'
       - 'scripts/ci/deploy-coordinator-publication.test.js'
@@ -33,6 +34,7 @@ on:
       - 'scripts/ci/cf-vite-worker.mjs'
       - 'scripts/ci/deploy-coordinator-client.mjs'
       - 'scripts/ci/deploy-coordinator-client.test.mjs'
+      - 'scripts/ci/coordinator-source.mjs'
       - 'scripts/ci/control-worker-release.mjs'
       - 'scripts/ci/independent-release-ci.mjs'
       - 'scripts/ci/deploy-coordinator-publication.test.js'
@@ -47,11 +49,11 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Publish the deployment coordinator from the exact main tip
+        description: Publish the deployment coordinator from a checked main commit
         type: boolean
         default: false
       source_sha:
-        description: Full main dispatch SHA for an independent release
+        description: Full verified main source SHA for an independent release
         type: string
         default: ''
       previous_deployment_id:
@@ -64,6 +66,10 @@ on:
         default: ''
       recovery:
         description: Emergency recovery only, RB-3 or RB-4 or unconfirmed
+        type: string
+        default: ''
+      released_sha:
+        description: Exact published source commit for emergency recovery only
         type: string
         default: ''
       release_run_id:
@@ -156,7 +162,7 @@ jobs:
           const fail = (msg) => { console.error(`::error::${msg}`); process.exit(1); };
           if (repo !== 'tutur3u/platform') fail(`Unexpected repository: ${repo}`);
           if (!SHA.test(targetSha)) fail(`Invalid GITHUB_SHA: ${targetSha}`);
-          if (expectedSource && expectedSource !== targetSha) fail('Requested source SHA differs from GITHUB_SHA');
+          if (expectedSource && !SHA.test(expectedSource)) fail('Invalid source SHA');
           if (!token) fail('Missing GITHUB_TOKEN');
           const api = async (path) => {
             const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
@@ -179,10 +185,12 @@ jobs:
           };
           if (ref === 'refs/heads/main') {
             await requireAncestor(targetSha);
+            if (expectedSource) await requireAncestor(expectedSource);
           } else if (ref.startsWith(TAG_PREFIX)) {
             const m = TAG.exec(ref);
             if (!m || eventName !== 'workflow_dispatch') fail(`Disallowed release ref: ${ref} (${eventName})`);
             const [, scope, sha12] = m;
+            if (expectedSource && expectedSource !== targetSha) fail('Tag source differs from GITHUB_SHA');
             if (!targetSha.startsWith(sha12)) fail(`Tag SHA prefix ${sha12} does not match ${targetSha}`);
             if (!expectedScope || expectedScope === 'all') fail('Release tag dispatch requires a concrete app');
             if (scope !== expectedScope) fail(`Tag scope ${scope} does not match ${expectedScope}`);
@@ -221,6 +229,9 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
+    outputs:
+      seal: ${{ steps.stage.outputs.digest }}
     env:
       CF_SEND_TELEMETRY: 'false'
     steps:
@@ -229,19 +240,24 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: ${{ inputs.release && '0' || '1' }}
-      - uses: ./.github/actions/setup-bun-with-retry
-        with:
-          bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      - name: Admit exact main release
+      - name: Select verified source with dispatch tooling
+        id: selected
         if: inputs.release == true || inputs.source_sha != ''
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_SHA: ${{ inputs.source_sha }}
           INDEPENDENT_RELEASE: ${{ inputs.release || false }}
-        run: node scripts/ci/control-worker-release.mjs admit deploy-coordinator
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/control"
+          git archive "$GITHUB_SHA" scripts apps/deploy-coordinator/scripts | tar -x -C "$RUNNER_TEMP/control"
+          node "$RUNNER_TEMP/control/scripts/ci/coordinator-source.mjs" select
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: ${{ steps.selected.outputs.bun || '1.4.4' }}
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - run: bun run type-check
         working-directory: apps/deploy-coordinator
@@ -272,12 +288,18 @@ jobs:
         working-directory: apps/deploy-coordinator
       # upload-artifact skips hidden paths, so stage the Build Output first.
       - name: Stage the cf Build Output artifact
+        id: stage
+        env:
+          BUILD_SHA: ${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
         run: |
-          node scripts/ci/cf-build-output-tree.mjs seal apps/deploy-coordinator
+          node scripts/ci/cf-build-output-tree.mjs seal apps/deploy-coordinator "$BUILD_SHA"
+          if [ -d "$RUNNER_TEMP/control" ]; then
+            node "$RUNNER_TEMP/control/scripts/ci/coordinator-source.mjs" digest
+          fi
           cp -R apps/deploy-coordinator/.cloudflare/output "$RUNNER_TEMP/deploy-coordinator-build-output"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: deploy-coordinator-worker-${{ github.event.pull_request.head.sha || github.sha }}
+          name: deploy-coordinator-worker-${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/deploy-coordinator-build-output
           retention-days: 7
           if-no-files-found: error
@@ -285,14 +307,18 @@ jobs:
   deploy:
     needs: [verify-main-reachability, validate]
     # The coordinator must be upgradable before clients switch to enforce.
-    if: (!cancelled() && needs.verify-main-reachability.result == 'success' && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.workflow_ref == format('tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@{0}', github.ref) && inputs.release == true && inputs.source_sha == github.sha && inputs.recovery == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (!cancelled() && needs.verify-main-reachability.result == 'success' && needs.validate.result == 'success' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/release/')) && github.workflow_ref == format('tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@{0}', github.ref) && inputs.release == true && inputs.source_sha != '' && (github.ref == 'refs/heads/main' || inputs.source_sha == github.sha) && inputs.recovery == '' && inputs.released_sha == '' && inputs.release_run_id == '' && inputs.expected_live_deployment == '' && inputs.expected_live_version == '' && inputs.settings_digest == '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
+      actions: read
       contents: read
       deployments: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: deploy-coordinator-production
     env:
+      REQUESTED_SHA: ${{ inputs.source_sha }}
+      RELEASED_SHA: ${{ inputs.source_sha }}
+      SEAL_DIGEST: ${{ needs.validate.outputs.seal }}
       CF_SEND_TELEMETRY: 'false'
       PREVIOUS_DEPLOYMENT_ID: ${{ inputs.previous_deployment_id }}
       PREVIOUS_VERSION_ID: ${{ inputs.previous_version_id }}
@@ -306,20 +332,33 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: ./.github/actions/setup-bun-with-retry
-        with:
-          cache-enabled: 'false'
-          bun-version: 1.4.4
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+      - name: Select verified source with dispatch tooling
+        id: selected
+        if: inputs.release == true || inputs.source_sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+          INDEPENDENT_RELEASE: ${{ inputs.release || false }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/control"
+          git archive "$GITHUB_SHA" scripts apps/deploy-coordinator/scripts | tar -x -C "$RUNNER_TEMP/control"
+          node "$RUNNER_TEMP/control/scripts/ci/coordinator-source.mjs" select
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          cache-enabled: 'false'
+          bun-version: ${{ steps.selected.outputs.bun }}
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: deploy-coordinator-worker-${{ github.sha }}
+          name: deploy-coordinator-worker-${{ inputs.source_sha }}
           path: apps/deploy-coordinator/.cloudflare/output
       - name: Recheck the sealed Build Output bytes
-        run: node scripts/ci/cf-build-output-tree.mjs verify apps/deploy-coordinator
+        run: node scripts/ci/cf-build-output-tree.mjs verify apps/deploy-coordinator "$RELEASED_SHA"
       - name: Recheck the downloaded artifact identity
         run: node scripts/ci/cf-worker-parity.mjs apps/deploy-coordinator scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$CLOUDFLARE_ACCOUNT_ID"
       - name: Capture and verify settings before publication
@@ -333,8 +372,8 @@ jobs:
           INDEPENDENT_RELEASE: ${{ inputs.release || false }}
           REQUESTED_SHA: ${{ inputs.source_sha }}
         run: |
-          node scripts/ci/control-worker-release.mjs before deploy-coordinator
-          node apps/deploy-coordinator/scripts/publication-recovery.mjs prepare
+          node "$RUNNER_TEMP/control/apps/deploy-coordinator/scripts/publication-recovery.mjs" prepare
+          node "$RUNNER_TEMP/control/scripts/ci/control-worker-release.mjs" before deploy-coordinator
       - name: Publish the exact artifact with its secrets
         id: publish
         shell: bash
@@ -350,14 +389,14 @@ jobs:
           trap 'rm -f "$secrets_file"' EXIT
           node -e 'require("node:fs").writeFileSync(process.argv[1], JSON.stringify({ DEPLOY_COORDINATOR_OPERATOR_TOKEN: process.env.DEPLOY_COORDINATOR_OPERATOR_TOKEN, DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN: process.env.DEPLOY_COORDINATOR_SATELLITE_CF_READ_TOKEN, DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN: process.env.DEPLOY_COORDINATOR_SHORTENER_CF_READ_TOKEN }), { mode: 0o600 });' "$secrets_file"
           # --no-provision: a deploy must never create resources (cf defaults to provisioning).
-          node ../../scripts/ci/cf-build-output-tree.mjs verify .
+          node ../../scripts/ci/cf-build-output-tree.mjs verify . "$RELEASED_SHA"
           # pipefail requires a successful CLI exit and a unique version receipt.
-          bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA" --secrets-file "$secrets_file" --tag "dc-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 2>&1 | node scripts/publication-recovery.mjs receipt
+          bun x --no-install cf deploy --prebuilt --mode production --no-provision --message "$RELEASED_SHA" --secrets-file "$secrets_file" --tag "dc-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" 2>&1 | node "$RUNNER_TEMP/control/apps/deploy-coordinator/scripts/publication-recovery.mjs" receipt
       - name: Bind this attempt to the active deployment and its predecessor
         id: claim
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
-        run: node apps/deploy-coordinator/scripts/publication-recovery.mjs claim
+        run: node "$RUNNER_TEMP/control/apps/deploy-coordinator/scripts/publication-recovery.mjs" claim
       - name: Capture and compare settings after publication
         id: settings
         env:
@@ -368,17 +407,17 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
         run: |
-          node scripts/ci/control-worker-release.mjs verify deploy-coordinator
-          node apps/deploy-coordinator/scripts/publication-recovery.mjs verify
+          node "$RUNNER_TEMP/control/scripts/ci/control-worker-release.mjs" verify deploy-coordinator
+          node "$RUNNER_TEMP/control/apps/deploy-coordinator/scripts/publication-recovery.mjs" verify
       - name: Check the public health route
         id: health
-        run: node apps/deploy-coordinator/scripts/publication-recovery.mjs health https://deploy.tuturuuu.com/health
+        run: node "$RUNNER_TEMP/control/apps/deploy-coordinator/scripts/publication-recovery.mjs" health https://deploy.tuturuuu.com/health
       - name: Restore the exact previous version once on failed acceptance
         id: restore
         if: failure() && !cancelled() && steps.publish.outcome == 'success' && steps.claim.outcome == 'success' && (steps.settings.outcome == 'failure' || steps.verify.outcome == 'failure' || steps.health.outcome == 'failure')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DEPLOY_COORDINATOR_CLOUDFLARE_API_TOKEN }}
-        run: node apps/deploy-coordinator/scripts/publication-recovery.mjs restore
+        run: node "$RUNNER_TEMP/control/apps/deploy-coordinator/scripts/publication-recovery.mjs" restore
       - name: Check restored settings against the saved preimage
         id: restored_settings
         if: failure() && !cancelled() && steps.restore.outcome == 'success'
@@ -387,25 +426,33 @@ jobs:
         run: node scripts/ci/cf-worker-settings.mjs restored scripts/ci/fixtures/cf-worker-parity/deploy-coordinator.json "$RUNNER_TEMP/deploy-coordinator-settings-before.json" "$RUNNER_TEMP/deploy-coordinator-settings-restored.json"
       - name: Check restored public health
         if: failure() && !cancelled() && steps.restore.outcome == 'success'
-        run: node apps/deploy-coordinator/scripts/publication-recovery.mjs restored-health https://deploy.tuturuuu.com/health
+        run: node "$RUNNER_TEMP/control/apps/deploy-coordinator/scripts/publication-recovery.mjs" restored-health https://deploy.tuturuuu.com/health
       - name: Retain settings and rollback evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: deploy-coordinator-settings-${{ github.sha }}
+          name: deploy-coordinator-settings-${{ inputs.source_sha }}
           path: ${{ runner.temp }}/deploy-coordinator-settings-*.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Retain source verification receipt
+        if: always() && steps.verify.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: coordinator-confirmed-${{ inputs.source_sha }}
+          path: ${{ runner.temp }}/coordinator-confirmed.json
           retention-days: 7
           if-no-files-found: error
       - name: Record successful Cloudflare deployment
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          DEPLOYMENT_MARKER_SHA: ${{ github.sha }}
+          DEPLOYMENT_MARKER_SHA: ${{ inputs.source_sha }}
           DEPLOYMENT_MARKER_WORKFLOW_NAME: deploy-coordinator-cloudflare.yaml
         run: node --experimental-strip-types scripts/ci/record-deployment-marker.ts
   recover:
     needs: [verify-main-reachability, affected-gate]
-    if: (!cancelled() && needs.verify-main-reachability.result == 'success' && (needs.affected-gate.result == 'skipped' || (needs.affected-gate.result == 'success' && needs.affected-gate.outputs.run == 'true')) && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.workflow_ref == 'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main' && inputs.release == false && inputs.source_sha == '' && (inputs.recovery == 'RB-3' || inputs.recovery == 'RB-4' || inputs.recovery == 'unconfirmed') && inputs.release_run_id != '' && inputs.previous_deployment_id != '' && inputs.previous_version_id != '' && inputs.expected_live_deployment != '' && inputs.expected_live_version != '' && inputs.settings_digest != '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (!cancelled() && needs.verify-main-reachability.result == 'success' && (needs.affected-gate.result == 'skipped' || (needs.affected-gate.result == 'success' && needs.affected-gate.outputs.run == 'true')) && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.workflow_ref == 'tutur3u/platform/.github/workflows/deploy-coordinator-cloudflare.yaml@refs/heads/main' && inputs.release == false && inputs.source_sha == '' && inputs.released_sha != '' && (inputs.recovery == 'RB-3' || inputs.recovery == 'RB-4' || inputs.recovery == 'unconfirmed') && inputs.release_run_id != '' && inputs.previous_deployment_id != '' && inputs.previous_version_id != '' && inputs.expected_live_deployment != '' && inputs.expected_live_version != '' && inputs.settings_digest != '') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       actions: read
       contents: read
@@ -414,6 +461,7 @@ jobs:
     environment: deploy-coordinator-production
     concurrency: *coordinator-queue
     env:
+      RELEASED_SHA: ${{ inputs.released_sha }}
       RECOVERY_REASON: ${{ inputs.recovery }}
       RELEASE_RUN_ID: ${{ inputs.release_run_id }}
       PREVIOUS_DEPLOYMENT_ID: ${{ inputs.previous_deployment_id }}

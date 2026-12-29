@@ -237,6 +237,7 @@
     "scripts/ci/cf-worker-parity.mjs",
     "scripts/ci/cf-worker-settings.mjs",
     "scripts/ci/control-worker-release.mjs",
+    "scripts/ci/coordinator-source.mjs",
     "scripts/ci/deploy-coordinator-client.mjs",
     "scripts/ci/deploy-coordinator-client.test.mjs",
     "scripts/ci/deploy-coordinator-publication.test.js",
