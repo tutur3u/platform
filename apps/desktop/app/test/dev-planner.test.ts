@@ -172,18 +172,21 @@ function watchFiles(t: TestContext, folder: string) {
 
 test('the app has to be whole and sealed as Dev', async (t) => {
   const { folder } = aDev(t);
+  // The first question is about the app. The Canary asks one more, about its
+  // engine.
+  const aboutApp = () =>
+    mac.programs.find(([file]) => file === '/usr/bin/codesign') ?? [];
+  await others(usual).refused();
+  const theirs = aboutApp();
+  mac.programs.length = 0;
   const first = start(t, folder);
   assert.equal(await first.rules.refused(), null);
-  // Everything else about the question stays.
-  const question = mac.programs.at(-1) ?? [];
-  assert.deepEqual(question.slice(0, -1), [
-    '/usr/bin/codesign',
-    '--verify',
-    '--deep',
-    '--strict',
-    '-R',
-    `=identifier "${DEV.id}"`,
-  ]);
+  // Dev asks the same as every other app but for who signed it.
+  const rule = theirs.indexOf('-R') + 1;
+  assert.ok(rule > 0);
+  assert.ok(theirs.includes('--deep') && theirs.includes('--strict'));
+  assert.match(theirs[rule] ?? '', /8H6TTBD6T8/);
+  assert.deepEqual(aboutApp(), theirs.with(rule, `=identifier "${DEV.id}"`));
   await use(first);
   first.planner.close();
 
