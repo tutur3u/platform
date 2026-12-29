@@ -194,6 +194,7 @@ test('looking whether the planner answers brings nothing forward', async (t) => 
   assert.equal(front(), before);
   // The menu does bring it forward.
   app.desk();
+  await tick();
   assert.equal(front(), 'this mac');
 });
 
