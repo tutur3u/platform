@@ -21,7 +21,10 @@ the signed upgrade and fallback.
 `/download?channel=nightly` reads `/desktop/nightly/latest.json` without
 cookies or caching. The Nightly preview uses separate data. A missing or
 invalid listing offers no installer. Test the record and channel separation
-with `channel.test.ts` in the Web download route.
+with `channel.test.ts` in the Web download route. The Nightly patch number
+must match the build number in `YYMMDDNN` format. Show the Vietnam build
+date and counter-bearing build number beside the major and minor version.
+Public counters run from 01 to 99. Reserve 00 for private rehearsals.
 
 ## Publishing Stable 1.1.0 for Apple silicon
 

@@ -7639,6 +7639,7 @@
     "before_install": "Trước khi cài đặt",
     "beta_opt_in": "Tham gia bản beta",
     "channel": {
+      "build": "bản dựng",
       "download": "Tải Nightly cho Mac",
       "label": "Kênh phát hành máy tính",
       "loading": "Đang kiểm tra bản Nightly…",
@@ -7750,7 +7751,7 @@
     "request_access": "Yêu cầu truy cập sớm",
     "sign_in": {
       "browser": "Dùng Tuturuuu trên trình duyệt",
-      "mac": "Đăng nhập bằng Google hoặc cách khác qua trình duyệt trong ứng dụng Mac sẽ có sau.",
+      "mac": "Ứng dụng Mac không hỗ trợ đăng nhập bằng Google hoặc các cách khác qua trình duyệt.",
       "missing": "Ứng dụng {platform} chưa hỗ trợ đăng nhập.",
       "title": "Đăng nhập"
     },

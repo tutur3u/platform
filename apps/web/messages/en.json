@@ -7639,6 +7639,7 @@
     "before_install": "Before you install",
     "beta_opt_in": "Join the beta",
     "channel": {
+      "build": "build",
       "download": "Download Nightly for Mac",
       "label": "Desktop release",
       "loading": "Checking for a Nightly build…",
@@ -7750,7 +7751,7 @@
     "request_access": "Request early access",
     "sign_in": {
       "browser": "Use Tuturuuu in your browser",
-      "mac": "Google and other browser sign-ins in the Mac app are coming.",
+      "mac": "Google and other browser sign-ins aren’t available in the Mac app.",
       "missing": "You can’t sign in to the {platform} app yet.",
       "title": "Signing in"
     },
