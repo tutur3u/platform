@@ -42,7 +42,7 @@ function Test-Service($Resources, $Stage) {
     $serviceFolder = "$env:LOCALAPPDATA\Packages\$family\LocalState\engine-check"
     $receipt = Join-Path $Work ("service-" + [guid]::NewGuid() + ".json")
     $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
-    $arguments = @("$PSScriptRoot\service.mjs", "$Resources\lumen\lumen.exe", $EngineHash, $serviceFolder, $Stage, $receipt)
+    $arguments = @("$PSScriptRoot\service.mjs", "$Resources\lumen\lumen.exe", $EngineHash, $serviceFolder, $Stage, $receipt, $env:HOST_TYPE)
     $command = ($arguments | ForEach-Object {
         if ($_ -match '["\r\n]') { throw 'Invalid service argument' }
         '"' + $_ + '"'
@@ -54,6 +54,7 @@ function Test-Service($Resources, $Stage) {
         Start-Sleep -Milliseconds 750
     }
     $result = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+    Write-Host "Package probe $Stage inherited host marker: $($result.inheritedHost)"
     if ($result.stage -cne $Stage -or $result.code -ne 0 -or $result.verified -ne $true) {
         throw "Installed service $Stage failed at $($result.step) ($($result.errorCode))"
     }

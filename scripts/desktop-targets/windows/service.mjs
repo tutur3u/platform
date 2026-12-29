@@ -18,8 +18,10 @@ import {
 
 // Independent installed-service check. Use only the disposable package's
 // LocalState. No installed Lumen, desktop account or external model is needed.
-const [program, digest, folder, stage, receipt] = process.argv.slice(2);
-let step = 'input';
+const [program, digest, folder, stage, receipt, hostType] =
+  process.argv.slice(2);
+const inheritedHost = process.env.HOST_TYPE !== undefined;
+let step = 'platform';
 let verified = false;
 let errorCode = 'unknown';
 process.on('uncaughtExceptionMonitor', (error) => {
@@ -29,17 +31,23 @@ process.once('exit', (code) => {
   const temporary = receipt + '.tmp';
   writeFileSync(
     temporary,
-    JSON.stringify({ code, stage, step, verified, errorCode }),
+    JSON.stringify({ code, stage, step, verified, errorCode, inheritedHost }),
     { flag: 'wx' }
   );
   renameSync(temporary, receipt);
 });
 assert.equal(process.platform, 'win32');
-assert.equal(process.env.HOST_TYPE, 'github-hosted');
+// Package activation can start with a fresh environment. The invoking
+// PowerShell checks the runner and passes its actual type with the probe.
+step = 'runner';
+assert.equal(hostType, 'github-hosted');
+if (inheritedHost) assert.equal(process.env.HOST_TYPE, hostType);
+step = 'engine-digest';
 assert.equal(
   createHash('sha256').update(readFileSync(program)).digest('hex'),
   digest.toLowerCase()
 );
+step = 'profile';
 const home = join(folder, 'data');
 if (stage === 'create') mkdirSync(home, { recursive: true });
 const data = realpathSync(home);
@@ -71,7 +79,10 @@ try {
   const deadline = Date.now() + 60000;
   do {
     await sleep(300);
-    assert.equal(child.exitCode, null, 'Installed engine exited');
+    if (child.exitCode !== null) {
+      errorCode = 'EXIT_' + child.exitCode;
+      throw new Error('Installed engine exited');
+    }
     try {
       const note = JSON.parse(readFileSync(join(data, 'lumen.pid'), 'utf8'));
       if (note.pid === child.pid && note.open === false) port = note.port;
@@ -87,6 +98,7 @@ try {
   const origin = 'http://127.0.0.1:' + port + '/api/';
   const options = { redirect: 'error', signal: AbortSignal.timeout(30000) };
   assert.equal((await fetch(origin + 'meta', options)).status, 401);
+  step = 'session';
   const token = readFileSync(join(data, 'session-token'), 'utf8').trim();
   async function request(path, body) {
     const response = await fetch(origin + path, {
@@ -97,8 +109,10 @@ try {
     assert(response.ok, 'Local service refused ' + path);
     return response.text();
   }
+  step = 'metadata';
   const meta = readMetadata(await request('meta'));
   assert(admitsNativeService(meta, true));
+  step = 'data-directory';
   assert.equal(realpathSync(meta.dataDir), data);
   step = 'collection';
   const name = 'Windows installation check';
@@ -107,6 +121,7 @@ try {
       name,
       fields: [{ key: 'title', label: 'Title', type: 'text' }],
     });
+  step = 'collection-read';
   const rows = JSON.parse(await request('collections'));
   assert.equal(rows.filter((row) => row.name === name).length, 1);
   console.log(
