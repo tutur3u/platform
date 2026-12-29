@@ -1,5 +1,6 @@
 import {
   combineChunks,
+  type CookieOptionsWithName,
   createServerClient,
   stringFromBase64URL,
 } from '@supabase/ssr';
@@ -24,6 +25,7 @@ import {
   readEndedSessions,
   updateEndedSessions,
 } from './ended-sessions';
+import { resolveRequestUrlFromRequest } from './request-url';
 import { sessionUserAgentHeaders } from './session-user-agent';
 
 const outgoingSchema = z.object({
@@ -33,6 +35,32 @@ const outgoingSchema = z.object({
   user: z.object({ id: z.string().min(1) }),
 });
 
+/**
+ * Removes every stored session cookie, each chunk under its own name.
+ *
+ * `cookieOptions.name` is the storage key. It must stay out of the options,
+ * because a cookie store lets `options.name` override the name it is given and
+ * would then remove the unchunked cookie once for every chunk.
+ *
+ * There is one removal per name, in the scope that sign-in writes. A route
+ * response keeps only the last `Set-Cookie` of a name, so a second removal in
+ * another scope would replace this one. The proxy removes host-only copies.
+ */
+function authCookieRemovals(
+  current: { name: string }[],
+  supabaseUrl: string,
+  { name: _storageKey, ...attributes }: CookieOptionsWithName
+): SupabaseCookie[] {
+  const urls = getSupabaseAuthCookieUrls(supabaseUrl);
+  return current
+    .filter(({ name }) => isSupabaseAuthCookieNameForUrls(name, urls))
+    .map(({ name }) => ({
+      name,
+      value: '',
+      options: { ...attributes, maxAge: 0 },
+    }));
+}
+
 export async function createAccountSwitchAuth(
   request: Request,
   transport: typeof globalThis.fetch = globalThis.fetch
@@ -40,7 +68,10 @@ export async function createAccountSwitchAuth(
   const { cookies } = await import('next/headers');
   const cookieStore = await cookies();
   const { url, key } = checkEnvVariables({ useSecretKey: false });
-  const cookieOptions = getSupabaseCookieOptions(url, request.url);
+  const cookieOptions = getSupabaseCookieOptions(
+    url,
+    resolveRequestUrlFromRequest(request)
+  );
   const initial = cookieStore.getAll();
   const incoming = sanitizeSupabaseAuthCookies(
     initial,
@@ -103,25 +134,7 @@ export async function createAccountSwitchAuth(
       return detached.auth.setSession(tokens);
     },
     async commit(session: Session) {
-      const pending: SupabaseCookie[] = initial
-        .filter((c) =>
-          isSupabaseAuthCookieNameForUrls(
-            c.name,
-            getSupabaseAuthCookieUrls(url)
-          )
-        )
-        .flatMap((c) => [
-          { name: c.name, value: '', options: { ...cookieOptions, maxAge: 0 } },
-          ...(cookieOptions.domain
-            ? [
-                {
-                  name: c.name,
-                  value: '',
-                  options: { ...cookieOptions, domain: undefined, maxAge: 0 },
-                },
-              ]
-            : []),
-        ]);
+      const pending = authCookieRemovals(initial, url, cookieOptions);
       const installer = createServerClient(url, key, {
         global,
         cookieOptions,
@@ -158,7 +171,10 @@ export async function clearAccountSwitchSession(request: Request) {
   const { cookies } = await import('next/headers');
   const store = await cookies();
   const { url } = checkEnvVariables({ useSecretKey: false });
-  const options = getSupabaseCookieOptions(url, request.url);
+  const options = getSupabaseCookieOptions(
+    url,
+    resolveRequestUrlFromRequest(request)
+  );
   const initial = store.getAll();
   const endedSessions = updateEndedSessions(readEndedSessions(initial), {
     ended: getSupabaseAuthCookieSession(
@@ -172,16 +188,6 @@ export async function clearAccountSwitchSession(request: Request) {
       endedSessions,
       endedSessionsCookieOptions(options)
     );
-  for (const cookie of initial) {
-    if (
-      !isSupabaseAuthCookieNameForUrls(
-        cookie.name,
-        getSupabaseAuthCookieUrls(url)
-      )
-    )
-      continue;
-    store.set(cookie.name, '', { ...options, maxAge: 0 });
-    if (options.domain)
-      store.set(cookie.name, '', { ...options, domain: undefined, maxAge: 0 });
-  }
+  for (const removal of authCookieRemovals(initial, url, options))
+    store.set(removal.name, removal.value, removal.options);
 }

@@ -218,10 +218,12 @@ app is admitted to the shared origin:
 - **Every app in `server` mode**, with old tabs and cached assets accounted
   for. A deployment must outlast the asset cache before the flip, and a client
   still in `cookie` mode must fail closed to a reload rather than a logout loop.
-- **Account-switch clears both scopes.** Next keys response cookies by name,
-  so in `clearAccountSwitchSession` and the switch install, the host-only
-  tombstone replaces the shared-domain tombstone. The final response must carry
-  both deletions for each stale name, with a test asserting both headers.
+- **Account-switch clears both scopes.** Next keys response cookies by name, so
+  `clearAccountSwitchSession` and the switch install send one deletion for each
+  stale name, in the shared-domain scope that sign-in writes
+  (`account-switch-cookie-scope.test.ts`). The proxy deletes host-only copies
+  on the next request. Before admission, the final response must carry both
+  deletions for each stale name, with a test asserting both headers.
 
 - **Mounted guard on every mount.** The access-token-only request view and the
   Supabase `Set-Cookie` filter apply today only to mounts that opt into
