@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(65);
+select plan(69);
 -- Accounts are created by the auth server role, which seeds platform roles through create_user_profile.
 -- Switch only when this session is not already admitted and can assume it: the local runner is non-superuser postgres.
 do $assume$
@@ -293,6 +293,15 @@ select ok(public.account_mfa_verified_factor('00000000-0000-4000-8000-0000000099
 update auth.users set raw_app_meta_data = '{"tuturuuu_required_mfa":{"required":true,"verifiedAfter":102,"primaryVerifiedAfter":102}}' where id = '00000000-0000-4000-8000-000000009901';
 select ok(public.account_mfa_verified_factor('00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009903',104,101) is null, 'Old primary session cannot become valid by verifying a new factor');
 select is(public.account_mfa_verified_factor('00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009903',104,103), '00000000-0000-4000-8000-000000009904'::uuid, 'Fresh primary and verified factor retain exact lineage');
+-- The proof counts only while its session is live and holds MFA. This session belongs to these four checks alone.
+insert into auth.sessions(id,user_id,factor_id,aal,created_at,not_after) values ('00000000-0000-4000-8000-000000009906','00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009904','aal2',to_timestamp(1),statement_timestamp() + interval '1 hour');
+select is(public.account_mfa_verified_factor('00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009906',104,103), '00000000-0000-4000-8000-000000009904'::uuid, 'A live session with a later end carries its proof');
+update auth.sessions set aal='aal1' where id='00000000-0000-4000-8000-000000009906';
+select ok(public.account_mfa_verified_factor('00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009906',104,103) is null, 'A session without MFA carries no proof');
+update auth.sessions set aal='aal2', not_after=statement_timestamp() - interval '1 second' where id='00000000-0000-4000-8000-000000009906';
+select ok(public.account_mfa_verified_factor('00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009906',104,103) is null, 'An expired session carries no proof');
+delete from auth.sessions where id='00000000-0000-4000-8000-000000009906';
+select ok(public.account_mfa_verified_factor('00000000-0000-4000-8000-000000009901','00000000-0000-4000-8000-000000009906',104,103) is null, 'A deleted session carries no proof');
 update public.qr_login_challenges set approved_at=now(), approval_metadata=jsonb_build_object('approverSessionId','00000000-0000-4000-8000-000000009903','mobileMfaValidUntil',now()+interval '5 minutes','requiredMfaProof',jsonb_build_object('sessionId','00000000-0000-4000-8000-000000009903','factorId','00000000-0000-4000-8000-000000009904','verifiedAt',104,'primaryVerifiedAt',103)) where id='00000000-0000-4000-8000-000000009902';
 select ok(not public.account_required_mfa_satisfied(), 'Fresh mobile approval cannot revive requester primary session predating recovery');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000009901","role":"authenticated","aal":"aal1","session_id":"00000000-0000-4000-8000-000000009903","amr":[{"method":"password","timestamp":103}]}', true);
