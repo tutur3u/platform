@@ -12,7 +12,6 @@ import {
   detailLines,
   evaluatePush,
   isDeletion,
-  LANDING_REPO,
   parsePrePushInput,
   type PushDecision,
   refusalMessage,
@@ -72,15 +71,6 @@ async function checkLanding(
     });
   const git = (args: string[]) =>
     read('git', ['--no-replace-objects', ...args]);
-  const api = (path: string) =>
-    JSON.parse(
-      read('gh', [
-        'api',
-        '--hostname',
-        'github.com',
-        `repos/${LANDING_REPO}/${path}`,
-      ])
-    );
   try {
     const { verifyLandingRange, verifyLandingApprovals, verifyLanding } =
       await import('./git-guard-landing.mjs');
@@ -93,7 +83,7 @@ async function checkLanding(
     if (!texts) return decision;
     const details = texts.split('\0').flatMap(attributionLines);
     if (details.length) return { ...decision, code: 'commit-text', details };
-    if (main && verifyLanding({ base, head, api }) !== true) return decision;
+    if (main && verifyLanding({ base, head }) !== true) return decision;
     return { ...decision, allowed: true, code: 'landing-verified' };
   } catch {
     // No fallback to an override, and never echo API or approval contents.

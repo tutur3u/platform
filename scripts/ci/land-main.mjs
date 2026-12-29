@@ -42,16 +42,6 @@ const gitIn = (cwd) => (args) => {
   const raw = command('git', ['--no-replace-objects', ...args], cwd);
   return ['diff', 'show'].includes(args[0]) ? raw : raw.trim();
 };
-const api = (path) =>
-  JSON.parse(
-    command(
-      'gh',
-      ['api', '--hostname', 'github.com', 'repos/tutur3u/platform/' + path],
-      process.cwd(),
-      { timeout: 20_000 }
-    )
-  );
-
 function installedGuard(cwd) {
   const state = JSON.parse(
     command('ttr', ['git', 'guard', 'status', '--json', '--repo', cwd], cwd)
@@ -246,7 +236,7 @@ function execute(sources) {
       console.error('Publishing', head, 'to', branch);
       gitIn(dir)(['push', 'origin', head + ':refs/heads/' + branch]);
     },
-    verified: (base, head) => verifyLanding({ base, head, api }),
+    verified: (base, head) => verifyLanding({ base, head }),
     recheck: (base, head) =>
       verifyLandingApprovals({ base, head, git: gitIn(dir) }),
     wait: () => sleep(20_000),

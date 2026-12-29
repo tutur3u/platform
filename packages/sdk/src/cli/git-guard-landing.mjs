@@ -1,6 +1,7 @@
 // Used by both the installed pre-push guard and the single integration writer.
 // Fail closed on incomplete API pages, skipped verdicts and ambiguous evidence.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
@@ -167,7 +168,32 @@ const id = (value) => Number.isSafeInteger(value) && value > 0;
 
 // api receives a path relative to repos/tutur3u/platform. Only an absent or
 // still-running workflow returns false. Invalid or failed evidence throws.
-export function verifyLanding({ base, head, api }) {
+// The gh wrapper can cache relative Actions and check-run paths. Both the
+// writer and the installed hook need live evidence, even on a retry.
+export function readLandingEvidence(path, run = spawnSync) {
+  const result = run(
+    'gh',
+    [
+      'api',
+      '--hostname',
+      'github.com',
+      'https://api.github.com/repos/' + repository + '/' + path,
+    ],
+    {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 20000,
+      maxBuffer: 16 * 1024 * 1024,
+    }
+  );
+  assert(
+    result.status === 0 && !result.error && !result.stderr?.trim(),
+    'Live landing evidence unavailable'
+  );
+  return JSON.parse(result.stdout);
+}
+
+export function verifyLanding({ base, head, api = readLandingEvidence }) {
   assert.match(base, sha);
   assert.match(head, sha);
   const branch = 'land/' + base + '-' + head;

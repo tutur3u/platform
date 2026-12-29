@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   checkReview,
+  readLandingEvidence,
   verifyLanding,
   verifyLandingRange,
 } from '../../packages/sdk/src/cli/git-guard-landing.mjs';
@@ -351,4 +352,32 @@ test('an uncertain promotion never retries', async () => {
     [branch, head],
     ['main', head],
   ]);
+});
+
+test('both landing readers require uncached GitHub responses without stale fallback', () => {
+  const path = 'actions/runs/123/attempts/1/jobs?per_page=100';
+  const result = { status: 0, stdout: '{"jobs":[]}', stderr: '' };
+  assert.deepEqual(
+    readLandingEvidence(path, (program, args) => {
+      assert.equal(program, 'gh');
+      assert.deepEqual(args, [
+        'api',
+        '--hostname',
+        'github.com',
+        'https://api.github.com/repos/tutur3u/platform/' + path,
+      ]);
+      return result;
+    }),
+    { jobs: [] }
+  );
+  for (const failure of [
+    { stderr: 'using stale cache' },
+    { status: 1 },
+    { error: new Error('timeout') },
+    { stdout: 'invalid' },
+  ]) {
+    assert.throws(() =>
+      readLandingEvidence(path, () => ({ ...result, ...failure }))
+    );
+  }
 });
