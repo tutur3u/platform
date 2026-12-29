@@ -5,7 +5,9 @@ export function passive<T extends { start(): Promise<boolean> }>(host: T) {
   return { ...host, start: async () => false };
 }
 
-export function engineControl(start: (current: () => boolean) => Promise<boolean>): OwnTable {
+export function engineControl(
+  start: (current: () => boolean) => Promise<boolean>
+): OwnTable {
   return {
     names: ['settings.startEngine'],
     foregroundSettings: ['settings.startEngine'],
@@ -25,17 +27,21 @@ export function engineControl(start: (current: () => boolean) => Promise<boolean
 }
 
 /** A window can still own a page while minimized, hidden or quitting. */
-export function visibleForStart(host: {
-  window: {
-    isDestroyed(): boolean;
-    isVisible(): boolean;
-    isMinimized(): boolean;
-  };
-  acceptsQuestions?(): boolean;
-} | null): boolean {
-  return !!host &&
+export function visibleForStart(
+  host: {
+    window: {
+      isDestroyed(): boolean;
+      isVisible(): boolean;
+      isMinimized(): boolean;
+    };
+    acceptsQuestions?(): boolean;
+  } | null
+): boolean {
+  return (
+    !!host &&
     !host.window.isDestroyed() &&
     host.window.isVisible() &&
     !host.window.isMinimized() &&
-    host.acceptsQuestions?.() === true;
+    host.acceptsQuestions?.() === true
+  );
 }

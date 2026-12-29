@@ -88,9 +88,15 @@ const ANSWERS = {
     kept.keep(whose, PROJECT, chat, text),
   'chat.seenAnswer': () => null,
   'models.local': () => ({
-    isOff: false, models: [], more: [], chat: chosen.chosen,
+    isOff: false,
+    models: [],
+    more: [],
+    chat: chosen.chosen,
     jobs: { ask: null, suggest: null, connect: null },
-    background: false, isPaused: true, keys: 'keychain', providers: [],
+    background: false,
+    isPaused: true,
+    keys: 'keychain',
+    providers: [],
     discoveryPending: true,
   }),
   'models.state': () => ({

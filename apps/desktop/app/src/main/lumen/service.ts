@@ -110,13 +110,14 @@ export function createLumenService(host: LumenServiceHost): LumenService {
   let session: Session | null = null;
   let opening: Promise<boolean> | null = null;
   const demand = new Set<() => boolean>();
-  const wanted = () => [...demand].some((current) => {
-    try {
-      return current();
-    } catch {
-      return false;
-    }
-  });
+  const wanted = () =>
+    [...demand].some((current) => {
+      try {
+        return current();
+      } catch {
+        return false;
+      }
+    });
   /** Everything that is stopping. Nothing starts before it is gone. */
   let ending: Promise<unknown> = Promise.resolve();
   /** Counts what ends a start: a closing, and a lock. */

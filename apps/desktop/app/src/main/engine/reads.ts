@@ -57,10 +57,12 @@ export function createReads(
   const start = async (current: () => boolean) => {
     if (!host.isOpen() || host.engine()) return;
     callers.add(current);
-    starting ??= host.start(() => [...callers].some((live) => live())).finally(() => {
-      callers.clear();
-      starting = null;
-    });
+    starting ??= host
+      .start(() => [...callers].some((live) => live()))
+      .finally(() => {
+        callers.clear();
+        starting = null;
+      });
     await starting.catch(() => false);
   };
 

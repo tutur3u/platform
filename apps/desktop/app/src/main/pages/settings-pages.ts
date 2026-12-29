@@ -140,7 +140,12 @@ function createOverPages(
         if (name === 'settings.startEngine') {
           if (!isThere && !(await promotion.promise))
             return { ok: false, why: 'failed' };
-          if (shown !== mine || !isThere || uncertain || !asking.page.isCurrent())
+          if (
+            shown !== mine ||
+            !isThere ||
+            uncertain ||
+            !asking.page.isCurrent()
+          )
             return { ok: false, why: 'failed' };
         }
         return host.calls(name, value, asking);

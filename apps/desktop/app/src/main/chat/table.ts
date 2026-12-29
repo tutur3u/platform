@@ -154,10 +154,12 @@ export function createChatTable(host: ChatHost): OwnTable {
   const start = async (current: () => boolean) => {
     if (!host.isOpen() || host.engine()) return;
     callers.add(current);
-    starting ??= host.start(() => [...callers].some((live) => live())).finally(() => {
-      callers.clear();
-      starting = null;
-    });
+    starting ??= host
+      .start(() => [...callers].some((live) => live()))
+      .finally(() => {
+        callers.clear();
+        starting = null;
+      });
     await starting.catch(() => false);
   };
 
@@ -238,7 +240,7 @@ export function createChatTable(host: ChatHost): OwnTable {
   const worksAlone = (call: Call) =>
     isAlone((path) => get(call, path, MB), call.still);
   const readModels = async (call: Call): Promise<Models> => {
-    if (host.preferred && await isTurnedOff((path) => get(call, path, MB)))
+    if (host.preferred && (await isTurnedOff((path) => get(call, path, MB))))
       return { models: [], more: [], usual: null };
     const answer = await get(call, '/api/models/choices', MB);
     const list = await withPlaces(
@@ -382,24 +384,33 @@ export function createChatTable(host: ChatHost): OwnTable {
     if (chat.page.seen !== input.seen) throw new Failed('stale');
     const thread: Record<string, unknown> = chat.page.thread;
     const { provider, model } = thread;
-    const previous = typeof provider === 'string' && typeof model === 'string'
-      ? { provider, model } : null;
+    const previous =
+      typeof provider === 'string' && typeof model === 'string'
+        ? { provider, model }
+        : null;
     const followsDefault = !input.picked && !previous;
     const saved = host.preferred?.();
     const target = input.picked ?? previous ?? saved;
     const { models } = await readModels(call);
     const selected = target
-      ? models.find((m) => m.provider === target.provider && m.model === target.model)
-      : models.find((m) => m.place === 'device' && m.first) ??
-        models.find((m) => m.place === 'device');
+      ? models.find(
+          (m) => m.provider === target.provider && m.model === target.model
+        )
+      : (models.find((m) => m.place === 'device' && m.first) ??
+        models.find((m) => m.place === 'device'));
     if (!selected || (input.picked && selected.place !== input.picked.place))
       throw new Failed('place_changed');
     const search = await readSearch(call);
     const asked: Question = {
-      chat: input.chat, question: input.question, seen: input.seen,
-      locale: input.locale, replace: input.replace,
-      provider: selected.provider, model: selected.model,
-      place: selected.place, search: search.place,
+      chat: input.chat,
+      question: input.question,
+      seen: input.seen,
+      locale: input.locale,
+      replace: input.replace,
+      provider: selected.provider,
+      model: selected.model,
+      place: selected.place,
+      search: search.place,
     };
     const stillChosen = () => {
       if (!followsDefault) return;
@@ -546,20 +557,32 @@ export function createChatTable(host: ChatHost): OwnTable {
         if (given && typeof given === 'object' && 'first' in given) {
           const { question, locale, picked } = firstQuestion(given);
           if (!call.actor) throw new Failed('cancelled');
-          const answer = await change(call, { method: 'POST', path: '/api/chat', body: {} });
+          const answer = await change(call, {
+            method: 'POST',
+            path: '/api/chat',
+            body: {},
+          });
           const { id } = shaped(() => aChat(answer));
           call.sent = false;
           call.still();
           const { page } = await readChat(call, id);
-          if (page.thread.id !== id || page.turns.length) throw new Failed('stale');
+          if (page.thread.id !== id || page.turns.length)
+            throw new Failed('stale');
           const base = { chat: id, seen: page.seen };
           try {
             const result = await resolveQuestion(call, {
-              ...base, question, locale, picked, resolve: true,
+              ...base,
+              question,
+              locale,
+              picked,
+              resolve: true,
             });
             return { ...base, ...result };
           } catch (error) {
-            const code = call.sent && !(error instanceof Declined) ? 'unknown' : codeFor(error);
+            const code =
+              call.sent && !(error instanceof Declined)
+                ? 'unknown'
+                : codeFor(error);
             return { ...base, code };
           }
         }
@@ -675,8 +698,13 @@ export function createChatTable(host: ChatHost): OwnTable {
           return { ok: true, value: { value: answer } };
         }
         if (OPENS.has(name) || starting)
-          await start(() => !route?.aborted && isCurrent() && actor === host.kept.actor() &&
-            accounts === host.kept.accounts);
+          await start(
+            () =>
+              !route?.aborted &&
+              isCurrent() &&
+              actor === host.kept.actor() &&
+              accounts === host.kept.accounts
+          );
         const engine = engineNow();
         if (host.samples && !WITH_SAMPLES.has(name))
           throw new Failed('not_with_samples');

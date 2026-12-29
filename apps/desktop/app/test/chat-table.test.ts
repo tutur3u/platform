@@ -21,7 +21,17 @@ import {
 } from './chat-help.ts';
 
 const NAMES = [
-  ...['chats', 'chat', 'models', 'preferred', 'running', 'next', 'newChat', 'ask', 'join'],
+  ...[
+    'chats',
+    'chat',
+    'models',
+    'preferred',
+    'running',
+    'next',
+    'newChat',
+    'ask',
+    'join',
+  ],
   ...['stop', 'seenAnswer', 'label', 'deleteChat', 'unsent', 'keepUnsent'],
 ];
 
@@ -32,7 +42,11 @@ test('the table is this list, and three of them need a click', async (t) => {
     table.names,
     NAMES.map((name) => `chat.${name}`)
   );
-  assert.deepEqual(table.afterClick, ['chat.ask', 'chat.deleteChat', 'chat.models']);
+  assert.deepEqual(table.afterClick, [
+    'chat.ask',
+    'chat.deleteChat',
+    'chat.models',
+  ]);
   assert.deepEqual(table.asks, ['chat.ask', 'chat.deleteChat']);
   assert.equal(await call('models'), null);
   const asked = await question();
@@ -649,7 +663,9 @@ test('no engine, another engine, a lock and samples say so', async (t) => {
   const samples = await aChatApp(t, { samples: true });
   assert.ok((await samples.call('chats'))?.value);
   assert.deepEqual(await samples.call('newChat'), { code: 'not_with_samples' });
-  assert.deepEqual(await samples.call('modelsWithClick'), { code: 'not_with_samples' });
+  assert.deepEqual(await samples.call('modelsWithClick'), {
+    code: 'not_with_samples',
+  });
 });
 
 test('the first call waits for an engine that starts', async (t) => {
@@ -657,7 +673,11 @@ test('the first call waits for an engine that starts', async (t) => {
   const { call, now } = await aChatApp(t, { start: () => started.promise });
   const engine = now.engine;
   now.engine = null;
-  const all = Promise.all([call('chats'), call('modelsWithClick'), call('running')]);
+  const all = Promise.all([
+    call('chats'),
+    call('modelsWithClick'),
+    call('running'),
+  ]);
   await new Promise((resolve) => setTimeout(resolve, 20));
   now.engine = engine;
   started.resolve(true);

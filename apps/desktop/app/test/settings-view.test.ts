@@ -475,8 +475,19 @@ test('only local Settings routes may request the engine', async (t) => {
     assert.deepEqual(await settings.ask('settings.startEngine'), refused);
   }
   assert.deepEqual(reached, []);
-  for (const part of ['models', 'lumen-memory', 'projects', 'datasets', 'data', 'history', 'profile']) {
+  for (const part of [
+    'models',
+    'lumen-memory',
+    'projects',
+    'datasets',
+    'data',
+    'history',
+    'profile',
+  ]) {
     settings.goTo('/settings/' + part);
-    assert.deepEqual(await settings.ask('settings.startEngine'), { ok: true, value: null });
+    assert.deepEqual(await settings.ask('settings.startEngine'), {
+      ok: true,
+      value: null,
+    });
   }
 });

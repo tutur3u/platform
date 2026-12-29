@@ -462,7 +462,10 @@ test('passive model metadata never discovers providers or opens a key', async (t
   assert.equal(value.providers[0].keys[0].state, 'saved');
   assert.equal(await call('models.state'), 'failed');
   assert.deepEqual(heard.map(({ url }) => url).sort(), [
-    '/api/keys', '/api/meta', '/api/mind/status', '/api/settings',
+    '/api/keys',
+    '/api/meta',
+    '/api/mind/status',
+    '/api/settings',
   ]);
   assert.deepEqual(now.windows, []);
   assert.equal(now.starts, 0);

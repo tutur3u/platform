@@ -252,8 +252,12 @@ export function createOwnPages(host: {
     async chatDemand() {
       const mine = epoch;
       if (!isFront && !isDrawn && shown) await promotion.promise;
-      return () => epoch === mine && isFront && !isBehind &&
-        state === 'open' && itemOf(next ?? place) === 'chat';
+      return () =>
+        epoch === mine &&
+        isFront &&
+        !isBehind &&
+        state === 'open' &&
+        itemOf(next ?? place) === 'chat';
     },
     setShown(is) {
       if (isFront && !is) leave();

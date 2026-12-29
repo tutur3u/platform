@@ -105,9 +105,18 @@ test('first Send resolves the current local choice without opening the menu', as
   app.choice.chosen = { provider: 'ollama', model: 'small' };
   const { chat, question, locale, seen } = await app.question();
   app.now.clicks = 1;
-  assert.ok((await app.call('ask', {
-    chat, question, locale, seen, resolve: true, picked: null,
-  }))?.value);
+  assert.ok(
+    (
+      await app.call('ask', {
+        chat,
+        question,
+        locale,
+        seen,
+        resolve: true,
+        picked: null,
+      })
+    )?.value
+  );
   assert.equal(app.sent().length, 1);
   assert.equal(JSON.parse(app.sent()[0]!.body).provider, 'ollama');
   assert.equal(app.now.asked.length, 0);
@@ -121,9 +130,17 @@ test('missing or disabled defaults never fall back to an online model', async (t
     app.choice.settings = settings;
     app.heard.length = 0;
     app.now.clicks = 1;
-    assert.deepEqual(await app.call('ask', {
-      chat, question, locale, seen, resolve: true, picked: null,
-    }), { code: 'place_changed' });
+    assert.deepEqual(
+      await app.call('ask', {
+        chat,
+        question,
+        locale,
+        seen,
+        resolve: true,
+        picked: null,
+      }),
+      { code: 'place_changed' }
+    );
     if (settings === off)
       assert.ok(!app.heard.some(({ url }) => url === '/api/models/choices'));
   }
@@ -138,9 +155,17 @@ test('a default changed during confirmation cancels the pending send', async (t)
   };
   const { chat, question, locale, seen } = await app.question();
   app.now.clicks = 1;
-  assert.deepEqual(await app.call('ask', {
-    chat, question, locale, seen, resolve: true, picked: null,
-  }), { code: 'place_changed' });
+  assert.deepEqual(
+    await app.call('ask', {
+      chat,
+      question,
+      locale,
+      seen,
+      resolve: true,
+      picked: null,
+    }),
+    { code: 'place_changed' }
+  );
   assert.equal(app.now.asked.length, 1);
   assert.deepEqual(app.sent(), []);
 });
@@ -167,9 +192,18 @@ test('resolved questions remember consent only for the same destination', async 
   const send = async () => {
     const { chat, question, locale, seen } = await app.question();
     app.now.clicks = 1;
-    assert.ok((await app.call('ask', {
-      chat, question, locale, seen, resolve: true, picked: null,
-    }))?.value);
+    assert.ok(
+      (
+        await app.call('ask', {
+          chat,
+          question,
+          locale,
+          seen,
+          resolve: true,
+          picked: null,
+        })
+      )?.value
+    );
   };
   app.choice.chosen = { provider: 'google', model: 'large' };
   await send();

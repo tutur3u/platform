@@ -61,7 +61,10 @@ export type Question = {
   seen: string;
   replace?: string;
 };
-export type CurrentQuestion = Omit<Question, 'provider' | 'model' | 'place' | 'search'> & {
+export type CurrentQuestion = Omit<
+  Question,
+  'provider' | 'model' | 'place' | 'search'
+> & {
   resolve: true;
   picked: Chosen | null;
 };

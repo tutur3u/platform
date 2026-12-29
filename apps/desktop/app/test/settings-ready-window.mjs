@@ -359,8 +359,12 @@ async function goThrough(window, signedIn) {
     );
     const changing = asked
       .slice(from)
-      .filter(({ name }) => !READS.has(name) && !privateReads.includes(name) &&
-        !(local && name === 'settings.startEngine'));
+      .filter(
+        ({ name }) =>
+          !READS.has(name) &&
+          !privateReads.includes(name) &&
+          !(local && name === 'settings.startEngine')
+      );
     const faults = [
       !it.first.hasContent && 'missing page-specific content',
       it.first.title !== it.wanted && 'never opens',
@@ -412,8 +416,14 @@ async function goThrough(window, signedIn) {
     const small = await view.webContents.capturePage();
     assert(!small.isEmpty());
     writeFileSync(join(out, file + '-narrow.png'), small.toPNG());
-    if (await run("!!document.querySelector('[data-page][data-settings-id=models]')")) {
-      assert.ok(await run("!!document.querySelector('[data-page] #models-keys')"));
+    if (
+      await run(
+        "!!document.querySelector('[data-page][data-settings-id=models]')"
+      )
+    ) {
+      assert.ok(
+        await run("!!document.querySelector('[data-page] #models-keys')")
+      );
       assert.ok(asked.some(({ name }) => name === 'models.local'));
       assert.ok(!asked.some(({ name }) => name === 'models.state'));
       const target =
@@ -481,18 +491,41 @@ async function stopped(window, part) {
     ),
     'all stopped Settings pages mounted'
   );
-  const read = part === 'models' ? 'models.local' :
-    part === 'lumen-memory' ? 'memoryPreferences.learning' : 'lumenSettings.' + part;
-  assert.ok(await until(() => asked.some(({ name }) => name === read), 2500), part);
+  const read =
+    part === 'models'
+      ? 'models.local'
+      : part === 'lumen-memory'
+        ? 'memoryPreferences.learning'
+        : 'lumenSettings.' + part;
+  assert.ok(
+    await until(() => asked.some(({ name }) => name === read), 2500),
+    part
+  );
   const starts = asked.filter(({ name }) => name === 'settings.startEngine');
   assert.equal(starts.length, 1, part);
-  assert.ok(asked.indexOf(starts[0]) < asked.findIndex(({ name }) => name === read));
+  assert.ok(
+    asked.indexOf(starts[0]) < asked.findIndex(({ name }) => name === read)
+  );
   assert.ok(!asked.some(({ name }) => name === 'models.state'));
-  assert.ok(!asked.some(({ name }) => privateReads.includes(name) && name !== read));
-  assert.ok(await until(() => run(
-    "!!document.querySelector('[data-page] " + indicators[part] + "') && !document.querySelector('[data-page] [role=alert]')"
-  ), 2500), part);
-  writeFileSync(join(out, 'stopped-' + part + '.png'), (await view.webContents.capturePage()).toPNG());
+  assert.ok(
+    !asked.some(({ name }) => privateReads.includes(name) && name !== read)
+  );
+  assert.ok(
+    await until(
+      () =>
+        run(
+          "!!document.querySelector('[data-page] " +
+            indicators[part] +
+            "') && !document.querySelector('[data-page] [role=alert]')"
+        ),
+      2500
+    ),
+    part
+  );
+  writeFileSync(
+    join(out, 'stopped-' + part + '.png'),
+    (await view.webContents.capturePage()).toPNG()
+  );
   window.contentView.removeChildView(view);
   settings.close();
 }
@@ -505,7 +538,15 @@ app
     const window = new BaseWindow({ width: 1280, height: 860, show: true });
     window.setContentSize(1280, 860);
     for (const signedIn of [true, false]) await goThrough(window, signedIn);
-    for (const part of ['models', 'projects', 'datasets', 'history', 'profile', 'data', 'lumen-memory'])
+    for (const part of [
+      'models',
+      'projects',
+      'datasets',
+      'history',
+      'profile',
+      'data',
+      'lumen-memory',
+    ])
       await stopped(window, part);
     window.destroy();
     console.log(red ? `RESULT RED ${red}` : 'RESULT GREEN');

@@ -411,12 +411,15 @@ test('Chat returns from Settings before the old start finishes', async () => {
   const entered = Promise.withResolvers<void>();
   const end = Promise.withResolvers<void>();
   let attempts = 0;
-  const result = pages.startForChat(() => true, async (live) => {
-    attempts++;
-    entered.resolve();
-    await end.promise;
-    return live();
-  });
+  const result = pages.startForChat(
+    () => true,
+    async (live) => {
+      attempts++;
+      entered.resolve();
+      await end.promise;
+      return live();
+    }
+  );
   await entered.promise;
   pages.setBehind(true);
   pages.setBehind(false);
@@ -433,16 +436,19 @@ test('minimizing retires a pending start and restoring permits one renewal', asy
   pages.setShown?.(true);
   let visible = true;
   let attempts = 0;
-  const result = await pages.startForChat(() => visible, async (active) => {
-    if (++attempts === 1) {
-      visible = false;
-      assert.equal(active(), false);
-      visible = true;
-      assert.equal(active(), false);
-      return false;
+  const result = await pages.startForChat(
+    () => visible,
+    async (active) => {
+      if (++attempts === 1) {
+        visible = false;
+        assert.equal(active(), false);
+        visible = true;
+        assert.equal(active(), false);
+        return false;
+      }
+      return active();
     }
-    return active();
-  });
+  );
   assert.equal(result, true);
   assert.equal(attempts, 2);
   await pages.close();
