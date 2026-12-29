@@ -23,6 +23,7 @@ import { APP_TREE, assertSource } from './source-pin.mjs';
 import { newsFor } from './changes.mjs';
 import { buildFor, LISTS, PUBLIC, requestFrom } from './contract.mjs';
 import { engine } from './engine-pin.mjs';
+import { startupFixtures } from './startup-fixtures.mjs';
 import { assertOff, assertSafeguards } from './safeguards.mjs';
 
 const APP = 'apps/desktop/app';
@@ -52,6 +53,7 @@ const NAMES = [
 
 /** Each text on the left stands exactly once in its file. */
 const CHANGES = {
+  ...startupFixtures(APP),
   ...newsOf('stable'),
   [`${APP}/src/main/main.ts`]: [
     [

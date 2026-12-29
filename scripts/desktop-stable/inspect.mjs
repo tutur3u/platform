@@ -35,6 +35,7 @@ import {
   TEAM,
 } from '../desktop-nightly/signature.mjs';
 import { buildFor, LISTS, PUBLIC } from './contract.mjs';
+import { verifyArchive, verifyEngine, noticeHash } from './licences.mjs';
 import { engine } from './engine-pin.mjs';
 import { assertProvenance } from './source-pin.mjs';
 import { assertStamped } from './news.mjs';
@@ -103,14 +104,16 @@ export async function inspect(app, { version, source }, stage) {
   const path = join(app, 'Contents/Resources/app.asar');
   const archive = await readFile(path);
   assertArchive(archive, source, await archiveFiles(path));
+  verifyArchive(archive);
   const at = archive.indexOf('export const BUILT = ');
   assertStamped(archive.toString('utf8', at, at + 400), version);
   await assertFuses(app);
   if (stage === 'built') return assertFilesWithoutEngine(app);
   await assertFiles(app);
+  const engineHash = verifyEngine(join(app, ENGINE));
   if (stage === 'whole') {
     // Signing changes the file, so its sum is known only before that.
-    if (sha256(await readFile(join(app, ENGINE))) !== engine.sha256)
+    if (engineHash !== engine.sha256)
       throw new Error('This is not the pinned engine of Lumen');
     return assertEntitlementsFile();
   }
@@ -130,6 +133,8 @@ export async function inspect(app, { version, source }, stage) {
   }
   console.log(
     JSON.stringify({
+      signed_engine_sha256: engineHash,
+      notice_text_sha256: noticeHash,
       commit: info.TuturuuuSourceCommit,
       appTree: info.TuturuuuAppTree,
       version: info.CFBundleShortVersionString,
