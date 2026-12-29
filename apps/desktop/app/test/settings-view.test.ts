@@ -58,11 +58,14 @@ const NAMES = [
   'settings.profile',
   'settings.startEngine',
   ...['settings.facts', 'settings.close', 'settings.go', 'settings.check'],
+  ...['settings.updateAuto', 'settings.updateWhen', 'settings.install'],
+  ...['settings.channel', 'settings.export'],
+  ...['settings.retry', 'settings.accept'],
   ...['choices.state', 'choices.load', 'choices.set'],
   ...['appLock', 'changeAppLock', 'lockNow'],
   ...['notices.state', 'notices.load', 'notices.set'],
   ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
-  ...['models.state', 'models.turnOn', 'models.choose'],
+  ...['models.local', 'models.state', 'models.turnOn', 'models.choose'],
   ...['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
   ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
   ...['keys.add', 'keys.use', 'keys.rename', 'keys.remove'],
@@ -139,7 +142,7 @@ async function aView(
 test('Settings reaches exactly the names that are written out for it', async (t) => {
   assert.deepEqual([...SETTINGS].sort(), [...NAMES].sort());
   const { calls, reached } = theCalls();
-  const settings = await aView(t, 'settings', calls);
+  const settings = await aView(t, 'settings', calls, '/settings/models');
   for (const name of [...NAMES, ...OTHERS]) {
     settings.press();
     const answer = await settings.ask(name);
@@ -462,4 +465,29 @@ test('Settings profile returns only the current name and email, never a late ans
   };
   assert.equal((await ask()).ok, false);
   assert.equal(requests, 3);
+});
+
+test('only local Settings routes may request the engine', async (t) => {
+  const { calls, reached } = theCalls();
+  const settings = await aView(t, 'settings', calls);
+  for (const part of ['about', 'chat-display', 'models-extra', 'shortcuts']) {
+    settings.goTo('/settings/' + part);
+    assert.deepEqual(await settings.ask('settings.startEngine'), refused);
+  }
+  assert.deepEqual(reached, []);
+  for (const part of [
+    'models',
+    'lumen-memory',
+    'projects',
+    'datasets',
+    'data',
+    'history',
+    'profile',
+  ]) {
+    settings.goTo('/settings/' + part);
+    assert.deepEqual(await settings.ask('settings.startEngine'), {
+      ok: true,
+      value: null,
+    });
+  }
 });

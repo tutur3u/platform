@@ -13,8 +13,9 @@ Use exact-head CI for builds; do not run builds or build-triggering setup locall
 Read `references/merge-procedure.md` for Required Gates, native asynchronous continuation, and
 failure recovery when preparing a merge or sync. You may create remote work
 branches without asking. Follow the branch ownership, review and cleanup rules
-in the root `AGENTS.md`. On `tutur3u/platform`, land changes to `main` through
-reviewed squash PRs. Use the [stack procedure](../../../../apps/docs/build/development-tools/stacked-pull-requests.mdx#merge-a-verified-prefix)
+in the root `AGENTS.md`. For routine changes, follow
+[landing on main](../../../../apps/docs/build/development-tools/git-guard.mdx#landing-on-main).
+For PRs, retain independent review and squash merging. Use the [stack procedure](../../../../apps/docs/build/development-tools/stacked-pull-requests.mdx#merge-a-verified-prefix)
 for native stacks. Verify every layer in the authorized contiguous prefix and
 recheck membership, bases and heads immediately before submission. For manual
 chains, squash the parent first, then verify the retargeted child diff and

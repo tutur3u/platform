@@ -50,6 +50,7 @@ const PUBLISH = new RegExp(
     '\\$\\{\\{\\s*secrets\\.',
     'secrets:\\s*inherit',
     'void-cf-publisher',
+    'cf-dry-worker\\.mjs',
     'serving-workers?\\b',
     'wave1-native-production',
     'satellite-workers-production',
@@ -71,7 +72,8 @@ const workflow = (app) => `.github/workflows/${app}-cloudflare.yaml`;
 
 // Hive validates its restored artifact offline. Exempt exactly one complete
 // line in that workflow. Keep scanning every other command and credential.
-const HIVE_DRY_RUN = `          bun x --no-install ${LEGACY} deploy --dry-run --config "$EMITTED_CONFIG" --outdir "$RUNNER_TEMP/hive-restored-dry-run"`;
+const HIVE_DRY_RUN =
+  '          node scripts/ci/cf-dry-worker.mjs --dry-run void "$EMITTED_CONFIG" "$RUNNER_TEMP/hive-restored-dry-run" "$SOURCE_SHA"';
 function publicationSource(file, text) {
   if (file !== workflow('hive')) return text;
   const lines = text.split('\n');
@@ -82,6 +84,7 @@ function publicationSource(file, text) {
 
 test('only one exact offline Hive validation command is exempt', () => {
   const scan = (text) => publicationSource(workflow('hive'), text);
+  assert.ok(read(workflow('hive')).split('\n').includes(HIVE_DRY_RUN));
   assert.doesNotMatch(scan(HIVE_DRY_RUN), PUBLISH);
   assert.match(publicationSource(workflow('mind'), HIVE_DRY_RUN), PUBLISH);
   for (const command of [

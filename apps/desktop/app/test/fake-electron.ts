@@ -435,7 +435,10 @@ export const screen = {
   getAllDisplays: () => [screen.getPrimaryDisplay()],
 };
 /** No update is there. */
-export const net = { fetch: async () => ({ ok: false }) };
+export const net = {
+  fetch: async () => ({ ok: false }),
+  isOnline: () => true,
+};
 export const powerMonitor = Object.assign(new EventEmitter(), {
   getSystemIdleTime: () => seen.idle,
 });
@@ -543,6 +546,7 @@ export const website = Object.assign(new EventEmitter(), {
 export const autoUpdater = Object.assign(new EventEmitter(), {
   setFeedURL() {},
   checkForUpdates() {},
+  quitAndInstall() {},
 });
 class FakeMenu {
   readonly items: Electron.MenuItemConstructorOptions[];

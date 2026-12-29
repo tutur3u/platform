@@ -349,6 +349,19 @@
     ]
   },
   {
+    "scope": "Mail message listing, draft ownership, attachments and sending.",
+    "reviewer": "independent reviewer (Mail messages route)",
+    "reviewed": "2026-12-29",
+    "review_by": "2027-01-22",
+    "files": [
+      "4e8cc97474268dee3f50f1ebb4482acf1bea98b45726ca66f356fcec1502788d  apps/mail/src/lib/mail/repository/attachments.ts",
+      "d08413ba4725316e9782a30179577c23ae1be2409981bb66bbec001e96488498  apps/mail/src/lib/mail/repository/drafts.ts",
+      "eb28a77513e37f502a1a558ff1b8a61c71aa003b3bdee21cd0253013645dad27  apps/mail/src/lib/mail/repository/messages.ts",
+      "2fa6cd02c0f642020c77bb44f811ef2f054b69c552dd1cbf2ee62a4f50a7830b  apps/mail/src/lib/mail/repository/search.ts",
+      "1205370c22fcecbf0cefc0394b38b5c566c0b5eb53fd778d6e06feac0b76c5ae  apps/mail/src/lib/mail/repository/send.ts"
+    ]
+  },
+  {
     "scope": "Authorization delegated by Mail, Tasks, SSO and AI routes.",
     "reviewer": "independent reviewer (route permissions)",
     "reviewed": "2026-12-29",

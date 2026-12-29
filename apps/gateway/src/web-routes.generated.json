@@ -3077,7 +3077,22 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/send"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/withdraw"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/drafts/[draftId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/recipients"
     },
     {
       "family": "api-core",
@@ -3087,7 +3102,22 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/classes/[classId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/classes"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/comments"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/daily/[postId]"
     },
     {
       "family": "api-core",
@@ -3118,6 +3148,26 @@
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/publish"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/reports/send"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/reports/status"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/withdraw"
     },
     {
       "family": "api-core",

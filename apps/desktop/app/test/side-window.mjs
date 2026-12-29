@@ -64,6 +64,7 @@ async function run() {
   const window = new BaseWindow({ width: 256, height: 640, show: false });
   let frame;
   const heard = [];
+  const hints = [];
   const owner = {
     isNumbered: false,
     ask() {},
@@ -82,6 +83,7 @@ async function run() {
     press: (name) => name === 'back' && frame.back(),
     profile() {},
     hover() {},
+    hint: (text) => hints.push(text),
   });
   const page = bar.view.webContents;
   const done = new Promise((resolve) => page.once('did-finish-load', resolve));
@@ -151,21 +153,22 @@ async function run() {
       const search = box('.search');
       const fold = box('.fold');
       return {
-        gap: search.left - library.right,
-        offset: search.top + search.height / 2 - library.top - library.height / 2,
+        gap: search.top - library.bottom,
+        offset: search.left + search.width / 2 - library.left - library.width / 2,
+        line: getComputedStyle(document.querySelector('.workspace')).borderBottomWidth,
         fold: [fold.left, fold.top, fold.right],
       };
     })()`);
-    assert.ok(layout.gap >= 0 && Math.abs(layout.offset) < 0.1);
-    assert.deepEqual(layout.fold, [80, 10, 112]);
+    // The library stands in the middle over the search, with a line below both.
+    assert.ok(layout.gap >= 0 && Math.abs(layout.offset) < 0.6);
+    assert.equal(layout.line, '1px');
+    assert.deepEqual(layout.fold, folded ? [80, 10, 112] : [211, 10, 243]);
+    hints.length = 0;
     await ask(
       "document.querySelector('.search').blur(); document.querySelector('.search').focus()"
     );
-    assert.equal(await seen('.hint'), 1);
-    assert.equal(
-      await ask("document.querySelector('.hint').textContent"),
-      'Search ⌘K'
-    );
+    await sleep(60);
+    assert.equal(hints.at(-1), 'Search ⌘K');
     assert.equal(await seen('[data-press=fold]'), 1);
     assert.equal(await seen('[data-press=auto]'), 0);
     assert.equal(

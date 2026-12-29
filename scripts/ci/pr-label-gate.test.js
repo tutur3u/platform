@@ -42,7 +42,7 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // devbox-control workflows; app sources and cf parity paths are unchanged.
 // The fifteen satellite Cloudflare workflows carry no packages/vercel path
 // filter; their other trigger inputs are unchanged.
-// Test ignores docs-only and apps/mobile-only pushes; PRs stay unfiltered.
+// Test and Types require unfiltered landing pushes, including mobile and docs.
 // Report-only E2E workflows do not run on main pushes and schedule off-peak.
 // Mastermind gains release/source_sha dispatch inputs for main releases.
 // Worlds gains release/source_sha dispatch inputs for main releases and
@@ -75,7 +75,8 @@ const PROTECTED_TRIGGERS = {
   'desktop-canary-rehearsal.yaml': '44136fa355b3678a',
   // Push paths include packages/edufest-ops; other protected trigger fields stay fixed.
   'cron-control-cloudflare.yaml': 'ca58363e3f7ebf84',
-  'deploy-coordinator-cloudflare.yaml': '74b9141acabec63e',
+  // Emergency recovery names the released commit separately from the run.
+  'deploy-coordinator-cloudflare.yaml': 'b81b18482f33c3d6',
   'desktop-beta.yaml': '895c7f304c8900a7',
   'devbox-control-cloudflare.yaml': '4abd0fecf963090f',
   'discord-python-ci.yml': 'df10679b45d420bb',
@@ -134,7 +135,7 @@ const PROTECTED_TRIGGERS = {
   'track-cloudflare.yaml': 'cb20237cc8c40cf7',
   'tsrs-shadow.yaml': '0b7a9bf95294a1fd',
   'turbo-cache-cloudflare.yaml': '68a12787010633bf',
-  'turbo-unit-tests.yaml': 'b8549f1768b0ff2e',
+  'turbo-unit-tests.yaml': '47acd08d33c6cf4c',
   'tutoring-absence-credit-contract.yaml': 'dcdf021ce274732c',
   'tutoring-teacher-hours-contract.yaml': '6353ff19338132f6',
   'type-check.yaml': '47acd08d33c6cf4c',
@@ -173,10 +174,17 @@ const EXTRA_PROTECTED_INPUTS = {
   // main, which the pull-request trigger never sees.
   'api-worker.yaml': ['apps/web/src/app/api/**'],
   'cms-cloudflare.yaml': ['scripts/ci/cms-cutover-smoke.mjs'],
+  'colab-cloudflare.yaml': [
+    ...PUBLICATION_INPUTS,
+    'scripts/ci/cf-dry-worker.mjs',
+  ],
   'contacts-cloudflare.yaml': ['scripts/ci/contacts-native-artifact.test.py'],
   'coordination-cloudflare.yaml': PUBLICATION_INPUTS,
   'cron-control-cloudflare.yaml': PUBLICATION_INPUTS,
-  'deploy-coordinator-cloudflare.yaml': PUBLICATION_INPUTS,
+  'deploy-coordinator-cloudflare.yaml': [
+    ...PUBLICATION_INPUTS,
+    'scripts/ci/coordinator-source.mjs',
+  ],
   'devbox-control-cloudflare.yaml': PUBLICATION_INPUTS,
   'external-internal-packages.yaml': [
     'scripts/turbo-local.js',
@@ -563,7 +571,9 @@ function assertProtectedPush(file, push) {
   assert.equal(push['branches-ignore'], undefined, file);
   for (const branch of push.branches) {
     assert.ok(
-      ['main', 'production', 'release-please--branches--**'].includes(branch),
+      ['main', 'production', 'release-please--branches--**'].includes(branch) ||
+        (branch === 'land/**' &&
+          ['turbo-unit-tests.yaml', 'type-check.yaml'].includes(file)),
       `${file}: ${branch} admits feature-branch pushes outside PR admission`
     );
   }
@@ -579,6 +589,7 @@ test('heavy workflows cannot start feature-branch push builds', () => {
     undefined,
     ['**'],
     ['main', 'feature/**'],
+    ['main', 'land/**'],
     ['main', '!production'],
   ]) {
     assert.throws(() =>
@@ -606,7 +617,9 @@ test('reported build push selectors preserve protected refs and release branches
   ]) {
     assert.deepEqual(
       events(workflows[file]).push.branches,
-      ['main', 'release-please--branches--**'],
+      file === 'oxc-check.yaml'
+        ? ['main', 'release-please--branches--**']
+        : ['main', 'release-please--branches--**', 'land/**'],
       file
     );
   }

@@ -84,6 +84,7 @@ type ReleaseRow = {
   kind: 'report' | 'attempt' | 'metric' | 'invoice';
   sourceId: string;
   digest: string;
+  version: number;
   publishedAt: string;
   revokedAt: string | null;
 };
@@ -204,6 +205,8 @@ function createSyntheticPortalStore() {
             : 'published';
       return {
         ...item,
+        sourceDigest: item.digest,
+        digest: sha256Json([item.digest, fam.verifiedAt, rel?.version ?? null]),
         result: item.kind === 'report' ? sources.report.result : null,
         feedback: item.kind === 'report' ? sources.report.feedback : null,
         invoice_created_at:
@@ -246,16 +249,21 @@ function createSyntheticPortalStore() {
         }
         fam.verificationId =
           fam.linkId === linkIdA ? verificationIdA : verificationIdB;
-        fam.verifiedAt = ts;
+        fam.verifiedAt = new Date(Date.parse(ts) + ++seq).toISOString();
         fam.revokedAt = null;
         return { data: fam.verificationId, error: null };
       }
-      case 'staff_parent_portal_preview_details': {
+      case 'staff_parent_portal_preview_details':
+      case 'staff_parent_portal_preview_checked': {
         const items = currentPreview(String(args.p_verification_id));
         if (!items) return { data: null, error: { code: 'P0002' } };
-        return { data: items, error: null };
+        return {
+          data: items.map(({ sourceDigest: _sourceDigest, ...item }) => item),
+          error: null,
+        };
       }
-      case 'staff_parent_portal_publish': {
+      case 'staff_parent_portal_publish':
+      case 'staff_parent_portal_publish_checked': {
         const vid = String(args.p_verification_id);
         const items = currentPreview(vid);
         if (!items) return { data: null, error: { code: 'P0002' } };
@@ -277,7 +285,9 @@ function createSyntheticPortalStore() {
           if (src.digest !== req.digest) {
             return { data: null, error: { code: '40001' } };
           }
-          if (src.release_state !== 'published') staged.push(req);
+          if (src.release_state !== 'published') {
+            staged.push({ ...req, digest: src.sourceDigest });
+          }
         }
         for (const req of staged) {
           const existing = releases.find(
@@ -287,6 +297,7 @@ function createSyntheticPortalStore() {
               r.sourceId === req.id
           );
           if (existing) {
+            existing.version = ++seq;
             existing.digest = req.digest;
             existing.publishedAt = ts;
             existing.revokedAt = null;
@@ -295,6 +306,7 @@ function createSyntheticPortalStore() {
             releases.push({
               id: `8a000000-0000-4000-8000-${String(seq).padStart(12, '0')}`,
               verificationId: vid,
+              version: seq,
               kind: req.kind,
               sourceId: req.id,
               digest: req.digest,
@@ -305,6 +317,26 @@ function createSyntheticPortalStore() {
         }
         return { data: staged.length, error: null };
       }
+      case 'staff_parent_portal_within': {
+        const items = args.p_items as {
+          releaseId: string;
+          allowedKinds: string[];
+        }[];
+        return {
+          data:
+            items.length > 0 &&
+            items.every((item) =>
+              releases.some(
+                (r) =>
+                  r.id === item.releaseId &&
+                  r.verificationId === args.p_verification_id &&
+                  !r.revokedAt &&
+                  item.allowedKinds.includes(r.kind)
+              )
+            ),
+          error: null,
+        };
+      }
       case 'staff_parent_portal_revoke_release': {
         const rel = releases.find(
           (r) =>
@@ -313,6 +345,7 @@ function createSyntheticPortalStore() {
             !r.revokedAt
         );
         if (!rel) return { data: null, error: { code: 'P0002' } };
+        rel.version = ++seq;
         rel.revokedAt = ts;
         return { data: null, error: null };
       }
@@ -324,6 +357,7 @@ function createSyntheticPortalStore() {
         fam.revokedAt = ts;
         for (const rel of releases) {
           if (rel.verificationId === fam.verificationId && !rel.revokedAt) {
+            rel.version = ++seq;
             rel.revokedAt = ts;
           }
         }
@@ -425,6 +459,7 @@ describe('EASY staff + parent combined HTTP lifecycle', () => {
           'view_users_private_info',
           'view_invoices',
           'view_user_groups_reports',
+          'send_user_group_report_emails',
           'view_user_groups_scores',
         ].includes(p),
     });
@@ -623,6 +658,24 @@ describe('EASY staff + parent combined HTTP lifecycle', () => {
       { releaseId: invoiceChanged.release_id }
     );
     expect(withdraw.status).toBe(200);
+    // Same invoice, same amount. Only the release version changed.
+    const lostReplyRetry = await staffCall(
+      { type: 'publish', verificationId: verificationIdA },
+      store.rpc,
+      {
+        items: [
+          { kind: 'invoice', id: invoiceId, digest: invoiceChanged.digest },
+        ],
+      }
+    );
+    expect(lostReplyRetry.status).toBe(409);
+    expect(await lostReplyRetry.json()).toEqual({ error: 'preview_stale' });
+    const missing = await staffCall(
+      { type: 'publish', verificationId: verificationIdA },
+      store.rpc,
+      { items: [{ kind: 'invoice', id: invoiceId }] }
+    );
+    expect(missing.status).toBe(400);
     const afterWithdraw = await (
       await getParentChild(parentRequest(`/${verificationIdA}`), {
         params: Promise.resolve({ childId: verificationIdA }),
@@ -655,6 +708,16 @@ describe('EASY staff + parent combined HTTP lifecycle', () => {
       (await staffCall({ type: 'verify' }, store.rpc, { linkId: linkIdA }))
         .status
     ).toBe(201);
+    const report = preview1.items.find(
+      (i: { kind: string }) => i.kind === 'report'
+    );
+    const oldConsent = await staffCall(
+      { type: 'publish', verificationId: verificationIdA },
+      store.rpc,
+      { items: [{ kind: 'report', id: reportId, digest: report.digest }] }
+    );
+    expect(oldConsent.status).toBe(409);
+    expect(await oldConsent.json()).toEqual({ error: 'preview_stale' });
     const afterReverify = await (
       await getParentChild(parentRequest(`/${verificationIdA}`), {
         params: Promise.resolve({ childId: verificationIdA }),

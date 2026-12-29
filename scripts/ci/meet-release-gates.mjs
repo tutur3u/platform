@@ -140,9 +140,17 @@ const succeeded = (entry) =>
  * deployment markers for supabase-production.yaml on the production ref).
  */
 export async function productionMigrationMarker(readJson) {
-  const deployments = await readJson(
-    `${API}/deployments?environment=${MIGRATION_MARKER.environment}&per_page=100`
-  );
+  const queries = productionMigrationQueries();
+  let step = queries.next();
+  while (!step.done) step = queries.next(await readJson(step.value));
+  return step.value;
+}
+
+// Meet reads asynchronously and the pinned publisher uses synchronous gh
+// calls. Yield URLs so both use exactly the same selection and provenance.
+export function* productionMigrationQueries() {
+  const deployments =
+    yield `${API}/deployments?environment=${MIGRATION_MARKER.environment}&per_page=100`;
   if (!Array.isArray(deployments)) stop('MEET_RELEASE_CI_RESPONSE');
   for (const deployment of deployments) {
     let payload = deployment?.payload;
@@ -161,14 +169,12 @@ export async function productionMigrationMarker(readJson) {
       !Number.isSafeInteger(deployment.id)
     )
       continue;
-    const statuses = await readJson(
-      `${API}/deployments/${deployment.id}/statuses`
-    );
+    const statuses = yield `${API}/deployments/${deployment.id}/statuses`;
     if (!Array.isArray(statuses) || statuses[0]?.state !== 'success') continue;
     // The newest success is the marker. It must carry the producer's
     // provenance; a lookalike stops the release rather than falling through
     // to an older marker.
-    await verifyMarkerProvenance(deployment, statuses[0], payload, readJson);
+    yield* verifyMarkerProvenance(deployment, statuses[0], payload);
     return { id: deployment.id, sha: deployment.sha };
   }
   return stop('MEET_RELEASE_MIGRATION_MARKER_MISSING');
@@ -191,7 +197,7 @@ const MARKER_STEPS = [
  * deployment is shaped like the recorder's and that the named run executed
  * both the migration and the recording step successfully.
  */
-async function verifyMarkerProvenance(deployment, status, payload, readJson) {
+function* verifyMarkerProvenance(deployment, status, payload) {
   const refuse = (reason) =>
     stop('MEET_RELEASE_MIGRATION_MARKER_UNTRUSTED', {
       marker: deployment.sha,
@@ -227,7 +233,7 @@ async function verifyMarkerProvenance(deployment, status, payload, readJson) {
     status.log_url !== `https://github.com/${REPOSITORY}/actions/runs/${run}`
   )
     refuse('status');
-  const runInfo = await readJson(`${API}/actions/runs/${run}`);
+  const runInfo = yield `${API}/actions/runs/${run}`;
   // The marker keeps its production label when dispatched from main.
   // Bind this producer to the exact commit and original attempt while
   // retaining the historical completion and production dispatch paths.
@@ -259,9 +265,8 @@ async function verifyMarkerProvenance(deployment, status, payload, readJson) {
     runInfo.head_repository?.full_name !== REPOSITORY
   )
     refuse('run');
-  const jobs = await readJson(
-    `${API}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`
-  );
+  const jobs =
+    yield `${API}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`;
   const executed = Array.isArray(jobs?.jobs)
     ? jobs.jobs.filter((job) => job.name === 'Migrate production database')
     : [];

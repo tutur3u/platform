@@ -4,6 +4,7 @@ import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
 import { settingsTable } from '../src/main/settings/table.ts';
+import type { UpdateControl } from '../src/main/updates/control.ts';
 import { TIMES } from '../src/shared/lock.ts';
 import { CHANGES } from '../src/shared/news/changes.ts';
 import { type AppFacts, LUMEN_PAGES } from '../src/shared/settings.ts';
@@ -17,11 +18,26 @@ const notAllowed = { ok: false, why: 'not-allowed' };
 
 function theTable(isOpen = () => true) {
   const done: unknown[] = [];
+  const updates = {
+    check: () => done.push('check') > 0,
+    auto: (on: unknown) => done.push({ on }) > 0 && typeof on === 'boolean',
+    when: (when: unknown) => done.push({ when }) > 0 && when === 'ask',
+    retry: () => done.push('retry') > 0,
+    accept: (version: unknown) =>
+      done.push({ version }) > 0 && version === '1.0.2',
+    install: async () => done.push('install') > 0,
+    async open(to: unknown) {
+      done.push({ to });
+      if (to !== 'stable') throw new Error('not here');
+      return false;
+    },
+  } as unknown as UpdateControl;
   const table = settingsTable({
     facts: () => ({ version: '1.0.1' }) as AppFacts,
     close: () => void done.push('close'),
     go: (way) => void done.push(way),
-    checkForUpdate: () => void done.push('check'),
+    updates: () => updates,
+    exportCopy: () => void done.push('export'),
   });
   return { calls: createOwnCalls([table], isOpen), done };
 }
@@ -101,6 +117,36 @@ test('it closes and reads without a click, and looks for updates with one', asyn
   assert.deepEqual(done, ['check']);
   await later();
   assert.deepEqual(done, ['check', 'close']);
+});
+
+test('updates change only after a click, with exactly one known value', async () => {
+  const { calls, done } = theTable();
+  const asked: [string, unknown, unknown, unknown?][] = [
+    ['settings.updateAuto', { on: false }, { on: false }],
+    ['settings.updateWhen', { when: 'ask' }, { when: 'ask' }],
+    ['settings.install', {}, 'install'],
+    ['settings.retry', {}, 'retry'],
+    ['settings.accept', { version: '1.0.2' }, { version: '1.0.2' }],
+    ['settings.export', {}, 'export'],
+    // The person said no to the box of the app, which is no fault.
+    ['settings.channel', { to: 'stable' }, { to: 'stable' }],
+  ];
+  for (const [name, value, reached] of asked) {
+    assert.deepEqual(await calls(name, value, notClicked), failed, name);
+    assert.deepEqual(done, []);
+    assert.deepEqual(await calls(name, value, clicked), fine, name);
+    assert.deepEqual(done.splice(0), [reached]);
+  }
+  for (const [name, value] of [
+    ['settings.updateAuto', { on: 'yes' }],
+    ['settings.updateAuto', { on: true, when: 'idle' }],
+    ['settings.updateWhen', null],
+    ['settings.accept', {}],
+    ['settings.accept', { version: '1.0.3' }],
+    ['settings.channel', { to: 'dev' }],
+    ['settings.channel', { to: 'stable', url: 'https://example.com' }],
+  ] as const)
+    assert.deepEqual(await calls(name, value, clicked), failed);
 });
 
 test('every change that leads somewhere leads to a place that Settings knows', () => {

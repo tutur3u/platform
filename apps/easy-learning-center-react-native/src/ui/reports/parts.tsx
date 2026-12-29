@@ -38,7 +38,12 @@ export function AttendanceStatusText(props: { status: AttendanceStatus }) {
 export const doneKey = (completed: boolean | null): StringKey =>
   completed === null ? 'notChecked' : completed ? 'done' : 'notDone';
 
-export function DoneStatus({ completed }: { completed: boolean | null }) {
+export function DoneStatus(props: {
+  completed: boolean | null;
+  /** What is done, where the page does not already say. */
+  label?: string;
+}) {
+  const { completed } = props;
   const { t } = useStrings();
   const { colors } = useBrandTheme();
   return (
@@ -50,7 +55,7 @@ export function DoneStatus({ completed }: { completed: boolean | null }) {
             ? 'check-circle'
             : 'radio-button-unchecked'
       }
-      label={t(doneKey(completed))}
+      label={props.label ?? t(doneKey(completed))}
       color={
         completed === null
           ? colors.onSurfaceVariant

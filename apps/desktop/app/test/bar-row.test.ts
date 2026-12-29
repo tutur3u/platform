@@ -14,28 +14,35 @@ const CODE = stripTypeScriptTypes(text.slice(START.length));
 const pageOf = (locale: string) =>
   decodeURIComponent(barPageUrl(stringsFor(locale), locale, false));
 
-/** The hint that the sidebar's own script gives a button under the pointer. */
-function hintOf(press: string, name: string) {
-  const tip = { hidden: true, textContent: '', style: {}, offsetHeight: 20 };
-  const span = { textContent: name, offsetParent: {}, scrollWidth: 1 };
+/** The hint that the sidebar's own script asks for with a button under the pointer. */
+function hintOf(press: string, name: string, isCut = false) {
+  const span = {
+    ...{ textContent: name, offsetParent: {} },
+    ...{ scrollWidth: isCut ? 9 : 1, clientWidth: 1 },
+  };
+  const at = { x: 8, y: 20, width: 28, height: 28 };
+  let hint: unknown = null;
   class Element {
     title = '';
     dataset = { press };
-    closest = () => this;
-    querySelectorAll = () => [{ ...span, clientWidth: 1 }];
-    matches = (selector: string) =>
-      selector === '[data-app], .library' && press === 'library';
-    getBoundingClientRect = () => ({ top: 20, bottom: 48 });
-    querySelector = () => span;
+    // The search has its name only for a screen reader.
+    ariaLabel = press === 'search' ? name : null;
+    closest = (selector: string) => (selector === 'button' ? this : null);
+    querySelectorAll = () => (press === 'search' ? [] : [span]);
+    matches = () => false;
+    getBoundingClientRect = () => ({ toJSON: () => at });
   }
   const button = new Element();
   let hear: (event: null, state: object) => void = () => assert.fail();
   let point: (event: object) => void = () => assert.fail();
   runInNewContext(CODE, {
     Element,
-    innerHeight: 600,
     ipcRenderer: {
-      send: () => {},
+      send: (channel: string, text: unknown, place: unknown) => {
+        if (channel !== 'bar:hint') return;
+        hint = text;
+        if (text !== null) assert.equal(place, at);
+      },
       on: (channel: string, run: typeof hear) => {
         if (channel === 'bar:state') hear = run;
       },
@@ -45,7 +52,7 @@ function hintOf(press: string, name: string) {
     },
     document: {
       documentElement: { style: {}, dataset: {} },
-      querySelector: (selector: string) => (selector === '.hint' ? tip : null),
+      querySelector: () => null,
       querySelectorAll: () => [],
     },
   });
@@ -53,7 +60,7 @@ function hintOf(press: string, name: string) {
     hear(null, { active: null, look: {}, folded });
     point({ target: button });
     assert.equal(button.title, '');
-    return tip.hidden ? '' : tip.textContent;
+    return hint ?? '';
   };
 }
 
@@ -68,7 +75,6 @@ function aRow(locale: string) {
     children: [{ firstElementChild: initials }, name, count],
     dataset: { you, unread },
     ariaLabel: '',
-    title: '',
   };
   let hear: (event: null, state: object) => void = () => assert.fail();
   runInNewContext(CODE, {
@@ -85,14 +91,13 @@ function aRow(locale: string) {
       querySelectorAll: () => [],
     },
   });
-  return (profile: object, folded = false) => {
-    hear(null, { active: null, look: {}, folded, profile });
+  return (profile: object) => {
+    hear(null, { active: null, look: {}, folded: false, profile });
     return {
       initials: initials.textContent,
       name: name.textContent,
       count: count.textContent,
       label: row.ariaLabel,
-      title: row.title,
     };
   };
 }
@@ -105,14 +110,13 @@ test('the row says whose account it is before the name is known', () => {
     const draw = aRow(locale);
     const nobody = { name: '', initials: '', badge: '' };
     const unknown = { initials: '', name: you, count: '', label: you };
-    assert.deepEqual(draw(nobody), { ...unknown, title: '' });
-    assert.deepEqual(draw(nobody, true), { ...unknown, title: you });
+    assert.deepEqual(draw(nobody), unknown);
     const name = 'Mai Anh';
     assert.deepEqual(draw({ name, initials: 'MA', badge: '3' }), {
       ...{ initials: 'MA', name, count: '3' },
-      ...{ label: `${name}, 3 ${unread}`, title: '' },
+      label: `${name}, 3 ${unread}`,
     });
-    assert.deepEqual(draw(nobody), { ...unknown, title: '' });
+    assert.deepEqual(draw(nobody), unknown);
   }
 });
 
@@ -133,4 +137,7 @@ test('folded, a button says its name and its key', () => {
   assert.deepEqual([search(false), search(true)], ['Search ⌘K', 'Search ⌘K']);
   const library = hintOf('library', 'Anna');
   assert.deepEqual([library(false), library(true)], ['', 'Anna']);
+  // Open, a name says itself, unless only its beginning has room.
+  const long = hintOf('library', 'Anna', true);
+  assert.deepEqual([long(false), long(true)], ['Anna', 'Anna']);
 });

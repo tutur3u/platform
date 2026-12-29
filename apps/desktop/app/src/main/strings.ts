@@ -1,6 +1,11 @@
 import { PRODUCT_NAME } from './config.ts';
 
 const en = {
+  olderTitle: 'Before you use this new version',
+  olderQuit: 'Quit',
+  olderGoOn: 'Go on',
+  olderDetail:
+    'You can chat and browse existing projects, records and memories. You can’t yet create, rename or delete projects, edit records or memories, import or export a library, add files as sources, or create or restore a library backup here. You also can’t manage datasets or profiles, review learning, run Autopilot in the background, use skills or install local models. You don’t need the separate Lumen app. Its data isn’t imported automatically.\n\nTo go back, if your planner requires a newer version, choose File → Go back to a copy → Newest copy for 1.0. This copy excludes later changes. Then reinstall 1.0.0 from tuturuuu.com/download.',
   go: 'Go',
   mac: 'Only on this Mac',
   /** Where the open app saves. It may still ask a service elsewhere. */
@@ -70,6 +75,11 @@ const en = {
 export type Strings = typeof en;
 
 const vi: Strings = {
+  olderTitle: 'Trước khi bạn dùng phiên bản mới này',
+  olderQuit: 'Thoát',
+  olderGoOn: 'Tiếp tục',
+  olderDetail:
+    'Bạn có thể trò chuyện và xem các dự án, bản ghi và ký ức hiện có. Bạn chưa thể tạo, đổi tên hoặc xóa dự án, sửa bản ghi hoặc ký ức, nhập hoặc xuất thư viện, thêm tệp làm nguồn, tạo bản sao lưu hoặc khôi phục thư viện từ bản sao lưu. Bạn cũng chưa thể quản lý tập dữ liệu hoặc hồ sơ, xem xét nội dung đã học, chạy Autopilot trong nền, dùng kỹ năng hoặc cài đặt mô hình cục bộ. Bạn không cần ứng dụng Lumen riêng. Dữ liệu từ ứng dụng đó sẽ không được tự động nhập.\n\nĐể quay lại, nếu dữ liệu lập kế hoạch cần phiên bản mới hơn, hãy chọn Tệp → Quay về bản sao trước → Bản mới nhất mở được bằng 1.0. Bản sao không có các thay đổi về sau. Sau đó, cài lại 1.0.0 từ tuturuuu.com/download.',
   go: 'Đi tới',
   mac: 'Chỉ trên máy này',
   you: 'Tài khoản của bạn',

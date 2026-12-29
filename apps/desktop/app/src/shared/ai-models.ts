@@ -48,6 +48,8 @@ export type ProviderKeys = {
 export type KeysHere = 'keychain' | 'file' | 'never' | null;
 
 export type AiModelsState = {
+  /** No model provider has been queried for this snapshot. */
+  discoveryPending?: boolean;
   /** AI was turned off in Lumen itself. Then Chat uses no model either. */
   isOff: boolean;
   models: ReadyModel[];

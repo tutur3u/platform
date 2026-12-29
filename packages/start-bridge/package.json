@@ -30,6 +30,7 @@
     "./next/headers": "./src/next/headers.ts",
     "./next/server": "./src/next/server.ts",
     "./next/cache": "./src/next/cache.ts",
+    "./route-params": "./src/route-params.ts",
     "./next/navigation": "./src/next/navigation.tsx",
     "./next/navigation-document": "./src/next/navigation-document.tsx",
     "./next/link": "./src/next/link.tsx",
@@ -78,7 +79,7 @@
     "type-check": "tsc --noEmit -p tsconfig.json",
     "routes": "bun src/codegen/cli.ts"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "peerDependencies": {
     "@tanstack/react-router": "1.170.45",
     "@tanstack/react-start": "1.169.3",

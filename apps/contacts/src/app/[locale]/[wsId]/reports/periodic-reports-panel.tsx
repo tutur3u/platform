@@ -23,7 +23,6 @@ import {
   AccordionTrigger,
 } from '@tuturuuu/ui/accordion';
 import { Button } from '@tuturuuu/ui/button';
-import { Card, CardContent } from '@tuturuuu/ui/card';
 import { useDebounce } from '@tuturuuu/ui/hooks/use-debounce';
 import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -67,6 +66,10 @@ import {
   PeriodicReportRow,
 } from './periodic-report-row';
 import {
+  PeriodicReportsEmpty,
+  PeriodicReportsError,
+} from './periodic-reports-empty';
+import {
   PeriodicReportsLoading,
   PeriodicReportsRowsLoading,
 } from './periodic-reports-loading';
@@ -81,6 +84,8 @@ import {
   PERIODIC_STAGES,
   PeriodicStatusSummary,
 } from './periodic-status-summary';
+import { canReachParent, SendToApp, SendToAppDialog } from './send-to-app';
+import { monthlyAppReport, useParentApp } from './use-parent-app';
 
 export default function PeriodicReportsPanel({
   permissions,
@@ -275,15 +280,29 @@ export default function PeriodicReportsPanel({
   const canResend = canResolveHeld && permissions.canSendReports;
   const resendable = (report: PeriodicReport) =>
     canResend && periodicResendReason(report, now) !== null;
-  const eligible =
-    permissions.canSendReports && actor && currentRows
-      ? visibleReports.filter(
-          (report) => canSelectPeriodicDelivery(report) || resendable(report)
-        )
-      : [];
+  const app = useParentApp(
+    wsId,
+    reports.map(monthlyAppReport),
+    permissions.canSendReports
+  );
+  const clearSelection = () => setSelection({ epoch, ids: [] });
+  const listed =
+    permissions.canSendReports && actor && currentRows ? visibleReports : [];
+  const emailed = (report: PeriodicReport) =>
+    canSelectPeriodicDelivery(report) || resendable(report);
+  const reachable = (report: PeriodicReport) =>
+    canReachParent(app.targetOf(monthlyAppReport(report)));
+  // Emails first, so choosing up to the limit never leaves one out for the app.
+  const eligible = [
+    ...listed.filter(emailed),
+    ...listed.filter((report) => !emailed(report) && reachable(report)),
+  ];
+  // With a parent app any row can be ticked: the dialog says why one stays
+  // behind. The email buttons still count only what they can send.
+  const selectable = app.on ? listed : eligible;
   const selected =
     selection.epoch === epoch
-      ? eligible.filter((report) => selection.ids.includes(report.id))
+      ? selectable.filter((report) => selection.ids.includes(report.id))
       : [];
   const selectedSend = selected.filter(canSelectPeriodicDelivery);
   const selectedResend = selected.filter(resendable);
@@ -328,6 +347,7 @@ export default function PeriodicReportsPanel({
       queryClient.invalidateQueries({
         queryKey: ['periodic-report-email-preview', wsId],
       }),
+      queryClient.invalidateQueries({ queryKey: ['parent-app', wsId] }),
     ]);
 
   const generationMutation = useMutation({
@@ -511,6 +531,10 @@ export default function PeriodicReportsPanel({
       </Accordion>
 
       <PeriodicDeliveryWorklist
+        appAction={
+          <SendToApp app={app} chosen={selected.map(monthlyAppReport)} />
+        }
+        chosenCount={selected.length}
         reports={reports}
         total={totalReports}
         categoryCounts={categoryCounts}
@@ -530,7 +554,7 @@ export default function PeriodicReportsPanel({
               .map((report) => report.id),
           })
         }
-        onClear={() => setSelection({ epoch, ids: [] })}
+        onClear={clearSelection}
         onReview={() =>
           actor &&
           setBatchIntent({
@@ -579,54 +603,31 @@ export default function PeriodicReportsPanel({
       )}
       <div className="overflow-hidden rounded-xl border border-border/60 bg-background">
         {reportsQuery.isError ? (
-          <Card>
-            <CardContent className="flex min-h-36 flex-col items-center justify-center gap-3 p-4 text-center">
-              <p>
-                {t(
-                  reportsQuery.error instanceof InternalApiError &&
-                    reportsQuery.error.status === 422
-                    ? 'narrow_scope'
-                    : 'load_error'
-                )}
-              </p>
-              <Button
-                variant="outline"
-                onClick={() => void reportsQuery.refetch()}
-              >
-                {t('retry')}
-              </Button>
-            </CardContent>
-          </Card>
+          <PeriodicReportsError
+            narrow={
+              reportsQuery.error instanceof InternalApiError &&
+              reportsQuery.error.status === 422
+            }
+            onRetry={() => void reportsQuery.refetch()}
+          />
         ) : !currentRows ? (
           <PeriodicReportsRowsLoading />
         ) : visibleReports.length === 0 ? (
-          <Card>
-            <CardContent className="flex min-h-40 flex-col items-center justify-center gap-2 p-4 text-center">
-              <p className="font-medium">{t('no_periodic')}</p>
-              <p className="text-muted-foreground text-sm">
-                {t('no_matching_reports')}
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setCategoryFilter(null);
-                  void setFilters({
-                    stage: 'all',
-                    approval: 'all',
-                    delivery: 'all',
-                    generation: 'all',
-                    query: '',
-                    start: '',
-                    end: '',
-                    titleMonth: '',
-                  });
-                }}
-              >
-                {t('show_all_reports')}
-              </Button>
-            </CardContent>
-          </Card>
+          <PeriodicReportsEmpty
+            onShowAll={() => {
+              setCategoryFilter(null);
+              void setFilters({
+                stage: 'all',
+                approval: 'all',
+                delivery: 'all',
+                generation: 'all',
+                query: '',
+                start: '',
+                end: '',
+                titleMonth: '',
+              });
+            }}
+          />
         ) : (
           visibleReports.map((report) => (
             <PeriodicReportRow
@@ -634,12 +635,9 @@ export default function PeriodicReportsPanel({
               report={report}
               wsId={wsId}
               permissions={permissions}
-              selectable={eligible.some(
-                (candidate) => candidate.id === report.id
-              )}
-              selected={selected.some(
-                (candidate) => candidate.id === report.id
-              )}
+              appTarget={app.targetOf(monthlyAppReport(report))}
+              selectable={selectable.includes(report)}
+              selected={selected.includes(report)}
               onToggleSelection={() => toggleSelection(report.id)}
               onSetMonth={
                 permissions.canUpdateReports
@@ -715,6 +713,7 @@ export default function PeriodicReportsPanel({
           void invalidate();
         }}
       />
+      <SendToAppDialog app={app} onSent={clearSelection} />
       <PeriodicDeliveryBatchDialog
         intent={batchIntent}
         reports={currentRows ? reports : []}

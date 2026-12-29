@@ -5,6 +5,8 @@ import { UPDATE_RELEASES_URL } from './config.ts';
 export type UpdateBackend = {
   setFeedURL(options: { url: string; serverType: 'json' }): void;
   checkForUpdates(): void;
+  /** Quits, and opens the new version. */
+  quitAndInstall(): void;
   on(event: 'error', listener: (error: Error) => void): unknown;
   on(
     event:
@@ -45,6 +47,10 @@ export type Updater = {
   /** What it is doing. Null where it does nothing. */
   readonly now: UpdateNow | null;
   check(): void;
+  /** macOS loaded a version that is not ours. This run looks for no other. */
+  readonly isRefused: boolean;
+  /** Only a version that macOS has verified. False: there is none. */
+  install(): boolean;
 };
 
 /** The normalized address must be the same text, so `..` cannot leave the path. */
@@ -80,7 +86,9 @@ export function createUpdater({
   const inert = (status: Updater['status']): Updater => ({
     status,
     now: null,
+    isRefused: false,
     check() {},
+    install: () => false,
   });
   if (feedUrl === null) return inert('no-feed');
   if (!isPackaged) return inert('development');
@@ -90,12 +98,14 @@ export function createUpdater({
   let now: UpdateNow = { is: 'idle', at: null };
   const become = (is: UpdateNow['is']) => {
     // A new version that is here already stays the news.
-    if (now.is === 'ready') return;
+    if ((now.is === 'ready' && !refused) || (refused && is !== 'failed'))
+      return;
     const isAnswer = is !== 'checking' && is !== 'loading';
     now = { is, at: isAnswer ? Date.now() : now.at };
     changed();
   };
   const report = (error: unknown) => {
+    refused ||= isRefused(error);
     become('failed');
     log(
       `[updater] ${error instanceof Error ? error.message : 'Unknown error'}`
@@ -113,6 +123,7 @@ export function createUpdater({
     backend.on('update-available', () => become('loading'));
     backend.on('update-not-available', () => become('none'));
     backend.on('update-downloaded', () => {
+      if (refused) return;
       try {
         unpacked();
       } catch (error) {
@@ -129,6 +140,9 @@ export function createUpdater({
       get now() {
         return now;
       },
+      get isRefused() {
+        return refused;
+      },
       check() {
         if (downloaded || refused) return;
         try {
@@ -137,9 +151,27 @@ export function createUpdater({
           report(error);
         }
       },
+      install() {
+        if (!downloaded || refused) return false;
+        try {
+          backend.quitAndInstall();
+          return true;
+        } catch (error) {
+          report(error);
+          return false;
+        }
+      },
     };
   } catch (error) {
     report(error);
     return inert('unavailable');
   }
+}
+
+// A cancelled or denied administrator request must not trigger another prompt.
+const REFUSED: readonly unknown[] = [-60006, -60005];
+function isRefused(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { domain, code } = error as { domain?: unknown; code?: unknown };
+  return domain === 'NSOSStatusErrorDomain' && REFUSED.includes(code);
 }

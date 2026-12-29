@@ -344,10 +344,10 @@ jobs:
           test "$(uname -m)" = arm64
           fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
           mkdir electron-dist
-          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip
           fetch electron-dist/electron-v45.8.2-darwin-arm64.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip
           shasum -a 256 -c - <<'SUMS'
-          c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip
+          f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67  bun.zip
           4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-dist/electron-v45.8.2-darwin-arm64.zip
           SUMS
           unzip -q bun.zip
@@ -366,7 +366,7 @@ jobs:
           command: |
             set -euo pipefail
             cd "$RUNNER_TEMP/canary/apps/desktop/app"
-            test "$(bun --version)" = 1.4.4
+            test "$(bun --version)" = 1.5.0
             test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
             bun install --frozen-lockfile --ignore-scripts
             (cd pages && bun install --frozen-lockfile --ignore-scripts && bun run verify)

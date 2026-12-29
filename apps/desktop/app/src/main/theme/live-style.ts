@@ -8,7 +8,9 @@ import { onColours } from './theme.ts';
 export function keepColours(
   contents: WebContents,
   /** Null while the page is none of ours. */
-  style: () => string | null
+  style: () => string | null,
+  /** Says when the style may be another one. */
+  onChange: (run: () => void) => () => void = onColours
 ): void {
   let key: Promise<string> | null = null;
   let last = '';
@@ -35,6 +37,6 @@ export function keepColours(
       .catch(() => {});
   };
   contents.on('dom-ready', () => put(true));
-  const stop = onColours(() => put(false));
+  const stop = onChange(() => put(false));
   contents.once('destroyed', stop);
 }

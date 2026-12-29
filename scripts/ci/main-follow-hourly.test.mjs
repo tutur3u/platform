@@ -12,7 +12,10 @@ import {
   verifyMigrations,
 } from './main-follow-hourly.mjs';
 import { checkAutomaticPublicationHold } from './main-follow-policy-hold.mjs';
-import { CATALOG_BY_APP } from './main-follow-catalog.mjs';
+import {
+  buildCatalogDispatch,
+  CATALOG_BY_APP,
+} from './main-follow-catalog.mjs';
 
 const sha = 'a'.repeat(40);
 const base = 'b'.repeat(40);
@@ -52,6 +55,40 @@ test('a manual dispatch can write only its selected app, candidate and live base
     readTrain({ ...env, GITHUB_EVENT_NAME: 'schedule', MAIN_FOLLOW_APP: '' }),
     { app: '' }
   );
+});
+
+test('manual serving apps require the requested app and live baseline', () => {
+  for (const app of ['admin', 'contacts', 'track', 'learn']) {
+    const manual = { ...env, MAIN_FOLLOW_APP: app, MAIN_FOLLOW_SELECTED: app };
+    const train = readTrain(manual);
+    assert.equal(operationalHold(train, app), null);
+    assert.equal(operationalHold({ app: '' }, app), 'not enrolled');
+    assert.equal(operationalHold(train, 'inventory'), 'outside manual scope');
+    const item = buildCatalogDispatch({
+      app,
+      sha,
+      observedCurrentSha: base,
+      stopRevision: 0,
+      dispatchId: app + ':' + sha + ':1:aaaaaaaaaaaa',
+    });
+    assert.equal(item.workflow, 'serving-workers-production.yaml');
+    assert.equal(item.inputs.app, app);
+    assert.equal(item.inputs.source_sha, sha);
+    assert.equal(item.inputs.observed_current_sha, base);
+    assert.ok(matchesPlan(item, manual));
+    assert.equal(
+      matchesPlan({ ...item, observedCurrentSha: null }, manual),
+      false
+    );
+    assert.equal(
+      matchesPlan({ ...item, observedCurrentSha: sha }, manual),
+      false
+    );
+  }
+  for (const app of ['calendar', 'mail', 'finance', 'tasks']) {
+    assert.throws(() => readTrain({ ...env, MAIN_FOLLOW_APP: app }));
+    assert.equal(operationalHold({ app: '' }, app), 'not enrolled');
+  }
 });
 
 test('Pay stays outside scheduled and single-app driver runs', () => {

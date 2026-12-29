@@ -47,6 +47,15 @@ export const ENROLLED = Object.freeze([
   'storefront',
 ]);
 
+// An explicit app request does not widen the scheduled release set.
+const manualApps = new Set([
+  ...ENROLLED,
+  'admin',
+  'contacts',
+  'track',
+  'learn',
+]);
+
 export function readTrain(env) {
   assert.equal(env.MAIN_FOLLOW_DRIVER, 'enabled');
   const manual = env.GITHUB_EVENT_NAME === 'workflow_dispatch';
@@ -54,13 +63,14 @@ export function readTrain(env) {
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
   const app = env.MAIN_FOLLOW_APP || '';
-  assert.ok(manual ? ENROLLED.includes(app) : !app);
+  assert.ok(manual ? manualApps.has(app) : !app);
   return { app };
 }
 
 export function operationalHold(train, app) {
   if (train.app && train.app !== app) return 'outside manual scope';
-  return ENROLLED.includes(app) ? null : 'not enrolled';
+  const enabled = train.app ? manualApps.has(app) : ENROLLED.includes(app);
+  return enabled ? null : 'not enrolled';
 }
 
 // Operators acknowledge one specific incident only after reconciling the
