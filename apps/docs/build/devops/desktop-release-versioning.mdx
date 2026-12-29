@@ -1,7 +1,7 @@
 ---
 title: "Desktop Release Versioning"
 description: "Allocate desktop versions, recover failed drafts, and generate release notes."
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-29"
 audience: developers
 ---
 
@@ -22,6 +22,43 @@ the signed upgrade and fallback.
 cookies or caching. The Nightly preview uses separate data. A missing or
 invalid listing offers no installer. Test the record and channel separation
 with `channel.test.ts` in the Web download route.
+
+## Publishing Stable 1.1.0 for Apple silicon
+
+Use `desktop-stable-publish.yaml` on protected main only. Signing and
+publication have separate approvals. Keep the decryption key in
+`desktop-stable-check`. Supply the bucket writer only during the approved
+window and revoke it after the run. The workflow accepts first attempts only.
+
+1. Verify the live Worker version and inventory, the source package and
+   the warnings on both download pages. Record the Worker UUID and sorted
+   object keys in the protected decision. The bucket writer cannot verify
+   the active Worker version. The workflow checks the public route, reads
+   all 17 source files and compares their sizes and hashes.
+2. Set `DESKTOP_PUBLICATION` to the compact decision specified in
+   `scripts/desktop-publish/approval.mjs`. Use UTC timestamps with milliseconds.
+   Bind the publication commit, signing workflow commit, tools commit, receipt,
+   package hashes, independent review, latest start and expiry.
+   Dispatch `publish` with
+   the signing run ID, claim and SHA-256 of those exact decision bytes.
+3. Check the saved prepublication record, both fixed downloads and their hashes.
+   The native list must be readable before the website marker
+   advances. Confirm both language pages against the public marker.
+4. For rollback, review the publication run's `record.json` and its SHA-256.
+   Issue a separate `rollback` decision for that run and Worker. Dispatch with
+   the publication run ID. The conditional writes restore the saved
+   1.0.0 marker and leave a valid 1.1.0 list with no newer version. Versioned
+   downloads remain available. The 1.0.x list stays absent.
+
+A lost write response, changed ETag or incomplete record requires inspection.
+Never infer pointer ownership from matching bytes. A fresh approval can resume
+with identical fixed files listed in the verified inventory while the native
+list is absent and the original website marker is unchanged. Reserve at least
+20 minutes for the first fixed write and 15 minutes for the native list.
+The workflow does not create a GitHub release or tag.
+The offline tests in `scripts/desktop-publish` and
+`scripts/lumen-packs/desktop.rollback.test.mjs` cover approval failures,
+interrupted writes and conflicting restores.
 
 ## Versions and release notes
 
