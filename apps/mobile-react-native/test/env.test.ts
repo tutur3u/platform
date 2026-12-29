@@ -35,7 +35,7 @@ test('unencrypted addresses are refused', () => {
   expect(missingForRelease(readEnv(insecure, true))).toEqual([
     'NEXT_PUBLIC_SUPABASE_URL',
     'API_BASE_URL',
-    'TASKS_API_BASE_URL',
+    'TASKS_BASE_URL',
     'TURNSTILE_BASE_URL',
   ]);
 });

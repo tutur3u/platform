@@ -50,7 +50,7 @@ export function missingForRelease(env: Env): string[] {
     missing.push('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY');
   }
   if (!isHttps(env.apiBaseUrl)) missing.push('API_BASE_URL');
-  if (!isHttps(env.tasksBaseUrl)) missing.push('TASKS_API_BASE_URL');
+  if (!isHttps(env.tasksBaseUrl)) missing.push('TASKS_BASE_URL');
   // Production sign-in rejects password and code-send without a token.
   if (!env.turnstileSiteKey) missing.push('TURNSTILE_SITE_KEY');
   if (!isHttps(env.turnstileBaseUrl)) missing.push('TURNSTILE_BASE_URL');
