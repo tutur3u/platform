@@ -16,6 +16,7 @@ import {
   refreshAppSessionForRequest,
 } from '@tuturuuu/auth/proxy';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
 import { setResponseCookies } from '@tuturuuu/utils/response-cookies';
 import { createFramablePathMatcher } from '@tuturuuu/utils/framable-paths';
 import type { NextRequest } from 'next/server';
@@ -91,14 +92,18 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
   const mounted = mountedAuth.isMounted(request);
   // Public AI endpoints authenticate exclusively with hash-only ttr_ai_ keys
   // or scoped, registered external-app tokens. They never inherit or refresh a
-  // human browser session, but still pass the shared API abuse guard before
-  // credential verification and workspace-level rate enforcement.
+  // human browser session, so cookies go no further than here. They still pass
+  // the shared API abuse guard before credential verification and
+  // workspace-level rate enforcement.
   if (request.nextUrl.pathname.startsWith('/v1/')) {
+    for (const cookie of request.cookies.getAll())
+      request.cookies.delete(cookie.name);
+    request.headers.delete('cookie');
     return (
       (await guardApiProxyRequest(request, {
         prefixBase: 'proxy:ai:public',
         skipContentValidation: true,
-      })) ?? NextResponse.next()
+      })) ?? NextResponse.next({ request: { headers: request.headers } })
     );
   }
 
@@ -107,10 +112,8 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
       (request.method === 'GET' || request.method === 'HEAD') &&
       isPublicWebglAssetPath(request.nextUrl.pathname)
     ) {
-      return (
-        (await guardApiProxyRequest(request, {
-          prefixBase: 'proxy:ai:api',
-        })) ?? NextResponse.next()
+      return guardBrowserApiSession(request, () =>
+        guardApiProxyRequest(request, { prefixBase: 'proxy:ai:api' })
       );
     }
     const isBuildInfoRead =
@@ -208,7 +211,8 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     return appSessionFailureResponse(
       request,
       appSessionRefresh.error,
-      appSessionRefresh.response
+      appSessionRefresh.response,
+      LOCALE_COOKIE_ORIGINS
     );
   }
   const requestWithRefresh = {

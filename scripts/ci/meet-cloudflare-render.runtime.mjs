@@ -318,7 +318,7 @@ test(
       );
     }
     assert.deepEqual(forwarded, []);
-    assert.equal(policies.app.assurance.length, 2);
+    assert.equal(policies.app.assurance.length, 0);
     assert.deepEqual(unexpected, []);
   }
 );
@@ -375,7 +375,7 @@ test(
     assert.equal(response.status, 207);
     assert.deepEqual(await response.json(), { fixture: 'central-web-api' });
     assert.equal(forwarded.length, 1);
-    assert.equal(policies.app.assurance.length, 5);
+    assert.equal(policies.app.assurance.length, 3);
     assert.equal(forwarded[0].method, 'POST');
     assert.equal(forwarded[0].query, '?repeat=one&repeat=two');
     assert.equal(forwarded[0].body, '{"fixture":true}');
@@ -594,7 +594,7 @@ test(
     }
     assert.equal(response.headers.get('access-control-allow-origin'), null);
     assert.equal(forwarded.length, forwardedBefore);
-    // The API guard's account assurance runs before the handler's origin check.
+    // Logout skips account assurance but still requires a trusted origin.
     assert.equal(
       policies.app.assurance.length - assuranceBefore,
       CSRF_LOGOUT_ASSURANCE_READS

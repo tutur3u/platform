@@ -39,12 +39,29 @@ it.each([
   );
   expect(update).not.toHaveBeenCalled();
 });
-it('never replaces explicit bearer credentials with ambient browser cookies', async () => {
+it('renews the browser session next to an Authorization header and keeps both', async () => {
   const request = new NextRequest('https://example.com/api/v1/users/me', {
     headers: {
       authorization: 'Bearer explicit',
-      cookie: 'sb-project-auth-token=old',
+      cookie: 'sb-project-auth-token=old; tuturuuu_app_session=app',
     },
+  });
+  update.mockImplementation(async (req: NextRequest) => {
+    req.cookies.set('sb-project-auth-token', 'new');
+    return { res: NextResponse.next(), claims: { sub: 'actor' } };
+  });
+  const response = await guardBrowserApiSession(request, async () => null);
+  expect(update).toHaveBeenCalledExactlyOnceWith(request);
+  expect(response.headers.get('x-middleware-request-authorization')).toBe(
+    'Bearer explicit'
+  );
+  const forwarded = response.headers.get('x-middleware-request-cookie');
+  expect(forwarded).toContain('sb-project-auth-token=new');
+  expect(forwarded).toContain('tuturuuu_app_session=app');
+});
+it('leaves a request without a browser session alone', async () => {
+  const request = new NextRequest('https://example.com/api/v1/users/me', {
+    headers: { authorization: 'Bearer explicit' },
   });
   await guardBrowserApiSession(request, async () => null);
   expect(update).not.toHaveBeenCalled();
@@ -73,3 +90,21 @@ it('removes superseded app credentials from the actual forwarded provider reques
     'tuturuuu_'
   );
 });
+
+it.each(['/api/auth/logout', '/api/v1/auth/cross-app-return'])(
+  'still refreshes the browser session for %s',
+  async (path) => {
+    const request = new NextRequest(`https://example.com${path}`, {
+      headers: { cookie: 'sb-project-auth-token=old' },
+    });
+    update.mockImplementation(async () => {
+      const res = NextResponse.next();
+      res.cookies.set('sb-project-auth-token', 'new');
+      return { res, claims: { sub: 'actor' } };
+    });
+    const response = await guardBrowserApiSession(request, async () => null);
+    expect(response.headers.get('set-cookie')).toContain(
+      'sb-project-auth-token=new'
+    );
+  }
+);

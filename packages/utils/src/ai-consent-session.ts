@@ -1,3 +1,4 @@
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import {
   createAppCoordinationToken,
   getBearerAppCoordinationToken,
@@ -29,9 +30,7 @@ const BROWSER_ORIGIN_TRANSFER_TTL_SECONDS = 300;
 export function requestRequiresAiDataConsent(
   request: Pick<Request, 'headers'>
 ) {
-  const bearer = request.headers
-    .get('authorization')
-    ?.match(/^Bearer\s+(\S+)/iu)?.[1];
+  const bearer = readBearerToken(request.headers) ?? undefined;
   if (bearer && !isAppCoordinationToken(bearer)) return true;
   return requestCarriesConsentRequiredAppSession(request, bearer);
 }

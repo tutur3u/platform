@@ -40,14 +40,22 @@ export async function generateAssuredCrossAppToken(
     (claims.data?.claims?.sub === data.user.id && !claims.error
       ? mfaProofFromVerifiedClaims(claims.data.claims)
       : null);
+  // A CLI login by phone approval is timed from the approval, when the handoff
+  // is redeemed. That answer tells the person how to go on.
   if (
     cli &&
-    ((proof && proof.verifiedAt < Math.floor(Date.now() / 1000) - 600) ||
+    ((proof &&
+      proof.approvedAt === undefined &&
+      proof.verifiedAt < Math.floor(Date.now() / 1000) - 600) ||
       (cli.minimumMfaTime !== undefined &&
         (!proof || proof.verifiedAt < cli.minimumMfaTime)))
   )
     return null;
-  const mfaTransfer = createMfaTransfer(data.user.id, targetApp, proof);
+  const mfaTransfer = createMfaTransfer(
+    data.user.id,
+    targetApp,
+    proof ?? assurance.approvalProof ?? null
+  );
   const aiConsentTransfer = aiConsentBrowserOriginTransferFor(
     request,
     data.user.id,

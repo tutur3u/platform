@@ -1249,7 +1249,7 @@ describe('auth proxy redirect helpers', () => {
     const location = response.headers.get('location') ?? '';
 
     expect(location).toContain('https://tuturuuu.com/login?returnUrl=');
-    expect(location).toContain('mfa=required');
+    expect(location).toContain('mfa=totp');
     expect(response.headers.get('set-cookie')).toContain(
       `${APP_SESSION_COOKIE_NAME}=;`
     );

@@ -6,9 +6,8 @@ import {
 } from '@tuturuuu/auth/cli-session';
 import { getConfirmedAuthEmail } from '@tuturuuu/supabase/next/user';
 import {
+  allowsSessionRenewal,
   isMfaSessionProof,
-  readRequiredMfaPolicy,
-  satisfiesRequiredMfaPolicy,
 } from '@tuturuuu/utils/required-mfa-policy';
 import { z } from 'zod';
 import { checkAppSessionEnd } from '@/lib/auth/app-session-end';
@@ -148,12 +147,7 @@ export async function handleRemoteTokenMint(
   if (!auth.user || auth.user.id !== caller.userId) {
     return jsonNoStore({ error: 'CLI session required' }, { status: 401 });
   }
-  if (
-    !satisfiesRequiredMfaPolicy(
-      readRequiredMfaPolicy(auth.user.app_metadata),
-      caller.claims.mfa ?? null
-    )
-  ) {
+  if (!allowsSessionRenewal(auth.user, caller.claims.mfa ?? null)) {
     return jsonNoStore(
       { code: 'MFA_REQUIRED', error: 'MFA verification required' },
       { status: 403 }
@@ -281,10 +275,7 @@ export async function handleRemoteTokenExchange(
           { error: 'Invalid or expired remote login token' },
           { status: 401 }
         )
-      : !satisfiesRequiredMfaPolicy(
-            readRequiredMfaPolicy(auth.user.app_metadata),
-            mfa
-          )
+      : !allowsSessionRenewal(auth.user, mfa)
         ? jsonNoStore(
             { code: 'MFA_REQUIRED', error: 'MFA verification required' },
             { status: 403 }

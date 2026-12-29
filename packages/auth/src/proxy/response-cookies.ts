@@ -135,6 +135,15 @@ export function copySetCookieHeaders(
   }
 }
 
+/** Puts `first` in front of the cookies `response` already sends. A browser
+ * applies them in order, so a session written by `response` always wins. */
+export function prependSetCookies(first: string[], response: NextResponse) {
+  const own = response.headers.getSetCookie();
+  response.headers.delete('set-cookie');
+  copySetCookieHeaders([...first, ...own], response);
+  return response;
+}
+
 export function createNextResponseWithRequestHeaders(headers?: Headers) {
   return headers
     ? NextResponse.next({

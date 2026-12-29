@@ -1,3 +1,4 @@
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import type { NextRequest, NextResponse } from 'next/server';
 import { extractIPFromRequest, isIPBlockedEdge } from './abuse-protection/edge';
 import {
@@ -545,12 +546,10 @@ export function hasAuthenticatedBearerToken(headers: Headers): boolean {
     return true;
   }
 
-  if (!trimmedHeader.toLowerCase().startsWith('bearer ')) {
-    return false;
-  }
-
-  const token = trimmedHeader.slice(7).trim();
-  return looksLikeSupabaseJwt(token) || looksLikeWorkspaceApiKey(token);
+  const token = readBearerToken(headers);
+  return (
+    !!token && (looksLikeSupabaseJwt(token) || looksLikeWorkspaceApiKey(token))
+  );
 }
 
 function getSupabaseAuthStorageKey(url: string | undefined): string | null {
@@ -882,6 +881,7 @@ export async function guardApiProxyRequest(
     response: assurance,
     bearerActor,
     sessionActor,
+    recheck,
   } = await verifyProxyAssurance(
     req,
     options,
@@ -1075,5 +1075,5 @@ export async function guardApiProxyRequest(
   });
   if (offlineResponse) return offlineResponse;
 
-  return guardAdmittedApiProxyContent(req, options);
+  return (await guardAdmittedApiProxyContent(req, options)) ?? recheck();
 }

@@ -609,7 +609,6 @@ function normalizeExternalAppCronExecution(
   const record = value as Record<string, unknown>;
   const id = cleanOptionalString(record.id);
   const jobKey = cleanOptionalString(record.jobKey) ?? '';
-  const status = cleanOptionalString(record.status) ?? 'unknown';
 
   if (!id && !jobKey) return null;
 
@@ -625,7 +624,7 @@ function normalizeExternalAppCronExecution(
     response: cleanOptionalString(record.response),
     source: record.source === 'manual' ? 'manual' : 'scheduled',
     startedAt: cleanOptionalString(record.startedAt),
-    status,
+    status: cleanOptionalString(record.status) ?? 'unknown',
   };
 }
 
