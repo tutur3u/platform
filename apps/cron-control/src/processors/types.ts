@@ -29,6 +29,13 @@ export interface ProcessorEnv {
   GITHUB_APP_INSTALLATION_ID?: string;
   /** PEM private key (PKCS#1 or PKCS#8); literal "\n" escapes are accepted. */
   GITHUB_APP_PRIVATE_KEY?: string;
+  /**
+   * Fine-grained token (Actions: write, one repository) used only by
+   * processors/github-workflow-starts.ts.
+   */
+  GITHUB_WORKFLOW_START_TOKEN?: string;
+  /** Workflow files the timer may start, by exact name; empty means none. */
+  GITHUB_WORKFLOW_STARTS?: string;
   /** Service binding to the Meet realtime `AttendanceErasure` entrypoint. */
   MEET_ATTENDANCE_ERASURE?: MeetAttendanceErasureBinding;
   MOBILE_CRASHLYTICS_BIGQUERY?: string;

@@ -1,6 +1,7 @@
 import { RECONCILE_JOB } from './processors/auto-publish-reconcile/catalog';
 import { MOBILE_ISSUES_JOB } from './processors/mobile-issues';
 import { PARENT_PUSH_JOB } from './processors/partner-parent-push';
+import { WORKFLOW_STARTS_JOB } from './processors/github-workflow-starts';
 import { TASKS_RECURRENCE_JOB } from './processors/tasks-recurrence';
 import { isWebJob } from './web-gate';
 
@@ -50,7 +51,8 @@ export type WorkerProcessorId =
   | typeof RECONCILE_JOB
   | 'qa-test-user-cleanup'
   | 'storage-access-audit-retention'
-  | typeof TASKS_RECURRENCE_JOB;
+  | typeof TASKS_RECURRENCE_JOB
+  | typeof WORKFLOW_STARTS_JOB;
 
 // Native database maintenance: the Worker calls this private RPC with the
 // service key; there is no legacy HTTP owner to opt in or fall back to.
@@ -402,6 +404,22 @@ export const CRON_JOBS: readonly CronJob[] = Object.freeze([
     '/rest/v1/rpc/send_root_operator_alert',
     'idempotent',
     { everyMinutes: 60, workerProcessor: RECONCILE_JOB, timeoutMs: 45_000 }
+  ),
+  // Starts a fixed list of GitHub workflows on main when GitHub's own timer
+  // did not. Off until listed in CRON_CONTROL_ENABLED_JOBS, and then only for
+  // the files named in GITHUB_WORKFLOW_STARTS. The two-minute lease ends
+  // before the next slot. The path is informative; the processor builds its own URLs.
+  job(
+    WORKFLOW_STARTS_JOB,
+    '*/5 * * * *',
+    'web',
+    '/repos/tutur3u/platform/actions/workflows',
+    'claim-fenced',
+    {
+      method: 'POST',
+      workerProcessor: WORKFLOW_STARTS_JOB,
+      timeoutMs: 45_000,
+    }
   ),
   job(
     'provider-cost-collection',

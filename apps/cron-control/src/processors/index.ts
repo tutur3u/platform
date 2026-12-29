@@ -13,6 +13,7 @@ import { purgeExternalAppExchangeAudit } from './external-app-exchange-audit-ret
 import { dispatchBillSplitReminders } from './finance-bill-split-reminders';
 import { consumeFleetIntents } from './fleet-access-consumer';
 import { cleanupFormUploads } from './forms-upload-cleanup';
+import { startWorkflows, WORKFLOW_STARTS_JOB } from './github-workflow-starts';
 import { collectShip } from './mastermind-ship';
 import { collectMobileIssues, MOBILE_ISSUES_JOB } from './mobile-issues';
 import { eraseMeetAttendance } from './meet-attendance-erasure';
@@ -68,4 +69,5 @@ export const WORKER_PROCESSORS: Record<
   'qa-test-user-cleanup': cleanupQaTestUsers,
   'storage-access-audit-retention': pruneStorageAccessEvents,
   [TASKS_RECURRENCE_JOB]: generateRecurringTasks,
+  [WORKFLOW_STARTS_JOB]: startWorkflows,
 };

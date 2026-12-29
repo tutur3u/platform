@@ -97,6 +97,8 @@ it('catalog ids are unique and every cadence has a trigger', () => {
       expect(job.path).toBe('/api/v1/fleet/consumer/');
     else if (job.workerProcessor === 'mobile-crashlytics-alerts')
       expect(job.path).toBe('/api/v1/mastermind/fleet/alerts');
+    else if (job.workerProcessor === 'github-workflow-starts')
+      expect(job.path).toBe('/repos/tutur3u/platform/actions/workflows');
     else expect(job.path).toMatch(/^\/api\/cron\/[a-z0-9/-]+$/);
     expect(leaseMs(job)).toBeGreaterThan(job.timeoutMs);
   }

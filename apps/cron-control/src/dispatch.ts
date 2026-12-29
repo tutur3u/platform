@@ -21,6 +21,10 @@ import { SENTINEL_JOB } from './processors/edufest-sentinel';
 import { sentinelPastCutoff } from './processors/edufest-sentinel/config';
 import { MOBILE_ISSUES_JOB, mobileIssueMode } from './processors/mobile-issues';
 import {
+  WORKFLOW_STARTS_JOB,
+  hasWorkflowStartToken,
+} from './processors/github-workflow-starts';
+import {
   TASKS_RECURRENCE_JOB,
   tasksRecurrenceMode,
 } from './processors/tasks-recurrence';
@@ -115,6 +119,13 @@ function resolveTarget(cronJob: CronJob, env: DispatchEnv): Target {
       return { problem: 'CHAT_REALTIME_URL invalid' };
     }
   }
+  if (cronJob.workerProcessor === WORKFLOW_STARTS_JOB) {
+    const { GITHUB_WORKFLOW_START_TOKEN } = env;
+    if (!hasWorkflowStartToken({ GITHUB_WORKFLOW_START_TOKEN }))
+      return { problem: 'GITHUB_WORKFLOW_START_TOKEN missing or invalid' };
+    // The processor reads the token itself; the target never carries it.
+    return { secret: '', url: new URL(cronJob.path, 'https://api.github.com') };
+  }
   const maintenanceRpc = cronJob.workerProcessor
     ? DATABASE_MAINTENANCE_RPCS[cronJob.workerProcessor]
     : undefined;
@@ -181,6 +192,7 @@ function workerProcessorFor(cronJob: CronJob, env: DispatchEnv) {
     cronJob.workerProcessor !== 'mastermind-ship' &&
     cronJob.workerProcessor !== 'edufest-sentinel' &&
     cronJob.workerProcessor !== MOBILE_ISSUES_JOB &&
+    cronJob.workerProcessor !== WORKFLOW_STARTS_JOB &&
     !selected.includes(cronJob.id)
   )
     return null;
