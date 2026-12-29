@@ -238,7 +238,7 @@ const diagnosticInputs = {
   ],
   build: [
     'windows-2025',
-    '037758cbf76e5c74e165c74ad7bacd953c1aef8c2fe22228f19233c685938b60',
+    '4fc92563c35ffba3ddd26376e427aec3a6fae52564478dcf351efa19ab04349d',
   ],
 };
 function isDesktopDiagnostic(file, workflow) {

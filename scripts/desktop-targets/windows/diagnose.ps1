@@ -13,8 +13,15 @@ $work = (New-Item -Type Directory -Path (Join-Path $env:RUNNER_TEMP 'windows-dia
 $pin = Get-Content scripts/lumen-release/runtimes.json -Raw | ConvertFrom-Json
 $target = 'bun-windows-x64-baseline'
 $expected = $pin.files.$target
-Copy-Item apps/lumen/app "$work/lumen" -Recurse -Force
-Copy-Item apps/desktop/app "$work/desktop" -Recurse -Force
+# Keep Git provenance for the service compiler without the root workspace.
+$root = $PWD.Path
+git worktree add --detach --no-checkout "$work/source" $env:GITHUB_SHA
+git -C "$work/source" sparse-checkout set --no-cone '/apps/lumen/app/'
+git -C "$work/source" checkout --detach $env:GITHUB_SHA
+$desktop = git -C desktop-input rev-parse HEAD
+if ($desktop -cne 'd0606708cdaba877d56b7d18cfa827bb23a8fc2a') { throw 'Unexpected desktop source' }
+Write-Host "Desktop input $desktop"
+Copy-Item desktop-input/apps/desktop/app "$work/desktop" -Recurse -Force
 Set-Location $work
 Invoke-WebRequest "https://github.com/oven-sh/bun/releases/download/bun-v$($pin.bun)/$target.zip" -OutFile bun.zip
 function Assert-Hash($Path, $Digest) {
@@ -29,23 +36,18 @@ $env:PATH = "$work\$target;$env:PATH"
 if ((bun --version) -ne $pin.bun) { throw 'Unexpected Bun version' }
 
 Write-Host "Building Windows engine at $env:GITHUB_SHA"
-Set-Location "$work/lumen"
+Set-Location "$work/source/apps/lumen/app"
 bun install --frozen-lockfile --ignore-scripts
-# Select only the Windows target in a disposable copy of the release driver.
-$driver = Get-Content release/build.ts -Raw
-$targets = '(?s)const targets = \{.*?\} as const;'
-$entry = "'lumen-windows-x64.exe': 'bun-windows-x64-baseline',"
-if ([regex]::Matches($driver, $targets).Count -ne 1 -or
-    ![regex]::Match($driver, $targets).Value.Contains($entry)) {
-    throw 'Review the engine release target list'
-}
-$driver -creplace $targets, "const targets = { $entry } as const;" |
-    Set-Content release/windows-diagnostic.ts -Encoding utf8NoBOM
-bun release/windows-diagnostic.ts --compile-only
-$engine = 'dist/preview/lumen-windows-x64.exe'
-$hash = (Get-FileHash $engine -Algorithm SHA256).Hash
+bun release/service.ts lumen-windows-x64.exe
+$engine = 'dist/service/lumen-windows-x64.exe'
+$record = Get-Content "$engine.json" -Raw | ConvertFrom-Json
+if ($record.commit -cne $env:GITHUB_SHA -or $record.target -cne 'windows-x64' -or
+    $record.size -ne (Get-Item $engine).Length) { throw 'Incorrect engine manifest' }
+$hash = $record.sha256
+Assert-Hash $engine $hash
 Write-Host "Engine SHA256 $hash"
 Copy-Item $engine "$work/desktop/engine/lumen.exe"
+Copy-Item "$engine.json" "$work/desktop/windows-service.json"
 
 Set-Location "$work/desktop"
 node --test packaging/compiled-code.test.mjs
@@ -58,22 +60,41 @@ bun build.ts
 Set-Location ..
 $config = Get-Content packaging/electron-builder.json -Raw | ConvertFrom-Json -AsHashtable
 if ($config.Contains('win')) { throw 'Review existing Windows settings' }
+$config.productName = 'Tuturuuu'
 $config.win = @{
-    extraResources = @(@{ from = 'engine'; to = 'lumen'; filter = @('lumen.exe', 'guardian.cjs') })
+    extraResources = @(
+        @{ from = 'engine'; to = 'lumen'; filter = @('lumen.exe') }
+        @{ from = 'windows-service.json'; to = 'lumen/lumen.exe.json' }
+    )
 }
 $config | ConvertTo-Json -Depth 32 | Set-Content packaging/windows-diagnostic.json -Encoding utf8NoBOM
-bun run electron-builder --config packaging/windows-diagnostic.json --win dir --x64 --publish never
-
-$folder = 'release/win-unpacked'
-Assert-Hash "$folder/resources/lumen/lumen.exe" $hash
-Assert-Hash "$folder/resources/lumen/guardian.cjs" (Get-FileHash engine/guardian.cjs).Hash
-Get-FileHash "$folder/resources/app.asar"
-foreach ($file in "$folder/$($config.productName).exe", "$folder/resources/lumen/lumen.exe") {
-    $bytes = [IO.File]::ReadAllBytes((Resolve-Path $file).Path)
-    $offset = [BitConverter]::ToInt32($bytes, 60)
-    if ([BitConverter]::ToUInt32($bytes, $offset) -ne 0x4550 -or
-        [BitConverter]::ToUInt16($bytes, $offset + 4) -ne 0x8664) {
-        throw "Expected x64 PE at $file"
+$sourceVersion = [version](Get-Content package.json -Raw | ConvertFrom-Json).version
+$versions = @("$sourceVersion", "$($sourceVersion.Major).$($sourceVersion.Minor).$($sourceVersion.Build + 1)")
+$folder = "$work/desktop/release/win-unpacked"
+$packages = @()
+foreach ($version in $versions) {
+    Set-Location "$work/desktop"
+    bun run electron-builder --config packaging/windows-diagnostic.json --win dir --x64 --publish never "-c.extraMetadata.version=$version"
+    Assert-Hash "$folder/resources/lumen/lumen.exe" $hash
+    Assert-Hash "$folder/resources/lumen/lumen.exe.json" (Get-FileHash windows-service.json).Hash
+    $native = "$folder/resources/app.asar.unpacked/node_modules/better-sqlite3-multiple-ciphers/prebuilds/win32-x64.node"
+    foreach ($file in "$folder/Tuturuuu.exe", "$folder/resources/lumen/lumen.exe", $native) {
+        $bytes = [IO.File]::ReadAllBytes((Resolve-Path $file).Path)
+        $offset = [BitConverter]::ToInt32($bytes, 60)
+        if ([BitConverter]::ToUInt32($bytes, $offset) -ne 0x4550 -or
+            [BitConverter]::ToUInt16($bytes, $offset + 4) -ne 0x8664) {
+            throw "Expected x64 PE at $file"
+        }
+        Get-FileHash $file | Format-List
     }
-    Get-FileHash $file | Format-List
+    Set-Location $root
+    $out = "$work/$version"
+    ./scripts/desktop-deployment/package-windows-store.ps1 -DesktopApp -Bundle $folder -Output $out -Version "$version.0"
+    $packages += @{
+        Path = "$out/Tuturuuu-windows-store-x64.msix"
+        Version = "$version.0"
+        AppHash = (Get-FileHash "$folder/resources/app.asar").Hash
+    }
 }
+if ($packages[0].AppHash -eq $packages[1].AppHash) { throw 'Expected two distinct app builds' }
+& "$PSScriptRoot/journey.ps1" -Packages $packages -EngineHash $hash -Work $work
