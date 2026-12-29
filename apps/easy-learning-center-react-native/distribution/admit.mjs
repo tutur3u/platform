@@ -1,4 +1,5 @@
 import { reviewedRun, verifyBranch } from './branch-ci.mjs';
+import { lockReader, requireSameSigningInputs } from './train.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -155,7 +156,9 @@ if (
       appDir,
       requireExplicitSource: true,
     });
-    assert.equal(source, mainHead, 'File-only builds require current main');
+    requireSameSigningInputs(source, mainHead, {
+      readLock: await lockReader(source),
+    });
   } else {
     const head = execFileSync('git', ['rev-parse', 'HEAD'], {
       encoding: 'utf8',
