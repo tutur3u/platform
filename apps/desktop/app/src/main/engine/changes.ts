@@ -13,7 +13,6 @@ import {
   send,
   shaped,
 } from './calls.ts';
-import { compatible } from './contract.ts';
 import type { ReadHost } from './reads.ts';
 
 export type { Question } from '../chat/words.ts';
@@ -77,6 +76,9 @@ export const plain = (title: unknown) => {
     : line;
 };
 
+/** Each was compared with these requests by hand. So is the next one. */
+const VERSIONS = ['0.7.0'];
+
 /**
  * The calls of one page that change something, each as `part.name`. Each begins
  * with a click, and one runs at a time, except what only follows an answer. The page names no project: its own one
@@ -130,10 +132,12 @@ export function createChanges(
     stay();
     const engine = host.engine();
     if (!engine) throw new Failed('offline');
-    if (!compatible(engine.contract)) throw new Failed('other_version');
+    if (!VERSIONS.includes(engine.version)) throw new Failed('other_version');
     const still = () => {
       stay();
-      if (host.engine() !== engine) throw new Failed('offline');
+      const now = host.engine();
+      if (now?.origin !== engine.origin || now.secret !== engine.secret)
+        throw new Failed('offline');
     };
     const project = await host.project(page, engine);
     still();

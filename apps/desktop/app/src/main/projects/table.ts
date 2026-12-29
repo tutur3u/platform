@@ -8,7 +8,6 @@ import {
   send,
   shaped,
 } from '../engine/calls.ts';
-import { compatible } from '../engine/contract.ts';
 import type { EngineHost } from '../engine/host.ts';
 import { deletedOf, directoryOf } from '../lumen-settings/values.ts';
 import {
@@ -37,6 +36,8 @@ export type ProjectsHost = Pick<
 };
 
 const KB = 1_024;
+/** Each was compared with these requests by hand. So is the next one. */
+const VERSIONS = ['0.7.0'];
 const id = words(36, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
 /** The engine's own rule. Said here too, so that nothing is sent for a typo. */
 const NAME_LENGTH = 72;
@@ -103,10 +104,12 @@ export function createProjectsTable(host: ProjectsHost): OwnTable {
     // Settings has a button that starts it. Nothing here does.
     const engine = host.engine();
     if (!engine) throw new Failed('not_running');
-    if (!compatible(engine.contract)) throw new Failed('other_version');
+    if (!VERSIONS.includes(engine.version)) throw new Failed('other_version');
     const still = () => {
       stay();
-      if (host.engine() !== engine) throw new Failed('offline');
+      const now = host.engine();
+      if (now?.origin !== engine.origin || now.secret !== engine.secret)
+        throw new Failed('offline');
     };
     const ask = async (request: Request) => {
       // No project is named with it: the list belongs to all of them.

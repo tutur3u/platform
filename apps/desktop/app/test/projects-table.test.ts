@@ -3,7 +3,6 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import type { EngineNow } from '../src/main/engine/calls.ts';
-import { nativeContract } from '../src/main/engine/contract.ts';
 import { mayAsk } from '../src/main/pages/apart.ts';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
 import { createProjectsTable } from '../src/main/projects/table.ts';
@@ -134,7 +133,7 @@ async function setup(t: TestContext) {
     now: {
       origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
       secret: 'made-up',
-      contract: nativeContract,
+      version: '0.7.0',
     },
   };
   const table = createProjectsTable({
@@ -415,7 +414,7 @@ test('changed files of the app, no engine or another one send nothing', async (t
   assert.equal(await code('open', { id: TWO }), 'failed');
   const { now } = engine;
   assert.ok(now);
-  engine.now = { ...now, version: '0.7.0', contract: {} };
+  engine.now = { ...now, version: '0.8.0' };
   assert.equal(await code('open', { id: TWO }), 'other_version');
   engine.now = null;
   assert.equal(await code('open', { id: TWO }), 'not_running');
