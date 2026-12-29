@@ -1,0 +1,68 @@
+name: Share the locked pictures of a Stable check
+
+# Locks the pictures of run 52618448676 once more, so that the key of the
+# handover opens them too. The three files stand in share-pictures.mjs. There is
+# no input, no app is opened or started, and only locked files leave the Mac.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-stable-pictures
+  cancel-in-progress: false
+
+jobs:
+  # Without a condition, so that a wrong start is red and not only skipped.
+  admit:
+    name: Admit this run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Only the first try by hand on protected main
+        env:
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' }}
+        run: test "$ALLOWED" = true
+
+  share:
+    name: Lock the pictures to both keys
+    needs: admit
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-check
+    # The pinned age is the one for a Mac with an Apple chip.
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: 18185079626,18188220038,18187416333
+          run-id: 52618448676
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/incoming
+      - name: Get the pinned age
+        run: node scripts/desktop-canary/ci-transport.mjs tool
+      # Only this step has the key.
+      - name: Lock them to both keys
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+        run: node scripts/desktop-stable/share-pictures.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stable-pictures-shared-52618448676
+          path: ${{ runner.temp }}/shared/*.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2

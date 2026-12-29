@@ -54,6 +54,7 @@
   "desktop-public-check.yaml": ["always"],
   "desktop-public-update.yaml": ["always"],
   "desktop-stable-one-off.yaml": ["always"],
+  "desktop-stable-pictures.yaml": ["always"],
   "desktop-stable-publish.yaml": ["always"],
   "desktop-staged-cleanup.yaml": ["always"],
   "desktop-store-draft.yaml": ["always"],
