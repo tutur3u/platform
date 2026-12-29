@@ -48,6 +48,15 @@ read_private = lambda do |path|
     private_file.call(file).read(2049)
   end
 end
+# On macOS, fsync alone leaves it in the cache of the disk. 51 is F_FULLFSYNC.
+solid = lambda do |file|
+  file.fsync
+  begin
+    file.fcntl(51)
+  rescue SystemCallError
+    # This disk has no such call.
+  end
+end
 # On the disk as a whole, or not there. An earlier one is never replaced.
 record = lambda do |name, value|
   path = File.join(folder, name)
@@ -56,10 +65,10 @@ record = lambda do |name, value|
   File.unlink(fresh) if File.symlink?(fresh) || File.exist?(fresh)
   File.open(fresh, File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW, 0600) do |file|
     file.write(value)
-    file.fsync
+    solid.call(file)
   end
   File.rename(fresh, path)
-  File.open(folder) { |place| place.fsync }
+  File.open(folder) { |place| solid.call(place) }
 end
 # One helper at a time works on a slot. The system lets go when that one ends,
 # however it ends.
@@ -183,6 +192,7 @@ begin
   current.call
   raise unless JSON.parse(read_private.call(File.join(File.dirname(folder), 'switches.json'))) == JSON.parse(switches)
   raise unless identity.call(live) == original && identity.call(next_app) == candidate
+  raise unless closed.call
   swap.call
   swapped = true
   raise unless identity.call(live) == candidate && identity.call(next_app) == original
@@ -257,6 +267,23 @@ pending = lambda do
   identity.call(live) == candidate && identity.call(next_app) == original && !confirmed.call(build, checksum)
 end
 raise unless pending.call
+# What runs from the two folders, as its number, its parent, its person and its file.
+inside = lambda do
+  listing, _, status = Open3.capture3('/bin/ps', '-axww', '-o', 'pid=,ppid=,uid=,comm=')
+  every = listing.lines.map { |line| line.strip.split(' ', 4) }
+  raise unless status.success? && !every.empty? && every.all? { |one| one.length >= 3 }
+  [every, every.select { |one| one[3].to_s.start_with?(live + '/', next_app + '/') }]
+end
+# Something that outlives the app, such as an engine without its guardian, keeps
+# the files. Then the app must not quit for this: its own start ends such an engine.
+every, here = inside.call
+family = [parent]
+loop do
+  more = every.select { |one| family.include?(one[1]) && !family.include?(one[0]) }
+  break if more.empty?
+  family.concat(more.map(&:first))
+end
+raise unless here.all? { |one| family.include?(one[0]) }
 Timeout.timeout(120) { verify.call(next_app, old_rule, engine_rule) }
 armed.call
 exit unless ended.call
@@ -266,7 +293,7 @@ begin
     sleep 0.5 unless free
     free
   end
-  raise unless pending.call
+  raise unless pending.call && closed.call
   swap.call
 rescue StandardError
   # What is in place now decides below.
@@ -279,7 +306,14 @@ Timeout.timeout(120) do
   sealed.call(live, checksum) unless back
 end
 raise unless identity.call(live) == place
-launch.call(back ? {} : { '${STAYED}' => '1' }) if closed.call
+# Whatever else still runs there, the person gets the app. Only this person's own
+# running app counts, and the app itself lets no second copy use one profile.
+opened = begin
+  inside.call.last.any? { |one| one[3] == exe && one[2] == Process.uid.to_s }
+rescue StandardError
+  false
+end
+launch.call(back ? {} : { '${STAYED}' => '1' }) unless opened
 if back && !File.exist?(File.join(folder, 'outcome.json'))
   record.call('outcome.json', JSON.generate({ before: before, after: build, outcome: 'rollback' }))
 end

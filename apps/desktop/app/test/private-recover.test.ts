@@ -63,7 +63,12 @@ def system(*args)
 end
 def Open3.capture3(*args)
   case args.first
-  when '/bin/ps' then ['other', '', ok]
+  when '/bin/ps'
+    left = ENV['LEFT'].to_s
+    # Something that starts there only after the app was told to quit.
+    left = '' if FAULT == 'comes later' && ($looks = $looks.to_i + 1) == 1
+    return [left.empty? ? 'other' : left.split(' ', 4).last, '', ok] if args.last == 'comm='
+    ["1 0 0 other\n" + left, '', ok]
   when '/usr/bin/find', '/usr/bin/ssh-add' then ['', '', ok]
   when '/usr/bin/ruby' then ['a' * 40 + "\n", '', ok]
   when '/usr/sbin/spctl' then ['', 'source=Notarized Developer ID', ok]
@@ -141,8 +146,8 @@ function twoApps(t: TestContext, does = 'exit 1') {
   const switches = join(root, 'switches.json');
   writeFileSync(switches, settings, { mode: 0o600 });
 
-  const env = (fault: string, full: string) => ({
-    ...{ FAULT: fault, FULL: full, KEY_TTL: '240' },
+  const env = (fault: string, full: string, left = '') => ({
+    ...{ FAULT: fault, FULL: full, LEFT: left, KEY_TTL: '240' },
     ...{ PATH: '/usr/bin:/bin', TMPDIR: tmpdir() },
   });
   const run = (fault = '', full = '') =>
@@ -175,14 +180,14 @@ function twoApps(t: TestContext, does = 'exit 1') {
       }
     );
   /** The next start of the app, after which the helper above is no more. */
-  const recover = (fault = '', full = '', input = 'Y') => {
+  const recover = (fault = '', full = '', input = 'Y', left = '') => {
     const swap = pendingSwap(root, live);
     assert.ok(swap);
     const args = recoverArgs(live, swap, GONE).map((arg, index) =>
       index === 2 ? world + arg : arg
     );
     return spawnSync('/usr/bin/ruby', args, {
-      env: env(fault, full),
+      env: env(fault, full, left),
       encoding: 'utf8',
       input,
       timeout: 20_000,
@@ -538,6 +543,80 @@ test(
     assert.equal(recover().stdout, 'ready\n');
     assert.deepEqual(marks(), ['old', 'next']);
     await starts('old');
+  }
+);
+
+const ENGINE = 'Contents/Resources/lumen/lumen';
+const MAIN = `Contents/MacOS/${PRODUCT}`;
+
+test(
+  'the app does not quit while something else keeps its files',
+  options,
+  async (t) => {
+    const { live, marks, pending, recover, run, staged, starts, stays } =
+      twoApps(t);
+    run('killed after the exchange');
+    const uid = process.getuid?.();
+    for (const left of [
+      `42 1 ${uid} ${live}/${ENGINE}`,
+      `42 1 ${uid} ${staged}/${ENGINE}`,
+      // Another person of this Mac has the app open.
+      `42 1 9999 ${live}/${MAIN}`,
+    ]) {
+      const { status, stdout } = recover('', '', 'Y', left);
+      assert.notEqual(status, 0, left);
+      assert.equal(stdout, '', left);
+    }
+    assert.deepEqual(marks(), ['next', 'old']);
+    await stays();
+    assert.ok(pending());
+    // It is gone, so the next start goes back. What belongs to the app that is
+    // about to quit does not count.
+    const own = `42 ${GONE} ${uid} ${live}/${ENGINE}`;
+    assert.equal(recover('', '', '', own).stdout, 'ready\n');
+    recover();
+    assert.deepEqual(marks(), ['old', 'next']);
+    await starts('old');
+  }
+);
+
+for (const [who, file, opens] of [
+  ['an engine', ENGINE, true],
+  ['the app of another person', MAIN, true],
+  ['the app itself', MAIN, false],
+] as const)
+  test(
+    `${who} that comes after the app quit: no exchange, and the app is open`,
+    options,
+    async (t) => {
+      const { live, marks, pending, recover, run, starts, stays } = twoApps(t);
+      run('killed after the exchange');
+      const uid =
+        who === 'the app of another person' ? 9999 : process.getuid?.();
+      const left = `42 1 ${uid} ${live}/${file}`;
+      assert.equal(recover('comes later', '', 'Y', left).stdout, 'ready\n');
+      assert.deepEqual(marks(), ['next', 'old']);
+      assert.ok(pending());
+      if (opens) await starts('next1');
+      else await stays();
+    }
+  );
+
+test(
+  'macOS names the number, the parent, the person and the file',
+  options,
+  () => {
+    const columns = ['-axww', '-o', 'pid=,ppid=,uid=,comm='];
+    const { stdout } = spawnSync('/bin/ps', columns, { encoding: 'utf8' });
+    const own = stdout
+      .split('\n')
+      .map((line) => line.trim().split(/ +/))
+      .find(([pid]) => pid === String(process.pid));
+    assert.deepEqual(own?.slice(1, 3), [
+      String(process.ppid),
+      String(process.getuid?.()),
+    ]);
+    assert.match(own?.[3] ?? '', /node/);
   }
 );
 
