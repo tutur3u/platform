@@ -141,6 +141,14 @@ built copy.
   digests of both files in `scripts/desktop-stable/engine-pin.mjs`. Verify
   the encrypted download before opening it and the unsigned engine before
   signing. A missing address or pin stops the run. Never substitute Canary.
+- Before packaging, add the reviewed engine licences and source links to
+  the generated pages. Verify the packed licence module and its route. Match
+  the embedded notices and Bun section to their pins before and after signing.
+- Run each idle update trial on a fresh hosted Mac with the same signed pair.
+  An unsent draft and an answer in progress must each prevent a restart. A
+  clean session must restart into the successor. Use the same checkout to
+  start and stop the feed. The receipt requires these trials and the upgrade
+  and rollback checks to pass.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
   half of the key in `desktop-stable-check`. No other channel shares it. Until
   the deletion, people who are signed in to GitHub can load the encrypted files.

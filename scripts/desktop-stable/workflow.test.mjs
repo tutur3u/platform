@@ -58,6 +58,7 @@ test('only the first try on protected main gets anywhere', () => {
     'sign',
     'permit',
     'upgrade',
+    'idle',
     'receipt',
     'forget',
   ]);
@@ -73,19 +74,27 @@ test('only the first try on protected main gets anywhere', () => {
   assert.ok(steps('admit')[0].includes(conditions));
   for (const name of ['actor', 'triggering_actor'])
     assert.ok(steps('admit')[0].includes(`github.${name} == 'vhpx'`));
-  const parts = ['approve', 'build', 'confirm', 'sign', 'permit', 'upgrade'];
+  const parts = [
+    'approve',
+    'build',
+    'confirm',
+    'sign',
+    'permit',
+    'upgrade',
+    'idle',
+  ];
   for (const name of parts) {
     assert.ok(jobs[name].includes(`\n    if: ${conditions}\n`), name);
     assert.match(jobs[name], /^ {4}needs: (?:admit|\[admit, approve.*\])$/mu);
   }
   assert.match(jobs.receipt, /^ {4}if: always\(\)$/mu);
-  // Every job waits for all before it, so none can be left out.
+  // The two trials run in parallel. Both must finish before the receipt.
   const order = Object.keys(jobs);
   for (const [index, name] of order.entries())
     if (index > 1)
       assert.ok(
         jobs[name].includes(
-          `\n    needs: [${order.slice(0, index).join(', ')}]\n`
+          `\n    needs: [${order.slice(0, name === 'idle' ? index - 1 : index).join(', ')}]\n`
         ),
         name
       );
@@ -156,6 +165,8 @@ test('each secret has one place', () => {
     // One for the release and one for its successor.
     'upgrade: STABLE_CHECK_AGE_KEY',
     'upgrade: STABLE_CHECK_AGE_KEY',
+    'idle: STABLE_CHECK_AGE_KEY',
+    'idle: STABLE_CHECK_AGE_KEY',
   ]);
   const environments = Object.entries(jobs).flatMap(([name, text]) => {
     const [, environment] = text.match(/^ {4}environment: (.+)$/mu) ?? [];
@@ -167,6 +178,7 @@ test('each secret has one place', () => {
     'sign: desktop-beta',
     'permit: desktop-stable-approval',
     'upgrade: desktop-stable-check',
+    'idle: desktop-stable-check',
     'receipt: desktop-stable-approval',
   ]);
 });
@@ -198,15 +210,15 @@ test('the gate comes from main, and only then the tools it accepted', () => {
   for (const [job, word] of [
     ['sign', 'recheck make'],
     ['upgrade', 'recheck try'],
+    ['idle', 'recheck try'],
     // A run that nobody accepted ends here, before its own files are read.
     ['receipt', 'finish'],
   ])
     assert.ok(at(job, `${GATE} ${word}`) < at(job, 'path: tools'), job);
-  // Everything else runs from the accepted commit.
   for (const [, path] of workflow.matchAll(/node (?:--test )?(\S+\.mjs)/gu))
     assert.match(
       path,
-      /^(?:main\/scripts\/desktop-stable\/(?:one-off|cleanup|pinned-source)\.mjs$|tools\/scripts\/|"\$GITHUB_WORKSPACE\/tools\/scripts\/desktop-stable\/news\.mjs$)/u
+      /^(?:main\/scripts\/desktop-stable\/(?:one-off|cleanup|pinned-source)\.mjs$|tools\/scripts\/|"\$GITHUB_WORKSPACE\/tools\/scripts\/desktop-stable\/(?:news|licences)\.mjs$)/u
     );
 });
 
@@ -297,7 +309,7 @@ test('an app leaves a Mac only encrypted', () => {
   );
 });
 
-test('the private successor is made, used once and always deleted', () => {
+test('the private successor is made once, checked and always deleted', () => {
   for (const job of ['build', 'sign'])
     assert.match(jobs[job], /^ {8}part: \[release, successor\]$/mu);
   // Both files of it have exactly these names.
@@ -375,4 +387,74 @@ test('each older version is replaced on a Mac of its own', () => {
   );
   for (const index of [order[2], order[4]])
     assert.match(steps('upgrade')[index], /^ {8}if: always\(\)$/mu);
+});
+
+test('fresh Macs check both signed files before each idle case', () => {
+  assert.match(jobs.idle, /^ {4}runs-on: macos-26$/mu);
+  assert.match(jobs.idle, /^ {6}fail-fast: false$/mu);
+  assert.match(jobs.idle, /^ {8}scenario: \[draft, answer, clean\]$/mu);
+  assert.match(jobs.idle, /^ {6}UPDATE_FROM: '1\.1\.0'$/mu);
+  assert.ok(jobs.idle.includes('IDLE_CASE: ${{ matrix.scenario }}'));
+  assert.doesNotMatch(
+    jobs.idle,
+    /run-id:|github-token:|continue-on-error|make\.mjs|sign\.mjs|upload-artifact/u
+  );
+  const all = steps('idle');
+  const downloads = all.filter((step) => step.includes('download-artifact@'));
+  assert.equal(downloads.length, 2);
+  for (const [index, part] of ['release', 'successor'].entries()) {
+    assert.ok(
+      downloads[index].includes(
+        `name: stable-candidate-${part}-\${{ github.run_id }}\n`
+      )
+    );
+    const open = all[at('idle', `transport.mjs open-${part}`)];
+    assert.ok(open.includes('secrets.STABLE_CHECK_AGE_KEY'));
+    for (const kind of ['tar', 'sealed']) {
+      const key = `${part}_${kind}`;
+      assert.ok(
+        open.includes(
+          `${key.toUpperCase()}_SHA256: \${{ needs.sign.outputs.${key} }}`
+        )
+      );
+    }
+  }
+  const trial = 'tools/scripts/desktop-idle/trial.mjs';
+  const commands = [
+    'tools/scripts/desktop-stable/transport.mjs open-release',
+    'tools/scripts/desktop-stable/transport.mjs open-successor',
+    'tools/scripts/desktop-stable/use.mjs check',
+    trial,
+  ];
+  let previous = at('idle', 'path: tools');
+  for (const command of commands) {
+    const index = at('idle', `run: ${GATE} run try -- node ${command}`);
+    assert.ok(index > previous);
+    assert.ok(all[index].includes('needs.approve.outputs.text'));
+    assert.doesNotMatch(all[index], /^ {8}if:/mu);
+    previous = index;
+  }
+  assert.ok(at('idle', 'open.mjs hands') < at('idle', 'use.mjs check'));
+  for (const command of [
+    'tools/scripts/desktop-stable/address.mjs down',
+    'end.mjs network',
+    'tools/scripts/desktop-idle/remove.mjs',
+  ]) {
+    const index = at('idle', command);
+    assert.ok(index > previous);
+    assert.match(all[index], /^ {8}if: always\(\)$/mu);
+    previous = index;
+  }
+  assert.ok(all.at(-1).includes(`${GATE} recheck try`));
+});
+
+test('failed or skipped idle cases block the receipt and still reach cleanup', () => {
+  for (const job of ['receipt', 'forget'])
+    assert.ok(jobs[job].includes('"idle":"${{ needs.idle.result }}"'));
+  const check = at('receipt', 'test "$IDLE_RESULT" = success');
+  assert.ok(check < at('receipt', `${GATE} finish`));
+  const step = steps('receipt')[check];
+  assert.ok(step.includes('IDLE_RESULT: ${{ needs.idle.result }}'));
+  assert.doesNotMatch(step, /continue-on-error|^ {8}if:/mu);
+  assert.doesNotMatch(jobs.forget, /^ {4}if: .*needs\.idle/mu);
 });
