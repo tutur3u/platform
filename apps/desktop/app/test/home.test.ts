@@ -45,13 +45,14 @@ async function aHome(t: test.TestContext, open = true) {
   const renews: boolean[] = [];
   let tasks = [taskOf(10), taskOf(11)];
   let hold: Promise<void> | null = null;
+  let onlyEvents = false;
   let fault: Error | null = null;
   let ticked: (task: TaskRow) => Promise<Ticked> = async () => 'done';
   const unread = [{ app: 'mail', count: 3 }];
   const answer = async <Value>(name: string, ask: For, value: () => Value) => {
     asked.push(`${name} ${ask.person} ${ask.library.name}`);
     renews.push(ask.mayRenew);
-    if (hold) await hold;
+    if (hold && (!onlyEvents || name === 'events')) await hold;
     if (fault) throw fault;
     return value();
   };
@@ -113,7 +114,8 @@ async function aHome(t: test.TestContext, open = true) {
     setFault: (next: Error | null) => (fault = next),
     setTick: (next: typeof ticked) => (ticked = next),
     /** Holds every answer. Returns what lets them go. */
-    holdAll() {
+    holdAll(eventsOnly = false) {
+      onlyEvents = eventsOnly;
       let go = () => {};
       hold = new Promise<void>((resolve) => {
         go = () => {
@@ -131,7 +133,7 @@ async function aHome(t: test.TestContext, open = true) {
   };
 }
 
-test('asks quietly, one after another, and shows it from memory', async (t) => {
+test('starts all three reads quietly and shows them from memory', async (t) => {
   const { home, asked, tasks, agenda } = await aHome(t);
   assert.deepEqual(asked, [
     'events anna Mine',
@@ -233,7 +235,7 @@ test('whoever comes while Home asks by itself gets a round of their own', async 
   await later();
   home.wanted();
   await later(0);
-  assert.equal(renews.length, 4);
+  assert.equal(renews.length, 6);
   go();
   await settle();
   assert.deepEqual(renews.slice(3), [...BY_ITSELF, ...FOR_SOMEBODY]);
@@ -248,11 +250,11 @@ test('a sign-in that changes on the way leaves the wish to see Home', async (t) 
   go();
   await settle();
   assert.equal(home.state, null);
-  assert.equal(renews.length, 4, 'the next question still went out');
+  assert.equal(renews.length, 6, 'no read after the account changed');
   home.belongsTo('anna');
   await settle();
   assert.equal(agenda(), 'anna in Mine');
-  assert.deepEqual(renews.slice(4), FOR_SOMEBODY);
+  assert.deepEqual(renews.slice(6), FOR_SOMEBODY);
 });
 
 test('this Mac chosen during a round ends it, and coming back starts anew', async (t) => {
@@ -261,15 +263,21 @@ test('this Mac chosen during a round ends it, and coming back starts anew', asyn
   home.belongsTo('anna');
   home.opens(MINE);
   await settle();
-  assert.deepEqual(asked, ['events anna Mine']);
+  assert.deepEqual(asked, [
+    'events anna Mine',
+    'tasks anna Mine',
+    'chats anna Mine',
+  ]);
   now.mayAsk = false;
   go();
   await settle();
-  assert.equal(asked.length, 1, 'the next question still went out');
+  assert.equal(asked.length, 3, 'no further read after switching to this Mac');
+  assert.equal(home.state?.tasks.status, 'loading');
+  assert.equal(home.state?.recent.status, 'loading');
   assert.equal(agenda(), 'loading');
   now.mayAsk = true;
   await home.look();
-  assert.equal(asked.length, 4);
+  assert.equal(asked.length, 6);
   assert.equal(agenda(), 'anna in Mine');
 });
 
@@ -543,3 +551,24 @@ function today(): string {
   const month = two(day.getMonth() + 1);
   return `${day.getFullYear()}-${month}-${two(day.getDate())}`;
 }
+
+test('a delayed calendar cannot block Tasks or chats and session keys are never reused', async (t) => {
+  const { home, holdAll } = await aHome(t, false);
+  const resume = holdAll(true);
+  home.belongsTo('anna');
+  home.opens(MINE);
+  await settle();
+  const first = home.state?.layoutSession;
+  assert.ok(first);
+  assert.equal(home.state?.agenda.status, 'loading');
+  assert.equal(home.state?.tasks.status, 'known');
+  assert.equal(home.state?.recent.status, 'known');
+  home.opens(TEAM);
+  assert.notEqual(home.state?.layoutSession, first);
+  home.opens(MINE);
+  assert.notEqual(home.state?.layoutSession, first);
+  resume();
+  await settle();
+  setLocked(true);
+  assert.equal(home.layoutScope, null);
+});

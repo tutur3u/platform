@@ -62,6 +62,11 @@ export class ThisMac {
   #others: OtherPlace[] = [];
   #older: number | null = null;
 
+  /** Use the planner provider for both Homes. */
+  get layoutKeys(): Keychain {
+    return this.#options.keychain;
+  }
+
   constructor(options: ThisMacOptions) {
     this.#options = options;
   }

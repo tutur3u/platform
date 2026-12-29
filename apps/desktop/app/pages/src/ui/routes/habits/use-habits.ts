@@ -3,12 +3,9 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { localDay, type Action, type Snapshot } from '../../../../../src/shared/habits';
 import { call, onChange, onClear } from '../../this-mac';
 
-import type { Layout } from '../../../../../src/shared/habit-home';
-
-
-export function useHabits(home = false) {
+export function useHabits(home = false, session?: string) {
   const day = home ? localDay(new Date()) : '';
-  const key = useMemo(() => [home ? 'private-home-cards' : 'private-habits', day], [home, day]);
+  const key = useMemo(() => [home ? 'private-home-cards' : 'private-habits', day, ...(session ? [session] : [])], [home, day, session]);
   const client = useQueryClient();
   const generation = useRef(0);
   const [waiting, setWaiting] = useState(false);
@@ -45,12 +42,12 @@ export function useHabits(home = false) {
       change();
     };
   }, [client, key]);
-  async function send(action: Action | Layout) {
+  async function send(action: Action) {
     if (busy || !query.data || waiting) return false;
     const ticket = generation.current;
     setBusy(true);
     setError(false);
-    const operation = !home ? 'habits.change' : Array.isArray(action) ? 'home.arrange' : 'home.log';
+    const operation = !home ? 'habits.change' : 'home.log';
     const result = await call(operation, { action, revision: query.data.revision });
     if (ticket !== generation.current) return false;
     setBusy(false);

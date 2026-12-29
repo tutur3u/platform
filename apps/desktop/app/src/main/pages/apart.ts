@@ -92,7 +92,8 @@ export const HOME: readonly string[] = [
     'home.refresh',
     'home.open',
     'home.cards',
-    'home.arrange',
+    'home.layout',
+    'home.customize',
     'home.log',
   ],
 ];

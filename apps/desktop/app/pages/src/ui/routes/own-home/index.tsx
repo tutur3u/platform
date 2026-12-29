@@ -7,7 +7,8 @@ import {
 import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
-import { type ReactNode, useId } from 'react';
+import { useBlocker } from '@tanstack/react-router';
+import { type ReactNode, useId, useRef } from 'react';
 import type {
   HomeChat,
   HomeEvent,
@@ -20,7 +21,7 @@ import { useI18n } from '../../i18n';
 import { dateLocale } from '../../lib/dates';
 import { useMinute } from '../../relative-times';
 import { AppLogo } from '../apps/app-logo';
-import { Cards } from './cards';
+import { Cards, type LayoutGuard } from './cards';
 import { useHome, useOpen } from './home-api';
 import { agendaFor, dueOf, greetingAt, tasksFor, whenOf } from './when';
 
@@ -84,7 +85,8 @@ function Section({
   const id = useId();
   return (
     <section aria-labelledby={id} className="min-w-0 space-y-2">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b pb-2">
+      <div data-widget-title="" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b pb-2">
+        <div data-tools="" />
         {icon}
         <h2 id={id} className="text-balance font-semibold text-sm">
           {title}
@@ -96,7 +98,7 @@ function Section({
         )}
         {action && (
           <Button
-            className="-mr-2 ml-auto"
+            className="-mr-2 ml-auto" data-view-action=""
             variant="ghost"
             size="sm"
             onClick={onAction}
@@ -376,7 +378,9 @@ function Recent({ part }: { part: HomePart<HomeChat> }) {
 export function OwnHomeView({
   state,
   now = new Date(),
+  guard,
 }: {
+  guard?: LayoutGuard;
   state: HomeState | null;
   now?: Date;
 }) {
@@ -389,8 +393,8 @@ export function OwnHomeView({
   }).format(now);
   const hello = t(greetingAt(now));
   return (
-    <Page className="@container mx-auto max-w-5xl space-y-8 pb-12">
-      <header className="flex flex-col items-center gap-5 py-3 text-center @3xl:pt-8">
+    <Page className="@container mx-auto max-w-5xl space-y-4 pb-12">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="max-w-full space-y-1 wrap-anywhere">
           <PageTitle>
             {state?.person ? `${hello}, ${state.person}` : hello}
@@ -410,7 +414,7 @@ export function OwnHomeView({
           </Button>
         )}
       </header>
-      {state && <Cards
+      {state && <Cards guard={guard} key={state.layoutSession} session={state.layoutSession}
         calendar={state && (
           <Section
             icon={<AppLogo app="calendar" className="size-5" />}
@@ -436,7 +440,9 @@ export function OwnHomeView({
             <Tasks part={state.tasks} workspace={state.workspace} now={now} />
           </Section>
         )}
-        recent={state && <Recent part={state.recent} />}
+        recentTitle={state.recent.status === 'loading' ||
+          (state.recent.status === 'known' && recentTitles(state.recent.rows).length > 0)}
+        recent={<Recent part={state.recent} />}
       />}
       {state && (
         <footer className="text-center">
@@ -454,6 +460,14 @@ export function OwnHomeView({
 export function OwnHomePage() {
   useMinute();
   const state = useHome();
+  const guard = useRef<LayoutGuard['current']>(null);
+  useBlocker({
+    shouldBlockFn: async () => {
+      const active = guard.current;
+      return active ? !(await active.settled()) : false;
+    },
+    enableBeforeUnload: () => guard.current?.saving() ?? false,
+  });
   if (state === undefined) return <Page data-waiting="" />;
-  return <OwnHomeView state={state} />;
+  return <OwnHomeView state={state} guard={guard} />;
 }

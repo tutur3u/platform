@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { app } from './fake-electron.ts';
 import test from 'node:test';
 import { type FakeContents, own as ownSession, seen } from './fake-electron.ts';
 import { openWindow, tick } from './window-help.ts';
@@ -129,3 +132,98 @@ test('the screens cannot be led away, and no website gets their side', async (t)
     );
   assert.ok(seen.contents.length >= 4);
 });
+
+test('a local layout save across lock and unlock cannot write or return late data', async (t) => {
+  const { setLocked } = await import('../src/main/lock/state.ts');
+  const folder = mkdtempSync(join(tmpdir(), 'local-home-'));
+  t.after(() => {
+    setLocked(false);
+    rmSync(folder, { recursive: true, force: true });
+  });
+  t.mock.method(app, 'getPath', () => folder);
+  const { own, press, mac } = await openWindow(t);
+  press('mac');
+  await tick();
+  const [screens] = own();
+  assert.ok(screens);
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  mac.chain.keychain.encryptStringAsync = async () => {
+    started.resolve();
+    await resume.promise;
+    return Buffer.from('late');
+  };
+  const request = screens.ipc.handlers.get('this-mac:call')?.(
+    { senderFrame: screens.mainFrame },
+    'customizeHome',
+    { revision: 'new', layout: [] }
+  );
+  assert.ok(request);
+  await Promise.race([
+    started.promise,
+    Promise.resolve(request).then(() => assert.fail('save ended early')),
+  ]);
+  setLocked(true);
+  setLocked(false);
+  resume.resolve();
+  assert.deepEqual(await request, { ok: false, why: 'failed' });
+  assert.equal(
+    readdirSync(folder).some((name) => name.startsWith('home-layout-')),
+    false
+  );
+});
+
+for (const success of [false, true]) {
+  test(`sidebar waits for the local Home write, success=${success}`, async (t) => {
+    const folder = mkdtempSync(join(tmpdir(), 'home-sidebar-'));
+    t.after(() => {
+      rmSync(folder, { recursive: true, force: true });
+    });
+    t.mock.method(app, 'getPath', () => folder);
+    const { own, press, mac } = await openWindow(t);
+    press('mac');
+    await tick();
+    const [screens] = own();
+    assert.ok(screens);
+    const screen = async () =>
+      (
+        (await call(screens, screens.mainFrame)) as {
+          value: { screen: string };
+        }
+      ).value.screen;
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    mac.chain.keychain.encryptStringAsync = async () => {
+      started.resolve();
+      await resume.promise;
+      if (!success) throw new Error('refused');
+      return Buffer.from('sealed');
+    };
+    const request = screens.ipc.handlers.get('this-mac:call')?.(
+      { senderFrame: screens.mainFrame },
+      'customizeHome',
+      { revision: 'new', layout: [] }
+    );
+    assert.ok(request);
+    await Promise.race([
+      started.promise,
+      Promise.resolve(request).then(() => assert.fail('save ended early')),
+    ]);
+    press('tasks');
+    await tick();
+    assert.equal(await screen(), 'home');
+    resume.resolve();
+    assert.equal(((await request) as { ok: boolean }).ok, success);
+    await tick();
+    assert.equal(await screen(), success ? 'tasks' : 'home');
+    if (!success) {
+      const read = (await call(screens, screens.mainFrame, 'homeLayout')) as {
+        ok: boolean;
+      };
+      assert.ok(read.ok);
+      press('tasks');
+      await tick();
+      assert.equal(await screen(), 'tasks');
+    }
+  });
+}

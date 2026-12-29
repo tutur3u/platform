@@ -33,7 +33,7 @@ export const MODULES = [
 ];
 
 /** What it shares with the other pages of the app. */
-const SHARED = ['side/list', 'side/plain'];
+const SHARED = ['side/list', 'side/plain', 'home-layout', 'home-editor'];
 
 /** Quarter hours of a day and places side by side, as the drawings name them. */
 function gridStyles(): string {
@@ -70,6 +70,7 @@ function document(language: Language, body: string, script = ''): string {
 <title>Tuturuuu</title>
 <link rel="stylesheet" href="/this-mac.css">
 <link rel="stylesheet" href="/more.css">
+<link rel="stylesheet" href="/home.css">
 <link rel="stylesheet" href="/grid.css">
 ${script}
 <body>${iconShapes()}${body}</body>
@@ -86,6 +87,7 @@ const shared = (name: string) =>
 
 const FILES = new Map<string, [type: string, file: URL]>([
   ['/this-mac.css', ['text/css', asset('this-mac.css')]],
+  ['/home.css', ['text/css', asset('home.css')]],
   ['/more.css', ['text/css', asset('more.css')]],
   ['/nunito.ttf', ['font/ttf', asset('nunito.ttf')]],
   ...MODULES.map((name): [string, [string, URL]] => [

@@ -30,6 +30,15 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'home-widgets',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'Choose which widgets appear on Home. Move, resize or hide them, and undo changes as you go.',
+      vi: 'Chọn tiện ích hiển thị trên Trang chủ. Bạn có thể di chuyển, đổi kích thước, ẩn hoặc hoàn tác thay đổi.',
+    },
+  },
+  {
     id: 'local-search-open',
     about: 'tuturuuu',
     kind: 'better',

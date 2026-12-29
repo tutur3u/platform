@@ -14,7 +14,7 @@ import { readChats, readEvents, readTasks } from './read.ts';
 const CHATS_AT = '/api/v1/ai/chats?limit=5';
 
 /**
- * Asks the account of the person who is signed in, one thing at a time. An
+ * Reads each widget for the person who is signed in. An
  * answer that may bring the next sign-in is never cut off, or that would be
  * lost. If it comes too late, whoever asked drops it.
  */

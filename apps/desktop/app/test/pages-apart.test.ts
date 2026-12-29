@@ -52,7 +52,11 @@ const cancelled = { ok: false, status: 0, code: 'cancelled' };
 const soon = () => new Promise((resolve) => setImmediate(resolve));
 
 /** The view at this place, and a page in it that can save or not. */
-async function at(place: string, kind: Kind = 'apps') {
+async function at(
+  place: string,
+  kind: Kind = 'apps',
+  afterClick: string[] = []
+) {
   const reached: string[] = [];
   const page = { saves: true, asked: 0 };
   const person = { leaves: true, lost: 0 };
@@ -71,6 +75,7 @@ async function at(place: string, kind: Kind = 'apps') {
       [
         {
           names: [...STORE, ...OTHERS],
+          afterClick,
           run(name) {
             reached.push(name);
             return { ok: true, value: name };
@@ -301,7 +306,8 @@ test('Home reaches its own list, and nobody else reaches any of it', async () =>
     'home.refresh',
     'home.open',
     'home.cards',
-    'home.arrange',
+    'home.layout',
+    'home.customize',
     'home.log',
   ];
   assert.deepEqual([...HOME], mine);
@@ -697,4 +703,34 @@ test('an app that loads as a new document is asked there whether it has drawn', 
   contents.last.delete('pages:draw');
   contents.emit('did-finish-load');
   assert.equal(asked(), undefined);
+});
+
+test('each fresh arrow on Home allows one layout write only', async () => {
+  const { ask, contents, view } = await at('/home', 'apps', [
+    'home.customize',
+    'home.open',
+  ]);
+  const arrow = () =>
+    contents.emit(
+      'before-input-event',
+      {},
+      {
+        type: 'keyDown',
+        key: 'ArrowDown',
+        isAutoRepeat: false,
+      }
+    );
+  assert.deepEqual(await ask('home.customize'), refused);
+  for (let n = 0; n < 2; n++) {
+    await new Promise((resolve) => setTimeout(resolve, 1050));
+    arrow();
+    assert.deepEqual(await ask('home.customize'), allowed('home.customize'));
+    assert.deepEqual(await ask('home.customize'), refused);
+  }
+  arrow();
+  assert.deepEqual(await ask('home.open'), refused);
+  arrow();
+  view.setBehind(true);
+  view.setBehind(false);
+  assert.deepEqual(await ask('home.customize'), refused);
 });

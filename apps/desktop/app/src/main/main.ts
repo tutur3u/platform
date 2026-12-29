@@ -28,7 +28,8 @@ import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
 import { accountPages } from './account-pages.ts';
 import { accountServices } from './no-val.ts';
-import { habitsTable } from './habits/table.ts';
+import { layoutTable } from './home/layout.ts';
+import { earlierLayout, habitsTable } from './habits/table.ts';
 import { type HomePart, startHome } from './home/start.ts';
 import { prepareComputer } from './labs/prepare-computer.ts';
 import { LabsFile, labsTable } from './labs/labs-file.ts';
@@ -301,6 +302,16 @@ function preparePages(mac: ThisMac): OwnPages | null {
     calls: createOwnCalls(
       [
         storeTable(mac),
+        layoutTable(
+          app.getPath('userData'),
+          mac.layoutKeys,
+          () => {
+            const scope = home?.layoutScope();
+            return scope && scope.person === kept.person() ? scope : null;
+          },
+          (person) =>
+            earlierLayout(app.getPath('userData'), mac.layoutKeys, person)
+        ),
         habitsTable(app.getPath('userData'), safeStorage, kept, () =>
           labs.isOn('home')
         ),

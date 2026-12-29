@@ -8,6 +8,7 @@ import {
   View,
   type WebContentsView,
 } from 'electron';
+import { localLayout } from '../home/layout.ts';
 import { exportBox, importBox } from './copy-dialogs.ts';
 import type { AppId } from '../../shared/apps/list.ts';
 import { whileOpen } from '../lock/state.ts';
@@ -58,6 +59,7 @@ export class Desk {
   readonly #page: OwnPage;
   #message: MessagePage | null = null;
   #screen: Screen = 'home';
+  #navigation = 0;
   /** A page the person asked for. It comes before anything else. */
   #asked: Shown | null = null;
   /** What the search found and the page has not opened yet. */
@@ -83,7 +85,13 @@ export class Desk {
     this.#t = messageText(options.language);
     this.#boxes = new Boxes(options.window, this.#t);
     const { mac, notes, isSignedIn } = options;
+    const layout = localLayout(app.getPath('userData'), mac.layoutKeys);
     const call = createCalls(mac, {
+      layout: async (name, value, current) => {
+        if (this.#screen !== 'home') return { ok: false, why: 'failed' };
+        // A local navigation can hide this page while the same document saves.
+        return layout(name, value, () => current() && !this.#closed);
+      },
       state: () => ({
         signedIn: isSignedIn(),
         screen: this.#screen,
@@ -91,6 +99,7 @@ export class Desk {
         ...this.#hit.take(),
       }),
       show: (screen) => {
+        this.#navigation++;
         this.#screen = screen;
         this.#hit.take();
         options.changed();
@@ -178,6 +187,16 @@ export class Desk {
 
   /** The bar or the menu asks for a screen. */
   show(screen: Screen, entry?: string): void {
+    const turn = ++this.#navigation;
+    const save = this.#page.layoutSave();
+    if (save && this.#screen === 'home' && screen !== 'home') {
+      void save.then((saved) => {
+        if (this.#closed || this.#navigation !== turn) return;
+        if (saved) this.show(screen, entry);
+        else this.#options.changed();
+      });
+      return;
+    }
     this.#hit.keep(hitOf(this.#options.mac.store, screen, entry));
     this.#screen = screen;
     this.#asked = null;

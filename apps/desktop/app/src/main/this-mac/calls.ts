@@ -78,6 +78,7 @@ export type AppActions = {
   restart(): void;
   copyText(text: string): void;
   closeNote(): void;
+  layout?(name: string, value: object, current: () => boolean): Promise<Answer>;
 };
 
 class Refused extends Error {}
@@ -567,6 +568,16 @@ export function createCalls(mac: ThisMac, app: AppActions, clock = Date.now) {
     if (recent.length >= RATE.calls) return { ok: false, why: 'failed' };
     recent.push(now);
     try {
+      if ((name === 'homeLayout' || name === 'customizeHome') && app.layout) {
+        const args = shaped(
+          value,
+          name === 'homeLayout' ? [] : ['revision', 'layout'],
+          []
+        );
+        if ((await mac.situation()).is !== 'ready' || !mayWrite())
+          throw new Refused();
+        return await app.layout(name, args, mayWrite);
+      }
       if (typeof name !== 'string' || !Object.hasOwn(CALLS, name))
         throw new Refused();
       if (name === 'restart' && !isLocked) throw new Refused();

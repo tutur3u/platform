@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToString } from 'react-dom/server';
+import { defaults } from '../../src/shared/home-layout';
 import { emptyBook, localDay } from '../../src/shared/habits';
 import type { HomeState } from '../../src/shared/home';
 import { en, vi } from '../src/ui/app/texts/own-home';
@@ -27,17 +28,21 @@ const task = (name: string, due: string | null = null) => ({
   canTick: false,
 });
 const STATE: HomeState = {
+  layoutSession: 'current',
   ...{ person: '', workspace: 'Garden Team', unread: null },
   agenda: part([event('Planting'), event('<img src=x onerror=alert(1)>')]),
   tasks: part([task('Water the beds', hour(9, 24)), task('Buy pots')], 9),
   recent: part([{ key: 'chat', title: 'Seeds', at: hour(8) }]),
 };
 
-const cardsKey = () => ['private-home-cards', localDay(new Date())];
+const layoutKey = ['home-layout', STATE.layoutSession];
 
 function draw(state: HomeState | null, language = 'en', cache?: QueryClient) {
   const client = cache ?? new QueryClient();
-  if (!cache) client.setQueryData(cardsKey(), { book: emptyBook(), revision: '1' });
+  if (!cache) {
+    client.setQueryData(['private-home-cards', localDay(new Date()), STATE.layoutSession], { book: emptyBook(), revision: '1' });
+    client.setQueryData(layoutKey, { layout: defaults(), revision: '1' });
+  }
   const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', {
     configurable: true,
@@ -307,12 +312,25 @@ test('Home never falls back to removed cards during a delayed or failed layout r
   };
   hidden();
   await client.prefetchQuery({
-    queryKey: cardsKey(),
+    queryKey: layoutKey,
     retry: false,
     queryFn: async () => { throw new Error('Unavailable'); },
   });
   expect(hidden()).toContain('Try again');
-  client.setQueryData(cardsKey(), { book: { ...emptyBook(), layout: [] }, revision: '2' });
-  expect(hidden()).toContain('Arrange Home');
+  client.setQueryData(layoutKey, { layout: [], revision: '2' });
+  expect(hidden()).toContain('Edit Home');
+  client.clear();
+});
+
+test('workspace layout is independent of a delayed Habits read and an earlier workspace cache', () => {
+  const client = new QueryClient();
+  const state = { ...STATE, layoutSession: 'now' };
+  client.setQueryData(['home-layout', 'before'], { revision: 'A', layout: [{ id: 'tasks', wide: true }] });
+  expect(draw(state, 'en', client)).not.toContain('Water the beds');
+  client.setQueryData(['home-layout', 'now'], { revision: 'B', layout: [{ id: 'calendar', wide: true }] });
+  const html = draw(state, 'en', client);
+  expect(html).toContain('Planting');
+  expect(html).not.toContain('Water the beds');
+  expect(html).not.toContain('Seeds');
   client.clear();
 });
