@@ -64,12 +64,14 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: (id: string) => id,
   verifyWorkspaceMembershipType: m.membership,
 }));
-vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createClient: () => ({
+vi.mock('@tuturuuu/supabase/request/server', () => ({
+  createRequestClient: () => ({
     auth: { getUser: m.getUser },
     from: m.from,
     rpc: m.userRpc,
   }),
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: () => ({ from: m.from, rpc: m.adminRpc }),
 }));
 vi.mock('@tuturuuu/utils/abuse-protection', () => ({

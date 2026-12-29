@@ -1,5 +1,4 @@
-import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import { createClient } from '@tuturuuu/supabase/next/server';
+import { resolveSupabaseSessionRequest } from '@tuturuuu/auth/supabase-session-user';
 import { checkUserSuspension } from '@tuturuuu/utils/abuse-protection/user-suspension';
 import {
   getAppMountBasePaths,
@@ -28,9 +27,9 @@ export async function mountedApiSession(
       ok: false,
       response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
     };
-  const supabase = await createClient(request);
-  const { user, authError } = await resolveAuthenticatedSessionUser(supabase);
-  if (authError || !user)
+  const { user, authError, supabase } =
+    await resolveSupabaseSessionRequest(request);
+  if (authError || !user || !supabase)
     return {
       ok: false,
       response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
