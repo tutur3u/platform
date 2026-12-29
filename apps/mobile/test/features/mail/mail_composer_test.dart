@@ -91,6 +91,8 @@ void main() {
     (tester) async {
       final repository = MockMailRepository();
       final sends = <Map<String, dynamic>>[];
+      await tester.binding.setSurfaceSize(const Size(900, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       var created = 0;
       var copies = 0;
       when(
@@ -139,8 +141,10 @@ void main() {
           'bodyText': 'Hello',
           'bodyHtml':
               '<img src="/api/v1/workspaces/ws/mail/mailboxes/box/drafts/original/attachments/file?inline=1"> '
+              '<img src="/api/v1/workspaces/ws/mail/mailboxes/box/drafts/original/attachments/removed?preview=1"> '
               '<img src="https://assets.example.invalid/mail/api/v1/workspaces/ws/mail/mailboxes/box/drafts/original/attachments/file?preview=1">',
           'attachments': [
+            {'id': 'removed', 'filename': 'remove.png'},
             {'id': 'file', 'filename': 'image.png'},
           ],
           'recipients': [
@@ -154,6 +158,12 @@ void main() {
       }
 
       await send();
+      final remove = find.byTooltip('Remove attachment').first;
+      await tester.ensureVisible(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.text('remove.png'), findsNothing);
       await tester.enterText(find.byType(TextField).at(3), 'Corrected');
       await send();
       expect(sends, hasLength(1));
@@ -161,6 +171,7 @@ void main() {
       await send();
       expect(sends, hasLength(2));
       expect(sends.last['draftId'], 'new2');
+      expect(sends.last['bodyHtml'], isNot(contains('/attachments/removed')));
       expect(sends.last['subject'], 'Corrected');
       expect(
         sends.last['bodyHtml'],

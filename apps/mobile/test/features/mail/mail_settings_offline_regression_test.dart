@@ -76,6 +76,39 @@ void main() {
     });
   });
 
+  test('upgrade holds a legacy send until explicit retry', () async {
+    final messages = '${MailRepository.mailboxPath(ws, mailbox)}/messages';
+    const payload = {'draftId': 'original'};
+    final legacy = PendingMutationRecord(
+      id: 'legacy',
+      feature: 'mail',
+      method: 'POST',
+      path: messages,
+      createdAt: DateTime.utc(2026),
+      userId: actor,
+      workspaceId: ws,
+      payload: payload,
+      replaySafe: true,
+      lastError: 'Timeout',
+    );
+    await queue.enqueue(legacy);
+    when(() => api.postJson(messages, any())).thenAnswer(
+      (_) async => {
+        'message': {'id': 'original', 'status': 'sent'},
+      },
+    );
+    online = true;
+    await queue.drain();
+    verifyNever(() => api.postJson(messages, any()));
+    final retained = (await queue.listPending()).single;
+    expect(retained.status, PendingMutationStatus.conflict);
+    expect(retained.replaySafe, isFalse);
+    await queue.retry(retained.id);
+    await queue.drain();
+    verify(() => api.postJson(messages, payload)).called(1);
+    expect(await queue.listPending(), isEmpty);
+  });
+
   for (final connected in [true, false]) {
     test(
       'send timeout never replays automatically (online: $connected)',

@@ -252,11 +252,9 @@ class _MailComposerState extends State<MailComposer> {
               '/drafts/$target/attachments/${newIds[i]}',
       };
       final rewritten = html?.replaceAllMapped(
-        RegExp(
-          r'''(<img\b[^>]*?\bsrc\s*=\s*["'](?:https://[^/"'\s]+)?(?:/mail)?/api/v1/workspaces/[^/]+/mail/mailboxes/[^/]+)(/drafts/[^/]+/attachments/[^?"']+)(?=[?"'])''',
-          caseSensitive: false,
-        ),
-        (match) => '${match[1]}${paths[match[2]] ?? match[2]}',
+        _inlineImage,
+        (match) =>
+            match[0]!.replaceFirst(match[2]!, paths[match[2]] ?? match[2]!),
       );
       if (rewritten != html) {
         await repository.saveDraft(workspace, mailbox, {
@@ -276,6 +274,25 @@ class _MailComposerState extends State<MailComposer> {
         }
       }
       rethrow;
+    }
+  }
+
+  static final _inlineImage = RegExp(
+    r'''(<img\b[^>]*?\bsrc\s*=\s*["'](?:https://[^/"'\s]+)?(?:/mail)?/api/v1/workspaces/[^/]+/mail/mailboxes/[^/]+)(/drafts/[^/]+/attachments/[^?"']+)(?:\?[^"']*)?["'][^>]*>''',
+    caseSensitive: false,
+  );
+
+  void _removeInlineImage(String draft, String file) {
+    final html = _body.html;
+    if (html == null) return;
+    final path = '/drafts/$draft/attachments/$file';
+    final updated = html.replaceAllMapped(
+      _inlineImage,
+      (match) => match[2] == path ? '' : match[0]!,
+    );
+    if (updated != html) {
+      _body.load(_body.text, html: updated);
+      _dirty = true;
     }
   }
 
@@ -576,6 +593,10 @@ class _MailComposerState extends State<MailComposer> {
                     icon: const Icon(Icons.close),
                     onPressed: () => _perform(() async {
                       if (_rejectedSource != null) {
+                        _removeInlineImage(
+                          _rejectedSource!,
+                          attachment['id'] as String,
+                        );
                         _attachments.remove(attachment);
                         _dirty = true;
                         return;
@@ -587,6 +608,10 @@ class _MailComposerState extends State<MailComposer> {
                         attachment['id'] as String,
                       );
                       if (mounted) {
+                        _removeInlineImage(
+                          _draftId!,
+                          attachment['id'] as String,
+                        );
                         setState(() => _attachments.remove(attachment));
                       }
                     }),
