@@ -84,6 +84,7 @@ const en = {
   dark: 'Dark',
   demoNotice: 'Offline demo • Fictional family',
   openDemo: 'Explore sample family',
+  sampleNotice: 'Everything here is an example. No real family is shown.',
   versionBuild: 'Version {version} (build {build})',
   preferenceFailed: 'This preference could not be saved on this phone.',
   close: 'Close',
@@ -282,6 +283,8 @@ const vi: Record<StringKey, string> = {
   dark: 'Tối',
   demoNotice: 'Bản thử nghiệm • Dữ liệu giả lập',
   openDemo: 'Xem gia đình mẫu',
+  sampleNotice:
+    'Mọi thông tin ở đây đều là ví dụ, không phải của gia đình có thật.',
   versionBuild: 'Phiên bản {version} (bản dựng {build})',
   preferenceFailed: 'Không thể lưu lựa chọn này trên điện thoại.',
   close: 'Đóng',
