@@ -20,6 +20,7 @@ import {
   connectionOff,
   isThere,
   newKeychain,
+  note,
   PATHS,
   picture,
   run,
@@ -32,7 +33,7 @@ import { NOT_TESTED, Stop } from '../desktop-canary/signed-use/words.mjs';
 import { PRODUCT, readInfo } from '../desktop-nightly/app-info.mjs';
 import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
 import { assertSignatures, TEAM } from '../desktop-nightly/signature.mjs';
-import { asked, up } from './address.mjs';
+import { asked, traced, up } from './address.mjs';
 import { dragFrom, openDragged } from './by-hand.mjs';
 import { olderFrom, PUBLIC, requestFrom } from './contract.mjs';
 import { inspectRelease } from './inspect.mjs';
@@ -55,6 +56,7 @@ import {
   TARGET,
 } from './made-up.mjs';
 import { assertPublic } from './older.mjs';
+import { sumsOf } from './sums.mjs';
 import { pathsIn } from './transport.mjs';
 
 const temp = process.env.RUNNER_TEMP;
@@ -139,6 +141,11 @@ async function check() {
   await step('signed files', () =>
     inspectRelease(paths[part], inspected, request)
   );
+  if (!from.isRelease)
+    await step('sums for an approval to publish', async () => {
+      for (const line of await sumsOf(paths.release, inspected))
+        console.log(line);
+    });
 }
 
 async function installOlder() {
@@ -267,7 +274,9 @@ async function upgrade() {
   if (from.byHand) return replaceByHand(started, entries);
   await step(`${from.version} finds the update`, async () => {
     const isReady = () => started.asked('item', ...MENU) === 'plain';
-    need(await until(300, isReady), 'The update was not offered');
+    const isOffered = await until(300, isReady);
+    note(traced());
+    need(isOffered, 'The update was not offered');
     picture('offered');
     // Both came whole from here, and nobody asked for the other list.
     need(asked(FEED) > 0 && asked(UPDATE) > 0, 'It came from elsewhere');

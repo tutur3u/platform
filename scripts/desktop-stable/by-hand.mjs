@@ -60,6 +60,10 @@ export async function dragFrom(release) {
  * The first start after that. macOS may ask about a file from the internet, and
  * says no to an app that it does not trust. The app has to run in Applications,
  * because macOS can also start a hidden copy of it, which cannot update itself.
+ * While macOS asks, the process of the app is there already but is held. So the
+ * app has started only once it has a window and macOS asks nothing more. This
+ * looks at windows alone: asking for the page again and again keeps macOS from
+ * ever reading it.
  */
 export async function openDragged() {
   await assertStopped('Something of the app still runs');
@@ -73,20 +77,25 @@ export async function openDragged() {
     .on('error', () => {})
     .unref();
   let hasAsked = false;
+  let isOpened = false;
   const pid = await until(180, () => {
-    const running = appNow();
-    if (running) return running;
     const asker = prompts().find((one) =>
       one.startsWith('CoreServicesUIAgent:')
     );
-    if (!asker) return null;
-    if (!hasAsked) picture('question-about-the-download');
-    hasAsked = true;
-    // First it only says that it is checking the app, without this button.
-    works(PATHS.hands, asker.split(':')[1], 'press', '^Open$');
-    return null;
+    if (asker) {
+      if (!hasAsked) picture('question-about-the-download');
+      hasAsked = true;
+      // First it only says that it is checking the app, without this button.
+      if (works(PATHS.hands, asker.split(':')[1], 'press', '^Open$'))
+        isOpened = true;
+      return null;
+    }
+    const running = appNow();
+    if (!running) return null;
+    const windows = new Started(TARGET, running).asked('windows');
+    return /^Windows: [1-9]/u.test(windows ?? '') && running;
   });
-  note(`macOS asked about the download: ${hasAsked}`);
+  note(`macOS asked about the download: ${hasAsked}, opened: ${isOpened}`);
   need(pid, 'The new app did not start');
   return Object.assign(new Started(TARGET, pid), { since });
 }

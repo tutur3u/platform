@@ -200,7 +200,9 @@ test Mac, to show what an automatic update would do.
 
 There are three new Macs. On the first, 1.0.0 is replaced as people do it: the
 disk image has the mark of a browser, Finder copies the app over the older one,
-and macOS may ask about the download. No local address is used there. On the
+and macOS may ask about the download. The process of the app exists while macOS
+asks, so the app counts as started only once it has a window and macOS asks
+nothing. No local address is used there. On the
 others, 1.0.3 updates to 1.1.0 when it quits, and 1.1.0 to 1.1.99 with
 **Updates > Install now**. Each has made-up tasks, projects, records,
 a chat, a file, a memory and a key. The library may not change before the person
@@ -213,14 +215,51 @@ the public version is installed again and has to open everything.
 
 `address.mjs` leads the website's name to the test Mac itself. The local server
 listens on the loopback addresses only, and this is checked before the app
-starts. Afterwards the hosts file, the certificate, the server and the right of
-macOS that allowed the certificate are each put back and looked at again.
+starts. The server also answers DNS for the name through `/etc/resolver`: the
+updater of macOS follows the HTTPS record of the name, which carries the public
+addresses and which `/etc/hosts` cannot replace. Root adds the certificate once,
+for TLS only. macOS 26 on hosted Macs refuses to change the authorization rule
+for trust settings, so the check leaves that rule alone.
+
+macOS keeps the public HTTPS record from an earlier question, and then the updater
+loads the zip from the website although every new answer is local. So the check
+empties the name cache once more after the local answer is there, and goes on only
+when macOS knows no such record. A firewall rule of its own also closes the public
+addresses of the name on the test Mac. Afterwards the server, the firewall rule,
+the DNS answer, the hosts file and the certificate are each removed or put back
+and looked at again. The trust setting may stay on the discarded Mac, without a
+certificate that it applies to.
+
+Before the signing, a made-up text is locked to the same keys as the finished
+files, so a wrong key shows before an app is signed. The release is locked to two
+keys: `check.agepub`, whose private half only GitHub has, and `handover.agepub`,
+whose private half its keeper has. The successor is locked to the first one alone.
+The keeper opens the release only after a green receipt and a green deletion, and
+compares its two sums with the receipt first. The jobs for 1.0.0 and 1.0.3 print
+the SHA-256 and size of the ZIP, the disk image, the checksum file and the signed
+engine, which an approval to publish names.
 
 The last job deletes the private files and is part of the proof. It checks the
 number of every upload, wants a complete list without them twice, and looks on
-the website for 1.1.99. The release and the receipt stay only with a receipt.
-The receipt is worth nothing unless that job is green. If the job fails, run only
-the failed job again. Publishing needs licence clearance and a separate decision.
+the website for 1.1.99. With a receipt, the release and the receipt stay and 1.1.99
+goes. The receipt is worth nothing unless that job is green. If the job fails, run
+only the failed job again. That deletes the files, but publishing accepts only a
+first attempt with every job green.
+
+When both parts were signed in time and only a check failed, the locked release and
+the locked 1.1.99 stay, so that the checks can be repeated without another signing.
+This includes a receipt job that fails by itself. The log and the summary of the
+signing jobs name the sums of the kept files. There is no run for that repetition
+yet, and publishing refuses files without a receipt. A cancelled run keeps nothing.
+Delete what was kept after at most two days, and at once when the app is at fault,
+the approval was taken back or a new signing is due. The person who started the
+run does this and confirms it:
+
+```bash
+GH_TOKEN=$(gh auth token) GITHUB_RUN_ID=<run> node scripts/desktop-stable/cleanup.mjs kept
+```
+
+Publishing needs licence clearance and a separate decision.
 Coverage: the tests in `scripts/desktop-stable`.
 
 ## Failed-draft recovery

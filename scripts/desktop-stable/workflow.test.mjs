@@ -250,6 +250,9 @@ test('the signing and the sealing end at their limit', () => {
   assert.deepEqual(checks.slice(1, 3), [signing - 1, signing + 1]);
   // What is finished too late is not even encrypted, and what arrives too
   // late fails the job, so that no later one opens it.
+  assert.ok(
+    at('sign', 'transport.mjs try-locks') < at('sign', 'transport.mjs engine')
+  );
   const seal = at('sign', 'transport.mjs seal');
   assert.equal(seal, signing + 2);
   assert.equal(at('sign', 'upload-artifact@'), seal + 1);
@@ -309,7 +312,7 @@ test('an app leaves a Mac only encrypted', () => {
   );
 });
 
-test('the private successor is made once, checked and always deleted', () => {
+test('the private successor is made once, checked and never kept for long', () => {
   for (const job of ['build', 'sign'])
     assert.match(jobs[job], /^ {8}part: \[release, successor\]$/mu);
   // Both files of it have exactly these names.
@@ -325,7 +328,7 @@ test('the private successor is made once, checked and always deleted', () => {
     );
   assert.ok(
     jobs.sign.includes(
-      "retention-days: ${{ matrix.part == 'release' && 14 || 1 }}"
+      "retention-days: ${{ matrix.part == 'release' && 14 || 2 }}"
     )
   );
   const [, condition] = jobs.forget.match(/^ {4}if: (.+)$/mu);

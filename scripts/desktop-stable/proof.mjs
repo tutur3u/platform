@@ -1,33 +1,6 @@
 // How the check of the update reads what macOS and its own files say. Nothing
 // here starts anything, so every rule has a test with made-up words.
-import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-
-/** Strip only top-level bookkeeping. Keep value types, key pairs and array order. */
-export function rightOf(plist) {
-  return execFileSync(
-    'python3',
-    [
-      '-I',
-      '-c',
-      `
-import plistlib, sys
-right = plistlib.loads(sys.stdin.buffer.read())
-if not isinstance(right, dict) or not right.get("class"):
-    raise ValueError("Missing authorization rule")
-for key in ("created", "modified", "version"):
-    right.pop(key, None)
-sys.stdout.buffer.write(plistlib.dumps(right, sort_keys=True))
-`,
-    ],
-    {
-      input: plist,
-      encoding: 'utf8',
-      timeout: 10000,
-      env: { PATH: '/usr/bin:/bin:/usr/local/bin' },
-    }
-  );
-}
 
 export async function finishRecovery(child) {
   if (child.exitCode === null && child.signalCode === null) {
@@ -169,3 +142,43 @@ export const isInstallingIn = (list, id) =>
   list
     .split('\n')
     .some((line) => /^\d/u.test(line) && line.endsWith(`${id}.ShipIt`));
+
+/** The addresses in a record of the type HTTPS, as `dig` writes it. */
+export function hintsOf(text) {
+  const hex = /\\# \d+ ([0-9A-F\s]+)/iu.exec(text)?.[1].replace(/\s/gu, '');
+  if (!hex)
+    return [...text.matchAll(/ipv[46]hint="?([^\s"]+)/gu)].flatMap(([, all]) =>
+      all.split(',')
+    );
+  const data = Buffer.from(hex, 'hex');
+  const found = [];
+  // The priority, the name of the target, and then a key, a size and a value.
+  let at = 2;
+  while (data[at]) at += data[at] + 1;
+  at += 1;
+  while (at + 4 <= data.length) {
+    const [key, size] = [data.readUInt16BE(at), data.readUInt16BE(at + 2)];
+    const value = data.subarray(at + 4, at + 4 + size);
+    const length = { 4: 4, 6: 16 }[key];
+    for (let i = 0; length && i + length <= size; i += length) {
+      const one = value.subarray(i, i + length);
+      found.push(
+        length === 4
+          ? [...one].join('.')
+          : one.toString('hex').match(/.{4}/gu).join(':')
+      );
+    }
+    at += 4 + size;
+  }
+  return found;
+}
+
+/** Whether macOS knows an HTTPS record, as `dns-sd -Q` says it. */
+export function recordIn(text) {
+  const line = /^.+ Add .+$/mu.exec(text)?.[0];
+  if (!line) return 'no answer';
+  return line.includes('No Such Record') ? 'none' : 'there';
+}
+
+/** `pfctl -E` says a number, with which exactly this use of it ends. */
+export const tokenIn = (text) => /^Token : (\d+)$/mu.exec(text)?.[1] ?? null;

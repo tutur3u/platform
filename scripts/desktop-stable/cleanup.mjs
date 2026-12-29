@@ -1,7 +1,11 @@
-// Usage: cleanup.mjs, with ARTIFACT_IDS and JOB_RESULTS as JSON
-// Deletes the private files of this run and looks at each of them again. The
-// successor always goes. The release and its receipt stay only when there is a
-// receipt. It runs from the commit that started the run, may run again after a
+// Usage: cleanup.mjs, with ARTIFACT_IDS and JOB_RESULTS as JSON, or
+// `GITHUB_RUN_ID=RUN cleanup.mjs kept` by a person, for a run without a receipt.
+// Deletes the private files of this run and looks at each of them again. With a
+// receipt the release stays and the successor goes. When both were signed and
+// only a check failed, both stay locked, so that the checks can be repeated
+// without another signing. `kept` deletes these within two days, and at once
+// when the app is at fault, the approval was taken back or a new signing is due.
+// Otherwise no app stays. It runs from the commit that started the run, may run again after a
 // failure and works after every limit, but a late end is red.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
@@ -22,6 +26,7 @@ export function assertCleanupTime(env, now = Date.now()) {
 }
 
 const REPOSITORY = 'tutur3u/platform';
+const WORKFLOW = '.github/workflows/desktop-stable-one-off.yaml';
 const FILES = ['Tuturuuu-macos-arm64.zip', 'Tuturuuu-macos-arm64.dmg'];
 const NUMBER = /^[1-9]\d*$/u;
 const TRIES = 6;
@@ -47,6 +52,15 @@ export function filesOf(run) {
   };
 }
 
+/** What a failed check leaves. Somebody who cancels a run wants it all gone. */
+export const keptOf = (run, results) =>
+  results.receipt !== 'success' &&
+  results.sign === 'success' &&
+  results.permit === 'success' &&
+  !Object.values(results).includes('cancelled')
+    ? [`stable-candidate-release-${run}`, `stable-candidate-successor-${run}`]
+    : [];
+
 /** What may not stay. Pictures are locked and show made-up entries only. */
 export function doomedOf(run, results) {
   const always = [
@@ -55,11 +69,12 @@ export function doomedOf(run, results) {
     `stable-candidate-successor-${run}`,
   ];
   if (results.receipt === 'success') return always;
+  const kept = keptOf(run, results);
   return [
     ...always,
     `stable-candidate-release-${run}`,
     `stable-receipt-${run}`,
-  ];
+  ].filter((name) => !kept.includes(name));
 }
 
 /** The complete list, or an error. */
@@ -144,6 +159,18 @@ export async function forget(
   return [...seen].map(([id, name]) => ({ id, name }));
 }
 
+/** Deletes also what a failed check left. A run with a receipt is refused. */
+export async function forgetKept(run, { send, pause }) {
+  assert.match(run ?? '', NUMBER, 'The run has no number');
+  const { status, value } = await send('GET', `actions/runs/${run}`);
+  assert.equal(status, 200, 'The run could not be read');
+  assert.equal(value.path, WORKFLOW, 'This is a run of something else');
+  assert.equal(value.status, 'completed', 'The run has not ended');
+  assert.notEqual(value.conclusion, 'success', 'This run has a receipt');
+  const given = { run, attempt: 'by hand', results: {}, ids: {} };
+  return forget(given, { send, pause });
+}
+
 /** Nobody can load the private version from the website or hear of it there. */
 export async function assertNotPublic(ask) {
   for (const file of FILES) {
@@ -194,22 +221,37 @@ async function ask(url) {
   return { status: response.status, text: isList ? await response.text() : '' };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+async function byHand() {
+  const deleted = await forgetKept(process.env.GITHUB_RUN_ID, { send });
+  for (const { id, name } of deleted) console.log(`Gone: ${name} (${id})`);
+  console.log('PASS cleanup of the kept files');
+}
+
+async function afterRun() {
   const { ARTIFACT_IDS, GITHUB_RUN_ATTEMPT, GITHUB_RUN_ID, JOB_RESULTS } =
     process.env;
+  const results = JSON.parse(JOB_RESULTS);
   const deleted = await forget(
     {
       run: GITHUB_RUN_ID,
       attempt: GITHUB_RUN_ATTEMPT,
-      results: JSON.parse(JOB_RESULTS),
+      results,
       ids: JSON.parse(ARTIFACT_IDS),
     },
     { send }
   );
   for (const { id, name } of deleted) console.log(`Gone: ${name} (${id})`);
+  for (const name of keptOf(GITHUB_RUN_ID, results))
+    console.log(`Kept without a receipt, not for publishing: ${name}`);
   await assertNotPublic(ask);
   console.log(`The website does not have ${SUCCESSOR.version}`);
   // Even a missing or expired approval must not prevent deletion.
   assertCleanupTime(process.env);
   console.log('PASS cleanup');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const [mode, ...rest] = process.argv.slice(2);
+  assert.ok([undefined, 'kept'].includes(mode) && !rest.length, 'Unknown word');
+  await (mode ? byHand() : afterRun());
 }

@@ -6,8 +6,8 @@ run-name: stable-one-off ${{ inputs.version }} ${{ inputs.build }} ${{ inputs.cl
 # their checks and one for the receipt. Only the deletion of files may run later.
 # The gate always runs from the commit that started the run. The tools come from expected_sha and the app from source_sha, both commits
 # of main that passed the four gates. The same source is signed once more as a
-# private successor, which shows that 1.1.0 can update itself and is deleted
-# afterwards. The repository is public, so an app leaves a Mac only encrypted.
+# private successor, which shows that 1.1.0 can update itself. It is deleted
+# after a receipt. When only a check failed, both stay locked for two days. The repository is public, so an app leaves a Mac only encrypted.
 # Nothing is published here, and nobody is offered an update.
 on:
   workflow_dispatch:
@@ -292,6 +292,9 @@ jobs:
           path: ${{ runner.temp }}/incoming
       - name: Get the pinned age
         run: node tools/scripts/desktop-canary/ci-transport.mjs tool
+      # A key that cannot be used has to show before anything is signed.
+      - name: Try the keys that the finished files are locked to
+        run: node tools/scripts/desktop-stable/transport.mjs try-locks
       - name: Fetch the encrypted engine of Lumen
         env:
           STABLE_ENGINE_URL: ${{ secrets.STABLE_ENGINE_URL }}
@@ -341,7 +344,7 @@ jobs:
           path: ${{ runner.temp }}/sealed/
           if-no-files-found: error
           compression-level: 0
-          retention-days: ${{ matrix.part == 'release' && 14 || 1 }}
+          retention-days: ${{ matrix.part == 'release' && 14 || 2 }}
       # A file that arrived too late fails this job, and then nobody opens it.
       - name: The sealed files arrived in time
         env:

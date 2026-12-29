@@ -25,6 +25,8 @@ import {
   assertFile,
   fetchStableEngine,
   checkRecipient,
+  handoverRecipient,
+  recipientsFor,
   pathsIn,
   withAge,
 } from './transport.mjs';
@@ -221,6 +223,25 @@ test('an archive of another channel or commit is refused', () => {
     );
 });
 
+test('the keeper can open the release, and only the check the successor', () => {
+  const calls = [];
+  const age = withAge(pathsIn('/temp'), (program, args) => calls.push(args));
+  assert.deepEqual(recipientsFor('release'), [
+    checkRecipient(),
+    handoverRecipient(),
+  ]);
+  assert.deepEqual(recipientsFor('successor'), [checkRecipient()]);
+  for (const part of ['release', 'successor'])
+    age.lock(recipientsFor(part), '/from', '/to');
+  assert.deepEqual(calls, [
+    [
+      ...['-r', checkRecipient(), '-r', handoverRecipient()],
+      ...['-o', '/to', '/from'],
+    ],
+    ['-r', checkRecipient(), '-o', '/to', '/from'],
+  ]);
+});
+
 test('a key is only input, and a file is compared by size and sum', async (t) => {
   const calls = [];
   const age = withAge(pathsIn('/temp'), (program, args, options) => {
@@ -233,8 +254,8 @@ test('a key is only input, and a file is compared by size and sum', async (t) =>
     assert.deepEqual(options.env, { PATH: '/usr/bin:/bin' });
     assert.equal(options.input, 'AGE-SECRET-KEY-MADE-UP\n');
   }
-  assert.throws(() => age.lock('', '/from', '/to'), /recipient/u);
-  assert.throws(() => age.lock('ssh-ed25519 AAAA', '/a', '/b'), /recipient/u);
+  assert.throws(() => age.lock([''], '/from', '/to'), /recipient/u);
+  assert.throws(() => age.lock(['ssh-ed25519 AAAA'], '/a', '/b'), /recipient/u);
 
   const folder = mkdtempSync(join(tmpdir(), 'stable-file-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
@@ -247,6 +268,10 @@ test('a key is only input, and a file is compared by size and sum', async (t) =>
   const own = `age1${'q'.repeat(58)}`;
   writeFileSync(join(folder, 'check.agepub'), `${own}\n`);
   assert.equal(checkRecipient(folder), own);
+  writeFileSync(join(folder, 'handover.agepub'), `${own}\n`);
+  assert.throws(() => handoverRecipient(folder), /key of the checks/u);
+  cpSync(join(canary, 'return.agepub'), join(folder, 'handover.agepub'));
+  assert.throws(() => handoverRecipient(folder), /key of Canary/u);
   const path = join(folder, 'file');
   writeFileSync(path, 'made up');
   const right = sha256('made up');
