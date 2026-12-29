@@ -144,6 +144,7 @@ jobs:
       SERVING_MODE: ${{ inputs.rehearse && 'rehearse' || 'publish' }}
       SERVING_SUPERSEDE: ${{ inputs.supersede }}
       INDEPENDENT_RELEASE: ${{ inputs.independent-release }}
+      SERVING_OBSERVED_SHA: ${{ inputs.observed-current-sha }}
       OBSERVED_MAIN_HEAD: ${{ inputs.observed-main-head }}
       CF_SEND_TELEMETRY: 'false'
     steps:

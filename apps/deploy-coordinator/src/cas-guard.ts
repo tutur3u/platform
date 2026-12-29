@@ -1,5 +1,10 @@
 import type { EnvironmentStore } from './store';
-import { type CasProof, CoordinatorError, type DeploymentKind } from './types';
+import {
+  type CasProof,
+  type CreateInput,
+  CoordinatorError,
+  type DeploymentKind,
+} from './types';
 
 export function resolveClaimCas(
   stored: CasProof | undefined,
@@ -80,6 +85,28 @@ export function assertForwardCas(
     throw new CoordinatorError(
       'INVALID_STATE',
       'NOT_DESCENDANT: forward deploy requires verified ahead ancestry from current SHA'
+    );
+  }
+}
+
+export function requireTaggedBaseline(
+  project: string,
+  environment: CreateInput['environment'],
+  input: CreateInput
+) {
+  if (
+    environment === 'production' &&
+    input.kind === 'deploy' &&
+    input.ref.startsWith('refs/tags/release/') &&
+    ['admin', 'contacts', 'track', 'learn', 'teach', 'inventory'].includes(
+      project
+    ) &&
+    (!input.cas?.observedCurrentSha ||
+      input.cas.observedCurrentSha === input.sha)
+  ) {
+    throw new CoordinatorError(
+      'STALE_GRANT',
+      'A release tag requires a distinct live source'
     );
   }
 }

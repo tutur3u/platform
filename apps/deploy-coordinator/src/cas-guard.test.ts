@@ -46,6 +46,73 @@ function createInput(sha: string, runId: number, cas?: CasProof): CreateInput {
   };
 }
 
+describe('app release tags', () => {
+  it.each(['admin', 'track', 'contacts', 'learn', 'teach', 'inventory'])(
+    'requires a known live ancestor for %s',
+    (project) => {
+      const { core } = makeCore(project);
+      const input = {
+        ...createInput(S2, 11),
+        project,
+        ref: 'refs/tags/release/' + project + '/' + S2.slice(0, 12),
+      };
+      for (const cas of [
+        undefined,
+        { observedCurrentSha: null },
+        { observedCurrentSha: S2 },
+      ]) {
+        expect(() => core.create({ ...input, cas }, 1000)).toThrow(
+          /distinct live source/
+        );
+      }
+      expect(() =>
+        core.create({ ...input, cas: { observedCurrentSha: S1 } }, 1000)
+      ).toThrow(/STALE_LIVE_SHA/);
+    }
+  );
+  it('refuses a changed live source under the lease while retaining recovery', () => {
+    const { core, store } = makeCore('admin');
+    const first = core.create(
+      { ...createInput(S1, 10), project: 'admin', ref: 'refs/heads/main' },
+      1000
+    ).deployment;
+    const grant = core.claim(first.id, 'first', 10, 1100);
+    if (grant.decision !== 'granted') throw new Error('expected grant');
+    core.complete(
+      first.id,
+      {
+        grant: grant.grant,
+        outcome: 'succeeded',
+        url: null,
+        artifact: null,
+        failureReason: null,
+      },
+      10,
+      1200
+    );
+    const cas: CasProof = {
+      observedCurrentSha: S1,
+      ancestryProof: { baseSha: S1, headSha: S2, status: 'ahead' },
+    };
+    const next = core.create(
+      {
+        ...createInput(S2, 11, cas),
+        project: 'admin',
+        ref: 'refs/tags/release/admin/' + S2.slice(0, 12),
+      },
+      1300
+    ).deployment;
+    const held = core.claim(next.id, 'next', 11, 1400, undefined, cas);
+    if (held.decision !== 'granted') throw new Error('expected grant');
+    const check = () =>
+      core.check(next.id, held.grant, 11, 1500, { requireLatest: true });
+    expect(check).not.toThrow();
+    store.writeDeployment({ ...core.get(first.id), sha: S3 });
+    expect(check).toThrow(/STALE_LIVE_SHA/);
+    expect(() => core.check(next.id, held.grant, 11, 1500)).not.toThrow();
+  });
+});
+
 describe('atomic DO compare-and-set (observedCurrentSha + monotonic ancestry)', () => {
   it('grants first deploy with observedCurrentSha=null and forward descendant deploy', () => {
     const { core } = makeCore('tools');
