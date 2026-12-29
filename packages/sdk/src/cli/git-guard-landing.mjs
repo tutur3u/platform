@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const repository = 'tutur3u/platform';
 const sha = /^[a-f0-9]{40}$/u;
 const gated =
-  /^(?:\.github\/|\.githooks\/|\.git(?:attributes|modules)$|\.gitleaks|apps\/database\/|packages\/sdk\/src\/cli\/git-guard|scripts\/(?:ci\/|public-schema-guard\/|check-public-schema-objects|pre-push))|\.sql$|(?:^|\/)(?:auth|sign-in|signin|payments|permissions|security)(?:[./-]|$)/iu;
+  /^(?:\.github\/|\.githooks\/|\.git(?:attributes|modules)$|\.gitleaks|\.npmrc$|bun\.lockb?$|bunfig\.toml$|patches\/|tuturuuu(?:\.ci)?\.ts$|apps\/(?:database|workspace-secrets)\/|packages\/(?:payment|payment-core|vault-crypto|session)\/|packages\/sdk\/src\/cli\/git-guard|scripts\/(?:ci\/|turbo-|run-script-tests\.js$|host-tools\.js$|paused-runtimes\.js$|public-schema-guard\/|check-public-schema-objects|pre-push))|\.sql$|(?:^|\/)(?:package\.json|turbo\.json|vitest\.config\.[cm]?[jt]s|tsconfig(?:\.[^/]*)?\.json)$|(?:^|[./_-])(?:auth|authz|sign-in|signin|logins?|signups?|logouts?|oauth|sso|passkeys?|passwords?|otp|totp|mfa|sessions?|permissions?|authorizations?|roles?|rls|csrf|middlewares?|proxies|proxy|security|pay|payments?|billing|checkouts?|credits?|wallets?|payrolls?|subscriptions?|crypto|encryption|vaults?|secrets?|api-keys?|migrations?)(?:[./_-]|$)/iu;
 
 function range(base, head, git) {
   assert.match(base, sha);
@@ -55,7 +55,7 @@ export function verifyLandingRange({ base, head, git }) {
     );
     const files = paths(git, previous, id);
     assert(
-      files.length && !files.some((file) => gated.test(file)),
+      files.length && files.length < 300 && !files.some((file) => gated.test(file)),
       'Empty or gated change requires separate review'
     );
     previous = id;

@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { resolve } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
@@ -35,7 +37,11 @@ test('audit runs only inline on a hosted main push with read permissions', () =>
     'cancel-in-progress': false,
   });
   assert.doesNotMatch(
-    JSON.stringify(definition),
+    // These literal alternatives identify protected files in the path policy.
+    JSON.stringify(definition)
+      .replace('workspace-secrets)', '')
+      .replace('|secrets?|', '')
+      .replace('|checkouts?|', ''),
     /\$\{\{|checkout|artifact|secrets/
   );
 });
@@ -169,6 +175,22 @@ function directLanding() {
     ...repository,
     pushed_at: Date.parse('2026-01-03T00:00:00Z') / 1000,
   };
+  f.rest.repos.compareCommitsWithBasehead = ({ basehead }) => {
+    const [base, id] = basehead.split('...');
+    assert.equal(f.commits.get(id).parents[0].sha, base);
+    return {
+      data: {
+        status: 'ahead',
+        ahead_by: 1,
+        behind_by: 0,
+        base_commit: { sha: base },
+        merge_base_commit: { sha: base },
+        total_commits: 1,
+        commits: [{ sha: id }],
+        files: [{ filename: 'apps/web/home.tsx', status: 'modified' }],
+      },
+    };
+  };
   const auditRun = {
     id: 100,
     repository,
@@ -204,6 +226,64 @@ function directLanding() {
     f.jobs[i].completed_at = f.checks[i].completed_at;
   }
   return { ...f, auditRun };
+}
+
+test('audit and local writer gate identical paths', () => {
+  const guard = readFileSync(
+    resolve(__dirname, '../../packages/sdk/src/cli/git-guard-landing.mjs'),
+    'utf8'
+  );
+  const policy = /const gated =\s*(\/[^;]+\/iu);/u;
+  const source = guard.match(policy)?.[1];
+  assert.ok(source);
+  assert.equal(step.with.script.match(policy)?.[1], source);
+});
+
+for (const [reason, override] of [
+  ['missing file list', { files: undefined }],
+  ['empty commit', { files: [] }],
+  ['truncation flag', { truncated: true }],
+  ['wrong count', { total_commits: 2 }],
+  ['wrong base', { base_commit: { sha: head } }],
+  ['wrong head', { commits: [{ sha: head }] }],
+  ['missing commit', { commits: [] }],
+  ['divergent range', { status: 'diverged' }],
+  ['file cap', { files: Array(300).fill({ filename: 'a', status: 'added' }) }],
+]) {
+  test('direct landing rejects comparison with ' + reason, async () => {
+    const f = directLanding();
+    const compare = f.rest.repos.compareCommitsWithBasehead;
+    f.rest.repos.compareCommitsWithBasehead = (params) => ({
+      data: { ...compare(params).data, ...override },
+    });
+    await assert.rejects(f.audit(), /Incomplete landing comparison/);
+  });
+}
+
+for (const file of [
+  { filename: 'scripts/ci/plan.js', status: 'added' },
+  { filename: '.github/actions/ci/action.yml', status: 'modified' },
+  { filename: 'package.json', status: 'removed' },
+  { filename: 'bun.lock', status: 'modified' },
+  { filename: 'apps/web/auth/login.tsx', status: 'added' },
+  { filename: 'docs/note.md', status: 'renamed', previous_filename: 'a.sql' },
+  { filename: 'docs/note.md', status: 'renamed' },
+  { status: 'removed' },
+]) {
+  test(
+    'direct landing checks intermediate paths ' + JSON.stringify(file),
+    async () => {
+      const f = directLanding();
+      const compare = f.rest.repos.compareCommitsWithBasehead;
+      f.rest.repos.compareCommitsWithBasehead = (params) => {
+        const result = compare(params);
+        if (params.basehead === before + '...' + first)
+          result.data.files = [file];
+        return result;
+      };
+      await assert.rejects(f.audit(), /Gated or missing landing path/);
+    }
+  );
 }
 
 test('accepts a linear batch with both prior verdicts on the exact head', async () => {

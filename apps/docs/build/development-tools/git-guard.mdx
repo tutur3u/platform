@@ -26,6 +26,12 @@ the repository. Existing pull requests retain their owners. Use the reviewed
 squash PR path for external contributions, excluded changes and whenever
 GitHub or the installed guard still requires it. Keep all specialized reviews.
 
+Use PRs for changes to workflows, verification scripts, package manifests,
+build and test configuration, lockfiles, patches, guards, databases or SQL.
+The same applies to sign-in, permissions, sessions, multifactor authentication,
+secrets, cryptography, payments, billing and credits. Cryptography and
+migration changes retain their independent review requirements.
+
 1. The writer uses `node scripts/ci/land-main.mjs` with one to ten full commit
    IDs in dependency order. The writer checks review evidence, scans the
    range and runs the database guard before publishing a candidate.

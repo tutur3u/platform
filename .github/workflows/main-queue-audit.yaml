@@ -57,12 +57,36 @@ jobs:
             requireProof(commits.length > 0 && commits.length <= 10 && commits.at(-1).id === after,
               'Missing or oversized push range');
 
+            // Compare each parent separately so a later revert cannot hide an
+            // intermediate protected edit. GitHub caps each file list at 300.
+            const gated = /^(?:\.github\/|\.githooks\/|\.git(?:attributes|modules)$|\.gitleaks|\.npmrc$|bun\.lockb?$|bunfig\.toml$|patches\/|tuturuuu(?:\.ci)?\.ts$|apps\/(?:database|workspace-secrets)\/|packages\/(?:payment|payment-core|vault-crypto|session)\/|packages\/sdk\/src\/cli\/git-guard|scripts\/(?:ci\/|turbo-|run-script-tests\.js$|host-tools\.js$|paused-runtimes\.js$|public-schema-guard\/|check-public-schema-objects|pre-push))|\.sql$|(?:^|\/)(?:package\.json|turbo\.json|vitest\.config\.[cm]?[jt]s|tsconfig(?:\.[^/]*)?\.json)$|(?:^|[./_-])(?:auth|authz|sign-in|signin|logins?|signups?|logouts?|oauth|sso|passkeys?|passwords?|otp|totp|mfa|sessions?|permissions?|authorizations?|roles?|rls|csrf|middlewares?|proxies|proxy|security|pay|payments?|billing|checkouts?|credits?|wallets?|payrolls?|subscriptions?|crypto|encryption|vaults?|secrets?|api-keys?|migrations?)(?:[./_-]|$)/iu;
+            async function verifyPaths(base, head) {
+              const { data, headers } = await github.rest.repos.compareCommitsWithBasehead({
+                ...repo, basehead: base + '...' + head
+              });
+              requireProof(data.status === 'ahead' && data.ahead_by === 1 && data.behind_by === 0 &&
+                data.base_commit?.sha === base && data.merge_base_commit?.sha === base &&
+                data.total_commits === 1 && Array.isArray(data.commits) &&
+                data.commits.length === 1 && data.commits[0].sha === head &&
+                !data.truncated && !data.files_truncated && !headers?.link &&
+                Array.isArray(data.files) && data.files.length > 0 && data.files.length < 300,
+                'Incomplete landing comparison');
+              const routine = path => typeof path === 'string' && path.length > 0 && !gated.test(path);
+              for (const { filename, previous_filename, status } of data.files) {
+                requireProof(['added', 'removed', 'modified', 'renamed', 'copied', 'changed'].includes(status) &&
+                  routine(filename) && (previous_filename === undefined
+                    ? status !== 'renamed' && status !== 'copied'
+                    : routine(previous_filename)), 'Gated or missing landing path');
+              }
+            }
+
             const prs = new Map();
             let parent = before;
             const range = [];
             for (const { id } of commits) {
               const landed = await commit(id);
               requireProof(one(landed.parents, 'Expected squash history').sha === parent, 'Broken push range');
+              if (direct) await verifyPaths(parent, id);
               parent = id;
               if (direct) continue;
               const { data } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
