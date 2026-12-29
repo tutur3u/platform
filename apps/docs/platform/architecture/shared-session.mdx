@@ -218,7 +218,8 @@ the sessions that ended in this browser (`packages/supabase/src/next/ended-sessi
 | Full list | 20 entries. The sign-in time of the oldest one becomes a cutoff: that session and every session that started earlier count as ended. A full list signs out more, never less. A new sign-in starts later, so it works at once. The time comes from the token (`amr`), which the auth server sets and a renewal keeps |
 | Missing or damaged list | Ends no session. One unreadable part, or a time more than ten seconds in the future, makes the whole list count as missing. The signature, expiry and provider checks apply as always |
 | App on `tuturuuu.com/<app>` | Reads the list and never writes it. The sign-out that the app forwards to Web returns Web's new list |
-| Revocation | Unchanged. Sign-out still revokes the session at the provider |
+| Revocation | Sign-out, removing a saved account and signing out of all accounts end the session at the provider (`packages/supabase/src/next/end-sessions.ts`). Each ends only the sessions this browser held, never those on other devices. A failed account switch ends none. When the provider does not confirm, the browser is signed out anyway, the answer carries `revocationUnconfirmed` and the page says that the session may still be open |
+| Late answer for an ended session | A request that finds its session over removes the session cookie. When the browser's saved device already lists another active account, the cookie stays, because its name now holds that account's session (`packages/supabase/src/next/moved-account.ts`, `moved-account.test.ts`) |
 
 Page script cannot write the list. A page that holds a Supabase browser client
 signs out with `signOutBrowserSession` from `@tuturuuu/internal-api/auth`, which

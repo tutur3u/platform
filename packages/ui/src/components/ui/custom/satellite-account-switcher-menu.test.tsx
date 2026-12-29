@@ -12,11 +12,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SatelliteAccountSwitcherMenu } from './satellite-account-switcher-menu';
 
 const mocks = vi.hoisted(() => ({
+  error: vi.fn(),
+  notice: vi.fn(),
   remove: vi.fn(),
   switchAccount: vi.fn(),
-  error: vi.fn(),
 }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: mocks.error } }));
+vi.mock('./session-end-notice', () => ({
+  showSessionEndNotice: mocks.notice,
+}));
 vi.mock('@tuturuuu/internal-api/auth', () => ({
   listWebAccountsWithInternalApi: async () => ({
     activeAccountId: 'active',
@@ -191,3 +195,33 @@ it.each([true, false])(
     }
   }
 );
+
+it.each([
+  ['stays quiet when the session of a removed account ended', false],
+  ['says so when the session of a removed account may still be open', true],
+])('%s', async (_name, unconfirmed) => {
+  mocks.remove.mockResolvedValue({
+    success: true,
+    ...(unconfirmed ? { revocationUnconfirmed: true } : {}),
+  });
+  const queryClient = new QueryClient();
+  const refetched = vi.spyOn(queryClient, 'invalidateQueries');
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SatelliteAccountSwitcherMenu
+        centralUrl="https://example.test"
+        t={(key) => key}
+      />
+    </QueryClientProvider>
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Fixture target' })
+  );
+  await waitFor(() => expect(refetched).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(mocks.notice.mock.calls).toEqual(
+      unconfirmed ? [['session_end_unconfirmed']] : []
+    )
+  );
+  queryClient.clear();
+});

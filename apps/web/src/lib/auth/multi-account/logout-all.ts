@@ -1,5 +1,10 @@
-import { clearAccountSwitchSession } from '@tuturuuu/supabase/next/server';
-import { resolveMultiAccountSecret } from './crypto';
+import {
+  clearAccountSwitchSession,
+  createAccountSwitchAuth,
+  endSessions,
+  type SessionTokens,
+} from '@tuturuuu/supabase/next/server';
+import { decryptSession, resolveMultiAccountSecret } from './crypto';
 import { getPrivateDb, readVerifiedDevice } from './device-store';
 import {
   clearDeviceCookie,
@@ -8,7 +13,27 @@ import {
 } from './device-cookies';
 import type { WebAccountMutationResponse } from './types';
 
-async function deletePresentedDevices(request: Request) {
+/** What the deleted devices held. `complete` is false when a copy was unreadable. */
+type SavedSessions = { complete: boolean; sessions: SessionTokens[] };
+
+async function readSavedSessions(
+  db: Awaited<ReturnType<typeof getPrivateDb>>,
+  deviceId: string,
+  saved: SavedSessions
+) {
+  const { data, error } = await db
+    .from('web_account_sessions')
+    .select('user_id, session_ciphertext')
+    .eq('device_id', deviceId);
+  if (error) saved.complete = false;
+  for (const row of data ?? []) {
+    const session = decryptSession(row.session_ciphertext, row.user_id);
+    if (session) saved.sessions.push(session);
+    else saved.complete = false;
+  }
+}
+
+async function deletePresentedDevices(request: Request, saved: SavedSessions) {
   if (!resolveMultiAccountSecret()) {
     if (await hasPresentedDeviceCookie(request)) {
       throw new Error('Device verification unavailable');
@@ -26,6 +51,8 @@ async function deletePresentedDevices(request: Request) {
     try {
       const row = await readVerifiedDevice(db, credential, true);
       if (!row) continue;
+      // Deleting the device deletes the saved sessions with it.
+      await readSavedSessions(db, credential.deviceId, saved);
       const { error } = await db
         .from('web_account_devices')
         .delete()
@@ -43,10 +70,23 @@ export async function completeLogoutAll(
   request: Request,
   signOut: (request: Request) => Promise<void>
 ): Promise<WebAccountMutationResponse> {
+  const saved: SavedSessions = { complete: true, sessions: [] };
+  let current: SessionTokens | null = null;
+  try {
+    current = await (await createAccountSwitchAuth(request)).readOutgoing();
+  } catch {
+    // The rest of the sign-out must still run.
+    saved.complete = false;
+  }
   // The provider client reads the current cookies to record the ended session.
   const remote = await Promise.allSettled([
     signOut(request),
-    deletePresentedDevices(request),
+    deletePresentedDevices(request, saved),
+  ]);
+  // Also after a failure: a retry no longer finds what was already deleted.
+  const ended = await endSessions([
+    ...(current ? [current] : []),
+    ...saved.sessions,
   ]);
   const local = await Promise.allSettled([
     clearAccountSwitchSession(request),
@@ -61,5 +101,6 @@ export async function completeLogoutAll(
     activeAccountId: null,
     redirectTo: '/login',
     success: true,
+    ...(ended && saved.complete ? {} : { revocationUnconfirmed: true }),
   };
 }

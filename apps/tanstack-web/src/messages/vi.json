@@ -538,6 +538,7 @@
     "save_failed": "Không lưu được tài khoản này. Hãy thử lại.",
     "search_accounts": "Tìm kiếm tài khoản...",
     "select": "Chọn",
+    "session_end_unconfirmed": "Đã đăng xuất tại đây, nhưng chưa xác nhận được phiên cũ đã kết thúc. Hãy đăng nhập lại tài khoản đó và kiểm tra Phiên hoạt động trong Cài đặt.",
     "session_expired": "Phiên Tài Khoản Đã Hết Hạn",
     "session_expired_description": "Tài khoản này đã bị xóa. Vui lòng thêm lại để tiếp tục sử dụng.",
     "session_missing": "Hãy đăng nhập lại, rồi thử thêm tài khoản này.",
