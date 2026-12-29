@@ -29,11 +29,12 @@ const READY_LIMIT_MS = 120_000;
 const isMissing = (error: unknown) =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT';
 
-/** The same name for a folder that the helper wrote down. */
-export function placeOf(path: string): string {
+const placeOf = (path: string) => {
   const { dev, ino } = lstatSync(path, { bigint: true });
-  return `${dev}:${ino}`;
-}
+  return { dev, ino: String(ino) };
+};
+/** macOS may give the disk another number after a restart. A folder keeps its own. */
+const inode = (place: string) => place.slice(place.indexOf(':') + 1);
 
 /** The helper has written down that this very build works, and it is on the disk. */
 export function isConfirmed(
@@ -98,7 +99,7 @@ export function pendingSwap(root: string, live: string): Swap | null {
     if (isMissing(error)) return null;
     throw error;
   }
-  const place = placeOf(live);
+  const here = placeOf(live);
   let unclear: unknown = null;
   for (const name of readdirSync(root)) {
     if (!/^stage-[a-f0-9]{40}$/.test(name)) continue;
@@ -106,11 +107,19 @@ export function pendingSwap(root: string, live: string): Swap | null {
     try {
       directory(folder);
       const swap = journal(folder);
-      if (!swap || place !== swap.candidate) continue;
+      if (!swap || here.ino !== inode(swap.candidate)) continue;
       if (isConfirmed(folder, { build: swap.after, sha256: swap.sha256 }))
         continue;
-      if (placeOf(join(folder, NAME)) === swap.original) return swap;
-      throw new Error('The last app is gone');
+      const last = placeOf(join(folder, NAME));
+      if (last.ino !== inode(swap.original) || last.dev !== here.dev)
+        throw new Error('The last app is gone');
+      // The way back compares both as they are numbered now.
+      const { dev } = here;
+      return {
+        ...swap,
+        original: `${dev}:${last.ino}`,
+        candidate: `${dev}:${here.ino}`,
+      };
     } catch (error) {
       unclear = error;
     }

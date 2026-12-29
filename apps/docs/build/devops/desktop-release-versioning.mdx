@@ -410,10 +410,13 @@ link, and checks owner, mode and the number of names of the open file.
   does the app quit. If the lock is taken, a check fails or no answer comes within
   two minutes, the app stays, opens and updates nothing.
 - The app also stays if something outside it runs from one of the two folders, such
-  as an engine without its guardian or the app of another person on this Mac. Its
-  own start ends such an engine, so a later start can go back. If something appears
-  there after the app has quit, nothing is exchanged, and the verified app in place
-  opens again.
+  as an engine without its guardian or the app of another person on this Mac. The
+  next start of the engine ends the one that was left, so a later start of the app
+  can go back. If something appears there after the app has quit, nothing is
+  exchanged, and the verified app in place opens again. An update looks the same way
+  before it lets the app quit.
+- macOS may give the disk another number after a restart. So a start finds both
+  folders by their own number, and then compares them with the disk as it is now.
 - After the app has quit, the last build is exchanged. Whichever of the two builds
   is in place then is compared and verified there before it opens. If it is neither
   of the two, or its check fails, nothing opens.

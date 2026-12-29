@@ -110,6 +110,33 @@ closed = lambda do
 rescue SystemCallError
   false
 end
+# What runs from the two folders, as its number, its parent, its person and its file.
+inside = lambda do
+  listing, _, status = Open3.capture3('/bin/ps', '-axww', '-o', 'pid=,ppid=,uid=,comm=')
+  every = listing.lines.map { |line| line.strip.split(' ', 4) }
+  raise unless status.success? && !every.empty? && every.all? { |one| one.length >= 3 }
+  [every, every.select { |one| one[3].to_s.start_with?(live + '/', next_app + '/') }]
+end
+# Something that outlives the app, such as an engine without its guardian, keeps
+# the files. Then the app must not quit for this. The next start of the engine in
+# the app ends the one that was left.
+alone = lambda do
+  every, here = inside.call
+  family = [parent]
+  loop do
+    more = every.select { |one| family.include?(one[1]) && !family.include?(one[0]) }
+    break if more.empty?
+    family.concat(more.map(&:first))
+  end
+  raise unless here.all? { |one| family.include?(one[0]) }
+end
+# Whatever else still runs there, the person gets the app. Only this person's own
+# running app counts, and the app itself lets no second copy use one profile.
+opened = lambda do
+  inside.call.last.any? { |one| one[3] == exe && one[2] == Process.uid.to_s }
+rescue StandardError
+  false
+end
 ended = lambda do
   60.times.any? do
     begin
@@ -154,6 +181,7 @@ unmarked = lambda do |path|
   raise unless status.success? && found.empty?
 end
 current = lambda { raise unless auth['expires'] > (Time.now.to_f * 1000).to_i }
+alone.call
 armed.call
 exit unless ended.call
 locate = Fiddle::Function.new(Fiddle::Handle::DEFAULT['proc_pidpath'],
@@ -241,7 +269,7 @@ ensure
     # Never launch two copies against one profile, and nothing after a quit.
     if !left && identity.call(live) == original
       Timeout.timeout(120) { verify.call(live, old_rule, engine_rule) }
-      launch.call({}) if closed.call && identity.call(live) == original
+      launch.call({}) if !opened.call && identity.call(live) == original
     end
   end
   record.call('outcome.json', JSON.generate({ before: before, after: build, outcome: result }))
@@ -267,23 +295,7 @@ pending = lambda do
   identity.call(live) == candidate && identity.call(next_app) == original && !confirmed.call(build, checksum)
 end
 raise unless pending.call
-# What runs from the two folders, as its number, its parent, its person and its file.
-inside = lambda do
-  listing, _, status = Open3.capture3('/bin/ps', '-axww', '-o', 'pid=,ppid=,uid=,comm=')
-  every = listing.lines.map { |line| line.strip.split(' ', 4) }
-  raise unless status.success? && !every.empty? && every.all? { |one| one.length >= 3 }
-  [every, every.select { |one| one[3].to_s.start_with?(live + '/', next_app + '/') }]
-end
-# Something that outlives the app, such as an engine without its guardian, keeps
-# the files. Then the app must not quit for this: its own start ends such an engine.
-every, here = inside.call
-family = [parent]
-loop do
-  more = every.select { |one| family.include?(one[1]) && !family.include?(one[0]) }
-  break if more.empty?
-  family.concat(more.map(&:first))
-end
-raise unless here.all? { |one| family.include?(one[0]) }
+alone.call
 Timeout.timeout(120) { verify.call(next_app, old_rule, engine_rule) }
 armed.call
 exit unless ended.call
@@ -306,14 +318,7 @@ Timeout.timeout(120) do
   sealed.call(live, checksum) unless back
 end
 raise unless identity.call(live) == place
-# Whatever else still runs there, the person gets the app. Only this person's own
-# running app counts, and the app itself lets no second copy use one profile.
-opened = begin
-  inside.call.last.any? { |one| one[3] == exe && one[2] == Process.uid.to_s }
-rescue StandardError
-  false
-end
-launch.call(back ? {} : { '${STAYED}' => '1' }) unless opened
+launch.call(back ? {} : { '${STAYED}' => '1' }) unless opened.call
 if back && !File.exist?(File.join(folder, 'outcome.json'))
   record.call('outcome.json', JSON.generate({ before: before, after: build, outcome: 'rollback' }))
 end

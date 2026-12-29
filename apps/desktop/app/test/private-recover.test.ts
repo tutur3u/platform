@@ -150,7 +150,7 @@ function twoApps(t: TestContext, does = 'exit 1') {
     ...{ FAULT: fault, FULL: full, LEFT: left, KEY_TTL: '240' },
     ...{ PATH: '/usr/bin:/bin', TMPDIR: tmpdir() },
   });
-  const run = (fault = '', full = '') =>
+  const run = (fault = '', full = '', left = '') =>
     spawnSync(
       '/usr/bin/ssh-agent',
       [
@@ -167,7 +167,7 @@ function twoApps(t: TestContext, does = 'exit 1') {
         ...READER,
       ],
       {
-        env: env(fault, full),
+        env: env(fault, full, left),
         encoding: 'utf8',
         input: `${Buffer.from(
           [
@@ -454,8 +454,10 @@ test(
     const right = { build: '101', sha256: SEALED };
     const text = JSON.stringify(right);
     const other = `${path}.other`;
-    const write = (value: string, mode = 0o600) =>
-      writeFileSync(path, value, { mode });
+    const write = (value: string, mode = 0o600) => {
+      writeFileSync(path, value);
+      chmodSync(path, mode);
+    };
     const kinds: Record<string, () => void> = {
       nothing() {},
       folder: () => mkdirSync(path),
@@ -546,6 +548,39 @@ test(
   }
 );
 
+test(
+  'the disk has another number after a restart of the Mac',
+  options,
+  async (t) => {
+    const { folder, marks, pending, recover, run, starts } = twoApps(t);
+    run('killed after the exchange');
+    const attempted = join(folder, 'attempted');
+    const own = JSON.parse(readFileSync(attempted, 'utf8'));
+    const write = (change: (place: string) => string) =>
+      writeFileSync(
+        attempted,
+        JSON.stringify({
+          ...own,
+          original: change(own.original),
+          candidate: change(own.candidate),
+        }),
+        { mode: 0o600 }
+      );
+    // Another folder on the disk is still another app.
+    write((place) => `${place}1`);
+    assert.equal(pending(), null);
+    write((place) => place.replace(/^\d+/, (disk) => `${Number(disk) + 1}`));
+    const found = pending();
+    assert.deepEqual(
+      [found?.original, found?.candidate],
+      [own.original, own.candidate]
+    );
+    assert.equal(recover().status, 0);
+    assert.deepEqual(marks(), ['old', 'next']);
+    await starts('old');
+  }
+);
+
 const ENGINE = 'Contents/Resources/lumen/lumen';
 const MAIN = `Contents/MacOS/${PRODUCT}`;
 
@@ -601,6 +636,28 @@ for (const [who, file, opens] of [
       else await stays();
     }
   );
+
+test(
+  'an engine without its guardian holds an update back, and never the app',
+  options,
+  async (t) => {
+    const early = twoApps(t);
+    const left = `42 1 ${process.getuid?.()} ${early.live}/${ENGINE}`;
+    // The app never hears that it may close.
+    const { status, stdout } = early.run('', '', left);
+    assert.notEqual(status, 0);
+    assert.equal(stdout, '');
+    assert.deepEqual(early.marks(), ['old', 'next']);
+    assert.equal(existsSync(join(early.folder, 'attempted')), false);
+
+    const late = twoApps(t);
+    const own = `42 1 ${process.getuid?.()} ${late.live}/${ENGINE}`;
+    assert.equal(late.run('comes later', '', own).stdout, 'ready\n');
+    assert.deepEqual(late.marks(), ['old', 'next']);
+    assert.equal(late.outcome(), 'deferred');
+    await late.starts('old');
+  }
+);
 
 test(
   'macOS names the number, the parent, the person and the file',

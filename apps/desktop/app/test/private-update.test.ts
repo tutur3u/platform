@@ -148,8 +148,14 @@ end
 def Open3.capture3(*args)
   if args.first == '/bin/ps'
     status = Object.new
-    def status.success?; ENV['CASE'] != 'inventory failed'; end
-    return [['reopened', 'offline reopened'].include?(ENV['CASE']) ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other', '', status]
+    isWide = args.last != 'comm='
+    $isWide = isWide
+    def status.success?; $isWide || ENV['CASE'] != 'inventory failed'; end
+    # Before the app quits, only its own processes are there.
+    $looks = $looks.to_i + 1
+    app = ['reopened', 'offline reopened'].include?(ENV['CASE']) && $looks > 1
+    file = app ? ARGV[0] + '/Contents/MacOS/Tuturuuu (Canary)' : 'other'
+    return [isWide ? "9 1 #{Process.uid} #{file}\n" : file, '', status]
   end
   if args.first == '/usr/bin/find'
     raise unless args[1] == ARGV[1] && args[2..3] == ['-xattrname', 'com.apple.quarantine']
@@ -324,6 +330,8 @@ for (const outcome of [
           'withdrawn',
           'expired',
           'offline',
+          // The files stay as they are, and the person still gets the app.
+          'inventory failed',
           'crash',
           'marked',
           'mark unknown',
