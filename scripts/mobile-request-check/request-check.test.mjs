@@ -112,6 +112,20 @@ test('a protected app passes, and each missing protection is named', async () =>
   assert.match(judge(old).problems.join(), /already held/);
 });
 
+test('an app without any protection fails, and the run still counts', async () => {
+  const run = await play({ cached: true, follow: true });
+  assert.deepEqual(
+    run.log
+      .filter(({ path }) => path === '/control')
+      .map(({ account }) => account),
+    ['account-a']
+  );
+  const { problems, unproven } = judge(run);
+  assert.match(problems.join(), /Both accounts must reach the server/);
+  assert.match(problems.join(), /redirect was followed/);
+  assert.deepEqual(unproven, []);
+});
+
 test('a run that shows no caching proves nothing and fails', async () => {
   const good = await play();
   const { controlText } = textsOf(good.log);

@@ -148,7 +148,9 @@ export function judge({ log, report, found }) {
   // Without these the checks above would pass on a phone that never caches.
   expect(
     unproven,
-    accounts('/control') === 'account-a,account-b' &&
+    // Every answer has its own text, so the same text twice came from a cache.
+    // Without protection, no request for the second account may follow either.
+    at('/control')[0]?.account === 'account-a' &&
       report.control?.length === 2 &&
       report.control.every((text) => text === controlText),
     'The unprotected request did not show the shared cache answering'
