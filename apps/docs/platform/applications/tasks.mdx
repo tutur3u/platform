@@ -606,9 +606,12 @@ Rules for callers:
   reported a task that no longer exists. Create the task first, then update it.
 - **Compare the ID in the answer.** A server from before this contract ignores
   `id` and creates a task with an ID of its own. If the IDs differ, keep the ID
-  from the answer and do not send the request again.
+  from the answer and do not send the request again. Compare without regard to
+  case: macOS writes UUIDs in upper case, and the database answers in lower case.
 - **A task that was deleted for good leaves nothing behind.** A repeat after that
   creates it again. Moving a task to the trash is safe: the repeat finds it.
+- **A board in the trash is not a closed board.** Whoever may still view it gets
+  `200` for their own task on it. `deleted_at` is about the task, not its board.
 - A repeated answer has no `capacityWarnings`.
 
 Requests without an `id` behave as before. The code is in
