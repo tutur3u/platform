@@ -556,6 +556,24 @@ for version allocation, the notes template, and failed-draft recovery.
 
 See [current provisioning prerequisites](/build/devops/desktop-release-versioning#current-provisioning-prerequisites).
 
+## Windows desktop installation check
+
+The Windows x64 diagnostic runs on a disposable hosted Windows runner with
+`desktop-diagnostic` before `ready-for-ci`. It builds the shared service from
+the checked-out source and verifies its manifest, x64 executables and native
+SQLite module. It packages two test versions through the shared MSIX tooling.
+Only temporary copies receive the local test signature. The job checks the
+installed package identity and window, checks offline collection persistence
+with the installed service across restart and an in-place AppX update, then
+removes the install and certificate. It has no upload or release step.
+
+The workflow pins the desktop source in a separate checkout for this check.
+The service test uses a synthetic profile in package LocalState. It does not
+establish a verified in-app launch or a Store-signed update. The installed
+package and local data checks are in `scripts/desktop-targets/windows/journey.ps1`
+and `scripts/desktop-targets/windows/service.mjs`. The mobile Store draft
+workflow below has separate activation and certification checks.
+
 ## Windows Store draft channel
 
 `desktop-store-draft.yaml` is a manual build dispatched on `main`. Its default release mode produces an
