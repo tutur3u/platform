@@ -70,7 +70,7 @@ async function check(language, mode, width) {
       time: null,
       engine: null,
       system: null,
-      updates: null,
+      updates: { update: null, channels: { current: 'dev', choices: ['stable', 'nightly', 'dev'], ready: [], canOpen: false, opening: null } },
       apps: [],
       hasLumen: false,
       hasEngine: false,

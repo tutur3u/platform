@@ -207,6 +207,7 @@ async function sendClaimedMailMessage({
           if (!apiToken || !accountId) {
             return {
               error: 'Cloudflare mail provider is not configured',
+              deliveryOutcome: 'rejected' as const,
               success: false,
             };
           }
@@ -229,7 +230,7 @@ async function sendClaimedMailMessage({
           credentialWorkspaceId: ROOT_WORKSPACE_ID,
         });
 
-  // Retain the durable sending claim unless the provider proves an outcome.
+  // Retain the durable sending claim unless delivery succeeded or was definitively refused.
   if (!result.success && result.deliveryOutcome !== 'rejected') {
     throw new MailSendError();
   }
@@ -247,9 +248,7 @@ async function sendClaimedMailMessage({
       .eq('id', message.id),
     privateTable(access.admin, 'mail_outbound_jobs')
       .update({
-        error_message: result.success
-          ? null
-          : 'Email provider rejected delivery',
+        error_message: result.success ? null : 'Email delivery rejected',
         provider_message_id: result.messageId ?? null,
         sent_at: result.success ? now : null,
         status: nextStatus,

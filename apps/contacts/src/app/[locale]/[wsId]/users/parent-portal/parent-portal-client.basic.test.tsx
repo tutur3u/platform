@@ -49,7 +49,7 @@ it('shares ordinary items without fetching extra details', async () => {
     };
   });
 
-  renderWithClient(<ParentPortalTabs wsId={wsId} />);
+  renderWithClient(<ParentPortalTabs canManage wsId={wsId} />);
   fireEvent.click(await screen.findByRole('button', { name: 'open' }));
   const [report, bill, shared] = await screen.findAllByRole('checkbox');
   expect(screen.getByText('Progress')).toBeTruthy();

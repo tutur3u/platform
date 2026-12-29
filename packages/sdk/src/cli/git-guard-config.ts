@@ -21,9 +21,8 @@ export interface GitGuardConfig {
   /** owner/repo slugs (lowercase) whose pushes, PRs and new issues are guarded. */
   repos: string[];
   /**
-   * Guarded repos whose `main` changes only through pull requests: creating one
-   * is allowed, a direct push to `main` or `production` is refused, and other
-   * branches accept fast-forward updates.
+   * Repos accepting PRs with protected main and production branches.
+   * The platform landing writer can fast-forward main with verified evidence.
    */
   pullRequestRepos: string[];
   /** Branches that may be pushed, fast-forward only; never deleted. */
@@ -160,7 +159,7 @@ export function isGuardedRepo(config: GitGuardConfig, slug: string | null) {
   return Boolean(slug && config.repos.includes(slug.toLowerCase()));
 }
 
-/** Whether `main` of this repository changes only through pull requests. */
+/** Whether this repository accepts pull requests. */
 export function takesPullRequests(config: GitGuardConfig, slug: string | null) {
   return Boolean(slug && config.pullRequestRepos.includes(slug.toLowerCase()));
 }

@@ -121,7 +121,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0
@@ -214,7 +214,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0
@@ -264,7 +264,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0
@@ -302,14 +302,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0
       - name: Assert source and toolchain identity
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(bun --version)" = 1.4.4
+          test "$(bun --version)" = 1.5.0
           test "$(node --version)" = v24.22.0
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Test artifact boundary regressions
@@ -412,9 +412,10 @@ jobs:
           typegen_dir="$(mktemp -d "${RUNNER_TEMP:?}/calendar-typegen.XXXXXX")"
           trap 'rm -rf -- "$typegen_dir"' EXIT
           typegen_file="$typegen_dir/cloudflare-env.d.ts"
-          bun x --no-install wrangler types --config "$CALENDAR_EMITTED_CONFIG" --env-interface CloudflareEnv --include-runtime=false "$typegen_file"
+          # Compare cf's generated bindings to the reviewed, committed interface.
+          git show "$SOURCE_SHA:apps/calendar/cloudflare-env.d.ts" > "$typegen_file"
           if [[ ! -f "$typegen_file" || ! -s "$typegen_file" || -L "$typegen_file" ]]; then
-            printf '%s\n' 'Reference generator did not produce a regular, nonempty bindings file' >&2
+            printf '%s\n' 'Committed binding reference must be regular and nonempty' >&2
             exit 1
           fi
           node ../../scripts/ci/calendar-cf-types.mjs --config "$CALENDAR_EMITTED_CONFIG" --reference "$typegen_file" --sha "$SOURCE_SHA" > "$typegen_dir/cf-types.json"
@@ -432,14 +433,14 @@ jobs:
           command: bun turbo:local run type-check --filter=@tuturuuu/calendar --filter=@tuturuuu/web --filter=@tuturuuu/tasks --filter=@tuturuuu/tasks-ui --concurrency=2
           token: ${{ github.actor != 'dependabot[bot]' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.TURBO_TOKEN || '' }}
           team: ${{ github.ref != 'refs/heads/production' && (vars.TURBO_TEAM || (github.event_name != 'pull_request' && secrets.TURBO_TEAM)) || '' }}
-      - name: Validate actual Worker bundle without publication
-        working-directory: apps/calendar
-        run: bun x --no-install wrangler deploy --dry-run --config "${{ steps.output.outputs.config }}" --outdir "$RUNNER_TEMP/calendar-dry-run"
       - name: Seal source and emitted artifact identity
         id: calendar-canonical-seal
         run: node scripts/ci/calendar-native-artifact.mjs seal apps/calendar "$SOURCE_SHA" apps/calendar/calendar-artifact.json
       - name: Qualify Calendar cf Build Output without publication
         run: node scripts/ci/calendar-cf-output.mjs emit apps/calendar "$SOURCE_SHA" "$RUNNER_TEMP/calendar-cf-output"
+      - name: Validate actual Worker bundle without publication
+        working-directory: apps/calendar
+        run: node ../../scripts/ci/cf-dry-worker.mjs --dry-run calendar "$RUNNER_TEMP/calendar-cf-output" "$RUNNER_TEMP/calendar-dry-run" "$SOURCE_SHA"
       - name: Exercise exact emitted Worker public routes
         id: calendar-runtime
         timeout-minutes: 3
@@ -529,14 +530,14 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0
       - name: Assert restored-job source and toolchain identity
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(bun --version)" = 1.4.4
+          test "$(bun --version)" = 1.5.0
           test "$(node --version)" = v24.22.0
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -566,7 +567,7 @@ jobs:
         run: node scripts/ci/calendar-native-artifact.mjs config apps/calendar "$SOURCE_SHA"
       - name: Validate restored Worker without publication
         working-directory: apps/calendar
-        run: bun x --no-install wrangler deploy --dry-run --config "${{ steps.output.outputs.config }}" --outdir "$RUNNER_TEMP/calendar-restored-dry-run"
+        run: node ../../scripts/ci/cf-dry-worker.mjs --dry-run calendar "$RUNNER_TEMP/calendar-cf-output-restored" "$RUNNER_TEMP/calendar-restored-dry-run" "$SOURCE_SHA"
       - name: Recheck actual restored Worker public routes
         id: calendar-runtime
         timeout-minutes: 3
@@ -624,7 +625,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0

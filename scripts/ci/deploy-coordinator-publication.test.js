@@ -47,8 +47,9 @@ test('self-publication requires a direct opt-in main dispatch', () => {
     assert.equal(admits({ ref: 'refs/heads/' + branch }), false);
   assert.equal(admits({ workflow_ref: 'another-caller' }), false);
   assert.equal(admits({}, { release: false }), false);
-  for (const source_sha of ['', 'b'.repeat(40)])
-    assert.equal(admits({}, { source_sha }), false);
+  assert.equal(admits({}, { released_sha: sha }), false);
+  assert.equal(admits({}, { source_sha: '' }), false);
+  assert.equal(admits({}, { source_sha: 'b'.repeat(40) }), true);
   for (const status of ['cancelled', 'failure', 'skipped'])
     assert.equal(admits({}, {}, status), false);
 });
@@ -74,8 +75,10 @@ test('release validation binds current main before the build', async () => {
   );
   assert.equal(validate.permissions.actions, 'read');
   const commands = validate.steps.map((s) => s.run ?? s.with?.command ?? '');
-  const index = commands.indexOf(
-    'node scripts/ci/control-worker-release.mjs admit deploy-coordinator'
+  const index = commands.findIndex((s) =>
+    s.includes(
+      'node "$RUNNER_TEMP/control/scripts/ci/coordinator-source.mjs" select'
+    )
   );
   const admit = validate.steps[index];
   const install = commands.findIndex((s) => s.includes('bun install'));
@@ -95,7 +98,7 @@ test('release validation binds current main before the build', async () => {
   assert.equal(upload.with['include-hidden-files'], true);
   assert.equal(
     upload.with.name,
-    'deploy-coordinator-worker-${{ github.event.pull_request.head.sha || github.sha }}'
+    'deploy-coordinator-worker-${{ inputs.source_sha || github.event.pull_request.head.sha || github.sha }}'
   );
 });
 
@@ -112,17 +115,20 @@ test('self-publication checks rollback and serving source in order', () => {
   );
   assert.ok(download > 0);
   const artifact = deploy.steps[download].with;
-  assert.equal(artifact.name, 'deploy-coordinator-worker-${{ github.sha }}');
+  assert.equal(
+    artifact.name,
+    'deploy-coordinator-worker-${{ inputs.source_sha }}'
+  );
   assert.equal(artifact.path, 'apps/deploy-coordinator/.cloudflare/output');
   let last = download;
   for (const part of [
     'cf-build-output-tree.mjs verify apps/deploy-coordinator',
     'cf-worker-parity.mjs apps/deploy-coordinator',
     'cf-worker-settings.mjs before ',
-    'control-worker-release.mjs before deploy-coordinator',
-    'cf deploy --prebuilt --mode production --no-provision --message "$GITHUB_SHA"',
+    'control-worker-release.mjs" before deploy-coordinator',
+    'cf deploy --prebuilt --mode production --no-provision --message "$RELEASED_SHA"',
     'cf-worker-settings.mjs after ',
-    'control-worker-release.mjs verify deploy-coordinator',
+    'control-worker-release.mjs" verify deploy-coordinator',
     'https://deploy.tuturuuu.com/health',
     'record-deployment-marker.ts',
   ]) {
@@ -132,7 +138,7 @@ test('self-publication checks rollback and serving source in order', () => {
     assert.equal(step.if, undefined, part);
     if (part !== 'record-deployment-marker.ts')
       assert.equal(step['continue-on-error'], undefined, part);
-    if (part.startsWith('control-worker-release.mjs before')) {
+    if (part.startsWith('control-worker-release.mjs" before')) {
       assert.equal(step.env.GH_TOKEN, '${{ github.token }}');
       assert.equal(step.env.REQUESTED_SHA, '${{ inputs.source_sha }}');
       assert.equal(
@@ -161,6 +167,7 @@ test('only failed acceptance of an owned publication permits recovery', () => {
   }
   const ids = deploy.steps.map((s) => s.id).filter(Boolean);
   assert.deepEqual(ids, [
+    'selected',
     'publish',
     'claim',
     'settings',
@@ -173,13 +180,16 @@ test('only failed acceptance of an owned publication permits recovery', () => {
   assert.equal(publish.shell, 'bash');
   assert.match(
     publish.run,
-    /--tag "dc-\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT" 2>&1 \| node scripts\/publication-recovery.mjs receipt/u
+    /--tag "dc-\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT" 2>&1 \| node "\$RUNNER_TEMP\/control\/apps\/deploy-coordinator\/scripts\/publication-recovery.mjs" receipt/u
   );
   const prepare = deploy.steps[deploy.steps.indexOf(publish) - 1];
-  assert.match(prepare.run, /publication-recovery\.mjs prepare\s*$/u);
-  assert.match(step('claim').run, /publication-recovery\.mjs claim$/u);
-  assert.match(step('verify').run, /publication-recovery\.mjs verify\s*$/u);
-  assert.match(step('restore').run, /publication-recovery\.mjs restore$/u);
+  assert.match(
+    prepare.run,
+    /publication-recovery\.mjs" prepare\s+node "[^"]+control-worker-release\.mjs" before deploy-coordinator\s*$/u
+  );
+  assert.match(step('claim').run, /publication-recovery\.mjs" claim$/u);
+  assert.match(step('verify').run, /publication-recovery\.mjs" verify\s*$/u);
+  assert.match(step('restore').run, /publication-recovery\.mjs" restore$/u);
   assert.equal(step('restore')['continue-on-error'], undefined);
   const predicate = step('restore').if;
   const allow = (changes, failed = true, cancelled = false) =>
@@ -433,6 +443,7 @@ test('emergency dispatch uses the publish lock and excludes publishing', () => {
     release: false,
     source_sha: '',
     recovery: 'RB-3',
+    released_sha: sha,
     release_run_id: '123',
     previous_deployment_id: previous.deployment,
     previous_version_id: previous.version,
@@ -499,6 +510,9 @@ async function original(reason = 'RB-3', failure = 'publish') {
     after: { ...before, rollback: [serving(claim)] },
     health: { ok: true },
   };
+  env.RELEASED_SHA = sha;
+  files.baseline.dispatch = 'b'.repeat(40);
+  env.GITHUB_SHA = 'c'.repeat(40);
   env.RELEASE_RUN_ID = env.GITHUB_RUN_ID;
   env.GITHUB_RUN_ID = '456';
   env.RECOVERY_REASON = reason;
@@ -511,7 +525,7 @@ async function original(reason = 'RB-3', failure = 'publish') {
     repository: { full_name: 'tutur3u/platform' },
     head_repository: { full_name: 'tutur3u/platform' },
     head_branch: 'main',
-    head_sha: sha,
+    head_sha: files.baseline.dispatch,
     event: 'workflow_dispatch',
     path: '.github/workflows/' + file,
     run_attempt: 1,
@@ -557,6 +571,7 @@ test('manual recovery requires original evidence and fresh provider ownership', 
   ]) {
     const { env, run, job, files } = await original(reason, fault);
     const result = releaseEvidence(env, run, [job], files);
+    assert.equal(result.plan.sha, sha);
     assert.deepEqual(result.plan.previous, previous);
     assert.equal(result.plan.tag, 'dc-123-1');
     assert.deepEqual(result.claim, claim);
@@ -607,6 +622,7 @@ test('refuse original-run drift, fallback conflicts and evidence of any restore'
     (f) => (f.run.status = 'in_progress'),
     (f) => (f.run.event = 'push'),
     (f) => (f.run.path = 'wrong'),
+    (f) => (f.env.RELEASED_SHA = source),
     (f) => (f.run.head_sha = source),
     (f) => (f.run.run_attempt = 2),
     (f) => (f.env.RELEASE_RUN_ID = '999'),
@@ -690,4 +706,178 @@ test('pin the settings digest and refuse previous or competing intents', async (
     assert.throws(() => reservation(env, listing, true));
   env.RESERVATION_ID = '82';
   assert.throws(() => reservation(env, one, true));
+});
+
+test('recovery proves both ancestry links after main advances', async () => {
+  const { recoveryHistory } = await manual();
+  const { env, run } = await original();
+  const head = 'd'.repeat(40);
+  const api =
+    (blocked) =>
+    ([, path]) => {
+      if (path.endsWith('/git/ref/heads/main'))
+        return { ref, object: { sha: head } };
+      const [, base] = /compare\/([a-f0-9]{40})\.\.\./u.exec(path);
+      return {
+        status: base === blocked ? 'diverged' : 'ahead',
+        ahead_by: 1,
+        behind_by: 0,
+        total_commits: 1,
+        commits: [],
+        base_commit: { sha: base },
+        merge_base_commit: { sha: base, parents: [] },
+      };
+    };
+  recoveryHistory(env, run, api());
+  recoveryHistory(env, { ...run, head_sha: sha }, api());
+  for (const blocked of [sha, run.head_sha, env.GITHUB_SHA])
+    assert.throws(() => recoveryHistory(env, run, api(blocked)), /reachable/u);
+});
+
+test('prepare records the dispatch separately from the released commit', async () => {
+  const { run } = await recovery();
+  const { env, before } = fixture();
+  env.RELEASED_SHA = sha;
+  env.GITHUB_SHA = 'b'.repeat(40);
+  const saved = {};
+  await run(
+    'prepare',
+    env,
+    () => before,
+    (key, value) => {
+      saved[key] = value;
+    },
+    undefined,
+    async () => ({ ...previous, source, message: source })
+  );
+  assert.equal(saved.baseline.dispatch, env.GITHUB_SHA);
+  assert.equal(saved.baseline.plan.sha, sha);
+});
+
+test('legacy archives require the release run to have built its own commit', async () => {
+  const { releaseEvidence } = await manual();
+  const { env, run, job, files } = await original();
+  delete files.baseline.dispatch;
+  assert.throws(() => releaseEvidence(env, run, [job], files));
+  run.head_sha = sha;
+  assert.equal(releaseEvidence(env, run, [job], files).plan.sha, sha);
+});
+
+test('the same source, toolchain and seal reach the protected job', async () => {
+  const { selection, tools } = await import('./coordinator-source.mjs');
+  const env = {
+    ...fixture().env,
+    REQUESTED_SHA: source,
+    INDEPENDENT_RELEASE: 'true',
+  };
+  assert.deepEqual(selection(env), {
+    app: 'deploy-coordinator',
+    source,
+    dispatch: sha,
+  });
+  for (const patch of [
+    { REQUESTED_SHA: '' },
+    { REQUESTED_SHA: source.slice(0, 12) },
+    { INDEPENDENT_RELEASE: 'false' },
+    { GITHUB_RUN_ATTEMPT: '2' },
+    { GITHUB_REF: 'refs/tags/release/deploy-coordinator/' + sha.slice(0, 12) },
+  ])
+    assert.throws(() => selection({ ...env, ...patch }));
+  const manifest = { packageManager: 'bun@1.4.4' };
+  const worker = { ...manifest, devDependencies: { cf: '1.0.0' } };
+  assert.deepEqual(tools(manifest, worker), { bun: '1.4.4', cf: '1.0.0' });
+  assert.throws(() => tools({ packageManager: 'bun@1.5.0' }, worker));
+  assert.throws(() =>
+    tools(manifest, { ...worker, devDependencies: { cf: 'latest' } })
+  );
+  for (const job of [validate, deploy]) {
+    const select = job.steps.findIndex((step) => step.id === 'selected');
+    const setup = job.steps.findIndex((step) => step.with?.['bun-version']);
+    assert.ok(select >= 0 && setup > select);
+    assert.match(job.steps[select].run, /git archive "\$GITHUB_SHA"/u);
+    assert.match(job.steps[select].run, /coordinator-source\.mjs" select/u);
+    assert.match(
+      job.steps[setup].with['bun-version'],
+      /steps\.selected\.outputs\.bun/u
+    );
+    assert.equal(
+      job.steps[select].env.REQUESTED_SHA,
+      '${{ inputs.source_sha }}'
+    );
+  }
+  assert.equal(deploy.env.SEAL_DIGEST, '${{ needs.validate.outputs.seal }}');
+  assert.equal(deploy.env.RELEASED_SHA, '${{ inputs.source_sha }}');
+  assert.equal(deploy.env.REQUESTED_SHA, deploy.env.RELEASED_SHA);
+  assert.equal(validate.outputs.seal, '${{ steps.stage.outputs.digest }}');
+  const archive = deploy.steps.find(
+    (step) => step.name === 'Retain settings and rollback evidence'
+  );
+  assert.equal(
+    archive.with.name,
+    'deploy-coordinator-settings-${{ inputs.source_sha }}'
+  );
+  assert.equal(
+    workflow.jobs.recover.env.RELEASED_SHA,
+    '${{ inputs.released_sha }}'
+  );
+});
+
+test('only the running exclusive job with the captured live predecessor owns publication', async () => {
+  const { currentClaim } = await import('./coordinator-source.mjs');
+  const env = {
+    ...fixture().env,
+    REQUESTED_SHA: source,
+    INDEPENDENT_RELEASE: 'true',
+    GITHUB_JOB: 'deploy',
+  };
+  const job = {
+    name: 'deploy',
+    run_id: 123,
+    run_attempt: 1,
+    status: 'in_progress',
+    conclusion: null,
+    head_sha: sha,
+  };
+  const gh = (jobs) => () => ({ jobs, total_count: jobs.length });
+  const live = async () => ({ ...previous, source: 'e'.repeat(40) });
+  assert.deepEqual(await currentClaim(env, gh([job]), live), {
+    claim: { id: 'dc-123-1', app: 'deploy-coordinator', source },
+    live: 'e'.repeat(40),
+  });
+  for (const jobs of [
+    [],
+    [job, job],
+    [{ ...job, status: 'completed' }],
+    [{ ...job, conclusion: 'cancelled' }],
+    [{ ...job, run_id: 456 }],
+    [{ ...job, head_sha: source }],
+    [{ ...job, run_attempt: 2 }],
+  ])
+    await assert.rejects(currentClaim(env, gh(jobs), live));
+  for (const key of ['version', 'deployment']) {
+    await assert.rejects(
+      currentClaim(env, gh([job]), async () => ({
+        ...(await live()),
+        [key]: id('9'),
+      }))
+    );
+  }
+});
+
+test('same source with a different uploaded version or deployment is refused', async () => {
+  const { destination } = await import('./coordinator-source.mjs');
+  const upload = { version: claim.version };
+  const live = { ...claim, source, message: source };
+  const observe = (delta) =>
+    destination({}, upload, claim, async () => ({ ...live, ...delta }));
+  assert.deepEqual(await observe({}), {
+    app: 'deploy-coordinator',
+    source,
+    deploymentId: claim.version,
+  });
+  await assert.rejects(observe({ version: id('9') }));
+  await assert.rejects(observe({ deployment: id('9') }));
+  await assert.rejects(
+    destination({}, { version: id('8') }, claim, async () => live)
+  );
 });

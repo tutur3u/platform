@@ -64,6 +64,10 @@ export function lumenPage() {
     document.body.appendChild(box);
     const root = createRoot(box as never);
     const client = new QueryClient();
+    client.setQueryData(['settings-mac', 'facts'], {
+      hasEngine: true,
+      engineRunning: true,
+    });
     /** Another build number stands for a page that Settings builds anew. */
     const show = async (mode: 'visible' | 'hidden', build = 0) => {
       root.render(

@@ -25,7 +25,7 @@ const yaml = JSON.parse(
 const job = yaml.jobs.verify;
 const workerJob = yaml.jobs['worker-bundle'];
 const forbiddenOperations =
-  /secrets\.|cloudflare\/wrangler-action@|\bwrangler(?:@[^\s]+)?\s|supabase|docker|deploy_target|workflow_call|pull_request_target/;
+  /secrets\.|\b(?:cf|cloudflare)(?:@[^\s]+)?\s|cloudflare\/wrangler-action@|\bwrangler(?:@[^\s]+)?\s|supabase|docker|deploy_target|workflow_call|pull_request_target/;
 
 test('verification is manual, main-only and read-only with no deploy or secret inputs', () => {
   assert.deepEqual(Object.keys(yaml.on), ['workflow_dispatch']);
@@ -130,6 +130,10 @@ test('read-only guard rejects the Wrangler Action and executable forms', () => {
     `uses: cloudflare/wrangler-action@${'a'.repeat(40)}`,
     'run: wrangler deploy',
     'run: bunx wrangler@4 deploy',
+    'run: bun x --no-install cf deploy --prebuilt',
+    'run: ./node_modules/.bin/cf workers versions create',
+    'run: bunx cf@1.4.0 workers secrets list',
+    'run: cloudflare workers deployments create',
   ])
     assert.match(value, forbiddenOperations);
   assert.doesNotMatch('sha256sum wrangler.jsonc', forbiddenOperations);

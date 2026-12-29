@@ -2,6 +2,7 @@
 import type { BridgePage } from '@tuturuuu/start-bridge/pages';
 
 export const pages = [
+  { pattern: "/[wsId]/assignments/[postId]", file: "src/app/[locale]/(dashboard)/[wsId]/assignments/[postId]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/assignments", file: "src/app/[locale]/(dashboard)/[wsId]/assignments/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/attendance", file: "src/app/[locale]/(dashboard)/[wsId]/attendance/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/courses/[courseId]/[lessonId]", file: "src/app/[locale]/(dashboard)/[wsId]/courses/[courseId]/[lessonId]/page.tsx", defaults: { "locale": "en" } },
@@ -32,6 +33,7 @@ export const pages = [
   { pattern: "/[wsId]/education/quiz-sets/[setId]", file: "src/app/[locale]/(dashboard)/[wsId]/education/quiz-sets/[setId]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/education/quiz-sets", file: "src/app/[locale]/(dashboard)/[wsId]/education/quiz-sets/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/education/quizzes", file: "src/app/[locale]/(dashboard)/[wsId]/education/quizzes/page.tsx", defaults: { "locale": "en" } },
+  { pattern: "/[wsId]/metrics/[metricId]", file: "src/app/[locale]/(dashboard)/[wsId]/metrics/[metricId]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/metrics", file: "src/app/[locale]/(dashboard)/[wsId]/metrics/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/modules/[moduleId]/[lessonId]", file: "src/app/[locale]/(dashboard)/[wsId]/modules/[moduleId]/[lessonId]/page.tsx", defaults: { "locale": "en" } },
   { pattern: "/[wsId]/modules/[moduleId]/[lessonId]/vocabulary", file: "src/app/[locale]/(dashboard)/[wsId]/modules/[moduleId]/[lessonId]/vocabulary/page.tsx", defaults: { "locale": "en" } },

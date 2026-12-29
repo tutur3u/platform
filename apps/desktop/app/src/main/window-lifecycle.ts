@@ -1,4 +1,5 @@
-import { app, powerMonitor } from 'electron';
+import { activity } from './update-activity.ts';
+import { app } from 'electron';
 import { type BarItem, isBarApp } from './app-bar.ts';
 import { placeOf } from './app-place.ts';
 import type { AppWindow } from './app-window.ts';
@@ -21,6 +22,8 @@ export class WindowState {
   asking = false;
   closing: NodeJS.Timeout | null = null;
   quitting = false;
+  /** Puts the new version in place once the window has closed. */
+  installer: (() => void) | null = null;
 
   constructor(initialUrl?: string) {
     this.initialUrl = initialUrl;
@@ -134,6 +137,7 @@ export function attachWindow(
     if (window.isDestroyed()) return;
     if (state.ownSaved) return window.close();
     state.quitting = false;
+    state.installer = null;
     void desk.stayed();
   };
 
@@ -159,7 +163,9 @@ export function attachWindow(
     state.closing = setTimeout(closePages, CLOSE_LIMIT_MS);
     for (const page of [...pages]) page.closeIfSaved();
   });
-  const onQuit = () => void (state.quitting = true);
+  const onQuit = (event?: { defaultPrevented: boolean }) => {
+    if (!event?.defaultPrevented) state.quitting = true;
+  };
   app.on('before-quit', onQuit);
   window.on('closed', () => {
     apps.stop();
@@ -170,8 +176,10 @@ export function attachWindow(
     bar.close();
     desk.close();
     if (state.closing) clearTimeout(state.closing);
+    // It quits and opens the new version. A quit of our own could overtake it.
+    if (state.installer) state.installer();
     // Closing the pages held the quit back; go on with it.
-    if (state.quitting) app.quit();
+    else if (state.quitting) app.quit();
   });
 
   const canQuitForUpdate = () =>
@@ -187,23 +195,37 @@ export function attachWindow(
   return {
     canQuitForUpdate,
     window,
+    notices: {
+      add: (view) => over.addNotice(view),
+      remove: (view) => curtain.stage.removeChildView(view),
+      leave: focus,
+    },
     acceptsQuestions: () =>
       !state.asking && !state.ownSaved && !state.closing && !state.quitting,
     recentLumen: () =>
       state.signedIn === true &&
       !!ownPages?.has('chat') &&
       use.recentLumen(apps.workspace),
-    async quitForUpdate(arm) {
+    closeForUpdate(install) {
+      if (
+        state.asking ||
+        state.quitting ||
+        state.ownSaved ||
+        state.closing ||
+        hasQuestion() ||
+        isLocked() ||
+        window.isDestroyed()
+      )
+        return false;
+      state.installer = install;
+      window.close();
+      return true;
+    },
+    async quitForUpdate(arm, install) {
       // Web pages can ask about unsaved text. Never start that sequence
       // without a person, or interrupt a question already on screen.
-      // The system clock for input is rounded down to whole seconds. A
-      // fresh event during either save or the Chat check must cancel this
-      // attempt even if the person stops typing before the reply arrives.
-      const start = performance.now();
-      const quiet = () =>
-        powerMonitor.getSystemIdleTime() >=
-          2 + Math.ceil((performance.now() - start) / 1000) &&
-        canQuitForUpdate();
+      const untouched = activity.checkpoint();
+      const quiet = () => untouched() && canQuitForUpdate();
       if (
         state.asking ||
         state.quitting ||
@@ -220,10 +242,12 @@ export function attachWindow(
         if ((await options.mayClose?.(true)) === false || !quiet()) return;
         if (arm && !arm()) return;
         state.ownSaved = true;
-        state.quitting = true;
+        state.installer = install ?? null;
+        state.quitting = !install;
         window.close();
       } catch {
         state.ownSaved = false;
+        state.installer = null;
       } finally {
         state.asking = false;
         if (!state.ownSaved) state.quitting = false;

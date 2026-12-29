@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { parseReleaseTagRef } from './independent-release-ci.mjs';
 
 export const REPOSITORY = 'tutur3u/platform';
-export const EXPECTED_DEPLOY_KEY_ID = 173431124;
-export const EXPECTED_DEPLOY_KEY_TITLE = 'release-tagger-main-follow';
+export const EXPECTED_DEPLOY_KEY_ID = 174847103;
+export const EXPECTED_WRITER_TITLE_SHA256 =
+  '4e1c2974faae91f6e109f8258586516b29a49ac1124b8e7546d5757122a0227f';
 export const EXPECTED_DEPLOY_KEY_FINGERPRINT =
-  'SHA256:0/OXHGxk1XhGvpSmqSPVfxqrulTj8ekUau4NjNq8H2k';
+  'SHA256:EgxDApMgLyEFgqtSc8A8i+29sD67nFJMo1cW1+L757A';
 export const IMMUTABLE_RULESET_ID = 29675810;
+export const MAIN_UPDATE_RULESET_ID = 29296247;
 export const CREATION_RULESET_ID = 29675811;
 
 const SHA = /^[a-f0-9]{40}$/u;
@@ -55,7 +58,7 @@ export function auditDeployKeys(
   keys,
   {
     expectedId = EXPECTED_DEPLOY_KEY_ID,
-    expectedTitle = EXPECTED_DEPLOY_KEY_TITLE,
+    expectedTitleHash = EXPECTED_WRITER_TITLE_SHA256,
     expectedFingerprint = EXPECTED_DEPLOY_KEY_FINGERPRINT,
   } = {}
 ) {
@@ -82,21 +85,27 @@ export function auditDeployKeys(
       });
       continue;
     }
-    if (key?.id !== expectedId || fingerprint !== expectedFingerprint) {
+    if (
+      key?.id !== expectedId ||
+      key.enabled !== true ||
+      key.read_only !== false ||
+      fingerprint !== expectedFingerprint
+    ) {
       findings.push({
         code: 'UNEXPECTED_DEPLOY_KEY',
         keyId: key?.id,
-        title: key?.title,
         fingerprint,
         expectedId,
         expectedFingerprint,
       });
-    } else if (key?.title !== expectedTitle) {
+    } else if (
+      typeof key.title !== 'string' ||
+      createHash('sha256').update(key.title).digest('hex') !== expectedTitleHash
+    ) {
       findings.push({
         code: 'DEPLOY_KEY_TITLE_DRIFT',
         keyId: key?.id,
-        title: key?.title,
-        expectedTitle,
+        expectedTitleHash,
       });
     }
   }
@@ -109,6 +118,39 @@ export function auditRulesets(rulesets) {
     return [{ code: 'RULESETS_MALFORMED', detail: 'Expected array' }];
   }
   const byId = new Map(rulesets.map((r) => [r?.id, r]));
+
+  const protections = [
+    [
+      30776337,
+      [
+        {
+          type: 'required_status_checks',
+          parameters: {
+            do_not_enforce_on_create: true,
+            strict_required_status_checks_policy: false,
+            required_status_checks: ['Test', 'Types'].map((label) => ({
+              context: 'Queue verdict: ' + label,
+              integration_id: 15368,
+            })),
+          },
+        },
+      ],
+    ],
+    [29296243, [{ type: 'deletion' }, { type: 'non_fast_forward' }]],
+  ];
+  for (const [id, rules] of protections) {
+    const rule = byId.get(id);
+    if (
+      rule?.target !== 'branch' ||
+      rule.enforcement !== 'active' ||
+      !isDeepStrictEqual(rule.conditions, {
+        ref_name: { include: ['refs/heads/main'], exclude: [] },
+      }) ||
+      !isDeepStrictEqual(rule.bypass_actors, []) ||
+      !isDeepStrictEqual(rule.rules, rules)
+    )
+      findings.push({ code: 'MAIN_PROTECTION_DRIFT', rulesetId: id });
+  }
 
   const immutable = byId.get(IMMUTABLE_RULESET_ID);
   if (!immutable) {
@@ -175,32 +217,45 @@ export function auditRulesets(rulesets) {
         enforcement: creation.enforcement,
       });
     }
-    const actors = Array.isArray(creation.bypass_actors)
-      ? creation.bypass_actors
-      : [];
-    const unexpected = actors.filter(
-      (a) =>
-        !(
-          (a?.actor_type === 'RepositoryRole' && a?.actor_id === 5) ||
-          a?.actor_type === 'DeployKey'
-        )
-    );
-    if (unexpected.length > 0) {
+    const actors = creation.bypass_actors;
+    if (
+      creation.target !== 'tag' ||
+      !Array.isArray(actors) ||
+      actors.length !== 2 ||
+      !actors.some(
+        (a) =>
+          a?.actor_type === 'RepositoryRole' &&
+          a.actor_id === 5 &&
+          a.bypass_mode === 'always'
+      ) ||
+      !actors.some(
+        (a) =>
+          a?.actor_type === 'DeployKey' &&
+          a.actor_id === null &&
+          a.bypass_mode === 'always'
+      )
+    ) {
       findings.push({
         code: 'CREATION_RULESET_UNEXPECTED_BYPASS',
         rulesetId: CREATION_RULESET_ID,
-        unexpected,
       });
     }
-    if (!actors.some((a) => a?.actor_type === 'DeployKey')) {
+    if (
+      !Array.isArray(actors) ||
+      !actors.some((a) => a?.actor_type === 'DeployKey')
+    ) {
       findings.push({
         code: 'CREATION_RULESET_DEPLOY_KEY_BYPASS_MISSING',
         rulesetId: CREATION_RULESET_ID,
       });
     }
     const includes = creation.conditions?.ref_name?.include;
+    const excludes = creation.conditions?.ref_name?.exclude;
     if (
       !Array.isArray(includes) ||
+      includes.length !== 1 ||
+      !Array.isArray(excludes) ||
+      excludes.length !== 0 ||
       !includes.includes('refs/tags/release/**')
     ) {
       findings.push({
@@ -212,7 +267,7 @@ export function auditRulesets(rulesets) {
     const ruleTypes = new Set(
       (Array.isArray(creation.rules) ? creation.rules : []).map((r) => r?.type)
     );
-    if (!ruleTypes.has('creation')) {
+    if (creation.rules?.length !== 1 || !ruleTypes.has('creation')) {
       findings.push({
         code: 'CREATION_RULESET_RULE_MISSING',
         rulesetId: CREATION_RULESET_ID,
@@ -221,7 +276,43 @@ export function auditRulesets(rulesets) {
     }
   }
 
+  const main = byId.get(MAIN_UPDATE_RULESET_ID);
+  const scope = main?.conditions?.ref_name;
+  const actors = main?.bypass_actors;
+  if (
+    main?.target !== 'branch' ||
+    main.enforcement !== 'active' ||
+    !Array.isArray(scope?.include) ||
+    scope.include.length !== 1 ||
+    scope.include[0] !== 'refs/heads/main' ||
+    !Array.isArray(scope.exclude) ||
+    scope.exclude.length ||
+    !Array.isArray(main.rules) ||
+    main.rules.length !== 1 ||
+    main.rules[0]?.type !== 'update' ||
+    !Array.isArray(actors) ||
+    actors.length !== 2 ||
+    !actors.some(
+      (a) =>
+        a?.actor_type === 'DeployKey' &&
+        a.actor_id === null &&
+        a.bypass_mode === 'always'
+    ) ||
+    !actors.some(
+      (a) =>
+        a?.actor_type === 'RepositoryRole' &&
+        a.actor_id === 5 &&
+        a.bypass_mode === 'pull_request'
+    )
+  ) {
+    findings.push({
+      code: 'MAIN_UPDATE_RULESET_DRIFT',
+      rulesetId: MAIN_UPDATE_RULESET_ID,
+    });
+  }
+
   for (const ruleset of rulesets) {
+    if (ruleset?.id === MAIN_UPDATE_RULESET_ID) continue;
     if (ruleset?.id === CREATION_RULESET_ID) continue;
     const actors = Array.isArray(ruleset?.bypass_actors)
       ? ruleset.bypass_actors

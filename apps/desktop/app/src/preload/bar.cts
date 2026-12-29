@@ -14,6 +14,7 @@ const element = (selector: string) =>
 const isShown = (button: HTMLElement) => button.offsetParent !== null;
 const visible = (selector: string) =>
   [...document.querySelectorAll<HTMLElement>(selector)].filter(isShown);
+const placeOf = (one: Element) => one.getBoundingClientRect().toJSON();
 const buttonOf = (event: Event) =>
   event.target instanceof Element ? event.target.closest('button') : null;
 
@@ -25,33 +26,27 @@ addEventListener('click', (event) => {
   }
   const { app, press } = target?.dataset ?? {};
   if (app || press === 'back') togglePicker(false);
-  if (app) ipcRenderer.send('bar:open', app);
-  else if (press) ipcRenderer.send('bar:press', press);
-  const row = target?.closest('[data-profile]');
-  if (!row) return;
-  const { x, y, width, height } = row.getBoundingClientRect();
+  hideHint();
   // A press with the keyboard is a click that no button of the mouse made.
   const byKey = event.detail === 0;
-  ipcRenderer.send('bar:profile', { x, y, width, height }, byKey);
+  if (app) ipcRenderer.send('bar:open', app);
+  else if (press && target)
+    ipcRenderer.send('bar:press', press, placeOf(target), byKey);
+  const row = target?.closest('[data-profile]');
+  if (!row) return;
+  ipcRenderer.send('bar:profile', placeOf(row), byKey);
 });
 addEventListener('pointerover', (event) => {
   const button = buttonOf(event);
   ipcRenderer.send('bar:hover', button?.dataset.app ?? null);
-  const name =
-    button?.matches('[data-app], .library') &&
-    [...button.querySelectorAll('span')].find(isShown);
-  // The whole name, where the sidebar shows none or only its beginning.
-  if (button && name)
-    button.title =
-      state?.folded || name.scrollWidth > name.clientWidth
-        ? (name.textContent ?? '')
-        : '';
-  showHint(button);
+  // What a mark means is said in words of its own.
+  const end = button && (event.target as Element).closest('.side-end');
+  showHint((end as HTMLElement | null) ?? button);
 });
 addEventListener('pointerout', () => ipcRenderer.send('bar:hover', null));
 
 let state: State | null = null;
-function drawProfile(row: HTMLElement, { profile, folded }: State): void {
+function drawProfile(row: HTMLElement, { profile }: State): void {
   const { name = '', initials = '', badge = '' } = profile ?? {};
   const { you = '', unread = '' } = row.dataset;
   // Until the name is known, the row still says whose it is.
@@ -62,7 +57,6 @@ function drawProfile(row: HTMLElement, { profile, folded }: State): void {
   if (who) who.textContent = label;
   if (count) count.textContent = badge;
   row.ariaLabel = badge ? `${label}, ${badge} ${unread}` : label;
-  row.title = folded ? label : '';
 }
 function mark(press: string, name: string, value: boolean) {
   element(`[data-press=${press}]`)?.setAttribute(`aria-${name}`, String(value));
@@ -81,6 +75,8 @@ function draw(): void {
   if (online) online.textContent = state.library;
   root.dataset.saves = state.saves ?? 'nowhere';
   root.dataset.folded = state.folded ? 'yes' : 'no';
+  root.dataset.outside = state.outside ? 'yes' : 'no';
+  toOutside(document.activeElement);
   const handle = element('.grip');
   if (handle) {
     handle.setAttribute('aria-valuenow', String(state.width));
@@ -149,12 +145,11 @@ const inSide = <T extends HTMLElement>(where: string) =>
   document.querySelector<T>(`.side ${where}`);
 const say = (event: SideEvent) =>
   ipcRenderer.send('side:event', side?.number, event);
-function make(tag: string, kind: string, words = ''): HTMLElement {
-  const node = document.createElement(tag);
-  node.className = kind;
-  node.textContent = words;
-  return node;
-}
+const make = (tag: string, className: string, textContent = '') =>
+  Object.assign(document.createElement(tag), { className, textContent });
+/** Only for the eye. A screen reader hears it in other words. */
+const silent = (node: HTMLElement) =>
+  Object.assign(node, { ariaHidden: 'true' });
 function shape(name: string): SVGElement {
   const space = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(space, 'svg');
@@ -169,15 +164,13 @@ function shape(name: string): SVGElement {
 /** What the eye sees at the end is said in whole words. */
 function theEnd({ shown = '', mark, said }: SideEnd): HTMLElement {
   const end = make('span', 'side-end');
-  end.title = said;
+  end.dataset.hint = said;
   if (mark) {
     const dot = make('i', 'mark');
     dot.dataset.mark = mark;
     end.append(dot);
   }
-  const seen = make('span', '', shown);
-  seen.ariaHidden = 'true';
-  end.append(seen, make('span', 'said', said));
+  end.append(silent(make('span', '', shown)), make('span', 'said', said));
   return end;
 }
 
@@ -186,18 +179,14 @@ const turn = () => {
   node.append(shape('next'));
   return node;
 };
-const dots = () => {
-  const node = make('i', 'dots', '⋯');
-  node.ariaHidden = 'true';
-  return node;
-};
+const dots = () => silent(make('i', 'dots', '⋯'));
 
 function theRow(row: SideRow, isOpen: boolean): HTMLElement {
   const { text, line, icon, letters, end, depth = 0, isFolded, menu } = row;
   const { colour } = row;
   const node = make('button', 'side-row');
   node.dataset.row = row.id;
-  node.title = text;
+  node.dataset.hint = text;
   node.classList.toggle('two', Boolean(line));
   node.classList.toggle('new', end?.mark === 'new');
   // Folded, the sidebar has room for a picture only. A dot is none: without the
@@ -210,16 +199,11 @@ function theRow(row: SideRow, isOpen: boolean): HTMLElement {
     node.append(turn());
   }
   if (colour) {
-    const dot = make('i', 'hue');
+    const dot = silent(make('i', 'hue'));
     dot.dataset.colour = colour;
-    dot.ariaHidden = 'true';
     node.append(dot);
   } else if (icon) node.append(shape(icon));
-  else if (letters) {
-    const initials = make('i', 'letters', letters);
-    initials.ariaHidden = 'true';
-    node.append(initials);
-  }
+  else if (letters) node.append(silent(make('i', 'letters', letters)));
   const words = make('span', 'words');
   words.append(make('span', '', text));
   if (line) words.append(make('span', 'line', line));
@@ -250,7 +234,7 @@ function theName(group: SideGroup): HTMLElement {
 function theAction({ id, text, isOff }: SideAction, icon?: string) {
   const node = make('button', 'side-act');
   node.dataset.action = id;
-  node.title = text;
+  node.dataset.hint = text;
   if (isOff) node.ariaDisabled = 'true';
   if (icon) node.append(shape(icon));
   node.append(make('span', '', text));
@@ -388,6 +372,7 @@ function drawList(list: SideList, place: HTMLElement, isNew: boolean): void {
 /** No word of the last list may be left, also not for a screen reader. */
 function clearSide(): void {
   clearTimeout(typing);
+  hideHint();
   drawn = new Map();
   selected = undefined;
   clears = 0;
@@ -593,33 +578,42 @@ addEventListener(
   true
 );
 
+/** What the hint names now. The app draws it over the page beside the sidebar. */
+let hinted: HTMLElement | null = null;
 function hideHint(): void {
-  const tip = element('.hint');
-  if (!tip) return;
-  tip.hidden = true;
-  tip.textContent = '';
+  if (hinted) ipcRenderer.send('bar:hint', null);
+  hinted = null;
 }
-
-function showHint(button: HTMLButtonElement | null): void {
-  const tip = element('.hint');
-  if (!tip || !button) return hideHint();
-  if (!state?.folded && button.dataset.press !== 'search') return hideHint();
-  const label =
-    button.ariaLabel ||
-    button.title ||
-    button.dataset.hint ||
-    button.querySelector('.words, span')?.textContent ||
-    button.textContent;
-  if (!label) return hideHint();
-  if (button.title) button.dataset.hint = button.title;
-  button.title = '';
-  tip.textContent = button.dataset.press === 'search' ? label + ' ⌘K' : label;
-  tip.hidden = false;
-  const { top, bottom } = button.getBoundingClientRect();
-  const height = tip.offsetHeight;
-  const y = bottom + height + 4 < innerHeight ? bottom + 4 : top - height - 4;
-  tip.style.top = `${Math.max(0, y)}px`;
+/** The whole name, where the sidebar shows none or only its beginning. */
+function showHint(one: HTMLElement | null, byKey = false): void {
+  if (one && one === hinted) return;
+  hideHint();
+  if (!one) return;
+  const spans = one.querySelectorAll<HTMLElement>('span:not(.said)');
+  const words = [...spans].filter(isShown);
+  // Without a word of its own, only a screen reader knows its name.
+  const isWhole =
+    words.length > 0 &&
+    !one.matches('.side-end') &&
+    words.every((word) => word.scrollWidth <= word.clientWidth);
+  const label = one.dataset.hint || one.ariaLabel || words[0]?.textContent;
+  if (!label || (isWhole && !state?.folded)) return;
+  hinted = one;
+  const keys = one.dataset.press === 'search' ? ' ⌘K' : '';
+  ipcRenderer.send('bar:hint', label + keys, placeOf(one), byKey);
 }
+/** Folded, the button that opens the sidebar may stand on the page beside it. */
+function toOutside(from: unknown): boolean {
+  if (!state?.folded || !state.outside) return false;
+  if (!(from instanceof HTMLElement) || !from.matches('.fold')) return false;
+  if (document.hasFocus() && from.matches(':focus-visible'))
+    ipcRenderer.send('bar:outside');
+  from.blur();
+  return true;
+}
+ipcRenderer.on('bar:focus', (_event, press: 'fold' | 'library') =>
+  element(`[data-press=${press}]`)?.focus()
+);
 
 addEventListener('DOMContentLoaded', () => {
   const root = document.documentElement;
@@ -645,7 +639,9 @@ addEventListener('DOMContentLoaded', () => {
   root.addEventListener('pointerenter', hover);
   root.addEventListener('pointerleave', hover);
   root.addEventListener('focusin', (event) => {
-    showHint(buttonOf(event));
+    if (toOutside(event.target)) return;
+    const button = buttonOf(event);
+    showHint(button?.matches(':focus-visible') ? button : null, true);
     peek();
   });
   root.addEventListener('focusout', () => {
@@ -656,7 +652,9 @@ addEventListener('DOMContentLoaded', () => {
         ipcRenderer.send('bar:peek', false);
     });
   });
-  root.addEventListener('pointerout', hideHint);
+  root.addEventListener('pointerout', ({ relatedTarget: to }) => {
+    if (!(to instanceof Node && hinted?.contains(to))) hideHint();
+  });
   root.addEventListener('scroll', hideHint, true);
   root.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;

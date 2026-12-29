@@ -107,6 +107,8 @@ export async function gitGuardStatus(
   const log = await readGuardLog(home, options.logLimit ?? 200);
   return {
     home,
+    // Capability of this CLI. The writer also checks the hook launcher.
+    landingVersion: 1,
     enabled: config?.enabled === true,
     machine: config?.machine ?? null,
     config,
@@ -163,7 +165,7 @@ export function renderGitGuardStatus(status: GitGuardStatus) {
   if (status.config)
     lines.push(
       `  guarded repos: ${status.config.repos.join(', ')}`,
-      `  main through pull requests: ${status.config.pullRequestRepos.join(', ') || '(none)'}`,
+      `  pull requests enabled: ${status.config.pullRequestRepos.join(', ') || '(none)'}`,
       `  fast-forward only: ${status.config.ffOnlyBranches.join(', ')}`,
       `  allowlist: ${status.config.allowBranches.join(', ') || '(none)'}`,
       `  other existing branches: ${status.config.existingBranches}`

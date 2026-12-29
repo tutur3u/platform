@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
+      - 'scripts/ci/cf-dry-worker.mjs'
       - 'apps/colab/**'
       - 'packages/multiplayer/**'
       - 'packages/internal-api/**'
@@ -18,6 +22,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
     paths:
+      - 'scripts/ci/cf-build-output-tree.mjs'
+      - 'scripts/ci/cf-publication-command.mjs'
+      - 'scripts/ci/cf-build-output-account.mjs'
+      - 'scripts/ci/cf-dry-worker.mjs'
       - 'apps/colab/**'
       - 'packages/multiplayer/**'
       - 'packages/internal-api/**'
@@ -133,7 +141,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -155,8 +163,17 @@ jobs:
       - name: Verify local Vite Worker preview boundaries
         run: node --test scripts/verify-preview-runtime.mjs
         working-directory: apps/colab
-      - run: bun x --no-install wrangler deploy --dry-run
+      - name: Check Colab conversion constraints
+        run: node --test scripts/ci/colab-cf-qualification.test.mjs
+      - name: Compare the baked Colab bundle and assets with cf Build Output
         working-directory: apps/colab
+        run: |
+          set -euo pipefail
+          node scripts/bake-build-commit.mjs
+          bun x --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/colab-upload"
+          node ../../scripts/ci/colab-cf-qualification.mjs ./*.jsonc "$RUNNER_TEMP/colab-upload" "$RUNNER_TEMP/colab-cf"
+          node ../../scripts/ci/cf-dry-worker.mjs --dry-run prebuilt "$RUNNER_TEMP/colab-cf"
+          node ../../scripts/ci/cf-build-output-tree.mjs verify "$RUNNER_TEMP/colab-cf" "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: colab-assets-${{ github.sha }}
@@ -228,7 +245,7 @@ jobs:
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Register with the deployment coordinator
         id: coordinator
         if: vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce'

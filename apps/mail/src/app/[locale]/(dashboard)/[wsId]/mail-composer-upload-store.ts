@@ -89,6 +89,14 @@ export class MailUploadStore {
 
   getSnapshot = () => this.snapshot;
 
+  // New uploads may already be waiting for the replacement draft.
+  adopt(files: MailAttachment[], owner: MailMediaOwner) {
+    this.commit([
+      ...seedMediaItems(files, owner),
+      ...this.items().filter((item) => !item.owner),
+    ]);
+  }
+
   /** Replace everything with the attachments of a freshly opened draft. */
   reset(attachments: MailAttachment[], owner: MailMediaOwner | null) {
     this.cancelAll(false);

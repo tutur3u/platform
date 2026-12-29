@@ -1,12 +1,12 @@
 name: TypeScript Type Check
 
-# Merge queue (merge_group) runs are untrusted candidate code: they receive no
-# secrets or remote-cache tokens, take their range from the queue base B,
+# Merge groups and land/** candidates use the untrusted variants. They
+# receive no secrets or remote-cache tokens, the planner verifies the range,
 # and every job stays on GitHub-hosted ubuntu-latest (the fork pull request
 # pool) with read-only permissions (scripts/ci/merge-group-workflow-policy.test.js).
 on:
   push:
-    branches: [main, 'release-please--branches--**']
+    branches: [main, 'release-please--branches--**', 'land/**']
   pull_request:
     # Opening with ready-for-ci emits both opened and labeled for one head.
     # Only the label event should start the first validation.
@@ -42,7 +42,7 @@ jobs:
       inventory: ${{ steps.pilot.outputs.inventory }}
       elapsed: ${{ steps.pilot.outputs.elapsed }}
     needs: [fetch-snapshots, plan]
-    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group' && !startsWith(github.ref, 'refs/heads/land/'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
     # Keep the original 20 minutes available before the two optional steps.
     timeout-minutes: 22
@@ -127,7 +127,7 @@ jobs:
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
 
       - name: Test inline Type Check preflight
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
@@ -241,7 +241,7 @@ jobs:
     outputs:
       compile: ${{ steps.compile.outcome }}
     needs: [fetch-snapshots, plan]
-    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name == 'pull_request' || github.event_name == 'merge_group')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (((github.event_name == 'pull_request' || github.event_name == 'merge_group') || startsWith(github.ref, 'refs/heads/land/'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     name: Type Check
     timeout-minutes: 20
     permissions:
@@ -361,7 +361,7 @@ jobs:
         if: (needs.plan.result != 'success' || needs.plan.outputs.run != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && steps.check_config.outputs.should_run == 'true' && steps.release_relevance.outputs.run_checks == 'true'
         uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
           cache-enabled: ${{ runner.environment != 'self-hosted' }}
 
       - name: Test inline Type Check preflight
@@ -470,8 +470,13 @@ jobs:
         run: echo "Type Check heavy steps skipped by CI configuration or release-only detection; no compilation was performed and inline preflight regression tests were not run." >> "$GITHUB_STEP_SUMMARY"
 
   queue-verdict:
-    name: 'Queue verdict: Types'
-    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+    # A skipped namesake on an unrelated push must not satisfy a required check.
+    name: >-
+      ${{ (github.event_name == 'merge_group' ||
+          (github.event_name == 'pull_request' && github.event.pull_request.draft == false) ||
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/'))) &&
+          'Queue verdict: Types' || 'No candidate: Types' }}
+    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/'))) }}
     needs: [plan, type-check-pr]
     runs-on: ubuntu-latest
     permissions: {}
@@ -652,7 +657,7 @@ jobs:
       - uses: ./.github/actions/setup-bun-with-retry
         if: steps.window.outputs.ready == 'true'
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Install comparison dependencies
         if: steps.window.outputs.ready == 'true'
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile

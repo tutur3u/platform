@@ -38,7 +38,7 @@ function repository(t, { buildable = true } = {}) {
   write('package.json', {
     name: 'fixture',
     private: true,
-    packageManager: 'bun@1.4.4',
+    packageManager: 'bun@1.5.0',
     workspaces: ['apps/*', 'packages/*'],
   });
   write('turbo.json', {

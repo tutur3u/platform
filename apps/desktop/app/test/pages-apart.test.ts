@@ -237,13 +237,13 @@ test('only the page of Storefront may ask for a shop', async () => {
 });
 
 test('Settings reaches its own list, and no page reaches any of it', async () => {
-  const all = [...STORE, ...OTHERS];
+  const here = SETTINGS.filter((name) => name !== 'settings.startEngine');
   for (const kind of [undefined, 'note', 'doc', 'cms-entry', 'form']) {
     const { ask, lumen } = await at('/settings/appearance', 'settings');
-    for (const name of all)
+    for (const name of [...STORE, ...OTHERS])
       assert.deepEqual(
         await ask(name, { kind }),
-        SETTINGS.includes(name) ? allowed(name) : refused,
+        here.includes(name) ? allowed(name) : refused,
         `settings: ${name} ${kind}`
       );
     assert.equal(lumen(), undefined);

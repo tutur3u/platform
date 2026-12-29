@@ -11,6 +11,7 @@ export default function Profile() {
   const { t } = useI18n();
   return (
     <LumenPage
+      kind="profile"
       query={lumenQueries.profile}
       line={({ project }) =>
         t('lumenRows.profile.line', { project: project.name })

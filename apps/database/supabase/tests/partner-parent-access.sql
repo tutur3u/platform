@@ -98,9 +98,9 @@ insert into private.external_user_monthly_reports
    generation_status, report_approval_status, approved_at, approved_by, delivery_status, delivered_at)
 select pg_temp.pid_for(n), pg_temp.pid_for(11), pg_temp.pid_for(50),
   'Report ' || n, 'Completed', 'Well done', 8, 'Internal only', now(),
-  'ready', 'APPROVED', now(), pg_temp.pid_for(11), stage,
-  case when stage = 'sent' then now() end
-from (values (51,'sent'),(52,'draft'),(53,'sent')) t(n,stage);
+  'ready', stage::public.approval_status, case when stage = 'APPROVED' then now() end,
+  case when stage = 'APPROVED' then pg_temp.pid_for(11) end, 'draft', null
+from (values (51,'APPROVED'),(52,'PENDING'),(53,'APPROVED')) t(n,stage);
 insert into public.course_tests (id, course_id, name, is_published, is_score_published)
 values (pg_temp.pid_for(54), pg_temp.pid_for(50), 'Quiz', true, false);
 insert into public.course_test_attempts (id, test_id, user_id, submitted_at, score)
@@ -159,7 +159,7 @@ select is((pg_temp.portal(2,41) #> '{results,0}') - 'publishedAt', jsonb_build_o
   'id', pg_temp.pid_for(71), 'title','Report 51','result','Completed','feedback','Well done','grade','8'),
   'only released report fields, excluding staff instructions');
 select is(jsonb_array_length(pg_temp.portal(2,41)->'results'), 1,
-  'unsent report, unpublished grade and unshared report hidden');
+  'unapproved report, unpublished grade and unshared report hidden');
 select is((pg_temp.portal(2,41) #> '{invoices,0}') - 'publishedAt', jsonb_build_object(
   'id',pg_temp.pid_for(82),'amount','150','paidAmount','50','currency','VND'),
   'invoice amount includes rounding and exposes no staff fields');
