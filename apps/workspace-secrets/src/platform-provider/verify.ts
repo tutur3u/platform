@@ -134,7 +134,7 @@ async function checkVertex(
   }
   const tokenResponse = await fetchProvider(googleOAuthTokenUrl, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     cache: 'no-store',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -170,7 +170,7 @@ async function checkVertex(
   const endpoint = `https://${host}/v1/projects/${config.projectId}/locations/${config.location}/publishers/google/models/gemini-3.5-flash-lite:countTokens`;
   const response = await fetchProvider(endpoint, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     cache: 'no-store',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -211,7 +211,7 @@ export async function verifyProviderCredential(
     const check = keyChecks[credential.provider];
     const response = await fetchProvider(check.url, {
       method: 'GET',
-      redirect: 'error',
+      redirect: 'manual',
       cache: 'no-store',
       headers: check.headers(credential.apiKey),
       signal,
