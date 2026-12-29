@@ -1,6 +1,7 @@
 import { createClient } from '@tuturuuu/supabase/next/server';
 import { peekRequestVerifiedUser } from '@tuturuuu/utils/request-verified-user';
 import { accountAssuranceCredentials } from '@tuturuuu/utils/required-mfa-credentials';
+import { hasVerifiedTotpFactor as isTotpEnrolled } from '@tuturuuu/utils/session-assurance';
 import type { NextRequest } from 'next/server';
 
 export { bindRequestAppToken } from '@tuturuuu/utils/request-verified-user';
@@ -15,11 +16,7 @@ export function peekVerifiedTotpFactor(
   if (!userId) return null;
   for (const token of accountAssuranceCredentials(req)) {
     const user = peekRequestVerifiedUser(req, token);
-    if (user && user.id === userId)
-      return (user.factors ?? []).some(
-        (factor) =>
-          factor.factor_type === 'totp' && factor.status === 'verified'
-      );
+    if (user && user.id === userId) return isTotpEnrolled(user.factors);
   }
   return null;
 }

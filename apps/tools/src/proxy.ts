@@ -4,6 +4,7 @@ import {
   getLocaleCookieOptions,
   withSecureLocaleCookie,
 } from '@tuturuuu/utils/locale-cookie';
+import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
@@ -60,16 +61,18 @@ function getCanonicalLocaleRedirect(request: NextRequest) {
 
 async function handleProxy(request: NextRequest): Promise<NextResponse> {
   if (request.nextUrl.pathname.startsWith('/api')) {
-    const guardResponse = await guardApiProxyRequest(request, {
-      prefixBase: 'proxy:tools:api',
-      // Tools holds no admin credential. Forwarded paths are verified by Web;
-      // tools-local routes keep the local check and fail closed.
-      assuranceAuthority: isToolsLocalApiPath(request.nextUrl.pathname)
-        ? 'local'
-        : 'web',
-    });
-
-    return guardResponse ?? NextResponse.next();
+    const local = isToolsLocalApiPath(request.nextUrl.pathname);
+    const guard = () =>
+      guardApiProxyRequest(request, {
+        prefixBase: 'proxy:tools:api',
+        // Tools holds no admin credential. Forwarded paths are verified by Web,
+        // which also renews the session; tools-local routes keep the local
+        // check and fail closed.
+        assuranceAuthority: local ? 'local' : 'web',
+      });
+    return local
+      ? guardBrowserApiSession(request, guard)
+      : ((await guard()) ?? NextResponse.next());
   }
 
   const canonicalLocaleRedirect = getCanonicalLocaleRedirect(request);

@@ -118,7 +118,7 @@ describe('mountedTeachAuth', () => {
 
     expect(
       new URL(response.headers.get('location') ?? '').searchParams.get('mfa')
-    ).toBe('required');
+    ).toBe('totp');
   });
 
   it('completes verify-token through the shared session', async () => {

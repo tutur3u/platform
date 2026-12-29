@@ -2,6 +2,7 @@ import {
   createCentralizedAuthProxy,
   propagateAuthCookies,
 } from '@tuturuuu/auth/proxy';
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import { getMalformedSupabaseAuthCookieNames } from '@tuturuuu/supabase/next/proxy';
 import {
@@ -325,18 +326,8 @@ async function hasWorkspaceEmailRateLimitOverrides(
   }
 }
 
-function getBearerToken(headers: Headers) {
-  const authHeader = headers.get('authorization')?.trim();
-  if (!authHeader?.toLowerCase().startsWith('bearer ')) {
-    return null;
-  }
-
-  const token = authHeader.slice(7).trim();
-  return token || null;
-}
-
 function hasVerifiableSessionCredential(req: NextRequest) {
-  const bearerToken = getBearerToken(req.headers);
+  const bearerToken = readBearerToken(req.headers);
   return (
     hasSupabaseSessionCookie(req) ||
     (!!bearerToken && looksLikeSupabaseJwt(bearerToken))

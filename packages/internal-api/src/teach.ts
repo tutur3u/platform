@@ -9,6 +9,8 @@ import {
 } from './client';
 import type { TulearnBootstrapResponse } from './tulearn';
 
+export * from './teach-marking';
+
 export type TeachBootstrapResponse = TulearnBootstrapResponse;
 
 export interface TeachWorkspaceUser {
@@ -44,15 +46,6 @@ export interface TeachAttendanceDaySummary {
   totalMarked: number;
 }
 
-export interface TeachPost {
-  content: string | null;
-  created_at: string;
-  id: string;
-  notes: string | null;
-  post_approval_status?: string | null;
-  title: string | null;
-}
-
 export interface TeachReport {
   content: string;
   created_at: string;
@@ -65,21 +58,6 @@ export interface TeachReport {
   updated_at: string;
   user?: TeachWorkspaceUser | null;
   user_id: string;
-}
-
-export interface TeachIndicator {
-  created_at: string | null;
-  factor: number;
-  id: string;
-  is_weighted: boolean;
-  name: string;
-  unit: string;
-}
-
-export interface TeachIndicatorValue {
-  indicator_id: string;
-  user_id: string;
-  value: number | null;
 }
 
 export function getTeachBootstrap(options?: InternalApiClientOptions) {
@@ -188,40 +166,6 @@ export function updateWorkspaceCourseAttendance(
   );
 }
 
-export function listWorkspaceCoursePosts(
-  workspaceId: string,
-  courseId: string,
-  options?: InternalApiClientOptions
-) {
-  const client = getInternalApiClient(withTeachApiBaseUrl(options));
-  return client.json<{ data: TeachPost[] }>(
-    `/api/v1/workspaces/${encodePathSegment(workspaceId)}/teach/courses/${encodePathSegment(courseId)}/posts`,
-    { cache: 'no-store' }
-  );
-}
-
-export function createWorkspaceCoursePost(
-  workspaceId: string,
-  courseId: string,
-  payload: {
-    content?: string | null;
-    notes?: string | null;
-    title?: string | null;
-  },
-  options?: InternalApiClientOptions
-) {
-  const client = getInternalApiClient(withTeachApiBaseUrl(options));
-  return client.json<{ id: string }>(
-    `/api/v1/workspaces/${encodePathSegment(workspaceId)}/teach/courses/${encodePathSegment(courseId)}/posts`,
-    {
-      body: JSON.stringify(payload),
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    }
-  );
-}
-
 export function listWorkspaceCourseReports(
   workspaceId: string,
   courseId: string,
@@ -255,62 +199,6 @@ export function createWorkspaceCourseReport(
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       method: 'POST',
-    }
-  );
-}
-
-export function listWorkspaceCourseIndicators(
-  workspaceId: string,
-  courseId: string,
-  options?: InternalApiClientOptions
-) {
-  const client = getInternalApiClient(withTeachApiBaseUrl(options));
-  return client.json<{
-    indicators: TeachIndicator[];
-    values: TeachIndicatorValue[];
-  }>(
-    `/api/v1/workspaces/${encodePathSegment(workspaceId)}/teach/courses/${encodePathSegment(courseId)}/indicators`,
-    { cache: 'no-store' }
-  );
-}
-
-export function createWorkspaceCourseIndicator(
-  workspaceId: string,
-  courseId: string,
-  payload: {
-    factor?: number;
-    is_weighted?: boolean;
-    name: string;
-    unit?: string;
-  },
-  options?: InternalApiClientOptions
-) {
-  const client = getInternalApiClient(withTeachApiBaseUrl(options));
-  return client.json<TeachIndicator>(
-    `/api/v1/workspaces/${encodePathSegment(workspaceId)}/teach/courses/${encodePathSegment(courseId)}/indicators`,
-    {
-      body: JSON.stringify(payload),
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-      method: 'POST',
-    }
-  );
-}
-
-export function updateWorkspaceCourseIndicators(
-  workspaceId: string,
-  courseId: string,
-  values: TeachIndicatorValue[],
-  options?: InternalApiClientOptions
-) {
-  const client = getInternalApiClient(withTeachApiBaseUrl(options));
-  return client.json<{ message: string }>(
-    `/api/v1/workspaces/${encodePathSegment(workspaceId)}/teach/courses/${encodePathSegment(courseId)}/indicators`,
-    {
-      body: JSON.stringify(values),
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
-      method: 'PATCH',
     }
   );
 }

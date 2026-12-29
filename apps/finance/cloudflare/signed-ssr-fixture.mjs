@@ -248,6 +248,8 @@ export function signedSsrFixtureResponse(
           ? [{ value: 'true' }]
           : [],
       workspace_user_linked_users: [],
+      // A session without the second step has no approval on the phone.
+      qr_login_challenges: [],
       workspace_subscription: [],
       workspace_subscriptions: [],
       workspace_products: [],

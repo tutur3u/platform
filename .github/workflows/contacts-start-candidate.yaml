@@ -25,13 +25,16 @@ jobs:
       contents: read
     timeout-minutes: 5
     outputs:
-      run: ${{ github.event_name != 'pull_request' && 'true' || steps.app.outputs.run || 'true' }}
+      run: ${{ github.event_name != 'pull_request' && 'true' || (steps.app.outcome == 'success' && steps.app.outputs.run == 'false' && 'false') || 'true' }}
       reason: ${{ steps.app.outputs.reason }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: github.event_name == 'pull_request'
         continue-on-error: true
-        with:
+        id: initial_checkout
+        timeout-minutes: 1
+        with: &gate_inputs
+          ref: ${{ github.sha }}
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
@@ -45,8 +48,29 @@ jobs:
             /apps/*/package.json
             /packages/*/package.json
           sparse-checkout-cone-mode: false
+      - id: reset_checkout
+        if: "!cancelled() && steps.initial_checkout.outcome == 'failure'"
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$PWD" == "$GITHUB_WORKSPACE" && "$PWD" != / ]]
+          backup=$(mktemp -d "$RUNNER_TEMP/gate-checkout.XXXXXXXX")
+          shopt -s dotglob nullglob
+          for entry in ./*; do mv -- "$entry" "$backup/"; done
+      - id: retry_checkout
+        if: "!cancelled() && steps.reset_checkout.outcome == 'success'"
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: *gate_inputs
       - id: app
-        if: github.event_name == 'pull_request'
+        if: >-
+          !cancelled() &&
+          ((steps.initial_checkout.outcome == 'success' && steps.initial_checkout.outputs.commit == github.sha) ||
+           (steps.retry_checkout.outcome == 'success' && steps.retry_checkout.outputs.commit == github.sha))
+        timeout-minutes: 1
         continue-on-error: true
         uses: ./.github/actions/affected-gate
         with:

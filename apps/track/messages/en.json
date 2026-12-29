@@ -10108,6 +10108,7 @@
         "resumeThresholdHelp": "When resuming a session after a break longer than this many minutes, a confirmation dialog will be shown. Set to 0 or leave empty to disable confirmation.",
         "resumeThresholdLabel": "Break resume confirmation threshold (minutes)",
         "save": "Save Changes",
+        "saveOnSharedAddress": "Settings weren’t saved. Try again at tuturuuu.com/track.",
         "saving": "Saving...",
         "statusChangeGracePeriodHelp": "Set how many minutes approvers can revert a request between approved and rejected. Set to 0 to disable this action.",
         "statusChangeGracePeriodLabel": "Status revert grace period (minutes)",

@@ -112,7 +112,12 @@ async function latestMarker(repository, workflow, selectedId) {
   let rows = await inventory(
     `${base}/deployments?environment=${environment}&sha=${source}`
   );
-  if (rows.length === 0 && source === target && !selectedId) {
+  if (
+    rows.length === 0 &&
+    source === target &&
+    !selectedId &&
+    process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch'
+  ) {
     const { data: commit } = await get(`${base}/git/commits/${target}`);
     assert(
       commit.sha === target &&
@@ -458,8 +463,8 @@ async function main() {
   );
   console.log(
     source === target
-      ? `Cloudflare Web production deployment marker and staging migration are bound to ${target}. Proceeding with migration.`
-      : `Cloudflare Web production deployment marker is bound to ${target}; staging migration is bound to its tree-equal parent ${source}. Proceeding with migration.`
+      ? `Staging migration is bound to ${target}.`
+      : `Staging migration is bound to the tree-equal parent ${source}.`
   );
 }
 async function persistResult(result) {

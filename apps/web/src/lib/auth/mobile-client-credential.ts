@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import {
   createAppCoordinationToken,
   verifyAppCoordinationToken,
@@ -74,10 +75,7 @@ export function readSupabaseSessionId(
 }
 
 export function getRequestBearerToken(headers: Pick<Headers, 'get'>) {
-  const authorization = headers.get('authorization');
-  return authorization?.startsWith('Bearer ')
-    ? authorization.slice(7).trim() || null
-    : null;
+  return readBearerToken(headers);
 }
 
 export function createMobileClientCredential(

@@ -2,6 +2,7 @@ vi.mock('@tuturuuu/utils/required-mfa-app-session', () => ({
   isRequiredMfaProofAllowed: async () => true,
 }));
 
+import { createMfaTransfer } from '@tuturuuu/utils/required-mfa-transfer';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as appSession from '../app-session';
@@ -443,6 +444,47 @@ describe('cross-app server verification', () => {
     expect(body.session.access_token).toMatch(/^ttr_app_/u);
     expect(body.session.refresh_token).toMatch(/^ttr_app_/u);
     expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it.each([
+    ['a phone approval just given, from an older step', 3600, 30, 200],
+    ['an older phone approval', 3600, 601, 403],
+    ['an older step of its own', 601, undefined, 403],
+    ['a step of its own just done', 30, undefined, 200],
+  ])('answers a CLI login with %s', async (_name, step, approval, status) => {
+    const now = Math.floor(Date.now() / 1000);
+    mocks.createClient.mockResolvedValue({
+      rpc: vi.fn().mockResolvedValue({
+        data: [
+          {
+            session_data: {
+              email: 'agent@example.com',
+              mfaTransfer: createMfaTransfer('user-1', 'platform', {
+                factorId: 'factor',
+                sessionId: 'phone-session',
+                verifiedAt: now - step,
+                ...(approval === undefined
+                  ? {}
+                  : { approvedAt: now - approval, expiresAt: now + 3600 }),
+              }),
+            },
+            user_id: 'user-1',
+          },
+        ],
+        error: null,
+      }),
+    });
+    const response = await createPOST('platform', {
+      sessionKind: 'cli-app-session',
+    })(
+      new NextRequest('https://tuturuuu.com/api/cli/auth/verify', {
+        body: JSON.stringify({ token: 'copy-token' }),
+        method: 'POST',
+      })
+    );
+    expect(response.status).toBe(status);
+    if (status === 403)
+      expect(await response.json()).toMatchObject({ code: 'MFA_STALE' });
   });
 
   it('registers the CLI session a browser login creates', async () => {

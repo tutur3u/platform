@@ -1,3 +1,4 @@
+import { canViewTimeRequest } from '@/lib/time-tracking/request-access';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MAX_SHORT_TEXT_LENGTH } from '@tuturuuu/utils/constants';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
@@ -58,12 +59,16 @@ export async function GET(
   const { data: request, error: requestError } = await sbAdmin
     .schema('private')
     .from('time_tracking_requests')
-    .select('id')
+    .select('id, user_id')
     .eq('id', requestId)
     .eq('workspace_id', wsId)
     .single();
 
-  if (requestError || !request) {
+  if (
+    requestError ||
+    !request ||
+    !(await canViewTimeRequest(user, wsId, request.user_id))
+  ) {
     return NextResponse.json({ error: 'Request not found' }, { status: 404 });
   }
 

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  approval: vi.fn(),
   getClaims: vi.fn(),
   getUser: vi.fn(),
   getUserById: vi.fn(),
@@ -14,14 +15,20 @@ vi.mock('@tuturuuu/supabase/next/proxy', () => ({
   updateSession: mocks.updateSession,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({
-    auth: {
-      admin: { getUserById: mocks.getUserById },
-      getClaims: mocks.getClaims,
-      getUser: mocks.getUser,
-    },
-    rpc: async () => ({ data: 'factor', error: null }),
-  }),
+  createAdminClient: async () => {
+    const query: Record<string, unknown> = { maybeSingle: mocks.approval };
+    for (const method of ['select', 'eq', 'not', 'order', 'limit'])
+      query[method] = () => query;
+    return {
+      auth: {
+        admin: { getUserById: mocks.getUserById },
+        getClaims: mocks.getClaims,
+        getUser: mocks.getUser,
+      },
+      from: () => query,
+      rpc: async () => ({ data: 'factor', error: null }),
+    };
+  },
   createClient: async () => ({
     auth: { mfa: { listFactors: mocks.listFactors } },
   }),
@@ -85,6 +92,7 @@ beforeEach(() => {
     claims,
     res: NextResponse.next({ request }),
   }));
+  mocks.approval.mockResolvedValue({ data: null, error: null });
   mocks.getClaims.mockResolvedValue({ data: { claims }, error: null });
   mocks.getUser.mockResolvedValue({ data: { user }, error: null });
   mocks.getUserById.mockResolvedValue({ data: { user }, error: null });

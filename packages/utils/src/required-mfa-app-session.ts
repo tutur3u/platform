@@ -1,7 +1,9 @@
+import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { AppCoordinationTokenClaims } from './app-coordination-token';
 import { bindCurrentMfaFactor } from './required-mfa-lineage';
 import {
+  allowsSessionRenewal,
   type MfaSessionProof,
   readRequiredMfaPolicy,
   satisfiesRequiredMfaPolicy,
@@ -41,10 +43,28 @@ export async function isRequiredMfaProofAllowed(
   );
 }
 
+/** Whether a signed session with this proof may be renewed. Throws when the
+ * account can't be read, so the caller can answer with a retryable error. */
+export async function isSessionRenewalAllowed(
+  userId: string,
+  proof: MfaSessionProof | null,
+  onAllowed?: (user: SupabaseUser) => void
+) {
+  const result = await resolveRequiredMfaProofAuthority(userId, proof, {
+    renewal: true,
+    onAllowed,
+  });
+  return result.status === 'allowed';
+}
+
 async function resolveRequiredMfaProofAuthority(
   userId: string,
   proof: MfaSessionProof | null,
-  options: { now?: Date } = {}
+  options: {
+    now?: Date;
+    renewal?: boolean;
+    onAllowed?: (user: SupabaseUser) => void;
+  } = {}
 ): Promise<RequiredMfaAuthority> {
   const admin = await createAdminClient({ noCookie: true });
   const { data, error } = await admin.auth.admin.getUserById(userId);
@@ -56,7 +76,12 @@ async function resolveRequiredMfaProofAuthority(
   )
     return { status: 'denied' };
   const policy = readRequiredMfaPolicy(data.user.app_metadata);
-  if (!policy.required) return { status: 'allowed', required: false };
+  if (!policy.required) {
+    if (options.renewal && !allowsSessionRenewal(data.user, proof))
+      return { status: 'denied' };
+    options.onAllowed?.(data.user);
+    return { status: 'allowed', required: false };
+  }
   if (
     !proof ||
     !satisfiesRequiredMfaPolicy(
@@ -67,6 +92,7 @@ async function resolveRequiredMfaProofAuthority(
   )
     return { status: 'denied' };
   const boundProof = await bindCurrentMfaFactor(admin, userId, proof);
+  if (boundProof) options.onAllowed?.(data.user);
   return boundProof
     ? { status: 'allowed', required: true, proof: boundProof }
     : { status: 'denied' };

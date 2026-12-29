@@ -103,6 +103,17 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
       return preserveMfaRecoveryCookies(req, guardResponse);
     }
 
+    if (
+      mounted &&
+      !isLocalAuthApi &&
+      req.method !== 'GET' &&
+      req.method !== 'HEAD' &&
+      req.method !== 'OPTIONS' &&
+      req.headers.get('origin') !== req.nextUrl.origin
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     if (isBuildInfoRead)
       return NextResponse.next({ request: { headers: req.headers } });
 

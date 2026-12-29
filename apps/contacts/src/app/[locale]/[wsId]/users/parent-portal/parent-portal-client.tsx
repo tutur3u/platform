@@ -18,6 +18,7 @@ import {
   isNotFoundError,
   isOwnFamilyError,
   isPortalDisabledError,
+  isPublicationUnavailable,
   isStalePreviewError,
   listParentPortalFamilies,
   type ParentPortalItemKind,
@@ -303,6 +304,10 @@ function FamilyPreview({
     onError: async (error) => {
       setSelected(new Set());
       await refresh();
+      if (isPublicationUnavailable(error)) {
+        toast.error(t('publication_unavailable'));
+        return;
+      }
       toast.error(
         isStalePreviewError(error)
           ? t('preview_stale')

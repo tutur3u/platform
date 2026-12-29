@@ -86,7 +86,7 @@ curl -sI https://tuturuuu.com/mind                  # 307 to /mind/login for a s
 Every page redirects signed-out users to login, so a signed-in check needs a test
 session and belongs to the release owner. With a TOTP-enrolled smoke account,
 check that mounted pages and server functions return `403` at AAL1 and that
-`/mind/verify-token` returns to Web with `mfa=required`. After completing MFA
+`/mind/verify-token` returns to Web with `mfa=totp`. After completing MFA
 on Web, the AAL2 session must reach the same page and server function. No
 smoke request may return `5xx`.
 

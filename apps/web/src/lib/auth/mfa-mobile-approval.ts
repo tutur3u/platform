@@ -16,7 +16,10 @@ import {
   extractIPFromHeaders,
   extractUserAgentFromHeaders,
 } from '@tuturuuu/utils/abuse-protection';
-import type { MfaSessionProof } from '@tuturuuu/utils/required-mfa-policy';
+import {
+  type MfaSessionProof,
+  mfaProofFromVerifiedClaims,
+} from '@tuturuuu/utils/required-mfa-policy';
 import { resolveVerifiedSupabaseMfa } from '@tuturuuu/utils/required-mfa-supabase-session';
 import type { z } from 'zod';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -450,7 +453,8 @@ export async function approveMfaMobileApprovalChallenge(
         },
         status: 403,
       };
-    requiredMfaProof = assurance.proof;
+    requiredMfaProof =
+      assurance.proof ?? mfaProofFromVerifiedClaims(claims.data.claims);
   }
 
   if (

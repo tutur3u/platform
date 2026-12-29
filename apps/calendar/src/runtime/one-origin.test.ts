@@ -193,6 +193,7 @@ describe('Calendar one-origin activation', () => {
         JSON.parse(Buffer.from(value ?? '', 'base64url').toString())
       ).toEqual({
         access_token: 'fixture-access',
+        expires_at: 0,
         refresh_token: '',
       });
       const headers = new Headers({ 'Clear-Site-Data': '"cookies"' });

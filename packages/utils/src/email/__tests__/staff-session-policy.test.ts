@@ -8,7 +8,7 @@ const XWF_GATES = [
   'apps/mail/src/app/api/v1/workspaces/[wsId]/mail/send/route.ts',
   'apps/tasks/src/app/api/admin/tasks/embeddings/generate/route.ts',
   'apps/tasks/src/app/api/admin/tasks/embeddings/stats/route.ts',
-  'apps/track/src/app/[locale]/(dashboard)/[wsId]/management/page.tsx',
+  'apps/track/src/lib/management-access.ts',
   'apps/web/src/app/[locale]/(dashboard)/[wsId]/(workspace-settings)/inquiries/page.tsx',
   'apps/web/src/app/[locale]/games/farm/layout.tsx',
   'apps/web/src/app/api/v1/inquiries/[id]/route.ts',

@@ -201,7 +201,8 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
       return appSessionFailureResponse(
         request,
         appSessionRefresh.error,
-        appSessionRefresh.response
+        appSessionRefresh.response,
+        LOCALE_COOKIE_ORIGINS
       );
     }
     const requestWithRefresh = {

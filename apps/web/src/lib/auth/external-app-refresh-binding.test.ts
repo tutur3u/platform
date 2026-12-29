@@ -63,6 +63,7 @@ function refresh(token: string) {
     app,
     familyTtlSeconds: 2_592_000,
     ip: '203.0.113.7',
+    mayRenew: async () => true,
     refreshToken: token,
     replayGraceSeconds: 30,
     targetApp: 'fysh',

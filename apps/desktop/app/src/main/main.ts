@@ -95,6 +95,7 @@ import {
   onLanguage,
 } from './language.ts';
 import { offerDownload } from './offer-download.ts';
+import type { UpdateBlock } from './private-update/enrollment.ts';
 import { privateUpdates } from './no-private-update.ts';
 import { knownIdle } from './engine/answers.ts';
 import { FirstStart } from './this-mac/first-start.ts';
@@ -511,10 +512,12 @@ function handleProtocolUrl(raw: string): void {
   showWindow(target ?? undefined);
 }
 
-function updateBlocked() {
+function updateBlocked(): false | UpdateBlock {
   const engine = lumen?.session;
-  if (isChoosing || hasUnsent() || computer?.blocksUpdate) return true;
-  return !!engine && !knownIdle(engine);
+  if (isChoosing) return 'chooser';
+  if (hasUnsent()) return 'draft';
+  if (computer?.blocksUpdate) return 'computer';
+  return engine && !knownIdle(engine) ? 'engine' : false;
 }
 
 function start(): void {

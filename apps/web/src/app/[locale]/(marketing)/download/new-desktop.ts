@@ -15,6 +15,7 @@ export type NewDesktopLimit =
   | 'lumen_link'
   | 'lumen_samples'
   | 'lumen_tar'
+  | 'native_gaps'
   | 'password_store'
   | 'unsigned';
 
@@ -88,7 +89,9 @@ export const NEW_DESKTOP: Readonly<
       'lumen_link',
       'lumen_keep',
       'lumen_cloud',
+      'native_gaps',
     ],
+    since: { native_gaps: '1.1.0' },
   },
   macosIntel: {
     newest: true,

@@ -21,11 +21,11 @@ returns jsonb language sql stable as $$
 $$;
 create function pg_temp.publish(p_report integer, p_records text, p_scores boolean default true)
 returns integer language sql volatile as $$
-  select private.staff_parent_portal_publish('easy', pg_temp.pid(10), pg_temp.fam(), pg_temp.pid(1),
+  select private.staff_parent_portal_publish_checked('easy', pg_temp.pid(10), pg_temp.fam(), pg_temp.pid(1),
     (select jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('kind', 'report', 'id', p.source_id,
       'digest', p.digest, 'recordsDigest', p_records, 'includeScores', p_scores,
       'includePosts', true, 'includeAttendance', true)))
-     from private.staff_parent_portal_preview('easy', pg_temp.pid(10), pg_temp.fam()) p
+     from private.staff_parent_portal_preview_checked('easy', pg_temp.pid(10), pg_temp.fam(),true,true,true) p
      where p.kind = 'report' and p.source_id = pg_temp.pid(p_report)))
 $$;
 create function pg_temp.reports(p_parent integer, p_report uuid default null)
@@ -299,6 +299,26 @@ select is(pg_temp.speaking(pg_temp.reports(2, pg_temp.release(51)) #> '{report,r
 select is(jsonb_array_length(pg_temp.reports(2, pg_temp.release(51)) #> '{report,records,marks}'), 1,
   'and keeps the other marks');
 select is(pg_temp.speaking(pg_temp.staff(51) -> 'records'), null, 'staff see the same');
+
+-- Reinstating a deleted column must never make an old report reference it.
+reset role;
+create function pg_temp.check_restoration() returns boolean language plpgsql as $$
+declare hidden boolean;
+begin
+  begin
+    if not private.remove_user_group_metric(pg_temp.pid(10),pg_temp.pid(50),pg_temp.pid(75),pg_temp.pid(1))
+       then return false; end if;
+    if not private.restore_user_group_metric(pg_temp.pid(10),pg_temp.pid(50),pg_temp.pid(75))
+       then return false; end if;
+    hidden := pg_temp.reports(2, pg_temp.release(51)) #> '{report,records}' is not null
+      and pg_temp.speaking(pg_temp.reports(2, pg_temp.release(51)) #> '{report,records}') is null;
+    raise exception using errcode='Z0011';
+  exception when sqlstate 'Z0011' then return hidden;
+  end;
+end;
+$$;
+select ok(pg_temp.check_restoration(),'restoring the column keeps the withdrawn mark out of the guardian report');
+set local role service_role;
 
 -- A new report revision hides the report until it is published again.
 reset role;

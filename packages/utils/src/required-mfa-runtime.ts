@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto';
+import {
+  hasUnclearCredential,
+  readBearerToken,
+} from '@tuturuuu/supabase/app-session-credentials';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
@@ -7,11 +11,18 @@ import { verifyAppCoordinationToken } from './app-coordination-token';
 import { guardRejection } from './guard-rejection';
 import {
   getRequestVerifiedUser,
+  isRetryableAuthError,
   type VerifiedUserResult,
 } from './request-verified-user';
 import { accountAssuranceCredentials } from './required-mfa-credentials';
-import { isAccountAssuranceRecoveryPath } from './required-mfa-proxy';
+import { isAccountAssuranceExemptPath } from './required-mfa-proxy';
 import { checkRequiredAccountMfa } from './required-mfa-request';
+import {
+  assuranceUnavailable,
+  refuseUnclearCredential,
+  refuseUnsettledSession,
+  unauthenticated,
+} from './required-mfa-session-state';
 
 type RequestIdentity = Pick<NextRequest, 'headers' | 'url'> &
   Partial<Pick<NextRequest, 'method' | 'nextUrl'>>;
@@ -66,7 +77,7 @@ export function getVerifiedMfaBearerUser(
 ): SupabaseUser | null {
   const cached = requestAssurance.get(request);
   if (
-    !request.headers.get('authorization')?.startsWith('Bearer ') ||
+    !readBearerToken(request.headers) ||
     !cached ||
     cached.fingerprint !== fingerprint(request) ||
     cached.verified?.response
@@ -128,11 +139,12 @@ export async function enforceRequiredMfaRequest(
 
 /** Check every usable cookie identity, so downstream target-app fallback cannot
  * borrow another session's assurance. Cookie-only legacy handlers can ignore a
- * Bearer header, so ambient credentials must be checked as well.
- * Uses explicit access tokens and never rotates browser refresh cookies.
- * A request without an Authorization header reports every verified cookie
- * identity with its app-token target, so each caller picks its session actor
- * from the identities its own app accepts. */
+ * Bearer header, so ambient credentials must be checked as well. A Bearer value
+ * or session cookie with more than one reading is unauthenticated. A stored
+ * session that the handler could still renew is refused as unavailable, and one
+ * without a usable access token as unauthenticated, because neither says who
+ * the handler would act for.
+ */
 async function enforceUncachedRequiredMfaRequest(
   request: NextRequest,
   onVerifiedBearerUser: (user: SupabaseUser) => void,
@@ -140,10 +152,15 @@ async function enforceUncachedRequiredMfaRequest(
 ) {
   if (
     request.method === 'OPTIONS' ||
-    isAccountAssuranceRecoveryPath(request.nextUrl.pathname)
+    isAccountAssuranceExemptPath(request.nextUrl.pathname, request.method)
   )
     return null;
+  if (hasUnclearCredential(request.headers))
+    return refuseUnclearCredential(request);
+  const unsettled = refuseUnsettledSession(request);
+  if (unsettled) return unsettled;
   const credentials = accountAssuranceCredentials(request);
+  const bearer = readBearerToken(request.headers);
   if (!credentials.length) return null;
   try {
     const admin = (await createAdminClient({
@@ -165,18 +182,15 @@ async function enforceUncachedRequiredMfaRequest(
       if (appToken) {
         const verified = verifyAppCoordinationToken(token);
         if (!verified.ok) {
-          if (
-            request.headers
-              .get('authorization')
-              ?.match(/^Bearer\s+(\S+)$/i)?.[1] === token
-          )
-            return unauthenticated(request);
+          if (bearer === token) return unauthenticated(request);
           continue; // An invalid or expired ambient app cookie adds no identity.
         }
         userId = verified.claims.sub;
         targetApp = verified.claims.target_app;
       } else {
         const result = await getProviderUser();
+        if (isRetryableAuthError(result.error))
+          return assuranceUnavailable(request);
         if (result.error || !result.data.user) return unauthenticated(request);
         userId = result.data.user.id;
         providerUser = result.data.user;
@@ -228,13 +242,7 @@ async function enforceUncachedRequiredMfaRequest(
             : 'auth-assurance-unavailable'
         );
       }
-      if (
-        !appToken &&
-        request.headers
-          .get('authorization')
-          ?.match(/^Bearer\s+(\S+)$/i)?.[1] === token &&
-        providerUser
-      )
+      if (!appToken && bearer === token && providerUser)
         onVerifiedBearerUser(providerUser);
       sessionIdentities.push({ userId, targetApp });
     }
@@ -242,33 +250,6 @@ async function enforceUncachedRequiredMfaRequest(
       onVerifiedSessionIdentities(sessionIdentities);
     return null;
   } catch {
-    return guardRejection(
-      request,
-      NextResponse.json(
-        {
-          code: 'AUTH_UNAVAILABLE',
-          error: 'Unable to verify account security',
-        },
-        {
-          status: 503,
-          headers: {
-            'Cache-Control': 'no-store',
-            'X-Tuturuuu-Auth-Assurance': 'unavailable',
-          },
-        }
-      ),
-      'auth-assurance-unavailable'
-    );
+    return assuranceUnavailable(request);
   }
-}
-
-function unauthenticated(request: RequestIdentity) {
-  return guardRejection(
-    request,
-    NextResponse.json(
-      { code: 'UNAUTHENTICATED', error: 'Authentication required' },
-      { status: 401, headers: { 'Cache-Control': 'no-store' } }
-    ),
-    'auth-assurance-unauthenticated'
-  );
 }

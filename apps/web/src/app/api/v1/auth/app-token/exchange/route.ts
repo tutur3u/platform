@@ -6,7 +6,10 @@ import {
 } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { resolveAppCredentialClientIp } from '@tuturuuu/utils/abuse-protection/client-ip';
-import { isRequiredMfaProofAllowed } from '@tuturuuu/utils/required-mfa-app-session';
+import {
+  isRequiredMfaProofAllowed,
+  isSessionRenewalAllowed,
+} from '@tuturuuu/utils/required-mfa-app-session';
 import type { MfaSessionProof } from '@tuturuuu/utils/required-mfa-policy';
 import { readMfaTransfer } from '@tuturuuu/utils/required-mfa-transfer';
 import type { SessionAssurance } from '@tuturuuu/utils/session-assurance';
@@ -41,6 +44,7 @@ import {
 import { PKCE_CODE_VERIFIER_PATTERN } from '@/lib/auth/cross-app-pkce';
 import {
   type AuthUserIdentity,
+  authUserIdentity,
   getAuthUserIdentity,
   getExchangeUserProfile,
 } from '@/lib/auth/external-app-exchange-profile';
@@ -102,6 +106,12 @@ function getValidationRow(value: unknown): CrossAppValidationRow | null {
 
   return value as CrossAppValidationRow;
 }
+
+const mfaRequired = () =>
+  NextResponse.json(
+    { code: 'MFA_REQUIRED', error: 'MFA verification required' },
+    { status: 403 }
+  );
 
 async function exchangeAppToken(
   request: NextRequest,
@@ -229,11 +239,16 @@ async function exchangeAppToken(
     });
     if ('refusal' in binding) return binding.refusal;
     refreshBinding = binding;
+    const verified: { identity?: AuthUserIdentity } = {};
     const refreshResult = await verifyExternalAppRefreshToken({
       admin: sbAdmin,
       app: resolvedTarget.app,
       familyTtlSeconds: policy.internalAppRefreshTtlSeconds,
       ip,
+      mayRenew: ({ mfa: carried, sub }) =>
+        isSessionRenewalAllowed(sub, carried ?? null, (user) => {
+          verified.identity = authUserIdentity(user);
+        }),
       replayGraceSeconds: policy.externalAppRefreshReplayGraceSeconds,
       refreshToken,
       targetApp: resolvedTarget.targetApp,
@@ -254,6 +269,12 @@ async function exchangeAppToken(
         { status: 503, headers: { 'Retry-After': '30' } }
       );
     }
+    if (
+      refreshResult &&
+      'denied' in refreshResult &&
+      refreshResult.denied === 'second_step'
+    )
+      return mfaRequired();
     // Family already revoked; NOT_A_MEMBER only when opted in and confirmed.
     if (refreshResult && 'denied' in refreshResult) {
       return denialCodes?.includes('NOT_A_MEMBER') &&
@@ -285,11 +306,8 @@ async function exchangeAppToken(
     userId = refreshClaims.sub;
     mfa = refreshClaims.mfa ?? null;
     assurance = sessionAssuranceFromAppCoordinationClaims(refreshClaims);
-    authIdentity = await getAuthUserIdentity({
-      sbAdmin,
-      sessionData: null,
-      userId,
-    });
+    if (!verified.identity) return mfaRequired();
+    authIdentity = verified.identity;
   } else {
     const crossAppToken = token;
 
@@ -363,12 +381,9 @@ async function exchangeAppToken(
     });
   }
 
-  if (!(await isRequiredMfaProofAllowed(userId, mfa))) {
-    return NextResponse.json(
-      { code: 'MFA_REQUIRED', error: 'MFA verification required' },
-      { status: 403 }
-    );
-  }
+  // A refresh was already judged by the stricter renewal rule above.
+  if (token && !(await isRequiredMfaProofAllowed(userId, mfa)))
+    return mfaRequired();
   let workspaceSessionAuthorization = requiresWorkspaceSessionAuthorization(
     resolvedTarget.scopes,
     strictBinding || Boolean(workspaceId?.trim())
