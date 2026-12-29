@@ -1,6 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const MEET_CORE = '@tuturuuu/meet-core';
+// Turbo commands that run side by side on one runner.
+const LANES = 2;
 
 const EXCLUDED = new Set([
   'node_modules',
@@ -58,14 +60,19 @@ function discoverPackages(root) {
 }
 
 function planShards(packages, total) {
+  return planLanes(packages, total, () => 0);
+}
+
+// `reserved` is the time a lane already needs for other work.
+function planLanes(packages, total, reserved) {
   if (!Number.isInteger(total) || total < 1 || total > packages.length) {
     throw new Error(
       'Shard count must be positive and not exceed workspace count'
     );
   }
-  const shards = Array.from({ length: total }, () => ({
+  const shards = Array.from({ length: total }, (_, index) => ({
     packages: [],
-    weight: 0,
+    weight: reserved(index),
   }));
   const sorted = [...packages].sort(
     // Assign measured suites first so adding tests to an estimated suite
@@ -94,6 +101,10 @@ function planUnitShards(root, total) {
     total > 1 &&
     total < packages.length &&
     packages.some(({ name }) => name === MEET_CORE);
+  const meetPart = splitMeetCore
+    ? (durations[MEET_CORE] ??
+        2 * packages.find(({ name }) => name === MEET_CORE).weight) / total
+    : 0;
   const weighted = packages
     .filter(({ name }) => !splitMeetCore || name !== MEET_CORE)
     .map(({ name, weight }) => ({
@@ -101,22 +112,47 @@ function planUnitShards(root, total) {
       estimated: durations[name] == null,
       weight: durations[name] ?? weight * 2,
     }));
-  return planShards(weighted, total).map((shard, index) =>
-    splitMeetCore ? { ...shard, meetCore: `${index + 1}/${total}` } : shard
+  if (weighted.length < total * LANES)
+    return planShards(weighted, total).map((shard, index) =>
+      splitMeetCore ? { ...shard, meetCore: `${index + 1}/${total}` } : shard
+    );
+  // Turbo does not start long tasks first, so one could run alone at the end of
+  // a shard. Planning each runner's lanes keeps both busy until the end. The
+  // last lane of a shard also runs that shard's part of Meet Core.
+  const lanes = planLanes(weighted, total * LANES, (index) =>
+    index < total ? 0 : meetPart
   );
+  return Array.from({ length: total }, (_, index) => {
+    const own = [lanes[index], lanes[index + total]];
+    return {
+      packages: own.flatMap((lane) => lane.packages),
+      lanes: own.map((lane) => lane.packages),
+      weight: Math.round(own.reduce((sum, lane) => sum + lane.weight, 0)),
+      ...(splitMeetCore && { meetCore: `${index + 1}/${total}` }),
+    };
+  });
 }
 
 function commandForShard(shards, index, coverage = false) {
   if (!Number.isInteger(index) || index < 0 || index >= shards.length) {
     throw new Error('Invalid shard index');
   }
-  if (!shards[index].packages.length) throw new Error('Empty test shard');
+  return testCommand(shards[index].packages, 2, coverage);
+}
+
+// One command per lane, each running its workspaces one after the other.
+function commandsForLanes(shard, coverage = false) {
+  return shard.lanes.map((packages) => testCommand(packages, 1, coverage));
+}
+
+function testCommand(packages, concurrency, coverage) {
+  if (!packages.length) throw new Error('Empty test shard');
   return [
     'turbo:local',
     'run',
     'test',
-    '--concurrency=2',
-    ...shards[index].packages.map((name) => `--filter=${name}`),
+    `--concurrency=${concurrency}`,
+    ...packages.map((name) => `--filter=${name}`),
     '--filter=!@tuturuuu/tanstack-web',
     '--',
     '--maxWorkers=2',
@@ -145,6 +181,7 @@ function commandForMeetCore(shard, coverage) {
 module.exports = {
   commandForMeetCore,
   commandForShard,
+  commandsForLanes,
   discoverPackages,
   planShards,
   planUnitShards,

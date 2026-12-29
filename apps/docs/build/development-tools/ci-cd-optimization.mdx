@@ -38,11 +38,29 @@ runner. Format, static analysis and Bloc lint run once in the analysis job.
 
 TypeScript unit tests and coverage each use four workspace shards. The planner
 in `scripts/ci/test-shards.js` assigns every workspace with a `test` script
-(except the paused TanStack app) exactly once, putting larger suites first and
-balancing by test-file count. Counts only guide scheduling: each workspace still
-runs its complete configured Vitest suite, preserving isolation, discovery and
-coverage thresholds. New test workspaces join automatically. Each runner uses
-at most two Turbo tasks with two Vitest workers per task.
+(except the paused TanStack app) exactly once, putting longer suites first and
+balancing by the seconds in `scripts/ci/test-shard-durations.json`. Times only
+guide scheduling: each workspace still runs its complete configured Vitest
+suite, preserving isolation, discovery and coverage thresholds. New test
+workspaces join automatically with an estimate from their test-file count.
+
+Each runner works through two planned lanes side by side. A lane is one Turbo
+command that runs its workspaces one after the other, with two Vitest workers.
+Turbo does not start long tasks first, so a single two-task command can leave
+one long suite running alone at the end. The second lane also runs the shard's
+part of Meet Core. A failure in one lane fails the shard after the other lane
+finishes.
+
+Refresh the times from the job logs of all four shards of a few recent
+successful main runs:
+
+```bash
+gh api repos/tutur3u/platform/actions/jobs/<job id>/logs > <file>.log
+node scripts/ci/update-test-shard-durations.js *.log
+```
+
+The script stores the median for each workspace and keeps the stored time of
+workspaces that the logs do not contain.
 
 Coverage artifacts retain their workspace paths. Only after all shards pass
 does the coverage gate download the complete set and upload once to Codecov.

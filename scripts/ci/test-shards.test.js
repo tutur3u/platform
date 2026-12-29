@@ -9,6 +9,7 @@ const { runWorkflowGate } = require('./workflow-gate-test-helper');
 const {
   commandForShard,
   commandForMeetCore,
+  commandsForLanes,
   discoverPackages,
   planShards,
   planUnitShards,
@@ -54,6 +55,20 @@ test('every enabled workspace runs exactly once, with identical unit and coverag
     assert.ok(unit.includes('--maxWorkers=2'));
     assert.ok(unit.includes('--concurrency=2'));
     assert.ok(!unit.includes('--passWithNoTests'));
+    assert.equal(plan[index].lanes.length, 2);
+    assert.deepEqual(plan[index].lanes.flat(), plan[index].packages);
+    for (const [lane, command] of commandsForLanes(
+      plan[index],
+      true
+    ).entries()) {
+      assert.deepEqual(
+        command.filter((arg) => /^--filter=[^!]/.test(arg)),
+        plan[index].lanes[lane].map((name) => `--filter=${name}`)
+      );
+      assert.ok(command.includes('--concurrency=1'));
+      assert.ok(command.includes('--maxWorkers=2'));
+      assert.equal(command.at(-1), '--coverage');
+    }
     const meet = commandForMeetCore(plan[index], true);
     assert.ok(meet.includes(`--shard=${index + 1}/4`));
     assert.ok(

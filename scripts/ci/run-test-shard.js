@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 const { spawn, spawnSync } = require('node:child_process');
 const path = require('node:path');
+const { createInterface } = require('node:readline');
 const { withDisposableRedis } = require('./disposable-redis.js');
 const {
   commandForMeetCore,
   commandForShard,
+  commandsForLanes,
   planUnitShards,
 } = require('./test-shards.js');
 
@@ -31,14 +33,32 @@ console.log(
   })
 );
 if (mode !== '--plan') {
-  const run = (args, env, signal) =>
+  // Lanes write to one log. Print each grouped task as a whole, so that two
+  // finished tasks do not mix. Turbo prints a failed task without a group, so
+  // its lines pass through one by one.
+  const printTasks = (stream) => {
+    let block = '';
+    let open = false;
+    const lines = createInterface({ input: stream, crlfDelay: Infinity });
+    lines.on('line', (line) => {
+      block += line + '\n';
+      if (line.includes('::group::')) open = true;
+      if (line.includes('::endgroup::')) open = false;
+      if (open) return;
+      process.stdout.write(block);
+      block = '';
+    });
+    lines.on('close', () => process.stdout.write(block));
+  };
+  const run = (args, env, signal, lane = false) =>
     new Promise((resolve, reject) => {
       const child = spawn('bun', args, {
         cwd: root,
-        stdio: 'inherit',
+        stdio: lane ? ['ignore', 'pipe', 'inherit'] : 'inherit',
         env,
         detached: process.platform !== 'win32',
       });
+      if (lane) printTasks(child.stdout);
       let timer;
       let exitCode;
       let graceFinished = false;
@@ -74,9 +94,21 @@ if (mode !== '--plan') {
   withDisposableRedis({
     packages: shard.packages,
     run: async (env, signal) => {
-      const result = await run(args, env, signal);
-      if (result !== 0 || !shard.meetCore) return result;
-      return run(commandForMeetCore(shard, coverage), env, signal);
+      const meetCore = (result, lane) =>
+        result !== 0 || !shard.meetCore
+          ? result
+          : run(commandForMeetCore(shard, coverage), env, signal, lane);
+      if (!shard.lanes) return meetCore(await run(args, env, signal), false);
+      // Wait for both lanes even if one cannot start: they share Redis.
+      const results = await Promise.allSettled(
+        commandsForLanes(shard, coverage).map(async (command, lane, all) => {
+          const result = await run(command, env, signal, true);
+          return lane === all.length - 1 ? meetCore(result, true) : result;
+        })
+      );
+      const broken = results.find(({ status }) => status === 'rejected');
+      if (broken) throw broken.reason;
+      return results.find(({ value }) => value !== 0)?.value ?? 0;
     },
   })
     .then((code) => {
