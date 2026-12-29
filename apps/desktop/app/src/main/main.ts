@@ -79,7 +79,7 @@ import {
   onLanguage,
 } from './language.ts';
 import type { UpdateBlock } from './private-update/enrollment.ts';
-import { privateUpdates } from './no-private-update.ts';
+import { privateUpdates, returnsToLastBuild } from './no-private-update.ts';
 import { knownIdle } from './engine/answers.ts';
 import { FirstStart } from './this-mac/first-start.ts';
 import { type Refusal, refusal } from './this-mac/gate.ts';
@@ -665,7 +665,9 @@ if (app.requestSingleInstanceLock()) {
   launchUrl = protocolUrlFromArgv(process.argv);
   app
     .whenReady()
-    .then(begin)
+    .then(async () =>
+      (await returnsToLastBuild(isPlain)) ? app.quit() : begin()
+    )
     .catch((error: unknown) => {
       console.error('[app] Startup failed', error);
       app.exit(1);

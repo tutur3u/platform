@@ -21,6 +21,8 @@ export type UpdateFault =
   | 'refused'
   /** The disk is too full. */
   | 'space'
+  /** macOS still has its mark on the new version. */
+  | 'marked'
   | 'unknown';
 
 /** What the updater is doing, and how it was asked to work. */
