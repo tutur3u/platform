@@ -310,7 +310,7 @@ test('access taken away: the copy goes, nothing is sent, the words stay', async 
   assert.equal(server.state.spaces[TEAM]?.revision, revision);
   server.setMember(TEAM, 'binh', false);
   await one.sync();
-  one.account.workspace(TEAM)?.choose(problem?.id ?? '', 'theirs');
+  one.account.workspace(TEAM)?.choose(problem?.id ?? '', 'discard');
   await one.sync();
   assert.deepEqual(readdirSync(one.root), []);
 });

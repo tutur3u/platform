@@ -151,13 +151,13 @@ test('to discard one change leaves the others alone', async (t) => {
   // What goes with the new one is shown with it.
   assert.equal(all[2]?.mine.description, 'With more');
   const space = one.account.workspace(TEAM);
-  space?.choose(all[0]?.id ?? '', 'theirs');
+  space?.choose(all[0]?.id ?? '', 'discard');
   await one.restart();
   assert.deepEqual(
     one.problems().map(({ mine }) => mine.description),
     ['My text', 'With more']
   );
-  one.account.workspace(TEAM)?.choose(all[2]?.id ?? '', 'theirs');
+  one.account.workspace(TEAM)?.choose(all[2]?.id ?? '', 'discard');
   assert.deepEqual(
     one.waiting().map(({ part }) => part),
     ['description']

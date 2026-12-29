@@ -79,19 +79,27 @@ export class Account {
   /** What is on the disk, without a connection. */
   start(): Promise<void> {
     return this.#next(async () => {
-      const folders = await this.#options.folders.all();
-      for (const folder of folders) {
-        if (folder.account !== this.id) continue;
-        try {
-          await this.#add(folder);
-        } catch {
-          // It stays as it is, and nobody can sign out over it.
-          this.#stuck.add(folder.workspace);
-          console.warn('[synced] A workspace can’t be opened now');
-        }
-      }
+      await this.#find();
       this.#options.changed();
     });
+  }
+
+  /** Opens all that is on the disk for this account. False: not all of it. */
+  async #find(): Promise<boolean> {
+    let isAll = true;
+    for (const folder of await this.#options.folders.all()) {
+      if (folder.account !== this.id) continue;
+      try {
+        const { folder: open } = await this.#add(folder);
+        // Two for one workspace. Only one is in use, so the other one stays.
+        if (open.folder !== folder.folder) isAll = false;
+      } catch {
+        // It stays as it is, and nobody can sign out over it.
+        this.#stuck.add(folder.workspace);
+        console.warn('[synced] A workspace can’t be opened now');
+      }
+    }
+    return isAll && !this.isUnreadable;
   }
 
   async #add(folder: Folder): Promise<Workspace> {
@@ -107,7 +115,10 @@ export class Account {
 
   /** Whoever asks while it runs waits for the same one. */
   sync(): Promise<void> {
-    this.#running ??= this.#next(() => this.#sync()).finally(() => {
+    this.#running ??= this.#next(() => {
+      this.#goOn();
+      return this.#sync();
+    }).finally(() => {
       this.#running = null;
     });
     return this.#running;
@@ -119,6 +130,8 @@ export class Account {
     const before = this.#connection;
     this.#isSyncing = true;
     try {
+      // One of them may be readable again.
+      if (this.isUnreadable) await this.#find();
       const { remote, folders, account } = this.#options;
       const hello = await remote.hello();
       // Before anything else in the answer is believed.
@@ -196,18 +209,20 @@ export class Account {
   signOut(forget = () => {}): Promise<Left> {
     return this.#next(async () => {
       if (this.#isClosed) return { is: 'done' };
+      await this.#find();
       for (const one of this.#open.values()) one.leave();
       await this.#sync();
       // Looked at anew: one of them may be readable again, or no longer.
-      await this.#options.folders.all();
+      const isWhole = await this.#find();
       const all = [...this.#open.values()];
+      for (const one of all) one.leave();
       const isDone =
         this.#connection === 'online' &&
-        !this.isUnreadable &&
+        isWhole &&
         all.every((one) => one.isSent()) &&
         this.#decide(all, forget);
       if (!isDone) {
-        for (const one of all) one.stay();
+        this.#goOn();
         this.#options.changed();
         return {
           is: 'unsent',
@@ -240,14 +255,25 @@ export class Account {
       return true;
     } catch {
       console.warn('[synced] The sign-out can’t be written down now');
-      for (const { folder } of all)
-        try {
-          folders.unmark(folder.folder);
-        } catch {
-          // Then the next start fetches this one from the server again.
-        }
       return false;
     }
+  }
+
+  /** After a sign-out that did not happen. What is still marked stays shut. */
+  #goOn(): void {
+    const { folders } = this.#options;
+    for (const one of this.#open.values())
+      try {
+        const { folder } = one.folder;
+        folders.unmark(folder);
+        if (folders.isLeaving(folder)) throw new Error('It is still marked');
+        one.markedAs(false);
+        one.stay();
+      } catch {
+        one.markedAs(true);
+        // Nobody writes in there until this works. Each sync tries it again.
+        console.warn('[synced] A workspace stays shut for now');
+      }
   }
 
   /** The app closes, or the sign-in ended elsewhere. All of it stays. */

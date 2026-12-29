@@ -1,7 +1,7 @@
 import { meta, setMeta } from '../this-mac/database.ts';
 import type { StoreOptions } from '../this-mac/store.ts';
 import type { Files, Folder, Folders } from './folders.ts';
-import { Outbox, type Waiting } from './outbox.ts';
+import { type Keep, Outbox, type Waiting } from './outbox.ts';
 import {
   type Entry,
   type Fields,
@@ -9,6 +9,7 @@ import {
   NoAnswer,
   type Part,
   type Remote,
+  same,
 } from './protocol.ts';
 import { SyncedStore } from './store.ts';
 
@@ -30,6 +31,8 @@ export type Problem = {
   name: string;
   mine: Fields;
   theirs: Fields | null;
+  /** Under a deletion: what somebody else has changed in the entry since. */
+  changed: string[];
 };
 
 export type WorkspaceOptions = Pick<StoreOptions, 'now' | 'names'> & {
@@ -56,6 +59,7 @@ export class Workspace {
   readonly #seen: Map<string, Fields>;
   /** Signing out. Nothing new may be written, and what is there is sent. */
   #isLeaving = false;
+  #isMarked = false;
   #isClosed = false;
   /** Its files are closed for a moment, and opened anew. */
   #isAway = false;
@@ -120,7 +124,8 @@ export class Workspace {
 
   /** Null while nobody may see it. What waits stays where it is. */
   get store(): SyncedStore | null {
-    return this.isReady && !this.#isLocked() ? this.#store : null;
+    const isShut = this.#isMarked || this.#isLocked();
+    return this.isReady && !isShut ? this.#store : null;
   }
 
   #number(name: string): number {
@@ -182,8 +187,14 @@ export class Workspace {
         theirs?.name,
         isOpen ? this.#store.base(entry)?.value.name : null,
       ].find((text) => typeof text === 'string');
+      const isDeletion = theirs && one.before && part === 'trash';
+      const changed = isDeletion
+        ? Object.keys(theirs).filter(
+            (field) => !same([field], theirs, one.before as Fields)
+          )
+        : [];
       const problem: Problem = {
-        ...{ id, is: state, why, kind, part, theirs, mine },
+        ...{ id, is: state, why, kind, part, theirs, mine, changed },
         name: String(name ?? ''),
       };
       return [problem];
@@ -203,9 +214,12 @@ export class Workspace {
     );
   }
 
-  choose(id: string, keep: 'mine' | 'theirs'): boolean {
+  choose(id: string, keep: Keep): boolean {
     const asked = this.waiting().find((one) => one.id === id);
-    if (!asked) return false;
+    // The access may have ended since the person saw two versions. Then "the
+    // other one" is no word for throwing their own away.
+    if (!asked || (asked.state === 'refused') !== (keep === 'discard'))
+      return false;
     if (asked.state === 'conflict') {
       // Nobody can choose between two versions without seeing both.
       if (this.store === null) return false;
@@ -307,11 +321,13 @@ export class Workspace {
   /** `why`: what is not there may not be sent again. */
   async #confirmSent(why: 'no-access' | null): Promise<void> {
     const sent = this.#outbox.unconfirmed();
-    if (sent.length === 0) return;
+    // An answer got lost, and then the access. The server may have it after all.
+    const asked = [...sent, ...this.#outbox.refusedWith('no-access')];
+    if (asked.length === 0) return;
     const { remote } = this.#options;
-    const known = new Set(await remote.receipts(this.folder.workspace, sent));
+    const known = new Set(await remote.receipts(this.folder.workspace, asked));
     this.#alive();
-    this.#outbox.confirmed(sent.filter((id) => known.has(id)));
+    this.#outbox.confirmed(asked.filter((id) => known.has(id)));
     const lost = sent.filter((id) => !known.has(id));
     this.#outbox.again(lost, why);
   }
@@ -405,6 +421,10 @@ export class Workspace {
     return this.isReady && latest - this.#number('confirmed_at') >= LONGEST_MS;
   }
 
+  /** Its deletion may be written down, so nothing new may go in there. */
+  markedAs(is: boolean): void {
+    this.#isMarked = is;
+  }
   /** From here on nothing new is written, until `stay` or the end. */
   leave(): void {
     this.#isLeaving = true;

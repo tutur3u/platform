@@ -310,6 +310,98 @@ test('a new entry goes where it was begun, or nowhere', async (t) => {
   assert.deepEqual(await one.tasks(), ['Draft']);
 });
 
+test('to add again after a lost answer never replaces what others wrote', async (t) => {
+  const { install } = await aTrial(t);
+  const [one, two] = [await install(), await install()];
+  await one.enter('an');
+  await two.enter('binh');
+  const [list] = await one.ask<Row[]>('lists');
+  const { place } = await one.view();
+  const task = {
+    ...{ name: 'Buy rice', description: '', list: list?.id, priority: null },
+    ...{ start: null, end: null, completed: null },
+  };
+  const trip = { name: 'Trip', status: 'not_started', colour: 'BLUE' };
+  const ids = ['task', 'list'].map((kind) => ({
+    kind,
+    id: crypto.randomUUID(),
+    fields: kind === 'task' ? task : trip,
+  }));
+  for (const { kind, id, fields } of ids) {
+    // It is saved, and the page never hears of it.
+    await one.ask('add', { kind, id, fields, place });
+    await one.now();
+    await two.now();
+    await two.ask('read', { kind, id }).catch(() => {});
+    await two.ask('change', { kind, id, fields: { name: 'By the other' } });
+    await two.now();
+    await one.now();
+    // The same again: nothing changes.
+    await one.ask('add', { kind, id, fields, place });
+    await one.now();
+    const { problems } = await one.view();
+    assert.ok(!problems.some((each) => each.kind === kind));
+    // With a new name: both of them are shown.
+    await one.ask('add', { kind, id, fields, place });
+    await one.ask('change', { kind, id, fields: { name: 'By me' } });
+    await one.now();
+    const problem = (await one.view()).problems.find(
+      (each) => each.kind === kind
+    );
+    assert.deepEqual(
+      [problem?.theirs?.name, problem?.mine.name],
+      ['By the other', 'By me']
+    );
+  }
+});
+
+test('a list that is gone is a clear no, and another place is not', async (t) => {
+  const { install } = await aTrial(t);
+  const one = await install();
+  await one.enter('an');
+  const { place } = await one.view();
+  const fields = {
+    ...{ name: 'Lost', description: '', list: crypto.randomUUID() },
+    ...{ priority: null, start: null, end: null, completed: null },
+  };
+  const add = (where: string | null) =>
+    one.calls('add', { kind: 'task', fields, place: where });
+  const why = async (where: string | null) => {
+    const answer = await add(where);
+    return answer.ok ? 'ok' : answer.why;
+  };
+  assert.equal(await why(place), 'not-allowed');
+  assert.equal(await why('somebody else'), 'failed');
+});
+
+test('who takes a tick back goes by the list, not by an old panel', async (t) => {
+  const { install } = await aTrial(t);
+  const [one, two] = [await install(), await install()];
+  await one.enter('an');
+  await two.enter('binh');
+  const id = await one.id(FIRST);
+  await one.ask('read', { kind: 'task', id });
+  await two.ask('done', { id, done: true });
+  await two.now();
+  await one.now();
+  assert.ok((await one.tasks('done')).includes(FIRST));
+  await one.ask('done', { id, done: false });
+  await one.now();
+  await two.now();
+  assert.ok((await two.tasks()).includes(FIRST));
+});
+
+test('a sign-in as somebody else than was asked opens nothing', async (t) => {
+  const { install, server } = await aTrial(t);
+  const one = await install();
+  const { signIn } = server;
+  server.signIn = () => signIn.call(server, 'binh');
+  assert.equal(await one.ask('syncSignIn', { person: 'an' }), false);
+  assert.equal((await one.view()).person, null);
+  server.signIn = signIn;
+  assert.equal(await one.ask('syncSignIn', { person: 'an' }), true);
+});
+
 test('an editor that outlived a sign-in still knows what it showed', async (t) => {
   const { install, server } = await aTrial(t);
   const [one, two] = [await install(), await install()];

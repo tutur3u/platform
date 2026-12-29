@@ -52,6 +52,8 @@ export class SyncedStore extends Store {
   readonly #now: () => Date;
   /** Entries as a page last showed them to somebody who may change them. */
   readonly #seen: Map<string, Fields>;
+  /** Entries as they were added here, with what was changed here since. */
+  readonly #added = new Map<string, Fields>();
 
   constructor(
     db: Db,
@@ -124,9 +126,12 @@ export class SyncedStore extends Store {
       (takeBack as (() => void) | null)?.();
       throw error;
     }
-    for (const { kind, entry, before, after, saw } of changes)
-      if (saw)
-        this.#seen.set(entry, { ...saw, ...this.#own(kind, before, after) });
+    for (const { kind, entry, before, after, saw } of changes) {
+      const own = this.#own(kind, before, after);
+      if (saw) this.#seen.set(entry, { ...saw, ...own });
+      const added = this.#added.get(entry);
+      if (!before || added) this.#added.set(entry, { ...added, ...own });
+    }
     if (takeBack) this.#wrote();
     return result;
   }
@@ -182,6 +187,18 @@ export class SyncedStore extends Store {
     const names = namesOf(kind).filter((name) => name !== 'trash');
     const known = names.filter((name) => Object.hasOwn(shown, name));
     this.#seen.set(id, { ...row, ...pick(shown, known) });
+  }
+  /**
+   * An entry is added again because the first answer got lost. Whoever does
+   * that has seen only what they wrote, and nothing that changed since then.
+   */
+  addedAgain(kind: Kind, id: string, given: Fields): void {
+    this.saw(kind, id, this.#added.get(id) ?? given);
+  }
+  /** Who ticks a task off goes by the list, which is newer than its panel. */
+  sawDone(id: string): void {
+    const [saw, row] = [this.#seen.get(id), this.#row('task', id)];
+    if (saw && row) this.#seen.set(id, { ...saw, completed: row.completed });
   }
   /** Whether it is another one by now than the page has shown. */
   isStale(kind: Kind, id: string): boolean {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Account, type Left } from '../synced/account.ts';
 import { Folders } from '../synced/folders.ts';
+import type { Keep } from '../synced/outbox.ts';
 import { type Sessions, syncedCalls, type SyncView } from '../synced/route.ts';
 import type { createCalls } from '../this-mac/calls.ts';
 import { isThere, makeFolder, remove, writeWhole } from '../this-mac/disk.ts';
@@ -91,7 +92,8 @@ export class SyncTrial implements Sessions {
         readFileSync(this.#path)
       );
       const session = JSON.parse(result) as Session;
-      return isPerson(session.person) ? session : null;
+      const { person, account } = session;
+      return isPerson(person) && PEOPLE[person].id === account ? session : null;
     } catch {
       // What waits stays. The same person can sign in again.
       console.warn('[synced] The sign-in can’t be read');
@@ -223,7 +225,7 @@ export class SyncTrial implements Sessions {
     this.#changed();
   }
 
-  choose(change: string, keep: 'mine' | 'theirs'): boolean {
+  choose(change: string, keep: Keep): boolean {
     const isDone = (this.#account?.workspaces() ?? []).some((one) =>
       one.choose(change, keep)
     );
@@ -243,6 +245,11 @@ export class SyncTrial implements Sessions {
         person,
         this.#options.port ?? PORT
       );
+      // Before any file is opened: is it the person that was asked for?
+      if (account !== PEOPLE[person].id || (old && old.account !== account)) {
+        await testSignOut(token, this.#options.port).catch(() => {});
+        return false;
+      }
       const at = old?.at ?? null;
       await this.#open({ person, token, account, at, isOffline: false });
       await this.#keep();

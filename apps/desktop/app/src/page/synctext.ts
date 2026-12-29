@@ -35,6 +35,12 @@ const en = {
     'Some saved work can’t be opened right now. It is kept, and you can’t sign out until it opens again.',
   draftAway:
     'The workspace of this new task isn’t open here any more. The task was not added anywhere. Copy the text, or empty the field to go on.',
+  draftShut:
+    'This workspace is closed right now. Your new task was not added yet. You can go on when it opens again, or copy the text.',
+  listAway:
+    'The list of this new task is no longer there. Choose another list, or copy the text.',
+  nameAway:
+    'This workspace closed while you were writing this list name. It may not be saved.',
   changedElsewhere:
     'This changed elsewhere. Which version do you want to keep?',
   trashedElsewhere:
@@ -98,6 +104,12 @@ const vi: SyncText = {
     'Hiện không mở được một số nội dung đã lưu. Nội dung vẫn được giữ lại, và bạn chưa thể đăng xuất cho đến khi mở lại được.',
   draftAway:
     'Không gian làm việc của công việc mới này không còn mở ở đây. Công việc chưa được thêm vào đâu cả. Hãy sao chép nội dung, hoặc xoá hết chữ trong ô để tiếp tục.',
+  draftShut:
+    'Không gian làm việc này hiện đang đóng. Công việc mới của bạn chưa được thêm. Bạn có thể tiếp tục khi nó mở lại, hoặc sao chép nội dung.',
+  listAway:
+    'Danh sách của công việc mới này không còn nữa. Hãy chọn danh sách khác, hoặc sao chép nội dung.',
+  nameAway:
+    'Không gian làm việc đã đóng khi bạn đang viết tên danh sách này. Tên có thể chưa được lưu.',
   changedElsewhere: 'Nội dung đã thay đổi ở nơi khác. Bạn muốn giữ bản nào?',
   trashedElsewhere:
     'Mục này đã được chuyển vào thùng rác ở nơi khác. Nếu bạn giữ bản của mình, mục này sẽ được khôi phục.',

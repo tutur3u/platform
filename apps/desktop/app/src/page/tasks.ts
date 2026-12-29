@@ -2,6 +2,7 @@ import { AddTask } from './addtask.ts';
 import { isLate, taskRow } from './taskrow.ts';
 import { watchDraft } from './draft.ts';
 import type { SideEvent } from '../shared/side/list.ts';
+import type { Answer } from '../main/this-mac/calls.ts';
 import {
   ask,
   type ListedTask,
@@ -26,6 +27,7 @@ import { type Panel, taskPanel } from './panel.ts';
 import { MOST, Room } from './room.ts';
 import { notSaved } from './saver.ts';
 import { SyncBar } from './syncbar.ts';
+import { syncText } from './synctext.ts';
 import { isFixed, tasksSide } from './tasklists.ts';
 import type { Undo } from './undo.ts';
 
@@ -44,6 +46,8 @@ export class Tasks implements View {
   readonly #page: Page;
   readonly #undo: Undo;
   readonly #add: AddTask;
+  /** A name that somebody was writing when its workspace went away. */
+  readonly #left = h('div', { hidden: true });
   readonly #head = h('div', null);
   readonly #rows = h('div', null);
   readonly #scroll: HTMLElement;
@@ -52,6 +56,12 @@ export class Tasks implements View {
   /** Only the last question counts when several are on their way. */
   #round = 0;
   #opening = 0;
+  /** Its workspace may not be looked at now. */
+  #isCovered = false;
+  /** Somebody is on the way out of it. */
+  #isHeld = false;
+  /** Counts how often all that was on the screen had to go. */
+  #wiped = 0;
   /** Where the lists on the screen are kept, as the bar said it. */
   #place: string | null | undefined;
 
@@ -75,6 +85,7 @@ export class Tasks implements View {
     this.#scroll = h(
       'div',
       { class: 'scroll' },
+      this.#left,
       this.#head,
       this.#add.root,
       this.#rows
@@ -101,28 +112,88 @@ export class Tasks implements View {
   }
 
   cover(is: boolean): void {
+    if (is && !this.#isCovered) this.#wipe();
+    this.#isCovered = is;
+    this.#add.shut(is);
+    if (is) this.#add.root.hidden = !this.#add.hasDraft;
     if (!this.#panel || this.#panel.root.hidden === is) return;
     this.#panel.root.hidden = is;
     // What was typed when it closed goes out now.
     if (!is) void this.#panel.save();
   }
+  /** While the server is asked, nothing new may begin in here. */
+  hold(is: boolean): void {
+    if (is === this.#isHeld) return;
+    this.#isHeld = is;
+    this.#round++;
+    this.#opening++;
+    for (const part of [this.#scroll, this.#top, this.#panel?.root])
+      if (part) part.inert = is;
+  }
   forget(): void {
     this.#undo.hide();
+    this.#wipe();
   }
   /** Whether an answer still belongs to what is on the screen. */
   #here(): () => boolean {
-    const { place } = this.sync;
-    return () => this.sync.place === place;
+    const [{ place }, wiped] = [this.sync, this.#wiped];
+    return () => this.sync.place === place && this.#wiped === wiped;
+  }
+
+  /**
+   * All that came from the workspace leaves the screen at once, and no answer
+   * that is still on its way brings it back. Only the person's own words stay.
+   */
+  #wipe(): void {
+    this.#wiped++;
+    this.#round++;
+    this.#opening++;
+    const name = this.#unfinishedName()?.value;
+    if (name) this.#leaveName(name);
+    this.#lists = [];
+    this.#add.wipe();
+    if (this.#at === 'new') this.#at = 'open';
+    this.#head.replaceChildren();
+    this.#rows.replaceChildren();
+    if (this.#work.isConnected) this.#drawSide({ open: 0, done: 0 });
+  }
+
+  #leaveName(name: string): void {
+    const { t, language } = this.#page;
+    const { nameAway, discard } = syncText(language);
+    const drop = () => {
+      row.remove();
+      this.#left.hidden = !this.#left.querySelector('strong');
+    };
+    const row = h(
+      'div',
+      { class: 'not-saved', role: 'alert' },
+      h('p', null, h('strong', null, name), nameAway),
+      h(
+        'div',
+        null,
+        button(t.copyText, () => void ask('copyText', { text: name })),
+        button(discard, drop)
+      )
+    );
+    this.#left.append(row);
+    this.#left.hidden = false;
+  }
+
+  #drawSide(counts: { open: number; done: number }): void {
+    const [lists, at] = [this.#lists, this.#at];
+    this.#page.side(tasksSide({ lists, counts, at }, this.#page.t));
   }
 
   canUpdate(): boolean {
-    return !this.#panel && this.#add.canUpdate() && !this.#unfinishedName();
+    const isDone = this.#left.hidden && !this.#unfinishedName();
+    return !this.#panel && this.#add.canUpdate() && isDone;
   }
 
   async save(): Promise<boolean> {
     const saved = (await this.#panel?.save()) ?? true;
     const isAdded = await this.#add.add();
-    return isAdded && saved && !this.#unfinishedName();
+    return isAdded && saved && this.#left.hidden && !this.#unfinishedName();
   }
 
   /** A draft or an unanswered write must survive both navigation and quit. */
@@ -135,6 +206,7 @@ export class Tasks implements View {
   }
 
   async show(at: string): Promise<void> {
+    if (this.#isHeld) return;
     const unfinished = at === this.#at ? null : this.#unfinishedName();
     if (unfinished) {
       // Another list would take its place, and the whole name would be gone.
@@ -148,6 +220,7 @@ export class Tasks implements View {
 
   /** Something was done in the list beside the page. */
   done(event: SideEvent): void {
+    if (this.#isHeld) return;
     const name = this.#unfinishedName();
     if (name) return name.focus();
     if (event.is === 'open') return void this.show(event.id);
@@ -171,6 +244,7 @@ export class Tasks implements View {
   }
 
   async open(id: string): Promise<void> {
+    if (this.#isHeld || this.#isCovered) return;
     const turn = ++this.#opening;
     if (this.#panel?.id === id) return this.#panel.focus();
     if (!(await this.#leave())) return;
@@ -211,6 +285,11 @@ export class Tasks implements View {
   }
 
   async refresh(): Promise<void> {
+    if (this.#isHeld) return;
+    if (this.#isCovered) {
+      this.#add.root.hidden = !this.#add.hasDraft;
+      return;
+    }
     const round = ++this.#round;
     const at = this.#at;
     const { place } = this.sync;
@@ -223,14 +302,14 @@ export class Tasks implements View {
       rows,
       at === 'trash' ? read<TrashRow[]>('trash', {}, []) : [],
     ]);
-    if (round !== this.#round) return;
+    if (round !== this.#round || place !== this.sync.place) return;
     this.#lists = lists;
     this.#place = place;
     this.sync.know(lists);
     const isList = lists.some(({ id }) => id === at);
     // The list was deleted, or is part of another planner.
     if (!isList && !isFixed(at)) return this.show('open');
-    this.#page.side(tasksSide({ lists, counts, at }, this.#page.t));
+    this.#drawSide(counts);
     this.#add.root.hidden = at !== 'open' && !isList;
     this.#add.update(lists, isList ? at : null, place);
     this.#drawHead(lists.find(({ id }) => id === at));
@@ -291,6 +370,13 @@ export class Tasks implements View {
     let revision = 0;
     const place = this.#place;
     const id = crypto.randomUUID();
+    /** What the first try said. Each later one says the same again. */
+    let first: { name: string; status: string; colour: string } | null = null;
+    const add = (fields: object) =>
+      ask('add', {
+        ...{ kind: 'list', id, fields },
+        ...(place !== undefined && { place }),
+      });
     const message = h('p', { class: 'quiet empty', role: 'alert' });
     const room = new Room(t, MOST.listName, () => end(target ?? 'open'));
     /** The store looks at the name without the spaces around it. */
@@ -307,25 +393,34 @@ export class Tasks implements View {
       const sent = field.value;
       field.readOnly = true;
       const isNew = !target;
-      if (target) await this.sync.saw(target, field.dataset.original ?? '');
-      const colour = LIST_COLOURS[this.#lists.length % LIST_COLOURS.length];
-      const answer = await (target
-        ? ask('change', { kind: 'list', id: target, fields: { name } })
-        : ask('add', {
-            ...{ kind: 'list', id },
-            fields: { name, status: 'not_started', colour },
-            ...(place !== undefined && { place }),
-          }));
+      let answer: Answer;
+      if (target) {
+        await this.sync.saw(target, field.dataset.original ?? '');
+        const fields = { name };
+        answer = await ask('change', { kind: 'list', id: target, fields });
+      } else {
+        const colour =
+          LIST_COLOURS[this.#lists.length % LIST_COLOURS.length] ?? 'BLUE';
+        const isAgain = first !== null && first.name !== name;
+        first ??= { name, status: 'not_started', colour };
+        answer = await add(first);
+        // A clear no: nothing was saved under the first name.
+        if (isAgain && !answer.ok && answer.why !== 'failed') {
+          first = { ...first, name };
+          answer = await add(first);
+        }
+        if (!answer.ok && answer.why !== 'failed') first = null;
+      }
       field.readOnly = false;
       if (this.#head.querySelector('input') !== field) return;
       if (answer.ok) {
-        const saved = answer.value as { id: string; name?: string };
-        target = saved.id;
-        const kept = saved.name ?? name;
-        field.setAttribute('data-original', kept);
+        target = (answer.value as { id: string }).id;
+        // Not the name that it has now: somebody else may have changed it.
+        const said = isNew && first ? first.name : name;
+        field.setAttribute('data-original', said);
         if (!current() || sent !== field.value) return;
         // An earlier try was saved after all, with the name it had then.
-        if (isNew && kept !== name) return save();
+        if (said !== name) return save();
         end(target);
         return;
       }

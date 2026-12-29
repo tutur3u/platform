@@ -27,11 +27,11 @@ import {
 } from '../this-mac/disk.ts';
 import { isId } from '../this-mac/fields.ts';
 import { type Keychain, newKey, readKey, sealKey } from '../this-mac/keys.ts';
-import { OUTBOX } from './outbox.ts';
+import { Outbox, OUTBOX } from './outbox.ts';
 import { fillCache } from './store.ts';
 
-/** The form of these files. A higher one is of a newer app and stays shut. */
-const FORMAT = 1;
+/** The form of these files. Any other one stays shut. */
+const FORMAT = 2;
 export type Owner = { account: string; workspace: string; name: string };
 export type Folder = Owner & { folder: string };
 export type Files = { cache: Db; outbox: Db };
@@ -68,6 +68,8 @@ export class Folders {
   readonly #keychain: Keychain;
   /** With work in them, and nobody can say now whose it is. */
   #unknown = 0;
+  /** Opened by this app, and not given up since. */
+  readonly #open = new Set<string>();
 
   constructor(root: string, keychain: Keychain) {
     this.#root = root;
@@ -89,9 +91,14 @@ export class Folders {
     const found: Folder[] = [];
     let unknown = 0;
     for (const folder of namesIn(this.#root).filter(isId)) {
-      if (isThere(this.#path(folder, LEAVING))) {
-        this.removeWhole(folder);
-        continue;
+      if (this.isLeaving(folder) && !this.#open.has(folder)) {
+        const has = await this.#holdsWork(folder);
+        if (has === 'no') {
+          this.removeWhole(folder);
+          continue;
+        }
+        // Never deleted: this was written after the sign-out was given up.
+        if (has === 'yes') this.unmark(folder);
       }
       const path = this.#path(folder, OWNER);
       const mayHoldWork = isThere(this.#path(folder, `${UNSENT}.db`));
@@ -114,6 +121,28 @@ export class Folders {
     }
     this.#unknown = unknown;
     return found;
+  }
+
+  /** Whether something in there is not on the server. Its key goes first. */
+  async #holdsWork(folder: string): Promise<'yes' | 'no' | 'unclear'> {
+    const path = this.#path(folder, `${UNSENT}.db`);
+    if (!isThere(path)) return 'no';
+    const found = await readKey(
+      this.#path(folder, `${UNSENT}.key`),
+      this.#keychain
+    );
+    if (found.state === 'missing') return 'no';
+    if (found.state !== 'good') return 'unclear';
+    try {
+      const outbox = new Outbox(openDatabase(path, found.key));
+      try {
+        return outbox.isEmpty() ? 'no' : 'yes';
+      } finally {
+        outbox.close();
+      }
+    } catch {
+      return 'unclear';
+    }
   }
 
   /** The one of this owner, made if there is none. */
@@ -140,7 +169,7 @@ export class Folders {
   async open(owner: Folder): Promise<Files> {
     const { folder } = owner;
     // The outbox first: if that one can't be opened, nothing else may go.
-    const outbox = await this.#open(owner, UNSENT, (path, key) =>
+    const outbox = await this.#file(owner, UNSENT, (path, key) =>
       this.#create(path, key, owner)
     );
     try {
@@ -151,12 +180,13 @@ export class Folders {
         });
       let cache: Db;
       try {
-        cache = await this.#open(owner, CACHE, make);
+        cache = await this.#file(owner, CACHE, make);
       } catch (error) {
         if (error instanceof Closed || !isDamage(error)) throw error;
         this.dropCache(folder);
-        cache = await this.#open(owner, CACHE, make);
+        cache = await this.#file(owner, CACHE, make);
       }
+      this.#open.add(folder);
       return { cache, outbox };
     } catch (error) {
       outbox.close();
@@ -164,7 +194,7 @@ export class Folders {
     }
   }
 
-  async #open(
+  async #file(
     owner: Folder,
     name: string,
     make: (path: string, key: Buffer) => void
@@ -246,12 +276,16 @@ export class Folders {
     if (isThere(this.#path(folder)))
       writeWhole(this.#path(folder, LEAVING), '');
   }
+  isLeaving(folder: string): boolean {
+    return isThere(this.#path(folder, LEAVING));
+  }
   unmark(folder: string): void {
     remove(this.#path(folder, LEAVING));
   }
 
   /** All of one account and workspace, after its sign-out was confirmed. */
   removeWhole(folder: string): void {
+    this.#open.delete(folder);
     if (!isThere(this.#path(folder))) return;
     this.mark(folder);
     for (const name of [

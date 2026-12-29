@@ -63,6 +63,9 @@ const read = (row: Row): Waiting =>
     theirs: row.theirs === null ? null : JSON.parse(row.theirs),
   }) as Waiting;
 
+/** Between two versions, or for a change that nobody takes: throw it away. */
+export type Keep = 'mine' | 'theirs' | 'discard';
+
 /** What a person did to one entry, as it was before and as it is now. */
 export type Edit = {
   kind: Kind;
@@ -295,17 +298,20 @@ export class Outbox {
       .run(why);
   }
 
+  refusedWith(why: Refused): string[] {
+    return this.#db
+      .prepare(`SELECT id FROM changes WHERE state = 'refused' AND why = ?`)
+      .pluck()
+      .all(why) as string[];
+  }
+
   /**
    * The person has chosen. "Mine" is a new change that looks at theirs.
    * `back`: what has to leave the trash first, or nobody would see it.
    */
-  choose(
-    id: string,
-    keep: 'mine' | 'theirs',
-    back: Entry[] = []
-  ): Waiting | null {
+  choose(id: string, keep: Keep, back: Entry[] = []): Waiting | null {
     const one = this.all().find((other) => other.id === id);
-    if (!one || (one.state !== 'conflict' && one.state !== 'refused'))
+    if (one?.state !== (keep === 'discard' ? 'refused' : 'conflict'))
       return null;
     this.#db.transaction(() => {
       if (one.state === 'refused') {
@@ -348,8 +354,14 @@ export class Outbox {
   }
   confirmed(ids: string[]): void {
     const gone = this.#db.prepare('DELETE FROM sent WHERE id = ?');
+    const refused = this.#db.prepare(
+      `DELETE FROM changes WHERE id = ? AND state = 'refused'`
+    );
     this.#db.transaction(() => {
-      for (const id of ids) gone.run(id);
+      for (const id of ids) {
+        gone.run(id);
+        refused.run(id);
+      }
     })();
   }
 }

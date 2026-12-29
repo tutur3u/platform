@@ -43,6 +43,7 @@ async function aBar(first: SyncView, more: object = {}) {
     refresh: async () => void done.push('refresh'),
     cover: (is: boolean) => void (is && done.push('cover')),
     forget: () => void done.push('forget'),
+    hold: (is: boolean) => void done.push(is ? 'hold' : 'release'),
     ...more,
   };
   app.asked.length = 0;
@@ -116,6 +117,7 @@ test('a conflict shows both versions, and sends the choice', async () => {
     ...{ part: 'name', name: 'Rice' },
     mine: { name: 'Rice' },
     theirs: { name: 'Noodles', description: 'not the point' },
+    changed: [],
   };
   const { root } = await aBar({ ...view, problems: [conflict] });
   const texts = said(root);
@@ -184,6 +186,7 @@ test('a new task stays with the place where it was begun', async () => {
   add.update([...lists('other'), ...lists('there')], null, 'an team');
   app.answers = { add: { ok: false, why: 'failed' } };
   assert.equal(await add.add(), false);
+  name.write('Half a task, and more');
   app.answers = { add: { ok: true, value: {} } };
   assert.equal(await add.add(), true);
   const [first, second, third] = app.asked as {
@@ -242,7 +245,7 @@ test('a new list tried again keeps its ID and the name typed last', async () => 
     }),
     [
       ['add', true, 'Trip'],
-      ['add', true, 'Trip to Huế'],
+      ['add', true, 'Trip'],
       ['change', true, 'Trip to Huế'],
     ]
   );

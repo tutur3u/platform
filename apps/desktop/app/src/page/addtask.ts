@@ -28,6 +28,10 @@ export class AddTask {
   #list: string | null = null;
   /** What the person chose instead. */
   #chosen: string | null = null;
+  /** Where a task that somebody writes now is going. */
+  #goal: string | null = null;
+  /** Its workspace may not be looked at now. */
+  #isShut = false;
   #choice: HTMLElement = h('span', null);
   #priority = '';
   #adding = false;
@@ -35,6 +39,11 @@ export class AddTask {
   #place: string | null | undefined;
   /** The same one each time that this task is tried again. */
   #id: string | null = null;
+  /**
+   * What the first try said. Its answer may have got lost, so each later one
+   * says the same again, and what is new since then is a change of its own.
+   */
+  #sent: Record<string, unknown> | null = null;
 
   constructor(page: Page, added: () => void) {
     this.#page = page;
@@ -69,53 +78,86 @@ export class AddTask {
   /** `list`: the one now showing, or null. `place`: where all of them are. */
   update(lists: ListRow[], list: string | null, place?: string | null): void {
     const isOpen = this.#more.isConnected;
+    if (this.#isShut) return;
     if (!isOpen || this.#place === undefined) this.#place = place;
     // What somebody types here stays with the place and the list where they
     // began it, or it is not added at all.
-    const isAway = isOpen && this.#place !== place;
-    if (isAway && this.#away.hidden) this.#sayAway();
-    this.#away.hidden = !isAway;
-    if (isAway || (isOpen && place && lists.length === 0)) {
-      this.#chosen ??= this.#goesTo();
-      return;
+    if (isOpen && this.#place !== place) {
+      this.wipe();
+      return this.#sayAway('draftAway');
     }
+    if (isOpen && place && lists.length === 0) return;
     if (list !== this.#list && !isOpen) this.#chosen = null;
     const names = () =>
       JSON.stringify(this.#lists.map(({ id, name }) => [id, name]));
     const before = [this.#goesTo(), names()].join();
+    // Somebody went to another list with it, and has not chosen one in there.
+    if (isOpen && list && list !== this.#list && !this.#chosen)
+      this.#goal = list;
     this.#lists = lists;
     this.#list = list;
+    // There was none at all when somebody began to write. And on this Mac only
+    // the person deletes one, so the task goes to the list that is showing.
+    if (isOpen && (this.#goal === null || (!place && !this.#goesTo())))
+      this.#goal = list ?? firstList(lists)?.id ?? null;
+    const isGone = isOpen && lists.length > 0 && this.#goesTo() === null;
+    this.#sayAway(isGone ? 'listAway' : null);
     // The other fields stay as they are: somebody is filling them in.
     if (isOpen && before !== [this.#goesTo(), names()].join())
       this.#drawChoice();
   }
 
-  #sayAway(): void {
+  /** Nothing that came from its workspace may stay. The person's words do. */
+  shut(is: boolean): void {
+    if (is === this.#isShut) return;
+    this.#isShut = is;
+    if (is) this.wipe();
+    this.#sayAway(is && this.hasDraft ? 'draftShut' : null);
+  }
+  get hasDraft(): boolean {
+    return this.#more.isConnected || this.#name.value !== '';
+  }
+  wipe(): void {
+    this.#lists = [];
+    this.#list = null;
+    if (this.#more.isConnected) this.#drawChoice();
+  }
+
+  #sayAway(what: 'draftAway' | 'draftShut' | 'listAway' | null): void {
+    this.#away.hidden = what === null;
+    if (what === null) return this.#away.replaceChildren();
     const { t, language } = this.#page;
     const copy = () => void ask('copyText', { text: this.#name.value });
     this.#away.replaceChildren(
       h(
         'div',
         { class: 'not-saved', role: 'alert' },
-        h('p', null, syncText(language).draftAway),
+        h('p', null, syncText(language)[what]),
         h('div', null, button(t.copyText, copy))
       )
     );
   }
 
+  /** Null: its list is no longer there, and nobody has chosen another one. */
   #goesTo(): string | null {
-    const isThere = this.#lists.some(({ id }) => id === this.#chosen);
-    const chosen = isThere ? this.#chosen : null;
-    return chosen ?? this.#list ?? firstList(this.#lists)?.id ?? null;
+    if (!this.#more.isConnected)
+      return this.#list ?? firstList(this.#lists)?.id ?? null;
+    return this.#lists.some(({ id }) => id === this.#goal) ? this.#goal : null;
   }
 
   #drawChoice(): void {
     const before = this.#choice;
+    const goal = this.#goesTo();
+    const all = this.#lists.map(({ id, name }): [string, string] => [id, name]);
     this.#choice = choice(
-      this.#lists.map(({ id, name }) => [id, name]),
-      this.#goesTo() ?? '',
+      goal === null ? [['', '…'], ...all] : all,
+      goal ?? '',
       (value) => {
+        if (!value) return;
         this.#chosen = value;
+        this.#goal = value;
+        this.#sayAway(null);
+        if (goal === null) this.#drawChoice();
       },
       {
         'aria-label': this.#page.t.list,
@@ -151,14 +193,16 @@ export class AddTask {
     const name = this.#name.value;
     if (!name.trim()) return true;
     if (this.#adding || !this.#fits() || !this.#away.hidden) return false;
+    const list = this.#goesTo();
+    // It had one, and nobody knows now whether that is still there.
+    if (this.#goal !== null && list === null) return false;
     this.#adding = true;
-    const isAgain = this.#id !== null;
     this.#id ??= crypto.randomUUID();
     const id = this.#id;
-    const fields = {
+    const fields: Record<string, unknown> = {
       name,
       description: '',
-      list: this.#goesTo(),
+      list,
       priority: this.#priority || null,
       start: null,
       end: dueAt(this.#due.value, ''),
@@ -176,13 +220,29 @@ export class AddTask {
     );
     this.root.inert = true;
     const place = this.#place;
-    let answer = await ask('add', {
-      ...{ kind: 'task', id, fields },
-      ...(place !== undefined && { place }),
-    });
-    // The first try may have been saved after all, with what it said then.
-    if (answer.ok && isAgain)
-      answer = await ask('change', { kind: 'task', id, fields });
+    const send = (said: Record<string, unknown>) =>
+      ask('add', {
+        ...{ kind: 'task', id, fields: said },
+        ...(place !== undefined && { place }),
+      });
+    const first = this.#sent ?? fields;
+    this.#sent = first;
+    let answer = await send(first);
+    const newer = Object.entries(fields).filter(
+      ([field, value]) => value !== first[field]
+    );
+    if (answer.ok && newer.length > 0) {
+      const changes = Object.fromEntries(newer);
+      answer = await ask('change', { kind: 'task', id, fields: changes });
+    } else if (!answer.ok && answer.why !== 'failed') {
+      // A clear no: nothing was saved, so the task may begin anew.
+      this.#sent = null;
+      if (newer.length > 0) {
+        this.#sent = fields;
+        answer = await send(fields);
+        if (!answer.ok && answer.why !== 'failed') this.#sent = null;
+      }
+    }
     this.root.inert = false;
     this.#adding = false;
     if (!current()) return false;
@@ -193,7 +253,6 @@ export class AddTask {
       this.#message.replaceChildren(notSaved(t, answer.why, () => name, again));
       return false;
     }
-    this.#id = null;
     this.#name.value = '';
     this.#due.value = '';
     this.#chosen = null;
@@ -203,7 +262,10 @@ export class AddTask {
     return true;
   }
 
+  /** The field is empty. What comes next is another task. */
   #hideMore(): void {
+    this.#id = null;
+    this.#sent = null;
     this.#line.classList.remove('open');
     for (const child of [...this.#line.children].slice(2)) child.remove();
     this.#more.remove();
@@ -214,7 +276,7 @@ export class AddTask {
     if (this.#more.isConnected) return;
     const { t } = this.#page;
     this.#line.classList.add('open');
-    this.#drawChoice();
+    this.#goal = this.#chosen ?? this.#goesTo();
     this.#line.append(
       this.#choice,
       this.#due,
@@ -229,5 +291,6 @@ export class AddTask {
       button(t.add, () => void this.add(), { kind: 'main' }),
       this.#more
     );
+    this.#drawChoice();
   }
 }

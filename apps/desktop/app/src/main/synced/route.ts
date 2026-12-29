@@ -1,6 +1,7 @@
 import { type Answer, createCalls } from '../this-mac/calls.ts';
 import { isId } from '../this-mac/fields.ts';
 import type { Connection, Left } from './account.ts';
+import type { Keep } from './outbox.ts';
 import { type Fields, isKind, type Kind } from './protocol.ts';
 import type { SyncedStore } from './store.ts';
 import type { Problem } from './workspace.ts';
@@ -39,12 +40,13 @@ export type Sessions = {
   word(place: string | null): string | null;
   stores(): { id: string; store: SyncedStore }[];
   syncNow(): Promise<void>;
-  choose(change: string, keep: 'mine' | 'theirs'): boolean;
+  choose(change: string, keep: Keep): boolean;
   signIn(person: string): Promise<boolean>;
   signOut(): Promise<Left>;
   setOffline(is: boolean): void;
 };
 
+const KEEP: Keep[] = ['mine', 'theirs', 'discard'];
 type Calls = ReturnType<typeof createCalls>;
 type Own = (sessions: Sessions, given: Fields) => unknown;
 class Refused extends Error {}
@@ -75,8 +77,8 @@ const OWN: Record<string, { fields: string[]; writes?: true; run: Own }> = {
     fields: ['change', 'keep'],
     writes: true,
     run(all, { change, keep }) {
-      if (!isId(change) || (keep !== 'mine' && keep !== 'theirs')) return no();
-      return all.choose(change, keep);
+      if (!isId(change) || !KEEP.includes(keep as Keep)) return no();
+      return all.choose(change, keep as Keep);
     },
   },
   /** What a field showed before somebody began to write in it. */
@@ -201,14 +203,32 @@ export function syncedCalls(sessions: Sessions): typeof createCalls {
       const place = placeFor(name, given);
       const { place: meant, ...bare } = given;
       const isMeant = name === 'add' && meant !== undefined;
+      const { kind, id } = given;
+      // Already there: only the answer to the first try got lost.
+      const known =
+        name === 'add' && isKind(kind) ? holding(sessions, kind, id) : null;
+      const isAgain = known?.store;
+      const goal = known ? known.id : place;
       // Where the person began it. It goes there, or nowhere.
-      if (isMeant && meant !== sessions.word(place)) return failed();
-      const answer = await (place === null ? local : callsOf(place))(
+      if (isMeant && meant !== sessions.word(goal)) {
+        // It is open, and has no such list. So nothing was saved for certain.
+        const isOpen = sessions
+          .stores()
+          .some((one) => sessions.word(one.id) === meant);
+        return isOpen && place === null
+          ? { ok: false, why: 'not-allowed' }
+          : failed();
+      }
+      if (name === 'done' && mayWrite())
+        holding(sessions, 'task', id)?.store.sawDone(id as string);
+      const answer = await (goal === null ? local : callsOf(goal))(
         name,
         isMeant ? bare : value,
         mayWrite
       );
       if (!answer.ok) return answer;
+      if (isAgain)
+        isAgain.addedAgain(kind as Kind, id as string, given.fields as Fields);
       if (name === 'state') {
         const state = answer.value as Fields;
         screen = state.screen;

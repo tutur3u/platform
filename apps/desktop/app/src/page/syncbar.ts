@@ -1,4 +1,5 @@
 import type { Left } from '../main/synced/account.ts';
+import type { Keep } from '../main/synced/outbox.ts';
 import type { SyncView } from '../main/synced/route.ts';
 import type { Problem } from '../main/synced/workspace.ts';
 import { ask, type Page, read } from './api.ts';
@@ -17,8 +18,10 @@ type Screen = {
   refresh(): Promise<void>;
   /** Hides what is open. Nothing that is typed there is lost. */
   cover(is: boolean): void;
-  /** What just happened belongs to another place, and so does its "Undo". */
+  /** All that is on it belongs to another place, and so does its "Undo". */
   forget(): void;
+  /** Nothing new may begin until the answer is there. */
+  hold(is: boolean): void;
 };
 
 const HERE = 'mac';
@@ -95,8 +98,13 @@ export class SyncBar {
     this.#view = view;
     const isOpen = this.#isOpen();
     const isOther = old !== null && old.place !== view.place;
-    if (isOther || wasOpen !== isOpen) screen.forget();
+    if (isOther || wasOpen !== isOpen) {
+      screen.forget();
+      this.#lists.clear();
+    }
     screen.cover(!isOpen);
+    // Before anything has to be waited for: old cards may say too much.
+    if (isOther || wasOpen !== isOpen) this.#draw();
     if (isOther && screen.openId !== null) await screen.close();
   }
 
@@ -148,13 +156,27 @@ export class SyncBar {
     try {
       await run();
     } finally {
-      this.#isBusy = false;
-      this.#line.inert = false;
       const answer = await ask('sync');
       if (answer.ok) await this.#take(answer.value as SyncView);
+      this.#isBusy = false;
+      this.#line.inert = false;
       this.#draw();
+      this.#screen.hold(false);
       if (this.root.isConnected) await this.#screen.refresh();
     }
+  }
+
+  /**
+   * Out of this place. Nothing can be typed or opened from the first question
+   * on, until the bar knows where it is. `run`: whether that worked.
+   */
+  async #leaving(run: () => Promise<boolean>): Promise<void> {
+    let isGone = false;
+    await this.#do(async () => {
+      this.#screen.hold(true);
+      isGone = (await this.#isClear()) && (await run());
+    });
+    if (isGone) await this.#screen.show('open');
   }
 
   /** Nothing that is typed may be left behind, or go to another place. */
@@ -165,10 +187,11 @@ export class SyncBar {
   }
 
   #goTo(place: string): void {
-    void this.#do(async () => {
-      if (!(await this.#isClear())) return;
-      await ask('syncPlace', { place: place === HERE ? null : place });
-      await this.#screen.show('open');
+    void this.#leaving(async () => {
+      const answer = await ask('syncPlace', {
+        place: place === HERE ? null : place,
+      });
+      return answer.ok;
     });
   }
 
@@ -180,12 +203,11 @@ export class SyncBar {
   }
 
   #signOut(): void {
-    void this.#do(async () => {
-      if (!(await this.#isClear())) return;
+    void this.#leaving(async () => {
       const left = await read<Left | null>('syncSignOut', {}, null);
       if (left?.is === 'done') {
         this.#say(null);
-        return this.#screen.show('open');
+        return true;
       }
       const t = this.#t;
       const count = left?.waiting ?? 0;
@@ -195,6 +217,7 @@ export class SyncBar {
         button(t.tryAgain, () => this.#signOut(), { kind: 'main' }),
         button(t.stay, () => this.#say(null)),
       ]);
+      return false;
     });
   }
 
@@ -279,7 +302,8 @@ export class SyncBar {
     const t = this.#t;
     const { id, name, mine, theirs, why } = problem;
     const isChoice = problem.is === 'conflict' && theirs !== null;
-    const isList = isChoice && problem.kind === 'list' && !!mine.trash;
+    const isDeletion = isChoice && problem.part === 'trash' && !!mine.trash;
+    const isList = isDeletion && problem.kind === 'list';
     const isTrashed =
       isChoice && problem.part !== 'trash' && theirs.trash !== null;
     const text = isList
@@ -291,9 +315,14 @@ export class SyncBar {
           : why === 'no-access'
             ? t.noAccess
             : t.notTaken;
-    const choose = (keep: 'mine' | 'theirs') => () =>
+    const choose = (keep: Keep) => () =>
       void this.#do(() => ask('syncChoose', { change: id, keep }));
     const words = this.#words(mine);
+    // Whoever deletes it has to see what somebody else wrote in there.
+    const isNew = isDeletion && problem.changed.length > 0;
+    const like = isNew
+      ? Object.fromEntries(problem.changed.map((field) => [field, true]))
+      : mine;
     return h(
       'div',
       { class: 'not-saved', role: 'group', 'aria-label': name },
@@ -304,7 +333,7 @@ export class SyncBar {
         h('dt', null, t.mine),
         h('dd', null, words),
         ...(isChoice && theirs
-          ? [h('dt', null, t.theirs), h('dd', null, this.#words(theirs, mine))]
+          ? [h('dt', null, t.theirs), h('dd', null, this.#words(theirs, like))]
           : [])
       ),
       h(
@@ -316,7 +345,7 @@ export class SyncBar {
         isChoice &&
           button(isList ? t.keepList : t.keepTheirs, choose('theirs')),
         button(t.copy, () => void ask('copyText', { text: words })),
-        problem.is === 'refused' && button(t.discard, choose('theirs'))
+        problem.is === 'refused' && button(t.discard, choose('discard'))
       )
     );
   }
