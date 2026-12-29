@@ -36,6 +36,30 @@ function Test-Window($Installed) {
     }
 }
 
+# Windows protects the installed executables. Give the probe and its child
+# the installed app's package identity without changing file permissions.
+function Test-Service($Resources, $Stage) {
+    $serviceFolder = "$env:LOCALAPPDATA\Packages\$family\LocalState\engine-check"
+    $receipt = Join-Path $Work ("service-" + [guid]::NewGuid() + ".json")
+    $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
+    $arguments = @("$PSScriptRoot\service.mjs", "$Resources\lumen\lumen.exe", $EngineHash, $serviceFolder, $Stage, $receipt)
+    $command = ($arguments | ForEach-Object {
+        if ($_ -match '["\r\n]') { throw 'Invalid service argument' }
+        '"' + $_ + '"'
+    }) -join ' '
+    Invoke-CommandInDesktopPackage -PackageFamilyName $family -AppId Tuturuuu -Command $node -Args $command -PreventBreakaway
+    $limit = (Get-Date).AddSeconds(110)
+    while (!(Test-Path -LiteralPath $receipt)) {
+        if ((Get-Date) -ge $limit) { throw "Missing package service receipt for $Stage" }
+        Start-Sleep -Milliseconds 750
+    }
+    $result = Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json
+    if ($result.stage -cne $Stage -or $result.code -ne 0 -or $result.verified -ne $true) {
+        throw "Installed service $Stage failed at $($result.step) ($($result.errorCode))"
+    }
+    Write-Host "Verified installed offline service and collection at $Stage"
+}
+
 $cert = $null
 $owned = @()
 try {
@@ -62,12 +86,11 @@ try {
         Assert-Hash "$resources/lumen/lumen.exe" $EngineHash
         Write-Host "Installed and verified $($item.Version)"
         Test-Window $app
-        $profile = "$env:LOCALAPPDATA/Packages/$family/LocalState/engine-check"
         $stage = if ($owned.Count -eq 1) { 'create' } else { 'updated' }
-        node "$PSScriptRoot/service.mjs" "$resources/lumen/lumen.exe" $EngineHash $profile $stage
+        Test-Service $resources $stage
         if ($owned.Count -eq 1) {
             Test-Window $app
-            node "$PSScriptRoot/service.mjs" "$resources/lumen/lumen.exe" $EngineHash $profile restart
+            Test-Service $resources restart
         }
     }
 } finally {
