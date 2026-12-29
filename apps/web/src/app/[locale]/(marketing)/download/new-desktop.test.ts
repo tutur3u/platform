@@ -245,6 +245,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   const copy = messages[locale].desktop_download;
   const app = copy.new_desktop;
   const sentences = [
+    'native_gaps',
     'lumen_tar',
     'lumen_samples',
     'lumen_link',
@@ -399,6 +400,37 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(facts(unnamedMac)).toEqual([apple, other]);
     expect(facts(intelMac)).toEqual([other, apple]);
   });
+
+  it.each([appleSilicon, unnamedMac, intelMac])(
+    'puts the installer after the native limitations for %o',
+    (visitor) => {
+      const item = NEW_DESKTOP.macos!;
+      for (const version of ['1.1.0', '1.1.1']) {
+        apps = {
+          ...apps,
+          macos: { ...mac, version, limits: limitsOf(item, version) },
+        };
+        const { main, hrefs } = read(visitor, locale);
+        expect(hrefs('a')).toContain('#before-macos');
+        expect(hrefs('a').filter((href) => href === mac.url)).toHaveLength(1);
+        const note = main.querySelector('#before-macos')!;
+        const link = note.querySelector('a')!;
+        expect(link.getAttribute('href')).toBe(mac.url);
+        const preceding = note.cloneNode(true) as Element;
+        preceding.querySelector('.dl-links')!.remove();
+        for (const text of [
+          app.native_gaps,
+          app.native_details,
+          app.native_library,
+        ]) {
+          expect(preceding.textContent).toContain(text);
+          expect(note.textContent!.indexOf(text)).toBeLessThan(
+            note.textContent!.indexOf(link.textContent!)
+          );
+        }
+      }
+    }
+  );
 
   const mac100 = {
     open: ['lumen_tar', 'lumen_link'],
