@@ -171,15 +171,34 @@ describe('release schedule rows', () => {
         readings({ runs: new Map([['npm.yaml', read([byHand, ...runs])]]) })
       );
     expect(withRuns(run('2026-12-28T06:20:00Z'))).toMatchObject({
-      status: 'missed',
+      status: 'started_otherwise',
       reasons: ['start_missed', 'started_otherwise'],
       last: { at: byHand.at },
       timerStartedAt: at('2026-12-28T06:20:00Z'),
     });
     expect(withRuns(run('2026-12-29T04:39:00Z'))).toMatchObject({
-      status: 'late',
+      status: 'started_otherwise',
       reasons: ['start_late', 'started_otherwise'],
     });
+    // Too old for this window, or not a success: the timer's state stays.
+    const other = (time: string, outcome: WorkflowRun['outcome']) =>
+      build(
+        row({}),
+        readings({
+          runs: new Map([
+            [
+              'npm.yaml',
+              read([
+                run(time, { scheduled: false, outcome }),
+                run('2026-12-29T04:39:00Z'),
+              ]),
+            ],
+          ]),
+        })
+      ).status;
+    expect(other('2026-12-29T05:20:00Z', 'succeeded')).toBe('late');
+    expect(other('2026-12-29T07:20:00Z', 'cancelled')).toBe('late');
+    expect(other('2026-12-29T07:20:00Z', 'failed')).toBe('failed');
     // Started again a day later: that is not a start of the timer.
     expect(
       build(

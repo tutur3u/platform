@@ -236,8 +236,9 @@ get it. It starts, stops and changes no release.
   machines, unreadable release holds and sources that are down show as unknown.
   A value older than 10 minutes is marked as old data.
 - **Timers are judged by their own starts.** A run by hand or by the release
-  clock does not make a quiet GitHub timer look healthy. The row then says that
-  the last job was started another way.
+  clock does not make a quiet GitHub timer look healthy. When such a run did the
+  job of the current window, the row says so first and keeps the timer's state and
+  last start in the details.
 
 `GET /api/v1/infrastructure/release-schedules` answers `private, no-store`.
 Upstream reads are GET-only with a 5-second deadline and a byte limit. Public

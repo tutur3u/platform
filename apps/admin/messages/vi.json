@@ -25579,6 +25579,7 @@
         "running": "Đang chạy",
         "failed": "Lần gần nhất thất bại",
         "late": "Trễ lịch",
+        "started_otherwise": "Đã chạy, khởi động cách khác",
         "missed": "Lỡ lịch",
         "skipped": "Bị bỏ qua",
         "blocked": "Đang bị chặn",

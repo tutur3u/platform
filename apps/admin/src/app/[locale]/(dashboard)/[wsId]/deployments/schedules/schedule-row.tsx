@@ -41,6 +41,7 @@ const ICON: Record<ReleaseScheduleStatus, LucideIcon> = {
   failed: X,
   missed: X,
   late: Hourglass,
+  started_otherwise: Check,
   skipped: SkipForward,
   blocked: Hourglass,
   off: Pause,

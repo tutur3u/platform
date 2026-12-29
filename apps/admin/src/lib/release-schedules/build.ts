@@ -297,7 +297,16 @@ function buildRow(
         } else {
           if (behind) reasons.add('start_late');
           else if (quiet) reasons.add('start_missed');
-          if (quiet && !behind) status = 'missed';
+          // The job of this window ran and ended well, only not by the timer.
+          // GitHub does not say whether a person or the release clock did it.
+          if (
+            (quiet || behind) &&
+            otherwise &&
+            last?.outcome === 'succeeded' &&
+            last.at >= due
+          )
+            status = 'started_otherwise';
+          else if (quiet && !behind) status = 'missed';
           else if (last?.outcome === 'failed') status = 'failed';
           else if (behind) status = 'late';
           // The timer runs, but a hold could still stop the release itself.
@@ -359,17 +368,18 @@ const RANK: Record<ReleaseScheduleStatus, number> = {
   blocked: 3,
   skipped: 4,
   running: 5,
-  on_schedule: 6,
-  unknown: 7,
-  off: 8,
-  by_hand: 9,
-  not_released: 10,
+  started_otherwise: 6,
+  on_schedule: 7,
+  unknown: 8,
+  off: 9,
+  by_hand: 10,
+  not_released: 11,
 };
 
 /** Rows with a timer come before those without; bare unknowns come last. */
 const rankOf = (row: ReleaseScheduleRow) =>
   (row.cron ? 0 : 20) +
-  (row.status === 'unknown' && !row.cron ? 11 : RANK[row.status]);
+  (row.status === 'unknown' && !row.cron ? 12 : RANK[row.status]);
 
 function sourceState(
   readings: readonly ({ at: number; failed: boolean } | null)[],

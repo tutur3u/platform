@@ -33,6 +33,7 @@ export const RELEASE_SCHEDULE_STATUSES = [
   'on_schedule',
   'running',
   'failed',
+  'started_otherwise',
   'late',
   'missed',
   'skipped',
