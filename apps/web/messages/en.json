@@ -25582,7 +25582,37 @@
     "uncrawled": "Uncrawled"
   },
   "ws-cron": {
-    "description": "Cron jobs are used to schedule tasks to run at specific times."
+    "description": "Cron jobs are used to schedule tasks to run at specific times.",
+    "platform_jobs": {
+      "cancel": "Cancel",
+      "code_needed": "Enter a fresh code from your authenticator app to go on.",
+      "confirm_description": "{job} stopped after several failed runs. It runs again at its next scheduled time, and stops again if it keeps failing.",
+      "confirm_title": "Resume this job?",
+      "description": "Jobs that keep Tuturuuu running. A job stops by itself after several failed runs in a row.",
+      "failures": "{count, plural, one {# failed run in a row} other {# failed runs in a row}}",
+      "last_run": "Last run: {time}",
+      "load_error": "The jobs could not be loaded. Try again in a moment.",
+      "loading": "Loading jobs",
+      "no_run": "No run yet",
+      "not_allowed": "Your account cannot resume jobs. Nothing was changed.",
+      "not_changed": "Nothing was changed. The list shows the current state of the job.",
+      "on_hold": "Waits for the Calendar update and the Pause button.",
+      "refresh": "Refresh",
+      "resume": "Resume",
+      "resume_job": "Resume {job}",
+      "resumed": "{job} was resumed. It runs at its next scheduled time.",
+      "signed_out": "Your sign-in has ended. Nothing was changed. Sign in again.",
+      "status_degraded": "Partly failed",
+      "status_failed": "Failed",
+      "status_held": "Stopped by an operator",
+      "status_off": "Off",
+      "status_ok": "Running well",
+      "status_stopped": "Stopped after failures",
+      "status_waiting": "Waiting for its next run",
+      "title": "Platform jobs",
+      "too_many": "Too many attempts. Wait a minute, then try again.",
+      "uncertain": "We could not confirm whether the job was resumed. Check its state in the list before you try again."
+    }
   },
   "ws-cron-executions": {
     "description": "Cron executions are used to view the history of cron jobs.",
