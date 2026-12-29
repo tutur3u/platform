@@ -107,7 +107,10 @@ for (const [file, label, reason] of [
         event: { action, pull_request: { draft, labels: [] } },
       };
       const required = 'Queue verdict: ' + label;
-      const runs = evaluateExpression(job.if, { github, cancelled: () => true });
+      const runs = evaluateExpression(job.if, {
+        github,
+        cancelled: () => true,
+      });
       assert.equal(runs, candidate);
       const displayed = verdictName(job, label, { github });
       assert.equal(displayed === required, candidate);
@@ -217,10 +220,7 @@ for (const [file, label, trusted, untrusted] of [
     assert.equal(evaluateExpression(jobs[untrusted].if, scope), true);
     assert.doesNotMatch(JSON.stringify(jobs[untrusted]), /secrets\./u);
     assert.equal(evaluateExpression(verdict.if, scope), true);
-    assert.equal(
-      verdictName(verdict, label, scope),
-      'Queue verdict: ' + label
-    );
+    assert.equal(verdictName(verdict, label, scope), 'Queue verdict: ' + label);
     for (const job of Object.values(jobs)) {
       if (job.uses) {
         assert.notEqual(job.secrets, 'inherit');
