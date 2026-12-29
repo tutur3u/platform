@@ -118,6 +118,9 @@ export const MAIN_FOLLOW_TARGETS: readonly MainFollowTarget[] = [
   },
 
   // P1 — Serving Workers
+  servingTarget('admin', 'P1'),
+  servingTarget('contacts', 'P1'),
+  servingTarget('track', 'P1'),
   servingTarget('learn', 'P1'),
   servingTarget('teach', 'P1'),
   servingTarget('nova', 'P1'),
