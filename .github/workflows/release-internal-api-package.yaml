@@ -24,6 +24,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
     uses: ./.github/workflows/npm-source.yaml
     with:
       source_sha: ${{ inputs.source_sha }}

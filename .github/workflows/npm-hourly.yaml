@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '15 * * * *'
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Verified main commit for this slot
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -20,6 +25,7 @@ jobs:
     permissions:
       actions: write
       contents: read
+      deployments: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,6 +37,7 @@ jobs:
       - name: Select the newest verified main commit
         id: select
         env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/npm-hourly.mjs select
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

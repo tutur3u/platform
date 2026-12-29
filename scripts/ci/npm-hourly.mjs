@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { appendFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { executedGate } from './main-follow-hourly.mjs';
+import { requirePinnedSource } from './pinned-source.mjs';
 import workspaces from './package-release-workspaces.js';
 
 const repo = 'tutur3u/platform';
@@ -42,7 +43,7 @@ export function green(sha, api) {
 
 // Walk first parents, never a side branch merged into main. A failed lookup
 // aborts selection rather than treating an unknown check as a red one.
-export function newestGreen(tip, api, eligible = green, limit = 30) {
+export function newestGreen(tip, api, eligible = green, limit = 256) {
   let sha = tip;
   for (let count = 0; sha && count < limit; count++) {
     assert.match(sha, /^[a-f0-9]{40}$/);
@@ -61,7 +62,7 @@ function requireMainSource(sha, api) {
   const tip = api('commits/main').sha;
   assert.match(tip, /^[a-f0-9]{40}$/);
   assert.equal(
-    newestGreen(tip, api, (candidate) => candidate === sha, 32),
+    newestGreen(tip, api, (candidate) => candidate === sha),
     sha,
     'Source must remain on the first-parent history of main'
   );
@@ -76,12 +77,16 @@ export function verifySource(sha, api, publisher) {
       'Source must advance the published commit'
     );
   }
-  const selected = newestGreen(api('commits/main').sha, api, green, 32);
-  assert.ok(selected, 'No verified main source');
-  if (selected === sha) return true;
-  assert.ok(advances(sha, selected, api), 'Expected newer main source');
-  console.log('Newer npm source ready');
-  return false;
+  return true;
+}
+
+export function selectSource(sha, attempt, api, dispatch) {
+  if (sha) {
+    assert.match(sha, /^[a-f0-9]{40}$/);
+    return sha;
+  }
+  assert.equal(attempt, '1', 'A retry requires the original source_sha');
+  return newestGreen(dispatch, api);
 }
 
 export function runSource(run) {
@@ -291,11 +296,18 @@ if (import.meta.main) {
     appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
   } else {
     if (mode === 'select') {
-      const selected = newestGreen(github('commits/main').sha, github);
-      if (selected)
+      const selected = selectSource(
+        sha,
+        process.env.GITHUB_RUN_ATTEMPT,
+        github,
+        tip
+      );
+      if (selected) {
+        requirePinnedSource({ app: 'npm', source: selected, dispatch: tip });
         appendFileSync(process.env.GITHUB_OUTPUT, `sha=${selected}\n`);
-      else console.log('Waiting for successful checks on main');
+      } else console.log('Waiting for successful checks on main');
     } else {
+      requirePinnedSource({ app: 'npm', source: sha, dispatch: tip });
       if (mode === 'verify') {
         assert.ok(PUBLISHER);
         const ready = verifySource(sha, github, PUBLISHER);

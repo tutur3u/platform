@@ -18,6 +18,10 @@ permissions:
 
 jobs:
   verify:
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
     outputs:
       ready: ${{ steps.source.outputs.ready }}
     runs-on: ubuntu-latest
@@ -37,6 +41,3 @@ jobs:
           PUBLISHER: ${{ inputs.publisher }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/npm-hourly.mjs verify
-      - name: Newer npm source ready
-        if: steps.source.outputs.ready == 'false'
-        run: echo 'Newer npm source ready'

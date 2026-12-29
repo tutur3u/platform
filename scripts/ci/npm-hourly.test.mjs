@@ -9,6 +9,7 @@ import {
   newestGreen,
   published,
   schedule,
+  selectSource,
   verifySource,
 } from './npm-hourly.mjs';
 import { greenJobs } from './main-follow-gate-fixture.mjs';
@@ -31,6 +32,11 @@ test('catalog covers every stable publisher and each remains manual', () => {
     assert.match(yaml, /^  workflow_dispatch:/m);
     assert.doesNotMatch(yaml, /^  (push|schedule):/m);
     assert.ok(yaml.includes('uses: ./.github/workflows/npm-source.yaml'));
+    assert.ok(
+      yaml.includes(
+        'deployments: read\n    uses: ./.github/workflows/npm-source.yaml'
+      )
+    );
     assert.ok(yaml.includes('publisher: ' + file));
     assert.ok(yaml.includes("needs.verify-source.outputs.ready == 'true'"));
     assert.match(yaml, /needs: (?:\[check-ci, verify-source\]|verify-source)/);
@@ -379,6 +385,7 @@ test('two newer commits between selection and verification preserve a green main
   const selected = newestGreen(head, api);
   assert.equal(selected, sha);
   head = other;
+  assert.equal(selectSource('', '1', api, sha), sha);
   options.api = api;
   verifySource(selected, api);
   await schedule(options);
@@ -390,7 +397,7 @@ test('two newer commits between selection and verification preserve a green main
   const publisher = 'release-sdk-package.yaml';
   assert.equal(verifySource(selected, api, publisher), true);
   newer = true;
-  assert.equal(verifySource(selected, api, publisher), false);
+  assert.equal(verifySource(selected, api, publisher), true);
   newer = false;
   sent.length = 0;
   await schedule({ ...options, history: () => selected });
@@ -410,7 +417,15 @@ test('two newer commits between selection and verification preserve a green main
   );
 });
 
-test('verification allows room for two newer first parents', () => {
+test('explicit inputs survive a retry without selecting again', () => {
+  const unexpected = () => assert.fail('unexpected selection');
+  assert.equal(selectSource(sha, '1', unexpected), sha);
+  assert.equal(selectSource(sha, '2', unexpected), sha);
+  assert.throws(() => selectSource('', '2', unexpected), /original source_sha/);
+  assert.throws(() => selectSource('main', '1', unexpected), /match/);
+});
+
+test('verification stops after 256 first-parent commits', () => {
   let calls = 0;
   const ref = (i) => i.toString(16).padStart(40, '0');
   assert.throws(
@@ -423,7 +438,7 @@ test('verification allows room for two newer first parents', () => {
       }),
     /first-parent/
   );
-  assert.equal(calls, 31);
+  assert.equal(calls, 255);
 });
 
 test('a newer source completes a partial publication after its dependency is visible', async () => {
