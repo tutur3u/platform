@@ -148,7 +148,19 @@ test('an unclear comparison refuses', async () => {
   await assert.rejects(check(change, { status: 'diverged' }));
   await assert.rejects(check(change, { names: null, status: 'behind' }));
   await assert.rejects(check(change, { names: [{}] }));
-  await assert.rejects(check(change, { names: 'truncated' }));
+  const incomplete = /Incomplete EASY comparison/u;
+  await assert.rejects(check(change, { names: 'truncated' }), incomplete);
+  const names = Array.from({ length: 301 }, (_, index) => ({
+    filename: 'apps/desktop/' + index,
+    status: 'modified',
+  }));
+  await assert.rejects(check(change, { names }), incomplete);
+  // GitHub returns at most 300, so a full list is checked against the trees.
+  await check(change, { names: names.slice(1) });
+  await assert.rejects(
+    check({ [app + '/index.ts']: 'after' }, { names: names.slice(1) }),
+    /EASY inputs changed/u
+  );
   await assert.rejects(check(change, { lockAtMain: { workspaces: {} } }));
   const { requireSameSigningInputs } = await train();
   const before = await files();
@@ -179,13 +191,30 @@ test('an unclear comparison refuses', async () => {
 
 test('the signing list covers every shared script and action EASY runs', async () => {
   const { signingFiles } = await train();
+  for (const name of [
+    '.node-version',
+    '.npmrc',
+    'bunfig.toml',
+    'package.json',
+    'scripts/ci/vitest-release-inputs.mjs',
+    'scripts/install-git-hooks.js',
+  ])
+    assert.ok(signingFiles.includes(name), 'Missing signing file ' + name);
   const workflow = fs.readFileSync(
     path.join(root, '.github/workflows/easy-parent-app-build.yaml'),
     'utf8'
   );
+  // The Bun setup runs this action only for a Turbo cache, which EASY has not.
+  const unused = '.github/actions/setup-turbo-fallback-cache';
+  assert.ok(!workflow.includes('turbo-cache-family'));
   const directory = path.join(root, app, 'distribution');
   const text = [
     workflow,
+    ...signingFiles
+      .filter((name) => name.startsWith('.github/actions/'))
+      .map((name) =>
+        fs.readFileSync(path.join(root, name, 'action.yml'), 'utf8')
+      ),
     ...fs
       .readdirSync(directory)
       .map((name) => fs.readFileSync(path.join(directory, name), 'utf8')),
@@ -194,8 +223,8 @@ test('the signing list covers every shared script and action EASY runs', async (
     ...text.matchAll(/scripts\/ci\/[\w.-]+\.(?:mjs|ts|sh|js)\b/gu),
     ...text.matchAll(/\.github\/actions\/[\w-]+/gu),
   ].map(([name]) => name);
-  assert.ok(used.length > 0);
-  for (const name of used)
+  assert.ok(used.includes('scripts/ci/setup-bun-with-backoff.sh'));
+  for (const name of used.filter((name) => name !== unused))
     assert.ok(signingFiles.includes(name), 'Missing signing file ' + name);
 });
 

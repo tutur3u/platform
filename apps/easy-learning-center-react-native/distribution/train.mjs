@@ -151,8 +151,11 @@ export const signingFiles = [
   'scripts/ci/lockfile-workspace-delta.ts',
   'scripts/ci/release-relevant-ci.mjs',
   'scripts/ci/run-with-backoff.sh',
+  'scripts/ci/setup-bun-with-backoff.sh',
   'scripts/ci/vitest-release-inputs.mjs',
   'scripts/ci/workflow-release-admission.mjs',
+  // Runs on every install.
+  'scripts/install-git-hooks.js',
 ];
 
 // The compare endpoint truncates files at 300. Never treat a truncated list
