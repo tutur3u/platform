@@ -1,7 +1,7 @@
 ---
 title: "Desktop Release Versioning"
 description: "Allocate desktop versions, recover failed drafts, and generate release notes."
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-29"
 audience: developers
 ---
 
@@ -22,6 +22,43 @@ the signed upgrade and fallback.
 cookies or caching. The Nightly preview uses separate data. A missing or
 invalid listing offers no installer. Test the record and channel separation
 with `channel.test.ts` in the Web download route.
+
+## Publishing Stable 1.1.0 for Apple silicon
+
+Use `desktop-stable-publish.yaml` on protected main only. Signing and
+publication have separate approvals. Keep the decryption key in
+`desktop-stable-check`. Supply the bucket writer only during the approved
+window and revoke it after the run. The workflow accepts first attempts only.
+
+1. Verify the live Worker version and inventory, the source package and
+   the warnings on both download pages. Record the Worker UUID and sorted
+   object keys in the protected decision. The bucket writer cannot verify
+   the active Worker version. The workflow checks the public route, reads
+   all 17 source files and compares their sizes and hashes.
+2. Set `DESKTOP_PUBLICATION` to the compact decision specified in
+   `scripts/desktop-publish/approval.mjs`. Use UTC timestamps with milliseconds.
+   Bind the publication commit, signing workflow commit, tools commit, receipt,
+   package hashes, independent review, latest start and expiry.
+   Dispatch `publish` with
+   the signing run ID, claim and SHA-256 of those exact decision bytes.
+3. Check the saved prepublication record, both fixed downloads and their hashes.
+   The native list must be readable before the website marker
+   advances. Confirm both language pages against the public marker.
+4. For rollback, review the publication run's `record.json` and its SHA-256.
+   Issue a separate `rollback` decision for that run and Worker. Dispatch with
+   the publication run ID. The conditional writes restore the saved
+   1.0.0 marker and leave a valid 1.1.0 list with no newer version. Versioned
+   downloads remain available. The 1.0.x list stays absent.
+
+A lost write response, changed ETag or incomplete record requires inspection.
+Never infer pointer ownership from matching bytes. A fresh approval can resume
+with identical fixed files listed in the verified inventory while the native
+list is absent and the original website marker is unchanged. Reserve at least
+20 minutes for the first fixed write and 15 minutes for the native list.
+The workflow does not create a GitHub release or tag.
+The offline tests in `scripts/desktop-publish` and
+`scripts/lumen-packs/desktop.rollback.test.mjs` cover approval failures,
+interrupted writes and conflicting restores.
 
 ## Versions and release notes
 
@@ -108,6 +145,84 @@ environment-secret or explicit vault workflow path; do not copy a mobile CI
 token into desktop jobs or weaken that OIDC policy. A Microsoft Store developer
 account alone does not supply the Authenticode certificate used by this workflow.
 
+## Stable 1.1.0 for macOS
+
+`desktop-stable-one-off.yaml` builds, signs and tries version 1.1.0 of the public
+Mac app. It starts only by hand on protected `main` and publishes nothing. The
+repository keeps its own app version. The version and build exist only in the
+built copy.
+
+- `source_sha` is the app and `expected_sha` the release scripts. Both must be
+  commits of `main` that passed Security, TypeScript, Oxc and Unit Tests.
+  Before copying, `make.mjs` checks the source commit, the reviewed Git tree of
+  `apps/desktop/app` in `source-pin.mjs` and a clean app directory. Compare
+  `git rev-parse "$source_sha:apps/desktop/app"` with that pin during review.
+  The signed app check reads the commit, app tree and version from Info.plist
+  and checks the embedded commit and version in the app archive.
+- `RELEASE_ONE_OFF` in the `desktop-stable-approval` environment is the approval,
+  one line of JSON. `approval_id` is its SHA-256. It names both commits, two
+  reviews, the claim and the limits.
+- `LIMITS` in `scripts/desktop-stable/contract.mjs` has three limits, and an
+  approval can only shorten them. `make` covers the build, the signing, the
+  notarization and the arrival of the sealed files. `try` covers the checks of
+  exactly these files, and `close` the receipt. A signing or check that still
+  runs at its limit is ended. Deleting files has no limit, but a deletion that
+  ends after `close` is red.
+- The approval is read from its environment again before the signing, before the
+  checks and for the receipt. Taking it away stops the run at the next of these.
+  Cancel the run to stop it at once.
+- A failed run uses up its claim. Another run needs another approval. Do not
+  delete a run of this workflow: a gap in the run numbers refuses every later run.
+- Stable reads only `STABLE_ENGINE_URL` in `desktop-beta`. Pin the reviewed
+  engine commit, service version, data format, and the sizes and SHA-256
+  digests of both files in `scripts/desktop-stable/engine-pin.mjs`. Verify
+  the encrypted download before opening it and the unsigned engine before
+  signing. A missing address or pin stops the run. Never substitute Canary.
+- Before packaging, add the reviewed engine licences and source links to
+  the generated pages. Verify the packed licence module and its route. Match
+  the embedded notices and Bun section to their pins before and after signing.
+- Run each idle update trial on a fresh hosted Mac with the same signed pair.
+  An unsent draft and an answer in progress must each prevent a restart. A
+  clean session must restart into the successor. Use the same checkout to
+  start and stop the feed. The receipt requires these trials and the upgrade
+  and rollback checks to pass.
+- An unreleased app leaves a job only encrypted. `check.agepub` is the public
+  half of the key in `desktop-stable-check`. No other channel shares it. Until
+  the deletion, people who are signed in to GitHub can load the encrypted files.
+- The same source is also signed as 1.1.99, build 10199. It shows that 1.1.0 can
+  update itself. Every publishing step must call `assertPublishable` in
+  `scripts/desktop-stable/contract.mjs`, which refuses that number.
+
+Version 1.1.0 reads `native/releases.json` below the download address. Version
+1.0 reads `latest/releases.json`, which stays withdrawn: people come from 1.0 by
+downloading 1.1.0 on purpose. The checks answer with the older list only on the
+test Mac, to show what an automatic update would do.
+
+There are three new Macs. On the first, 1.0.0 is replaced as people do it: the
+disk image has the mark of a browser, Finder copies the app over the older one,
+and macOS may ask about the download. No local address is used there. On the
+others, 1.0.3 updates to 1.1.0 when it quits, and 1.1.0 to 1.1.99 with
+**Updates > Install now**. Each has made-up tasks, projects, records,
+a chat, a file, a memory and a key. The library may not change before the person
+answers the question of 1.1.0. On both the empty 1.1.0 profile and the accepted 1.0.0 library, open
+**Settings > AI models and keys** before Chat or Lumen. Verify the signed engine
+and loaded content on every engine-backed Settings page. A stopped page or an
+unreadable window blocks publication. The new version also starts without a network. For
+the way back, 1.1.0 makes a form, returns to its newest copy for 1.0, and then
+the public version is installed again and has to open everything.
+
+`address.mjs` leads the website's name to the test Mac itself. The local server
+listens on the loopback addresses only, and this is checked before the app
+starts. Afterwards the hosts file, the certificate, the server and the right of
+macOS that allowed the certificate are each put back and looked at again.
+
+The last job deletes the private files and is part of the proof. It checks the
+number of every upload, wants a complete list without them twice, and looks on
+the website for 1.1.99. The release and the receipt stay only with a receipt.
+The receipt is worth nothing unless that job is green. If the job fails, run only
+the failed job again. Publishing needs licence clearance and a separate decision.
+Coverage: the tests in `scripts/desktop-stable`.
+
 ## Failed-draft recovery
 
 After successful draft creation, the publisher records its exact tag as a step
@@ -128,6 +243,36 @@ creation. Coverage: `release-version.test.mjs`, `publish.test.mjs`,
 
 See [Desktop Beta Distribution](/build/devops/desktop-beta-distribution) for
 package verification and signing requirements.
+
+## Planner in Tuturuuu (Dev)
+
+The planner opens only in an app with our Developer ID signature. Tuturuuu (Dev)
+is built on one Mac and has none, so its staging script makes an exception
+at build time:
+
+- `src/main/main.ts` imports `./dev/planner.ts` instead of `./no-dev.ts`.
+- `packaging/electron-builder.json` leaves out `dist/main/no-dev.js` instead of
+  `dist/main/dev/**`.
+
+The exception also needs the channel `dev`, the product, the bundle ID and the
+data folder of Dev in a packaged macOS app. The app has to match its seal, and
+the seal has to name the bundle ID of Dev; only who signed it is left out. If one
+of these differs, the planner and Habits stay closed. No start argument,
+environment variable, file or setting opens them, and Dev still has to be started
+without a switch.
+
+Dev uses no Keychain for the planner and Habits. The key is in `dev-planner-key`
+in the data folder of Dev, readable only by the person who runs it. Dev says once
+that its data is for trying things out. It never opens or copies the data of
+another Tuturuuu app: before each step it looks for links and second names of
+files in its storage, and one of them closes both.
+
+Nightly, Canary, Trial and Stable keep the check for our signature. Their staging
+leaves the folder `dev` out, and the release checks refuse an archive that holds it. The
+[planner tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/dev-planner.test.ts)
+and the
+[staging tests](https://github.com/tutur3u/platform/blob/main/scripts/desktop-canary/prepare.test.mjs)
+cover these rules.
 
 ## Private Canary updates
 

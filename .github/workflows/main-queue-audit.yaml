@@ -41,6 +41,50 @@ jobs:
               requireProof(rows.length === data.total_count && rows.length < 100, 'Incomplete ' + field);
               return rows;
             }
+            // Query only possible queue refs, never the entire lifetime of a PR.
+            // Stay below GitHub's filtered result cap. Re-read every page to
+            // catch same-count replacements, reordering and changes of attempt.
+            // A run may finish between reads; inspect() judges its status.
+            async function queueRuns(file, branches, since) {
+              async function scan() {
+                const rows = [];
+                const seen = new Set();
+                for (const branch of branches.keys()) {
+                  let total;
+                  for (let page = 1; ; page++) {
+                    const { data, headers } = await github.rest.actions.listWorkflowRuns({
+                      ...repo, workflow_id: file, event: 'merge_group', branch,
+                      created: '>=' + since, page, per_page: 100
+                    });
+                    const batch = data.workflow_runs;
+                    if (page === 1) total = data.total_count;
+                    const offset = (page - 1) * 100;
+                    requireProof(Number.isSafeInteger(total) && total >= 0 && total <= 500 &&
+                      total === data.total_count && Array.isArray(batch) &&
+                      batch.length === Math.min(100, total - offset), 'Incomplete queue listing');
+                    for (const row of batch) {
+                      requireProof(row.head_branch === branch && Number.isSafeInteger(row.id) &&
+                        !seen.has(row.id), 'Invalid queue branch or duplicate run');
+                      seen.add(row.id);
+                      rows.push(row);
+                    }
+                    if (offset + batch.length === total) {
+                      requireProof(!headers?.link?.includes('rel="next"'), 'Incomplete queue listing');
+                      break;
+                    }
+                  }
+                }
+                return rows;
+              }
+              const snapshot = rows => JSON.stringify(rows.map(r => [
+                r.id, r.head_sha, r.head_branch, r.check_suite_id, r.run_attempt, r.created_at,
+                r.path, r.event, r.repository?.full_name, r.head_repository?.full_name
+              ]));
+              const initial = snapshot(await scan());
+              const rows = await scan();
+              requireProof(initial === snapshot(rows), 'Queue listing changed');
+              return rows;
+            }
             async function commit(id) {
               requireProof(sha(id), 'Invalid commit ID');
               const { data } = await github.rest.git.getCommit({ ...repo, commit_sha: id });
@@ -215,9 +259,7 @@ jobs:
               }
               const runs = [];
               for (const file of workflows) {
-                const rows = await page(github.rest.actions.listWorkflowRuns, {
-                  workflow_id: file, event: 'merge_group', created: '>=' + since
-                }, 'workflow_runs');
+                const rows = await queueRuns(file, branches, since);
                 const matching = [];
                 for (const row of rows) {
                   if (branches.has(row.head_branch) && await matches(row.head_sha)) matching.push(row);

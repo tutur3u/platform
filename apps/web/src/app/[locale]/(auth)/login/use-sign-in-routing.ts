@@ -40,9 +40,8 @@ export function useSignInRouting({
   const isMultiAccountLogin = searchParams.get('multiAccount') === 'true';
   // "Use another account" counts only for the provider and return it was
   // chosen for; add-account mode never inherits it.
-  const anotherAccountRequested =
-    anotherAccountRequestKey ===
-    getAnotherAccountRequestKey(providerHint, returnUrl);
+  const requestKey = getAnotherAccountRequestKey(providerHint, returnUrl);
+  const anotherAccountRequested = anotherAccountRequestKey === requestKey;
   // Saved accounts come only from the private view route; while it is
   // pending or failed they are unknown, so a provider never auto-starts.
   const knownSavedAccounts = initialView?.savedAccounts ?? null;
@@ -84,7 +83,7 @@ export function useSignInRouting({
     hasSession: hasKnownSession,
     savedAccounts: knownSavedAccounts,
   });
-  const showSavedAccountChooser =
+  const offerChooser =
     !focusedSignIn &&
     shouldOfferSavedAccountChooser({
       dismissed: anotherAccountRequested,
@@ -94,7 +93,34 @@ export function useSignInRouting({
       providerHint,
       savedAccounts,
     });
+  // Once this request has shown an account, a refetch that removes it is
+  // not consent to start OAuth. Keep an open chooser mounted for retry.
+  const [choice, setChoice] = useState({
+    key: requestKey,
+    required: false,
+    chooser: false,
+  });
+  const sameRequest = choice.key === requestKey;
+  const required =
+    (sameRequest && choice.required) ||
+    hasKnownSession ||
+    savedAccounts.length > 0;
+  const chooser = (sameRequest && choice.chooser) || offerChooser;
+  if (
+    !sameRequest ||
+    choice.required !== required ||
+    choice.chooser !== chooser
+  ) {
+    setChoice({ key: requestKey, required, chooser });
+  }
+  const showSavedAccountChooser =
+    chooser &&
+    !anotherAccountRequested &&
+    !focusedSignIn &&
+    !hasKnownSession &&
+    !isMultiAccountLogin;
   const providerAutoStartAllowed =
+    (!required || anotherAccountRequested) &&
     !showSavedAccountChooser &&
     (!focusedSignIn || focusedStep === 'provider') &&
     canAutoStartProvider({

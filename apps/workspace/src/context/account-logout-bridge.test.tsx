@@ -16,6 +16,10 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { createBridgePageRoute } from '@tuturuuu/start-bridge/start/page-route';
+import { type AbstractIntlMessages, NextIntlClientProvider } from 'next-intl';
+import en from '../../messages/en.json';
+import viMessages from '../../messages/vi.json';
+import { getPublicClientMessages } from '../i18n/client-messages';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AccountSwitcherProvider,
@@ -132,7 +136,15 @@ async function mountPage(
     routeTree: root.addChildren([route]),
     history: createMemoryHistory({ initialEntries: ['/personal'] }),
   });
-  render(<RouterProvider router={router} />);
+  render(
+    <NextIntlClientProvider
+      locale="en"
+      timeZone="UTC"
+      messages={getPublicClientMessages(en) as AbstractIntlMessages}
+    >
+      <RouterProvider router={router} />
+    </NextIntlClientProvider>
+  );
   const button = await screen.findByRole('button', { name: 'Log out' });
   const page = screen.getByRole('main');
   fireEvent.click(button);
@@ -240,5 +252,25 @@ describe('Workspace logout inside a private bridge page', () => {
     expect(reload).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+it.each([
+  ['en', en],
+  ['vi', viMessages],
+] as const)('ships the recovery actions to the %s root shell', (_, catalog) => {
+  const {
+    logout_all,
+    logout_all_confirm,
+    logout_all_error,
+    logout_all_retry,
+    please_wait,
+  } = catalog.account_switcher;
+  expect(getPublicClientMessages(catalog).account_switcher).toEqual({
+    logout_all,
+    logout_all_confirm,
+    logout_all_error,
+    logout_all_retry,
+    please_wait,
   });
 });

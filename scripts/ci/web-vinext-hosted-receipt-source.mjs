@@ -89,5 +89,21 @@ export function receiptSource(
     }
     return runs.get(runId);
   }
-  return { load, loadSeals, restored };
+  /** A listed run that GitHub shows as ended without success. */
+  async function interrupted(runId) {
+    assert.ok(
+      RUN_ID.test(runId) && runId !== String(currentRunId),
+      SECRET_SOURCE
+    );
+    const run = gh(['api', `repos/tutur3u/platform/actions/runs/${runId}`]);
+    assert.ok(
+      trustedPublishRun(run) &&
+        String(run.id) === runId &&
+        run.run_attempt === 1 &&
+        ['failure', 'cancelled', 'timed_out'].includes(run.conclusion),
+      SECRET_SOURCE
+    );
+    return run;
+  }
+  return { load, loadSeals, restored, interrupted };
 }

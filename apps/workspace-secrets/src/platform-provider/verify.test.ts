@@ -24,7 +24,7 @@ it.each([
       async (url: string | URL | Request, init?: RequestInit) => {
         expect(new URL(String(url)).hostname).toBe(host);
         expect(new Headers(init?.headers).get(header)).toBe(expected);
-        expect(init?.redirect).toBe('error');
+        expect(init?.redirect).toBe('manual');
         return new Response(null, { status: 401 });
       }
     );
@@ -71,6 +71,19 @@ it('rejects credentials with a supplied OAuth endpoint', () => {
   ).toBeNull();
 });
 
+it('refuses a redirected credential check', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(Response.redirect('https://elsewhere.invalid', 307));
+  expect(
+    await verifyProviderCredential(
+      { provider: 'openai', apiKey: 'fixture-value' },
+      { fetch }
+    )
+  ).toBe('unavailable');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0]?.[1]?.redirect).toBe('manual');
+});
 it('reports provider errors without returning their content', async () => {
   await expect(
     verifyProviderCredential(
@@ -97,7 +110,7 @@ it('verifies Vertex through the pinned token exchange and selected Google region
 
   const [oauthUrl, oauthRequest] = fetch.mock.calls[0]!;
   expect(oauthUrl).toBe('https://oauth2.googleapis.com/token');
-  expect(oauthRequest?.redirect).toBe('error');
+  expect(oauthRequest?.redirect).toBe('manual');
   const form = oauthRequest?.body as URLSearchParams;
   const encodedClaims = form.get('assertion')?.split('.')[1];
   expect(form.get('grant_type')).toBe(
@@ -118,7 +131,7 @@ it('verifies Vertex through the pinned token exchange and selected Google region
   expect(new Headers(vertexRequest?.headers).get('authorization')).toBe(
     'Bearer fixture-access'
   );
-  expect(vertexRequest?.redirect).toBe('error');
+  expect(vertexRequest?.redirect).toBe('manual');
 });
 
 it.each([

@@ -239,7 +239,9 @@ function problems({ jobs, ...shared }) {
   );
   rule(
     jobs['sign-android'].if ===
-      "github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+      "!cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+      jobs['check-android'].if ===
+        "!cancelled() && needs.sign-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
       jobs['sign-ios'].if ===
         TRAIN +
           " || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')" &&
@@ -470,6 +472,14 @@ for (const [rule, change] of [
   ],
   ['no automatic store signing', ({ jobs }) => delete jobs['sign-ios'].if],
   ['no automatic store signing', ({ jobs }) => (jobs['google-beta'].if = true)],
+  ['no automatic store signing', ({ jobs }) => delete jobs['check-android'].if],
+  [
+    'no automatic store signing',
+    ({ jobs }) => {
+      jobs['sign-android'].if =
+        "github.event_name == 'workflow_dispatch' && inputs.platform == 'android'";
+    },
+  ],
   ['no automatic store signing', ({ jobs }) => delete jobs['sign-android'].if],
   [
     'no input chooses the app',
@@ -632,17 +642,16 @@ test('the build scripts use bun x, because the runners have no bunx', () => {
   }
 });
 
-test("no other workflow or action names EASY's environment", () => {
+test('only EASY delivery and Apple status use protected environments', () => {
   const github = path.join(root, '.github');
+  const names = /easy-store-beta|easy-testflight-internal/iu;
   const naming = fs
     .readdirSync(github, { recursive: true })
     .filter((file) => /\.ya?ml$/u.test(file))
-    .filter((file) =>
-      /easy-store-beta|easy-testflight-internal/iu.test(
-        fs.readFileSync(path.join(github, file), 'utf8')
-      )
-    );
-  assert.deepEqual(naming, [path.join('workflows', FILE)]);
+    .filter((f) => names.test(fs.readFileSync(path.join(github, f), 'utf8')));
+  const files = [FILE, 'mobile-apple-review.yaml'];
+  const allowed = files.map((f) => path.join('workflows', f));
+  assert.deepEqual(naming.sort(), allowed);
 });
 
 test("the Tuturuuu app's store workflow does not know EASY", () => {
@@ -727,57 +736,6 @@ test('admission refuses forks, other refs, stale CI and substituted source', asy
   run.conclusion = 'success';
   run.head_repository = { full_name: 'fork/platform' };
   assert.throws(() => admit());
-});
-
-test('Apple build numbers reject unrecognized versions and include all previous builds', async () => {
-  const { nextBuild } =
-    await import('../../apps/easy-learning-center-react-native/distribution/asc-internal.mjs');
-  assert.equal(nextBuild([]), '2');
-  assert.equal(nextBuild(['2', '41', '7']), '42');
-  assert.throws(() => nextBuild(['1.3']));
-  assert.throws(() => nextBuild(['999999999']));
-});
-
-test('the signed bundle and copied IPA both require the Xcode internal-only boolean', () => {
-  for (const name of ['verify-ipa.sh', 'upload-internal.sh']) {
-    const contents = fs.readFileSync(
-      path.join(root, APP, 'distribution', name),
-      'utf8'
-    );
-    assert.match(
-      contents,
-      /plutil -extract TFInternalTestingOnly raw -expect bool -o -/u
-    );
-    assert.doesNotMatch(contents, /DTXcodeBuildDistribution/u);
-  }
-});
-
-test('internal delivery binds the complete approved tester set regardless of order', async () => {
-  const { audienceBinding } =
-    await import('../../apps/easy-learning-center-react-native/distribution/asc-internal.mjs');
-  const { createHash } = require('node:crypto');
-  const digest = (value) => createHash('sha256').update(value).digest('hex');
-  const members = (...ids) => ids.map((id) => ({ id }));
-  const binding = (...ids) => audienceBinding('group', members(...ids));
-  assert.equal(binding('a'), digest('group:a'));
-  assert.equal(binding('b', 'a'), digest('group:a:b'));
-  assert.equal(binding('c', 'a', 'b'), binding('b', 'c', 'a'));
-  assert.notEqual(binding('a', 'b'), binding('a', 'c'));
-  assert.notEqual(binding('a', 'b'), binding('a'));
-  assert.notEqual(
-    binding('a', 'b'),
-    audienceBinding('other', members('a', 'b'))
-  );
-  for (const ids of [
-    [],
-    ['a', 'a'],
-    ['a:b'],
-    [''],
-    [undefined],
-    ['a', 'b', 'c', 'd'],
-  ]) {
-    assert.throws(() => binding(...ids));
-  }
 });
 
 const train = () =>

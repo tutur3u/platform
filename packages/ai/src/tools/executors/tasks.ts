@@ -25,6 +25,7 @@ function getTaskScopePredicate(taskScope: TaskScope) {
   } as const;
 }
 
+export { executeDeleteBoard, executeDeleteTaskList } from './task-trash';
 export { executeGetMyTasks } from './my-tasks';
 export { executeCreateTask } from './task-create';
 
@@ -236,6 +237,7 @@ export async function executeListBoards(
   const { data, error } = await ctx.supabase
     .from('workspace_boards')
     .select('id, name, created_at')
+    .is('deleted_at', null)
     .eq('ws_id', getWorkspaceContextWorkspaceId(ctx))
     .order('created_at', { ascending: true });
 
@@ -290,22 +292,6 @@ export async function executeUpdateBoard(
 
   if (error) return { error: error.message };
   return { success: true, message: `Board ${boardId} updated` };
-}
-
-export async function executeDeleteBoard(
-  args: Record<string, unknown>,
-  ctx: MiraToolContext
-) {
-  const boardId = args.boardId as string;
-
-  const { error } = await ctx.supabase
-    .from('workspace_boards')
-    .delete()
-    .eq('id', boardId)
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
-
-  if (error) return { error: error.message };
-  return { success: true, message: `Board ${boardId} deleted` };
 }
 
 export async function executeListTaskLists(
@@ -400,31 +386,6 @@ export async function executeUpdateTaskList(
 
   if (error) return { error: error.message };
   return { success: true, message: `List ${listId} updated` };
-}
-
-export async function executeDeleteTaskList(
-  args: Record<string, unknown>,
-  ctx: MiraToolContext
-) {
-  const listId = args.listId as string;
-
-  try {
-    if (!(await hasTaskListAccess(ctx, listId))) {
-      return { error: 'List not found in current workspace' };
-    }
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : 'List lookup failed',
-    };
-  }
-
-  const { error } = await ctx.supabase
-    .from('task_lists')
-    .delete()
-    .eq('id', listId);
-
-  if (error) return { error: error.message };
-  return { success: true, message: `List ${listId} deleted` };
 }
 
 export async function executeListTaskLabels(
@@ -813,6 +774,7 @@ async function resolveDefaultBoardAndList(
     .from('workspace_boards')
     .select('id')
     .eq('ws_id', wsId)
+    .is('deleted_at', null)
     .limit(1)
     .single();
 
@@ -832,6 +794,7 @@ async function resolveDefaultBoardAndList(
     .select('id')
     .eq('board_id', board.id)
     .eq('archived', false)
+    .eq('deleted', false)
     .order('created_at', { ascending: true })
     .limit(1)
     .single();

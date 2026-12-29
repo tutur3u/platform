@@ -45,6 +45,7 @@ export function accountServices(
     keys &&
     startVal(join(app.getPath('userData'), 'val.json'), changed, keys, {
       localPath: join(app.getPath('userData'), 'val-signed-out.json'),
+      isKeyless: baseOptions?.isKeyless,
       onRetry: () => retrySignIn?.(),
     });
   let expiry = Number.NaN;
