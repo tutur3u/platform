@@ -25,10 +25,9 @@ final class AccountCheckTests: XCTestCase {
     // The second person has to come within a minute.
     readUntilSettled("first", seconds: 2)
 
-    press("openAccount")
-    press("signOutItem")
-    press("confirmSignOut")
-    XCTAssertTrue(element("emailField").waitForExistence(timeout: 30))
+    press("openAccount", until: "signOutItem")
+    press("signOutItem", until: "confirmSignOut")
+    press("confirmSignOut", until: "emailField")
     report("second")
     signIn("mountain@example.invalid")
     readUntilSettled("second")
@@ -43,31 +42,43 @@ final class AccountCheckTests: XCTestCase {
     app.descendants(matching: .any).matching(identifier: id).firstMatch
   }
 
-  /// iOS may offer to save the made-up password on top of the app.
+  /// iOS offers to save the made-up password at any time after a sign-in. The
+  /// offer hides the app from the test and takes the next tap.
   func closePasswordOffer() {
-    for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
-      let button = owner.buttons["Not Now"].firstMatch
-      if button.exists { button.tap() }
-    }
+    let button = app.buttons["Not Now"].firstMatch
+    if button.exists { button.tap() }
   }
 
-  func press(_ id: String) {
+  /// Presses again while `next` is missing, because an offer that appears in
+  /// that moment swallows the tap.
+  func press(_ id: String, until next: String? = nil) {
     let target = element(id)
-    // Waiting takes at least a second, even for something that is there.
-    XCTAssertTrue(target.exists || target.waitForExistence(timeout: 60), "\(id) is missing")
-    if !target.isHittable { closePasswordOffer() }
-    if !target.isHittable { app.swipeUp() }
-    target.tap()
+    let limit = Date().addingTimeInterval(60)
+    while Date() < limit {
+      closePasswordOffer()
+      if let next, element(next).exists { return }
+      if target.exists, target.isHittable {
+        target.tap()
+        guard let next else { return }
+        let patience = Date().addingTimeInterval(3)
+        while Date() < patience {
+          if element(next).exists { return }
+          Thread.sleep(forTimeInterval: 0.1)
+        }
+      }
+      Thread.sleep(forTimeInterval: 0.1)
+    }
+    XCTFail("\(id) could not be pressed" + (next.map { ", or \($0) did not follow" } ?? ""))
   }
 
   func type(_ text: String, into id: String) {
-    press(id)
     let field = element(id)
     let keyboard = app.keyboards.firstMatch
-    _ = keyboard.exists || keyboard.waitForExistence(timeout: 10)
     // The simulator can lose letters while its keyboard opens. A password
     // field shows one dot for each letter.
     for _ in 1...3 {
+      press(id)
+      _ = keyboard.exists || keyboard.waitForExistence(timeout: 10)
       field.typeText(text)
       let shown = field.value as? String ?? ""
       if shown == text || (id == "passwordField" && shown.count == text.count) { return }
@@ -97,7 +108,7 @@ final class AccountCheckTests: XCTestCase {
 
   /// Reads several times a second until a list shows, whoever it belongs to,
   /// and for some more seconds. iOS's offer to save the password hides the app
-  /// from the test, so it is closed as soon as it appears.
+  /// from the test, so it is closed whenever it appears.
   func readUntilSettled(_ phase: String, seconds: TimeInterval = 5) {
     let limit = Date().addingTimeInterval(90)
     var settled: Date?
@@ -105,6 +116,8 @@ final class AccountCheckTests: XCTestCase {
       let text = read(phase)
       if text.contains("Save Password?") {
         closePasswordOffer()
+        // The last reading has to show the app again.
+        if settled != nil { settled = Date().addingTimeInterval(seconds) }
       } else if settled == nil, text.contains("Zebra plan") || text.contains("Mountain plan") {
         settled = Date().addingTimeInterval(seconds)
       }
