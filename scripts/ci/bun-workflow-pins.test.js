@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { readWorkflow } = require('./workflow-yaml-test-helper');
 const { repoRoot } = require('./workflow-config-test-helpers.js');
 
 test('workflows use the repo Bun setup and install retry helpers', () => {
@@ -45,8 +46,26 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
       `${workflowFile} must use "bun x" because the local Bun setup action only installs the bun binary`
     );
 
-    for (const [, pin] of workflow.matchAll(/^\s*bun-version:\s*(\S+)/gm)) {
-      assert.equal(pin, bunVersion, workflowFile);
+    const coordinator = workflowFile === 'deploy-coordinator-cloudflare.yaml';
+    const versions = [...workflow.matchAll(/^\s*bun-version:\s*(\S+)/gm)];
+    if (coordinator) {
+      assert.equal(versions.length, 2);
+      const { jobs } = readWorkflow(workflowFile);
+      const pins = Object.entries(jobs).flatMap(([name, job]) =>
+        (job.steps ?? [])
+          .filter(
+            (step) => step.uses === './.github/actions/setup-bun-with-retry'
+          )
+          .map((step) => [name, step.with['bun-version']])
+      );
+      assert.deepEqual(pins, [
+        ['validate', `\${{ steps.selected.outputs.bun || '${bunVersion}' }}`],
+        ['deploy', '${{ steps.selected.outputs.bun }}'],
+      ]);
+    } else {
+      for (const [, pin] of versions) {
+        assert.equal(pin, bunVersion, workflowFile);
+      }
     }
     const publicBuild =
       workflowFile === 'desktop-nightly-release.yaml'
@@ -75,6 +94,7 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
           workflow.indexOf('./.github/actions/setup-bun-with-retry'),
         `${workflowFile} must checkout the repo before using the local Bun setup action`
       );
+      if (coordinator) continue;
       assert.match(
         workflow,
         new RegExp(`bun-version: ${bunVersion.replaceAll('.', '\\.')}`),

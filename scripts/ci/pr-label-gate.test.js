@@ -75,7 +75,8 @@ const PROTECTED_TRIGGERS = {
   'desktop-canary-rehearsal.yaml': '44136fa355b3678a',
   // Push paths include packages/edufest-ops; other protected trigger fields stay fixed.
   'cron-control-cloudflare.yaml': 'ca58363e3f7ebf84',
-  'deploy-coordinator-cloudflare.yaml': '74b9141acabec63e',
+  // Emergency recovery names the released commit separately from the run.
+  'deploy-coordinator-cloudflare.yaml': 'b81b18482f33c3d6',
   'desktop-beta.yaml': '895c7f304c8900a7',
   'devbox-control-cloudflare.yaml': '4abd0fecf963090f',
   'discord-python-ci.yml': 'df10679b45d420bb',
@@ -180,7 +181,10 @@ const EXTRA_PROTECTED_INPUTS = {
   'contacts-cloudflare.yaml': ['scripts/ci/contacts-native-artifact.test.py'],
   'coordination-cloudflare.yaml': PUBLICATION_INPUTS,
   'cron-control-cloudflare.yaml': PUBLICATION_INPUTS,
-  'deploy-coordinator-cloudflare.yaml': PUBLICATION_INPUTS,
+  'deploy-coordinator-cloudflare.yaml': [
+    ...PUBLICATION_INPUTS,
+    'scripts/ci/coordinator-source.mjs',
+  ],
   'devbox-control-cloudflare.yaml': PUBLICATION_INPUTS,
   'external-internal-packages.yaml': [
     'scripts/turbo-local.js',
