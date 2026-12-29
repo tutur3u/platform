@@ -110,6 +110,14 @@ const CONTRACT_TESTS = [
     ],
   },
   {
+    file: 'scripts/mobile-request-check/request-check.test.mjs',
+    inputs: [
+      /^\.github\/workflows\/mobile-request-check\.yaml$/,
+      /^apps\/mobile-react-native\/(?:distribution\/|app\.config\.ts$|index\.[^/]+$|src\/data\/request\.ts$)/,
+      /^scripts\/mobile-request-check\//,
+    ],
+  },
+  {
     file: 'scripts/mobile-deployment/react-native-store.test.mjs',
     inputs: [
       /^scripts\/mobile-deployment\/(?:react-native-store|react-native-receipt|react-native-internal|play-beta|verify-store|build-test-notes)\.mjs$/,

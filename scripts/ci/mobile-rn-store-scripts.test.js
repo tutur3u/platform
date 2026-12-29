@@ -140,6 +140,15 @@ test('the finished bundle must contain sign-in and not the sample preview', () =
     () => check(`${SIGN_IN} TUTURUUU_SAMPLE_PREVIEW_V1`),
     /sample preview/
   );
+  // The request check belongs in neither app.
+  for (const [content, flavor] of [
+    [SIGN_IN, 'production'],
+    ['TUTURUUU_SAMPLE_PREVIEW_V1', 'development'],
+  ])
+    assert.throws(
+      () => check(`${content} TUTURUUU_REQUEST_CHECK_V1`, flavor),
+      /request check/
+    );
   // The test app is the other way round.
   check('TUTURUUU_SAMPLE_PREVIEW_V1', 'development');
   assert.throws(() => check(SIGN_IN, 'development'), /no sample preview/);

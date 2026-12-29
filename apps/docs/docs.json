@@ -381,6 +381,7 @@
                   "build/devops/research-cutover",
                   "build/devops/web-cloudflare-migration",
                   "build/devops/mobile-store-deployment",
+                  "build/devops/mobile-request-check",
                   "build/devops/easy-parent-app-release",
                   "build/devops/mobile-store-screenshots",
                   "build/devops/roadmap-previews",

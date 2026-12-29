@@ -6,5 +6,12 @@
     "resolveJsonModule": true,
     "types": ["jest", "node", "react-native"]
   },
-  "include": ["index.tsx", "index.preview.tsx", "app.config.ts", "src", "test"]
+  "include": [
+    "index.tsx",
+    "index.preview.tsx",
+    "index.request-check.tsx",
+    "app.config.ts",
+    "src",
+    "test"
+  ]
 }

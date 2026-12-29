@@ -151,8 +151,9 @@ still belong to it at each check, and have its release checks green. A run
 started while those checks are running waits up to 45 minutes for them.
 
 After a failed or interrupted run, choose **Re-run all jobs**, or dispatch again.
-If compiling had succeeded, **Re-run failed jobs** stops with "Rerun all jobs",
-because the compiled file of the earlier attempt is deleted. Nothing depends on that file: the ledger returns
+If compiling had succeeded, **Re-run failed jobs** stops with "Re-run all jobs",
+because the compiled file of the earlier attempt is deleted. Nothing depends on
+that file: the ledger returns
 the same number for the same commit, and a build the store already holds under
 that number is confirmed and assigned but not uploaded again.
 
@@ -169,8 +170,9 @@ The delivery job installs no package and runs no package code. It checks the
 identity, version, servers, permissions and rights against the reviewed values.
 The finished JavaScript must contain the sign-in request and must not contain
 the marker of the sample preview. Preview builds start from
-`index.preview.tsx` through `ENTRY_FILE` and must contain that marker. On iPhone it also refuses, before using the key, a profile
-that has expired, is not an App Store profile, or belongs to another app or
+`index.preview.tsx` through `ENTRY_FILE` and must contain that marker. Neither
+may contain the marker of the [request check](/build/devops/mobile-request-check).
+On iPhone it also refuses, before using the key, a profile that has expired, is not an App Store profile, or belongs to another app or
 certificate. The app signs with fewer rights than the profile grants. Add a
 right to `check-app-rights.js` only together with the feature that uses it.
 

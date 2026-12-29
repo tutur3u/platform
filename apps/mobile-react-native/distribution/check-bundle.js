@@ -10,6 +10,8 @@ const { readFileSync } = require('node:fs');
 
 const SIGN_IN = '/api/v1/auth/password-login';
 const SAMPLE_PREVIEW = 'TUTURUUU_SAMPLE_PREVIEW_V1';
+// index.request-check.tsx talks to a server on the test machine.
+const REQUEST_CHECK = 'TUTURUUU_REQUEST_CHECK_V1';
 // Anyone can download the app and the build artifacts.
 const PRIVATE_VALUES = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\\nr]*[A-Za-z0-9+/=]{40}/,
@@ -23,6 +25,10 @@ function checkBundle(content, flavor) {
   // Messages never repeat what was found.
   for (const pattern of PRIVATE_VALUES)
     assert(!pattern.test(text), 'The bundle contains a private value');
+  assert(
+    !text.includes(REQUEST_CHECK),
+    'The bundle contains the request check'
+  );
   if (flavor === 'development') {
     assert(text.includes(SAMPLE_PREVIEW), 'The bundle has no sample preview');
     return;

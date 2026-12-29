@@ -1,0 +1,70 @@
+name: Mobile Request Check
+
+# Proves on an emulator and a simulator that the React Native app's requests never
+# reuse one account's answer for another and leave no answer on the phone. It uses no
+# secrets, no account and no production service, and keeps no app file.
+on:
+  workflow_dispatch:
+    inputs:
+      without_protection:
+        description: Remove the app's protection first, so that the check must fail
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-request-check-${{ github.sha }}-${{ inputs.without_protection }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Remove the protection on purpose
+        if: inputs.without_protection
+        working-directory: apps/mobile-react-native
+        run: node ../../scripts/mobile-request-check/remove-protection.mjs
+      - name: Compile the check
+        working-directory: apps/mobile-react-native
+        run: |
+          bash ../../scripts/mobile-request-check/build.sh android "$RUNNER_TEMP/request-check"
+          # Room for the emulator.
+          rm -rf android
+      - name: Start the emulator
+        run: bash scripts/mobile-upgrade/start-emulator.sh
+      - name: Sign the check with a throwaway key
+        run: bash scripts/mobile-upgrade/make-installable.sh "$RUNNER_TEMP/request-check/app.aab" "$RUNNER_TEMP/request-check/apks"
+      - name: Run the check
+        run: timeout 900 node scripts/mobile-request-check/run.mjs android "$RUNNER_TEMP/request-check/apks"
+
+  ios:
+    name: iPhone simulator
+    runs-on: xcode-27
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
+      - uses: ./.github/actions/select-xcode-ios-sdk
+      - name: Remove the protection on purpose
+        if: inputs.without_protection
+        working-directory: apps/mobile-react-native
+        run: node ../../scripts/mobile-request-check/remove-protection.mjs
+      - name: Compile the check
+        working-directory: apps/mobile-react-native
+        run: bash ../../scripts/mobile-request-check/build.sh ios "$RUNNER_TEMP/request-check"
+      - name: Run the check
+        run: node scripts/mobile-request-check/run.mjs ios "$RUNNER_TEMP/request-check/check.app"

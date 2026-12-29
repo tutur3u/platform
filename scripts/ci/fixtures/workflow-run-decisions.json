@@ -120,6 +120,7 @@
   "mobile-e2e-framework-report-only.yaml": ["path-filters"],
   "mobile-golden-refresh.yaml": ["always"],
   "mobile-internal.yaml": ["always"],
+  "mobile-request-check.yaml": ["always"],
   "mobile-store-release-trigger.yaml": ["always"],
   "mobile-testflight-review-queue.yaml": ["always"],
   "mobile.yaml": ["path-filters"],
