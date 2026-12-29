@@ -384,6 +384,7 @@
                   "build/devops/mobile-store-deployment",
                   "build/devops/mobile-account-check",
                   "build/devops/mobile-request-check",
+                  "build/devops/mobile-upgrade-test",
                   "build/devops/easy-parent-app-release",
                   "build/devops/mobile-store-screenshots",
                   "build/devops/roadmap-previews",

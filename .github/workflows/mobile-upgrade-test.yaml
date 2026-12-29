@@ -1,0 +1,183 @@
+name: Mobile Upgrade Test
+
+# Replaces the released Flutter app with the React Native app on an emulator
+# and checks that nothing Flutter stored is changed or lost. It publishes
+# nothing and uses no secrets, no account and no production service.
+on:
+  workflow_dispatch:
+    inputs:
+      flutter_run:
+        description: Run with the released Flutter bundle (the default expires on 1 January 2027)
+        default: "50238458697"
+        type: string
+      flutter_artifact:
+        description: Artifact name of that bundle
+        default: android-production-aab
+        type: string
+      flutter_sha256:
+        description: SHA-256 of that bundle
+        default: 5fa62a205601bf786dabc8a9897f434e4d0139b2e44f966a497742af48909456
+        type: string
+      next_flutter_run:
+        description: Run with a higher-numbered Flutter bundle (empty compiles main)
+        default: ""
+        type: string
+      next_flutter_artifact:
+        description: Artifact name of that bundle
+        default: next-flutter-bundle
+        type: string
+      change_one_byte:
+        description: Damage one stored byte, so that the test must fail
+        default: false
+        type: boolean
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: mobile-upgrade-test-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_RUN: ${{ inputs.flutter_run }}
+  FLUTTER_ARTIFACT: ${{ inputs.flutter_artifact }}
+  FLUTTER_SHA256: ${{ inputs.flutter_sha256 }}
+  # Only for this test. Each app must have a higher number than the last one.
+  REACT_NATIVE_NUMBER: "1000146"
+  NEXT_FLUTTER_NUMBER: "1000246"
+
+jobs:
+  released-bundle:
+    name: Find the released Flutter bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Before the other jobs, so that an expired bundle costs no builds.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/mobile-upgrade/check-released-bundle.sh "$GITHUB_REPOSITORY" "$FLUTTER_RUN" "$FLUTTER_ARTIFACT"
+
+  next-flutter:
+    name: Compile Flutter from main with a higher number
+    needs: released-bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: git rev-parse HEAD HEAD:apps/mobile
+      - name: Download the chosen bundle
+        if: inputs.next_flutter_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.next_flutter_artifact }}
+          run-id: ${{ inputs.next_flutter_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/bundle
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        if: inputs.next_flutter_run == ''
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: ./.github/actions/setup-flutter-with-cache
+        if: inputs.next_flutter_run == ''
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+      - name: Compile the production app with placeholder settings
+        if: inputs.next_flutter_run == ''
+        env:
+          MOBILE_DART_DEFINE_FILE: .env.github
+        run: |
+          set -euo pipefail
+          # Names under .invalid never resolve, so this app reaches no service.
+          cat > apps/mobile/.env.github <<'SETTINGS'
+          NEXT_PUBLIC_SUPABASE_URL=https://supabase.upgrade-test.invalid
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=placeholder
+          API_BASE_URL=https://upgrade-test.invalid
+          TURNSTILE_BASE_URL=https://upgrade-test.invalid
+          TURNSTILE_SITE_KEY=placeholder
+          SETTINGS
+          mkdir -p apps/mobile/android/app/src/production
+          jq '.client[0].client_info.android_client_info.package_name = "com.tuturuuu.app.mobile"
+            | .client[0].api_key[0].current_key = "placeholder"' \
+            apps/mobile/android/app/src/development/google-services.json \
+            > apps/mobile/android/app/src/production/google-services.json
+
+          # Signs this test file only. The store needs the real upload key.
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/throwaway.p12" ANDROID_KEYSTORE_ALIAS=throwaway
+          export ANDROID_KEYSTORE_PASSWORD="$password" ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD="$password"
+          keytool -genkeypair -keystore "$ANDROID_KEYSTORE_PATH" -storetype PKCS12 \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD -alias throwaway -keyalg RSA -keysize 2048 \
+            -validity 2 -dname 'CN=Mobile upgrade test'
+
+          (cd apps/mobile && flutter pub get)
+          node scripts/mobile-build-android.js --build-name=0.27.999 --build-number="$NEXT_FLUTTER_NUMBER"
+          mkdir -p "$RUNNER_TEMP/bundle"
+          cp apps/mobile/build/app/outputs/bundle/productionRelease/app-production-release.aab "$RUNNER_TEMP/bundle/next-flutter.aab"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: next-flutter-bundle
+          path: ${{ runner.temp }}/bundle/*.aab
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+  released-flutter:
+    name: Released Flutter app alone
+    needs: released-bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/mobile-upgrade-run
+        with:
+          flutter-run: ${{ env.FLUTTER_RUN }}
+          flutter-artifact: ${{ env.FLUTTER_ARTIFACT }}
+          flutter-sha256: ${{ env.FLUTTER_SHA256 }}
+          change-one-byte: ${{ inputs.change_one_byte }}
+          evidence: released-flutter
+          token: ${{ github.token }}
+
+  way-back:
+    name: Flutter to React Native and back (sign out ${{ matrix.sign-out }})
+    needs: next-flutter
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        sign-out: [false, true]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      # Each job compiles the store app itself, because anyone signed in can
+      # download an artifact of this repository.
+      - name: Compile the React Native app
+        run: bash scripts/mobile-upgrade/build-react-native.sh "$REACT_NATIVE_NUMBER" "$RUNNER_TEMP/bundles/react-native"
+      - uses: ./.github/actions/mobile-upgrade-run
+        with:
+          flutter-run: ${{ env.FLUTTER_RUN }}
+          flutter-artifact: ${{ env.FLUTTER_ARTIFACT }}
+          flutter-sha256: ${{ env.FLUTTER_SHA256 }}
+          react-native: true
+          sign-out: ${{ matrix.sign-out }}
+          next-flutter-artifact: next-flutter-bundle
+          evidence: way-back-sign-out-${{ matrix.sign-out }}
+          token: ${{ github.token }}

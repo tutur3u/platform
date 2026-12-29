@@ -127,6 +127,14 @@ const CONTRACT_TESTS = [
     ],
   },
   {
+    file: 'scripts/mobile-upgrade/mobile-upgrade.test.mjs',
+    inputs: [
+      /^\.github\/(?:workflows\/mobile-upgrade-test\.yaml|actions\/mobile-upgrade-run\/action\.yml)$/,
+      /^apps\/mobile-react-native\/src\/flutter-upgrade\/hive-reader\.ts$/,
+      /^scripts\/mobile-upgrade\//,
+    ],
+  },
+  {
     file: 'scripts/mobile-deployment/react-native-store.test.mjs',
     inputs: [
       /^scripts\/mobile-deployment\/(?:react-native-store|react-native-receipt|react-native-internal|play-beta|verify-store|build-test-notes)\.mjs$/,
