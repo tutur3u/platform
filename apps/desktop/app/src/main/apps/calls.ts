@@ -2,6 +2,7 @@ import type { AppsCall, AppsState } from '../../shared/apps/calls.ts';
 import {
   type AppId,
   isAppId,
+  isNotOnline,
   isOnlyHere,
   isPartId,
   needsOf,
@@ -86,7 +87,7 @@ export const isAppsCall = (name: unknown): name is AppsCall =>
 
 /** Opens an app from the bar, the menu or a page, the same way everywhere. */
 export function openAppIn(window: AppsWindow, app: OpenId): void {
-  if (app === 'habits') {
+  if (isAppId(app) && isNotOnline(app)) {
     if (window.isSignedIn() === null || !window.own().includes(app))
       throw new AppsRefused();
     return window.showHere(app);
@@ -118,7 +119,7 @@ export function openAppIn(window: AppsWindow, app: OpenId): void {
 export function createAppsCalls(window: AppsWindow, pins: PinFile) {
   const visiblePin = (app: AppId) =>
     isAvailable(app) &&
-    ((app !== 'lumen' && app !== 'habits') || window.own().includes(app));
+    ((app !== 'lumen' && !isNotOnline(app)) || window.own().includes(app));
   const side = (): Side => {
     if (window.isSignedIn() === null) throw new AppsRefused();
     // The apps that the sidebar shows now, and not those of the other place.

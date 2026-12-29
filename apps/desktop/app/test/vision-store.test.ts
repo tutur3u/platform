@@ -1,0 +1,277 @@
+import assert from 'node:assert/strict';
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { Changed } from '../src/main/this-mac/apps/entries.ts';
+import { setMeta } from '../src/main/this-mac/database.ts';
+import { NotAllowed } from '../src/main/this-mac/fields.ts';
+import type { VisionStore } from '../src/main/vision/store.ts';
+import type { Vision } from '../src/main/vision/vision.ts';
+import { snapshot, temporary } from './this-mac-help.ts';
+import { boards, goal, photo, picture, textOf, uuid } from './vision-help.ts';
+
+const A = uuid(100);
+const B = uuid(101);
+const refusedAt = (field: string) => (error: unknown) =>
+  error instanceof NotAllowed && error.field === field;
+const photosIn = (store: VisionStore) =>
+  store.db.prepare('SELECT id FROM photos ORDER BY id').pluck().all();
+/** The one folder with the database, its key and its copies. */
+const placeIn = (root: string) => {
+  const [id = ''] = readdirSync(join(root, 'places'));
+  return join(root, 'places', id);
+};
+async function withBoard(t: TestContext) {
+  const all = boards(t);
+  const vision = all.start();
+  const store = await vision.storeToWrite();
+  store.add(A, { title: 'My year', content: textOf(goal(1)) });
+  return { ...all, vision, store };
+}
+const reopened = async (vision: Vision) => {
+  assert.deepEqual(await vision.state(), { is: 'ready' });
+  return vision.store as VisionStore;
+};
+
+test('looking makes no file, and the first board makes one that is closed to others', async (t) => {
+  const { root, start } = boards(t);
+  const vision = start();
+  assert.deepEqual(await vision.state(), { is: 'ready' });
+  assert.equal(vision.store, null);
+  assert.equal(existsSync(root), false);
+  const store = await vision.storeToWrite();
+  const { id } = store.addPhoto(photo('FINDME-PHOTO'));
+  store.add(A, {
+    title: 'FINDME-TITLE',
+    content: textOf(goal(1, { title: 'FINDME-GOAL' }), picture(2, id)),
+  });
+  // While it is open, too: the log holds what was written last.
+  for (const name of Object.keys(snapshot(root))) {
+    const path = join(root, name);
+    assert.ok(!readFileSync(path).includes('FINDME'), name);
+    assert.equal(statSync(path).mode & 0o077, 0, name);
+  }
+});
+
+test('boards and photos are there after a restart, also without a clean end', async (t) => {
+  const { start, folder, chain, vision, store } = await withBoard(t);
+  const { id } = store.addPhoto(photo('hill'));
+  const seen = store.read(A)?.changed_at ?? 0;
+  store.change(A, { content: textOf(goal(1), picture(2, id)) }, seen);
+  const before = store.read(A);
+  vision.close();
+  const second = await reopened(start());
+  assert.deepEqual(second.read(A), before);
+  assert.deepEqual(second.photos([id, uuid(7)]), [
+    { id, data: photo('hill').toString('base64') },
+  ]);
+  // The app dies in the middle of a change: nothing of it was promised.
+  second.db.exec('BEGIN');
+  second.db.prepare('UPDATE boards SET title = ?').run('Half');
+  const left = temporary(t);
+  cpSync(folder, left, { recursive: true });
+  second.db.exec('ROLLBACK');
+  const third = await reopened(boards(t, left, chain).start());
+  assert.deepEqual(third.read(A), before);
+});
+
+test('a full disk refuses the change and keeps the last good state', async (t) => {
+  const { start, vision, store } = await withBoard(t);
+  const pages = store.db.pragma('page_count', { simple: true });
+  store.db.pragma(`max_page_count = ${pages}`);
+  const full = (error: unknown) =>
+    (error as { code?: string }).code === 'SQLITE_FULL';
+  assert.throws(() => store.addPhoto(photo('x'.repeat(300_000))), full);
+  assert.equal(store.read(A)?.title, 'My year');
+  assert.deepEqual(photosIn(store), []);
+  vision.close();
+  assert.equal((await reopened(start())).read(A)?.title, 'My year');
+});
+
+test('the same ID adds once, and a change needs the state that was seen', async (t) => {
+  const { store } = await withBoard(t);
+  const again = store.add(A, { title: 'Other', content: textOf() });
+  assert.equal(again.title, 'My year');
+  const { changed_at: seen } = again;
+  // The clock stands still, and the number rises all the same.
+  const next = store.change(A, { title: 'Our year' }, seen);
+  assert.ok(next.changed_at > seen);
+  assert.throws(() => store.change(A, { title: 'Late' }, seen), Changed);
+  assert.throws(() => store.change(B, { title: 'x' }, seen), refusedAt('id'));
+  assert.equal(store.read(A)?.title, 'Our year');
+  assert.throws(
+    () => store.change(A, { content: '{}' }, next.changed_at),
+    refusedAt('content')
+  );
+});
+
+test('a deleted board comes back whole, or goes for good with its own photos', async (t) => {
+  const { store } = await withBoard(t);
+  const own = store.addPhoto(photo('own')).id;
+  const both = store.addPhoto(photo('both')).id;
+  store.add(B, {
+    title: 'Trips',
+    content: textOf(picture(1, own), picture(2, both)),
+  });
+  const seen = store.read(A)?.changed_at ?? 0;
+  store.change(A, { content: textOf(picture(3, both)) }, seen);
+  const before = store.read(B);
+  assert.throws(() => store.erase(B), refusedAt('id'));
+  store.remove(B);
+  assert.deepEqual(
+    store.boards().map(({ id }) => id),
+    [A]
+  );
+  assert.deepEqual(
+    store.trash().map(({ id }) => id),
+    [B]
+  );
+  assert.throws(() => store.change(B, { title: 'x' }, 1), refusedAt('id'));
+  store.bringBack(B);
+  assert.deepEqual(store.read(B), before);
+  store.remove(B);
+  store.erase(B);
+  assert.equal(store.read(B), null);
+  assert.deepEqual(photosIn(store), [both]);
+});
+
+test('after 30 more days of use a deleted board goes by itself', async (t) => {
+  const { store, nextDay } = await withBoard(t);
+  store.add(B, { title: 'Trips', content: textOf() });
+  store.remove(B);
+  // A long holiday is no use.
+  nextDay(400);
+  for (let day = 0; day < 29; day++) {
+    store.add(uuid(200 + day), { title: '', content: textOf() });
+    nextDay();
+  }
+  assert.ok(store.read(B));
+  store.add(uuid(300), { title: '', content: textOf() });
+  assert.equal(store.read(B), null);
+});
+
+test('a photo is kept once, stays for an undo, and then goes', async (t) => {
+  const { store, nextDay } = await withBoard(t);
+  const first = store.addPhoto(photo('hill'));
+  assert.deepEqual(store.addPhoto(photo('hill')), first);
+  assert.equal(photosIn(store).length, 1);
+  const content = textOf(picture(2, first.id));
+  let seen = store.read(A)?.changed_at ?? 0;
+  seen = store.change(A, { content }, seen).changed_at;
+  nextDay(60);
+  seen = store.change(A, { title: 'Still used' }, seen).changed_at;
+  assert.equal(photosIn(store).length, 1);
+  seen = store.change(A, { content: textOf() }, seen).changed_at;
+  nextDay(6);
+  // An undo within the week finds it.
+  seen = store.change(A, { content }, seen).changed_at;
+  seen = store.change(A, { content: textOf() }, seen).changed_at;
+  nextDay(8);
+  seen = store.change(A, { title: 'Later' }, seen).changed_at;
+  assert.deepEqual(photosIn(store), []);
+  assert.throws(() => store.change(A, { content }, seen), refusedAt('photo'));
+  assert.throws(() => store.addPhoto(Buffer.from('no')), refusedAt('photo'));
+});
+
+test('a search finds words with and without their signs', async (t) => {
+  const { store } = await withBoard(t);
+  store.add(B, {
+    title: 'Đà Lạt',
+    content: textOf(goal(5, { title: 'Học bơi' })),
+  });
+  const found = (typed: string) => store.find(typed).map(({ id }) => id);
+  assert.deepEqual(found('da lat hoc'), [B]);
+  assert.deepEqual(found('BƠI'), [B]);
+  assert.deepEqual(found('goal'), [A]);
+  assert.deepEqual(found('nothing'), []);
+});
+
+test('a damaged file offers its last good copy and is moved aside', async (t) => {
+  const { root, start, nextDay, vision, store, warnings } = await withBoard(t);
+  nextDay();
+  store.change(A, { title: 'Second day' }, store.read(A)?.changed_at ?? 0);
+  vision.close();
+  assert.deepEqual(warnings, []);
+  const file = join(placeIn(root), 'mac.db');
+  const bad = readFileSync(file);
+  bad.fill(7, 0, 8192);
+  writeFileSync(file, bad);
+  const next = start();
+  const state = await next.state();
+  assert.ok(state.is === 'damaged');
+  assert.equal(state.earlier.length, 1);
+  const [copy] = state.earlier;
+  assert.equal(copy?.entries, 1);
+  await assert.rejects(next.storeToWrite());
+  await assert.rejects(next.goBack({ from: 'copy', number: 999 }));
+  assert.ok(copy);
+  assert.deepEqual(await next.goBack(copy), { is: 'ready' });
+  assert.equal(next.store?.read(A)?.title, 'My year');
+  assert.deepEqual(
+    readFileSync(join(placeIn(root), 'aside', '00000002', 'mac.db')),
+    bad
+  );
+  // Only a damaged file goes back.
+  await assert.rejects(next.goBack(copy));
+  await assert.rejects(next.startNew());
+});
+
+test('a file of a later app stays untouched, byte for byte', async (t) => {
+  const { root, start, vision, store } = await withBoard(t);
+  setMeta(store.db, 'format', 2);
+  vision.close();
+  const before = snapshot(root);
+  const next = start();
+  assert.deepEqual(await next.state(), {
+    is: 'too-new',
+    earlier: [],
+    mayStartNew: false,
+  });
+  await assert.rejects(next.storeToWrite());
+  await assert.rejects(next.startNew());
+  next.close();
+  assert.deepEqual(snapshot(root), before);
+});
+
+test('without its key nothing is lost, and empty boards may take the place', async (t) => {
+  const { root, start, vision } = await withBoard(t);
+  vision.close();
+  const place = placeIn(root);
+  const before = readFileSync(join(place, 'mac.db'));
+  for (const key of [join(place, 'mac.key'), join(place, 'copies', 'mac.key')])
+    writeFileSync(key, 'no key');
+  const next = start();
+  const state = await next.state();
+  assert.ok(state.is === 'key-damaged' && state.mayStartNew);
+  assert.deepEqual(await next.startNew(), { is: 'ready' });
+  const store = await next.storeToWrite();
+  assert.deepEqual(store.boards(), []);
+  assert.deepEqual(readFileSync(join(place, 'mac.db')), before);
+});
+
+test('a run of the app that may not open the planner opens no boards', async (t) => {
+  const { root, start } = boards(t);
+  const vision = start({ refused: async () => 'signature' });
+  assert.deepEqual(await vision.state(), { is: 'closed' });
+  await assert.rejects(vision.storeToWrite());
+  assert.equal(existsSync(root), false);
+});
+
+test('only a few copies stay, because photos make them large', async (t) => {
+  const { root, nextDay, store } = await withBoard(t);
+  for (let day = 0; day < 20; day++) {
+    nextDay();
+    store.change(A, { title: `${day}` }, store.read(A)?.changed_at ?? 0);
+  }
+  const copies = readdirSync(join(placeIn(root), 'copies'));
+  const of = (kind: string) => copies.filter((name) => name.includes(kind));
+  assert.equal(of('daily').length, 3);
+  assert.equal(of('weekly').length, 1);
+});

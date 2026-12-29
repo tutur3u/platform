@@ -1,6 +1,7 @@
 import { registerHooks } from 'node:module';
 import type { Kind } from '../src/main/pages/view.ts';
 import { type FakeContents, own, seen, session } from './fake-electron.ts';
+import { MAY } from './page-permissions.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -28,7 +29,7 @@ export const OTHERS = [
   'habits.read',
   'habits.change',
   ...['team.menu', 'team.deployments', 'team', 'team.later', 'Team.menu'],
-  ...['apps.team', 'apps.openTeam'],
+  ...['apps.team', 'apps.openTeam', ...MAY.vision.alone],
 ];
 export const KINDS = [
   ...Object.keys(TABLE),

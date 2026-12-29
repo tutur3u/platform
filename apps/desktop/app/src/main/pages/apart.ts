@@ -6,6 +6,7 @@ import {
   SHARED_APPS,
 } from '../../shared/apps/apart.ts';
 import { TEAM_SCREENS } from '../../shared/team/screens.ts';
+import { VISION_CALLS } from '../../shared/vision/calls.ts';
 import type { Kind } from './view.ts';
 
 /** Every page draws with the person's colours and text size. It only reads. */
@@ -183,6 +184,8 @@ export const APART: Readonly<Record<ApartApp, Own>> = {
   // Only the public list of booths. It reaches nothing that is kept on this Mac.
   worlds: { calls: ['worlds.booths'], entries: [], kinds: [] },
   habits: { calls: ['habits.read', 'habits.change'], entries: [], kinds: [] },
+  // Its boards have a file of their own, and no other page asks for them.
+  vision: { calls: VISION_CALLS, entries: [], kinds: [] },
   lms: { calls: [], entries: [], kinds: [] },
   // It sends a name that somebody typed to the website, so it alone may ask that.
   storefront: { calls: ['apps.openShop'], entries: [], kinds: [] },

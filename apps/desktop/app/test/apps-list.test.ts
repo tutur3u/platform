@@ -39,12 +39,12 @@ const WEB = ALL.filter((app) => app !== 'lumen');
 const BROWSER: readonly string[] = ['pay', 'inventory'];
 const INSIDE = WEB.filter((app) => !BROWSER.includes(app));
 
-test('there are 30 apps and 9 parts, each with its own name and one sentence', () => {
-  assert.equal(APP_IDS.length, 30);
+test('there are 31 apps and 9 parts, each with its own name and one sentence', () => {
+  assert.equal(APP_IDS.length, 31);
   assert.equal(PART_IDS.length, 9);
   for (const language of ['en', 'vi'] as const) {
     const names = ALL.map((app) => appName(app, language));
-    assert.equal(new Set(names).size, 39);
+    assert.equal(new Set(names).size, 40);
     // A page here that is another app has a name that no other app has.
     const here = APP_IDS.filter(isAnotherHere).map((app) =>
       nameHere(app, language)
@@ -69,7 +69,7 @@ test('there are 30 apps and 9 parts, each with its own name and one sentence', (
 
 test('only apps tried with the network off are said to work on this Mac', () => {
   const here = APP_IDS.filter((app) => needsOf(app) === 'mac');
-  assert.deepEqual(here, ['tasks', 'habits', 'calendar', 'lumen']);
+  assert.deepEqual(here, ['tasks', 'habits', 'vision', 'calendar', 'lumen']);
   // None yet. Add an app here and in the list with the log of its try.
   assert.deepEqual(TRIED_OFFLINE, []);
 });

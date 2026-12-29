@@ -19,7 +19,7 @@ const draw = (facts: Partial<AppFacts>, language = 'en') => {
       isHere: false,
       hasLumen: true,
       hasEngine: true,
-      apps: ['notes', 'chat', 'tools', 'habits'],
+      apps: ['notes', 'chat', 'tools', 'habits', 'vision'],
     },
     ...facts,
   } as AppFacts);
@@ -74,7 +74,7 @@ test('the page has one entry for each app, and says each thing once', () => {
     expect(html).toContain(words['storage.says.questions']);
     // Tasks, Calendar, Notes and Chat are in both places, Lumen only here.
     expect(html).toContain(words['storage.both']);
-    expect(count(html, words['storage.says.here'])).toBe(5);
+    expect(count(html, words['storage.says.here'])).toBe(6);
     const row = html.split('</li>').find((line) =>
       line.includes('>' + appName('habits', language) + '</p>')
     );

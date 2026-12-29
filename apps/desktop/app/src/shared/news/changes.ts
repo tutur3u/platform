@@ -10,6 +10,17 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'vision-board',
+    about: 'vision',
+    kind: 'new',
+    channels: ['dev'],
+    text: {
+      en: 'Put photos, words and goals side by side on a vision board. It works without an account or internet, and your photos stay on this Mac.',
+      vi: 'Đặt ảnh, lời nhắn và mục tiêu cạnh nhau trên bảng ước mơ. Không cần tài khoản hay internet, và ảnh của bạn ở lại trên máy Mac này.',
+    },
+    open: 'app',
+  },
+  {
     id: 'more-app-icons',
     about: 'tuturuuu',
     kind: 'new',

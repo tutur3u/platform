@@ -41,7 +41,7 @@ test('with an account, each label is where the app really opens', () => {
     // This app has Lumen’s engine and no page of it.
     const now = facts({ own, hasLumen: false });
     const lines = keptLines(now);
-    assert.equal(lines.length, APP_IDS.length - 2);
+    assert.equal(lines.length, APP_IDS.length - 3);
     assert.equal(keptOf('habits', now), null);
     for (const { app, places } of lines) {
       if (app === 'git') {
@@ -78,19 +78,20 @@ test('a page that only shows something from online saves nothing here', () => {
   assert.deepEqual(says('worlds'), ['internet account']);
 });
 
-test('Habits stays local with an account or without one and requires its own page', () => {
-  for (const signedIn of [true, false]) {
-    const here = facts({ signedIn, own: ['habits'] });
-    assert.deepEqual(says('habits', here), ['mac here']);
-    assert.equal(opens('habits', here, false), 'mac');
-    assert.equal(opens('habits', here, true), 'mac');
-    assert.equal(says('habits', { signedIn, own: [] }), null);
-  }
+test('Habits and Vision Board stay local with an account or without one and require their own page', () => {
+  for (const app of ['habits', 'vision'] as const)
+    for (const signedIn of [true, false]) {
+      const here = facts({ signedIn, own: [app] });
+      assert.deepEqual(says(app, here), ['mac here']);
+      assert.equal(opens(app, here, false), 'mac');
+      assert.equal(opens(app, here, true), 'mac');
+      assert.equal(says(app, { signedIn, own: [] }), null);
+    }
 });
 
 test('without an account, the pages of this Mac save here', () => {
   const lines = keptLines(facts({ signedIn: false }));
-  assert.equal(lines.length, APP_IDS.length - 1);
+  assert.equal(lines.length, APP_IDS.length - 2);
   assert.deepEqual(
     lines
       .filter(({ places }) => places[0]?.label === 'mac')

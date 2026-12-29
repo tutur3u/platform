@@ -10,6 +10,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import {
   type ComponentType,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -47,6 +48,8 @@ interface Props<Content> {
   blank: () => Content;
   /** What this app offers beside the title. */
   tools?: ComponentType<{ draft: Draft<Content> }>;
+  /** What else can be done while no item is open. */
+  beside?: ReactNode;
 }
 
 type Shown<Content> =
@@ -91,6 +94,7 @@ export function ItemPage<Content>({
   editor,
   blank,
   tools,
+  beside,
 }: Props<Content>) {
   const { t } = useI18n();
   const reason = useWhy();
@@ -253,6 +257,7 @@ export function ItemPage<Content>({
             hint={t(`${app}.hint`)}
           >
             {fresh}
+            {beside}
           </EmptyState>
         ) : shown.is === 'failed' ? (
           <EmptyState
@@ -361,7 +366,7 @@ function OpenItem<Content>({
             (error: unknown) => toast.error(reason(error))
           ),
       },
-      description: t('office.inTrash'),
+      description: t(kind === 'vision' ? 'vision.inTrash' : 'office.inTrash'),
     });
   }
 

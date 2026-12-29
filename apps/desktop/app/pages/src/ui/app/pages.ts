@@ -83,6 +83,11 @@ const PAGES: readonly AppPage[] = [
     page: () => import('../routes/habits').then((it) => it.HabitsPage),
   },
   {
+    app: 'vision',
+    page: () => import('../routes/vision').then((it) => it.VisionView),
+    column: () => import('../routes/vision').then((it) => it.VisionColumn),
+  },
+  {
     app: 'lms',
     page: () => import('../routes/lms').then((it) => it.LmsView),
   },

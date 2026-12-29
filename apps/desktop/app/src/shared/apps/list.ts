@@ -13,6 +13,7 @@ export type Needs = 'mac' | 'web' | 'account';
 const APPS = {
   tasks: 'mac',
   habits: 'mac',
+  vision: 'mac',
   calendar: 'mac',
   notes: 'account',
   lumen: 'mac',
@@ -60,12 +61,18 @@ export const needsOf = (app: AppId): Needs => APPS[app];
  */
 const ONLY_HERE: readonly string[] = [
   'habits',
+  'vision',
   'tools',
   'lms',
   'worlds',
 ] satisfies AppId[];
 
 export const isOnlyHere = (app: string): boolean => ONLY_HERE.includes(app);
+
+/** Apps that the website doesn't have. Without their page here there are none. */
+const NOT_ONLINE: readonly string[] = ['habits', 'vision'] satisfies AppId[];
+
+export const isNotOnline = (app: string): boolean => NOT_ONLINE.includes(app);
 
 /**
  * Apps whose page here only shows what is published online. It keeps nothing on

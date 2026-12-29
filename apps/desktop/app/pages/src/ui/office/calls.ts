@@ -3,7 +3,7 @@ import { call } from '../this-mac';
 import { asKept, type Opened } from './forms';
 import { type Keeper, NotKept, type Why } from './saver';
 
-export type Kind = 'sheet' | 'slides' | 'board' | 'doc';
+export type Kind = 'sheet' | 'slides' | 'board' | 'doc' | 'vision';
 export interface Row {
   id: string;
   title: string;
@@ -14,12 +14,12 @@ export interface Row {
   changed_at: number;
 }
 
-/** One of the four apps: how the store calls it, and how its content is written. */
+/** One of these apps: how the store calls it, and how its content is written. */
 export interface ItemApp<Content> {
   /** Its address, and the start of its words. */
-  app: 'sheets' | 'slides' | 'whiteboards' | 'docs';
+  app: 'sheets' | 'slides' | 'whiteboards' | 'docs' | 'vision';
   kind: Kind;
-  list: 'sheets' | 'presentations' | 'boards' | 'docs';
+  list: 'sheets' | 'presentations' | 'boards' | 'docs' | 'vision.boards';
   /** As in the web app, so that a title fits there too. */
   longestTitle: number;
   open(text: string): Opened<Content>;
@@ -30,12 +30,18 @@ export interface ItemApp<Content> {
   isBlank(content: Content): boolean;
 }
 
-async function ask<Value>(name: string, values: object = {}): Promise<Value> {
+export async function ask<Value>(name: string, values: object = {}): Promise<Value> {
   const answer = await call(name, values);
   if (answer.ok) return answer.value as Value;
   const { why, field } = answer as { why: string; field?: string };
   throw new NotKept(why as Why, field);
 }
+
+/** Vision boards have a file of their own, and so their calls have names of their own. */
+const askFor = <Value>(kind: Kind, name: string, values: object) =>
+  kind === 'vision'
+    ? ask<Value>(`vision.${name}`, values)
+    : ask<Value>(name, { kind, ...values });
 
 export const itemsKey = (kind: Kind) => ['this-mac', kind] as const;
 export const itemsQuery = (
@@ -48,9 +54,9 @@ export const itemsQuery = (
       if (!typed) return ask<Row[]>(list);
       // The app gives up a search when another one begins. That is no answer, so it must not look like "nothing found".
       for (;;) {
-        const found = await ask<
+        const found = await askFor<
           { id: string; name: string; line?: string }[] | null
-        >('find', { kind, typed });
+        >(kind, 'find', { typed });
         if (found)
           return found.map(({ id, name, line }) => ({
             id,
@@ -63,19 +69,19 @@ export const itemsQuery = (
   });
 
 export const readItem = (kind: Kind, id: string) =>
-  ask<{
+  askFor<{
     id: string;
     title: string;
     content: string;
     parent: string | null;
     changed_at: number;
     deleted_at?: number | null;
-  } | null>('read', { kind, id });
+  } | null>(kind, 'read', { id });
 /** Answers how many went into the trash along with it. */
 export const removeItem = (kind: Kind, id: string) =>
-  ask<number>('remove', { kind, id });
+  askFor<number>(kind, 'remove', { id });
 export const bringItemBack = (kind: Kind, id: string) =>
-  ask<unknown>('bringBack', { kind, id });
+  askFor<unknown>(kind, 'bringBack', { id });
 
 /**
  * The ID of one that was sent without an answer, by the page it goes into. The list can close between two tries, so
@@ -143,12 +149,14 @@ export function keeperOf<Content>(
       mark(a.content) === mark(b.content),
     isBlank: ({ title, content }) => !title.trim() && isBlank(content),
     async add(id, { title, content }) {
-      const fields = { title, content: write(content), position: 0 };
+      const fields = { title, content: write(content) };
       const send = (parent: string | null) =>
-        ask<{ created_at: number; parent: string | null }>('add', {
-          kind,
+        askFor<{ created_at: number; parent: string | null }>(kind, 'add', {
           id,
-          fields: { ...fields, parent, archived: 0 },
+          fields:
+            kind === 'vision'
+              ? fields
+              : { ...fields, position: 0, parent, archived: 0 },
         });
       const parent = await parentNow();
       const added = await send(parent).catch((error: unknown) => {
@@ -166,12 +174,11 @@ export function keeperOf<Content>(
         ...(title !== undefined && { title }),
         ...(content !== undefined && { content: write(content) }),
       };
-      const { changed_at } = await ask<{ changed_at: number }>('changeSeen', {
+      const { changed_at } = await askFor<{ changed_at: number }>(
         kind,
-        id,
-        fields,
-        seen,
-      });
+        'changeSeen',
+        { id, fields, seen }
+      );
       return changed_at;
     },
     async read(id) {

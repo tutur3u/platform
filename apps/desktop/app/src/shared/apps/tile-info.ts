@@ -28,6 +28,11 @@ const tiles: Record<AppId, Tile> = {
     en: 'Track daily goals',
     vi: 'Mục tiêu hằng ngày',
   },
+  vision: {
+    connection: 'offline',
+    en: 'Photos and goals',
+    vi: 'Ảnh và mục tiêu',
+  },
   tasks: both('Plan tasks', 'Lên kế hoạch'),
   calendar: both('Plan events', 'Xếp lịch'),
   notes: both('Write notes', 'Ghi ý tưởng'),

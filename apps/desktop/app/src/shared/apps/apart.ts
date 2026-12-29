@@ -13,6 +13,7 @@ export const APART_APPS = [
   'forms',
   'worlds',
   'habits',
+  'vision',
   'lms',
   'storefront',
 ] as const satisfies readonly AppId[];

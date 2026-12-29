@@ -95,6 +95,7 @@ import { messageText } from './this-mac/message-text.ts';
 import { Notes } from './this-mac/notes.ts';
 import { ThisMac } from './this-mac/this-mac.ts';
 import { registerOwnScheme } from './this-mac/view.ts';
+import { startVision } from './vision/start.ts';
 import { type AppLook, startLook } from './theme/start.ts';
 import { lookTable } from './theme/table.ts';
 import { ownColour } from './theme/theme.ts';
@@ -343,6 +344,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
           )
         ),
         rules.habits(app.getPath('userData'), kept, () => labs.isOn('home')),
+        startVision(refused),
         saveTable({
           choose: (name, extensions) => chooseFile(appWindow, name, extensions),
         }),

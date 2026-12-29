@@ -61,7 +61,7 @@ test('signed out, every app opens here, on the web, or asks to sign in', () => {
       assert.throws(() => call('pin', { app, on: true }), AppsRefused);
       continue;
     }
-    if (app === 'lumen' || app === 'habits') {
+    if (['lumen', 'habits', 'vision'].includes(app)) {
       assert.throws(() => call('open', { app }), AppsRefused);
       assert.deepEqual(did, []);
       continue;
@@ -122,15 +122,16 @@ test('a part of another app opens its page, and only with an account', () => {
   ]);
 });
 
-test('Habits has no web fallback even in a build missing its page', () => {
-  for (const signedIn of [true, false]) {
-    const local = pretend(signedIn, 'w1', true, ['habits']);
-    local.call('open', { app: 'habits' });
-    assert.deepEqual(local.did, ['here habits']);
-    const missing = pretend(signedIn);
-    assert.throws(() => missing.call('open', { app: 'habits' }), AppsRefused);
-    assert.deepEqual(missing.did, []);
-  }
+test('Habits and Vision Board have no web fallback even in a build missing their page', () => {
+  for (const app of ['habits', 'vision'] as const)
+    for (const signedIn of [true, false]) {
+      const local = pretend(signedIn, 'w1', true, [app]);
+      local.call('open', { app });
+      assert.deepEqual(local.did, [`here ${app}`]);
+      const missing = pretend(signedIn);
+      assert.throws(() => missing.call('open', { app }), AppsRefused);
+      assert.deepEqual(missing.did, []);
+    }
 });
 
 test('in offline mode nothing leaves this Mac', () => {

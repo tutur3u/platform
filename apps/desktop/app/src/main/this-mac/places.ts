@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { type Layout, PLANNER } from './database.ts';
 import { flush, isThere, makeFolder, namesIn, writeWhole } from './disk.ts';
 import { isId } from './fields.ts';
 import { Place } from './place.ts';
@@ -23,9 +24,11 @@ export class NotAllDeleted extends Error {}
 /** The folder "This Mac": all places, and which one is in use. */
 export class Places {
   readonly root: string;
+  readonly #layout: Layout;
 
-  constructor(root: string) {
+  constructor(root: string, layout: Layout = PLANNER) {
     this.root = root;
+    this.#layout = layout;
   }
 
   get #current() {
@@ -105,7 +108,11 @@ export class Places {
   }
 
   #place(id: string): Place {
-    return new Place(join(this.root, 'places', id), join(this.root, 'check'));
+    return new Place(
+      join(this.root, 'places', id),
+      join(this.root, 'check'),
+      this.#layout
+    );
   }
   #all(): Place[] {
     return namesIn(join(this.root, 'places'))

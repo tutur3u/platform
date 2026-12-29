@@ -14,6 +14,7 @@ import { en as enOffice } from '../app/texts/office';
 import { en as enSheets } from '../app/texts/sheets';
 import { en as enSlides } from '../app/texts/slides';
 import { en as enWhiteboards } from '../app/texts/whiteboards';
+import { en as enVision } from '../app/texts/vision';
 import { en as enShowcase } from '../app/texts/showcase';
 import { en as enLms } from '../app/texts/lms';
 import { en as enNotifications } from '../app/texts/notifications';
@@ -187,6 +188,7 @@ export const en = {
   ...enSheets,
   ...enSlides,
   ...enWhiteboards,
+  ...enVision,
   ...enShowcase,
   ...enLms,
   ...enStorefront,

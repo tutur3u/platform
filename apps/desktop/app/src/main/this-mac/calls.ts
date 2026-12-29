@@ -87,7 +87,11 @@ type Given = Record<string, unknown>;
 const KINDS: readonly unknown[] = Object.keys(TABLE);
 
 /** Exactly these fields, or the call is refused. */
-function shaped(value: unknown, names: string[], may: string[] = []): Given {
+export function shaped(
+  value: unknown,
+  names: string[],
+  may: string[] = []
+): Given {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw new Refused();
   const given = value as Given;
@@ -540,7 +544,7 @@ for (const { calls, kinds, tables = [] } of APPS)
 const ALONE = new Set(['state', 'show', 'signIn', 'restart', 'copyText']);
 
 /** The reason for the screen, never a text from inside the app. */
-function failure(error: unknown): Failure {
+export function failure(error: unknown): Failure {
   if (error instanceof NotAllowed)
     return { ok: false, why: 'not-allowed', field: error.field };
   if (error instanceof Changed) return { ok: false, why: 'changed' };

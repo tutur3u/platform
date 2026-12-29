@@ -14,6 +14,7 @@ import { vi as viOffice } from '../app/texts/office';
 import { vi as viSheets } from '../app/texts/sheets';
 import { vi as viSlides } from '../app/texts/slides';
 import { vi as viWhiteboards } from '../app/texts/whiteboards';
+import { vi as viVision } from '../app/texts/vision';
 import { vi as viShowcase } from '../app/texts/showcase';
 import { vi as viLms } from '../app/texts/lms';
 import { vi as viNotifications } from '../app/texts/notifications';
@@ -189,6 +190,7 @@ export const vi: Record<MessageKey, string> = {
   ...viSheets,
   ...viSlides,
   ...viWhiteboards,
+  ...viVision,
   ...viShowcase,
   ...viLms,
   ...viStorefront,

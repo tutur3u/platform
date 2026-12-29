@@ -29,6 +29,16 @@ export const MAY = {
     entries: [] as string[],
     kinds: [] as string[],
   },
+  vision: {
+    alone: [
+      ...['vision.state', 'vision.boards', 'vision.find', 'vision.trash'],
+      ...['vision.read', 'vision.add', 'vision.changeSeen', 'vision.remove'],
+      ...['vision.bringBack', 'vision.erase', 'vision.photos'],
+      ...['vision.addPhoto', 'vision.goBack', 'vision.startNew'],
+    ],
+    entries: [] as string[],
+    kinds: [] as string[],
+  },
   lms: {
     alone: [] as string[],
     entries: [] as string[],

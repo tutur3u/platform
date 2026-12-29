@@ -1,6 +1,7 @@
 import {
   APP_IDS,
   type AppId,
+  isNotOnline,
   isOnlyHere,
   needsOf,
   onlyLeadsOnline,
@@ -75,7 +76,7 @@ export function keptOf(
     label: 'internet',
     says: [word],
   });
-  if (app === 'habits')
+  if (isNotOnline(app))
     return hasPage ? { app, places: [onMac('here')] } : null;
   if (app === 'lumen')
     return hasLumen || hasPage ? { app, places: [onMac('here')] } : null;

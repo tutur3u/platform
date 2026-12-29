@@ -28,7 +28,7 @@ const BASE: AppsState = {
   pins: ['tasks', 'calendar'],
   open: null,
   hasOwn: false,
-  own: ['notes', 'lumen', 'habits', 'tools', 'storefront', 'worlds'],
+  own: ['notes', 'lumen', 'habits', 'vision', 'tools', 'storefront', 'worlds'],
   kept: [],
   offline: false,
 };
@@ -119,10 +119,12 @@ const hintOf = (tile: ReturnType<typeof tilesOf>[number] | undefined) => {
 const shows = (html: string, app: string) =>
   tilesOf(html, app).map((tile) => visibleText(tile));
 
-test('Habits has no tile without its local page', () => {
-  const own = BASE.own.filter((app) => app !== 'habits');
-  const html = draw(<AppsPage />, 'en', { signedIn: true, own });
-  expect(tilesOf(html, 'habits')).toHaveLength(0);
+test('Habits and Vision Board have no tile without their local page', () => {
+  for (const app of ['habits', 'vision']) {
+    const own = BASE.own.filter((one) => one !== app);
+    const html = draw(<AppsPage />, 'en', { signedIn: true, own });
+    expect(tilesOf(html, app)).toHaveLength(0);
+  }
 });
 
 test('with the account chosen, no name stands there twice, and there are no groups', () => {
@@ -296,6 +298,7 @@ test('every offline claim has a local destination in this build', () => {
   const pages: AppId[] = [
     ...editors,
     'habits',
+    'vision',
     'tools',
     'chat',
     'worlds',
@@ -315,7 +318,7 @@ test('every offline claim has a local destination in this build', () => {
       }
       if (!info) throw new Error(app);
       expect(info.connection).toBe(
-        app === 'tools' || app === 'habits'
+        ['tools', 'habits', 'vision'].includes(app)
           ? 'offline'
           : (both.has(app) && isInBuild(app)) || app === 'lumen'
             ? 'both'
@@ -389,7 +392,7 @@ test('connection hints stay the same across groups and sessions', () => {
         const name = tile.querySelector('.font-bold')?.textContent;
         const id = tile.getAttribute('data-app-tile');
         const questions = name === nameHere('lumen', language);
-        const local = id === 'tools' || id === 'habits';
+        const local = ['tools', 'habits', 'vision'].includes(id ?? '');
         const both =
           questions ||
           ['tasks', 'calendar', ...editors].some((app) => app === id);

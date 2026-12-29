@@ -72,6 +72,11 @@ const en: Record<OpenId, Words> = {
     'Plan courses and run your classes.',
   ],
   habits: ['Habits', 'Daily goals', 'Track your day on this Mac.'],
+  vision: [
+    'Vision Board',
+    'Photos and goals',
+    'Bring photos, words and goals together on this Mac.',
+  ],
   lms: ['LMS', 'School administration', 'For school administrators.'],
   nova: [
     'Nova',
@@ -205,6 +210,11 @@ const vi: Record<OpenId, Words> = {
     'Thói quen',
     'Mục tiêu mỗi ngày',
     'Theo dõi thói quen trên máy Mac này.',
+  ],
+  vision: [
+    'Bảng ước mơ',
+    'Ảnh và mục tiêu',
+    'Đặt ảnh, lời nhắn và mục tiêu cạnh nhau trên máy Mac này.',
   ],
   lms: ['LMS', 'Quản trị trường học', 'Dành cho quản trị viên trường học.'],
   nova: [

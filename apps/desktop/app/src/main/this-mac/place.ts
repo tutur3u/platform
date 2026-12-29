@@ -5,10 +5,11 @@ import {
   checkFile,
   createDatabase,
   type Db,
-  examine,
+  type Layout,
   LOGS,
   meta,
   openDatabase,
+  PLANNER,
   setMeta,
 } from './database.ts';
 import {
@@ -71,11 +72,13 @@ export class Place {
   readonly id: string;
   readonly folder: string;
   readonly #check: string;
+  readonly #layout: Layout;
 
-  constructor(folder: string, check: string) {
+  constructor(folder: string, check: string, layout: Layout = PLANNER) {
     this.folder = folder;
     this.id = basename(folder);
     this.#check = check;
+    this.#layout = layout;
   }
 
   get #database() {
@@ -132,7 +135,7 @@ export class Place {
     makeFolder(this.folder);
     makeFolder(this.#copies);
     for (const file of this.#keyFiles) writeWhole(file, sealed);
-    createDatabase(this.#database, key, this.id, fill);
+    createDatabase(this.#database, key, this.id, fill, this.#layout);
     return { db: openDatabase(this.#database, key), key };
   }
 
@@ -166,7 +169,7 @@ export class Place {
     const db = openDatabase(this.#database, key);
     try {
       // The check looked at a duplicate. This is the file itself.
-      if (examine(db, this.id).state !== 'good')
+      if (this.#layout.examine(db, this.id).state !== 'good')
         throw new Error('The database changed after the check');
       return db;
     } catch (error) {
@@ -191,7 +194,7 @@ export class Place {
    * and without it nothing would be left that an older app can open.
    */
   copy(db: Db, key: Buffer, kind: CopyKind): boolean {
-    const now = examine(db, this.id);
+    const now = this.#layout.examine(db, this.id);
     if (now.state !== 'good') throw new Error('The database is damaged');
     if (now.entries === 0 && kind !== 'format') return false;
     const number = this.#nextNumber(db);
@@ -217,8 +220,8 @@ export class Place {
     const old = this.#copyNames().filter(
       (name) => COPY.exec(name)?.[2] === kind
     );
-    for (const name of old.slice(0, -KEPT[kind]))
-      remove(join(this.#copies, name));
+    const most = { ...KEPT, ...this.#layout.kept }[kind];
+    for (const name of old.slice(0, -most)) remove(join(this.#copies, name));
     return true;
   }
 
@@ -232,8 +235,13 @@ export class Place {
     const ready = join(this.folder, 'back.partial');
     remove(ready);
     // Checked and complete before anything moves.
-    const state = checkFile(source, key, this.id, this.#check, (whole) =>
-      moveNew(whole, ready)
+    const state = checkFile(
+      source,
+      key,
+      this.id,
+      this.#check,
+      (whole) => moveNew(whole, ready),
+      this.#layout
     );
     if (state.state !== 'good') throw new Error('This copy is damaged');
     flush(ready);
@@ -267,7 +275,7 @@ export class Place {
   }
 
   #checked(path: string, key: Buffer): Checked {
-    return checkFile(path, key, this.id, this.#check);
+    return checkFile(path, key, this.id, this.#check, undefined, this.#layout);
   }
 
   /** One good key file is enough, and it repairs a damaged or missing one. */
