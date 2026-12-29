@@ -22,7 +22,8 @@ final class AccountCheckTests: XCTestCase {
     report("first")
     app.launch()
     signIn("zebra@example.invalid")
-    readUntilSettled("first")
+    // The second person has to come within a minute.
+    readUntilSettled("first", seconds: 2)
 
     press("openAccount")
     press("signOutItem")
@@ -52,7 +53,8 @@ final class AccountCheckTests: XCTestCase {
 
   func press(_ id: String) {
     let target = element(id)
-    XCTAssertTrue(target.waitForExistence(timeout: 60), "\(id) is missing")
+    // Waiting takes at least a second, even for something that is there.
+    XCTAssertTrue(target.exists || target.waitForExistence(timeout: 60), "\(id) is missing")
     if !target.isHittable { closePasswordOffer() }
     if !target.isHittable { app.swipeUp() }
     target.tap()
@@ -61,7 +63,8 @@ final class AccountCheckTests: XCTestCase {
   func type(_ text: String, into id: String) {
     press(id)
     let field = element(id)
-    _ = app.keyboards.firstMatch.waitForExistence(timeout: 10)
+    let keyboard = app.keyboards.firstMatch
+    _ = keyboard.exists || keyboard.waitForExistence(timeout: 10)
     // The simulator can lose letters while its keyboard opens. A password
     // field shows one dot for each letter.
     for _ in 1...3 {
@@ -92,23 +95,22 @@ final class AccountCheckTests: XCTestCase {
     return text
   }
 
-  /// Reads several times a second until a list shows, whoever it belongs to, and for
-  /// five more seconds.
-  func readUntilSettled(_ phase: String) {
+  /// Reads several times a second until a list shows, whoever it belongs to,
+  /// and for some more seconds. iOS's offer to save the password hides the app
+  /// from the test, so it is closed as soon as it appears.
+  func readUntilSettled(_ phase: String, seconds: TimeInterval = 5) {
     let limit = Date().addingTimeInterval(90)
-    while Date() < limit {
+    var settled: Date?
+    while Date() < settled ?? limit {
       let text = read(phase)
-      Thread.sleep(forTimeInterval: 0.1)
-      if text.contains("Zebra plan") || text.contains("Mountain plan") {
-        let settled = Date().addingTimeInterval(5)
-        while Date() < settled {
-          _ = read(phase)
-          Thread.sleep(forTimeInterval: 0.1)
-        }
-        return
+      if text.contains("Save Password?") {
+        closePasswordOffer()
+      } else if settled == nil, text.contains("Zebra plan") || text.contains("Mountain plan") {
+        settled = Date().addingTimeInterval(seconds)
       }
+      Thread.sleep(forTimeInterval: 0.1)
     }
-    XCTFail("No list appeared (\(phase))")
+    if settled == nil { XCTFail("No list appeared (\(phase))") }
   }
 
   /// Waits for the answer, so a recording runs before the test goes on.
