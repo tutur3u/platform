@@ -1,7 +1,9 @@
 const { files, useNoBackupRules } = require('../plugins/with-no-backup.js');
 const { default: config } = require('../app.config');
 
-const domains = ['sharedpref', 'database', 'file', 'root', 'external'];
+const domains = ['sharedpref', 'database', 'file', 'root']
+  .flatMap((domain) => [domain, `device_${domain}`])
+  .concat('external');
 
 test('no part of the app data is copied off the phone', () => {
   const extraction: string = files['app_data_extraction_rules.xml'];

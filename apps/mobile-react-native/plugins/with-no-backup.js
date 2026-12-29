@@ -6,8 +6,22 @@ const {
   withDangerousMod,
 } = require('expo/config-plugins');
 
+// Android treats storage that is readable before the first unlock as separate
+// `device_` domains.
+const domains = [
+  'sharedpref',
+  'database',
+  'file',
+  'root',
+  'external',
+  'device_sharedpref',
+  'device_database',
+  'device_file',
+  'device_root',
+];
+
 const excludes = (indent) =>
-  ['sharedpref', 'database', 'file', 'root', 'external']
+  domains
     .map((domain) => `${indent}<exclude domain="${domain}" path="." />`)
     .join('\n');
 
