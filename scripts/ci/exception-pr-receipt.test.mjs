@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { exceptionReceipt } from './exception-pr-receipt.mjs';
+import { exceptionReceipt, receiptRead } from './exception-pr-receipt.mjs';
 const head = 'a'.repeat(40);
 function proof({
+  behindAt = 0,
   workflow = {},
   change = {},
   check = {},
@@ -17,10 +18,17 @@ function proof({
         number: 42,
         state: 'open',
         draft: false,
-        base: { ref: 'main' },
+        base: { ref: 'main', sha: 'c'.repeat(40) },
         head: { sha: move && reads === 2 ? 'b'.repeat(40) : head },
       };
     }
+    if (path === 'compare/main...' + head + '?per_page=1')
+      return {
+        behind_by: reads === behindAt ? 1 : 0,
+        status: 'ahead',
+        ahead_by: 1,
+        base_commit: { sha: 'c'.repeat(40) },
+      };
     if (path.startsWith('actions/runs/')) {
       const id = Number(path.split('/').at(-1));
       return {
@@ -125,5 +133,30 @@ test('receipt binds each workflow and caps freshness at two minutes', () => {
           'https://github.com/tutur3u/platform/actions/runs/102/job/3',
       },
     })
+  );
+});
+
+test('refuses an outdated head before or after checking the workflows', () => {
+  for (const behindAt of [1, 2]) assert.throws(() => proof({ behindAt }));
+});
+test('CLI reads use a minimal environment and still reject stderr', () => {
+  const source = {
+    HOME: '/tmp/example',
+    PATH: '/bin',
+    CLAUDECODE: '1',
+    AI_AGENT: '1',
+    CODEX_THREAD_ID: 'test',
+  };
+  const run = (_cmd, _args, { env }) => {
+    assert.deepEqual(env, { HOME: source.HOME, PATH: source.PATH });
+    return { status: 0, stderr: '', stdout: '{}' };
+  };
+  assert.deepEqual(receiptRead('pulls/42', run, source), {});
+  assert.throws(() =>
+    receiptRead(
+      'pulls/42',
+      () => ({ status: 0, stderr: 'stale', stdout: '{}' }),
+      source
+    )
   );
 });

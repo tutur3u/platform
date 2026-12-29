@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { parseReleaseTagRef } from './independent-release-ci.mjs';
 
@@ -117,6 +118,39 @@ export function auditRulesets(rulesets) {
     return [{ code: 'RULESETS_MALFORMED', detail: 'Expected array' }];
   }
   const byId = new Map(rulesets.map((r) => [r?.id, r]));
+
+  const protections = [
+    [
+      30776337,
+      [
+        {
+          type: 'required_status_checks',
+          parameters: {
+            do_not_enforce_on_create: true,
+            strict_required_status_checks_policy: false,
+            required_status_checks: ['Test', 'Types'].map((label) => ({
+              context: 'Queue verdict: ' + label,
+              integration_id: 15368,
+            })),
+          },
+        },
+      ],
+    ],
+    [29296243, [{ type: 'deletion' }, { type: 'non_fast_forward' }]],
+  ];
+  for (const [id, rules] of protections) {
+    const rule = byId.get(id);
+    if (
+      rule?.target !== 'branch' ||
+      rule.enforcement !== 'active' ||
+      !isDeepStrictEqual(rule.conditions, {
+        ref_name: { include: ['refs/heads/main'], exclude: [] },
+      }) ||
+      !isDeepStrictEqual(rule.bypass_actors, []) ||
+      !isDeepStrictEqual(rule.rules, rules)
+    )
+      findings.push({ code: 'MAIN_PROTECTION_DRIFT', rulesetId: id });
+  }
 
   const immutable = byId.get(IMMUTABLE_RULESET_ID);
   if (!immutable) {

@@ -162,7 +162,55 @@ test('auditRulesets enforces zero bypass on 29675810 and only the tag creation a
       ],
     },
   ];
+  const scope = {
+    target: 'branch',
+    enforcement: 'active',
+    bypass_actors: [],
+    conditions: { ref_name: { include: ['refs/heads/main'], exclude: [] } },
+  };
+  healthy.push(
+    {
+      ...scope,
+      id: 30776337,
+      rules: [
+        {
+          type: 'required_status_checks',
+          parameters: {
+            do_not_enforce_on_create: true,
+            strict_required_status_checks_policy: false,
+            required_status_checks: [
+              { context: 'Queue verdict: Test', integration_id: 15368 },
+              { context: 'Queue verdict: Types', integration_id: 15368 },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      ...scope,
+      id: 29296243,
+      rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }],
+    }
+  );
   assert.deepEqual(auditRulesets(healthy), []);
+  for (const id of [30776337, 29296243]) {
+    const without = healthy.filter((r) => r.id !== id);
+    const rule = healthy.find((r) => r.id === id);
+    for (const change of [
+      null,
+      { enforcement: 'disabled' },
+      { rules: [] },
+      { bypass_actors: [{ actor_type: 'User' }] },
+      { conditions: {} },
+    ]) {
+      const rows = change ? [...without, { ...rule, ...change }] : without;
+      assert(
+        auditRulesets(rows).some(
+          (f) => f.rulesetId === id && f.code === 'MAIN_PROTECTION_DRIFT'
+        )
+      );
+    }
+  }
   for (const i of [1, 2]) {
     const rule = healthy[i];
     for (const change of [

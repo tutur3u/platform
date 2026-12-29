@@ -1,11 +1,32 @@
 // Queue runs this from trusted tooling immediately before the admin merges
 // the pinned head. Private reviewer records are maintained outside Git.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readLandingEvidence } from '../../packages/sdk/src/cli/git-guard-landing.mjs';
+
+// Keep the CLI environment minimal. Interactive hints on stderr invalidate
+// machine reads just like stale-cache notices and authentication errors.
+export function receiptRead(path, run = spawnSync, source = process.env) {
+  const env = {};
+  for (const key of [
+    'PATH',
+    'HOME',
+    'GH_CONFIG_DIR',
+    'XDG_CONFIG_HOME',
+    'GH_TOKEN',
+    'GITHUB_TOKEN',
+    'TMPDIR',
+  ]) {
+    if (source[key] !== undefined) env[key] = source[key];
+  }
+  return readLandingEvidence(path, (cmd, args, options) =>
+    run(cmd, args, { ...options, env })
+  );
+}
 
 function readReview(number, head) {
   const { homedir, uid } = userInfo();
@@ -25,7 +46,7 @@ function readReview(number, head) {
 export function exceptionReceipt(
   number,
   head,
-  api = readLandingEvidence,
+  api = receiptRead,
   review = readReview
 ) {
   assert(
@@ -43,9 +64,18 @@ export function exceptionReceipt(
         pr.base?.ref === 'main' &&
         pr.head?.sha === head
     );
+    const comparison = api('compare/main...' + head + '?per_page=1');
+    assert(
+      comparison?.behind_by === 0 &&
+        comparison.status === 'ahead' &&
+        comparison.ahead_by > 0 &&
+        /^[a-f0-9]{40}$/u.test(comparison.base_commit?.sha ?? '') &&
+        comparison.base_commit.sha === pr.base.sha
+    );
+    return comparison.base_commit.sha;
   };
   const started = Date.now();
-  checkHead();
+  const base = checkHead();
   const checks = ['Test', 'Types'].map((label) => {
     const name = 'Queue verdict: ' + label;
     const page = api(
@@ -97,7 +127,7 @@ export function exceptionReceipt(
   assert(
     checks[0].id !== checks[1].id && checks[0].workflow !== checks[1].workflow
   );
-  checkHead();
+  assert.equal(checkHead(), base);
   const r = review(number, head);
   assert(
     r?.number === number &&
@@ -125,6 +155,7 @@ export function exceptionReceipt(
     receipt,
     expiresAt: new Date(deadline).toISOString(),
     checks,
+    base,
     checkedAt: new Date().toISOString(),
   };
 }
