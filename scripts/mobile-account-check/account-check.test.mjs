@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import { judge, judgeRecordings } from './judge.mjs';
 import { pointToStandIn, REPLACED } from './point-to-stand-in.mjs';
 import { LISTS, PEOPLE, startStandIn } from './stand-in.mjs';
@@ -15,9 +15,19 @@ const APP = 'apps/mobile-react-native';
 const HERE = 'scripts/mobile-account-check';
 const read = (file) => readFileSync(file, 'utf8');
 
+// A server that a failed test left open would keep the whole run waiting.
+const servers = [];
+const opened = (server) => {
+  servers.push(server);
+  return server;
+};
+afterEach(async () => {
+  for (const server of servers.splice(0)) await server.stop();
+});
+
 /** Plays the app; `keep` leaves the first list on screen during the wait. */
 async function play({ mixUp = false, keep = false } = {}) {
-  const server = await startStandIn({ port: 0, mixUp, holdMs: 40 });
+  const server = opened(await startStandIn({ port: 0, mixUp, holdMs: 40 }));
   const call = (path, { token, ...options } = {}) =>
     fetch(`http://127.0.0.1:${server.port}${path}`, {
       ...options,
@@ -69,7 +79,6 @@ async function play({ mixUp = false, keep = false } = {}) {
   const restarted = await lists(refreshed.access_token);
   for (const text of ['', 'Loading', restarted]) show('restart', text);
   assert.equal((await call(LISTS[0])).status, 401);
-  await server.stop();
   return { log: server.log, readings };
 }
 
