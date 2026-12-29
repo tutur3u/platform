@@ -682,7 +682,15 @@ test.describe('workspace invitation account-shape resilience', () => {
         })
       );
       const repairedLink = await getUserLink(request, workspaceId, user.id);
-      expect(repairedLink.virtual_user_id).toBe(originalLink.virtual_user_id);
+      // A lost link does not grant consent to claim the old contact.
+      // The report above must remain readable through workspace membership.
+      expect(repairedLink.virtual_user_id).not.toBe(
+        originalLink.virtual_user_id
+      );
+      expect(repairedLink.workspace_users.id).toBe(
+        repairedLink.virtual_user_id
+      );
+      expect(repairedLink.workspace_users.email).toBe(email);
       const onboarding = await request.get(
         `${SUPABASE_URL}/rest/v1/onboarding_progress?user_id=eq.${user.id}&select=completed_at,current_step`,
         { failOnStatusCode: false, headers: serviceHeaders() }

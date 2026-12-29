@@ -30,6 +30,7 @@
     "./next/headers": "./src/next/headers.ts",
     "./next/server": "./src/next/server.ts",
     "./next/cache": "./src/next/cache.ts",
+    "./route-params": "./src/route-params.ts",
     "./next/navigation": "./src/next/navigation.tsx",
     "./next/navigation-document": "./src/next/navigation-document.tsx",
     "./next/link": "./src/next/link.tsx",
