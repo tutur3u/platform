@@ -37,10 +37,10 @@ import {
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
 import { accountPages } from './account-pages.ts';
+import { plannerRules } from './no-dev.ts';
 import { accountServices } from './no-val.ts';
 import { lumenSettings } from './lumen-settings/table.ts';
 import { createGraphTable } from './graph/table.ts';
-import { habitsTable } from './habits/table.ts';
 import { type HomePart, startHome } from './home/start.ts';
 import { prepareComputer } from './labs/prepare-computer.ts';
 import { LabsFile, labsTable } from './labs/labs-file.ts';
@@ -99,10 +99,9 @@ import type { UpdateBlock } from './private-update/enrollment.ts';
 import { privateUpdates } from './no-private-update.ts';
 import { knownIdle } from './engine/answers.ts';
 import { FirstStart } from './this-mac/first-start.ts';
-import { type Refusal, refusal } from './this-mac/gate.ts';
+import { type Refusal, refusal, type run } from './this-mac/gate.ts';
 import { messageText } from './this-mac/message-text.ts';
 import { Notes } from './this-mac/notes.ts';
-import { Places } from './this-mac/places.ts';
 import { ThisMac } from './this-mac/this-mac.ts';
 import { registerOwnScheme } from './this-mac/view.ts';
 import { type AppLook, startLook } from './theme/start.ts';
@@ -205,6 +204,7 @@ function showWindow(initialUrl?: string): void {
     ...(initialUrl && { initialUrl }),
   });
   place?.take(appWindow.window);
+  rules.introduce(appWindow.window);
   notices.hereChanged();
   appWindow.window.on('closed', () => {
     pendingLogin.cancel();
@@ -241,16 +241,22 @@ const openLibraries = () =>
 const isPlain = !app.isPackaged || isPlainStart(process);
 
 /** Why the planner and Lumen may not open the data of the person. */
-const refused = async (): Promise<Refusal | null> =>
+const refusedBy = async (ask?: typeof run): Promise<Refusal | null> =>
   isPlain
-    ? refusal({
-        isPackaged: app.isPackaged,
-        execPath: process.execPath,
-        pid: process.pid,
-        platform: process.platform,
-        env: process.env,
-      })
+    ? refusal(
+        {
+          isPackaged: app.isPackaged,
+          execPath: process.execPath,
+          pid: process.pid,
+          platform: process.platform,
+          env: process.env,
+        },
+        ask
+      )
     : 'arguments';
+const refused = () => refusedBy();
+/** For the planner and Habits. Only Dev has rules of its own. */
+const rules = plannerRules({ refused: refusedBy, keychain: safeStorage });
 
 /** The links of our own pages leave the app, also to our website. */
 const leadsOut = (url: string): string | null => {
@@ -310,9 +316,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
     calls: createOwnCalls(
       [
         storeTable(mac),
-        habitsTable(app.getPath('userData'), safeStorage, kept, () =>
-          labs.isOn('home')
-        ),
+        rules.habits(app.getPath('userData'), kept, () => labs.isOn('home')),
         saveTable({
           choose: (name, extensions) => chooseFile(appWindow, name, extensions),
         }),
@@ -482,11 +486,11 @@ function preparePages(mac: ThisMac): OwnPages | null {
 function openPlanner(): { thisMac: ThisMac; notes: Notes } {
   const { names } = messageText(appLanguage());
   const thisMac = new ThisMac({
-    places: new Places(join(app.getPath('userData'), 'This Mac')),
-    keychain: safeStorage,
+    places: rules.places(join(app.getPath('userData'), 'This Mac')),
+    keychain: rules.keychain,
     now: () => new Date(),
     names,
-    refused,
+    refused: rules.refused,
     copyFailed() {
       console.warn('[this-mac] The copy of today could not be made');
       notes.copyFailed();
