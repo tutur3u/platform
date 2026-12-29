@@ -86,8 +86,8 @@ select isnt(private.staff_parent_portal_verify('easy', pg_temp.pid(10), pg_temp.
 
 -- 60 is ready, 61 waits, 62 is rejected, 63 is not ticked, 64 is before
 -- sharing began, 65 is past the 60 days and 66 is in the hidden class.
-insert into private.user_group_posts (id, group_id, title, content, created_at, homework_content)
-select pg_temp.pid(n), pg_temp.pid(g), 'Post ' || n, 'We read a story.', now() - age,
+insert into private.user_group_posts (id, group_id, title, content, created_at, post_approval_status, approved_by, approved_at, homework_content)
+select pg_temp.pid(n), pg_temp.pid(g), 'Post ' || n, 'We read a story.', now() - age, 'APPROVED', pg_temp.pid(16), now(),
   '[{"id": "a", "title": "Workbook", "description": "Page 12", "max_score": 10}]'
 from (values (60, 50, interval '1 day'), (61, 50, '1 day'), (62, 50, '1 day'), (63, 50, '1 day'),
   (64, 50, '30 days'), (65, 50, '70 days'), (66, 51, '1 day')) t(n, g, age);
@@ -124,8 +124,8 @@ select is((select jsonb_agg(jsonb_build_array(right(i ->> 'id', 2)::integer, i -
 select is((select count(*) from jsonb_array_elements(pg_temp.sam(false) -> 'items'
     || (pg_temp.sam(false) -> 'pending')) i where i ->> 'kind' = 'daily'), 0::bigint,
   'daily reports are left out for staff who cannot see class posts');
-select is(jsonb_array_length(pg_temp.sam(true, array[pg_temp.pid(51)]) -> 'items'), 0,
-  'and items of other classes for staff of one class');
+select ok(pg_temp.sam(true, array[pg_temp.pid(51)]) is null,
+  'no family or verification data for staff of another class');
 
 select is(pg_temp.state(x.item), x.expected, x.label) from (values
   (pg_temp.daily(60), '[null, "new"]'::jsonb, 'an approved daily report can be sent'),
@@ -149,6 +149,13 @@ select is(private.staff_parent_portal_within('easy', pg_temp.pid(10), pg_temp.fa
   ('[]'::jsonb, 50, false, 'nothing is not allowed')) t(items, g, expected, label);
 
 select is(pg_temp.read(), '[]'::jsonb, 'nothing is read before it is shared');
+
+select is((select count(*) from pg_temp.targets(jsonb_build_array(pg_temp.daily(66, 15)),
+  array[pg_temp.pid(51)])), 0::bigint, 'no blocked row or family data for a nonmember');
+select ok(not exists (select from jsonb_array_elements(private.staff_parent_portal_class(
+  'easy', pg_temp.pid(10), pg_temp.pid(50), true, true, true, true, true) -> 'families') f
+  cross join lateral jsonb_array_elements(f -> 'items') i where i ?| array['day','older']
+  or i::text like '%postIds%'), 'old class clients receive only the old keys');
 
 -- The reports page sends what its status answer covers, and nothing newer.
 savepoint sending;
@@ -181,6 +188,17 @@ select is(pg_temp.read() -> 0 -> 'lesson', jsonb_build_object('date',
     'homework', jsonb_build_array(jsonb_build_object('title', 'Workbook', 'description', 'Page 12',
       'completed', true, 'score', null, 'maxScore', null)), 'homeworkCompleted', true),
   'the parent reads the post, the note and the homework, without marks');
+select is(private.staff_parent_portal_within('easy', pg_temp.pid(10), pg_temp.fam(31),
+  jsonb_build_array(jsonb_build_object('releaseId', r.id, 'allowedKinds', array[kind])),
+  array[pg_temp.pid(50)]), kind = 'daily', 'withdrawal needs the actual release kind ' || kind)
+from private.parent_portal_releases r cross join (values ('daily'), ('report')) kinds(kind)
+where r.post_id = pg_temp.pid(60) and r.verification_id = pg_temp.fam(31);
+savepoint pending_post;
+update private.user_group_posts set post_approval_status = 'PENDING', approved_by = null, approved_at = null
+where id = pg_temp.pid(60);
+select is(pg_temp.read(), '[]'::jsonb, 'approved homework cannot keep a pending post visible');
+select is(pg_temp.state(pg_temp.daily(60)) ->> 0, 'pending', 'cannot send an unapproved post');
+rollback to savepoint pending_post;
 select is(private.read_partner_parent_daily('easy', pg_temp.pid(3), pg_temp.fam(31)),
   '{"child": null}'::jsonb, 'another parent reads nothing');
 select is((select jsonb_agg(jsonb_array_length(private.staff_parent_portal_report_records('easy', pg_temp.pid(10),

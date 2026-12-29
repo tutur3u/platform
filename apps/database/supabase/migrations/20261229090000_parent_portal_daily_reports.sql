@@ -37,8 +37,7 @@ $$;
 revoke all on function private.parent_portal_report_block(public.approval_status, text)
   from public, anon, authenticated, service_role;
 
--- Approvers decide on each student's result together with the post, so an
--- approved result also approves the pending post it belongs to.
+-- A student's result cannot approve the class post.
 create function private.parent_portal_daily_block(p_post public.approval_status, p_check public.approval_status)
 returns text
 language sql immutable parallel safe
@@ -46,6 +45,7 @@ set search_path = pg_catalog, pg_temp
 as $$
   select case when p_check is null then 'not_ticked'
     when 'REJECTED' in (p_post, p_check) then 'rejected'
+    when p_post is distinct from 'APPROVED' then 'pending'
     when p_check = 'SKIPPED' then 'too_old'
     when p_check <> 'APPROVED' then 'pending' end;
 $$;
@@ -146,7 +146,7 @@ begin
     from family f join private.user_group_post_checks k on k.user_id = f.contact_id
     join private.user_group_posts p on p.id = k.post_id
     where k.approval_status in ('APPROVED', 'SKIPPED')
-      and p.post_approval_status in ('APPROVED', 'PENDING')
+      and p.post_approval_status = 'APPROVED'
       and (k.approval_status = 'APPROVED'
           and p.created_at > statement_timestamp() - interval '60 days'
         or exists (

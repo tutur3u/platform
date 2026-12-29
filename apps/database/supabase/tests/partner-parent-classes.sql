@@ -18,7 +18,7 @@ create function pg_temp.families(p_group integer, p_invoices boolean default tru
   p_reports boolean default true, p_scores boolean default true)
 returns jsonb language sql stable as $$
   select private.staff_parent_portal_class('easy', pg_temp.pid(10), pg_temp.pid(p_group),
-    p_invoices, p_reports, p_scores) -> 'families'
+    p_invoices, p_reports, p_scores, false, false, false) -> 'families'
 $$;
 -- The items of one parent link in a class, by title or invoice number.
 create function pg_temp.items(p_group integer, p_link integer) returns table (n integer, item jsonb)

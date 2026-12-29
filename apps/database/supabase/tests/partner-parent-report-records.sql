@@ -200,13 +200,13 @@ select is(pg_temp.staff(51) #> '{records,marks}', '[
   'marks leave out unpublished scores and classmates, and say which comment stays private');
 select ok(pg_temp.staff(51)::text not like '%SECRET%', 'staff notes are never copied');
 
--- Approving one student's result approves the pending post for that student.
+-- Approval of a student's result cannot release a pending class post.
 reset role;
 insert into private.user_group_post_checks
   (post_id, user_id, is_completed, notes, approval_status, approved_by, approved_at) values
   (pg_temp.pid(82), pg_temp.pid(11), true, 'Well done', 'APPROVED', pg_temp.pid(11), now());
 set local role service_role;
-select ok(pg_temp.staff(51)::text like '%Draft post%', 'an approved result shows its pending post');
+select ok(pg_temp.staff(51)::text not like '%Draft post%', 'an approved result cannot show its pending post');
 reset role;
 update private.user_group_post_checks set approval_status = 'PENDING', approved_by = null, approved_at = null
   where post_id = pg_temp.pid(82);
@@ -253,6 +253,17 @@ select is(jsonb_array_length(pg_temp.reports(2) -> 'reports'), 2, 'both reports 
 select ok(not (pg_temp.reports(2) #> '{reports,0}') ? 'records', 'the list carries no class records');
 select is(pg_temp.reports(2, pg_temp.release(51)) #>> '{report,records,lessons,0,title}', 'Travel stories',
   'one report carries its lessons');
+select ok(pg_temp.reports(2, pg_temp.release(51))::text not like '%postIds%', 'source IDs stay private');
+reset role;
+savepoint pending_again;
+update private.user_group_posts set post_approval_status = 'PENDING', approved_by = null, approved_at = null
+where id = pg_temp.pid(80);
+select ok(pg_temp.reports(2, pg_temp.release(51))::text not like '%Travel stories%',
+  'losing post approval hides its saved lesson');
+select is(private.parent_portal_visible_records('{"lessons":[{"title":"Legacy"}]}'::jsonb,
+  null, false) #>> '{lessons,0,title}', 'Legacy', 'legacy lessons remain as approved');
+rollback to savepoint pending_again;
+set local role service_role;
 select is(pg_temp.reports(2, pg_temp.release(51)) #> '{report,attendance}',
   '{"present":1,"late":1,"absent":0}'::jsonb, 'and its attendance');
 select is(pg_temp.reports(2, pg_temp.release(52)) #> '{report,records}', 'null'::jsonb,

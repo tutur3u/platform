@@ -3,6 +3,219 @@ begin;
 set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 
+-- tuturuuu: no-grant (internal)
+create or replace function private.parent_portal_build_report_records(
+  p_report_id uuid, p_verification_id uuid
+) returns jsonb
+language sql stable security definer
+set search_path = pg_catalog, pg_temp
+as $$
+  with report as (
+    select m.user_id as contact_id, m.group_id, g.ws_id, g.name as class_name,
+      p.period_start, p.period_end, p.zone, v.id as verification_id, v.student_id
+    from private.external_user_monthly_reports m
+    join public.workspace_user_groups g on g.id = m.group_id
+    join private.parent_portal_verifications v
+      on v.id = p_verification_id and v.contact_id = m.user_id
+    cross join lateral private.parent_portal_report_period(m.id) p
+    where m.id = p_report_id
+  ), sessions as (
+    select s.id, (s.starts_at at time zone r.zone)::date as day, s.starts_at,
+      nullif(btrim(s.title), '') as title,
+      nullif(btrim(left(s.description, 2000)), '') as description
+    from report r
+    join private.workspace_user_group_sessions s
+      on s.group_id = r.group_id and s.ws_id = r.ws_id
+    where s.status = 'scheduled' and s.starts_at <= statement_timestamp()
+      and (s.starts_at at time zone r.zone)::date between r.period_start and r.period_end
+  ), roll as (
+    select a.session_id, a.date as day, a.status
+    from report r
+    join public.user_group_attendance a
+      on a.group_id = r.group_id and a.user_id = r.contact_id
+    where a.status in ('PRESENT', 'LATE', 'ABSENT')
+  ), posts as (
+    select p.id, p.created_at, d.day,
+      (select s.id from sessions s where s.day = d.day
+       order by s.starts_at > p.created_at,
+         case when s.starts_at <= p.created_at then s.starts_at end desc,
+         s.starts_at, s.id limit 1) as session_id,
+      nullif(btrim(p.title), '') as title,
+      nullif(btrim(left(p.content, 4000)), '') as content,
+      nullif(btrim(left(k.notes, 2000)), '') as feedback,
+      p.homework_content as items, k.homework_results as results, k.is_completed
+    from report r
+    join private.user_group_posts p on p.group_id = r.group_id
+    cross join lateral (select (p.created_at at time zone r.zone)::date as day) d
+    left join private.user_group_post_checks k
+      on k.post_id = p.id and k.user_id = r.contact_id and k.approval_status = 'APPROVED'
+    where p.post_approval_status = 'APPROVED'
+      and d.day between r.period_start and r.period_end
+  ), days as (
+    select s.day, s.id as session_id, s.starts_at, s.title, s.description from sessions s
+    union all
+    -- Days with a mark or a class post but no scheduled lesson.
+    select x.day, null, null, null, null
+    from (
+      select a.day from roll a cross join report r
+      where a.session_id is null and a.day between r.period_start and r.period_end
+      union
+      select p.day from posts p where p.session_id is null
+    ) x
+    where not exists (select 1 from sessions s where s.day = x.day)
+  ), lessons as (
+    select d.day, d.session_id, d.starts_at,
+      coalesce((select p.title from posts p
+        where p.day = d.day and p.session_id is not distinct from d.session_id
+          and p.title is not null order by p.created_at, p.id limit 1), d.title) as title,
+      coalesce((select string_agg(p.content, chr(10) || chr(10) order by p.created_at, p.id) from posts p
+        where p.day = d.day and p.session_id is not distinct from d.session_id), d.description) as summary,
+      -- A lesson's own mark wins over a mark for the whole day.
+      coalesce(
+        (select a.status from roll a where a.session_id = d.session_id),
+        (select a.status from roll a where a.session_id is null and a.day = d.day)
+      ) as status,
+      (select string_agg(p.feedback, chr(10) || chr(10) order by p.created_at, p.id) from posts p
+        where p.day = d.day and p.session_id is not distinct from d.session_id) as feedback,
+      coalesce((select jsonb_agg(jsonb_build_object(
+            'title', i.item ->> 'title',
+            'description', nullif(btrim(i.item ->> 'description'), ''),
+            'completed', p.results #> array[i.item ->> 'id', 'completed'],
+            'score', trim_scale((p.results #>> array[i.item ->> 'id', 'score'])::numeric)::text,
+            'maxScore', trim_scale((i.item ->> 'max_score')::numeric)::text
+          ) order by p.created_at, p.id, i.ord)
+        from posts p
+        cross join lateral jsonb_array_elements(p.items) with ordinality i(item, ord)
+        where p.day = d.day and p.session_id is not distinct from d.session_id), '[]'::jsonb) as homework,
+      -- The single tick of posts that list no items.
+      (select bool_and(p.is_completed) from posts p
+        where p.day = d.day and p.session_id is not distinct from d.session_id
+          and p.items = '[]'::jsonb) as homework_completed
+    from days d
+  ), marks as (
+    select 'test' as kind, t.name, trim_scale(a.score::numeric)::text as value,
+      null::text as unit, (a.submitted_at at time zone r.zone)::date as day, a.id
+    from report r
+    join public.course_tests t on t.course_id = r.group_id
+    join public.course_test_attempts a on a.test_id = t.id and a.user_id = r.student_id
+    where t.is_published and t.is_score_published
+      and a.score is not null
+      and (a.submitted_at at time zone r.zone)::date between r.period_start and r.period_end
+    union all
+    select 'mark', i.name, trim_scale(v.value)::text, nullif(btrim(i.unit), ''),
+      (v.created_at at time zone r.zone)::date, i.id
+    from report r
+    join public.user_group_metrics i on i.group_id = r.group_id and i.ws_id = r.ws_id
+    join public.user_indicators v on v.indicator_id = i.id and v.user_id = r.contact_id
+    where v.value is not null
+      and (v.created_at at time zone r.zone)::date between r.period_start and r.period_end
+  )
+  select jsonb_build_object(
+    'className', r.class_name,
+    'periodStart', r.period_start,
+    'periodEnd', r.period_end,
+    'attendance', (select jsonb_build_object(
+      'present', count(*) filter (where l.status = 'PRESENT'),
+      'late', count(*) filter (where l.status = 'LATE'),
+      'absent', count(*) filter (where l.status = 'ABSENT')) from lessons l),
+    'lessons', coalesce((select jsonb_agg(jsonb_build_object(
+        'postIds', array(select p.id from posts p where p.day = l.day
+          and p.session_id is not distinct from l.session_id order by p.id),
+        'date', l.day, 'title', l.title, 'summary', l.summary, 'status', l.status,
+        'feedback', l.feedback, 'homework', l.homework,
+        'homeworkCompleted', case when l.homework = '[]'::jsonb then l.homework_completed end)
+        order by l.day, l.starts_at, l.session_id)
+      from (select * from lessons order by day, starts_at, session_id limit 100) l), '[]'::jsonb),
+    'marks', coalesce((select jsonb_agg(jsonb_build_object(
+        'source', k.id, 'kind', k.kind, 'name', k.name, 'value', k.value, 'unit', k.unit,
+        'date', k.day) order by k.day, k.name, k.id)
+      from (select m.* from marks m where nullif(btrim(m.name), '') is not null
+              and not private.parent_portal_mark_withdrawn(p_verification_id, m.id)
+            order by m.day, m.name, m.id limit 100) k), '[]'::jsonb)
+  )
+  from report r;
+$$;
+
+revoke all on function private.parent_portal_build_report_records(uuid, uuid)
+  from public, anon, authenticated, service_role;
+
+-- tuturuuu: no-grant (internal)
+create or replace function private.parent_portal_visible_records(
+  p_records jsonb, p_verification_id uuid, p_for_staff boolean
+) returns jsonb
+language sql stable security definer
+set search_path = pg_catalog, pg_temp
+as $$
+  -- Old copies have no postIds. Keep those lessons exactly as approved.
+  -- A lesson combines several posts, so withhold the whole lesson if one
+  -- source disappears, loses approval or is withdrawn from this family.
+  with visible as (
+    select jsonb_set(p_records, '{lessons}', coalesce((
+      select jsonb_agg(l.lesson - 'postIds' order by l.ord)
+      from jsonb_array_elements(p_records -> 'lessons') with ordinality l(lesson, ord)
+      where not exists (
+        select 1 from jsonb_array_elements_text(l.lesson -> 'postIds') src(id)
+        where not exists (
+          select 1 from private.user_group_posts p
+          where p.id = src.id::uuid and p.post_approval_status = 'APPROVED'
+        ) or exists (
+          select 1 from private.parent_portal_releases r
+          where r.verification_id = p_verification_id and r.post_id = src.id::uuid
+            and r.revoked_at is not null
+        )
+      )
+    ), '[]'::jsonb), false) as body
+  )
+  select case when jsonb_typeof(p_records -> 'marks') is distinct from 'array' then body
+    else jsonb_set(body, '{marks}', coalesce((
+      select jsonb_agg((k.mark - 'source')
+        || case when live.value = k.mark ->> 'value' then '{}'::jsonb
+           else jsonb_build_object('name', live.name, 'value', live.value, 'unit', live.unit) end
+        || jsonb_build_object('feedback', shared.comment)
+        || case when p_for_staff then jsonb_build_object('commentNotShared',
+             shared.comment is null and exists (
+               select 1 from private.parent_portal_exam_comments c
+               join private.parent_portal_verifications v
+                 on v.id = p_verification_id and v.student_id = c.student_id
+               where k.source in (c.attempt_id, c.metric_id)))
+           else '{}'::jsonb end
+        order by k.ord)
+      from (
+        select m.mark, m.ord, (m.mark ->> 'source')::uuid as source
+        from jsonb_array_elements(p_records -> 'marks') with ordinality m(mark, ord)
+      ) k
+      join lateral (
+        select t.name, trim_scale(a.score::numeric)::text as value, null::text as unit,
+          t.is_published and t.is_score_published as readable
+        from private.parent_portal_verifications v
+        join public.course_test_attempts a on a.id = k.source and a.user_id = v.student_id
+        join public.course_tests t on t.id = a.test_id
+        where v.id = p_verification_id and a.score is not null
+        union all
+        select i.name, trim_scale(u.value::numeric)::text, nullif(btrim(i.unit), ''), true
+        from private.parent_portal_verifications v
+        join public.user_group_metrics i on i.id = k.source and i.ws_id = v.ws_id
+        join public.user_indicators u on u.indicator_id = i.id and u.user_id = v.contact_id
+        where v.id = p_verification_id and u.value is not null
+      ) live on live.readable and (live.value = k.mark ->> 'value' or exists (
+        select 1 from private.parent_portal_releases r
+        where r.verification_id = p_verification_id and r.revoked_at is null
+          and k.source in (r.attempt_id, r.metric_id)
+          and r.source_sha256 = private.parent_portal_learning_sha256(live.name, live.value)))
+      left join lateral (
+        select s.comment from private.parent_portal_releases r
+        join private.parent_portal_shared_comments s on s.release_id = r.id
+        where r.verification_id = p_verification_id and r.revoked_at is null
+          and k.source in (r.attempt_id, r.metric_id)
+      ) shared on true
+      where not private.parent_portal_mark_withdrawn(p_verification_id, k.source)
+    ), '[]'::jsonb)) end
+  from visible
+$$;
+
+revoke all on function private.parent_portal_visible_records(jsonb, uuid, boolean)
+  from public, anon, authenticated, service_role;
+
 -- `p_group_ids` holds the classes of staff who may not see every class. Then
 -- an item that belongs to none of them is left out. `pending` names each
 -- report that cannot be shared and why. `older` marks a report approved before
@@ -12,7 +225,7 @@ create function private.staff_parent_portal_class(
   p_partner text, p_ws_id uuid, p_group_id uuid,
   p_include_invoices boolean, p_include_reports boolean, p_include_scores boolean,
   p_include_posts boolean default false, p_include_attendance boolean default false,
-  p_include_daily boolean default false, p_group_ids uuid[] default null
+  p_include_daily boolean default null, p_group_ids uuid[] default null
 ) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, pg_temp
@@ -20,14 +233,18 @@ set timezone = 'UTC'
 as $$
 declare
   zone text;
+  -- Older website builds omit p_include_daily and reject extra JSON keys.
   reports_from timestamptz;
 begin
   if p_include_invoices is null or p_include_reports is null or p_include_scores is null
-     or p_include_posts is null or p_include_attendance is null or p_include_daily is null then
+     or p_include_posts is null or p_include_attendance is null then
     raise exception 'parent_portal_page_invalid' using errcode = '22023';
   end if;
   if private.parent_portal_partner_state(p_partner, p_ws_id) <> 'ready' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
+  end if;
+  if p_group_ids is not null and not coalesce(p_group_id = any(p_group_ids), false) then
+    return '{"families":[]}'::jsonb;
   end if;
   if p_group_id is not null and not exists (
     select 1 from public.workspace_user_groups g
@@ -55,7 +272,7 @@ begin
           and not exists (select 1 from private.parent_portal_classes(p_ws_id, c.id))
         else c.id in (select member.user_id from public.workspace_user_groups_users member
             where member.group_id = p_group_id and member.role = 'STUDENT')
-          and c.archived is false end
+          and c.archived is false and (c.archived_until is null or c.archived_until <= statement_timestamp()) end
     ), families as materialized (
       select p.id as contact_id, p.name as child_name, p.groups, l.id as link_id,
         l.parent_user_id as parent_id, nullif(btrim(u.display_name), '') as parent_name,
@@ -73,7 +290,7 @@ begin
       'parentId', f.parent_id, 'parentName', f.parent_name,
       'verificationId', f.active_id, 'revoked', f.revoked_at is not null,
       'eligible', f.eligible,
-      'learningUsed', case when p_include_reports and p_include_scores then used.learning end,
+      'learningUsed', case when p_group_ids is null and p_include_reports and p_include_scores then used.learning end,
       'invoicesUsed', case when p_include_invoices then used.invoices end,
       'items', coalesce(found.items, '[]'::jsonb),
       'pending', coalesce(waiting.reports, '[]'::jsonb)
@@ -99,7 +316,9 @@ begin
           where r.id = i.release_id), 'release_state', i.release_state,
         'published_at', i.published_at, 'invoice_created_at', inv.created_at,
         'feedback', note.comment,
-        'attachment', attachment.content,
+        'attachment', case when i.kind = 'report' then
+          private.parent_portal_visible_records(attachment.content, active.id, true)
+          else attachment.content end,
         'attachmentDigest', private.parent_portal_records_digest(attachment.content),
         'shared_comment', copies.by_release -> i.release_id::text ->> 'comment',
         'shared_details', copies.by_release -> i.release_id::text ->> 'details',
@@ -117,7 +336,8 @@ begin
           select 1 from private.parent_portal_notices n
           where n.verification_id = f.active_id and i.release_id = any(n.release_ids)
             and n.read_at is not null)
-      ) order by i.kind, i.title nulls last, i.source_id) as items
+      ) - (case when p_include_daily is null then array['day','older'] else array[]::text[] end)
+        order by i.kind, i.title nulls last, i.source_id) as items
       from (select f.active_id as id where f.active_id is not null) active
       cross join lateral private.staff_parent_portal_preview(p_partner, p_ws_id, active.id) i
       left join private.external_user_monthly_reports report
@@ -159,7 +379,8 @@ begin
     left join lateral (
       select jsonb_agg(jsonb_build_object('kind', w.kind, 'id', w.id, 'title', w.title,
         'month', to_char(w.day, 'YYYY-MM'), 'day', case when w.kind = 'daily' then w.day end,
-        'reason', w.reason) order by w.day desc, w.title, w.id) as reports
+        'reason', w.reason) - (case when p_include_daily is null then array['kind','day','reason']
+          else array[]::text[] end) order by w.day desc, w.title, w.id) as reports
       from (
       select 'report' as kind, m.id, m.title::text as title, period.period_start as day,
         private.parent_portal_report_block(m.report_approval_status, m.generation_status) as reason
@@ -174,7 +395,7 @@ begin
       join private.user_group_post_checks k on k.post_id = p.id and k.user_id = f.contact_id
       where p_include_daily and p.group_id = p_group_id
         and p.created_at between statement_timestamp() - interval '60 days' and statement_timestamp()
-      ) w where w.reason <> 'too_old'
+      ) w where w.reason <> 'too_old' and (p_include_daily is not null or w.reason = 'pending')
     ) waiting on true
   );
 end;
@@ -282,7 +503,10 @@ create function private.staff_parent_portal_within(
 language sql stable security definer
 set search_path = pg_catalog, pg_temp
 as $$
-  select coalesce(bool_and(coalesce(owner.groups && p_group_ids, false)), false)
+  select coalesce(bool_and(coalesce(
+    (p_group_ids is null or owner.groups && p_group_ids)
+    and (not (it.value ? 'releaseId') or (r.id is not null
+      and (it.value -> 'allowedKinds') ? item.kind)), false)), false)
   from private.parent_portal_verifications v
   cross join lateral jsonb_array_elements(p_items) it(value)
   left join private.parent_portal_releases r
@@ -359,14 +583,16 @@ begin
       left join private.user_group_post_checks k on k.post_id = p.id and k.user_id = w.contact_id
     ), placed as materialized (
       select s.*, coalesce(nullif(btrim(c.display_name), ''), nullif(btrim(c.full_name), '')) as child_name,
-        g.is_course_published and not g.archived and g.is_guest is false and exists (
-          select 1 from public.workspace_user_groups_users member
-          where member.group_id = g.id and member.user_id = s.contact_id and member.role = 'STUDENT'
-        ) as open
+        g.is_course_published and not g.archived and g.is_guest is false as open
       from sources s
       join public.workspace_user_groups g on g.id = s.group_id and g.ws_id = p_ws_id
       join public.workspace_users c on c.id = s.contact_id and c.ws_id = p_ws_id
-      where p_group_ids is null or s.group_id = any(p_group_ids)
+      where (p_group_ids is null or s.group_id = any(p_group_ids))
+        and c.archived is false and (c.archived_until is null or c.archived_until <= statement_timestamp())
+        and exists (
+          select 1 from public.workspace_user_groups_users member
+          where member.group_id = g.id and member.user_id = s.contact_id and member.role = 'STUDENT'
+        )
     ), links as materialized (
       select l.student_workspace_user_id as contact_id, v.id as verification_id, v.verified_at,
         v.parent_id, v.student_id, nullif(btrim(u.display_name), '') as parent_name,
