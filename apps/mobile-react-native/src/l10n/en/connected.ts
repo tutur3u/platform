@@ -1,0 +1,49 @@
+export const enConnected = {
+  connectedSignInTitle: 'Sign in to Tuturuuu',
+  connectedSignInSubtitle: 'Use your email and password.',
+  connectedSignIn: 'Sign in',
+  connectedEmailInvalid: 'Enter a valid email address.',
+  connectedPasswordRequired: 'Enter your password.',
+  connectedPasswordPlaceholder: 'Your password',
+  connectedSignInRefused:
+    'The email or password is not right. If you normally use Google, Apple or an email code, your account may have no password yet. Set one on tuturuuu.com first.',
+  connectedSignInFailed: 'Sign-in did not work. Try again in a moment.',
+  connectedMfaBody:
+    'Enter the 6-digit code from the authenticator app for {email}.',
+  connectedMfaInvalid:
+    'That code did not work. Enter the current code from your authenticator app.',
+  connectedMfaUnsupported:
+    'This version cannot complete the second step for this account. Only authenticator app codes work here. Sign in on tuturuuu.com instead.',
+  connectedCodeInvalid: 'Enter the 6-digit code.',
+  connectedCancelSignIn: 'Cancel and sign out',
+  connectedRetrySeconds: 'Too many attempts. Try again in {seconds} seconds.',
+  connectedRetryMinutes: 'Too many attempts. Try again in {minutes} minutes.',
+  connectedRetryHours: 'Too many attempts. Try again in {hours} hours.',
+  connectedOffline: 'You are offline. Check your connection and try again.',
+  connectedSessionEnded: 'Your session ended. Sign in again.',
+  connectedChecking: 'Running a quick security check…',
+  connectedCheckTitle: 'Security check',
+  connectedCheckBody: 'Complete this check to continue signing in.',
+  connectedCheckFailed: 'The security check could not finish. Try again.',
+  connectedCheckCancelled: 'Security check cancelled. Nothing was sent.',
+  connectedCheckRejected: 'The security check was not accepted. Try again.',
+  connectedConfigMissing: 'This version is not set up. Missing: {names}.',
+  connectedKeptTitle: 'Do not uninstall the app',
+  connectedKeptBody:
+    'Entries from the previous version are kept on this phone. Some may not be sent yet, and this version cannot show them. Uninstalling deletes them.',
+  connectedAccount: 'Account',
+  connectedSwitchWorkspace: 'Switch workspace',
+  connectedSignOutTitle: 'Sign out?',
+  connectedSignOutBody:
+    'Your session on this phone ends. Entries kept from the previous version stay.',
+  signOutUnconfirmed:
+    'You are signed out on this phone, but the server could not be reached to confirm it.',
+  signOutIncomplete:
+    'This phone could not delete the saved sign-in, so the app may open signed in. Sign in and out again when you are online.',
+  connectedForbidden: 'You can no longer read this workspace.',
+  connectedUnavailable: 'Tuturuuu is not available right now. Try again soon.',
+  connectedUnreadable: 'The server sent an answer this version cannot read.',
+  connectedTooMany: 'Too many requests. Wait a moment and try again.',
+  connectedUntitledTask: 'Untitled task',
+  connectedVersion: 'Version {version} ({build})',
+} as const;

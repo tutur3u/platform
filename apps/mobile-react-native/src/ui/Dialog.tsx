@@ -16,6 +16,7 @@ export interface DialogProps {
   onCancel: () => void;
   children?: React.ReactNode;
   testID?: string;
+  confirmTestID?: string;
 }
 
 export function Dialog({
@@ -30,6 +31,7 @@ export function Dialog({
   onCancel,
   children,
   testID,
+  confirmTestID,
 }: DialogProps) {
   const theme = useTheme();
   const reducedMotion = useReducedMotion();
@@ -93,6 +95,7 @@ export function Dialog({
               style={styles.actionButton}
             />
             <Button
+              testID={confirmTestID}
               label={confirmLabel}
               variant={destructive ? 'destructive' : 'primary'}
               loading={confirmLoading}

@@ -6,6 +6,7 @@ import {
   type KeyboardTypeOptions,
   type ReturnKeyTypeOptions,
   type StyleProp,
+  type TextInputProps,
   type ViewStyle,
 } from 'react-native';
 import { assertPlaceholder, buildFieldAccessibilityLabel } from './placeholder';
@@ -27,6 +28,9 @@ export interface TextFieldProps {
   returnKeyType?: ReturnKeyTypeOptions;
   onSubmitEditing?: () => void;
   maxLength?: number;
+  secureTextEntry?: boolean;
+  autoComplete?: TextInputProps['autoComplete'];
+  textContentType?: TextInputProps['textContentType'];
   accessibilityLabel?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -47,6 +51,9 @@ export function TextField({
   returnKeyType = 'done',
   onSubmitEditing,
   maxLength,
+  secureTextEntry,
+  autoComplete,
+  textContentType,
   accessibilityLabel,
   testID,
   style,
@@ -83,6 +90,9 @@ export function TextField({
         returnKeyType={returnKeyType}
         onSubmitEditing={onSubmitEditing}
         maxLength={maxLength}
+        secureTextEntry={secureTextEntry}
+        autoComplete={autoComplete}
+        textContentType={textContentType}
         allowFontScaling
         accessibilityLabel={buildFieldAccessibilityLabel({
           accessibilityLabel,

@@ -57,8 +57,9 @@ export function taskSectionMeta(
 export interface MyTaskCardProps {
   task: MyTaskItem;
   locale: Locale;
-  onOpen: () => void;
-  onComplete: () => void;
+  /** Without these the card only shows the task. */
+  onOpen?: () => void;
+  onComplete?: () => void;
   onSnooze?: () => void;
 }
 
@@ -77,15 +78,18 @@ export function MyTaskCard({
   return (
     <Card>
       <View style={[styles.taskRow, { gap: theme.space['2'] }]}>
-        <Checkbox
-          testID={`my-task-check-${task.id}`}
-          checked={done}
-          accessibilityLabel={m.taskCompleteAction}
-          onChange={onComplete}
-        />
+        {onComplete ? (
+          <Checkbox
+            testID={`my-task-check-${task.id}`}
+            checked={done}
+            accessibilityLabel={m.taskCompleteAction}
+            onChange={onComplete}
+          />
+        ) : null}
         <Pressable
           testID={`my-task-card-${task.id}`}
-          accessibilityRole="button"
+          accessibilityRole={onOpen ? 'button' : 'text'}
+          disabled={!onOpen}
           accessibilityLabel={[task.title, progress].filter(Boolean).join(', ')}
           onPress={onOpen}
           style={[styles.flex, styles.pressableBody, { gap: theme.space['1'] }]}

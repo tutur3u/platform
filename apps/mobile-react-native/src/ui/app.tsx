@@ -1,7 +1,9 @@
-import { PreviewApp } from '../preview/PreviewApp';
-import { buildSampleScreens } from '../preview/sampleScreens';
+import React from 'react';
+import { ConnectedApp } from '../connected/ConnectedApp';
+import { createServices } from '../services';
 
-/** The test app lists its screens until sign-in and data are connected. */
+const services = createServices();
+
 export function App() {
-  return <PreviewApp buildScreens={buildSampleScreens} />;
+  return <ConnectedApp services={services} />;
 }

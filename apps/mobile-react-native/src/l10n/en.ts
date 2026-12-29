@@ -8,6 +8,7 @@ import { enChat } from './en/chat';
 import { enClasses } from './en/classes';
 import { enCms } from './en/cms';
 import { enCommandPalette } from './en/command-palette';
+import { enConnected } from './en/connected';
 import { enCrm } from './en/crm';
 import { enDashboard } from './en/dashboard';
 import { enDocuments } from './en/documents';
@@ -57,6 +58,7 @@ export const en = {
   ...enClasses,
   ...enCms,
   ...enCommandPalette,
+  ...enConnected,
   ...enCrm,
   ...enDashboard,
   ...enDocuments,

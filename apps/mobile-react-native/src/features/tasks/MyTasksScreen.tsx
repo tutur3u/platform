@@ -36,13 +36,18 @@ export interface MyTasksScreenProps {
   onSelectBoardId: (boardId: string | null) => void;
   collapsedSections: readonly MyTaskSectionId[];
   onToggleSection: (section: MyTaskSectionId) => void;
-  onOpenTask: (task: MyTaskItem) => void;
-  onCompleteTask: (task: MyTaskItem) => void;
+  /** Left out in a read-only list. */
+  onOpenTask?: (task: MyTaskItem) => void;
+  onCompleteTask?: (task: MyTaskItem) => void;
   onSnoozeTask?: (task: MyTaskItem) => void;
   onCreateTask?: () => void;
   hasMoreCompleted?: boolean;
   onLoadMoreCompleted?: () => void;
   onBack?: () => void;
+  subtitle?: string;
+  headerRight?: React.ReactNode;
+  /** Shown above the list in every state. */
+  notice?: React.ReactNode;
   onRetry?: () => void;
   errorDescription?: string;
 }
@@ -86,6 +91,9 @@ export function MyTasksScreen({
   hasMoreCompleted = false,
   onLoadMoreCompleted,
   onBack,
+  subtitle,
+  headerRight,
+  notice,
   onRetry,
   errorDescription,
 }: MyTasksScreenProps) {
@@ -164,20 +172,27 @@ export function MyTasksScreen({
   return (
     <Screen
       title={m.tasksMyTasks}
+      subtitle={subtitle}
       onBack={onBack}
       backLabel={m.navBack}
       headerRight={
         onCreateTask ? (
-          <IconButton
-            testID="my-tasks-create"
-            icon="add"
-            variant="primary"
-            accessibilityLabel={m.taskBoardDetailCreateTask}
-            onPress={onCreateTask}
-          />
-        ) : undefined
+          <>
+            {headerRight}
+            <IconButton
+              testID="my-tasks-create"
+              icon="add"
+              variant="primary"
+              accessibilityLabel={m.taskBoardDetailCreateTask}
+              onPress={onCreateTask}
+            />
+          </>
+        ) : (
+          headerRight
+        )
       }
     >
+      {notice}
       <ScreenStateGate
         status={status}
         offline={offline}
@@ -298,8 +313,10 @@ export function MyTasksScreen({
             <MyTaskCard
               task={item}
               locale={locale}
-              onOpen={() => onOpenTask(item)}
-              onComplete={() => onCompleteTask(item)}
+              onOpen={onOpenTask ? () => onOpenTask(item) : undefined}
+              onComplete={
+                onCompleteTask ? () => onCompleteTask(item) : undefined
+              }
               onSnooze={onSnoozeTask ? () => onSnoozeTask(item) : undefined}
             />
           )}
