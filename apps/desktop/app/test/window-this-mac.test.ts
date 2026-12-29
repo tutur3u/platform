@@ -191,6 +191,7 @@ test('looking whether the planner answers brings nothing forward', async (t) => 
     app.planner?.ready();
     await app.planner?.healthy();
   }
+  await tick();
   assert.equal(front(), before);
   // The menu does bring it forward.
   app.desk();

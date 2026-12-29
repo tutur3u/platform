@@ -385,6 +385,33 @@ Cleanup checks sibling signing inputs even if the trial directory is gone.
 The workflow test covers isolation and scheduling. Verify the packaged
 Electron module and the device's login Keychain separately before activation.
 
+## The download mark of a Canary update
+
+macOS puts its download mark (`com.apple.quarantine`) on every file that Canary writes,
+because the app asks for it with `LSFileQuarantineEnabled`. An app that still has the
+mark is questioned by macOS or runs from another place. So the helper of a private
+Canary update takes the mark off, and nothing else in the app does.
+
+- It happens as the last step before the exchange. The helper has then verified
+  signature, notarization, code hash and checksum, and the server has confirmed the
+  offer. An offer that is withdrawn before leaves the copy with its mark.
+- Only this one attribute goes, and only in the copy in the slot. The helper follows no
+  link, refuses a file with a second name, a file of somebody else and another disk,
+  and leaves every other attribute. The download and the installed app stay as they are.
+- After it, the helper verifies the whole copy again, and looks for the mark again in
+  the final place before the new app starts. An error, a mark that is still there or a
+  changed file opens the last build.
+- A slot is used once. When the last build starts the next time and no exchange is
+  open, it deletes the new app in that slot and keeps the records. If a record can't be
+  read, or if a folder is not the one of the exchange, nothing is deleted.
+- A build that somebody downloads keeps its mark, and macOS asks as usual. The other
+  channels are not part of this.
+
+The [exchange tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-update.test.ts)
+use real marks, and the
+[slot tests](https://github.com/tutur3u/platform/blob/main/apps/desktop/app/test/private-discard.test.ts)
+cover what is deleted. Both need macOS.
+
 ## When a Canary exchange is interrupted
 
 The helper of a private Canary update waits for the trial to end before it brings
@@ -432,7 +459,9 @@ either, because the helper belongs to the build that is replaced.
 
 ### Put the last build back by hand
 
-No step of the way back deletes an app, so both builds are still there. One is in
+No step of the way back deletes an app, and while an exchange is open no start does, so
+both builds are still there. After the last build has come back and started again, only
+that one is left, and it is in the normal place. Until then, one of the two is in
 the normal place, and the other is `Updates/stage-<hash>/Tuturuuu (Canary).app` in
 the data of the app. Which one is where depends on how far the exchange got.
 

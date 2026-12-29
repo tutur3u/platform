@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { type Armed, armed } from './armed.ts';
-import { RECOVER } from './helper.ts';
+import { DISCARD, RECOVER } from './helper.ts';
 import { build, ID, NAME, type Pin, requirement } from './policy.ts';
-import { directory, read } from './stage.ts';
+import { directory, read, run } from './stage.ts';
 
 /** An exchange that nobody confirmed: the last app still waits in the slot. */
 export type Swap = {
@@ -150,4 +150,51 @@ export function goBack(live: string, swap: Swap): Promise<Armed> {
     },
   });
   return armed(child, READY_LIMIT_MS);
+}
+
+/**
+ * The new apps that were taken back or never put in place. Only where both
+ * folders are the ones of that exchange, and the last app is the one that runs.
+ */
+export function leftCopies(root: string, live: string): Swap[] {
+  // An exchange that is open, or that nobody can read, keeps every copy.
+  if (pendingSwap(root, live)) return [];
+  const here = placeOf(live);
+  const left: Swap[] = [];
+  for (const name of readdirSync(root)) {
+    if (!/^stage-[a-f0-9]{40}$/.test(name)) continue;
+    const folder = join(root, name);
+    try {
+      directory(folder);
+      const swap = journal(folder);
+      if (!swap || here.ino !== inode(swap.original)) continue;
+      const copy = placeOf(join(folder, NAME));
+      if (copy.ino !== inode(swap.candidate) || copy.dev !== here.dev) continue;
+      const { dev } = here;
+      left.push({
+        ...swap,
+        original: `${dev}:${here.ino}`,
+        candidate: `${dev}:${copy.ino}`,
+      });
+    } catch {
+      // Unreadable, or the copy is gone already.
+    }
+  }
+  return left;
+}
+
+export const discardArgs = (live: string, swap: Swap) => [
+  ...['--disable-gems', '-e', DISCARD, '--'],
+  ...[live, join(swap.folder, NAME), String(process.pid)],
+  ...[swap.original, swap.candidate, swap.after, swap.sha256],
+];
+
+/** A copy that can't be deleted now waits for the next start. */
+export async function discardLeft(root: string, live: string): Promise<void> {
+  try {
+    for (const swap of leftCopies(root, live))
+      await run('/usr/bin/ruby', discardArgs(live, swap));
+  } catch {
+    console.warn('[updates] An unused build is still on this Mac');
+  }
 }

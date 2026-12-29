@@ -92,7 +92,7 @@ class << File
 end
 Fiddle::Function.prepend(Module.new do
   def call(*args)
-    return super if args.length != 3
+    return super if args.length != 3 || args[2] == 1
     if args[2] == 2
       $exchanges = $exchanges.to_i + 1
       return -1 if FAULT == 'no way back' && $exchanges == 2

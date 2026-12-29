@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -29,12 +30,7 @@ import {
   requirement,
   switches,
 } from '../src/main/private-update/policy.ts';
-import {
-  MarkedApp,
-  offer,
-  preferences,
-  unmarked,
-} from '../src/main/private-update/stage.ts';
+import { offer, preferences } from '../src/main/private-update/stage.ts';
 
 const expected = pin(
   {
@@ -137,12 +133,18 @@ test('another chat can hold unsent text even after the visible chat was cleared'
   assert.equal(texts.hasUnsent, false);
 });
 
-// Real same-volume macOS exchange on empty fixtures. Fake only the system
-// trust results, process lifecycle and clock. No app or installer is run.
+// Real same-volume macOS exchange on empty fixtures with real download marks.
+// Fake only the system trust results, process lifecycle and clock. No app or
+// installer is run.
 const harness = String.raw`
 require 'open3'
+REAL = Open3.method(:capture3)
 def system(*args)
   raise unless args.first == '/usr/bin/codesign'
+  if ENV['CASE'] == 'changed after' && args.last == ARGV[1]
+    $asked = $asked.to_i + 1
+    return $asked == 1
+  end
   !(ENV['CASE'] == 'signature' && args.last == ARGV[1])
 end
 def Open3.capture3(*args)
@@ -158,10 +160,12 @@ def Open3.capture3(*args)
     return [isWide ? "9 1 #{Process.uid} #{file}\n" : file, '', status]
   end
   if args.first == '/usr/bin/find'
-    raise unless args[1] == ARGV[1] && args[2..3] == ['-xattrname', 'com.apple.quarantine']
+    raise unless args[2..3] == ['-xattrname', 'com.apple.quarantine']
+    stays = { 'mark stays' => ARGV[1], 'mark again' => ARGV[0] }[ENV['CASE']]
+    return REAL.call(*args) unless stays == args[1] || ENV['CASE'] == 'mark unknown'
     status = Object.new
     def status.success?; ENV['CASE'] != 'mark unknown'; end
-    return [ENV['CASE'] == 'marked' ? args[1] + "\n" : '', '', status]
+    return [stays ? stays + "\n" : '', '', status]
   end
   if args.first == '/usr/bin/ssh-add'
     raise unless args[1..3] == ['-t', '240', '-'] && ENV['SSH_AUTH_SOCK']
@@ -228,6 +232,31 @@ def Process.spawn(env, *)
 end
 `;
 
+const MARK = 'com.apple.quarantine';
+/** Each name in this folder, or this link itself, that has the mark. */
+const marksIn = (path: string) =>
+  execFileSync('/usr/bin/find', [path, '-xattrname', MARK], {
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter(Boolean).length;
+const attribute = (path: string, name: string) =>
+  spawnSync('/usr/bin/xattr', ['-p', name, path], {
+    encoding: 'utf8',
+  }).stdout.trim();
+const FLAGS = '0081;00000000;Tuturuuu;';
+
+/** Nothing takes the mark off before the offer is confirmed. */
+const KEEPS_MARK = [
+  ...['cancel', 'signature', 'trust', 'checksum', 'withdrawn', 'expired'],
+  ...['offline', 'offline reopened'],
+];
+/** The mark can't be taken off as a whole, so the last app opens. */
+const MARK_FAULTS = [
+  ...['fixed file', 'second name', 'mark stays', 'mark unknown'],
+  'changed after',
+];
+
 for (const outcome of [
   'cancel',
   'signature',
@@ -245,8 +274,8 @@ for (const outcome of [
   'timeout',
   'wrong pid',
   'moved',
-  'marked',
-  'mark unknown',
+  ...MARK_FAULTS,
+  'mark again',
   'late',
   'healthy',
 ]) {
@@ -267,6 +296,21 @@ for (const outcome of [
         join(staged, 'Contents/_CodeSignature/CodeResources'),
         'sealed'
       );
+      const outside = join(root, 'outside');
+      writeFileSync(outside, 'of somebody else');
+      symlinkSync(outside, join(staged, 'link'));
+      const marker = join(staged, 'marker');
+      const xattr = (...args: string[]) =>
+        execFileSync('/usr/bin/xattr', args, { encoding: 'utf8' });
+      for (const path of [staged, marker, outside])
+        xattr('-w', MARK, FLAGS, path);
+      xattr('-w', '-s', MARK, FLAGS, join(staged, 'link'));
+      xattr('-w', 'com.example.other', 'stays', marker);
+      assert.equal(marksIn(staged), 3);
+      const second = join(root, 'second');
+      if (outcome === 'second name') linkSync(marker, second);
+      if (outcome === 'fixed file')
+        execFileSync('/usr/bin/chflags', ['uchg', marker]);
       const sha = createHash('sha256')
         .update(outcome === 'checksum' ? 'other' : 'sealed')
         .digest('hex');
@@ -319,6 +363,19 @@ for (const outcome of [
           timeout: 10_000,
         }
       );
+      if (outcome === 'fixed file')
+        execFileSync('/usr/bin/chflags', ['nouchg', marker]);
+      assert.equal(attribute(outside, MARK), FLAGS);
+      if (outcome === 'second name')
+        assert.equal(attribute(second, MARK), FLAGS);
+      const next = isHealthy ? live : staged;
+      assert.equal(
+        attribute(join(next, 'marker'), 'com.example.other'),
+        'stays'
+      );
+      if (KEEPS_MARK.includes(outcome)) assert.equal(marksIn(staged), 3);
+      else if (!['fixed file', 'second name'].includes(outcome))
+        assert.equal(marksIn(next), 0);
       assert.equal(
         existsSync(join(folder, 'fallback')),
         [
@@ -333,8 +390,8 @@ for (const outcome of [
           // The files stay as they are, and the person still gets the app.
           'inventory failed',
           'crash',
-          'marked',
-          'mark unknown',
+          ...MARK_FAULTS,
+          'mark again',
           // It ended with a fault. After a clean end nothing opens again.
           'wrong pid',
           'moved',
@@ -363,8 +420,8 @@ for (const outcome of [
           'offline reopened',
           'inventory failed',
           'reopened',
-          'marked',
-          'mark unknown',
+          ...MARK_FAULTS,
+          'mark again',
         ].includes(outcome)
           ? 1
           : 0,
@@ -387,9 +444,10 @@ for (const outcome of [
             after: '101',
             outcome: isHealthy
               ? 'healthy'
-              : ['launch', 'crash', 'timeout', 'wrong pid', 'moved'].includes(
-                    outcome
-                  )
+              : [
+                    ...['launch', 'crash', 'timeout', 'wrong pid', 'moved'],
+                    'mark again',
+                  ].includes(outcome)
                 ? 'rollback'
                 : 'deferred',
           }
@@ -398,29 +456,6 @@ for (const outcome of [
     }
   );
 }
-
-test('a download mark anywhere in the app holds it, and no answer is no proof', async () => {
-  const asked: string[][] = [];
-  const answers = (text: string) => async (file: string, args: string[]) => {
-    asked.push([file, ...args]);
-    return text;
-  };
-  await unmarked('/app', answers(''));
-  await assert.rejects(
-    unmarked('/app', answers('/app/Contents/MacOS/program\n')),
-    MarkedApp
-  );
-  // It only looks. Nothing here may write or take away a mark.
-  for (const call of asked)
-    assert.deepEqual(call, [
-      ...['/usr/bin/find', '/app', '-xattrname', 'com.apple.quarantine'],
-      ...['-print', '-quit'],
-    ]);
-  const fails = async () => {
-    throw new Error('no answer');
-  };
-  await assert.rejects(unmarked('/app', fails), /no answer/);
-});
 
 test('startup waits for as long as it takes, also behind a lock', async () => {
   let elapsed = 0;
