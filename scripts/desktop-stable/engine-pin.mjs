@@ -1,29 +1,35 @@
-// Lumen's engine in this version. It is the one that Canary runs, and the only
-// file here that says so. Never take it from `packaging/engine.json`: that names
-// an older engine than the one in the public 1.0.0.
-import {
-  encryptedEngine,
-  engine as pinned,
-} from '../desktop-canary/ci-pin.mjs';
+// Stable has its own reviewed source and binaries. Empty fields block the
+// workflow before packaging, even if another channel has a working engine.
+export const engine = Object.freeze({
+  size: 99380834,
+  sha256: '08c69a39508521931d6dc9c686d6ac73a840627fee2e856effc01a821d76e249',
+  lumenFormat: '23',
+  name: '0.7.0',
+  commit: '2178494690e9945305a89629d96754e74428b59d',
+});
+export const encrypted = Object.freeze({
+  size: 99406749,
+  sha256: '1242b0eae4c3ddd9065033cf10f6b35d392b501da24abb0fe9cdf9c65707da2d',
+});
 
-export const engine = Object.freeze({ ...pinned });
-export const encrypted = Object.freeze({ ...encryptedEngine });
+function complete(file) {
+  return (
+    Number.isSafeInteger(file?.size) &&
+    file.size > 0 &&
+    typeof file.sha256 === 'string' &&
+    /^[a-f0-9]{64}$/u.test(file.sha256)
+  );
+}
 
-/** Stops when the pin loses a field that the app or its checks need. */
-export function assertPin({
-  size,
-  sha256,
-  lumenFormat,
-  name,
-  commit,
-} = engine) {
+export function assertPin(plain = engine, sealed = encrypted) {
   if (
-    !Number.isSafeInteger(size) ||
-    size < 1 ||
-    !/^[a-f0-9]{64}$/u.test(sha256 ?? '') ||
-    !/^[1-9]\d{0,8}$/u.test(lumenFormat ?? '') ||
-    !/^\d+\.\d+\.\d+$/u.test(name ?? '') ||
-    !/^[a-f0-9]{40}$/u.test(commit ?? '')
+    !complete(plain) ||
+    !complete(sealed) ||
+    plain.sha256 === sealed.sha256 ||
+    plain.lumenFormat !== '23' ||
+    plain.name !== '0.7.0' ||
+    typeof plain.commit !== 'string' ||
+    !/^[a-f0-9]{40}$/u.test(plain.commit)
   )
     throw new Error('The pin of the engine is incomplete');
 }

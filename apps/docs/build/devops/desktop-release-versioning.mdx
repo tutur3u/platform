@@ -136,6 +136,11 @@ built copy.
   Cancel the run to stop it at once.
 - A failed run uses up its claim. Another run needs another approval. Do not
   delete a run of this workflow: a gap in the run numbers refuses every later run.
+- Stable reads only `STABLE_ENGINE_URL` in `desktop-beta`. Pin the reviewed
+  engine commit, service version, data format, and the sizes and SHA-256
+  digests of both files in `scripts/desktop-stable/engine-pin.mjs`. Verify
+  the encrypted download before opening it and the unsigned engine before
+  signing. A missing address or pin stops the run. Never substitute Canary.
 - An unreleased app leaves a job only encrypted. `check.agepub` is the public
   half of the key in `desktop-stable-check`. No other channel shares it. Until
   the deletion, people who are signed in to GitHub can load the encrypted files.

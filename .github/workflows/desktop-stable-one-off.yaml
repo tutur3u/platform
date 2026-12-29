@@ -293,8 +293,8 @@ jobs:
         run: node tools/scripts/desktop-canary/ci-transport.mjs tool
       - name: Fetch the encrypted engine of Lumen
         env:
-          CANARY_ENGINE_URL: ${{ secrets.CANARY_ENGINE_URL }}
-        run: node tools/scripts/desktop-canary/ci-transport.mjs engine
+          STABLE_ENGINE_URL: ${{ secrets.STABLE_ENGINE_URL }}
+        run: node tools/scripts/desktop-stable/transport.mjs engine
       - name: Open the app and the engine
         env:
           CANARY_SIGNING_AGE_KEY: ${{ secrets.CANARY_SIGNING_AGE_KEY }}

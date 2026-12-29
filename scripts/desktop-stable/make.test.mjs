@@ -5,12 +5,14 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { appRoot, appTest } from './app-fixture.mjs';
 import { pathToFileURL } from 'node:url';
 import { APP_TREE, assertAppTree, assertProvenance } from './source-pin.mjs';
 import { newsFor } from './changes.mjs';
@@ -26,13 +28,13 @@ const SOURCE = 'c'.repeat(40);
 function aCopy(t) {
   const temp = mkdtempSync(join(tmpdir(), 'stable-test-'));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
-  const folder = copySource(root, join(temp, 'copy'));
+  const folder = copySource(appRoot, join(temp, 'copy'));
   assert.deepEqual(missingSafeguards(folder), []);
   return { folder, source: SOURCE, version: '1.1.0' };
 }
 const reader = (folder) => (path) => readFileSync(join(folder, path), 'utf8');
 
-test('the made source is the app that people have, one version on', async (t) => {
+appTest('the Stable copy advances the installed app', async (t) => {
   const given = aCopy(t);
   assert.deepEqual(await makeStable(given), { build: '10100' });
   const read = reader(given.folder);
@@ -96,18 +98,18 @@ test('the made source is the app that people have, one version on', async (t) =>
   );
 });
 
-test('the checkout keeps its own name, version and build', async (t) => {
+appTest('the checkout keeps its own name, version and build', async (t) => {
   const files = ['package.json', 'packaging/electron-builder.json'];
-  const before = files.map((file) => reader(root)(`${APP}/${file}`));
+  const before = files.map((file) => reader(appRoot)(`${APP}/${file}`));
   await makeStable(aCopy(t));
   assert.deepEqual(
-    files.map((file) => reader(root)(`${APP}/${file}`)),
+    files.map((file) => reader(appRoot)(`${APP}/${file}`)),
     before
   );
-  assert.throws(() => copySource(root, join(root, 'copy')), /outside/u);
+  assert.throws(() => copySource(appRoot, join(appRoot, 'copy')), /outside/u);
 });
 
-test('"What\'s new" has its own short list, without pictures', async (t) => {
+appTest('"What\'s new" has its own short list, without pictures', async (t) => {
   const given = aCopy(t);
   await makeStable(given);
   // `make.mjs` has loaded the long list, so this asks under another address.
@@ -122,13 +124,14 @@ test('"What\'s new" has its own short list, without pictures', async (t) => {
   );
   for (const change of CHANGES)
     assert.ok(!change.headline && !change.picture && !change.shows, change.id);
-  // A repair tells the same, and a version without words is not made.
-  assert.equal(newsFor('1.1.3'), newsFor('1.1.0'));
+  assert.equal(CHANGES[0].id, 'v110-research-export');
+  assert.deepEqual(CHANGES[0].text, own[0].text);
+  assert.deepEqual(newsFor('1.1.3').own, own.slice(1));
   assert.throws(() => newsFor('1.2.0'), /no words/u);
   assert.throws(() => newsFor('1.10.0'), /no words/u);
 });
 
-test('a source without the question for data of 1.0 is refused', async (t) => {
+appTest('Stable requires the 1.0 data prompt', async (t) => {
   const { folder } = aCopy(t);
   assert.deepEqual(missingSafeguards(folder), []);
   for (const { name, file } of NEEDED) {
@@ -144,7 +147,7 @@ test('a source without the question for data of 1.0 is refused', async (t) => {
   }
 });
 
-test('nothing that is off for everybody can be on in it', async (t) => {
+appTest('nothing that is off for everybody can be on in it', async (t) => {
   const { folder } = aCopy(t);
   for (const [file, names] of Object.entries(OFF))
     for (const name of names) {
@@ -161,7 +164,7 @@ test('nothing that is off for everybody can be on in it', async (t) => {
     }
 });
 
-test('a wrong version, commit or folder stops it before any change', async (t) => {
+appTest('bad preparation inputs leave the copy intact', async (t) => {
   const given = aCopy(t);
   const builder = `${APP}/packaging/electron-builder.json`;
   for (const other of [
@@ -175,10 +178,10 @@ test('a wrong version, commit or folder stops it before any change', async (t) =
     await assert.rejects(makeStable({ ...given, ...other }));
   mkdirSync(join(given.folder, '.git'));
   await assert.rejects(makeStable(given), /not on a checkout/u);
-  assert.equal(reader(given.folder)(builder), reader(root)(builder));
+  assert.equal(reader(given.folder)(builder), reader(appRoot)(builder));
 });
 
-test('the Stable signer refuses sources that require a launch pin', async (t) => {
+appTest('Stable refuses sources that require a launch pin', async (t) => {
   for (const name of ['engine/verified-launch.ts', 'lumen-start.ts']) {
     const given = aCopy(t);
     writeFileSync(
@@ -251,4 +254,81 @@ esac
     assert.match(result.stderr, reason);
     assert.equal(existsSync(destination), false);
   }
+});
+
+test('the GitHub notes and first in-app warning agree in both languages', () => {
+  const notes = readFileSync(
+    join(import.meta.dirname, 'release-notes-1.1.0.md'),
+    'utf8'
+  );
+  const { text } = newsFor('1.1.0').own[0];
+  for (const message of [text.en, text.vi]) {
+    assert.ok(notes.includes(message));
+    assert.match(message, /TAR.*1\.1\.0.*1\.0\.3/u);
+  }
+});
+
+test('moving main only skips app comparisons outside a release', (t) => {
+  if (process.platform === 'win32') return t.skip('POSIX Git fixture');
+  const temp = realpathSync(mkdtempSync(join(tmpdir(), 'stable-source-')));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const scripts = join(temp, 'scripts/desktop-stable');
+  mkdirSync(scripts, { recursive: true });
+  mkdirSync(join(temp, '.git'));
+  for (const file of ['app-fixture.mjs', 'source-pin.mjs'])
+    writeFileSync(
+      join(scripts, file),
+      readFileSync(join(import.meta.dirname, file))
+    );
+  writeFileSync(
+    join(temp, 'git'),
+    `#!/bin/sh
+if [ "$1" = -C ]; then
+  [ "$2" = "$GITHUB_WORKSPACE/source" ] || exit 2
+  shift 2
+  case "$*" in
+    'rev-parse HEAD') echo "$RELEASE_SOURCE_SHA" ;;
+    'rev-parse HEAD:apps/desktop/app') echo "$NAMED_TREE" ;;
+    'status --porcelain --untracked-files=all --ignored -- apps/desktop/app') exit 0 ;;
+    *) exit 2 ;;
+  esac
+else
+  echo "$TOOLS_TREE"
+fi
+`,
+    { mode: 0o700 }
+  );
+  const moved = 'b'.repeat(40);
+  const run = (channel, tools, named) =>
+    spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        "import {appRoot,appTest} from './app-fixture.mjs'; appTest('compare', () => console.log('read=' + appRoot));",
+      ],
+      {
+        cwd: scripts,
+        encoding: 'utf8',
+        env: {
+          PATH: temp,
+          GITHUB_WORKSPACE: temp,
+          RELEASE_CHANNEL: channel,
+          TOOLS_TREE: tools,
+          NAMED_TREE: named,
+          RELEASE_SOURCE_SHA: SOURCE,
+        },
+      }
+    );
+  const later = run('', moved, APP_TREE);
+  assert.equal(later.status, 0, later.stderr);
+  assert.doesNotMatch(later.stdout, /read=/u);
+  assert.match(later.stdout, /Requires the Stable/u);
+  assert.ok(run('', APP_TREE, moved).stdout.includes('read=' + temp));
+  const release = run('stable', moved, APP_TREE);
+  assert.equal(release.status, 0, release.stderr);
+  assert.ok(release.stdout.includes('read=' + join(temp, 'source')));
+  const wrong = run('stable', APP_TREE, moved);
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /app tree differs/u);
 });
