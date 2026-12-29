@@ -42,7 +42,7 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // devbox-control workflows; app sources and cf parity paths are unchanged.
 // The fifteen satellite Cloudflare workflows carry no packages/vercel path
 // filter; their other trigger inputs are unchanged.
-// Test ignores docs-only and apps/mobile-only pushes; PRs stay unfiltered.
+// Test and Types require unfiltered landing pushes, including mobile and docs.
 // Report-only E2E workflows do not run on main pushes and schedule off-peak.
 // Mastermind gains release/source_sha dispatch inputs for main releases.
 // Worlds gains release/source_sha dispatch inputs for main releases and
@@ -134,7 +134,7 @@ const PROTECTED_TRIGGERS = {
   'track-cloudflare.yaml': 'cb20237cc8c40cf7',
   'tsrs-shadow.yaml': '0b7a9bf95294a1fd',
   'turbo-cache-cloudflare.yaml': '68a12787010633bf',
-  'turbo-unit-tests.yaml': 'b8549f1768b0ff2e',
+  'turbo-unit-tests.yaml': '47acd08d33c6cf4c',
   'tutoring-absence-credit-contract.yaml': 'dcdf021ce274732c',
   'tutoring-teacher-hours-contract.yaml': '6353ff19338132f6',
   'type-check.yaml': '47acd08d33c6cf4c',
@@ -563,7 +563,9 @@ function assertProtectedPush(file, push) {
   assert.equal(push['branches-ignore'], undefined, file);
   for (const branch of push.branches) {
     assert.ok(
-      ['main', 'production', 'release-please--branches--**'].includes(branch),
+      ['main', 'production', 'release-please--branches--**'].includes(branch) ||
+        (branch === 'land/**' &&
+          ['turbo-unit-tests.yaml', 'type-check.yaml'].includes(file)),
       `${file}: ${branch} admits feature-branch pushes outside PR admission`
     );
   }
@@ -579,6 +581,7 @@ test('heavy workflows cannot start feature-branch push builds', () => {
     undefined,
     ['**'],
     ['main', 'feature/**'],
+    ['main', 'land/**'],
     ['main', '!production'],
   ]) {
     assert.throws(() =>
@@ -606,7 +609,9 @@ test('reported build push selectors preserve protected refs and release branches
   ]) {
     assert.deepEqual(
       events(workflows[file]).push.branches,
-      ['main', 'release-please--branches--**'],
+      file === 'oxc-check.yaml'
+        ? ['main', 'release-please--branches--**']
+        : ['main', 'release-please--branches--**', 'land/**'],
       file
     );
   }
