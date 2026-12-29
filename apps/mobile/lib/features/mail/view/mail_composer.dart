@@ -253,7 +253,7 @@ class _MailComposerState extends State<MailComposer> {
       };
       final rewritten = html?.replaceAllMapped(
         RegExp(
-          r'''(<img\b[^>]*?\bsrc\s*=\s*["'](?:/mail)?/api/v1/workspaces/[^/]+/mail/mailboxes/[^/]+)(/drafts/[^/]+/attachments/[^?"']+)(?=[?"'])''',
+          r'''(<img\b[^>]*?\bsrc\s*=\s*["'](?:https://[^/"'\s]+)?(?:/mail)?/api/v1/workspaces/[^/]+/mail/mailboxes/[^/]+)(/drafts/[^/]+/attachments/[^?"']+)(?=[?"'])''',
           caseSensitive: false,
         ),
         (match) => '${match[1]}${paths[match[2]] ?? match[2]}',

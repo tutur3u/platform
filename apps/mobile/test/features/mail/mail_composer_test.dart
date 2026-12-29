@@ -138,7 +138,8 @@ void main() {
           'subject': 'Saved',
           'bodyText': 'Hello',
           'bodyHtml':
-              '<img src="/api/v1/workspaces/ws/mail/mailboxes/box/drafts/original/attachments/file?inline=1">',
+              '<img src="/api/v1/workspaces/ws/mail/mailboxes/box/drafts/original/attachments/file?inline=1"> '
+              '<img src="https://assets.example.invalid/mail/api/v1/workspaces/ws/mail/mailboxes/box/drafts/original/attachments/file?preview=1">',
           'attachments': [
             {'id': 'file', 'filename': 'image.png'},
           ],
@@ -164,6 +165,12 @@ void main() {
       expect(
         sends.last['bodyHtml'],
         contains('/drafts/new2/attachments/copy?inline=1'),
+      );
+      expect(
+        sends.last['bodyHtml'],
+        contains(
+          'https://assets.example.invalid/mail/api/v1/workspaces/ws/mail/mailboxes/box/drafts/new2/attachments/copy?preview=1',
+        ),
       );
       verify(
         () => repository.saveDraft('ws', 'box', any(), draftId: 'new2'),
