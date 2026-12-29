@@ -40,11 +40,9 @@ export function assignSplits(
 
 export type DatasetPurpose = 'tuning' | 'evaluation';
 
-// Planted type error. This branch is never merged.
-export const plantedError: number = 'text';
-
 export class HeldOutAccessError extends Error {
-  constructor() {
+  // The required argument breaks callers in other packages on purpose.
+  constructor(readonly purpose: DatasetPurpose) {
     super(
       'The held-out split is reserved for final evaluation and cannot be used for tuning'
     );
@@ -57,7 +55,7 @@ export function assertSplitAccess(
   purpose: DatasetPurpose
 ): void {
   if (purpose === 'tuning' && splits.includes('held-out'))
-    throw new HeldOutAccessError();
+    throw new HeldOutAccessError('tuning');
 }
 
 export type TruthView = Pick<
@@ -117,7 +115,7 @@ export function assertNoHeldOut(
     view.cases.some((entry: TruthCase) => entry.split === 'held-out') ||
     view.documents.some((entry) => entry.split === 'held-out')
   )
-    throw new HeldOutAccessError();
+    throw new HeldOutAccessError('tuning');
 }
 
 export function tuningView(truth: TruthView): TruthView {
