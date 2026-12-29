@@ -53,7 +53,9 @@ const mocks = vi.hoisted(() => {
   }
 
   const upsert = vi.fn(() => Promise.resolve({ error: state.upsertError }));
+  const rpc = vi.fn().mockResolvedValue({ error: null });
   const sbAdmin = {
+    schema: vi.fn(() => ({ rpc })),
     from: vi.fn((table: string) => {
       if (table === 'user_group_metrics') {
         queries.indicators = createIndicatorQuery();
@@ -79,12 +81,15 @@ const mocks = vi.hoisted(() => {
     queries,
     requireTeachWorkspaceAccess: vi.fn(),
     sbAdmin,
+    rpc,
     serverLoggerError: vi.fn(),
     state,
     upsert,
     validateTeachCourse: vi.fn(),
   };
 });
+
+vi.mock('@/lib/marking-ready', () => ({ markingReady: async () => true }));
 
 vi.mock('@/lib/api-auth', () => ({
   withSessionAuth:
@@ -127,7 +132,12 @@ vi.mock('@tuturuuu/education-core/teach/api', () => ({
 }));
 
 async function patchIndicatorValues(
-  values: { indicator_id: string; user_id: string; value: number | null }[]
+  values: {
+    indicator_id: string;
+    user_id: string;
+    value?: number | null;
+    feedback?: string | null;
+  }[]
 ) {
   const { PATCH } = await import('./route');
 
@@ -205,6 +215,26 @@ describe('Teach course indicators route', () => {
       message: 'Indicator users must be enrolled in this course',
     });
     expect(mocks.getTeachActorWorkspaceUserId).not.toHaveBeenCalled();
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
+  it('sends comments through the private writer without replacing a score', async () => {
+    const changes = [
+      {
+        user_id: mocks.ids.userId,
+        indicator_id: mocks.ids.indicatorId,
+        feedback: 'Nice',
+      },
+    ];
+    const response = await patchIndicatorValues(changes);
+    expect(response.status).toBe(200);
+    expect(mocks.sbAdmin.schema).toHaveBeenCalledWith('private');
+    expect(mocks.rpc).toHaveBeenCalledWith('save_teach_marks', {
+      p_actor: mocks.ids.actorId,
+      p_changes: changes,
+      p_group_id: mocks.ids.courseId,
+      p_ws_id: mocks.ids.workspaceId,
+    });
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
 

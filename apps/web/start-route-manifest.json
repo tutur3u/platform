@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1061,
+    "total": 1068,
     "categories": {
-      "api": 829,
+      "api": 836,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1049 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1056 }
   },
   "routes": [
     {
@@ -6558,6 +6558,14 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/send",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/send/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/withdraw",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/withdraw/route.ts",
       "category": "api",
@@ -6566,8 +6574,40 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/drafts/[draftId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/drafts/[draftId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/recipients",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/recipients/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/classes/[classId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/classes/[classId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/classes",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/classes/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -6624,6 +6664,22 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/publish",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/publish/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/withdraw",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/withdraw/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
