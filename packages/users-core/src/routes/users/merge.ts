@@ -332,14 +332,19 @@ export async function POST(req: Request, { params }: Params) {
     );
     const blockedBy = provenanceError && mergeBlockers(provenanceError);
     if (blockedBy) {
-      const message = mergeBlockedMessage(blockedBy);
+      // A merge that continues has moved data before this request.
+      const partial = startTableIndex > 0;
+      const message = mergeBlockedMessage(blockedBy, partial);
       return NextResponse.json(
         {
           success: false,
           message,
           error: message,
-          // Clients that keep only the error code can still name the kinds.
-          code: `CONTACT_MERGE_BLOCKED:${blockedBy.join(',')}`,
+          // Clients that keep only the error code can still name the kinds. The
+          // phone app adds "stay unchanged" to it, so a partial merge has none.
+          ...(partial
+            ? { partial }
+            : { code: `CONTACT_MERGE_BLOCKED:${blockedBy.join(',')}` }),
           blockedBy,
           sourceUserId: sourceId,
           targetUserId: targetId,
@@ -489,11 +494,17 @@ export async function POST(req: Request, { params }: Params) {
         }
 
         console.error(`Error in phase ${phase.name}:`, error);
+        // As above, a partial merge has no refusal code.
+        const stoppedBy = mergeBlockers(error);
+        const message = stoppedBy
+          ? mergeBlockedMessage(stoppedBy, true)
+          : `Error in phase ${phase.name}`;
         return NextResponse.json(
           {
             success: false,
-            message: `Error in phase ${phase.name}`,
-            error: error.message,
+            message,
+            error: stoppedBy ? message : error.message,
+            ...(stoppedBy && { blockedBy: stoppedBy }),
             partial: true,
             completedPhase: phaseNumber - 1,
             nextPhase: phaseNumber,
@@ -506,7 +517,7 @@ export async function POST(req: Request, { params }: Params) {
             totalRowsUpdated,
             phaseResults,
           },
-          { status: 500 }
+          { status: stoppedBy ? 409 : 500 }
         );
       }
 
