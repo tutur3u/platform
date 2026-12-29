@@ -57,16 +57,19 @@ export class LookFile {
     const { icon, badge, appRows, broughtOver, signInDismissed } = given;
     const iconChosen = given.iconChosen === true;
     const badgeChosen = given.badgeChosen === true;
-    // Dev came with the icon of Nightly.
-    const isOldIcon = !iconChosen && edition === 'plain' && icon === USUAL_ICON;
+    // Dev once came with the icon of Nightly, and Canary with its sign too.
+    const isOldIcon =
+      !iconChosen &&
+      icon === USUAL_ICON &&
+      (edition === 'plain' || (edition === 'canary' && badge === true));
     this.#saved = {
       ...readLook(saved),
       ...(signInDismissed === true && { signInDismissed: true as const }),
       // Explicit choices stay. A fresh app has the icon that it packs.
       icon: isIconId(icon) && !isOldIcon ? icon : packedIcon(edition),
       ...(iconChosen && { iconChosen }),
-      // Only Canary came without the sign, so there it was a choice.
-      badge: badge === true && (badgeChosen || edition === 'canary'),
+      // Each app once came with the sign, so without the mark it is no choice.
+      badge: badge === true && badgeChosen,
       ...(badgeChosen && { badgeChosen }),
       appRows: isAppRows(appRows) ? appRows : USUAL_APP_ROWS,
       broughtOver: broughtOver === true,

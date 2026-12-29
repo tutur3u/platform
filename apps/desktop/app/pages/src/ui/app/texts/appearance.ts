@@ -136,7 +136,7 @@ export const vi: Record<keyof typeof en, string> = {
   'appearance.allIcons': 'Tất cả biểu tượng',
   'appearance.badge': 'Hiện huy hiệu của kênh',
   'appearance.closedIcon':
-    'Khi ứng dụng đóng, Dock hiện biểu tượng thường dùng.',
+    'Khi ứng dụng đóng, Dock hiện biểu tượng mặc định của ứng dụng.',
   'appearance.textSize': 'Cỡ chữ',
   'appearance.cursor': 'Con trỏ',
   'appearance.pointer': 'Bàn tay',

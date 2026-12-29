@@ -177,7 +177,18 @@ test('what an app only came with is no choice', async (t) => {
     null,
     'plain/night-sky.png',
   ]);
-  assert.deepEqual(await saved('Canary', 'canary', came), [
+  assert.deepEqual(await saved('Canary', 'canary', came), ['neon', false]);
+  assert.deepEqual(await saved('Canary', 'canary', { ...came, icon: 'tet' }), [
+    ...['tet', false, 'plain/tet.png'],
+  ]);
+  // Canary has neon as long as it has no sign, so this was a choice.
+  assert.deepEqual(await saved('Canary', 'canary', { ...came, badge: false }), [
+    'night-sky',
+    false,
+    'plain/night-sky.png',
+  ]);
+  const chosen = { iconChosen: true, badgeChosen: true };
+  assert.deepEqual(await saved('Canary', 'canary', { ...came, ...chosen }), [
     ...['night-sky', true, 'canary/night-sky.png'],
   ]);
 });
