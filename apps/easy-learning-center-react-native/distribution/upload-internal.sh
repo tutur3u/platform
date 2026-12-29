@@ -45,4 +45,4 @@ if [ "${3:-}" = --verify-only ]; then
   exit 0
 fi
 [ "$#" = 2 ] || exit 1
-xcrun altool --upload-package "$dir/easy.ipa" --api-key "$EASY_ASC_KEY_ID" --api-issuer "$EASY_ASC_ISSUER_ID"
+node "$(dirname "$checker")/publish.mjs" "$dir/easy.ipa" < "private_keys/AuthKey_$EASY_ASC_KEY_ID.p8"

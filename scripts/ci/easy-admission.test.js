@@ -45,7 +45,8 @@ async function admit(event, states, wait) {
     head,
     gh,
     wait,
-    ({ source }) => new Proxy({}, { get: () => ({ source }) })
+    ({ source }) => new Proxy({}, { get: () => ({ source }) }),
+    (input) => ({ ...input, mainHead: head })
   );
 }
 

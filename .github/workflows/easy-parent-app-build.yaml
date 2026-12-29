@@ -24,6 +24,10 @@ on:
         description: File only (ios or android) — unused store number
         required: false
         type: string
+      source_sha:
+        description: Optional full main commit for ship-now
+        required: false
+        type: string
       expected_sha:
         description: File only (ios or android) — approved full main SHA
         required: false
@@ -46,6 +50,8 @@ env:
   TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
   TURNSTILE_BASE_URL: https://tuturuuu.com
   BUILD_NUMBER: ${{ inputs.build_number }}
+  EASY_SOURCE_SHA: ${{ inputs.source_sha }}
+  SOURCE_SHA: ${{ inputs.source_sha || inputs.expected_sha || github.sha }}
   EASY_OFFLINE_DEMO: ${{ github.event_name != 'workflow_dispatch' || inputs.platform == 'ship-now' }}
   EASY_TESTFLIGHT_INTERNAL_ONLY: 'true'
 
@@ -65,19 +71,20 @@ jobs:
     if: >-
       !cancelled() && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' &&
       needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' &&
+      (vars.EASY_PINNED_DELIVERY == 'true' || (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios' || inputs.platform == 'android'))) &&
       (github.event_name == 'push' ||
-      (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios' || inputs.platform == 'android') && inputs.expected_sha == github.sha && inputs.build_number != '') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.platform == 'ios' || inputs.platform == 'android') && inputs.source_sha == '' && inputs.expected_sha == github.sha && inputs.build_number != '') ||
       github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now' && inputs.expected_sha == '' && inputs.build_number == ''))
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       actions: read
       contents: read
+      deployments: read
     outputs:
       main_head: ${{ steps.admit.outputs.main_head }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -96,7 +103,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
           EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
-          SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs --wait
 
   allocate:
@@ -111,8 +117,7 @@ jobs:
     outputs:
       number: ${{ steps.apple.outputs.build_number }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -173,23 +178,19 @@ jobs:
       number: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
       sha256: ${{ steps.compile.outputs.sha256 }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
-      - name: Setup Bun
-        uses: ./.github/actions/setup-bun-with-retry
+      - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
           bun-version: 1.5.0
-      - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: 17
-      - name: Install packages
-        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Compile
         id: compile
         working-directory: apps/easy-learning-center-react-native
@@ -223,15 +224,12 @@ jobs:
       number: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
       sha256: ${{ steps.compile.outputs.sha256 }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
-      - name: Select Xcode with the iOS 27 SDK
-        uses: ./.github/actions/select-xcode-ios-sdk
-      - name: Setup Bun
-        uses: ./.github/actions/setup-bun-with-retry
+      - uses: ./.github/actions/select-xcode-ios-sdk
+      - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
           bun-version: 1.5.0
@@ -247,8 +245,7 @@ jobs:
             ~/Library/Caches/CocoaPods
             ~/Library/Caches/EASY-Xcode
           key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
-      - name: Install packages
-        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Compile
         id: compile
         working-directory: apps/easy-learning-center-react-native
@@ -291,15 +288,12 @@ jobs:
       number: ${{ needs.allocate.outputs.number || inputs.build_number || github.run_number }}
       sha256: ${{ steps.compile.outputs.sha256 }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
-      - name: Select Xcode with the iOS 27 SDK
-        uses: ./.github/actions/select-xcode-ios-sdk
-      - name: Setup Bun
-        uses: ./.github/actions/setup-bun-with-retry
+      - uses: ./.github/actions/select-xcode-ios-sdk
+      - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
           bun-version: 1.5.0
@@ -315,8 +309,7 @@ jobs:
             ~/Library/Caches/CocoaPods
             ~/Library/Caches/EASY-Xcode
           key: easy-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('bun.lock', 'patches/**', 'apps/easy-learning-center-react-native/package.json') }}
-      - name: Install packages
-        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Compile
         id: compile
         working-directory: apps/easy-learning-center-react-native
@@ -354,13 +347,11 @@ jobs:
     env:
       BUILD_NUMBER: ${{ needs.compile-ios.outputs.number }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
-      - name: Select Xcode with the iOS 27 SDK
-        uses: ./.github/actions/select-xcode-ios-sdk
+      - uses: ./.github/actions/select-xcode-ios-sdk
       - name: Take the device archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -417,8 +408,7 @@ jobs:
       actions: read
       contents: read
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -428,11 +418,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
           EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
-          SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs
-      - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: 17
@@ -473,9 +461,9 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -485,11 +473,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
           EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
-          SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs
-      - name: Select Xcode with the iOS 27 SDK
-        uses: ./.github/actions/select-xcode-ios-sdk
+      - name: Checkout admitted signing source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: ./.github/actions/select-xcode-ios-sdk
       - name: Take the unsigned archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -533,13 +524,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
-      - name: Setup Java
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: temurin
           java-version: 17
@@ -583,10 +572,9 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 15
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
       - name: Take the signed app
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -616,11 +604,12 @@ jobs:
           compression-level: 0
 
   upload-internal:
-    name: EASY TestFlight ${{ needs.check-ios.outputs.number }} ${{ github.sha }}
+    name: EASY TestFlight ${{ needs.check-ios.outputs.number }} ${{ inputs.source_sha || github.sha }} via ${{ github.sha }} ipa ${{ needs.check-ios.outputs.sha256 }}
     if: github.repository == 'tutur3u/platform' && (github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ship-now')) && github.ref == 'refs/heads/main'
     needs: [admit, check-ios]
     outputs:
       delivered: ${{ steps.deliver.outcome }}
+      proof: ${{ steps.deliver.outputs.proof }}
     env:
       BUILD_NUMBER: ${{ needs.check-ios.outputs.number }}
     runs-on: xcode-27
@@ -629,9 +618,9 @@ jobs:
     permissions:
       actions: read
       contents: read
+      deployments: read
     steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -641,11 +630,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EASY_REVIEWED_BRANCH: ${{ vars.EASY_REVIEWED_BRANCH }}
           EASY_REGISTER_BASELINE: ${{ vars.EASY_REGISTER_BASELINE }}
-          SOURCE_SHA: ${{ inputs.expected_sha || github.sha }}
           OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
         run: node apps/easy-learning-center-react-native/distribution/admit.mjs
-      - name: Select Xcode with the iOS 27 SDK
-        uses: ./.github/actions/select-xcode-ios-sdk
+      - uses: ./.github/actions/select-xcode-ios-sdk
       - name: Take the checked IPA
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -654,6 +641,7 @@ jobs:
       - name: Confirm main immediately before delivery
         id: current
         env:
+          EASY_CHECKED_SHA256: ${{ needs.check-ios.outputs.sha256 }}
           GH_TOKEN: ${{ github.token }}
           EASY_RELEASE_HOLD: ${{ vars.EASY_RELEASE_HOLD }}
         run: node apps/easy-learning-center-react-native/distribution/train.mjs --attempt
@@ -670,6 +658,10 @@ jobs:
         id: deliver
         if: steps.current.outputs.ready == 'true' && steps.attempt.outcome == 'success' && steps.attempt.outputs.artifact-id != ''
         env:
+          GH_TOKEN: ${{ github.token }}
+          EASY_ATTEMPT_ID: ${{ steps.attempt.outputs.artifact-id }}
+          EASY_INITIAL_RECEIPT: ${{ vars.EASY_INITIAL_RECEIPT }}
+          EASY_RELEASE_HOLD: ${{ vars.EASY_RELEASE_HOLD }}
           EASY_ASC_PRIVATE_KEY: ${{ secrets.EASY_ASC_PRIVATE_KEY }}
           EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
           EASY_ASC_GROUP_BINDING: ${{ vars.EASY_ASC_GROUP_BINDING }}
@@ -687,8 +679,8 @@ jobs:
     steps:
       - name: Record the delivered revision
         env:
-          SOURCE_SHA: ${{ github.sha }}
-        run: printf '%s\n' "$SOURCE_SHA" > receipt.txt
+          PROOF: ${{ needs.upload-internal.outputs.proof }}
+        run: printf '%s\n' "${PROOF:?}" > receipt.txt
       - name: Index the successful upload by Apple build number
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

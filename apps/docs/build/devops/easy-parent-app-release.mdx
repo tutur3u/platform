@@ -294,7 +294,14 @@ Stop at the first error, note which steps finished, and undo only those.
 
 At 01:30, 05:30, 09:30, 13:30, 17:30 and 21:30 Vietnam time, the workflow checks main for changes.
 To run early, select **Run workflow** on main and choose **ship-now**.
-Leave the build number and SHA blank. This follows the same checks and queue.
+Leave `build_number` and `expected_sha` blank. An optional `source_sha` selects
+a full lowercase SHA on the first-parent history of the dispatch commit.
+Without it, the source is the original dispatch commit, including on reruns.
+The workflow reads release controls from the dispatch commit and checks out
+the selected revision to compile, sign and verify. Signing requires identical
+distribution scripts and Xcode selection controls. The file-only options
+require current main in `expected_sha`, an unused number and no `source_sha`.
+They do not use a prior TestFlight receipt.
 Push, schedule and ship-now share a 45-minute wait for main checks on the pinned commit.
 If checks remain pending, admission emits `EASY_ADMISSION_WAITING` without a main head.
 The scheduler may retry that result. Missing or failed checks stop admission.
@@ -310,7 +317,11 @@ requires `EASY_REGISTER_BASELINE` to contain the eight approved lowercase SHA-25
 ID hashes as a JSON array. The sorted list must match the independently pinned
 digest and every blocker must belong to that list. Any mismatch stops delivery.
 One run finishes before the next starts.
-If main advances before upload, the notice gives the next scheduled attempt.
+Unrelated main changes leave the selected source intact. Changed EASY inputs
+stop the run. The shared release gate also requires first-parent history,
+a source no older than seven days, passing main jobs on that exact revision
+and migration parity with the production marker. Reviewed branch evidence
+cannot replace these checks.
 
 Apple supplies the next unused number. For the preceding number the workflow
 looks up the matching `easy-ios-receipt-<number>` artifact and verifies the
@@ -321,6 +332,20 @@ number and successful main upload log, then set the repository variable
 Remove it once the first indexed upload is visible in Apple. Missing, expired,
 ambiguous or mismatched evidence stops the run. Reconcile the original delivery
 before retrying. Never infer a receipt from the current tip or run counter.
+
+Automatic delivery requires a valid, unexpired latest Apple build and a
+verified prior source strictly behind the candidate. The workflow checks
+the signed IPA against the digest from the verification job, reads the
+reservation back by artifact ID and rechecks Apple before transfer.
+After transfer, it waits for the reserved number to become the latest valid
+Apple build. The app-scoped build upload must link that exact build ID to
+one IPA asset with the checked SHA-256. The reservation maps that digest
+and number to the source, dispatch and run attempt. A missing or non-SHA-256
+file checksum on the current build blocks upload. The same gap on the new
+build blocks confirmation. Automatic delivery requires the repository variable `EASY_PINNED_DELIVERY` to equal `true`. Leave it unset until the uploader and destination checks have been verified. File-only requests remain available. Recheck checksum availability for the uploader
+and account before enabling this path. The receipt
+records those revisions, the tool versions, claim ID and Apple build ID.
+If readback fails, reconcile the attempt before any further upload.
 
 Before upload the workflow saves an immutable `easy-ios-attempt-<number>`
 artifact. Both planning and the final preflight refuse a number with an existing

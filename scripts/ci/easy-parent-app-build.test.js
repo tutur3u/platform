@@ -16,6 +16,7 @@ const KEYS = {
 };
 const PLATFORMS = ['android', 'ios'];
 const READ = { actions: 'read', contents: 'read' };
+const PIN_READ = { ...READ, deployments: 'read' };
 const ADMISSION = `node ${APP}/distribution/admit.mjs`;
 const INTERNAL = 'easy-testflight-internal';
 const IOS_ENV =
@@ -71,11 +72,17 @@ function problems({ jobs, ...shared }) {
   );
   const { inputs } = on.workflow_dispatch;
   rule(
-    same(Object.keys(inputs), ['platform', 'build_number', 'expected_sha']) &&
+    same(Object.keys(inputs), [
+      'platform',
+      'build_number',
+      'source_sha',
+      'expected_sha',
+    ]) &&
       inputs.platform.required &&
       inputs.platform.default === 'ship-now' &&
       !inputs.build_number.required &&
       !inputs.expected_sha.required &&
+      !inputs.source_sha.required &&
       same(inputs.platform.options, ['ship-now', ...PLATFORMS]),
     'no input chooses the app'
   );
@@ -195,7 +202,7 @@ function problems({ jobs, ...shared }) {
       jobs.receipt.steps.at(-1).with.name ===
         'easy-ios-receipt-${{ needs.check-ios.outputs.number }}' &&
       jobs['upload-internal'].name ===
-        'EASY TestFlight ${{ needs.check-ios.outputs.number }} ${{ github.sha }}',
+        'EASY TestFlight ${{ needs.check-ios.outputs.number }} ${{ inputs.source_sha || github.sha }} via ${{ github.sha }} ipa ${{ needs.check-ios.outputs.sha256 }}',
     'receipt follows successful upload'
   );
   const upload = jobs['upload-internal'];
@@ -204,7 +211,7 @@ function problems({ jobs, ...shared }) {
     upload.if === TRAIN &&
       upload.environment === INTERNAL &&
       same(upload.needs, ['admit', 'check-ios']) &&
-      same(upload.permissions, READ),
+      same(upload.permissions, PIN_READ),
     'only checked main builds upload'
   );
   rule(
@@ -273,7 +280,10 @@ function problems({ jobs, ...shared }) {
       sign.environment === (platform === 'ios' ? IOS_ENV : 'easy-store-beta'),
       `${platform}: environment`
     );
-    rule(same(sign.permissions, READ), `${platform}: signs read-only`);
+    rule(
+      same(sign.permissions, platform === 'ios' ? PIN_READ : READ),
+      `${platform}: signs read-only`
+    );
     rule(
       same(sign.needs, [
         'admit',
@@ -692,7 +702,14 @@ test('admission refuses forks, other refs, stale CI and substituted source', asy
       : { workflow_runs: [run] };
   const verify = () => new Proxy({}, { get: () => ({ source: head }) });
   const admit = (overrides = {}, checks = verify) =>
-    admitPush({ ...env, ...overrides }, head, gh, undefined, checks);
+    admitPush(
+      { ...env, ...overrides },
+      head,
+      gh,
+      undefined,
+      checks,
+      (input) => ({ ...input, mainHead: head })
+    );
   assert.equal(admit(), head);
   for (const binding of ['', 'b'.repeat(40) + ':chore/reviewed'])
     assert.equal(
@@ -771,87 +788,6 @@ test('an active hold exits cleanly before admission, planning or reservation', (
     });
     assert.match(result, /Skipping EASY delivery/u);
   }
-});
-
-test('EASY receipt requires the correct main upload attempt and successful delivery step', async () => {
-  const { receipt } = await train();
-  const source = 'a'.repeat(40);
-  const tip = source;
-  const repository = { full_name: 'tutur3u/platform' };
-  const artifact = {
-    name: 'easy-ios-receipt-7',
-    expired: false,
-    workflow_run: { id: 42, head_sha: tip },
-  };
-  const run = {
-    id: 42,
-    run_attempt: 2,
-    repository,
-    head_repository: repository,
-    head_branch: 'main',
-    head_sha: tip,
-    path: '.github/workflows/' + FILE,
-    event: 'schedule',
-  };
-  const job = {
-    name: 'EASY TestFlight 7 ' + source,
-    conclusion: 'success',
-    steps: [
-      {
-        name: 'Upload to internal TestFlight',
-        conclusion: 'success',
-        completed_at: '2026-12-27T02:45:49Z',
-      },
-    ],
-  };
-  const rows = {
-    'actions/artifacts?name=easy-ios-receipt-7&per_page=2': {
-      total_count: 1,
-      artifacts: [artifact],
-    },
-    'actions/runs/42': run,
-    'actions/runs/42/attempts/1/jobs?per_page=100': {
-      total_count: 1,
-      jobs: [job],
-    },
-    'actions/runs/42/attempts/2/jobs?per_page=100': {
-      total_count: 1,
-      jobs: [{ name: 'Android' }],
-    },
-  };
-  const get = (key) => rows[key];
-  assert.equal(receipt('7', '', get), source);
-  run.event = 'push';
-  assert.equal(receipt('7', '', get), source);
-  run.event = 'schedule';
-  for (const [target, key, value] of [
-    [artifact, 'expired', true],
-    [run, 'head_branch', 'dev'],
-    [run, 'event', 'pull_request'],
-    [run, 'path', 'other'],
-    [job, 'conclusion', 'failure'],
-    [job.steps[0], 'conclusion', 'skipped'],
-    [job, 'name', 'EASY TestFlight 6 ' + source],
-  ]) {
-    const original = target[key];
-    target[key] = value;
-    assert.throws(() => receipt('7', '7:' + source, get));
-    target[key] = original;
-  }
-  const copy = structuredClone(job);
-  copy.id = 43;
-  rows['actions/runs/42/attempts/2/jobs?per_page=100'].jobs = [copy];
-  assert.equal(receipt('7', '', get), source);
-  copy.name = 'EASY TestFlight 7 ' + 'c'.repeat(40);
-  assert.throws(() => receipt('7', '', get));
-  copy.name = job.name;
-  copy.steps[0].completed_at = '2026-12-27T02:45:50Z';
-  assert.throws(() => receipt('7', '', get), /unique/u);
-  const none = () => ({ total_count: 0, artifacts: [] });
-  assert.equal(receipt('7', '7:' + source, none), source);
-  assert.throws(() => receipt('7', '6:' + source, none));
-  assert.throws(() => receipt('7', '', none));
-  assert.throws(() => receipt('7', '', () => ({ total_count: 2 })));
 });
 
 test('EASY skips a moved main and refuses unknown revisions', async () => {

@@ -1,10 +1,14 @@
+import { selection } from './source.mjs';
+import {
+  freshReleaseRead,
+  requirePinnedSource,
+} from '../../../scripts/ci/pinned-source.mjs';
 import { reviewedRun, verifyBranch } from './branch-ci.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
   assertGitHubAncestor,
-  githubApi,
   latestRun,
   readObservedMainHeads,
   requireAppReleaseCi,
@@ -84,7 +88,14 @@ export function reportAdmission(
   else write(main);
 }
 
-export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
+export function admitPush(
+  env,
+  checkout,
+  gh,
+  wait,
+  verify = requireAppReleaseCi,
+  pin = requirePinnedSource
+) {
   assert.ok(
     env.GITHUB_EVENT_NAME === 'push' ||
       env.GITHUB_EVENT_NAME === 'schedule' ||
@@ -93,9 +104,8 @@ export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
   );
   assert.equal(env.GITHUB_REPOSITORY, repository);
   assert.equal(env.GITHUB_REF, 'refs/heads/main');
-  assert.match(head, /^[a-f0-9]{40}$/u);
-  assert.equal(head, env.GITHUB_SHA);
-  assert.equal(head, env.SOURCE_SHA);
+  const input = selection(env, checkout);
+  const head = input.source;
   const runs = (workflow) =>
     gh([
       'api',
@@ -135,10 +145,13 @@ export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
     for (const workflow of gates)
       assert.equal(evidence[workflow]?.source, head);
   }
+  const pinned = pin({ ...input, gh });
+  assert.equal(pinned.source, head);
+  assert.equal(pinned.dispatch, checkout);
   const ref = gh(['api', 'repos/' + repository + '/git/ref/heads/main']);
   assert.equal(ref.ref, 'refs/heads/main');
   const main = ref.object.sha;
-  for (const sha of [head, ...readObservedMainHeads(env)])
+  for (const sha of [head, pinned.mainHead, ...readObservedMainHeads(env)])
     assertGitHubAncestor(sha, main, gh);
   return main;
 }
@@ -151,6 +164,7 @@ if (
     process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
     process.env.EASY_OFFLINE_DEMO !== 'true'
   ) {
+    assert.ok(!process.env.EASY_SOURCE_SHA);
     const { source, mainHead } = admitWorkflowRelease({
       appDir,
       requireExplicitSource: true,
@@ -161,6 +175,20 @@ if (
       encoding: 'utf8',
     }).trim();
     const wait = process.argv[2] === '--wait' ? waitForRun : undefined;
-    reportAdmission(admitPush(process.env, head, githubApi, wait));
+    const main = admitPush(process.env, head, freshReleaseRead, wait);
+    if (main && process.env.GITHUB_JOB === 'sign-ios') {
+      // A source checkout must never substitute code that sees a signing key.
+      execFileSync('git', [
+        'diff',
+        '--exit-code',
+        '--quiet',
+        head,
+        process.env.SOURCE_SHA,
+        '--',
+        '.github/actions/select-xcode-ios-sdk',
+        appDir + '/distribution',
+      ]);
+    }
+    reportAdmission(main);
   }
 }

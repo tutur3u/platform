@@ -1,12 +1,11 @@
+import { selection } from './source.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import {
-  assertGitHubAncestor,
-  githubApi,
-} from '../../../scripts/ci/independent-release-ci.mjs';
+import { freshReleaseRead } from '../../../scripts/ci/pinned-source.mjs';
+import { assertGitHubAncestor } from '../../../scripts/ci/independent-release-ci.mjs';
 import { workspaceClosure } from '../../../scripts/ci/release-relevant-ci.mjs';
 
 const repo = 'tutur3u/platform';
@@ -25,7 +24,7 @@ export function checkHold(value, now = Date.now()) {
 
 // An artifact is only an index. A compile job could manufacture one. Require
 // the matching successful upload job and step in this workflow on this main.
-export function receipt(number, initial, get) {
+export function receipt(number, initial, get, observedDigest) {
   assert.match(number, /^[1-9]\d{0,8}$/u);
   const name = 'easy-ios-receipt-' + number;
   const list = get('actions/artifacts?name=' + name + '&per_page=2');
@@ -60,6 +59,7 @@ export function receipt(number, initial, get) {
   // Failed Android checks may have been rerun after a successful iOS upload.
   const prefix = 'EASY TestFlight ' + number + ' ';
   const completions = new Set();
+  const sources = new Set();
   for (let attempt = 1; attempt <= run.run_attempt; attempt++) {
     const { jobs, total_count: count } = get(
       'actions/runs/' + id + '/attempts/' + attempt + '/jobs?per_page=100'
@@ -75,14 +75,28 @@ export function receipt(number, initial, get) {
           step.conclusion !== 'success'
         )
           continue;
-        assert.equal(job.name.slice(prefix.length), run.head_sha);
+        const label = job.name.slice(prefix.length);
+        if (label === run.head_sha) sources.add(label);
+        else {
+          const [revision, digest] = label.split(' ipa ');
+          assert.match(digest, /^[a-f0-9]{64}$/u);
+          if (observedDigest !== undefined)
+            assert.equal(digest, observedDigest);
+          const [source, dispatch] = revision.split(' via ');
+          assert.match(source, sha);
+          assert.equal(dispatch, run.head_sha);
+          assert.equal(label, source + ' via ' + dispatch + ' ipa ' + digest);
+          assert.ok(source === dispatch || run.event === 'workflow_dispatch');
+          sources.add(source + ' ' + digest);
+        }
         assert.match(step.completed_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/u);
         completions.add(step.completed_at);
       }
     }
   }
   assert.equal(completions.size, 1, 'Missing unique successful EASY upload');
-  return run.head_sha;
+  assert.equal(sources.size, 1, 'Conflicting EASY sources');
+  return [...sources][0].split(' ')[0];
 }
 
 // Follow Bun's nested resolution keys as well as transitive workspace links.
@@ -240,7 +254,7 @@ const git = (args) =>
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
   }).trim();
-const get = (path) => githubApi(['api', api + '/' + path]);
+const get = (path) => freshReleaseRead(['api', api + '/' + path]);
 
 function remoteLock(ref, parse) {
   assert.match(ref, sha);
@@ -267,7 +281,7 @@ export function inputsChanged(
   tip,
   readLock,
   read = get,
-  gh = githubApi,
+  gh = freshReleaseRead,
   receiptOnly = false
 ) {
   assertGitHubAncestor(base, tip, gh);
@@ -325,6 +339,15 @@ export function unused(number, read) {
   }
 }
 
+export async function verifyCurrentInputs(source, tip) {
+  const { parseBunLock } =
+    await import('../../../scripts/ci/lockfile-workspace-delta.ts');
+  return current(source, tip, {
+    internal: true,
+    readLock: (ref) => remoteLock(ref, parseBunLock),
+  });
+}
+
 async function plan() {
   const env = process.env;
   if (checkHold(env.EASY_RELEASE_HOLD)) {
@@ -342,13 +365,13 @@ async function plan() {
   if (mode === '--attempt') unused(env.BUILD_NUMBER, get);
   const main = get('git/ref/heads/main');
   assert.equal(main.ref, 'refs/heads/main');
-  const source = git(['rev-parse', 'HEAD']);
-  assert.equal(source, env.GITHUB_SHA);
+  const checkout = git(['rev-parse', 'HEAD']);
+  const { source } = selection(env, checkout);
   const { parseBunLock } =
     await import('../../../scripts/ci/lockfile-workspace-delta.ts');
   const readLock = (ref) => {
-    if (ref !== source) return remoteLock(ref, parseBunLock);
-    const lock = parseBunLock(git(['show', source + ':bun.lock']));
+    if (ref !== checkout) return remoteLock(ref, parseBunLock);
+    const lock = parseBunLock(git(['show', checkout + ':bun.lock']));
     assert.ok(lock, 'Cannot read EASY workspace inputs');
     return lock;
   };
@@ -361,7 +384,9 @@ async function plan() {
       writeFileSync(
         join(env.RUNNER_TEMP, 'easy-attempt.txt'),
         [
+          source,
           env.GITHUB_SHA,
+          env.EASY_CHECKED_SHA256,
           env.BUILD_NUMBER,
           env.GITHUB_RUN_ID,
           env.GITHUB_RUN_ATTEMPT,
@@ -377,7 +402,14 @@ async function plan() {
     env.EASY_INITIAL_RECEIPT,
     get
   );
-  const changed = inputsChanged(base, source, readLock, get, githubApi, true);
+  const changed = inputsChanged(
+    base,
+    source,
+    readLock,
+    get,
+    freshReleaseRead,
+    true
+  );
   console.log('EASY inputs changed since ' + base + ': ' + changed);
   appendFileSync(env.GITHUB_OUTPUT, 'changed=' + changed + '\n');
 }

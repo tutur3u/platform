@@ -29,7 +29,7 @@ export function audienceBinding(groupId, members) {
     .digest('hex');
 }
 
-async function inspect() {
+export async function inspect(key, withProof = false) {
   const kid = process.env.EASY_ASC_KEY_ID;
   assert.match(kid ?? '', /^[A-Z0-9]{10}$/u);
   assert.equal(process.env.EASY_APPLE_TEAM_ID, '8H6TTBD6T8');
@@ -46,12 +46,12 @@ async function inspect() {
       aud: 'appstoreconnect-v1',
     });
   const signature = sign('sha256', Buffer.from(data), {
-    key: process.env.EASY_ASC_PRIVATE_KEY || readFileSync(0),
+    key,
     dsaEncoding: 'ieee-p1363',
   });
   const authorization =
     'Bearer ' + data + '.' + signature.toString('base64url');
-  async function read(path) {
+  async function read(path, singlePage = false) {
     let url = new URL(path, 'https://api.appstoreconnect.apple.com/v1/');
     const rows = [];
     for (let n = 0; n < 100; n++) {
@@ -67,6 +67,10 @@ async function inspect() {
         'Cannot confirm the EASY App Store Connect record'
       );
       const page = await response.json();
+      if (singlePage) {
+        assert.ok(!page.links?.next);
+        return page;
+      }
       if (!Array.isArray(page.data)) return page.data;
       rows.push(...page.data);
       if (!page.links?.next) return rows;
@@ -100,17 +104,49 @@ async function inspect() {
     'Unexpected internal tester or group'
   );
   const builds = await read(
-    'builds?filter[app]=6849739906&fields[builds]=version&limit=200'
+    'builds?filter[app]=6849739906&fields[builds]=version,processingState,expired&limit=200'
   );
   assert.ok(Array.isArray(builds));
-  return nextBuild(builds.map((build) => build.attributes.version));
+  if (withProof) {
+    const latest = latestBuild(builds);
+    if (latest.state === 'VALID') {
+      const page = await read(
+        'apps/6849739906/buildUploads?filter[platform]=IOS&filter[cfBundleVersion]=' +
+          latest.version +
+          '&include=build,assetFile&limit=200',
+        true
+      );
+      latest.asset = observedAsset(app, latest, page);
+    }
+    return latest;
+  }
+  return builds;
+}
+
+export function latestBuild(builds) {
+  const next = nextBuild(builds.map((build) => build.attributes.version));
+  const version = String(Number(next) - 1);
+  const matches = builds.filter(
+    (build) => build.attributes.version === version
+  );
+  assert.equal(matches.length, 1, 'Missing or ambiguous EASY build');
+  const [build] = matches;
+  assert.equal(build.type, 'builds');
+  assert.match(build.id, /^[a-zA-Z0-9-]+$/u);
+  assert.equal(build.attributes.expired, false);
+  return { version, id: build.id, state: build.attributes.processingState };
 }
 
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  const next = await inspect();
+  const latest = await inspect(
+    process.env.EASY_ASC_PRIVATE_KEY || readFileSync(0),
+    true
+  );
+  assert.equal(latest.state, 'VALID');
+  const next = String(Number(latest.version) + 1);
   if (process.argv[2] === '--next') console.log('build_number=' + next);
   else
     assert.equal(
@@ -118,4 +154,44 @@ if (
       next,
       'Build is not the next unused EASY number'
     );
+}
+
+export function observedAsset(app, latest, page) {
+  assert.equal(app.type, 'apps');
+  assert.equal(app.id, '6849739906');
+  assert.equal(
+    app.attributes.bundleId,
+    'com.tuturuuu.partner.easylearningcenter'
+  );
+  const uploads = page.data.filter(
+    (row) =>
+      row.relationships?.build?.data?.type === 'builds' &&
+      row.relationships.build.data.id === latest.id
+  );
+  assert.equal(uploads.length, 1);
+  const [upload] = uploads;
+  assert.equal(upload.type, 'buildUploads');
+  assert.match(upload.id, /^[a-zA-Z0-9-]+$/u);
+  assert.equal(upload.attributes.cfBundleVersion, latest.version);
+  assert.equal(upload.attributes.platform, 'IOS');
+  const ref = upload.relationships.assetFile.data;
+  assert.equal(ref.type, 'buildUploadFiles');
+  assert.match(ref.id, /^[a-zA-Z0-9-]+$/u);
+  const files = page.included.filter(
+    (row) => row.type === ref.type && row.id === ref.id
+  );
+  assert.equal(files.length, 1);
+  const file = files[0].attributes;
+  assert.equal(file.assetType, 'ASSET');
+  assert.equal(file.uti, 'com.apple.ipa');
+  const checksum = file.sourceFileChecksums.file;
+  assert.equal(checksum.algorithm, 'SHA_256');
+  assert.match(checksum.hash, /^[a-fA-F0-9]{64}$/u);
+  return {
+    app: 'easy',
+    appleAppId: app.id,
+    uploadId: upload.id,
+    fileId: ref.id,
+    digest: checksum.hash.toLowerCase(),
+  };
 }
