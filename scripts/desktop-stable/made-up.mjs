@@ -203,9 +203,7 @@ export async function addForm(started) {
 }
 export async function forms(started) {
   closeOffer(started);
-  could(started.hands('menu', 'Go', 'Apps'), 'Go > Apps');
-  await sleep(1000);
-  could(started.hands('press', '^Forms$'), 'press Forms');
+  await started.openApp('Forms');
   need(started.shows('^New form$', 30), 'Forms did not open');
 }
 /** The copies that the app makes before a new format. */

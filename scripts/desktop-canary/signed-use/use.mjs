@@ -96,11 +96,9 @@ async function follow(started, steps) {
   }
 }
 
-async function openPart(started, { tile, isOpen }) {
+async function openPart(started, { name, isOpen }) {
   closeOffer(started);
-  need(started.hands('menu', 'Go', 'Apps'), NOT_TESTED, 'Go > Apps');
-  await sleep(1000);
-  need(started.hands('press', tile), NOT_TESTED, `press ${tile}`);
+  await started.openApp(name);
   need(started.shows(isOpen, 30), RED, 'The app did not open');
   assertNoPrompt();
 }

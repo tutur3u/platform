@@ -1,6 +1,13 @@
 // What a person does in each app, and what has to be there after the restart.
 // Every text is made up. The verbs are explained in `use.mjs`.
 
+/**
+ * How macOS reads the tile of an app: its name and its line, as "Forms Build
+ * forms". What a person types into the search has no line, and the mark beside
+ * the tile has a dot behind the name.
+ */
+export const tileWords = (name) => `^${name} (?!·)`;
+
 /** Behind the first text in the same field, right before the app quits. */
 const FIRST = 'first words 123';
 const SECOND = ' second words 456';
@@ -14,7 +21,7 @@ const B2 = ['at', GRID, '190', '64'];
 
 export const APPS = {
   forms: {
-    tile: '^Forms$',
+    name: 'Forms',
     isOpen: '^New form$',
     write: [
       ['press', '^New form$'],
@@ -39,7 +46,7 @@ export const APPS = {
     ],
   },
   cms: {
-    tile: '^CMS$',
+    name: 'CMS',
     isOpen: '^New section$',
     write: [
       ['press', '^New section$'],
@@ -65,7 +72,7 @@ export const APPS = {
     both: [['see', BOTH]],
   },
   sheets: {
-    tile: '^Sheets$',
+    name: 'Sheets',
     isOpen: '^New sheet$',
     write: [
       ['press', '^New sheet$'],
@@ -95,7 +102,7 @@ export const APPS = {
     ],
   },
   slides: {
-    tile: '^Slides$',
+    name: 'Slides',
     isOpen: '^New slides$',
     write: [
       ['press', '^New slides$'],
@@ -115,7 +122,7 @@ export const APPS = {
     both: [['see', '^# first 123\\n\\n---\\n\\n# second 456$']],
   },
   whiteboards: {
-    tile: '^Whiteboards$',
+    name: 'Whiteboards',
     isOpen: '^New whiteboard$',
     write: [
       ['press', '^New whiteboard$'],
@@ -143,7 +150,7 @@ export const APPS = {
     both: [['copied', 'first 123', 'second 456']],
   },
   docs: {
-    tile: '^Docs$',
+    name: 'Docs',
     isOpen: '^New document$',
     write: [
       ['press', '^New document$'],
