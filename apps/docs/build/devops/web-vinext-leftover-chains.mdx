@@ -12,6 +12,9 @@ versions above the serving version. It walks backwards through provider
 history, starting at the active deployment. Each version must match a
 distinct publish run.
 
+A single version above serving gets the same check when it was put back by hand
+or belongs to a listed cut-off run.
+
 - An upload that never reached staging needs exactly one
   [failed upload receipt](/build/devops/web-vinext-families#hosted-sealed-publication).
   Its preimage must match the deployment at that point in the walk. A lost
@@ -28,7 +31,7 @@ distinct publish run.
 
 The receipt lists publish IDs from oldest to newest in
 `leftoverAcceptance.publishRuns`. For a mixed history, `restores` records
-the kind (operator or automatic), publish run, candidate version and
+the kind (operator, by-hand or automatic), publish run, candidate version and
 restore deployment. The `noOtherDeployments` check replaces `undeployed`
 for this case. The publisher verifies the remaining history has no other
 reference to any of these versions. Named recovery still requires all
@@ -55,6 +58,19 @@ The release operator must reconcile the active deployment, version,
 traffic and settings for each affected family, verify its routes and
 obtain independent review before deciding how to proceed. Do not replay
 a write from an incomplete log.
+
+An operator can also put a version back directly when the restore workflow
+cannot be used after a successful publish. That deployment carries
+`web by hand back after green run <run> <family> <restored commit>`. The next
+publish accepts it on the same evidence as a workflow restore: the original
+receipt, its stage and promotion, and the exact preimage. It needs no entry,
+but the seal and the receipt must still be available: publish within seven days.
+The note never counts for a run that failed or was cut off.
+
+If a release that sent SSO secrets is put back, by hand or by the workflow, its
+upload still holds the new secrets and the next version would inherit them. The
+next release must carry `api-core` and `public-auth` together and send the
+secrets again.
 
 ## A publish run that was cut off
 

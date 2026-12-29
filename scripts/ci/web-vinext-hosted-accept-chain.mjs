@@ -19,7 +19,10 @@ import {
   versionModuleDigests,
 } from './web-vinext-hosted-accept.mjs';
 import { sameUploader } from './web-vinext-hosted-leftover.mjs';
-import { resolveChainReceipts } from './web-vinext-hosted-restored-chain.mjs';
+import {
+  resolveChainReceipts,
+  restoredByHand,
+} from './web-vinext-hosted-restored-chain.mjs';
 import { errorCategory } from './web-vinext-hosted-log.mjs';
 import { verifySealedFamily } from './web-vinext-sealed-artifact.mjs';
 import {
@@ -314,11 +317,14 @@ async function receiptChain(options, count) {
 
 export async function assertLeftoverSource(options) {
   const { named, leftoverSeals, failedReceipts, projected, current } = options;
-  // A listed cut-off run is proven by its entry, not by a receipt.
-  const interrupted = options.interrupted && projected.id !== current.id;
+  // The full chain proof covers several uploads, a listed cut-off run and a
+  // restore by hand. The shorter proof below knows none of them.
+  const above = named === undefined && projected.id !== current.id;
   if (
-    named === undefined &&
-    (interrupted || projected.number > current.number + 1)
+    above &&
+    (options.interrupted ||
+      projected.number > current.number + 1 ||
+      restoredByHand(options.history))
   )
     return receiptChain(options, projected.number - current.number);
   if (leftoverSeals === undefined || named === undefined)
