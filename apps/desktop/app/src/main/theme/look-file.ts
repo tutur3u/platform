@@ -58,8 +58,7 @@ export class LookFile {
     const iconChosen = given.iconChosen === true;
     const badgeChosen = given.badgeChosen === true;
     // Dev came with the icon of Nightly.
-    const isOldIcon =
-      !iconChosen && edition === 'plain' && icon === USUAL_ICON;
+    const isOldIcon = !iconChosen && edition === 'plain' && icon === USUAL_ICON;
     this.#saved = {
       ...readLook(saved),
       ...(signInDismissed === true && { signInDismissed: true as const }),

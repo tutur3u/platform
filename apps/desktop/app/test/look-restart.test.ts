@@ -172,10 +172,11 @@ test('what an app only came with is no choice', async (t) => {
     await saved('Nightly', 'nightly', { ...came, badgeChosen: true }),
     ['night-sky', true, 'nightly/night-sky.png']
   );
-  assert.deepEqual(
-    await saved('Dev', 'plain', { ...came, iconChosen: true }),
-    ['night-sky', null, 'plain/night-sky.png']
-  );
+  assert.deepEqual(await saved('Dev', 'plain', { ...came, iconChosen: true }), [
+    'night-sky',
+    null,
+    'plain/night-sky.png',
+  ]);
   assert.deepEqual(await saved('Canary', 'canary', came), [
     ...['night-sky', true, 'canary/night-sky.png'],
   ]);

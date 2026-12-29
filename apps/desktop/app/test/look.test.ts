@@ -374,6 +374,7 @@ test('each version shows icons with its own sign, or none at all', () => {
   for (const product of ['Nightly', 'Canary']) {
     const icon = make(`Tuturuuu (${product})`);
     assert.ok(icon);
+    assert.equal(icon.canHideBadge, true);
     set.length = 0;
     icon.show('night-sky', true);
     assert.match(set.join(), /\/night-sky\.png$/);
@@ -403,7 +404,6 @@ test('each version shows icons with its own sign, or none at all', () => {
   }
   // Dev has the plain ones, so there is no sign that somebody could hide.
   assert.equal(make('Tuturuuu (Dev)')?.canHideBadge, false);
-  assert.equal(make('Tuturuuu (Nightly)')?.canHideBadge, true);
   // This version has no pictures here, and Windows has no Dock.
   assert.equal(make('Tuturuuu'), null);
   assert.equal(make('Tuturuuu (Nightly)', 'win32'), null);

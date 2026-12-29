@@ -135,12 +135,12 @@ export function createLookCalls(options: {
     state: (): LookState => {
       const { iconChosen: _, badgeChosen: __, ...look } = file.look;
       return {
-      ...look,
-      languageNow: options.languageNow(),
-      icon: icon ? look.icon : null,
-      packedIcon: icon?.packed ?? USUAL_ICON,
-      badge: icon?.canHideBadge ? look.badge : null,
-    };
+        ...look,
+        languageNow: options.languageNow(),
+        icon: icon ? look.icon : null,
+        packedIcon: icon?.packed ?? USUAL_ICON,
+        badge: icon?.canHideBadge ? look.badge : null,
+      };
     },
     icons: ({ badge }) => icon?.pictures(badge) ?? [],
     mode: ({ mode }) => change(() => file.change({ mode })),

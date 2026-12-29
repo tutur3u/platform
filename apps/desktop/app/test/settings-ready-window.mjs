@@ -111,7 +111,12 @@ function aMac(signedIn, running = true) {
       language,
       languageNow: language,
       mode,
-      ...{ icon: ICON_IDS[0], packedIcon: ICON_IDS[0], badge: true, appRows: 'all' },
+      ...{
+        icon: ICON_IDS[0],
+        packedIcon: ICON_IDS[0],
+        badge: true,
+        appRows: 'all',
+      },
     }),
     'look.icons': () => ICON_IDS.map((id) => ({ id, picture })),
     'settings.facts': () => ({
