@@ -146,7 +146,7 @@ test('the menu and Settings share one state, in both languages', () => {
   click(updatesEn['appUpdates.auto'], true);
   assert.equal(control.read().update?.auto, true);
   assert.equal(item(updatesVi['appUpdates.whenIdle'], true).checked, true);
-  assert.equal(updatesVi['appUpdates.whenIdle'], 'Khi máy rảnh');
+  assert.equal(updatesVi['appUpdates.whenIdle'], 'Khi không dùng Tuturuuu');
   assert.ok(item(updatesVi['appUpdates.enrolled'], true));
 });
 

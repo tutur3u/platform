@@ -82,7 +82,7 @@ const { app, mount, settle } = lumenPage();
 const byName = (name: string) => ({
   ok: true,
   value:
-    name === 'settings.facts'
+    name === 'settings.startEngine' ? true : name === 'settings.facts'
       ? { hasEngine: true, engineRunning: true }
       : {
           value: PAGES.find(([page]) => name === `lumenSettings.${page}`)?.[2],
@@ -107,7 +107,7 @@ test('each page shows what was read, with its line, in both languages', async ()
 
 test('a failed read says why, and never shows an empty list', async () => {
   app.navigator.language = 'en';
-  app.answer = () => ({ ok: true, value: { code: 'offline' } });
+  app.answer = (name) => name === 'settings.startEngine' ? byName(name) : ({ ok: true, value: { code: 'offline' } });
   for (const [, Page] of PAGES) {
     const page = await mount(Page);
     expect(page.html()).toContain('Tuturuuu isn’t ready');
@@ -140,7 +140,7 @@ test('after a lock no text is left in the page or in memory', async () => {
 test('it listens for a lock before it asks for the first time', async () => {
   app.answer = byName;
   const page = await mount(Projects);
-  expect(app.steps).toEqual(['listens', 'lumenSettings.projects']);
+  expect(app.steps).toEqual(['listens', 'lumenSettings.projects', 'listens', 'settings.startEngine']);
   await page.end();
 });
 
@@ -179,7 +179,7 @@ test('built behind another page first, it asks when it is opened', async () => {
 }, 20_000);
 
 test('left and opened again, it asks again and shows what there is', async () => {
-  for (const [, Page] of PAGES)
+  for (const [name, Page] of PAGES)
     for (const first of ['read', 'failed'] as const) {
       app.answer =
         first === 'read' ? byName : () => ({ ok: false, why: 'failed' });
@@ -190,7 +190,7 @@ test('left and opened again, it asks again and shows what there is', async () =>
         app.answer = byName;
         app.asked.length = 0;
         await page.show('visible', build);
-        expect(app.asked).toHaveLength(1);
+        expect(app.asked.map((call) => call.name).sort()).toEqual([`lumenSettings.${name}`, 'settings.startEngine']);
         expect(page.html()).toContain('Bakery');
       }
       await page.end();

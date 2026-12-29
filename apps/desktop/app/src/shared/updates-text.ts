@@ -78,7 +78,7 @@ export const updatesVi: Record<keyof typeof updatesEn, string> = {
   'appUpdates.neverChecked': 'Chưa có lần kiểm tra nào thành công',
   'appUpdates.auto': 'Tự động cập nhật',
   'appUpdates.when': 'Cài đặt bản cập nhật',
-  'appUpdates.whenIdle': 'Khi máy rảnh',
+  'appUpdates.whenIdle': 'Khi không dùng Tuturuuu',
   'appUpdates.whenAsk': 'Hỏi trước',
   'appUpdates.whenQuit': 'Khi thoát ứng dụng',
   'appUpdates.choose': 'Chọn thời điểm',
