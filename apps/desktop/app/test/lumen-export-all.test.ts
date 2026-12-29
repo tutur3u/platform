@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -72,8 +73,8 @@ test('the question has the size in both languages, or says that nobody knows it'
   assert.match(said('en', 2_340_000_000), /about 2\.3 GB\./);
   assert.match(said('vi', 2_340_000_000), /khoảng 2,3 GB\./);
   assert.match(said('en', 45_000_000), /about 45 MB\./);
-  assert.match(said('en', null), /can’t tell yet how large/);
-  assert.match(said('vi', null), /chưa biết tệp sẽ lớn bao nhiêu/);
+  assert.match(said('en', null), /can’t tell how large/);
+  assert.match(said('vi', null), /không xác định được tệp sẽ lớn bao nhiêu/);
 });
 
 test('a count that isn’t done is asked for again, and one that fails stops nothing', async (t) => {
@@ -88,7 +89,7 @@ test('a count that isn’t done is asked for again, and one that fails stops not
   assert.match(questions[0]?.detail ?? '', /about 0\.1 MB/);
   state.at[SIZE] = () => new No(500, 'internal_error');
   assert.deepEqual(await run(NAME), { value: null });
-  assert.match(questions[1]?.detail ?? '', /can’t tell yet/);
+  assert.match(questions[1]?.detail ?? '', /can’t tell how/);
 });
 
 test('a no, a closed window and a wrong ending ask the engine for nothing', async (t) => {
@@ -105,7 +106,7 @@ test('a no, a closed window and a wrong ending ask the engine for nothing', asyn
 });
 
 test('without enough space nothing is written, and it stops before the disk is full', async (t) => {
-  const { run, steps, state, isOld, path } = start(t);
+  const { run, steps, state, isOld, path, questions } = start(t);
   const { originals, records } = SPACE.count.types;
   state.free = SPARE_BYTES + originals + records - 1;
   assert.deepEqual(await run(NAME), { code: 'disk_full' });
@@ -115,6 +116,11 @@ test('without enough space nothing is written, and it stops before the disk is f
   state.free = SPARE_BYTES + whole.length - 1;
   assert.deepEqual(await run(NAME), { code: 'disk_full' });
   assert.ok(steps.includes(FILE));
+  isOld();
+  // An engine that never says a size: noticed on the way, nothing is left.
+  state.at[SIZE] = () => new No(404, 'not_found');
+  assert.deepEqual(await run(NAME), { code: 'disk_full' });
+  assert.match(questions.at(-1)?.detail ?? '', /can’t tell how large/);
   isOld();
   // A disk that doesn’t say how much is free takes it as well.
   state.free = null;
@@ -253,6 +259,20 @@ test('a place that can’t be written says so', async (t) => {
   const { run, state, isOld } = start(t);
   state.path = join(folder, 'missing', 'All.tar');
   assert.deepEqual(await run(NAME), { code: 'not_saved' });
+  isOld();
+});
+
+test('a disk that is full before anybody knew it leaves nothing', async (t) => {
+  const { run, state, isOld, path } = start(t);
+  state.at[SIZE] = () => new No(404, 'not_found');
+  state.free = null;
+  const file = await open(path);
+  t.mock.method(Object.getPrototypeOf(file), 'writeFile', async () => {
+    const said = { code: 'ENOSPC', syscall: 'write' };
+    throw Object.assign(new Error('full'), said);
+  });
+  await file.close();
+  assert.deepEqual(await run(NAME), { code: 'disk_full' });
   isOld();
 });
 

@@ -69,7 +69,9 @@ async function backUp(host: DataHost, now: Work): Promise<null> {
   // The new one stays, and the newest of these beside it.
   const goes = Math.max(0, before.length + 1 - BACKUPS_KEPT);
   // Asked each time: others made after the last look could push out more.
-  if (!(await host.ask(mayBackUp(host.language, before, goes))))
+  if (
+    !(await host.ask(mayBackUp(host.language, now.project.name, before, goes)))
+  )
     throw new Failed('cancelled');
   now.still();
   await now.change(
