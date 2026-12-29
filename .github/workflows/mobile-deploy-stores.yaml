@@ -1338,6 +1338,17 @@ jobs:
     outputs:
       main_head: ${{ steps.admit.outputs.main_head }}
     steps:
+      # GitHub sets both names; a rerun keeps the first and changes the second.
+      - name: Require a release account
+        shell: bash
+        run: |
+          for account in "${GITHUB_ACTOR:-}" "${GITHUB_TRIGGERING_ACTOR:-}"; do
+            case "$account" in
+              vhpx) ;;
+              *) echo "::error title=Not a release account::Only a release account may start this run."; exit 1 ;;
+            esac
+          done
+
       - name: Require the approved commit and tester group
         shell: bash
         env:
@@ -1531,6 +1542,17 @@ jobs:
       OBSERVED_MAIN_HEAD: ${{ needs.rn-admission.outputs.main_head }}
     # No step here installs packages or runs their code.
     steps:
+      # GitHub sets both names; a rerun keeps the first and changes the second.
+      - name: Require a release account
+        shell: bash
+        run: |
+          for account in "${GITHUB_ACTOR:-}" "${GITHUB_TRIGGERING_ACTOR:-}"; do
+            case "$account" in
+              vhpx) ;;
+              *) echo "::error title=Not a release account::Only a release account may start this run."; exit 1 ;;
+            esac
+          done
+
       # The compiled app is deleted when a run attempt ends, so a rerun of only the
       # failed jobs has nothing to sign.
       - name: Require the app compiled in this attempt
@@ -1594,8 +1616,9 @@ jobs:
           MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE="$(cat "$MOBILE_RN_BUILD_DIR/upload-certificate.pem")"
           export MOBILE_RN_ANDROID_UPLOAD_CERTIFICATE MOBILE_RN_BUNDLETOOL_JAR="$RUNNER_TEMP/bundletool.jar"
           bash distribution/verify-aab.sh "$file" production "$MOBILE_BUILD_NUMBER"
-          echo "certificate=$(cat "$MOBILE_RN_BUILD_DIR/certificate.sha256")" >> "$GITHUB_OUTPUT"
-          echo "digest=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          certificate="$(cat "$MOBILE_RN_BUILD_DIR/certificate.sha256")"
+          digest="$(shasum -a 256 "$file" | cut -d ' ' -f 1)"
+          printf 'certificate=%s\ndigest=%s\n' "$certificate" "$digest" >> "$GITHUB_OUTPUT"
 
       - name: Deliver to Google Play internal
         id: deliver
@@ -1651,6 +1674,17 @@ jobs:
       OBSERVED_MAIN_HEAD: ${{ needs.rn-admission.outputs.main_head }}
     # No step here installs packages or runs their code.
     steps:
+      # GitHub sets both names; a rerun keeps the first and changes the second.
+      - name: Require a release account
+        shell: bash
+        run: |
+          for account in "${GITHUB_ACTOR:-}" "${GITHUB_TRIGGERING_ACTOR:-}"; do
+            case "$account" in
+              vhpx) ;;
+              *) echo "::error title=Not a release account::Only a release account may start this run."; exit 1 ;;
+            esac
+          done
+
       # The compiled app is deleted when a run attempt ends, so a rerun of only the
       # failed jobs has nothing to sign.
       - name: Require the app compiled in this attempt
@@ -1705,8 +1739,9 @@ jobs:
           set -euo pipefail
           file="$MOBILE_RN_BUILD_DIR/ios-production-$MOBILE_BUILD_NUMBER/signed.ipa"
           test -s "$file"
-          echo "certificate=$(cat "$MOBILE_RN_BUILD_DIR/certificate.sha256")" >> "$GITHUB_OUTPUT"
-          echo "digest=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          certificate="$(cat "$MOBILE_RN_BUILD_DIR/certificate.sha256")"
+          digest="$(shasum -a 256 "$file" | cut -d ' ' -f 1)"
+          printf 'certificate=%s\ndigest=%s\n' "$certificate" "$digest" >> "$GITHUB_OUTPUT"
 
       - name: Deliver to the internal TestFlight group
         id: deliver

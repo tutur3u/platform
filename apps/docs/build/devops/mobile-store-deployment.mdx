@@ -107,6 +107,11 @@ never start. `mobile-internal.yaml` in `tuturuuu.ci.ts` is the switch for all
 React Native internal delivery, so `mobile-deploy-stores.yaml` stays `false`
 there.
 
+A run needs no approval by a person. These limits apply instead: the environment
+with the keys admits only `main`, only a release account named in the workflow
+can start or rerun a run, `upload` is off unless chosen, the audience is fixed in
+code, and runs wait for each other.
+
 ### Before the first run
 
 - The workflow is enabled in GitHub.
@@ -131,7 +136,7 @@ there.
 
 1. Dispatch from `main` with `mode`, the full `expected_sha` and `upload` off.
    The run compiles, signs and checks the app and writes to no store. It proves
-   that this commit can be delivered and reserves its build number. It leaves a
+   that this commit can be signed and checked, and reserves its build number. It leaves a
    receipt, not an app file.
 2. Dispatch again with the same `expected_sha` and `upload` on. iPhone also
    needs the exact name in `internal_group`. The commit keeps its build number
@@ -146,8 +151,8 @@ still belong to it at each check, and have its release checks green. A run
 started while those checks are running waits up to 45 minutes for them.
 
 After a failed or interrupted run, choose **Re-run all jobs**, or dispatch again.
-**Re-run failed jobs** stops with "Rerun all jobs", because the compiled file of
-the earlier attempt is deleted. Nothing depends on that file: the ledger returns
+If compiling had succeeded, **Re-run failed jobs** stops with "Rerun all jobs",
+because the compiled file of the earlier attempt is deleted. Nothing depends on that file: the ledger returns
 the same number for the same commit, and a build the store already holds under
 that number is confirmed and assigned but not uploaded again.
 

@@ -161,6 +161,47 @@ test('nothing is delivered unless the run asks for it', () => {
     );
 });
 
+test('only a release account can start or rerun a store run', () => {
+  for (const id of ['rn-admission', 'rn-deliver-android', 'rn-deliver-ios']) {
+    const [first] = jobs[id].steps;
+    assert.equal(first.name, 'Require a release account', id);
+    assert.equal(first.if, undefined);
+    assert.equal(first['continue-on-error'], undefined);
+    const start = (actor, rerunBy = actor) =>
+      spawnSync('bash', ['-eo', 'pipefail', '-c', first.run], {
+        encoding: 'utf8',
+        env: {
+          PATH: process.env.PATH,
+          ...(actor && { GITHUB_ACTOR: actor }),
+          ...(rerunBy && { GITHUB_TRIGGERING_ACTOR: rerunBy }),
+        },
+      }).status;
+    assert.equal(start('vhpx'), 0);
+    for (const [actor, rerunBy] of [
+      ['someone'],
+      ['vhpx', 'someone'],
+      ['someone', 'vhpx'],
+      ['vhpx-other'],
+      ['github-actions[bot]'],
+      [''],
+      ['vhpx', ''],
+    ])
+      assert.equal(start(actor, rerunBy), 1, `${actor}/${rerunBy}`);
+  }
+});
+
+test('store runs wait for each other and never cancel one', () => {
+  assert.equal(
+    workflow.concurrency.group,
+    '${{ github.workflow }}-${{ github.ref }}'
+  );
+  assert.equal(workflow.concurrency['cancel-in-progress'], false);
+  // Every React Native job needs main, so all their runs share one group.
+  assert.match(jobs['rn-check-ci'].if, /github\.ref == 'refs\/heads\/main'/);
+  for (const id of reactNative)
+    assert.equal(jobs[id].concurrency, undefined, id);
+});
+
 test('no React Native job can reach a beta, external or production audience', () => {
   for (const id of reactNative)
     assert.doesNotMatch(
@@ -308,7 +349,7 @@ test('one app file passes between jobs and the run deletes it after every outcom
 test('a rerun of only the failed jobs stops before it signs anything', () => {
   assert.match(code(jobs['rn-compile']), /echo "attempt=\$GITHUB_RUN_ATTEMPT"/);
   for (const platform of platforms) {
-    const [first] = jobs[`rn-deliver-${platform}`].steps;
+    const [, first] = jobs[`rn-deliver-${platform}`].steps;
     assert.equal(
       first.env.COMPILED_ATTEMPT,
       '${{ needs.rn-compile.outputs.attempt }}'
