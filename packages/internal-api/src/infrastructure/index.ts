@@ -20,6 +20,7 @@ export * from './mobile';
 export * from './monitoring';
 export * from './native-settings';
 export * from './realtime';
+export * from './release-schedules';
 export * from './review-accounts';
 export * from './types';
 export * from './workspace';

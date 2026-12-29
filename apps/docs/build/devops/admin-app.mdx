@@ -214,10 +214,38 @@ with a 5-second deadline and a byte limit. A source that is missing, partly
 read or down is shown under the list as not configured, partial or
 unavailable; it never fails the page.
 
+### Scheduled releases
+
+`?view=schedules` lists every app and release channel with its rhythm, next
+planned start (Vietnam time), last attempt, what people can get, status with
+its reasons, and links to the evidence. It is read-only and only for root
+viewers with `view_infrastructure`, like the lanes view; section grantees never
+get it. It starts, stops and changes no release.
+
+- **Inventory.** `apps/admin/src/lib/release-schedules/inventory.json` is built
+  from the workflow timers, the main-follow registry and the coordinator
+  catalog. After adding or changing a schedule, run
+  `node scripts/release-schedules/inventory.mjs --write`. Script tests fail
+  when the file is out of date, or when a workflow timer is neither a release
+  row nor listed as no release.
+- **Two facts, two columns.** "Last attempt" is what a job reported. "What
+  people can get" is read from the registry, download list, release record or
+  Cloudflare. When a job succeeded and the public version is older, the row
+  says so.
+- **Unknown stays unknown.** Schedules that exist only on the team's own
+  machines, unreadable release holds and sources that are down show as unknown.
+  A value older than 10 minutes is marked as old data.
+
+`GET /api/v1/infrastructure/release-schedules` answers `private, no-store`.
+Upstream reads are GET-only with a 5-second deadline and a byte limit, and are
+shared for two minutes. Coordinator hold notes never leave the server; the row
+shows a plain reason instead.
+
 ### Timeline
 
-`?view=timeline` (the views are **All deployments**, **Lanes and releases**
-and **Timeline**, each bound to `?view=` so it can be linked) answers "what is
+`?view=timeline` (the views are **All deployments**, **Scheduled releases**,
+**Lanes and releases** and **Timeline**, each bound to `?view=` so it can be
+linked) answers "what is
 live now, what is moving, and how did each commit reach production". Root
 viewers and `deployments` section grantees both see it, read-only. Grantees get
 the feed and the timeline, never the lanes view, even from a `?view=lanes` link.

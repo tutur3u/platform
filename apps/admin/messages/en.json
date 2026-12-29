@@ -25395,6 +25395,7 @@
     },
     "tabs": {
       "all": "All deployments",
+      "schedules": "Scheduled releases",
       "lanes": "Lanes and releases",
       "timeline": "Timeline"
     },
@@ -25499,6 +25500,133 @@
           "failed": "Failed"
         },
         "clear": "Clear filters"
+      }
+    },
+    "schedules": {
+      "title": "Scheduled releases",
+      "description": "Every app and release channel, next planned start first. Times are Vietnam time. GitHub may start a timer late or skip it.",
+      "loading": "Loading scheduled releases",
+      "load_error": "Scheduled releases could not be loaded.",
+      "refresh_error": "Could not refresh. These are the last values that were read.",
+      "retry": "Retry",
+      "refresh": "Refresh",
+      "empty": "No release schedules",
+      "no_match": "No releases match these filters",
+      "none": "None",
+      "unknown": "Unknown",
+      "today": "Today {time}",
+      "on_date": "{date}, {time}",
+      "not_confirmed": "not confirmed",
+      "not_active": "not active now",
+      "published_at": "Published: {time}",
+      "checked_at": "Checked: {time}",
+      "read_at": "Data read: {time}",
+      "stale_since": "Old data, last read: {time}",
+      "more_packages": "{count, plural, one {# more package} other {# more packages}}",
+      "last_run": "Last run",
+      "evidence": "Source",
+      "sources_label": "Data sources",
+      "filters": {
+        "app": "App",
+        "all_apps": "All apps",
+        "channel": "Channel",
+        "all_channels": "All channels",
+        "status": "Status",
+        "all_statuses": "All statuses",
+        "clear": "Clear filters"
+      },
+      "columns": {
+        "app": "App and channel",
+        "next": "Next planned",
+        "last": "Last attempt",
+        "live": "What people can get",
+        "status": "Status and evidence"
+      },
+      "rhythm": {
+        "hourly": "Every hour at :{minute}",
+        "every_hours": "Every {hours} hours",
+        "per_day": "{count} times a day",
+        "daily": "Once a day",
+        "custom": "Timer {cron} (UTC)",
+        "none": "No timer",
+        "unknown": "Schedule unknown"
+      },
+      "channels": {
+        "web": "Web, production",
+        "npm": "Public npm registry",
+        "stable": "Stable",
+        "nightly": "Nightly",
+        "canary": "Canary",
+        "beta": "Beta",
+        "dev": "Dev",
+        "testflight": "TestFlight, internal",
+        "testflight_external": "TestFlight, external",
+        "google_play": "Google Play",
+        "store": "App stores",
+        "changelog": "Version and changelog"
+      },
+      "platforms": {
+        "macos-arm64": "Mac, Apple silicon",
+        "macos": "Mac",
+        "windows": "Windows",
+        "linux": "Linux",
+        "ios": "iOS",
+        "android": "Android"
+      },
+      "statuses": {
+        "on_schedule": "On schedule",
+        "running": "Running now",
+        "failed": "Last attempt failed",
+        "missed": "Missed",
+        "skipped": "Skipped",
+        "blocked": "Blocked",
+        "off": "Switched off",
+        "by_hand": "Started by hand",
+        "not_released": "Not released",
+        "unknown": "Unknown"
+      },
+      "outcomes": {
+        "succeeded": "Job succeeded",
+        "failed": "Job failed",
+        "cancelled": "Job cancelled",
+        "skipped": "Job skipped",
+        "running": "Job running",
+        "unknown": "Result unknown"
+      },
+      "reasons": {
+        "timer_off": "The timer is switched off in GitHub",
+        "publisher_off": "The release job is switched off in GitHub",
+        "channel_off": "Publishing to this channel is off",
+        "own_clock": "Our own release clock may start this; this page can't read it",
+        "hold_unreadable": "A release hold can't be read here",
+        "local_build": "Built on request on our own machines",
+        "other_repository": "Released from another repository",
+        "no_publisher": "No release job is registered",
+        "not_registered": "Not in the release registry",
+        "driver_stopped": "Automatic web releases are stopped",
+        "driver_off": "Automatic web releases are switched off",
+        "app_held": "This app is on hold",
+        "app_stopped": "Releases of this app are stopped",
+        "live_differs": "The live version is not the one last released here",
+        "last_attempt_failed": "The last job failed",
+        "start_missed": "No job ran at the last planned time",
+        "start_skipped": "The last planned job was skipped",
+        "source_unavailable": "Some data could not be read",
+        "not_live_yet": "The last job did not change what people can get"
+      },
+      "sources": {
+        "github": "GitHub",
+        "coordinator": "Release coordinator",
+        "deployments": "Deployments",
+        "versions": "Public versions",
+        "clock": "Release clock"
+      },
+      "source_states": {
+        "ok": "read · {time}",
+        "stale": "old data · {time}",
+        "partial": "partly read · {time}",
+        "unavailable": "could not be read",
+        "unreadable": "unknown, only on our own machines"
       }
     }
   },

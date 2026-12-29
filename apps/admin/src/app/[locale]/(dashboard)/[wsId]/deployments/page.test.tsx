@@ -55,6 +55,9 @@ vi.mock('./deployment-feed', () => ({
 vi.mock('./timeline/deployment-timeline', () => ({
   DeploymentTimeline: () => <div data-testid="timeline" />,
 }));
+vi.mock('./schedules/release-schedules', () => ({
+  ReleaseSchedules: () => <div data-testid="schedules" />,
+}));
 vi.mock('./deployments-client', () => ({
   DeploymentsClient: ({ canOperate }: { canOperate: boolean }) => (
     <div data-testid="lanes" data-can-operate={String(canOperate)} />
@@ -180,6 +183,29 @@ describe('deployments page access', () => {
     ]);
     await renderPage('?view=lanes');
     expect(screen.queryByTestId('lanes')).toBeNull();
+    expect(screen.getByTestId('feed')).toBeInTheDocument();
+  });
+
+  it('keeps scheduled releases for infrastructure viewers', async () => {
+    mocks.permissions = new Set(['view_infrastructure']);
+    const viewer = await renderPage('?view=schedules');
+    expect(screen.getByTestId('schedules')).toBeInTheDocument();
+    viewer.unmount();
+    mocks.permissions = new Set();
+    mocks.grants.mockResolvedValue([
+      {
+        canWrite: false,
+        email: 'auditor@example.com',
+        expiresAt: null,
+        id: 'grant-1',
+        revokedAt: null,
+        role: 'auditor',
+        sections: ['deployments'],
+      },
+    ]);
+    await renderPage('?view=schedules');
+    expect(screen.queryByRole('tab', { name: 'tabs.schedules' })).toBeNull();
+    expect(screen.queryByTestId('schedules')).toBeNull();
     expect(screen.getByTestId('feed')).toBeInTheDocument();
   });
 
