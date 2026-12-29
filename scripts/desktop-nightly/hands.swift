@@ -188,6 +188,11 @@ let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 3)
 
 switch words[1] {
+case "windows" where words.count == 2:
+  guard let windows = value(app, "AXWindows") as? [AXUIElement] else { end("unavailable", 1) }
+  print("Windows: \(windows.count)")
+  for window in windows { print(names(window).joined(separator: " ")) }
+  exit(0)
 case "wait" where words.count == 4:
   if let (_, name) = find(app, words[3], Double(words[2]) ?? 5) { end(name, 0) }
   end("not there: \(words[3])", 1)
