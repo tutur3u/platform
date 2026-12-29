@@ -6,8 +6,26 @@ import { z } from 'zod';
 import { taskFleetFields } from './task-fleet-fields';
 import { taskDateInputSchema } from './task-policy-rules';
 
-export const CreateTaskSchema = z.object({
+/** Each of these is written after the task itself, and may undo it. */
+const WRITTEN_LATER = [
+  'label_ids',
+  'project_ids',
+  'assignee_ids',
+  'total_duration',
+  'is_splittable',
+  'min_split_duration_minutes',
+  'max_split_duration_minutes',
+  'calendar_hours',
+  'auto_schedule',
+] as const;
+
+const createTaskFields = z.object({
   ...taskFleetFields,
+  /**
+   * Chosen by the caller, so that a retry after a lost answer creates nothing.
+   * See create-task-replay.ts.
+   */
+  id: z.guid().optional(),
   name: z.string().trim().min(1).max(MAX_TASK_NAME_LENGTH),
   description: z
     .string()
@@ -34,3 +52,19 @@ export const CreateTaskSchema = z.object({
   calendar_hours: z.string().nullable().optional(),
   auto_schedule: z.boolean().nullable().optional(),
 });
+
+// A task with a caller's ID is one insert and nothing else. Were it removed
+// again because its labels or schedule failed, a retry that had already found
+// it would have reported a task that no longer exists.
+export const CreateTaskSchema = createTaskFields.superRefine(
+  (task, context) => {
+    if (task.id === undefined) return;
+    for (const field of WRITTEN_LATER)
+      if (task[field] !== undefined)
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${field} cannot be combined with id. Set it with an update.`,
+        });
+  }
+);
