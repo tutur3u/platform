@@ -443,6 +443,14 @@ overdue workflow.
   `timer-start-<file>-<slot>`, kept for 7 days. A slot with that mark is never
   asked for again, also after a refused or lost answer; the run then fails and
   names the workflow. Start that workflow by hand if the slot matters.
+  GitHub's own timer can still run later for the same slot, often hours later.
+  That is harmless for these four.
+- **Unreadable.** A workflow whose runs or marks cannot be read is not started
+  and does not block the others; the run fails at the end and names it.
+- **Release gate.** `scripts/ci/wait-release-main.mjs` counts every run on the
+  release commit. The starter is on its advisory list, because it proves nothing
+  about the code. The four workflows it starts are not: a failed one stops that
+  gate, whoever started it.
 - **Never.** It runs only `main`'s own code and reads nothing from the run that
   woke it. It has `actions: write` and `contents: read` and no secrets. A
   workflow that is disabled in GitHub stays off. `scripts/ci/timer-starter-policy.js`

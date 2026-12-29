@@ -98,6 +98,7 @@ const EXPECTED = {
           GH_TOKEN: TOKEN,
           START_FILE: '${{ steps.choose.outputs.file }}',
           START_SLOT: '${{ steps.choose.outputs.slot }}',
+          START_UNREAD: '${{ steps.choose.outputs.unread }}',
         },
         run: 'node scripts/ci/timer-starter.mjs start',
       },

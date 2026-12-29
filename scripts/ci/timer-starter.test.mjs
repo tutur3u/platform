@@ -79,8 +79,12 @@ const mark = (file, slot, id = OWN_RUN, extra = {}) => ({
 const allRan = Object.fromEntries(
   STARTS.map(({ file }) => [file, [run('2026-12-30T20:59:00Z')]])
 );
-const pick = (fake, now = NOW) =>
-  choose({ ...fake.github, log: () => {}, now });
+const look = (fake) => choose({ ...fake.github, log: () => {}, now: NOW });
+const pick = async (fake) => {
+  const { next, unread } = await look(fake);
+  assert.deepEqual(unread, []);
+  return next;
+};
 
 test('the list holds only these reviewed workflows', () => {
   // A new entry needs both readers and Iris: it must publish nothing, take no
@@ -199,9 +203,31 @@ test('an unreadable or incomplete answer chooses nothing', async () => {
     const fake = fakeGitHub({
       override: ({ path }) => (path.endsWith(end) ? answer : undefined),
     });
-    await assert.rejects(pick(fake), /GitHub (answered|sent)/u, label);
+    assert.deepEqual(
+      await look(fake),
+      { next: null, unread: STARTS.map(({ file }) => file) },
+      label
+    );
     assert.equal(fake.posts().length, 0, label);
   }
+});
+
+test('an unreadable entry is named and does not block the others', async () => {
+  const [{ file: cleanup }] = STARTS;
+  const flooded = markName(cleanup, '2026-12-30T18:15:00Z');
+  const fake = fakeGitHub({
+    override: ({ path, url }) =>
+      path === 'artifacts' && url.searchParams.get('name') === flooded
+        ? {
+            json: async () => ({ artifacts: [], total_count: 900 }),
+            status: 200,
+          }
+        : undefined,
+    runs: { ...allRan, [cleanup]: [], [SWEEP]: [] },
+  });
+  const { next, unread } = await look(fake);
+  assert.equal(next.file, SWEEP);
+  assert.deepEqual(unread, [cleanup]);
 });
 
 const ask = (fake, extra = {}) =>

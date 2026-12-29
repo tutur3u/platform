@@ -137,28 +137,47 @@ async function markedBy(file, slot, github) {
   throw new Error(`GitHub sent an incomplete list of marks for ${name}`);
 }
 
-/** The first entry to start now, or null. Any unreadable answer throws. */
+/**
+ * The first entry to start now, or null, and the entries whose answers could
+ * not be read. Those are never started, and they do not block the others.
+ */
 export async function choose({ log = console.log, now, ...github }) {
+  const unread = [];
   for (const entry of STARTS) {
-    const { file } = entry;
     const slot = dueSlot(entry, now);
-    if (await hasRun(file, slot, github)) {
-      log(`${file}: ran since ${slot}`);
-      continue;
+    try {
+      if (await isDue(entry.file, slot, github, log)) {
+        const mark = markName(entry.file, slot);
+        return { next: { file: entry.file, mark, slot }, unread };
+      }
+    } catch (error) {
+      log(`${entry.file}: ${error.message}`);
+      unread.push(entry.file);
     }
-    if ((await markedBy(file, slot, github)).length > 0) {
-      log(`${file}: already asked for ${slot}, not repeated`);
-      continue;
-    }
-    // Someone switched the workflow off; that is their decision.
-    const { state } = await read(`workflows/${file}`, github);
-    if (state !== 'active') {
-      log(`${file}: switched off in GitHub (${state})`);
-      continue;
-    }
-    return { file, mark: markName(file, slot), slot };
   }
-  return null;
+  return { next: null, unread };
+}
+
+async function isDue(file, slot, github, log) {
+  if (await hasRun(file, slot, github)) {
+    log(`${file}: ran since ${slot}`);
+    return false;
+  }
+  if ((await markedBy(file, slot, github)).length > 0) {
+    log(`${file}: already asked for ${slot}, not repeated`);
+    return false;
+  }
+  // Someone switched the workflow off; that is their decision.
+  const { state } = await read(`workflows/${file}`, github);
+  if (state !== 'active') {
+    log(`${file}: switched off in GitHub (${state})`);
+    return false;
+  }
+  return true;
+}
+
+function failForUnread(names) {
+  if (names) throw new Error(`Could not be read, not started: ${names}`);
 }
 
 /** Asks GitHub once. Returns only when GitHub accepted the start. */
@@ -216,17 +235,18 @@ async function main([command, ...rest], env) {
     throw new Error('The timer starter runs only on main of its repository');
   }
   if (command === 'choose') {
-    const next = await choose({ ...github, now: Date.now() });
-    if (!next) return;
+    const { next, unread } = await choose({ ...github, now: Date.now() });
+    if (!next) return failForUnread(unread.join(', '));
     console.log(`${next.file}: no run since ${next.slot}`);
     appendFileSync(
       env.GITHUB_OUTPUT,
-      `file=${next.file}\nslot=${next.slot}\nmark=${next.mark}\n`
+      `file=${next.file}\nslot=${next.slot}\nmark=${next.mark}\nunread=${unread.join(', ')}\n`
     );
   } else if (command === 'start') {
     const { START_FILE: file, START_SLOT: slot } = env;
     await start({ ...github, file, runId: Number(env.GITHUB_RUN_ID), slot });
     console.log(`${file}: started for ${slot}`);
+    failForUnread(env.START_UNREAD);
   } else {
     throw new Error('Usage: timer-starter.mjs choose|start');
   }
