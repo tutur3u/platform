@@ -6,13 +6,16 @@ const { safeArchive, maxExpanded } = require('./turbo-snapshot-archive');
 
 const entry = /^([0-9a-f]{16})(\.tar\.zst|-meta\.json|-manifest\.json)$/;
 const MiB = 1024 * 1024;
-// A signed result is reusable for this long, and only on the same source tree.
+// Bump when the meaning of the signed body changes. Readers accept one version.
+const version = 3;
+// A signed result is reusable for this long at most.
 const lifetimeMs = 72 * 60 * 60 * 1000;
 // Tolerated clock difference between the signing and the restoring runner.
 const skewMs = 5 * 60 * 1000;
 
 // Tasks may read outside their workspace through helpers or generated paths.
-// Bind every family to the complete tracked tree, including sparse checkouts.
+// Bind results to the complete tracked tree, including sparse checkouts. Only
+// signed Type Check results may cross trees, through turbo-snapshot-strict.js.
 function codeDigest(cwd = process.cwd()) {
   const tree = execFileSync('git', ['rev-parse', '--verify', 'HEAD^{tree}'], {
     cwd,
@@ -95,7 +98,17 @@ function budget(scope) {
   return (scope === 'main' ? 64 : 16) * MiB;
 }
 
+// Records which workspace and strict digest each stored Type Check hash has.
+function taskRecord(tasks, hash) {
+  const record = Object.hasOwn(tasks ?? {}, hash) ? tasks[hash] : undefined;
+  return /^(?:apps|packages)\/[\w.-]+$/.test(record?.workspace) &&
+    /^[0-9a-f]{64}$/.test(record?.digest)
+    ? { workspace: record.workspace, digest: record.digest }
+    : undefined;
+}
+
 // Re-signing inherited results would extend their original lifetime.
+// With `tasks`, only results that have a record are packed.
 function pack({
   source,
   target,
@@ -106,12 +119,14 @@ function pack({
   inherited = new Set(),
   limit = budget(scope),
   code,
+  tasks,
   now = Date.now(),
 }) {
   const groups = new Map();
   for (const name of fs.readdirSync(source)) {
     const hash = entry.exec(name)?.[1];
     if (!hash || inherited.has(hash)) continue;
+    if (tasks && !taskRecord(tasks, hash)) continue;
     const stat = fs.lstatSync(path.join(source, name));
     if (!stat.isFile()) continue;
     const group = groups.get(hash) ?? { hash, files: [], bytes: 0, time: 0 };
@@ -121,6 +136,7 @@ function pack({
     groups.set(hash, group);
   }
   const files = {};
+  const records = {};
   const allowance = { remaining: maxExpanded };
   let changed = false;
   for (const { hash, files: names, bytes } of [...groups.values()].sort(
@@ -134,12 +150,14 @@ function pack({
         !safeArchive(
           path.join(source, hash + '.tar.zst'),
           maxExpanded,
-          allowance
+          allowance,
+          tasks && taskRecord(tasks, hash).workspace
         ))
     )
       continue;
     changed = true;
     limit -= bytes;
+    if (tasks) records[hash] = taskRecord(tasks, hash);
     for (const name of names) {
       const dest = path.join(target, name);
       fs.copyFileSync(
@@ -154,12 +172,13 @@ function pack({
   if (stageOnly) return true;
   if (!code) throw new Error('Missing code digest');
   const body = JSON.stringify({
-    version: 2,
+    version,
     scope,
     family,
     code,
     expires: now + lifetimeMs,
     files,
+    ...(tasks && { tasks: records }),
   });
   const signature =
     scope === 'main'
@@ -173,6 +192,9 @@ function pack({
   return true;
 }
 
+// `digests` maps the workspaces of this checkout to their strict digests. With
+// it, entries whose record matches are installed and all others are ignored.
+// Without it, the whole snapshot must come from an identical tree.
 function restore({
   source,
   target,
@@ -182,6 +204,7 @@ function restore({
   skip = new Set(),
   expandedLimit = maxExpanded,
   code,
+  digests,
   now = Date.now(),
 }) {
   const index = path.join(source, 'index.json');
@@ -202,14 +225,16 @@ function restore({
   if (
     manifest.scope !== scope ||
     manifest.family !== family ||
-    manifest.version !== 2
+    manifest.version !== version
   )
     throw new Error('Snapshot scope mismatch');
   if (
     !(manifest.expires > now && manifest.expires <= now + lifetimeMs + skewMs)
   )
     throw new Error('Expired snapshot');
-  if (!code || manifest.code !== code)
+  if (digests && (scope !== 'main' || family !== 'type-check'))
+    throw new Error('Strict reuse is limited to signed Type Check results');
+  if (!digests && (!code || manifest.code !== code))
     throw new Error('Snapshot code mismatch');
   let remaining = budget(scope);
   const allowance = { remaining: Math.min(maxExpanded, expandedLimit) };
@@ -232,7 +257,19 @@ function restore({
     )
       throw new Error('Incomplete snapshot');
   }
-  install(source, target, Object.keys(manifest.files), skip);
+  if (digests)
+    for (const hash of hashes) {
+      const record = taskRecord(manifest.tasks, hash);
+      if (!record || digests.get(record.workspace)?.digest !== record.digest)
+        hashes.delete(hash);
+    }
+  if (!hashes.size) return hashes;
+  install(
+    source,
+    target,
+    Object.keys(manifest.files).filter((name) => hashes.has(name.slice(0, 16))),
+    skip
+  );
   return hashes;
 }
 
@@ -292,7 +329,25 @@ module.exports = {
   restore,
   codeDigest,
   replaceDirectory,
+  version,
 };
+
+// Only pull requests read across trees. The queue still needs the same tree,
+// and a Type Check on main reads nothing, so every baseline is complete and
+// all of main is compiled afresh by each of its runs.
+function readable(scope, family) {
+  if (!scope.startsWith('pr-'))
+    return scope === 'main' && family === 'type-check' ? [] : ['main'];
+  return ['main', scope];
+}
+
+function strictDigestsHere() {
+  const {
+    strictDigests,
+    currentToolchain,
+  } = require('./turbo-snapshot-strict');
+  return strictDigests({ toolchain: currentToolchain() }).digests;
+}
 
 function run(env) {
   const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
@@ -351,9 +406,11 @@ function run(env) {
       }
       const main = new Set();
       const all = new Set();
-      for (const area of scope.startsWith('pr-') ? ['main', scope] : ['main']) {
+      for (const area of readable(scope, family)) {
         if (!fs.existsSync(path.join(dir(area), 'index.json'))) continue;
         try {
+          const strict =
+            family === 'type-check' && area === 'main' && scope !== 'queue';
           const result = restore({
             source: dir(area),
             target: local,
@@ -362,6 +419,7 @@ function run(env) {
             publicKey,
             skip: main,
             code: codeDigest(),
+            digests: strict ? strictDigestsHere() : undefined,
           });
           for (const hash of result) {
             if (area === 'main') main.add(hash);
@@ -385,10 +443,14 @@ function run(env) {
       if (scope !== 'main' || !env.SNAPSHOT_SIGNING_KEY) return;
       const source = path.join('.turbo', 'candidate-' + family);
       const target = dir('main');
+      const listed = path.join(source, 'tasks.json');
       fs.mkdirSync(target, { recursive: true });
       if (
         !pack({
           source,
+          tasks: fs.existsSync(listed)
+            ? JSON.parse(readSnapshotFile(listed, MiB).toString('utf8'))
+            : undefined,
           target,
           family,
           scope,
@@ -416,6 +478,12 @@ function run(env) {
     }
     case 'save': {
       if (scope === 'queue') return;
+      let tasks;
+      if (scope === 'main' && family === 'type-check') {
+        const { output: listed } = require('./turbo-snapshot-audit');
+        if (!fs.existsSync(listed)) return;
+        tasks = JSON.parse(readSnapshotFile(listed, MiB).toString('utf8'));
+      }
       const saved = JSON.parse(fs.readFileSync(receipt, 'utf8'));
       const previous = new Set(saved.all);
       if (
@@ -437,9 +505,15 @@ function run(env) {
           stageOnly: scope === 'main',
           code: scope === 'main' ? undefined : codeDigest(),
           inherited: previous,
+          tasks,
         })
       )
         return;
+      if (tasks)
+        fs.writeFileSync(
+          path.join(target, 'tasks.json'),
+          JSON.stringify(tasks)
+        );
       fs.rmSync(dir(scope), { recursive: true, force: true });
       fs.renameSync(target, dir(scope));
       output('ready', 'true');

@@ -13,7 +13,7 @@ runs:
     - id: plan
       shell: bash
       env:
-        SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        SNAPSHOT_PUBLIC_KEY: ${{ inputs.family == 'type-check' && (vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY || 'off') || vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
         SNAPSHOT_FAMILY: ${{ inputs.family }}
         SNAPSHOT_PHASE: plan
       run: node scripts/ci/turbo-snapshot.js
@@ -37,7 +37,7 @@ runs:
       if: steps.plan.outputs.scope != ''
       shell: bash
       env:
-        SNAPSHOT_PUBLIC_KEY: ${{ vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
+        SNAPSHOT_PUBLIC_KEY: ${{ inputs.family == 'type-check' && (vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY || 'off') || vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
         SNAPSHOT_FAMILY: ${{ inputs.family }}
         SNAPSHOT_PHASE: ${{ inputs.phase }}
       run: node scripts/ci/turbo-snapshot.js
