@@ -7,9 +7,15 @@ import inventory from './inventory.json';
 import { getReleaseSchedules, resetReleaseSchedules } from './schedules.server';
 
 const COORDINATOR = 'https://coordinator.example';
+const START = Date.parse('2026-12-29T07:10:00Z');
 const NOTE = 'private hold note';
 const calls: { method: string; url: URL; headers: Headers }[] = [];
 let held = true;
+let catalog = true;
+let cloudflare: 'ok' | 'down' = 'ok';
+let served = 'a'.repeat(40);
+let servedAt = '';
+const worker = 'tuturuuu-calendar';
 
 const files = [
   ...new Set(
@@ -20,7 +26,39 @@ const files = [
 ];
 
 function answer(url: URL): unknown {
+  if (url.origin === 'https://api.cloudflare.com') {
+    if (cloudflare === 'down') return null;
+    if (url.pathname.endsWith('/workers/scripts'))
+      return {
+        success: true,
+        result: [worker, 'tuturuuu-upskii'].map((id) => ({ id })),
+      };
+    if (url.pathname.endsWith('/deployments'))
+      return {
+        success: true,
+        result: {
+          deployments: [
+            {
+              id: `deployment-${served[0]}`,
+              created_on: servedAt,
+              versions: [{ version_id: `v-${served[0]}`, percentage: 100 }],
+            },
+          ],
+        },
+      };
+    return {
+      success: true,
+      result: [
+        {
+          id: `v-${served[0]}`,
+          metadata: { created_on: servedAt },
+          annotations: { 'workers/message': served },
+        },
+      ],
+    };
+  }
   if (url.origin === COORDINATOR) {
+    if (url.pathname === '/v1/projects' && !catalog) return null;
     if (url.pathname === '/v1/projects')
       return {
         projects: [
@@ -82,6 +120,11 @@ describe('release schedules reader', () => {
   beforeEach(() => {
     calls.length = 0;
     held = true;
+    catalog = true;
+    cloudflare = 'ok';
+    served = 'a'.repeat(40);
+    vi.useFakeTimers({ toFake: ['Date'], now: START });
+    servedAt = new Date(START - 3_600_000).toISOString();
     resetReleaseSchedules();
     resetDeploymentFeedCache();
     vi.stubEnv('DEPLOY_COORDINATOR_ORIGIN', COORDINATOR);
@@ -93,11 +136,15 @@ describe('release schedules reader', () => {
         const request = new Request(input, init);
         const url = new URL(request.url);
         calls.push({ method: request.method, url, headers: request.headers });
-        return Response.json(answer(url));
+        const body = answer(url);
+        return body === null
+          ? new Response('{}', { status: 500 })
+          : Response.json(body);
       })
     );
   });
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
@@ -116,6 +163,66 @@ describe('release schedules reader', () => {
     expect(
       calls.some(({ url }) => url.pathname.includes('/catalog-only.yaml/'))
     ).toBe(true);
+  });
+
+  it('keeps the age of a provider value it could not read again', async () => {
+    vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID', '0'.repeat(32));
+    vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_READ_TOKEN', 'cloudflare-token');
+    held = false;
+    const calendar = async (actor: string) =>
+      (await getReleaseSchedules(actor)).rows.find(
+        (row) => row.id === 'web-calendar'
+      );
+    const old = { sha: 'a'.repeat(40), checkedAt: START };
+    expect(await calendar('viewer-1')).toMatchObject({
+      status: 'on_schedule',
+      live: old,
+    });
+
+    // Another version goes live while the provider cannot be read.
+    served = 'b'.repeat(40);
+    servedAt = new Date(START + 60_000).toISOString();
+    cloudflare = 'down';
+    vi.setSystemTime(START + 360_000);
+    const unread = {
+      status: 'unknown',
+      nextAt: null,
+      stale: true,
+      live: old,
+    };
+    expect(await calendar('viewer-1')).toMatchObject(unread);
+    // The second viewer comes while the reader waits before trying again.
+    const before = calls.length;
+    vi.setSystemTime(START + 370_000);
+    expect(await calendar('viewer-2')).toMatchObject(unread);
+    expect(
+      calls.slice(before).some(({ url }) => url.host === 'api.cloudflare.com')
+    ).toBe(false);
+
+    cloudflare = 'ok';
+    vi.setSystemTime(START + 420_000);
+    expect(await calendar('viewer-2')).toMatchObject({
+      status: 'on_schedule',
+      live: { sha: 'b'.repeat(40), checkedAt: START + 420_000 },
+    });
+  });
+
+  it('looks up no commit, also when the catalog is missing', async () => {
+    vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID', '0'.repeat(32));
+    vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_READ_TOKEN', 'cloudflare-token');
+    held = false;
+    catalog = false;
+    const { rows } = await getReleaseSchedules('viewer-1');
+    expect(calls.some(({ url }) => url.pathname.includes('/versions'))).toBe(
+      true
+    );
+    expect(calls.some(({ url }) => url.pathname.includes('/commits'))).toBe(
+      false
+    );
+    // Without the catalog the publish runs are not read either.
+    expect(rows.find((row) => row.id === 'web-calendar')?.status).toBe(
+      'unknown'
+    );
   });
 
   it('answers each viewer from their own coordinator read', async () => {

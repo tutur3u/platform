@@ -42,6 +42,8 @@ export interface WorkflowRun extends ReleaseAttempt {
   /** Which of the asked title patterns it matches; the title is not kept. */
   matches: string[];
   scheduled: boolean;
+  /** When it was first created; `at` is later for a run started again. */
+  createdAt: number;
 }
 
 function outcomeOf(
@@ -96,6 +98,7 @@ export function parseRuns(
             new RegExp(pattern).test(title)
           ),
           scheduled: run.event === 'schedule',
+          createdAt: time(run.created_at) ?? at,
         },
       ];
     })
@@ -110,9 +113,7 @@ const SWITCH: Record<string, WorkflowSwitch> = {
 };
 
 /** File name to its switch, for one page of the workflow list. */
-export function parseWorkflowStates(
-  value: unknown
-): {
+export function parseWorkflowStates(value: unknown): {
   total: number;
   count: number;
   states: [string, WorkflowSwitch][];
@@ -131,9 +132,7 @@ export function parseWorkflowStates(
       )
         return [];
       const file = workflow.path.replace(/^\.github\/workflows\//, '');
-      return FILE.test(file)
-        ? [[file, SWITCH[workflow.state] ?? 'off']]
-        : [];
+      return FILE.test(file) ? [[file, SWITCH[workflow.state] ?? 'off']] : [];
     }),
   };
 }
@@ -142,6 +141,25 @@ export interface FollowApp {
   held: boolean;
   stopped: boolean;
   differs: boolean;
+  /**
+   * What the driver has running, or its last failure. A success is left out:
+   * only the provider can say that a version is live.
+   */
+  attempt: ReleaseAttempt | null;
+}
+
+function followAttempt(app: Json): ReleaseAttempt | null {
+  const running = record(app.inFlight);
+  const last = record(app.lastOutcome);
+  const from = running ?? last;
+  const at = running ? running.dispatchedAt : last?.finishedAt;
+  if (!from || typeof at !== 'number' || !Number.isSafeInteger(at)) return null;
+  const outcome = running ? 'running' : last?.outcome;
+  return outcome === 'running' ||
+    outcome === 'failed' ||
+    outcome === 'cancelled'
+    ? { at, outcome, url: runUrl(from.runId) }
+    : null;
 }
 export interface FollowState {
   enabled: boolean;
@@ -173,6 +191,7 @@ export function parseFollow(value: unknown): FollowState | null {
       held: app.held,
       stopped: app.blockedByEnv,
       differs: app.liveDiverged,
+      attempt: followAttempt(app),
     });
   }
   return { enabled: body.enabled, stopped: meta.stopped, apps };

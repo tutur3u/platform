@@ -235,13 +235,17 @@ get it. It starts, stops and changes no release.
 - **Unknown stays unknown.** Schedules that exist only on the team's own
   machines, unreadable release holds and sources that are down show as unknown.
   A value older than 10 minutes is marked as old data.
+- **Timers are judged by their own starts.** A run by hand or by the release
+  clock does not make a quiet GitHub timer look healthy. The row then says that
+  the last job was started another way.
 
 `GET /api/v1/infrastructure/release-schedules` answers `private, no-store`.
 Upstream reads are GET-only with a 5-second deadline and a byte limit. Public
 facts (GitHub runs and workflow switches, npm, download lists, release records)
 are shared for two minutes; the coordinator is asked for each request. The view
 never reads a coordinator environment, because that read also settles expired
-queue entries and lapsed publishes. Web lanes come from Cloudflare and GitHub.
+queue entries and lapsed publishes. Web lanes come from Cloudflare, each with the time of
+its own read, and failures of shared publish jobs from the main-follow status.
 Coordinator hold notes never leave the server; the row shows a plain reason
 instead. When a reading fails or lacks the app, the row is unknown and plans no
 start.

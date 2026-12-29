@@ -43,6 +43,7 @@ const base: ReleaseScheduleRow = {
     outcome: 'succeeded',
     url: 'https://github.com/tutur3u/platform/actions/runs/1',
   },
+  timerStartedAt: null,
   live: null,
   packages: [{ name: 'tuturuuu', version: '0.37.0' }],
   evidenceUrl: null,

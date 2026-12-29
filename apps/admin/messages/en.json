@@ -25503,6 +25503,7 @@
       }
     },
     "schedules": {
+      "timer_started": "Timer last started it: {time}",
       "title": "Scheduled releases",
       "description": "Every app and release channel, next planned start first. Times are Vietnam time. GitHub may start a timer late or skip it.",
       "loading": "Loading scheduled releases",
@@ -25596,6 +25597,7 @@
       },
       "reasons": {
         "shared_timer": "One timer checks all web apps; this app is released only when it has changes",
+        "started_otherwise": "The last job was started another way, not by this timer",
         "timer_off": "The timer is switched off in GitHub",
         "timer_off_by_hand": "The timer was switched off by hand in GitHub",
         "timer_off_inactive": "GitHub switched the timer off because the repository was inactive",
@@ -25614,7 +25616,7 @@
         "live_differs": "The live version is not the one last released here",
         "last_attempt_failed": "The last job failed",
         "start_late": "GitHub starts this timer late or skips some starts",
-        "start_missed": "No job ran at the last planned time",
+        "start_missed": "The timer started no job at the last planned time",
         "start_skipped": "The last planned job was skipped",
         "source_unavailable": "Some data could not be read",
         "not_live_yet": "The last job did not change what people can get"

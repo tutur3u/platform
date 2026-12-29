@@ -44,6 +44,13 @@ describe('release schedule sources', () => {
           actor: 'someone',
           blockedByEnv: false,
           liveDiverged: true,
+          inFlight: null,
+          lastOutcome: {
+            outcome: 'failed',
+            reason: 'private note',
+            runId: 9,
+            finishedAt: 5,
+          },
         },
       ],
     });
@@ -51,6 +58,11 @@ describe('release schedule sources', () => {
       held: true,
       stopped: false,
       differs: true,
+      attempt: {
+        at: 5,
+        outcome: 'failed',
+        url: 'https://github.com/tutur3u/platform/actions/runs/9',
+      },
     });
     expect(JSON.stringify([...(state?.apps ?? [])])).not.toContain('private');
   });
@@ -85,30 +97,33 @@ describe('release schedule sources', () => {
   it('counts only runs of main and builds their links itself', () => {
     const runs = parseRuns(
       {
-      workflow_runs: [
-        {
-          id: 7,
-          created_at: '2026-12-28T07:20:00Z',
-          run_started_at: '2026-12-29T07:20:00Z',
-          head_branch: 'main',
-          status: 'completed',
-          conclusion: 'success',
-          event: 'schedule',
-          display_title: 'Release',
-          html_url: 'https://elsewhere.example',
-        },
-        {
-          id: 8,
-          created_at: '2026-12-29T07:30:00Z',
-          head_branch: 'feature',
-          status: 'completed',
-          conclusion: 'success',
-        },
-      ],
-    }, ['^Release', '^Other']);
+        workflow_runs: [
+          {
+            id: 7,
+            created_at: '2026-12-28T07:20:00Z',
+            run_started_at: '2026-12-29T07:20:00Z',
+            head_branch: 'main',
+            status: 'completed',
+            conclusion: 'success',
+            event: 'schedule',
+            display_title: 'Release',
+            html_url: 'https://elsewhere.example',
+          },
+          {
+            id: 8,
+            created_at: '2026-12-29T07:30:00Z',
+            head_branch: 'feature',
+            status: 'completed',
+            conclusion: 'success',
+          },
+        ],
+      },
+      ['^Release', '^Other']
+    );
     expect(runs).toHaveLength(1);
     expect(runs?.[0]).toMatchObject({
       at: Date.parse('2026-12-29T07:20:00Z'),
+      createdAt: Date.parse('2026-12-28T07:20:00Z'),
       matches: ['^Release'],
       outcome: 'succeeded',
       scheduled: true,

@@ -50,8 +50,15 @@ function slot<T>(now: () => number) {
   const entries = new Map<string, Entry<T>>();
   const failedAt = new Map<string, number>();
   const pending = new Map<string, Promise<T | null>>();
+  /** Keys whose last answer was neither fresh nor just read. */
+  const unconfirmed = new Set<string>();
   return {
     get: (key: string) => entries.get(key),
+    /** When the value was really read, and whether the last answer fell back. */
+    evidence: (key: string) => {
+      const entry = entries.get(key);
+      return entry ? { at: entry.at, failed: unconfirmed.has(key) } : null;
+    },
     /** Reads unless fresh, backing off, or out of budget; never twice at once. */
     read(
       key: string,
@@ -68,17 +75,22 @@ function slot<T>(now: () => number) {
         fresh ||
         (failed !== undefined && at - failed < FAILURE_BACKOFF_MS) ||
         !spend()
-      )
+      ) {
+        if (fresh) unconfirmed.delete(key);
+        else unconfirmed.add(key);
         return Promise.resolve(cached?.value ?? null);
+      }
       const request: Promise<T | null> = Promise.resolve()
         .then(load)
         .catch(() => null)
         .then((value) => {
           if (value === null) {
             failedAt.set(key, now());
+            unconfirmed.add(key);
             return cached?.value ?? null;
           }
           failedAt.delete(key);
+          unconfirmed.delete(key);
           // Stamped on arrival, so a slow read does not shorten its TTL.
           entries.set(key, { at: now(), value });
           return value;
@@ -91,6 +103,7 @@ function slot<T>(now: () => number) {
     },
     clear() {
       entries.clear();
+      unconfirmed.clear();
       failedAt.clear();
       pending.clear();
     },
@@ -185,6 +198,24 @@ export function createCloudflareCache(now: () => number = Date.now) {
           );
         },
         errors: () => source.errors(),
+        /**
+         * When a Worker's serving version was really read, and whether an old
+         * value stands in for a read that failed or was not allowed.
+         */
+        evidence(script: string) {
+          const served = deployments.evidence(script);
+          const serving = deployments.get(script)?.value[0];
+          if (!served || !serving) return null;
+          // Versions are not read for older deployments; see versions().
+          const named =
+            now() - serving.createdAt > VERSION_WINDOW_MS
+              ? { failed: false }
+              : versions.evidence(script);
+          return {
+            at: served.at,
+            failed: served.failed || !named || named.failed,
+          };
+        },
       };
     },
     clear() {

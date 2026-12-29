@@ -65,6 +65,7 @@ export const RELEASE_SCHEDULE_REASONS = [
   'live_differs',
   'last_attempt_failed',
   'start_late',
+  'started_otherwise',
   'start_missed',
   'start_skipped',
   'source_unavailable',
@@ -108,6 +109,8 @@ export interface ReleaseScheduleRow {
   /** The next planned start; null when none is planned or it is unknown. */
   nextAt: number | null;
   last: ReleaseAttempt | null;
+  /** When GitHub's timer last really started it; null when not known. */
+  timerStartedAt: number | null;
   live: ReleaseLive | null;
   /** The packages behind a row that publishes several. */
   packages: { name: string; version: string | null }[];

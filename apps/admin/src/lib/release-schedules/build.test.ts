@@ -41,13 +41,34 @@ const run = (time: string, patch: Partial<WorkflowRun> = {}): WorkflowRun => ({
   url: 'https://github.com/tutur3u/platform/actions/runs/1',
   matches: [],
   scheduled: true,
+  createdAt: at(time),
+  ...patch,
+});
+const lanes = (
+  entries: [string, unknown][] = [],
+  patch: { full?: boolean; runs?: boolean } = {},
+  evidence: { age?: number; failed?: boolean } = {}
+): NonNullable<Readings['lanes']> => ({
+  ...read(
+    new Map(
+      entries.map(([app, lane]) => [
+        app,
+        {
+          ...read(lane as TimelineLane, evidence.age),
+          failed: evidence.failed ?? false,
+        },
+      ])
+    )
+  ),
+  full: true,
+  runs: true,
   ...patch,
 });
 const readings = (patch: Partial<Readings> = {}): Readings => ({
   states: read(new Map([['npm.yaml', 'on' as const]])),
   runs: new Map([['npm.yaml', read([run('2026-12-29T07:20:00Z')])]]),
   follow: read({ enabled: true, stopped: false, apps: new Map() }),
-  lanes: { ...read(new Map()), full: true },
+  lanes: lanes(),
   live: new Map(),
   npm: new Map(),
   ...patch,
@@ -142,6 +163,105 @@ describe('release schedule rows', () => {
     expect(after('2026-12-28T04:00:57Z').status).toBe('missed');
   });
 
+  it('judges a timer by its own starts, not by other runs', () => {
+    const byHand = run('2026-12-29T07:20:00Z', { scheduled: false });
+    const withRuns = (...runs: WorkflowRun[]) =>
+      build(
+        row({}),
+        readings({ runs: new Map([['npm.yaml', read([byHand, ...runs])]]) })
+      );
+    expect(withRuns(run('2026-12-28T06:20:00Z'))).toMatchObject({
+      status: 'missed',
+      reasons: ['start_missed', 'started_otherwise'],
+      last: { at: byHand.at },
+      timerStartedAt: at('2026-12-28T06:20:00Z'),
+    });
+    expect(withRuns(run('2026-12-29T04:39:00Z'))).toMatchObject({
+      status: 'late',
+      reasons: ['start_late', 'started_otherwise'],
+    });
+    // Started again a day later: that is not a start of the timer.
+    expect(
+      build(
+        row({}),
+        readings({
+          runs: new Map([
+            [
+              'npm.yaml',
+              read([
+                run('2026-12-29T07:20:00Z', {
+                  createdAt: at('2026-12-28T07:20:00Z'),
+                }),
+              ]),
+            ],
+          ]),
+        })
+      ).status
+    ).toBe('missed');
+    // Every listed run is newer than the last slot and none is the timer's.
+    expect(withRuns()).toMatchObject({ status: 'unknown', nextAt: null });
+  });
+
+  it('calls a start that came long after its slot late', () => {
+    expect(
+      build(
+        row({ cron: '0 */6 * * *' }),
+        readings({
+          runs: new Map([['npm.yaml', read([run('2026-12-29T07:30:00Z')])]]),
+        })
+      )
+    ).toMatchObject({ status: 'late', reasons: ['start_late'] });
+  });
+
+  it('does not confirm a release that an unreadable hold could stop', () => {
+    expect(build(row({ note: 'hold_unreadable' }))).toMatchObject({
+      status: 'unknown',
+      reasons: ['hold_unreadable'],
+      nextAt: at('2026-12-29T08:15:00Z'),
+    });
+  });
+
+  it('shows a failure that only the web driver knows', () => {
+    const lane = {
+      app: 'calendar',
+      live: {
+        sha: 'a'.repeat(40),
+        status: {
+          state: 'live',
+          triggeredAt: NOW - 7_200_000,
+          startedAt: null,
+          liveAt: NOW - 7_000_000,
+          logsUrl: null,
+        },
+      },
+    };
+    const url = 'https://github.com/tutur3u/platform/actions/runs/9';
+    const attempt = { at: NOW - 3_600_000, outcome: 'failed' as const, url };
+    expect(
+      build(
+        webRow,
+        readings({
+          states: webStates('on'),
+          lanes: lanes([['calendar', lane]]),
+          follow: read({
+            enabled: true,
+            stopped: false,
+            apps: new Map([
+              [
+                'calendar',
+                { held: false, stopped: false, differs: false, attempt },
+              ],
+            ]),
+          }),
+        })
+      )
+    ).toMatchObject({
+      status: 'failed',
+      last: attempt,
+      live: { sha: 'a'.repeat(40) },
+    });
+  });
+
   it('does not take a skipped job for an attempt', () => {
     const runs = new Map([
       [
@@ -226,12 +346,15 @@ describe('release schedule rows', () => {
     } as unknown as TimelineLane;
     const data = readings({
       states: webStates('on'),
-      lanes: { ...read(new Map([['calendar', lane]])), full: true },
+      lanes: lanes([['calendar', lane]]),
       follow: read({
         enabled: true,
         stopped: false,
         apps: new Map([
-          ['calendar', { held: true, stopped: false, differs: false }],
+          [
+            'calendar',
+            { held: true, stopped: false, differs: false, attempt: null },
+          ],
         ]),
       }),
     });
@@ -242,31 +365,30 @@ describe('release schedule rows', () => {
       last: { outcome: 'succeeded', url: null },
       live: { sha: 'a'.repeat(40) },
     });
-    expect(build(webRow, { ...data, states: webStates('inactive') })).toMatchObject({
+    expect(
+      build(webRow, { ...data, states: webStates('inactive') })
+    ).toMatchObject({
       status: 'off',
       reasons: ['shared_timer', 'app_held', 'timer_off_inactive'],
     });
   });
 
   it('plans and confirms nothing for an app with a gap in its data', () => {
+    const calendar: [string, unknown] = [
+      'calendar',
+      { app: 'calendar', live: null },
+    ];
     const complete = readings({
       states: webStates('on'),
-      lanes: {
-        ...read(
-          new Map([
-            [
-              'calendar',
-              { app: 'calendar', live: null } as unknown as TimelineLane,
-            ],
-          ])
-        ),
-        full: true,
-      },
+      lanes: lanes([calendar]),
       follow: read({
         enabled: true,
         stopped: false,
         apps: new Map([
-          ['calendar', { held: false, stopped: false, differs: false }],
+          [
+            'calendar',
+            { held: false, stopped: false, differs: false, attempt: null },
+          ],
         ]),
       }),
     });
@@ -279,8 +401,10 @@ describe('release schedule rows', () => {
       { follow: read({ enabled: true, stopped: false, apps: new Map() }) },
       { states: read(new Map([['driver.yaml', 'on' as const]])) },
       { lanes: null },
-      { lanes: { ...read(new Map()), full: false } },
-      { lanes: { ...read(new Map()), full: true } },
+      { lanes: lanes([], { full: false }) },
+      { lanes: lanes() },
+      { lanes: lanes([calendar], { runs: false }) },
+      { lanes: lanes([calendar], {}, { age: 60_000, failed: true }) },
     ];
     for (const gap of gaps) {
       const built = build(webRow, { ...complete, ...gap });
@@ -294,9 +418,7 @@ describe('release schedule rows', () => {
     for (const patch of [
       { states: failed(new Map([['npm.yaml', 'on' as const]])) },
       {
-        runs: new Map([
-          ['npm.yaml', failed([run('2026-12-29T07:20:00Z')])],
-        ]),
+        runs: new Map([['npm.yaml', failed([run('2026-12-29T07:20:00Z')])]]),
       },
     ])
       expect(build(row({}), readings(patch))).toMatchObject({
@@ -309,30 +431,25 @@ describe('release schedule rows', () => {
   it('builds a run link from its number only', () => {
     const lane = (logsUrl: string) =>
       readings({
-        lanes: {
-          ...read(
-            new Map([
-              [
-                'calendar',
-                {
-                  app: 'calendar',
-                  live: null,
-                  failed: {
-                    sha: null,
-                    status: {
-                      state: 'failed',
-                      triggeredAt: NOW,
-                      startedAt: null,
-                      liveAt: null,
-                      logsUrl,
-                    },
-                  },
-                } as unknown as TimelineLane,
-              ],
-            ])
-          ),
-          full: true,
-        },
+        lanes: lanes([
+          [
+            'calendar',
+            {
+              app: 'calendar',
+              live: null,
+              failed: {
+                sha: null,
+                status: {
+                  state: 'failed',
+                  triggeredAt: NOW,
+                  startedAt: null,
+                  liveAt: null,
+                  logsUrl,
+                },
+              },
+            },
+          ],
+        ]),
       });
     const runs = 'https://github.com/tutur3u/platform/actions/runs';
     expect(build(webRow, lane(`${runs}/12/job/3?x=y`)).last?.url).toBe(
@@ -358,12 +475,9 @@ describe('release schedule rows', () => {
           sha: 'b'.repeat(40),
           status: { state: 'live', triggeredAt: NOW, liveAt: NOW },
         },
-      } as unknown as TimelineLane;
+      };
       expect(
-        build(
-          entry,
-          readings({ lanes: { ...read(new Map([[name, lane]])), full: true } })
-        )
+        build(entry, readings({ lanes: lanes([[name, lane]]) }))
       ).toMatchObject({ status: 'unknown', last: null, live: null });
     }
   });

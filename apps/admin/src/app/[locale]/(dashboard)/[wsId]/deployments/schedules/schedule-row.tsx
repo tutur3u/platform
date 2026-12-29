@@ -172,6 +172,12 @@ export function ScheduleRow({
         <Cell label={t('columns.last')}>
           <p className="tabular-nums">{lastText}</p>
           {row.last && <Small>{t(`outcomes.${row.last.outcome}`)}</Small>}
+          {row.timerStartedAt !== null &&
+            row.reasons.includes('started_otherwise') && (
+              <Small>
+                {t('timer_started', { time: time(row.timerStartedAt) })}
+              </Small>
+            )}
         </Cell>
         <Cell label={t('columns.live')}>
           {lead ? (

@@ -59,8 +59,13 @@ export interface Readings {
   states: Reading<ReadonlyMap<string, WorkflowSwitch>> | null;
   runs: ReadonlyMap<string, Reading<WorkflowRun[]> | null>;
   follow: Reading<FollowState> | null;
+  /** Each lane with its own provider evidence; a lane without any is absent. */
   lanes:
-    | (Reading<ReadonlyMap<string, TimelineLane>> & { full: boolean })
+    | (Reading<ReadonlyMap<string, Reading<TimelineLane>>> & {
+        full: boolean;
+        /** Whether the publish runs were read in full. */
+        runs: boolean;
+      })
     | null;
   live: ReadonlyMap<LiveAddress, Reading<LiveVersion> | null>;
   npm: ReadonlyMap<string, Reading<string> | null>;
@@ -158,20 +163,26 @@ function buildRow(
   let last: ReleaseAttempt | null = null;
   let live: ReleaseLive | null = null;
   let scheduledSkips = false;
+  let timerStartedAt: number | null = null;
+  let newestRunAt = 0;
   if (entry.lane) {
-    const lanes = need(data.lanes);
-    const lane = lanes?.get(entry.lane);
-    if (lane && data.lanes) {
+    const reading = need(data.lanes)?.get(entry.lane);
+    const lane = reading ? need(reading) : null;
+    if (reading && lane) {
       last = laneAttempt(lane);
-      live = laneLive(lane, data.lanes.at);
+      live = laneLive(lane, reading.at);
     } else if (data.lanes && (!data.lanes.full || entry.start === 'timer'))
       missing = true;
+    if (data.lanes && !data.lanes.runs) missing = true;
   } else if (entry.workflow) {
     const runs = need(data.runs.get(entry.workflow));
     const { runs: wanted } = entry;
     const mine =
       runs?.filter((run) => !wanted || run.matches.includes(wanted)) ?? [];
     scheduledSkips = mine[0]?.outcome === 'skipped' && mine[0].scheduled;
+    newestRunAt = mine[0]?.at ?? 0;
+    const starts = mine.flatMap((run) => (run.scheduled ? run.createdAt : []));
+    timerStartedAt = starts.length ? Math.max(...starts) : null;
     const attempt = mine.find((run) => run.outcome !== 'skipped') ?? mine[0];
     if (attempt)
       last = { at: attempt.at, outcome: attempt.outcome, url: attempt.url };
@@ -222,6 +233,9 @@ function buildRow(
       if (entry.follow) {
         reasons.add('shared_timer');
         if (!app) missing = true;
+        // Apps that share a publish job have their failures only here.
+        if (app?.attempt && app.attempt.at > (last?.at ?? 0))
+          last = app.attempt;
       }
       if (entry.workflow && !switchOf(entry.workflow)) missing = true;
       const blocks: [boolean | undefined, ReleaseScheduleReason][] = [
@@ -248,10 +262,26 @@ function buildRow(
         // The newest start that has had its grace time.
         const due = slot(entry.cron, now - MISSED_AFTER_MS, 'prev');
         const next = slot(entry.cron, now, 'next');
-        nextAt = blocked.length || missing ? null : next;
         // One web timer picks one app an hour, so an app without a run did
-        // not miss anything.
-        const missed = !entry.follow && (last?.at ?? 0) < due;
+        // not miss anything. Other timers are judged by their own starts: a
+        // run by hand or by the release clock says nothing about the timer.
+        const own = !entry.follow;
+        const quiet = own && (timerStartedAt ?? 0) < due;
+        const all = entry.workflow
+          ? data.runs.get(entry.workflow)?.value
+          : null;
+        // The list is too short to say when the timer last ran.
+        if (quiet && timerStartedAt === null && (all?.at(-1)?.at ?? 0) > due)
+          missing = true;
+        const behind =
+          own &&
+          timerStartedAt !== null &&
+          (quiet
+            ? now - timerStartedAt < LATE_WITHIN_MS &&
+              next - due < LATE_WITHIN_MS
+            : timerStartedAt - slot(entry.cron, timerStartedAt + 1000, 'prev') >
+              MISSED_AFTER_MS);
+        nextAt = blocked.length || missing ? null : next;
         if (publisherOff()) {
           status = 'off';
           nextAt = null;
@@ -262,19 +292,17 @@ function buildRow(
         else if (scheduledSkips) {
           status = 'skipped';
           reasons.add('start_skipped');
-        } else if (
-          missed &&
-          last &&
-          now - last.at < LATE_WITHIN_MS &&
-          next - due < LATE_WITHIN_MS
-        ) {
-          status = 'late';
-          reasons.add('start_late');
-        } else if (missed) {
-          status = 'missed';
-          reasons.add('start_missed');
-        } else if (last?.outcome === 'failed') status = 'failed';
-        else status = 'on_schedule';
+        } else {
+          if (behind) reasons.add('start_late');
+          else if (quiet) reasons.add('start_missed');
+          if (quiet && newestRunAt >= due) reasons.add('started_otherwise');
+          if (quiet && !behind) status = 'missed';
+          else if (last?.outcome === 'failed') status = 'failed';
+          else if (behind) status = 'late';
+          // The timer runs, but a hold could still stop the release itself.
+          else if (reasons.has('hold_unreadable')) status = 'unknown';
+          else status = 'on_schedule';
+        }
       }
       break;
     }
@@ -302,6 +330,7 @@ function buildRow(
     cron: entry.cron,
     nextAt,
     last,
+    timerStartedAt,
     live,
     packages,
     evidenceUrl: entry.evidence
@@ -378,7 +407,7 @@ export function buildReleaseSchedules(
       github: sourceState([data.states, ...data.runs.values()], now),
       coordinator: sourceState([data.follow], now),
       deployments:
-        lanes.state === 'ok' && !data.lanes?.full
+        lanes.state === 'ok' && !(data.lanes?.full && data.lanes.runs)
           ? { ...lanes, state: 'partial' }
           : lanes,
       versions: sourceState([...data.live.values(), ...data.npm.values()], now),

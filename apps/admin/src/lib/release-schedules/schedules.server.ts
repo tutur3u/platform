@@ -1,11 +1,9 @@
 import 'server-only';
-import type {
-  DeploymentFeed,
-  ReleaseSchedules,
-} from '@tuturuuu/internal-api/infrastructure';
+import type { ReleaseSchedules } from '@tuturuuu/internal-api/infrastructure';
 import { mapLimit } from '../deployments-feed/feed';
 import { getPassiveDeploymentFeed } from '../deployments-feed/feed.server';
 import { timelineLanes } from '../deployments-feed/timeline';
+import { laneOf } from '../deployments-feed/timeline-status';
 import {
   createCoordinatorClient,
   readCoordinatorConfig,
@@ -51,16 +49,43 @@ async function readAll<K extends string, T>(
   );
 }
 
-function lanesOf(feed: DeploymentFeed | null, now: number): Readings['lanes'] {
-  if (!feed) return null;
-  // The coordinator is left out on purpose, so Cloudflare decides.
+type Passive = Awaited<ReturnType<typeof getPassiveDeploymentFeed>>;
+
+/**
+ * Lanes with the age and state of their own Worker reads. The feed's time says
+ * only when it was put together, and a lane known from GitHub alone says
+ * nothing about what is live, so it is left out.
+ */
+function lanesOf(passive: Passive | null, now: number): Readings['lanes'] {
+  if (!passive) return null;
+  const { feed, evidence, runsRead } = passive;
   const { cloudflare } = feed.sources;
   if (cloudflare !== 'ok' && cloudflare !== 'partial') return null;
+  const reads = new Map<string, { at: number; failed: boolean }>();
+  for (const row of feed.rows) {
+    const script = row.receipts.cloudflareScript;
+    if (!script || row.environment !== 'production') continue;
+    const read = evidence.get(script) ?? { at: 0, failed: true };
+    const { app } = laneOf(row.app);
+    const known = reads.get(app) ?? read;
+    reads.set(app, {
+      at: Math.min(known.at, read.at),
+      failed: known.failed || read.failed,
+    });
+  }
+  const lanes = new Map(
+    timelineLanes(feed, now).flatMap((lane) => {
+      const read = reads.get(lane.app);
+      return read ? [[lane.app, { value: lane, ...read }] as const] : [];
+    })
+  );
+  const used = [...lanes.values()];
   return {
-    value: new Map(timelineLanes(feed, now).map((lane) => [lane.app, lane])),
-    at: Date.parse(feed.generatedAt),
+    value: lanes,
+    at: used.length ? Math.min(...used.map((read) => read.at)) : now,
     failed: false,
-    full: cloudflare === 'ok',
+    full: cloudflare === 'ok' && !used.some((read) => read.failed),
+    runs: runsRead,
   };
 }
 
@@ -90,7 +115,11 @@ export async function getReleaseSchedules(
     github ? readings.read('states', () => readers.workflowStates()) : none(),
     // Without a token this makes no GitHub API reads, like the feed.
     readAll(files, (file) =>
-      github ? readings.read(`runs:${file}`, () => readers.runs(file, patternsOf(file))) : none()
+      github
+        ? readings.read(`runs:${file}`, () =>
+            readers.runs(file, patternsOf(file))
+          )
+        : none()
     ),
     config
       ? createCoordinatorClient(config, actor)
