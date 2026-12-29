@@ -61,7 +61,7 @@ export function shownClasses(rows: ClassRow[], filters: Filters, ticks: Ticks) {
 }
 
 const GRID =
-  'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_2.25rem]';
+  'grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[1rem_minmax(0,1.6fr)_repeat(4,minmax(0,1fr))_2.25rem]';
 
 export function ClassList({
   chosen,
@@ -202,7 +202,7 @@ function Row({
           </div>
         ))
       ) : (
-        <div className="col-start-2 text-sm md:col-span-3 md:col-start-auto">
+        <div className="col-start-2 text-sm md:col-span-4 md:col-start-auto">
           {state.status === 'loading' ? (
             <Skeleton className="h-4 w-32" />
           ) : (
@@ -244,14 +244,13 @@ function Cell({
   const t = useTranslations('parent-portal.by_class');
   const waiting = waitingCount(sendable(families, filters, group), ticks);
   // One report waits once, however many parents the student has.
-  const pending =
-    group === 'report'
-      ? new Set(
-          families.flatMap((family) =>
-            shownPending(family, filters).map((report) => report.id)
-          )
-        ).size
-      : 0;
+  const pending = new Set(
+    families.flatMap((family) =>
+      shownPending(family, filters, group).map(
+        (report) => `${family.contactId}/${report.id}`
+      )
+    )
+  ).size;
   const any = families.some(
     (family) => shownItems(family, filters, group).length > 0
   );

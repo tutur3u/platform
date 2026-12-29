@@ -1,13 +1,14 @@
 import { CONTACTS_EDUCATION_EXTRAS } from '@tuturuuu/users-core/lib/education-extras';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { invoiceDetails } from '../../../partners/parent-portal-invoices';
 import {
   reportMark,
   reportRecords,
+  reportLesson,
 } from '../../../partners/parent-portal-reports';
+import { isWithinClasses, staffPortalAccess } from './staff-access';
 
 // The EASY parent app reads a fixed partner. Staff can only write that one.
 export const STAFF_PARENT_PORTAL_PARTNER = 'easy';
@@ -289,6 +290,7 @@ export type StaffParentPortalAction =
   | { type: 'verify' }
   | { type: 'preview'; verificationId: string }
   | { type: 'records'; verificationId: string; reportId: string }
+  | { type: 'daily'; verificationId: string; postId: string }
   | { type: 'invoice'; verificationId: string; invoiceId: string }
   | { type: 'comment'; verificationId: string }
   | { type: 'publish'; verificationId: string }
@@ -304,7 +306,9 @@ export type StaffParentPortalAction =
  * that staff without the matching permission cannot see. Staff with none
  * of the three are refused, except that they can still withdraw: stopping
  * sharing discloses nothing and is never blocked. Nothing is disclosed until
- * staff publish named items for one verified family.
+ * staff publish named items for one verified family. Staff who may only send
+ * report emails can preview, comment on and withdraw single items of their own
+ * classes; the rest is for managers.
  */
 export async function handleStaffParentPortal(
   request: Request,
@@ -315,46 +319,35 @@ export async function handleStaffParentPortal(
 ) {
   if (
     !CONTACTS_EDUCATION_EXTRAS &&
-    ['records', 'invoice', 'comment'].includes(action.type)
+    ['records', 'invoice', 'daily', 'comment'].includes(action.type)
   ) {
     return reply({ error: 'not_found' }, 404);
   }
-  const permissions = await getPermissions({
-    wsId: rawWsId,
-    user: { id: user.id, email: user.email ?? null },
-    request,
-  });
-  if (!permissions) return reply({ error: 'not_found' }, 404);
+  const access = await staffPortalAccess(request, user, rawWsId);
+  if (!access) return reply({ error: 'not_found' }, 404);
+  const { can, canSee, manager } = access;
   if (
-    !permissions.containsPermission('manage_users') ||
-    !permissions.containsPermission('view_users_private_info')
+    !manager &&
+    !(
+      access.allowed &&
+      ['records', 'daily', 'comment', 'revoke'].includes(action.type)
+    )
   ) {
     return reply({ error: 'forbidden' }, 403);
   }
-  const canSeeInvoices = permissions.containsPermission('view_invoices');
-  const canSeeReports = permissions.containsPermission(
-    'view_user_groups_reports'
-  );
-  const canSeeScores = permissions.containsPermission(
-    'view_user_groups_scores'
-  );
-  if (
-    action.type !== 'revoke' &&
-    !canSeeInvoices &&
-    !canSeeReports &&
-    !canSeeScores
-  ) {
+  const canSeeInvoices = canSee.invoice;
+  const canSeeReports = canSee.report;
+  const canSeeScores = canSee.metric;
+  if (action.type !== 'revoke' && !Object.values(canSee).some(Boolean)) {
     return reply({ error: 'forbidden' }, 403);
   }
   // Parts of a report's class records, in the preview and in what is shared.
-  const canSeePosts = permissions.containsPermission('view_user_groups_posts');
-  const canSeeAttendance = permissions.containsPermission(
-    'check_user_attendance'
-  );
+  const canSeePosts = can('view_user_groups_posts');
+  const canSeeAttendance = can('check_user_attendance');
   const canComment =
     CONTACTS_EDUCATION_EXTRAS &&
     canSeeScores &&
-    permissions.containsPermission('update_user_groups_scores');
+    can('update_user_groups_scores');
   const canSeeKind = (value: z.infer<typeof kind>) =>
     value === 'invoice'
       ? canSeeInvoices
@@ -390,8 +383,21 @@ export async function handleStaffParentPortal(
 
   const base = {
     p_partner: STAFF_PARENT_PORTAL_PARTNER,
-    p_ws_id: permissions.wsId,
+    p_ws_id: access.wsId,
   };
+  const within = async (
+    rpc: StaffRpc,
+    item: { kind: string; id: string } | { releaseId: string }
+  ) =>
+    isWithinClasses(
+      rpc,
+      user.id,
+      base,
+      await access.groupIds(),
+      verificationId?.data,
+      [item],
+      access.canShare
+    );
 
   switch (action.type) {
     case 'families': {
@@ -543,20 +549,44 @@ export async function handleStaffParentPortal(
       });
     }
     case 'records': {
-      if (!canSeeReports) return reply({ error: 'forbidden' }, 403);
+      if (!access.canShare.report) return reply({ error: 'forbidden' }, 403);
       const reportId = id.safeParse(action.reportId);
       if (!reportId.success) return reply({ error: 'not_found' }, 404);
       const rpc = await rpcFactory();
+      if (!(await within(rpc, { kind: 'report', id: reportId.data }))) {
+        return reply({ error: 'not_found' }, 404);
+      }
       const { data, error } = await rpc('staff_parent_portal_report_records', {
         ...base,
         p_verification_id: verificationId?.data,
+        p_actor: user.id,
         p_report_id: reportId.data,
         p_include_scores: canSeeScores,
         p_include_posts: canSeePosts,
         p_include_attendance: canSeeAttendance,
+        p_group_ids: await access.groupIds(),
       });
       if (error) return fail(error);
       const parsed = recordsPreview.safeParse(data);
+      return parsed.success ? reply(parsed.data) : fail(null);
+    }
+    case 'daily': {
+      if (!access.canShare.daily) return reply({ error: 'forbidden' }, 403);
+      const postId = id.safeParse(action.postId);
+      if (!postId.success) return reply({ error: 'not_found' }, 404);
+      const rpc = await rpcFactory();
+      if (!(await within(rpc, { kind: 'daily', id: postId.data }))) {
+        return reply({ error: 'not_found' }, 404);
+      }
+      const { data, error } = await rpc('staff_parent_portal_daily', {
+        ...base,
+        p_verification_id: verificationId?.data,
+        p_actor: user.id,
+        p_group_ids: await access.groupIds(),
+        p_post_id: postId.data,
+      });
+      if (error) return fail(error);
+      const parsed = reportLesson.safeParse(data);
       return parsed.success ? reply(parsed.data) : fail(null);
     }
     case 'invoice': {
@@ -578,6 +608,10 @@ export async function handleStaffParentPortal(
       const parsed = commentBody.safeParse(body);
       if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
       const rpc = await rpcFactory();
+      const { kind: commentKind, id: commentId } = parsed.data;
+      if (!(await within(rpc, { kind: commentKind, id: commentId }))) {
+        return reply({ error: 'not_found' }, 404);
+      }
       const { data, error } = await rpc(
         'action' in parsed.data
           ? 'staff_parent_portal_share_comment'
@@ -605,7 +639,7 @@ export async function handleStaffParentPortal(
         )
       )
         return reply({ error: 'not_found' }, 404);
-      if (parsed.data.items.some((item) => !canSeeKind(item.kind))) {
+      if (parsed.data.items.some((item) => !access.canShare[item.kind])) {
         return reply({ error: 'forbidden' }, 403);
       }
       const rpc = await rpcFactory();
@@ -640,7 +674,13 @@ export async function handleStaffParentPortal(
     case 'revoke': {
       const parsed = revokeBody.safeParse(body);
       if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
+      if (!manager && !('releaseId' in parsed.data)) {
+        return reply({ error: 'forbidden' }, 403);
+      }
       const rpc = await rpcFactory();
+      if ('releaseId' in parsed.data && !(await within(rpc, parsed.data))) {
+        return reply({ error: 'not_found' }, 404);
+      }
       const { error } =
         'releaseId' in parsed.data
           ? await rpc('staff_parent_portal_revoke_release', {

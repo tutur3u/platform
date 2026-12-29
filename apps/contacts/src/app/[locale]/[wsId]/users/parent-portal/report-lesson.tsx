@@ -32,8 +32,7 @@ function useDoneLabel() {
 export function ReportLesson({ lesson }: { lesson: ParentPortalLesson }) {
   const t = useTranslations('parent-portal');
   const locale = useLocale();
-  const done = useDoneLabel();
-  const { homework, homeworkCompleted, status } = lesson;
+  const { homework, status } = lesson;
   const count = homeworkCount(homework);
   return (
     <li>
@@ -58,35 +57,44 @@ export function ReportLesson({ lesson }: { lesson: ParentPortalLesson }) {
             </span>
           )}
         </summary>
-        <div className="mt-2 space-y-3 pl-4">
-          <PreviewSection title={t('records.lesson_summary')}>
-            <Written empty={t('records.no_summary')} text={lesson.summary} />
-          </PreviewSection>
-          <PreviewSection title={t('records.lesson_feedback')}>
-            <Written
-              empty={t('records.no_lesson_feedback')}
-              text={lesson.feedback}
-            />
-          </PreviewSection>
-          <PreviewSection title={t('records.homework')}>
-            {homework.length > 0 ? (
-              <ul className="space-y-2">
-                {homework.map((item, index) => (
-                  <HomeworkItem
-                    homework={item}
-                    key={`${item.title}-${index}`}
-                  />
-                ))}
-              </ul>
-            ) : homeworkCompleted === null ? (
-              <Written empty={t('records.no_homework')} text={null} />
-            ) : (
-              <p>{done(homeworkCompleted)}</p>
-            )}
-          </PreviewSection>
+        <div className="mt-2 pl-4">
+          <LessonDetails lesson={lesson} />
         </div>
       </details>
     </li>
+  );
+}
+
+/** What was taught, the teacher's words and the homework. */
+export function LessonDetails({ lesson }: { lesson: ParentPortalLesson }) {
+  const t = useTranslations('parent-portal');
+  const done = useDoneLabel();
+  const { homework, homeworkCompleted } = lesson;
+  return (
+    <div className="space-y-3">
+      <PreviewSection title={t('records.lesson_summary')}>
+        <Written empty={t('records.no_summary')} text={lesson.summary} />
+      </PreviewSection>
+      <PreviewSection title={t('records.lesson_feedback')}>
+        <Written
+          empty={t('records.no_lesson_feedback')}
+          text={lesson.feedback}
+        />
+      </PreviewSection>
+      <PreviewSection title={t('records.homework')}>
+        {homework.length > 0 ? (
+          <ul className="space-y-2">
+            {homework.map((item, index) => (
+              <HomeworkItem homework={item} key={`${item.title}-${index}`} />
+            ))}
+          </ul>
+        ) : homeworkCompleted === null ? (
+          <Written empty={t('records.no_homework')} text={null} />
+        ) : (
+          <p>{done(homeworkCompleted)}</p>
+        )}
+      </PreviewSection>
+    </div>
   );
 }
 

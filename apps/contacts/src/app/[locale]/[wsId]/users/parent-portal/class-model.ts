@@ -1,13 +1,19 @@
 import type { ParentPortalPreviewItem } from './api';
-import type { ClassFamilies, ClassFamily, ClassItem } from './class-api';
+import type {
+  BlockedReport,
+  ClassFamilies,
+  ClassFamily,
+  ClassItem,
+} from './class-api';
 import { isSelectable } from './selection';
 
-/** The three columns staff publish by. */
-export const GROUPS = ['report', 'mark', 'invoice'] as const;
+/** The columns staff publish by. */
+export const GROUPS = ['report', 'daily', 'mark', 'invoice'] as const;
 export type Group = (typeof GROUPS)[number];
 export const MARKS = ['all', 'homework', 'exam'] as const;
 export type Marks = (typeof MARKS)[number];
 export const STATUSES = [
+  'approved',
   'waiting',
   'changed',
   'pending',
@@ -48,7 +54,9 @@ export const isFiltered = (filters: Filters) =>
 export const groupOf = (item: Pick<ParentPortalPreviewItem, 'kind'>): Group =>
   item.kind === 'attempt' || item.kind === 'metric' ? 'mark' : item.kind;
 
-export function statusOf(item: ClassItem): Exclude<Status, 'pending'> {
+export function statusOf(
+  item: ClassItem
+): Exclude<Status, 'approved' | 'pending'> {
   switch (item.release_state) {
     case 'unpublished':
       return 'waiting';
@@ -87,10 +95,17 @@ export const familyMatches = (family: ClassFamily, search: string) => {
   );
 };
 
+/** `approved` is about reports: every one that approval lets staff send. */
+const statusMatches = (item: ClassItem, status: Filters['status']) =>
+  status === 'approved'
+    ? (item.kind === 'report' || item.kind === 'daily') &&
+      item.release_state !== 'unavailable'
+    : !status || statusOf(item) === status;
+
 export function itemMatches(item: ClassItem, filters: Filters) {
   return (
     (!filters.month || item.month === filters.month) &&
-    (!filters.status || statusOf(item) === filters.status) &&
+    statusMatches(item, filters.status) &&
     (filters.marks === 'all' ||
       groupOf(item) !== 'mark' ||
       item.homework === (filters.marks === 'homework'))
@@ -106,11 +121,17 @@ export const shownItems = (
     (item) => itemMatches(item, filters) && (!group || groupOf(item) === group)
   );
 
-export const shownPending = (family: ClassFamily, filters: Filters) =>
+export const shownPending = (
+  family: ClassFamily,
+  filters: Filters,
+  group?: Group
+) =>
   filters.status && filters.status !== 'pending'
     ? []
     : family.pending.filter(
-        (report) => !filters.month || report.month === filters.month
+        (report) =>
+          (!filters.month || report.month === filters.month) &&
+          (!group || report.kind === group)
       );
 
 /** The rows of a class: a status or month leaves out who has nothing in it. */
@@ -132,9 +153,10 @@ export const itemKey = (family: ClassFamily, item: ClassItem) =>
   [family.verificationId, item.kind, item.source_id, item.digest].join('/');
 
 // New and edited items start ticked. A withdrawn one was taken back on
-// purpose, and missing details can be old, so staff tick those themselves.
+// purpose, missing details can be old, and a report from before sharing began
+// was sent another way, so staff tick those themselves.
 const startsTicked = (item: ClassItem) =>
-  ['waiting', 'changed'].includes(statusOf(item));
+  statusOf(item) === 'changed' || (statusOf(item) === 'waiting' && !item.older);
 
 export const canSend = (family: ClassFamily, item: ClassItem) =>
   linkOf(family) === 'ready' && isSelectable(item);
@@ -178,7 +200,11 @@ export function withTicks(ticks: Ticks, picks: Choice[], on: boolean): Ticks {
 
 export type Held = {
   family: ClassFamily;
-  reason: Exclude<Link, 'ready'> | 'pending' | 'full' | 'unticked';
+  reason:
+    | Exclude<Link, 'ready'>
+    | BlockedReport['reason']
+    | 'full'
+    | 'unticked';
   /** How many items, or 0 when the whole family is held back. */
   count: number;
 };
@@ -222,11 +248,12 @@ export function planSend(
     for (const family of shownFamilies(families, filters)) {
       const link = linkOf(family);
       if (link !== 'ready') hold(family, link, 0);
-      const waiting = shownPending(family, filters).filter((report) => {
-        const key = `${family.linkId}/${report.id}`;
-        return !seenReports.has(key) && Boolean(seenReports.add(key));
-      });
-      if (waiting.length > 0) hold(family, 'pending', waiting.length);
+      for (const report of shownPending(family, filters)) {
+        const key = `${family.linkId ?? family.contactId}/${report.id}`;
+        if (seenReports.has(key)) continue;
+        seenReports.add(key);
+        hold(family, report.reason, 1);
+      }
       for (const { item } of sendable([family], filters)) {
         const key = itemKey(family, item);
         if (isTicked(family, item, ticks)) {
@@ -246,7 +273,7 @@ export function planSend(
     }
   }
 
-  const counts = { report: 0, mark: 0, invoice: 0 };
+  const counts = { report: 0, daily: 0, mark: 0, invoice: 0 };
   const parents = new Set<string>();
   const families: SendPlan['families'] = [];
   for (const { family, items, limit } of byFamily.values()) {
@@ -258,7 +285,8 @@ export function planSend(
       (b.month ?? '').localeCompare(a.month ?? '')
     );
     const fits = newest.filter((item) => {
-      if (!needsSlot(item)) return true;
+      // Daily reports have a list of their own, which shows the newest.
+      if (!needsSlot(item) || item.kind === 'daily') return true;
       const list = groupOf(item) === 'invoice' ? 'invoices' : 'learning';
       left[list] -= 1;
       return left[list] >= 0;
@@ -274,7 +302,7 @@ export function planSend(
   return {
     families,
     counts,
-    total: counts.report + counts.mark + counts.invoice,
+    total: families.reduce((sum, { items }) => sum + items.length, 0),
     parents: parents.size,
     held: [...held.values()],
   };
@@ -306,6 +334,7 @@ export type SharedItem = {
   key: string;
   title: string | null;
   month: string | null;
+  day: string | null;
   homework: boolean;
   group: Group;
   picks: Choice[];
@@ -319,15 +348,17 @@ export function sharedItems(
   const found = new Map<string, SharedItem>();
   for (const family of families) {
     for (const item of shownItems(family, filters, group)) {
-      // A gradebook mark is one column; tests and reports share their title.
+      // A gradebook mark is one column and a daily report one class post; tests
+      // and monthly reports share their title.
       const key =
-        item.kind === 'metric'
+        item.kind === 'metric' || item.kind === 'daily'
           ? item.source_id
           : [item.kind, item.title, item.month].join('/');
       const entry = found.get(key) ?? {
         key,
         title: item.title,
         month: item.month,
+        day: item.day,
         homework: item.homework,
         group,
         picks: [],
@@ -338,7 +369,9 @@ export function sharedItems(
       found.set(key, entry);
     }
   }
-  return [...found.values()].sort((a, b) =>
-    (a.title ?? '').localeCompare(b.title ?? '')
+  return [...found.values()].sort(
+    (a, b) =>
+      (b.day ?? '').localeCompare(a.day ?? '') ||
+      (a.title ?? '').localeCompare(b.title ?? '')
   );
 }

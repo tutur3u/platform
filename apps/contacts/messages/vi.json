@@ -4010,11 +4010,12 @@
       "attempt": "Điểm bài kiểm tra",
       "invoice": "Hóa đơn",
       "metric": "Điểm sổ điểm",
-      "report": "Báo cáo tháng"
+      "report": "Báo cáo tháng",
+      "daily": "Báo cáo ngày"
     },
     "loading": "Đang tải…",
     "next_page": "Sau",
-    "no_access_description": "Bạn cần quyền quản lý liên hệ, xem thông tin riêng tư của họ và xem báo cáo, điểm số hoặc hóa đơn.",
+    "no_access_description": "Bạn cần quyền gửi báo cáo qua email, hoặc quyền quản lý liên hệ và xem thông tin riêng tư của họ. Bạn cũng cần quyền xem báo cáo, báo cáo ngày, điểm số hoặc hóa đơn.",
     "no_access_title": "Bạn không thể quản lý cổng phụ huynh",
     "no_families": "Chưa có phụ huynh nào có liên kết được chấp nhận trong không gian làm việc này.",
     "no_items": "Chưa có mục nào có thể chia sẻ với gia đình này.",
@@ -4261,7 +4262,8 @@
         "sent": "Đã gửi",
         "seen": "Đã xem",
         "withdrawn": "Đã thu hồi",
-        "unavailable": "Phụ huynh không thấy"
+        "unavailable": "Phụ huynh không thấy",
+        "approved": "Báo cáo đã duyệt"
       },
       "link": {
         "label": "Phụ huynh",
@@ -4278,9 +4280,10 @@
         "held": "Có mục chưa gửi được"
       },
       "group": {
-        "report": "Báo cáo",
+        "report": "Báo cáo tháng",
         "mark": "Điểm",
-        "invoice": "Hóa đơn"
+        "invoice": "Hóa đơn",
+        "daily": "Báo cáo ngày"
       },
       "tab": "{group} ({count})",
       "choose_all_classes": "Chọn tất cả lớp",
@@ -4308,7 +4311,6 @@
       "section_waiting": "{count, plural, other {Chờ gửi: # học viên}}",
       "section_unreached": "{count, plural, other {Phụ huynh chưa nhận được: # học viên}}",
       "section_done": "{count, plural, other {Đã gửi đủ: # học viên}}",
-      "pending_hint": "Duyệt báo cáo này trước khi gửi.",
       "chosen": "{count, plural, =0 {Chưa chọn mục nào} other {# mục được chọn}}",
       "stop_sharing": "Ngừng chia sẻ",
       "hidden": "{count, plural, other {Bộ lọc đang ẩn # mục.}}",
@@ -4335,7 +4337,11 @@
         "ineligible": "hiện chưa thể chia sẻ",
         "pending": "{count, plural, other {# báo cáo chưa duyệt}}",
         "full": "{count, plural, other {# mục vượt giới hạn 50 mục}}",
-        "unticked": "{count, plural, other {bạn bỏ chọn # mục}}"
+        "unticked": "{count, plural, other {bạn bỏ chọn # mục}}",
+        "rejected": "{count, plural, other {# báo cáo bị từ chối}}",
+        "generating": "{count, plural, other {# báo cáo đang được tạo}}",
+        "unfinished": "{count, plural, other {# báo cáo chưa có nhận xét}}",
+        "not_ticked": "{count, plural, other {# ngày chưa chấm BTVN}}"
       },
       "refusal": {
         "preview_stale": "có thay đổi, hãy xem lại rồi gửi lại",
@@ -4351,13 +4357,94 @@
       "hide_held": "Ẩn",
       "undo": "Thu hồi lần gửi này",
       "undone": "Đã thu hồi. Phụ huynh không còn thấy các mục này.",
-      "undo_failed": "{count, plural, other {Chưa thu hồi được # mục. Hãy thử lại.}}",
+      "undo_failed": "{count, plural, other {Chưa thể xác nhận việc thu hồi # mục. Vui lòng kiểm tra trạng thái.}}",
       "verify_title": "{parent} có đúng là phụ huynh của {child} không?",
       "verify_hint": "Chưa có gì được gửi cho đến khi bạn bấm gửi.",
       "verify_yes": "Đúng, xác minh",
       "stop_title": "Ngừng chia sẻ {child} với {parent}?",
       "stop_hint": "Phụ huynh sẽ không còn xem được mọi mục đã gửi.",
-      "message_class": "Nhắn cả lớp"
+      "message_class": "Nhắn cả lớp",
+      "blocked": {
+        "pending": {
+          "label": "Chưa duyệt",
+          "hint": "Duyệt báo cáo này trong mục Báo cáo trước khi gửi."
+        },
+        "rejected": {
+          "label": "Bị từ chối",
+          "hint": "Báo cáo này bị từ chối. Hãy sửa và duyệt lại trước khi gửi."
+        },
+        "generating": {
+          "label": "Đang tạo",
+          "hint": "Báo cáo này đang được tạo."
+        },
+        "unfinished": {
+          "label": "Chưa có nhận xét",
+          "hint": "Hãy viết nhận xét của giáo viên trước khi gửi báo cáo này."
+        },
+        "not_ticked": {
+          "label": "Chưa chấm BTVN",
+          "hint": "Đánh dấu học viên đã làm hay chưa làm BTVN, rồi duyệt kết quả."
+        }
+      }
+    },
+    "daily_failed": "Không tải được báo cáo ngày này.",
+    "from_reports": {
+      "send": "Gửi lên app phụ huynh ({count})",
+      "choose": "Chọn {name}",
+      "choose_all": "Chọn tất cả dòng đang hiện",
+      "close": "Đóng",
+      "retry": "Thử lại",
+      "failed": "Không tải được trạng thái trên app phụ huynh.",
+      "checking": "Đang kiểm tra ai có thể nhận…",
+      "nothing": "Hiện không có báo cáo nào gửi được",
+      "confirm": "{count, plural, other {Gửi # báo cáo}} cho {parents, plural, other {# phụ huynh?}}",
+      "confirm_send": "{count, plural, =0 {Gửi} other {Gửi # báo cáo}}",
+      "sending": "Đang gửi…",
+      "email_apart": "Thao tác này không gửi email.",
+      "will_send": "{count, plural, other {Sẽ gửi: # báo cáo}}",
+      "with_records": "Báo cáo tháng gửi kèm bài đăng của lớp và điểm danh mà bạn xem được, không kèm điểm.",
+      "not_sent": "{count, plural, other {Không gửi: # báo cáo}}",
+      "sent": "{count, plural, =0 {Chưa gửi báo cáo nào} other {Đã gửi # báo cáo lên app phụ huynh}}",
+      "no_answer": "Máy chủ chưa phản hồi. Hãy kiểm tra trạng thái trước khi gửi lại.",
+      "status": {
+        "new": "Chưa gửi",
+        "changed": "Đã sửa, gửi lại",
+        "sent": "Đã gửi",
+        "seen": "Đã xem",
+        "partly": "Đã gửi {sent}/{total} phụ huynh"
+      },
+      "short": {
+        "pending": "Chưa duyệt",
+        "rejected": "Bị từ chối",
+        "generating": "Đang tạo",
+        "unfinished": "Chưa có nhận xét",
+        "not_ticked": "Chưa chấm BTVN",
+        "too_old": "Quá 60 ngày",
+        "class_hidden": "Khóa học chưa công bố",
+        "no_parent": "Chưa liên kết phụ huynh",
+        "not_verified": "Phụ huynh chờ xác minh",
+        "ineligible": "Chưa thể chia sẻ"
+      },
+      "reason": {
+        "pending": "Chưa được duyệt. Hãy duyệt trước.",
+        "rejected": "Bị từ chối. Hãy sửa và duyệt lại trước.",
+        "generating": "Đang được tạo.",
+        "unfinished": "Chưa có nhận xét của giáo viên.",
+        "not_ticked": "Chưa đánh dấu đã làm hay chưa làm BTVN.",
+        "too_old": "Báo cáo ngày chỉ gửi được trong 60 ngày sau buổi học.",
+        "class_hidden": "Khóa học chưa công bố nên phụ huynh không thấy báo cáo.",
+        "no_parent": "Học viên chưa có phụ huynh liên kết trong app.",
+        "not_verified": "Phụ huynh đang chờ xác minh trong Cổng phụ huynh.",
+        "ineligible": "Hiện chưa thể chia sẻ với phụ huynh này.",
+        "already_sent": "Phụ huynh đã nhận.",
+        "preview_stale": "Báo cáo vừa thay đổi. Hãy xem lại rồi gửi lại.",
+        "guardian_limit": "Danh sách của phụ huynh đã đầy. Hãy thu hồi bớt mục trong Cổng phụ huynh.",
+        "family_unavailable": "Hiện chưa thể chia sẻ với phụ huynh này.",
+        "own_family": "Đây là gia đình của bạn. Hãy nhờ nhân viên khác gửi.",
+        "not_found": "Không còn khả dụng.",
+        "other": "Chưa gửi được. Hãy thử lại.",
+        "other_class": "Bạn không có quyền với lớp này."
+      }
     }
   },
   "post-email-data-table": {
@@ -4432,7 +4519,8 @@
     "stale_queue_warning": "Người nhận đã được duyệt này đã chờ gửi hơn 1 giờ. Việc gửi đang chờ bộ xử lý hàng đợi.",
     "subject": "Chủ đề",
     "undeliverable": "Không thể gửi",
-    "view_post": "Xem bài viết"
+    "view_post": "Xem bài viết",
+    "parent_app": "App phụ huynh"
   },
   "qr": {
     "image_upload": {
@@ -4739,7 +4827,8 @@
     "weekly": "Hằng tuần",
     "worklist": "Báo cáo",
     "workspace_timezone": "Múi giờ không gian làm việc",
-    "yearly": "Hằng năm"
+    "yearly": "Hằng năm",
+    "parent_app": "App phụ huynh"
   },
   "satellite-account-settings": {
     "accounts": "Các tài khoản",

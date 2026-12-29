@@ -35,8 +35,10 @@ In enabled partner team workspaces (for example EASY Learning Center, with
 `ENABLE_EDUCATION` enabled and an active partner registration), Contacts shows
 **Parent Portal** (**Cổng phụ huynh** in Vietnamese) in the sidebar at
 `/{wsId}/users/parent-portal` for staff who hold both `manage_users` and
-`view_users_private_info`. Unrelated workspaces, personal workspaces, and
-members without both permissions do not see the navigation entry.
+`view_users_private_info`, and for
+[staff who email reports](#sending-reports-to-the-parent-app). Unrelated
+workspaces, personal workspaces, and other members do not see the navigation
+entry.
 
 Direct navigation to `/{wsId}/users/parent-portal` keeps the existing route
 checks: personal workspaces show a team-workspace notice, unpermitted staff see
@@ -69,17 +71,20 @@ Regression coverage lives in `parent-portal-client.basic.test.tsx` and
 ### Publishing by class
 
 The page lists every current class with what is waiting, opens one class as
-students against reports, marks and invoices, and sends to one class, the chosen
+students against monthly reports, daily reports, marks and invoices, and sends to one class, the chosen
 classes or all of them in one step.
 
 - **What starts ticked:** new items and items edited since they were sent,
-  invoices included. Withdrawn items and invoices whose family has no details
-  start unticked. A tick belongs to one version of an item.
+  invoices included. Withdrawn items, invoices whose family has no details and
+  reports approved before the center began sharing them start unticked. A tick belongs to one version of an item.
 - **What is sent:** the ticked items the filters show, and nothing else. The
   confirmation counts parents and items and names each student held back, with
   the reason. An overview search picks whole classes; it never sends part of one.
 - **Reports:** approval is enough. A report can go to the parent app whether or
-  not it was emailed. An unapproved report is named but cannot be sent.
+  not it was emailed. A report that cannot be sent is listed with the reason:
+  not approved, rejected, still being written, without a teacher's comment, or
+  homework not marked. The **Approved reports** status filter lists the reports
+  that approval lets staff send.
 - **Parents:** staff verify each parent by hand. Sending never verifies anyone.
 - **Homework or exams:** online tests are exams. A gradebook mark is homework
   when its name or one of its categories contains "BTVN", "Bài tập" or
@@ -98,7 +103,8 @@ classes or all of them in one step.
   family could already read stays, and so does a family for which a colleague
   shared one of the same items first.
 - **Limit:** a family reads at most 50 results and 50 invoices, so the newest
-  items go first and the rest are named as held back.
+  items go first and the rest are named as held back. Daily reports have a list
+  of their own and do not count towards it.
 - **Seen** means the parent opened the notification about the item.
 
 Regression coverage:
@@ -106,6 +112,59 @@ Regression coverage:
 `apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-classes.test.ts`,
 and `class-model.test.ts` and `class-portal.test.tsx` in
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/`.
+
+### Sending reports to the parent app
+
+**Reports** emails monthly and daily reports, and **Send to parent app** beside
+the email sends the ticked rows to verified parents. The two are separate: the
+button never sends an email, and an email never shares a report in the app.
+
+- **Who can send:** monthly reports require both `send_user_group_report_emails`
+  and `view_user_groups_reports`. Daily reports require both `send_user_group_post_emails`
+  and `view_user_groups_posts`. Teachers may share only in their assigned classes.
+  Managers also need `view_users_private_info` for family access.
+  They can withdraw single items there. Verifying parents, stopping sharing with
+  a family and messages stay with staff who hold
+  `manage_users` and `view_users_private_info`, and invoices with those who also
+  hold `view_invoices`.
+- **What can be sent:** only an approved report. Any row can be ticked, and the
+  confirmation lists what will be sent and every row that will not, under its
+  reason. A parent who already has the report as it is does not get it again.
+- **App status:** each row shows whether parents have the report, opened it, have
+  an older version, or why it cannot be sent.
+- **Daily reports:** one student's result on one class post, with the post's
+  content, whether the homework is done and the note on this student. It can be
+  sent once both the post and the individual homework result are approved,
+  for 60 days after the class. A family keeps what it has after that, unless the
+  result is edited. It never shows a mark or a score.
+- **Marks:** have no approval and no email. Staff share them from the parent
+  portal page.
+- **Reports from before:** nothing already emailed is shared by itself. A report
+  approved before the center began sharing (`reports_from` in
+  `private.parent_portal_partners`) can still be chosen. Previously sent monthly
+  reports retain their lessons. New copies omit pending posts and hide lessons
+  whose source posts lose approval or are withdrawn from the family.
+- **In the parent app:** the **Report** tab switches between **Monthly** and
+  **Daily**. Daily lists the newest 60 class days. If only the daily reports
+  cannot be read, the monthly ones stay available.
+- **Release order:** Apply and verify the migrations before enabling the new
+  requests. Check the existing website against the upgraded database. Then
+  release the website, `cron-control`, Contacts and the app. Keep
+  `CONTACTS_EDUCATION_EXTRAS` off until the migrations are applied.
+  Daily delivery also requires the partner's separate `daily_enabled` setting.
+  Leave it off until the website, push worker and phone can read daily notices.
+  Older readers can reject the entire feed if it contains a daily notice.
+- **Exceptions:** only the React Native parent app shows daily reports.
+  `CONTACTS_EDUCATION_EXTRAS` hides the button and keeps the parent portal page
+  for managers while it is off.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-daily.sql`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-reports.test.ts`
+and `staff-access.test.ts` alongside it,
+`apps/contacts/src/app/[locale]/[wsId]/reports/send-to-app.test.tsx`,
+`apps/contacts/src/lib/parent-portal-access.test.ts` and
+`apps/easy-learning-center-react-native/test/reports.test.tsx`.
 
 ### EASY in Admin
 
@@ -258,7 +317,7 @@ and `apps/easy-learning-center-react-native/test/invoices.test.tsx`.
 ### Parent notifications and messages
 
 The **Notifications** (**Thông báo**) tab of the parent app counts and lists what
-the center shared: new or corrected reports, grades and invoices, which open from
+the center shared: new or corrected reports, daily reports, grades and invoices, which open from
 there, and messages from staff.
 
 - **From publication:** a notice exists only for something the family can open.
@@ -280,6 +339,10 @@ there, and messages from staff.
   Withdrawing it removes it from the app; an alert already on a phone stays.
 - **No sending limit:** staff can send any number of messages. The list shows the
   newest 200 sent messages, with how many parents have read each one.
+- **Read:** opening a notice marks it read, and Contacts then shows what it is
+  about as **Seen**. The app's writes (read marks and its own phone
+  registration) skip only the browser challenge, which an app cannot solve.
+  Sign-in, rate limits and server reputation challenges still apply.
 - **Kept for 180 days,** at most the newest 50 per parent account.
 - **Phone alerts** are off by default for each partner. They say only what type
   of update it is, never a name, mark, amount or message text. The parent turns

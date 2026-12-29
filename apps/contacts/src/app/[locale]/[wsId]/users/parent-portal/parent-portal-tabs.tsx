@@ -11,8 +11,20 @@ import { isUnsaved, NOBODY, type OpenMessage } from './message-model';
 import { ParentPortalClient } from './parent-portal-client';
 
 /** What parents can see, class by class, and messages to them. */
-export function ParentPortalTabs({ wsId }: { wsId: string }) {
+export function ParentPortalTabs({
+  canManage,
+  wsId,
+}: {
+  canManage: boolean;
+  wsId: string;
+}) {
   if (!CONTACTS_EDUCATION_EXTRAS) return <ParentPortalClient wsId={wsId} />;
+  // Messages go to parents of any class, so they are for managers.
+  if (!canManage) {
+    return (
+      <ClassPortal canManage={false} onMessage={() => undefined} wsId={wsId} />
+    );
+  }
   return <PortalTabs wsId={wsId} />;
 }
 
@@ -37,6 +49,7 @@ function PortalTabs({ wsId }: { wsId: string }) {
       </TabsList>
       <TabsContent value="families">
         <ClassPortal
+          canManage
           onMessage={(classId) => {
             open({
               id: crypto.randomUUID(),

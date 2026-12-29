@@ -4,12 +4,14 @@ import {
   type Filters,
   isTicked,
   itemKey,
+  itemMatches,
   NO_FILTERS,
   plain,
   planSend,
   sendable,
   sharedItems,
   shownFamilies,
+  shownPending,
   statusOf,
   tickState,
   withTicks,
@@ -32,6 +34,8 @@ const item = (id: string, over: Partial<ClassItem> = {}): ClassItem => ({
   published_at: null,
   shared_details: null,
   month: '2026-12',
+  day: null,
+  older: false,
   homework: false,
   seen: false,
   ...over,
@@ -58,6 +62,7 @@ const family = (
 const inClass = (...families: ClassFamily[]): ClassFamilies => ({
   families,
   listLimit: 50,
+  canViewDaily: true,
   canViewInvoices: true,
   canViewReports: true,
   canViewScores: true,
@@ -141,10 +146,84 @@ describe('choosing what to send', () => {
     expect(plan).toMatchObject({ parents: 1, total: 1, held: [] });
   });
 
+  it('shows only approved reports when asked, whether sent or not', () => {
+    const sam = family(
+      'Sam',
+      [
+        item('waiting', { kind: 'report' }),
+        item('had', { kind: 'daily', release_state: 'published' }),
+        item('hidden', { kind: 'report', release_state: 'unavailable' }),
+        item('mark'),
+      ],
+      {
+        pending: [
+          {
+            kind: 'daily',
+            id: 'draft',
+            title: null,
+            month: '2026-12',
+            day: '2026-12-29',
+            reason: 'pending',
+          },
+        ],
+      }
+    );
+    const filters = only({ status: 'approved' });
+    expect(
+      sam.items
+        .filter((one) => itemMatches(one, filters))
+        .map((one) => one.source_id)
+    ).toEqual(['waiting', 'had']);
+    expect(shownPending(sam, filters)).toEqual([]);
+    expect(shownPending(sam, NO_FILTERS, 'daily')).toHaveLength(1);
+    expect(shownPending(sam, NO_FILTERS, 'report')).toEqual([]);
+  });
+
+  it('leaves reports from before sharing began for staff to choose', () => {
+    const old = item('old', { kind: 'report', older: true });
+    const sam = family('Sam', [old]);
+    expect(ids(planSend([inClass(sam)], NO_FILTERS, none))).toEqual([]);
+    expect(
+      ids(
+        planSend(
+          [inClass(sam)],
+          NO_FILTERS,
+          withTicks(none, [{ family: sam, item: old }], true)
+        )
+      )
+    ).toEqual(['old']);
+  });
+
+  it('sends daily reports past the limit of the other results', () => {
+    const plan = planSend(
+      [
+        inClass(
+          family('Sam', [item('mark'), item('day', { kind: 'daily' })], {
+            learningUsed: 50,
+          })
+        ),
+      ],
+      NO_FILTERS,
+      none
+    );
+    expect(ids(plan)).toEqual(['day']);
+    expect(plan.counts).toEqual({ report: 0, daily: 1, mark: 0, invoice: 0 });
+    expect(plan.held).toMatchObject([{ reason: 'full', count: 1 }]);
+  });
+
   it('names everyone it holds back, and why', () => {
     const left = item('left out');
     const sam = family('Sam', [item('sent'), left], {
-      pending: [{ id: 'draft', title: 'Draft', month: '2026-12' }],
+      pending: [
+        {
+          kind: 'report',
+          id: 'draft',
+          title: 'Draft',
+          month: '2026-12',
+          day: null,
+          reason: 'pending',
+        },
+      ],
     });
     const plan = planSend(
       [

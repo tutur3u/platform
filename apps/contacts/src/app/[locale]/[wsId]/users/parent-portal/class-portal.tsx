@@ -68,9 +68,12 @@ type Asking =
 
 /** Every class with what is waiting, one class in detail, and one send. */
 export function ClassPortal({
+  canManage,
   onMessage,
   wsId,
 }: {
+  /** Whether they verify parents, message them and stop sharing. */
+  canManage: boolean;
   /** Starts a message to one class. */
   onMessage: (classId: string) => void;
   wsId: string;
@@ -167,18 +170,15 @@ export function ClassPortal({
     onSuccess: async (results, { classIds, plan }) => {
       const errors = new Map(
         results.flatMap((result) =>
-          'error' in result ? [[result.verificationId, result.error]] : []
+          result.error ? [[result.verificationId, result.error]] : []
         )
       );
       const errorOf = (family: ClassFamily) =>
         errors.get(family.verificationId ?? '');
       const writes = new Map(
         results.map(
-          (result) =>
-            [
-              result.verificationId,
-              'published' in result ? result.published : 0,
-            ] as const
+          ({ published, verificationId }) =>
+            [verificationId, published] as const
         )
       );
       const reached = plan.families.filter(
@@ -191,12 +191,10 @@ export function ClassPortal({
           0
         ),
         added: results.flatMap((result) =>
-          'added' in result
-            ? result.added.map((receipt) => ({
-                ...receipt,
-                verificationId: result.verificationId,
-              }))
-            : []
+          result.added.map((receipt) => ({
+            ...receipt,
+            verificationId: result.verificationId,
+          }))
         ),
         parents: new Set(reached.map(({ family }) => family.parentId)).size,
         failed: plan.families.flatMap(({ family }) => {
@@ -222,7 +220,8 @@ export function ClassPortal({
       setOutcome(null);
       toast.success(t('by_class.undone'));
     },
-    onError: () => toast.error(t('action_failed')),
+    onError: (_, { added }) =>
+      toast.error(t('by_class.undo_failed', { count: added.length })),
     onSettled: refresh,
   });
   const verify = useMutation({
@@ -329,7 +328,9 @@ export function ClassPortal({
         ? access.canViewInvoices
         : group === 'report'
           ? access.canViewReports
-          : access.canViewScores)
+          : group === 'daily'
+            ? access.canViewDaily
+            : access.canViewScores)
   );
   const families = current ? (loaded[0]?.families ?? []) : [];
   const shown = shownFamilies(families, filters);
@@ -381,7 +382,7 @@ export function ClassPortal({
               {current.name}
             </h2>
           </div>
-          {current.id !== NO_CLASS && (
+          {canManage && current.id !== NO_CLASS && (
             <Button
               disabled={classParents === 0}
               onClick={() => onMessage(current.id)}
@@ -438,7 +439,10 @@ export function ClassPortal({
               setPanel({ group, familyKey: family ? familyKey(family) : null })
             }
             onTick={(picks, on) => setTicks(withTicks(ticks, picks, on))}
-            onVerify={(family) => setAsking({ type: 'verify', family })}
+            {...(canManage && {
+              onVerify: (family: ClassFamily) =>
+                setAsking({ type: 'verify', family }),
+            })}
             ticks={ticks}
           />
         )
@@ -567,7 +571,10 @@ export function ClassPortal({
           onFilters={changeFilters}
           onGroup={(group) => panel && setPanel({ ...panel, group })}
           onStep={{ ...(previous && { previous }), ...(next && { next }) }}
-          onStopSharing={(family) => setAsking({ type: 'stop', family })}
+          {...(canManage && {
+            onStopSharing: (family: ClassFamily) =>
+              setAsking({ type: 'stop', family }),
+          })}
           onTick={(picks, on) => setTicks(withTicks(ticks, picks, on))}
           open={panel !== null && (panel.familyKey === null || Boolean(opened))}
           ticks={ticks}

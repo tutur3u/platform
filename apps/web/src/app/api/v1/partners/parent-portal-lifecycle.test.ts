@@ -317,6 +317,26 @@ function createSyntheticPortalStore() {
         }
         return { data: staged.length, error: null };
       }
+      case 'staff_parent_portal_within': {
+        const items = args.p_items as {
+          releaseId: string;
+          allowedKinds: string[];
+        }[];
+        return {
+          data:
+            items.length > 0 &&
+            items.every((item) =>
+              releases.some(
+                (r) =>
+                  r.id === item.releaseId &&
+                  r.verificationId === args.p_verification_id &&
+                  !r.revokedAt &&
+                  item.allowedKinds.includes(r.kind)
+              )
+            ),
+          error: null,
+        };
+      }
       case 'staff_parent_portal_revoke_release': {
         const rel = releases.find(
           (r) =>
@@ -439,6 +459,7 @@ describe('EASY staff + parent combined HTTP lifecycle', () => {
           'view_users_private_info',
           'view_invoices',
           'view_user_groups_reports',
+          'send_user_group_report_emails',
           'view_user_groups_scores',
         ].includes(p),
     });

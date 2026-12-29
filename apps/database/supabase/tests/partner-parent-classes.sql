@@ -18,7 +18,7 @@ create function pg_temp.families(p_group integer, p_invoices boolean default tru
   p_reports boolean default true, p_scores boolean default true)
 returns jsonb language sql stable as $$
   select private.staff_parent_portal_class('easy', pg_temp.pid(10), pg_temp.pid(p_group),
-    p_invoices, p_reports, p_scores) -> 'families'
+    p_invoices, p_reports, p_scores, false, false, false, null, pg_temp.pid(1)) -> 'families'
 $$;
 -- The items of one parent link in a class, by title or invoice number.
 create function pg_temp.items(p_group integer, p_link integer) returns table (n integer, item jsonb)
@@ -45,14 +45,14 @@ cross join (values
   ('private.parent_portal_is_homework(text)'),
   ('private.parent_portal_classes(uuid,uuid)'),
   ('private.staff_parent_portal_classes(text,uuid)'),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean)'),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[],uuid)'),
   ('private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)')) fns(f);
 select is(has_function_privilege('service_role', f, 'execute'), callable, 'service role and ' || f)
 from (values
   ('private.parent_portal_is_homework(text)', false),
   ('private.parent_portal_classes(uuid,uuid)', false),
   ('private.staff_parent_portal_classes(text,uuid)', true),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean)', true),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[],uuid)', true),
   ('private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)', true))
   fns(f, callable);
 
@@ -115,6 +115,126 @@ insert into private.user_group_metric_category_links (category_id, metric_id)
 values (pg_temp.pid(79), pg_temp.pid(70));
 insert into public.user_indicators (user_id, indicator_id, value)
 select pg_temp.pid(14), pg_temp.pid(n), 8 from generate_series(70, 72) n;
+-- Lee teaches Math, then moves to Art. Mia studies Math only.
+savepoint reassigned;
+insert into public.workspace_members(ws_id,user_id,type)
+values (pg_temp.pid(10),pg_temp.pid(7),'MEMBER') on conflict do nothing;
+insert into public.workspace_default_permissions(ws_id,permission,enabled,member_type) values
+  (pg_temp.pid(10),'manage_users',false,'MEMBER'),
+  (pg_temp.pid(10),'view_user_groups_reports',true,'MEMBER'),
+  (pg_temp.pid(10),'send_user_group_report_emails',true,'MEMBER'),
+  (pg_temp.pid(10),'view_user_groups_scores',true,'MEMBER'),
+  (pg_temp.pid(10),'update_user_groups_scores',true,'MEMBER')
+on conflict (ws_id,permission,member_type) do update set enabled=excluded.enabled;
+insert into public.workspace_user_linked_users(ws_id,platform_user_id,virtual_user_id)
+values (pg_temp.pid(10),pg_temp.pid(7),pg_temp.pid(17))
+on conflict (platform_user_id,ws_id) do update set virtual_user_id=excluded.virtual_user_id;
+update public.workspace_user_groups_users set role='TEACHER'
+where group_id=pg_temp.pid(50) and user_id=pg_temp.pid(17);
+select private.staff_parent_portal_verify('easy',pg_temp.pid(10),pg_temp.pid(32),pg_temp.pid(1));
+create function pg_temp.stale_send(f uuid, metric integer) returns jsonb language sql volatile as $$
+  select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),f,pg_temp.pid(7),
+    jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(metric),
+      'expectedVersion',pg_temp.pid(999),'digest',repeat('0',64))),false,false,false)
+$$;
+select throws_ok($$select pg_temp.stale_send(pg_temp.fam(32),70)$$,'40001','parent_portal_preview_stale',
+  'a current teacher can learn that the preview is stale');
+delete from public.workspace_user_groups_users where group_id=pg_temp.pid(50) and user_id=pg_temp.pid(17);
+insert into public.workspace_user_groups_users(group_id,user_id,role)
+values (pg_temp.pid(51),pg_temp.pid(17),'TEACHER');
+select is(private.parent_portal_staff_groups(pg_temp.pid(10),pg_temp.pid(7),array['metric'],null),
+  array[pg_temp.pid(51)],'teacher now has only Art');
+select throws_ok($$select pg_temp.stale_send(pg_temp.fam(32),72)$$,'P0002','parent_portal_family_unavailable',
+  'a current Art metric does not reveal a Math family');
+select throws_ok($$select pg_temp.stale_send(pg_temp.pid(999),72)$$,'P0002','parent_portal_family_unavailable',
+  'an unknown family gives the same refusal');
+select throws_ok($$select private.staff_parent_portal_comment('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(7),'metric',pg_temp.pid(70),'test')$$,'P0002','parent_portal_family_unavailable','cannot edit former class');
+select throws_ok(format('select private.staff_parent_portal_share_comment(''easy'',%L,%L,%L,''metric'',%L,%L)',
+  pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(7),pg_temp.pid(70),body),
+  'P0002','parent_portal_family_unavailable','cannot share or stop a former class comment')
+from (values ('test'),(null::text)) t(body);
+update public.workspace_default_permissions set enabled=false
+where ws_id=pg_temp.pid(10) and member_type='MEMBER' and permission='update_user_groups_scores';
+select throws_ok($$select private.staff_parent_portal_comment('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(7),'metric',pg_temp.pid(72),'test')$$,'42501','parent_portal_forbidden',
+  'a teacher who lost score update rights cannot edit a current class comment');
+select throws_ok($$select private.staff_parent_portal_share_comment('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(7),'metric',pg_temp.pid(72),null)$$,'42501','parent_portal_forbidden',
+  'stopping a shared comment also checks score update rights');
+create temporary table previous_family as select pg_temp.fam(32) id;
+select private.staff_parent_portal_revoke_family('easy',pg_temp.pid(10),pg_temp.fam(32),pg_temp.pid(1));
+select throws_ok($$select pg_temp.stale_send(id,72) from previous_family$$,'P0002','parent_portal_family_unavailable',
+  'a revoked family gives the same refusal');
+update public.workspace_default_permissions set enabled=true
+where ws_id=pg_temp.pid(10) and member_type='MEMBER' and permission='update_user_groups_scores';
+insert into public.workspace_user_groups_users(group_id,user_id,role)
+values (pg_temp.pid(50),pg_temp.pid(17),'TEACHER');
+select is(pg_temp.publish(31,array[70,71,72]),3,'publish marks in both classes');
+select private.staff_parent_portal_comment('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(7),'metric',pg_temp.pid(70),'Math only');
+select private.staff_parent_portal_share_comment('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(7),'metric',pg_temp.pid(70),'Math only');
+create function pg_temp.teacher_class(g integer) returns jsonb language sql stable as $$
+  select private.staff_parent_portal_class('easy',pg_temp.pid(10),pg_temp.pid(g),
+    false,true,true,false,false,false,null,pg_temp.pid(7))
+$$;
+select ok(pg_temp.teacher_class(50)::text like '%Math only%', 'current Math teacher sees the shared comment');
+delete from public.workspace_user_groups_users where group_id=pg_temp.pid(50) and user_id=pg_temp.pid(14);
+select ok(pg_temp.teacher_class(51)::text like '%'||pg_temp.pid(72)::text||'%'
+  and pg_temp.teacher_class(51)::text not like '%Math only%'
+  and pg_temp.teacher_class(51)::text not like '%'||pg_temp.pid(70)::text||'%',
+  'Art still has Art marks but not former Math marks or their shared comments');
+select private.staff_parent_portal_revoke_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+  (select id from private.parent_portal_releases where metric_id=pg_temp.pid(71)),pg_temp.pid(1));
+create temporary table denied_cases as
+  select pg_temp.fam(31) as family,id as release,case when revoked_at is null then 'active' else 'withdrawn' end as label
+  from private.parent_portal_releases where metric_id in (pg_temp.pid(71),pg_temp.pid(72))
+  union all select id,pg_temp.pid(998),'revoked family' from previous_family
+  union all select pg_temp.pid(997),pg_temp.pid(998),'unknown';
+create function pg_temp.teacher_within(f uuid,r uuid) returns boolean language sql stable as $$
+  select private.staff_parent_portal_within('easy',pg_temp.pid(10),f,
+    jsonb_build_array(jsonb_build_object('releaseId',r,'allowedKinds',array['metric'])),
+    array[pg_temp.pid(50),pg_temp.pid(51)],pg_temp.pid(7))
+$$;
+select ok(pg_temp.teacher_within(family,release),'the current teacher can access the active release')
+from denied_cases where label='active';
+update public.workspace_users set archived_until=now()+interval '1 day' where id=pg_temp.pid(17);
+select ok(not pg_temp.teacher_within(family,release),'temporarily archived teacher denied '||label) from denied_cases;
+update public.workspace_users set archived=true, archived_until=null where id=pg_temp.pid(17);
+select ok(exists (select from public.workspace_user_groups_users
+  where group_id=pg_temp.pid(51) and user_id=pg_temp.pid(17) and role='TEACHER')
+  and public.has_workspace_permission(pg_temp.pid(10),pg_temp.pid(7),'update_user_groups_scores')
+  and public.has_workspace_permission(pg_temp.pid(10),pg_temp.pid(7),'send_user_group_report_emails'),
+  'archived teacher retains assignment and workspace rights in this fixture');
+select is(private.staff_parent_portal_scoped_classes('easy',pg_temp.pid(10),pg_temp.pid(7))->'classes',
+  '[]'::jsonb,'archived teachers cannot see linked counts');
+select ok(not pg_temp.teacher_within(family,release),'archived teacher denied '||label) from denied_cases;
+select throws_ok(format('select private.staff_parent_portal_revoke_release(''easy'',%L,%L,%L,%L)',
+  pg_temp.pid(10),family,release,pg_temp.pid(7)),'P0002','parent_portal_release_unavailable','withdraw '||label)
+from denied_cases;
+select throws_ok(format('select private.staff_parent_portal_undo_release(''easy'',%L,%L,%L,%L,%L)',
+  pg_temp.pid(10),family,release,pg_temp.pid(7),pg_temp.pid(999)),
+  '42501','parent_portal_undo_unconfirmed','stale undo '||label) from denied_cases;
+select throws_ok(format('select private.staff_parent_portal_comment(''easy'',%L,%L,%L,''metric'',%L,''hidden'')',
+  pg_temp.pid(10),family,pg_temp.pid(7),pg_temp.pid(72)),
+  'P0002','parent_portal_family_unavailable','comment '||label) from denied_cases;
+select throws_ok(format('select private.staff_parent_portal_share_comment(''easy'',%L,%L,%L,''metric'',%L,null)',
+  pg_temp.pid(10),family,pg_temp.pid(7),pg_temp.pid(72)),
+  'P0002','parent_portal_family_unavailable','stop '||label) from denied_cases;
+select is((select count(*) from private.parent_portal_releases where metric_id=pg_temp.pid(72)
+  and revoked_at is null),1::bigint,'active release unchanged');
+select ok(not exists (select from private.parent_portal_exam_comments where metric_id=pg_temp.pid(72)),
+  'no comment written');
+rollback to savepoint reassigned;
+
+select throws_ok(format('select private.parent_portal_publish_reviewed(''easy'',%L,%L,%L,%L::jsonb)',
+  pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(1),
+  jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(70)) || invalid)),
+  '22023','parent_portal_items_invalid','rejects withdrawal fields and nonboolean include flags')
+from (values ('{"releaseId":null}'::jsonb),('{"allowedKinds":[]}'),('{"includePosts":"t"}'),
+  ('{"includeAttendance":1}'),('{"includeScores":null}')) t(invalid);
+
 insert into private.workspace_wallets (id, ws_id, name, currency)
 values (pg_temp.pid(80), pg_temp.pid(10), 'Wallet', 'VND');
 insert into public.transaction_categories (id, ws_id, name, is_expense)
@@ -158,7 +278,8 @@ select results_eq($$select n from pg_temp.items(51, 31) where (item ->> 'homewor
 select is((select item ->> 'month' from pg_temp.items(50, 31) where n = 60), '2026-11',
   'a report belongs to its period');
 select is((select f -> 'pending' from jsonb_array_elements(pg_temp.families(50)) f where f ->> 'childName' = 'Sam'),
-  jsonb_build_array(jsonb_build_object('id', pg_temp.pid(61), 'title', 'Report 61', 'month', '2026-12')),
+  jsonb_build_array(jsonb_build_object('kind', 'report', 'id', pg_temp.pid(61), 'title', 'Report 61',
+    'month', '2026-12', 'day', null, 'reason', 'pending')),
   'a report waiting for approval is named, not offered');
 select is((select jsonb_agg(distinct i ->> 'kind') from jsonb_array_elements(
     pg_temp.families(50, false, false, true)) f, jsonb_array_elements(f -> 'items') i), '["metric"]'::jsonb,
@@ -297,6 +418,26 @@ select is((select item -> 'seen' from pg_temp.items(50, 31) where n = 60), 'true
 
 create temp table receipt on commit drop as select id, publication_version from private.parent_portal_releases
   where verification_id = pg_temp.fam(31) and report_id = pg_temp.pid(60);
+savepoint legacy_manager;
+insert into public.workspace_members(ws_id,user_id,type)
+values (pg_temp.pid(10),pg_temp.pid(7),'MEMBER') on conflict do nothing;
+insert into public.workspace_default_permissions(ws_id,permission,enabled,member_type) values
+  (pg_temp.pid(10),'manage_users',true,'MEMBER'),
+  (pg_temp.pid(10),'view_users_private_info',true,'MEMBER'),
+  (pg_temp.pid(10),'view_user_groups_reports',true,'MEMBER'),
+  (pg_temp.pid(10),'send_user_group_report_emails',false,'MEMBER')
+on conflict (ws_id,permission,member_type) do update set enabled=excluded.enabled;
+update private.parent_portal_releases set published_by=pg_temp.pid(7) where id in (select id from receipt);
+select ok(public.has_workspace_permission(pg_temp.pid(10),pg_temp.pid(7),'manage_users')
+  and public.has_workspace_permission(pg_temp.pid(10),pg_temp.pid(7),'view_users_private_info')
+  and not public.has_workspace_permission(pg_temp.pid(10),pg_temp.pid(7),'send_user_group_report_emails'),
+  'legacy manager retains both manager rights but has lost delivery rights');
+select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+  id,pg_temp.pid(7),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
+  '42501','parent_portal_undo_unconfirmed','the old website must count this refused receipt as failed');
+select ok(exists(select from private.parent_portal_releases where report_id=pg_temp.pid(60) and revoked_at is null),
+  'a refusal leaves the active report untouched');
+rollback to savepoint legacy_manager;
 update private.parent_portal_releases set published_by = published_by where id in (select id from receipt);
 select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
   id,pg_temp.pid(1),publication_version) from receipt$$,'PT409',null,'undo rejects a later publication');
@@ -304,7 +445,7 @@ select ok(not has_function_privilege(r::name,'private.staff_parent_portal_undo_r
   'execute'),r || ' cannot undo') from (values ('anon'),('authenticated')) roles(r);
 select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
   id,pg_temp.pid(2),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
-  'PT409',null,'another actor cannot undo');
+  '42501','parent_portal_undo_unconfirmed','another actor cannot undo');
 select lives_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
   id,pg_temp.pid(1),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
   'the current receipt withdraws the report');

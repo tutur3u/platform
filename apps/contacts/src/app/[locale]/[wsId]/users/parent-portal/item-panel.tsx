@@ -18,7 +18,12 @@ import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { isNotFoundError, revokeParentPortal } from './api';
-import type { ClassFamilies, ClassFamily, ClassItem } from './class-api';
+import type {
+  BlockedReport,
+  ClassFamilies,
+  ClassFamily,
+  ClassItem,
+} from './class-api';
 import {
   byMonth,
   canSend,
@@ -38,8 +43,12 @@ import {
   type Ticks,
   tickState,
 } from './class-model';
-import { formatMonth } from './days';
-import { useInvoicePreviews, useReportPreviews } from './item-previews';
+import { formatMonth, formatShortDay } from './days';
+import {
+  useDailyPreviews,
+  useInvoicePreviews,
+  useReportPreviews,
+} from './item-previews';
 import { PreviewItem } from './preview-item';
 import { toggleSelection } from './selection';
 
@@ -82,7 +91,8 @@ export function ItemPanel({
   onGroup: (group: Group) => void;
   /** Goes to the next or previous student, where there is one. */
   onStep: { previous?: () => void; next?: () => void };
-  onStopSharing: (family: ClassFamily) => void;
+  /** Only for staff who manage parents. */
+  onStopSharing?: (family: ClassFamily) => void;
   open: boolean;
   wsId: string;
 }) {
@@ -92,7 +102,7 @@ export function ItemPanel({
   const countOf = (value: Group) =>
     family
       ? shownItems(family, filters, value).length +
-        (value === 'report' ? shownPending(family, filters).length : 0)
+        shownPending(family, filters, value).length
       : sharedItems(families, filters, value).length;
   const chosen = sendable(family ? [family] : families, filters).filter(
     (pick) => isTicked(pick.family, pick.item, ticks)
@@ -122,7 +132,7 @@ export function ItemPanel({
           onValueChange={(value) => onGroup(value as Group)}
           value={group}
         >
-          <TabsList className="w-full">
+          <TabsList className="h-auto w-full flex-wrap">
             {groups.map((value) => (
               <TabsTrigger className="flex-1" key={value} value={value}>
                 {t('by_class.tab', {
@@ -192,7 +202,7 @@ export function ItemPanel({
           <p aria-live="polite" className="text-muted-foreground text-sm">
             {t('by_class.chosen', { count: chosen })}
           </p>
-          {family && (
+          {family && onStopSharing && (
             <Button
               className="ml-auto"
               disabled={props.disabled}
@@ -218,6 +228,14 @@ const useMonthTitle = () => {
       : t('month.none');
 };
 
+/** A daily report is known by its day; the class post may have no title. */
+const useTitle = () => {
+  const locale = useLocale();
+  return ({ day, title }: { day: string | null; title: string | null }) =>
+    [day && formatShortDay(day, locale), title].filter(Boolean).join(' · ') ||
+    null;
+};
+
 function FamilyItems({
   access,
   disabled,
@@ -236,13 +254,15 @@ function FamilyItems({
 }) {
   const t = useTranslations('parent-portal');
   const monthTitle = useMonthTitle();
+  const titleOf = useTitle();
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const verificationId = family.verificationId ?? '';
   const items = shownItems(family, filters, group);
-  const pending = group === 'report' ? shownPending(family, filters) : [];
+  const pending = shownPending(family, filters, group);
   const open = items.filter((item) => opened.has(item.source_id));
   const reports = useReportPreviews(wsId, verificationId, open);
   const invoices = useInvoicePreviews(wsId, verificationId, open);
+  const days = useDailyPreviews(wsId, verificationId, open);
   const withdraw = useMutation({
     mutationFn: (releaseId: string) =>
       revokeParentPortal(wsId, verificationId, releaseId),
@@ -264,9 +284,13 @@ function FamilyItems({
     family.items.filter((item) => groupOf(item) === group).length -
     items.length;
   const rows = [
-    ...items.map((item) => ({ month: item.month, item })),
-    ...pending.map((report) => ({ month: report.month, report })),
-  ];
+    ...items.map((item) => ({ month: item.month, day: item.day, item })),
+    ...pending.map((report) => ({
+      month: report.month,
+      day: report.day,
+      report,
+    })),
+  ].sort((a, b) => (b.day ?? '').localeCompare(a.day ?? ''));
   return (
     <div className="space-y-4">
       {rows.length === 0 && (
@@ -280,29 +304,19 @@ function FamilyItems({
           <ul className="divide-y rounded-lg border">
             {inMonth.map((row) =>
               'report' in row ? (
-                <li
-                  className="flex flex-wrap items-start justify-between gap-3 p-3 pl-10"
+                <Blocked
                   key={row.report.id}
-                >
-                  <div className="min-w-0">
-                    <p className="wrap-anywhere font-medium">
-                      {row.report.title}
-                    </p>
-                    <p className="text-muted-foreground text-xs">
-                      {t('by_class.pending_hint')}
-                    </p>
-                  </div>
-                  <Badge variant="outline">
-                    {t('by_class.status.pending')}
-                  </Badge>
-                </li>
+                  reason={row.report.reason}
+                  title={titleOf(row.report)}
+                />
               ) : (
                 <PreviewItem
                   busy={disabled || withdraw.isPending}
                   canComment={access.canComment}
                   childName={family.childName ?? t('unnamed_child')}
+                  daily={days.get(row.item.source_id)}
                   invoice={invoices.get(row.item.source_id)}
-                  item={row.item}
+                  item={{ ...row.item, title: titleOf(row.item) }}
                   key={itemKey(family, row.item)}
                   labels={labels(row.item)}
                   onChanged={onChanged}
@@ -343,6 +357,28 @@ function FamilyItems({
   );
 }
 
+/** A report that cannot be sent, and what has to happen first. */
+function Blocked({
+  reason,
+  title,
+}: {
+  reason: BlockedReport['reason'];
+  title: string | null;
+}) {
+  const t = useTranslations('parent-portal.by_class');
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-3 p-3 pl-10">
+      <div className="min-w-0">
+        <p className="wrap-anywhere font-medium">{title}</p>
+        <p className="text-muted-foreground text-xs">
+          {t(`blocked.${reason}.hint`)}
+        </p>
+      </div>
+      <Badge variant="outline">{t(`blocked.${reason}.label`)}</Badge>
+    </li>
+  );
+}
+
 function HiddenNote({ count, onShow }: { count: number; onShow: () => void }) {
   const t = useTranslations('parent-portal.by_class');
   return (
@@ -366,6 +402,7 @@ function SharedItems({
 }: PanelProps & { families: ClassFamily[] }) {
   const t = useTranslations('parent-portal');
   const monthTitle = useMonthTitle();
+  const titleOf = useTitle();
   const rows = sharedItems(families, filters, group);
   if (rows.length === 0) {
     return (
@@ -391,7 +428,7 @@ function SharedItems({
               const sent = row.picks.filter(
                 ({ item }) => item.release_state === 'published'
               ).length;
-              const title = row.title ?? t('by_class.group.invoice');
+              const title = titleOf(row) ?? t(`by_class.group.${group}`);
               return (
                 <li className="flex items-start gap-3 p-3" key={row.key}>
                   <Checkbox

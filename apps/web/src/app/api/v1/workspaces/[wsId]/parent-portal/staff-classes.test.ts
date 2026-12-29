@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleStaffClasses, type StaffClassAction } from './staff-classes';
 
-const deps = vi.hoisted(() => ({ getPermissions: vi.fn(), rpc: vi.fn() }));
+const deps = vi.hoisted(() => ({
+  getPermissions: vi.fn(),
+  groups: vi.fn(),
+  rpc: vi.fn(),
+}));
+vi.mock('@tuturuuu/users-core/routes/users/reports/group-read-access', () => ({
+  getPortalTeacherGroupIds: deps.groups,
+}));
 const gate = vi.hoisted(() => ({ CONTACTS_EDUCATION_EXTRAS: true }));
 vi.mock('@tuturuuu/users-core/lib/education-extras', () => gate);
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
@@ -70,6 +77,8 @@ const listed = (over: Record<string, unknown> = {}) => ({
   shared_comment: null,
   shared_details: null,
   month: '2026-12',
+  day: null,
+  older: false,
   homework: false,
   seen: false,
   ...over,
@@ -92,7 +101,7 @@ const family = (items: unknown[]) => ({
 describe('the parent portal by class', () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    allow(...required, ...kinds);
+    allow(...required, ...kinds, 'send_user_group_report_emails');
   });
 
   it.each([
@@ -131,7 +140,10 @@ describe('the parent portal by class', () => {
     };
     deps.rpc.mockResolvedValue({ data, error: null });
     expect(await (await call({ type: 'classes' })).json()).toEqual(data);
-    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_classes', base);
+    expect(deps.rpc).toHaveBeenCalledWith(
+      'staff_parent_portal_scoped_classes',
+      { ...base, p_actor: staff.id }
+    );
     expect((await call({ type: 'classes' }, undefined, '?ws=x')).status).toBe(
       400
     );
@@ -152,6 +164,9 @@ describe('the parent portal by class', () => {
       p_include_scores: false,
       p_include_posts: false,
       p_include_attendance: false,
+      p_include_daily: false,
+      p_actor: staff.id,
+      p_group_ids: null,
     });
     expect(body.families[0].items).toHaveLength(1);
     expect(body).toMatchObject({
@@ -241,6 +256,19 @@ describe('the parent portal by class', () => {
     );
   });
 
+  it('does not let a manager send a report with view alone', async () => {
+    allow(...required, 'view_user_groups_reports');
+    const response = await call(
+      { type: 'publish' },
+      {
+        details: true,
+        families: [{ verificationId: uuid(10), items: [item('report')] }],
+      }
+    );
+    expect(response.status).toBe(403);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
   it('refuses a kind staff cannot see before anything is published', async () => {
     allow(...required, 'view_user_groups_reports');
     const response = await call(
@@ -292,11 +320,10 @@ describe('the parent portal by class', () => {
     expect(deps.rpc).not.toHaveBeenCalled();
   });
 
-  it('withdraws many items, treating one already gone as done', async () => {
-    // Withdrawing needs no permission for the kind.
-    allow(...required);
-    deps.rpc.mockImplementation(async (_fn, args) => ({
-      data: null,
+  it('counts every unconfirmed undo after a successful access check', async () => {
+    allow(...required, ...kinds, 'send_user_group_report_emails');
+    deps.rpc.mockImplementation(async (fn, args) => ({
+      data: fn === 'staff_parent_portal_within' ? true : null,
       error:
         args.p_release_id === uuid(21)
           ? { code: 'P0002' }
@@ -310,7 +337,7 @@ describe('the parent portal by class', () => {
       version: uuid(35),
     }));
     const response = await call({ type: 'withdraw' }, { releases });
-    expect(await response.json()).toEqual({ failed: 1 });
+    expect(await response.json()).toEqual({ failed: 2 });
     expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_undo_release', {
       ...base,
       p_verification_id: uuid(10),
@@ -320,7 +347,108 @@ describe('the parent portal by class', () => {
     });
     expect(
       (await call({ type: 'withdraw' }, { releases: releases.slice(2) })).status
-    ).toBe(503);
+    ).toBe(403);
+  });
+
+  describe('for staff who send reports but do not manage parents', () => {
+    const own = classId;
+    beforeEach(() => {
+      allow('send_user_group_report_emails', ...kinds);
+      deps.groups.mockResolvedValue([own]);
+    });
+
+    it('lists only their own classes', async () => {
+      const group = { published: true, students: 3, linked: 2 };
+      deps.rpc.mockResolvedValue({
+        data: {
+          classes: [
+            { id: own, name: 'Math', ...group },
+            { id: uuid(30), name: 'Art', ...group },
+          ],
+          unclassed: 4,
+        },
+        error: null,
+      });
+      expect(await (await call({ type: 'classes' })).json()).toEqual({
+        classes: [{ id: own, name: 'Math', ...group }],
+        unclassed: 0,
+      });
+    });
+
+    it('opens no other class, nor invoices, posts or parent names', async () => {
+      for (const other of [uuid(30), 'none']) {
+        const answer = await call({ type: 'class', classId: other });
+        expect(answer.status).toBe(404);
+      }
+      expect(deps.rpc).not.toHaveBeenCalled();
+      deps.rpc.mockResolvedValue({
+        data: { families: [family([])] },
+        error: null,
+      });
+      const body = await (await call({ type: 'class', classId: own })).json();
+      expect(deps.rpc.mock.calls[0]?.[1]).toMatchObject({
+        p_include_invoices: false,
+        p_include_reports: true,
+        p_include_scores: true,
+        p_include_daily: false,
+        p_group_ids: [own],
+      });
+      expect(body).toMatchObject({ canViewDaily: false });
+      expect(body.families[0].parentName).toBeNull();
+    });
+
+    it('sends and withdraws nothing of another class', async () => {
+      deps.rpc.mockImplementation(async (fn, args) =>
+        fn === 'staff_parent_portal_within'
+          ? { data: args.p_verification_id === uuid(10), error: null }
+          : { data: { published: 1, added: [] }, error: null }
+      );
+      const sent = await call(
+        { type: 'publish' },
+        {
+          details: true,
+          families: [10, 11].map((n) => ({
+            verificationId: uuid(n),
+            items: [item('report')],
+          })),
+        }
+      );
+      expect(await sent.json()).toEqual({
+        results: [
+          { verificationId: uuid(10), published: 1, added: [] },
+          { verificationId: uuid(11), error: 'not_found' },
+        ],
+      });
+      const taken = await call(
+        { type: 'withdraw' },
+        {
+          releases: [
+            {
+              verificationId: uuid(11),
+              releaseId: uuid(20),
+              version: uuid(21),
+            },
+          ],
+        }
+      );
+      expect(taken.status).toBe(403);
+      expect(deps.rpc.mock.calls.map(([fn]) => fn)).not.toContain(
+        'staff_parent_portal_undo_release'
+      );
+    });
+
+    it('sends nothing at all without a class', async () => {
+      deps.groups.mockResolvedValue([]);
+      const sent = await call(
+        { type: 'publish' },
+        {
+          details: true,
+          families: [{ verificationId: uuid(10), items: [item('report')] }],
+        }
+      );
+      expect((await sent.json()).results[0].error).toBe('not_found');
+      expect(deps.rpc).not.toHaveBeenCalled();
+    });
   });
 });
 

@@ -74,6 +74,7 @@ describe('staff parent portal', () => {
       'manage_users',
       'view_users_private_info',
       'view_invoices',
+      'send_user_group_report_emails',
       ...learning
     );
   });
@@ -270,6 +271,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       'manage_users',
       'view_users_private_info',
       'view_invoices',
+      'send_user_group_report_emails',
       ...learning
     );
   });
