@@ -125,7 +125,7 @@ jobs:
                 audit.head_branch === 'main' && audit.path === '.github/workflows/main-queue-audit.yaml',
                 'Invalid main audit run');
               // GitHub records push time in Unix seconds or ISO format. Bound it by
-              // the original audit creation time, including when this job is rerun.
+              // the original audit creation time, across all attempts.
               const pushed = repository.pushed_at;
               const pushedAt = Number.isSafeInteger(pushed) ? pushed * 1000 : Date.parse(pushed);
               const cutoff = Math.min(pushedAt, Date.parse(audit.created_at));
