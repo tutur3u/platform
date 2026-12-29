@@ -683,9 +683,12 @@ commit. The hosted publisher verifies the tooling digest. A moving main
 must retain the selected source and pass fresh checks. Publication verifies
 the serving version and live source.
 
-After a failed publication, retry the publish workflow directly with the
-original `source_sha` and `seal_run_id`. Running `bun deploy:local` again
-would start a new hosted build.
+Never rerun a failed publication. A rerun removes the original receipt
+and skips publication. To retry, start a new dispatch of
+`web-vinext-families-publish.yaml` with `release=true` and the original
+`source_sha`, `seal_run_id` and `families`. Running `bun deploy:local`
+again would start a new hosted build.
+
 Recovery accepts only one seal run per product commit. If tooling changes,
 select a new qualified product commit and build it before retrying. Stop if
 two failed runs already have different seals for the same commit. Preserve
