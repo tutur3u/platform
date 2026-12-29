@@ -24,6 +24,7 @@ it('restricts Admin cookies to the app and strips the provider refresh token', (
   );
   expect(JSON.parse(session.toString('utf8'))).toEqual({
     access_token: 'access',
+    expires_at: 0,
     refresh_token: '',
   });
   expect(isolated).not.toContain('tuturuuu_app_session');

@@ -121,14 +121,34 @@ describe('fleet assurance reads the proof from the credential the request carrie
     expect(supabase.auth.getClaims).toHaveBeenCalledWith();
   });
 
+  it.each(['Bearer', 'bearer', 'BEARER'])(
+    'checks fresh and expired proof on the authenticated %s token',
+    async (scheme) => {
+      const { replyAssurance } = await assurance();
+      for (const [age, status] of [
+        [5, 'allowed'],
+        [3600, 'required'],
+      ] as const) {
+        const supabase = client('bearer', session(NOW - age));
+        const verdict = await replyAssurance(
+          request(`${scheme} ${BEARER}`),
+          { userId: OWNER, supabase },
+          1800,
+          NOW
+        );
+        expect(verdict.status).toBe(status);
+        expect(supabase.auth.getClaims).toHaveBeenCalledExactlyOnceWith(BEARER);
+      }
+    }
+  );
+
   it('never reads an Authorization value the client did not authenticate with', async () => {
     const { replyAssurance } = await assurance();
     // A browser session whose proof is an hour old, and beside it a header
     // the server client ignores, carrying a token with a recent proof: say
     // another session of the same account.
     for (const authorization of [
-      `bearer ${BEARER}`,
-      `BEARER ${BEARER}`,
+      `Bearer ${BEARER} extra`,
       `Bearer\t${BEARER}`,
       `Bearer${BEARER}`,
       `Token ${BEARER}`,

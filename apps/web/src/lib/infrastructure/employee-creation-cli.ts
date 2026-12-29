@@ -40,7 +40,8 @@ export function employeeCreationCliClaims(
  * CLI employee creation always needs an MFA proof bound into the token at
  * issuance, whatever the operator's required-MFA policy says. The proof must
  * be well formed, unexpired, not from the future, and match a factor the
- * account verified in that session.
+ * account verified in that session. A phone approval is not enough here: the
+ * person uses `ttr login --fresh-mfa`.
  */
 export async function hasBoundCliMfaProof(
   claims: AppCoordinationTokenClaims,
@@ -49,6 +50,7 @@ export async function hasBoundCliMfaProof(
   const proof = claims.mfa;
   if (
     !isMfaSessionProof(proof) ||
+    proof.approvedAt !== undefined ||
     proof.verifiedAt > nowSeconds ||
     (proof.expiresAt !== undefined && proof.expiresAt <= nowSeconds)
   )

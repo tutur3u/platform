@@ -1,3 +1,4 @@
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import type { NextRequest } from 'next/server';
 
 type ProxyRequest = Pick<NextRequest, 'headers' | 'method' | 'nextUrl'>;
@@ -69,12 +70,7 @@ export function hasMalformedAuthorizationHeader(
     return false;
   }
 
-  if (!trimmedHeader.toLowerCase().startsWith('bearer ')) {
-    return true;
-  }
-
-  const token = trimmedHeader.slice(7).trim();
-  return token.length === 0 || /\s/.test(token);
+  return !readBearerToken(req.headers);
 }
 
 /**

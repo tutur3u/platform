@@ -137,7 +137,11 @@ server lease. Require server-side account revalidation during the lease before
 adding other capabilities or extending its duration.
 
 Web checks the provider access token without rotating it in a Worker subrequest.
-Only browser navigation through Web can renew an expired provider session.
+When a renewable provider session has less than 330 seconds left, Web returns
+503 to the identity probe. Worlds refuses entry without clearing the session.
+The next 30-second check can therefore end an open room up to five and a half
+minutes before provider expiry. Follow the sign-in link through Web to renew
+the session and rejoin. Web can renew on navigation below 390 seconds.
 The code is still carried in the callback query. Worlds disables automatic
 invocation logs. Verify gateway and provider query redaction with synthetic
 traffic before routing the callback. Never retain the raw URL as evidence.
@@ -145,7 +149,7 @@ traffic before routing the callback. Never retain the raw URL as evidence.
 Regression coverage includes `form-mfa-step-up.test.tsx`, `route-pkce.test.ts`,
 `worker-route-gates.test.ts`, `session-limit.test.ts`, `ExploreHallSignIn.test.tsx`
 and the isolated browser journey in `apps/web/e2e/worlds-sign-in.noauth.spec.ts`.
-Use a two-minute provider access-token lifetime in the isolated renewal fixture.
+Use an eight-minute provider access-token lifetime in the isolated renewal fixture.
 Keep the normal provider settings outside that fixture.
 
 ### Synthetic browser coverage

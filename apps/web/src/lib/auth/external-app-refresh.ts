@@ -41,6 +41,8 @@ export type ExternalAppRefreshResult =
    * A candidate only: the caller must confirm it before telling the app.
    */
   | { claims: AppCoordinationTokenClaims; denied: 'not_a_member' }
+  /** The account needs a second step this session doesn't record. */
+  | { claims: AppCoordinationTokenClaims; denied: 'second_step' }
   | 'unavailable'
   | null;
 
@@ -73,13 +75,15 @@ export function mayRefreshWithoutFence() {
  * `checkRefreshGrant` re-checks the registry and workspace membership before
  * the fence records the token's first use: a refused grant revokes the
  * family, and a failed lookup records nothing, so a retry after the 503's
- * `Retry-After` is judged as a first use rather than a replay.
+ * `Retry-After` is judged as a first use rather than a replay. `mayRenew`
+ * runs at the same point for a live grant; it throws when it can't decide.
  */
 export async function verifyExternalAppRefreshToken({
   admin,
   app,
   familyTtlSeconds,
   ip,
+  mayRenew,
   replayGraceSeconds,
   refreshToken,
   targetApp,
@@ -88,6 +92,7 @@ export async function verifyExternalAppRefreshToken({
   app: RefreshApp;
   familyTtlSeconds: number;
   ip: string;
+  mayRenew: (claims: AppCoordinationTokenClaims) => Promise<boolean>;
   replayGraceSeconds: number;
   refreshToken: string;
   targetApp: string;
@@ -137,9 +142,20 @@ export async function verifyExternalAppRefreshToken({
       error: error instanceof Error ? error.message : String(error),
     });
   let grant: RefreshGrant | undefined;
+  let renewable = false;
+  const checkGrant = async (): Promise<RefreshGrant> => {
+    const current = await checkRefreshGrant(admin, app, claims);
+    if (current !== 'live') return current;
+    try {
+      renewable = await mayRenew(claims);
+      return 'live';
+    } catch {
+      return 'unavailable';
+    }
+  };
   const consumeResult = await consumeRefreshTokenWithGrace({
     admit: async () => {
-      grant = await checkRefreshGrant(admin, app, claims);
+      grant = await checkGrant();
       return grant === 'live'
         ? 'admit'
         : grant === 'revoked' || grant === 'not_a_member'
@@ -180,10 +196,12 @@ export async function verifyExternalAppRefreshToken({
     // where no exemption applies.
     if (grant !== undefined || !mayRefreshWithoutFence()) return 'unavailable';
     // The exempt runtime has no fence store, so the grant runs on its own.
-    grant = await checkRefreshGrant(admin, app, claims);
+    grant = await checkGrant();
     if (grant === 'not_a_member') return { claims, denied: 'not_a_member' };
     if (grant !== 'live') return grant === 'revoked' ? null : 'unavailable';
   }
+
+  if (!renewable) return { claims, denied: 'second_step' };
 
   return { claims, family, graceReplay: consumeResult === 'grace' };
 }

@@ -310,11 +310,19 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
         appSessionRefresh.error === 'MFA required' ||
         appSessionRefresh.error === 'Account assurance unavailable')
     ) {
-      return sessionFailure(
-        request,
-        appSessionRefresh.error,
-        appSessionRefresh.response
-      );
+      return mounted
+        ? mountedSessionFailureResponse(
+            request,
+            appSessionRefresh.error,
+            appSessionRefresh.response,
+            getNextValue(request)
+          )
+        : appSessionFailureResponse(
+            request,
+            appSessionRefresh.error,
+            appSessionRefresh.response,
+            LOCALE_COOKIE_ORIGINS
+          );
     }
     const requestWithRefresh = {
       headers: appSessionRefresh.ok

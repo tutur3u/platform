@@ -65,7 +65,9 @@ describe('assurance authority', () => {
       response: null,
       bearerActor: null,
       sessionActor: null,
+      recheck: expect.any(Function),
     });
+    expect(result.recheck()).toBeNull();
   });
 
   it('returns the local assurance rejection unchanged', async () => {

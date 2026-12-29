@@ -4,7 +4,10 @@ import {
   verifyCliAccessToken,
   verifyCliRefreshToken,
 } from '@tuturuuu/auth/cli-session';
-import { REQUIRED_MFA_POLICY_KEY } from '@tuturuuu/utils/required-mfa-policy';
+import {
+  type MfaSessionProof,
+  REQUIRED_MFA_POLICY_KEY,
+} from '@tuturuuu/utils/required-mfa-policy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeCliSessionStore } from './cli-session-store.test-support';
 import {
@@ -30,19 +33,29 @@ const POLICY = {
   cliRefreshTtlSeconds: 90 * 86400,
 };
 
-function authUser(appMetadata: Record<string, unknown> = {}) {
+const TOTP = [{ factor_type: 'totp', status: 'verified' }];
+
+function authUser(
+  appMetadata: Record<string, unknown> = {},
+  factors: unknown[] = []
+) {
   return async (userId: string) => ({
     user: {
       app_metadata: appMetadata,
       email: 'User@Example.com',
       email_confirmed_at: '2026-01-01T00:00:00Z',
+      factors,
       id: userId,
     } as never,
   });
 }
 
-function cliTokens(sessionId?: string, userId = USER_ID) {
-  const session = createCliAppSession({ cliSessionId: sessionId, userId });
+function cliTokens(
+  sessionId?: string,
+  userId = USER_ID,
+  mfa?: MfaSessionProof
+) {
+  const session = createCliAppSession({ cliSessionId: sessionId, mfa, userId });
   return { access: session.access.token, refresh: session.refresh.token };
 }
 
@@ -311,6 +324,44 @@ describe('CLI remote login', () => {
     expect(refused.response.status).toBe(403);
     expect(refused.body.code).toBe('MFA_REQUIRED');
     expect(fake.tokens.size).toBe(0);
+  });
+
+  it('asks an account with an authenticator app for a session with the step', async () => {
+    const minter = await registerMinter();
+    deps.readAuthUser = authUser({}, TOTP);
+    const refused = await mint(minter.tokens);
+    expect(refused.response.status).toBe(403);
+    expect(refused.body.code).toBe('MFA_REQUIRED');
+    expect(fake.tokens.size).toBe(0);
+
+    // Without the app the login works; adding one before the exchange stops it.
+    deps.readAuthUser = authUser();
+    const early = await mint(minter.tokens);
+    expect(early.response.status).toBe(200);
+    deps.readAuthUser = authUser({}, TOTP);
+    const exchange = await handleRemoteTokenExchange(
+      exchangeRequest(early.body.token),
+      deps
+    );
+    expect(exchange.status).toBe(403);
+    expect((await exchange.json()).code).toBe('MFA_REQUIRED');
+    const created = [...fake.sessions.values()].find(
+      (session) => session.origin === 'remote'
+    );
+    expect(created?.revokedAt).not.toBeNull();
+
+    const step = {
+      factorId: 'factor',
+      sessionId: 'browser-session',
+      verifiedAt: Math.floor(now / 1000) - 3600,
+    };
+    const minted = await mint(cliTokens(minter.sessionId, USER_ID, step));
+    expect(minted.response.status).toBe(200);
+    const passed = await handleRemoteTokenExchange(
+      exchangeRequest(minted.body.token),
+      deps
+    );
+    expect(passed.status).toBe(200);
   });
 
   it('revokes the new session when the exchange is refused after consume', async () => {

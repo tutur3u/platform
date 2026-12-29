@@ -92,6 +92,56 @@ describe('mounted session refusals keep Web-owned cookies', () => {
     expect(response.headers.getSetCookie()).toEqual([FRESH, DELETED, EXPIRED]);
   });
 
+  it('sends a page load to the second step and back into the mount', () => {
+    const response = mountedSessionFailureResponse(
+      request({ 'sec-fetch-mode': 'navigate' }, '/boards'),
+      'MFA required',
+      refreshed(),
+      '/mind/boards'
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const login = new URL(response.headers.get('location') ?? '');
+    expect(`${login.origin}${login.pathname}`).toBe(
+      'https://tuturuuu.com/login'
+    );
+    expect(login.searchParams.get('mfa')).toBe('totp');
+    expect(login.searchParams.get('returnUrl')).toBe(
+      'https://tuturuuu.com/mind/verify-token?nextUrl=%2Fmind%2Fboards'
+    );
+    expect(response.headers.getSetCookie()).toEqual([FRESH, DELETED, EXPIRED]);
+  });
+
+  it('asks for the step on the shared session at any address', () => {
+    const response = mountedSessionFailureResponse(
+      new NextRequest('https://platform.example.com/mind/boards', {
+        headers: { 'sec-fetch-mode': 'navigate' },
+      }),
+      'MFA required',
+      refreshed(),
+      '/mind/boards'
+    );
+    const login = new URL(response.headers.get('location') ?? '');
+    expect(login.origin).toBe('https://platform.example.com');
+    expect(login.searchParams.get('mfa')).toBe('totp');
+  });
+
+  it('keeps the JSON answer for mounted API and script requests', () => {
+    for (const incoming of [
+      request({ 'sec-fetch-mode': 'navigate' }),
+      request({ 'sec-fetch-mode': 'cors' }, '/boards'),
+    ]) {
+      const response = mountedSessionFailureResponse(
+        incoming,
+        'MFA required',
+        refreshed(),
+        '/mind/boards'
+      );
+      expect(response.status).toBe(403);
+      expect(response.headers.get('location')).toBeNull();
+    }
+  });
+
   it('answers an unauthenticated mount request without any Set-Cookie', async () => {
     const response = mountedSessionFailureResponse(
       request(),

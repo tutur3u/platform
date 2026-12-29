@@ -10,17 +10,17 @@ import {
 } from '@tuturuuu/auth/app-session';
 import { resolveInternalAppSessionPolicy } from '@tuturuuu/auth/app-session-policy';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { getConfirmedAuthEmail } from '@tuturuuu/supabase/next/user';
+import {
+  getConfirmedAuthEmail,
+  type SupabaseUser,
+} from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
 import {
   type AppName,
   getAppDomainMap,
 } from '@tuturuuu/utils/internal-domains';
-import {
-  readRequiredMfaPolicy,
-  satisfiesRequiredMfaPolicy,
-} from '@tuturuuu/utils/required-mfa-policy';
+import { allowsSessionRenewal } from '@tuturuuu/utils/required-mfa-policy';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { consumeRefreshTokenWithGrace } from '@/lib/app-coordination/refresh-replay';
@@ -47,6 +47,8 @@ type RefreshVerificationResult =
         ReturnType<typeof verifyAppSessionRefreshToken>,
         { ok: true }
       >['claims'];
+      /** Null when Auth has no such account. */
+      user: SupabaseUser | null;
     }
   | { kind: 'invalid' }
   | { kind: 'limited' }
@@ -64,6 +66,23 @@ function jsonNoStore(body: unknown, init?: ResponseInit) {
     ...init,
     headers,
   });
+}
+
+/** The account being renewed: null when Auth has none, `unavailable` when Auth
+ * can't be read, which says nothing about the session. */
+async function readRefreshUser(
+  userId: string
+): Promise<SupabaseUser | null | 'unavailable'> {
+  try {
+    const sbAdmin = (await createAdminClient({
+      noCookie: true,
+    })) as TypedSupabaseClient;
+    const { data, error } = await sbAdmin.auth.admin.getUserById(userId);
+    if (error && error.status !== 404) return 'unavailable';
+    return data?.user?.id === userId ? data.user : null;
+  } catch {
+    return 'unavailable';
+  }
 }
 
 async function verifyRefreshToken({
@@ -85,16 +104,19 @@ async function verifyRefreshToken({
     return { kind: 'invalid' };
   }
 
+  let user: SupabaseUser | null = null;
   const consumeResult = await consumeRefreshTokenWithGrace({
-    // Runs before the first use is recorded, so a retry after a failed lookup
-    // is judged afresh and nobody is signed out by it.
+    // Both reads precede consumption so a failed lookup leaves the token usable.
     admit: async () => {
       const check = await checkAppSessionEnd({
         issuedAt: verification.claims.iat,
         userId: verification.claims.sub,
       });
-      if (check === 'live') return 'admit';
-      return check === 'ended' ? 'refuse' : 'unavailable';
+      if (check !== 'live') return check === 'ended' ? 'refuse' : 'unavailable';
+      const read = await readRefreshUser(verification.claims.sub);
+      if (read === 'unavailable') return 'unavailable';
+      user = read;
+      return 'admit';
     },
     keyPrefix: REFRESH_REPLAY_KEY_PREFIX,
     onError: () => console.warn('App-session refresh replay check failed'),
@@ -108,7 +130,7 @@ async function verifyRefreshToken({
   switch (consumeResult) {
     case 'consumed':
     case 'grace':
-      return { kind: 'verified', claims: verification.claims };
+      return { kind: 'verified', claims: verification.claims, user };
     case 'replayed':
     case 'revoked':
       return { kind: 'invalid' };
@@ -216,14 +238,8 @@ async function refreshCrossAppSession(
     }
   }
 
-  const sbAdmin = (await createAdminClient({
-    noCookie: true,
-  })) as TypedSupabaseClient;
-  const { data, error } = await sbAdmin.auth.admin.getUserById(
-    verification.claims.sub
-  );
-
-  if (error || !data.user || data.user.id !== verification.claims.sub) {
+  const { user } = verification;
+  if (!user) {
     return fail(
       'REFRESH_SUBJECT_UNAVAILABLE',
       jsonNoStore(
@@ -233,12 +249,7 @@ async function refreshCrossAppSession(
     );
   }
 
-  if (
-    !satisfiesRequiredMfaPolicy(
-      readRequiredMfaPolicy(data.user.app_metadata),
-      verification.claims.mfa ?? null
-    )
-  ) {
+  if (!allowsSessionRenewal(user, verification.claims.mfa ?? null)) {
     return fail(
       'MFA_REQUIRED',
       jsonNoStore(
@@ -258,7 +269,7 @@ async function refreshCrossAppSession(
   const session = createAppSessionTokenPair(
     {
       aiConsentRequired,
-      email: getConfirmedAuthEmail(data.user),
+      email: getConfirmedAuthEmail(user),
       mfa: verification.claims.mfa,
       targetApp,
       userId: verification.claims.sub,
@@ -279,7 +290,7 @@ async function refreshCrossAppSession(
     appSessionToken: session.access.token,
     internalAppSessionPolicy,
     sessionData: {
-      email: getConfirmedAuthEmail(data.user),
+      email: getConfirmedAuthEmail(user),
       mfa: verification.claims.mfa,
     },
     userId: verification.claims.sub,

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { randomBytes } from 'node:crypto';
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rate-limit';
@@ -61,10 +62,7 @@ export async function deviceMfaRequest(
   if (!input) return publicRegistry(await loadDeviceRegistry(user.id));
   // Bearer clients are stateless: no stored session exists for the SDK to
   // inspect. Pass the token explicitly so it validates the user and reads AAL.
-  const authorization = request.headers.get('authorization');
-  const accessToken = authorization?.startsWith('Bearer ')
-    ? authorization.slice(7).trim()
-    : undefined;
+  const accessToken = readBearerToken(request.headers) ?? undefined;
   const { data: assurance, error: assuranceError } =
     await client.auth.mfa.getAuthenticatorAssuranceLevel(accessToken);
   if (
