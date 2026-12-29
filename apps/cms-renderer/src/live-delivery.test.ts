@@ -44,6 +44,20 @@ const payload = (item: unknown) => ({
 });
 
 describe('live delivery adapter', () => {
+  it('refuses a redirected delivery snapshot', async () => {
+    const modes: (RequestRedirect | undefined)[] = [];
+    const result = await loadPublishedPage({
+      origin: 'https://live-api.invalid',
+      workspaceId,
+      path: '/en/about',
+      fetch: async (_, init) => {
+        modes.push(init?.redirect);
+        return Response.redirect('https://elsewhere.invalid', 307);
+      },
+    });
+    expect(result.kind).toBe('unavailable');
+    expect(modes).toEqual(['manual']);
+  });
   it('maps the service-read snapshot and full-path SEO without requesting previews', async () => {
     const test = read(payload(entry));
     expect(await test.result).toMatchObject({

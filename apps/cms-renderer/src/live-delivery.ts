@@ -87,7 +87,7 @@ export async function loadPublishedPage({
     const memo = readDeliveryMemo<Payload>(memoKey);
     const response = await fetcher(endpoint, {
       signal: AbortSignal.timeout(5000),
-      redirect: 'error',
+      redirect: 'manual',
       ...(memo ? { headers: { 'If-None-Match': memo.etag } } : {}),
     });
     if (response.status === 409) return { kind: 'unbound' };
