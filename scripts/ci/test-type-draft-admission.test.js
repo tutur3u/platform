@@ -75,24 +75,32 @@ for (const [file, label, reason] of [
     assert.ok(triggers.includes('synchronize'));
     assert.ok(triggers.includes('reopened'));
     assert.match(job.if, /always\(\)/u);
-    for (const event_name of [
-      'pull_request',
-      'merge_group',
-      'push',
-      'workflow_dispatch',
+    for (const [event_name, ref, action, draft, candidate] of [
+      ['push', 'refs/heads/main', '', false, false],
+      ['push', 'refs/heads/land/example', '', false, true],
+      ['pull_request', '', 'synchronize', true, false],
+      ['pull_request', '', 'converted_to_draft', true, false],
+      ['pull_request', '', 'synchronize', false, true],
+      ['pull_request', '', 'ready_for_review', false, true],
+      ['merge_group', '', 'checks_requested', false, true],
+      ['workflow_dispatch', 'refs/heads/main', '', false, false],
     ]) {
       const github = {
         event_name,
-        event: { pull_request: { draft: false, labels: [] } },
+        ref,
+        event: { action, pull_request: { draft, labels: [] } },
       };
-      const candidate = ['pull_request', 'merge_group'].includes(event_name);
-      assert.equal(
-        evaluateExpression(job.if, { github, cancelled: () => true }),
-        candidate
-      );
+      const required = 'Queue verdict: ' + label;
+      const runs = evaluateExpression(job.if, { github, cancelled: () => true });
+      assert.equal(runs, candidate);
+      // A skipped job can expose its literal name instead of evaluating it.
+      const displayed = runs
+        ? evaluateExpression(job.name, { github })
+        : job.name;
+      assert.equal(displayed === required, candidate);
       assert.equal(
         evaluateExpression(job.name, { github }),
-        (candidate ? 'Queue verdict: ' : 'No candidate: ') + label
+        candidate ? required : 'No candidate: ' + label
       );
     }
     const needs = Object.fromEntries(
@@ -221,3 +229,11 @@ for (const [file, label, trusted, untrusted] of [
     }
   });
 }
+
+test('skipped unit shards have a literal name and one numeric matrix axis', () => {
+  const { jobs } = readWorkflow('turbo-unit-tests.yaml', { raw: true });
+  for (const id of ['test-shards', 'test-shards-pr']) {
+    assert.equal(jobs[id].name, 'Unit test shard');
+    assert.deepEqual(jobs[id].strategy.matrix, { shard: [0, 1, 2, 3] });
+  }
+});
