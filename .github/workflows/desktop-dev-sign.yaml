@@ -74,6 +74,7 @@ jobs:
         with:
           path: tools
           sparse-checkout: |
+            .github/workflows
             scripts
             apps/desktop/app/packaging
           persist-credentials: false

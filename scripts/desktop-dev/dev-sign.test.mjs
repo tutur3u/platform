@@ -466,6 +466,11 @@ test('the workflow keeps the reviewed commit away from the credentials', () => {
     assert.doesNotMatch(job, /secrets\.|environment:/u);
   }
   assert.doesNotMatch(build, /GH_TOKEN|github\.token|cache@|turbo/iu);
+  // These tests run there, and they read the workflows.
+  assert.match(
+    build,
+    /path: tools\n +sparse-checkout: \|\n +\.github\/workflows\n/u
+  );
   // Main alone, and nothing of the commit but the finished app.
   assert.doesNotMatch(sign, /ref:|inputs\.source_sha|bun |npm |make\.mjs/u);
   assert.match(sign, /environment: desktop-beta/u);
