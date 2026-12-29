@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { InternalApiError } from '../client';
-import { listPlatformJobs, resumePlatformJob } from './platform-jobs';
+import {
+  listPlatformJobs,
+  pausePlatformJob,
+  resumePlatformJob,
+} from './platform-jobs';
 
 function options(body: unknown, init?: ResponseInit) {
   const fetchMock = vi.fn(async () => Response.json(body, init));
@@ -22,18 +26,21 @@ it('reads the jobs without a cache', async () => {
   );
 });
 
-it('sends a resume once, also when the answer names a wait', async () => {
+it.each([
+  ['pause', pausePlatformJob],
+  ['resume', resumePlatformJob],
+] as const)('sends a %s once, also when told to wait', async (verb, send) => {
   const { fetchMock, options: client } = options(
     { error: 'unavailable' },
     { headers: { 'retry-after': '1' }, status: 503 }
   );
-  await expect(resumePlatformJob('job-a', client)).rejects.toMatchObject({
+  await expect(send('job-a', client)).rejects.toMatchObject({
     message: 'unavailable',
     status: 503,
   });
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(fetchMock).toHaveBeenCalledWith(
-    'https://web.test/api/v1/cron-control/jobs/job-a/resume',
+    `https://web.test/api/v1/cron-control/jobs/job-a/${verb}`,
     expect.objectContaining({ method: 'POST' })
   );
 });

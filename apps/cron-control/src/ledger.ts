@@ -79,8 +79,13 @@ export interface Ledger {
   resume(jobId: string): Promise<JobState>;
   resumeIf(
     jobId: string,
-    stopReason: string
+    stopReason: string,
+    now?: number
   ): Promise<{ resumed: boolean; state: JobState }>;
+  stopIfActive(
+    jobId: string,
+    reason: string
+  ): Promise<{ stopped: boolean; state: JobState }>;
   status(): Promise<Record<string, JobState>>;
   stop(jobId: string, reason: string): Promise<JobState>;
 }
@@ -221,6 +226,14 @@ export class LedgerCore {
     return next;
   }
 
+  // Stops only a job that is not stopped yet, in the same storage step as the
+  // check, so an earlier stop keeps its own reason.
+  stopIfActive(jobId: string, reason: string) {
+    const state = this.#read(jobId);
+    if (state.stopped) return { state, stopped: false };
+    return { state: this.stop(jobId, reason), stopped: true };
+  }
+
   // A new generation fences out completions and retries from before the stop.
   resume(jobId: string): JobState {
     const state = this.#read(jobId);
@@ -238,10 +251,16 @@ export class LedgerCore {
 
   // Resumes only a job stopped for `stopReason`, in the same storage step as
   // the check, so a different stop (an operator's) landing first wins and a
-  // second concurrent caller changes nothing.
-  resumeIf(jobId: string, stopReason: string) {
+  // second concurrent caller changes nothing. With `now`, a run whose lease is
+  // still live also refuses it: a resume clears the lease, so the next slot
+  // would run beside it.
+  resumeIf(jobId: string, stopReason: string, now?: number) {
     const state = this.#read(jobId);
-    if (!state.stopped || state.stopReason !== stopReason)
+    if (
+      !state.stopped ||
+      state.stopReason !== stopReason ||
+      (now !== undefined && state.leaseUntil > now)
+    )
       return { resumed: false, state };
     return { resumed: true, state: this.resume(jobId) };
   }
@@ -365,7 +384,9 @@ export function localLedger(core: LedgerCore): Ledger {
     claim: async (input) => core.claim(input),
     complete: async (input) => core.complete(input),
     resume: async (jobId) => core.resume(jobId),
-    resumeIf: async (jobId, stopReason) => core.resumeIf(jobId, stopReason),
+    resumeIf: async (jobId, stopReason, now) =>
+      core.resumeIf(jobId, stopReason, now),
+    stopIfActive: async (jobId, reason) => core.stopIfActive(jobId, reason),
     status: async () => core.status(),
     stop: async (jobId, reason) => core.stop(jobId, reason),
   };

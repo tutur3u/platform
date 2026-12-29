@@ -6,9 +6,9 @@ import { z } from 'zod';
 /**
  * Owner relay to Cron Control, which has no public ingress. Web's api-core
  * Worker reaches it through the CRON_CONTROL service binding and sends
- * CRON_CONTROL_RELAY_TOKEN, a bearer that only lists jobs and resumes an
- * enabled job its own failure budget stopped. Web never holds Cron Control's
- * operator token, and there is no HTTPS-origin fallback.
+ * CRON_CONTROL_RELAY_TOKEN, a bearer that lists jobs, pauses an enabled job and
+ * resumes one that a pause or its own failure budget stopped. Web never holds
+ * Cron Control's operator token, and there is no HTTPS-origin fallback.
  */
 export interface CronControlBinding {
   fetch: typeof fetch;
@@ -53,7 +53,12 @@ const jobsSchema = z.object({
 const resumeSchema = z.union([
   z.object({
     id: z.string().regex(CRON_JOB_ID),
-    result: z.enum(['resumed', 'operator_stopped', 'not_stopped']),
+    result: z.enum([
+      'resumed',
+      'operator_stopped',
+      'not_stopped',
+      'still_running',
+    ]),
     state: stateSchema,
   }),
   z.object({
@@ -62,8 +67,21 @@ const resumeSchema = z.union([
   }),
 ]);
 
+const pauseSchema = z.union([
+  z.object({
+    id: z.string().regex(CRON_JOB_ID),
+    result: z.enum(['paused', 'already_stopped']),
+    state: stateSchema,
+  }),
+  z.object({
+    id: z.string().regex(CRON_JOB_ID),
+    result: z.enum(['disabled', 'not_pausable']),
+  }),
+]);
+
 export type CronJobsListing = z.infer<typeof jobsSchema>;
 export type CronResumeResult = z.infer<typeof resumeSchema>;
+export type CronPauseResult = z.infer<typeof pauseSchema>;
 
 export type CronRelayOutcome<T> =
   | { ok: true; status: number; body: T }
@@ -188,6 +206,28 @@ export async function resumeCronJob(
   return outcome.ok &&
     (outcome.body.id !== id ||
       (outcome.body.result === 'resumed') !== (outcome.status === 200))
+    ? { ok: false, status: 502, error: 'failed' }
+    : outcome;
+}
+
+export async function pauseCronJob(
+  env: CronRelayEnv,
+  binding: CronControlBinding | null,
+  id: string
+): Promise<CronRelayOutcome<CronPauseResult>> {
+  if (!CRON_JOB_ID.test(id))
+    return { ok: false, status: 404, error: 'not_found' };
+  const outcome = await relay(
+    env,
+    binding,
+    'POST',
+    `/control/jobs/${id}/stop`,
+    pauseSchema,
+    [200, 409]
+  );
+  return outcome.ok &&
+    (outcome.body.id !== id ||
+      (outcome.body.result === 'paused') !== (outcome.status === 200))
     ? { ok: false, status: 502, error: 'failed' }
     : outcome;
 }

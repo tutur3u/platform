@@ -5,8 +5,10 @@ import { InternalApiError } from '@tuturuuu/internal-api/client';
 import {
   listPlatformJobs,
   PLATFORM_JOB_FAILURE_STOP,
+  PLATFORM_JOB_PAUSE,
   PLATFORM_JOBS_ON_HOLD,
   type PlatformJob,
+  pausePlatformJob,
   resumePlatformJob,
 } from '@tuturuuu/internal-api/infrastructure';
 import { Badge } from '@tuturuuu/ui/badge';
@@ -25,11 +27,14 @@ import { useState } from 'react';
 import { Reauthenticate } from '@/app/[locale]/(auth)/sso/consent/reauthenticate';
 
 const QUERY_KEY = ['platform-jobs'] as const;
+// Stopping it also closes a database fence, so Cron Control refuses a pause.
+const NOT_PAUSABLE = 'tasks-recurrence-generation';
 
 const STATUS_BADGES = {
   stopped: 'error',
   failed: 'error',
   held: 'warning',
+  paused: 'warning',
   degraded: 'warning',
   ok: 'success',
   waiting: 'outline',
@@ -37,11 +42,14 @@ const STATUS_BADGES = {
 } as const;
 type Status = keyof typeof STATUS_BADGES;
 const STATUS_ORDER = Object.keys(STATUS_BADGES) as Status[];
+type Change = { action: 'pause' | 'resume'; id: string; paused: boolean };
 
 function statusOf({ enabled, state }: PlatformJob): Status {
   if (!enabled) return 'off';
-  if (state.stopped)
-    return state.stopReason === PLATFORM_JOB_FAILURE_STOP ? 'stopped' : 'held';
+  if (state.stopped) {
+    if (state.stopReason === PLATFORM_JOB_FAILURE_STOP) return 'stopped';
+    return state.stopReason === PLATFORM_JOB_PAUSE ? 'paused' : 'held';
+  }
   // Resuming clears the count but keeps the last outcome.
   if (state.consecutiveFailures > 0) return 'failed';
   if (state.lastOutcome === 'ok' || state.lastOutcome === 'degraded')
@@ -49,17 +57,29 @@ function statusOf({ enabled, state }: PlatformJob): Status {
   return 'waiting';
 }
 
+function actionFor(status: Status): Change['action'] | null {
+  if (status === 'stopped' || status === 'paused') return 'resume';
+  return status === 'off' || status === 'held' ? null : 'pause';
+}
+
+// Why the server would refuse the change that the state would allow.
+function refusalFor(id: string, action: Change['action'] | null) {
+  if (action === 'resume' && PLATFORM_JOBS_ON_HOLD.includes(id))
+    return 'on_hold';
+  return action === 'pause' && id === NOT_PAUSABLE ? 'not_pausable' : null;
+}
+
 const needsCode = (error: Error | null) =>
   error instanceof InternalApiError && error.message === 'mfa_required';
 
-function resumeErrorKey(error: Error) {
+function changeErrorKey(error: Error) {
   if (needsCode(error)) return 'code_needed';
   const status = error instanceof InternalApiError ? error.status : 0;
   if (status === 401) return 'signed_out';
   if (status === 403) return 'not_allowed';
   if (status === 404 || status === 409) return 'not_changed';
   if (status === 429) return 'too_many';
-  // The answer was lost or refused behind Web: the job may have resumed.
+  // The answer was lost or refused behind Web: the job may have changed.
   return 'uncertain';
 }
 
@@ -71,26 +91,32 @@ export function PlatformJobs() {
   const t = useTranslations('ws-cron.platform_jobs');
   const format = useFormatter();
   const cache = useQueryClient();
-  const [confirming, setConfirming] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<Change | null>(null);
+  // Apart from the change, so its texts stay while the dialog fades out.
+  const [asking, setAsking] = useState(false);
   const jobs = useQuery({
     queryKey: QUERY_KEY,
     queryFn: ({ signal }) => listPlatformJobs({ signal }),
     retry: false,
   });
-  const resume = useMutation({
-    mutationFn: (id: string) => resumePlatformJob(id),
+  const change = useMutation({
+    mutationFn: async ({ action, id }: Change) => {
+      if (action === 'pause') await pausePlatformJob(id);
+      else await resumePlatformJob(id);
+    },
     // Without a connection it fails at once and is never sent later.
     networkMode: 'always',
     retry: false,
     // After any answer, also a lost one, the list shows what is true now.
     onSettled: () => {
-      setConfirming(null);
+      setAsking(false);
       void cache.invalidateQueries({ queryKey: QUERY_KEY });
     },
   });
-  const ask = (id: string) => {
-    resume.reset();
-    setConfirming(id);
+  const ask = (next: Change) => {
+    change.reset();
+    setConfirming(next);
+    setAsking(true);
   };
   const time = (value: string) =>
     format.dateTime(new Date(value), {
@@ -99,17 +125,19 @@ export function PlatformJobs() {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     });
   const rows = (jobs.data ?? [])
-    .map((job) => ({
-      job,
-      onHold: PLATFORM_JOBS_ON_HOLD.includes(job.id),
-      status: statusOf(job),
-    }))
+    .map((job) => {
+      const status = statusOf(job);
+      const action = actionFor(status);
+      return { action, job, refusal: refusalFor(job.id, action), status };
+    })
     .sort(
       (a, b) =>
         STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
         a.job.id.localeCompare(b.job.id)
     );
-  const verifying = needsCode(resume.error) || needsCode(jobs.error);
+  const verifying = needsCode(change.error) || needsCode(jobs.error);
+  const pausing = confirming?.action === 'pause';
+  const confirmJob = { job: confirming?.id ?? '' };
 
   return (
     <section aria-labelledby="platform-jobs" className="mt-8 space-y-4">
@@ -121,7 +149,7 @@ export function PlatformJobs() {
           <p className="text-muted-foreground text-sm">{t('description')}</p>
         </div>
         <Button
-          disabled={jobs.isFetching || resume.isPending}
+          disabled={jobs.isFetching || change.isPending}
           onClick={() => void jobs.refetch()}
           size="sm"
           variant="outline"
@@ -130,14 +158,16 @@ export function PlatformJobs() {
         </Button>
       </div>
 
-      {resume.isSuccess && (
+      {change.isSuccess && (
         <p role="status" className="text-sm">
-          {t('resumed', { job: resume.variables })}
+          {t(change.variables.action === 'pause' ? 'paused' : 'resumed', {
+            job: change.variables.id,
+          })}
         </p>
       )}
-      {resume.isError && (
+      {change.isError && (
         <p role="alert" className="text-destructive text-sm">
-          {t(resumeErrorKey(resume.error))}
+          {t(changeErrorKey(change.error))}
         </p>
       )}
       {jobs.isError && (
@@ -150,8 +180,8 @@ export function PlatformJobs() {
           <Reauthenticate
             loginPath={`/login?nextUrl=${encodeURIComponent(window.location.pathname)}`}
             onVerified={() => {
-              if (needsCode(resume.error) && resume.variables)
-                ask(resume.variables);
+              if (needsCode(change.error) && change.variables)
+                ask(change.variables);
               void jobs.refetch();
             }}
           />
@@ -165,7 +195,7 @@ export function PlatformJobs() {
       ) : (
         rows.length > 0 && (
           <ul className="divide-y rounded-lg border">
-            {rows.map(({ job, onHold, status }) => (
+            {rows.map(({ action, job, refusal, status }) => (
               <li
                 className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
                 key={job.id}
@@ -179,9 +209,13 @@ export function PlatformJobs() {
                     {job.state.consecutiveFailures > 0 &&
                       ` · ${t('failures', { count: job.state.consecutiveFailures })}`}
                   </p>
-                  {onHold && status === 'stopped' && (
-                    <p className="text-sm" id={`${job.id}-hold`}>
-                      {t('on_hold')}
+                  {status === 'paused' &&
+                    job.state.leaseUntil > jobs.dataUpdatedAt && (
+                      <p className="text-sm">{t('still_running')}</p>
+                    )}
+                  {refusal && (
+                    <p className="text-sm" id={`${job.id}-refusal`}>
+                      {t(refusal)}
                     </p>
                   )}
                 </div>
@@ -189,21 +223,27 @@ export function PlatformJobs() {
                   <Badge variant={STATUS_BADGES[status]}>
                     {t(`status_${status}`)}
                   </Badge>
-                  {status === 'stopped' && (
+                  {action && (
                     <Button
-                      aria-describedby={onHold ? `${job.id}-hold` : undefined}
-                      aria-label={t('resume_job', { job: job.id })}
-                      // Only a current list offers a resume.
+                      aria-describedby={
+                        refusal ? `${job.id}-refusal` : undefined
+                      }
+                      aria-label={t(`${action}_job`, { job: job.id })}
+                      // Only a list that is known to be current offers a change.
                       disabled={
-                        onHold ||
-                        resume.isPending ||
+                        refusal !== null ||
+                        change.isPending ||
                         jobs.isFetching ||
+                        jobs.isPaused ||
                         jobs.isError
                       }
-                      onClick={() => ask(job.id)}
+                      onClick={() =>
+                        ask({ action, id: job.id, paused: status === 'paused' })
+                      }
                       size="sm"
+                      variant={action === 'pause' ? 'outline' : 'default'}
                     >
-                      {t('resume')}
+                      {t(action)}
                     </Button>
                   )}
                 </div>
@@ -215,32 +255,41 @@ export function PlatformJobs() {
 
       <Dialog
         onOpenChange={(open) => {
-          if (!open && !resume.isPending) setConfirming(null);
+          if (!open && !change.isPending) setAsking(false);
         }}
-        open={confirming !== null}
+        open={asking}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('confirm_title')}</DialogTitle>
+            <DialogTitle>
+              {t(pausing ? 'confirm_pause_title' : 'confirm_title')}
+            </DialogTitle>
             <DialogDescription>
-              {t('confirm_description', { job: confirming ?? '' })}
+              {pausing
+                ? t('confirm_pause_description', confirmJob)
+                : t(
+                    confirming?.paused
+                      ? 'confirm_resume_paused'
+                      : 'confirm_description',
+                    confirmJob
+                  )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
-              disabled={resume.isPending}
-              onClick={() => setConfirming(null)}
+              disabled={change.isPending}
+              onClick={() => setAsking(false)}
               variant="outline"
             >
               {t('cancel')}
             </Button>
             <Button
-              disabled={resume.isPending}
+              disabled={change.isPending}
               onClick={() => {
-                if (confirming) resume.mutate(confirming);
+                if (confirming) change.mutate(confirming);
               }}
             >
-              {t('resume')}
+              {t(pausing ? 'pause' : 'resume')}
             </Button>
           </DialogFooter>
         </DialogContent>
