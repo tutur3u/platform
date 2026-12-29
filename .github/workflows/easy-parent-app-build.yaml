@@ -404,7 +404,10 @@ jobs:
   # repository's scripts with Java or Apple's tools. Each sees one key, and only
   # in the step that signs.
   sign-android:
-    if: github.event_name == 'workflow_dispatch' && inputs.platform == 'android'
+    # File-only builds skip the Apple dependencies of compile-android.
+    if: >-
+      !cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && inputs.platform == 'android'
     name: Sign Android
     needs: [admit, compile-android]
     runs-on: ubuntu-latest
@@ -522,6 +525,9 @@ jobs:
   # Checks the finished file on a fresh runner without any key. Only a file from
   # these jobs is meant for a store.
   check-android:
+    if: >-
+      !cancelled() && needs.sign-android.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && inputs.platform == 'android'
     name: Check the signed Android bundle
     needs: [sign-android]
     runs-on: ubuntu-latest

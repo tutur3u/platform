@@ -239,7 +239,9 @@ function problems({ jobs, ...shared }) {
   );
   rule(
     jobs['sign-android'].if ===
-      "github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+      "!cancelled() && needs.admit.result == 'success' && needs.compile-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
+      jobs['check-android'].if ===
+        "!cancelled() && needs.sign-android.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.platform == 'android'" &&
       jobs['sign-ios'].if ===
         TRAIN +
           " || (github.event_name == 'workflow_dispatch' && inputs.platform == 'ios' && github.ref == 'refs/heads/main' && github.repository == 'tutur3u/platform')" &&
@@ -470,6 +472,14 @@ for (const [rule, change] of [
   ],
   ['no automatic store signing', ({ jobs }) => delete jobs['sign-ios'].if],
   ['no automatic store signing', ({ jobs }) => (jobs['google-beta'].if = true)],
+  ['no automatic store signing', ({ jobs }) => delete jobs['check-android'].if],
+  [
+    'no automatic store signing',
+    ({ jobs }) => {
+      jobs['sign-android'].if =
+        "github.event_name == 'workflow_dispatch' && inputs.platform == 'android'";
+    },
+  ],
   ['no automatic store signing', ({ jobs }) => delete jobs['sign-android'].if],
   [
     'no input chooses the app',
