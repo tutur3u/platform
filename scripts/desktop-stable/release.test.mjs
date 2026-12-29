@@ -16,12 +16,18 @@ import {
   requestFrom,
   SUCCESSOR,
 } from './contract.mjs';
-import { assertPin, engine } from './engine-pin.mjs';
+import { assertPin, engine, encrypted } from './engine-pin.mjs';
 import { assertArchive, assertList, sha256 } from './inspect.mjs';
 import { assertFeedIn } from './older.mjs';
 import { APP_TREE } from './source-pin.mjs';
 import { receiptFrom } from './receipt.mjs';
-import { assertFile, checkRecipient, pathsIn, withAge } from './transport.mjs';
+import {
+  assertFile,
+  fetchStableEngine,
+  checkRecipient,
+  pathsIn,
+  withAge,
+} from './transport.mjs';
 
 const env = {
   RELEASE_CHANNEL: 'stable',
@@ -138,6 +144,14 @@ test('the older app has to look where the release will be', () => {
 
 test('a pin of the engine without one of its fields is refused', () => {
   assert.doesNotThrow(() => assertPin());
+  for (const field of ['size', 'sha256'])
+    assert.throws(
+      () => assertPin(engine, { ...encrypted, [field]: null }),
+      /pin/u
+    );
+  assert.throws(() => assertPin(engine, engine), /pin/u);
+  assert.throws(() => assertPin({ ...engine, lumenFormat: '24' }), /pin/u);
+  assert.throws(() => assertPin({ ...engine, name: '0.7.1' }), /pin/u);
   for (const field of ['size', 'sha256', 'lumenFormat', 'name', 'commit'])
     assert.throws(() => assertPin({ ...engine, [field]: undefined }), /pin/u);
 });
@@ -292,4 +306,40 @@ test('a receipt needs every check and allows no publishing', () => {
     'SUCCESSOR_SEALED_SHA256',
   ])
     assert.throws(() => receiptFrom({ ...given, [name]: '' }), /checksum/u);
+});
+
+test('only the pinned Stable download is accepted', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'stable-engine-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const url = 'https://example.invalid/stable';
+  const pin = { size: 3, sha256: sha256('abc') };
+  let downloads = 0;
+  const get = (address, body = 'abc', status = 200) =>
+    fetchStableEngine(
+      { STABLE_ENGINE_URL: address, CANARY_ENGINE_URL: url },
+      join(folder, String(downloads)),
+      async (target, options) => {
+        downloads++;
+        assert.equal(target.href, url);
+        assert.equal(options.redirect, 'error');
+        return new Response(body, { status });
+      },
+      pin
+    );
+  for (const bad of [
+    undefined,
+    '',
+    '   ',
+    'invalid',
+    'http://example.invalid',
+    url + '#part',
+  ])
+    await assert.rejects(get(bad));
+  assert.equal(downloads, 0);
+  await assert.rejects(get(url, 'abc', 302), /unavailable/u);
+  await assert.rejects(get(url, 'ab'), /size/u);
+  await assert.rejects(get(url, 'abcd'), /too large/u);
+  await assert.rejects(get(url, 'xyz'), /another/u);
+  await get(url);
+  assert.equal(downloads, 5);
 });

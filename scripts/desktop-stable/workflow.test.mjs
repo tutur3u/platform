@@ -124,6 +124,19 @@ test('it writes nothing but the deletion and pins every action', () => {
 });
 
 test('each secret has one place', () => {
+  assert.doesNotMatch(
+    workflow,
+    /CANARY_ENGINE_URL|desktop-canary\/ci-transport\.mjs engine/u
+  );
+  const download = steps('sign')[at('sign', 'secrets.STABLE_ENGINE_URL')];
+  assert.ok(
+    download.includes('STABLE_ENGINE_URL: ${{ secrets.STABLE_ENGINE_URL }}')
+  );
+  assert.ok(
+    download.includes(
+      'run: node tools/scripts/desktop-stable/transport.mjs engine'
+    )
+  );
   const places = Object.keys(jobs).flatMap((job) =>
     steps(job).flatMap((step) =>
       [...step.matchAll(/secrets\.(\w+)/gu)].map(
@@ -132,7 +145,7 @@ test('each secret has one place', () => {
     )
   );
   assert.deepEqual(places, [
-    'sign: CANARY_ENGINE_URL',
+    'sign: STABLE_ENGINE_URL',
     'sign: CANARY_SIGNING_AGE_KEY',
     'sign: MACOS_DEVELOPER_ID_PROFILE_B64',
     'sign: MACOS_CERTIFICATE_P12_B64',
