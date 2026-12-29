@@ -530,3 +530,114 @@ test('one variable controls the strict path, and only the listed workflows read 
     !key('unit-tests-0', { TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY: 'types' })
   );
 });
+
+test('results saved and signed on main reach a pull request with other code', (t) => {
+  const { cwd, commit, digests } = repository(t);
+  commit({ '.gitignore': '.turbo\nrun\n' });
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const turbo = path.join(cwd, '.turbo');
+  const bin = path.join(cwd, 'run');
+  for (const dir of [turbo + '/cache', turbo + '/incoming', bin])
+    fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(bin + '/bun', '#!/bin/sh\necho 1.5.0\n', { mode: 0o755 });
+  const repo = { full_name: 'tutur3u/platform' };
+  fs.writeFileSync(
+    bin + '/event.json',
+    JSON.stringify({
+      repository: repo,
+      pull_request: {
+        number: 7,
+        head: { repo },
+        base: { repo, ref: 'main' },
+        user: { login: 'author' },
+      },
+    })
+  );
+  const run = (script, phase, changes = {}) => {
+    fs.writeFileSync(bin + '/result', '');
+    execFileSync(process.execPath, [path.join(__dirname, script)], {
+      cwd,
+      env: {
+        PATH: bin + path.delimiter + process.env.PATH,
+        GITHUB_REPOSITORY: repo.full_name,
+        GITHUB_ACTOR: 'author',
+        GITHUB_TRIGGERING_ACTOR: 'author',
+        GITHUB_REF: 'refs/heads/main',
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_SHA: 'a'.repeat(40),
+        GITHUB_WORKFLOW_SHA: 'a'.repeat(40),
+        GITHUB_EVENT_PATH: bin + '/event.json',
+        GITHUB_OUTPUT: bin + '/result',
+        RUNNER_TEMP: bin,
+        ImageOS: 'image',
+        ImageVersion: '1',
+        SNAPSHOT_PUBLIC_KEY: publicKey.export({ format: 'pem', type: 'spki' }),
+        SNAPSHOT_FAMILY: 'type-check',
+        SNAPSHOT_PHASE: phase,
+        ...changes,
+      },
+    });
+    return fs.readFileSync(bin + '/result', 'utf8');
+  };
+  const { digests: found } = digests({
+    node: process.version,
+    bun: '1.5.0',
+    platform: process.platform,
+    arch: process.arch,
+    image: 'image/1',
+  });
+  const tasks = {};
+  for (const [letter, workspace] of [
+    ['a', 'apps/app'],
+    ['b', 'packages/other'],
+  ]) {
+    const hash = letter.repeat(16);
+    const file = path.join(turbo, 'cache', hash);
+    const log = workspace + '/.turbo/turbo-type-check.log';
+    fs.writeFileSync(file + '.tar.zst', archive(log));
+    fs.writeFileSync(file + '-meta.json', '{}');
+    tasks[hash] = { workspace, digest: found.get(workspace).digest };
+  }
+  // Main restores nothing, and saves nothing before the audit has run.
+  const cache = path.join(turbo, 'cache');
+  fs.renameSync(cache, cache + '-new');
+  run('turbo-snapshot-task.js', 'restore');
+  assert.equal(fs.existsSync(cache), false);
+  fs.renameSync(cache + '-new', cache);
+  assert.equal(run('turbo-snapshot-task.js', 'save'), '');
+  fs.writeFileSync(turbo + '/strict-tasks.json', JSON.stringify(tasks));
+  assert.equal(run('turbo-snapshot-task.js', 'save'), 'ready=true\n');
+  fs.renameSync(turbo + '/snapshot-main', turbo + '/candidate-type-check');
+  assert.equal(
+    run('turbo-snapshot.js', 'publish', {
+      SNAPSHOT_SIGNING_KEY: privateKey.export({ format: 'pem', type: 'pkcs8' }),
+    }),
+    'ready=true\n'
+  );
+  fs.renameSync(
+    turbo + '/snapshot-main/snapshot.json',
+    turbo + '/incoming/snapshot.json'
+  );
+  commit({ 'apps/app/src/main.ts': 'export {}' });
+  const restored = (script, attempt, changes) => {
+    fs.rmSync(cache, { recursive: true, force: true });
+    fs.rmSync(turbo + '/snapshot-main', { recursive: true, force: true });
+    run(script, 'restore', { GITHUB_RUN_ATTEMPT: attempt, ...changes });
+    return fs.existsSync(cache) ? fs.readdirSync(cache).sort() : [];
+  };
+  const pr = {
+    GITHUB_REF: 'refs/pull/7/merge',
+    GITHUB_EVENT_NAME: 'pull_request',
+  };
+  const b = 'b'.repeat(16);
+  assert.deepEqual(restored('turbo-snapshot-task.js', '2', pr), [
+    b + '-meta.json',
+    b + '.tar.zst',
+  ]);
+  // Another image, no key, or an entry point without strict digests: nothing.
+  const other = { ...pr, ImageVersion: '2' };
+  assert.deepEqual(restored('turbo-snapshot-task.js', '3', other), []);
+  const off = { ...pr, SNAPSHOT_PUBLIC_KEY: 'off' };
+  assert.deepEqual(restored('turbo-snapshot-task.js', '4', off), []);
+  assert.deepEqual(restored('turbo-snapshot.js', '5', pr), []);
+});

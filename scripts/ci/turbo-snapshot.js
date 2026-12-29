@@ -8,6 +8,8 @@ const entry = /^([0-9a-f]{16})(\.tar\.zst|-meta\.json|-manifest\.json)$/;
 const MiB = 1024 * 1024;
 // Bump when the meaning of the signed body changes. Readers accept one version.
 const version = 3;
+// Written on main by the audit: the results that may be stored.
+const strictTasks = path.join('.turbo', 'strict-tasks.json');
 // A signed result is reusable for this long at most.
 const lifetimeMs = 72 * 60 * 60 * 1000;
 // Tolerated clock difference between the signing and the restoring runner.
@@ -330,6 +332,8 @@ module.exports = {
   codeDigest,
   replaceDirectory,
   version,
+  strictTasks,
+  main,
 };
 
 // Only pull requests read across trees. The queue still needs the same tree,
@@ -341,15 +345,9 @@ function readable(scope, family) {
   return ['main', scope];
 }
 
-function strictDigestsHere() {
-  const {
-    strictDigests,
-    currentToolchain,
-  } = require('./turbo-snapshot-strict');
-  return strictDigests({ toolchain: currentToolchain() }).digests;
-}
-
-function run(env) {
+// `strictDigests` returns the digests of this checkout. Jobs that only sign or
+// move results do not pass it, and without it the identical tree rule applies.
+function run(env, strictDigests) {
   const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const scope = policy(env, event);
   const family = env.SNAPSHOT_FAMILY;
@@ -419,7 +417,7 @@ function run(env) {
             publicKey,
             skip: main,
             code: codeDigest(),
-            digests: strict ? strictDigestsHere() : undefined,
+            digests: strict ? strictDigests?.() : undefined,
           });
           for (const hash of result) {
             if (area === 'main') main.add(hash);
@@ -480,9 +478,8 @@ function run(env) {
       if (scope === 'queue') return;
       let tasks;
       if (scope === 'main' && family === 'type-check') {
-        const { output: listed } = require('./turbo-snapshot-audit');
-        if (!fs.existsSync(listed)) return;
-        tasks = JSON.parse(readSnapshotFile(listed, MiB).toString('utf8'));
+        if (!fs.existsSync(strictTasks)) return;
+        tasks = JSON.parse(readSnapshotFile(strictTasks, MiB).toString('utf8'));
       }
       const saved = JSON.parse(fs.readFileSync(receipt, 'utf8'));
       const previous = new Set(saved.all);
@@ -524,10 +521,12 @@ function run(env) {
   }
 }
 
-if (require.main === module) {
-  Promise.resolve()
-    .then(() => run(process.env))
+function main(strictDigests) {
+  return Promise.resolve()
+    .then(() => run(process.env, strictDigests))
     .catch(() =>
       console.warn('Turbo snapshot unavailable. Continuing with local tasks.')
     );
 }
+
+if (require.main === module) main();

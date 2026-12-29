@@ -40,7 +40,7 @@ runs:
         SNAPSHOT_PUBLIC_KEY: ${{ inputs.family == 'type-check' && (vars.TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY || 'off') || vars.TURBO_SNAPSHOT_PUBLIC_KEY }}
         SNAPSHOT_FAMILY: ${{ inputs.family }}
         SNAPSHOT_PHASE: ${{ inputs.phase }}
-      run: node scripts/ci/turbo-snapshot.js
+      run: node scripts/ci/turbo-snapshot-task.js
     - name: Stage new main results for the isolated signing job
       if: inputs.phase == 'save' && steps.plan.outputs.scope == 'main' && steps.snapshot.outputs.ready == 'true'
       continue-on-error: true

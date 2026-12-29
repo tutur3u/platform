@@ -19,7 +19,7 @@ const irrelevant = [
 ];
 // How the check is started, and the rules of this module, always count.
 const required =
-  /^(?:\.github\/workflows\/type-check\.yaml|\.github\/actions\/(?:run-with-turbo-remote-cache|setup-bun-with-retry)\/.*|scripts\/(?:turbo-local|turbo-platform|ci\/turbo-snapshot(?:-strict|-audit)?)\.js)$/;
+  /^(?:\.github\/workflows\/type-check\.yaml|\.github\/actions\/(?:run-with-turbo-remote-cache|setup-bun-with-retry)\/.*|scripts\/(?:turbo-local|turbo-platform|ci\/turbo-snapshot(?:-strict|-audit|-task)?)\.js)$/;
 
 // Programs other than tsc can read anything, so each is listed with the Git
 // object id of the version whose reads were checked. All stay within the

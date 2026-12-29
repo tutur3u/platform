@@ -7,10 +7,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { promisify } = require('node:util');
+const { strictTasks: output } = require('./turbo-snapshot');
 const { strictDigests, currentToolchain } = require('./turbo-snapshot-strict');
 
 const run = promisify(execFile);
-const output = path.join('.turbo', 'strict-tasks.json');
 
 function configFile(target) {
   return target.endsWith('.json') ? target : path.join(target, 'tsconfig.json');
@@ -154,7 +154,7 @@ async function main(cwd = process.cwd()) {
   console.log('May be stored: ' + Object.keys(tasks).length + ' results');
 }
 
-module.exports = { audit, storable, projectsOf, output };
+module.exports = { audit, storable, projectsOf };
 
 if (require.main === module)
   main().catch((error) => {
