@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -32,6 +33,7 @@ import {
 } from '../../../../../src/shared/habits';
 import { Page } from '../../components/page';
 import { useI18n } from '../../i18n';
+import { showDate } from '../../lib/dates';
 import { useMinute } from '../../relative-times';
 import { rewards } from '../../../../../src/shared/habit-garden';
 import { Garden } from './garden';
@@ -360,7 +362,7 @@ export function HabitRow({
             const value = days.get(date) ?? 0;
             const status = value >= goal ? t.done : value > 0 ? t.partial : t.none;
             const description =
-              new Date(date + 'T12:00:00').toLocaleDateString(language) +
+              showDate(date, language) +
               ' · ' +
               status +
               ' · ' +
@@ -455,6 +457,7 @@ export function HabitsPage() {
   const { language } = useI18n();
   const [creating, create] = useState(false);
   const add = useRef<HTMLButtonElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const dates = Array.from({ length: 7 }, (_, index) => shiftDay(day, index - 6));
   const count =
     book?.habits.filter(({ id, goal }) => (totals(book, id).get(day) ?? 0) >= goal).length ?? 0;
@@ -475,16 +478,26 @@ export function HabitsPage() {
           >
             <ChevronLeft />
           </Button>
-          <Input
-            className="w-auto text-sm dark:scheme-dark"
-            type="date"
-            lang={language}
-            aria-label={t.date}
-            min="1900-01-01"
-            max={today}
-            value={day}
-            onChange={(event) => choose(event.target.value)}
-          />
+          <div className="relative">
+            {/* Chromium formats a native date field using the OS locale. */}
+            <Button variant="outline" size="sm" onClick={() => picker.current?.showPicker()}>
+              <CalendarDays aria-hidden="true" />
+              <span className="sr-only">{t.date} </span>
+              {showDate(day, language)}
+            </Button>
+            <Input
+              ref={picker}
+              className="pointer-events-none absolute inset-0 opacity-0 dark:scheme-dark"
+              type="date"
+              tabIndex={-1}
+              lang={language}
+              aria-label={t.date}
+              min="1900-01-01"
+              max={today}
+              value={day}
+              onChange={(event) => choose(event.target.value)}
+            />
+          </div>
           <Button
             variant="ghost"
             size="sm"

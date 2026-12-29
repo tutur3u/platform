@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { parseHTML } from 'linkedom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { change, emptyBook, localDay, type Book } from '../../src/shared/habits';
 import { I18nProvider } from '../src/ui/i18n';
+import { showDate } from '../src/ui/lib/dates';
 import { HabitsPage } from '../src/ui/routes/habits';
 import { en, vi } from '../src/ui/routes/habits/words';
 
@@ -39,6 +41,10 @@ for (const [language, words] of Object.entries({ en, vi })) {
     const book = emptyBook();
     const empty = draw(book, language);
     expect(empty).not.toContain('<h1');
+    const { document } = parseHTML(empty);
+    const button = document.querySelector('header input[type=date]')?.previousElementSibling;
+    expect(button?.localName).toBe('button');
+    expect(button?.textContent).toBe(words.date + ' ' + showDate(day, language));
     expect(empty).toContain(words.first);
     expect(empty.indexOf(words.water)).toBeLessThan(empty.indexOf(words.garden));
     expect(empty).toContain(words.start);
