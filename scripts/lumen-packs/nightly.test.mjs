@@ -91,9 +91,31 @@ test('reject adjacent paths, retired links and other channels', async () => {
     const response = await worker.fetch(new Request(new URL(path, base)), {});
     assert.equal(response.status, 404, path);
   }
-  const bare = await worker.fetch(new Request(base.slice(0, -1)), {});
-  assert.equal(bare.status, 307);
-  assert.equal(bare.headers.get('Location'), base);
+});
+
+test('cached slash removal lands directly on each localized page', async () => {
+  const env = { NIGHTLY: { get: async () => null } };
+  for (const [path, lang] of [
+    ['', 'en'],
+    ['/vi', 'vi'],
+  ]) {
+    const bare = base.slice(0, -1) + path;
+    for (const url of [bare, bare + '/']) {
+      for (const method of ['GET', 'HEAD']) {
+        const response = await worker.fetch(new Request(url, { method }), env);
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('Location'), null);
+        assert.equal(response.headers.get('Cache-Control'), 'no-store');
+        if (method === 'HEAD') assert.equal(await response.text(), '');
+        else
+          assert.ok((await response.text()).includes(`<html lang="${lang}">`));
+      }
+      assert.equal(
+        (await worker.fetch(new Request(url, { method: 'POST' }), env)).status,
+        405
+      );
+    }
+  }
 });
 
 test('the Nightly Worker has its own bucket and complete bundle', async () => {
