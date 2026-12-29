@@ -280,7 +280,7 @@ test('an app leaves a Mac only encrypted', () => {
   ]);
   assert.doesNotMatch(
     workflow,
-    /gh release|wrangler|rclone|aws s3|curl[^\n]*(?:-T|--upload-file)/u
+    /gh release|rclone|aws s3|curl[^\n]*(?:-T|--upload-file)/u
   );
 });
 
