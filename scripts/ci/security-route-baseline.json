@@ -2204,10 +2204,6 @@
     "digest": "490d899ea17bf6927c6f48d6d1da59b67a4ac95f0eb1726943e26a95db55a025"
   },
   {
-    "file": "apps/mail/src/app/api/v1/mail/domains/[domainId]/catch-all/route.ts",
-    "digest": "7ca1e05fa390fd2c91b0f819cc1b53c73e6cc097e8a34bf1ca3473160319ffdb"
-  },
-  {
     "file": "apps/mail/src/app/api/v1/mail/domains/route.ts",
     "digest": "9e4a1e5c1403359a67774c77ef0217df614007c3077f1754529698d2855c98bd"
   },
@@ -3043,10 +3039,6 @@
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/schedule/history/route.ts",
     "digest": "e727ace00e23912074a3e66a125a983106e369d5f33d8bbe61810bef6246d325"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/shares/route.ts",
-    "digest": "99683599564336607f70c750f9bcef0529573b82b963f1d1c557e4a06ee48a1b"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/snapshot/[historyId]/route.ts",
@@ -4155,10 +4147,6 @@
   {
     "file": "apps/web/src/legacy-api-routes/ai/meetings/transcription/route.ts",
     "digest": "e45909c094d55fdc07726c08e8841f2745fc79c6e15321006794d8b9a83b3985"
-  },
-  {
-    "file": "apps/web/src/legacy-api-routes/ai/objects/year-plan/route.ts",
-    "digest": "ab5a82bf025d59c51e4b2cfa944f60a0956b1eadb95aec7f77e9376eea571609"
   },
   {
     "file": "apps/web/src/legacy-api-routes/ai/temp-auth/revoke/route.ts",
