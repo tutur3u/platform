@@ -81,7 +81,17 @@ export async function work<Value>(
         throw new Failed('cancelled');
     };
     stay();
-    if (!host.engine()) await host.start();
+    if (!host.engine()) {
+      // Nobody waits for it any more once the page or the account is gone.
+      await host.start(() => {
+        try {
+          stay();
+          return true;
+        } catch {
+          return false;
+        }
+      });
+    }
     stay();
     const engine = host.engine();
     if (!engine) throw new Failed('offline');

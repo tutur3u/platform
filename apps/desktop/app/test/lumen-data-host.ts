@@ -106,10 +106,11 @@ export function fixture(t: TestContext) {
   const table = createLumenData({
     engine: () => state.engine,
     isOpen: () => state.open,
-    async start() {
+    async start(current = () => true) {
       await step('start');
-      if (state.mayStart) state.engine = engine;
-      return state.mayStart;
+      if (!state.mayStart || !current()) return false;
+      state.engine = engine;
+      return true;
     },
     turn: () => () => state.same,
     async project() {

@@ -309,3 +309,18 @@ test('the engine starts for it, and another version is left alone', async (t) =>
     assert.deepEqual(await run(name), { code: 'other_version' });
   assert.deepEqual(steps, []);
 });
+
+test('nobody waits for the engine once the page, the account or the app is gone', async (t) => {
+  for (const flag of ['here', 'same', 'open'] as const) {
+    const { run, steps, state } = fixture(t);
+    state.engine = null;
+    state.at.start = () => {
+      state[flag] = false;
+    };
+    assert.deepEqual(await run('lumenData.export'), { code: 'cancelled' });
+    // The start was given up, so nothing runs that nobody needs.
+    assert.equal(state.engine, null, flag);
+    assert.deepEqual(steps, ['start']);
+    t.mock.restoreAll();
+  }
+});

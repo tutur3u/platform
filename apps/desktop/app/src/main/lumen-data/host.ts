@@ -5,6 +5,7 @@ import { Failed } from '../engine/calls.ts';
 import type { EngineHost } from '../engine/host.ts';
 import { whileOpen } from '../lock/state.ts';
 import { appLanguage } from '../language.ts';
+import { visibleForStart } from '../settings/engine.ts';
 import { whileHere } from '../still-here.ts';
 import type { DataHost } from './work.ts';
 
@@ -15,6 +16,9 @@ export function dataHost(
 ): DataHost {
   return {
     ...engine,
+    // As everywhere: only a window in front can start it.
+    start: (current = () => true) =>
+      engine.start(() => visibleForStart(appWindow()) && current()),
     async ask({ message, detail, buttons }) {
       const window = appWindow()?.window;
       if (!window) return false;
