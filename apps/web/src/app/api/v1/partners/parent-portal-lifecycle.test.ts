@@ -459,6 +459,7 @@ describe('EASY staff + parent combined HTTP lifecycle', () => {
           'view_users_private_info',
           'view_invoices',
           'view_user_groups_reports',
+          'send_user_group_report_emails',
           'view_user_groups_scores',
         ].includes(p),
     });
