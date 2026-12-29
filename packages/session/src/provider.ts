@@ -9,7 +9,7 @@ import type { AssuranceLevel, AuthMethod, UserId } from './principal';
 
 export type ProviderName = 'supabase' | 'better-auth' | (string & {});
 
-/** One sign-in step: password, OTP, OAuth callback, passkey or MFA challenge. */
+/** One sign-in step: password, OTP, OAuth callback, passkey, or MFA challenge. */
 export type AuthStep = {
   method: AuthMethod;
   /** Flow-bound input, validated by the adapter for its method. */
