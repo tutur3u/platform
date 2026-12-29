@@ -14,12 +14,13 @@ import test from 'node:test';
 import { appRoot, appTest } from './app-fixture.mjs';
 import { createUnopened, remainsUnopened } from './empty-project.mjs';
 import { LISTS } from './contract.mjs';
-import { answerFrom, fileFor, isHere } from './feed.mjs';
+import { answerFrom, fileFor, isHere, nameAnswer } from './feed.mjs';
 import {
   copyScript,
   countIn,
   engineFault,
   hasEvery,
+  hintsOf,
   isInstallingIn,
   isOnlyHere,
   isProgram,
@@ -27,9 +28,10 @@ import {
   listenersIn,
   markOfBrowser,
   processesIn,
-  rightOf,
+  recordIn,
   finishRecovery,
   offerState,
+  tokenIn,
   undo,
 } from './proof.mjs';
 
@@ -66,8 +68,14 @@ test('only a whole answer to the app counts as an update', async (t) => {
   writeFileSync(join(folder, 'releases.json'), '{}');
   writeFileSync(join(folder, 'Tuturuuu-macos-arm64.zip'), Buffer.alloc(8e7));
   const notes = [];
+  const traces = [];
   const server = createServer(
-    answerFrom(older, folder, (word) => notes.push(word))
+    answerFrom(
+      older,
+      folder,
+      (word) => notes.push(word),
+      (line) => traces.push(line)
+    )
   );
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
@@ -89,6 +97,7 @@ test('only a whole answer to the app counts as an update', async (t) => {
   await get(zip, { method: 'HEAD' });
   await get(zip, { isCut: true });
   assert.deepEqual(notes, []);
+  assert.match(traces.at(-1), /^GET \S+\.zip breaks off after \d+ bytes$/u);
   await get(`${latest}?probe`);
   assert.deepEqual(notes.splice(0), ['probe']);
   await get(native);
@@ -97,6 +106,10 @@ test('only a whole answer to the app counts as an update', async (t) => {
   await get(latest);
   await get(zip);
   assert.deepEqual(notes, ['releases.json', 'Tuturuuu-macos-arm64.zip']);
+  assert.equal(
+    traces.at(-1),
+    'GET Tuturuuu-macos-arm64.zip ends after 80000000 bytes'
+  );
   assert.equal(countIn(`${notes.join('\n')}\nprobe\n`, 'releases.json'), 1);
 });
 
@@ -117,22 +130,53 @@ test('nobody but this Mac is answered', () => {
     assert.ok(!isOnlyHere(listenersIn(other)), other);
 });
 
-test('a right of macOS counts as restored only with the same rule', () => {
-  const right = (change, rule) => `<plist version="1.0">
-<dict>
-	<key>class</key>
-	<string>${rule}</string>
-	<key>created</key>
-	<real>${change}</real>
-	<key>modified</key>
-	<real>${change}</real>
-	<key>version</key>
-	<integer>${change}</integer>
-</dict>
-</plist>
-`;
-  assert.equal(rightOf(right(1, 'user')), rightOf(right(2, 'user')));
-  assert.notEqual(rightOf(right(1, 'user')), rightOf(right(1, 'allow')));
+test('the name of the website leads to this Mac, without an HTTPS record', () => {
+  const ask = (name, type) =>
+    Buffer.concat([
+      Buffer.from([7, 9, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]),
+      ...name
+        .split('.')
+        .map((label) => Buffer.from([label.length, ...Buffer.from(label)])),
+      Buffer.from([0, 0, type, 0, 1]),
+    ]);
+  for (const name of [HOST, `ready-3.${HOST}`, HOST.toUpperCase()]) {
+    const plain = nameAnswer(ask(name, 1));
+    assert.deepEqual([...plain.subarray(0, 2)], [7, 9]);
+    assert.equal(plain.readUInt16BE(6), 1);
+    assert.deepEqual([...plain.subarray(-4)], [127, 0, 0, 1]);
+    assert.equal(nameAnswer(ask(name, 28)).at(-1), 1);
+    // 65 is the record that also names the public addresses.
+    const none = nameAnswer(ask(name, 65));
+    assert.equal(none.readUInt16BE(6), 0);
+    assert.equal(none.length, ask(name, 65).length);
+  }
+  for (const name of [`api.${HOST}`, `x${HOST}`, 'example.com'])
+    assert.equal(nameAnswer(ask(name, 1)), null);
+});
+
+test('the public addresses are read from both forms of the HTTPS record', () => {
+  const hex =
+    '0001000001000602683302683200040008681A02E2AC43469D000600102606470000200000 00000000681A02E2';
+  assert.deepEqual(hintsOf(`\\# 45 ${hex}\n`), [
+    '104.26.2.226',
+    '172.67.70.157',
+    '2606:4700:0020:0000:0000:0000:681a:02e2',
+  ]);
+  assert.deepEqual(
+    hintsOf('1 . alpn="h3,h2" ipv4hint=104.26.2.226,172.67.70.157'),
+    ['104.26.2.226', '172.67.70.157']
+  );
+  assert.deepEqual(hintsOf(''), []);
+});
+
+test('only an answer of macOS says that there is no HTTPS record', () => {
+  const line = (data) =>
+    `Timestamp     A/R  Flags IF Name Type Class Rdata\n16:13:20.123  Add  2 0 ${HOST}. HTTPS IN ${data}\n`;
+  assert.equal(recordIn(line('0.0.0.0    No Such Record')), 'none');
+  assert.equal(recordIn(line('1 . alpn="h3,h2"')), 'there');
+  assert.equal(recordIn('DATE: ---Tue 29 Dec 2026---\n'), 'no answer');
+  assert.equal(tokenIn('pf enabled\nToken : 1234567890\n'), '1234567890');
+  assert.equal(tokenIn('pfctl: Permission denied\n'), null);
 });
 
 test('each begun step is taken back, whatever happens to the others', async () => {
@@ -143,12 +187,12 @@ test('each begun step is taken back, whatever happens to the others', async () =
       throw new Error('no');
     },
     certificate: () => done.push('certificate'),
-    right: () => done.push('right'),
+    names: () => done.push('names'),
   };
-  assert.deepEqual(await undo(['right', 'hosts', 'server'], actions), [
+  assert.deepEqual(await undo(['names', 'hosts', 'server'], actions), [
     'hosts',
   ]);
-  assert.deepEqual(done, ['server', 'right']);
+  assert.deepEqual(done, ['server', 'names']);
   assert.deepEqual(await undo([], actions), []);
 });
 
@@ -244,16 +288,6 @@ test('the installer is done once its line has no process', () => {
   assert.ok(!isInstallingIn(`12\t0\t${id}.nightly.ShipIt\n`, id));
 });
 
-test('rules keep their key associations, nested metadata and array order', () => {
-  const right = (a, b, version = 1) =>
-    `<plist version="1.0"><dict><key>class</key><string>rule</string><key>rules</key><dict><key>version</key><integer>${version}</integer><key>first</key><string>${a}</string><key>last</key><string>${b}</string></dict></dict></plist>`;
-  assert.notEqual(rightOf(right('a', 'b')), rightOf(right('b', 'a')));
-  assert.notEqual(rightOf(right('a', 'b')), rightOf(right('a', 'b', 2)));
-  const array = (a, b) =>
-    `<plist version="1.0"><dict><key>class</key><string>rule</string><key>rules</key><array><string>${a}</string><string>${b}</string></array></dict></plist>`;
-  assert.notEqual(rightOf(array('a', 'b')), rightOf(array('b', 'a')));
-});
-
 test('an unreadable menu is never proof of absence', () => {
   for (const answer of [null, undefined, '', 'plain', 'marked'])
     assert.equal(offerState(answer), null);
@@ -281,6 +315,28 @@ test('rollback waits for the detached recovery even when the network came back e
   assert.equal(
     await finishRecovery({ exitCode: null, signalCode: 'SIGTERM' }),
     false
+  );
+});
+
+test('the network may come back only after the last look without it', () => {
+  const use = readFileSync(join(import.meta.dirname, 'use.mjs'), 'utf8');
+  const order = [
+    "step('network still off', assertOff)",
+    "assertStopped('The app did not quit offline')",
+    'letNetworkBack();',
+    'await finishRecovery(recovery)',
+    'await networkReturned()',
+  ].map((words) => use.indexOf(words));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)));
+  assert.equal(use.split('letNetworkBack();').length, 2);
+  // After the word is given, nothing can count as offline any more.
+  const mac = readFileSync(
+    join(import.meta.dirname, '../desktop-canary/signed-use/mac.mjs'),
+    'utf8'
+  );
+  assert.match(
+    mac,
+    /function letNetworkBack\(\) \{\n {2}offSince = Number\.NaN;\n {2}writeFileSync\(PATHS\.over, ''\);/u
   );
 });
 

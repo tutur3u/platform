@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertNotPublic, doomedOf, filesOf, forget } from './cleanup.mjs';
+import {
+  assertNotPublic,
+  doomedOf,
+  filesOf,
+  forget,
+  forgetKept,
+  keptOf,
+  withoutLost,
+} from './cleanup.mjs';
 import { CHECKS } from './contract.mjs';
 
 const run = '42';
@@ -57,13 +65,79 @@ test('the release and its receipt stay after a green run, and pictures', async (
   ]);
 });
 
-test('without a receipt no app stays', async () => {
-  for (const receipt of ['failure', 'skipped', 'cancelled', undefined]) {
-    const { left, done } = ask(all, { results: { ...green, receipt } });
+const candidates = ['release', 'successor'].map(
+  (part) => `stable-candidate-${part}-42`
+);
+test('a failed check leaves both signed files, and nothing else', async () => {
+  for (const change of [
+    { receipt: 'failure' },
+    { upgrade: 'failure', receipt: 'failure' },
+    { idle: 'failure', receipt: 'skipped' },
+  ]) {
+    const { left, done } = ask(all, { results: { ...green, ...change } });
+    await done;
+    const names = namesIn(left).filter((name) => !name.includes('pictures'));
+    assert.deepEqual(names, candidates);
+  }
+  assert.deepEqual(keptOf(run, green), []);
+});
+
+test('no app stays when it was not signed or somebody stopped the run', async () => {
+  for (const change of [
+    { sign: 'failure', permit: 'skipped' },
+    { sign: undefined },
+    // Nobody confirmed the approval again after the signing.
+    { permit: 'failure' },
+    { upgrade: 'cancelled' },
+    { receipt: 'cancelled' },
+  ]) {
+    const results = { ...green, receipt: 'failure', ...change };
+    const { left, done } = ask(all, { results });
     await done;
     assert.ok(namesIn(left).every((name) => name.includes('pictures')));
   }
   assert.equal(doomedOf(run, {}).length, 5);
+});
+
+test('a job that GitHub lost after its last step does not cost the signed files', async () => {
+  const step = (name, conclusion = 'success') => ({ name, conclusion });
+  const end = step('The checks ended in time');
+  const whole = [step('Start without a network'), step('Go back', 'skipped')];
+  const job = (steps, conclusion = 'cancelled') => ({ conclusion, steps });
+  const lost = { ...green, upgrade: 'cancelled', receipt: 'failure' };
+  const read = (results, jobs, change = {}) =>
+    withoutLost(run, results, async (method, path) => {
+      assert.equal(method, 'GET');
+      assert.equal(path, `actions/runs/${run}/jobs?filter=latest&per_page=100`);
+      const value = { jobs, total_count: jobs.length, ...change.value };
+      return { status: 200, ...change, value };
+    });
+  const passed = job([...whole, end]);
+  const other = job([step('Build'), step('Broken', 'failure')], 'failure');
+  const result = await read(lost, [passed, other]);
+  // It is no success, so there is no receipt either.
+  assert.deepEqual(result, { ...lost, upgrade: 'failure' });
+  const { left, done } = ask(all, { results: result });
+  await done;
+  const names = namesIn(left).filter((name) => !name.includes('pictures'));
+  assert.deepEqual(names, candidates);
+  for (const [results, jobs, change] of [
+    // Somebody stopped it, or a limit did.
+    [lost, [job([...whole, step(end.name, 'cancelled')])]],
+    [lost, [job(whole)]],
+    [lost, [job([step('Broken', 'failure'), end])]],
+    [lost, [job(undefined)]],
+    [lost, [passed, job([step('Start', 'cancelled')])]],
+    [{ ...lost, idle: 'cancelled' }, [passed]],
+    [{ ...lost, receipt: 'cancelled' }, [passed, passed]],
+    [{ ...green, sign: 'cancelled' }, [passed]],
+    // GitHub did not say it, or not all of it.
+    [lost, []],
+    [lost, [passed], { status: 500 }],
+    [lost, [passed], { value: { total_count: 2 } }],
+  ])
+    assert.equal(await read(results, jobs, change), results);
+  assert.equal(await withoutLost(run, green), green);
 });
 
 test('a run that broke off early has less to delete', async () => {
@@ -115,6 +189,30 @@ test('a deletion that fails once is repeated, and one that lasts is red', async 
       ? { status: 0, value: null }
       : null;
   await assert.rejects(ask(all, {}, silent).done, /may still be there/u);
+});
+
+test('a person can delete what a failed check left', async () => {
+  const path = '.github/workflows/desktop-stable-one-off.yaml';
+  const failed = { path, status: 'completed', conclusion: 'failure' };
+  const rest = all.filter(({ name }) => /candidate|pictures/u.test(name));
+  const forgetIn = (value) => {
+    const { left, send } = github(rest, (method, asked) =>
+      asked === `actions/runs/${run}` ? { status: 200, value } : null
+    );
+    return { left, done: forgetKept(run, { send, pause: async () => {} }) };
+  };
+  const { left, done } = forgetIn(failed);
+  assert.deepEqual((await done).map(({ name }) => name).sort(), candidates);
+  assert.ok(namesIn(left).every((name) => name.includes('pictures')));
+  for (const change of [
+    { conclusion: 'success' },
+    { status: 'in_progress', conclusion: null },
+    { path: '.github/workflows/other.yaml' },
+  ]) {
+    const refused = forgetIn({ ...failed, ...change });
+    await assert.rejects(refused.done);
+    assert.equal(refused.left.size, rest.length);
+  }
 });
 
 test('a second attempt finishes what the first one began', async () => {

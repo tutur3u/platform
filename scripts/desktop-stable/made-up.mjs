@@ -133,6 +133,9 @@ async function engineOf(started, page, engine) {
   could(started.hands('menu', 'Go', page), `Go > ${page}`);
   const session = await until(120, () => sessionNow(started, engine));
   need(session, 'The engine of this start does not answer');
+  // The engine answers first. While its page still comes, a key can get lost.
+  if (page === 'Lumen')
+    need(started.shows('^Explorer$', 60), 'The page of Lumen did not open');
   return session;
 }
 /** What the engine of the new version has to say about itself. */
@@ -152,12 +155,18 @@ const savedKeys = () =>
 
 const escaped = (text) => text.replace(/[\\^$.*+?()[\]{}|]/gu, '\\$&');
 
-/** The chat and the project as the person sees them, with a picture of each. */
-export async function assertShown(started, { chat }) {
-  closeOffer(started);
-  could(started.hands('menu', 'Go', 'Chat'), 'Go > Chat');
+/** The chat is in the list on the page. Returns how to find it there. */
+function chatShown(started, { chat }) {
   const title = `^${escaped(chat.title || QUESTION)}`;
   need(started.shows(title, 30), 'The chat is not in the list on the page');
+  return title;
+}
+
+/** The chat and the project as the person sees them, with a picture of each. */
+export async function assertShown(started, entries) {
+  closeOffer(started);
+  could(started.hands('menu', 'Go', 'Chat'), 'Go > Chat');
+  const title = chatShown(started, entries);
   could(started.hands('press', title), 'press the chat');
   need(started.shows(`^${escaped(ANSWER)}`, 30), 'The answer is not shown');
   picture('chat-on-the-page');
@@ -207,6 +216,7 @@ const copiesBefore = () =>
 
 /** Home has a field with the same name, so Tasks has to be there first. */
 async function tasks(started) {
+  closeOffer(started);
   could(started.hands('menu', 'Go', 'Tasks'), 'Go > Tasks');
   need(started.shows('^New list$', 30), 'Tasks did not open');
   const isAway = () => !started.shows('^Nothing planned today', 0);
@@ -299,6 +309,8 @@ export async function assertKept(started, entries, { page, engine }) {
       'The unopened project changed or did not report its missing database'
     );
   await assertRecords(session, entries);
+  // Then its page is there too, and whoever quits next is heard.
+  if (page === NEWER.page) chatShown(started, entries);
 }
 
 /**

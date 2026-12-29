@@ -264,7 +264,9 @@ test('the GitHub notes and first in-app warning agree in both languages', () => 
   const { text } = newsFor('1.1.0').own[0];
   for (const message of [text.en, text.vi]) {
     assert.ok(notes.includes(message));
-    assert.match(message, /TAR.*1\.1\.0.*1\.0\.3/u);
+    assert.match(message, /TAR.*1\.1\.0/u);
+    // Nobody has tried an export of an older version, so none is advised.
+    assert.doesNotMatch(message, /\b1\.0\.\d/u);
   }
 });
 
