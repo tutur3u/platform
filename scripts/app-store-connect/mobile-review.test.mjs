@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { runInNewContext } from 'node:vm';
+import { generateKeyPairSync, verify } from 'node:crypto';
 import { YAML } from 'bun';
-import { readMobileReview } from './mobile-review.mjs';
+import { readMobileReview, runReview } from './mobile-review.mjs';
 
 const version = '0.27.63';
 const expected = { version, state: 'IN_REVIEW', releaseType: 'MANUAL' };
@@ -126,81 +126,133 @@ test('no provider diagnostics or retry on transport failures', async () => {
   }
 });
 
-const template = YAML.parse(
+const workflow = YAML.parse(
   readFileSync(
-    new URL('./mobile-review.yaml.disabled', import.meta.url),
+    new URL(
+      '../../.github/workflows/mobile-apple-review.yaml',
+      import.meta.url
+    ),
     'utf8'
   )
 );
-const job = template.jobs.review;
-test('inert, scheduled-only template with no checkout or deployment secrets', () => {
-  assert.deepEqual(template.on, { schedule: [{ cron: '17 * * * *' }] });
-  assert.deepEqual(template.permissions, {});
-  assert.equal(job.if, '${{ false }}');
-  assert.equal(job.environment, 'mobile-review');
-  assert.deepEqual(job.permissions, { 'id-token': 'write' });
-  assert.equal(job.steps.length, 1);
-  assert.doesNotMatch(
-    JSON.stringify(template),
-    /secrets\.|deployment|checkout/i
-  );
-});
 
-async function simulate(result, oidc = { value: 'synthetic' }) {
-  const lines = [];
-  const calls = [];
-  const process = {
-    env: {
-      ACTIONS_ID_TOKEN_REQUEST_URL:
-        'https://test.actions.githubusercontent.com/token',
-      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture',
-    },
-  };
-  const code = job.steps[0].run.split('\n').slice(1, -2).join('\n');
-  await runInNewContext(`(async () => { ${code} })()`, {
-    process,
-    URL,
-    AbortSignal,
-    console: {
-      log: (line) => lines.push(line),
-      error: (line) => lines.push(line),
-    },
-    fetch: async (url, options) => {
-      calls.push([String(url), options.method, options.redirect]);
-      return Response.json(calls.length === 1 ? oidc : result);
+test('only scheduled and manual main checks use the protected environment', () => {
+  assert.deepEqual(workflow.on, {
+    schedule: [{ cron: '17 * * * *' }],
+    workflow_dispatch: null,
+  });
+  assert.deepEqual(workflow.permissions, { contents: 'read' });
+  assert.deepEqual(workflow.concurrency, {
+    group: 'mobile-apple-review',
+    'cancel-in-progress': false,
+  });
+  assert.deepEqual(Object.keys(workflow.jobs), ['review']);
+  const { steps, ...job } = workflow.jobs.review;
+  assert.deepEqual(job, {
+    if: "github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')",
+    environment: { name: 'easy-testflight-internal', deployment: false },
+    'runs-on': 'ubuntu-latest',
+    'timeout-minutes': 2,
+  });
+  assert.equal(workflow.env, undefined);
+  assert.equal(steps.length, 2);
+  assert.match(steps[0].uses, /^actions\/checkout@[a-f0-9]{40}$/u);
+  assert.deepEqual(steps[0], {
+    uses: steps[0].uses,
+    with: {
+      'persist-credentials': false,
+      'sparse-checkout': 'scripts/app-store-connect/mobile-review.mjs',
+      'sparse-checkout-cone-mode': false,
     },
   });
-  return { lines, calls, exit: process.exitCode };
-}
-
-test('execute the template against fake OIDC and status endpoints', async () => {
-  const { lines, calls, exit } = await simulate(expected);
-  assert.equal(exit, undefined);
-  assert.deepEqual(lines, ['iOS 0.27.63 · IN_REVIEW · releaseType MANUAL']);
-  assert.deepEqual(calls, [
-    [
-      'https://test.actions.githubusercontent.com/token?audience=tuturuuu-mobile-review',
-      'GET',
-      'error',
-    ],
-    [
-      'https://infrastructure.tuturuuu.com/api/v1/mobile-review',
-      'GET',
-      'error',
-    ],
-  ]);
+  assert.deepEqual(steps[1], {
+    name: 'Read iOS review status',
+    env: {
+      EASY_ASC_PRIVATE_KEY: '${{ secrets.EASY_ASC_PRIVATE_KEY }}',
+      EASY_ASC_KEY_ID: '${{ vars.EASY_ASC_KEY_ID }}',
+      EASY_ASC_ISSUER_ID: '${{ vars.EASY_ASC_ISSUER_ID }}',
+    },
+    run: 'node scripts/app-store-connect/mobile-review.mjs',
+  });
 });
 
-test('fail closed without leaking malformed broker data or missing OIDC', async () => {
-  for (const result of [
-    await simulate(expected, {}),
-    await simulate({ ...expected, id: 'private-id' }),
-    await simulate({ ...expected, version: '0.27.64' }),
-    await simulate({ ...expected, state: 'private-id\n' }),
-    await simulate({ ...expected, state: 'UNKNOWN' }),
-    await simulate({ ...expected, releaseType: 'UNKNOWN' }),
-  ]) {
-    assert.equal(result.exit, 1);
-    assert.deepEqual(result.lines, ['Mobile review unavailable']);
+const { privateKey, publicKey } = generateKeyPairSync('ec', {
+  namedCurve: 'prime256v1',
+});
+const env = {
+  EASY_ASC_KEY_ID: 'TESTKEY123',
+  EASY_ASC_ISSUER_ID: '00000000-0000-0000-0000-000000000000',
+  EASY_ASC_PRIVATE_KEY: privateKey.export({ format: 'pem', type: 'pkcs8' }),
+};
+
+async function simulate(config, pages) {
+  const calls = [];
+  const lines = [];
+  const exit = await runReview(
+    config,
+    async (url, options) => {
+      calls.push({ url: new URL(url), options });
+      return Response.json(pages.shift());
+    },
+    (line) => lines.push(line)
+  );
+  return { exit, lines, calls };
+}
+
+test('each GET carries a short-lived signature scoped to its own path', async () => {
+  const { exit, lines, calls } = await simulate(env, fixtures());
+  assert.equal(exit, 0);
+  assert.deepEqual(lines, ['iOS 0.27.63 · IN_REVIEW · releaseType MANUAL']);
+  assert.equal(calls.length, 2);
+  for (const { url, options } of calls) {
+    assert.equal(url.origin, 'https://api.appstoreconnect.apple.com');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.redirect, 'error');
+    const [scheme, token] = options.headers.Authorization.split(' ');
+    assert.equal(scheme, 'Bearer');
+    const [header, claims, signature] = token.split('.');
+    assert.ok(
+      verify(
+        'sha256',
+        Buffer.from(`${header}.${claims}`),
+        { key: publicKey, dsaEncoding: 'ieee-p1363' },
+        Buffer.from(signature, 'base64url')
+      )
+    );
+    const decode = (part) =>
+      JSON.parse(Buffer.from(part, 'base64url').toString());
+    assert.deepEqual(decode(header), {
+      alg: 'ES256',
+      kid: env.EASY_ASC_KEY_ID,
+      typ: 'JWT',
+    });
+    const { iat, exp, ...rest } = decode(claims);
+    assert.equal(exp - iat, 130);
+    assert.ok(iat <= Date.now() / 1000 && exp > Date.now() / 1000);
+    assert.deepEqual(rest, {
+      iss: env.EASY_ASC_ISSUER_ID,
+      aud: 'appstoreconnect-v1',
+      scope: [`GET ${url.pathname}`],
+    });
   }
+});
+
+test('invalid credentials stop before any request and only log generic failure', async () => {
+  for (const name of Object.keys(env)) {
+    for (const value of ['', 'invalid', undefined]) {
+      assert.deepEqual(await simulate({ ...env, [name]: value }, fixtures()), {
+        exit: 1,
+        calls: [],
+        lines: ['Mobile review unavailable'],
+      });
+    }
+  }
+});
+
+test('provider-controlled strings cannot enter the status log', async () => {
+  const pages = fixtures();
+  pages[1].data[0].attributes.appVersionState = 'IN_REVIEW\n::warning::private';
+  const { exit, lines } = await simulate(env, pages);
+  assert.equal(exit, 1);
+  assert.deepEqual(lines, ['Mobile review unavailable']);
 });

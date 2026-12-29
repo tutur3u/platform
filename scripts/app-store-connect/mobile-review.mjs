@@ -1,5 +1,6 @@
-// Broker-side only. The transport supplies authentication and returns a Response.
-// No caller-controlled app, version, URL, pagination or credential export.
+import { createPrivateKey, sign } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+
 const bundle = 'com.tuturuuu.app.mobile';
 const version = '0.27.63';
 const states = new Set([
@@ -88,4 +89,59 @@ export async function readMobileReview(authenticatedFetch) {
   } catch {
     throw new Error('Mobile review unavailable');
   }
+}
+
+function encode(value) {
+  return Buffer.from(JSON.stringify(value)).toString('base64url');
+}
+
+export async function runReview(env, request, log) {
+  try {
+    const kid = env.EASY_ASC_KEY_ID;
+    const iss = env.EASY_ASC_ISSUER_ID;
+    if (
+      !/^[A-Z0-9]{10}$/u.test(kid ?? '') ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/iu.test(iss ?? '')
+    ) {
+      throw new Error();
+    }
+    const key = createPrivateKey(env.EASY_ASC_PRIVATE_KEY);
+    if (key.asymmetricKeyDetails?.namedCurve !== 'prime256v1')
+      throw new Error();
+
+    const result = await readMobileReview((url, options) => {
+      const now = Math.floor(Date.now() / 1000);
+      const header = encode({ alg: 'ES256', kid, typ: 'JWT' });
+      const claims = encode({
+        iss,
+        iat: now - 10,
+        exp: now + 120,
+        aud: 'appstoreconnect-v1',
+        scope: [`GET ${new URL(url).pathname}`],
+      });
+      const data = `${header}.${claims}`;
+      const signature = sign('sha256', Buffer.from(data), {
+        key,
+        dsaEncoding: 'ieee-p1363',
+      }).toString('base64url');
+      return request(url, {
+        ...options,
+        headers: { Authorization: `Bearer ${data}.${signature}` },
+      });
+    });
+    log(
+      `iOS ${result.version} · ${result.state} · releaseType ${result.releaseType}`
+    );
+    return 0;
+  } catch {
+    log('Mobile review unavailable');
+    return 1;
+  }
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  process.exitCode = await runReview(process.env, fetch, console.log);
 }
