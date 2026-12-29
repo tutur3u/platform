@@ -4245,11 +4245,6 @@
         "none": "Không rõ tháng"
       },
       "marks": {
-        "label": "Loại điểm",
-        "any": "Mọi loại điểm",
-        "only_homework": "Chỉ điểm BTVN",
-        "only_exam": "Chỉ điểm bài kiểm tra",
-        "all": "Tất cả",
         "homework": "BTVN",
         "exam": "Bài kiểm tra"
       },
@@ -4389,7 +4384,9 @@
     },
     "daily_failed": "Không tải được báo cáo ngày này.",
     "from_reports": {
+      "app": "App phụ huynh",
       "send": "Gửi lên app phụ huynh ({count})",
+      "send_one": "Gửi lên app phụ huynh",
       "choose": "Chọn {name}",
       "choose_all": "Chọn tất cả dòng đang hiện",
       "close": "Đóng",

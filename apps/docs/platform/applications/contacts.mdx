@@ -89,7 +89,9 @@ classes or all of them in one step.
 - **Homework or exams:** online tests are exams. A gradebook mark is homework
   when its name or one of its categories contains "BTVN", "Bài tập" or
   "Homework", with or without accents; every other mark is an exam. Homework
-  marks entered on a class post reach parents inside the monthly report only.
+  marks entered on a class post are not listed here. They go with the class
+  day's daily report, or with a monthly report sent to one family by staff who
+  can view scores.
 - **Class of an item:** an invoice for no class, or for a class the student has
   left, is listed in each of the student's classes and sent once. Archived and
   guest groups are not listed. Families of students in no listed class share
@@ -133,11 +135,17 @@ button never sends an email, and an email never shares a report in the app.
 - **App status:** each row shows whether parents have the report, opened it, have
   an older version, or why it cannot be sent.
 - **Daily reports:** one student's result on one class post, with the post's
-  content, whether the homework is done and the note on this student. It can be
+  content, the homework with its marks, whether it is done and the note on this
+  student. Whoever can open the post already sees those marks, so sending them
+  does not need `view_user_groups_scores`. A mark without a maximum, or above
+  it, is left out. It can be
   sent once both the post and the individual homework result are approved,
   for 60 days after the class. A family keeps what it has after that, unless the
-  result is edited. It never shows a mark or a score.
-- **Marks:** have no approval and no email. Staff share them from the parent
+  result is edited.
+- **From the class post:** the page where staff mark homework shows each
+  student's app status. **Send to parent app** sends one student's approved
+  result, or every one a parent can still receive among the students listed.
+- **Marks:** tests and gradebook marks have no approval and no email. Staff share them from the parent
   portal page.
 - **Reports from before:** nothing already emailed is shared by itself. A report
   approved before the center began sharing (`reports_from` in
@@ -217,6 +225,8 @@ selected child and opens each one with its class records.
   Staff see the exact records in the preview, and publication is refused if they
   changed since. Later edits reach parents only when the report is withdrawn and
   published again. Withdrawing a report deletes its copy.
+- **Sending from the class page:** the confirmation has each report's class
+  records ticked. Unticking them sends the report without attendance and lessons.
 - **Staff rights:** a copy holds only what the person sharing it may see. Marks,
   homework marks included, need `view_user_groups_scores`; lessons need
   `view_user_groups_posts`; attendance needs `check_user_attendance`. The preview
@@ -267,7 +277,9 @@ and `apps/easy-learning-center-react-native/test/reports.test.tsx`.
 ### Grades and exam comments
 
 The **Grades** (**Điểm**) tab lists each published test and mark with its result
-and the teacher's comment on it.
+and the teacher's comment on it. In the React Native
+app the overall score of a monthly report is not listed here; it stays with its
+report under **Report**. The Flutter app lists it here as well.
 
 - **Adding a comment:** staff who hold both `view_user_groups_scores` and
   `update_user_groups_scores` write one per item in the parent portal preview,

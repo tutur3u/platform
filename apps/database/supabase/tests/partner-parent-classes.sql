@@ -250,6 +250,10 @@ select is(private.staff_parent_portal_classes('easy', pg_temp.pid(10)), jsonb_bu
     jsonb_build_object('id', pg_temp.pid(51), 'name', 'Art', 'published', true, 'students', 1, 'linked', 1),
     jsonb_build_object('id', pg_temp.pid(50), 'name', 'Math', 'published', true, 'students', 3, 'linked', 1)),
   'unclassed', 1), 'current classes with their linked students, and the one family outside them');
+select is((select jsonb_agg(jsonb_build_array(n, item -> 'result', item -> 'feedback') order by n)
+  from pg_temp.items(50, 31) where n in (60, 70)),
+  jsonb_build_array(jsonb_build_array(60, 'Done', 'Good'), jsonb_build_array(70, null, null)),
+  'staff read a report''s own words before sending it');
 select throws_ok($$select private.staff_parent_portal_classes('easy', pg_temp.pid(20))$$,
   '0A000', null, 'another workspace has no portal');
 select throws_ok($$select private.staff_parent_portal_class('easy', pg_temp.pid(20), pg_temp.pid(54), true, true, true)$$,

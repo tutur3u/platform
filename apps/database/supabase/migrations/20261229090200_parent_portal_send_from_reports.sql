@@ -412,7 +412,9 @@ begin
         'expectedVersion', (select coalesce(r.publication_version,r.id) from private.parent_portal_releases r
           where r.id = i.release_id), 'release_state', i.release_state,
         'published_at', i.published_at, 'invoice_created_at', inv.created_at,
-        'feedback', note.comment,
+        'result', case when i.release_state <> 'unavailable' then nullif(btrim(report.content), '') end,
+        'feedback', case when i.kind <> 'report' then note.comment
+          when i.release_state <> 'unavailable' then nullif(btrim(report.feedback), '') end,
         'attachment', case when i.kind = 'report' then
           private.parent_portal_visible_records(attachment.content, active.id, true)
           else attachment.content end,
@@ -433,7 +435,7 @@ begin
           select 1 from private.parent_portal_notices n
           where n.verification_id = f.active_id and i.release_id = any(n.release_ids)
             and n.read_at is not null)
-      ) - (case when p_include_daily is null then array['day','older'] else array[]::text[] end)
+      ) - (case when p_include_daily is null then array['day','older','result'] else array[]::text[] end)
         order by i.kind, i.title nulls last, i.source_id) as items
       from (select f.active_id as id where f.active_id is not null) active
       cross join lateral private.staff_parent_portal_preview(p_partner, p_ws_id, active.id) i

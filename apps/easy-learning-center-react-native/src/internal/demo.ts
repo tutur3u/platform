@@ -36,7 +36,6 @@ const copy = {
       mark: 'Speak a little louder.',
     },
     writing: 'Writing',
-    completed: 'Completed',
     progress: 'Good progress.',
     december: 'December report',
     november: 'November report',
@@ -73,7 +72,6 @@ const copy = {
       mark: 'Con nói to hơn một chút nhé.',
     },
     writing: 'Luyện viết',
-    completed: 'Đã hoàn thành',
     progress: 'Con có nhiều tiến bộ.',
     december: 'Báo cáo tháng 12',
     november: 'Báo cáo tháng 11',
@@ -119,7 +117,7 @@ export function demoDetail(id: string, language: Language) {
       {
         id: gradeId,
         title: subject.name,
-        result: text.completed,
+        result: null,
         grade: '8/10',
         feedback: text.progress,
         publishedAt: '2026-12-28T02:00:00Z',
@@ -164,10 +162,9 @@ export function demoReports(id: string, language: Language) {
   return { child, reports: [report, older], daily: demoDaily(id, language) };
 }
 
-/** Class days, which carry no marks and no attendance. */
+/** Class days, which carry no attendance. */
 function demoDaily(id: string, language: Language) {
   const { subject, text } = profile(id, language);
-  const homework = { completed: true, score: null, maxScore: null };
   return [
     lesson('2026-12-28', {
       title: text.unitThree,
@@ -178,9 +175,17 @@ function demoDaily(id: string, language: Language) {
         {
           title: subject.homework,
           description: subject.exercise,
-          ...homework,
+          completed: true,
+          score: '9',
+          maxScore: '10',
         },
-        { title: subject.list, description: null, ...homework },
+        {
+          title: subject.list,
+          description: null,
+          completed: true,
+          score: null,
+          maxScore: null,
+        },
       ],
       homeworkCompleted: true,
     }),

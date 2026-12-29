@@ -14,7 +14,6 @@ import {
   type Filters,
   isFiltered,
   LINKS,
-  MARKS,
   NO_FILTERS,
   STATUSES,
 } from './class-model';
@@ -25,13 +24,11 @@ const ANY = 'any';
 
 /** Search and filters. What they leave out is not sent. */
 export function ClassToolbar({
-  canViewScores,
   filters,
   inClass,
   months,
   onChange,
 }: {
-  canViewScores: boolean;
   filters: Filters;
   inClass: boolean;
   months: string[];
@@ -62,20 +59,6 @@ export function ClassToolbar({
         ])}
         value={filters.month}
       />
-      {canViewScores && (
-        <Choice
-          any={t('marks.any')}
-          label={t('marks.label')}
-          onChange={(marks) =>
-            set({ marks: (marks || 'all') as Filters['marks'] })
-          }
-          options={MARKS.filter((value) => value !== 'all').map((value) => [
-            value,
-            t(`marks.only_${value}`),
-          ])}
-          value={filters.marks === 'all' ? '' : filters.marks}
-        />
-      )}
       {inClass ? (
         <>
           <Choice

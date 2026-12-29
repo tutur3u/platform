@@ -4245,11 +4245,6 @@
         "none": "No month"
       },
       "marks": {
-        "label": "Marks",
-        "any": "All marks",
-        "only_homework": "Homework marks only",
-        "only_exam": "Exam marks only",
-        "all": "All",
         "homework": "Homework",
         "exam": "Exams"
       },
@@ -4389,7 +4384,9 @@
     },
     "daily_failed": "This daily report could not be loaded.",
     "from_reports": {
+      "app": "Parent app",
       "send": "Send to parent app ({count})",
+      "send_one": "Send to parent app",
       "choose": "Choose {name}",
       "choose_all": "Choose every row shown",
       "close": "Close",

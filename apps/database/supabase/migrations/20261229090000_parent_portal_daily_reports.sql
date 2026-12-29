@@ -56,8 +56,9 @@ revoke all on function private.parent_portal_daily_block(public.approval_status,
   from public, anon, authenticated, service_role;
 
 -- One class post as one family reads it, in the shape of a report's lesson, or
--- null unless this student's result was approved, however long ago. Marks are left out as they
--- are in the email: they are shared as grades or in the monthly report.
+-- null unless this student's result was approved, however long ago.
+-- Homework carries its marks, which everyone who can open the post already sees.
+-- A mark without a maximum, or above it, is left out until staff correct it.
 create function private.parent_portal_daily(p_post_id uuid, p_contact_id uuid)
 returns jsonb
 language sql stable security definer
@@ -73,7 +74,10 @@ as $$
         'title', i.item ->> 'title',
         'description', nullif(btrim(i.item ->> 'description'), ''),
         'completed', k.homework_results #> array[i.item ->> 'id', 'completed'],
-        'score', null, 'maxScore', null) order by i.ord)
+        'score', case when (k.homework_results #>> array[i.item ->> 'id', 'score'])::numeric
+            <= (i.item ->> 'max_score')::numeric then
+          trim_scale((k.homework_results #>> array[i.item ->> 'id', 'score'])::numeric)::text end,
+        'maxScore', trim_scale((i.item ->> 'max_score')::numeric)::text) order by i.ord)
       from jsonb_array_elements(p.homework_content) with ordinality i(item, ord)), '[]'::jsonb),
     'homeworkCompleted', k.is_completed)
   from private.user_group_posts p

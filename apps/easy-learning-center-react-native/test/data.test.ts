@@ -17,6 +17,7 @@ import {
   detailJson,
   FakeBackend,
   json,
+  reportId,
   status,
 } from './fakes';
 
@@ -39,6 +40,16 @@ describe('models', () => {
     );
     expect(detail.invoices.map(invoiceStatus)).toEqual(['partial']);
     expect(detail.invoicesIncomplete).toBe(false);
+  });
+
+  test("a monthly report's score is not a grade", () => {
+    const data = detailJson(childA);
+    const [mark] = data.results;
+    for (const result of ['Finished unit 5.', '']) {
+      const report = { ...mark, id: reportId, title: 'December', result };
+      const detail = parseChildDetail({ ...data, results: [report, mark] });
+      expect(detail.results.map(({ title }) => title)).toEqual(['Reading']);
+    }
   });
 
   test('null name is allowed; missing id is rejected', () => {

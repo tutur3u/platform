@@ -117,21 +117,6 @@ describe('choosing what to send', () => {
     expect(isTicked(family('Sam', [one]), one, none)).toBe(ticked);
   });
 
-  it('sends homework or exams alone, with reports and invoices as they are', () => {
-    const data = inClass(
-      family('Sam', [
-        item('btvn', { homework: true }),
-        item('midterm', { kind: 'attempt' }),
-        item('report', { kind: 'report' }),
-      ])
-    );
-    const sent = (marks: Filters['marks']) =>
-      ids(planSend([data], only({ marks }), none));
-    expect(sent('all')).toEqual(['btvn', 'midterm', 'report']);
-    expect(sent('homework')).toEqual(['btvn', 'report']);
-    expect(sent('exam')).toEqual(['midterm', 'report']);
-  });
-
   it('sends only what the filters show', () => {
     const data = inClass(
       family('Sam', [item('nov', { month: '2026-11' }), item('dec')]),
