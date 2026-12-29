@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
@@ -423,6 +424,24 @@ test('explicit inputs survive a retry without selecting again', () => {
   assert.equal(selectSource(sha, '2', unexpected), sha);
   assert.throws(() => selectSource('', '2', unexpected), /original source_sha/);
   assert.throws(() => selectSource('main', '1', unexpected), /match/);
+});
+
+test('manual publishers cannot replay an unpinned dispatch', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['scripts/ci/npm-hourly.mjs', 'verify'],
+    {
+      encoding: 'utf8',
+      env: {
+        GITHUB_REPOSITORY: 'tutur3u/platform',
+        GITHUB_REF: 'refs/heads/main',
+        GITHUB_SHA: sha,
+        GITHUB_RUN_ATTEMPT: '2',
+      },
+    }
+  );
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Manual release requires a fresh dispatch/);
 });
 
 test('verification stops after 256 first-parent commits', () => {

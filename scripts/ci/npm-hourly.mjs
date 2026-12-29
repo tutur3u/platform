@@ -292,6 +292,11 @@ if (import.meta.main) {
   assert.match(tip, /^[a-f0-9]{40}$/);
   const mode = process.argv[2];
   if (mode === 'verify' && !sha) {
+    assert.equal(
+      process.env.GITHUB_RUN_ATTEMPT,
+      '1',
+      'Manual release requires a fresh dispatch'
+    );
     console.log('Manual release from main');
     appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
   } else {
