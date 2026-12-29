@@ -44,21 +44,18 @@ export interface CloudflareSource {
 }
 
 type Entry<T> = { at: number; value: T };
+/** One answer: when its value was read, and whether it stands in for a newer one. */
+type Answer<T> = Readonly<Entry<T> & { failed: boolean }>;
 
 /** One cached value per key, with a shared in-flight read and a backoff. */
 function slot<T>(now: () => number) {
   const entries = new Map<string, Entry<T>>();
   const failedAt = new Map<string, number>();
-  const pending = new Map<string, Promise<T | null>>();
-  /** Keys whose last answer was neither fresh nor just read. */
+  const pending = new Map<string, Promise<Answer<T> | null>>();
+  /** Keys with a refresh that failed or was denied, until one succeeds. */
   const unconfirmed = new Set<string>();
   return {
     get: (key: string) => entries.get(key),
-    /** When the value was really read, and whether the last answer fell back. */
-    evidence: (key: string) => {
-      const entry = entries.get(key);
-      return entry ? { at: entry.at, failed: unconfirmed.has(key) } : null;
-    },
     /** Reads unless fresh, backing off, or out of budget; never twice at once. */
     read(
       key: string,
@@ -66,8 +63,10 @@ function slot<T>(now: () => number) {
       fresh: boolean,
       spend: () => boolean,
       load: () => Promise<T | null>
-    ): Promise<T | null> {
+    ): Promise<Answer<T> | null> {
       const cached = entries.get(key);
+      const fallback = () =>
+        cached ? { ...cached, failed: unconfirmed.has(key) } : null;
       const shared = pending.get(key);
       if (shared) return shared;
       const failed = failedAt.get(key);
@@ -76,24 +75,25 @@ function slot<T>(now: () => number) {
         (failed !== undefined && at - failed < FAILURE_BACKOFF_MS) ||
         !spend()
       ) {
-        if (fresh) unconfirmed.delete(key);
-        else unconfirmed.add(key);
-        return Promise.resolve(cached?.value ?? null);
+        // A longer TTL can make the value fresh again; that confirms nothing.
+        if (!fresh) unconfirmed.add(key);
+        return Promise.resolve(fallback());
       }
-      const request: Promise<T | null> = Promise.resolve()
+      const request: Promise<Answer<T> | null> = Promise.resolve()
         .then(load)
         .catch(() => null)
         .then((value) => {
           if (value === null) {
             failedAt.set(key, now());
             unconfirmed.add(key);
-            return cached?.value ?? null;
+            return fallback();
           }
           failedAt.delete(key);
           unconfirmed.delete(key);
           // Stamped on arrival, so a slow read does not shorten its TTL.
-          entries.set(key, { at: now(), value });
-          return value;
+          const entry = { at: now(), value };
+          entries.set(key, entry);
+          return { ...entry, failed: false };
         })
         .finally(() => {
           if (pending.get(key) === request) pending.delete(key);
@@ -144,34 +144,44 @@ export function createCloudflareCache(now: () => number = Date.now) {
       source: CloudflareSource,
       inflight: (script: string) => boolean = () => false
     ) {
+      // What this caller was given. The shared entries move on while it waits.
+      const served = new Map<string, Answer<CloudflareDeploymentInput[]>>();
+      const named = new Map<string, boolean>();
       return {
-        scripts() {
+        async scripts() {
           const at = now();
           const cached = scripts.get('');
-          return scripts.read(
+          const answer = await scripts.read(
             '',
             at,
             !!cached && at - cached.at < SCRIPTS_TTL_MS,
             spend('scripts'),
             () => source.scripts()
           );
+          return answer?.value ?? null;
         },
-        deployments(script: string) {
+        async deployments(script: string) {
           const at = now();
           const cached = deployments.get(script);
           const hot = isHot(script, at, inflight(script));
-          return deployments.read(
+          const answer = await deployments.read(
             script,
             at,
             !!cached && at - cached.at < (hot ? HOT_TTL_MS : COLD_TTL_MS),
             spend(hot ? 'hot' : 'cold'),
             () => source.deployments(script)
           );
+          if (answer) served.set(script, answer);
+          else served.delete(script);
+          return answer?.value ?? null;
         },
         async versions(script: string) {
           const at = now();
           const serving = deployments.get(script)?.value[0];
-          if (!serving || at - serving.createdAt > VERSION_WINDOW_MS) return [];
+          if (!serving || at - serving.createdAt > VERSION_WINDOW_MS) {
+            named.set(script, true);
+            return [];
+          }
           const cached = versions.get(script);
           // Only the serving deployment's version can be new. Once a read was
           // asked about it, it never forces another read, even when that
@@ -184,7 +194,7 @@ export function createCloudflareCache(now: () => number = Date.now) {
           const fresh = unseen
             ? age < HOT_TTL_MS
             : age < (hot ? HOT_TTL_MS : COLD_TTL_MS);
-          return versions.read(
+          const answer = await versions.read(
             script,
             at,
             fresh,
@@ -196,25 +206,19 @@ export function createCloudflareCache(now: () => number = Date.now) {
               return value;
             }
           );
+          named.set(script, answer !== null && !answer.failed);
+          return answer?.value ?? null;
         },
         errors: () => source.errors(),
         /**
-         * When a Worker's serving version was really read, and whether an old
-         * value stands in for a read that failed or was not allowed.
+         * When the deployments this caller was given were really read, and
+         * whether an old value stood in for a read that failed or was denied.
          */
         evidence(script: string) {
-          const served = deployments.evidence(script);
-          const serving = deployments.get(script)?.value[0];
-          if (!served || !serving) return null;
-          // Versions are not read for older deployments; see versions().
-          const named =
-            now() - serving.createdAt > VERSION_WINDOW_MS
-              ? { failed: false }
-              : versions.evidence(script);
-          return {
-            at: served.at,
-            failed: served.failed || !named || named.failed,
-          };
+          const answer = served.get(script);
+          return answer
+            ? { at: answer.at, failed: answer.failed || !named.get(script) }
+            : null;
         },
       };
     },

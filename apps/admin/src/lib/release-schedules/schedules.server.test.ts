@@ -15,6 +15,7 @@ let catalog = true;
 let cloudflare: 'ok' | 'down' = 'ok';
 let served = 'a'.repeat(40);
 let servedAt = '';
+let hold: { path: string; until: Promise<void> } | null = null;
 const worker = 'tuturuuu-calendar';
 
 const files = [
@@ -116,11 +117,19 @@ function answer(url: URL): unknown {
   return { version: '1.0.0', latest: '1.0.0' };
 }
 
+/** Waits in real time; vi.waitFor would move the test clock. */
+async function settled(done: () => boolean) {
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 10));
+  while (!done()) await pause();
+  await pause();
+}
+
 describe('release schedules reader', () => {
   beforeEach(() => {
     calls.length = 0;
     held = true;
     catalog = true;
+    hold = null;
     cloudflare = 'ok';
     served = 'a'.repeat(40);
     vi.useFakeTimers({ toFake: ['Date'], now: START });
@@ -137,6 +146,7 @@ describe('release schedules reader', () => {
         const url = new URL(request.url);
         calls.push({ method: request.method, url, headers: request.headers });
         const body = answer(url);
+        if (hold && url.pathname.includes(hold.path)) await hold.until;
         return body === null
           ? new Response('{}', { status: 500 })
           : Response.json(body);
@@ -204,6 +214,43 @@ describe('release schedules reader', () => {
     expect(await calendar('viewer-2')).toMatchObject({
       status: 'on_schedule',
       live: { sha: 'b'.repeat(40), checkedAt: START + 420_000 },
+    });
+  });
+
+  it('keeps a slow answer apart from a newer read by another viewer', async () => {
+    vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_ACCOUNT_ID', '0'.repeat(32));
+    vi.stubEnv('DEPLOYMENTS_CLOUDFLARE_READ_TOKEN', 'cloudflare-token');
+    held = false;
+    // Just deployed, so the Worker is read again after a few seconds.
+    servedAt = new Date(START - 60_000).toISOString();
+    let release = () => {};
+    hold = {
+      path: '/tuturuuu-upskii/deployments',
+      until: new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    };
+    const live = (schedules: Awaited<ReturnType<typeof getReleaseSchedules>>) =>
+      schedules.rows.find((row) => row.id === 'web-calendar')?.live;
+    const versionReads = () =>
+      calls.filter(({ url }) => url.pathname.endsWith(`${worker}/versions`))
+        .length;
+    const slow = getReleaseSchedules('viewer-1');
+    await settled(() => versionReads() === 1);
+
+    served = 'b'.repeat(40);
+    servedAt = new Date(START + 1000).toISOString();
+    vi.setSystemTime(START + 6_000);
+    const quick = getReleaseSchedules('viewer-2');
+    await settled(() => versionReads() === 2);
+    release();
+    expect(live(await slow)).toMatchObject({
+      sha: 'a'.repeat(40),
+      checkedAt: START,
+    });
+    expect(live(await quick)).toMatchObject({
+      sha: 'b'.repeat(40),
+      checkedAt: START + 6_000,
     });
   });
 

@@ -246,6 +246,8 @@ are shared for two minutes; the coordinator is asked for each request. The view
 never reads a coordinator environment, because that read also settles expired
 queue entries and lapsed publishes. Web lanes come from Cloudflare, each with the time of
 its own read, and failures of shared publish jobs from the main-follow status.
+For Web apps started by hand through a shared job, the last attempt is the last
+one observed on Cloudflare.
 Coordinator hold notes never leave the server; the row shows a plain reason
 instead. When a reading fails or lacks the app, the row is unknown and plans no
 start.

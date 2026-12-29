@@ -164,9 +164,11 @@ function buildRow(
   let live: ReleaseLive | null = null;
   let scheduledSkips = false;
   let timerStartedAt: number | null = null;
-  let newestRunAt = 0;
+  let otherwise = false;
   if (entry.lane) {
-    const reading = need(data.lanes)?.get(entry.lane);
+    // The lane's own time counts; another Worker's age says nothing here.
+    const reading = data.lanes?.value.get(entry.lane);
+    if (!data.lanes) missing = true;
     const lane = reading ? need(reading) : null;
     if (reading && lane) {
       last = laneAttempt(lane);
@@ -180,10 +182,10 @@ function buildRow(
     const mine =
       runs?.filter((run) => !wanted || run.matches.includes(wanted)) ?? [];
     scheduledSkips = mine[0]?.outcome === 'skipped' && mine[0].scheduled;
-    newestRunAt = mine[0]?.at ?? 0;
     const starts = mine.flatMap((run) => (run.scheduled ? run.createdAt : []));
     timerStartedAt = starts.length ? Math.max(...starts) : null;
     const attempt = mine.find((run) => run.outcome !== 'skipped') ?? mine[0];
+    otherwise = entry.start === 'timer' && attempt?.scheduled === false;
     if (attempt)
       last = { at: attempt.at, outcome: attempt.outcome, url: attempt.url };
   }
@@ -295,7 +297,6 @@ function buildRow(
         } else {
           if (behind) reasons.add('start_late');
           else if (quiet) reasons.add('start_missed');
-          if (quiet && newestRunAt >= due) reasons.add('started_otherwise');
           if (quiet && !behind) status = 'missed';
           else if (last?.outcome === 'failed') status = 'failed';
           else if (behind) status = 'late';
@@ -307,6 +308,7 @@ function buildRow(
       break;
     }
   }
+  if (otherwise) reasons.add('started_otherwise');
   if (last?.outcome === 'failed') reasons.add('last_attempt_failed');
   if (missing) reasons.add('source_unavailable');
   // The job ended well, yet people still have the version from before it.

@@ -202,6 +202,45 @@ describe('release schedule rows', () => {
     expect(withRuns()).toMatchObject({ status: 'unknown', nextAt: null });
   });
 
+  it('says when another start made the last job, also on time', () => {
+    const later = (outcome: WorkflowRun['outcome']) =>
+      build(
+        row({}),
+        readings({
+          runs: new Map([
+            [
+              'npm.yaml',
+              read([
+                run('2026-12-29T07:30:00Z', { scheduled: false, outcome }),
+                run('2026-12-29T07:20:00Z'),
+              ]),
+            ],
+          ]),
+        })
+      );
+    expect(later('succeeded')).toMatchObject({
+      status: 'on_schedule',
+      reasons: ['started_otherwise'],
+      timerStartedAt: at('2026-12-29T07:20:00Z'),
+    });
+    expect(later('running')).toMatchObject({
+      status: 'running',
+      reasons: ['started_otherwise'],
+    });
+  });
+
+  it('gives a web row the age of its own Worker only', () => {
+    const lane = lanes([['calendar', { app: 'calendar', live: null }]]);
+    const built = build(
+      webRow,
+      readings({
+        states: webStates('on'),
+        lanes: { ...lane, at: NOW - STALE_AFTER_MS - 1000 },
+      })
+    );
+    expect(built).toMatchObject({ stale: false, checkedAt: NOW });
+  });
+
   it('calls a start that came long after its slot late', () => {
     expect(
       build(
