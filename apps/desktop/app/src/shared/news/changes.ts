@@ -80,6 +80,16 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'learning-answers',
+    about: 'chat',
+    kind: 'new',
+    channels: ['canary'],
+    text: {
+      en: 'Let Lumen suggest what to remember from your questions. It is off until you turn it on, and you decide in Chat or Memory.',
+      vi: 'Để Lumen gợi ý những điều cần nhớ từ câu hỏi của bạn. Tính năng này tắt cho đến khi bạn bật, và bạn quyết định trong Trò chuyện hoặc Ghi nhớ.',
+    },
+  },
+  {
     id: 'local-long-text',
     about: 'forms',
     kind: 'fixed',

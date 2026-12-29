@@ -11,7 +11,9 @@ import {
   addMemory,
   bringBack,
   inChatsQuery,
+  learnedQuery,
   learningQuery,
+  look,
   removeMemory,
   saveMemory,
   type SavedNote,
@@ -20,6 +22,7 @@ import {
   waitingQuery,
 } from '../src/ui/routes/remembered/calls';
 import { draftOf, isTouched } from '../src/ui/routes/remembered/draft';
+import { LearnedUnder } from '../src/ui/routes/remembered/learned';
 
 let heard: [string, object][] = [];
 let say: () => OwnAnswer = () => ({ ok: false, why: 'failed' });
@@ -60,7 +63,12 @@ const note = (id: string, more: Partial<SavedNote> = {}): SavedNote => ({
   updatedAt: 1,
   ...more,
 });
-const about = { stale: false, chat: 'Baking' };
+const about = {
+  turn: 't',
+  status: 'proposed',
+  stale: false,
+  chat: 'Baking',
+} as const;
 const client = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } });
 /** The page as it first shows with these answers. */
@@ -116,7 +124,10 @@ test('what is remembered is text and never a part of the page', () => {
   ]);
   const items: Waiting[] = [
     { ...about, id: '1', kind: 'fact', text: '<script>1</script>' },
-    { ...about, id: '2', kind: 'link', from: '<i>From</i>', to: null },
+    {
+      ...{ ...about, id: '2', kind: 'link', label: '' },
+      ...{ from: '<i>From</i>', to: null },
+    },
   ];
   known.setQueryData(waitingQuery.queryKey, items);
   const html = shown(known);
@@ -143,8 +154,8 @@ test('a page that only opened offers to add, and asks for nothing', () => {
   const html = shown(filled('review'));
   expect(html).toContain('Title a');
   expect(html).toContain('Add memory');
-  // Edit and Delete come with the opened memory.
-  expect(html.match(/<button/g)).toHaveLength(1);
+  // Add and the mode. Edit and Delete come with the opened memory.
+  expect(html.match(/<button/g)).toHaveLength(2);
   expect(html).not.toMatch(/role="switch"|<form/);
   expect(heard.filter(([name]) => !name.startsWith('remembered.'))).toEqual([]);
 });
@@ -166,6 +177,60 @@ test('each change sends the text and what the page saw', async () => {
   expect((await removeMemory(note('a'))).code).toBe('memory_changed');
   say = () => ({ ok: false, why: 'unknown' });
   expect(await addMemory(text)).toBe('unknown');
+});
+
+test('each kind can be answered, and a stale one only skipped', () => {
+  const known = filled('review');
+  const lan = { id: 'r1', title: 'Lan' };
+  const items: Waiting[] = [
+    { ...about, id: '1', kind: 'fact', text: 'Rye' },
+    { ...about, id: '2', kind: 'clarify', text: 'Lan', options: [lan] },
+    { ...about, id: '3', kind: 'concept', text: 'Oven', stale: true },
+  ];
+  known.setQueryData(waitingQuery.queryKey, items);
+  const html = shown(known);
+  for (const word of ['Save', 'Edit', 'None of these'])
+    expect(html).toContain(`>${word}</button>`);
+  expect(html.match(/>Skip<\/button>/g)).toHaveLength(2);
+  expect(html).not.toContain('>Create</button>');
+});
+
+test('under an answer, off shows only what was kept, with its Undo', () => {
+  const item = { ...about, kind: 'fact', text: 'Rye' } as const;
+  const under = (mode: 'off' | 'review') => {
+    const known = client();
+    known.setQueryData(learnedQuery('t').queryKey, {
+      mode,
+      items: [
+        { ...item, id: '1' },
+        { ...item, id: '2', status: 'auto' },
+      ],
+    });
+    return renderToStaticMarkup(
+      <I18nProvider>
+        <QueryClientProvider client={known}>
+          <LearnedUnder turn="t" />
+        </QueryClientProvider>
+      </I18nProvider>
+    );
+  };
+  expect(under('review')).toContain('>Skip</button>');
+  expect(under('off')).not.toContain('>Skip</button>');
+  expect(under('off')).toContain('>Undo</button>');
+});
+
+test('a look fills in what the question offered', async () => {
+  const known = client();
+  const found = { mode: 'review', items: [] };
+  say = () => ({ ok: true, value: { value: found } });
+  await look(known, 'c', 't');
+  expect(heard).toEqual([['remembered.look', { chat: 'c', turn: 't' }]]);
+  expect(known.getQueryData<unknown>(learnedQuery('t').queryKey)).toEqual(
+    found
+  );
+  say = () => ({ ok: true, value: { code: 'offline' } });
+  await look(known, 'c', 'u');
+  expect(known.getQueryData(learnedQuery('u').queryKey)).toBeUndefined();
 });
 
 test('a draft is unsaved only while it differs', () => {

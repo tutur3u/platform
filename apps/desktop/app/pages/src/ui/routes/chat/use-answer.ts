@@ -12,6 +12,7 @@ import {
   stop,
 } from './calls';
 import { drafts } from './drafts';
+import { look } from '../remembered/calls';
 import { follow } from './follow';
 import type { Running, SoFar } from './types';
 
@@ -73,7 +74,15 @@ export function useAnswer(chat: string | undefined) {
       if (person !== drafts.person()) return;
       asked.delete(id);
       drafts.release(id, person);
-      await client.fetchQuery({ ...chatQuery(id), staleTime: 0 });
+      const query = { ...chatQuery(id), staleTime: 0 };
+      // A read that began before the answer was there would still show the chat without it.
+      if (client.isFetching({ queryKey: query.queryKey, exact: true })) {
+        await client.fetchQuery(query).catch(() => {});
+        if (person !== drafts.person()) return;
+      }
+      const { turns } = await client.fetchQuery(query);
+      const last = turns.at(-1);
+      if (last && person === drafts.person()) void look(client, id, last.id);
       void seenAnswer(id)
         .catch(() => {})
         .then(() => client.invalidateQueries({ queryKey: chatKeys.running }));

@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import type { EngineNow } from '../src/main/engine/calls.ts';
 import { nativeContract } from '../src/main/engine/contract.ts';
+import { setLocked } from '../src/main/lock/state.ts';
 import { mayAsk } from '../src/main/pages/apart.ts';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
 import { createRememberedChanges } from '../src/main/remembered/changes.ts';
@@ -17,7 +18,11 @@ const REVISION = '0'.repeat(32);
 type Entry = { id: string; kind: string; title: string; updatedAt: number };
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-const NAMES = ['add', 'save', 'remove', 'bringBack'];
+const FACT = '77777777-7777-4777-8777-777777777777';
+const CHAT = '55555555-5555-4555-8555-555555555555';
+const TURN = '66666666-6666-4666-8666-666666666666';
+/** Each begins with a click. `look` follows an answer by itself. */
+const NAMES = ['add', 'save', 'remove', 'bringBack', 'setMode', 'answer'];
 
 async function setup(t: TestContext) {
   const state = {
@@ -26,6 +31,7 @@ async function setup(t: TestContext) {
       { id: SKILL, kind: 'skill', title: 'Trà', updatedAt: 5 },
     ] as Entry[],
     writes: 0,
+    ...{ mode: 'review', status: 'proposed' },
     instead: null as null | { status: number; body: unknown },
     ...{ open: true, here: true, same: true, files: true, answer: 1 },
     /** The person is still at Memory, and nothing was locked since the call. */
@@ -50,13 +56,38 @@ async function setup(t: TestContext) {
       response.writeHead(status);
       response.end(JSON.stringify(value));
     };
-    if (method === 'GET') {
-      assert.equal(url, '/api/studio');
-      return reply(library());
-    }
+    const { mode, status } = state;
+    const item = {
+      ...{ id: FACT, turnId: TURN, kind: 'fact', status, stale: false },
+      ...{ payload: { text: 'Rye' }, records: {}, result: null },
+    };
+    const learned = { mode, items: [item] };
+    if (method === 'GET')
+      return reply(
+        url === '/api/learning/settings'
+          ? { mode }
+          : url === `/api/learning/turns/${TURN}`
+            ? learned
+            : url === '/api/studio'
+              ? library()
+              : null
+      );
     const body = text ? JSON.parse(text) : null;
     sent.push([method, url, body]);
     if (state.instead) return reply(state.instead.body, state.instead.status);
+    if (url === '/api/learning/settings') return reply({ mode: body.mode });
+    if (url?.startsWith('/api/learning/items/')) {
+      const wasOpen = ['skipped', 'undone'].includes(status);
+      const next = url.endsWith('/accept')
+        ? 'accepted'
+        : url.endsWith('/skip')
+          ? 'skipped'
+          : wasOpen
+            ? 'proposed'
+            : 'undone';
+      return reply({ ...item, status: next });
+    }
+    if (url?.startsWith('/api/learning/')) return reply(learned);
     // As Lumen does it.
     const { entries } = state;
     state.writes += 1;
@@ -134,7 +165,7 @@ const text = { title: 'Trà', body: 'Không đường' };
 
 test('only Chat reaches the changes, and only after a click', async (t) => {
   const { call, click, now, sent } = await setup(t);
-  for (const part of NAMES) {
+  for (const part of [...NAMES, 'look']) {
     const name = `remembered.${part}`;
     for (const app of APP_IDS)
       assert.equal(mayAsk('apps', app, name, {}), app === 'chat', app);
@@ -158,6 +189,11 @@ test('a value of another form starts nothing', async (t) => {
     ['remove', { id: TEA }],
     ['remove', { ...tea, revision: REVISION }],
     ['bringBack', { id: `${TEA}/x` }],
+    ['setMode', { mode: 'all' }],
+    ['look', { chat: CHAT, turn: '../x' }],
+    ['answer', { id: FACT, turn: TURN, verb: 'extract' }],
+    ['answer', { id: FACT, turn: TURN, verb: 'skip', text: 'a' }],
+    ['answer', { id: FACT, turn: TURN, verb: 'accept', collectionId: 'a' }],
   ] as const)
     assert.deepEqual(await call(name, value), code('invalid_request'));
   assert.deepEqual([sent, now.starts], [[], 0]);
@@ -328,4 +364,130 @@ test('what the engine refuses, and what nobody knows, are told apart', async (t)
   state.files = false;
   assert.deepEqual(await call('add', text), code('unprotected'));
   assert.equal(sent.length, before);
+});
+
+test('a look follows an answer, respects the mode, and starts nothing', async (t) => {
+  const { call, click, engine, now, sent, session, state } = await setup(t);
+  click.was = false;
+  const look = () => call('look', { chat: CHAT, turn: TURN });
+  assert.deepEqual(await look(), code('offline'));
+  assert.equal(now.starts, 0);
+  engine.now = session;
+  state.mode = 'off';
+  assert.deepEqual(await look(), done);
+  assert.deepEqual(sent, [], 'off: nothing is looked at');
+  state.mode = 'review';
+  const card = {
+    ...{ id: FACT, turn: TURN, kind: 'fact', status: 'proposed' },
+    ...{ stale: false, text: 'Rye' },
+  };
+  assert.deepEqual(await look(), {
+    ok: true,
+    value: { value: { mode: 'review', items: [card] } },
+  });
+  const path = `/api/learning/threads/${CHAT}/turns/${TURN}/scan`;
+  assert.deepEqual(sent, [['POST', path, { apply: true }]]);
+});
+
+test('a look that waited while the app was locked sends nothing later', async (t) => {
+  const { call, click, engine, sent, session, state } = await setup(t);
+  t.after(() => setLocked(false));
+  click.was = false;
+  engine.now = session;
+  const look = () => call('look', { chat: CHAT, turn: TURN });
+  // Locked and open again, for the same account and with the same Lumen.
+  state.checking = () => {
+    setLocked(true);
+    setLocked(false);
+  };
+  assert.deepEqual(await look(), code('cancelled'));
+  assert.deepEqual(sent, []);
+  // Somebody who only went to another page still gets it.
+  state.checking = () => {
+    state.place = false;
+  };
+  const answer = await look();
+  assert.ok(answer.ok);
+  assert.equal(sent.length, 1);
+});
+
+test('an answer is sent once, and only from where it still stands', async (t) => {
+  const { call, sent, state } = await setup(t);
+  const answer = (verb: string, more = {}) =>
+    call('answer', { id: FACT, turn: TURN, verb, ...more });
+  const path = `/api/learning/items/${FACT}`;
+  for (const [verb, status, more] of [
+    ['accept', 'proposed', { text: 'Dark rye' }],
+    ['skip', 'proposed', {}],
+    ['undo', 'accepted', {}],
+    ['undo', 'auto', {}],
+    ['again', 'skipped', {}],
+    ['again', 'undone', {}],
+  ] as const) {
+    state.status = status;
+    const said = await answer(verb, more);
+    assert.ok(said.ok && 'value' in (said.value as object), verb);
+    const way = verb === 'again' ? 'undo' : verb;
+    assert.deepEqual(sent.pop(), ['POST', `${path}/${way}`, more]);
+  }
+  // Lumen would offer it again on a second undo, and keep it on a late skip.
+  for (const [verb, status] of [
+    ['undo', 'undone'],
+    ['undo', 'proposed'],
+    ['again', 'accepted'],
+    ['accept', 'skipped'],
+    ['skip', 'accepted'],
+  ] as const) {
+    state.status = status;
+    assert.deepEqual(await answer(verb), code('answered'), verb);
+  }
+  assert.deepEqual(sent, []);
+  // Left during the last look, so nothing is sent.
+  state.status = 'proposed';
+  state.checking = () => {
+    state.place = false;
+  };
+  await answer('skip');
+  assert.deepEqual(sent, []);
+  state.checking = () => {};
+  state.place = true;
+  const other = { id: TEA, turn: TURN, verb: 'skip' };
+  assert.deepEqual(await call('answer', other), code('not_found'));
+});
+
+test('learning that doesn’t show the change is never taken for done', async (t) => {
+  const { call, state } = await setup(t);
+  const item = {
+    ...{ id: FACT, turnId: TURN, kind: 'fact', status: 'skipped' },
+    ...{ stale: false, payload: { text: 'Rye' }, records: {}, result: null },
+  };
+  const skip = { id: FACT, turn: TURN, verb: 'skip' };
+  const look = { chat: CHAT, turn: TURN };
+  for (const [name, value, body] of [
+    ['answer', skip, { ...item, status: 'proposed' }],
+    ['answer', skip, { ...item, status: 'accepted' }],
+    ['answer', skip, { ...item, id: NEW }],
+    ['answer', skip, { ...item, turnId: CHAT }],
+    ['setMode', { mode: 'off' }, { mode: 'auto' }],
+    ['look', look, { mode: 'review', items: [{ ...item, turnId: CHAT }] }],
+  ] as const) {
+    state.instead = { status: 200, body };
+    assert.deepEqual(await call(name, value), code('unknown'), name);
+  }
+  // An edited question: Lumen leaves it as it was.
+  state.status = 'skipped';
+  state.instead = { status: 200, body: item };
+  const again = { ...skip, verb: 'again' };
+  assert.deepEqual(await call('answer', again), code('answered'));
+  state.status = 'proposed';
+  assert.ok(
+    'value' in ((await call('answer', skip)) as { value: object }).value
+  );
+});
+
+test('the mode changes only by its own call', async (t) => {
+  const { call, sent } = await setup(t);
+  assert.deepEqual(await call('setMode', { mode: 'auto' }), done);
+  const path = '/api/learning/settings';
+  assert.deepEqual(sent, [['PUT', path, { mode: 'auto' }]]);
 });

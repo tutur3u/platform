@@ -1,6 +1,7 @@
 import type { Language } from '../../page/dates.ts';
 import { codeFor } from '../chat/engine.ts';
 import { type Question, YES } from '../chat/words.ts';
+import { lockTurn } from '../lock/state.ts';
 import type { Page } from '../pages/bridge.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import type { Row } from '../pages/table.ts';
@@ -59,6 +60,8 @@ export type Change = {
   values(given: unknown): Values;
   /** It asks the person something over the window. */
   asks?: true;
+  /** It follows something else by itself: no click, and it never starts Lumen. */
+  follows?: true;
   run(turn: Turn, values: Values): Promise<unknown>;
 };
 
@@ -76,7 +79,7 @@ export const plain = (title: unknown) => {
 
 /**
  * The calls of one page that change something, each as `part.name`. Each begins
- * with a click, and one runs at a time. The page names no project: its own one
+ * with a click, and one runs at a time, except what only follows an answer. The page names no project: its own one
  * is found as for reading, and looked at again after every wait.
  */
 export function createChanges(
@@ -109,13 +112,21 @@ export function createChanges(
     page: Page
   ) => {
     const isSame = host.turn();
+    // Whoever unlocks it later may be somebody else: what waited then ends, also
+    // what follows an answer.
+    const unlocked = lockTurn();
     const isHere = () =>
-      isCurrent() && page.isCurrent() && isSame() && host.isOpen();
+      isCurrent() &&
+      page.isCurrent() &&
+      isSame() &&
+      host.isOpen() &&
+      lockTurn() === unlocked;
     const stay = () => {
       if (!isHere()) throw new Failed('cancelled');
     };
     stay();
-    if (!host.engine()) await host.start(isHere).catch(() => false);
+    if (!host.engine() && !one.follows)
+      await host.start(isHere).catch(() => false);
     stay();
     const engine = host.engine();
     if (!engine) throw new Failed('offline');
@@ -167,11 +178,13 @@ export function createChanges(
   };
 
   const names = [...all.keys()];
+  const clicked = names.filter((name) => !all.get(name)?.follows);
   return {
     names,
-    afterClick: names,
-    // Nothing is sent any more for a page that the person has left.
-    inPlace: names,
+    afterClick: clicked,
+    // Nothing is sent any more for a page that the person has left. What only
+    // follows an answer goes on, for the same account while the app is open.
+    inPlace: clicked,
     asks: names.filter((name) => all.get(name)?.asks),
     async run(name, value, isCurrent, page) {
       const no = (code: string) => ({ ok: true, value: { code } }) as const;
@@ -183,15 +196,16 @@ export function createChanges(
       } catch {
         return no('invalid_request');
       }
-      if (isBusy) return no('busy');
-      isBusy = true;
+      const waits = !one.follows;
+      if (waits && isBusy) return no('busy');
+      if (waits) isBusy = true;
       try {
         const made = await run(one, values, isCurrent, page);
         return { ok: true, value: { value: made ?? null } };
       } catch (error) {
         return no(codeFor(error));
       } finally {
-        isBusy = false;
+        if (waits) isBusy = false;
       }
     },
   };

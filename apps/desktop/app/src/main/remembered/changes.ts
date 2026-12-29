@@ -13,6 +13,7 @@ import {
   type Check,
   exactly,
   list,
+  maybe,
   oneOf,
   only,
   Refused,
@@ -20,9 +21,19 @@ import {
   words,
 } from '../pages/check.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
+import {
+  type Learned,
+  learned,
+  mode,
+  type OfTurn,
+  ofTurn,
+  type Status,
+  turnPath,
+  id as recordId,
+  uuid as id,
+} from './learned.ts';
 
 const KB = 1_024;
-const id = words(36, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
 const revision = words(32, /^[a-f0-9]{32}$/);
 /** As long as Lumen takes them. */
 const filled =
@@ -93,6 +104,72 @@ const RESTORE = step({ id }, ({ id }) => ({
   path: `${ENTRIES}/${id}/restore`,
   body: {},
 }));
+
+/** What Lumen learns from chats: whether it does, what it found, and the answers. */
+const MODE: Step = {
+  sends: KB,
+  takes: 64 * KB,
+  values: exactly({}),
+  request: () => ({ method: 'GET', path: '/api/learning/settings' }),
+  answer: only({ mode }),
+};
+const SET_MODE: Step = {
+  ...MODE,
+  changes: true,
+  values: exactly({ mode }),
+  request: (body) => ({ method: 'PUT', path: '/api/learning/settings', body }),
+};
+const LEARNED: Step = {
+  sends: KB,
+  takes: 4_096 * KB,
+  values: exactly({ turn: id }),
+  request: ({ turn }) => ({ method: 'GET', path: turnPath(turn) }),
+  answer: ofTurn,
+};
+/** Reads one message on this Mac. No model is asked. */
+const LOOK: Step = {
+  ...LEARNED,
+  changes: true,
+  values: exactly({ chat: id, turn: id }),
+  request: ({ chat, turn }) => ({
+    method: 'POST',
+    path: `/api/learning/threads/${chat}/turns/${turn}/scan`,
+    body: { apply: true },
+  }),
+};
+const VERBS = {
+  accept: ['proposed'],
+  skip: ['proposed'],
+  undo: ['accepted', 'auto'],
+  /** Lumen has one word for both, and does the other one when it is late. */
+  again: ['skipped', 'undone'],
+} as const satisfies Record<string, readonly Status[]>;
+type Verb = keyof typeof VERBS;
+/** Where each leads. Lumen answers with the item as it was when it did nothing. */
+const LEADS_TO: Record<Verb, Status> = {
+  accept: 'accepted',
+  skip: 'skipped',
+  undo: 'undone',
+  again: 'proposed',
+};
+const verb = oneOf('accept', 'skip', 'undo', 'again');
+const said = {
+  label: maybe(words(60)),
+  text: maybe(filled(1_000)),
+  choice: maybe(recordId),
+};
+const ANSWER: Step = {
+  changes: true,
+  sends: 8 * KB,
+  takes: 1_024 * KB,
+  values: exactly({ id, verb, ...said }),
+  request: ({ id, verb, ...body }) => ({
+    method: 'POST',
+    path: `/api/learning/items/${id}/${verb === 'again' ? 'undo' : verb}`,
+    body,
+  }),
+  answer: learned,
+};
 
 const en = {
   title: (name: string) => `Delete “${name}”?`,
@@ -199,8 +276,56 @@ const CHANGES = {
       receipts.delete(values.id);
     },
   },
+  setMode: {
+    values: exactly({ mode }),
+    async run({ change }, values) {
+      const now = (await change(SET_MODE, values)) as { mode: string };
+      shows(now.mode === values.mode);
+    },
+  },
+  /** After each answer, by itself. While learning is off nothing is looked at. */
+  look: {
+    values: exactly({ chat: id, turn: id }),
+    follows: true,
+    async run({ get, change }, values) {
+      const { mode } = (await get(MODE, {})) as { mode: string };
+      // Not an empty list: something may have been kept before.
+      if (mode === 'off') return null;
+      const found = (await change(LOOK, values)) as OfTurn;
+      shows(found.items.every((one) => one.turn === values.turn));
+      return found;
+    },
+  },
+  answer: {
+    values(given) {
+      const { verb: is, ...values } = exactly({
+        ...{ id, turn: id, verb },
+        ...said,
+      })(given);
+      if (is !== 'accept' && Object.keys(values).length > 2)
+        throw new Refused();
+      return { ...values, verb: is };
+    },
+    async run({ get, change }, { turn, ...values }) {
+      let before: Status | undefined;
+      const made = (await change(ANSWER, values, async () => {
+        const { items } = (await get(LEARNED, { turn })) as OfTurn;
+        const now = items.find((one) => one.id === values.id);
+        if (!now) throw new Failed('not_found');
+        const from: readonly Status[] = VERBS[values.verb as Verb];
+        if (!from.includes(now.status)) throw new Failed('answered');
+        before = now.status;
+      })) as Learned;
+      const isIt = made.id === values.id && made.turn === turn;
+      // Lumen offers nothing again once the question was edited, and leaves it as it was.
+      if (isIt && values.verb === 'again' && made.status === before)
+        throw new Failed('answered');
+      shows(isIt && made.status === LEADS_TO[values.verb as Verb]);
+      return made;
+    },
+  },
 } satisfies Record<string, Change>;
 
-/** What the Memory page changes: saved memories of its own project alone. */
+/** What the Memory page changes, and Chat after an answer, in their own project alone. */
 export const createRememberedChanges = (host: ChangeHost): OwnTable =>
   createChanges('remembered', CHANGES, host);

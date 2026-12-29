@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { type Notices, useNotices } from '../src/ui/lib/use-notices';
 import type { SavedNote } from '../src/ui/routes/remembered/calls';
-import { useMemoryChanges } from '../src/ui/routes/remembered/changes';
+import { type Back, useMemoryChanges } from '../src/ui/routes/remembered/changes';
 import { memoryDraft } from '../src/ui/routes/remembered/draft';
 import { lumenPage } from './lumen-rows-page';
 
@@ -14,9 +14,9 @@ type Made = ReturnType<typeof useMemoryChanges>;
 
 async function shown() {
   let made = null as unknown as Made;
-  let notices = null as unknown as Notices<string>;
+  let notices = null as unknown as Notices<Back>;
   const page = await mount(() => {
-    notices = useNotices<string>();
+    notices = useNotices<Back>();
     made = useMemoryChanges(notices);
     return (
       <p>
@@ -43,7 +43,7 @@ test('a change that waited never closes a form that was opened since', async () 
           end = () => resolve({ ok: true, value: { value } });
         });
       const running =
-        name === 'remembered.remove' ? made().remove(note) : made().undo('a');
+        name === 'remembered.remove' ? made().remove(note) : made().undo({ memory: 'a' });
       await settle();
       expect(app.asked.at(-1)?.name).toBe(name);
       made().write(null);
