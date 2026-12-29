@@ -36,20 +36,27 @@ extension OfflineMutationDispatch on OfflineMutationQueue {
     return remaining;
   }
 
-  Future<bool> _holdMailSettingsDispatch(PendingMutationRecord record) async {
+  Future<bool> _admitMailDispatch(PendingMutationRecord record) async {
     try {
       // Without a server receipt, a restart cannot distinguish an accepted
-      // PATCH from one that never left the device. Persist review before send.
+      // request from one that never left the device. Persist before dispatch.
+      // Older clients marked even timed-out sends safe to replay. Require
+      // explicit review once before sending any such stored message.
+      final legacySend = record.isMailSend && record.replaySafe;
       final retained = await _store.updatePendingMutation(record.id, (current) {
         if (_disposed ||
             current.userId != _userId() ||
             _cancelingIds.contains(current.id) ||
             current.status != PendingMutationStatus.queued) {
-          throw StateError('Mail settings dispatch is no longer admitted');
+          throw StateError('Mail dispatch is no longer admitted');
         }
-        return current.copyWith(status: PendingMutationStatus.conflict);
+        return current.copyWith(
+          status: PendingMutationStatus.conflict,
+          replaySafe: false,
+        );
       });
-      return retained != null &&
+      return !legacySend &&
+          retained != null &&
           !_disposed &&
           record.userId == _userId() &&
           !_cancelingIds.contains(record.id);

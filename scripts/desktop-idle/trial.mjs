@@ -1,0 +1,266 @@
+// One fresh hosted Mac per case, after desktop-stable/use.mjs check.
+// The workflow must always run address.mjs down and desktop-idle/remove.mjs.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import {
+  assertFresh,
+  assertNoPrompt,
+  isThere,
+  newKeychain,
+  PATHS,
+  run,
+  Started,
+  step,
+  until,
+  works,
+} from '../desktop-canary/signed-use/mac.mjs';
+import { NOT_TESTED } from '../desktop-canary/signed-use/words.mjs';
+import { PRODUCT, readInfo } from '../desktop-nightly/app-info.mjs';
+import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
+import { assertSignatures, TEAM } from '../desktop-nightly/signature.mjs';
+import { asked, up } from '../desktop-stable/address.mjs';
+import { olderFrom, PUBLIC, requestFrom } from '../desktop-stable/contract.mjs';
+import { OTHER_LIST } from '../desktop-stable/feed.mjs';
+import { appNow, need, openNew, TARGET } from '../desktop-stable/made-up.mjs';
+import { isInstallingIn } from '../desktop-stable/proof.mjs';
+import { assertProvenance } from '../desktop-stable/source-pin.mjs';
+import { pathsIn } from '../desktop-stable/transport.mjs';
+import { chatOf } from './chat.mjs';
+import {
+  HOLD_MS,
+  matches,
+  observe,
+  QUIET_MS,
+  quiet,
+  restarted,
+  stayed,
+  supports,
+} from './proof.mjs';
+
+const env = process.env;
+const temp = env.RUNNER_TEMP;
+const paths = pathsIn(temp);
+const which = env.IDLE_CASE;
+const now = () => performance.now();
+const field = '^Ask a question$';
+const draft = 'Buy rice on Friday';
+const menu = [PRODUCT, 'Updates'];
+const item = (app, name) => app.asked('item', ...menu, name);
+const ready = (app) => item(app, 'Install now') === 'plain';
+const info = () => readInfo(TARGET.app);
+const possible = (ok, reason) => need(ok, reason, NOT_TESTED);
+const stage = (name, action) => step(name, action, { isSecret: true });
+
+// Read only elapsed seconds, never keys, coordinates or clipboard contents.
+// Combined session events include the keyboard and mouse used by hands.
+function idleSeconds() {
+  const seconds = run(
+    '/usr/bin/osascript',
+    '-l',
+    'JavaScript',
+    '-e',
+    "ObjC.import('CoreGraphics'); $.CGEventSourceSecondsSinceLastEventType(0, 4294967295)"
+  ).trim();
+  possible(seconds.length > 0, 'Missing Mac idle clock');
+  return Number(seconds);
+}
+
+function noInput(ms) {
+  possible(quiet(idleSeconds(), ms), 'No proof of uninterrupted idle time');
+}
+
+function feed() {
+  need(asked(FEED) > 0 && asked(UPDATE) > 0, 'Incomplete local download');
+  need(asked(OTHER_LIST) === 0, 'Wrong update list');
+}
+
+const inspected = (folder) => join(temp, folder, 'zip', `${PRODUCT}.app`);
+
+async function exact(expected, folder) {
+  const installed = info();
+  need(matches(installed, expected), 'Wrong installed version or build');
+  assertProvenance(installed, env.RELEASE_SOURCE_SHA);
+  need(
+    works('diff', '-r', '--no-dereference', TARGET.app, inspected(folder)),
+    'Installed files differ from the inspected app'
+  );
+  need(
+    works('codesign', '--verify', '--deep', '--strict', TARGET.app),
+    'Signature'
+  );
+  await assertSignatures(TARGET.app, TEAM);
+  need(
+    works('spctl', '--assess', '--type', 'execute', TARGET.app),
+    'Gatekeeper'
+  );
+}
+
+function original(app) {
+  need(stayed(app.pid, appNow(), info()), 'The original app or build changed');
+}
+
+function armed(app) {
+  const choice = JSON.parse(
+    readFileSync(join(TARGET.data, 'updates.json'), 'utf8')
+  );
+  need(choice.auto === true && choice.when === 'idle', 'Idle choice not saved');
+  need(item(app, 'Update automatically') === 'marked', 'Automatic updates off');
+  need(
+    item(app, 'When idle') === 'marked' && ready(app),
+    'Idle update not ready'
+  );
+}
+
+function page(app) {
+  possible(app.hands('front'), 'The app lost focus');
+  possible(
+    app.hasOnly(
+      field,
+      '^(AI models and keys|Not Now|Start on this Mac|Sign in to continue)$'
+    ),
+    'Chat is obscured'
+  );
+  assertNoPrompt();
+}
+
+async function prepare(app) {
+  await app.firstPage();
+  need(await until(300, () => ready(app)), 'No ready update');
+  feed();
+  original(app);
+  need(item(app, 'On next quit') === 'marked', 'Unexpected starting choice');
+  // Start on this Mac never opens a web app. Leave the initial Settings
+  // overlay before going directly to native Chat. No account or web login.
+  if (app.shows('^AI models and keys$', 0))
+    possible(app.hands('press', '^Close$'), 'Cannot leave Settings');
+  if (app.shows('^Version 1\\.1\\.99 is ready$', 1))
+    possible(app.hands('press', '^Later$'), 'Cannot hide the notice');
+  possible(app.hands('menu', 'Go', 'Chat'), 'Cannot open native Chat');
+  possible(app.shows(field, 60), 'Missing composer');
+  page(app);
+  return chatOf(app);
+}
+
+async function arm(app) {
+  page(app);
+  possible(app.hands('click', field), 'Cannot focus Chat');
+  // A real input in this view resets the same activity clock in every case.
+  // AX menu actions alone are not guaranteed to count as keyboard activity.
+  const since = now();
+  if (which === 'draft') {
+    run(PATHS.hands, 'type', draft);
+    possible(
+      app.hands('focus', '5', `^${draft}$`),
+      'Draft not in the composer'
+    );
+  } else run(PATHS.hands, 'key', '124');
+  const idle = idleSeconds();
+  possible(idle >= 0 && idle < 10, 'Mac did not register the last input');
+  possible(app.hands('menu', ...menu, 'When idle'), 'Cannot select When idle');
+  need(
+    await until(5, () => item(app, 'When idle') === 'marked'),
+    'The idle choice is missing'
+  );
+  armed(app);
+  original(app);
+  return since;
+}
+
+async function protect(app, chat, answer) {
+  const sample = async () => {
+    original(app);
+    armed(app);
+    page(app);
+    if (answer) await answer.check();
+    else {
+      need(app.hands('focus', '0', `^${draft}$`), 'Draft missing from Chat');
+      await chat.empty();
+    }
+  };
+  await observe(sample, now, sleep);
+  noInput(HOLD_MS);
+  original(app);
+  feed();
+}
+
+async function control(app, since, successor) {
+  const gone = await until(125, () => !app.isRunning());
+  need(gone && now() - since >= QUIET_MS, 'Missing or premature idle exit');
+  noInput(QUIET_MS);
+  const pid = await until(300, () => {
+    const current = appNow();
+    if (!current || current === app.pid) return false;
+    const list = run('launchctl', 'list');
+    possible(list.includes('Label'), 'Missing installer list');
+    const installing = isInstallingIn(list, PUBLIC.id);
+    return restarted(app.pid, current, info(), installing) && current;
+  });
+  need(pid, 'The successor did not start');
+  await exact(successor, 'inspected');
+  const next = new Started(TARGET, pid);
+  await next.home();
+  need(next.isRunning() && appNow() === pid, 'The new app did not stay open');
+  feed();
+}
+
+setTimeout(() => {
+  void stage('trial deadline', () => possible(false, 'Time expired'));
+}, 26 * 60_000).unref();
+
+let app;
+let successor;
+let chat;
+await stage('signed installation and local feed', async () => {
+  possible(supports(env), 'Unsupported case or source');
+  const from = olderFrom(env);
+  successor = requestFrom({ ...env, RELEASE_PART: 'successor' });
+  possible(from.isRelease && !isThere(PATHS.word), 'Unexpected trial state');
+  for (const [folder, expected] of [
+    ['inspected-release', from],
+    ['inspected', successor],
+  ]) {
+    const checked = readInfo(inspected(folder));
+    possible(matches(checked, expected), 'Missing inspected app');
+    assertProvenance(checked, env.RELEASE_SOURCE_SHA);
+  }
+  mkdirSync(PATHS.shown, { recursive: true });
+  assertFresh(TARGET);
+  possible(!isThere(PATHS.keychain), 'Existing test keychain');
+  writeFileSync(join(PATHS.root, 'idle-owner'), env.GITHUB_RUN_ID, {
+    flag: 'wx',
+  });
+  newKeychain();
+  run('ditto', '-x', '-k', join(paths.release, UPDATE), '/Applications');
+  await exact(from, 'inspected-release');
+  await up(successor.version, paths.successor, from.list);
+});
+await stage('ready update and empty native Chat', async () => {
+  app = await openNew();
+  chat = await prepare(app);
+});
+await stage('automatic idle update', async () => {
+  const answer = which === 'answer' ? await chat.begin() : null;
+  let released = false;
+  try {
+    const since = await arm(app);
+    if (which === 'clean') return await control(app, since, successor);
+    await protect(app, chat, answer);
+    if (answer) {
+      // Keep the next idle tick from racing the final saved-turn read.
+      possible(
+        app.hands('menu', ...menu, 'On next quit'),
+        'Cannot leave idle mode'
+      );
+      need(item(app, 'On next quit') === 'marked', 'Choice did not change');
+      await answer.check();
+      released = true;
+      await answer.finish();
+      original(app);
+    }
+  } finally {
+    if (answer && !released) await answer.release();
+  }
+});
+console.log(`PASS idle ${which}`);
+process.exit(0);

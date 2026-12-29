@@ -2,18 +2,17 @@ import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import { appRoot, appTest } from './app-fixture.mjs';
 import { pathToFileURL } from 'node:url';
 import { assertStamped, stampNews } from './news.mjs';
 
-const root = join(import.meta.dirname, '../..');
 const APP = 'apps/desktop/app';
 const NEWS = `${APP}/src/shared/news`;
 
-test('the release tells its version, build, time and changes', async (t) => {
+appTest('the release shows its version, build, time and changes', async (t) => {
   const folder = mkdtempSync(join(tmpdir(), 'stable-news-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  cpSync(join(root, NEWS), join(folder, NEWS), { recursive: true });
+  cpSync(join(appRoot, NEWS), join(folder, NEWS), { recursive: true });
   const manifest = JSON.stringify({ version: '1.1.0' });
   writeFileSync(join(folder, APP, 'package.json'), manifest);
 

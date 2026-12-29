@@ -2,17 +2,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Database } from '@tuturuuu/types';
 import { taskFleetClient, withTaskFleetColumns } from './task-fleet-fields';
 
-export function insertWorkspaceTask(
-  sbAdmin: TypedSupabaseClient,
-  taskInsert: Database['public']['Tables']['tasks']['Insert'],
-  includeFleetFields: boolean
-) {
-  return taskFleetClient(sbAdmin)
-    .from('tasks')
-    .insert(taskInsert)
-    .select(
-      withTaskFleetColumns(
-        `
+export const createdTaskSelect = `
         id,
         display_number,
         name,
@@ -33,9 +23,16 @@ export function insertWorkspaceTask(
               ticket_prefix
             )
           )
-        `,
-        includeFleetFields
-      )
-    )
+        `;
+
+export function insertWorkspaceTask(
+  sbAdmin: TypedSupabaseClient,
+  taskInsert: Database['public']['Tables']['tasks']['Insert'],
+  includeFleetFields: boolean
+) {
+  return taskFleetClient(sbAdmin)
+    .from('tasks')
+    .insert(taskInsert)
+    .select(withTaskFleetColumns(createdTaskSelect, includeFleetFields))
     .maybeSingle();
 }

@@ -1,5 +1,14 @@
 [
   {
+    "scope": "Workspace and account scope for Mind recovery.",
+    "reviewer": "independent reviewer (Mind recovery)",
+    "reviewed": "2026-12-28",
+    "review_by": "2027-01-21",
+    "files": [
+      "bc18f088df09b8363a3cd3a19b34e1a6f6728d96e43b8ebc3e0eefd2a52dec44  apps/web/src/app/api/v1/workspaces/[wsId]/mind/shared.ts"
+    ]
+  },
+  {
     "scope": "Session renewal and request identity checks.",
     "reviewer": "independent reviewer (session renewal)",
     "reviewed": "2026-12-28",
@@ -15,8 +24,8 @@
       "555871636100a47ed22edf5cf5820895acc589b4fb5f56e6d5eeb5031e9c4897  packages/supabase/src/next/session-renewal.ts",
       "5c258376c6c5b03fbd97da9f191a47584b03b840ec1d9f727a7a1a82d425edaf  packages/utils/src/app-coordination-token.ts",
       "6953e57fdd6c6373ba1af0bf0963b72be073d6282c88334ce30c597fd83f4e51  packages/auth/src/cross-app/server.ts",
-      "77ce5112cf3fbf37d82b2c5ad6f219b16b68af593926d63ceb8851921d2b6986  apps/web/src/lib/auth/multi-account/vault.ts",
       "94cbc4a7b09ce448d7aa9b58f21cb0092c2eef20a7cd2701635e8564daf6e06f  apps/web/src/lib/auth/external-app-exchange-profile.ts",
+      "a4fb395dde1a0f3d222026c0b6a773af9b4f7dc3257a104f42252e6628a12f8d  apps/web/src/lib/auth/multi-account/vault.ts",
       "a8b95eecc857f10f2eac87bb2c0f105d252e1723267a217c9bf7bfb27939c8fc  packages/utils/src/session-assurance.ts",
       "bae99063526a09c4cdd12dcdc2ed2d532a00b3c05bdc896f8701867ee6863cd3  packages/supabase/src/app-session-credentials.ts",
       "db64ed94bc2346c805a22ba825043f3b927e02ee17c3856216c57730c2a33f3e  packages/utils/src/required-mfa-app-session.ts",
@@ -36,6 +45,10 @@
       "12ac59220247030efbc9fc89e1312a2403228eb8f2004eb988e6ac0ab8156a74  apps/web/src/lib/auth/password.ts",
       "199597c0a678e248eac6048fcc4406200dbf7a3ed0738a453b19c64949827edf  apps/web/src/lib/auth/web-identity.ts",
       "1fd37100c05de76ade5005940b53d427ee698a5fbc1bad1a7899d518c9aecac2  apps/web/src/lib/auth/worlds-return.ts",
+      "394d57d400ca0aef1fa8ccdd989ccb83eaf5196c4314287f685ba422f6e2da03  apps/web/src/lib/auth/multi-account/crypto.ts",
+      "b2a9c5e729193ba916c085b693d620967a64f10dec3f7db3f028f7d302ca4072  apps/web/src/lib/auth/multi-account/device-cookies.ts",
+      "850a08dbe297ac9a7d5b5999ed047d254270c759c40f7f5453b3d8e81c93c45c  apps/web/src/lib/auth/multi-account/device-store.ts",
+      "98903f92a2fd41fae26e85b4e9c5baa8737ccb2ccebc487e6c0fb91102accfcb  apps/web/src/lib/auth/multi-account/logout-all.ts",
       "5314b38a6331bbfe5febafea13ad34e62e11123bf88f587132159adbd70286b9  apps/web/src/lib/auth/multi-account/switch-stored-account.ts",
       "53f5e6be6d6f58a95418e3eef1f67a882d7f1bf3bf8b82dc36a7de14c02e31d9  apps/web/src/lib/auth/local-e2e.ts",
       "910c409f87e68a96cd12d5b2ce1c195a93e4eadbfe334bea5e340f97d7c39f5f  apps/web/src/app/api/v1/auth/cross-app-return/return-target.ts",
@@ -92,7 +105,6 @@
       "a414caad64bed9437b0994267ccabf1bb9d5f9e1b50b9db673ab3ea1c5db3c43  apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/access.ts",
       "be1134507e8a2d35a3c21f9eb60056dbbb1d9bdcbead432b528ecf5ee373d757  apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/handler.ts",
       "f2e8e8a6723d2c2c7c636cc403174171c79b62f8ec8d47ee060b8c2ab006fc92  apps/web/src/app/api/v1/live/eligibility/shared.ts",
-      "31518ed710488845ef43ea648314e9da0d55b07ea50646e5f25f0ebecabadc6c  apps/web/src/app/api/v1/workspaces/[wsId]/mind/shared.ts",
       "d782dec21ddc13d73c177a387dd532471d31e17e7ac1d4413d97f22f2f4fd6c1  apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/queue-lesson-content.ts",
       "69bf00e92e23443271689db5f290e30c007a88cfe78cfabc002aa99478310612  apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/queue-membership.ts",
       "cbf3f0378c43ef99f2424ead1fbfc8e2babcb3c0765723679176e67ebf998e6e  apps/web/src/legacy-api-routes/head.ts",
@@ -359,6 +371,43 @@
       "eb28a77513e37f502a1a558ff1b8a61c71aa003b3bdee21cd0253013645dad27  apps/mail/src/lib/mail/repository/messages.ts",
       "2fa6cd02c0f642020c77bb44f811ef2f054b69c552dd1cbf2ee62a4f50a7830b  apps/mail/src/lib/mail/repository/search.ts",
       "1205370c22fcecbf0cefc0394b38b5c566c0b5eb53fd778d6e06feac0b76c5ae  apps/mail/src/lib/mail/repository/send.ts"
+    ]
+  },
+  {
+    "scope": "Authorization delegated by Mail, Tasks, SSO and AI routes.",
+    "reviewer": "independent reviewer (route permissions)",
+    "reviewed": "2026-12-29",
+    "review_by": "2027-01-25",
+    "files": [
+      "0034125ea3d912bfec53526d7ea5890f6b66f711f6b7163c4544729d73551b83  packages/internal-api/src/ai.ts",
+      "112e2e0dbde972d79d02e46bb722f2ff3306e766c715a761395141b618a1d010  packages/internal-api/src/client.ts",
+      "1db4ce03ff5f3827a469e8e07b3e728205d3aecd2494e29aa4591ee6c9209acd  apps/web/src/lib/sso/http.ts",
+      "201888885497666aeebf60410dfc0bb68462c8b5b12b8ff5ad18ef8136ff48e6  packages/ai/src/memory/config.ts",
+      "275780e0a80fed0aee69506e3cc0e2a1275f02c8b704d3db16c2c9fff4039894  apps/web/src/lib/sso/management-schema.ts",
+      "2c478f68f35232f26a1633a6859c6f10202778e3ea34fa641acc7840e500a857  apps/web/src/lib/sso/identity.ts",
+      "4b4cc0aa10b48d6ae1f75534c82b30cdd70f8f5c38f7e6bdd00f7fc19aca1116  apps/tasks/src/lib/task-perm-helper.ts",
+      "4bed457b2fb79d2ce4103ac5cb241ed40ed6ddeaa49fa226b5654690d10de195  apps/web/src/lib/ai-whitelist/email-repository.ts",
+      "5f18a07f979325e44679bdef455c7a41bfc40536ed938eed1d6acda67620af5d  apps/tasks/src/lib/workspace-helper.ts",
+      "6c0dfb46451087e3450cb17802fecee6a47bd49be539e5a20dad514f42200239  apps/database/supabase/migrations/20261223060093_sso_pilot_readiness.sql",
+      "6d5511dbc39433371d975cd44637df5d94d4c6e57149a5952a1ebdb0234679d8  apps/database/supabase/migrations/20260531190000_ai_memory_supermemory_settings.sql",
+      "725705f14b5ba08d83995376a207d6a2850850873bf1f5454c19991a94c70ed8  packages/ai/src/object/year-plan/route.ts",
+      "7efdc9c30c936559482ac6302593923876b6457a8df6d12bc5a692106af79bd4  apps/web/src/app/api/v1/ai/whitelist/me/route.ts",
+      "88592d68cf0d28f79daa9b44efcbb10a0676578a82e2e73b6df8dc180a78283c  apps/database/supabase/migrations/20261202202500_harden_qa_workspace_admin_grants.sql",
+      "95738978813eb249b5e06941d77fb61435152a3d3ca801acf2cb96c5d85f2708  apps/web/src/lib/sso/store.ts",
+      "9780e3d66872e033cd35dbd9dc0f4ec23495639db4e2a2ab1c2254605157b7ad  packages/sso/src/issuance/policy.ts",
+      "9c0a05319d0bae47751c1a1f50dd260332ea5c76a34bcd6776fbf21271a4f35b  apps/web/src/legacy-api-routes/v1/ai/whitelist/me/route.ts",
+      "a979b58f9ca6ee1259c62bc56355fbbdfe62b4f7513e03161e9401d2b846563f  apps/database/supabase/migrations/20261022100005_sso_transaction_rpcs.sql",
+      "abbe0b463153098c04a84b2ee5353580bc042a3895bd15e462e3743b39582207  packages/ai/src/memory/settings.ts",
+      "b157efc5e49cd62be4378a3a41685ba751d5c76ba0b1f1ef2776d41295faaaa2  packages/utils/src/constants.ts",
+      "b1d70604612dfef316bfc66dbbd372935851d8de612945f399b5c9dd309b8301  apps/web/src/lib/sso/management.ts",
+      "b34ec2f962820f537400007a23e552518126f7c56fd61b5f5e46a3083bd36c4e  apps/database/supabase/migrations/20261223060094_sso_conflict_code.sql",
+      "b3549130969a6005bf642a22c2c8f2396a096071f11b002f63f996906741344a  apps/database/supabase/migrations/20261022100004_sso_management_rpcs.sql",
+      "b84fefccd7c12fdb70c0536b2ec1d8da3932bd7e96611c010a255593b6ec0dcd  apps/database/supabase/migrations/20260107201826_task_sharing.sql",
+      "b8a78b74b53e8e1f76b641f7abb44b54b4e385528d3bfff5e3a13206a82d9abe  apps/web/src/lib/sso/trusted-certificates.ts",
+      "cd7a89ce432653e4394ffd481d40e31dc7a5fa373075cfbe8a5f4f547359a18d  apps/web/src/lib/sso/config.ts",
+      "cfef656f0e7b686b6c88a2d30f42d0b5370801c0a58d5a8a665757cd89b284e9  apps/web/src/lib/sso/browser-state.ts",
+      "ec222606e2a3f7c7e4faf7c2ff455a73b3526091f4ee5552c22bf4d0019e46be  apps/database/supabase/migrations/20261126163548_allow_same_workspace_cross_domain_mail_catch_all.sql",
+      "f2ef7b42a2f43c7b233845d1078bee7494417b65e46065502d97f5df6ce1ade6  packages/ai/src/memory/middleware.ts"
     ]
   }
 ]

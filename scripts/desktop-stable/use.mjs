@@ -76,7 +76,7 @@ const older = from.isRelease
 /** Where the older version starts Lumen's engine, and which one that is. */
 const OLDER = from.isRelease
   ? NEWER
-  : { page: 'Lumen', engine: { version: from.engine } };
+  : { version: from.version, page: 'Lumen', engine: { version: from.engine } };
 /** The numbers of the made-up entries, for the start without a network. */
 const kept = join(PATHS.root, 'entries.json');
 /** This file says that the person has answered the question. */

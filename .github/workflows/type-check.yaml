@@ -470,12 +470,12 @@ jobs:
         run: echo "Type Check heavy steps skipped by CI configuration or release-only detection; no compilation was performed and inline preflight regression tests were not run." >> "$GITHUB_STEP_SUMMARY"
 
   queue-verdict:
-    # A skipped namesake on an unrelated push must not satisfy a required check.
-    name: >-
-      ${{ (github.event_name == 'merge_group' ||
-          (github.event_name == 'pull_request' && github.event.pull_request.draft == false) ||
-          (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/'))) &&
-          'Queue verdict: Types' || 'No candidate: Types' }}
+    # Skips display the literal template. Only candidates expand this single
+    # matrix entry into the required name, with no extra runner work.
+    name: 'Queue verdict: ${{ matrix.types }}'
+    strategy:
+      matrix:
+        types: [Types]
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/'))) }}
     needs: [plan, type-check-pr]
     runs-on: ubuntu-latest

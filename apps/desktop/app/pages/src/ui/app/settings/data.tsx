@@ -4,6 +4,7 @@ import {
   SettingsSection,
 } from '../../components/settings-section';
 import { useI18n } from '../../i18n';
+import { DataActions } from './data-actions';
 import { KEPT, lumenQueries } from './lumen-calls';
 import { LumenPage, Nothing } from './lumen-page';
 
@@ -20,6 +21,7 @@ export default function Data() {
     <LumenPage
       kind="data"
       query={lumenQueries.data}
+      actions={(changing) => <DataActions {...changing} />}
       line={({ project }) =>
         t('lumenRows.data.line', { project: project.name })
       }

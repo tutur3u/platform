@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { createUnopened, remainsUnopened } from './empty-project.mjs';
 import { settingsFirst } from './settings.mjs';
 import { PRODUCT } from '../desktop-nightly/app-info.mjs';
 import { ENGINE } from '../desktop-nightly/contents.mjs';
@@ -213,7 +214,7 @@ async function tasks(started) {
 }
 
 /** `page` is where this version starts the engine. */
-export async function fill(started, secret, { page, engine }) {
+export async function fill(started, secret, { page, engine, version }) {
   await tasks(started);
   could(started.hands('click', '^Add a task$'), 'click Add a task');
   run(PATHS.hands, 'type', TASK);
@@ -251,6 +252,10 @@ export async function fill(started, secret, { page, engine }) {
     memory: made.memoryId,
   };
   await assertRecords(session, entries);
+  if (version === '1.0.3') {
+    entries.empty = await createUnopened(LUMEN, call.bind(null, session));
+    need(entries.empty, 'The unopened project was not created');
+  }
   return entries;
 }
 
@@ -287,7 +292,13 @@ export async function assertKept(started, entries, { page, engine }) {
   await tasks(started);
   need(started.shows(`^${TASK}$`), 'The task is lost');
   need(started.asked('item', ...REMINDER) === 'plain', 'The setting is lost');
-  await assertRecords(await engineOf(started, page, engine), entries);
+  const session = await engineOf(started, page, engine);
+  if (entries.empty && engine.format)
+    need(
+      await remainsUnopened(LUMEN, call.bind(null, session), entries.empty),
+      'The unopened project changed or did not report its missing database'
+    );
+  await assertRecords(session, entries);
 }
 
 /**

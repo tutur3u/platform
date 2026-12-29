@@ -82,7 +82,7 @@ export type AppWindowOptions = {
   /** Null in an app without it. */
   lumen: Lumen | null;
   /** False: something is still being written, and the person waits for it. */
-  mayClose?(unattended?: boolean): Promise<boolean>;
+  mayClose?(unattended?: boolean, isQuitting?: boolean): Promise<boolean>;
   /** The app's own pages. Null in an app without them. */
   pages: OwnPages | null;
   /** The list that the page in front gives to the sidebar. */

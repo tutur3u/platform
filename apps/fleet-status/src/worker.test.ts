@@ -114,6 +114,24 @@ describe('fleet status Worker', () => {
     );
   });
 
+  it('refuses a redirected status refresh', async () => {
+    const { store } = storage();
+    const upstream = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.redirect('https://elsewhere.invalid', 307));
+    const deps = { now: () => 0, upstream, githubToken: 'upstream-fixture' };
+    await applyOperation(store, { kind: 'start' }, deps);
+    expect(
+      await (await applyOperation(store, operation, deps)).json()
+    ).toMatchObject({
+      source: 'webhook',
+      coverage: 'unknown',
+      observedAt: null,
+      runs: [],
+    });
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstream.mock.calls[0]?.[1]?.redirect).toBe('manual');
+  });
   it('persists the fallback budget before a failed read and the stop fence across handler replacement', async () => {
     const { store, put } = storage();
     const upstream = vi

@@ -31,11 +31,17 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('./status-route', () => ({ createBridgeStatusComponents: () => ({}) }));
 
 class Channel extends EventTarget {
-  static current: Channel;
+  static bridge: Channel;
+  static otherMessages = vi.fn();
   postMessage = vi.fn();
-  constructor() {
+  close = vi.fn();
+  constructor(name: string) {
     super();
-    Channel.current = this;
+    if (name === 'tuturuuu:bridge-session') Channel.bridge = this;
+    else
+      this.postMessage.mockImplementation((data: unknown) =>
+        Channel.otherMessages(name, data)
+      );
   }
 }
 vi.stubGlobal('BroadcastChannel', Channel);
@@ -54,7 +60,10 @@ describe('window lifetime', () => {
   it('sends one reset without sending page or session details', async () => {
     show();
     await act(async () => announceSessionEnding());
-    expect(Channel.current.postMessage.mock.calls).toEqual([[null]]);
+    expect(Channel.bridge.postMessage.mock.calls).toEqual([[null]]);
+    expect(Channel.otherMessages.mock.calls).toEqual([
+      ['tuturuuu:session-ending', 'tuturuuu:session-ending'],
+    ]);
     expect(screen.queryByText('private page')).toBeNull();
   });
 
@@ -63,11 +72,12 @@ describe('window lifetime', () => {
     const notice = vi.fn();
     window.addEventListener(SESSION_EXPIRED_EVENT, notice, { once: true });
     await act(async () => {
-      Channel.current.dispatchEvent(new MessageEvent('message'));
+      Channel.bridge.dispatchEvent(new MessageEvent('message'));
     });
     expect(screen.queryByText('private page')).toBeNull();
     expect(router.invalidate).toHaveBeenCalledOnce();
-    expect(Channel.current.postMessage).not.toHaveBeenCalled();
+    expect(Channel.bridge.postMessage).not.toHaveBeenCalled();
+    expect(Channel.otherMessages).not.toHaveBeenCalled();
     expect(notice).toHaveBeenCalledOnce();
   });
 
@@ -96,7 +106,7 @@ describe('window lifetime', () => {
 
   it('still retires locally if broadcasting throws', async () => {
     show();
-    Channel.current.postMessage.mockImplementationOnce(() => {
+    Channel.bridge.postMessage.mockImplementationOnce(() => {
       throw new Error('blocked');
     });
     await act(async () => announceSessionEnding());

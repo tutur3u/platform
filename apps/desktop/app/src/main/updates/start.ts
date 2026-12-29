@@ -26,6 +26,7 @@ import { onColours } from '../theme/theme.ts';
 import { unmarkUpdate } from '../unpacked-update.ts';
 import { createUpdateNotice } from '../update-notice.ts';
 import { createUpdater } from '../updater.ts';
+import { mayCloseFor } from './blocks.ts';
 import { createChannelDriver } from './channels.ts';
 import { ChoiceFile } from './choice-file.ts';
 import { createUpdateControl, type UpdateControl } from './control.ts';
@@ -200,10 +201,14 @@ export function startPublic(
     isIdle,
     restart: async () => host.window()?.quitForUpdate?.(isIdle, install),
     installNow() {
-      if (host.blocked() || isLocked() || hasQuestion()) return false;
+      if (isLocked() || hasQuestion()) return false;
+      const block = host.blocked();
       const window = host.window();
-      if (window) return window.closeForUpdate?.(install) ?? false;
-      return updater.install();
+      if (window)
+        return (
+          mayCloseFor(block) && (window.closeForUpdate?.(install) ?? false)
+        );
+      return !block && updater.install();
     },
     changed: () => changed(),
   });

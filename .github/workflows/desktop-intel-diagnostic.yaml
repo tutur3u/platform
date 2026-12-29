@@ -1,4 +1,4 @@
-name: Desktop Intel diagnostic
+name: Desktop Intel package pair diagnostic
 on:
   pull_request:
     types: [labeled]

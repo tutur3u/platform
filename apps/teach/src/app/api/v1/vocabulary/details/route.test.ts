@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
@@ -43,11 +44,9 @@ describe('GET /api/v1/vocabulary/details scraper', () => {
       </html>
     `;
 
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: async () => mockHtml,
-    } as Response);
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(mockHtml));
 
     const request = new NextRequest(
       'http://localhost/api/v1/vocabulary/details?word=eat'
@@ -62,7 +61,7 @@ describe('GET /api/v1/vocabulary/details scraper', () => {
     );
     expect(requestInit).toEqual(
       expect.objectContaining({
-        next: { revalidate: 3600 },
+        cache: 'no-store',
         signal: expect.any(AbortSignal),
       })
     );

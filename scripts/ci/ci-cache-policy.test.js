@@ -405,7 +405,6 @@ test('id-first checkout steps isolate shell commands from action inputs', () => 
 });
 
 test('cacheable JavaScript workflow commands use the remote-cache wrapper', () => {
-  // The Stable release must build from the pinned source without restoring shared build results.
   const stableStep = `      - name: Test the app and its pages and package them unsigned
         working-directory: \${{ runner.temp }}/stable/apps/desktop/app
         env:
@@ -420,6 +419,7 @@ test('cacheable JavaScript workflow commands use the remote-cache wrapper', () =
           node "$GITHUB_WORKSPACE/tools/scripts/desktop-stable/news.mjs" "$RUNNER_TEMP/stable"
           bun run build
           bun run build:pages
+          node "$GITHUB_WORKSPACE/tools/scripts/desktop-stable/licences.mjs"
           node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
 `;
   let matches = 0;

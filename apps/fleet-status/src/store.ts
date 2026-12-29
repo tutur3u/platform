@@ -56,7 +56,7 @@ async function reconcile(
   try {
     const response = await upstream(url, {
       headers,
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(4_000),
     });
     if (response.status === 304 && prior)

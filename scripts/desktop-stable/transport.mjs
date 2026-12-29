@@ -1,4 +1,4 @@
-// Usage: transport.mjs ready | open-unsigned | seal | open-release |
+// Usage: transport.mjs ready | engine | open-unsigned | seal | open-release |
 // open-successor | pictures
 // Moves the app between the jobs of one run. The repository is public, and so
 // are the artifacts of its runs. So an app leaves a Mac only encrypted: to the
@@ -9,12 +9,14 @@ import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   createReadStream,
+  createWriteStream,
   mkdirSync,
   readdirSync,
   readFileSync,
   statSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { UNSIGNED_BUNDLE } from '../desktop-deployment/macos-bundle.mjs';
@@ -91,6 +93,37 @@ function take(env, name) {
   return value;
 }
 
+/** Only the encrypted Stable engine is fetched. The signing key is absent. */
+export async function fetchStableEngine(
+  env,
+  file,
+  fetcher = fetch,
+  pin = encrypted
+) {
+  const url = new URL(take(env, 'STABLE_ENGINE_URL'));
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash)
+    throw new Error('Invalid Stable engine address');
+  const response = await fetcher(url, {
+    redirect: 'error',
+    signal: AbortSignal.timeout(300_000),
+  });
+  if (response.status !== 200 || !response.body)
+    throw new Error('Stable engine unavailable');
+  let size = 0;
+  await pipeline(
+    response.body,
+    async function* (source) {
+      for await (const part of source) {
+        size += part.length;
+        if (size > pin.size) throw new Error('Stable engine too large');
+        yield part;
+      }
+    },
+    createWriteStream(file, { flags: 'wx', mode: 0o600 })
+  );
+  await assertFile(file, pin.sha256, pin.size);
+}
+
 const say = (env, name, value) =>
   appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`);
 
@@ -114,6 +147,9 @@ async function openPart(part, env, paths, age) {
 }
 
 const MODES = {
+  async engine(env, paths) {
+    await fetchStableEngine(env, paths.engineCipher);
+  },
   /** Before anything is built, or a signed app could not leave its Mac. */
   async ready() {
     checkRecipient();

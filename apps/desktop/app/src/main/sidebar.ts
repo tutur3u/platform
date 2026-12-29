@@ -4,6 +4,7 @@ import { barAddress, EXPAND_ICON } from './app-bar.ts';
 import { BarFold, barWidth } from './bar-fold.ts';
 import { BarSlide, placesFor } from './bar-slide.ts';
 import { type BarState, type BarView, createBarView } from './bar-view.ts';
+import { maySignOut } from './chat/unsent-question.ts';
 import type { Identity } from './identity.ts';
 import type { Libraries } from './libraries/libraries.ts';
 import { type Library, libraryAddress } from './libraries/list.ts';
@@ -157,6 +158,7 @@ export class Sidebar {
       ...{ window, stage, bar: this.#bar.view },
       show: (member) => this.#bar.setProfile(member),
       openWeb: options.openPage,
+      maySignOut: () => maySignOut(window),
       openNews: openOwn && (() => openOwn(NEWS_PLACE)),
       openNotifications: openOwn && (() => openOwn('/notifications')),
       openSettings: options.hasPages ? () => options.open('settings') : null,

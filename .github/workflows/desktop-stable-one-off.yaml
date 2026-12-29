@@ -160,7 +160,7 @@ jobs:
           test "$(git -C tools rev-parse HEAD)" = "$RELEASE_EXPECTED_SHA"
           test "$(git -C source rev-parse HEAD)" = "$RELEASE_SOURCE_SHA"
           node tools/scripts/desktop-stable/transport.mjs ready
-          node --test tools/scripts/desktop-stable/*.test.mjs
+          node --test tools/scripts/desktop-stable/*.test.mjs tools/scripts/desktop-idle/*.test.mjs
           node tools/scripts/desktop-stable/make.mjs source "$RUNNER_TEMP/stable"
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}
@@ -191,6 +191,7 @@ jobs:
           node "$GITHUB_WORKSPACE/tools/scripts/desktop-stable/news.mjs" "$RUNNER_TEMP/stable"
           bun run build
           bun run build:pages
+          node "$GITHUB_WORKSPACE/tools/scripts/desktop-stable/licences.mjs"
           node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
       - name: Read the unsigned app and pack it
         id: pack
@@ -293,8 +294,8 @@ jobs:
         run: node tools/scripts/desktop-canary/ci-transport.mjs tool
       - name: Fetch the encrypted engine of Lumen
         env:
-          CANARY_ENGINE_URL: ${{ secrets.CANARY_ENGINE_URL }}
-        run: node tools/scripts/desktop-canary/ci-transport.mjs engine
+          STABLE_ENGINE_URL: ${{ secrets.STABLE_ENGINE_URL }}
+        run: node tools/scripts/desktop-stable/transport.mjs engine
       - name: Open the app and the engine
         env:
           CANARY_SIGNING_AGE_KEY: ${{ secrets.CANARY_SIGNING_AGE_KEY }}
@@ -502,22 +503,24 @@ jobs:
           RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
         run: node main/scripts/desktop-stable/one-off.mjs recheck try
 
-  # Always runs, so a skipped job can't leave a green run behind.
-  receipt:
-    name: Write the receipt
-    needs: [admit, approve, build, confirm, sign, permit, upgrade]
-    if: always()
-    environment: desktop-stable-approval
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  idle:
+    name: Idle update with ${{ matrix.scenario }}
+    needs: [admit, approve, build, confirm, sign, permit]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-check
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [draft, answer, clean]
+    runs-on: macos-26
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
-    outputs:
-      receipt_id: ${{ steps.keep.outputs.artifact-id }}
     env:
-      JOB_RESULTS: >-
-        {"admit":"${{ needs.admit.result }}","approve":"${{ needs.approve.result }}","build":"${{ needs.build.result }}","confirm":"${{ needs.confirm.result }}","sign":"${{ needs.sign.result }}","permit":"${{ needs.permit.result }}","upgrade":"${{ needs.upgrade.result }}"}
+      RELEASE_PART: release
+      UPDATE_FROM: '1.1.0'
+      IDLE_CASE: ${{ matrix.scenario }}
     steps:
       # Decides from the commit that started the run, never from an input.
       - name: Read the gate from main
@@ -530,6 +533,104 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Check everything again before the first secret
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck try
+      - name: Read the admitted tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-candidate-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-candidate-successor-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming/successor
+      - name: Get the pinned age
+        run: node tools/scripts/desktop-canary/ci-transport.mjs tool
+      # Only these two steps have the key. The gate hands it on to age and tar.
+      - name: Open the release files
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          RELEASE_TAR_SHA256: ${{ needs.sign.outputs.release_tar }}
+          RELEASE_SEALED_SHA256: ${{ needs.sign.outputs.release_sealed }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-release
+      - name: Open the private successor
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          SUCCESSOR_TAR_SHA256: ${{ needs.sign.outputs.successor_tar }}
+          SUCCESSOR_SEALED_SHA256: ${{ needs.sign.outputs.successor_sealed }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-successor
+      - name: Build the helper that reads and presses
+        run: node tools/scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Read the signed files
+        env:
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/use.mjs check
+      - name: Check automatic installation with synthetic data
+        timeout-minutes: 28
+        env:
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-idle/trial.mjs
+      - name: This Mac is as before
+        if: always()
+        timeout-minutes: 2
+        run: node tools/scripts/desktop-stable/address.mjs down
+      - name: Network is back
+        if: always()
+        timeout-minutes: 3
+        run: node tools/scripts/desktop-canary/signed-use/end.mjs network
+      - name: Remove test apps, data and the temporary keychain
+        if: always()
+        timeout-minutes: 3
+        run: node tools/scripts/desktop-idle/remove.mjs
+      # Green only if all of it was over in time.
+      - name: The checks ended in time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck try
+
+  # Always runs, so a skipped job can't leave a green run behind.
+  receipt:
+    name: Write the receipt
+    needs: [admit, approve, build, confirm, sign, permit, upgrade, idle]
+    if: always()
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      receipt_id: ${{ steps.keep.outputs.artifact-id }}
+    env:
+      JOB_RESULTS: >-
+        {"admit":"${{ needs.admit.result }}","approve":"${{ needs.approve.result }}","build":"${{ needs.build.result }}","confirm":"${{ needs.confirm.result }}","sign":"${{ needs.sign.result }}","permit":"${{ needs.permit.result }}","upgrade":"${{ needs.upgrade.result }}","idle":"${{ needs.idle.result }}"}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Require all three idle cases
+        env:
+          IDLE_RESULT: ${{ needs.idle.result }}
+        run: test "$IDLE_RESULT" = success
       # Before anything of expected_sha, which nobody may have accepted.
       - name: Every job passed and the approval still holds
         env:
@@ -566,7 +667,7 @@ jobs:
   # accepted and has begun to make files. It may be started again on its own.
   forget:
     name: Delete the private files
-    needs: [admit, approve, build, confirm, sign, permit, upgrade, receipt]
+    needs: [admit, approve, build, confirm, sign, permit, upgrade, idle, receipt]
     if: always() && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && needs.admit.result == 'success' && needs.approve.result == 'success' && needs.build.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -590,7 +691,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           JOB_RESULTS: >-
-            {"admit":"${{ needs.admit.result }}","approve":"${{ needs.approve.result }}","build":"${{ needs.build.result }}","confirm":"${{ needs.confirm.result }}","sign":"${{ needs.sign.result }}","permit":"${{ needs.permit.result }}","upgrade":"${{ needs.upgrade.result }}","receipt":"${{ needs.receipt.result }}"}
+            {"admit":"${{ needs.admit.result }}","approve":"${{ needs.approve.result }}","build":"${{ needs.build.result }}","confirm":"${{ needs.confirm.result }}","sign":"${{ needs.sign.result }}","permit":"${{ needs.permit.result }}","upgrade":"${{ needs.upgrade.result }}","idle":"${{ needs.idle.result }}","receipt":"${{ needs.receipt.result }}"}
           RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
           ARTIFACT_IDS: >-
             {"stable-unsigned-release-${{ github.run_id }}":"${{ needs.build.outputs.release_id }}","stable-unsigned-successor-${{ github.run_id }}":"${{ needs.build.outputs.successor_id }}","stable-candidate-release-${{ github.run_id }}":"${{ needs.sign.outputs.release_id }}","stable-candidate-successor-${{ github.run_id }}":"${{ needs.sign.outputs.successor_id }}","stable-receipt-${{ github.run_id }}":"${{ needs.receipt.outputs.receipt_id }}"}

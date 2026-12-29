@@ -253,6 +253,17 @@ describe('Fleet Board SQLite', () => {
     expect(store.control().adapter_calls).toBe(0);
   });
 
+  it('refuses redirected task reads', async () => {
+    enableAndDelegate();
+    transport.mockResolvedValueOnce(
+      Response.redirect('https://elsewhere.invalid', 307)
+    );
+    await expect(tasks.candidates(agent, 1, project)).rejects.toThrow(
+      'tasks_unavailable'
+    );
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(transport.mock.calls[0]?.[1]?.redirect).toBe('manual');
+  });
   it('binds candidate reads to the object name rather than the caller board', async () => {
     enableAndDelegate();
     transport.mockResolvedValueOnce(

@@ -1,3 +1,8 @@
+import {
+  emptyRefs,
+  createEqChain,
+  createMaybeSingleEqChain,
+} from './store-test-queries';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -9,26 +14,6 @@ vi.mock('@tuturuuu/storage-core/workspace-storage-provider', () => ({
     ...args: Parameters<typeof mocks.deleteWorkspaceStorageObjectByPath>
   ) => mocks.deleteWorkspaceStorageObjectByPath(...args),
 }));
-
-function createEqChain<T>(result: T) {
-  return {
-    eq: vi.fn(() => ({
-      eq: vi.fn(() => Promise.resolve(result)),
-      in: vi.fn(() => Promise.resolve(result)),
-    })),
-    in: vi.fn(() => Promise.resolve(result)),
-  };
-}
-
-function createMaybeSingleEqChain<T>(result: T) {
-  return {
-    eq: vi.fn(() => ({
-      eq: vi.fn(() => ({
-        maybeSingle: vi.fn(() => Promise.resolve(result)),
-      })),
-    })),
-  };
-}
 
 function createScopedUpdateDb(row: Record<string, unknown>) {
   const eqCalls: Array<[column: string, value: string]> = [];
@@ -464,7 +449,8 @@ describe('external project store cleanup', () => {
       from: vi.fn((table: string) => {
         if (table === 'workspace_external_project_assets') {
           return {
-            select: vi.fn(() => createEqChain(assetsSelectResult)),
+            select: (key: string) =>
+              key === 'id' ? emptyRefs() : createEqChain(assetsSelectResult),
             delete: vi.fn(() => createEqChain(deleteResult)),
           };
         }
@@ -536,7 +522,8 @@ describe('external project store cleanup', () => {
 
         if (table === 'workspace_external_project_assets') {
           return {
-            select: vi.fn(() => createEqChain(assetsSelectResult)),
+            select: (key: string) =>
+              key === 'id' ? emptyRefs() : createEqChain(assetsSelectResult),
             delete: vi.fn(() => createEqChain(deleteResult)),
           };
         }
@@ -595,7 +582,10 @@ describe('external project store cleanup', () => {
       from: vi.fn((table: string) => {
         if (table === 'workspace_external_project_assets') {
           return {
-            select: vi.fn(() => createMaybeSingleEqChain(assetSelectResult)),
+            select: (key: string) =>
+              key === 'id'
+                ? emptyRefs()
+                : createMaybeSingleEqChain(assetSelectResult),
             delete: vi.fn(() => createEqChain(deleteResult)),
           };
         }
@@ -636,7 +626,10 @@ describe('external project store cleanup', () => {
       from: vi.fn((table: string) => {
         if (table === 'workspace_external_project_assets') {
           return {
-            select: vi.fn(() => createMaybeSingleEqChain(assetSelectResult)),
+            select: (key: string) =>
+              key === 'id'
+                ? emptyRefs()
+                : createMaybeSingleEqChain(assetSelectResult),
             delete: vi.fn(() => createEqChain(deleteResult)),
           };
         }

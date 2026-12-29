@@ -506,7 +506,10 @@
     "legacy_reauth_required_description": "Multi-account storage was upgraded. Sign in to each saved account once to add it to this browser again.",
     "logging_out": "Signing out…",
     "logout_all": "Log out of all accounts",
-    "logout_all_error": "Failed to log out of all accounts",
+    "logout_all_confirm": "Sign out of all accounts and remove them from this browser?",
+    "logout_all_error": "Sign-out didn’t finish. Saved accounts may still be on this device.",
+    "logout_all_remove": "Remove all saved accounts from this browser",
+    "logout_all_retry": "Try again",
     "logout_changed": "The saved account changed. You may still be signed in.",
     "logout_failed": "Sign-out didn’t finish. You may still be signed in.",
     "logout_reload": "Reload page",
@@ -7636,6 +7639,7 @@
     "before_install": "Before you install",
     "beta_opt_in": "Join the beta",
     "channel": {
+      "build": "build",
       "download": "Download Nightly for Mac",
       "label": "Desktop release",
       "loading": "Checking for a Nightly build…",
@@ -7747,7 +7751,7 @@
     "request_access": "Request early access",
     "sign_in": {
       "browser": "Use Tuturuuu in your browser",
-      "mac": "Google and other browser sign-ins in the Mac app are coming.",
+      "mac": "Google and other browser sign-ins aren’t available in the Mac app.",
       "missing": "You can’t sign in to the {platform} app yet.",
       "title": "Signing in"
     },
@@ -12835,6 +12839,22 @@
       "filterTags": "Filter by tag",
       "searchBoards": "Search boards",
       "tags": "research, roadmap, hiring"
+    },
+    "recovery": {
+      "choose": "Choose a node",
+      "details": "Node details",
+      "down": "Pan down",
+      "download": "Download JSON",
+      "empty": "This board has no nodes.",
+      "fit": "Fit board",
+      "hiveUnavailable": "Hive is unavailable in this dashboard.",
+      "left": "Pan left",
+      "readOnly": "Read only",
+      "right": "Pan right",
+      "unavailable": "This content is unavailable or you don’t have access.",
+      "up": "Pan up",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     },
     "relationships": {
       "children": "children",
@@ -25563,7 +25583,37 @@
     "uncrawled": "Uncrawled"
   },
   "ws-cron": {
-    "description": "Cron jobs are used to schedule tasks to run at specific times."
+    "description": "Cron jobs are used to schedule tasks to run at specific times.",
+    "platform_jobs": {
+      "cancel": "Cancel",
+      "code_needed": "Enter a fresh code from your authenticator app to go on.",
+      "confirm_description": "{job} stopped after several failed runs. It runs again at its next scheduled time, and stops again if it keeps failing.",
+      "confirm_title": "Resume this job?",
+      "description": "Jobs that keep Tuturuuu running. A job stops by itself after several failed runs in a row.",
+      "failures": "{count, plural, one {# failed run in a row} other {# failed runs in a row}}",
+      "last_run": "Last run: {time}",
+      "load_error": "The jobs could not be loaded. Try again in a moment.",
+      "loading": "Loading jobs",
+      "no_run": "No run yet",
+      "not_allowed": "Your account cannot resume jobs. Nothing was changed.",
+      "not_changed": "Nothing was changed. The list shows the current state of the job.",
+      "on_hold": "Waits for the Calendar update and the Pause button.",
+      "refresh": "Refresh",
+      "resume": "Resume",
+      "resume_job": "Resume {job}",
+      "resumed": "{job} was resumed. It runs at its next scheduled time.",
+      "signed_out": "Your sign-in has ended. Nothing was changed. Sign in again.",
+      "status_degraded": "Partly failed",
+      "status_failed": "Failed",
+      "status_held": "Stopped by an operator",
+      "status_off": "Off",
+      "status_ok": "Running well",
+      "status_stopped": "Stopped after failures",
+      "status_waiting": "Waiting for its next run",
+      "title": "Platform jobs",
+      "too_many": "Too many attempts. Wait a minute, then try again.",
+      "uncertain": "We could not confirm whether the job was resumed. Check its state in the list before you try again."
+    }
   },
   "ws-cron-executions": {
     "description": "Cron executions are used to view the history of cron jobs.",

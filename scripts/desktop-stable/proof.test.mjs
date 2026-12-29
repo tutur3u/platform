@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer, request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { appRoot, appTest } from './app-fixture.mjs';
+import { createUnopened, remainsUnopened } from './empty-project.mjs';
 import { LISTS } from './contract.mjs';
 import { answerFrom, fileFor, isHere } from './feed.mjs';
 import {
@@ -355,12 +363,9 @@ test('model settings come first and every page must load without an error', asyn
   await assert.rejects(visit(null, false), /expected engine/);
 });
 
-test('the English trial can find every Settings control and loaded row', async () => {
+appTest('the trial finds every English Settings control and row', async () => {
   const app = (path) =>
-    readFileSync(
-      join(import.meta.dirname, '../../apps/desktop/app', path),
-      'utf8'
-    );
+    readFileSync(join(appRoot, 'apps/desktop/app', path), 'utf8');
   const ui = (file) => app('pages/src/ui/' + file);
   const names = [
     ui('app/texts/frame.ts'),
@@ -413,7 +418,7 @@ test('the English trial can find every Settings control and loaded row', async (
   assert.ok(names.includes("'app.close': 'Close'"));
 });
 
-test('the trial uses the app menu, planner, forms and upgrade wording', () => {
+appTest('the trial matches menu, planner, forms and upgrade text', () => {
   const read = (path) => readFileSync(join(import.meta.dirname, path), 'utf8');
   const trial = [
     'use.mjs',
@@ -452,7 +457,7 @@ test('the trial uses the app menu, planner, forms and upgrade wording', () => {
     'pages/src/ui/app/texts/lumen-rows.ts': ['Projects'],
     'pages/src/ui/i18n/en.ts': ['Close'],
   })) {
-    const text = read('../../apps/desktop/app/' + file);
+    const text = readFileSync(join(appRoot, 'apps/desktop/app', file), 'utf8');
     for (const label of labels) {
       assert.ok(trial.includes(label), label);
       assert.ok(
@@ -467,9 +472,10 @@ test('the trial uses the app menu, planner, forms and upgrade wording', () => {
     }
   }
   assert.ok(
-    read('../../apps/desktop/app/src/main/this-mac/messages.ts').includes(
-      "'Newest copy for 1.0'"
-    )
+    readFileSync(
+      join(appRoot, 'apps/desktop/app/src/main/this-mac/messages.ts'),
+      'utf8'
+    ).includes("'Newest copy for 1.0'")
   );
   for (const source of [
     'made-up.mjs',
@@ -477,4 +483,45 @@ test('the trial uses the app menu, planner, forms and upgrade wording', () => {
   ]) {
     assert.ok(read(source).includes("hands('press', '^Close$')"));
   }
+});
+
+test('an unopened project stays listed without getting a replacement database', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'stable-empty-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const id = '11111111-1111-4111-8111-111111111111';
+  const workspaceId = '22222222-2222-4222-8222-222222222222';
+  const folder = join(home, 'projects', id);
+  mkdirSync(folder, { recursive: true });
+  const created = await createUnopened(home, async (method, path, body) => {
+    assert.deepEqual(
+      [method, path, body],
+      ['POST', 'workspaces', { name: 'Garden', project: 'Seedlings' }]
+    );
+    return { status: 200, value: { id, workspaceId, name: body.project } };
+  });
+  assert.deepEqual(created, { id, workspaceId });
+  const group = {
+    id: workspaceId,
+    name: 'Garden',
+    projects: [{ id, name: 'Seedlings' }],
+  };
+  const check = (status, error, workspaces = [group], write = false) =>
+    remainsUnopened(
+      home,
+      async (...args) => {
+        if (args[1] === 'workspaces')
+          return { status: 200, value: { workspaces } };
+        assert.deepEqual(args, ['GET', 'collections', undefined, 30000, id]);
+        if (write) writeFileSync(join(folder, 'new.db'), '');
+        return { status, value: { error } };
+      },
+      created
+    );
+  const absent = 'project_database_unavailable';
+  assert.equal(await check(409, absent), true);
+  assert.equal(await check(409, absent, []), false);
+  assert.equal(await check(409, absent, [{ ...group, projects: [] }]), false);
+  assert.equal(await check(200, absent), false);
+  assert.equal(await check(409, 'other'), false);
+  assert.equal(await check(409, absent, [group], true), false);
 });

@@ -18,7 +18,8 @@ export type ValReply =
     };
 
 export type ValKeyState = {
-  problem?: 'damaged' | 'unavailable';
+  /** `elsewhere`: this app takes no key, but the Canary does. */
+  problem?: 'damaged' | 'unavailable' | 'elsewhere';
   on: boolean;
   saved: boolean;
   round: number;

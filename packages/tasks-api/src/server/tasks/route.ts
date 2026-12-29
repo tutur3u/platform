@@ -16,10 +16,16 @@ import {
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { cleanupCreatedTask } from './cleanup-created-task';
+import {
+  findCreatedTask,
+  isTaskIdTaken,
+  serializeCreatedTask,
+  taskIdUnavailable,
+} from './create-task-replay';
 import { CreateTaskSchema } from './create-task-schema';
 import {
   isMissingTaskFleetColumn,
-  serializeTaskFleetFields,
   taskFleetClient,
   taskFleetFieldsUnavailable,
   withTaskFleetColumns,
@@ -82,41 +88,6 @@ async function deriveTaskDescriptionYjsState(
     await import('@tuturuuu/utils/yjs-task-description');
 
   return deriveYjsState(description);
-}
-
-async function cleanupCreatedTask(
-  sbAdmin: TypedSupabaseClient,
-  taskId: string
-) {
-  const cleanupOperations = [
-    sbAdmin
-      .from('task_user_scheduling_settings')
-      .delete()
-      .eq('task_id', taskId),
-    sbAdmin.from('task_assignees').delete().eq('task_id', taskId),
-    sbAdmin.from('task_project_tasks').delete().eq('task_id', taskId),
-    sbAdmin.from('task_labels').delete().eq('task_id', taskId),
-  ];
-
-  const cleanupResults = await Promise.all(cleanupOperations);
-
-  for (const result of cleanupResults) {
-    if (result.error) {
-      console.error(
-        'Failed to clean up task relation during rollback:',
-        result.error
-      );
-    }
-  }
-
-  const { error: taskCleanupError } = await sbAdmin
-    .from('tasks')
-    .delete()
-    .eq('id', taskId);
-
-  if (taskCleanupError) {
-    console.error('Failed to roll back created task:', taskCleanupError);
-  }
 }
 
 function parseTaskIdentifierQuery(identifier: string) {
@@ -1996,6 +1967,20 @@ export async function handleTaskRoutePOST(
         : undefined;
 
     const sbAdmin = await createAdminClient();
+    const findCreated = async () =>
+      body.id === undefined
+        ? null
+        : findCreatedTask({
+            id: body.id,
+            sbAdmin,
+            supabase,
+            user,
+            wsId: normalizedWorkspaceId,
+          });
+    // Before the list: it may be archived since the first request.
+    const created = await findCreated();
+    if (created) return created;
+
     const { data: listRow, error: listError } = await sbAdmin
       .from('task_lists')
       .select(
@@ -2166,6 +2151,7 @@ export async function handleTaskRoutePOST(
     const fleetFields = taskFleetUpdateSchema.parse(body);
     const taskInsert = {
       ...fleetFields,
+      ...(body.id !== undefined && { id: body.id }),
       name: name.trim(),
       description: normalizedDescription,
       creator_id: user.id,
@@ -2191,6 +2177,11 @@ export async function handleTaskRoutePOST(
     }
     const { data, error } = result;
     if (error) {
+      // The same request may have been faster, or its answer got lost.
+      const createdMeanwhile = await findCreated();
+      if (createdMeanwhile) return createdMeanwhile;
+      if (body.id !== undefined && isTaskIdTaken(error))
+        return taskIdUnavailable();
       console.error('Error creating task:', error);
       const capacity = parseTaskCapacityViolation(error);
       if (capacity)
@@ -2297,31 +2288,15 @@ export async function handleTaskRoutePOST(
       wsId: normalizedWorkspaceId,
     });
 
-    const task = {
-      ...serializeTaskFleetFields(data),
-      id: data.id,
-      display_number: data.display_number,
-      name: data.name,
-      description: data.description,
-      priority: data.priority,
-      completed: data.completed,
-      start_date: data.start_date,
-      end_date: data.end_date,
-      estimation_points: data.estimation_points,
-      sort_key: data.sort_key,
-      created_at: data.created_at,
-      list_id: data.list_id,
-      board_name: data.task_lists?.workspace_boards?.name,
-      ticket_prefix: data.task_lists?.workspace_boards?.ticket_prefix,
-      list_name: data.task_lists?.name,
-    };
-
     const capacityWarnings = await loadTaskCapacityWarnings(
       sbAdmin,
       listRow.board_id
     );
     return NextResponse.json(
-      { task, ...(capacityWarnings.length ? { capacityWarnings } : {}) },
+      {
+        task: serializeCreatedTask(data),
+        ...(capacityWarnings.length ? { capacityWarnings } : {}),
+      },
       { status: 201 }
     );
   } catch (error) {

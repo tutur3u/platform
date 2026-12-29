@@ -99,7 +99,9 @@ export function receiptFixture(t, edit = () => {}) {
     leftoverSeals: [],
   };
   edit({ bottom, top, config });
-  const chain = [bottom, top, ...(config.extra ?? [])];
+  const chain = config.single
+    ? [bottom]
+    : [bottom, top, ...(config.extra ?? [])];
   const uploads = [...chain];
   if (config.duplicate) {
     uploads.push({
@@ -171,7 +173,7 @@ export function receiptFixture(t, edit = () => {}) {
   const fixture = providerFixture(t, {
     baseline: serving,
     projected: chain.at(-1).version,
-    providerOptions: { failedReceipts },
+    providerOptions: { failedReceipts, ...config.providerOptions },
     workerVersions: Object.fromEntries(
       uploads.map(({ id, read }) => [id + '?include=modules', read])
     ),
