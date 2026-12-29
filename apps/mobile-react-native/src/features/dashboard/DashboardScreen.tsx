@@ -203,7 +203,11 @@ export function DashboardScreen({
           </View>
 
           {home ? (
-            <HomeCards key={home.preferences.scope} home={home} locale={locale} />
+            <HomeCards
+              key={home.preferences.scope}
+              home={home}
+              locale={locale}
+            />
           ) : null}
 
           <View style={[styles.promptRow, { gap: theme.space['2'] }]}>

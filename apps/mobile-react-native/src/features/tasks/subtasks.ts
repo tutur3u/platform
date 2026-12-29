@@ -21,7 +21,9 @@ export interface SubtaskProgress {
   total: number;
 }
 
-export function subtaskProgress(children: readonly LinkedTask[]): SubtaskProgress {
+export function subtaskProgress(
+  children: readonly LinkedTask[]
+): SubtaskProgress {
   return {
     completed: children.filter((child) => child.completed === true).length,
     total: children.length,

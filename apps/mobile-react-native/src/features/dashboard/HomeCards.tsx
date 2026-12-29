@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
-import { Button, Card, IconButton, Text, useSubmitLock, useTheme } from '../../ui';
+import {
+  Button,
+  Card,
+  IconButton,
+  Text,
+  useSubmitLock,
+  useTheme,
+} from '../../ui';
 import { Garden } from './Garden';
 import {
   cardIds,
@@ -139,12 +146,16 @@ export function HomeCards({
                   icon="arrow-down-outline"
                   accessibilityLabel={m.homeCardsDown + ' ' + labels[id]}
                   disabled={save.isLocked || index === visible.length - 1}
-                  onPress={() => setRows(editLayout(rows, id, 'down', available))}
+                  onPress={() =>
+                    setRows(editLayout(rows, id, 'down', available))
+                  }
                 />
                 <IconButton
                   icon={wide ? 'contract-outline' : 'expand-outline'}
                   accessibilityLabel={
-                    (wide ? m.homeCardsCompact : m.homeCardsWide) + ' ' + labels[id]
+                    (wide ? m.homeCardsCompact : m.homeCardsWide) +
+                    ' ' +
+                    labels[id]
                   }
                   disabled={save.isLocked}
                   onPress={() => setRows(editLayout(rows, id, 'resize'))}

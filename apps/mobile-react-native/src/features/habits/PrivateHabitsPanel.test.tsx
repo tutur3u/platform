@@ -55,7 +55,9 @@ it('logs privately without workspace access and isolates account changes', async
   expect(await screen.findByText('Nước · 0 mL')).toBeTruthy();
   expect(screen.queryByText('Nước · 500 mL')).toBeNull();
   expect(shared).not.toHaveBeenCalled();
-  expect(SecureStore.getItemAsync).toHaveBeenCalledWith('habits.local.v1.' + other);
+  expect(SecureStore.getItemAsync).toHaveBeenCalledWith(
+    'habits.local.v1.' + other
+  );
 });
 
 it('blocks duplicate taps and requires a read after an uncertain save', async () => {

@@ -52,7 +52,9 @@ export function editLayout(
   const row = rows[index];
   if (!row) return rows;
   if (action === 'resize')
-    return rows.map((item) => (item.id === id ? { id, wide: !row.wide } : item));
+    return rows.map((item) =>
+      item.id === id ? { id, wide: !row.wide } : item
+    );
   const step = action === 'up' ? -1 : 1;
   for (let i = index + step; i >= 0 && i < rows.length; i += step) {
     const other = rows[i];

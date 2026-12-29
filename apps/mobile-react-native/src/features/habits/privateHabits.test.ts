@@ -26,9 +26,15 @@ it('credits a restored timer once to the local finish day and undoes it', () => 
   expect(clockText(91)).toBe('00:01:31');
   expect(saved.days['2026-12-31']).toBeUndefined();
   expect(changePrivateHabits(saved, { type: 'finish' }, end)).toBeNull();
-  const undone = change(saved, {
-    type: 'undo', day: localDay(end), metric: 'focus',
-  }, end);
+  const undone = change(
+    saved,
+    {
+      type: 'undo',
+      day: localDay(end),
+      metric: 'focus',
+    },
+    end
+  );
   expect(undone.days[localDay(end)]?.focus).toBe(0);
   expect(undone.startedAt).toBeNull();
 });
@@ -37,9 +43,16 @@ it('keeps corrections and one undo per metric independent across days', () => {
   const day = localDay(start);
   const logged = change(empty, { type: 'water', ml: 250 });
   const running = change(logged, { type: 'start' }, end);
-  const edited = change(running, {
-    type: 'correct', day, metric: 'water', value: 150,
-  }, end);
+  const edited = change(
+    running,
+    {
+      type: 'correct',
+      day,
+      metric: 'water',
+      value: 150,
+    },
+    end
+  );
   const current = change(edited, { type: 'water', ml: 500 }, end);
   const undo = { type: 'undo', day, metric: 'water' } as const;
   const result = change(current, undo, end);
@@ -53,11 +66,21 @@ it('keeps corrections and one undo per metric independent across days', () => {
 
 it('rejects malformed totals and bounds the device history', () => {
   expect(() => readPrivateHabits('{"days":[],"startedAt":null}')).toThrow();
-  expect(changePrivateHabits(empty, {
-    type: 'correct', day: localDay(start), metric: 'water', value: -1,
-  }, start)).toBeNull();
+  expect(
+    changePrivateHabits(
+      empty,
+      {
+        type: 'correct',
+        day: localDay(start),
+        metric: 'water',
+        value: -1,
+      },
+      start
+    )
+  ).toBeNull();
   const logged = change(empty, { type: 'water', ml: 250 });
   const later = new Date(2027, 0, 7).getTime();
-  expect(Object.keys(change(logged, { type: 'water', ml: 150 }, later).days))
-    .toEqual(['2027-01-07']);
+  expect(
+    Object.keys(change(logged, { type: 'water', ml: 150 }, later).days)
+  ).toEqual(['2027-01-07']);
 });

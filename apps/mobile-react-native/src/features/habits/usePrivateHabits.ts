@@ -42,7 +42,8 @@ export function privateHabitStore(personId: string) {
     }
   }
   async function apply(action: HabitAction) {
-    if (!key || snapshot.busy || !snapshot.data || writes.has(key)) return false;
+    if (!key || snapshot.busy || !snapshot.data || writes.has(key))
+      return false;
     const data = changePrivateHabits(snapshot.data, action, Date.now());
     if (!data) {
       publish({ ...snapshot, error: 'invalid' });
@@ -71,7 +72,9 @@ export function privateHabitStore(personId: string) {
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);
-      return () => { listeners.delete(listener); };
+      return () => {
+        listeners.delete(listener);
+      };
     },
   };
 }
@@ -81,11 +84,13 @@ export function usePrivateHabits(personId: string) {
   const store = useMemo(() => privateHabitStore(personId), [personId]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const day = useLocalDay();
-  useEffect(() => { void store.reload(); }, [store]);
+  useEffect(() => {
+    void store.reload();
+  }, [store]);
   return {
     ...snapshot,
     day,
-    today: snapshot.data ? snapshot.data.days[day] ?? emptyDay : null,
+    today: snapshot.data ? (snapshot.data.days[day] ?? emptyDay) : null,
     apply: store.apply,
     reload: store.reload,
   };

@@ -66,7 +66,9 @@ export function SubtasksSection({
     const name = title(task);
     const editable = !parent && writable && canEdit?.(task.id);
     const relationLabel = parent ? m.taskBoardDetailParentTask : labels.title;
-    const state = task.completed ? m.taskCollabCompleted : m.taskCollabIncomplete;
+    const state = task.completed
+      ? m.taskCollabCompleted
+      : m.taskCollabIncomplete;
     const action = task.completed
       ? m.taskBoardDetailReopenTask
       : m.taskCompleteAction;
@@ -86,7 +88,11 @@ export function SubtasksSection({
             accessibilityLabel={`${action}, ${name}`}
             disabled={lock.isLocked}
             onChange={(checked) =>
-              submit({ action: 'complete', childId: task.id, completed: checked })
+              submit({
+                action: 'complete',
+                childId: task.id,
+                completed: checked,
+              })
             }
           />
         ) : null}

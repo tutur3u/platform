@@ -96,7 +96,9 @@ test('reopens only the child and detaches only the relationship', async () => {
 
 test('reconciles uncertain writes once and respects revoked access', async () => {
   const { client, change, canEdit, refresh } = await setup();
-  client.createWorkspaceTaskRelationship.mockRejectedValueOnce(new Error('lost'));
+  client.createWorkspaceTaskRelationship.mockRejectedValueOnce(
+    new Error('lost')
+  );
   await expect(change({ action: 'attach', childId: 'new' })).rejects.toThrow(
     'lost'
   );

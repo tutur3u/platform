@@ -15,6 +15,7 @@ export const subtaskMessages: Record<Locale, typeof en> = {
     empty: 'Chưa có công việc con',
     attach: 'Gắn công việc có sẵn',
     detach: 'Gỡ liên kết công việc con',
-    error: 'Không thể xác nhận thay đổi. Hãy tải lại công việc trước khi thử lại.',
+    error:
+      'Không thể xác nhận thay đổi. Hãy tải lại công việc trước khi thử lại.',
   },
 };

@@ -55,9 +55,13 @@ export function PrivateHabitsPanel({ controller, locale }: Props) {
   const group = { gap: theme.space['2'] };
   return (
     <View style={group}>
-      <Text tone="muted" variant="small">{m.privacy}</Text>
+      <Text tone="muted" variant="small">
+        {m.privacy}
+      </Text>
       {error ? (
-        <Text accessibilityRole="alert" tone="destructive">{m[error]}</Text>
+        <Text accessibilityRole="alert" tone="destructive">
+          {m[error]}
+        </Text>
       ) : null}
       {!data ? (
         error ? (
@@ -74,7 +78,9 @@ export function PrivateHabitsPanel({ controller, locale }: Props) {
               disabled={busy || offset === 6}
               onPress={() => setOffset(offset + 1)}
             />
-            <Text accessibilityLiveRegion="polite">{offset ? day : m.today}</Text>
+            <Text accessibilityLiveRegion="polite">
+              {offset ? day : m.today}
+            </Text>
             <Button
               label={m.later}
               variant="outline"
@@ -86,7 +92,8 @@ export function PrivateHabitsPanel({ controller, locale }: Props) {
             <Card key={metric}>
               <View style={group}>
                 <Text variant="ui" accessibilityLiveRegion="polite">
-                  {m[metric]} · {metric === 'water'
+                  {m[metric]} ·{' '}
+                  {metric === 'water'
                     ? `${totals.water} mL`
                     : clockText(totals.focus)}
                 </Text>
@@ -139,7 +146,11 @@ export function PrivateHabitsPanel({ controller, locale }: Props) {
   );
 }
 
-function FocusTimer({ controller, locale, startedAt }: Props & { startedAt: number }) {
+function FocusTimer({
+  controller,
+  locale,
+  startedAt,
+}: Props & { startedAt: number }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -193,7 +204,14 @@ interface CorrectionProps extends Props {
   canUndo: boolean;
 }
 
-function Correction({ metric, day, value, canUndo, controller, locale }: CorrectionProps) {
+function Correction({
+  metric,
+  day,
+  value,
+  canUndo,
+  controller,
+  locale,
+}: CorrectionProps) {
   const m = privateHabitMessages[locale];
   const common = getMessages(locale);
   const [editing, setEditing] = useState(false);
@@ -201,7 +219,9 @@ function Correction({ metric, day, value, canUndo, controller, locale }: Correct
   const [amount, setAmount] = useState('');
   const [seconds, setSeconds] = useState('');
   const total = focus ? Number(amount) * 60 + Number(seconds) : Number(amount);
-  const valid = /^\d+$/.test(amount) && validTotal(metric, total) &&
+  const valid =
+    /^\d+$/.test(amount) &&
+    validTotal(metric, total) &&
     (!focus || (/^\d{1,2}$/.test(seconds) && Number(seconds) < 60));
   const { busy, apply } = controller;
   if (!editing) {

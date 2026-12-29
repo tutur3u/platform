@@ -63,19 +63,22 @@ export function privateHome(
           />
         </>
       ) : null,
-      focus: today && data ? (
-        <>
-          <Text>{clockText(today.focus)}</Text>
-          <Button
-            variant="ghost"
-            label={data.startedAt === null ? m.start : m.finish}
-            disabled={busy}
-            onPress={() =>
-              void apply({ type: data.startedAt === null ? 'start' : 'finish' })
-            }
-          />
-        </>
-      ) : null,
+      focus:
+        today && data ? (
+          <>
+            <Text>{clockText(today.focus)}</Text>
+            <Button
+              variant="ghost"
+              label={data.startedAt === null ? m.start : m.finish}
+              disabled={busy}
+              onPress={() =>
+                void apply({
+                  type: data.startedAt === null ? 'start' : 'finish',
+                })
+              }
+            />
+          </>
+        ) : null,
     },
   };
 }

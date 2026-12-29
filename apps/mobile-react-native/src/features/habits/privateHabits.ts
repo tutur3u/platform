@@ -30,7 +30,11 @@ export function localDay(now: number, daysAgo = 0) {
 }
 
 export function clockText(seconds: number) {
-  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+  return [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
     .map((part) => String(part).padStart(2, '0'))
     .join(':');
 }
@@ -45,15 +49,21 @@ export function readPrivateHabits(raw: string | null): PrivateHabits {
   const invalid = new Error('Invalid local habit state');
   const { days, startedAt } = parsed;
   if (
-    !days || typeof days !== 'object' || Array.isArray(days) ||
+    !days ||
+    typeof days !== 'object' ||
+    Array.isArray(days) ||
     (startedAt !== null && (!Number.isSafeInteger(startedAt) || startedAt < 0))
-  ) throw invalid;
+  )
+    throw invalid;
   for (const [day, totals] of Object.entries<DailyHabits>(days)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !totals) throw invalid;
     for (const metric of ['water', 'focus'] as const) {
       const prior = totals.undo?.[metric];
-      if (!validTotal(metric, totals[metric]) ||
-          (prior !== undefined && !validTotal(metric, prior))) throw invalid;
+      if (
+        !validTotal(metric, totals[metric]) ||
+        (prior !== undefined && !validTotal(metric, prior))
+      )
+        throw invalid;
     }
   }
   return { days, startedAt };
@@ -74,8 +84,12 @@ export function changePrivateHabits(
   const first = localDay(now, 6);
   if (day < first || day > today) return null;
   const current = state.days[day] ?? emptyDay;
-  const metric = 'metric' in action ? action.metric :
-    action.type === 'water' ? 'water' : 'focus';
+  const metric =
+    'metric' in action
+      ? action.metric
+      : action.type === 'water'
+        ? 'water'
+        : 'focus';
   const undo = { ...current.undo };
   let value: number;
   if (action.type === 'undo') {

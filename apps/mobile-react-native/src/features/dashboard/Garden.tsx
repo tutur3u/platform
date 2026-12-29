@@ -40,7 +40,8 @@ export function Garden({
                     top: -5,
                     left: -4,
                     borderRadius: 6,
-                    backgroundColor: index % 2 ? hues.orange.fill : hues.purple.fill,
+                    backgroundColor:
+                      index % 2 ? hues.orange.fill : hues.purple.fill,
                   }}
                 />
                 <View
@@ -60,7 +61,8 @@ export function Garden({
                 height: 4,
                 width: '96%',
                 borderRadius: 2,
-                backgroundColor: index < blooms ? hues.green.fill : hues.green.calm,
+                backgroundColor:
+                  index < blooms ? hues.green.fill : hues.green.calm,
               }}
             />
           </View>
