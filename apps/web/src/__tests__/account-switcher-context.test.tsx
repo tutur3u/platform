@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   routerRefresh: vi.fn(),
   search: 'view=board' as string,
   saveCurrentWebAccountWithInternalApi: vi.fn(),
+  carrySessionEndNotice: vi.fn(),
   showSessionEndNotice: vi.fn(),
   switchWebAccountWithInternalApi: vi.fn(),
   toastInfo: vi.fn(),
@@ -74,6 +75,7 @@ vi.mock('next-intl', () => ({
 }));
 
 vi.mock('@tuturuuu/ui/custom/session-end-notice', () => ({
+  carrySessionEndNotice: mocks.carrySessionEndNotice,
   showSessionEndNotice: mocks.showSessionEndNotice,
 }));
 
@@ -414,6 +416,19 @@ describe('AccountSwitcherProvider', () => {
         timeout.mockRestore();
       }
     );
+
+    it('opens the next page although the notice never closes', async () => {
+      mocks.showSessionEndNotice.mockReturnValueOnce(new Promise(() => {}));
+      await logout({
+        success: true,
+        redirectTo: '/next',
+        revocationUnconfirmed: true,
+      });
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/next');
+      expect(mocks.carrySessionEndNotice).toHaveBeenCalledWith(
+        'session_end_unconfirmed'
+      );
+    });
 
     it('loads the page again when no next page is named', async () => {
       await logout({ success: true });

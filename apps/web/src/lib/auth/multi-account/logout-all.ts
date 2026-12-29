@@ -73,7 +73,10 @@ export async function completeLogoutAll(
   const saved: SavedSessions = { complete: true, sessions: [] };
   let current: SessionTokens | null = null;
   try {
-    current = await (await createAccountSwitchAuth(request)).readOutgoing();
+    const auth = await createAccountSwitchAuth(request);
+    const browser = await auth.readSessionToEnd();
+    current = browser.session;
+    if (browser.unreadable) saved.complete = false;
   } catch {
     // The rest of the sign-out must still run.
     saved.complete = false;

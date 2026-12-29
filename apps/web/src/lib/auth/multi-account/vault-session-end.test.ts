@@ -230,3 +230,82 @@ it('signs out of all accounts when the browser session cannot be read', async ()
   expect(store.devices).toEqual([]);
   expect(openSessions()).not.toContain('B here');
 });
+
+describe('when a session cannot be read', () => {
+  it('says so for a damaged saved copy', async () => {
+    store.sessions = [
+      sessionRow('user-a', 'a-old'),
+      { ...sessionRow('user-b', 'b'), session_ciphertext: 'damaged' },
+    ];
+    const { removeWebAccount } = await import('./vault');
+
+    const result = await removeWebAccount(request(), 'user-b');
+
+    expect(result).toMatchObject({
+      revocationUnconfirmed: true,
+      success: true,
+    });
+    expect(store.sessions.map(({ user_id }) => user_id)).toEqual(['user-a']);
+  });
+
+  it('signs out and says so when the copy of the active account is damaged', async () => {
+    store.sessions = [
+      { ...sessionRow('user-a', 'a-old'), session_ciphertext: 'damaged' },
+      sessionRow('user-b', 'b'),
+    ];
+    const { logoutCurrentWebAccount } = await import('./vault');
+
+    expect(await logoutCurrentWebAccount(request())).toMatchObject({
+      accountId: 'user-b',
+      revocationUnconfirmed: true,
+    });
+    expect(store.sessions.map(({ user_id }) => user_id)).toEqual(['user-b']);
+    expect(openSessions()).not.toContain('A here');
+  });
+
+  describe('because the session cookie is damaged', () => {
+    beforeEach(() => {
+      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://test.supabase.co');
+      store.sessions = [sessionRow('user-a', 'a-new')];
+      const jar = new Map([
+        ['device-cookie', 'device-1.secret-1'],
+        ['sb-test-auth-token', 'base64-damaged'],
+      ]);
+      const entries = () => [...jar].map(([name, value]) => ({ name, value }));
+      store.cookies = {
+        get: (name: string) => entries().find((c) => c.name === name),
+        getAll: entries,
+        set: (name: string, value: string) => jar.set(name, value),
+      } as unknown as NonNullable<typeof store.cookies>;
+    });
+    afterEach(() => {
+      delete store.cookies;
+    });
+
+    it.each(['logoutCurrentWebAccount', 'logoutAllWebAccounts'] as const)(
+      'still ends the saved copy and says so (%s)',
+      async (action) => {
+        const vault = await import('./vault');
+
+        const result = await vault[action](request());
+
+        expect(result).toMatchObject({
+          redirectTo: '/login',
+          revocationUnconfirmed: true,
+          success: true,
+        });
+        expect(openSessions()).not.toContain('A here');
+        expect(openSessions()).toContain('A on the phone');
+      }
+    );
+
+    it('says so when no account is saved', async () => {
+      store.devices = [];
+      store.sessions = [];
+      const { logoutCurrentWebAccount } = await import('./vault');
+      expect(await logoutCurrentWebAccount(request())).toMatchObject({
+        revocationUnconfirmed: true,
+      });
+    });
+  });
+});

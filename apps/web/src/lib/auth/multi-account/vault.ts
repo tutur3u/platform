@@ -196,6 +196,18 @@ async function getAccountRows(deviceId: string) {
   );
 }
 
+/** Whether a copy is saved, readable or not: a damaged one is removed too. */
+async function hasSavedAccount(deviceId: string, accountId: string) {
+  const db = await getPrivateDb();
+  const { data, error } = await db
+    .from('web_account_sessions')
+    .select('user_id')
+    .eq('device_id', deviceId)
+    .eq('user_id', accountId);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
 async function listAccountsForDevice(
   device: WebAccountDevice | null
 ): Promise<WebAccountsResponse> {
@@ -490,9 +502,8 @@ export async function removeWebAccount(
     };
   }
 
-  const accounts = await listAccountsForDevice(device);
-  if (!accounts.accounts.some((account) => account.id === accountId)) {
-    return { ...accounts, success: true };
+  if (!(await hasSavedAccount(device.deviceId, accountId))) {
+    return { ...(await listAccountsForDevice(device)), success: true };
   }
 
   return removeAccountForDevice(request, device, accountId);
@@ -507,7 +518,7 @@ async function signOutBrowserSession(request: Request) {
 
 /** The session in this browser's cookies, which has the newest tokens. */
 async function readBrowserSession(request: Request) {
-  return (await createAccountSwitchAuth(request)).readOutgoing();
+  return (await createAccountSwitchAuth(request)).readSessionToEnd();
 }
 
 /** Says so when a session may still be open, and nothing otherwise. */
@@ -527,8 +538,8 @@ async function removeAccountForDevice(
   device: WebAccountDevice,
   accountId: string
 ): Promise<WebAccountMutationResponse> {
-  const browserSession = await readBrowserSession(request);
-  const inBrowser = browserSession?.user.id === accountId;
+  const browser = await readBrowserSession(request);
+  const inBrowser = browser.session?.user.id === accountId;
   const db = await getPrivateDb();
   const removed = await db
     .from('web_account_sessions')
@@ -536,15 +547,17 @@ async function removeAccountForDevice(
     .eq('device_id', device.deviceId)
     .eq('user_id', accountId)
     .select('session_ciphertext');
-  const storedSessions = (removed.data ?? []).flatMap(
-    ({ session_ciphertext }: Pick<AccountRow, 'session_ciphertext'>) =>
-      decryptSession(session_ciphertext, accountId) ?? []
+  const rows: Pick<AccountRow, 'session_ciphertext'>[] = removed.data ?? [];
+  const saved = rows.map((row) =>
+    decryptSession(row.session_ciphertext, accountId)
   );
+  const allReadable =
+    !removed.error && !browser.unreadable && saved.every(Boolean);
   const endAccountSessions = async () =>
     (await endSessions([
-      ...(inBrowser ? [browserSession] : []),
-      ...storedSessions,
-    ])) && !removed.error;
+      ...(inBrowser && browser.session ? [browser.session] : []),
+      ...saved.flatMap((session) => session ?? []),
+    ])) && allReadable;
 
   if (device.activeUserId !== accountId && !inBrowser) {
     if (removed.error) throw new Error(removed.error.message);
@@ -621,15 +634,20 @@ export async function logoutCurrentWebAccount(
 ): Promise<WebAccountMutationResponse> {
   const device = await resolveDevice(request, { create: false });
   if (device?.activeUserId) {
-    const rows = await getAccountRows(device.deviceId).catch(() => []);
-    if (rows.some((row) => row.user_id === device.activeUserId)) {
+    const saved = await hasSavedAccount(
+      device.deviceId,
+      device.activeUserId
+    ).catch(() => false);
+    if (saved) {
       return removeAccountForDevice(request, device, device.activeUserId);
     }
   }
 
-  const browserSession = await readBrowserSession(request);
+  const browser = await readBrowserSession(request);
   await signOutBrowserSession(request);
-  const ended = await endSessions(browserSession ? [browserSession] : []);
+  const ended =
+    (await endSessions(browser.session ? [browser.session] : [])) &&
+    !browser.unreadable;
   return withRevocation(
     {
       ...(await listAccountsForDevice(device)),
