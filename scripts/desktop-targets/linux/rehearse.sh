@@ -6,7 +6,7 @@ bundle=$1
 version=$2
 manifest=$3
 sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends apt-utils xvfb xauth xdotool dbus-x11 \
+sudo apt-get install -y --no-install-recommends apparmor apt-utils xvfb xauth xdotool dbus-x11 \
   libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libsecret-1-0 libxss1 libxtst6 libx11-xcb1 libnotify4
 work=$(mktemp -d)
 export GNUPGHOME="$work/keys"
@@ -17,6 +17,9 @@ gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key \
 gpg --export > "$work/test.gpg"
 chmod 755 "$work"
 mkdir -m700 "$work/profile"
+policy=/etc/apparmor.d/tuturuuu-nightly
+profiles=/sys/kernel/security/apparmor/profiles
+[[ ! -e $policy && ! -L $policy ]]
 for revision in 1 2; do
   expected="$version-$revision"
   repo="$work/repo-$revision"
@@ -59,8 +62,20 @@ for revision in 1 2; do
   [[ $(cat /opt/tuturuuu-nightly/package-version) == "$expected" ]]
   cmp "$bundle/resources/lumen/lumen" /opt/tuturuuu-nightly/resources/lumen/lumen
   cmp "$bundle/resources/app.asar" /opt/tuturuuu-nightly/resources/app.asar
-  echo "Installed $expected"
+  [[ $(readlink "$policy") == /usr/share/tuturuuu-nightly/apparmor.profile ]]
+  cmp "$tools/apparmor.profile" "$policy"
+  sudo grep -q '^tuturuuu-nightly ' "$profiles"
+  echo "Installed $expected with application-specific namespace policy"
   timeout 180s node "$tools/service.mjs" "$work/profile" "$manifest" "$revision"
   timeout 100s xvfb-run -a dbus-run-session -- bash "$tools/window.sh" "$work/profile"
 done
-echo 'Linux installation, restart and package upgrade verified'
+sudo dpkg --remove tuturuuu-nightly
+[[ ! -e /opt/tuturuuu-nightly/tuturuuu && ! -e $policy && ! -L $policy ]]
+[[ ! -e /usr/share/tuturuuu-nightly/apparmor.profile ]]
+if sudo grep -q '^tuturuuu-nightly ' "$profiles"; then
+  exit 1
+else
+  [[ $? == 1 ]]
+fi
+test -s "$work/profile/data/lumen.db"
+echo 'Linux installation, restart, package upgrade and policy removal verified'

@@ -86,12 +86,29 @@ async function exercise(create) {
       assert.equal(made.status, 200);
       const { id, workspaceId } = await made.json();
       assert(id && workspaceId);
-      writeFileSync(saved, JSON.stringify({ id, workspaceId }), {
+      const title = 'Garden ' + crypto.randomUUID();
+      const created = await call(
+        '/api/collections/default-notes/records',
+        { ...auth, 'x-lumen-project': id, 'content-type': 'application/json' },
+        JSON.stringify({ data: { title } })
+      );
+      assert.equal(created.status, 200);
+      const record = (await created.json()).id;
+      assert(record);
+      writeFileSync(saved, JSON.stringify({ id, workspaceId, record, title }), {
         flag: 'wx',
         mode: 0o600,
       });
     }
-    const { id, workspaceId } = read(saved);
+    const { id, workspaceId, record, title } = read(saved);
+    const found = await call('/api/records/' + encodeURIComponent(record), {
+      ...auth,
+      'x-lumen-project': id,
+    });
+    assert.equal(found.status, 200);
+    const noteRecord = await found.json();
+    assert.equal(noteRecord.id, record);
+    assert.equal(noteRecord.data.title, title);
     const list = await call('/api/workspaces', auth);
     assert.equal(list.status, 200);
     const workspace = (await list.json()).workspaces.find(
