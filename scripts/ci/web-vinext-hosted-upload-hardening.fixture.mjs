@@ -151,6 +151,16 @@ if (${JSON.stringify(emitOutdir)}) {
 }
 const attemptsPath = ${JSON.stringify(attemptsFile)};
 const committedAtPath = ${JSON.stringify(committedAtFile)};
+// Keep the real guarded dispatcher and its handler validation. Only the
+// fake uploader child sees this in-memory transport, with no DNS or TLS I/O.
+import tls from 'node:tls';
+import { Socket } from 'node:net';
+Socket.prototype.connect = () => { throw new Error('unexpected network connection'); };
+tls.connect = () => {
+  const socket = new Socket();
+  queueMicrotask(() => socket.emit('secureConnect'));
+  return socket;
+};
 const dispatcher = globalThis[Symbol.for('undici.globalDispatcher.1')];
 const uploadPath = '/client/v4/accounts/${ACCOUNT}/workers/scripts/tuturuuu-web-vinext-${FAMILY}/versions?bindings_inherit=strict';
 function dispatchOnce() {
@@ -166,6 +176,9 @@ function dispatchOnce() {
             if (${JSON.stringify(committed)}) writeFileSync(committedAtPath, new Date().toISOString());
             controller.abort(new TypeError('simulated post-commit dropped response'));
           },
+          onResponseStart() { reject(new Error('unexpected response start')); },
+          onResponseData() { reject(new Error('unexpected response data')); },
+          onResponseEnd() { reject(new Error('unexpected response end')); },
           onResponseError(_controller, err) { reject(err); },
           onError(err) { reject(err); },
         }
