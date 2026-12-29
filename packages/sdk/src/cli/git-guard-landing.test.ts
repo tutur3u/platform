@@ -87,7 +87,7 @@ describe('platform landing hook', () => {
     expect(await run(update(ref, head, base))).toBe(1);
     expect(await run(update(ref, credited, zero))).toBe(1);
     expect(await run()).toBe(0);
-    expect(proof.verifyLandingApprovals).toHaveBeenCalledTimes(2);
+    expect(proof.verifyLandingApprovals).toHaveBeenCalledTimes(3);
     expect(proof.verifyLanding).toHaveBeenCalledWith(
       expect.objectContaining({ base, head })
     );
@@ -99,6 +99,16 @@ describe('platform landing hook', () => {
       sha: head,
     });
     expect(await run(update(ref, zero, head))).toBe(0);
+  });
+
+  it('refuses a review withdrawn during the final verdict read', async () => {
+    proof.verifyLanding.mockImplementationOnce(() => {
+      proof.verifyLandingApprovals.mockReturnValue(false);
+      return true;
+    });
+    expect(await run()).toBe(1);
+    expect(proof.verifyLandingApprovals).toHaveBeenCalledTimes(2);
+    expect(proof.verifyLanding).toHaveBeenCalledTimes(1);
   });
 
   it('refuses absent, pending or invalid verdicts', async () => {

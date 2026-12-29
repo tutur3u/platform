@@ -83,7 +83,11 @@ async function checkLanding(
     if (!texts) return decision;
     const details = texts.split('\0').flatMap(attributionLines);
     if (details.length) return { ...decision, code: 'commit-text', details };
-    if (main && verifyLanding({ base, head }) !== true) return decision;
+    if (main) {
+      if (verifyLanding({ base, head }) !== true) return decision;
+      // A review can expire or be withdrawn while GitHub returns the verdicts.
+      if (verifyLandingApprovals({ base, head, git }) !== true) return decision;
+    }
     return { ...decision, allowed: true, code: 'landing-verified' };
   } catch {
     // No fallback to an override, and never echo API or approval contents.
