@@ -10,8 +10,6 @@ import { isSelectable } from './selection';
 /** The columns staff publish by. */
 export const GROUPS = ['report', 'daily', 'mark', 'invoice'] as const;
 export type Group = (typeof GROUPS)[number];
-export const MARKS = ['all', 'homework', 'exam'] as const;
-export type Marks = (typeof MARKS)[number];
 export const STATUSES = [
   'approved',
   'waiting',
@@ -30,7 +28,6 @@ export type Filters = {
   search: string;
   /** YYYY-MM, or empty for every month. */
   month: string;
-  marks: Marks;
   status: Status | '';
   link: Link | '';
   /** Classes on the overview with something to send, or something held back. */
@@ -40,7 +37,6 @@ export type Filters = {
 export const NO_FILTERS: Filters = {
   search: '',
   month: '',
-  marks: 'all',
   status: '',
   link: '',
   classes: '',
@@ -105,10 +101,7 @@ const statusMatches = (item: ClassItem, status: Filters['status']) =>
 export function itemMatches(item: ClassItem, filters: Filters) {
   return (
     (!filters.month || item.month === filters.month) &&
-    statusMatches(item, filters.status) &&
-    (filters.marks === 'all' ||
-      groupOf(item) !== 'mark' ||
-      item.homework === (filters.marks === 'homework'))
+    statusMatches(item, filters.status)
   );
 }
 

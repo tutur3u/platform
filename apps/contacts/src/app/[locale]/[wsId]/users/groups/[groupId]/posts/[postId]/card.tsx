@@ -36,6 +36,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
   type FormEvent,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
@@ -51,6 +52,8 @@ interface Props {
   post: UserGroupPost;
   canUpdateUserGroupsPosts?: boolean;
   canApprovePosts?: boolean;
+  /** Where this result stands in the parent app, apart from its email. */
+  parentApp?: ReactNode;
 }
 
 const NO_HOMEWORK: UserGroupPostHomeworkItem[] = [];
@@ -62,6 +65,7 @@ function UserCardEditor({
   post,
   canUpdateUserGroupsPosts = false,
   canApprovePosts = false,
+  parentApp,
 }: Props) {
   const router = useRouter();
   // Approving waits until the card shows what was just saved.
@@ -499,6 +503,7 @@ function UserCardEditor({
           )}
         </div>
       )}
+      {parentApp}
     </Card>
   );
 }

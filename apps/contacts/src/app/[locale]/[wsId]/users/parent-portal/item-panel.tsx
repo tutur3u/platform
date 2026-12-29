@@ -14,7 +14,6 @@ import {
 } from '@tuturuuu/ui/sheet';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
-import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { isNotFoundError, revokeParentPortal } from './api';
@@ -32,8 +31,6 @@ import {
   groupOf,
   isTicked,
   itemKey,
-  MARKS,
-  type Marks,
   type Choice,
   sendable,
   shownItems,
@@ -98,7 +95,7 @@ export function ItemPanel({
 }) {
   const t = useTranslations('parent-portal');
   const phone = useIsMobile();
-  const { filters, group, onFilters, ticks } = props;
+  const { filters, group, ticks } = props;
   const countOf = (value: Group) =>
     family
       ? shownItems(family, filters, value).length +
@@ -142,23 +139,6 @@ export function ItemPanel({
               </TabsTrigger>
             ))}
           </TabsList>
-          {group === 'mark' && (
-            <ToggleGroup
-              aria-label={t('by_class.marks.label')}
-              onValueChange={(marks) =>
-                marks && onFilters({ ...filters, marks: marks as Marks })
-              }
-              type="single"
-              value={filters.marks}
-              variant="segmented"
-            >
-              {MARKS.map((value) => (
-                <ToggleGroupItem key={value} value={value}>
-                  {t(`by_class.marks.${value}`)}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          )}
           <TabsContent
             className="min-h-0 flex-1 overflow-y-auto pb-4"
             tabIndex={-1}
@@ -348,9 +328,7 @@ function FamilyItems({
       {hidden > 0 && (
         <HiddenNote
           count={hidden}
-          onShow={() =>
-            onFilters({ ...filters, marks: 'all', month: '', status: '' })
-          }
+          onShow={() => onFilters({ ...filters, month: '', status: '' })}
         />
       )}
     </div>

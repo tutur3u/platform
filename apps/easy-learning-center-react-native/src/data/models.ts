@@ -17,7 +17,6 @@ export type Child = { id: string; name: string | null };
 export type LearningResult = {
   id: string;
   title: string;
-  result: string | null;
   grade: string | null;
   feedback: string | null;
   publishedAt: Date;
@@ -36,6 +35,7 @@ export type Invoice = {
 
 export type ChildDetail = {
   child: Child;
+  /** Tests and marks. Monthly reports have a list of their own. */
   results: LearningResult[];
   invoices: Invoice[];
   invoicesIncomplete: boolean;
@@ -87,7 +87,6 @@ export const parseChildren = (json: Json): Child[] =>
 const parseResult = (json: Json): LearningResult => ({
   id: requireString(json, 'id'),
   title: requireString(json, 'title'),
-  result: optionalString(json, 'result'),
   grade: optionalString(json, 'grade'),
   feedback: optionalString(json, 'feedback'),
   publishedAt: requireDate(json, 'publishedAt'),
@@ -151,7 +150,10 @@ export function parseChildDetail(json: Json): ChildDetail {
   const invoices = rows.map(parseInvoice).filter((invoice) => invoice !== null);
   return {
     child: parseChild(json.child),
-    results: requireList(json, 'results').map(parseResult),
+    // Only a monthly report has a written result, even when it is blank.
+    results: requireList(json, 'results')
+      .filter(({ result }) => typeof result !== 'string')
+      .map(parseResult),
     invoices,
     invoicesIncomplete: incomplete === true || invoices.length !== rows.length,
   };

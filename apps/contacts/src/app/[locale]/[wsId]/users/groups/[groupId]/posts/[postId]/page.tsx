@@ -14,6 +14,7 @@ import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
 import { CONTACTS_EDUCATION_EXTRAS } from '@/lib/education-extras';
+import { canSendToParentApp } from '@/lib/parent-portal-access';
 import { getContactsWorkspacePermissions } from '@/lib/workspace';
 import { CheckAll } from './check-all';
 import { PostCheckHistory } from './check-history';
@@ -283,6 +284,7 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             }}
             canUpdateUserGroupsPosts={canUpdateUserGroupsPosts}
             canApprovePosts={canApprovePosts}
+            canSendToApp={canSendToParentApp(permissions).daily}
           />
         </div>
       );
