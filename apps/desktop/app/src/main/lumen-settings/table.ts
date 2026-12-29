@@ -5,6 +5,7 @@ import type { OwnTable } from '../pages/own-calls.ts';
 import {
   backupsOf,
   datasetsOf,
+  deletedOf,
   historyOf,
   keepsOf,
   profileOf,
@@ -52,12 +53,10 @@ export function lumenSettings(host: ReadHost): OwnTable {
           )
             throw new Failed('offline');
         };
-        const selected = await host.project(page, engine);
-        still();
-        const get = async (
+        const ask = async (
           path: string,
           takes: number,
-          project: string | null = selected
+          project: string | null
         ) => {
           still();
           const raw = await send(
@@ -70,10 +69,21 @@ export function lumenSettings(host: ReadHost): OwnTable {
           still();
           return raw;
         };
-        const directory = projectsOf(
-          await get('/api/workspaces', 512 * KB, null)
-        );
+        const readProjects = async () =>
+          projectsOf(await ask('/api/workspaces', 512 * KB, null));
+        // The list has to be there also when the project that opens is gone.
+        // Only there can another one be chosen.
+        if (name === 'lumenSettings.projects') {
+          const list = await readProjects();
+          const deleted = deletedOf(
+            await ask('/api/deleted-projects', 512 * KB, null)
+          ).projects;
+          return { ok: true, value: { value: { ...list, deleted } } };
+        }
+        const selected = await host.project(page, engine);
         still();
+        const get = (path: string, takes: number) => ask(path, takes, selected);
+        const directory = await readProjects();
         const match = directory.workspaces
           .flatMap((space) => space.projects)
           .find((p) => p.id === selected);
@@ -81,8 +91,6 @@ export function lumenSettings(host: ReadHost): OwnTable {
         const project = { id: match.id, name: match.name };
         const read = async () => {
           switch (name) {
-            case 'lumenSettings.projects':
-              return directory;
             case 'lumenSettings.datasets':
               return {
                 project,

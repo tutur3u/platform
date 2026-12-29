@@ -63,10 +63,11 @@ import {
 import { saveTable } from './pages/save-file.ts';
 import { askToClose, askToLeave, askToOpen } from './questions.ts';
 import { isPlainStart } from './plain-start.ts';
+import { createProjectsTable } from './projects/table.ts';
 import { hardenSession } from './session.ts';
 import { searchTable } from './search/table.ts';
 import { appFacts } from './settings/facts.ts';
-import { visibleForStart } from './settings/engine.ts';
+import { passive, visibleForStart } from './settings/engine.ts';
 import { visibleLibrary } from './settings/visible-library.ts';
 import { settingsProfile } from './settings/profile.ts';
 import { settingsTable } from './settings/table.ts';
@@ -424,6 +425,23 @@ function preparePages(mac: ThisMac): OwnPages | null {
           kept,
         }),
         ...localLibrary.tables(),
+        createProjectsTable({
+          ...passive(library),
+          async ask(question) {
+            const window = appWindow?.window;
+            if (!window) return 0;
+            return whileOpen(async (signal) => {
+              const box = { ...STAY, ...question, signal };
+              return (await dialog.showMessageBox(window, box)).response;
+            }, 0);
+          },
+          language: appLanguage,
+          save: async () => (await pages?.save()) ?? true,
+          moved() {
+            pages?.otherProject();
+            settings?.otherProject();
+          },
+        }),
         ai.table,
       ],
       () => !isLocked()

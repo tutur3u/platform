@@ -453,3 +453,32 @@ test('minimizing retires a pending start and restoring permits one renewal', asy
   assert.equal(attempts, 2);
   await pages.close();
 });
+
+test('with another project Chat opens at its list in a new document', async () => {
+  const { contents, pages } = thePages();
+  let loads = 0;
+  const watch = () => {
+    contents().reload = () => {
+      loads += 1;
+      contents().emit('did-start-navigation', { isMainFrame: true });
+      contents().emit('did-navigate', {}, contents().url);
+      contents().emit('did-finish-load');
+    };
+  };
+  // Closed: the address of a chat belongs to the project before it.
+  pages.go('/chat/old');
+  pages.otherProject();
+  await pages.open();
+  assert.equal(contents().url, `${PAGES_ORIGIN}/#/chat`);
+  watch();
+  pages.otherProject();
+  assert.equal(loads, 1);
+  await pages.close();
+  // A page that never asks Lumen stays as it is, with all that is typed in it.
+  pages.go('/docs');
+  await pages.open();
+  watch();
+  pages.otherProject();
+  assert.equal(loads, 1);
+  await pages.close();
+});

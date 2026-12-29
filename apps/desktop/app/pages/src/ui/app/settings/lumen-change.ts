@@ -40,7 +40,7 @@ export function useLumenChange() {
     setIsBusy(true);
     setProblem(null);
     setDone(null);
-    const answer = await askLumen(name, values);
+    const answer = await askLumen(name, values, 'unknown');
     const code = 'code' in answer ? answer.code : null;
     // Said before the list is read again, which may take long or fail.
     if (!code) setDone(words.done ?? null);

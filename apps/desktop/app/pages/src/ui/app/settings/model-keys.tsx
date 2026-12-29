@@ -8,9 +8,7 @@ import {
 } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
-import { Input } from '@tuturuuu/ui/input';
-import { Label } from '@tuturuuu/ui/label';
-import { type FormEvent, useId, useState } from 'react';
+import { useState } from 'react';
 import type {
   AiModelsState,
   ProviderKeys,
@@ -25,6 +23,7 @@ import {
 } from '../../components/single-line-menu';
 import { useI18n } from '../../i18n';
 import { type Changing, freeName, models } from './models-calls';
+import { NameForm } from './name-form';
 
 const KEPT = {
   keychain: 'aiModels.kept',
@@ -32,59 +31,6 @@ const KEPT = {
   never: 'aiModels.keptNever',
   unclear: 'aiModels.keptUnclear',
 } as const;
-
-/** A name for a key. The key itself is typed in a window of the app. */
-function NameForm({
-  first,
-  save,
-  isBusy,
-  onSave,
-  onCancel,
-}: {
-  first: string;
-  save: string;
-  isBusy: boolean;
-  onSave: (name: string) => void;
-  onCancel: () => void;
-}) {
-  const { t } = useI18n();
-  const id = useId();
-  const [name, setName] = useState(first);
-  const text = name.trim();
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (text && !isBusy) onSave(text);
-  };
-  return (
-    <form onSubmit={submit} className="space-y-2 pt-2">
-      <Label htmlFor={id}>{t('aiModels.keyName')}</Label>
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          id={id}
-          value={name}
-          maxLength={40}
-          autoComplete="off"
-          autoFocus
-          disabled={isBusy}
-          className="max-w-56"
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Button type="submit" size="sm" disabled={isBusy || !text}>
-          {save}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={isBusy}
-          onClick={onCancel}
-        >
-          {t('aiModels.cancel')}
-        </Button>
-      </div>
-    </form>
-  );
-}
 
 const nameOf = (key: SavedKey, first: string) => key.label || first;
 
@@ -169,6 +115,8 @@ function KeyRow({
       {words && <p className="text-muted-foreground text-sm">{words}</p>}
       {isNaming && (
         <NameForm
+          label={t('aiModels.keyName')}
+          most={40}
           first={key.label}
           save={t('aiModels.saveName')}
           isBusy={isBusy}
@@ -275,6 +223,8 @@ function Service({
       )}
       {isAdding && (
         <NameForm
+          label={t('aiModels.keyName')}
+          most={40}
           first={freeName(service, (n) => t('aiModels.keyNumber', { n }))}
           save={t('aiModels.typeKey')}
           isBusy={isBusy}

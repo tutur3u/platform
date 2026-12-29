@@ -23,7 +23,7 @@ const projects = {
     },
     { id: 'w2', name: 'Spare', projects: [] },
   ],
-  ...{ opens: 'p1', start: 'last' as const },
+  ...{ opens: 'p1', start: 'last' as const, deleted: [] },
 };
 const datasets = {
   project,

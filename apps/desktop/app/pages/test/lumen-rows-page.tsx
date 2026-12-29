@@ -85,6 +85,12 @@ export function lumenPage() {
     return {
       ...{ show, client },
       html: () => box.innerHTML,
+      /** Waits until the page shows this. A busy computer draws later. */
+      until: async (text: string) => {
+        const end = Date.now() + 5_000;
+        while (!box.innerHTML.includes(text) && Date.now() < end)
+          await new Promise((resolve) => setTimeout(resolve, 20));
+      },
       /** What the memory of the page holds. */
       kept: () =>
         JSON.stringify(

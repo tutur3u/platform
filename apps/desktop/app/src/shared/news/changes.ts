@@ -30,6 +30,16 @@ export const CHANGES: readonly Change[] = [
     },
   },
   {
+    id: 'projects-manage',
+    about: 'tuturuuu',
+    kind: 'new',
+    channels: ['canary'],
+    text: {
+      en: 'Create, rename, open and delete projects in Settings, and restore deleted ones.',
+      vi: 'Tạo, đổi tên, mở và xóa dự án trong Cài đặt, rồi khôi phục khi cần.',
+    },
+  },
+  {
     id: 'local-search-open',
     about: 'tuturuuu',
     kind: 'better',

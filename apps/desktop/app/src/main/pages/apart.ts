@@ -22,6 +22,9 @@ export const SETTINGS: readonly string[] = [
   'lumenSettings.data',
   'lumenSettings.history',
   'lumenSettings.profile',
+  // The question before a project is deleted stands over the window.
+  ...['projects.create', 'projects.rename', 'projects.open'],
+  ...['projects.delete', 'projects.restore'],
   'memoryPreferences.learning',
   'memoryPreferences.use',
   'settings.chatDisplay',
@@ -231,6 +234,7 @@ export function mayAsk(
     return view === 'apps' && app === 'team' && TEAM.includes(name);
   // Only Settings asks about them, and only by the names in its list.
   if (name.startsWith('lumenSettings.') && view !== 'settings') return false;
+  if (/^projects(?:\.|$)/i.test(name) && view !== 'settings') return false;
   if (name.startsWith('memoryPreferences.') && view !== 'settings')
     return false;
   if (isModels(name) && view !== 'settings') return false;
