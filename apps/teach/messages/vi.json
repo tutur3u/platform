@@ -1115,13 +1115,22 @@
         "label": "Ngữ cảnh giảng dạy",
         "placeholder": "Ví dụ: Tập trung vào giải thích cho người mới bắt đầu và thêm câu hỏi ôn tập sau mỗi module."
       },
+      "cost": "Tạo khóa học sẽ trừ tín dụng AI: 100 tín dụng để đọc tệp, cộng thêm tín dụng để viết khóa học, tùy theo độ dài. Bạn chỉ bị trừ tín dụng khi khóa học đã được lưu.",
       "description": "Tải lên tệp PDF, Word hoặc văn bản. AI sẽ tạo module có cấu trúc, câu hỏi kiểm tra và flashcard.",
       "dropzone": {
         "description": "PDF, Word (.docx), hoặc văn bản thuần · tối đa {maxSize} MB",
         "title": "Thả tệp vào đây hoặc bấm để chọn"
       },
       "errors": {
+        "consentNeeded": "Bạn chưa đồng ý cho phép sử dụng AI nên chưa tạo được khóa học. Bạn không bị trừ tín dụng.",
+        "fileNotRead": "Không đọc được tệp này. Bạn không bị trừ tín dụng. Vui lòng thử tệp khác hoặc thử lại sau vài phút.",
         "fileTooLarge": "Tệp quá lớn ({fileSize}). Kích thước tối đa là {maxSize} MB.",
+        "notAllowed": "Bạn không có quyền tạo khóa học ở đây. Bạn không bị trừ tín dụng. Vui lòng liên hệ quản trị viên của không gian làm việc này.",
+        "notCreated": "Chưa tạo được khóa học. Bạn không bị trừ tín dụng. Vui lòng thử lại sau vài phút.",
+        "notEnoughCredits": "Bạn không đủ tín dụng AI để tạo khóa học này. Bạn không bị trừ tín dụng.",
+        "tooLong": "Khóa học từ tệp này quá dài hoặc mất quá nhiều thời gian để tạo. Bạn không bị trừ tín dụng. Vui lòng thử một tệp ngắn hơn.",
+        "tooManyTries": "Bạn đã thử quá nhiều lần trong 10 phút qua. Bạn không bị trừ tín dụng. Vui lòng đợi vài phút rồi thử lại.",
+        "unknownOutcome": "Chưa nhận được phản hồi. Hãy kiểm tra danh sách module trước khi thử lại.",
         "unsupportedFileType": "Định dạng tệp không được hỗ trợ. Vui lòng tải lên PDF, tài liệu Word hoặc tệp văn bản."
       },
       "status": {

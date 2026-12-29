@@ -481,13 +481,24 @@ test('SIGINT and SIGTERM abort the owned test and clean its fixture', async () =
 
 test('Turbo admits fixture identity and endpoint without relying on production Redis', () => {
   const config = JSON.parse(fs.readFileSync(path.join(root, 'turbo.json')));
-  assert.ok(config.tasks.test.env.includes('LIVE_MINT_TEST_REDIS_DISPOSABLE'));
-  assert.ok(
-    config.tasks.test.passThroughEnv.includes('LIVE_MINT_TEST_REDIS_PORT')
-  );
-  assert.ok(
-    config.tasks.test.passThroughEnv.includes('LIVE_MINT_TEST_REDIS_SOCKET')
-  );
+  const web = JSON.parse(
+    fs.readFileSync(path.join(root, 'apps/web/turbo.json'))
+  ).tasks.test;
+  assert.deepEqual(web.env, [
+    '$TURBO_EXTENDS$',
+    'LIVE_MINT_TEST_REDIS_DISPOSABLE',
+  ]);
+  assert.deepEqual(web.passThroughEnv, [
+    '$TURBO_EXTENDS$',
+    'LIVE_MINT_TEST_REDIS_PORT',
+    'LIVE_MINT_TEST_REDIS_SOCKET',
+  ]);
+  for (const key of [
+    ...config.tasks.test.env,
+    ...(config.tasks.test.passThroughEnv ?? []),
+  ]) {
+    assert.ok(!key.startsWith('LIVE_MINT_TEST_REDIS_'), key);
+  }
   const runner = fs.readFileSync(
     path.join(root, 'scripts/ci/run-test-shard.js'),
     'utf8'

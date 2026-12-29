@@ -64,7 +64,31 @@ export function isWave1PublisherBranch(name) {
   );
 }
 
-export function wave1EffectFence(env, sha, { recovery = false } = {}) {
+/**
+ * The upload step's only GitHub credential is the job's read token, for its
+ * own forward lease checks on a release-tag dispatch. Any other GitHub token
+ * there is refused. Everything else the step runs gets `uploadEnv`, which
+ * never holds the token.
+ */
+export function splitUploadEnv(env) {
+  const { GH_TOKEN: token, DC_RELEASE_READ_TOKEN: optIn, ...uploadEnv } = env;
+  assert.ok(!env.GITHUB_TOKEN, 'Read credentials forbidden in upload step');
+  if (!token) return { leaseEnv: uploadEnv, uploadEnv };
+  assert.ok(
+    optIn === 'true' &&
+      env.WAVE1_INDEPENDENT_RELEASE === 'true' &&
+      env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+      parseReleaseTagRef(env.GITHUB_REF) !== null,
+    'Upload step GitHub token needs the lease opt-in and a release tag'
+  );
+  return { leaseEnv: env, uploadEnv };
+}
+
+export function wave1EffectFence(
+  env,
+  sha,
+  { recovery = false, exec = execFileSync } = {}
+) {
   if (wave1ReleaseRef(env, sha) !== 'refs/heads/main') return undefined;
   const coordinatorEnv = { ...env };
   delete coordinatorEnv.WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN;
@@ -73,12 +97,12 @@ export function wave1EffectFence(env, sha, { recovery = false } = {}) {
     ? { ...coordinatorEnv, DC_RECOVERY: 'true' }
     : coordinatorEnv;
   return () => {
-    execFileSync(
+    exec(
       process.execPath,
       ['scripts/ci/deploy-coordinator-client.mjs', 'check'],
       { env: checkEnv, timeout: 30_000, stdio: 'inherit' }
     );
-    if (!recovery) assertProductionGitRef(sha, undefined, 'main');
+    if (!recovery) assertProductionGitRef(sha, exec, 'main');
   };
 }
 

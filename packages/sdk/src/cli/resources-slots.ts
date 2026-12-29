@@ -32,6 +32,8 @@ import {
 } from './resources-config';
 
 export { budgetFence } from './resources-admission-fence';
+
+import { diskWaitSchema } from './resources-disk-bands';
 import type { ResourcePriority } from './resources-priority';
 import {
   errno,
@@ -67,6 +69,9 @@ const ownerSchema = z.object({
   queuedAt: z.string(),
   startedAt: z.string().optional(),
   burstUnavailable: z.literal(true).optional(),
+  // Set while the job waits for disk space; it holds no place in front of
+  // other jobs until the space is back.
+  diskWait: diskWaitSchema.optional(),
   limits: z
     .object({
       vitestWorkers: z.number().int().positive(),

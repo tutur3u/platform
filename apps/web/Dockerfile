@@ -13,6 +13,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json bun.lock turbo.json ./
 COPY patches ./patches
 COPY scripts/install-git-hooks.js ./scripts/install-git-hooks.js
+COPY scripts/prune-dist.js ./scripts/prune-dist.js
 COPY apps/ai/package.json ./apps/ai/package.json
 COPY apps/apps/package.json ./apps/apps/package.json
 COPY apps/auth/package.json ./apps/auth/package.json

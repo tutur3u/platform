@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
-  existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -38,6 +38,7 @@ test('signing out removes what is known, without the page', async (t) => {
     rmSync(folder, { recursive: true });
   });
   const path = join(folder, 'notices.json');
+  const isKept = () => readdirSync(folder).includes('notices.json');
   await signIn('anna');
   new KnownChoices(path).keep('anna', choices);
   startNotices(
@@ -46,7 +47,7 @@ test('signing out removes what is known, without the page', async (t) => {
     () => false
   );
   await believed();
-  assert.ok(existsSync(path));
+  assert.ok(isKept());
 
   // A sign-in that can't be read is still somebody's.
   const before = readFileSync(path, 'utf8');
@@ -59,7 +60,7 @@ test('signing out removes what is known, without the page', async (t) => {
 
   await signIn(null);
   await believed();
-  assert.equal(existsSync(path), false);
+  assert.equal(isKept(), false);
 
   // Somebody who was signed out while the app was closed counts too.
   writeFileSync(path, before);
@@ -69,5 +70,5 @@ test('signing out removes what is known, without the page', async (t) => {
     () => false
   );
   await believed();
-  assert.equal(existsSync(path), false);
+  assert.equal(isKept(), false);
 });

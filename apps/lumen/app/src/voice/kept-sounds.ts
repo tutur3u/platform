@@ -30,12 +30,13 @@ type Entry = z.infer<typeof entry>;
  */
 export class KeptSounds {
   private readonly folder: string;
-  private readonly timer: ReturnType<typeof setInterval>;
+  private readonly timer?: ReturnType<typeof setInterval>;
   /** Where the pieces of the recording that is being played begin. */
   private playing?: { id: string; pieces: { at: number; from: number; samples: number; piece: number }[]; whole: boolean };
 
-  constructor(home: string, private readonly key: Pick<AudioKey, 'find'>, private readonly now = Date.now) {
+  constructor(home: string, private readonly key: Pick<AudioKey, 'find'>, private readonly now = Date.now, private readonly paused = false) {
     this.folder = join(home, 'voice');
+    if (this.paused) return;
     this.sweep();
     this.timer = setInterval(() => this.sweep(), SWEEP_MS);
     this.timer.unref();
@@ -142,6 +143,7 @@ export class KeptSounds {
   }
 
   private sweep() {
+    if (this.paused) return;
     const { days } = this.read();
     if (days === null) return;
     try {

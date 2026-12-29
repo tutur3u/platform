@@ -45,6 +45,11 @@ export interface MountIsolationConfig {
  * mounted app never receives or writes it.
  */
 export const FIRST_PARTY_SESSION_COOKIE = '__Host-ttr_session';
+const WORLDS_COOKIES = new Set([
+  '__Secure-worlds_session',
+  '__Secure-worlds_login_state',
+  '__Secure-worlds_join',
+]);
 const LOCALE_COOKIE_NAME = 'NEXT_LOCALE';
 
 /** Read-only marker set by an app-only logout; it can only deny access. */
@@ -76,6 +81,7 @@ export function assertMountIsolationConfig(config: MountIsolationConfig) {
     if (
       SUPABASE_AUTH_COOKIE.test(name) ||
       name === LOGOUT_FENCE_COOKIE_NAME ||
+      WORLDS_COOKIES.has(name) ||
       name === ENDED_SESSIONS_COOKIE_NAME ||
       isMountedForbiddenCookieName(name) ||
       /^(?:__(?:Secure|Host)-)?(?:tuturuuu_web_account_device|ttr_mfa_mobile_approval)(?:\.\d+)?$/u.test(
@@ -296,6 +302,23 @@ function isSessionWrite(value: string, centralLogout: boolean) {
   return !(centralLogout && deletion);
 }
 
+// A later Max-Age or Path can override an earlier one in a browser.
+function isWorldsDeletion(value: string, name: string) {
+  const [pair, ...attributes] = value.split(';').map((part) => part.trim());
+  if (pair !== `${name}=`) return false;
+  const scoped = attributes.filter((part) =>
+    /^(?:path|domain|max-age)\s*=/iu.test(part)
+  );
+  return (
+    scoped.length === 2 &&
+    scoped.some((part) => /^max-age=0$/iu.test(part)) &&
+    scoped.some(
+      (part) => /^path=/iu.test(part) && part.slice(5) === '/worlds'
+    ) &&
+    attributes.some((part) => /^secure$/iu.test(part))
+  );
+}
+
 /**
  * Drops every Supabase session, first-party session and ended-sessions
  * `Set-Cookie` a mounted app sends, writes and deletions alike, except the
@@ -372,8 +395,19 @@ export function scopeMountedResponseCookies(
   const clears = response.headers.has('clear-site-data');
   if (!setCookies.length && !clears) return response;
   const owned = new Set(config.ownedCookies);
+  const clearedWorlds = new Set<string>();
   const scoped = setCookies.flatMap((value) => {
     const name = cookieName(value);
+    if (WORLDS_COOKIES.has(name)) {
+      if (
+        !centralLogout ||
+        clearedWorlds.has(name) ||
+        !isWorldsDeletion(value, name)
+      )
+        return [];
+      clearedWorlds.add(name);
+      return [value];
+    }
     if (owned.has(name)) return [scopeOwnedSetCookie(value, basePath)];
     const [pair, ...attributes] = value.split(';');
     const deletion =

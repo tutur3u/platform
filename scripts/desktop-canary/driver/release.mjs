@@ -3,7 +3,15 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -78,6 +86,22 @@ export function releaseSource(name, bytes) {
   }
 }
 
+/** The bytes of a file that is no link. What is checked is what is read. */
+export function readPlain(path, { oneName = false } = {}) {
+  const file = openSync(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
+  try {
+    const info = fstatSync(file);
+    assert.ok(info.isFile(), 'Expected a file');
+    assert.ok(!oneName || info.nlink === 1, 'Expected a file with one name');
+    return readFileSync(file);
+  } finally {
+    closeSync(file);
+  }
+}
+
 export function prepareRelease(source, manifest, destination) {
   const list = readFileSync(manifest);
   assert.equal(digest(list), manifestHash, 'Unreviewed helper manifest');
@@ -92,8 +116,7 @@ export function prepareRelease(source, manifest, destination) {
         name && !name.split('/').some((part) => !part || part === '..')
       );
       const path = join(source, name);
-      assert.ok(lstatSync(path).isFile());
-      const bytes = readFileSync(path);
+      const bytes = readPlain(path);
       assert.equal(digest(bytes), hash, name);
       return [name, releaseSource(name, bytes)];
     });

@@ -1,7 +1,8 @@
 import { BLOCKS } from './mail-styles';
 
 /** Nothing inside of these is shown as it stands, so one that never ends takes the rest of the page along. */
-const INSIDE = /^(?:script|style|title|textarea|iframe|object|svg|template|noembed|noframes|xmp)$/;
+const INSIDE = new Map(['script', 'style', 'title', 'textarea', 'iframe', 'object', 'svg', 'template', 'noembed', 'noframes', 'xmp'].map((kind) =>
+  [kind, { close: new RegExp(`</${kind}(?=[\\s/>])`, 'gi'), again: new RegExp(`<${kind}[\\s>]`, 'i') }] as const));
 
 /**
  * A page with what the parser reads in another way than a browser does, written so that both agree. A remark can end in `--!>`,
@@ -40,13 +41,14 @@ export function openEnd(page: string): { at: number; odd: boolean } {
     let next = short ? sign.lastIndex : all === '<!--' ? behind('-->', sign.lastIndex) : name ? tag(sign.lastIndex) : behind('>', sign.lastIndex);
     if (next && all === '<!--') odd ||= page.slice(sign.lastIndex, next - 3).includes('<!--');
     const kind = name.toLowerCase();
-    if (next && !closes && INSIDE.test(kind) && !(kind === 'svg' && page[next - 2] === '/')) {
-      const close = new RegExp(`</${kind}(?=[\\s/>])`, 'gi');
+    const inside = closes ? undefined : INSIDE.get(kind);
+    if (next && inside && !(kind === 'svg' && page[next - 2] === '/')) {
+      const { close, again } = inside;
       close.lastIndex = next;
       const start = next;
       next = close.exec(page)?.index ?? 0;
       // The others can stand in each other.
-      if (next && !/^(?:object|svg|template)$/.test(kind)) odd ||= new RegExp(`<${kind}[\\s>]`, 'i').test(page.slice(start, next));
+      if (next && !/^(?:object|svg|template)$/.test(kind)) odd ||= again.test(page.slice(start, next));
     }
     if (!next) return { at: found.index, odd };
     sign.lastIndex = next;

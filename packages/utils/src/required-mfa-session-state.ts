@@ -72,7 +72,7 @@ export function refuseUnsettledSession(request: NextRequest) {
  */
 export function recheckStoredSession(request: NextRequest) {
   return request.method === 'OPTIONS' ||
-    isAccountAssuranceExemptPath(request.nextUrl.pathname)
+    isAccountAssuranceExemptPath(request.nextUrl.pathname, request.method)
     ? null
     : refuseUnsettledSession(request);
 }

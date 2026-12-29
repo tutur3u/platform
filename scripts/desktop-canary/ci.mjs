@@ -18,7 +18,7 @@ if (mode === 'make') {
     ...engine,
     id: 'com.tuturuuu.desktop.canary',
     certificate: 'developer-id',
-    source: process.env.GITHUB_SHA,
+    source: process.env.CANARY_SOURCE ?? process.env.GITHUB_SHA,
     folder,
     engine: null,
   });

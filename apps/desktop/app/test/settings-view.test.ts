@@ -63,7 +63,7 @@ const NAMES = [
   ...['notices.state', 'notices.load', 'notices.set'],
   ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
   ...['models.state', 'models.turnOn', 'models.choose'],
-  ...['val.switch', 'val.accept', 'val.withdraw'],
+  ...['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
   ...['val.keyState', 'val.verify', 'val.enroll', 'val.remove', 'val.list'],
   ...['keys.add', 'keys.use', 'keys.rename', 'keys.remove'],
 ];

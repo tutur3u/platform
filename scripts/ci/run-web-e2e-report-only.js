@@ -162,7 +162,7 @@ function argsFor(mode) {
       '--global-timeout=330000',
     ];
   if (mode === 'nightly')
-    return [...common, '--reporter=line,html', '--global-timeout=2400000'];
+    return [...common, '--reporter=line,html,json', '--global-timeout=2400000'];
   throw new Error('Expected smoke or nightly');
 }
 
@@ -320,6 +320,24 @@ async function main() {
     if (mode === 'smoke') {
       fs.rmSync(smokeReportPath, { force: true });
     }
+    if (mode === 'nightly') {
+      const { nightlyRun } = require('./nightly-result');
+      const file = path.join(p.root, 'apps/web/test-results/nightly.json');
+      const nightly = nightlyRun(file, p.env.GITHUB_STEP_SUMMARY);
+      const stop = require('./nightly-memory').monitor(p.project);
+      try {
+        await runWebE2E(args, {
+          frontend: 'next',
+          playwrightArgs: args,
+          env: { PLAYWRIGHT_JSON_OUTPUT_FILE: file },
+          nightly,
+        });
+      } finally {
+        await stop();
+      }
+      nightly.finish();
+      return;
+    }
     let runError = null;
     try {
       await runWebE2E(args, { frontend: 'next', playwrightArgs: args });
@@ -345,8 +363,6 @@ async function main() {
     }
   } catch (error) {
     if (phase === 'quarantine hygiene') {
-      // The nightly step continues on error; the annotation keeps an
-      // expired quarantine visible on the run summary.
       console.log(
         '::error title=E2E hygiene::Quarantine registry or sync baseline check failed; see scripts/e2e/quarantine.json and scripts/e2e/sync-baseline.json.'
       );

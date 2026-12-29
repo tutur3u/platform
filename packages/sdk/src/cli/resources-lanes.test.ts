@@ -47,6 +47,7 @@ vi.mock('node:os', async (original) => ({
   availableParallelism: () => host.cpus,
 }));
 const fixtures = privateFixtures();
+const configModule = resolve('src/cli/resources-config.ts');
 const queueModule = resolve('src/cli/resources-queue.ts');
 const { home, held, laneLaunch: launch, waiting, release } = fixtures;
 const run = (path: string, source: string) =>
@@ -487,7 +488,7 @@ describe(
         const runner = join(path, 'gate.ts');
         await writeFile(
           runner,
-          `import {spawnResourceCommand} from ${jsLiteral(queueModule)};import {existsSync,writeFileSync} from 'node:fs';import {setTimeout} from 'node:timers/promises';process.exitCode=await spawnResourceCommand('node',[${jsLiteral(child)}],process.env,true,async(pid)=>{writeFileSync(${jsLiteral(join(path, 'receipt'))},String(pid));while(!existsSync(${jsLiteral(join(path, 'receipt.release'))}))await setTimeout(10);});`
+          `import {spawnResourceCommand} from ${jsLiteral(queueModule)};import {atomicJson} from ${jsLiteral(configModule)};import {existsSync} from 'node:fs';import {setTimeout} from 'node:timers/promises';process.exitCode=await spawnResourceCommand('node',[${jsLiteral(child)}],process.env,true,async(pid)=>{await atomicJson(${jsLiteral(join(path, 'receipt'))},pid);while(!existsSync(${jsLiteral(join(path, 'receipt.release'))}))await setTimeout(10);});`
         );
         const broker = launch(path, [], runner);
         await broker.until(() => exists(join(path, 'receipt')));
@@ -502,6 +503,7 @@ describe(
         const lost = launch(path, [], runner);
         await lost.until(() => exists(join(path, 'receipt')));
         const pid = Number(await readFile(join(path, 'receipt'), 'utf8'));
+        expect(Number.isSafeInteger(pid) && pid > 0).toBe(true);
         lost.child.kill(signal);
         await until(async () => !processGroupAlive(pid), [groupProducer(pid)]);
         if (signal === 'SIGHUP') {

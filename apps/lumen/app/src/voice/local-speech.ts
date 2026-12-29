@@ -1,3 +1,4 @@
+import { workerEnvironment } from '../desktop/verified';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -31,6 +32,7 @@ interface Worker {
 }
 
 export interface LocalSpeechOptions {
+  paused?: boolean;
   supported?: boolean;
   /** Hears how a download ended: `done`, `cancelled` or an error code. */
   onFinish?: (outcome: string) => void;
@@ -83,7 +85,7 @@ export class LocalSpeech {
     this.bundled = options.bundled ?? (standalone && existsSync(join(beside, this.engine.library)) ? beside : undefined);
     // macOS refuses a downloaded library inside a signed app, so there the engine must come with it.
     this.supported = options.supported ?? (LOCAL_SPEECH && process.platform === 'darwin' && process.arch === 'arm64' && (!standalone || this.bundled !== undefined));
-    this.sweep();
+    if (!options.paused) this.sweep();
   }
 
   /** Removes what a download left when Lumen ended in the middle of it. */
@@ -265,6 +267,7 @@ export class LocalSpeech {
   }
 
   private async load(model: SpeechModel, signal?: AbortSignal) {
+    if (workerEnvironment()) throw new LumenError('voice_local_missing', 409);
     if (this.worker?.model === model.id && this.worker.child.exitCode === null) return this.worker;
     await this.unload();
     if (!this.downloaded(model)) throw new LumenError('voice_local_missing', 409);

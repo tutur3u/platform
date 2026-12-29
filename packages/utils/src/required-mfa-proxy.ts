@@ -32,13 +32,19 @@ const SECOND_STEP_PATHS = new Set([
   '/api/auth/callback',
   // Signing out always works, whatever state the session is in.
   '/api/auth/logout',
-  '/api/v1/auth/cross-app-return',
   '/api/v1/auth/login-view',
   '/api/v1/auth/recovery/consume',
 ]);
 
 /** Whether a path answers before the account's second step is done. */
-export function isAccountAssuranceExemptPath(pathname: string): boolean {
+export function isAccountAssuranceExemptPath(
+  pathname: string,
+  method?: string
+): boolean {
+  // GET and POST check the account before issuing a handoff. The Worlds
+  // HEAD probe only compares identities, so its assurance check stays here.
+  if (pathname === '/api/v1/auth/cross-app-return')
+    return method === 'GET' || method === 'POST';
   return (
     SECOND_STEP_PATHS.has(pathname) || isAccountAssuranceRecoveryPath(pathname)
   );
@@ -65,7 +71,7 @@ export async function guardRequiredAccountMfa(
 ): Promise<NextResponse | null> {
   if (
     request.method === 'OPTIONS' ||
-    isAccountAssuranceExemptPath(request.nextUrl.pathname)
+    isAccountAssuranceExemptPath(request.nextUrl.pathname, request.method)
   )
     return null;
   const cookies = request.headers.get('cookie') ?? '';

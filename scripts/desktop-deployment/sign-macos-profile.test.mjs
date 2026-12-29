@@ -14,7 +14,10 @@ import {
   validIdentities,
   withMacosSigning,
 } from './developer-id-fixture.mjs';
-import { assertSignedEntitlements } from './sign-macos.mjs';
+import {
+  assertSignedEntitlements,
+  signedEntitlementsXml,
+} from './sign-macos.mjs';
 
 const plist = (body) =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>${body}</dict></plist>\n`;
@@ -65,6 +68,19 @@ test('signed entitlement check blocks unresolved variables and unprofiled restri
     assert.throws(() => assertSignedEntitlements(output), {
       message: 'Invalid signed entitlements',
     });
+});
+
+test('only a successful empty read can stand for zero grants', () => {
+  const read = (stdout, keys = [], status = 0) =>
+    assertSignedEntitlements(signedEntitlementsXml({ status, stdout }, keys));
+  assert.deepEqual(read(''), []);
+  assert.deepEqual(read(plist('')), []);
+  assert.throws(() => read('', ['com.apple.security.device.camera']));
+  assert.throws(() => read('', [], 1));
+  assert.throws(() => read('', [], null));
+  assert.throws(() => read(' '));
+  assert.throws(() => read(undefined));
+  assert.notDeepEqual(read(directEntitlements), []);
 });
 
 async function signFixture(

@@ -99,10 +99,6 @@ publisher's version history, upload guard, receipt or settings checks.
   contract is intentionally path-simple. The external-app internal-package
   smoke owns `apps/external/**`, `packages/**`, and its build-control files, so
   unrelated app-only commits should not create that workflow at all.
-- Keep automatic CodeQL in GitHub's organization-managed
-  `dynamic/github-code-scanning/codeql` workflow. Keep `codeql.yml` as a
-  manual-only JavaScript/TypeScript and Python fallback with no push,
-  pull-request, or cron triggers.
 - Keep E2E commit-driven, with a broad `**` push filter and explicit known
   non-runtime exclusions and manual full dispatch; do not add a cron. Plan suites
   before

@@ -77,6 +77,25 @@ function gate(results, ctx) {
   });
 }
 
+test('opening then admitting a PR selects one Cheap run and retains security', () => {
+  const types = workflow.on.pull_request.types;
+  assert.deepEqual(
+    ['opened', 'labeled'].filter((action) => types.includes(action)),
+    ['labeled']
+  );
+  for (const action of ['synchronize', 'reopened', 'ready_for_review']) {
+    assert.ok(types.includes(action));
+    assert.ok(runnable('scope', context(action)));
+  }
+  const security = readWorkflow('security-checks.yaml', { raw: true });
+  assert.equal(security.on.pull_request, null);
+  for (const id of ['scope', 'secrets']) {
+    assert.equal(security.jobs[id].if, undefined);
+    assert.equal(security.jobs[id]['runs-on'], 'ubuntu-latest');
+  }
+  assert.equal(security.jobs.secrets.needs, 'scope');
+});
+
 test('unrelated label events run only admission and the aggregate', () => {
   for (const ready of [true, false])
     for (const action of ['labeled', 'unlabeled']) {
@@ -228,7 +247,7 @@ test('metadata-only aggregates cannot replace the full-validation check name on 
       canonical
     );
   }
-  for (const action of ['opened', 'reopened', 'ready_for_review'])
+  for (const action of ['synchronize', 'reopened', 'ready_for_review'])
     assert.equal(
       renderTemplate(workflow.jobs.gate.name, context(action)),
       canonical

@@ -105,3 +105,90 @@ it('checks an internal provider-cookie alias before the cookie-only route', asyn
   expect(response.status).toBe(403);
   expect(mocks.adminRpc).not.toHaveBeenCalled();
 });
+
+it.each([
+  [true, true],
+  [true, false],
+  [false, true],
+  [false, false],
+] as const)(
+  'checks assurance without refreshing the Worlds identity probe (required %s, header %s)',
+  async (required, withHeader) => {
+    mocks.required = required;
+    const request = new NextRequest(
+      'https://tuturuuu.com/api/v1/auth/cross-app-return',
+      {
+        method: 'HEAD',
+        headers: {
+          ...(withHeader ? { authorization: 'Bearer opaque' } : {}),
+          cookie:
+            'sb-project-auth-token=' +
+            JSON.stringify({ access_token: 'eyJcookie' }),
+        },
+      }
+    );
+    const original = request.headers.get('cookie');
+    const response = await guardBrowserApiSession(request, () =>
+      enforceRequiredMfaRequest(request)
+    );
+    expect(request.headers.get('cookie')).toBe(original);
+    expect(mocks.updateSession).not.toHaveBeenCalled();
+    expect(mocks.getUser).toHaveBeenCalledWith('eyJcookie');
+    expect(response.status).toBe(required ? 403 : 200);
+    expect(response.headers.getSetCookie()).toEqual([]);
+  }
+);
+
+it.each([
+  ['GET', '/api/v1/auth/cross-app-return'],
+  ['POST', '/api/v1/auth/cross-app-return'],
+  ['HEAD', '/api/v1/auth/cross-app-return-other'],
+])('keeps provider renewal on %s %s', async (method, path) => {
+  const request = new NextRequest('https://tuturuuu.com' + path, {
+    method,
+    headers: { cookie: 'sb-project-auth-token=fixture' },
+  });
+  mocks.updateSession.mockResolvedValueOnce({
+    claims: null,
+    res: new Response(null, {
+      headers: { 'set-cookie': 'sb-project-auth-token=new; Path=/' },
+    }),
+  });
+  const response = await guardBrowserApiSession(request, async () => null);
+  expect(mocks.updateSession).toHaveBeenCalledOnce();
+  expect(response.headers.getSetCookie()).toEqual([
+    'sb-project-auth-token=new; Path=/',
+  ]);
+});
+
+it.each([true, false])(
+  'defers a Worlds probe near renewal without changing credentials (header %s)',
+  async (withHeader) => {
+    const session = {
+      access_token: 'eyJcookie',
+      refresh_token: 'fixture',
+      expires_at: Math.floor(Date.now() / 1000) + 30,
+    };
+    const request = new NextRequest(
+      'https://tuturuuu.com/api/v1/auth/cross-app-return',
+      {
+        method: 'HEAD',
+        headers: {
+          ...(withHeader ? { authorization: 'Bearer opaque' } : {}),
+          cookie:
+            'sb-project-auth-token=base64-' +
+            Buffer.from(JSON.stringify(session)).toString('base64url'),
+        },
+      }
+    );
+    const original = request.headers.get('cookie');
+    const response = await guardBrowserApiSession(request, () =>
+      enforceRequiredMfaRequest(request)
+    );
+    expect(response.status).toBe(503);
+    expect(response.headers.getSetCookie()).toEqual([]);
+    expect(request.headers.get('cookie')).toBe(original);
+    expect(mocks.updateSession).not.toHaveBeenCalled();
+    expect(mocks.getUser).not.toHaveBeenCalled();
+  }
+);

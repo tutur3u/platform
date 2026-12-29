@@ -32,19 +32,87 @@ const cliRegistryImports = [
 ];
 
 module.exports = {
+  'apps/web/src/app/api/v1/auth/cross-app-return/route.ts': {
+    reviewer: 'independent reviewer (Web identity)',
+    reviewed: '2026-12-28',
+    review_by: '2027-01-22',
+    digest: 'b9d722a8a81a44d8bbc376e657bbdb75b7e5a5f01918b884848c82ac868c3fb0',
+    scope:
+      'POST allows target metadata without credentials. GET continues a validated document navigation. Issuance checks the provider user, target and MFA policy, with S256 and matching Web identity for Worlds. HEAD checks the Worlds session against the provider user without issuing a token.',
+    imports: [
+      ...supabaseCookieImports,
+      'apps/web/src/app/api/v1/auth/cross-app-return/issue-return.ts',
+      'apps/web/src/app/api/v1/auth/cross-app-return/return-target.ts',
+      'apps/web/src/lib/auth/worlds-return.ts',
+      'apps/web/src/lib/auth/cross-app-pkce.ts',
+      'packages/auth/src/app-session-core.ts',
+      'packages/auth/src/app-redeem-proof.ts',
+      'packages/satellite/src/auth-request.ts',
+      'packages/utils/src/required-mfa-request.ts',
+    ],
+  },
+  'apps/web/src/legacy-api-routes/v1/auth/accounts/logout-all/route.ts': {
+    reviewer: 'independent reviewer (Web identity)',
+    reviewed: '2026-12-28',
+    review_by: '2027-01-22',
+    digest: '4855650601c4af1c8f2f362a0e1abaab3399e728d4c736121c899575e25dbd34',
+    scope:
+      'POST signs out the local session and scopes saved account deletion to the verified device. Mutations require an approved origin and JSON. OPTIONS only handles preflight.',
+    imports: [
+      ...supabaseCookieImports,
+      'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
+      'packages/utils/src/first-party-cors.ts',
+      'apps/web/src/lib/auth/multi-account/vault.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
+      'apps/web/src/lib/auth/sign-out-credentials.ts',
+    ],
+  },
+  'apps/web/src/app/api/v1/auth/accounts/[accountId]/route.ts': {
+    reviewer: 'independent reviewer (Web identity)',
+    reviewed: '2026-12-28',
+    review_by: '2027-01-22',
+    digest: '15cf66e6a58d649b557ccd83e6405bcdad0386d7c56bc14bfd88193a2bcf7103',
+    scope:
+      'DELETE checks membership in the verified device vault and scopes removal to the device and account. Mutations require an approved origin and JSON. OPTIONS only handles preflight.',
+    imports: [
+      ...supabaseCookieImports,
+      'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
+      'packages/utils/src/first-party-cors.ts',
+      'apps/web/src/lib/auth/multi-account/vault.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
+      'apps/web/src/lib/auth/multi-account/switch-stored-account.ts',
+    ],
+  },
+  'apps/web/src/app/api/v1/auth/accounts/switch/route.ts': {
+    reviewer: 'independent reviewer (Web identity)',
+    reviewed: '2026-12-28',
+    review_by: '2027-01-22',
+    digest: '2145a4ce5efee6b721f43a75da5a598838c104405ad82cfb57d94de6d1e1cb11',
+    scope:
+      'POST switches only to a stored session matching the authenticated device and requested account. Mutations require an approved origin and JSON. OPTIONS only handles preflight.',
+    imports: [
+      ...supabaseCookieImports,
+      'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
+      'packages/utils/src/first-party-cors.ts',
+      'apps/web/src/lib/auth/multi-account/vault.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
+      'apps/web/src/lib/auth/multi-account/switch-stored-account.ts',
+    ],
+  },
   'apps/web/src/legacy-api-routes/auth/logout/route.ts': {
     reviewer: 'independent reviewer (Web identity)',
     reviewed: '2026-12-28',
     review_by: '2027-01-22',
-    digest: '5bd764c9e782fb89acbdf4f03b5f968d342cbc0de462e8bef8ee483ca6a8df0f',
+    digest: 'ac6d7cc40c48bb1d8c82193591c32c1f209d70f27615bb880a3db9520dede0bf',
     scope:
-      'POST accepts an approved origin or an absent Origin with same-origin Fetch Metadata. Revocation uses the resolved caller and sign-out is local.',
+      'POST accepts an approved origin or an absent Origin with same-origin Fetch Metadata. Revocation uses the resolved caller and sign-out is local. Successful responses also expire the three Worlds cookies.',
     imports: [
       ...supabaseCookieImports,
       'apps/web/src/legacy-api-routes/v1/auth/accounts/cors.ts',
       'packages/utils/src/first-party-cors.ts',
       'apps/web/src/lib/auth/sign-out-credentials.ts',
       'packages/supabase/src/next/auth-session-user.ts',
+      'apps/web/src/lib/auth/web-identity.ts',
     ],
   },
   'apps/web/src/app/api/cli/auth/refresh/route.ts': {

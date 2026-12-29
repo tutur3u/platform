@@ -65,8 +65,10 @@ matching apex path, preserving suffix and query. Use 307 for the canary and
 Before the mount is live or while its binding is absent, Web handles ordinary
 `/worlds` requests. A bound Worlds Worker owns its responses, including 404s.
 A throwing binding returns `502 gateway mounted app unreachable`. Web's
-active-mount inventory excludes Worlds during the pending phase, keeping mounted
-login returns gated on acceptance. Enable the Web `worlds_consolidation` flag
+active-mount inventory excludes Worlds during the pending phase, so Web shows no
+links into the mount. Web does accept a sign-in return to `/worlds` in this
+phase, so that sign-in can be verified before those links exist; the return stays
+on `tuturuuu.com` and needs the Worker's PKCE challenge. Enable the Web `worlds_consolidation` flag
 for the intended workspaces once the mount is live and the Worlds shell has
 consolidation enabled. Until then, dashboard Mind and Hive links retain their
 satellite destinations by default.
@@ -97,6 +99,79 @@ Web draft and generation routes under
 `/api/v1/workspaces/[wsId]/worlds/{draft,generation}` require a Web session and
 the workspace's `manage_workspace_settings` permission. The Mind AI route
 `/api/ai/mind` accepts verified satellite app sessions for `['mind', 'worlds']`.
+
+## Worlds Worker sign-in lifetime
+
+Web handles interactive and MFA returns to the apex Worlds callback through
+the same S256 exchange as an existing session, even before navigation is enabled.
+The Worker caps the session at one hour from issuance or the signed expiry,
+whichever comes first. On the apex, redemption, session status and socket
+admission each require a matching Web account. Each check makes at most one
+uncached HEAD request to `/api/v1/auth/cross-app-return` with a four-second
+deadline and no retries. Only 204 admits the session. Publish Web first.
+
+Account changes and logout clear the scoped session, pending login and public
+generation marker. If adding an account returns without a token, or the
+pending sign-in is missing or mismatched, the visitor sees one localized
+button to start again. The Worker never redeems a stale code or restarts on
+its own. Returning to Explore leaves the visitor outside the room.
+
+**Check account** reads a masked email and an opaque session binding from the
+uncached apex `/worlds/api/session` response. A session without a usable email
+cannot join. **Join as** names that account for the visitor alone. Every join,
+including a reconnect, requires a fresh click. The browser offers `worlds-v1`
+and the binding as WebSocket protocols. The Worker compares the binding with
+the exact signed Worlds cookie checked against Web. Only the fixed protocol
+reaches the room. The binding is reusable within the same valid session for
+this movement-only hall. Each admission still checks the Web account. Before
+routing, test repeated Join with the same binding and verify redaction of
+WebSocket protocol headers and callback queries. Keep account labels and
+bindings out of URLs and logs.
+
+The hall leaves when its marker changes. As a fallback for browser-only account
+changes, an open hall checks the binding every 30 seconds, at most 30 times per
+connection. A changed, denied or unavailable check ends the connection.
+The server lease lasts at most 15 minutes and ends by the one-hour session cap.
+Only pseudonymous hall movement is covered. Browser checks cannot revoke a
+server lease. Require server-side account revalidation during the lease before
+adding other capabilities or extending its duration.
+
+Web checks the provider access token without rotating it in a Worker subrequest.
+When a renewable provider session has less than 330 seconds left, Web returns
+503 to the identity probe. Worlds refuses entry without clearing the session.
+The next 30-second check can therefore end an open room up to five and a half
+minutes before provider expiry. Follow the sign-in link through Web to renew
+the session and rejoin. Web can renew on navigation below 390 seconds.
+The code is still carried in the callback query. Worlds disables automatic
+invocation logs. Verify gateway and provider query redaction with synthetic
+traffic before routing the callback. Never retain the raw URL as evidence.
+
+Regression coverage includes `form-mfa-step-up.test.tsx`, `route-pkce.test.ts`,
+`worker-route-gates.test.ts`, `session-limit.test.ts`, `ExploreHallSignIn.test.tsx`
+and the isolated browser journey in `apps/web/e2e/worlds-sign-in.noauth.spec.ts`.
+Use an eight-minute provider access-token lifetime in the isolated renewal fixture.
+Keep the normal provider settings outside that fixture.
+
+### Synthetic browser coverage
+
+The Worlds browser fixture runs for relevant non-draft pull requests labeled
+`ready-for-ci`. It installs Chromium before entering a Linux network namespace
+with loopback only. A temporary certificate and process-local accounts let the
+browser exercise the Worlds Worker source over HTTPS and WebSockets. The job
+checks the checkout stamp and loopback address before submitting a form.
+The sibling-origin check loads an inert HTTPS document on the same loopback
+listener. It requires a WebSocket refusal from the Worker with status 403,
+the sibling Origin header and no room call. A browser-only refusal fails.
+
+The fixture covers English and Vietnamese restart, password and second-factor
+checks, simulated provider consent and cancellation, account changes across
+tabs, room admission, logout and renewal after an hour. A failure reports only
+a fixed stage name. Keep traces, screenshots and raw callback URLs disabled.
+
+The sign-in forms, identity service, hall HTML and room transport are substitutes.
+The checkout stamp identifies source, not a sealed deployment. Verify the built
+Web, Gateway and Worlds artifacts separately, including the rendered hall,
+real provider flow, room lifecycle and logging controls before cutover.
 
 ## Custom domain lifecycle
 

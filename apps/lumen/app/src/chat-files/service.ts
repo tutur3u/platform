@@ -75,7 +75,7 @@ export class ChatFiles {
   private catching: Promise<void> | undefined;
   private later: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly parts: Parts, private readonly pictureMs = PICTURE_MS) {
+  constructor(private readonly parts: Parts, private readonly pictureMs = PICTURE_MS, private readonly paused = false) {
     this.history = new HistoryStore(parts.store);
     this.people = namesOf(parts.store);
   }
@@ -115,7 +115,7 @@ export class ChatFiles {
         const known = this.live(input.id);
         if (known) return this.added(known, true);
         if (media) raw.extracted(input.id, text || null, error);
-        if (error === LATE) setTimeout(() => void this.catchUp(), 0);
+        if (!this.paused && error === LATE) setTimeout(() => void this.catchUp(), 0);
         if (error === UNREADY) this.tryLater();
         const { record, cut } = this.parts.sources.original(name, text, input.id, lens);
         this.finished(input, record.id);
@@ -140,6 +140,7 @@ export class ChatFiles {
 
   /** Reads once more, with more time, what a question could not wait for. One after another, and only one time. */
   catchUp(): Promise<void> {
+    if (this.paused) return Promise.resolve();
     return this.catching ??= (async () => {
       const { signal } = this.stop;
       if (signal.aborted) return;
@@ -173,7 +174,7 @@ export class ChatFiles {
   /** The reader did not start. Once it had its rest, what waits is read. */
   private tryLater() {
     clearTimeout(this.later);
-    if (!this.stop.signal.aborted) this.later = setTimeout(() => void this.catchUp(), REST.ms + 1_000);
+    if (!this.paused && !this.stop.signal.aborted) this.later = setTimeout(() => void this.catchUp(), REST.ms + 1_000);
   }
 
   /** Reads an original again and gives its record the words, unless the person changed what it says. */

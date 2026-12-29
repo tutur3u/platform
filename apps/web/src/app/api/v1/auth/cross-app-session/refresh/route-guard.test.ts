@@ -116,17 +116,33 @@ describe('cross-app refresh replay guards with the store assigned', () => {
   });
 
   it('pre-limits one principal before spending store operations', async () => {
-    const statuses: number[] = [];
-    for (let attempt = 0; attempt < 22; attempt += 1) {
-      const token = createAppSessionTokenPair({
-        targetApp: 'learn',
-        userId: 'flood-user',
-      }).refresh.token;
-      statuses.push((await refresh(token)).status);
+    // Keep the burst within one fixed minute, even on a slow runner.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:30Z'));
+      const attempt = () =>
+        refresh(
+          createAppSessionTokenPair({
+            targetApp: 'learn',
+            userId: 'flood-user',
+          }).refresh.token
+        );
+      const statuses: number[] = [];
+      for (let i = 0; i < 22; i += 1) {
+        statuses.push((await attempt()).status);
+      }
+      expect(statuses.indexOf(429)).toBe(20);
+      expect(statuses.slice(20)).toEqual([429, 429]);
+      expect(mocks.redisSet).toHaveBeenCalledTimes(20);
+      expect(mocks.redisGet).toHaveBeenCalledTimes(20);
+
+      // The same principal can reach the store in the next window.
+      vi.setSystemTime(new Date('2026-01-01T00:01:00Z'));
+      expect((await attempt()).status).not.toBe(429);
+      expect(mocks.redisGet).toHaveBeenCalledTimes(21);
+      expect(mocks.redisSet).toHaveBeenCalledTimes(21);
+    } finally {
+      vi.useRealTimers();
     }
-    expect(statuses.indexOf(429)).toBe(20);
-    expect(mocks.redisSet).toHaveBeenCalledTimes(20);
-    // Denied attempts never read the store: 20 admitted attempts, 20 GETs.
-    expect(mocks.redisGet).toHaveBeenCalledTimes(20);
   });
 });

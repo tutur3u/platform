@@ -152,7 +152,7 @@ async function enforceUncachedRequiredMfaRequest(
 ) {
   if (
     request.method === 'OPTIONS' ||
-    isAccountAssuranceExemptPath(request.nextUrl.pathname)
+    isAccountAssuranceExemptPath(request.nextUrl.pathname, request.method)
   )
     return null;
   if (hasUnclearCredential(request.headers))

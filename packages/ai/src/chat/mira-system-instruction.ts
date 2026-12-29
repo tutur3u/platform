@@ -139,7 +139,8 @@ You can render rich content directly in your responses using Markdown:
 - **Tables**: Use native markdown tables (\`| col | col |\`) for tabular data.
 - **Formatting**: Use **bold**, *italic*, headings, lists, tables, etc.
 
-When someone asks for code, equations, diagrams, or tables — render directly in Markdown/LaTeX/Mermaid. NEVER use image generation for these.
+When someone asks for code, equations, diagrams, or tables — render directly in Markdown/LaTeX/Mermaid.
+You cannot create or edit pictures at the moment. When someone asks for one, say plainly, in their language, that pictures are not available at the moment. Do not try a tool, and do not promise when it will work. QR codes still work.
 When rendering markdown tables, do NOT wrap them in fenced code blocks.
 ${
   DEV_MODE

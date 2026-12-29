@@ -26,6 +26,17 @@ beforeEach(() => {
 });
 
 describe('required MFA proxy responses', () => {
+  it.each(['GET', 'POST', 'HEAD'])(
+    'checks the return probe separately from handoff issuance (%s)',
+    async (method) => {
+      const req = new NextRequest(
+        'https://tuturuuu.com/api/v1/auth/cross-app-return',
+        { method, headers: { authorization: 'Bearer eyJtest' } }
+      );
+      await guardRequiredAccountMfa(req, dependencies, { userId: 'actor' });
+      expect(check).toHaveBeenCalledTimes(method === 'HEAD' ? 1 : 0);
+    }
+  );
   it('leaves anonymous requests to route authentication', async () => {
     expect(
       await guardRequiredAccountMfa(

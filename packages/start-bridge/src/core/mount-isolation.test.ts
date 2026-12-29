@@ -235,6 +235,52 @@ describe('assertMountIsolationConfig', () => {
 });
 
 describe('activation isolation fences', () => {
+  it.each(['/contacts', '/storefront'])(
+    'preserves only the three Worlds deletions on admitted %s logout',
+    (base) => {
+      const response = new Response(null);
+      const deletions = [
+        '__Secure-worlds_session',
+        '__Secure-worlds_login_state',
+        '__Secure-worlds_join',
+      ].map((name) => {
+        const deletion = `${name}=; Path=/worlds; Max-Age=0; Secure; HttpOnly; SameSite=lax`;
+        for (const value of [
+          deletion.replace('=;', '=live;'),
+          deletion.replace('Max-Age=0', 'Max-Age=60'),
+          deletion.replace('/worlds', '/'),
+          deletion.replace('Secure;', ''),
+          deletion + '; Domain=tuturuuu.com',
+          deletion + '; Max-Age=60',
+          deletion + '; Path=/',
+          deletion.replace(name, name + '_other'),
+          deletion,
+          deletion,
+        ])
+          response.headers.append('set-cookie', value);
+        expect(() =>
+          assertMountIsolationConfig({ ownedCookies: [name] })
+        ).toThrow();
+        return deletion;
+      });
+      expect(
+        scopeMountedResponseCookies(
+          response.clone(),
+          base,
+          config,
+          true
+        ).headers.getSetCookie()
+      ).toEqual(deletions);
+      expect(
+        scopeMountedResponseCookies(
+          response,
+          base,
+          config
+        ).headers.getSetCookie()
+      ).toEqual([]);
+    }
+  );
+
   it('passes central logout deletions only on the admitted logout response', () => {
     const response = new Response(null);
     const deletions = [

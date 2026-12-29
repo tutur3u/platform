@@ -1075,11 +1075,11 @@ function runCommand(command, args, options = {}) {
         return;
       }
 
-      reject(
-        new Error(
-          `${command} ${args.join(' ')} exited with ${signal ?? code ?? 'error'}`
-        )
+      const error = new Error(
+        `${command} ${args.join(' ')} exited with ${signal ?? code ?? 'error'}`
       );
+      error.exitCode = code;
+      reject(error);
     });
   });
 }
@@ -2053,6 +2053,14 @@ async function runWebE2E(playwrightArgs = process.argv.slice(2), options = {}) {
       playwrightTestList = parseDiscoveryOutput(listedTests.stdout);
     }
 
+    if (options.nightly) {
+      const { selectPartition } = require('./ci/nightly-partition');
+      playwrightTestList = selectPartition(
+        playwrightTestList,
+        frontendArgs.playwrightArgs,
+        process.env
+      );
+    }
     const tasksSatelliteRequired = shouldStartTasksSatellite(
       frontendArgs.playwrightArgs,
       env,
@@ -2093,7 +2101,9 @@ async function runWebE2E(playwrightArgs = process.argv.slice(2), options = {}) {
       list: playwrightTestList,
       env,
       webDir: WEB_DIR,
-      runCommand,
+      runCommand: options.nightly
+        ? options.nightly.wrap(runCommand, playwrightTestList)
+        : runCommand,
       ensurePortlessRoute,
       waitForUrl: (url) =>
         waitForUrl(url, { timeoutMs: DEFAULT_PORTLESS_READY_TIMEOUT_MS }),

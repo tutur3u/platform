@@ -7,6 +7,7 @@ const {
   renderTemplate,
 } = require('./github-expression-test-helper');
 const {
+  DESKTOP_DIAGNOSTICS,
   ADMISSION_PR_WORKFLOWS,
   REUSABLE_GATED_WORKFLOWS,
   ALWAYS_ON_PR_WORKFLOWS,
@@ -42,9 +43,6 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // The fifteen satellite Cloudflare workflows carry no packages/vercel path
 // filter; their other trigger inputs are unchanged.
 // Test ignores docs-only and apps/mobile-only pushes; PRs stay unfiltered.
-// CodeQL keeps push on main/production (coalescing pending main pushes) so
-// vercel-production, beta-release, meet-standalone-release and codeql-push-scope
-// keep valid scan evidence.
 // Report-only E2E workflows do not run on main pushes and schedule off-peak.
 // Mastermind gains release/source_sha dispatch inputs for main releases.
 // Worlds gains release/source_sha dispatch inputs for main releases and
@@ -67,7 +65,6 @@ const PROTECTED_TRIGGERS = {
   'cms-cloudflare.yaml': '71315cfd789e4150',
   // cms-renderer-cloudflare.yaml accepts workflow_call and watches its artifact sealer.
   'cms-renderer-cloudflare.yaml': '0d0f697172a8305d',
-  'codeql.yml': '4a4a1b519370f1bc',
   'colab-cloudflare.yaml': '411499efe9d2f3b2',
   'connected-mail-accounts-contract.yaml': '00f2b7ae20f86fe8',
   'contacts-cloudflare.yaml': 'b03cea743647b52d',
@@ -144,6 +141,7 @@ const PROTECTED_TRIGGERS = {
   'web-start-candidate.yaml': '0a3cc2c97958f5cd',
   'workspace-permission-scope-contract.yaml': '0a3cc2c97958f5cd',
   'workspace-resource-grants-contract.yaml': '01150c4f60054e64',
+  'worlds-browser-fixture.yaml': '44136fa355b3678a',
   'worlds-cloudflare.yaml': '4e117a1b623bd326',
   'chat-cloudflare.yaml': 'faba2bbf82ebc297',
   'drive-cloudflare-artifact.yaml': '0a3cc2c97958f5cd',
@@ -344,6 +342,7 @@ test('the gate admits only ready-for-ci PRs and never gates other events', () =>
 test('every PR-reachable workflow is classified exactly once', () => {
   const classified = [
     ...HEAVY_PR_WORKFLOWS,
+    ...Object.keys(DESKTOP_DIAGNOSTICS),
     ...ADMISSION_PR_WORKFLOWS,
     ...ALWAYS_ON_PR_WORKFLOWS,
     ...PAUSED_PR_WORKFLOWS,
@@ -362,9 +361,9 @@ for (const file of [...HEAVY_PR_WORKFLOWS, ...REUSABLE_GATED_WORKFLOWS]) {
       events(workflow).pull_request ??
       events(workflows['pr-checks.yaml']).pull_request;
     assert.ok(pr, 'heavy workflows validate PRs through pull_request');
-    const labelFirst = ['type-check.yaml', 'turbo-unit-tests.yaml'].includes(
-      file
-    );
+    const labelFirst =
+      !events(workflow).pull_request ||
+      ['type-check.yaml', 'turbo-unit-tests.yaml'].includes(file);
     assert.equal(pr.types?.includes('opened'), !labelFirst, file);
     for (const type of [
       'synchronize',

@@ -1,3 +1,5 @@
+import { resolveWorldsApexTarget } from '@/lib/auth/worlds-return';
+import { trackWebIdentity } from '@/lib/auth/web-identity';
 import {
   readGoogleLoginFlow,
   recordGoogleLogin,
@@ -146,6 +148,12 @@ async function validateRedirectUrl(
       return null;
     }
 
+    const target = resolveWorldsApexTarget(url);
+    if (target !== undefined) {
+      if (!target || url.pathname !== target.verifyTokenPath) return null;
+      return { url: decodedUrl, isExternal: true, targetApp: target.targetApp };
+    }
+
     const internalAppDomain = getAppDomainByUrl(decodedUrl);
     const requestAppDomain = getAppDomainByUrl(requestOrigin);
 
@@ -226,75 +234,104 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(loginUrl);
   }
 
-  const {
-    code: _code,
+  const { code, returnUrl } = parseResult.data;
+  const navigate = () =>
+    navigateToDestination(
+      request,
+      requestUrl,
+      redirectOrigin,
+      parseResult.data
+    );
+  if (!code) return navigate();
+
+  return exchangeSignInCode(request, code, returnUrl, redirectOrigin, navigate);
+}
+
+async function exchangeSignInCode(
+  request: NextRequest,
+  code: string,
+  returnUrl: string | null,
+  redirectOrigin: string,
+  navigate: () => Promise<NextResponse>
+) {
+  const supabase = await createClient();
+
+  const finishSignIn = await trackWebIdentity(request);
+  let sessionExchanged = false;
+  function redirectAfterExchange(destination: URL) {
+    const response = NextResponse.redirect(destination);
+    return sessionExchanged ? finishSignIn(response) : response;
+  }
+  const clearLocalSession = async () => {
+    try {
+      const result = await supabase.auth.signOut({ scope: 'local' });
+      if (result?.error) {
+        console.error('[auth/callback] Failed to clear local session');
+      }
+    } catch {
+      console.error('[auth/callback] Failed to clear local session');
+    }
+  };
+  try {
+    // Exchange the code for a session
+    const googleActor = await readGoogleLoginFlow(code);
+    const exchangeResult = await supabase.auth.exchangeCodeForSession(code);
+    if (exchangeResult?.error) {
+      throw exchangeResult.error;
+    }
+    sessionExchanged = true;
+    if (
+      !isAzureSessionTenantAllowed(
+        exchangeResult?.data?.session,
+        process.env.TUTURUUU_AZURE_TENANT_ID
+      )
+    ) {
+      await clearLocalSession();
+      const loginUrl = new URL('/login', redirectOrigin);
+      loginUrl.searchParams.set('error', 'azure_tenant_restricted');
+      return redirectAfterExchange(loginUrl);
+    }
+    const session = exchangeResult?.data?.session;
+    if (googleActor && session?.user.id === googleActor) {
+      await recordGoogleLogin(supabase, session.access_token, googleActor);
+    }
+  } catch (error) {
+    if (sessionExchanged) await clearLocalSession();
+    const diagnosticCode = createAuthDiagnosticCode('oauth_callback_exchange');
+    logAuthDiagnostic({
+      authMethod: 'oauth',
+      code: diagnosticCode,
+      error,
+      level: 'warn',
+      message: '[auth/callback] Failed to exchange code for session',
+      request,
+      returnUrlKind: getReturnUrlKind(returnUrl, redirectOrigin),
+      route: '/api/auth/callback',
+      stage: 'oauth_callback_exchange',
+    });
+    // Return safe error response without leaking details
+    const loginUrl = new URL('/login', redirectOrigin);
+    loginUrl.searchParams.set('error', 'auth_failed');
+    loginUrl.searchParams.set('diagnosticCode', diagnosticCode);
+    return redirectAfterExchange(loginUrl);
+  }
+
+  return finishSignIn(await navigate());
+}
+
+async function navigateToDestination(
+  request: NextRequest,
+  requestUrl: URL,
+  redirectOrigin: string,
+  {
     returnUrl: _returnUrl,
     nextUrl: _nextUrl,
     multiAccount,
-  } = parseResult.data;
-
-  // Create Supabase client for auth operations
-  const supabase = await createClient();
-
-  if (_code) {
-    let sessionExchanged = false;
-    const clearLocalSession = async () => {
-      try {
-        const result = await supabase.auth.signOut({ scope: 'local' });
-        if (result?.error) {
-          console.error('[auth/callback] Failed to clear local session');
-        }
-      } catch {
-        console.error('[auth/callback] Failed to clear local session');
-      }
-    };
-    try {
-      // Exchange the code for a session
-      const googleActor = await readGoogleLoginFlow(_code);
-      const exchangeResult = await supabase.auth.exchangeCodeForSession(_code);
-      if (exchangeResult?.error) {
-        throw exchangeResult.error;
-      }
-      sessionExchanged = true;
-      if (
-        !isAzureSessionTenantAllowed(
-          exchangeResult?.data?.session,
-          process.env.TUTURUUU_AZURE_TENANT_ID
-        )
-      ) {
-        await clearLocalSession();
-        const loginUrl = new URL('/login', redirectOrigin);
-        loginUrl.searchParams.set('error', 'azure_tenant_restricted');
-        return NextResponse.redirect(loginUrl);
-      }
-      const session = exchangeResult?.data?.session;
-      if (googleActor && session?.user.id === googleActor) {
-        await recordGoogleLogin(supabase, session.access_token, googleActor);
-      }
-    } catch (error) {
-      if (sessionExchanged) await clearLocalSession();
-      const diagnosticCode = createAuthDiagnosticCode(
-        'oauth_callback_exchange'
-      );
-      logAuthDiagnostic({
-        authMethod: 'oauth',
-        code: diagnosticCode,
-        error,
-        level: 'warn',
-        message: '[auth/callback] Failed to exchange code for session',
-        request,
-        returnUrlKind: getReturnUrlKind(_returnUrl, redirectOrigin),
-        route: '/api/auth/callback',
-        stage: 'oauth_callback_exchange',
-      });
-      // Return safe error response without leaking details
-      const loginUrl = new URL('/login', redirectOrigin);
-      loginUrl.searchParams.set('error', 'auth_failed');
-      loginUrl.searchParams.set('diagnosticCode', diagnosticCode);
-      return NextResponse.redirect(loginUrl);
-    }
-  }
-
+  }: Pick<
+    z.output<typeof queryParamsSchema>,
+    'returnUrl' | 'nextUrl' | 'multiAccount'
+  >
+) {
   // If in multi-account mode, redirect to the add-account page
   if (multiAccount) {
     const addAccountUrl = new URL('/add-account', redirectOrigin);
@@ -311,7 +348,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(addAccountUrl);
   }
 
-  // Handle returnUrl with cross-app token generation for external apps
+  // External destinations require a separate confirmation.
   if (_returnUrl) {
     const validated = await validateRedirectUrl(
       _returnUrl,

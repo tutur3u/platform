@@ -365,7 +365,7 @@ test('the inventory records all baseline PR entrypoints and the required-check m
     path.resolve(__dirname, '../../.github/pr-ci-inventory.md'),
     'utf8'
   );
-  assert.equal((inventory.match(/<code>pull_request:/gu) || []).length, 65);
+  assert.equal((inventory.match(/<code>pull_request:/gu) || []).length, 64);
   for (const file of converted)
     assert.ok(inventory.includes(`\`${file}\``), file);
   assert.match(
@@ -380,9 +380,7 @@ test('the inventory records all baseline PR entrypoints and the required-check m
 
 test('Security Checks bytes outside main concurrency match the pinned workflow', () => {
   // Includes the authenticated supplier accepted at 5e4bfbc4 / SOURCE 5817616989
-  // and the merge_group wiring accepted at 97f3a0a4 / SOURCE 5910482582,
-  // and the release-candidate codeql dispatch input (codeql=false skips the
-  // full CodeQL pass; release-candidate-codeql.test.mjs).
+  // and the merge_group wiring accepted at 97f3a0a4 / SOURCE 5910482582.
   const { createHash } = require('node:crypto');
   const { readFileSync } = require('node:fs');
   const bytes = readFileSync(
@@ -397,7 +395,7 @@ test('Security Checks bytes outside main concurrency match the pinned workflow',
     );
   assert.equal(
     createHash('sha256').update(bytes).digest('hex'),
-    '0b7a276f2a17b042c35d9d785ea2b84f2d23239341f7834ca616c0e578147d08'
+    'ea00cbfb03ea7b915f20abab469248305fb7cd34a8482564d6061e4fdf18b116'
   );
 });
 
@@ -493,5 +491,47 @@ test('the blast-radius sparse checkout can run its test', (t) => {
     process.execPath,
     ['--test', 'scripts/ci/pr-blast-radius.test.mjs'],
     { cwd: temporary, encoding: 'utf8', timeout: 120000, stdio: 'pipe' }
+  );
+});
+
+test('read-only checks retain their file inputs and Git history requirements', () => {
+  const migrations = '/apps/database/supabase/migrations/';
+  const script = '/scripts/check-migration-timestamps.js';
+  const expected = [
+    [
+      workflow.jobs['feature-flag-lifecycle'],
+      [
+        '/packages/feature-flags/scripts/check-lifecycle.mjs',
+        '/packages/feature-flags/src/*.mjs',
+        '/config/feature-flag-catalog.json',
+      ],
+      1,
+    ],
+    [
+      workflows['check-migrations.yml'].jobs['check-migrations'],
+      [script, migrations],
+      0,
+    ],
+    [
+      workflows['check-migration-timestamps.yml'].jobs['check-timestamps'],
+      [script, migrations],
+      1,
+    ],
+  ];
+  for (const [job, paths, depth] of expected) {
+    const checkout = job.steps.find((step) =>
+      step.uses?.startsWith('actions/checkout@')
+    );
+    assert.equal(checkout.with?.['sparse-checkout-cone-mode'], false);
+    assert.deepEqual(
+      checkout.with['sparse-checkout'].trim().split('\n'),
+      paths
+    );
+    assert.equal(checkout.with['fetch-depth'] ?? 1, depth);
+  }
+  // The host scanner reads files across the tree, including new source files.
+  assert.equal(
+    workflow.jobs['staging-hosts'].steps[0].with['sparse-checkout'],
+    undefined
   );
 });

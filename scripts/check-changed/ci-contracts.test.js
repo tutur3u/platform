@@ -102,7 +102,6 @@ const contractCases = [
     'scripts/ci/pr-blast-radius.test.mjs',
     [
       '.github/workflows/new-workflow.yaml',
-      '.github/workflows/codeql.yml',
       'scripts/ci/pr-blast-radius.mjs',
       'scripts/ci/affected-gate.mjs',
       'scripts/ci/ci-plan-catalog.json',
@@ -535,6 +534,17 @@ const guardCases = [
       'apps/web/src/app/api/v1/integrations/discord/route.ts',
       'scripts/auth-guards.js',
     ],
+  ],
+  [
+    'retired-ai-models',
+    [
+      'scripts/check-retired-ai-models.js',
+      'packages/ai/src/credits/retired-models.json',
+      'apps/ai/env.example',
+      'apps/hive/src/lib/hive/ai.ts',
+      'scripts/auth-guards.js',
+    ],
+    ['apps/docs/platform/ai/models.mdx', 'packages/ai/src/x.test.ts'],
   ],
 ];
 

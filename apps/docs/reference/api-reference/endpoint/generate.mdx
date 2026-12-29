@@ -1,7 +1,7 @@
 ---
 title: 'Generate AI Completion'
 description: 'Public Tuturuuu endpoint for generating text completions with supported Gemini models using a workspace API key.'
-updatedAt: '2026-06-21'
+updatedAt: '2026-12-26'
 audience: developers
 ---
 
@@ -37,18 +37,36 @@ Send a JSON object with the following fields:
 | Field             | Type    | Required | Default            | Description                                                            |
 | ----------------- | ------- | -------- | ------------------ | ---------------------------------------------------------------------- |
 | `wsId`            | string  | No       | ROOT_WORKSPACE_ID  | Workspace ID.                                                          |
-| `model`           | string  | No       | "gemini-2.0-flash-lite" | The model to use (see Supported Models). Must be allowed for your key. |
+| `model`           | string  | No       | "gemini-2.5-flash-lite" | The model name to use (see Supported Models). Must be allowed for your key. |
 | `systemPrompt`    | string  | No       | ""                 | (Optional) System instructions for the model.                          |
 | `thinkingBudget`  | number  | No       | 0                  | (Optional) Budget for model "thinking" (advanced).                     |
 | `includeThoughts` | boolean | No       | false              | (Optional) Include model "thoughts" in the response (advanced).        |
 
 ## Supported Models
 
-- `gemini-2.0-flash`
-- `gemini-2.0-flash-lite`
-- `gemini-2.5-flash`
-- `gemini-2.5-flash-lite`
-- `gemini-2.5-pro`
+Model names stay valid when Google retires the model behind them. A newer model
+then answers the request, and the response names it in `model`.
+
+| Name you send           | Model that answers      |
+| ----------------------- | ----------------------- |
+| `gemini-2.0-flash`      | `gemini-2.5-flash-lite` |
+| `gemini-2.0-flash-lite` | `gemini-2.5-flash-lite` |
+| `gemini-2.5-flash`      | `gemini-3.5-flash-lite` |
+| `gemini-2.5-flash-lite` | `gemini-2.5-flash-lite` |
+| `gemini-2.5-pro`        | `gemini-3.8-flash`      |
+
+Your key must allow the name you send. If your workspace plan doesn't include
+the model that answers, the plan's default model answers instead.
+
+You pay for the model that answered, and never more than the price of the name
+you sent.
+
+If you send no name, a key that allows `gemini-2.0-flash-lite` or
+`gemini-2.5-flash-lite` is enough.
+
+`thinkingBudget` is a number of tokens. Models that take a thinking level
+instead use `low` up to 1,024 tokens, `medium` up to 8,192 and `high` above
+that. `0` uses the least thinking the model accepts.
 
 ## Example Request
 
@@ -76,14 +94,16 @@ Send a JSON object with the following fields:
     "inputTokens": 45,
     "outputTokens": 60,
     "reasoningTokens": 10,
-    "totalTokens": 115
+    "totalTokens": 105
   },
   "finishReason": "stop",
+  "model": "gemini-3.8-flash",
   "cost": {
-    "inputCost": "$0.00005625",
-    "outputCost": "$0.00060000",
-    "reasoningCost": "$0.00010000",
-    "totalCost": "$0.00075625"
+    "inputCost": "$0.00003375",
+    "outputCost": "$0.00018750",
+    "reasoningCost": "$0.00003750",
+    "totalCost": "$0.00025875",
+    "totalCostVND": "7 VND"
   }
 }
 ```
@@ -94,9 +114,10 @@ Send a JSON object with the following fields:
 - `400 Invalid model` — The model is not allowed for your key.
 - `400 Invalid accessKey` — The credentials are invalid.
 - `400 Missing prompt` — The prompt field is required.
+- `503 MODEL_UNAVAILABLE` — No model is available for the workspace at the moment.
 - `400 Missing API key` — Internal error, contact support.
 
 ## Notes
 
 - You must have a valid access key with the required model scope.
-- The response includes the original input, the model output, token usage, cost breakdown, and the finish reason.
+- The response includes the original input, the model output, the model that answered, token usage, cost breakdown, and the finish reason.

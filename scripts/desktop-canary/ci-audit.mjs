@@ -5,13 +5,23 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { pin as driverPin } from './driver/bundle.mjs';
+import { DEVICE, DEVICE_ID } from './native/device.mjs';
 import { buildNumber, engine } from './ci-pin.mjs';
+import {
+  AGE,
+  AGE_ENTITLEMENTS,
+  AGE_ID,
+  assertReceiver,
+  verifyReceiverPins,
+  enabled,
+} from './receiver-material.mjs';
 import {
   assertInfo,
   ENGINE_IDENTIFIER,
   IDENTIFIER,
   PRODUCT,
   readInfo,
+  readPlist,
 } from './verify/app-info.mjs';
 import { assertContents, assertFiles, ENGINE } from './verify/contents.mjs';
 import {
@@ -57,13 +67,17 @@ async function inspectBundle(app, phase) {
   try {
     await auditBundle(app);
     stage = 'files';
-    await assertFiles(app, { withoutEngine: phase === 'build' });
+    await assertFiles(app, {
+      withoutEngine: phase === 'build',
+      receiver: enabled,
+    });
     stage = 'archive-layout';
     await assertContents(app);
     stage = 'electron-fuses';
     await assertFuses(app);
     stage = 'entitlements';
     assertEntitlementsFile();
+    if (enabled) assert.deepEqual(readPlist(AGE_ENTITLEMENTS), {});
     stage = 'app-info';
     const info = readInfo(app);
     assertInfo(info);
@@ -101,6 +115,9 @@ async function inspectBundle(app, phase) {
     };
     stage = 'developer-id-gate';
     assertGate(read('dist/main/this-mac/gate.js'));
+    stage = 'owner-receiver';
+    verifyReceiverPins(app, info, phase === 'signed');
+    assertReceiver(app, phase, read('dist/main/private-update/owner.js'));
     stage = 'configuration';
     const config = read('dist/main/config.js');
     for (const setting of [
@@ -118,10 +135,14 @@ async function inspectBundle(app, phase) {
     stage = 'preload';
     assert.match(read('dist/preload/preload.cjs'), /browserOAuth:\s*false/u);
     stage = 'source';
-    assert.match(process.env.GITHUB_SHA, /^[0-9a-f]{40}$/u);
+    assert.match(
+      process.env.CANARY_SOURCE ?? process.env.GITHUB_SHA,
+      /^[0-9a-f]{40}$/u
+    );
     const source = read('dist/shared/build.js');
     assert.ok(
-      source.includes(process.env.GITHUB_SHA) && source.includes(engine.name)
+      source.includes(process.env.CANARY_SOURCE ?? process.env.GITHUB_SHA) &&
+        source.includes(engine.name)
     );
     stage = 'news';
     const news = read('dist/shared/news/built.js');
@@ -132,10 +153,16 @@ async function inspectBundle(app, phase) {
       assert.equal(hash(readFileSync(join(app, ENGINE))), engine.sha256);
     } else if (phase === 'signed') {
       stage = 'signatures';
-      await assertSignatures(app, TEAM);
+      await assertSignatures(app, TEAM, { receiver: enabled });
       for (const [file, id] of [
         [app, IDENTIFIER],
         [join(app, ENGINE), ENGINE_IDENTIFIER],
+        ...(enabled
+          ? [
+              [join(app, AGE), AGE_ID],
+              [join(app, DEVICE), DEVICE_ID],
+            ]
+          : []),
       ]) {
         const rule = [
           'anchor apple generic',

@@ -16,7 +16,13 @@ export async function guardBrowserApiSession(
   const hasProviderCookie = request.cookies
     .getAll()
     .some(({ name }) => /^sb-[a-z0-9-]+-auth-token(?:\.\d+)?$/i.test(name));
+  // The Worlds Worker cannot propagate a rotated browser cookie from its
+  // identity probe. Keep the normal assurance guard on the original tokens.
+  const identityProbe =
+    request.method === 'HEAD' &&
+    request.nextUrl.pathname === '/api/v1/auth/cross-app-return';
   const session =
+    !identityProbe &&
     hasProviderCookie &&
     !isAccountAssuranceRecoveryPath(request.nextUrl.pathname)
       ? await updateSession(request)

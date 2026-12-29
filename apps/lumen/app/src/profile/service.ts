@@ -34,7 +34,7 @@ const BUSY_TRIES = 90;
 
 type Locale = 'en' | 'vi';
 type Previous = Partial<Record<FillField, { before: string; filled: string }>>;
-interface Services { store: Store; relationships: RelationshipStore; generation: GenerationService; mind: Autopilot; embeddings?: Pick<EmbeddingService, 'rankQuestion'>; now?: () => number; busyMs?: number;
+interface Services { paused?: boolean; store: Store; relationships: RelationshipStore; generation: GenerationService; mind: Autopilot; embeddings?: Pick<EmbeddingService, 'rankQuestion'>; now?: () => number; busyMs?: number;
   /** Copies the database before the organization of earlier versions moves. */
   backUp?: () => string | null; logger?: Pick<Logger, 'log'> }
 /** Whose fields: the person's own, or those of one of their organizations by its record id. */
@@ -66,6 +66,7 @@ export class ProfileFill {
     this.now = services.now ?? Date.now;
     this.begun = services.store.erasures;
     this.organizations.backUp = services.backUp;
+    if (services.paused) return;
     if (this.organizations.adopt() === 'failed') services.logger?.log('error', 'app', 'organizations', 'Could not move the organization of an earlier version', { code: this.organizations.problem });
     try { this.organizations.widen(); this.tidy(); } catch { /* A project that is only read is tidied once it can be written. */ }
   }

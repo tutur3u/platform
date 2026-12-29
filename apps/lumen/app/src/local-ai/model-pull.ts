@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { GEMMA } from '../embeddings/gemma-config';
 import { LumenError } from '../errors';
 import { localFetch } from '../llm/local-fetch';
+import { refuseLmStudio } from '../net/offline';
 import type { Fetch } from '../net/pinned-fetch';
 import { isSafeLocalModelId, isSafePullModelName, type ModelPurpose } from './catalog';
 import { PATIENT, verifyArtifact } from './download';
@@ -186,6 +187,7 @@ async function useOllama(request: Request, model: string, purpose: ModelPurpose)
 }
 
 async function pullLmStudio(request: Request, model: string, job: JobContext) {
+  refuseLmStudio();
   job.report({ completed: 0, phase: 'preparing', model });
   const result = z.object({ job_id: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/).optional(), status: z.string() })
     .parse(await (await request('/api/v1/models/download', {
@@ -215,6 +217,7 @@ async function pullLmStudio(request: Request, model: string, job: JobContext) {
 }
 
 async function useLmStudio(request: Request, model: string, purpose: ModelPurpose) {
+  refuseLmStudio();
   const modelSchema = z.object({
     key: z.string().regex(LM_MODEL_ID), type: z.string(),
     quantization: z.object({ name: z.string().nullable() }).nullish(),

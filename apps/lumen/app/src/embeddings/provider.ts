@@ -1,4 +1,5 @@
-import { LumenError } from '../errors';
+import { isOfflineOn, LumenError } from '../errors';
+import { refuseLmStudio } from '../net/offline';
 import { localFetch } from '../llm/local-fetch';
 import { isCloudName } from '../local-ai/catalog';
 import { checkRunsHere } from '../local-ai/ollama-context';
@@ -78,14 +79,14 @@ export const passedOn = ({ provider, model }: { provider: string; model: string 
 
 /** Any other name says nothing about where a model runs: Ollama can pass on the texts for any of them. */
 async function staysHere({ provider, model, baseURL }: EmbeddingConfig, fetcher: Fetch | undefined, signal: AbortSignal, proof: boolean) {
-  if (provider !== 'ollama') return;
+  if (provider !== 'ollama') return refuseLmStudio();
   if (passedOn({ provider, model })) throw new LumenError('embeddings_passed_on', 409);
   // It is asked more strictly right before the request.
   if (proof) return;
   try {
     if (!await checkRunsHere(baseURL, model, signal, fetcher, baseURL)) throw new LumenError('embeddings_unavailable', 502);
   } catch (error) {
-    if (!(error instanceof LumenError)) throw error;
+    if (!(error instanceof LumenError) || isOfflineOn(error)) throw error;
     throw error.code === 'local_model_elsewhere' ? new LumenError('embeddings_passed_on', 409) : new LumenError('embeddings_unavailable', 502);
   }
   signal.throwIfAborted();

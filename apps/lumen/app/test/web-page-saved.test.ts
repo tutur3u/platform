@@ -41,3 +41,18 @@ test('a page that is too long is refused and nothing of it is saved, and a short
   expect(after.raw).toBeGreaterThan(before.raw);
   expect(after.records).toBeGreaterThan(before.records);
 }, 30_000);
+
+test('a short plain page arrives byte for byte through the same reader', async () => {
+  const body = 'An independent short page.';
+  const server = Bun.serve({
+    port: 0, hostname: '127.0.0.1',
+    fetch: (request) => new URL(request.url).pathname === '/control'
+      ? new Response(body, { headers: { 'content-type': 'text/plain' } })
+      : new Response('', { status: 404 }),
+  });
+  cleanup.push(() => void server.stop(true));
+  const read: typeof kept.download = (url, limit, signal, large) =>
+    kept.download(new URL(`http://quay.example:${server.port}${url.pathname}`), limit, signal, large, async () => ({ address: '127.0.0.1', family: 4 }));
+  const page = await kept.fetchPublicDocument('http://quay.example/control', undefined, read);
+  expect(page.bytes.toString()).toBe(body);
+});

@@ -159,7 +159,11 @@ export async function runResourceAdmin(
       priorityAging
     );
     const result = {
-      disk: await resourceDiskStatus(process.cwd()),
+      disk: await resourceDiskStatus(
+        process.cwd(),
+        process.env,
+        config?.diskBands && { bands: config.diskBands, home }
+      ),
       ...installedBuildIdentity(),
       installed: Boolean(config) || Boolean(configError),
       enabled: config?.enabled ?? false,

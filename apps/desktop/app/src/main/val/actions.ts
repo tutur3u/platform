@@ -303,7 +303,10 @@ export function valActions(
         // Hold the completed answer until the settled identity is known.
         const settling = gate.settling();
         if (settling) await settling;
-        if (reply.kind === 'key-error') return ok(reply);
+        if (reply.kind === 'key-error')
+          return valid() && gate.mayUse()
+            ? ok(reply)
+            : ok({ kind: action.kind === 'text' ? 'uncertain' : 'failed' });
         if (!still() || !gate.mayUse())
           return ok({ kind: action.kind === 'text' ? 'uncertain' : 'failed' });
         if (
