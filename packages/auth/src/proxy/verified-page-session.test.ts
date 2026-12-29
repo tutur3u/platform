@@ -6,6 +6,8 @@ const LOGIN = 'sb-project-auth-token';
 const mocks = vi.hoisted(() => ({
   factors: [] as { factor_type: string; status: string }[],
   updateSession: vi.fn(),
+  getClaims: vi.fn(),
+  approval: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/supabase/next/proxy', () => ({
@@ -17,9 +19,23 @@ vi.mock('@tuturuuu/supabase/next/server', () => {
     factors: mocks.factors,
     id: 'person',
   });
+  const query = {
+    select: () => query,
+    eq: () => query,
+    not: () => query,
+    order: () => query,
+    limit: () => query,
+    maybeSingle: mocks.approval,
+  };
   return {
     createAdminClient: async () => ({
+      from: (table: string) => {
+        if (table !== 'qr_login_challenges')
+          throw new Error('Unexpected table');
+        return query;
+      },
       auth: {
+        getClaims: mocks.getClaims,
         admin: {
           getUserById: async () => ({ data: { user: user() }, error: null }),
         },
@@ -83,6 +99,11 @@ beforeEach(() => {
     session_id: 'session-1',
     sub: 'person',
   };
+  mocks.getClaims.mockImplementation(async () => ({
+    data: { claims },
+    error: null,
+  }));
+  mocks.approval.mockResolvedValue({ data: null, error: null });
   mocks.updateSession.mockImplementation(async (request: NextRequest) => {
     if (renewed !== undefined) request.cookies.set(LOGIN, renewed);
     return { claims, res: NextResponse.next({ request }) };
@@ -134,6 +155,11 @@ describe('the session a proxy pass verified', () => {
         mode
       );
       expect(result).toMatchObject({ ok: false, error: 'MFA required' });
+      // The provider-first path already has claims from updateSession.
+      if (mode === 'supabase-only')
+        expect(mocks.getClaims).toHaveBeenCalledWith('access-token');
+      else expect(mocks.getClaims).not.toHaveBeenCalled();
+      expect(mocks.approval).toHaveBeenCalled();
       expect(noted).toBeUndefined();
     }
   );

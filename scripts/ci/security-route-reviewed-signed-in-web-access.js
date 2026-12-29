@@ -9,6 +9,7 @@ const appTokenImports = [
   'packages/utils/src/required-mfa-policy.ts',
   'packages/utils/src/app-coordination-token.ts',
   'packages/utils/src/session-assurance.ts',
+  'packages/supabase/src/app-session-credentials.ts',
 ];
 
 const workspaceRoleImports = [
@@ -129,10 +130,11 @@ module.exports = {
   'apps/web/src/app/api/cli/auth/refresh/route.ts': {
     ...review,
     reviewer: 'independent reviewer (session renewal)',
-    reviewed: '2026-12-26',
-    digest: '913d1c47868565e96a5c7664578168aa43856df58180197e61ccd0fbf1faf26a',
+    reviewed: '2026-12-28',
+    review_by: '2027-01-22',
+    digest: '874281358a8d6c0d5a3f947d623299759fc54d9e4a290fe8519a03db4464e40d',
     scope:
-      'POST requires a verified CLI refresh token from the request body. Replay and rate-limit checks apply. The refresh is refused when the replay store is missing or fails. Only a non-production runtime with no store configured continues. A token issued before the account ended its sessions is refused, and so is every token while that time cannot be read. A registered token refreshes only its owner’s active registry session before current identity and required MFA checks. After those checks, a legacy token with no registry ID attempts interactive registration and can reissue unregistered if registration fails. Credentials are reissued only for the verified owner under the configured lifetime policy. Registered remote access tokens also use the shorter remote lifetime cap.',
+      'POST requires a verified CLI refresh token from the request body. Replay and rate-limit checks apply. The refresh is refused when the replay store is missing or fails. Only a non-production runtime with no store configured continues. A token issued before the account ended its sessions is refused, and so is every token while that time cannot be read. Current account and renewal policy checks, including required MFA, run before token use is recorded. A registered token refreshes only its owner’s active registry session. After those checks, a legacy token with no registry ID attempts interactive registration and can reissue unregistered if registration fails. Credentials are reissued only for the verified owner under the configured lifetime policy. Registered remote access tokens also use the shorter remote lifetime cap.',
     imports: [
       ...cliRegistryImports,
       'apps/web/src/lib/app-coordination/session-policy.ts',

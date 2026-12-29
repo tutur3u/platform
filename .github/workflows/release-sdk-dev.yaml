@@ -41,7 +41,7 @@ jobs:
 
   prepare:
     needs: verify-source
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && needs.verify-source.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:

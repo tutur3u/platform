@@ -7,6 +7,7 @@ const {
   renderTemplate,
 } = require('./github-expression-test-helper');
 const {
+  DESKTOP_DIAGNOSTICS,
   ADMISSION_PR_WORKFLOWS,
   REUSABLE_GATED_WORKFLOWS,
   ALWAYS_ON_PR_WORKFLOWS,
@@ -140,6 +141,7 @@ const PROTECTED_TRIGGERS = {
   'web-start-candidate.yaml': '0a3cc2c97958f5cd',
   'workspace-permission-scope-contract.yaml': '0a3cc2c97958f5cd',
   'workspace-resource-grants-contract.yaml': '01150c4f60054e64',
+  'worlds-browser-fixture.yaml': '44136fa355b3678a',
   'worlds-cloudflare.yaml': '4e117a1b623bd326',
   'chat-cloudflare.yaml': 'faba2bbf82ebc297',
   'drive-cloudflare-artifact.yaml': '0a3cc2c97958f5cd',
@@ -340,6 +342,7 @@ test('the gate admits only ready-for-ci PRs and never gates other events', () =>
 test('every PR-reachable workflow is classified exactly once', () => {
   const classified = [
     ...HEAVY_PR_WORKFLOWS,
+    ...Object.keys(DESKTOP_DIAGNOSTICS),
     ...ADMISSION_PR_WORKFLOWS,
     ...ALWAYS_ON_PR_WORKFLOWS,
     ...PAUSED_PR_WORKFLOWS,
@@ -358,9 +361,9 @@ for (const file of [...HEAVY_PR_WORKFLOWS, ...REUSABLE_GATED_WORKFLOWS]) {
       events(workflow).pull_request ??
       events(workflows['pr-checks.yaml']).pull_request;
     assert.ok(pr, 'heavy workflows validate PRs through pull_request');
-    const labelFirst = ['type-check.yaml', 'turbo-unit-tests.yaml'].includes(
-      file
-    );
+    const labelFirst =
+      !events(workflow).pull_request ||
+      ['type-check.yaml', 'turbo-unit-tests.yaml'].includes(file);
     assert.equal(pr.types?.includes('opened'), !labelFirst, file);
     for (const type of [
       'synchronize',

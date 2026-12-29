@@ -66,7 +66,6 @@ test('CI Admitted is always on, read-only and immune to PR edits', () => {
     { raw: true }
   );
   assert.deepEqual(caller.on.pull_request.types, [
-    'opened',
     'synchronize',
     'reopened',
     'ready_for_review',

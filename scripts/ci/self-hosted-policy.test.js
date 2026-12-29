@@ -286,3 +286,39 @@ test('check, test and lint jobs are refused on the protected runner', async () =
     );
   }
 });
+
+test('only the restricted Intel diagnostic admits the literal Intel label', async () => {
+  const file = 'desktop-intel-diagnostic.yaml';
+  const workflow = workflows[file];
+  const job = workflow.jobs.intel;
+  const label = 'macos-26-intel';
+  assert.equal(job['runs-on'], label);
+  assert.deepEqual(await lintSelfHostedWorkflows({ [file]: workflow }), []);
+  for (const route of [
+    [label],
+    ['self-hosted', label],
+    { group: label },
+    '${{ inputs.runner }}',
+    label + '-extra',
+  ]) {
+    const intel = { ...job, 'runs-on': route };
+    assert.equal(
+      (
+        await lintSelfHostedWorkflows({
+          [file]: { ...workflow, jobs: { intel } },
+        })
+      ).length,
+      1
+    );
+  }
+  for (const candidate of [
+    { 'other.yaml': workflow },
+    { [file]: { ...workflow, jobs: { other: job } } },
+    { [file]: { ...workflow, on: { workflow_dispatch: {}, push: {} } } },
+    {
+      [file]: { ...workflow, jobs: { intel: { ...job, environment: 'prod' } } },
+    },
+  ]) {
+    assert.equal((await lintSelfHostedWorkflows(candidate)).length, 1);
+  }
+});

@@ -21,7 +21,7 @@ export const encryptedEngine = {
 
 export function manifest(size, sha256) {
   return JSON.stringify({
-    source: process.env.GITHUB_SHA,
+    source: process.env.CANARY_SOURCE ?? process.env.GITHUB_SHA,
     build: buildNumber(),
     archive: { size, sha256 },
     engine,

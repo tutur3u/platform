@@ -115,7 +115,11 @@ it('token-present verifier still calls only its local verification endpoint and 
 });
 
 for (const scenario of ['eligible', 'banned', 'required', 'unavailable'])
-  for (const path of ['/api/auth/logout', '/api/v1/meet-ci-rewrite'])
+  for (const path of [
+    '/api/auth/logout',
+    '/api/auth/logout/anything',
+    '/api/v1/meet-ci-rewrite',
+  ])
     it(`real proxy/current account assurance ${scenario} for ${path}`, async () => {
       const policy = createMeetPolicy('app', { assuranceKey: 'a'.repeat(72) });
       vi.stubGlobal(
@@ -148,21 +152,20 @@ for (const scenario of ['eligible', 'banned', 'required', 'unavailable'])
         },
       });
       const response = await proxy(request);
-      expect(response.status).toBe(
-        scenario === 'eligible'
-          ? 200
-          : scenario === 'unavailable'
+      const logout = path === '/api/auth/logout';
+      const localAuth = path.startsWith('/api/auth/');
+      if (logout || scenario === 'eligible') {
+        expect(response.status).toBe(200);
+        expect(response.headers.get('x-middleware-next')).toBe('1');
+        expect(policy.assurance).toHaveLength(logout ? 0 : localAuth ? 2 : 3);
+      } else {
+        expect(response.status).toBe(
+          scenario === 'unavailable'
             ? 503
-            : scenario === 'banned' && path === '/api/auth/logout'
+            : scenario === 'banned' && localAuth
               ? 401
               : 403
-      );
-      if (scenario === 'eligible') {
-        expect(response.headers.get('x-middleware-next')).toBe('1');
-        expect(policy.assurance).toHaveLength(
-          path === '/api/auth/logout' ? 2 : 3
         );
-      } else {
         expect(response.headers.has('x-middleware-next')).toBe(false);
         expect(policy.assurance.length).toBeGreaterThan(0);
       }
@@ -182,7 +185,7 @@ for (const method of ['GET', 'HEAD'])
     expect(fetch).not.toHaveBeenCalled();
   });
 
-it('one graph account-assurance budget is exactly two plus three plus three real guard reads', async () => {
+it('one graph account-assurance budget is exactly zero plus three plus three real guard reads', async () => {
   const policy = createMeetPolicy('app', { assuranceKey: 'a'.repeat(72) });
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
     policy.handler(new Request(input, init))
@@ -207,12 +210,12 @@ it('one graph account-assurance budget is exactly two plus three plus three real
         },
       })
     );
-    expected += path === '/api/auth/logout' ? 2 : 3;
+    expected += path === '/api/auth/logout' ? 0 : 3;
     expect(response.status).toBe(200);
     expect(response.headers.get('x-middleware-next')).toBe('1');
     expect(policy.assurance).toHaveLength(expected);
   }
-  expect(policy.assurance).toHaveLength(8);
+  expect(policy.assurance).toHaveLength(6);
   expect(policy.unexpected).toHaveLength(0);
   expect(policy.forwarded).toHaveLength(0);
 });

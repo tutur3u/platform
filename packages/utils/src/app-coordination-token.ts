@@ -1,4 +1,5 @@
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 
 import { isMfaSessionProof, type MfaSessionProof } from './required-mfa-policy';
 import {
@@ -367,15 +368,7 @@ export function isAppCoordinationToken(token: string | null | undefined) {
 export function getBearerAppCoordinationToken(
   request: Pick<Request, 'headers'>
 ) {
-  const authorization =
-    request.headers.get('authorization') ??
-    request.headers.get('Authorization');
-
-  if (!authorization?.toLowerCase().startsWith('bearer ')) {
-    return null;
-  }
-
-  const token = authorization.slice(7).trim();
+  const token = readBearerToken(request.headers);
 
   return isAppCoordinationToken(token) ? token : null;
 }

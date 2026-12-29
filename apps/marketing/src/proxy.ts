@@ -1,6 +1,7 @@
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { isPublicBuildInfoRequest } from '@tuturuuu/utils/build-info-route';
 import { withSecureLocaleCookie } from '@tuturuuu/utils/locale-cookie';
+import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
@@ -11,9 +12,10 @@ const intlMiddleware = createIntlMiddleware(routing);
 
 /**
  * Anonymous marketing pages only: locale negotiation, no session reads, no
- * auth cookies. Everything under `/api` belongs to the web app; any `/api`
+ * auth cookies on a page. Everything under `/api` belongs to the web app; any `/api`
  * request that still reaches this app goes through the shared API guard
- * (payload limits, abuse and rate policies) like every other app.
+ * (session renewal, payload limits, abuse and rate policies) like every other
+ * app.
  */
 async function handleProxy(request: NextRequest): Promise<NextResponse> {
   if (isPublicBuildInfoRequest(request)) {
@@ -29,10 +31,9 @@ async function handleProxy(request: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
   if (request.nextUrl.pathname.startsWith('/api')) {
-    const guardResponse = await guardApiProxyRequest(request, {
-      prefixBase: 'proxy:marketing:api',
-    });
-    return guardResponse ?? NextResponse.next();
+    return guardBrowserApiSession(request, () =>
+      guardApiProxyRequest(request, { prefixBase: 'proxy:marketing:api' })
+    );
   }
   return intlMiddleware(request) as NextResponse;
 }

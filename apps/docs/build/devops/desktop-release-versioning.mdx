@@ -110,3 +110,144 @@ creation. Coverage: `release-version.test.mjs`, `publish.test.mjs`,
 
 See [Desktop Beta Distribution](/build/devops/desktop-beta-distribution) for
 package verification and signing requirements.
+
+## Private Canary updates
+
+The macOS Apple silicon Canary can check for an update from inside the app.
+The signed app must have a provisioned feed. A build without that configuration
+requires an assisted installation. Other channels do not use the private feed.
+Download, preparation, automatic installation and confirmation are separate
+preferences. All default to off. Choose automatic installation without confirmation
+only on an enrolled device whose owner has agreed to unattended restarts.
+
+Choose **Canary Updates → Enroll this Mac** in the signed owner app on an
+unlocked Mac. Confirm the prompt and compare both displayed public keys
+with the approved recipient and read-only deploy key before enabling updates.
+Only the signed app creates or reads the local identity in the login Keychain.
+A missing item, locked store or rejected signature stops the check. Enrollment
+does not enable updates. The app checks hourly and retries failures after
+15 minutes, with up to one minute of jitter and a 30-second timer resolution.
+
+The receiver rechecks the feed tip after reading the offer, after downloading,
+before quitting and before exchanging the apps. The app checks the signed offer against its channel, device architecture,
+minimum installed build and expiry. It verifies the encrypted chunks and the
+decrypted archive, then checks the app signature and compatibility before staging.
+A staged download alone does not authorize installation. The offer must still
+be current, the app idle and ready to close, and the local service healthy.
+A successful launch must produce a matching startup receipt. Inspect the
+installed build and preserved local data before treating an update as delivered.
+If the exchange was attempted without a matching receipt, reconcile the app,
+backup and staging directory before another attempt. Never restore user data
+automatically.
+
+Build the owner receiver only on an exclusive, disposable GitHub-hosted Mac.
+Keep the signing account and its temporary directory inaccessible to other jobs.
+The signer checks the private copies of the two native programs before signing,
+compares their executable payloads after signing, and mounts the image read-only
+before signing it and before submission. Stop on any mismatch or failed detach.
+The app checks the module digest against the running app before loading it and
+validates the suspended decryption process before sending any key material.
+
+The receiver tests in `private-device.test.ts`, `private-receiver.test.ts` and `private-update.test.ts`
+use fixtures. Verify the real signed update, withdrawal and rollback separately
+before enabling unattended delivery.
+
+### Automatic approval for an enrolled Canary
+
+On the scheduled owner route, admission follows the first parents of the event
+commit. It selects the newest main push with successful Test, TypeScript,
+Main Fast Checks, Security and Oxc runs and completed evidence jobs. The
+search is bounded to 100 commits and 100 recent pushes per workflow. Missing
+evidence blocks approval. A manual run must qualify at its exact requested
+commit. The package records the selected source even when the scheduler ran
+on a later commit. Protected jobs recheck the selected source and inspect the
+signed, notarized package before encrypting it. Admission refuses an older
+source if the comparison reports 300 or more files or the release inputs
+differ. A later qualifying push can clear this hold.
+
+Enable CANARY_OWNER_ENABLED only with CANARY_OWNER_RECEIVER and
+CANARY_FEED_REPLACE. Manual and scheduled admission reject incomplete settings before building.
+Use lowercase `true` to enable a switch and lowercase `false` or an empty
+value to disable it. Mixed case and whitespace are invalid.
+Only explicit `CANARY_FEED_BOOTSTRAP=true` permits creating the first offer.
+Clear it or set it to `false` for updates to an existing feed.
+A cancelled first attempt with a complete, empty job list never started
+delivery. Empty job lists on reruns still require reconciliation.
+Check original attempts in the latest 100 workflow runs. If that window
+cannot establish a baseline and older runs exist, reconcile the feed before
+resuming. A rerun cannot replace missing or uncertain original evidence.
+
+Only confirmed publication establishes the delivery baseline. Assisted builds
+and attempts that skipped the write leave pending changes eligible for the
+next schedule. If a write started and its outcome is uncertain, compare the
+current authenticated feed with the intended offer before resuming.
+
+Keep owner delivery disabled until the pinned receiver has passed its assisted
+installation. Configure the approval environment for protected main only.
+The workflow signs the offer automatically on attempt one after verifying the
+prior signed source, increasing build, recipient and archive. The approval
+step has no feed write key. The publisher checks the tip again and replaces
+only that snapshot under a lease. A changed tip or uncertain write requires
+reconciliation. Never retry a write based only on a lost response.
+
+Check immutable repository identity, private visibility, disabled Actions and
+the scope of each deploy key at provisioning and after any access change.
+The sender pins the repository name and SSH host and refuses anonymously
+visible repositories. An anonymous 404 cannot establish repository identity
+or distinguish private from internal visibility. Disable publishing and revoke
+feed access if the scope changes. Withdrawal targets one verified tip and
+leaves a marker that blocks publication. Exercise selection and replacement
+with the ci-green, ci-approval and ci-snapshot tests before a signed trial.
+
+### Private Canary clock
+
+Leave `CANARY_CLOCK_ENABLED` off unless a single external clock owns dispatch.
+Enabling it suppresses scheduled admission and requires clock mode for owner
+publication. Drain existing runs before switching. Assisted builds with owner
+delivery off and authorized withdrawals remain separate.
+The clock sets `canary_clock` and `canary`, pins `expected_sha` to protected main
+and leaves the public version blank. It requires enabled owner delivery.
+Admission checks the dispatch commit and walks its first parents for the newest
+verified source. A pending tip can use a green parent only when the protected
+release inputs match. Unchanged publication inputs skip the build. With no
+verified candidate, valid pending checks defer the slot and incomplete or failed
+evidence stops it. Signing and publication recheck the selected commit without
+changing it. Main may advance while both the dispatch and source commits remain
+in its protected history. A rewrite that drops either commit stops the run.
+Before dispatch, the operator must reserve one attempt per slot and compare the
+last healthy device receipt, build number and source against the proposed inputs,
+including any assisted installation. A published snapshot alone cannot prove
+installation. Stop if the outcome of a prior attempt is unclear.
+
+To stop, disable `CANARY_OWNER_ENABLED` and read it back first. Pause the
+external clock, reject outstanding approvals and reconcile all in-flight runs.
+Only then clear `CANARY_CLOCK_ENABLED`, which restores scheduled admission.
+Suppressed schedules use a separate concurrency group so they cannot displace
+a pending clock dispatch or withdrawal. On resumption the GitHub schedule
+checks first-attempt admission records for clock reservations from one cron
+period (four hours) before its creation onward, including dispatches during
+queue delays. A reservation defers that schedule even if main moved or the
+dispatch failed. Incomplete evidence stops the run for reconciliation.
+
+### Isolated signing trial
+
+Use only a reviewed protected main revision on the first manual attempt.
+Select only `signed_trial` and supply the exact main commit. Leave the
+public version blank. The signing job checks the protected source, builds
+two minimal app versions with the Canary identifier and grants, and signs
+them without a provisioning profile or notarization key. A separate step
+uses an isolated file Keychain and a third signing identity. Both approved
+versions must read the same synthetic pair before and after macOS refuses the
+other identity. A lookup failure or a locked store fails the trial.
+
+Keep the temporary signer in the user search list only while signing the
+control app. Verify the original list before inspecting the signature. Command
+diagnostics give the stage, operation and exit status without command arguments
+or tool output. A disposable signer can bind the item to a single code hash.
+Only a successful read by the second Developer ID build proves continuity.
+
+Require a successful cleanup step even on failure. The trial publishes no
+artifact. Its own concurrency group keeps pending withdrawals and builds intact.
+Cleanup checks sibling signing inputs even if the trial directory is gone.
+The workflow test covers isolation and scheduling. Verify the packaged
+Electron module and the device's login Keychain separately before activation.

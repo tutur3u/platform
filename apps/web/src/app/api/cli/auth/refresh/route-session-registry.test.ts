@@ -56,6 +56,7 @@ describe('CLI refresh with the session registry', () => {
     replaySet = vi.fn().mockResolvedValue('OK');
     vi.mocked(checkAppSessionEnd).mockResolvedValue('live');
     vi.mocked(getUpstashRestRedisClient).mockResolvedValue({
+      get: async () => null,
       set: replaySet,
     } as never);
     vi.mocked(createAdminClient).mockResolvedValue({

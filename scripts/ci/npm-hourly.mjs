@@ -42,16 +42,46 @@ export function green(sha, api) {
 
 // Walk first parents, never a side branch merged into main. A failed lookup
 // aborts selection rather than treating an unknown check as a red one.
-export function newestGreen(tip, api, eligible = green) {
+export function newestGreen(tip, api, eligible = green, limit = 30) {
   let sha = tip;
-  while (sha) {
+  for (let count = 0; sha && count < limit; count++) {
     assert.match(sha, /^[a-f0-9]{40}$/);
     if (eligible(sha, api)) return sha;
+    if (count + 1 === limit) break;
     const commit = api('git/commits/' + sha);
     assert.equal(commit.sha, sha);
     sha = commit.parents[0]?.sha;
   }
   return null;
+}
+
+// A later push can advance main while the selected source is being prepared.
+function requireMainSource(sha, api) {
+  assert.match(sha, /^[a-f0-9]{40}$/);
+  const tip = api('commits/main').sha;
+  assert.match(tip, /^[a-f0-9]{40}$/);
+  assert.equal(
+    newestGreen(tip, api, (candidate) => candidate === sha, 32),
+    sha,
+    'Source must remain on the first-parent history of main'
+  );
+}
+
+export function verifySource(sha, api, publisher) {
+  requireMainSource(sha, api);
+  assert.ok(green(sha, api), 'Selected source must still pass release checks');
+  if (publisher) {
+    assert.ok(
+      advances(lastPublished(publisher, api), sha, api),
+      'Source must advance the published commit'
+    );
+  }
+  const selected = newestGreen(api('commits/main').sha, api, green, 32);
+  assert.ok(selected, 'No verified main source');
+  if (selected === sha) return true;
+  assert.ok(advances(sha, selected, api), 'Expected newer main source');
+  console.log('Newer npm source ready');
+  return false;
 }
 
 export function runSource(run) {
@@ -148,7 +178,6 @@ export async function schedule({
   packages,
   dependencies,
   api,
-  tip = sha,
   history = lastPublished,
   exists = published,
   summary = (line) => {
@@ -202,17 +231,16 @@ export async function schedule({
     // A stable manifest version is immutable within one commit.
     const attempts = runs.filter((run) => runSource(run) === sha);
     if (
-      attempts.some(
+      attempts.filter(
         (run) => run.conclusion === 'failure' || run.conclusion === 'timed_out'
-      ) &&
-      attempts.length >= 2
+      ).length >= 2
     ) {
       const line = `${label} at ${sha}: automatic retry limit reached (${file})`;
       console.log(line);
       summary(line);
       return;
     }
-    if (api('commits/main').sha !== tip) throw new Error('Main moved');
+    requireMainSource(sha, api);
     api(
       `${path}/dispatches`,
       '-f',
@@ -260,25 +288,19 @@ if (import.meta.main) {
   const mode = process.argv[2];
   if (mode === 'verify' && !sha) {
     console.log('Manual release from main');
+    appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
   } else {
-    assert.equal(github('commits/main').sha, tip, 'Main moved');
-    const selected = newestGreen(tip, github);
-    assert.equal(github('commits/main').sha, tip, 'Main moved');
     if (mode === 'select') {
+      const selected = newestGreen(github('commits/main').sha, github);
       if (selected)
         appendFileSync(process.env.GITHUB_OUTPUT, `sha=${selected}\n`);
       else console.log('Waiting for successful checks on main');
     } else {
-      assert.ok(
-        selected && selected === sha,
-        'Expected newest verified main source'
-      );
       if (mode === 'verify') {
-        assert.ok(
-          advances(lastPublished(PUBLISHER, github), sha, github),
-          'Source must advance the published commit'
-        );
-      } else {
+        assert.ok(PUBLISHER);
+        const ready = verifySource(sha, github, PUBLISHER);
+        appendFileSync(process.env.GITHUB_OUTPUT, 'ready=' + ready + '\n');
+      } else if (verifySource(sha, github)) {
         assert.equal(mode, 'dispatch');
         const repoRoot = resolve('npm-source');
         assert.equal(
@@ -295,7 +317,6 @@ if (import.meta.main) {
         );
         await schedule({
           sha,
-          tip,
           packages,
           dependencies: ({ packageDir }) =>
             workspaces.getWorkspaceDependencies({ repoRoot, packageDir }),

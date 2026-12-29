@@ -7,11 +7,13 @@ type SearchParamsLike = Pick<URLSearchParams, 'get'>;
 /**
  * How `/login` treats an `mfa` hint from a relying page.
  *
- * - `challenge` (`mfa=required`): sent by the shared auth proxy, Finance and
- *   other satellites when a session needs its second factor. Those surfaces
- *   accept an approve-on-phone, so the challenge offers it.
- * - `code` (`mfa=totp`): sent by the SSO consent page, which needs a fresh
- *   authenticator-code proof; a mobile approval cannot satisfy it.
+ * - `challenge` (`mfa=required`): sent by Web's own pages, and by an app on a
+ *   host outside the shared cookie domain. An approve-on-phone counts there, so
+ *   the challenge offers it.
+ * - `code` (`mfa=totp`): sent by the SSO consent page and by every app outside
+ *   Web that gets the browser session (mounted apps and `*.tuturuuu.com`). They
+ *   need the authenticator code on that session; a mobile approval cannot
+ *   satisfy them.
  *
  * A hint can only add a requirement: it never skips sign-in, enrolment or a
  * challenge, and it never changes where the sign-in returns to.

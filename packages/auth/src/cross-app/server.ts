@@ -12,6 +12,7 @@ import { isRequiredMfaProofAllowed } from '@tuturuuu/utils/required-mfa-app-sess
 import {
   isMfaSessionProof,
   type MfaSessionProof,
+  mfaProofTime,
 } from '@tuturuuu/utils/required-mfa-policy';
 import { readMfaTransfer } from '@tuturuuu/utils/required-mfa-transfer';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -422,7 +423,7 @@ async function createCliAppSessionResponse(
 ) {
   if (
     validation.mfa &&
-    Math.floor(Date.now() / 1000) - validation.mfa.verifiedAt > 600
+    Math.floor(Date.now() / 1000) - mfaProofTime(validation.mfa) > 600
   ) {
     return jsonNoStore(
       { code: 'MFA_STALE', error: 'Run ttr login --fresh-mfa.' },

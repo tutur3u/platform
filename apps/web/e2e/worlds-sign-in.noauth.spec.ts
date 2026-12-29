@@ -479,9 +479,10 @@ test('expired Worlds cookies renew through Web and Worlds logout preserves Web',
 test('expired provider session renews only on Web navigation', async ({
   page,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
   const { id } = await enterAsB(page);
-  async function expiry() {
+  let originalSession: string | undefined;
+  async function expiry(expectOriginal = false) {
     const cookies = (await page.context().cookies(origin)).filter((c) =>
       /^(?:__(?:Host|Secure)-)?sb-[A-Za-z0-9-]+-auth-token(?:\.\d+)?$/.test(
         c.name
@@ -491,6 +492,8 @@ test('expired provider session renews only on Web navigation', async ({
       .sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
       .map((c) => c.value)
       .join('');
+    if (expectOriginal) expect(raw === originalSession).toBe(true);
+    originalSession ??= raw;
     try {
       const data = JSON.parse(
         raw.startsWith('base64-')
@@ -500,7 +503,15 @@ test('expired provider session renews only on Web navigation', async ({
       const { exp, sub } = JSON.parse(
         Buffer.from(data.access_token.split('.')[1], 'base64url').toString()
       );
-      if (sub === id && Number.isSafeInteger(exp)) return Number(exp) * 1000;
+      if (
+        sub === id &&
+        Number.isSafeInteger(exp) &&
+        data.expires_at === exp &&
+        typeof data.refresh_token === 'string' &&
+        data.refresh_token.length > 0
+      ) {
+        return Number(exp) * 1000;
+      }
     } catch {
       // Never include a cookie in a test diagnostic.
     }
@@ -508,16 +519,27 @@ test('expired provider session renews only on Web navigation', async ({
   }
   const deadline = await expiry();
   const remaining = deadline - Date.now();
-  if (remaining <= 0 || remaining > 180_000)
-    throw new Error('Configure a short-lived isolated provider session');
+  // Start beyond Web's early renewal window, then age the original cookie.
+  if (remaining < 420_000 || remaining > 485_000)
+    throw new Error('Use an eight-minute isolated provider session');
   await page.goto('about:blank');
-  await page.waitForFunction((end) => Date.now() > end + 1000, deadline, {
-    timeout: remaining + 10_000,
+  await page.waitForFunction((end) => Date.now() >= end - 300_000, deadline, {
+    timeout: remaining - 300_000 + 10_000,
     polling: 1000,
   });
   await page.goto(hall);
-  expect(await status(page)).toBe(401);
-  expect(await expiry()).toBe(deadline);
+  expect(await status(page)).toBe(503);
+  expect(Date.now()).toBeLessThan(deadline);
+  expect(await expiry(true)).toBe(deadline);
+  await page.goto('about:blank');
+  await page.waitForFunction((end) => Date.now() > end + 1000, deadline, {
+    timeout: 310_000,
+    polling: 1000,
+  });
+  await page.goto(hall);
+  // A read-only probe cannot renew the session or conclusively sign it out.
+  expect(await status(page)).toBe(503);
+  expect(await expiry(true)).toBe(deadline);
   await Promise.all([redemption(page), signIn(page)]);
   await join(page);
   await joined(page, id);

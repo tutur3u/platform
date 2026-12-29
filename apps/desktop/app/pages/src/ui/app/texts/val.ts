@@ -4,6 +4,8 @@ export const en = {
   'val.switchHint':
     'Ask RMIT’s AI with your own key. For students and staff of RMIT and its affiliates.',
   'val.signIn': 'Sign in to Tuturuuu first.',
+  'val.sessionUnknown': 'Could not check sign-in status. Try again.',
+  'val.retry': 'Retry',
   'val.failed': 'That did not work. Try again.',
   'val.notSaved':
     'Val is off, but this could not be saved. Turn it off again after a restart.',
@@ -51,6 +53,8 @@ export const vi: Record<keyof typeof en, string> = {
   'val.switchHint':
     'Hỏi AI của RMIT bằng khóa của chính bạn. Dành cho sinh viên và nhân viên của RMIT và các đơn vị liên kết.',
   'val.signIn': 'Hãy đăng nhập Tuturuuu trước.',
+  'val.sessionUnknown': 'Không kiểm tra được trạng thái đăng nhập. Hãy thử lại.',
+  'val.retry': 'Thử lại',
   'val.failed': 'Chưa thực hiện được. Hãy thử lại.',
   'val.notSaved':
     'Val đã tắt, nhưng chưa lưu được lựa chọn này. Hãy tắt lại sau khi khởi động lại ứng dụng.',

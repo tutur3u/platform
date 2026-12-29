@@ -2,7 +2,10 @@ import { spawnSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { assertSignedEntitlements } from '../../desktop-deployment/sign-macos.mjs';
+import {
+  assertSignedEntitlements,
+  signedEntitlementsXml,
+} from '../../desktop-deployment/sign-macos.mjs';
 import {
   ENGINE_ENTITLEMENTS,
   ENTITLEMENTS,
@@ -11,6 +14,7 @@ import {
   parsePlist,
   readPlist,
 } from './app-info.mjs';
+import { DEVICE, DEVICE_ID } from '../native/device.mjs';
 import { DATABASE_MODULE, ENGINE } from './contents.mjs';
 
 export const TEAM = '8H6TTBD6T8';
@@ -108,7 +112,7 @@ export async function assertFuses(app) {
 export async function assertSignatures(
   app,
   team,
-  { inspect = spawnSync, parse = parsePlist } = {}
+  { inspect = spawnSync, parse = parsePlist, receiver = false } = {}
 ) {
   await assertFuses(app);
   const frameworks = join(app, 'Contents/Frameworks');
@@ -143,9 +147,24 @@ export async function assertSignatures(
   for (const [path, grants] of [
     ...ofApp.map((path) => [path, GRANTS]),
     [join(app, ENGINE), ENGINE_GRANTS],
+    ...(receiver
+      ? [
+          [join(app, 'Contents/Resources/updates/age'), {}],
+          [join(app, DEVICE), {}],
+        ]
+      : []),
   ]) {
     assertOurs(path);
-    const xml = show(path, '--entitlements', '-', '--xml').stdout;
+    if (receiver && (path === app || path === join(app, DEVICE)))
+      assertRequirement(
+        show(path, '-r-').stdout,
+        team,
+        path === app ? IDENTIFIER : DEVICE_ID
+      );
+    const xml = signedEntitlementsXml(
+      show(path, '--entitlements', '-', '--xml'),
+      Object.keys(grants)
+    );
     assertSignedEntitlements(xml);
     if (!isDeepStrictEqual(parse(xml), grants))
       throw new Error('Unexpected signed entitlements');

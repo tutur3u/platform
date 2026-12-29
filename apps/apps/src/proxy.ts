@@ -3,6 +3,7 @@ import {
   withCanonicalLocaleCookie,
 } from '@tuturuuu/auth/locale-cookie';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
 import { NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
 import { BASE_URL, LOCALE_COOKIE_NAME } from './constants/common';
@@ -69,11 +70,9 @@ function getCanonicalLocaleRedirect(request: NextRequest) {
 
 async function handleProxy(request: NextRequest): Promise<NextResponse> {
   if (request.nextUrl.pathname.startsWith('/api')) {
-    const guardResponse = await guardApiProxyRequest(request, {
-      prefixBase: 'proxy:apps:api',
-    });
-
-    return guardResponse ?? NextResponse.next();
+    return guardBrowserApiSession(request, () =>
+      guardApiProxyRequest(request, { prefixBase: 'proxy:apps:api' })
+    );
   }
 
   const canonicalLocaleRedirect = getCanonicalLocaleRedirect(request);

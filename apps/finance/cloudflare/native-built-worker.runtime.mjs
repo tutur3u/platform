@@ -102,7 +102,7 @@ test(
     const mfaLogin = new URL(pendingMfa.headers.get('location'));
     assert.equal(mfaLogin.origin, origin);
     assert.equal(mfaLogin.pathname, '/login');
-    assert.equal(mfaLogin.searchParams.get('mfa'), 'required');
+    assert.equal(mfaLogin.searchParams.get('mfa'), 'totp');
     assert.equal(mfaLogin.searchParams.get('returnUrl'), callback.href);
     assert.deepEqual(pendingMfa.headers.getSetCookie(), []);
     await pendingMfa.text();

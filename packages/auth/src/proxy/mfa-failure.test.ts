@@ -151,3 +151,102 @@ it('keeps rotated cookies and the assurance marker on the assurance page', () =>
   expect(preserveMfaRecoveryCookies(req, response)).toBe(response);
   expect(clear).not.toHaveBeenCalled();
 });
+
+const SIGN_IN = {
+  canonicalOrigins: ['https://tasks.tuturuuu.com'],
+  webAppUrl: 'https://tuturuuu.com',
+};
+
+it('sends a page load to the second step and back to the page', () => {
+  const refreshed = NextResponse.next();
+  for (const name of ['sb-project-auth-token.0', 'sb-project-auth-token.1'])
+    refreshed.headers.append('set-cookie', `${name}=rotated; Path=/`);
+  const pageLoads: Record<string, string>[] = [
+    { 'sec-fetch-mode': 'navigate' },
+    { accept: 'text/html,application/xhtml+xml' },
+  ];
+  for (const headers of pageLoads) {
+    const response = appSessionFailureResponse(
+      page(headers, 'GET', '/board/1'),
+      'MFA required',
+      refreshed,
+      SIGN_IN
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const login = new URL(response.headers.get('location') ?? '');
+    expect(`${login.origin}${login.pathname}`).toBe(
+      'https://tuturuuu.com/login'
+    );
+    expect(login.searchParams.get('mfa')).toBe('totp');
+    const back = new URL(login.searchParams.get('returnUrl') ?? '');
+    expect(back.origin).toBe('https://tasks.tuturuuu.com');
+    expect(back.searchParams.get('nextUrl')).toBe('/board/1?next=%3Cscript%3E');
+    expect(response.headers.getSetCookie()).toEqual([
+      'sb-project-auth-token.0=rotated; Path=/',
+      'sb-project-auth-token.1=rotated; Path=/',
+    ]);
+    // Callers that clear cookies on a plain refusal keep this session.
+    expect(preserveMfaRecoveryCookies(req, response)).toBe(response);
+    expect(clear).not.toHaveBeenCalled();
+  }
+});
+
+it.each([
+  ['an authenticator code', 'https://tasks.tuturuuu.com', 'totp'],
+  ['an authenticator code', 'https://tuturuuu.com', 'totp'],
+  ['any second step', 'https://tasks.example.com', 'required'],
+  ['any second step', 'https://tuturuuu.com.example.com', 'required'],
+  ['any second step', 'http://localhost:7809', 'required'],
+])(
+  'asks for %s for an app on %s, whatever cookies it gets',
+  (_step, origin, hint) => {
+    for (const cookie of ['', 'sb-nzamlzqfdwaaxdefwraj-auth-token=stored']) {
+      const response = appSessionFailureResponse(
+        new NextRequest(`${origin}/`, {
+          headers: { cookie, 'sec-fetch-mode': 'navigate' },
+        }),
+        'MFA required',
+        undefined,
+        { canonicalOrigins: [origin], webAppUrl: 'https://tuturuuu.com' }
+      );
+      const login = new URL(response.headers.get('location') ?? '');
+      expect(login.searchParams.get('mfa')).toBe(hint);
+    }
+  }
+);
+
+it('keeps the JSON answer for API, fetch and form callers of the step', async () => {
+  for (const request of [
+    page({ 'sec-fetch-mode': 'cors', accept: 'text/html' }),
+    page({ 'sec-fetch-mode': 'navigate' }, 'POST'),
+    page({ 'sec-fetch-mode': 'navigate' }, 'GET', '/api/v1/tasks'),
+    page({ accept: 'application/json' }),
+  ]) {
+    const response = appSessionFailureResponse(
+      request,
+      'MFA required',
+      undefined,
+      SIGN_IN
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: 'MFA_REQUIRED' });
+  }
+});
+
+it('sends no other failure to the second step', () => {
+  for (const [error, status] of [
+    ['Account assurance unavailable', 503],
+    ['App session refresh unavailable', 503],
+    ['Invalid app session', 401],
+  ] as const) {
+    const response = appSessionFailureResponse(
+      page({ 'sec-fetch-mode': 'navigate' }),
+      error,
+      undefined,
+      SIGN_IN
+    );
+    expect(response.status).toBe(status);
+    expect(response.headers.get('location')).toBeNull();
+  }
+});

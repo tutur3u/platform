@@ -2,6 +2,7 @@ import { forwardToCentralApi } from '@tuturuuu/start-bridge/api-forward';
 import { NextRequest } from '@tuturuuu/start-bridge/next/server';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { createBuildInfoHandler } from '@tuturuuu/utils/build-info-route';
+import { guardBrowserApiSession } from '@tuturuuu/utils/required-mfa-api-session';
 
 export async function apiRequest(
   request: Request,
@@ -16,10 +17,38 @@ export async function apiRequest(
     signal: request.signal,
     duplex: 'half',
   });
-  const guard = await guardApiProxyRequest(guardRequest, {
-    prefixBase: 'proxy:apps:api',
+  let refused = false;
+  const guarded = await guardBrowserApiSession(guardRequest, async () => {
+    const refusal = await guardApiProxyRequest(guardRequest, {
+      prefixBase: 'proxy:apps:api',
+    });
+    refused = refusal !== null;
+    return refusal;
   });
-  if (guard) return guard;
+  if (refused) return guarded;
+
+  // The owner gets the session the guard checked, and the browser its renewal.
+  const response = await answer(
+    new Request(request, { headers: guardRequest.headers }),
+    webOrigin,
+    fetcher
+  );
+  const renewed = guarded.headers.getSetCookie();
+  if (!renewed.length) return response;
+  const headers = new Headers(response.headers);
+  for (const cookie of renewed) headers.append('set-cookie', cookie);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+async function answer(
+  request: Request,
+  webOrigin: string,
+  fetcher: typeof fetch
+) {
   const url = new URL(request.url);
   if (url.pathname === '/api/build-info') {
     if (request.method === 'OPTIONS')

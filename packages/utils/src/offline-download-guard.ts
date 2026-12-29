@@ -1,4 +1,5 @@
 import { verifyTurnstileToken } from '@tuturuuu/cloudflare/turnstile/server';
+import { readBearerToken } from '@tuturuuu/supabase/app-session-credentials';
 import { Ratelimit } from '@upstash/ratelimit';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
@@ -226,9 +227,7 @@ export async function guardOfflineDownloadRequest(
         ? durableObjectStore(selection.client)
         : await upstashStore();
     if (!store) return unavailable(request);
-    const bearer = request.headers
-      .get('authorization')
-      ?.match(/^Bearer\s+([^\s]+)$/i)?.[1];
+    const bearer = readBearerToken(request.headers);
     const sessionKey = bearer
       ? await buildProxySessionSubjectKey('bearer', bearer)
       : await getProxySessionSubjectKeyFromCookieHeader(

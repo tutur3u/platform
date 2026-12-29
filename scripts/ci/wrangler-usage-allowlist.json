@@ -273,6 +273,16 @@
       },
       "digest": "bb55d111575ce22dcf701a0b9850ff880ab9a3306a0b612b270d2e2a47fe6554"
     },
+    ".github/workflows/learn-synthetic-build.yaml": {
+      "lines": 5,
+      "uses": 5,
+      "gap": "void-wave1-publication",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/pull/8598",
+        "reason": "The synthetic Learn build disables telemetry and checks the generated Worker configuration. It never invokes the Wrangler CLI or uploads a Worker."
+      },
+      "digest": "d9b7d04d195ed2147b01a7a6bec6bf8df5069314045cd5445559ada4e5af0052"
+    },
     ".github/workflows/mail-calendar-tasks-builds.yaml": {
       "lines": 11,
       "uses": 11,

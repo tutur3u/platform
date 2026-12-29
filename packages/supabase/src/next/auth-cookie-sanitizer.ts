@@ -433,6 +433,68 @@ export function sanitizeSupabaseAuthCookies(
   return nonAuthCookies.concat(mirroredCookies);
 }
 
+/** The stored session these cookies carry, unverified, or `null`. */
+export function readStoredSupabaseSession(
+  cookies: CookieLike[],
+  url: string | string[]
+): Record<string, unknown> | null {
+  for (const storageKey of getSupabaseAuthStorageKeys(url)) {
+    const value = combineAuthCookieChunks(
+      getAuthCookiesForStorageKey(cookies, storageKey),
+      storageKey
+    );
+    if (value && !isMalformedSupabaseCookieValue(value))
+      return (
+        value.startsWith(SUPABASE_BASE64_PREFIX)
+          ? decodeBase64UrlJson(value)
+          : JSON.parse(value)
+      ) as Record<string, unknown>;
+  }
+  return null;
+}
+
+/** One cookie value that holds `session` in the form the server client reads. */
+export function encodeStoredSupabaseSession(session: Record<string, unknown>) {
+  return `${SUPABASE_BASE64_PREFIX}${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
+}
+
+/**
+ * One cookie value for a client that may use `session` but not renew it. The
+ * access token then works until it really ends: with no end time stored, the
+ * client never tries to renew it first.
+ */
+export function encodeAccessOnlySession(session: Record<string, unknown>) {
+  return encodeStoredSupabaseSession({
+    ...session,
+    expires_at: 0,
+    refresh_token: '',
+  });
+}
+
+/**
+ * What a server client may send to the browser. A client that got a session
+ * without its refresh token saves it back the same way, for example after a
+ * password change. The browser keeps the complete one it has.
+ */
+export function withoutAccessOnlySession<T extends CookieLike>(
+  changes: T[],
+  current: CookieLike[],
+  url: string | string[]
+): T[] {
+  const next = new Map(current.map(({ name, value }) => [name, value]));
+  for (const { name, value } of changes) {
+    if (value) next.set(name, value);
+    else next.delete(name);
+  }
+  const saved = readStoredSupabaseSession(
+    [...next].map(([name, value]) => ({ name, value })),
+    url
+  );
+  return saved && !saved.refresh_token
+    ? changes.filter(({ name }) => !isSupabaseAuthCookieNameForUrls(name, url))
+    : changes;
+}
+
 /** The session these cookies carry, or `null`. */
 export function getSupabaseAuthCookieSession(
   cookies: CookieLike[],

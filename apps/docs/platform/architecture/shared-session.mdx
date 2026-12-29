@@ -173,6 +173,35 @@ version advancement and actual response Set-Cookie absence on failed CAS.
 `account-switch-auth.test.ts` covers pure expired-cookie reads, bounded refresh,
 and buffered installation. These fixtures do not establish deployed provider behavior.
 
+## Renewal before a request is checked
+
+The proxy and the handler must work with the same session, so a proxy renews the
+session cookie before it checks the account, and the handler finds a session
+that it has no reason to renew again.
+
+| Rule | Behavior |
+| --- | --- |
+| When | `updateSession` renews a session with less than 6.5 minutes left. `guardBrowserApiSession` runs it on Web, Workspace, Apps, External, Marketing, Parley and the public assets and local routes of AI and Tools whenever a session cookie is present, also next to an `Authorization` header, which stays as sent |
+| Refused renewal | When the auth server refuses the refresh token itself, the handler gets the session without it and uses the access token until that ends. When the renewal can be tried again, the answer is 503 |
+| Check | `enforceRequiredMfaRequest`, which every app's API guard runs, answers 503 when a session that a client could still renew is left, and 401 when a stored session has no usable access token |
+| One reading | `readBearerToken` and `readCookieHeader` (`packages/supabase/src/app-session-credentials.ts`) are the only readers of a Bearer token and of session cookies in a header. The check answers 401 to a credential that has more than one reading |
+| Request body | The guard looks at the stored session again after it has read the body, because the body can take longer than the time that was left |
+| Sign-out | `/api/auth/logout` works whatever state the session is in |
+| Not affected | A request without a session cookie, AI's public `/v1/` paths, which drop cookies, and an app on `tuturuuu.com/<app>`, which receives the cookie without its refresh token (`packages/start-bridge/src/core/mount-isolation.ts`) |
+
+The access token lifetime must stay well above these 6.5 minutes. It is one hour
+(`jwt_expiry` in `apps/database/supabase/config.toml`).
+
+## Renewing an app or CLI session
+
+Renewing a signed app, CLI or partner app session issues a new one, so the
+renewal routes read the account first. When it has a confirmed authenticator
+app, the session must record the second step. A handoff carries that record,
+also after an approval on the phone, where it ends with the approval. Without
+it the route answers `403 MFA_REQUIRED` and the person signs in once more. When
+the account cannot be read, the route answers `503` and doesn't use up the
+refresh token.
+
 ## Sessions that ended in this browser
 
 Any app can renew the shared session cookie, and its answer can reach the
@@ -220,9 +249,12 @@ requests retain their app-session authentication and refresh behavior.
 The mount reads Web's access-token-only provider session behind the app logout
 fence. It does not own a refresh token. Missing or expired credentials go to
 Web's `/login`, returning through the request's mounted `/verify-token` with an
-app-relative `nextUrl`. MFA refusal adds `mfa=required`, which `/login` treats as a challenge hint that
-still accepts approve-on-phone (see the SSO feature page); unavailable assurance
-returns a failure response instead of a login loop. Protected mounted APIs use
+app-relative `nextUrl`. MFA refusal adds `mfa=totp`: the step has to be on Web's
+own session, so `/login` asks for the authenticator code and hides
+approve-on-phone (see the SSO feature page). An app on its own `*.tuturuuu.com`
+host sends the same hint, also when the browser session is not there yet.
+Unavailable assurance returns a failure response instead of a login loop.
+Protected mounted APIs use
 the same resolver. Public Forms shares, CMS play pages, Git public pages, build
 metadata and independently authenticated machine endpoints retain their own
 access rules.

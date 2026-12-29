@@ -233,8 +233,19 @@ describe('cross-app app-session refresh route', () => {
       const response = await renew(session().refresh.token);
 
       expect(response.status).toBe(401);
+      expect(mocks.createAdminClient).not.toHaveBeenCalled();
       expect(await response.json()).not.toHaveProperty('appSessionToken');
       expect((await store()).set).not.toHaveBeenCalled();
+    });
+
+    it('checks the account again on a retry after a failed read', async () => {
+      const { token } = session().refresh;
+      mocks.createAdminClient.mockRejectedValueOnce(new Error('unavailable'));
+      expect((await renew(token)).status).toBe(503);
+      expect((await store()).set).not.toHaveBeenCalled();
+      expect((await renew(token)).status).toBe(200);
+      expect(mocks.checkAppSessionEnd).toHaveBeenCalledTimes(2);
+      expect(mocks.createAdminClient).toHaveBeenCalledTimes(2);
     });
 
     it('refuses a retry inside the grace too', async () => {
@@ -373,7 +384,11 @@ describe('cross-app app-session refresh route', () => {
     expect(response.status).toBe(401);
   });
 
-  async function expectDenied(response: Response, status: 401 | 503) {
+  async function expectDenied(
+    response: Response,
+    status: 401 | 503,
+    accountRead = false
+  ) {
     expect(response.status).toBe(status);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.get('set-cookie')).toBeNull();
@@ -385,7 +400,7 @@ describe('cross-app app-session refresh route', () => {
           }
         : { error: 'Invalid or expired app session refresh credentials' }
     );
-    expect(mocks.createAdminClient).not.toHaveBeenCalled();
+    expect(mocks.createAdminClient).toHaveBeenCalledTimes(accountRead ? 1 : 0);
   }
 
   it.each(['null', 'acquisition', 'get', 'set'])(
@@ -420,7 +435,8 @@ describe('cross-app app-session refresh route', () => {
       const response = await POST(
         request({ refreshToken: session.refresh.token, targetApp: 'learn' })
       );
-      await expectDenied(response, 503);
+      // The account is read right before the first use is recorded.
+      await expectDenied(response, 503, failure === 'set');
       expect(mint).not.toHaveBeenCalled();
     }
   );

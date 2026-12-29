@@ -22,6 +22,68 @@ const gates = [
   'turbo-unit-tests.yaml',
 ];
 
+// Leave time for exact-source evidence and ancestry checks in the 60-minute job.
+const waitBudget = 45 * 60 * 1000;
+
+export function waitForRun(id, timeout) {
+  try {
+    execFileSync('gh', ['run', 'watch', String(id), '--interval', '30'], {
+      stdio: 'ignore',
+      timeout,
+      killSignal: 'SIGKILL',
+    });
+  } catch (error) {
+    if (error.code !== 'ETIMEDOUT') throw error;
+  }
+}
+
+// Inspect every gate before waiting so a terminal failure takes precedence.
+// A watch is only a wake-up. Re-read the latest attempts before admission.
+function checkMain(latest, head, wait) {
+  const deadline = Date.now() + waitBudget;
+  const pending = () =>
+    gates
+      .map((workflow) => {
+        const run = latest(workflow);
+        assert.ok(
+          run && Number.isSafeInteger(run.id) && run.id > 0,
+          'Missing main check ' + workflow
+        );
+        if (succeeded(run)) return null;
+        assert.ok(
+          wait &&
+            [
+              'queued',
+              'in_progress',
+              'waiting',
+              'pending',
+              'requested',
+            ].includes(run.status) &&
+            run.conclusion == null,
+          workflow + ' must pass at ' + head
+        );
+        return run.id;
+      })
+      .filter(Boolean);
+  const runs = pending();
+  if (!runs.length) return true;
+  for (const id of runs) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    wait(id, remaining);
+  }
+  return pending().length === 0;
+}
+
+export function reportAdmission(
+  main,
+  log = console.log,
+  write = writeMainHeadOutput
+) {
+  if (main === null) log('EASY_ADMISSION_WAITING');
+  else write(main);
+}
+
 export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
   assert.ok(
     env.GITHUB_EVENT_NAME === 'push' ||
@@ -68,22 +130,7 @@ export function admitPush(env, head, gh, wait, verify = requireAppReleaseCi) {
       assert.equal(current.conclusion, run.conclusion);
     }
   } else {
-    if (wait) {
-      for (const workflow of gates) {
-        const run = latest(workflow);
-        assert.ok(
-          run && Number.isSafeInteger(run.id),
-          'Missing main check ' + workflow
-        );
-        if (run.status !== 'completed') wait(run.id);
-      }
-    }
-    for (const workflow of gates) {
-      assert.ok(
-        succeeded(latest(workflow)),
-        workflow + ' must pass at ' + head
-      );
-    }
+    if (!checkMain(latest, head, wait)) return null;
     const evidence = verify({ appDir, source: head, gh });
     for (const workflow of gates)
       assert.equal(evidence[workflow]?.source, head);
@@ -113,15 +160,7 @@ if (
     const head = execFileSync('git', ['rev-parse', 'HEAD'], {
       encoding: 'utf8',
     }).trim();
-    const wait =
-      process.argv[2] === '--wait' && process.env.GITHUB_EVENT_NAME === 'push'
-        ? (id) =>
-            execFileSync(
-              'gh',
-              ['run', 'watch', String(id), '--exit-status', '--interval', '30'],
-              { stdio: 'ignore' }
-            )
-        : undefined;
-    writeMainHeadOutput(admitPush(process.env, head, githubApi, wait));
+    const wait = process.argv[2] === '--wait' ? waitForRun : undefined;
+    reportAdmission(admitPush(process.env, head, githubApi, wait));
   }
 }

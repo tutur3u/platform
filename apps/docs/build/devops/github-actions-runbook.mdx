@@ -224,6 +224,49 @@ and `build-apps` to a non-draft pull request. Keep both labels for subsequent
 pushes. Scheduled runs, manual dispatches and separate Cloudflare qualification
 workflows retain their own triggers.
 
+### Main queue audit
+
+Investigate a failed audit separately. It does not mark main as failed for release gates.
+
+`main-queue-audit.yaml` checks a completed main push. It cannot stop or
+authorize a merge. An authorized direct merge has no queue proof. Record
+the separate approval and exact landed range in the landing record and
+treat the queue audit as unverified. A human sender, missing queue bot
+identity or missing run never establishes a direct-merge exception.
+
+For a queue push, trace the linear squash commits from the push base to
+the final SHA. Each commit must identify one merged main PR. GitHub can
+return empty PR lists on queue runs. Starting at the last PR, match its
+queue ref against the verified parents in the remaining push range.
+Require one run per workflow with the landed tree and the same queue head.
+Trace its single-parent squashes back to the matched base, checking each
+PR number and tree in order. Repeat for any earlier groups in the push.
+Titles and ref names alone cannot establish a match.
+
+Both workflow files must match their base versions. Each verdict must belong
+to its run, job and check suite, come from GitHub Actions (15368) and succeed
+before the merge. Look up verdicts within the queue run’s suite because a
+push can add a skipped check with the same name on the same commit.
+Compare the two Git tree IDs in the log. Squashing can
+change commit IDs without changing files.
+
+The job accepts up to ten PRs per push and five candidate heads per group.
+A successful verdict can arrive before the workflow finishes. The audit
+checks pending first attempts every 20 seconds for up to ten minutes across
+all groups. Each must finish successfully with the original run and suite
+identity. A failed conclusion or timeout fails the audit.
+
+If only the timing caused a failure, verify that both original queue runs
+finished green on attempt one. Rerun only the advisory audit on the original
+push. Rerunning a queue workflow changes its attempt and invalidates proof.
+
+A full page, incomplete
+response, rerun, workflow change or ambiguous evidence requires manual
+investigation. Verify the bot sender and
+grouped squash format during rollout. This checks content equality only.
+It cannot independently attest the workflow or replace main CI. See the
+synthetic cases in `scripts/ci/main-queue-audit.test.js`.
+
 ## Authorized CI Queue Cleanup
 
 Cancellation needs explicit authorization for its scope. Identify each run and its source before acting, preserve required release and deployment work, and record the observed outcome. A branch name alone does not establish that a run is redundant.
@@ -673,7 +716,7 @@ The report-only Web browser workflow runs smoke or broader browser verification 
 
 The job runs on GitHub-hosted Ubuntu and installs Chromium with its Linux system dependencies. The scoped launcher admits only the trusted main workflow on GitHub-hosted Linux. The launcher carries only allowlisted nonsecret admission fields through the synthetic BuildKit `web_env`. The build entrypoint rechecks those fields before selecting Turbo Web `build:docker` with dependency builds at concurrency 1; missing context retains the paused root alias and invalid context is rejected. Keep fleet verification static; Docker and browser execution belong to the hosted job.
 
-Report-only workflows are advisory. The Release Please main gate (`scripts/ci/wait-release-main.mjs`) skips only the workflow file paths in its `ADVISORY_WORKFLOW_PATHS` allowlist (`e2e-smoke-report-only.yaml`, `e2e-framework-report-only.yaml`, `e2e-fixture-smoke-report-only.yaml`, `mail-e2e-report-only.yaml` and `mobile-e2e-framework-report-only.yaml`) and waits on every other run, so a new or renamed workflow stays required until it is listed. A workflow id is advisory only when the paginated workflow listing maps it exactly once to an allowlisted path; malformed, duplicated or conflicting ids stay required. The gate reads every run page for the SHA and only settles on a listing whose row count matches GitHub's `total_count`, so a run past the first page can never be skipped. Independent app releases and the release-candidate allowlist do not wait on report-only workflows either, so a red or still-running report-only run never blocks promotion of an otherwise green exact SHA. Triage a failure as a follow-up task for its owner and fix it forward; do not rerun it to unblock a release. The Web E2E smoke (`e2e-smoke-report-only.yaml`) runs nightly and on manual dispatch, not on main pushes, because it holds a hosted runner for about 24 minutes and never gates promotion.
+Report-only workflows are advisory. The Release Please main gate (`scripts/ci/wait-release-main.mjs`) skips only the workflow file paths in its `ADVISORY_WORKFLOW_PATHS` allowlist (`e2e-smoke-report-only.yaml`, `e2e-framework-report-only.yaml`, `e2e-fixture-smoke-report-only.yaml`, `mail-e2e-report-only.yaml`, `main-queue-audit.yaml` and `mobile-e2e-framework-report-only.yaml`) and waits on every other run, so a new or renamed workflow stays required until it is listed. A workflow id is advisory only when the paginated workflow listing maps it exactly once to an allowlisted path; malformed, duplicated or conflicting ids stay required. The gate reads every run page for the SHA and only settles on a listing whose row count matches GitHub's `total_count`, so a run past the first page can never be skipped. Independent app releases and the release-candidate allowlist do not wait on report-only workflows either, so a red or still-running report-only run never blocks promotion of an otherwise green exact SHA. Triage a failure as a follow-up task for its owner and fix it forward; do not rerun it to unblock a release. The Web E2E smoke (`e2e-smoke-report-only.yaml`) runs nightly and on manual dispatch, not on main pushes, because it holds a hosted runner for about 24 minutes and never gates promotion.
 
 Inspect the Smoke or Nightly step and its reports for browser acceptance. A successful report-only workflow can contain a failed job, and a provisioning failure does not prove that browser tests ran. The dependency image must copy every workspace manifest and file-backed dependency before its frozen install; the focused CI dependency-context test checks that inventory.
 
@@ -758,6 +801,12 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   are configured. PR and merge queue jobs use read-only fallback restores
   without remote credentials. Inspect Turbo task counts to measure actual
   hits, and the workflow timeline to measure queue delay.
+- **Cheap PR Checks** starts with the `ready-for-ci` label or the next push.
+  It checks out only the feature flag catalog, lifecycle
+  script and supporting modules for the lifecycle report. Both migration
+  checks include the timestamp script and the complete migration directory.
+  Keep the history needed for comparisons with the base branch. The staging
+  host scan needs the full tree because it reads tracked files across the repo.
 - **Main Fast Checks** selects translation, docs, plugin, mobile API mappings,
   and migration timestamps through its shared path plan. The four translation
   commands share one hosted runner and report distinct step outcomes. The PR
@@ -796,6 +845,14 @@ Admin's type check reads the Ops Hub protocol from source. Its Turbo task
 keeps dependency type checks and builds its required package declarations.
 The root type-check graph test rejects executable app builds in the Type Check
 workflow's full Turbo scope.
+
+### Configuration checkout
+
+The shared `ci-check.yml` job allows ten minutes overall. Each checkout has
+two minutes. After a failed attempt on a GitHub-hosted runner, the job moves
+the incomplete workspace aside and tries once more with the same commit,
+full history and sparse paths. Cancellation stops recovery. A second failure
+or a different checked-out commit blocks configuration and release checks.
 
 ### Pull request runners
 

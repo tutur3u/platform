@@ -82,6 +82,14 @@ it('always requires a bound MFA proof, even when the operator has no MFA policy'
     [noMfa, 403],
     [{ ...noMfa, mfa: { ...proof, verifiedAt: now + 3600 } }, 403],
     [{ ...noMfa, mfa: { ...proof, expiresAt: now - 1 } }, 403],
+    // A phone approval signs the CLI in, but does not create employees.
+    [
+      {
+        ...noMfa,
+        mfa: { ...proof, approvedAt: now - 5, expiresAt: now + 3600 },
+      },
+      403,
+    ],
   ];
   for (const [value, status] of cases) {
     const token = createCliAppSession(value as typeof claims, { secret }).access
