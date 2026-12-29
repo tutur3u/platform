@@ -44,8 +44,8 @@ function Versions({ lines }: { lines: FactLine[] }) {
 function AppCard({ facts }: { facts: AppFacts }) {
   const { t, language } = useI18n();
   const look = useLook();
-  const icons = useIcons(true);
-  const hasFailed = useIconsFailed(true);
+  const icons = useIcons(look?.badge ?? false);
+  const hasFailed = useIconsFailed(look?.badge ?? false);
   const picture = icons?.find(({ id }) => id === look?.icon)?.picture;
   // Not every app can change its icon. Until that is known, its place is empty.
   const hasNone =

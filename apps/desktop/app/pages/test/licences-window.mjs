@@ -84,6 +84,7 @@ async function check(language, mode, width) {
       theme: 'sorbet',
       calm: true,
       icon: null,
+      packedIcon: 'night-sky',
       badge: null,
       textSize: null,
       own: [],

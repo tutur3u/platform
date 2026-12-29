@@ -4,10 +4,14 @@ import {
   changesOf,
   type Now,
   stillToUndo,
-  USUAL,
+  type USUAL,
+  usualOf,
 } from '../src/ui/app/settings/look-defaults';
 
-const usual: Pick<LookState, keyof typeof USUAL> = { ...USUAL };
+const usual: Pick<LookState, keyof typeof USUAL | 'packedIcon'> = {
+  ...usualOf({ packedIcon: 'neon' }),
+  packedIcon: 'neon',
+};
 
 test('as the app comes there is nothing to restore', () => {
   expect(changesOf(usual)).toEqual([]);
@@ -19,20 +23,29 @@ test('each change goes back alone, and the way back has a theme before its chang
   const edit = { corners: 'straight' } as const;
   const changes = changesOf({
     ...usual,
-    ...{ mode: 'dark', theme: 'matcha', edit, badge: false },
+    ...{ mode: 'dark', theme: 'matcha', edit, badge: true },
   });
   expect(changes.map((change) => change.usual)).toEqual([
     { mode: 'system' },
     { theme: 'sorbet' },
     { edit: null },
-    { badge: true },
+    { badge: false },
   ]);
   expect(changes.map((change) => change.was)).toEqual([
     { mode: 'dark' },
     { theme: 'matcha' },
     { edit },
-    { badge: false },
+    { badge: true },
   ]);
+});
+
+test('the icon goes back to the one that the app packs', () => {
+  const [change, ...others] = changesOf({ ...usual, icon: 'night-sky' });
+  expect(others).toEqual([]);
+  expect(change).toEqual({
+    usual: { icon: 'neon' },
+    was: { icon: 'night-sky' },
+  });
 });
 
 test('Undo leaves alone what was chosen since then, and a theme that is gone', () => {

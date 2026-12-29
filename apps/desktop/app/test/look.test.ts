@@ -193,6 +193,7 @@ function start(t: test.TestContext, files: Partial<LookFiles> = {}) {
   const call = createLookCalls({
     file,
     icon: {
+      packed: 'night-sky',
       canHideBadge: true,
       show: (icon) => shown.push(icon),
       pictures: () => [],
@@ -212,7 +213,8 @@ test('the look is remembered on this Mac', async (t) => {
   assert.deepEqual(await state(), {
     ...firstLook(),
     icon: 'night-sky',
-    badge: true,
+    packedIcon: 'night-sky',
+    badge: false,
     appRows: 2,
     broughtOver: false,
     languageNow: 'en',
@@ -222,11 +224,15 @@ test('the look is remembered on this Mac', async (t) => {
   await call('theme', { theme: 'night-sky' });
   await call('textSize', { textSize: '120' });
   await call('icon', { icon: 'tet' });
-  await call('badge', { badge: false });
+  await call('badge', { badge: true });
   await call('appRows', { appRows: 'all' });
   assert.equal(changes(), 6);
-  const { languageNow: _, ...kept } = await state();
-  assert.deepEqual(new LookFile(path).look, kept);
+  const { languageNow: _, packedIcon: __, ...kept } = await state();
+  assert.deepEqual(new LookFile(path).look, {
+    ...kept,
+    ...{ iconChosen: true, badgeChosen: true },
+  });
+  assert.equal(kept.badge, true);
   writeFileSync(path, '{"mode":"da');
   assert.equal(new LookFile(path).look.mode, 'system');
   // Writing into a file keeps the mode that it was made with.
@@ -357,16 +363,18 @@ test('a page cannot make the app write without end', async (t) => {
 test('each version shows icons with its own sign, or none at all', () => {
   assert.equal(editionOf('Tuturuuu (Nightly)'), 'nightly');
   assert.equal(editionOf('Tuturuuu (Canary)'), 'canary');
+  assert.equal(editionOf('Tuturuuu (Sandbox Preview)'), 'sandbox');
+  assert.equal(editionOf('Tuturuuu (Dev)'), 'plain');
+  assert.equal(editionOf('Tuturuuu (Dev Peer)'), 'plain');
   assert.equal(editionOf('Tuturuuu'), 'standard');
-  const set: string[] = [];
-  const dock = { setIcon: (path: string) => void set.push(path) };
+  const set: (string | null)[] = [];
+  const dock = { setIcon: (path: string | null) => void set.push(path) };
   const make = (product: string, platform: NodeJS.Platform = 'darwin') =>
     createAppIcon({ product, platform, dock });
   for (const product of ['Nightly', 'Canary']) {
     const icon = make(`Tuturuuu (${product})`);
     assert.ok(icon);
     set.length = 0;
-    // At the start too, whatever icon the packed app has.
     icon.show('night-sky', true);
     assert.match(set.join(), /\/night-sky\.png$/);
     icon.show('night-sky', true);
@@ -376,6 +384,7 @@ test('each version shows icons with its own sign, or none at all', () => {
     icon.show('night-sky', true);
     assert.equal(set.length, 13);
     for (const path of set) {
+      assert.ok(path);
       assert.ok(path.includes(`/app-icons/${product.toLowerCase()}/`), path);
       const png = readFileSync(path);
       assert.equal(png.toString('latin1', 1, 4), 'PNG');
@@ -392,6 +401,9 @@ test('each version shows icons with its own sign, or none at all', () => {
     for (const { picture } of pictures)
       assert.match(picture, /^data:image\/png;base64,[A-Za-z\d+/]+=*$/);
   }
+  // Dev has the plain ones, so there is no sign that somebody could hide.
+  assert.equal(make('Tuturuuu (Dev)')?.canHideBadge, false);
+  assert.equal(make('Tuturuuu (Nightly)')?.canHideBadge, true);
   // This version has no pictures here, and Windows has no Dock.
   assert.equal(make('Tuturuuu'), null);
   assert.equal(make('Tuturuuu (Nightly)', 'win32'), null);

@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { Refused } from '../src/main/pages/check.ts';
-import { createAppIcon } from '../src/main/theme/app-icon.ts';
+import { createAppIcon, editionOf } from '../src/main/theme/app-icon.ts';
 import { createLookCalls } from '../src/main/theme/calls.ts';
 import { LookFile } from '../src/main/theme/look-file.ts';
 import type { IconPictures, LookState } from '../src/shared/theme/calls.ts';
@@ -31,18 +31,20 @@ function icons(root: string, ...sets: string[]) {
 /** The app starts with what lies in this folder, as `start.ts` does it. */
 function opened(root: string, channel = 'Canary') {
   const dock: string[] = [];
+  const product = channel ? `Tuturuuu (${channel})` : 'Tuturuuu';
   const icon = createAppIcon({
-    product: channel ? `Tuturuuu (${channel})` : 'Tuturuuu',
+    product,
     platform: 'darwin',
     dock: {
       setIcon: (path) => {
+        if (path === null) return void dock.push('the packed one');
         const [set, name] = path.split('/').slice(-2);
         dock.push(`${set}/${name}`);
       },
     },
     folder: pathToFileURL(`${join(root, 'icons')}/`),
   });
-  const file = new LookFile(join(root, 'look.json'), channel.toLowerCase());
+  const file = new LookFile(join(root, 'look.json'), editionOf(product));
   const show = () => icon?.show(file.look.icon, file.look.badge);
   show();
   const call = createLookCalls({
@@ -64,17 +66,17 @@ test('theme, icon and badge are the same after a restart', async (t) => {
   const root = folder(t);
   icons(root, 'canary', 'plain');
   const first = opened(root);
-  assert.deepEqual(first.dock, ['plain/neon.png']);
+  assert.deepEqual(first.dock, []);
   await first.call('badge', { badge: true });
   assert.equal(first.dock.at(-1), 'canary/neon.png');
   await first.call('cursor', { cursor: 'default' });
   await first.call('mode', { mode: 'dark' });
   await first.call('theme', { theme: 'matcha' });
   await first.call('badge', { badge: false });
-  assert.equal(first.dock.at(-1), 'plain/neon.png');
+  assert.equal(first.dock.at(-1), 'the packed one');
 
   const second = opened(root);
-  assert.deepEqual(second.dock, ['plain/neon.png']);
+  assert.deepEqual(second.dock, []);
   assert.equal((await second.state()).cursor, 'default');
   assert.deepEqual(await second.state(), await first.state());
   await second.call('icon', { icon: 'tet' });
@@ -103,7 +105,7 @@ test('an older icon choice stays without adding a badge', async (t) => {
   assert.deepEqual(dock, ['plain/tet.png']);
   assert.deepEqual(await state(), {
     ...older,
-    ...{ icon: 'tet', badge: false, appRows: 2 },
+    ...{ icon: 'tet', packedIcon: 'neon', badge: false, appRows: 2 },
     ...{ cursor: 'pointer', edit: null, calm: null, broughtOver: false },
     ...{ language: null, languageNow: 'en' },
   });
@@ -126,17 +128,57 @@ test('the choices of icons are with or without the badge', async (t) => {
   }
 });
 
-test('Stable and Nightly hide their badge the same way', async (t) => {
-  for (const [channel, set] of [
-    ['', 'standard'],
-    ['Nightly', 'nightly'],
+test('each app leaves the Dock alone until somebody chooses another icon', async (t) => {
+  for (const [channel, set, packed] of [
+    ['', 'standard', 'night-sky'],
+    ['Nightly', 'nightly', 'night-sky'],
+    ['Canary', 'canary', 'neon'],
+    ['Dev', 'plain', 'blueprint'],
+    ['Dev Peer', 'plain', 'blueprint'],
+    ['Sandbox Preview', 'sandbox', 'night-sky'],
   ] as const) {
     const root = folder(t);
     icons(root, set, 'plain');
-    const { dock, call } = opened(root, channel);
-    await call('badge', { badge: false });
-    assert.deepEqual(dock, [`${set}/night-sky.png`, 'plain/night-sky.png']);
+    const { dock, call, state } = opened(root, channel);
+    const first = await state();
+    assert.deepEqual([first.icon, first.packedIcon], [packed, packed]);
+    assert.notEqual(first.badge, true);
+    assert.deepEqual(dock, [], channel);
+    await call('icon', { icon: 'tet' });
+    await call('icon', { icon: packed });
+    const other = set === 'sandbox' ? set : 'plain';
+    assert.deepEqual(dock, [`${other}/tet.png`, 'the packed one'], channel);
+    // It was chosen now, and is still no picture of its own.
+    assert.deepEqual(opened(root, channel).dock, []);
   }
+});
+
+test('what an app only came with is no choice', async (t) => {
+  const saved = async (channel: string, set: string, look: object) => {
+    const root = folder(t);
+    icons(root, set, 'plain');
+    writeFileSync(join(root, 'look.json'), JSON.stringify(look));
+    const { dock, state } = opened(root, channel);
+    const { icon, badge } = await state();
+    return [icon, badge, ...dock];
+  };
+  const came = { icon: 'night-sky', badge: true };
+  assert.deepEqual(await saved('Nightly', 'nightly', came), [
+    ...['night-sky', false],
+  ]);
+  assert.deepEqual(await saved('Dev', 'plain', came), ['blueprint', null]);
+  // Somebody chose these.
+  assert.deepEqual(
+    await saved('Nightly', 'nightly', { ...came, badgeChosen: true }),
+    ['night-sky', true, 'nightly/night-sky.png']
+  );
+  assert.deepEqual(
+    await saved('Dev', 'plain', { ...came, iconChosen: true }),
+    ['night-sky', null, 'plain/night-sky.png']
+  );
+  assert.deepEqual(await saved('Canary', 'canary', came), [
+    ...['night-sky', true, 'canary/night-sky.png'],
+  ]);
 });
 
 test('without icons that have no badge, there is no switch', async (t) => {
@@ -145,7 +187,7 @@ test('without icons that have no badge, there is no switch', async (t) => {
   const { dock, call, state } = opened(root);
   assert.equal((await state()).badge, null);
   await assert.rejects(call('badge', { badge: false }), Refused);
-  assert.deepEqual(dock, ['canary/neon.png']);
+  assert.deepEqual(dock, []);
   // A no from a version that had them counts again once they are there.
   const kept = JSON.stringify({ icon: 'tet', badge: false });
   writeFileSync(join(root, 'look.json'), kept);

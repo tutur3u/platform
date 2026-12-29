@@ -4,7 +4,7 @@ import { Switch } from '@tuturuuu/ui/switch';
 import { type ReactNode, useState } from 'react';
 import { APP_ROWS } from '../../../../../src/shared/apps/rows';
 import type { LookState } from '../../../../../src/shared/theme/calls';
-import { type IconId, USUAL_ICON } from '../../../../../src/shared/theme/icons';
+import type { IconId } from '../../../../../src/shared/theme/icons';
 import {
   LANGUAGE_CHOICES,
   MODES,
@@ -32,7 +32,7 @@ import { ThemeChoices } from '../look/theme-choices';
 import { AppIconChoices, BadgeRow, someOf } from './app-icon';
 import { SettingsColumn } from './column';
 import { Customize } from './customize';
-import { changesOf, USUAL } from './look-defaults';
+import { changesOf, type USUAL, usualOf } from './look-defaults';
 import { ThemeMaker } from './theme-maker';
 import { Themes } from './themes';
 import { useRestored } from './undo-restore';
@@ -43,12 +43,13 @@ const FEW_THEMES: readonly ThemeId[] = [
   'blueberry',
   'night-sky',
 ];
+/** First the ones that the apps come with. */
 const FEW_ICONS: readonly IconId[] = [
-  USUAL_ICON,
   'light',
-  'dark',
+  'night-sky',
+  'neon',
+  'blueprint',
   'peach',
-  'matcha',
   'sunrise',
 ];
 
@@ -176,20 +177,23 @@ export default function Appearance({ part }: { part?: string }) {
     );
 
   const { textSize, language, calm } = now;
+  const usual = usualOf(now);
   const changes = changesOf(now);
   const restore = () => {
-    for (const { usual } of changes) choose(usual);
+    for (const change of changes) choose(change.usual);
     setBefore(null);
     sayRestored(changes, {
       done: t('appearance.restored'),
       undo: t('app.undo'),
     });
   };
+  /** The Dock shows this icon only while the app is open. */
+  const isOther = look.icon !== look.packedIcon || look.badge === true;
   /** The arrow of one setting, while it is not as it comes. */
   const reset = (name: string, key: keyof typeof USUAL) =>
-    now[key] !== USUAL[key] && {
+    now[key] !== usual[key] && {
       name,
-      run: () => choose({ [key]: USUAL[key] }),
+      run: () => choose({ [key]: usual[key] }),
     };
 
   return (
@@ -307,7 +311,7 @@ export default function Appearance({ part }: { part?: string }) {
             <All onClick={() => setAt('icons')}>{t('appearance.allIcons')}</All>
           }
         >
-          <SettingsRow wide>
+          <SettingsRow wide hint={isOther && t('appearance.closedIcon')}>
             <AppIconChoices ids={someOf(FEW_ICONS, look.icon)} />
           </SettingsRow>
           <BadgeRow />
