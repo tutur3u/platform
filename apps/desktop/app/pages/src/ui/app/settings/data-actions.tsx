@@ -7,7 +7,7 @@ import {
 import { useI18n } from '../../i18n';
 import type { LumenChanging } from './lumen-change';
 
-const ACTIONS = ['export', 'backup'] as const;
+const ACTIONS = ['addFiles', 'export', 'backup'] as const;
 
 /**
  * What a person can do with the data of the project that is open. The app finds

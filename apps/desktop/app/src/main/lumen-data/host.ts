@@ -1,10 +1,11 @@
-import { dialog } from 'electron';
+import { app, dialog, type OpenDialogOptions } from 'electron';
 import type { AppWindow } from '../app-window.ts';
 import { chooseFile } from '../choose-file.ts';
 import { Failed } from '../engine/calls.ts';
 import type { EngineHost } from '../engine/host.ts';
 import { whileOpen } from '../lock/state.ts';
 import { appLanguage } from '../language.ts';
+import { whileHere } from '../still-here.ts';
 import type { DataHost } from './work.ts';
 
 /** The questions and the windows of the system, over the app's own window. */
@@ -39,6 +40,29 @@ export function dataHost(
         throw new Failed('cancelled');
       }
     },
+    async open(extensions) {
+      const window = appWindow()?.window;
+      if (!window) return null;
+      const box: OpenDialogOptions = {
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Tuturuuu', extensions }],
+      };
+      const none = { canceled: true, filePaths: [] };
+      const { canceled, filePaths } = await whileOpen(
+        () => whileHere(window, () => dialog.showOpenDialog(window, box), none),
+        none
+      );
+      return canceled ? null : filePaths;
+    },
+    async tell({ message, detail }) {
+      const window = appWindow()?.window;
+      if (!window) return;
+      await whileOpen(async (signal) => {
+        const box = { type: 'info' as const, message, detail, signal };
+        await dialog.showMessageBox(window, box);
+      }, undefined);
+    },
+    folder: app.getPath('userData'),
     get language() {
       return appLanguage();
     },

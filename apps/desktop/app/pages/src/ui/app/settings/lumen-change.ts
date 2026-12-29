@@ -4,9 +4,12 @@ import type { MessageKey } from '../../i18n/en';
 import { en } from '../texts/lumen-rows';
 import { askLumen, LUMEN_KEY, readWords } from './lumen-calls';
 
-/** The sentence for a change that failed, or null when the person said no. */
+/**
+ * The sentence for a change that failed. Null when the person said no, or when
+ * a box of the app has told already what became of it.
+ */
 export function changeWords(code: string): MessageKey | null {
-  if (code === 'cancelled') return null;
+  if (code === 'cancelled' || code === 'told') return null;
   const own = `lumenRows.change.${code}`;
   if (Object.hasOwn(en, own)) return own as MessageKey;
   // What holds for Lumen as a whole has its sentence. Any other code is about

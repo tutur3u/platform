@@ -25,6 +25,11 @@ export const en = {
   'lumenRows.noDatasets': 'No datasets yet.',
   'lumenRows.records': 'Records: {n}',
   'lumenRows.thisProject': 'This project',
+  'lumenRows.addFiles': 'Add files',
+  'lumenRows.addFiles.hint':
+    'Tuturuuu keeps a copy in this project, in the dataset “Library”.',
+  'lumenRows.addFiles.do': 'Choose Files',
+  'lumenRows.addFiles.done': 'The files are added.',
   'lumenRows.export': 'Export',
   'lumenRows.export.hint':
     'Saves the records of this project as a file, without chats and original files.',
@@ -92,6 +97,8 @@ export const en = {
     'The name has to end in .json. Nothing was saved. Try again.',
   'lumenRows.change.too_large':
     'This project is too large to export. Nothing was saved.',
+  'lumenRows.change.too_many':
+    'You can add up to 50 files at a time. Nothing was added.',
   'lumenRows.change.changed':
     'The backups have changed meanwhile, so nothing was done. Look at the list, then try again.',
   'lumenRows.change.timeout':
@@ -126,6 +133,11 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.noDatasets': 'Chưa có bộ dữ liệu nào.',
   'lumenRows.records': 'Số bản ghi: {n}',
   'lumenRows.thisProject': 'Dự án này',
+  'lumenRows.addFiles': 'Thêm tệp',
+  'lumenRows.addFiles.hint':
+    'Tuturuuu giữ một bản sao trong dự án này, ở bộ dữ liệu “Library”.',
+  'lumenRows.addFiles.do': 'Chọn tệp',
+  'lumenRows.addFiles.done': 'Đã thêm các tệp.',
   'lumenRows.export': 'Xuất dữ liệu',
   'lumenRows.export.hint':
     'Lưu các bản ghi của dự án này thành một tệp, không có cuộc trò chuyện và tệp gốc.',
@@ -192,6 +204,8 @@ export const vi: Record<keyof typeof en, string> = {
     'Tên phải kết thúc bằng .json. Chưa lưu gì. Hãy thử lại.',
   'lumenRows.change.too_large':
     'Dự án này quá lớn để xuất. Chưa lưu gì.',
+  'lumenRows.change.too_many':
+    'Mỗi lần có thể thêm tối đa 50 tệp. Chưa thêm tệp nào.',
   'lumenRows.change.changed':
     'Các bản sao lưu đã thay đổi trong lúc đó nên chưa làm gì. Hãy xem danh sách rồi thử lại.',
   'lumenRows.change.timeout':

@@ -27,6 +27,12 @@ export type DataHost = EngineHost & {
   ask(question: Question): Promise<boolean>;
   /** The window of the system for a place. Null: the person closed it. */
   choose(name: string, extensions: string[]): Promise<string | null>;
+  /** The same for files to open. Null: the person closed it. */
+  open(extensions: string[]): Promise<string[] | null>;
+  /** Says something that needs no answer. */
+  tell(said: { message: string; detail: string }): Promise<void>;
+  /** Where the app keeps its own files. */
+  readonly folder: string;
   /** Read for each question, so it is the one of now. */
   readonly language: Language;
 };

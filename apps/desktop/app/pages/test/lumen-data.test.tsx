@@ -14,7 +14,7 @@ const answers = (own: unknown) => (name: string) => ({
   ok: true,
   value: name === 'lumenSettings.data' ? { value: data } : own,
 });
-const ACTIONS = ['export', 'backup'] as const;
+const ACTIONS = ['addFiles', 'export', 'backup'] as const;
 
 test('opening the page does nothing, and each button sends its name alone', async () => {
   for (const [language, words] of [
@@ -41,6 +41,7 @@ test('a no says nothing, and a failure says what became of it', async () => {
   app.navigator.language = 'en';
   for (const [code, words] of [
     ['cancelled', null],
+    ['told', null],
     ['disk_full', en['lumenRows.change.disk_full']],
     ['unknown', en['lumenRows.change.unknown']],
     ['backup_unavailable', en['lumenRows.change.failed']],

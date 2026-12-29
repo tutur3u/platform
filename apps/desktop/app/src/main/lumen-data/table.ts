@@ -4,6 +4,7 @@ import { backupsOf } from '../lumen-settings/values.ts';
 import { exactly, only, words } from '../pages/check.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { suggestedName, writeBeside } from '../pages/save-file.ts';
+import { addFiles, TOLD } from './add-files.ts';
 import { isWholeExport } from './export-file.ts';
 import { exportName, mayBackUp, mayExport } from './words.ts';
 import { type DataHost, type Work, work } from './work.ts';
@@ -94,6 +95,7 @@ async function backUp(host: DataHost, now: Work): Promise<null> {
 const RUN = {
   'lumenData.export': exportProject,
   'lumenData.backup': backUp,
+  'lumenData.addFiles': addFiles,
 } as const;
 const NAMES = Object.keys(RUN) as (keyof typeof RUN)[];
 
@@ -118,6 +120,7 @@ export const createLumenData = (host: DataHost): OwnTable => ({
     const answer = await work(host, page, isCurrent, (now) =>
       RUN[name](host, now)
     );
-    return { ok: true, value: answer };
+    const isTold = 'value' in answer && answer.value === TOLD;
+    return { ok: true, value: isTold ? { code: TOLD } : answer };
   },
 });

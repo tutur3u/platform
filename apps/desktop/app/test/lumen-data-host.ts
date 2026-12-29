@@ -62,12 +62,16 @@ export function fixture(t: TestContext) {
     yes: true,
     path: join(folder, 'Example.json') as string | null,
     times: [1_000],
+    chosen: null as string[] | null,
     content: CONTENT,
     /** Runs when the app reaches this step, before it is answered. */
     at: {} as Record<string, () => unknown>,
   };
   const steps: string[] = [];
   const questions: Question[] = [];
+  const told: { message: string; detail: string }[] = [];
+  /** What was sent, read back. */
+  const sent: { name: string; data: string; locale: string }[] = [];
   const step = async (name: string) => {
     steps.push(name);
     return state.at[name]?.();
@@ -83,6 +87,8 @@ export function fixture(t: TestContext) {
         path === '/api/workspaces' ? null : id
       );
       const name = `${request.method} ${path}`;
+      if (name === 'POST /api/chat-files')
+        sent.push(JSON.parse(String(request.body)));
       const own = await step(name);
       if (own instanceof No)
         return Response.json({ error: own.error }, { status: own.status });
@@ -123,6 +129,15 @@ export function fixture(t: TestContext) {
       await step(`choose ${name.replace(/\d{4}-\d\d-\d\d/, 'DAY')}`);
       return state.path;
     },
+    async open() {
+      await step('open');
+      return state.chosen;
+    },
+    async tell(said) {
+      told.push(said);
+      await step('tell');
+    },
+    folder: join(folder, 'own'),
     language: 'en',
   });
   const isCurrent = () => state.here;
@@ -139,5 +154,5 @@ export function fixture(t: TestContext) {
     );
     return answer.value as { value: null } | { code: string };
   };
-  return { engine, state, steps, questions, run, table };
+  return { engine, state, steps, questions, told, sent, run, table };
 }

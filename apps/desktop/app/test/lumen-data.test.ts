@@ -13,7 +13,11 @@ import { mayAsk } from '../src/main/pages/apart.ts';
 import { APP_IDS } from '../src/shared/apps/list.ts';
 import { CONTENT, EXPORT, fixture, folder, id, No } from './lumen-data-host.ts';
 
-const NAMES = ['lumenData.export', 'lumenData.backup'] as const;
+const NAMES = [
+  'lumenData.export',
+  'lumenData.backup',
+  'lumenData.addFiles',
+] as const;
 const EXPORT_STEPS = [
   'project',
   'GET /api/workspaces',
