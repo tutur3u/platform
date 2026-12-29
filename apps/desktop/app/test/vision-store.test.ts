@@ -276,13 +276,54 @@ test('a lock during the wait for the Keychain leaves the key files alone', async
   vision.close();
   const second = join(placeIn(root), 'copies', 'mac.key');
   rmSync(second);
+  const before = snapshot(root);
   const next = start();
-  await lockedMeanwhile(chain, (ask) => next.state(ask));
-  assert.equal(existsSync(second), false);
-  next.close();
-  // The next start repairs it.
-  await reopened(start());
+  const state = await lockedMeanwhile(chain, (ask) => next.state(ask));
+  assert.equal(state.is, 'unchecked');
+  assert.equal(next.store, null);
+  assert.deepEqual(snapshot(root), before);
+  // Asked again after the unlock, it opens them and repairs the key.
+  await reopened(next);
   assert.equal(existsSync(second), true);
+});
+
+test('a lock during the first check of the app touches no file', async (t) => {
+  const { root, start, vision } = await withBoard(t);
+  vision.close();
+  const current = join(root, 'current');
+  rmSync(current);
+  const before = snapshot(root);
+  const { promise, resolve } = Promise.withResolvers<null>();
+  const next = start({ refused: () => promise });
+  let isOpen = true;
+  const ask = () => {
+    if (!isOpen) throw new Error('locked');
+  };
+  const state = next.state(ask);
+  isOpen = false;
+  resolve(null);
+  assert.equal((await state).is, 'unchecked');
+  assert.deepEqual(snapshot(root), before);
+  assert.equal(next.store, null);
+  assert.equal((await reopened(next)).read(A)?.title, 'My year');
+  assert.equal(existsSync(current), true);
+});
+
+test('a page that was loaded again still gets its answer', async (t) => {
+  const { chain, start, vision } = await withBoard(t);
+  vision.close();
+  const next = start();
+  const { go, asked } = slowly(chain);
+  let isThere = true;
+  const first = next.state(() => {
+    if (!isThere) throw new Error('gone');
+  });
+  await asked;
+  isThere = false;
+  const second = next.state(yes);
+  go();
+  assert.deepEqual(await second, { is: 'ready' });
+  assert.deepEqual(await first, { is: 'ready' });
 });
 
 test('a lock during the wait for the Keychain stops going back and starting anew', async (t) => {

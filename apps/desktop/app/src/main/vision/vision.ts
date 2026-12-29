@@ -51,6 +51,8 @@ export class Vision {
   #trouble: Trouble | null = null;
   /** The look at the disk, running or done. Whoever asks gets the same one. */
   #looking: Promise<VisionState> | null = null;
+  /** Who waits for this look. It goes on as long as one of them is still there. */
+  #askers: Ask[] = [];
   #refused: Promise<Refusal | null> | null = null;
   /** One change of the file at a time. */
   #turn: Promise<unknown> = Promise.resolve();
@@ -63,10 +65,15 @@ export class Vision {
 
   /** After trouble, the next question looks again. */
   state(ask: Ask = () => {}): Promise<VisionState> {
-    if (this.#looking) return this.#looking;
-    const looking = this.#look(ask);
+    if (this.#looking) {
+      this.#askers.push(ask);
+      return this.#looking;
+    }
+    this.#askers = [ask];
+    const looking = this.#look();
     this.#looking = looking;
     void looking.then(({ is }) => {
+      this.#askers = [];
       if (is !== 'ready' && this.#looking === looking) this.#looking = null;
     });
     return looking;
@@ -80,9 +87,9 @@ export class Vision {
   /** For a change: the first one makes the file. */
   storeToWrite(ask: Ask): Promise<VisionStore> {
     return this.#inTurn(async () => {
-      if ((await this.state(ask)).is !== 'ready')
-        throw new Error('The boards are not open');
+      const { is } = await this.state(ask);
       ask();
+      if (is !== 'ready') throw new Error('The boards are not open');
       this.#open ??= await this.#make(ask);
       return this.#open.store;
     });
@@ -95,6 +102,7 @@ export class Vision {
   ): Promise<VisionState> {
     return this.#inTurn(async () => {
       await this.state(ask);
+      ask();
       const { is, place, key } = this.#trouble ?? {};
       if (is !== 'damaged' || !place || !key)
         throw new Error('Nothing to go back from');
@@ -102,7 +110,6 @@ export class Vision {
         .earlier(key)
         .find(({ from, number }) => from === to.from && number === to.number);
       if (!earlier) throw new Error('This copy is gone');
-      ask();
       try {
         place.goBack(earlier, key, null);
       } finally {
@@ -116,9 +123,9 @@ export class Vision {
   startNew(ask: Ask): Promise<VisionState> {
     return this.#inTurn(async () => {
       const { is } = await this.state(ask);
+      ask();
       if (!LOST.some((one) => one === is))
         throw new Error('These boards are not lost');
-      ask();
       this.#trouble = null;
       this.#looking = Promise.resolve({ is: 'ready' });
       return this.#looking;
@@ -138,12 +145,30 @@ export class Vision {
     return turn;
   }
 
-  async #look(ask: Ask): Promise<VisionState> {
+  /**
+   * Asked after each wait of a look, before it touches a file. If it throws, the
+   * look ends as "unchecked", and the next question looks again.
+   */
+  #goOn = (): void => {
+    if (this.#isOver) throw new Error('The app quits');
+    const isHere = (ask: Ask) => {
+      try {
+        ask();
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (!this.#askers.some(isHere)) throw new Error('Nobody waits any more');
+  };
+
+  async #look(): Promise<VisionState> {
     this.#trouble = null;
     if (await (this.#refused ??= this.#options.refused()))
       return { is: 'closed' };
     try {
-      const trouble = await this.#openFound(ask);
+      this.#goOn();
+      const trouble = await this.#openFound();
       if (!trouble) return { is: 'ready' };
       this.#trouble = trouble;
       const { is, earlier = [] } = trouble;
@@ -164,9 +189,7 @@ export class Vision {
   }
 
   /** Null: it is open, or there is nothing yet. */
-  async #openFound(
-    ask: Ask
-  ): Promise<(Trouble & { earlier?: Earlier[] }) | null> {
+  async #openFound(): Promise<(Trouble & { earlier?: Earlier[] }) | null> {
     const which = this.#places.which();
     if (which.state === 'first') return null;
     if (which.state === 'gone') return { is: 'gone' };
@@ -174,20 +197,13 @@ export class Vision {
     const newest = which.state === 'ask' ? which.others[0] : undefined;
     const place =
       which.state === 'use' ? which.place : this.#places.open(newest?.id ?? '');
-    const found = await place.look(this.#options.keychain, () => {
-      try {
-        ask();
-        return !this.#isOver;
-      } catch {
-        return false;
-      }
-    });
+    const found = await place.look(this.#options.keychain, this.#goOn);
     if (found.state === 'gone') {
       const { key, earlier } = found;
       return { is: 'damaged', place, key, earlier };
     }
     if (found.state !== 'good') return { is: found.state };
-    if (this.#isOver) return { is: 'unchecked' };
+    this.#goOn();
     this.#open = this.#opened(place, found.key, place.open(found.key));
     return null;
   }

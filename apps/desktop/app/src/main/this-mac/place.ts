@@ -146,17 +146,15 @@ export class Place {
   }
 
   /**
-   * The first row that fits counts, from top to bottom. `mayRepair` is asked
-   * after the wait for the Keychain, before a key file is written.
+   * The first row that fits counts, from top to bottom. `ask` comes after the
+   * wait for the Keychain; if it throws, no file is written or repaired.
    */
-  async look(
-    keychain: Keychain,
-    mayRepair: () => boolean = () => true
-  ): Promise<Found> {
+  async look(keychain: Keychain, ask: () => void = () => {}): Promise<Found> {
     let opened: Buffer | null = null;
     try {
       this.#finishMoves();
       const [found, repair] = await this.#readKey(keychain);
+      ask();
       if (found.state === 'refused') return { state: 'key-refused' };
       if (found.state === 'foreign') return { state: 'key-foreign' };
       if (found.state !== 'good') return { state: 'key-damaged' };
@@ -169,13 +167,13 @@ export class Place {
       // Files of a later app stay as they are, and its key files too.
       if (now.state === 'too-new') return { state: 'too-new' };
       if (now.state === 'good') {
-        if (mayRepair()) repair();
+        repair();
         return { state: 'good', key };
       }
       const earlier = this.#earlier(key);
       // An update may open the newest one; an older one would lose changes.
       if (earlier === 'too-new') return { state: 'too-new' };
-      if (mayRepair()) repair();
+      repair();
       return { state: 'gone', key, earlier: this.#wanted(earlier, there) };
     } catch (error) {
       return { state: 'unchecked', error, key: opened };
