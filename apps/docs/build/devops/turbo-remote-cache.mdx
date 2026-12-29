@@ -288,7 +288,8 @@ The manual domain trial runs only on the approved main commit and first run
 number in the protected main environment. Leave its selectors empty by default.
 Keep regular transfers off. Select the exact commit, run number and UTC start
 with `TURBO_DOMAIN_TRIAL_SHA`, `TURBO_DOMAIN_TRIAL_RUN` and
-`TURBO_DOMAIN_TRIAL_START`. Only the transfer step receives the service
+`TURBO_DOMAIN_TRIAL_START`. Fresh, transfer and comparison jobs run sequentially on separate machines.
+Only the transfer job receives the service
 identity and a short-lived `TURBO_DOMAIN_TRIAL_TOKEN`. It stops initiating
 requests after 15 minutes. Never retry a spent slot.
 

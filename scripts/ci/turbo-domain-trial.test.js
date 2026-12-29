@@ -12,8 +12,25 @@ const ref = 'refs/heads/main';
 test('one reviewed main run alone can use the domain credential', () => {
   const workflow = readWorkflow(file);
   assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch']);
-  assert.deepEqual(Object.keys(workflow.jobs), ['compare']);
-  const job = workflow.jobs.compare;
+  assert.deepEqual(Object.keys(workflow.jobs), [
+    'fresh',
+    'transfer',
+    'compare',
+  ]);
+  const job = workflow.jobs.transfer;
+  assert.equal(job.needs, 'fresh');
+  assert.deepEqual(workflow.jobs.compare.needs, ['fresh', 'transfer']);
+  for (const other of [workflow.jobs.fresh, workflow.jobs.compare]) {
+    assert.equal(other.environment, undefined);
+    assert.ok(!JSON.stringify(other).includes('secrets.'));
+    assert.equal(other.if, job.if);
+  }
+  assert.deepEqual(
+    job.steps.filter((s) => s.run).map((s) => s.run),
+    ['node scripts/ci/turbo-domain-trial.js transfer']
+  );
+  assert.ok(!JSON.stringify(job).includes('setup-bun'));
+  assert.equal(job.steps[0].with.ref, '${{ github.sha }}');
   assert.equal(job.environment, 'turbo-cache-main');
   assert.equal(
     job.steps.filter((s) => JSON.stringify(s).includes('secrets.')).length,
@@ -97,12 +114,46 @@ test('bounded transfer refuses inaccurate denials, stale windows and changed byt
   const send = async (url, init) => {
     assert.equal(new URL(url).origin, 'https://cache.tuturuuu.com');
     assert.equal(init.redirect, 'error');
+    const i = calls.length;
+    assert.equal(
+      init.headers['CF-Access-Client-Id'],
+      [
+        undefined,
+        'invalid.access',
+        env.TRIAL_ID,
+        env.TRIAL_ID,
+        env.TRIAL_ID,
+        env.TRIAL_ID,
+      ][i]
+    );
+    assert.equal(
+      init.headers['CF-Access-Client-Secret'],
+      [
+        undefined,
+        'invalid',
+        env.TRIAL_SECRET,
+        env.TRIAL_SECRET,
+        env.TRIAL_SECRET,
+        env.TRIAL_SECRET,
+      ][i]
+    );
+    assert.equal(
+      init.headers.authorization,
+      [
+        undefined,
+        undefined,
+        undefined,
+        'Bearer ' + 'x'.repeat(48),
+        'Bearer ' + env.TRIAL_TOKEN,
+        'Bearer ' + env.TRIAL_TOKEN,
+      ][i]
+    );
     calls.push(init.method);
     const status = [403, 403, 401, 401, 202, 200][calls.length - 1];
     return new Response(status === 200 ? body : null, {
       status,
       headers: {
-        'cf-ray': '0123456789abcdef-SIN',
+        'cf-ray': '0123456789abcde' + i + '-SIN',
         'content-type': 'application/octet-stream',
         'content-length': String(body.length),
         'x-artifact-tag': 'tag',

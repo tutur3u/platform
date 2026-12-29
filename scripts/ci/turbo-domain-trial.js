@@ -89,16 +89,17 @@ function fresh() {
   const { body, tag } = encode(target);
   assert.ok(body.length <= limit);
   fs.writeFileSync(dir + '/body', body, { flag: 'wx' });
-  fs.writeFileSync(
-    dir + '/receipt',
-    JSON.stringify({
-      result,
-      code,
-      tag,
-      sha: digest(body),
-      key: publicKey.export({ format: 'pem', type: 'spki' }),
-    }),
-    { flag: 'wx' }
+  fs.appendFileSync(
+    process.env.GITHUB_OUTPUT,
+    'receipt=' +
+      JSON.stringify({
+        result,
+        code,
+        tag,
+        sha: digest(body),
+        key: publicKey.export({ format: 'pem', type: 'spki' }),
+      }) +
+      '\n'
   );
 }
 
@@ -113,6 +114,7 @@ async function exchange(env, body, tag, send = fetch) {
     'CF-Access-Client-Secret': env.TRIAL_SECRET,
     'x-snapshot-slot': '0',
   };
+  const rays = new Set();
   async function request(method, token, status, identity = headers) {
     const elapsed = Date.now() - start;
     assert.ok(elapsed >= 0 && elapsed < 900000);
@@ -135,6 +137,8 @@ async function exchange(env, body, tag, send = fetch) {
     });
     const ray = response.headers.get('cf-ray');
     assert.match(ray, /^[a-f0-9]{16}-[A-Z]{3}$/);
+    assert.ok(!rays.has(ray));
+    rays.add(ray);
     console.log('cache.tuturuuu.com', method, response.status, ray);
     assert.equal(response.status, status);
     if (status !== 200) {
@@ -173,10 +177,13 @@ async function main(env, phase) {
     trusted(env, JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf8')))
   );
   if (phase === 'fresh') return fresh();
-  const receipt = JSON.parse(readSnapshotFile(dir + '/receipt', 4096));
+  const receipt = JSON.parse(env.RECEIPT);
   if (phase === 'transfer') {
     const body = readSnapshotFile(dir + '/body', limit);
     assert.equal(digest(body), receipt.sha);
+    const signed = JSON.parse(body);
+    assert.equal(JSON.parse(signed.index.body).code, receipt.code);
+    decode(body, receipt.tag, dir + '/checked', family, receipt.key);
     const received = await exchange(env, body, receipt.tag);
     fs.writeFileSync(dir + '/received', received, { flag: 'wx' });
     return;
@@ -198,15 +205,17 @@ async function main(env, phase) {
   });
   assert.ok(hashes.size === 1 && hashes.has(receipt.result.hash));
   const log = 'apps/turbo-cache/.turbo/turbo-type-check.log';
-  fs.unlinkSync(log);
+  assert.ok(!fs.existsSync(log));
   const warm = check(target, 'HIT');
   assert.deepEqual(warm, receipt.result);
   const input = 'apps/turbo-cache/src/config.ts';
   const original = fs.readFileSync(input);
   try {
     fs.appendFileSync(input, '\n// Cache input control\n');
+    fs.unlinkSync(log);
     const changed = check(target, 'MISS');
     assert.notEqual(changed.hash, warm.hash);
+    fs.unlinkSync(log);
     const cold = check(dir + '/control', 'MISS');
     assert.deepEqual(changed, cold);
   } finally {
