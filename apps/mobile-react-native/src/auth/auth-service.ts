@@ -6,6 +6,7 @@ import {
   type RawResponse,
   send,
 } from '../data/request';
+import { decodeClaims } from './jwt';
 import type { AuthSession, SessionBackend } from './session-backend';
 
 /** The signed-in person. */
@@ -94,6 +95,9 @@ export const PASSWORD_LOGIN_PATH = '/api/v1/auth/password-login';
  * Supabase session from the returned refresh token.
  */
 export class TuturuuuAuthService implements AuthService {
+  /** From a successful primary sign-in until its second step is settled. */
+  private signingIn = false;
+
   constructor(
     private readonly options: {
       session: SessionBackend;
@@ -132,6 +136,12 @@ export class TuturuuuAuthService implements AuthService {
    * proves the session complete.
    */
   async start(): Promise<void> {
+    // A renewal can also show that the account now needs a second step. Outside
+    // a sign-in nobody is there to complete it, so the session ends.
+    this.session.onSessionChange((session) => {
+      if (!session || this.signingIn) return;
+      if (this.session.needsSecondFactor(session)) this.discard();
+    });
     await this.session.start();
     if (!this.stillPending()) return;
     try {
@@ -140,8 +150,12 @@ export class TuturuuuAuthService implements AuthService {
       if (error instanceof OfflineError) return;
       throw error;
     }
-    // Revoking can wait on the network; the first screen does not.
-    if (this.stillPending()) void this.signOut().catch(() => undefined);
+    if (this.stillPending()) this.discard();
+  }
+
+  /** Revoking can wait on the network; the screen does not. */
+  private discard(): void {
+    void this.signOut().catch(() => undefined);
   }
 
   onUserChange(listener: (user: AccountUser | null) => void): void {
@@ -172,14 +186,33 @@ export class TuturuuuAuthService implements AuthService {
   private async signIn(body: Record<string, string>): Promise<AuthResult> {
     const { result, json } = await this.post(PASSWORD_LOGIN_PATH, body);
     if (result.status !== 'ok') return result;
-    const refreshToken = isRecord(json.session)
-      ? json.session.refresh_token
-      : null;
-    if (typeof refreshToken !== 'string' || !refreshToken) {
+    const { refresh_token: refreshToken, access_token: accessToken } = isRecord(
+      json.session
+    )
+      ? json.session
+      : {};
+    const userId =
+      typeof accessToken === 'string' ? decodeClaims(accessToken)?.sub : null;
+    if (
+      typeof refreshToken !== 'string' ||
+      !refreshToken ||
+      typeof userId !== 'string' ||
+      !userId
+    ) {
       return failed('unknown');
     }
+    this.signingIn = true;
+    const opened = await this.open(refreshToken, userId);
+    if (opened.status !== 'secondFactor') this.signingIn = false;
+    return opened;
+  }
+
+  private async open(
+    refreshToken: string,
+    userId: string
+  ): Promise<AuthResult> {
     try {
-      await this.session.hydrate(refreshToken);
+      await this.session.hydrate(refreshToken, userId);
     } catch (error) {
       return authFailure(error, 'invalidCredentials');
     }
@@ -204,6 +237,12 @@ export class TuturuuuAuthService implements AuthService {
   }
 
   async verifySecondFactor(code: string): Promise<AuthResult> {
+    const result = await this.completeSecondFactor(code);
+    if (result.status === 'ok') this.signingIn = false;
+    return result;
+  }
+
+  private async completeSecondFactor(code: string): Promise<AuthResult> {
     const session = this.session.currentSession;
     if (!session) return failed('sessionLost');
     if (!this.session.needsSecondFactor(session)) return ok;
@@ -253,6 +292,7 @@ export class TuturuuuAuthService implements AuthService {
   }
 
   signOut(): Promise<boolean> {
+    this.signingIn = false;
     return this.session.signOut();
   }
 

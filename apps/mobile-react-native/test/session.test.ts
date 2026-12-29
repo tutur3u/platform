@@ -1,80 +1,19 @@
 // Synthetic fixtures only. No real accounts, tokens or projects.
-import { AuthClient } from '@supabase/auth-js';
 import { TuturuuuAuthService } from '../src/auth/auth-service';
 import { requiresAccountMfa } from '../src/auth/required-mfa-policy';
-import { SupabaseSessionBackend } from '../src/auth/session-backend';
-import { SessionStorage } from '../src/auth/session-storage';
 import { boundedFetch, OfflineError } from '../src/data/request';
 import { AppSession } from '../src/state/app-session';
 import { TasksController } from '../src/state/tasks-controller';
 import { apiFor, FakeAuth, FakeBackend, twoWorkspaces } from './fakes';
-
-const KEY = 'test-session';
-const now = () => Math.floor(Date.now() / 1000);
-
-const encode = (value: object) =>
-  Buffer.from(JSON.stringify(value)).toString('base64url');
-const jwt = (claims: object) =>
-  `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(claims)}.c2ln`;
-
-const user = (extra: object = {}) => ({
-  id: 'user-1',
-  aud: 'authenticated',
-  email: 'p@example.test',
-  app_metadata: {},
-  user_metadata: {},
-  created_at: '2026-01-01T00:00:00Z',
-  ...extra,
-});
-
-const stored = (expiresAt: number, extra: object = {}, aal = 'aal1') => ({
-  access_token: jwt({ sub: 'user-1', exp: expiresAt, aal }),
-  refresh_token: 'refresh-1',
-  token_type: 'bearer',
-  expires_in: 3600,
-  expires_at: expiresAt,
-  user: user(extra),
-});
-
-/** The real auth client over in-memory storage and a scripted server. */
-function build(
-  session: object | null,
-  respond: (url: string) => Promise<Response>
-) {
-  const items = new Map<string, string>();
-  if (session) items.set(KEY, JSON.stringify(session));
-  const storage = new SessionStorage({
-    getItem: async (key: string) => items.get(key) ?? null,
-    setItem: async (key: string, value: string) => void items.set(key, value),
-    removeItem: async (key: string) => void items.delete(key),
-  });
-  const requests: string[] = [];
-  const client = new AuthClient({
-    url: 'https://db.example.test/auth/v1',
-    storage,
-    storageKey: KEY,
-    persistSession: true,
-    autoRefreshToken: false,
-    detectSessionInUrl: false,
-    fetch: async (input) => {
-      requests.push(String(input));
-      return respond(String(input));
-    },
-  });
-  const backend = new SupabaseSessionBackend(client, storage, KEY, 50);
-  return { backend, client, items, requests };
-}
-
-const offline = async (): Promise<Response> => {
-  throw new TypeError('Network request failed');
-};
-const answer =
-  (body: object, status = 200) =>
-  async () =>
-    new Response(JSON.stringify(body), {
-      status,
-      headers: { 'content-type': 'application/json' },
-    });
+import {
+  answer,
+  build,
+  jwt,
+  KEY,
+  now,
+  offline,
+  stored,
+} from './session-fixtures';
 
 test('a valid stored session is restored without a request', async () => {
   const t = build(stored(now() + 3600), offline);
@@ -209,7 +148,7 @@ test('a session the device kept is not used again', async () => {
 
   // A new sign-in is saved and used as usual.
   t.items.delete = remove;
-  await t.backend.hydrate('refresh-1');
+  await t.backend.hydrate('refresh-1', 'user-1');
   expect(t.backend.currentSession).not.toBeNull();
   expect((await t.client.getSession()).data.session?.refresh_token).toBe(
     'refresh-2'
@@ -428,7 +367,7 @@ describe('sign-out', () => {
     await t.backend.start();
     const leaving = t.backend.signOut();
     expect(t.backend.currentSession).toBeNull();
-    const entering = t.backend.hydrate('refresh-b');
+    const entering = t.backend.hydrate('refresh-b', 'user-1');
     release();
     await Promise.all([leaving, entering]);
     expect(t.backend.currentSession).not.toBeNull();

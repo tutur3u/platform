@@ -39,8 +39,12 @@ test('requests carry the token and no cookies, and only read', async () => {
     expect(init).toMatchObject({
       method: 'GET',
       credentials: 'omit',
-      headers: { Authorization: 'Bearer token-1' },
+      redirect: 'error',
     });
+    const headers = new Headers(init.headers);
+    expect(headers.get('Authorization')).toBe('Bearer token-1');
+    // The answer belongs to this account and must not be kept for the next.
+    expect(headers.get('Cache-Control')).toBe('no-cache, no-store');
     expect(init.body).toBeUndefined();
   }
 });

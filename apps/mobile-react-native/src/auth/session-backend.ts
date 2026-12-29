@@ -30,8 +30,11 @@ export interface SessionBackend {
   start(): Promise<void>;
   /** Every session change: sign-in, refresh, step-up and sign-out. */
   onSessionChange(listener: (session: AuthSession | null) => void): void;
-  /** Replaces the local session with one from a platform refresh token. */
-  hydrate(refreshToken: string): Promise<void>;
+  /**
+   * Ends any earlier session, then opens the one from a platform refresh token.
+   * Rejects, signed out, if the result is not `userId`'s session.
+   */
+  hydrate(refreshToken: string, userId: string): Promise<void>;
   /**
    * The current access token, refreshed when expired; null once the session
    * can't be refreshed. Throws OfflineError, keeping the session, if the
@@ -93,13 +96,18 @@ export class SupabaseSessionBackend implements SessionBackend {
     this.listeners.add(listener);
   }
 
-  async hydrate(refreshToken: string): Promise<void> {
-    // Otherwise the earlier sign-out would remove this new session.
-    await this.ending?.catch(() => undefined);
-    const { error } = await this.auth.refreshSession({
+  async hydrate(refreshToken: string, userId: string): Promise<void> {
+    // Signing out waits for a renewal of the earlier session. A sign-out still
+    // in progress would remove the new one.
+    if (this.session || this.ending) await this.signOut().catch(() => false);
+    const { data, error } = await this.auth.refreshSession({
       refresh_token: refreshToken,
     });
     if (error) throw error;
+    if (data.session?.user.id !== userId) {
+      await this.signOut().catch(() => false);
+      throw new Error('The session belongs to another account');
+    }
   }
 
   async freshAccessToken(
@@ -174,14 +182,17 @@ export class SupabaseSessionBackend implements SessionBackend {
   }
 
   private async end(): Promise<boolean> {
-    if (this.session) this.set(null);
+    const hadSession = this.session !== null;
+    if (hadSession) this.set(null);
     try {
       // Before the request, so closing the app during it stays signed out.
       await this.storage.forget(this.storageKey);
+      const found = (await this.storage.getItem(this.storageKey)) !== null;
       // The client's default scope would end the person's other devices too.
       // It reports an unreachable server instead of throwing.
       const { error } = await this.auth.signOut({ scope: 'local' });
-      return !error;
+      // Without a stored session the client asks the server nothing.
+      return !error && (found || !hadSession);
     } finally {
       await this.storage.finishForgetting(this.storageKey);
     }

@@ -9,6 +9,7 @@ import {
 } from '../src/auth/auth-service';
 import type { AuthSession, SessionBackend } from '../src/auth/session-backend';
 import { FakeBackend, type FakeResponse, headersOf, json } from './fakes';
+import { jwt } from './session-fixtures';
 
 const email = 'p@example.test';
 
@@ -84,7 +85,12 @@ class FakeSessionBackend implements SessionBackend {
 }
 
 const okSession = () =>
-  json({ session: { refresh_token: 'synthetic-refresh' } });
+  json({
+    session: {
+      refresh_token: 'synthetic-refresh',
+      access_token: jwt({ sub: 'user-1' }),
+    },
+  });
 
 function build(routes?: Record<string, () => FakeResponse>) {
   const session = new FakeSessionBackend();
@@ -166,6 +172,17 @@ describe('response mapping', () => {
     expect(failure(result)).toBe('securityCheck');
     expect(t.session.hydrated).toEqual([]);
   });
+});
+
+test('an answer that does not name the account opens nothing', async () => {
+  for (const access_token of [undefined, 'unreadable', jwt({})]) {
+    const t = build({
+      [PASSWORD_LOGIN_PATH]: () =>
+        json({ session: { refresh_token: 'synthetic-refresh', access_token } }),
+    });
+    expect(failure(await t.auth.passwordLogin(email, 'pw'))).toBe('unknown');
+    expect(t.session.hydrated).toEqual([]);
+  }
 });
 
 describe('second step', () => {

@@ -27,6 +27,9 @@ export function boundedFetch(fetcher: Fetch): typeof fetch {
 /**
  * Sends one request and reads its whole body within the timeout. Cookies are
  * never sent or stored: the platform rejects native requests that carry them.
+ * A redirect fails, so a password or token never follows one. Answers belong to
+ * one account and are never cached: Android obeys the header, and iOS needs
+ * plugins/with-uncached-requests.js as well.
  */
 export async function send(
   fetcher: Fetch,
@@ -35,10 +38,14 @@ export async function send(
 ): Promise<RawResponse> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const headers = new Headers(init.headers);
+  headers.set('Cache-Control', 'no-cache, no-store');
   try {
     const response = await fetcher(url, {
       ...init,
+      headers,
       credentials: 'omit',
+      redirect: 'error',
       signal: abort.signal,
     });
     return {

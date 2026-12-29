@@ -19,8 +19,8 @@ const isBox = (entry: File | Directory) =>
 
 /**
  * Whether the Flutter app left stored entries on this device. It only looks at
- * names and sizes. A folder that cannot be read counts as kept data, so the
- * warning not to uninstall is never missing by mistake.
+ * names and sizes. A folder that is there but cannot be listed counts as kept
+ * data, so the warning not to uninstall is not missing by mistake.
  */
 export function hasKeptFlutterData(
   folders: () => Directory[] = flutterFolders

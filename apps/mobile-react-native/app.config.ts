@@ -76,6 +76,7 @@ const config: ExpoConfig = {
     'expo-status-bar',
     './plugins/with-unsigned-release.js',
     './plugins/with-ios-scene.js',
+    './plugins/with-uncached-requests.js',
     './plugins/with-no-backup.js',
   ],
   // Public client values only. distribution/check-embedded-config.js compares
