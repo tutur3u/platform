@@ -53,6 +53,7 @@
   "desktop-nightly-without-copy.yaml": ["always"],
   "desktop-public-check.yaml": ["always"],
   "desktop-public-update.yaml": ["always"],
+  "desktop-stable-one-off.yaml": ["always"],
   "desktop-staged-cleanup.yaml": ["always"],
   "desktop-store-draft.yaml": ["always"],
   "desktop-windows-diagnostic.yaml": ["path-filters"],
