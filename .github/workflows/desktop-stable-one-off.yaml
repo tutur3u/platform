@@ -1,0 +1,597 @@
+name: Release Tuturuuu Stable 1.1.0
+run-name: stable-one-off ${{ inputs.version }} ${{ inputs.build }} ${{ inputs.claim_id }} ${{ inputs.source_sha }}
+
+# Builds, signs and tries Tuturuuu 1.1.0 for everybody, by hand and only until
+# the limits in contract.mjs: one for everything up to the sealed files, one for
+# their checks and one for the receipt. Only the deletion of files may run later.
+# The gate always runs from the commit that started the run. The tools come from expected_sha and the app from source_sha, both commits
+# of main that passed the four gates. The same source is signed once more as a
+# private successor, which shows that 1.1.0 can update itself and is deleted
+# afterwards. The repository is public, so an app leaves a Mac only encrypted.
+# Nothing is published here, and nobody is offered an update.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full SHA of the commit on main whose tools build and sign
+        required: true
+        type: string
+      source_sha:
+        description: Full SHA of the reviewed commit on main that the app is built from
+        required: true
+        type: string
+      version:
+        description: Always 1.1.0
+        required: true
+        type: string
+      build:
+        description: Always 10100
+        required: true
+        type: string
+      approval_id:
+        description: SHA-256 of the exact RELEASE_ONE_OFF in desktop-stable-approval
+        required: true
+        type: string
+      claim_id:
+        description: Claim of this one run, never used before
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-stable-one-off
+  cancel-in-progress: false
+
+env:
+  RELEASE_CHANNEL: stable
+  RELEASE_EXPECTED_SHA: ${{ inputs.expected_sha }}
+  RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
+  RELEASE_VERSION: ${{ inputs.version }}
+  RELEASE_BUILD: ${{ inputs.build }}
+  RELEASE_APPROVAL_ID: ${{ inputs.approval_id }}
+  RELEASE_CLAIM_ID: ${{ inputs.claim_id }}
+
+jobs:
+  # Without a condition, so that a wrong start is red and not only skipped.
+  admit:
+    name: Admit this run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Only the first try by hand on protected main
+        env:
+          ALLOWED: ${{ github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1 && github.actor == 'vhpx' && github.triggering_actor == 'vhpx' }}
+        run: test "$ALLOWED" = true
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the claim, the time and the two commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node main/scripts/desktop-stable/one-off.mjs admit
+          for commit in "$RELEASE_SOURCE_SHA" "$RELEASE_EXPECTED_SHA"; do
+            node main/scripts/desktop-stable/pinned-source.mjs --app desktop --source "$commit" --dispatch "$GITHUB_SHA"
+          done
+
+  approve:
+    name: Find the approval
+    needs: admit
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      # Later jobs compare it with approval_id again. It is no secret.
+      text: ${{ steps.approve.outputs.text }}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Compare the request with the approval
+        id: approve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ vars.RELEASE_ONE_OFF }}
+        run: node main/scripts/desktop-stable/one-off.mjs approve
+
+  build:
+    name: Build without credentials
+    needs: [admit, approve]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    strategy:
+      matrix:
+        part: [release, successor]
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      RELEASE_PART: ${{ matrix.part }}
+    outputs:
+      release: ${{ steps.pack.outputs.release }}
+      successor: ${{ steps.pack.outputs.successor }}
+      # Each part names its own file, and the other one stays empty.
+      release_id: ${{ matrix.part == 'release' && steps.keep.outputs.artifact-id || '' }}
+      successor_id: ${{ matrix.part == 'successor' && steps.keep.outputs.artifact-id || '' }}
+    steps:
+      - name: Read the admitted tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          path: tools
+          persist-credentials: false
+      - name: Read the reviewed app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Test the release scripts and make the public app
+        run: |
+          set -euo pipefail
+          test "$(git -C tools rev-parse HEAD)" = "$RELEASE_EXPECTED_SHA"
+          test "$(git -C source rev-parse HEAD)" = "$RELEASE_SOURCE_SHA"
+          node tools/scripts/desktop-stable/transport.mjs ready
+          node --test tools/scripts/desktop-stable/*.test.mjs
+          node tools/scripts/desktop-stable/make.mjs source "$RUNNER_TEMP/stable"
+      - name: Fetch the pinned Bun and Electron
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          mkdir electron-dist
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip
+          fetch electron-dist/electron-v45.8.2-darwin-arm64.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip
+          shasum -a 256 -c - <<'SUMS'
+          f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67  bun.zip
+          4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-dist/electron-v45.8.2-darwin-arm64.zip
+          SUMS
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Test the app and its pages and package them unsigned
+        working-directory: ${{ runner.temp }}/stable/apps/desktop/app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.5.0
+          test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
+          bun install --frozen-lockfile --ignore-scripts
+          (cd pages && bun install --frozen-lockfile --ignore-scripts && bun run verify)
+          bun run verify
+          node "$GITHUB_WORKSPACE/tools/scripts/desktop-stable/news.mjs" "$RUNNER_TEMP/stable"
+          bun run build
+          bun run build:pages
+          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
+      - name: Read the unsigned app and pack it
+        id: pack
+        run: node tools/scripts/desktop-stable/pack.mjs "$RUNNER_TEMP/stable/apps/desktop/app/release/mac-arm64/Tuturuuu.app"
+      - name: Encrypt it for the signing job
+        run: |
+          set -euo pipefail
+          node tools/scripts/desktop-canary/ci-transport.mjs tool
+          node tools/scripts/desktop-canary/ci-transport.mjs unsigned
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: keep
+        with:
+          name: stable-unsigned-${{ matrix.part }}-${{ github.run_id }}
+          path: unsigned.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Reads the approval as it is now, not as it was at the start of the run.
+  confirm:
+    name: Confirm the approval before the signing
+    needs: [admit, approve, build]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read the approval once more
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ vars.RELEASE_ONE_OFF }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck make
+
+  sign:
+    name: Sign and notarize
+    needs: [admit, approve, build, confirm]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-beta
+    strategy:
+      matrix:
+        part: [release, successor]
+    runs-on: macos-15
+    timeout-minutes: 45
+    # Runs only repository scripts: no package install and no dependency code.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      release_tar: ${{ steps.seal.outputs.release_tar }}
+      release_sealed: ${{ steps.seal.outputs.release_sealed }}
+      successor_tar: ${{ steps.seal.outputs.successor_tar }}
+      successor_sealed: ${{ steps.seal.outputs.successor_sealed }}
+      release_id: ${{ matrix.part == 'release' && steps.keep.outputs.artifact-id || '' }}
+      successor_id: ${{ matrix.part == 'successor' && steps.keep.outputs.artifact-id || '' }}
+    env:
+      RELEASE_PART: ${{ matrix.part }}
+      BUNDLE_SHA256: ${{ needs.build.outputs[matrix.part] }}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check everything again before the first secret
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck make
+      - name: Read the admitted tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-unsigned-${{ matrix.part }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming
+      - name: Get the pinned age
+        run: node tools/scripts/desktop-canary/ci-transport.mjs tool
+      - name: Fetch the encrypted engine of Lumen
+        env:
+          STABLE_ENGINE_URL: ${{ secrets.STABLE_ENGINE_URL }}
+        run: node tools/scripts/desktop-stable/transport.mjs engine
+      - name: Open the app and the engine
+        env:
+          CANARY_SIGNING_AGE_KEY: ${{ secrets.CANARY_SIGNING_AGE_KEY }}
+        run: node tools/scripts/desktop-stable/transport.mjs open-unsigned
+      - name: Put the engine into the app and read all of it
+        run: node tools/scripts/desktop-stable/sign.mjs whole
+      - name: Check everything again before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: |
+          set -euo pipefail
+          for commit in "$RELEASE_SOURCE_SHA" "$RELEASE_EXPECTED_SHA"; do
+            node main/scripts/desktop-stable/pinned-source.mjs --app desktop --source "$commit" --dispatch "$GITHUB_SHA"
+          done
+          node main/scripts/desktop-stable/one-off.mjs recheck make
+      - name: Sign, notarize and write the release files
+        env:
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+          MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
+          MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
+        run: node main/scripts/desktop-stable/one-off.mjs run make -- node tools/scripts/desktop-stable/sign.mjs sign
+      - name: Keep nothing that was finished too late
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck make
+      - name: Encrypt the release files
+        id: seal
+        env:
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run make -- node tools/scripts/desktop-stable/transport.mjs seal
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: keep
+        with:
+          name: stable-candidate-${{ matrix.part }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/sealed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ matrix.part == 'release' && 14 || 1 }}
+      # A file that arrived too late fails this job, and then nobody opens it.
+      - name: The sealed files arrived in time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck make
+
+  permit:
+    name: Confirm the approval before the checks
+    needs: [admit, approve, build, confirm, sign]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read the approval once more
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ vars.RELEASE_ONE_OFF }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck try
+
+  # Each older version on a Mac of its own, which is thrown away afterwards.
+  upgrade:
+    name: From ${{ matrix.from }} to the next version
+    needs: [admit, approve, build, confirm, sign, permit]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.run_attempt == 1
+    environment: desktop-stable-check
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ['1.0.0', '1.0.3', '1.1.0']
+    runs-on: macos-26
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RELEASE_PART: release
+      UPDATE_FROM: ${{ matrix.from }}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check everything again before the first secret
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck try
+      - name: Read the admitted tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          path: tools
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stable-candidate-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.from == '1.1.0'
+        with:
+          name: stable-candidate-successor-${{ github.run_id }}
+          path: ${{ runner.temp }}/incoming/successor
+      - name: Get the pinned age
+        run: node tools/scripts/desktop-canary/ci-transport.mjs tool
+      # Only these two steps have the key. The gate hands it on to age and tar.
+      - name: Open the release files
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          RELEASE_TAR_SHA256: ${{ needs.sign.outputs.release_tar }}
+          RELEASE_SEALED_SHA256: ${{ needs.sign.outputs.release_sealed }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-release
+      - name: Open the private successor
+        if: matrix.from == '1.1.0'
+        env:
+          STABLE_CHECK_AGE_KEY: ${{ secrets.STABLE_CHECK_AGE_KEY }}
+          SUCCESSOR_TAR_SHA256: ${{ needs.sign.outputs.successor_tar }}
+          SUCCESSOR_SEALED_SHA256: ${{ needs.sign.outputs.successor_sealed }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/transport.mjs open-successor
+      - name: Fetch the public version
+        if: matrix.from != '1.1.0'
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/older"
+          curl -qfsS --proto '=https' --retry 2 --max-time 300 \
+            -o "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" \
+            "https://tuturuuu.com/desktop/download/$UPDATE_FROM/Tuturuuu-macos-arm64.zip"
+      - name: Build the helper that reads and presses
+        run: node tools/scripts/desktop-canary/signed-use/open.mjs hands
+      - name: Read the signed files
+        env:
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/use.mjs check
+      - name: Put the next version in its place
+        timeout-minutes: 28
+        env:
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/use.mjs upgrade
+      - name: This Mac is as before
+        if: always()
+        timeout-minutes: 2
+        run: node tools/scripts/desktop-stable/address.mjs down
+      - name: Start without a network
+        timeout-minutes: 7
+        env:
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/use.mjs offline
+      - name: Network is back
+        id: network
+        if: always()
+        timeout-minutes: 3
+        run: node tools/scripts/desktop-canary/signed-use/end.mjs network
+      - name: Go back to the public version
+        if: matrix.from != '1.1.0'
+        timeout-minutes: 10
+        env:
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs run try -- node tools/scripts/desktop-stable/use.mjs back
+      - name: Lock the pictures
+        id: seal
+        if: always() && steps.network.outcome == 'success'
+        run: node tools/scripts/desktop-stable/transport.mjs pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.seal.outcome == 'success'
+        with:
+          name: stable-pictures-${{ matrix.from }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pictures.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      # Green only if all of it was over in time.
+      - name: The checks ended in time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+        run: node main/scripts/desktop-stable/one-off.mjs recheck try
+
+  # Always runs, so a skipped job can't leave a green run behind.
+  receipt:
+    name: Write the receipt
+    needs: [admit, approve, build, confirm, sign, permit, upgrade]
+    if: always()
+    environment: desktop-stable-approval
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      receipt_id: ${{ steps.keep.outputs.artifact-id }}
+    env:
+      JOB_RESULTS: >-
+        {"admit":"${{ needs.admit.result }}","approve":"${{ needs.approve.result }}","build":"${{ needs.build.result }}","confirm":"${{ needs.confirm.result }}","sign":"${{ needs.sign.result }}","permit":"${{ needs.permit.result }}","upgrade":"${{ needs.upgrade.result }}"}
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # Before anything of expected_sha, which nobody may have accepted.
+      - name: Every job passed and the approval still holds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ vars.RELEASE_ONE_OFF }}
+        run: node main/scripts/desktop-stable/one-off.mjs finish
+      - name: Read the admitted tools
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.expected_sha }}
+          path: tools
+          persist-credentials: false
+      - name: Write what was made and checked
+        env:
+          RELEASE_TAR_SHA256: ${{ needs.sign.outputs.release_tar }}
+          RELEASE_SEALED_SHA256: ${{ needs.sign.outputs.release_sealed }}
+          SUCCESSOR_TAR_SHA256: ${{ needs.sign.outputs.successor_tar }}
+          SUCCESSOR_SEALED_SHA256: ${{ needs.sign.outputs.successor_sealed }}
+        run: node tools/scripts/desktop-stable/receipt.mjs stable-receipt.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: keep
+        with:
+          name: stable-receipt-${{ github.run_id }}
+          path: stable-receipt.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: The receipt was in time
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ONE_OFF: ${{ vars.RELEASE_ONE_OFF }}
+        run: node main/scripts/desktop-stable/one-off.mjs finish
+
+  # Also after a failure, a limit or a cancelled job, but only for a run that was
+  # accepted and has begun to make files. It may be started again on its own.
+  forget:
+    name: Delete the private files
+    needs: [admit, approve, build, confirm, sign, permit, upgrade, receipt]
+    if: always() && github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && needs.admit.result == 'success' && needs.approve.result == 'success' && needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Only to delete the files of this run.
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      # Decides from the commit that started the run, never from an input.
+      - name: Read the gate from main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: main
+          sparse-checkout: scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Delete them and look at each one again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_RESULTS: >-
+            {"admit":"${{ needs.admit.result }}","approve":"${{ needs.approve.result }}","build":"${{ needs.build.result }}","confirm":"${{ needs.confirm.result }}","sign":"${{ needs.sign.result }}","permit":"${{ needs.permit.result }}","upgrade":"${{ needs.upgrade.result }}","receipt":"${{ needs.receipt.result }}"}
+          RELEASE_ONE_OFF: ${{ needs.approve.outputs.text }}
+          ARTIFACT_IDS: >-
+            {"stable-unsigned-release-${{ github.run_id }}":"${{ needs.build.outputs.release_id }}","stable-unsigned-successor-${{ github.run_id }}":"${{ needs.build.outputs.successor_id }}","stable-candidate-release-${{ github.run_id }}":"${{ needs.sign.outputs.release_id }}","stable-candidate-successor-${{ github.run_id }}":"${{ needs.sign.outputs.successor_id }}","stable-receipt-${{ github.run_id }}":"${{ needs.receipt.outputs.receipt_id }}"}
+        run: node main/scripts/desktop-stable/cleanup.mjs

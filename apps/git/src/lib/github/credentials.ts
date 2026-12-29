@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { createPrivateKey } from 'node:crypto';
 import { createAppAuth } from '@octokit/auth-app';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
@@ -12,14 +13,16 @@ import {
 import { GitHubMirrorError } from './errors';
 import { privateDb } from './private-db';
 
+// GitHub's own names for the permissions of an installation token. It refuses a
+// token request that names any other.
 export const GIT_APP_PERMISSIONS = {
   actions: 'read',
   checks: 'read',
-  commit_statuses: 'read',
   contents: 'read',
   issues: 'read',
   metadata: 'read',
   pull_requests: 'read',
+  statuses: 'read',
 } as const;
 
 type GitAppConfigurationRow = {
@@ -47,22 +50,23 @@ export type GitAppConfigurationStatus = {
 
 const tokenCache = new Map<number, { expiresAt: number; token: string }>();
 
+/**
+ * GitHub hands out PKCS#1 keys, while the Worker's WebCrypto signs only with
+ * PKCS#8. Convert a key when it is saved and again when it is used, so a key
+ * stored before this rule works too.
+ */
 export function normalizePrivateKey(value: string) {
-  const normalized = value.trim().replace(/\\n/gu, '\n');
-
-  if (
-    !normalized.includes('BEGIN') ||
-    !normalized.includes('PRIVATE KEY') ||
-    !normalized.includes('END')
-  ) {
+  try {
+    const key = createPrivateKey(value.trim().replace(/\\n/gu, '\n'));
+    if (key.asymmetricKeyType !== 'rsa') throw new Error('Not an RSA key');
+    return key.export({ format: 'pem', type: 'pkcs8' }).toString();
+  } catch {
     throw new GitHubMirrorError(
       'GitHub App private key is invalid',
       400,
       'invalid_private_key'
     );
   }
-
-  return normalized.endsWith('\n') ? normalized : `${normalized}\n`;
 }
 
 async function loadConfigurationRow() {
@@ -196,7 +200,9 @@ export async function updateGitAppValidation({
 
 async function decryptPrivateKey(row: GitAppConfigurationRow) {
   const dataKey = await decryptGitDataKey(row.data_key_ciphertext);
-  return decryptGitSecret(row.private_key_encrypted, dataKey);
+  return normalizePrivateKey(
+    decryptGitSecret(row.private_key_encrypted, dataKey)
+  );
 }
 
 export async function getInstallationToken(repositoryId: number) {
