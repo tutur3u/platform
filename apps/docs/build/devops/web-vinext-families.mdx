@@ -185,8 +185,10 @@ rejects an upload whose source maps exceed 60 MiB (error 10021), and the
 Use the same product SHA and seal run ID for publication. The independent
 publisher compares the workflow and product identities in every seal and
 the receipt, then checks the release tooling hash against its own checkout.
-A missing or different hash requires a fresh build. Keep the product SHA
-fixed when main advances. A different product commit needs its own checks.
+If only main advances, keep the qualified product SHA and seal. A missing
+or different tooling hash requires a fresh build. After a failed publication,
+use a new qualified product commit for that rebuild. Recovery accepts only
+one seal run per product commit. See the [retry instructions](./github-actions-runbook#trusted-local-build-with-hosted-publication).
 
 The protected publish job holds the exclusive Web claim. Before upload it
 checks the receipt bytes and each distinct live predecessor. Identical

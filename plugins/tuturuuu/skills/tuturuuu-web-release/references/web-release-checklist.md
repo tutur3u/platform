@@ -14,7 +14,9 @@ does not authorize promotion.
 
 Dispatch from main with the reviewed product commit in `source_sha`. Keep
 the build run ID, product SHA and workflow SHA distinct. Match the attested
-tooling hash before publication. Rebuild on missing or changed tooling.
+tooling hash before publication. Retry a failed publication with the same
+seal. If tooling is missing or changed, rebuild. After a failed publication,
+choose a new qualified product commit for that rebuild.
 Verify canonical responses and provider readback for every selected family.
 See [independent release checks](../../../../../apps/docs/build/devops/web-vinext-families.mdx#independent-release-checks).
 

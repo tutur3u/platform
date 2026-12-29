@@ -517,7 +517,7 @@ both captured versions together when the room protocol changed between them.
 
 ### Independent Web and hosted satellite releases
 
-Use the current protected `main` tip and pass the same full SHA as
+For hosted satellites, use the protected `main` tip and pass its full SHA as
 `source_sha` with `release=true`. The publish workflows refuse a different
 dispatch SHA and stop if the branch advances before a provider write.
 Security Checks must pass on the selected SHA. Shared test, type-check and
@@ -527,10 +527,12 @@ Test must pass on the selected SHA whenever Vitest setup dependencies
 cannot be resolved statically.
 
 - For a Web Vinext family, dispatch `web-vinext-families-build.yaml` on
-  `main` with `sha` set to the current `main` tip and the desired
-  `families`; the workflow refuses any other `sha`. Use the successful seal run
-  ID and the same explicit family list in
-  `web-vinext-families-publish.yaml`. The publisher verifies the sealed
+  `main` with the reviewed product commit in `source_sha` and the desired
+  `families`. The product may be a qualified first-parent ancestor of the
+  workflow commit. Main may advance if the source still qualifies and
+  the release tooling matches. Dispatch `web-vinext-families-publish.yaml`
+  with `release=true`, the same `source_sha` and family list, and the
+  successful build's `seal_run_id`. The publisher verifies the sealed
   artifact, stages it, and verifies public build identity and traffic
   after activation. Use its receipt to identify the prior Worker version.
 - For Chat, CMS, Pay, Forms or Inventory, dispatch
@@ -681,7 +683,9 @@ commit. The hosted publisher verifies the tooling digest. A moving main
 must retain the selected source and pass fresh checks. Publication verifies
 the serving version and live source.
 
-After a failed publication, reuse the same sealed build for a retry.
+After a failed publication, retry the publish workflow directly with the
+original `source_sha` and `seal_run_id`. Running `bun deploy:local` again
+would start a new hosted build.
 Recovery accepts only one seal run per product commit. If tooling changes,
 select a new qualified product commit and build it before retrying. Stop if
 two failed runs already have different seals for the same commit. Preserve
