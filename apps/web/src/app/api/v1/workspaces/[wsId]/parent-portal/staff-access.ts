@@ -73,6 +73,7 @@ export async function staffPortalAccess(
 /** Whether all of these belong to the classes staff may share for. */
 export async function isWithinClasses(
   rpc: StaffRpc,
+  actor: string,
   base: { p_partner: string; p_ws_id: string },
   groupIds: string[] | null,
   verificationId: string | undefined,
@@ -84,6 +85,7 @@ export async function isWithinClasses(
   const allowedKinds = PORTAL_KINDS.filter((kind) => canShare[kind]);
   const { data, error } = await rpc('staff_parent_portal_within', {
     ...base,
+    p_actor: actor,
     p_verification_id: verificationId,
     p_items: items.map((item) =>
       'releaseId' in item ? { releaseId: item.releaseId, allowedKinds } : item

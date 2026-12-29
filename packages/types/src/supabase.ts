@@ -20796,6 +20796,7 @@ export type Database = {
       parent_portal_releases: {
         Row: {
           attempt_id: string | null;
+          daily_withdrawal: string | null;
           id: string;
           invoice_id: string | null;
           metric_id: string | null;
@@ -20812,6 +20813,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           attempt_id?: string | null;
+          daily_withdrawal?: string | null;
           id?: string;
           invoice_id?: string | null;
           metric_id?: string | null;
@@ -20827,6 +20829,7 @@ export type Database = {
         };
         Update: {
           attempt_id?: string | null;
+          daily_withdrawal?: string | null;
           id?: string;
           invoice_id?: string | null;
           metric_id?: string | null;
@@ -37610,6 +37613,16 @@ export type Database = {
         Args: { p_label: string };
         Returns: boolean;
       };
+      parent_portal_items_in_groups: {
+        Args: {
+          p_group_ids: string[];
+          p_items: Json;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: boolean;
+      };
       parent_portal_learning_sha256: {
         Args: { p_grade: string; p_title: string };
         Returns: string;
@@ -40006,6 +40019,7 @@ export type Database = {
       };
       staff_parent_portal_within: {
         Args: {
+          p_actor: string;
           p_group_ids: string[];
           p_items: Json;
           p_partner: string;

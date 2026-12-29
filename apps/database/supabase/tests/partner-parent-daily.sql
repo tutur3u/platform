@@ -49,12 +49,14 @@ from (values ('anon'), ('authenticated')) roles(r) cross join (values
   ('private.parent_portal_daily(uuid,uuid)'),
   ('private.read_partner_parent_daily(text,uuid,uuid)'),
   ('private.staff_parent_portal_daily(text,uuid,uuid,uuid,uuid,uuid[])'),
-  ('private.staff_parent_portal_within(text,uuid,uuid,jsonb,uuid[])'),
+  ('private.staff_parent_portal_within(text,uuid,uuid,jsonb,uuid[],uuid)'),
   ('private.staff_parent_portal_targets(text,uuid,jsonb,uuid,uuid[],boolean,boolean)'),
   ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[],uuid)')) fns(f);
 select is(has_function_privilege('service_role', f, 'execute'), callable, 'service role and ' || f)
 from (values
   ('private.parent_portal_daily(uuid,uuid)', false),
+  ('private.parent_portal_items_in_groups(text,uuid,uuid,jsonb,uuid[])',false),
+  ('private.staff_parent_portal_within(text,uuid,uuid,jsonb,uuid[],uuid)',true),
   ('private.read_partner_parent_daily(text,uuid,uuid)', true),
   ('private.staff_parent_portal_targets(text,uuid,jsonb,uuid,uuid[],boolean,boolean)', true)) fns(f, callable);
 
@@ -147,7 +149,7 @@ select is(pg_temp.state(x.item), x.expected, x.label) from (values
     '[null, "new"]', 'an older monthly report can still be chosen')) x(item, expected, label);
 select is((select count(*) from pg_temp.targets(jsonb_build_array(pg_temp.daily(60)), array[pg_temp.pid(51)])),
   0::bigint, 'staff of another class get no answer');
-select is(private.staff_parent_portal_within('easy', pg_temp.pid(10), pg_temp.fam(31), items, array[pg_temp.pid(g)]),
+select is(private.staff_parent_portal_within('easy', pg_temp.pid(10), pg_temp.fam(31), items, array[pg_temp.pid(g)],pg_temp.pid(1)),
   expected, label) from (values
   (jsonb_build_array(pg_temp.daily(60) - 'contactId'), 50, true, 'a post belongs to its class'),
   (jsonb_build_array(pg_temp.daily(60) - 'contactId'), 51, false, 'and to no other'),
@@ -166,6 +168,8 @@ select ok(not exists (select from jsonb_array_elements(private.staff_parent_port
 
 -- The reports page sends what its status answer covers, and nothing newer.
 savepoint sending;
+update private.external_user_monthly_reports set period_start=current_date-3,period_end=current_date
+where id=pg_temp.pid(70);
 create function pg_temp.both() returns jsonb language sql stable as $$
   select jsonb_build_array(pg_temp.daily(60),
     jsonb_build_object('kind', 'report', 'id', pg_temp.pid(70), 'contactId', pg_temp.pid(14)))
@@ -186,7 +190,28 @@ select isnt((select jsonb_agg(i -> 'digest' order by i ->> 'id') from pg_temp.ta
   (select jsonb_agg(i -> 'digest' order by i ->> 'id') from seen, jsonb_array_elements(items) i),
   'the digest covers what each family has');
 select throws_ok($$select pg_temp.send(items) from seen$$, '40001', null, 'an answer from before a send is refused');
+-- This monthly report was actually sent before the withdrawal.
+create function pg_temp.sent_month() returns jsonb language sql stable as $$
+  select private.parent_portal_visible_records(s.records,pg_temp.fam(31),false)
+  from private.parent_portal_report_records s join private.parent_portal_releases r on r.id=s.release_id
+  where r.report_id=pg_temp.pid(70) and r.verification_id=pg_temp.fam(31)
+$$;
+select ok(pg_temp.sent_month()::text like '%Asked good questions%', 'approved feedback in sent month');
+select private.staff_parent_portal_revoke_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+  (select id from private.parent_portal_releases where post_id=pg_temp.pid(60)),pg_temp.pid(1));
+select ok(pg_temp.sent_month()::text not like '%Asked good questions%', 'withdrawal hides prior feedback');
+update private.user_group_post_checks set notes='Corrected note'
+where post_id=pg_temp.pid(60) and user_id=pg_temp.pid(14);
+select is(pg_temp.publish(array[60]),1,'publish the corrected daily separately');
+select is(pg_temp.read() #>> '{0,lesson,feedback}','Corrected note','daily read shows the correction');
+select ok(pg_temp.sent_month()::text not like '%Asked good questions%' and
+  pg_temp.sent_month()::text not like '%Corrected note%', 'resend cannot restore or modify the sent month');
+select ok(private.parent_portal_visible_records(private.parent_portal_build_report_records(
+  pg_temp.pid(70),pg_temp.fam(31)),pg_temp.fam(31),false)::text like '%Corrected note%',
+  'a new month may include the newly approved feedback');
 rollback to savepoint sending;
+update private.external_user_monthly_reports set period_start=current_date-3,period_end=current_date
+where id=pg_temp.pid(70);
 select is(pg_temp.publish(array[60, 70]), 2, 'a daily and a monthly report go out together');
 select is(pg_temp.publish(array[60, 70]), 0, 'sending again changes nothing');
 select is(pg_temp.read() -> 0 -> 'lesson', jsonb_build_object('date',
@@ -197,14 +222,14 @@ select is(pg_temp.read() -> 0 -> 'lesson', jsonb_build_object('date',
   'the parent reads the post, the note and the homework, without marks');
 select is(private.staff_parent_portal_within('easy', pg_temp.pid(10), pg_temp.fam(31),
   jsonb_build_array(jsonb_build_object('releaseId', r.id, 'allowedKinds', array[kind])),
-  array[pg_temp.pid(50)]), kind = 'daily', 'withdrawal needs the actual release kind ' || kind)
+  array[pg_temp.pid(50)],pg_temp.pid(1)), kind = 'daily', 'withdrawal needs the actual release kind ' || kind)
 from private.parent_portal_releases r cross join (values ('daily'), ('report')) kinds(kind)
 where r.post_id = pg_temp.pid(60) and r.verification_id = pg_temp.fam(31);
 savepoint deleted_check;
 delete from private.user_group_post_checks where post_id = pg_temp.pid(60) and user_id = pg_temp.pid(14);
 select ok(private.staff_parent_portal_within('easy',pg_temp.pid(10),pg_temp.fam(31),
   jsonb_build_array(jsonb_build_object('releaseId',r.id,'allowedKinds',array['daily'])),
-  array[pg_temp.pid(50)]),'a deleted check does not prevent withdrawal')
+  array[pg_temp.pid(50)],pg_temp.pid(1)),'a deleted check does not prevent withdrawal')
 from private.parent_portal_releases r where r.post_id = pg_temp.pid(60) and r.verification_id = pg_temp.fam(31);
 rollback to savepoint deleted_check;
 savepoint withdrawn_copy;

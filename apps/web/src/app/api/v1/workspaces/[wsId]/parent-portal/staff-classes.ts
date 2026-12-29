@@ -275,6 +275,7 @@ export async function handleStaffClasses(
           if (
             !(await isWithinClasses(
               rpc,
+              user.id,
               base,
               groupIds,
               verificationId,
@@ -331,6 +332,7 @@ export async function handleStaffClasses(
           if (
             !(await isWithinClasses(
               rpc,
+              user.id,
               base,
               groupIds,
               verificationId,

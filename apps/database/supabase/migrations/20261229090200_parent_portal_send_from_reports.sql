@@ -175,7 +175,9 @@ as $$
         'feedback', l.feedback, 'homework', l.homework,
         'homeworkCompleted', case when l.homework = '[]'::jsonb then l.homework_completed end)
         || coalesce((select jsonb_build_object('postIds', jsonb_agg(
-            jsonb_build_object('id', p.id, 'checked', p.checked) order by p.id))
+            jsonb_build_object('id', p.id, 'checked', p.checked,
+              'withdrawal', (select r.daily_withdrawal from private.parent_portal_releases r
+                where r.verification_id = p_verification_id and r.post_id = p.id)) order by p.id))
           from posts p where p.day = l.day and p.session_id is not distinct from l.session_id
           having count(*) > 0), '{}'::jsonb)
         order by l.day, l.starts_at, l.session_id)
@@ -247,7 +249,8 @@ as $$
         ) or exists (
           select 1 from private.parent_portal_releases r
           where r.verification_id = p_verification_id and r.post_id = (src.post ->> 'id')::uuid
-            and r.revoked_at is not null
+            and (r.revoked_at is not null
+              or r.daily_withdrawal::text is distinct from src.post ->> 'withdrawal')
         )
       )
     ), '[]'::jsonb), false) as body
@@ -467,8 +470,8 @@ begin
       where case i.kind when 'invoice' then p_include_invoices
           when 'report' then p_include_reports when 'daily' then p_include_daily
           else p_include_scores end
-        and (p_group_id = any(owner.groups) or not owner.groups && f.groups)
-        and (p_group_ids is null or owner.groups && p_group_ids)
+        and (p_group_id = any(owner.groups)
+          or (p_group_ids is null and not owner.groups && f.groups))
     ) found on true
     left join lateral (
       select jsonb_agg(jsonb_build_object('kind', w.kind, 'id', w.id, 'title', w.title,
@@ -525,7 +528,7 @@ begin
       case when p_include_scores then 'metric' end, case when p_include_posts then 'posts' end,
       case when p_include_attendance then 'attendance' end],null),p_group_ids);
   end if;
-  if p_group_ids is not null and not private.staff_parent_portal_within(
+  if p_group_ids is not null and not private.parent_portal_items_in_groups(
     p_partner,p_ws_id,p_verification_id,
     jsonb_build_array(jsonb_build_object('kind','report','id',p_report_id)),p_group_ids) then
     raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
@@ -555,7 +558,7 @@ begin
       'reports', coalesce((
         select jsonb_agg(jsonb_build_object('id', x.report -> 'id', 'className', x.report -> 'className',
           'periodStart', x.report -> 'periodStart', 'periodEnd', x.report -> 'periodEnd',
-          'score', x.report -> 'score') order by x.ord)
+          'score', case when p_include_scores then x.report -> 'score' end) order by x.ord)
         from private.parent_portal_verifications v
         cross join lateral jsonb_array_elements(private.read_partner_parent_reports(
           p_partner, v.parent_id, v.id) -> 'reports') with ordinality x(report, ord)
@@ -586,7 +589,7 @@ declare
   lesson jsonb;
 begin
   p_group_ids := private.parent_portal_staff_groups(p_ws_id,p_actor,array['daily'],p_group_ids);
-  if p_group_ids is not null and not private.staff_parent_portal_within(
+  if p_group_ids is not null and not private.parent_portal_items_in_groups(
     p_partner,p_ws_id,p_verification_id,
     jsonb_build_array(jsonb_build_object('kind','daily','id',p_post_id)),p_group_ids) then
     raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
@@ -608,7 +611,8 @@ grant execute on function private.staff_parent_portal_daily(text, uuid, uuid, uu
 
 -- Whether every item, or every release, belongs to a class in `p_group_ids`,
 -- for staff who may only share within their own classes.
-create function private.staff_parent_portal_within(
+-- tuturuuu: no-grant (internal)
+create function private.parent_portal_items_in_groups(
   p_partner text, p_ws_id uuid, p_verification_id uuid, p_items jsonb, p_group_ids uuid[]
 ) returns boolean
 language sql stable security definer
@@ -626,7 +630,7 @@ as $$
   from private.parent_portal_verifications v
   cross join lateral jsonb_array_elements(p_items) it(value)
   left join private.parent_portal_releases r
-    on r.id = (it.value ->> 'releaseId')::uuid and r.verification_id = v.id
+    on r.id = (it.value ->> 'releaseId')::uuid and r.verification_id = v.id and r.revoked_at is null
   cross join lateral (select case when r.id is null then it.value ->> 'kind'
       when r.report_id is not null then 'report' when r.attempt_id is not null then 'attempt'
       when r.metric_id is not null then 'metric' when r.post_id is not null then 'daily'
@@ -651,10 +655,40 @@ as $$
   where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
     and v.revoked_at is null;
 $$;
-revoke all on function private.staff_parent_portal_within(text, uuid, uuid, jsonb, uuid[])
+revoke all on function private.parent_portal_items_in_groups(text, uuid, uuid, jsonb, uuid[])
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_within(text,uuid,uuid,jsonb,uuid[]) review=service-role-parent-portal-staff-preview
-grant execute on function private.staff_parent_portal_within(text, uuid, uuid, jsonb, uuid[]) to service_role;
+-- Resolve the live assignment before reading family or release state.
+-- The supplied groups and allowed kinds only narrow database authority.
+create function private.staff_parent_portal_within(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_items jsonb, p_group_ids uuid[], p_actor uuid
+) returns boolean
+language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  scope uuid[];
+  kinds text[];
+begin
+  scope := private.parent_portal_staff_groups(p_ws_id,p_actor,'{}',p_group_ids);
+  if cardinality(scope) = 0 or jsonb_typeof(p_items) is distinct from 'array' then
+    return false;
+  end if;
+  select array_agg(distinct case when it ? 'releaseId' then
+    case when r.report_id is not null then 'report' when r.post_id is not null then 'daily'
+      when r.metric_id is not null then 'metric' when r.attempt_id is not null then 'attempt'
+      when r.invoice_id is not null then 'invoice' end
+    else it ->> 'kind' end) into kinds
+  from jsonb_array_elements(p_items) it
+  left join private.parent_portal_releases r on r.id = (it ->> 'releaseId')::uuid
+    and r.verification_id = p_verification_id and r.revoked_at is null;
+  scope := private.parent_portal_staff_groups(p_ws_id,p_actor,kinds,scope);
+  return private.parent_portal_items_in_groups(p_partner,p_ws_id,p_verification_id,p_items,scope);
+exception when insufficient_privilege then
+  return false;
+end;
+$$;
+revoke all on function private.staff_parent_portal_within(text,uuid,uuid,jsonb,uuid[],uuid)
+  from public, anon, authenticated, service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_within(text,uuid,uuid,jsonb,uuid[],uuid) review=service-role-parent-portal-staff-preview
+grant execute on function private.staff_parent_portal_within(text,uuid,uuid,jsonb,uuid[],uuid) to service_role;
 
 -- Where the reports of one page stand with the parents: `reason` says why one
 -- cannot be sent, and `families` lists each verified parent with what they
@@ -782,30 +816,19 @@ create or replace function private.staff_parent_portal_revoke_release(
 language plpgsql volatile security definer
 set search_path = pg_catalog, pg_temp
 as $$
-declare
-  actual text;
 begin
-  if p_actor is null then
-    raise exception 'parent_portal_actor_required' using errcode = '42501';
-  end if;
-  select case when r.report_id is not null then 'report' when r.post_id is not null then 'daily'
-    when r.attempt_id is not null then 'attempt' when r.metric_id is not null then 'metric'
-    else 'invoice' end into actual
-  from private.parent_portal_releases r where r.id = p_release_id
-    and r.verification_id = p_verification_id and r.revoked_at is null for update;
-  if not found then
+  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
+      jsonb_build_array(jsonb_build_object('releaseId',p_release_id,
+        'allowedKinds',array['report','daily','attempt','metric','invoice'])),null,p_actor) then
     raise exception 'parent_portal_release_unavailable' using errcode = 'P0002';
   end if;
-  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
-      jsonb_build_array(jsonb_build_object('releaseId',p_release_id,'allowedKinds',array[actual])),
-      private.parent_portal_staff_groups(p_ws_id,p_actor,array[actual],null)) then
-    raise exception 'parent_portal_forbidden' using errcode = '42501';
-  end if;
   update private.parent_portal_releases r
-  set revoked_at = statement_timestamp()
+  set revoked_at = statement_timestamp(),
+      -- Re-sending clears revoked_at, but cannot revive an older monthly copy.
+      daily_withdrawal = case when r.post_id is not null then gen_random_uuid() end
   from private.parent_portal_verifications v
   where r.id = p_release_id and r.verification_id = v.id and v.id = p_verification_id
-    and v.partner = p_partner and v.ws_id = p_ws_id and r.revoked_at is null;
+    and v.partner = p_partner and v.ws_id = p_ws_id and v.revoked_at is null and r.revoked_at is null;
   if not found then
     raise exception 'parent_portal_release_unavailable' using errcode = 'P0002';
   end if;
@@ -816,6 +839,29 @@ revoke all on function private.staff_parent_portal_revoke_release(text,uuid,uuid
   from public, anon, authenticated, service_role;
 -- tuturuuu: reviewed(function-grant): private.staff_parent_portal_revoke_release(text,uuid,uuid,uuid,uuid) review=service-role-parent-portal-staff-write
 grant execute on function private.staff_parent_portal_revoke_release(text,uuid,uuid,uuid,uuid) to service_role;
+
+create or replace function private.staff_parent_portal_undo_release(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_release_id uuid, p_actor uuid, p_version uuid
+) returns void language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
+      jsonb_build_array(jsonb_build_object('releaseId',p_release_id,
+        'allowedKinds',array['report','daily','attempt','metric','invoice'])),null,p_actor) then
+    raise exception 'parent_portal_release_unavailable' using errcode = 'P0002';
+  end if;
+  perform 1 from private.parent_portal_releases r where r.id = p_release_id
+    and r.verification_id = p_verification_id and r.publication_version = p_version
+    and r.published_by = p_actor and r.revoked_at is null for update;
+  if not found then
+    raise exception 'parent_portal_preview_stale' using errcode = 'PT409';
+  end if;
+  perform private.staff_parent_portal_revoke_release(p_partner,p_ws_id,p_verification_id,p_release_id,p_actor);
+end;
+$$;
+revoke all on function private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid)
+  from public, anon, authenticated, service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid) review=service-role-parent-portal-staff-write
+grant execute on function private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid) to service_role;
 
 -- tuturuuu: no-grant (internal)
 CREATE OR REPLACE FUNCTION private.parent_portal_preview_source(p_partner text, p_ws_id uuid, p_verification_id uuid)
@@ -1025,7 +1071,7 @@ begin
   if p_actor is null or p_actor in (family.parent_id, family.student_id) then
     raise exception 'parent_portal_self_publication' using errcode = '42501';
   end if;
-  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,p_items,
+  if not private.parent_portal_items_in_groups(p_partner,p_ws_id,p_verification_id,p_items,
     private.parent_portal_staff_groups(p_ws_id,p_actor,
       array(select i ->> 'kind' from jsonb_array_elements(p_items) i
         union select 'posts' from jsonb_array_elements(p_items) i where i ->> 'includePosts' = 'true'
@@ -1179,12 +1225,6 @@ declare
   detailed jsonb;
   written integer;
 begin
-  perform 1 from private.parent_portal_verifications v
-  where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
-    and v.revoked_at is null for update;
-  if not found then
-    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
-  end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 100 then
     raise exception 'parent_portal_items_invalid' using errcode = '22023';
   end if;
@@ -1201,9 +1241,15 @@ begin
      or p_include_posts is null or p_include_attendance is null then
     raise exception 'parent_portal_items_invalid' using errcode = '22023';
   end if;
-  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,p_items,
+  if not private.parent_portal_items_in_groups(p_partner,p_ws_id,p_verification_id,p_items,
     private.parent_portal_staff_groups(p_ws_id,p_actor,
       array(select distinct i ->> 'kind' from jsonb_array_elements(p_items) i),null)) then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  end if;
+  perform 1 from private.parent_portal_verifications v
+  where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
+    and v.revoked_at is null for update;
+  if not found then
     raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
   end if;
   select array(select r.id from private.parent_portal_releases r
@@ -1296,6 +1342,13 @@ begin
   if private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
   end if;
+  if public.has_workspace_permission(p_ws_id,p_actor,'update_user_groups_scores') is not true then
+    raise exception 'parent_portal_forbidden' using errcode = '42501';
+  end if;
+  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
+       jsonb_build_array(jsonb_build_object('kind',p_kind,'id',p_source_id)),null,p_actor) then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  end if;
   select * into family from private.parent_portal_verifications
   where id = p_verification_id and partner = p_partner and ws_id = p_ws_id
     and revoked_at is null
@@ -1305,12 +1358,6 @@ begin
   end if;
   if p_actor is null or p_actor in (family.parent_id, family.student_id) then
     raise exception 'parent_portal_self_publication' using errcode = '42501';
-  end if;
-  if public.has_workspace_permission(p_ws_id,p_actor,'update_user_groups_scores') is not true
-     or not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
-       jsonb_build_array(jsonb_build_object('kind',p_kind,'id',p_source_id)),
-       private.parent_portal_staff_groups(p_ws_id,p_actor,array[p_kind],null)) then
-    raise exception 'parent_portal_forbidden' using errcode = '42501';
   end if;
   if not private.parent_portal_family_ready(family.id) then
     raise exception 'parent_portal_family_unavailable' using errcode = '55000';
@@ -1370,6 +1417,13 @@ begin
   if private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
   end if;
+  if public.has_workspace_permission(p_ws_id,p_actor,'update_user_groups_scores') is not true then
+    raise exception 'parent_portal_forbidden' using errcode = '42501';
+  end if;
+  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
+       jsonb_build_array(jsonb_build_object('kind',p_kind,'id',p_source_id)),null,p_actor) then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  end if;
   select * into family from private.parent_portal_verifications
   where id = p_verification_id and partner = p_partner and ws_id = p_ws_id
     and revoked_at is null
@@ -1379,12 +1433,6 @@ begin
   end if;
   if p_actor is null or p_actor in (family.parent_id, family.student_id) then
     raise exception 'parent_portal_self_publication' using errcode = '42501';
-  end if;
-  if public.has_workspace_permission(p_ws_id,p_actor,'update_user_groups_scores') is not true
-     or not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
-       jsonb_build_array(jsonb_build_object('kind',p_kind,'id',p_source_id)),
-       private.parent_portal_staff_groups(p_ws_id,p_actor,array[p_kind],null)) then
-    raise exception 'parent_portal_forbidden' using errcode = '42501';
   end if;
   select r.id into released from private.parent_portal_releases r
   where r.verification_id = family.id and r.revoked_at is null

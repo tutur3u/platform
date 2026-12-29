@@ -71,6 +71,30 @@ describe('one family, for staff who only send reports', () => {
     expect(deps.rpc).not.toHaveBeenCalled();
   });
 
+  it('hides family and release status when a retained teacher row is archived', async () => {
+    deps.rpc.mockImplementation(async (fn, args) => {
+      expect(fn).toBe('staff_parent_portal_within');
+      expect(args.p_actor).toBe(uuid(2));
+      expect(args.p_group_ids).toEqual([uuid(3)]);
+      return { data: false, error: null };
+    });
+    for (const family of [verificationId, uuid(8), uuid(9)]) {
+      const comment = await call(
+        { type: 'comment', verificationId: family },
+        { kind: 'metric', id: uuid(7), comment: 'Well done' }
+      );
+      const revoke = await call(
+        { type: 'revoke', verificationId: family },
+        { releaseId: uuid(7) }
+      );
+      for (const response of [comment, revoke]) {
+        expect(response.status).toBe(404);
+        expect(await response.json()).toEqual({ error: 'not_found' });
+      }
+    }
+    expect(deps.rpc).toHaveBeenCalledTimes(6);
+  });
+
   it.each([
     [{ type: 'records', verificationId, reportId: uuid(7) }],
     [{ type: 'daily', verificationId, postId: uuid(7) }],
@@ -87,6 +111,7 @@ describe('one family, for staff who only send reports', () => {
       expect(called()).toEqual(['staff_parent_portal_within']);
       expect(deps.rpc.mock.calls[0]?.[1]).toMatchObject({
         p_verification_id: verificationId,
+        p_actor: uuid(2),
         p_group_ids: [uuid(3)],
       });
       deps.rpc.mockResolvedValue({ data: true, error: null });

@@ -391,6 +391,7 @@ export async function handleStaffParentPortal(
   ) =>
     isWithinClasses(
       rpc,
+      user.id,
       base,
       await access.groupIds(),
       verificationId?.data,

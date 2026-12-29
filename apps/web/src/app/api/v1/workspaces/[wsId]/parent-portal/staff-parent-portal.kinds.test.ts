@@ -111,6 +111,7 @@ describe('staff parent portal revoke body', () => {
       [
         'staff_parent_portal_within',
         {
+          p_actor: staff.id,
           p_partner: 'easy',
           p_ws_id: wsId,
           p_group_ids: null,

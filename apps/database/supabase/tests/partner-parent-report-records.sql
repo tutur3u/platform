@@ -296,6 +296,8 @@ select is(pg_temp.reports(2, pg_temp.release(51)) #>> '{report,records,lessons,0
 select is(pg_temp.staff(51) ->> 'saved', 'true', 'staff see the published copy too');
 select is(pg_temp.staff(51, false) #> '{records,lessons,0,homework,0,score}', 'null'::jsonb,
   'without its scores when they may not see any');
+select ok(not exists (select from jsonb_array_elements(pg_temp.staff(51,false) -> 'reports') r
+  where r ->> 'score' is not null), 'comparison scores require score access too');
 select is((select jsonb_agg(r -> 'score' order by r ->> 'score') from jsonb_array_elements(pg_temp.staff(51) -> 'reports') r),
   '["8.5", null]'::jsonb, 'staff read the same scores the family can compare');
 

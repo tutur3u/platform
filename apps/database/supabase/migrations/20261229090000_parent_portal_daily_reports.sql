@@ -12,6 +12,7 @@ alter table private.parent_portal_partners
   add column reports_from timestamptz not null default statement_timestamp();
 
 alter table private.parent_portal_releases
+  add column daily_withdrawal uuid,
   add column post_id uuid references private.user_group_posts (id) on delete cascade,
   add constraint parent_portal_releases_post_id_verification_id_key unique (post_id, verification_id),
   drop constraint parent_portal_releases_check,
