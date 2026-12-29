@@ -11,6 +11,10 @@ export type SyncView = {
   news: number;
   /** Null while nobody is signed in here. */
   person: string | null;
+  /** The account and the workspace that Tasks shows, as one word. */
+  place: string | null;
+  /** Work is on the disk that can't be opened now. */
+  isUnreadable: boolean;
   people: { id: string; name: string }[];
   /** The workspace that Tasks shows. Null: only on this Mac. */
   at: string | null;
@@ -31,6 +35,8 @@ export type Sessions = {
   after(news: number): Promise<void>;
   readonly at: string | null;
   goTo(place: string | null): void;
+  /** A workspace of the account that is signed in now, as in the view. */
+  word(place: string | null): string | null;
   stores(): { id: string; store: SyncedStore }[];
   syncNow(): Promise<void>;
   choose(change: string, keep: 'mine' | 'theirs'): boolean;
@@ -190,14 +196,19 @@ export function syncedCalls(sessions: Sessions): typeof createCalls {
       ) as Fields;
       if (typeof name !== 'string') return local(name, value, mayWrite);
       if (Object.hasOwn(OWN, name)) return own(name, given, mayWrite);
+      // At once: the page asks for the lists of the next screen already.
+      if (name === 'show') screen = given.screen;
       const place = placeFor(name, given);
+      const { place: meant, ...bare } = given;
+      const isMeant = name === 'add' && meant !== undefined;
+      // Where the person began it. It goes there, or nowhere.
+      if (isMeant && meant !== sessions.word(place)) return failed();
       const answer = await (place === null ? local : callsOf(place))(
         name,
-        value,
+        isMeant ? bare : value,
         mayWrite
       );
       if (!answer.ok) return answer;
-      if (name === 'show') screen = given.screen;
       if (name === 'state') {
         const state = answer.value as Fields;
         screen = state.screen;

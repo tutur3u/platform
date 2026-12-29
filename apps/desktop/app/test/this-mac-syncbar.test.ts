@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { SyncView } from '../src/main/synced/route.ts';
+import type { ListRow } from '../src/page/api.ts';
+import { AddTask } from '../src/page/addtask.ts';
 import { statusOf, SyncBar } from '../src/page/syncbar.ts';
 import { syncText } from '../src/page/synctext.ts';
 import { app, page, put } from './fake-page.ts';
@@ -16,6 +18,8 @@ const view: SyncView = {
     { id: 'binh', name: 'Bình (test)' },
   ],
   at: TEAM,
+  place: `an ${TEAM}`,
+  isUnreadable: false,
   places: [{ id: TEAM, name: 'Test team', isReady: true }],
   connection: 'online',
   isSyncing: false,
@@ -35,6 +39,8 @@ async function aBar(first: SyncView, more: object = {}) {
     open: async (id: string) => void done.push(`open ${id}`),
     show: async (at: string) => void done.push(`show ${at}`),
     refresh: async () => void done.push('refresh'),
+    cover: (is: boolean) => void (is && done.push('cover')),
+    forget: () => void done.push('forget'),
     ...more,
   };
   app.asked.length = 0;
@@ -74,7 +80,7 @@ test('it says in both languages how the sync is doing', () => {
 test('it says that all of it is simulated, and offers a sync', async () => {
   const { root, press, asked } = await aBar(view);
   assert.equal(root.hidden, false);
-  assert.ok(said(root).includes(syncText('en').test));
+  assert.ok(said(root).includes(syncText('en').testHere));
   await press('sync-now');
   assert.ok(asked().includes('syncNow'));
 });
@@ -90,7 +96,13 @@ test('a sign-out that did not happen says so', async () => {
   const { root, press } = await aBar({ ...view, waiting: 2 });
   app.answers.syncSignOut = {
     ok: true,
-    value: { is: 'unsent', connection: 'offline', waiting: 2, choices: 0 },
+    value: {
+      is: 'unsent',
+      connection: 'offline',
+      waiting: 2,
+      choices: 0,
+      isUnreadable: false,
+    },
   };
   await press('sync-out');
   assert.ok(said(root).includes(syncText('en').notSignedOut(2)));
@@ -127,4 +139,64 @@ test('an open task that changed elsewhere is opened anew, unless somebody is in 
   }
   app.answer = { ok: true, value: null };
   Object.assign(document, { hasFocus: () => false });
+});
+
+test('a shut workspace hides what is open, and another place closes it', async () => {
+  const { bar, done, screen } = await aBar(view, { openId: 'rice' });
+  const next = async (more: Partial<SyncView>) => {
+    app.answers.sync = { ok: true, value: { ...view, news: 9, ...more } };
+    done.length = 0;
+    const now = (bar.root as unknown as ReturnType<typeof put>).find(
+      'data-key',
+      'sync-now'
+    );
+    now.dispatchEvent(new Event('click'));
+    await wait(5);
+  };
+  await next({ places: [{ id: TEAM, name: 'Test team', isReady: false }] });
+  assert.ok(done.includes('cover') && done.includes('forget'));
+  assert.equal(screen.openId, 'rice', 'what was typed there is not lost');
+  await next({ at: null, place: null, places: [] });
+  assert.ok(done.includes('forget'), 'no Undo of another place');
+  assert.equal(screen.openId, null);
+});
+
+test('a new task stays with the place where it was begun', async () => {
+  const lists = (id: string): ListRow[] => [
+    { id, name: 'To do', status: 'not_started', colour: 'BLUE', open: 0 },
+  ];
+  let added = 0;
+  const add = new AddTask(page, () => void added++);
+  const root = put(add.root);
+  add.update(lists('there'), null, 'an team');
+  const name = root.find('aria-label', page.t.addTask);
+  name.write('Half a task');
+  add.update(lists('here'), null, null);
+  app.asked.length = 0;
+  assert.equal(await add.add(), false);
+  assert.deepEqual(app.asked, [], 'it asks for nothing');
+  assert.ok(said(root).includes(syncText('en').draftAway));
+  assert.equal(name.value, 'Half a task');
+
+  // Back again: it goes to the list it was meant for, under one ID.
+  add.update([...lists('other'), ...lists('there')], null, 'an team');
+  app.answers = { add: { ok: false, why: 'failed' } };
+  assert.equal(await add.add(), false);
+  app.answers = { add: { ok: true, value: {} } };
+  assert.equal(await add.add(), true);
+  const [first, second, third] = app.asked as {
+    name: string;
+    value: Record<string, unknown>;
+  }[];
+  const given = first?.value as { fields: { list: string }; place: string };
+  assert.deepEqual([given.fields.list, given.place], ['there', 'an team']);
+  assert.equal(second?.value.id, first?.value.id);
+  assert.equal(third?.name, 'change', 'what was typed since then counts');
+
+  // Emptied, it may begin anew here.
+  name.write('Another');
+  add.update(lists('here'), null, null);
+  added = 0;
+  name.write('');
+  assert.equal(added, 1);
 });

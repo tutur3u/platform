@@ -39,6 +39,11 @@ export type WorkspaceOptions = Pick<StoreOptions, 'now' | 'names'> & {
   wrote(): void;
   /** Something is new on the screens. */
   changed(): void;
+  /**
+   * What the pages have shown of a workspace. It has to last as long as they
+   * do, also when the files are closed and opened again meanwhile.
+   */
+  seen?(folder: Folder): Map<string, Fields>;
 };
 
 /** One workspace of the account on this computer, and its way to the server. */
@@ -48,6 +53,7 @@ export class Workspace {
   #files: Files;
   #outbox: Outbox;
   #store: SyncedStore;
+  readonly #seen: Map<string, Fields>;
   /** Signing out. Nothing new may be written, and what is there is sent. */
   #isLeaving = false;
   #isClosed = false;
@@ -58,6 +64,7 @@ export class Workspace {
     this.folder = folder;
     this.#options = options;
     this.#files = files;
+    this.#seen = options.seen?.(folder) ?? new Map();
     this.#outbox = new Outbox(files.outbox);
     this.#store = this.#show(files);
   }
@@ -82,7 +89,11 @@ export class Workspace {
       cache,
       this.#outbox,
       { now, names },
-      { mayWrite: () => !this.#isLeaving && this.store !== null, wrote }
+      {
+        mayWrite: () => !this.#isLeaving && this.store !== null,
+        wrote,
+        seen: this.#seen,
+      }
     );
   }
 
@@ -124,11 +135,12 @@ export class Workspace {
     const now = this.#options.now().getTime();
     const seen = this.#number('seen_at');
     if (now > seen + CLOCK_STEP_MS) setMeta(this.#store.db, 'seen_at', now);
-    return (
-      meta(this.#store.db, 'locked') === '1' ||
-      now < seen - CLOCK_STEP_MS ||
-      Math.max(now, seen) - this.#number('confirmed_at') >= LONGEST_MS
-    );
+    if (meta(this.#store.db, 'locked') === '1') return true;
+    // Once it is over it stays over, also when the clock is corrected later.
+    const isOver =
+      Math.max(now, seen) - this.#number('confirmed_at') >= LONGEST_MS;
+    if (isOver) this.lock();
+    return isOver || now < seen - CLOCK_STEP_MS;
   }
   /** Not a clear no. It shuts until the server says yes. */
   lock(): void {
@@ -143,30 +155,72 @@ export class Workspace {
     return this.#isOpen && this.#outbox.isEmpty();
   }
 
-  /** What the person has to look at. Their own words stay readable. */
+  /**
+   * What the person has to look at. Their own words stay readable, and those
+   * of others only while the workspace is open.
+   */
   problems(): Problem[] {
-    return this.waiting().flatMap((one) => {
+    const isOpen = this.store !== null;
+    const all = this.waiting();
+    const wholes = new Set(
+      all
+        .filter(({ state, part }) => state === 'refused' && part === 'new')
+        .map(({ entry }) => entry)
+    );
+    return all.flatMap((one) => {
       if (one.state !== 'conflict' && one.state !== 'refused') return [];
-      const { id, state, why, kind, part, after, theirs } = one;
+      const { id, state, why, kind, part, entry } = one;
+      // What was typed after it goes with it, so all of it is shown as one.
+      if (wholes.has(entry) && part !== 'new') return [];
+      const parts = wholes.has(entry)
+        ? all.filter((other) => other.entry === entry)
+        : [one];
+      const mine: Fields = Object.assign({}, ...parts.map((x) => x.after));
+      const theirs = isOpen ? one.theirs : null;
       const name = [
-        after.name,
+        mine.name,
         theirs?.name,
-        this.#store.base(one.entry)?.value.name,
+        isOpen ? this.#store.base(entry)?.value.name : null,
       ].find((text) => typeof text === 'string');
       const problem: Problem = {
-        ...{ id, is: state, why, kind, part, theirs },
+        ...{ id, is: state, why, kind, part, theirs, mine },
         name: String(name ?? ''),
-        mine: after,
       };
       return [problem];
     });
   }
 
+  /** What is in the trash over there, and has to come back for this change. */
+  #back({ kind, entry, part, after, theirs }: Waiting): Entry[] {
+    if (part === 'trash' && after.trash !== null) return [];
+    const list = after.list ?? theirs?.list;
+    const all = [
+      kind === 'task' && list ? this.#store.base(String(list)) : null,
+      part === 'trash' ? null : this.#store.base(entry),
+    ];
+    return all.filter(
+      (one): one is Entry => one !== null && one.value.trash !== null
+    );
+  }
+
   choose(id: string, keep: 'mine' | 'theirs'): boolean {
-    const one = this.#isOpen ? this.#outbox.choose(id, keep) : null;
+    const asked = this.waiting().find((one) => one.id === id);
+    if (!asked) return false;
+    if (asked.state === 'conflict') {
+      // Nobody can choose between two versions without seeing both.
+      if (this.store === null) return false;
+      // Nor delete tasks that they have not seen. The list comes back as it is
+      // over there now, and can be deleted again.
+      const { kind, part, after } = asked;
+      const isList = kind === 'list' && part === 'trash' && after.trash;
+      if (keep === 'mine' && isList) return false;
+    }
+    const back = this.#back(asked);
+    const one = this.#outbox.choose(id, keep, back);
     if (!one) return false;
     this.#store.db.transaction(() => {
       this.#store.db.pragma('defer_foreign_keys = 1');
+      for (const entry of back) this.#store.draw(entry.kind, entry.id);
       this.#store.draw(one.kind, one.entry);
     })();
     this.#options.wrote();
@@ -187,6 +241,20 @@ export class Workspace {
       if (error instanceof NoAccess) return this.#lost();
       throw error;
     }
+  }
+
+  /**
+   * The server did not name this workspace. Nothing is sent, and only its own
+   * clear no counts.
+   */
+  async unlisted(): Promise<void> {
+    try {
+      await this.#options.remote.read(this.folder.workspace, 0);
+    } catch (error) {
+      if (error instanceof NoAccess) return this.#lost();
+      throw error;
+    }
+    throw new NoAnswer('Not in the list, and not refused');
   }
 
   #alive(): void {
@@ -232,13 +300,20 @@ export class Workspace {
       }
       changed();
     }
-    const sent = this.#outbox.unconfirmed();
-    if (sent.length > 0) {
-      const known = new Set(await remote.receipts(workspace, sent));
-      this.#alive();
-      this.#outbox.confirmed(sent.filter((id) => known.has(id)));
-    }
+    await this.#confirmSent(null);
     return any;
+  }
+
+  /** `why`: what is not there may not be sent again. */
+  async #confirmSent(why: 'no-access' | null): Promise<void> {
+    const sent = this.#outbox.unconfirmed();
+    if (sent.length === 0) return;
+    const { remote } = this.#options;
+    const known = new Set(await remote.receipts(this.folder.workspace, sent));
+    this.#alive();
+    this.#outbox.confirmed(sent.filter((id) => known.has(id)));
+    const lost = sent.filter((id) => !known.has(id));
+    this.#outbox.again(lost, why);
   }
 
   /** All parts of one state, or none of them. */
@@ -286,9 +361,10 @@ export class Workspace {
    */
   async #lost(): Promise<void> {
     // Refused first: if the app stops here, none of them is ever sent.
-    for (const one of this.#outbox.all())
-      this.#outbox.refused(one, 'no-access');
-    await this.forget();
+    this.#outbox.refuseAll('no-access');
+    if (this.isReady || this.#store.countBase() > 0) await this.forget();
+    // The account's own receipts say nothing about the workspace.
+    await this.#confirmSent('no-access');
   }
 
   /** Closes both files, and opens what is on the disk then. */

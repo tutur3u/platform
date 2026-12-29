@@ -51,19 +51,24 @@ export class SyncedStore extends Store {
   readonly #wrote: () => void;
   readonly #now: () => Date;
   /** Entries as a page last showed them to somebody who may change them. */
-  readonly #seen = new Map<string, Fields>();
+  readonly #seen: Map<string, Fields>;
 
   constructor(
     db: Db,
     outbox: Outbox,
     options: Pick<StoreOptions, 'now' | 'names'>,
-    { mayWrite, wrote }: { mayWrite(): boolean; wrote(): void }
+    {
+      mayWrite,
+      wrote,
+      seen,
+    }: { mayWrite(): boolean; wrote(): void; seen: Map<string, Fields> }
   ) {
     db.pragma('secure_delete = 1');
     super(db, { ...options, copy: () => false, copyFailed() {} });
     this.#outbox = outbox;
     this.#mayWrite = mayWrite;
     this.#wrote = wrote;
+    this.#seen = seen;
     this.#now = options.now;
     db.exec(
       'CREATE TEMP TABLE touched (kind TEXT, id TEXT PRIMARY KEY, was TEXT)'
@@ -151,7 +156,13 @@ export class SyncedStore extends Store {
         }
       }
     }
-    return { edits, unchanged };
+    // The tasks of a deleted list go before it.
+    const isGone = ({ kind, before, after }: Edit) =>
+      kind === 'list' && before?.trash === null && after.trash !== null;
+    return {
+      edits: [...edits.filter((one) => !isGone(one)), ...edits.filter(isGone)],
+      unchanged,
+    };
   }
 
   /** What this person changed is what they have seen. */

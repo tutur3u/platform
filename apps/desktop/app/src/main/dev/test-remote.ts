@@ -19,14 +19,20 @@ async function ask(
   port: number,
   name: string,
   token: string,
-  body: object
+  body: object,
+  /** Who this is about. The server says no if it is somebody else by now. */
+  account = ''
 ): Promise<unknown> {
   let answer: Response;
   let code: unknown;
   try {
     answer = await fetch(`http://127.0.0.1:${port}/${name}`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'x-tuturuuu-test': '1' },
+      headers: {
+        authorization: `Bearer ${token}`,
+        'x-tuturuuu-test': '1',
+        'x-tuturuuu-expected-account': account,
+      },
       body: JSON.stringify(body),
       redirect: 'error',
       signal: AbortSignal.timeout(LIMIT_MS),
@@ -47,13 +53,13 @@ async function ask(
 
 /** Speaks with the simulated server on this Mac, and with nothing else. */
 export function testRemote(
-  token: string,
+  { token, account }: { token: string; account: string },
   isOffline: () => boolean,
   port = PORT
 ): Remote {
   const call = async (name: string, body: object) => {
     if (isOffline()) throw new NoAnswer('Offline by choice');
-    const value = await ask(port, name, token, body);
+    const value = await ask(port, name, token, body, account);
     // Turned off while it was on its way, so the answer never arrived.
     if (isOffline()) throw new NoAnswer('Offline by choice');
     return value;

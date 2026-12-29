@@ -283,6 +283,62 @@ test('a sign-in that is over locks, and only the same person comes back', async 
   assert.ok(JSON.stringify(server.state).includes('Kept'));
 });
 
+test('a new entry goes where it was begun, or nowhere', async (t) => {
+  const { install, server } = await aTrial(t);
+  const one = await install();
+  await one.enter('an');
+  const { place } = await one.view();
+  const list = await one.id('To do', 'lists', {});
+  const fields = {
+    ...{ name: 'Draft', description: '', list, priority: null },
+    ...{ start: null, end: null, completed: null },
+  };
+  server.setMember(TEAM, 'an', false);
+  await one.now();
+  assert.equal((await one.view()).at, null);
+  const here = (await one.ask<Row[]>('lists'))[0]?.id;
+  const entries = [
+    { kind: 'task', fields },
+    { kind: 'task', fields: { ...fields, list: here } },
+    { kind: 'task', fields: { ...fields, list: null } },
+    { kind: 'list', fields: { name: 'L', status: 'done', colour: 'RED' } },
+  ];
+  for (const entry of entries)
+    assert.equal((await one.calls('add', { ...entry, place })).ok, false);
+  assert.deepEqual(await one.tasks(), []);
+  assert.ok((await one.calls('add', { ...entries[1], place: null })).ok);
+  assert.deepEqual(await one.tasks(), ['Draft']);
+});
+
+test('an editor that outlived a sign-in still knows what it showed', async (t) => {
+  const { install, server } = await aTrial(t);
+  const [one, two] = [await install(), await install()];
+  await one.enter('an');
+  await two.enter('binh');
+  const id = await one.id(FIRST);
+  await one.ask('read', { kind: 'task', id });
+  for (const [token, account] of Object.entries(server.state.sessions))
+    if (account.startsWith('1')) delete server.state.sessions[token];
+  await one.now();
+  assert.equal((await one.view()).places[0]?.isReady, false);
+  const change = (name: string) => ({
+    kind: 'task',
+    id,
+    fields: { description: name },
+  });
+  await two.ask('change', change('By two'));
+  await two.now();
+  await one.enter('an');
+  assert.equal(await one.ask('syncStale', { kind: 'task', id }), true);
+  await one.ask('change', change('By one'));
+  await one.now();
+  const [problem] = (await one.view()).problems;
+  assert.deepEqual(
+    [problem?.is, problem?.theirs?.description],
+    ['conflict', 'By two']
+  );
+});
+
 test('the page hears of news at once, and a locked app writes nothing', async (t) => {
   const { install } = await aTrial(t);
   const one = await install();

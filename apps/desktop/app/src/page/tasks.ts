@@ -52,6 +52,8 @@ export class Tasks implements View {
   /** Only the last question counts when several are on their way. */
   #round = 0;
   #opening = 0;
+  /** Where the lists on the screen are kept, as the bar said it. */
+  #place: string | null | undefined;
 
   constructor(page: Page, undo: Undo) {
     this.#page = page;
@@ -96,6 +98,21 @@ export class Tasks implements View {
 
   get openId(): string | null {
     return this.#panel?.id ?? null;
+  }
+
+  cover(is: boolean): void {
+    if (!this.#panel || this.#panel.root.hidden === is) return;
+    this.#panel.root.hidden = is;
+    // What was typed when it closed goes out now.
+    if (!is) void this.#panel.save();
+  }
+  forget(): void {
+    this.#undo.hide();
+  }
+  /** Whether an answer still belongs to what is on the screen. */
+  #here(): () => boolean {
+    const { place } = this.sync;
+    return () => this.sync.place === place;
   }
 
   canUpdate(): boolean {
@@ -196,6 +213,7 @@ export class Tasks implements View {
   async refresh(): Promise<void> {
     const round = ++this.#round;
     const at = this.#at;
+    const { place } = this.sync;
     const rows = ['new', 'trash'].includes(at)
       ? []
       : read<ListedTask[]>('tasks', { show: at }, []);
@@ -207,13 +225,14 @@ export class Tasks implements View {
     ]);
     if (round !== this.#round) return;
     this.#lists = lists;
+    this.#place = place;
     this.sync.know(lists);
     const isList = lists.some(({ id }) => id === at);
     // The list was deleted, or is part of another planner.
     if (!isList && !isFixed(at)) return this.show('open');
     this.#page.side(tasksSide({ lists, counts, at }, this.#page.t));
     this.#add.root.hidden = at !== 'open' && !isList;
-    this.#add.update(lists, isList ? at : null);
+    this.#add.update(lists, isList ? at : null, place);
     this.#drawHead(lists.find(({ id }) => id === at));
     if (at === 'trash') this.#drawTrash(trash);
     else this.#drawTasks(tasks);
@@ -270,6 +289,8 @@ export class Tasks implements View {
     // newer text. Save the next edit to that list instead of adding twice.
     let target = list?.id;
     let revision = 0;
+    const place = this.#place;
+    const id = crypto.randomUUID();
     const message = h('p', { class: 'quiet empty', role: 'alert' });
     const room = new Room(t, MOST.listName, () => end(target ?? 'open'));
     /** The store looks at the name without the spaces around it. */
@@ -290,8 +311,9 @@ export class Tasks implements View {
       const answer = await (target
         ? ask('change', { kind: 'list', id: target, fields: { name } })
         : ask('add', {
-            kind: 'list',
+            ...{ kind: 'list', id },
             fields: { name, status: 'not_started', colour },
+            ...(place !== undefined && { place }),
           }));
       field.readOnly = false;
       if (this.#head.querySelector('input') !== field) return;
@@ -483,7 +505,9 @@ export class Tasks implements View {
 
   async #tick(task: ListedTask, done: boolean): Promise<void> {
     const { id, name } = task;
+    const isHere = this.#here();
     const answer = await ask('done', { id, done });
+    if (!isHere()) return this.refresh();
     if (!answer.ok) {
       this.#undo.failed(answer.why, name, () => void this.#tick(task, done));
       return this.refresh();
@@ -513,8 +537,10 @@ export class Tasks implements View {
       () => this.#opening
     );
     if (affected) panel.root.inert = true;
+    const isHere = this.#here();
     const answer = await ask('remove', { kind, id });
     if (affected) panel.root.inert = false;
+    if (!isHere()) return this.refresh();
     if (!answer.ok) {
       const again = () => void this.#remove(kind, id, name);
       return this.#undo.failed(answer.why, name, again);

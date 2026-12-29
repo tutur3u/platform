@@ -231,6 +231,7 @@ test('signing out sends first, and removes only when the server has it', async (
     connection: 'offline',
     waiting: 1,
     choices: 0,
+    isUnreadable: false,
   });
   assert.deepEqual(one.waiting(), before);
   one.add('Still possible');

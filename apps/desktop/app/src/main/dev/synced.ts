@@ -7,6 +7,7 @@ import type { createCalls } from '../this-mac/calls.ts';
 import { isThere, makeFolder, remove, writeWhole } from '../this-mac/disk.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 import type { StoreOptions } from '../this-mac/store.ts';
+import type { Fields } from '../synced/protocol.ts';
 import { testRemote, testSignIn, testSignOut } from './test-remote.ts';
 import { isPerson, PEOPLE, type Person, PORT } from './test-server.ts';
 
@@ -48,6 +49,8 @@ export class SyncTrial implements Sessions {
   #timer: ReturnType<typeof setInterval> | undefined;
   #soon: ReturnType<typeof setTimeout> | undefined;
   #isClosed = false;
+  /** What the page has shown. The page outlives a sign-in that has ended. */
+  readonly #seen = new Map<string, Map<string, Fields>>();
   /** One sign-in or sign-out at a time. */
   #turn: Promise<unknown> = Promise.resolve();
   #started: Promise<void> | null = null;
@@ -113,13 +116,19 @@ export class SyncTrial implements Sessions {
       account: session.account,
       folders: this.#folders,
       remote: testRemote(
-        session.token,
+        session,
         () => session.isOffline || this.#session !== session,
         port
       ),
       ...{ now, names },
       changed: () => this.#changed(),
       soon: () => this.#sendSoon(),
+      seen: ({ workspace }) => {
+        const word = `${session.account} ${workspace}`;
+        const seen = this.#seen.get(word) ?? new Map<string, Fields>();
+        this.#seen.set(word, seen);
+        return seen;
+      },
     });
     this.#account = account;
     await account.start();
@@ -174,6 +183,8 @@ export class SyncTrial implements Sessions {
       person: session && PEOPLE[session.person].name,
       people: Object.entries(PEOPLE).map(([id, { name }]) => ({ id, name })),
       at: this.at,
+      place: this.word(this.at),
+      isUnreadable: this.#account?.isUnreadable ?? false,
       places: this.#account?.names() ?? [],
       connection: this.#account?.connection ?? 'offline',
       isSyncing: this.#account?.isSyncing ?? false,
@@ -189,6 +200,9 @@ export class SyncTrial implements Sessions {
     const at = this.#session?.at ?? null;
     const isKnown = this.#account?.names().some(({ id }) => id === at);
     return isKnown ? at : null;
+  }
+  word(place: string | null): string | null {
+    return place && `${this.#session?.account} ${place}`;
   }
   goTo(place: string | null): void {
     if (!this.#session) return;
@@ -242,10 +256,12 @@ export class SyncTrial implements Sessions {
     return this.#next(async () => {
       const [session, account] = [this.#session, this.#account];
       if (!session || !account) return { is: 'done' };
-      const left = await account.signOut();
+      const left = await account.signOut(() => remove(this.#path));
       if (left.is === 'done') {
         this.#session = null;
         this.#account = null;
+        this.#seen.clear();
+        // It may have been written once more while the server was asked.
         remove(this.#path);
         await testSignOut(session.token, this.#options.port).catch(() => {});
       }

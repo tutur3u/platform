@@ -311,9 +311,18 @@
 .sync-line .button:disabled {
   opacity: 0.5;
 }
-.sync-test {
+.sync-notice {
+  margin: 0 0 8px;
   font-size: 13px;
   font-weight: 800;
+}
+/* Over the whole width: nobody may take this for a real workspace. */
+.sync-notice.here {
+  margin: -8px -20px 8px;
+  padding: 12px 20px;
+  background: var(--orange-ink);
+  color: var(--page);
+  font-size: 16px;
 }
 .sync-status {
   flex: 1;

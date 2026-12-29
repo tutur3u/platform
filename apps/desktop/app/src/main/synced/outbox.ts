@@ -34,8 +34,12 @@ export const OUTBOX = `
     at INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX changes_by_entry ON changes (entry, seq);
-  -- Saved by the server, and not yet confirmed by its list of receipts.
-  CREATE TABLE sent (id TEXT PRIMARY KEY) STRICT;`;
+  -- Saved by the server, and not yet confirmed by its list of receipts. The
+  -- whole change stays until then, in case the server has lost it.
+  CREATE TABLE sent (id TEXT PRIMARY KEY, change TEXT NOT NULL) STRICT;`;
+
+const COLUMNS = `@seq, @id, @protocol, @kind, @entry, @part, @before, @after,
+  @state, @why, @theirs, @at`;
 
 export type Waiting = Change & {
   seq: number;
@@ -126,10 +130,7 @@ export class Outbox {
         this.#db
           .prepare(`DELETE FROM changes WHERE entry IN (${marks})`)
           .run(...entries);
-        const add = this.#db.prepare(
-          `INSERT INTO changes VALUES (@seq, @id, @protocol, @kind, @entry,
-            @part, @before, @after, @state, @why, @theirs, @at)`
-        );
+        const add = this.#db.prepare(`INSERT INTO changes VALUES (${COLUMNS})`);
         for (const row of old) add.run(row);
       })();
   }
@@ -196,10 +197,23 @@ export class Outbox {
    */
   next(): Waiting | null {
     const stuck = new Set<unknown>();
-    for (const one of this.all()) {
+    const all = this.all();
+    // A list goes into the trash after its tasks, and not while one of them
+    // needs the person. So no task is ever left behind in a deleted list.
+    const going = new Set<unknown>(
+      all.flatMap(({ kind, part, after }) =>
+        kind === 'task' && part === 'trash' && after.trash !== null
+          ? [after.trash]
+          : []
+      )
+    );
+    for (const one of all) {
       const isStuck =
         stuck.has(one.entry) ||
         stuck.has(one.after.list) ||
+        (one.kind === 'list' &&
+          one.part === 'trash' &&
+          going.has(one.after.trash)) ||
         one.state === 'conflict' ||
         one.state === 'refused' ||
         // A newer app of this channel wrote it, and only that one sends it.
@@ -219,8 +233,35 @@ export class Outbox {
 
   saved({ seq, id }: Waiting): void {
     this.#db.transaction(() => {
+      const row = this.#db
+        .prepare('SELECT * FROM changes WHERE seq = ?')
+        .get(seq) as Row;
       this.#drop(seq);
-      this.#db.prepare('INSERT OR IGNORE INTO sent VALUES (?)').run(id);
+      this.#db
+        .prepare('INSERT OR IGNORE INTO sent VALUES (?, ?)')
+        .run(id, JSON.stringify(row));
+    })();
+  }
+
+  /**
+   * The server said "saved" and has no receipt. It goes out again under the
+   * same ID, or waits for the person if it may not.
+   */
+  again(ids: string[], why: Refused | null): void {
+    this.#db.transaction(() => {
+      for (const id of ids) {
+        const text = this.#db
+          .prepare('SELECT change FROM sent WHERE id = ?')
+          .pluck()
+          .get(id) as string | undefined;
+        if (text === undefined) continue;
+        this.#db.prepare(`INSERT INTO changes VALUES (${COLUMNS})`).run({
+          ...(JSON.parse(text) as Row),
+          state: why ? 'refused' : 'sending',
+          why,
+        });
+        this.#db.prepare('DELETE FROM sent WHERE id = ?').run(id);
+      }
     })();
   }
 
@@ -247,15 +288,34 @@ export class Outbox {
       .run(why, one.seq);
   }
 
-  /** The person has chosen. "Mine" is a new change that looks at theirs. */
-  choose(id: string, keep: 'mine' | 'theirs'): Waiting | null {
+  /** All of them in one step, so none is sent later by itself. */
+  refuseAll(why: Refused): void {
+    this.#db
+      .prepare(`UPDATE changes SET state = 'refused', why = ?, theirs = NULL`)
+      .run(why);
+  }
+
+  /**
+   * The person has chosen. "Mine" is a new change that looks at theirs.
+   * `back`: what has to leave the trash first, or nobody would see it.
+   */
+  choose(
+    id: string,
+    keep: 'mine' | 'theirs',
+    back: Entry[] = []
+  ): Waiting | null {
     const one = this.all().find((other) => other.id === id);
     if (!one || (one.state !== 'conflict' && one.state !== 'refused'))
       return null;
     this.#db.transaction(() => {
       if (one.state === 'refused') {
-        // It can't be saved, and neither can what was built on it.
-        this.#db.prepare('DELETE FROM changes WHERE entry = ?').run(one.entry);
+        // An entry that was never there takes along what was built on it. Of
+        // any other, only this one change goes.
+        if (one.part === 'new')
+          this.#db
+            .prepare('DELETE FROM changes WHERE entry = ?')
+            .run(one.entry);
+        else this.#drop(one.seq);
         return;
       }
       if (keep === 'theirs' || !one.theirs) {
@@ -272,6 +332,12 @@ export class Outbox {
           ? one.theirs
           : pick(one.theirs, names);
       this.#drop(one.seq);
+      for (const { kind, id: entry, value } of back) {
+        const isOnItsWay = this.of(entry).some(({ part }) => part === 'trash');
+        const { trash } = value;
+        if (!isOnItsWay)
+          this.#add(kind, entry, 'trash', { trash }, { trash: null }, one.at);
+      }
       this.#add(one.kind, one.entry, one.part, saw, one.after, one.at);
     })();
     return one;

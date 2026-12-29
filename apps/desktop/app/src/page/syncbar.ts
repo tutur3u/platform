@@ -15,6 +15,10 @@ type Screen = {
   open(id: string): Promise<void>;
   show(at: string): Promise<void>;
   refresh(): Promise<void>;
+  /** Hides what is open. Nothing that is typed there is lost. */
+  cover(is: boolean): void;
+  /** What just happened belongs to another place, and so does its "Undo". */
+  forget(): void;
 };
 
 const HERE = 'mac';
@@ -24,6 +28,7 @@ const AGAIN_MS = 2_000;
 export function statusOf(view: SyncView, t: SyncText): string {
   const { connection, waiting, problems, places, at } = view;
   if (connection === 'sign-in') return t.signInAgain;
+  if (view.isUnreadable) return t.unreadable;
   if (connection === 'update') return t.update;
   if (problems.length > 0) return t.needsYou(problems.length);
   if (at && !places.find(({ id }) => id === at)?.isReady) return t.notReady;
@@ -42,6 +47,7 @@ export class SyncBar {
   readonly #page: Page;
   readonly #screen: Screen;
   readonly #t: SyncText;
+  readonly #notice = h('p', { class: 'sync-notice', role: 'note' });
   readonly #line = h('div', { class: 'sync-line' });
   readonly #said = h('div', { hidden: true });
   readonly #problems = h('div', { class: 'sync-problems' });
@@ -56,6 +62,7 @@ export class SyncBar {
     this.root = h(
       'section',
       { class: 'sync', hidden: true, 'aria-label': this.#t.label },
+      this.#notice,
       this.#line,
       this.#said,
       this.#problems
@@ -71,6 +78,26 @@ export class SyncBar {
 
   get isElsewhere(): boolean {
     return Boolean(this.#view?.at);
+  }
+  /** Whose entries are on the screen. Undefined without any of this. */
+  get place(): string | null | undefined {
+    return this.#view?.place;
+  }
+  #isOpen(view = this.#view): boolean {
+    if (!view?.at) return true;
+    return view.places.some(({ id, isReady }) => id === view.at && isReady);
+  }
+
+  /** The screen may show only what is open to this person now. */
+  async #take(view: SyncView): Promise<void> {
+    const [old, screen] = [this.#view, this.#screen];
+    const wasOpen = this.#isOpen();
+    this.#view = view;
+    const isOpen = this.#isOpen();
+    const isOther = old !== null && old.place !== view.place;
+    if (isOther || wasOpen !== isOpen) screen.forget();
+    screen.cover(!isOpen);
+    if (isOther && screen.openId !== null) await screen.close();
   }
 
   /** What a name was before somebody began to change it. */
@@ -90,7 +117,7 @@ export class SyncBar {
       }
       const view = answer.value as SyncView;
       const isNew = view.news !== this.#view?.news;
-      this.#view = view;
+      await this.#take(view);
       if (!isNew) continue;
       this.#draw();
       await this.#renew();
@@ -100,9 +127,12 @@ export class SyncBar {
   /** Draws the lists again, and an open entry that is older than they are. */
   async #renew(): Promise<void> {
     const screen = this.#screen;
+    // On another screen these are the lists of this Mac. It draws itself when
+    // it is shown again.
+    if (!this.root.isConnected) return;
     await screen.refresh();
     const id = screen.openId;
-    if (!id || !this.isElsewhere) return;
+    if (!id || !this.isElsewhere || !this.#isOpen()) return;
     const isStale = await read('syncStale', { kind: 'task', id }, false);
     // Somebody is in there now. If they change the same part, they are asked.
     if (!isStale || document.hasFocus() || screen.openId !== id) return;
@@ -121,9 +151,9 @@ export class SyncBar {
       this.#isBusy = false;
       this.#line.inert = false;
       const answer = await ask('sync');
-      if (answer.ok) this.#view = answer.value as SyncView;
+      if (answer.ok) await this.#take(answer.value as SyncView);
       this.#draw();
-      await this.#screen.refresh();
+      if (this.root.isConnected) await this.#screen.refresh();
     }
   }
 
@@ -159,7 +189,9 @@ export class SyncBar {
       }
       const t = this.#t;
       const count = left?.waiting ?? 0;
-      this.#say(count > 0 ? t.notSignedOut(count) : t.notConfirmed, [
+      const why = left?.is === 'unsent' && left.isUnreadable;
+      const text = count > 0 ? t.notSignedOut(count) : t.notConfirmed;
+      this.#say(why ? t.unreadable : text, [
         button(t.tryAgain, () => this.#signOut(), { kind: 'main' }),
         button(t.stay, () => this.#say(null)),
       ]);
@@ -190,9 +222,10 @@ export class SyncBar {
     const { person, people, places, connection, isOffline } = view;
     const isOver = connection === 'sign-in';
     const again = people.filter(({ name }) => !person || name === person);
+    this.#notice.textContent = view.at ? t.testHere : t.test;
+    this.#notice.className = view.at ? 'sync-notice here' : 'sync-notice';
     redraw(
       this.#line,
-      h('strong', { class: 'sync-test' }, t.test),
       person &&
         choice(
           [
@@ -245,12 +278,19 @@ export class SyncBar {
   #problem(problem: Problem): HTMLElement {
     const t = this.#t;
     const { id, name, mine, theirs, why } = problem;
-    const isChoice = problem.is === 'conflict';
-    const text = isChoice
-      ? t.changedElsewhere
-      : why === 'no-access'
-        ? t.noAccess
-        : t.notTaken;
+    const isChoice = problem.is === 'conflict' && theirs !== null;
+    const isList = isChoice && problem.kind === 'list' && !!mine.trash;
+    const isTrashed =
+      isChoice && problem.part !== 'trash' && theirs.trash !== null;
+    const text = isList
+      ? t.listStays
+      : isTrashed
+        ? t.trashedElsewhere
+        : isChoice || problem.is === 'conflict'
+          ? t.changedElsewhere
+          : why === 'no-access'
+            ? t.noAccess
+            : t.notTaken;
     const choose = (keep: 'mine' | 'theirs') => () =>
       void this.#do(() => ask('syncChoose', { change: id, keep }));
     const words = this.#words(mine);
@@ -270,10 +310,13 @@ export class SyncBar {
       h(
         'div',
         null,
-        isChoice && button(t.keepMine, choose('mine'), { kind: 'main' }),
-        isChoice && button(t.keepTheirs, choose('theirs')),
+        isChoice &&
+          !isList &&
+          button(t.keepMine, choose('mine'), { kind: 'main' }),
+        isChoice &&
+          button(isList ? t.keepList : t.keepTheirs, choose('theirs')),
         button(t.copy, () => void ask('copyText', { text: words })),
-        !isChoice && button(t.discard, choose('theirs'))
+        problem.is === 'refused' && button(t.discard, choose('theirs'))
       )
     );
   }

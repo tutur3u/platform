@@ -27,9 +27,9 @@ import { fakeKeychain, NAMES, temporary } from './this-mac-help.ts';
 export const START = new Date(2026, 11, 29, 9).getTime();
 
 /** The simulated server, and as many installed apps as a test needs. */
-export function aWorld(t: TestContext) {
+export function aWorld(t: TestContext, file: string | null = null) {
   const clock = { now: START };
-  const server = new TestServer(null, () => clock.now);
+  const server = new TestServer(file, () => clock.now);
   const app = async (
     person: Person = 'an',
     root = join(temporary(t), 'Synced'),
@@ -57,11 +57,11 @@ export function aWorld(t: TestContext) {
       try {
         value = JSON.parse(
           JSON.stringify(
-            server.answer(name, token, JSON.parse(JSON.stringify(given)))
+            server.answer(name, token, JSON.parse(JSON.stringify(given)), id)
           )
         );
       } catch (error) {
-        if (!(error instanceof Refusal)) throw error;
+        if (!(error instanceof Refusal)) throw new NoAnswer(String(error));
         if (error.status === 401) throw new SignInAgain();
         if (error.status === 403) throw new NoAccess();
         if (error.status === 426) throw new OtherProtocol();

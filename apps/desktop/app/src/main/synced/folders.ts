@@ -66,6 +66,8 @@ const isDamage = (error: unknown) =>
 export class Folders {
   readonly #root: string;
   readonly #keychain: Keychain;
+  /** With work in them, and nobody can say now whose it is. */
+  #unknown = 0;
 
   constructor(root: string, keychain: Keychain) {
     this.#root = root;
@@ -77,28 +79,40 @@ export class Folders {
     return join(this.#root, folder, name);
   }
 
+  /** As of the last look. Nobody signs out over one of these. */
+  get hasUnknown(): boolean {
+    return this.#unknown > 0;
+  }
+
   /** Those that can be read. The others stay where they are. */
   async all(): Promise<Folder[]> {
     const found: Folder[] = [];
+    let unknown = 0;
     for (const folder of namesIn(this.#root).filter(isId)) {
       if (isThere(this.#path(folder, LEAVING))) {
         this.removeWhole(folder);
         continue;
       }
       const path = this.#path(folder, OWNER);
-      if (!isThere(path)) continue;
+      const mayHoldWork = isThere(this.#path(folder, `${UNSENT}.db`));
+      if (!isThere(path)) {
+        if (mayHoldWork) unknown++;
+        continue;
+      }
       try {
         const { result } = await this.#keychain.decryptStringAsync(
           readFileSync(path)
         );
         const { account, workspace, name } = JSON.parse(result) as Owner;
         if (![account, workspace].every(isId) || typeof name !== 'string')
-          continue;
+          throw new Closed('It does not say whose it is');
         found.push({ folder, account, workspace, name });
       } catch {
+        if (mayHoldWork) unknown++;
         console.warn('[synced] A folder can’t be read now, and stays');
       }
     }
+    this.#unknown = unknown;
     return found;
   }
 
@@ -110,6 +124,9 @@ export class Folders {
     );
     const { account, workspace, name } = owner;
     if (known?.name === name) return known;
+    // It may be this very one. With two queues for it, one would be forgotten.
+    if (!known && this.hasUnknown)
+      throw new Closed('A folder with work in it can’t be read');
     const folder = known?.folder ?? randomUUID();
     const sealed = await this.#keychain.encryptStringAsync(
       JSON.stringify({ account, workspace, name })
@@ -224,13 +241,19 @@ export class Folders {
     for (const name of filesOf(CACHE)) remove(this.#path(folder, name));
   }
 
-  /**
-   * All of one account and workspace, after its sign-out has been confirmed.
-   * The mark is there first, so the next start finishes what was stopped.
-   */
+  /** From here on its deletion is decided, and the next start finishes it. */
+  mark(folder: string): void {
+    if (isThere(this.#path(folder)))
+      writeWhole(this.#path(folder, LEAVING), '');
+  }
+  unmark(folder: string): void {
+    remove(this.#path(folder, LEAVING));
+  }
+
+  /** All of one account and workspace, after its sign-out was confirmed. */
   removeWhole(folder: string): void {
     if (!isThere(this.#path(folder))) return;
-    writeWhole(this.#path(folder, LEAVING), '');
+    this.mark(folder);
     for (const name of [
       ...filesOf(CACHE),
       ...filesOf(UNSENT),

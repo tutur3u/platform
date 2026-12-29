@@ -97,7 +97,7 @@ export class TestServer {
   protocol = { from: PROTOCOL, to: PROTOCOL };
   /** Entries in one part. */
   partSize = 100;
-  readonly state: State;
+  state: State;
   readonly #file: string | null;
   readonly #now: () => number;
 
@@ -110,29 +110,45 @@ export class TestServer {
         : invented();
   }
 
-  #save(): void {
-    if (this.#file) writeWhole(this.#file, JSON.stringify(this.state));
+  /**
+   * One step, like in a real database: on the disk as a whole, or not done.
+   * So nothing is ever confirmed that a restart would forget.
+   */
+  #step<T>(run: () => T): T {
+    const before = JSON.stringify(this.state);
+    try {
+      const result = run();
+      const after = JSON.stringify(this.state);
+      if (this.#file && after !== before) writeWhole(this.#file, after);
+      return result;
+    } catch (error) {
+      this.state = JSON.parse(before) as State;
+      throw error;
+    }
   }
 
   signIn(person: Person): { token: string; account: string } {
     const token = randomUUID();
     const account = PEOPLE[person].id;
-    this.state.sessions[token] = account;
-    this.#save();
+    this.#step(() => {
+      this.state.sessions[token] = account;
+    });
     return { token, account };
   }
   signOut(token: string): void {
-    delete this.state.sessions[token];
-    this.#save();
+    this.#step(() => {
+      delete this.state.sessions[token];
+    });
   }
 
   setMember(space: string, person: Person, is: boolean): void {
-    const one = this.state.spaces[space];
-    if (!one) return;
     const { id } = PEOPLE[person];
-    one.members = one.members.filter((member) => member !== id);
-    if (is) one.members.push(id);
-    this.#save();
+    this.#step(() => {
+      const one = this.state.spaces[space];
+      if (!one) return;
+      one.members = one.members.filter((member) => member !== id);
+      if (is) one.members.push(id);
+    });
   }
 
   #who(token: string): string {
@@ -174,16 +190,21 @@ export class TestServer {
     };
   }
 
-  receipts(token: string, workspace: string, ids: string[]): string[] {
+  /**
+   * About this account's own changes only, and nothing else. So it may still
+   * ask after its access to the workspace has ended.
+   */
+  receipts(token: string, ids: string[]): string[] {
     const account = this.#who(token);
-    this.#space(account, workspace);
     return ids.filter(
       (id) => this.state.receipts[`${account} ${id}`]?.is === 'saved'
     );
   }
 
-  /** The receipt and the change are one step, like in a real database. */
   send(token: string, workspace: string, change: Change): Outcome {
+    return this.#step(() => this.#send(token, workspace, change));
+  }
+  #send(token: string, workspace: string, change: Change): Outcome {
     const account = this.#who(token);
     const space = this.#space(account, workspace);
     if (change.protocol < this.protocol.from) throw new Refusal(426);
@@ -196,10 +217,7 @@ export class TestServer {
     if (known && known.content !== content)
       return { is: 'refused', why: 'not-allowed' };
     const is = known?.is ?? this.#write(space, change);
-    if (!known) {
-      this.state.receipts[key] = { content, is };
-      this.#save();
-    }
+    if (!known) this.state.receipts[key] = { content, is };
     const entry = space.entries[change.entry];
     if (is === 'bad') return { is: 'refused', why: 'not-allowed' };
     if (is === 'gone' || !entry) return { is: 'refused', why: 'gone' };
@@ -228,8 +246,20 @@ export class TestServer {
       if (!names || !before) return 'bad';
       if (!old || old.kind !== kind) return 'gone';
       const now = old.value as Fields;
-      if (!same(names, now, after) && !same(compared(change), now, before))
-        return 'conflict';
+      if (!same(names, now, after)) {
+        if (!same(compared(change), now, before)) return 'conflict';
+        // Nobody would see an edit of something that was deleted meanwhile.
+        if (part !== 'trash' && now.trash !== null) return 'conflict';
+        // Somebody added a task that the person who deletes has not seen.
+        const isInUse = Object.values(space.entries).some(
+          ({ kind: what, value }) =>
+            what === 'task' &&
+            (value as Fields).list === id &&
+            value.trash === null
+        );
+        if (part === 'trash' && after.trash !== null && isInUse)
+          return 'conflict';
+      }
       return this.#put(space, {
         ...old,
         value: valueOf(kind, { ...now, ...pick(after, names) }),
@@ -240,17 +270,28 @@ export class TestServer {
   }
 
   #put(space: Space, entry: Entry): Receipt['is'] {
-    const { list } = entry.value as Fields;
-    if (entry.kind === 'task' && space.entries[String(list)]?.kind !== 'list')
-      return 'gone';
+    const { list, trash } = entry.value as Fields;
+    if (entry.kind === 'task') {
+      const place = space.entries[String(list)];
+      if (place?.kind !== 'list') return 'gone';
+      if (trash === null && place.value.trash !== null) return 'gone';
+    }
     space.revision++;
     space.entries[entry.id] = { ...entry, version: entry.version + 1 };
     return 'saved';
   }
 
   /** One question. A page of a website never gets an answer. */
-  answer(name: unknown, token: string, given: Fields): unknown {
+  answer(
+    name: unknown,
+    token: string,
+    given: Fields,
+    /** Whom the app means. The sign-in may belong to somebody else by now. */
+    expected: string
+  ): unknown {
     const workspace = String(given.workspace);
+    if (name !== 'sign-in' && name !== 'sign-out')
+      if (this.#who(token) !== expected) throw new Refusal(401);
     switch (name) {
       case 'sign-in':
         if (!isPerson(given.person)) throw new Refusal(400);
@@ -264,7 +305,7 @@ export class TestServer {
       case 'send':
         return this.send(token, workspace, given.change as Change);
       case 'receipts':
-        return this.receipts(token, workspace, given.ids as string[]);
+        return this.receipts(token, given.ids as string[]);
       default:
         throw new Refusal(404);
     }
@@ -296,7 +337,9 @@ export function listen(server: TestServer, port = PORT): Promise<Server> {
         /^127\.0\.0\.1:\d+$/.test(headers.host ?? '');
       if (!isOurs) throw new Refusal(400);
       const token = (headers.authorization ?? '').replace(/^Bearer /, '');
-      return server.answer(url?.slice(1), token, await bodyOf(request));
+      const expected = String(headers['x-tuturuuu-expected-account']);
+      const given = await bodyOf(request);
+      return server.answer(url?.slice(1), token, given, expected);
     })().then(
       (value) => {
         response.writeHead(200, { 'content-type': 'application/json' });

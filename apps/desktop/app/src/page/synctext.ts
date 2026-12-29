@@ -3,6 +3,8 @@ import type { Language } from './dates.ts';
 const en = {
   label: 'Sync',
   test: 'Test: simulated server, invented tasks',
+  testHere:
+    'Test only. This server is simulated and its tasks are invented. Don’t enter real work here.',
   place: 'Where these tasks are kept',
   thisMac: 'Only on this Mac',
   preparing: (name: string) => `${name} (getting ready)`,
@@ -29,8 +31,16 @@ const en = {
   needsYou: (count: number) =>
     count === 1 ? '1 change needs you' : `${count} changes need you`,
   notReady: 'This workspace isn’t ready here yet. It needs a connection.',
+  unreadable:
+    'Some saved work can’t be opened right now. It is kept, and you can’t sign out until it opens again.',
+  draftAway:
+    'The workspace of this new task isn’t open here any more. The task was not added anywhere. Copy the text, or empty the field to go on.',
   changedElsewhere:
     'This changed elsewhere. Which version do you want to keep?',
+  trashedElsewhere:
+    'This was put in the trash elsewhere. If you keep yours, it comes back.',
+  listStays:
+    'This list changed elsewhere, or has tasks that you haven’t seen. It wasn’t deleted. You can look at it and delete it again.',
   notTaken: 'This change could not be synced. It is still saved here.',
   noAccess:
     'You no longer have access to this workspace. What you wrote is still here.',
@@ -38,6 +48,7 @@ const en = {
   theirs: 'The other one',
   keepMine: 'Keep mine',
   keepTheirs: 'Keep the other one',
+  keepList: 'Show the list again',
   copy: 'Copy text',
   discard: 'Discard my change',
   inTrash: 'In the trash',
@@ -59,6 +70,8 @@ export type SyncText = typeof en;
 const vi: SyncText = {
   label: 'Đồng bộ',
   test: 'Thử nghiệm: máy chủ mô phỏng, công việc giả định',
+  testHere:
+    'Chỉ để thử nghiệm. Máy chủ này là mô phỏng và các công việc là giả định. Đừng nhập công việc thật vào đây.',
   place: 'Nơi lưu các công việc này',
   thisMac: 'Chỉ trên máy Mac này',
   preparing: (name) => `${name} (đang chuẩn bị)`,
@@ -81,7 +94,15 @@ const vi: SyncText = {
     'Hãy cập nhật ứng dụng để đồng bộ. Các thay đổi của bạn vẫn được lưu ở đây.',
   needsYou: (count) => `${count} thay đổi cần bạn xem lại`,
   notReady: 'Không gian làm việc này chưa sẵn sàng ở đây. Cần có kết nối.',
+  unreadable:
+    'Hiện không mở được một số nội dung đã lưu. Nội dung vẫn được giữ lại, và bạn chưa thể đăng xuất cho đến khi mở lại được.',
+  draftAway:
+    'Không gian làm việc của công việc mới này không còn mở ở đây. Công việc chưa được thêm vào đâu cả. Hãy sao chép nội dung, hoặc xoá hết chữ trong ô để tiếp tục.',
   changedElsewhere: 'Nội dung đã thay đổi ở nơi khác. Bạn muốn giữ bản nào?',
+  trashedElsewhere:
+    'Mục này đã được chuyển vào thùng rác ở nơi khác. Nếu bạn giữ bản của mình, mục này sẽ được khôi phục.',
+  listStays:
+    'Danh sách này đã thay đổi ở nơi khác, hoặc có công việc bạn chưa xem. Danh sách chưa bị xoá. Bạn có thể xem rồi xoá lại.',
   notTaken: 'Không đồng bộ được thay đổi này. Nó vẫn được lưu ở đây.',
   noAccess:
     'Bạn không còn quyền vào không gian làm việc này. Những gì bạn viết vẫn còn ở đây.',
@@ -89,6 +110,7 @@ const vi: SyncText = {
   theirs: 'Bản kia',
   keepMine: 'Giữ bản của tôi',
   keepTheirs: 'Giữ bản kia',
+  keepList: 'Hiện lại danh sách',
   copy: 'Sao chép nội dung',
   discard: 'Bỏ thay đổi của tôi',
   inTrash: 'Trong thùng rác',

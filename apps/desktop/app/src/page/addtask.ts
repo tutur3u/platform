@@ -5,6 +5,7 @@ import { watchDraft } from './draft.ts';
 import { priorityOptions } from './panel.ts';
 import { MOST, Room } from './room.ts';
 import { notSaved } from './saver.ts';
+import { syncText } from './synctext.ts';
 
 const firstList = (lists: ListRow[]) =>
   lists.find(({ status }) => status !== 'done' && status !== 'closed') ??
@@ -17,6 +18,7 @@ export class AddTask {
   readonly #added: () => void;
   readonly #name: HTMLInputElement;
   readonly #message = h('div', { hidden: true });
+  readonly #away = h('div', { hidden: true });
   readonly #room: Room;
   readonly #line: HTMLElement;
   readonly #more = h('span', { hidden: true });
@@ -29,6 +31,10 @@ export class AddTask {
   #choice: HTMLElement = h('span', null);
   #priority = '';
   #adding = false;
+  /** Where its lists are kept. Undefined in an app that has one place only. */
+  #place: string | null | undefined;
+  /** The same one each time that this task is tried again. */
+  #id: string | null = null;
 
   constructor(page: Page, added: () => void) {
     this.#page = page;
@@ -42,6 +48,11 @@ export class AddTask {
       input: () => {
         this.#fits();
         this.#showMore();
+        // Nothing is left that belongs to a place which is no longer here.
+        if (!this.#away.hidden && !this.#more.isConnected) {
+          this.#away.hidden = true;
+          this.#added();
+        }
       },
       keydown: onEnter(() => void this.add()),
     });
@@ -52,12 +63,22 @@ export class AddTask {
       'aria-label': t.due,
     });
     this.#line = h('div', { class: 'add' }, icon('plus'), this.#name);
-    this.root.append(this.#line, this.#message);
+    this.root.append(this.#line, this.#message, this.#away);
   }
 
-  /** `list`: the one now showing, or null. */
-  update(lists: ListRow[], list: string | null): void {
+  /** `list`: the one now showing, or null. `place`: where all of them are. */
+  update(lists: ListRow[], list: string | null, place?: string | null): void {
     const isOpen = this.#more.isConnected;
+    if (!isOpen || this.#place === undefined) this.#place = place;
+    // What somebody types here stays with the place and the list where they
+    // began it, or it is not added at all.
+    const isAway = isOpen && this.#place !== place;
+    if (isAway && this.#away.hidden) this.#sayAway();
+    this.#away.hidden = !isAway;
+    if (isAway || (isOpen && place && lists.length === 0)) {
+      this.#chosen ??= this.#goesTo();
+      return;
+    }
     if (list !== this.#list && !isOpen) this.#chosen = null;
     const names = () =>
       JSON.stringify(this.#lists.map(({ id, name }) => [id, name]));
@@ -67,6 +88,19 @@ export class AddTask {
     // The other fields stay as they are: somebody is filling them in.
     if (isOpen && before !== [this.#goesTo(), names()].join())
       this.#drawChoice();
+  }
+
+  #sayAway(): void {
+    const { t, language } = this.#page;
+    const copy = () => void ask('copyText', { text: this.#name.value });
+    this.#away.replaceChildren(
+      h(
+        'div',
+        { class: 'not-saved', role: 'alert' },
+        h('p', null, syncText(language).draftAway),
+        h('div', null, button(t.copyText, copy))
+      )
+    );
   }
 
   #goesTo(): string | null {
@@ -116,8 +150,11 @@ export class AddTask {
   async add(): Promise<boolean> {
     const name = this.#name.value;
     if (!name.trim()) return true;
-    if (this.#adding || !this.#fits()) return false;
+    if (this.#adding || !this.#fits() || !this.#away.hidden) return false;
     this.#adding = true;
+    const isAgain = this.#id !== null;
+    this.#id ??= crypto.randomUUID();
+    const id = this.#id;
     const fields = {
       name,
       description: '',
@@ -138,7 +175,14 @@ export class AddTask {
         ])
     );
     this.root.inert = true;
-    const answer = await ask('add', { kind: 'task', fields });
+    const place = this.#place;
+    let answer = await ask('add', {
+      ...{ kind: 'task', id, fields },
+      ...(place !== undefined && { place }),
+    });
+    // The first try may have been saved after all, with what it said then.
+    if (answer.ok && isAgain)
+      answer = await ask('change', { kind: 'task', id, fields });
     this.root.inert = false;
     this.#adding = false;
     if (!current()) return false;
@@ -149,6 +193,7 @@ export class AddTask {
       this.#message.replaceChildren(notSaved(t, answer.why, () => name, again));
       return false;
     }
+    this.#id = null;
     this.#name.value = '';
     this.#due.value = '';
     this.#chosen = null;
