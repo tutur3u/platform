@@ -204,7 +204,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0
@@ -220,7 +220,7 @@ jobs:
           node --test scripts/check-meet-ai-containment.test.js scripts/check-meet-ai-containment-env.test.js
           node scripts/check-meet-ai-containment.js
       - name: Test build identity and workflow ordering
-        run: node --test scripts/ci/meet-build-metadata.test.js scripts/ci/verify-meet-build-info.test.js scripts/ci/generate-build-metadata.test.js scripts/ci/verify-meet-start-output.test.js scripts/ci/meet-native-source-identity.test.js scripts/ci/meet-native-admission.test.mjs scripts/ci/meet-native-abuse-guard-stub.test.mjs scripts/ci/meet-native-lifecycle.test.mjs scripts/ci/meet-native-supplier.test.mjs scripts/ci/meet-native-evidence.test.mjs scripts/ci/meet-native-hidden.test.mjs scripts/ci/meet-native-fixture-supplier.test.mjs scripts/ci/meet-native-assurance.test.mjs scripts/ci/meet-native-response-diagnostics.test.mjs scripts/ci/meet-ssr-capture.test.mjs scripts/ci/meet-standalone-release.test.mjs scripts/ci/meet-release-gates.test.mjs scripts/ci/meet-release-gates-evidence.test.mjs scripts/ci/meet-release-admission.test.mjs
+        run: node --test scripts/ci/meet-build-metadata.test.js scripts/ci/meet-frontend-release.test.mjs scripts/ci/verify-meet-build-info.test.js scripts/ci/generate-build-metadata.test.js scripts/ci/verify-meet-start-output.test.js scripts/ci/meet-native-source-identity.test.js scripts/ci/meet-native-admission.test.mjs scripts/ci/meet-native-abuse-guard-stub.test.mjs scripts/ci/meet-native-lifecycle.test.mjs scripts/ci/meet-native-supplier.test.mjs scripts/ci/meet-native-evidence.test.mjs scripts/ci/meet-native-hidden.test.mjs scripts/ci/meet-native-fixture-supplier.test.mjs scripts/ci/meet-native-assurance.test.mjs scripts/ci/meet-native-response-diagnostics.test.mjs scripts/ci/meet-ssr-capture.test.mjs scripts/ci/meet-standalone-release.test.mjs scripts/ci/meet-release-gates.test.mjs scripts/ci/meet-release-gates-evidence.test.mjs scripts/ci/meet-release-admission.test.mjs
       - name: Test Meet public callback and current account assurance
         working-directory: apps/meet
         run: bun x --no-install vitest run --config vitest.native-auth.config.ts --maxWorkers=1
@@ -530,7 +530,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0
@@ -660,7 +660,7 @@ jobs:
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24.22.0

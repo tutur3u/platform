@@ -44,5 +44,5 @@
       "import": "./src/lucide-static.tsx"
     }
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.5.0"
 }

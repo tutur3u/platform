@@ -65,7 +65,7 @@ Open [tuturuuu.com](https://tuturuuu.com). Download the apps for phone, tablet, 
 
 ## Quick start
 
-You need [Bun](https://bun.sh/) 1.4.4 (`packageManager` in the root `package.json`) and Node.js 26.12.1 (`.node-version`). The `engines` floor is Node.js `>=22.13.0`.
+You need [Bun](https://bun.sh/) 1.5.0 (`packageManager` in the root `package.json`) and Node.js 26.12.1 (`.node-version`). The `engines` floor is Node.js `>=22.13.0`.
 
 ```bash
 git clone https://github.com/tutur3u/platform.git
