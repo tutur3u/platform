@@ -24,8 +24,57 @@ import {
 } from '../../packages/sdk/src/cli/git-guard-landing.mjs';
 
 const sha = /^[a-f0-9]{40}$/u;
-const origin =
-  /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)tutur3u\/platform(?:\.git)?$/u;
+const candidateRemote = 'origin';
+const mainRemote = 'main-writer';
+
+export function verifyRoutes(git) {
+  // Ask Git for all effective URLs, including pushInsteadOf rewrites.
+  for (const flags of [[], ['--push']]) {
+    const url = (name) => git(['remote', 'get-url', ...flags, '--all', name]);
+    const candidate = url(candidateRemote);
+    const writer = url(mainRemote);
+    assert(candidate !== writer, 'Landing remotes must be distinct');
+    assert(
+      /^https:\/\/github\.com\/tutur3u\/platform(?:\.git)?$/u.test(candidate),
+      'Expected the platform HTTPS candidate remote'
+    );
+    assert(
+      writer === 'git@github-landing-writer:tutur3u/platform.git',
+      'Expected the platform SSH writer remote'
+    );
+  }
+}
+
+export function pushLanding(git, remote, ref, head) {
+  assert.match(head, sha);
+  if (remote === mainRemote) {
+    assert.equal(ref, 'refs/heads/main', 'Writer can publish only main');
+  } else {
+    assert.equal(remote, candidateRemote, 'Unknown landing remote');
+    const match = /^refs\/heads\/land\/[a-f0-9]{40}-([a-f0-9]{40})$/u.exec(ref);
+    assert(match && match[1] === head, 'Expected a matching candidate ref');
+  }
+  verifyRoutes(git);
+  const args = [
+    '-c',
+    'remote.' + remote + '.mirror=false',
+    'push',
+    '--no-follow-tags',
+    '--recurse-submodules=no',
+    remote,
+    head + ':' + ref,
+  ];
+  if (remote === candidateRemote) return git(args);
+  // Only the final push may use the dedicated SSH profile.
+  return git(args, {
+    env: {
+      ...process.env,
+      GIT_SSH_VARIANT: 'ssh',
+      GIT_SSH_COMMAND:
+        'ssh -F ~/.ssh/landing-writer/config -o BatchMode=yes -o IdentitiesOnly=yes -o IdentityAgent=none -o StrictHostKeyChecking=yes',
+    },
+  });
+}
 
 function command(program, args, cwd, extra = {}) {
   return execFileSync(program, args, {
@@ -38,8 +87,8 @@ function command(program, args, cwd, extra = {}) {
   });
 }
 
-const gitIn = (cwd) => (args) => {
-  const raw = command('git', ['--no-replace-objects', ...args], cwd);
+const gitIn = (cwd) => (args, options) => {
+  const raw = command('git', ['--no-replace-objects', ...args], cwd, options);
   return ['diff', 'show'].includes(args[0]) ? raw : raw.trim();
 };
 function installedGuard(cwd) {
@@ -183,12 +232,7 @@ function execute(sources) {
     'Usage: node scripts/ci/land-main.mjs <commit40> ...'
   );
   const git = gitIn(process.cwd());
-  for (const flags of [[], ['--push']]) {
-    assert.match(
-      git(['remote', 'get-url', ...flags, '--all', 'origin']),
-      origin
-    );
-  }
+  verifyRoutes(git);
   assert.equal(git(['config', 'user.name']), 'vhpx');
   assert.equal(git(['config', 'user.email']), 'contact@vohoangphuc.com');
   process.env.TTR_LANDING_SOURCES = sources.join(',');
@@ -234,7 +278,12 @@ function execute(sources) {
     publish(branch, head) {
       installedGuard(dir);
       console.error('Publishing', head, 'to', branch);
-      gitIn(dir)(['push', 'origin', head + ':refs/heads/' + branch]);
+      pushLanding(
+        gitIn(dir),
+        branch === 'main' ? mainRemote : candidateRemote,
+        'refs/heads/' + branch,
+        head
+      );
     },
     verified: (base, head) => verifyLanding({ base, head }),
     recheck: (base, head) =>

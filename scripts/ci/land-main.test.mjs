@@ -6,7 +6,7 @@ import {
   verifyLanding,
   verifyLandingRange,
 } from '../../packages/sdk/src/cli/git-guard-landing.mjs';
-import { land } from './land-main.mjs';
+import { land, pushLanding } from './land-main.mjs';
 
 const base = 'a'.repeat(40);
 const head = 'b'.repeat(40);
@@ -380,4 +380,71 @@ test('both landing readers require uncached GitHub responses without stale fallb
       readLandingEvidence(path, () => ({ ...result, ...failure }))
     );
   }
+});
+
+test('candidate and main have distinct effective fetch and push routes', () => {
+  const https = 'https://github.com/tutur3u/platform.git';
+  const ssh = 'git@github-landing-writer:tutur3u/platform.git';
+  const candidate = 'refs/heads/' + branch;
+  const main = 'refs/heads/main';
+  const pushes = [];
+  let override;
+  const git = (args, options) => {
+    if (args[0] === 'remote') {
+      const writer = args.at(-1) === 'main-writer';
+      if (writer && args.includes('--push') && override) return override;
+      return writer ? ssh : https;
+    }
+    pushes.push({ args, options });
+  };
+  for (const bad of [
+    https,
+    ssh + '\n' + https,
+    'git@github.com:tutur3u/platform.git',
+  ]) {
+    override = bad;
+    assert.throws(
+      () => pushLanding(git, 'main-writer', main, head),
+      /remotes|SSH/u
+    );
+  }
+  override = undefined;
+  for (const ref of [
+    candidate,
+    'refs/tags/release/app/abc',
+    'refs/heads/other',
+    'refs/heads/main:other',
+  ]) {
+    assert.throws(
+      () => pushLanding(git, 'main-writer', ref, head),
+      /only main/u
+    );
+  }
+  for (const ref of [
+    main,
+    'refs/tags/version',
+    candidate + 'x',
+    candidate.replace(head, next),
+  ]) {
+    assert.throws(
+      () => pushLanding(git, 'origin', ref, head),
+      /candidate ref/u
+    );
+  }
+  assert.equal(pushes.length, 0);
+  pushLanding(git, 'origin', candidate, head);
+  pushLanding(git, 'main-writer', main, head);
+  assert.deepEqual(
+    pushes.map((p) => p.args.slice(-2)),
+    [
+      ['origin', head + ':' + candidate],
+      ['main-writer', head + ':' + main],
+    ]
+  );
+  assert.equal(pushes[0].options, undefined);
+  assert.match(
+    pushes[1].options.env.GIT_SSH_COMMAND,
+    /landing-writer\/config/u
+  );
+  for (const p of pushes) assert(p.args.includes('--no-follow-tags'));
 });
