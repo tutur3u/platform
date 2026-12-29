@@ -65,3 +65,35 @@ test('a new Stable profile never becomes a legacy profile', async (t) => {
   mkdirSync(join(root, 'Lumen'));
   assert.equal(await open(), true);
 });
+
+test('locking cancels the upgrade question and ignores late consent', async (t) => {
+  const { setLocked } = await import('../src/main/lock/state.ts');
+  const root = mkdtempSync(join(tmpdir(), 'locked-data-'));
+  t.after(() => {
+    setLocked(false);
+    rmSync(root, { recursive: true, force: true });
+  });
+  mkdirSync(join(root, 'This Mac'));
+  const open = (ask: Parameters<typeof mayStart>[3]) =>
+    mayStart(root, stringsFor('en'), 'stable', ask);
+  setLocked(true);
+  assert.equal(
+    await open(async () => assert.fail('prompt while locked')),
+    false
+  );
+  setLocked(false);
+  let asked = false;
+  assert.equal(
+    await open(async ({ signal }) => {
+      asked = true;
+      assert.equal(signal?.aborted, false);
+      setLocked(true);
+      assert.equal(signal?.aborted, true);
+      setLocked(false);
+      return { response: 1 };
+    }),
+    false
+  );
+  assert.ok(asked);
+  assert.deepEqual(readdirSync(root), ['This Mac']);
+});
