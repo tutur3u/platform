@@ -194,6 +194,44 @@ for (const [what, [flag, code]] of Object.entries(CHANGES))
     isOld();
   });
 
+test('the question says in both languages that nothing is hidden in original files', () => {
+  const said = (language: 'en' | 'vi') =>
+    mayExportAll(language, 'Example', null).detail;
+  assert.match(
+    said('en'),
+    /Original files are saved exactly as they are.*keys or private details in them aren’t hidden/
+  );
+  assert.match(said('en'), /the text Tuturuuu could read from them/);
+  assert.match(
+    said('vi'),
+    /Tệp gốc được lưu nguyên vẹn.*khóa hoặc thông tin riêng tư trong đó không được ẩn đi/
+  );
+  assert.match(said('vi'), /phần chữ mà Tuturuuu đọc được/);
+});
+
+test('a lock during the writing of a part is noticed before the next one', async (t) => {
+  const { run, state, isOld } = start(t);
+  const asked: number[] = [];
+  state.at[FILE] = () =>
+    inParts([whole.subarray(0, 700), whole.subarray(700)], (part) => {
+      asked.push(part);
+    });
+  // It locks as soon as the first part lies on the disk.
+  let isLocked = false;
+  Object.defineProperty(state, 'open', {
+    get: () => {
+      isLocked ||= readdirSync(folder).some(
+        (name) => name !== 'All.tar' && statSync(join(folder, name)).size > 0
+      );
+      return !isLocked;
+    },
+  });
+  assert.deepEqual(await run(NAME), { code: 'cancelled' });
+  assert.ok(isLocked);
+  assert.deepEqual(asked, [0]);
+  isOld();
+});
+
 test('an engine that ends in the middle leaves the old file', async (t) => {
   const { run, state, isOld } = start(t);
   state.at[FILE] = () =>

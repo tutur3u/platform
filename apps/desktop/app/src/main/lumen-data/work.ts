@@ -165,6 +165,7 @@ export async function work<Value>(
             clearTimeout(timer);
             still();
             await take(part);
+            still();
             wait(NEXT_PART_MS);
           }
         } finally {

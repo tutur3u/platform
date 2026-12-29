@@ -37,7 +37,7 @@ export const en = {
   'lumenRows.export.done': 'The file is saved.',
   'lumenRows.exportAll': 'Export everything',
   'lumenRows.exportAll.hint':
-    'Saves the records of this project, the original files and their text as one TAR file.',
+    'Saves the records of this project, the original files and the text read from them as one TAR file.',
   'lumenRows.exportAll.do': 'Export All',
   'lumenRows.exportAll.done': 'The file is saved.',
   'lumenRows.backup': 'Backup',
@@ -154,7 +154,7 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.export.done': 'Đã lưu tệp.',
   'lumenRows.exportAll': 'Xuất toàn bộ',
   'lumenRows.exportAll.hint':
-    'Lưu các bản ghi của dự án này, tệp gốc và nội dung chữ của chúng thành một tệp TAR.',
+    'Lưu các bản ghi của dự án này, tệp gốc và phần chữ đọc được từ các tệp đó thành một tệp TAR.',
   'lumenRows.exportAll.do': 'Xuất toàn bộ',
   'lumenRows.exportAll.done': 'Đã lưu tệp.',
   'lumenRows.backup': 'Sao lưu',

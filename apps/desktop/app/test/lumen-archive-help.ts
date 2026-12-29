@@ -1,12 +1,40 @@
 export type Entry = [name: string, content: string | Uint8Array];
 
-/** What the engine writes, in its order. */
+const [read, unread] = ['ab', 'cd'].map((part) => part.repeat(32));
+const input = { collectionId: 'c1', kind: 'file', origin: 'upload', ts: 1 };
+const own = { lens: {}, synthetic: 0 };
+
+/** What the engine writes, in its order: a text it could read and one not. */
 export const ENTRIES: Entry[] = [
-  ['processed.json', '{"format":"lumen-export"}'],
-  ['raw-inputs.json', '{"version":1,"inputs":[]}'],
-  ['facts.json', ''],
+  [
+    'processed.json',
+    '{"format":"lumen-export","version":1,"exportedAt":"2026-01-02T03:04:05.000Z","collections":[]}',
+  ],
+  [
+    'raw-inputs.json',
+    JSON.stringify({
+      version: 1,
+      inputs: [
+        {
+          ...{ id: 'a-1', ...input, ...own, hash: read, bytes: 512 },
+          ...{ mime: 'text/plain', title: 'one.txt', error: null },
+          ...{
+            originalPath: `raw/${read}`,
+            extractedPath: 'extracted/a-1.txt',
+          },
+        },
+        {
+          ...{ id: 'a-2', ...input, ...own, hash: unread, bytes: 1_300 },
+          ...{ mime: 'image/png', title: 'two.png', error: 'no_text' },
+          ...{ originalPath: `raw/${unread}`, extractedPath: null },
+        },
+      ],
+    }),
+  ],
+  ['facts.json', '{"version":1,"facts":[],"sources":[]}'],
   ['extracted/a-1.txt', 'x'.repeat(512)],
-  [`raw/${'ab'.repeat(32)}`, new Uint8Array(1_300).fill(7)],
+  [`raw/${read}`, 'x'.repeat(512)],
+  [`raw/${unread}`, new Uint8Array(1_300).fill(7)],
 ];
 
 /** One head of 512 bytes, as the engine 0.7.0 writes it. */

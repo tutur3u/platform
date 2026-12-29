@@ -9,7 +9,7 @@ const en = {
   exportYes: 'Choose Where to Save',
   allTitle: (project: string) => `Export everything in “${project}”?`,
   allBody:
-    'The file holds this project’s records, the original files you added and their text. Anyone who has the file can open all of it. Original files are saved exactly as they are, so keys or private details in them aren’t hidden. Keep the file somewhere safe.\n\nYour chats, the history, keys saved in Tuturuuu and your sign-in aren’t in it.',
+    'The file holds this project’s records, the original files you added, and the text Tuturuuu could read from them. Anyone who has the file can open all of it. Original files are saved exactly as they are, also those you added from Chat, so keys or private details in them aren’t hidden. In the records and the text, what looks like a key is hidden. Keep the file somewhere safe.\n\nYour chats, the history, keys saved in Tuturuuu and your sign-in aren’t in it.',
   allSize: (size: string) => `The file will be about ${size}.`,
   allNoSize: 'Tuturuuu can’t tell yet how large the file will be.',
   allWait:
@@ -37,7 +37,7 @@ const vi: typeof en = {
   exportYes: 'Chọn nơi lưu',
   allTitle: (project) => `Xuất toàn bộ “${project}”?`,
   allBody:
-    'Tệp chứa các bản ghi của dự án này, các tệp gốc bạn đã thêm và nội dung chữ của chúng. Ai có tệp đều mở được tất cả. Tệp gốc được lưu nguyên vẹn, nên khóa hoặc thông tin riêng tư trong đó không được ẩn đi. Hãy cất tệp ở nơi an toàn.\n\nTệp không có các cuộc trò chuyện, lịch sử, khóa đã lưu trong Tuturuuu và thông tin đăng nhập của bạn.',
+    'Tệp chứa các bản ghi của dự án này, các tệp gốc bạn đã thêm và phần chữ mà Tuturuuu đọc được từ các tệp đó. Ai có tệp đều mở được tất cả. Tệp gốc được lưu nguyên vẹn, kể cả tệp bạn đã thêm từ Trò chuyện, nên khóa hoặc thông tin riêng tư trong đó không được ẩn đi. Trong các bản ghi và phần chữ, những gì trông giống khóa sẽ được ẩn. Hãy cất tệp ở nơi an toàn.\n\nTệp không có các cuộc trò chuyện, lịch sử, khóa đã lưu trong Tuturuuu và thông tin đăng nhập của bạn.',
   allSize: (size) => `Tệp sẽ có dung lượng khoảng ${size}.`,
   allNoSize: 'Tuturuuu chưa biết tệp sẽ lớn bao nhiêu.',
   allWait:
