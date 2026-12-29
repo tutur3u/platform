@@ -236,7 +236,7 @@ jobs:
 
   e2e:
     # Docker-backed E2E setup is inactive until explicitly resumed.
-    name: Playwright E2E (${{ matrix.label }})
+    name: Playwright E2E
     needs: [relevance, prepare-e2e-images]
     if: ${{ false }}
     timeout-minutes: 45
@@ -508,7 +508,7 @@ jobs:
           key: ${{ needs.relevance.outputs.inventory_key }}
 
   migration-e2e:
-    name: Migration E2E (${{ matrix.mode }})
+    name: Migration E2E
     needs: [prepare-e2e-images]
     # Retain the paused migration matrix without consuming CI capacity.
     if: ${{ false }}
