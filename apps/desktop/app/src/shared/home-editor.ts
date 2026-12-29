@@ -8,6 +8,7 @@ import {
 
 type Options = {
   language: string;
+  saved?(message: string): () => void;
   labels: Partial<Record<Card, string>>;
   toolbar: HTMLElement;
   grid: HTMLElement;
@@ -49,6 +50,14 @@ export function editor(
   const history: Layout[] = [];
   let { layout, revision } = initial;
   let editing = false;
+  let baseline = layout;
+  let confirmed = false;
+  /** A failed save stays readable after Done, until the next edit. */
+  let failed = false;
+  let dismiss: (() => void) | undefined;
+  const same = (a: Layout, b: Layout) =>
+    a.length === b.length &&
+    a.every((item, i) => item.id === b[i]?.id && item.wide === b[i]?.wide);
   let adding = false;
   let pending: Promise<boolean> | undefined;
   let rewardsOff = false;
@@ -67,18 +76,39 @@ export function editor(
   const live = document.createElement('div');
   live.setAttribute('role', 'status');
   live.setAttribute('aria-atomic', 'true');
+  live.setAttribute('aria-live', 'polite');
   actions.className = 'home-actions';
   toolbar.replaceChildren(actions, live);
   const narrow = () => grid.clientWidth < 720;
-  function announce(text: string) {
+  function announce(text: string, visible = false) {
+    live.toggleAttribute('data-problem', visible);
     live.textContent = text;
   }
 
+  // This Mac runs in a separate document without the account's React host.
+  function localToast(message: string) {
+    const notice = document.createElement('div');
+    notice.className = 'home-saved';
+    notice.setAttribute('aria-hidden', 'true');
+    notice.textContent = message;
+    toolbar.closest('.home-widgets')?.after(notice);
+    announce(message);
+    const remove = () => {
+      notice.remove();
+      if (live.textContent === message) announce('');
+    };
+    const timer = setTimeout(remove, 4000);
+    return () => {
+      clearTimeout(timer);
+      remove();
+    };
+  }
+
   function change(next: Layout, message: string, id?: Card, undo = false) {
-    if (closed || pending || uncertain || next === layout) return;
+    if (closed || pending || uncertain || same(next, layout)) return;
     const reason = options.beforeChange?.(next);
     if (reason) {
-      announce(reason);
+      announce(reason, true);
       return;
     }
     pending = persist(next, message, id, undo).finally(() => {
@@ -92,6 +122,7 @@ export function editor(
     id: Card | undefined,
     undo: boolean
   ) {
+    confirmed = failed = false;
     announce(choose('Saving…', 'Đang lưu…'));
     let recovered = false;
     let saved = await options.save(next, revision).catch(() => null);
@@ -107,15 +138,13 @@ export function editor(
           choose(
             'Could not verify the save. Reload the layout.',
             'Chưa thể xác nhận đã lưu. Hãy tải lại bố cục.'
-          )
+          ),
+          true
         );
         return false;
       }
-      recovered = true;
-      if (
-        saved.revision === revision ||
-        JSON.stringify(saved.layout) !== JSON.stringify(next)
-      ) {
+      recovered = failed = true;
+      if (saved.revision === revision || !same(saved.layout, next)) {
         if (saved.revision !== revision) {
           layout = saved.layout;
           revision = saved.revision;
@@ -124,11 +153,14 @@ export function editor(
           draw();
         }
         announce(
-          choose('Could not save. Try again.', 'Không lưu được. Hãy thử lại.')
+          choose('Could not save. Try again.', 'Không lưu được. Hãy thử lại.'),
+          true
         );
         return false;
       }
     }
+    confirmed =
+      !recovered && saved.revision !== revision && same(saved.layout, next);
     if (undo) history.pop();
     else {
       if (history.length >= 50) history.shift();
@@ -146,7 +178,8 @@ export function editor(
             'The layout was read back after a save error. Check it after restart.',
             'Đã đọc lại bố cục sau lỗi lưu. Hãy kiểm tra khi mở lại ứng dụng.'
           )
-        : message
+        : message,
+      recovered
     );
     if (!id) actions.querySelector<HTMLButtonElement>('.home-toggle')?.focus();
     return true;
@@ -160,7 +193,8 @@ export function editor(
         choose(
           'Could not read the layout. Try again.',
           'Không đọc được bố cục. Hãy thử lại.'
-        )
+        ),
+        true
       );
       return false;
     }
@@ -199,14 +233,24 @@ export function editor(
         adding = false;
         draw();
         actions.querySelector<HTMLButtonElement>('.home-toggle')?.focus();
-        announce(
-          editing
-            ? choose(
-                'Use arrow keys to move a widget.',
-                'Dùng phím mũi tên để di chuyển tiện ích.'
-              )
-            : choose('Editing finished.', 'Đã sửa xong.')
-        );
+        if (editing) {
+          dismiss?.();
+          baseline = layout;
+          confirmed = failed = false;
+          announce(
+            choose(
+              'Use arrow keys to move a widget.',
+              'Dùng phím mũi tên để di chuyển tiện ích.'
+            )
+          );
+        } else {
+          if (!failed) announce('');
+          if (confirmed && !same(layout, baseline)) {
+            dismiss = (options.saved ?? localToast)(
+              choose('Home layout saved', 'Đã lưu bố cục Trang chủ')
+            );
+          }
+        }
       }
     );
     toggle.classList.add('home-toggle');
@@ -437,6 +481,7 @@ export function editor(
     },
     close() {
       closed = true;
+      dismiss?.();
     },
     saving: () => !!pending,
     settled: () => pending ?? Promise.resolve(true),

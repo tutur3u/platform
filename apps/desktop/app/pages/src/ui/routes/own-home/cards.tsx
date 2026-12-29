@@ -1,4 +1,6 @@
 import { Button } from '@tuturuuu/ui/button';
+import { Skeleton } from '@tuturuuu/ui/skeleton';
+import { toast } from '@tuturuuu/ui/sonner';
 import { Component, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { call, onClear, onSave } from '../../this-mac';
@@ -11,6 +13,19 @@ import { useOpen } from './home-api';
 import { HabitRow } from '../habits';
 import { useHabits } from '../habits/use-habits';
 import { en, vi } from '../habits/words';
+
+function WidgetPlaceholder() {
+  const { t } = useI18n();
+  return (
+    <div role="status">
+      <span className="sr-only">{t('ownHome.loading')}</span>
+      <div aria-hidden="true" className="space-y-3">
+        <Skeleton className="h-4 w-1/3" />
+        <Skeleton className="h-3 w-2/3" />
+      </div>
+    </div>
+  );
+}
 
 class WidgetBoundary extends Component<{ children: ReactNode; failed: string }, { failed: boolean }> {
   state = { failed: false };
@@ -66,6 +81,10 @@ export function Cards({ calendar, tasks, recent, recentTitle, session, guard }: 
     const controls = editor({
       language, labels, toolbar: toolbar.current, grid: grid.current,
 
+      saved(message) {
+        const id = toast.success(message);
+        return () => toast.dismiss(id);
+      },
       read: async () => {
         const answer = await call('home.layout', { session });
         return answer.ok ? answer.value as LayoutSnapshot : null;
@@ -101,7 +120,7 @@ export function Cards({ calendar, tasks, recent, recentTitle, session, guard }: 
     if (id === 'calendar') return calendar;
     if (id === 'tasks') return tasks;
     if (id === 'recent') return recent;
-    if (!book) return <span role="status">{failed ? words.unavailable : t('ownHome.loading')}</span>;
+    if (!book) return failed ? <span role="status">{words.unavailable}</span> : <WidgetPlaceholder />;
     if (id === 'garden') return book.rewardsOff ? null : <Garden xp={book.xp ?? 0} />;
     if (id === 'habits') return (
       <section data-widget-title="" className="flex flex-wrap items-center justify-between">
@@ -116,13 +135,13 @@ export function Cards({ calendar, tasks, recent, recentTitle, session, guard }: 
   const visible = (layout ?? []).filter(({ id }) => id !== 'garden' || (book && !book.rewardsOff));
   const full = spans(visible);
   return (
-    <div className="home-widgets">
+    <div data-home-widgets="">
       {layout && <div ref={toolbar} role="group" aria-label={vn ? 'Sửa Trang chủ' : 'Edit Home'} />}
       {query.isError && <div role="alert">{words.unavailable} <Button onClick={() => void query.refetch()}>{words.retry}</Button></div>}
       {failed && <div role="alert">{words.unavailable} <Button onClick={() => retry()}>{words.retry}</Button></div>}
       {error && <p role="alert">{words.error}</p>}
-      {!layout && !failed && !query.isError && <p role="status">{t('ownHome.loading')}</p>}
-      <div ref={grid} className="home-grid">
+      {!layout && !failed && !query.isError && <WidgetPlaceholder />}
+      <div ref={grid} data-home-grid="">
         {visible.map(({ id }) => (
           <div key={id} data-widget={id} role="group" data-full={full.has(id) ? '' : undefined}>
             {id !== 'calendar' && id !== 'tasks' && <div data-tools="" />}
