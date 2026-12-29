@@ -35,6 +35,7 @@ function harness(t, overrides = {}) {
     runId: RUN_ID,
     runAttempt: '1',
     workflowRef: WORKFLOW_REF,
+    ...overrides.identity,
   };
   sealFamily({
     appDir: fixture.app,
@@ -133,6 +134,8 @@ function harness(t, overrides = {}) {
       sha: overrides.sha ?? SHA,
       outDir: join(fixture.root, 'verify'),
       requireExactRunHead: overrides.requireExactRunHead ?? false,
+      checkedTooling: overrides.checkedTooling,
+      historical: overrides.historical,
       gh,
       unzip,
     });
@@ -400,4 +403,68 @@ test('an environment open to other branches is refused', (t) => {
     }),
     PROVENANCE_EXIT.environment
   );
+});
+
+test('a checked source may precede the attested workflow only with identical tooling and run identity', (t) => {
+  const checkedTooling = '7'.repeat(64);
+  const identity = {
+    sourceSha: SHA,
+    workflowSha: HEAD,
+    toolingSha256: checkedTooling,
+  };
+  const pin = { requireExactRunHead: true, checkedTooling, identity };
+  assert.equal(harness(t, pin)().receipt.run.sourceSha, SHA);
+  assert.throws(
+    harness(t, { ...pin, identity: { sourceSha: SHA, workflowSha: HEAD } }),
+    /Missing release tooling hash/u
+  );
+  for (const override of [
+    { identity: {} },
+    { identity: { ...identity, sourceSha: OTHER_SHA } },
+    { identity: { ...identity, workflowSha: OTHER_SHA } },
+    { checkedTooling: '8'.repeat(64) },
+    {
+      sealBuild: {
+        repository: REPOSITORY,
+        runId: RUN_ID,
+        runAttempt: '1',
+        workflowRef: WORKFLOW_REF,
+      },
+    },
+    { run: { run_attempt: 2 } },
+    { compare: (base, head) => (head === HEAD ? 'diverged' : 'ahead') },
+  ])
+    assertCode(harness(t, { ...pin, ...override }), PROVENANCE_EXIT.pin);
+});
+
+test('archived pins retain their own attested tools for recovery only', (t) => {
+  const identity = {
+    sourceSha: SHA,
+    workflowSha: HEAD,
+    toolingSha256: 'a'.repeat(64),
+  };
+  const pin = { identity, requireExactRunHead: true, historical: true };
+  assert.equal(
+    harness(t, pin)().receipt.run.toolingSha256,
+    identity.toolingSha256
+  );
+  for (const change of [
+    { identity: {} },
+    { historical: false },
+    { checkedTooling: 'b'.repeat(64) },
+    { run: { run_attempt: 2 } },
+    { requireExactRunHead: false },
+    { compare: (base, head) => (head === HEAD ? 'diverged' : 'ahead') },
+    {
+      sealBuild: {
+        ...identity,
+        repository: REPOSITORY,
+        runId: RUN_ID,
+        runAttempt: '1',
+        workflowRef: WORKFLOW_REF,
+        toolingSha256: 'c'.repeat(64),
+      },
+    },
+  ])
+    assertCode(harness(t, { ...pin, ...change }), PROVENANCE_EXIT.pin);
 });

@@ -180,25 +180,34 @@ Worker builds emit no source maps (`build.sourcemap: false`): Cloudflare
 rejects an upload whose source maps exceed 60 MiB (error 10021), and the
 `public-auth` maps alone reach about 70 MiB.
 
+## Independent release checks
+
+Use the same product SHA and seal run ID for publication. The independent
+publisher compares the workflow and product identities in every seal and
+the receipt, then checks the release tooling hash against its own checkout.
+A missing or different hash requires a fresh build. Keep the product SHA
+fixed when main advances. A different product commit needs its own checks.
+
+The protected publish job holds the exclusive Web claim. Before upload it
+checks the receipt bytes and each distinct live predecessor. Identical
+serving seals are verified without a write. Each promoted family must return
+the sealed SHA on every canonical probe and pass provider readback. A failed
+readback enters the guarded restore path. See
+`web-vinext-hosted-publish.test.mjs` and `web-vinext-sealed-provenance.test.mjs`.
+
 ## CI sealed builds
 
 `.github/workflows/web-vinext-families-build.yaml` builds and seals families
-in GitHub Actions instead of on an operator machine. It runs on
-`workflow_dispatch` only, with inputs `sha` (the exact 40-hex commit the
-dispatch runs from, so the current `main` tip) and
-`families` (a comma list; empty builds every enabled family in
-`families.json`). It never publishes: the token is `contents: read`, it reads
-no secret and holds no Cloudflare credential. The `cf deploy --dry-run` inside
-`build-family.sh` runs locally without credentials.
+in GitHub Actions. Dispatch from `main` with the full lowercase product
+commit in `source_sha` (or its alias `sha`, never both). Leave `families`
+empty to build every enabled family. Matching pushes to `production` build
+the pushed commit. The build has no Cloudflare credentials.
 
-The workflow:
-
-1. Runs only for `tutur3u/platform` dispatched from `main`. It refuses a `sha`
-   that is not 40 lowercase hex, differs from the run's `github.sha`, or is
-   not an ancestor of `origin/main` or `origin/production`, and checks that
-   `HEAD` is that commit. Every job checks out `github.sha`, never an
-   input-chosen commit, so no code outside the dispatched head runs with the
-   default branch's Actions cache scope.
+1. The planner uses dispatch tooling to verify the product commit before
+   checkout. Manual builds require a first attempt, a source within the
+   latest 256 first-parent commits of main and seven days, four successful
+   main push checks and matching migration evidence. The run title names
+   the product commit. Attestations identify the workflow commit.
 2. Builds each family in its own job (Node from `.node-version`, Bun 1.4.4,
    frozen install, no caches, extra swap). It generates the build metadata
    with `PLATFORM_BUILD_ENVIRONMENT=production` and runs `build-family.sh`.

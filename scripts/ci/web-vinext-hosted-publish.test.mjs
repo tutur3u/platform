@@ -197,6 +197,8 @@ function releaseFixture(
   t,
   {
     noOp = false,
+    pinWrites,
+    observed = SHA,
     smokeFails = false,
     smokeError = null,
     lostResponse = false,
@@ -253,6 +255,7 @@ function releaseFixture(
       if (smokeError) throw smokeError;
       if (smokeFails && !override)
         throw new Error('canonical identity differs');
+      return [observed];
     },
     assign: async (_, expected, shares, marker, hooks = {}) => {
       assert.equal(noOp, false, 'same digest must not write traffic');
@@ -282,6 +285,7 @@ function releaseFixture(
         directory,
         receiptPath,
         checkPin: () => {},
+        pinWrites,
         checkMounts,
         rollbackGuard,
         runIdentity: '123',
@@ -554,4 +558,45 @@ test('mount evidence gates no-op publishes and is rechecked before promotion', a
   await assert.rejects(stale.execute());
   assert.equal(checks, 3);
   assert.ok(stale.traffic.every((traffic) => traffic.candidate !== 100));
+});
+
+test('a failed source check stops before upload', async (t) => {
+  const f = releaseFixture(t, {
+    pinWrites: () => {
+      throw new Error('PIN_GATE');
+    },
+  });
+  await assert.rejects(f.execute(), /PIN_GATE/u);
+  assert.deepEqual(f.traffic, []);
+  assert.equal(f.receipt().families['api-core'].status, 'preimage-armed');
+});
+
+test('independent publication records observed identity and restores on drift', async (t) => {
+  const pinWrites = () =>
+    new Map([
+      [
+        BEFORE,
+        {
+          ok: true,
+          source: SHA,
+          app: 'web',
+          liveBefore: BEFORE,
+          claimId: '123',
+          digest: '7'.repeat(64),
+        },
+      ],
+    ]);
+  const f = releaseFixture(t, { pinWrites });
+  const receipt = await f.execute();
+  assert.equal(receipt.families['api-core'].pin.liveAfter, SHA);
+  const drift = releaseFixture(t, { pinWrites, observed: BEFORE });
+  await assert.rejects(
+    drift.execute(),
+    /A selected family failed its release phase/u
+  );
+  assert.equal(
+    drift.receipt().families['api-core'].failureCheck,
+    'live-source-mismatch'
+  );
+  assert.equal(drift.receipt().families['api-core'].status, 'rolled-back');
 });

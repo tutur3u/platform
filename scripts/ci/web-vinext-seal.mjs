@@ -366,6 +366,11 @@ export function runIdentity(env) {
     runId: env.GITHUB_RUN_ID ?? null,
     runAttempt: env.GITHUB_RUN_ATTEMPT ?? null,
     workflowRef: env.GITHUB_WORKFLOW_REF ?? null,
+    ...(env.VINEXT_TOOLING_SHA256 && {
+      sourceSha: env.SHA,
+      workflowSha: env.GITHUB_SHA,
+      toolingSha256: env.VINEXT_TOOLING_SHA256,
+    }),
   };
 }
 

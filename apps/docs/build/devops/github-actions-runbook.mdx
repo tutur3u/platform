@@ -673,10 +673,20 @@ observed STOP for the release attempt and its reconciliation step.
 ### Trusted local build with hosted publication
 
 On an approved release build host, run `bun deploy:local <app>` from a
-clean checkout at the current `origin/main` tip. For a split Web target,
-use `bun deploy:local web/<family>`. Supply `--sha <full-sha>` to pin the
-expected main tip. `--override <reason>` records a locally dirty checkout
-or a different local HEAD when the explicit source SHA still matches main.
+clean checkout. For a split Web target, use `bun deploy:local web/<family>`.
+Use `--sha <full-sha>` to select a qualified main ancestor for Web. Other
+targets require the current main tip. The override only covers local checkout
+differences. Web records the product commit separately from the main workflow
+commit. The hosted publisher verifies the tooling digest. A moving main
+must retain the selected source and pass fresh checks. Publication verifies
+the serving version and live source.
+
+After a failed publication, reuse the same sealed build for a retry.
+Recovery accepts only one seal run per product commit. If tooling changes,
+select a new qualified product commit and build it before retrying. Stop if
+two failed runs already have different seals for the same commit. Preserve
+both receipts for recovery review.
+
 The build always starts from a fresh canonical clone and runs through the
 host resource broker with at least 50 GiB free.
 

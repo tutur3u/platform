@@ -85,6 +85,7 @@ export function smokeStatusProbe(family, probe) {
 export { matchesDigest } from './web-vinext-hosted-candidate.mjs';
 
 export function cloudflareProvider({
+  checkClaim,
   token,
   pinBranch = 'production',
   wrangler = resolve('node_modules/wrangler/bin/wrangler.js'),
@@ -269,6 +270,10 @@ export function cloudflareProvider({
       'Preimage changed before upload'
     );
     await parity(target, before);
+    if (checkClaim) {
+      assert.equal((await active(target.family)).id, before.deployment.id);
+      checkClaim();
+    }
     const manifest = JSON.parse(
       readFileSync(resolve('node_modules/wrangler/package.json'), 'utf8')
     );
@@ -406,6 +411,7 @@ export function cloudflareProvider({
     assert.deepEqual(deploymentShares(current), deploymentShares(expected));
     if (!rollback)
       assertProductionGitRef(target.seal.sha, undefined, pinBranch);
+    if (!rollback) checkClaim?.();
     onSending?.();
     const accepted = await request(family, 'deployments', {
       strategy: 'percentage',
@@ -514,7 +520,7 @@ export function cloudflareProvider({
           }
           await response.body?.cancel();
         }
-        if (performance.now() < deadline) return;
+        if (performance.now() < deadline) return identity;
         break;
       }
       await response.body?.cancel();

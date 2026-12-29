@@ -52,6 +52,8 @@ const FAILURE_CHECKS = new Map([
   ['Version annotations differ', 'candidate-annotations'],
   [LEFTOVER_ACCEPT_REFUSED, 'leftover-accept-refused'],
   ['Unrecognized baseline build identity', 'baseline-identity'],
+  ['PIN_RECEIPT', 'live-source-mismatch'],
+  ['Missing or mixed live identities', 'live-source-mismatch'],
   ...OPERATOR_BASELINE_CHECKS,
   ...SECRET_CHAIN_CHECKS,
 ]);

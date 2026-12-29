@@ -68,6 +68,7 @@ export function prepareLeftoverSeals(runIds, { sha, directory, gh, verify }) {
       sha: sealSha,
       outDir: join(directory, LEFTOVER_SEALS_DIR, runId),
       requireExactRunHead: true,
+      historical: true,
       gh,
     });
     assert.ok(
