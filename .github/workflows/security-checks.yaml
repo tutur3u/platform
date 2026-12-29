@@ -251,7 +251,10 @@ jobs:
           register=false
           deep=false
           if [ "$EVENT_NAME" = schedule ] || [ "$EVENT_NAME" = workflow_dispatch ]; then
-            register=true
+            # Actions string equality ignores case. Only the exact main ref may read alerts.
+            if [ "$GITHUB_REF" = refs/heads/main ]; then
+              register=true
+            fi
             if [ "$DEEP_INPUT" = true ] || { [ "$EVENT_NAME" = schedule ] && [ "$(date -u +%u)" = 1 ]; }; then
               deep=true
             fi
@@ -645,12 +648,13 @@ jobs:
   register:
     name: Findings register
     needs: [scope, secrets, dependency-audit]
-    if: always() && needs.scope.outputs.register == 'true'
+    if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.scope.outputs.register == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
       security-events: read
+      vulnerability-alerts: read
     steps:
       # Register runs are schedule/dispatch only (never pull_request), so the
       # builder and the reviewed risk acceptances come from main's checkout.
