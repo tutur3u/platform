@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
-import { chatKeys, modelsQuery } from '../src/ui/routes/chat/calls';
+import { chatKeys, modelsQuery, preferredQuery } from '../src/ui/routes/chat/calls';
 import { firstChoice } from '../src/ui/routes/chat/choose';
 import { watchModels } from '../src/ui/routes/chat/model-news';
 import type { Model, Models } from '../src/ui/routes/chat/types';
@@ -26,8 +26,8 @@ const choices = (usual: Model | null): Models => ({
 
 function setup(read: () => Promise<Models>, cached?: Models) {
   const client = new QueryClient();
-  if (cached) client.setQueryData(modelsQuery.queryKey, cached);
-  const list = new QueryObserver(client, { ...modelsQuery, queryFn: read });
+  if (cached) client.setQueryData(['chat-page', 'preferred'], cached);
+  const list = new QueryObserver(client, { queryKey: preferredQuery.queryKey, queryFn: read, staleTime: Infinity });
   const unsubscribe = list.subscribe(() => {});
   const page = Object.assign(new EventTarget(), { hidden: false });
   let change: (() => void) | undefined;
@@ -107,4 +107,27 @@ test('a remounted Chat refreshes its cache without replacing a missing pick', as
   expect(firstChoice(chat.data(), online, undefined)).toBeUndefined();
   expect(firstChoice(chat.data(), null, undefined)).toEqual(local);
   chat.close();
+});
+
+test('news and foreground changes cannot discover providers', async () => {
+  const chat = setup(async () => choices(null));
+  let contacts = 0;
+  const discovery = new QueryObserver(chat.client, {
+    ...modelsQuery,
+    queryFn: async () => {
+      contacts++;
+      return choices(null);
+    },
+  });
+  const unsubscribe = discovery.subscribe(() => {});
+  try {
+    expect(contacts).toBe(0);
+    await discovery.refetch();
+    chat.change();
+    await Bun.sleep(20);
+    expect(contacts).toBe(1);
+  } finally {
+    unsubscribe();
+    chat.close();
+  }
 });

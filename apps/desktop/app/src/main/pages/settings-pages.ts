@@ -80,6 +80,7 @@ function createOverPages(
 ): OverPages {
   let shown: PagesView | null = null;
   let isThere = false;
+  let promotion = Promise.withResolvers<boolean>();
   /** Chosen while it was loading. */
   let next: string | null = null;
   /** Something changed while it was loading. */
@@ -89,6 +90,7 @@ function createOverPages(
   const close = () => {
     const last = shown;
     if (!last) return;
+    promotion.resolve(false);
     shown = null;
     isThere = false;
     next = null;
@@ -134,7 +136,15 @@ function createOverPages(
       kind,
       colour: '#00000000',
       bridge: NO_ENGINE,
-      own: host.calls,
+      async own(name, value, asking) {
+        if (name === 'settings.startEngine') {
+          if (!isThere && !(await promotion.promise))
+            return { ok: false, why: 'failed' };
+          if (shown !== mine || !isThere || uncertain || !asking.page.isCurrent())
+            return { ok: false, why: 'failed' };
+        }
+        return host.calls(name, value, asking);
+      },
       passing: false,
       leaves: () => true,
       openLink: host.openLink,
@@ -152,6 +162,7 @@ function createOverPages(
   let currentPlace = '/settings';
   const start = async (place: string) => {
     currentPlace = place;
+    promotion = Promise.withResolvers<boolean>();
     const mine = make();
     shown = mine;
     host.changed();
@@ -161,6 +172,7 @@ function createOverPages(
     await mine.drawn(kind);
     if (shown !== mine) return;
     isThere = true;
+    promotion.resolve(next === null || next === place);
     host.opened(place);
     if (next !== null) mine.send('pages:go', next);
     next = null;

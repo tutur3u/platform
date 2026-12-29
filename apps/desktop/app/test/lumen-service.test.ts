@@ -688,3 +688,29 @@ test(
     assert.equal(await service.maySend(), false);
   }
 );
+
+test('only live callers can complete a pending start', noWindows, async (t) => {
+  for (const second of [false, true]) {
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const { service, folder } = aService(t, {
+      async refused() {
+        entered.resolve();
+        await resume.promise;
+        return null;
+      },
+    });
+    let first = true;
+    let other = second;
+    const one = service.open(() => first);
+    await entered.promise;
+    const two = service.open(() => other);
+    first = false;
+    resume.resolve();
+    assert.deepEqual(await Promise.all([one, two]), [second, second]);
+    other = false;
+    assert.equal(Boolean(service.session), second);
+    if (!second) assert.equal(existsSync(folder), false);
+    await service.close();
+  }
+});

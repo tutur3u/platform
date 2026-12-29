@@ -52,7 +52,7 @@ export const SETTINGS: readonly string[] = [
   ...['val.switch', 'val.accept', 'val.withdraw', 'val.retry'],
   ...['labs.state', 'labs.set', 'labs.team', 'labs.setTeam'],
   // A key is typed in a window of the app itself, and no answer holds one.
-  ...['models.state', 'models.turnOn', 'models.choose'],
+  ...['models.local', 'models.state', 'models.turnOn', 'models.choose'],
   ...['keys.add', 'keys.use', 'keys.rename', 'keys.remove'],
 ];
 

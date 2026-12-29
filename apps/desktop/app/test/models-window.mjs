@@ -70,6 +70,7 @@ const ANSWERS = {
     thread: { ...chat, reads: { kind: 'all' } },
     ...{ turns: [], seen: 'a' },
   }),
+  'chat.preferred': () => chosen.chosen,
   'chat.models': () =>
     withPreferred(
       {
@@ -86,6 +87,12 @@ const ANSWERS = {
   'chat.keepUnsent': ({ chat, text, whose }) =>
     kept.keep(whose, PROJECT, chat, text),
   'chat.seenAnswer': () => null,
+  'models.local': () => ({
+    isOff: false, models: [], more: [], chat: chosen.chosen,
+    jobs: { ask: null, suggest: null, connect: null },
+    background: false, isPaused: true, keys: 'keychain', providers: [],
+    discoveryPending: true,
+  }),
   'models.state': () => ({
     ...{ isOff: false, models: MODELS, more: [], chat: chosen.chosen },
     jobs: { ask: SMALL, suggest: SMALL, connect: null },
@@ -113,6 +120,11 @@ async function all() {
             value: { value: await ANSWERS[name](value ?? {}) },
           };
         },
+      },
+      {
+        names: ['settings.startEngine'],
+        foregroundSettings: ['settings.startEngine'],
+        run: () => ({ ok: true, value: true }),
       },
       {
         names: ['settings.facts', 'settings.close', 'appLock'],
@@ -210,7 +222,9 @@ async function all() {
   // Without this, the end of the test would prove nothing.
   pages.go('/chat');
   await page.has('textarea');
+  assert.equal(count['chat.models'] ?? 0, 0);
   await shows(LARGE);
+  assert.equal(count['chat.models'] ?? 0, 0);
   console.log('ok    a new chat begins with the first choice');
 
   pages.go(`/chat/${CHAT}`);
@@ -245,6 +259,9 @@ async function all() {
   pages.setShown(false);
   const over = at(settings.view.webContents);
   const list = '#models-chat [role="combobox"]';
+  await over.has('[data-check-models]');
+  assert.equal(count['models.state'] ?? 0, 0);
+  await over.click(`document.querySelector('[data-check-models]')`);
   await over.has(list);
   await over.picture('settings-before');
   const words = await over.run(
@@ -259,6 +276,8 @@ async function all() {
   await over.click(option);
   await until(() => count['models.choose'] === 1, 'the choice');
   assert.deepEqual(chosen.chosen, nameOf(OTHER));
+  await over.has('[data-check-models]');
+  await over.click(`document.querySelector('[data-check-models]')`);
   await until(
     () =>
       over.run(
@@ -291,6 +310,7 @@ async function all() {
     'a new chat'
   );
   await shows(OTHER);
+  assert.equal(count['chat.models'], 1);
   assert.equal(await field(), '');
   await page.picture('chat-new');
   console.log('ok    a new chat begins with the new first choice');

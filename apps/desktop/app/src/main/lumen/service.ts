@@ -26,7 +26,7 @@ export type LumenService = {
   readonly disabled?: boolean;
   readonly session: Session | null;
   /** Never throws. False: it doesn't run. Two calls share one start. */
-  open(): Promise<boolean>;
+  open(current?: () => boolean): Promise<boolean>;
   /** Asked before a call changes something or hands something over. */
   maySend(): Promise<boolean>;
   /** Before a key is handed over: only a clear yes of this moment counts. */
@@ -109,6 +109,14 @@ export function createLumenService(host: LumenServiceHost): LumenService {
   let engine: Engine | null = null;
   let session: Session | null = null;
   let opening: Promise<boolean> | null = null;
+  const demand = new Set<() => boolean>();
+  const wanted = () => [...demand].some((current) => {
+    try {
+      return current();
+    } catch {
+      return false;
+    }
+  });
   /** Everything that is stopping. Nothing starts before it is gone. */
   let ending: Promise<unknown> = Promise.resolve();
   /** Counts what ends a start: a closing, and a lock. */
@@ -144,7 +152,10 @@ export function createLumenService(host: LumenServiceHost): LumenService {
 
   const start = async (): Promise<boolean> => {
     const mine = turn;
-    const isOver = () => turn !== mine || isLocked() || disabled();
+    // Once published, a session belongs to this app, not its first page.
+    let admitted = false;
+    const isOver = () =>
+      turn !== mine || isLocked() || disabled() || (!admitted && !wanted());
     await ending;
     if (isOver() || (await reason()) !== null || isOver()) return false;
     let made: Engine;
@@ -154,6 +165,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       await throwAway(samples, host.engine).catch(() => {});
       if (isOver()) return false;
       made = await startEngine({
+        maySpawn: () => !isOver(),
         folder: host.folder,
         program: host.engine,
         keychain: host.keychain,
@@ -161,6 +173,11 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         contract: host.contract ?? PACKED,
       });
     } catch {
+      return false;
+    }
+    // A close or lock may have arrived while the child was being created.
+    if (isOver()) {
+      await made.stop();
       return false;
     }
     engine = made;
@@ -182,6 +199,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       return false;
     }
     if (host.nativeChatOnly) nativeSession(found);
+    admitted = true;
     session = found;
     return true;
   };
@@ -226,12 +244,16 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     get session() {
       return disabled() ? null : session;
     },
-    open() {
+    open(current = () => true) {
       if (isLocked() || disabled()) return Promise.resolve(false);
       if (session) return Promise.resolve(true);
+      demand.add(current);
       if (opening) return opening;
       const mine: Promise<boolean> = start().finally(() => {
-        if (opening === mine) opening = null;
+        if (opening === mine) {
+          demand.clear();
+          opening = null;
+        }
       });
       opening = mine;
       return mine;

@@ -82,6 +82,7 @@ export type Contract = {
 };
 
 export type EngineOptions = {
+  maySpawn?(): boolean;
   /** Lumen's folder of this app. */
   folder: string;
   /** The engine's program. On Windows and Linux the guardian lies beside it. */
@@ -553,6 +554,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   if (passing) await throwAway(folder, program);
   // It may still have the data open, so it goes before anybody looks at that.
   else await endLeftOver(home, program);
+  if (options.maySpawn && !options.maySpawn()) throw new Error('Inactive session');
   const isUsed = wasUsed(folder);
   if (isUsed && !holdsData(dataIn(folder)))
     throw new EngineRefused('data-missing-or-damaged');
@@ -564,6 +566,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   // a part of a copy that somebody put back, nothing is added.
   if (!isUsed && !readdirSync(home).length) giveSamples(home, program);
   const port = await ownPort(folder);
+  if (options.maySpawn && !options.maySpawn()) throw new Error('Inactive session');
   const log = join(folder, 'engine.log');
   // Trying again is what people do first, so the last start is kept too.
   // The link itself would move, if there is one, and not what it leads to.
@@ -585,6 +588,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         String(port),
         log,
       ];
+  if (options.maySpawn && !options.maySpawn()) throw new Error('Inactive session');
   const guardian = spawn(program, how, {
     // It has to outlive the app for a moment.
     detached: true,

@@ -246,6 +246,9 @@ export function createPagesView(options: {
     const next: typeof page = {
       project,
       app: appIn(url),
+      get route() {
+        return route.signal;
+      },
       isCurrent: () =>
         page === next &&
         !contents.isDestroyed() &&
@@ -365,10 +368,21 @@ export function createPagesView(options: {
       const at = appIn(contents.mainFrame.url);
       if (!isInPlace() || !mayAsk(kind, asking.app, name, value, at))
         return refused;
+      if (
+        name === 'settings.startEngine' &&
+        (kind !== 'settings' ||
+          !/^\/settings\/(models|lumen-memory|projects|datasets|data|history|profile)(?:\/|$)/.test(
+            placeIn(contents.mainFrame.url)
+          ))
+      )
+        return refused;
       const turn = lockTurn();
       const lifetime = route.signal;
       let caller: Page = asking;
-      if (typeof name === 'string' && name.startsWith('val.')) {
+      if (
+        typeof name === 'string' &&
+        (name.startsWith('val.') || name === 'settings.startEngine')
+      ) {
         caller = {
           route: lifetime,
           project: asking.project,

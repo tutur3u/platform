@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
-import { engineControl, passive } from '../src/main/settings/engine.ts';
+import { engineControl, passive, visibleForStart } from '../src/main/settings/engine.ts';
 import { memoryPreferences } from '../src/main/remembered/table.ts';
 import { lumenSettings } from '../src/main/lumen-settings/table.ts';
 import { aiModelsTable } from '../src/main/ai-models/table.ts';
@@ -42,7 +42,7 @@ test('a stopped engine stays stopped across all Settings reads, including after 
       page: { project: null, isCurrent: () => true },
     });
   for (const name of [
-    'models.state',
+    'models.local',
     'memoryPreferences.learning',
     'memoryPreferences.use',
     ...['projects', 'datasets', 'data', 'history', 'profile'].map(
@@ -59,9 +59,68 @@ test('a stopped engine stays stopped across all Settings reads, including after 
     false
   );
   assert.equal(starts, 0);
-  assert.deepEqual(await ask('settings.startEngine', true), {
+  const visible = {
+    view: 'settings',
+    isBehind: () => false,
+    wasClicked: () => false,
+    page: { project: null, isCurrent: () => true },
+  };
+  for (const context of [
+    { ...visible, view: 'apps' },
+    { ...visible, isBehind: () => true },
+    { ...visible, page: { project: null, isCurrent: () => false } },
+  ]) {
+    assert.equal((await calls('settings.startEngine', {}, context)).ok, false);
+  }
+  for (const value of [null, [], { unexpected: true }, 'start'])
+    assert.equal((await calls('settings.startEngine', value, visible)).ok, false);
+  assert.equal(starts, 0);
+  assert.deepEqual(await calls('settings.startEngine', {}, visible), {
     ok: true,
     value: true,
   });
   assert.equal(starts, 1);
+});
+
+test('lock and loss of foreground retire an outstanding demand', async () => {
+  for (const reason of ['lock', 'hidden']) {
+    let open = true;
+    let behind = false;
+    let starts = 0;
+    const calls = createOwnCalls([engineControl(async () => {
+      starts++;
+      if (reason === 'lock') open = false;
+      else behind = true;
+      return true;
+    })], () => open);
+    const request = () => calls('settings.startEngine', {}, {
+      view: 'settings',
+      isBehind: () => behind,
+      wasClicked: () => false,
+      page: { project: null, isCurrent: () => true },
+    });
+    assert.equal((await request()).ok, false);
+    assert.equal((await request()).ok, false);
+    assert.equal(starts, 1);
+  }
+});
+
+test('the app must have a visible window accepting new work', () => {
+  const window = {
+    isDestroyed: () => false,
+    isMinimized: () => false,
+    isVisible: () => true,
+  };
+  const host = { window, acceptsQuestions: () => true };
+  assert.equal(visibleForStart(host), true);
+  assert.equal(visibleForStart(null), false);
+  assert.equal(visibleForStart({ window }), false);
+  assert.equal(visibleForStart({ window, acceptsQuestions: () => false }), false);
+  for (const change of [
+    { isDestroyed: () => true },
+    { isMinimized: () => true },
+    { isVisible: () => false },
+  ]) {
+    assert.equal(visibleForStart({ ...host, window: { ...window, ...change } }), false);
+  }
 });

@@ -21,19 +21,20 @@ import {
 } from './chat-help.ts';
 
 const NAMES = [
-  ...['chats', 'chat', 'models', 'running', 'next', 'newChat', 'ask', 'join'],
+  ...['chats', 'chat', 'models', 'preferred', 'running', 'next', 'newChat', 'ask', 'join'],
   ...['stop', 'seenAnswer', 'label', 'deleteChat', 'unsent', 'keepUnsent'],
 ];
 
-test('the table is this list, and two of them need a click', async (t) => {
+test('the table is this list, and three of them need a click', async (t) => {
   // A new name needs a security review. Then it is added here by hand.
   const { table, call, question, now, heard } = await aChatApp(t);
   assert.deepEqual(
     table.names,
     NAMES.map((name) => `chat.${name}`)
   );
-  assert.deepEqual(table.afterClick, ['chat.ask', 'chat.deleteChat']);
-  assert.deepEqual(table.asks, table.afterClick);
+  assert.deepEqual(table.afterClick, ['chat.ask', 'chat.deleteChat', 'chat.models']);
+  assert.deepEqual(table.asks, ['chat.ask', 'chat.deleteChat']);
+  assert.equal(await call('models'), null);
   const asked = await question();
   heard.length = 0;
   assert.equal(await call('ask', asked), null);
@@ -65,7 +66,7 @@ test('the app makes the requests, and only named fields come back', async (t) =>
       'createdAt',
     ],
   ]);
-  assert.deepEqual(await call('models'), {
+  assert.deepEqual(await call('modelsWithClick'), {
     value: {
       models: [
         ['ollama', 'small', 'device'],
@@ -234,7 +235,7 @@ test('nothing is asked when the model or the search runs elsewhere now', async (
 test('the page learns who searches', async (t) => {
   const { call, say } = await aChatApp(t);
   const search = async () => {
-    const answer = await call('models');
+    const answer = await call('modelsWithClick');
     assert.ok(answer);
     return (answer.value as { search: object }).search;
   };
@@ -287,7 +288,7 @@ test('LM Studio is on this Mac only when it says that it works alone', async (t)
   say.address.lmstudio = HERE;
   say.index = { provider: 'lmstudio', model: 'words' };
   const places = async () => {
-    const answer = await call('models');
+    const answer = await call('modelsWithClick');
     assert.ok(answer);
     const { models, usual, search } = answer.value as {
       [name in 'usual' | 'search']: { place: string };
@@ -597,7 +598,7 @@ test('only the services that Chat knows are in the list and get a question', asy
   const usual = say.models.map(({ provider }) => provider);
   say.models.push(...(added as typeof say.models));
   say.usual = added[2] ?? null;
-  const { value } = (await call('models')) as {
+  const { value } = (await call('modelsWithClick')) as {
     value: { models: { provider: string }[]; usual: unknown };
   };
   assert.deepEqual(
@@ -648,7 +649,7 @@ test('no engine, another engine, a lock and samples say so', async (t) => {
   const samples = await aChatApp(t, { samples: true });
   assert.ok((await samples.call('chats'))?.value);
   assert.deepEqual(await samples.call('newChat'), { code: 'not_with_samples' });
-  assert.deepEqual(await samples.call('models'), { code: 'not_with_samples' });
+  assert.deepEqual(await samples.call('modelsWithClick'), { code: 'not_with_samples' });
 });
 
 test('the first call waits for an engine that starts', async (t) => {
@@ -656,7 +657,7 @@ test('the first call waits for an engine that starts', async (t) => {
   const { call, now } = await aChatApp(t, { start: () => started.promise });
   const engine = now.engine;
   now.engine = null;
-  const all = Promise.all([call('chats'), call('models'), call('running')]);
+  const all = Promise.all([call('chats'), call('modelsWithClick'), call('running')]);
   await new Promise((resolve) => setTimeout(resolve, 20));
   now.engine = engine;
   started.resolve(true);

@@ -28,8 +28,6 @@ import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
 import { accountPages } from './account-pages.ts';
 import { accountServices } from './no-val.ts';
-import { lumenSettings } from './lumen-settings/table.ts';
-import { createGraphTable } from './graph/table.ts';
 import { habitsTable } from './habits/table.ts';
 import { type HomePart, startHome } from './home/start.ts';
 import { prepareComputer } from './labs/prepare-computer.ts';
@@ -65,15 +63,11 @@ import {
 import { saveTable } from './pages/save-file.ts';
 import { askToClose, askToLeave, askToOpen } from './questions.ts';
 import { isPlainStart } from './plain-start.ts';
-import { createRecordsTable } from './records/table.ts';
-import {
-  createRememberedTable,
-  memoryPreferences,
-} from './remembered/table.ts';
 import { hardenSession } from './session.ts';
 import { searchTable } from './search/table.ts';
 import { appFacts } from './settings/facts.ts';
-import { engineControl, passive } from './settings/engine.ts';
+import { visibleForStart } from './settings/engine.ts';
+import { visibleLibrary } from './settings/visible-library.ts';
 import { settingsProfile } from './settings/profile.ts';
 import { settingsTable } from './settings/table.ts';
 import { SideLists } from './side/lists.ts';
@@ -295,6 +289,13 @@ function preparePages(mac: ThisMac): OwnPages | null {
       },
     })
   );
+  const mayStart = () => !isLocked() && visibleForStart(appWindow);
+  const localLibrary = visibleLibrary(
+    library,
+    () => pages,
+    () => settings,
+    mayStart
+  );
   /** One list for all views. `pages/apart.ts` says which of them reaches what. */
   const host = {
     calls: createOwnCalls(
@@ -403,7 +404,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
         display.table,
         createChatTable({
           engine: () => lumen?.session ?? null,
-          start: async () => (await lumen?.open()) ?? false,
+          start: localLibrary.start,
           samples: false,
           canAsk: () => appWindow?.acceptsQuestions?.() === true,
           isOpen: () => !isLocked(),
@@ -422,24 +423,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
           preferred: ai.preferred,
           kept,
         }),
-        createRecordsTable(library),
-        createGraphTable(library),
-        engineControl(async () => {
-          const current = library.turn();
-          if (!current() || !library.isOpen() || !(await library.start()))
-            return false;
-          const session = library.engine();
-          return (
-            !!session &&
-            (await library.maySend()) &&
-            current() &&
-            library.isOpen() &&
-            library.engine() === session
-          );
-        }),
-        lumenSettings(passive(library)),
-        createRememberedTable(library),
-        memoryPreferences(passive(library)),
+        ...localLibrary.tables(),
         ai.table,
       ],
       () => !isLocked()

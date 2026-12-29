@@ -95,8 +95,9 @@ Stable 1.1 and later use a separate update feed.
 
 ## Local settings
 
-Opening Settings does not start a model or read a saved key. Choose Show on
-a local section to open the bundled engine when needed. Concurrent requests
+Opening a local section starts the bundled engine automatically. Settings
+previews stay passive. Opening a section does not start a model or read a
+saved key. Choose Check available models to contact providers. Concurrent requests
 share one start. If it fails, choose Try again. The separate Lumen app is
 unnecessary. On macOS the Boolean preference `DisableLocalEngine` in the
 app’s own domain prevents local startup when set to true. The app lock also
