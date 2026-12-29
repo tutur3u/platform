@@ -1,9 +1,7 @@
 'use client';
 import {
-  createMailDraft,
   type MailMailbox,
   type SendMailMessagePayload,
-  updateMailDraft,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
@@ -26,6 +24,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { saveComposerDraft, isRefusedSend } from './mail-compose-prepare';
 import { pasteMailFiles } from './mail-composer-paste';
 import { MailComposerAttachments } from './mail-composer-attachments';
 import { MailComposerEditor } from './mail-composer-editor';
@@ -103,6 +102,9 @@ export function FloatingComposer({
   const [online, setOnline] = useState(true);
   const initializedRef = useRef(false);
   const closingRef = useRef(false);
+  const refusedDraft = useRef<{ id: string; attachmentIds: string[] } | null>(
+    null
+  );
   const draftIdRef = useRef<string | null>(null);
   const dirtyVersionRef = useRef(0);
   const failedSaveVersionRef = useRef<number | null>(null);
@@ -141,6 +143,7 @@ export function FloatingComposer({
     setSubject(initialDraft?.subject ?? '');
     setBodyHtml(initialBody.html);
     setBodyText(initialBody.text);
+    refusedDraft.current = null;
     draftIdRef.current = initialDraft?.draftId ?? null;
     failedSaveVersionRef.current = null;
     uploads.reset(
@@ -220,22 +223,24 @@ export function FloatingComposer({
       saveChainRef.current = saveChainRef.current
         .catch(() => draftIdRef.current)
         .then(async () => {
-          const currentId = draftIdRef.current;
-          const response = currentId
-            ? await updateMailDraft(
-                workspaceId,
-                mailboxId,
-                currentId,
-                nextSnapshot
-              )
-            : await createMailDraft(workspaceId, mailboxId, nextSnapshot);
-          draftIdRef.current = response.message.id;
+          const { id, copies } = await saveComposerDraft(
+            workspaceId,
+            mailboxId,
+            mailboxes,
+            draftIdRef.current,
+            refusedDraft.current,
+            nextSnapshot
+          );
+          refusedDraft.current = null;
+          draftIdRef.current = id;
+          if (copies)
+            uploads.reset(copies, { workspaceId, mailboxId, draftId: id });
           setSaveState('saved');
           if (failedSaveVersionRef.current === savingVersion) {
             failedSaveVersionRef.current = null;
           }
           if (dirtyVersionRef.current === savingVersion) setDirty(false);
-          return response.message.id;
+          return id;
         })
         .catch(() => {
           failedSaveVersionRef.current = savingVersion;
@@ -244,7 +249,7 @@ export function FloatingComposer({
         });
       return saveChainRef.current;
     },
-    [dirty, mailboxId, online, snapshot, workspaceId]
+    [dirty, mailboxId, online, snapshot, workspaceId, mailboxes, uploads.reset]
   );
 
   const markDirty = () => {
@@ -335,7 +340,24 @@ export function FloatingComposer({
     }
     if (dirtyVersionRef.current !== sendingVersion || mediaBusyRef.current)
       return;
-    await onSend(mailboxId, { ...snapshot, draftId: savedDraftId });
+    try {
+      await onSend(mailboxId, { ...snapshot, draftId: savedDraftId });
+    } catch (error) {
+      // Only a definite rejection permits a new send identity.
+      if (
+        isRefusedSend(error) &&
+        savedDraftId &&
+        savedDraftId === draftIdRef.current
+      ) {
+        refusedDraft.current = {
+          id: savedDraftId,
+          attachmentIds: attachments.map((a) => a.id),
+        };
+        draftIdRef.current = null;
+        markDirty();
+      }
+      return;
+    }
     onOpenChange(false);
   };
   const requestSend = async () => {

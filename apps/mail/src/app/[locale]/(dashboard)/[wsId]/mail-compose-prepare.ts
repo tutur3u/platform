@@ -1,6 +1,7 @@
 import {
   copyMailDraftAttachments,
   createMailDraft,
+  updateMailDraft,
   deleteMailDraft,
   type MailMailbox,
 } from '@tuturuuu/internal-api';
@@ -66,4 +67,44 @@ export async function prepareMailComposeDraft({
     );
     throw error;
   }
+}
+
+export function isRefusedSend(error: unknown) {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    error.code === 'MAIL_DELIVERY_REJECTED' &&
+    'status' in error &&
+    error.status === 422
+  );
+}
+
+export async function saveComposerDraft(
+  workspaceId: string,
+  mailboxId: string,
+  mailboxes: MailMailbox[],
+  currentId: string | null,
+  refused: { id: string; attachmentIds: string[] } | null,
+  snapshot: ComposeInitialDraft & Parameters<typeof createMailDraft>[2]
+) {
+  if (refused?.attachmentIds.length) {
+    const draft = await prepareMailComposeDraft({
+      draft: {
+        ...snapshot,
+        mailboxId,
+        draftId: refused.id,
+        sourceMessageId: refused.id,
+        sourceAttachmentIds: refused.attachmentIds,
+      },
+      mailboxes,
+      workspaceId,
+    });
+    if (!draft?.draftId || !draft.attachments)
+      throw new Error('Draft copy failed');
+    return { id: draft.draftId, copies: draft.attachments };
+  }
+  const { message } = currentId
+    ? await updateMailDraft(workspaceId, mailboxId, currentId, snapshot)
+    : await createMailDraft(workspaceId, mailboxId, snapshot);
+  return { id: message.id, copies: null };
 }

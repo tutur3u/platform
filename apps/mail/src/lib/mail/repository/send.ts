@@ -260,7 +260,7 @@ async function sendClaimedMailMessage({
 
   if (!result.success) {
     console.warn('[mail] outbound send failed', {
-      error: safeErrorFields({ code: 'MAIL_DELIVERY_REJECTED' }),
+      error: safeErrorFields({ code: 'MAIL_PROVIDER_REJECTED' }),
       mailboxId: safeLogUuid(mailboxId),
       messageId: safeLogUuid(message.id),
       wsId: safeLogUuid(ctx.normalizedWsId),

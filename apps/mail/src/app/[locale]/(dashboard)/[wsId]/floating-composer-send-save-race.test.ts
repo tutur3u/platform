@@ -14,14 +14,16 @@ import { FloatingComposer } from './floating-composer';
 const api = vi.hoisted(() => ({
   create: vi.fn(),
   update: vi.fn(),
+  copy: vi.fn(),
   send: vi.fn(),
   remove: vi.fn(),
   toast: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
   createMailDraft: api.create,
+  deleteMailDraft: vi.fn(async () => undefined),
   updateMailDraft: api.update,
-  copyMailDraftAttachments: vi.fn(),
+  copyMailDraftAttachments: api.copy,
   deleteMailDraftAttachment: api.remove,
   uploadMailDraftAttachment: vi.fn(),
 }));
@@ -319,4 +321,59 @@ describe('composer Send while saving a draft', () => {
       'Composer closed'
     );
   });
+});
+
+it.each([false, true])(
+  'keeps refused mail open and only sends a new draft on explicit retry (attachment %s)',
+  async (hasFile) => {
+    mount(hasFile);
+    api.copy.mockResolvedValue({
+      attachments: [{ id: 'copy', filename: 'notes.txt', sizeBytes: 4 }],
+    });
+    api.send.mockRejectedValueOnce(
+      Object.assign(new Error('Refused'), {
+        status: 422,
+        code: 'MAIL_DELIVERY_REJECTED',
+      })
+    );
+    await sendShortcut();
+    expect(body().value).toBe('First body');
+    expect(api.send).toHaveBeenCalledOnce();
+    await sendShortcut();
+    expect(api.create).toHaveBeenCalledOnce();
+    expect(api.copy).toHaveBeenCalledTimes(hasFile ? 1 : 0);
+    expect(api.send).toHaveBeenLastCalledWith(
+      'mailbox',
+      expect.objectContaining({ draftId: 'draft-next', bodyText: 'First body' })
+    );
+    expect(screen.getByText('Composer closed')).toBeDefined();
+  }
+);
+it('keeps the original claim when a response is lost', async () => {
+  mount();
+  api.send.mockRejectedValueOnce(new Error('Unavailable'));
+  await sendShortcut();
+  expect(body().value).toBe('First body');
+  expect(api.send).toHaveBeenCalledOnce();
+  await sendShortcut();
+  expect(api.create).not.toHaveBeenCalled();
+  expect(api.send).toHaveBeenLastCalledWith(
+    'mailbox',
+    expect.objectContaining({ draftId: 'draft' })
+  );
+});
+it('does not send without the files when a refused draft cannot be copied', async () => {
+  mount(true);
+  api.send.mockRejectedValueOnce(
+    Object.assign(new Error('Refused'), {
+      status: 422,
+      code: 'MAIL_DELIVERY_REJECTED',
+    })
+  );
+  api.copy.mockResolvedValueOnce({ attachments: [] });
+  await sendShortcut();
+  await sendShortcut();
+  expect(api.send).toHaveBeenCalledOnce();
+  expect(body().value).toBe('First body');
+  expect(api.toast).toHaveBeenCalledWith('save_failed');
 });
