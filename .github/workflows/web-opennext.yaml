@@ -221,7 +221,7 @@ jobs:
           set -euo pipefail
           node ../../scripts/ci/web-opennext-cf-qualification.mjs api-identity \
             cloudflare/opennext/*.api-identity.jsonc "$RUNNER_TEMP/family-upload.multipart" "$RUNNER_TEMP/cf-family"
-          node ../../scripts/ci/void-cf-publisher.mjs dry-run --build "$RUNNER_TEMP/cf-family"
+          node ../../scripts/ci/cf-dry-worker.mjs --dry-run prebuilt "$RUNNER_TEMP/cf-family"
       - name: Exercise and restore the sealed OpenNext Worker
         run: |
           node scripts/ci/web-opennext-smoke.mjs api-identity "$GITHUB_SHA"
@@ -324,10 +324,22 @@ jobs:
       - name: Size gate (whole upload, gzip)
         working-directory: apps/web
         run: |
+          set -euo pipefail
           bun x --no-install wrangler deploy --dry-run --outdir "$RUNNER_TEMP/upload" \
+            --outfile "$RUNNER_TEMP/family-upload.multipart" \
             -c "cloudflare/opennext/wrangler.$FAMILY.jsonc" | tee "$RUNNER_TEMP/dry-run.log"
           node ../../scripts/ci/web-opennext-size.mjs "$RUNNER_TEMP/upload" \
             --log "$RUNNER_TEMP/dry-run.log" --receipt "$RUNNER_TEMP/size-$FAMILY.json"
+      - name: Qualify the bundled OpenNext Worker with cf
+        working-directory: apps/web
+        env:
+          SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
+          ROOT_WORKSPACE_ID: '00000000-0000-0000-0000-000000000000'
+        run: |
+          set -euo pipefail
+          node ../../scripts/ci/web-opennext-cf-qualification.mjs "$FAMILY" \
+            cloudflare/opennext/*."$FAMILY".jsonc "$RUNNER_TEMP/family-upload.multipart" "$RUNNER_TEMP/cf-family"
+          node ../../scripts/ci/cf-dry-worker.mjs --dry-run prebuilt "$RUNNER_TEMP/cf-family"
       - name: Local emitted-Worker smoke
         timeout-minutes: 5
         run: node scripts/ci/web-opennext-smoke.mjs "$FAMILY" "$GITHUB_SHA"
@@ -480,15 +492,7 @@ jobs:
           for id in $(echo "$GATEWAY_WEB_FAMILIES" | tr ',' ' '); do
             [[ "$id" =~ ^[a-z0-9-]+$ ]] || { echo "::error::invalid family id in GATEWAY_WEB_FAMILIES"; exit 1; }
             # OpenNext (tuturuuu-web-<id>), vinext (tuturuuu-web-vinext-<id>) or Start (tuturuuu-web-start) family.
-            spec=$(node scripts/ci/gateway-deploy-config.mjs family-spec "$id") \
-              || { echo "::error::$id is not a known OpenNext, vinext or Start family"; exit 1; }
-            worker=$(jq -r '.worker' <<< "$spec")
-            bun x --no-install wrangler secret list --name "$worker" --format json > "$RUNNER_TEMP/secrets-$id.json"
-            required=$(jq -c '.required' <<< "$spec")
-            jq -e --argjson required "$required" 'map(.name) as $names | all($required[]; . as $n | $names | index($n) != null)' \
-              "$RUNNER_TEMP/secrets-$id.json" > /dev/null \
-              || { echo "::error::$worker is missing a required secret name: $required"; exit 1; }
-            echo "$worker: required secret names present ($required)"
+            node scripts/ci/gateway-deploy-config.mjs check-family-secrets "$id"
           done
       - name: Write the gateway deploy config
         run: |

@@ -37,6 +37,9 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.0
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.5.0
@@ -44,6 +47,8 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Record commit build timestamp
         run: echo "PLATFORM_BUILD_BUILT_AT=$(git show -s --format=%cI HEAD)" >> "$GITHUB_ENV"
+      - name: Check offline cf adapters
+        run: node --test scripts/ci/cf-dry-worker.test.mjs
       - name: Artifact sealer regressions
         run: python3 scripts/ci/cms-renderer-native-artifact.test.py
       - name: Build delivery test dependencies
@@ -97,7 +102,7 @@ jobs:
           token: ''
           team: ''
       - name: Validate emitted deployable Worker without publishing
-        run: bun x --no-install wrangler deploy --dry-run --config apps/cms-renderer/dist/server/wrangler.json --outdir /tmp/cms-renderer-dry-run
+        run: node scripts/ci/cf-dry-worker.mjs --dry-run void apps/cms-renderer/dist/server/wrangler.json /tmp/cms-renderer-dry-run "$SOURCE_SHA"
       - name: Seal, pack and verify restored artifact
         run: |
           python3 scripts/ci/cms-renderer-native-artifact.py seal apps/cms-renderer --receipt "$RUNNER_TEMP/cms-renderer-native-artifact.json"

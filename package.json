@@ -10,6 +10,7 @@
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "5.1.2",
     "acorn": "8.19.0",
+    "cf": "1.4.0",
     "e2e": "^0.24.0",
     "fast-check": "4.11.0",
     "lucide-static": "^1.61.0",

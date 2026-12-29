@@ -173,6 +173,10 @@ const EXTRA_PROTECTED_INPUTS = {
   // main, which the pull-request trigger never sees.
   'api-worker.yaml': ['apps/web/src/app/api/**'],
   'cms-cloudflare.yaml': ['scripts/ci/cms-cutover-smoke.mjs'],
+  'colab-cloudflare.yaml': [
+    ...PUBLICATION_INPUTS,
+    'scripts/ci/cf-dry-worker.mjs',
+  ],
   'contacts-cloudflare.yaml': ['scripts/ci/contacts-native-artifact.test.py'],
   'coordination-cloudflare.yaml': PUBLICATION_INPUTS,
   'cron-control-cloudflare.yaml': PUBLICATION_INPUTS,
