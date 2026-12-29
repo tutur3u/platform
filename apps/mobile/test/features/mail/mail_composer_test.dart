@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/data/sources/api_exception.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
 import 'package:mobile/features/mail/view/mail_composer.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -40,6 +41,189 @@ Future<void> openComposer(
 }
 
 void main() {
+  for (final (status, code) in [
+    (409, 'MAIL_DELIVERY_REJECTED'),
+    (422, 'OTHER'),
+    (0, null),
+  ]) {
+    testWidgets('uncertain outcome $status never rotates the send identity', (
+      tester,
+    ) async {
+      final repository = MockMailRepository();
+      when(
+        () => repository.saveDraft(
+          any(),
+          any(),
+          any(),
+          draftId: any(named: 'draftId'),
+        ),
+      ).thenAnswer(
+        (call) async => {
+          'message': {'id': call.namedArguments[#draftId] ?? 'wrong'},
+        },
+      );
+      when(() => repository.send(any(), any(), any())).thenThrow(
+        ApiException(message: 'unknown', statusCode: status, code: code),
+      );
+      await openComposer(
+        tester,
+        repository,
+        draft: {
+          'id': 'original',
+          'recipients': [
+            {'kind': 'to', 'address': 'qa@example.invalid'},
+          ],
+        },
+      );
+      await tester.tap(find.text('Send').hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.save_outlined));
+      await tester.pumpAndSettle();
+      verify(
+        () => repository.saveDraft('ws', 'box', any(), draftId: 'original'),
+      ).called(2);
+      verify(() => repository.send(any(), any(), any())).called(1);
+    });
+  }
+
+  testWidgets(
+    'incomplete copy blocks delivery until explicit retry with remapped image',
+    (tester) async {
+      final repository = MockMailRepository();
+      final sends = <Map<String, dynamic>>[];
+      var created = 0;
+      var copies = 0;
+      when(
+        () => repository.saveDraft(
+          any(),
+          any(),
+          any(),
+          draftId: any(named: 'draftId'),
+        ),
+      ).thenAnswer(
+        (call) async => {
+          'message': {'id': call.namedArguments[#draftId] ?? 'new${++created}'},
+        },
+      );
+      when(
+        () => repository.deleteDraft(any(), any(), any()),
+      ).thenAnswer((_) async {});
+      when(
+        () => repository.copyAttachments('ws', 'box', any(), 'original', any()),
+      ).thenAnswer(
+        (_) async => {
+          'attachments': [
+            if (++copies > 1) {'id': 'copy', 'filename': 'image.png'},
+          ],
+        },
+      );
+      when(() => repository.send(any(), any(), any())).thenAnswer((call) async {
+        sends.add(call.positionalArguments.last as Map<String, dynamic>);
+        if (sends.length == 1) {
+          throw const ApiException(
+            message: 'Rejected',
+            statusCode: 422,
+            code: 'MAIL_DELIVERY_REJECTED',
+          );
+        }
+        return {
+          'message': {'id': 'new2'},
+        };
+      });
+      await openComposer(
+        tester,
+        repository,
+        draft: {
+          'id': 'original',
+          'subject': 'Saved',
+          'bodyText': 'Hello',
+          'bodyHtml':
+              '<img src="/api/v1/workspaces/ws/mail/mailboxes/box/drafts/original/attachments/file?inline=1">',
+          'attachments': [
+            {'id': 'file', 'filename': 'image.png'},
+          ],
+          'recipients': [
+            {'kind': 'to', 'address': 'qa@example.invalid'},
+          ],
+        },
+      );
+      Future<void> send() async {
+        await tester.tap(find.text('Send').hitTestable());
+        await tester.pumpAndSettle();
+      }
+
+      await send();
+      await tester.enterText(find.byType(TextField).at(3), 'Corrected');
+      await send();
+      expect(sends, hasLength(1));
+      verify(() => repository.deleteDraft('ws', 'box', 'new1')).called(1);
+      await send();
+      expect(sends, hasLength(2));
+      expect(sends.last['draftId'], 'new2');
+      expect(sends.last['subject'], 'Corrected');
+      expect(
+        sends.last['bodyHtml'],
+        contains('/drafts/new2/attachments/copy?inline=1'),
+      );
+      verify(
+        () => repository.saveDraft('ws', 'box', any(), draftId: 'new2'),
+      ).called(1);
+    },
+  );
+
+  testWidgets('definite refusal allows correction with a fresh draft', (
+    tester,
+  ) async {
+    final repository = MockMailRepository();
+    final sends = <Map<String, dynamic>>[];
+    when(
+      () => repository.saveDraft(
+        any(),
+        any(),
+        any(),
+        draftId: any(named: 'draftId'),
+      ),
+    ).thenAnswer(
+      (call) async => {
+        'message': {'id': call.namedArguments[#draftId] ?? 'replacement'},
+      },
+    );
+    when(() => repository.send(any(), any(), any())).thenAnswer((call) async {
+      sends.add(call.positionalArguments.last as Map<String, dynamic>);
+      if (sends.length == 1) {
+        throw const ApiException(
+          message: 'Rejected',
+          statusCode: 422,
+          code: 'MAIL_DELIVERY_REJECTED',
+        );
+      }
+      return {
+        'message': {'id': 'replacement'},
+      };
+    });
+    await openComposer(
+      tester,
+      repository,
+      draft: {
+        'id': 'original',
+        'subject': 'Saved',
+        'bodyText': 'Hello',
+        'recipients': [
+          {'kind': 'to', 'address': 'qa@example.invalid'},
+        ],
+      },
+    );
+    await tester.tap(find.text('Send').hitTestable());
+    await tester.pumpAndSettle();
+    expect(sends, hasLength(1));
+    await tester.enterText(find.byType(TextField).at(3), 'Corrected');
+    await tester.tap(find.text('Send').hitTestable());
+    await tester.pumpAndSettle();
+    expect(sends.map((s) => s['draftId']), ['original', 'replacement']);
+    expect(sends.last['subject'], 'Corrected');
+    expect(find.byType(MailComposer), findsNothing);
+  });
+
   testWidgets('failed back-save keeps the draft and locks edits while saving', (
     tester,
   ) async {

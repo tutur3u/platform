@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/ui/ui.dart';
+import 'package:mobile/data/sources/api_exception.dart';
 import 'package:mobile/features/mail/data/mail_repository.dart';
 import 'package:mobile/features/mail/view/mail_body_editor.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -50,6 +51,7 @@ class _MailComposerState extends State<MailComposer> {
   final _subject = TextEditingController();
   final _body = MailBodyController();
   String? _draftId;
+  String? _rejectedSource;
   List<Map<String, dynamic>> _attachments = [];
   bool _busy = false;
   bool _dirty = false;
@@ -187,7 +189,19 @@ class _MailComposerState extends State<MailComposer> {
       draftId: _draftId,
     );
     if (!mounted) throw StateError('Mail session changed');
-    _draftId = (result['message'] as Map<String, dynamic>)['id'] as String;
+    final savedId = (result['message'] as Map<String, dynamic>)['id'] as String;
+    final source = _rejectedSource;
+    if (source != null) {
+      if (savedId.isEmpty || savedId == source) {
+        throw StateError('Expected a fresh mail draft');
+      }
+      if (_attachments.isNotEmpty) {
+        await _copyRejectedFiles(source, savedId);
+        if (!mounted) return;
+      }
+      _rejectedSource = null;
+    }
+    _draftId = savedId;
     if (widget.forward && !_forwardCopied && widget.reply != null) {
       final ids = mailRows(
         widget.reply!['attachments'],
@@ -208,7 +222,65 @@ class _MailComposerState extends State<MailComposer> {
     _dirty = false;
   }
 
+  // Keep the failed message and its attachment IDs intact until the whole
+  // replacement is usable. A partial copy must never become sendable.
+  Future<void> _copyRejectedFiles(String source, String target) async {
+    final repository = widget.repository;
+    final workspace = widget.workspaceId;
+    final mailbox = widget.mailboxId;
+    final ids = _attachments.map((file) => file['id'] as String).toList();
+    try {
+      final result = await repository.copyAttachments(
+        workspace,
+        mailbox,
+        target,
+        source,
+        ids,
+      );
+      if (!mounted) return;
+      final copies = mailRows(result['attachments']);
+      final newIds = copies.map((file) => file['id'] as String).toList();
+      if (copies.length != ids.length ||
+          newIds.toSet().length != ids.length ||
+          newIds.any((id) => id.isEmpty || ids.contains(id))) {
+        throw StateError('Incomplete mail attachment copy');
+      }
+      final html = _body.html;
+      final paths = {
+        for (var i = 0; i < ids.length; i++)
+          '/drafts/$source/attachments/${ids[i]}':
+              '/drafts/$target/attachments/${newIds[i]}',
+      };
+      final rewritten = html?.replaceAllMapped(
+        RegExp(
+          r'''(<img\b[^>]*?\bsrc\s*=\s*["'](?:/mail)?/api/v1/workspaces/[^/]+/mail/mailboxes/[^/]+)(/drafts/[^/]+/attachments/[^?"']+)(?=[?"'])''',
+          caseSensitive: false,
+        ),
+        (match) => '${match[1]}${paths[match[2]] ?? match[2]}',
+      );
+      if (rewritten != html) {
+        await repository.saveDraft(workspace, mailbox, {
+          ..._payload,
+          'bodyHtml': rewritten,
+        }, draftId: target);
+        if (!mounted) return;
+        _body.load(_body.text, html: rewritten);
+      }
+      _attachments = copies;
+    } on Object {
+      if (mounted) {
+        try {
+          await repository.deleteDraft(workspace, mailbox, target);
+        } on Object {
+          // Cleanup is best effort. Keep the original copy source on failure.
+        }
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _perform(Future<void> Function() action) async {
+    if (_busy) return;
     _body.quill.readOnly = true;
     setState(() => _busy = true);
     try {
@@ -281,10 +353,21 @@ class _MailComposerState extends State<MailComposer> {
     }
     await _perform(() async {
       await _save();
-      await widget.repository.send(widget.workspaceId, widget.mailboxId, {
-        ..._payload,
-        'draftId': _draftId,
-      });
+      try {
+        await widget.repository.send(widget.workspaceId, widget.mailboxId, {
+          ..._payload,
+          'draftId': _draftId,
+        });
+      } on ApiException catch (error) {
+        if (error.failureKind == ApiFailureKind.http &&
+            error.statusCode == 422 &&
+            error.code == 'MAIL_DELIVERY_REJECTED') {
+          _rejectedSource = _draftId;
+          _draftId = null;
+          _dirty = true;
+        }
+        rethrow;
+      }
       if (!mounted) return;
       _dirty = false;
       setState(() => _canPop = true);
@@ -492,6 +575,11 @@ class _MailComposerState extends State<MailComposer> {
                     tooltip: l10n.mailRemoveAttachment,
                     icon: const Icon(Icons.close),
                     onPressed: () => _perform(() async {
+                      if (_rejectedSource != null) {
+                        _attachments.remove(attachment);
+                        _dirty = true;
+                        return;
+                      }
                       await widget.repository.removeAttachment(
                         widget.workspaceId,
                         widget.mailboxId,
