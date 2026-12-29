@@ -35,9 +35,7 @@ const TABLES = `
     width INTEGER NOT NULL,
     height INTEGER NOT NULL,
     bytes BLOB NOT NULL,
-    created_at INTEGER NOT NULL,
-    -- Since when no board has it. It stays for a while, so "Undo" still works.
-    unused_at INTEGER
+    created_at INTEGER NOT NULL
   ) STRICT;
   -- A photo that a board has can't be deleted.
   CREATE TABLE board_photos (

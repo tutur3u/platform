@@ -24,6 +24,7 @@ import {
 } from './disk.ts';
 import {
   type FoundKey,
+  isLaterKey,
   type Keychain,
   newKey,
   readKey,
@@ -144,7 +145,7 @@ export class Place {
     let opened: Buffer | null = null;
     try {
       this.#finishMoves();
-      const found = await this.#readKey(keychain);
+      const [found, repair] = await this.#readKey(keychain);
       if (found.state === 'refused') return { state: 'key-refused' };
       if (found.state === 'foreign') return { state: 'key-foreign' };
       if (found.state !== 'good') return { state: 'key-damaged' };
@@ -154,11 +155,16 @@ export class Place {
       const now: Checked = there
         ? this.#checked(this.#database, key)
         : { state: 'damaged' };
-      if (now.state === 'good') return { state: 'good', key };
+      // Files of a later app stay as they are, and its key files too.
       if (now.state === 'too-new') return { state: 'too-new' };
+      if (now.state === 'good') {
+        repair();
+        return { state: 'good', key };
+      }
       const earlier = this.#earlier(key);
       // An update may open the newest one; an older one would lose changes.
       if (earlier === 'too-new') return { state: 'too-new' };
+      repair();
       return { state: 'gone', key, earlier: this.#wanted(earlier, there) };
     } catch (error) {
       return { state: 'unchecked', error, key: opened };
@@ -278,23 +284,34 @@ export class Place {
     return checkFile(path, key, this.id, this.#check, undefined, this.#layout);
   }
 
-  /** One good key file is enough, and it repairs a damaged or missing one. */
-  async #readKey(keychain: Keychain): Promise<FoundKey> {
+  /**
+   * One good key file is enough. The second answer repairs a damaged or missing
+   * one from it, but not one that a later app wrote.
+   */
+  async #readKey(
+    keychain: Keychain
+  ): Promise<[found: FoundKey, repair: () => void]> {
     const found: FoundKey[] = [];
     for (const file of this.#keyFiles)
       found.push(await readKey(file, keychain));
     const good = found.findIndex(({ state }) => state === 'good');
+    const nothing = () => {};
     if (good >= 0) {
-      for (const [index, file] of this.#keyFiles.entries())
-        if (/missing|damaged/.test(found[index]?.state ?? '')) {
-          makeFolder(this.#copies);
-          writeWhole(file, readFileSync(this.#keyFiles[good] ?? ''));
-        }
-      return found[good] as FoundKey;
+      const repair = () => {
+        for (const [index, file] of this.#keyFiles.entries())
+          if (
+            /missing|damaged/.test(found[index]?.state ?? '') &&
+            !isLaterKey(file)
+          ) {
+            makeFolder(this.#copies);
+            writeWhole(file, readFileSync(this.#keyFiles[good] ?? ''));
+          }
+      };
+      return [found[good] as FoundKey, repair];
     }
     for (const state of ['refused', 'foreign'] as const)
-      if (found.some((key) => key.state === state)) return { state };
-    return { state: 'damaged' };
+      if (found.some((key) => key.state === state)) return [{ state }, nothing];
+    return [{ state: 'damaged' }, nothing];
   }
 
   #pathOf({ from, number }: Pick<Earlier, 'from' | 'number'>): string | null {

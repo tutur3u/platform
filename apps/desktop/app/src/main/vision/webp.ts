@@ -33,10 +33,12 @@ function chunk(name: string, data: Buffer): Buffer {
 }
 
 /**
- * Takes a WebP file apart and puts a new one together from the picture alone.
- * The page has drawn the photo anew already; this makes sure of it. The place,
- * the camera and anything else that a file can carry are left out, whoever sent
- * it. It draws nothing, so a harmful picture meets no decoder in this process.
+ * Takes a WebP file apart and puts a new one together from the parts with the
+ * picture. The parts for the place, the camera and the colours are left out, and
+ * so is anything between or behind the parts. What is inside the picture itself
+ * stays as it came: the page has drawn it anew in its closed room, so nothing of
+ * the chosen file is in there. It is not decoded here, so a harmful picture
+ * meets no decoder in this process.
  */
 export function cleanWebp(given: Uint8Array): {
   bytes: Buffer;

@@ -172,7 +172,7 @@ export function visionTable(vision: Vision): OwnTable {
     if (write) {
       const change = write.write(shaped(value, write.fields));
       ask();
-      const store = await vision.storeToWrite();
+      const store = await vision.storeToWrite(ask);
       ask();
       return change(store) ?? null;
     }
@@ -181,12 +181,12 @@ export function visionTable(vision: Vision): OwnTable {
       if (from !== 'copy' && from !== 'aside') return refuse();
       const to = { from, number: numberOf(number) } as const;
       ask();
-      return vision.goBack(to);
+      return vision.goBack(to, ask);
     }
     shaped(value, []);
     if (name === 'vision.state') return vision.state();
     ask();
-    return vision.startNew();
+    return vision.startNew(ask);
   }
   return {
     names: VISION_CALLS,

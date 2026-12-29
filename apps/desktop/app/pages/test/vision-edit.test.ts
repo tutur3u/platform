@@ -21,6 +21,12 @@ import {
   undone,
   without,
 } from '../src/ui/routes/vision/edit';
+import {
+  scaleAt,
+  stepFrom,
+  WHOLE,
+  wholeIn,
+} from '../src/ui/routes/vision/use-scale';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const text = (n: number, more: object = {}): NewItem =>
@@ -133,4 +139,19 @@ test('something new lies beside what is there, and layers change places', () => 
   expect(order(layered(three, uuid(1), 1))).toBe('213');
   expect(order(layered(three, uuid(3), -1))).toBe('132');
   expect(layered(three, uuid(3), 1)).toBe(three);
+});
+
+test('in a narrow window the board can be read first, and fits in one step', () => {
+  const narrow = wholeIn(400, 700);
+  expect(SPACE.width * scaleAt(narrow, WHOLE)).toBeLessThanOrEqual(400);
+  expect(scaleAt(narrow, 0)).toBeGreaterThan(narrow);
+  expect(stepFrom(narrow, 0, -1)).toBe(WHOLE);
+  expect(stepFrom(narrow, WHOLE, 1)).toBe(0);
+  // In a large one both are the same, so no button does nothing.
+  const large = wholeIn(1400, 900);
+  expect(scaleAt(large, WHOLE)).toBe(scaleAt(large, 0));
+  expect(stepFrom(large, 0, -1)).toBeUndefined();
+  expect(stepFrom(large, WHOLE, 1)).toBe(1);
+  expect(stepFrom(large, 4, 1)).toBeUndefined();
+  expect(wholeIn(10, 10)).toBeGreaterThan(0);
 });

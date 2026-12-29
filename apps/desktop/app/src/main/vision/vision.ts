@@ -34,6 +34,12 @@ const LOST: readonly VisionTrouble[] = [
 const isVision = (db: Db) => setMeta(db, 'holds', 'vision');
 
 /**
+ * Throws if the page is gone or the app is locked by now. It is asked after
+ * every wait, right before files change.
+ */
+export type Ask = () => void;
+
+/**
  * The vision boards on this Mac: their file, its key and its copies, all made
  * and checked by the code of the planner. It looks at the disk when somebody
  * opens the app, and makes the file with the first board.
@@ -72,17 +78,21 @@ export class Vision {
   }
 
   /** For a change: the first one makes the file. */
-  storeToWrite(): Promise<VisionStore> {
+  storeToWrite(ask: Ask): Promise<VisionStore> {
     return this.#inTurn(async () => {
       if ((await this.state()).is !== 'ready')
         throw new Error('The boards are not open');
-      this.#open ??= await this.#make();
+      ask();
+      this.#open ??= await this.#make(ask);
       return this.#open.store;
     });
   }
 
   /** Back to an earlier state. The damaged file is moved aside, not deleted. */
-  goBack(to: Pick<VisionEarlier, 'from' | 'number'>): Promise<VisionState> {
+  goBack(
+    to: Pick<VisionEarlier, 'from' | 'number'>,
+    ask: Ask
+  ): Promise<VisionState> {
     return this.#inTurn(async () => {
       await this.state();
       const { is, place, key } = this.#trouble ?? {};
@@ -92,6 +102,7 @@ export class Vision {
         .earlier(key)
         .find(({ from, number }) => from === to.from && number === to.number);
       if (!earlier) throw new Error('This copy is gone');
+      ask();
       try {
         place.goBack(earlier, key, null);
       } finally {
@@ -102,11 +113,12 @@ export class Vision {
   }
 
   /** Empty boards beside those that can't be opened. Their files stay. */
-  startNew(): Promise<VisionState> {
+  startNew(ask: Ask): Promise<VisionState> {
     return this.#inTurn(async () => {
       const { is } = await this.state();
       if (!LOST.some((one) => one === is))
         throw new Error('These boards are not lost');
+      ask();
       this.#trouble = null;
       this.#looking = Promise.resolve({ is: 'ready' });
       return this.#looking;
@@ -181,11 +193,12 @@ export class Vision {
     return { place, store };
   }
 
-  async #make() {
+  async #make(ask: Ask) {
     const place = this.#places.fresh();
     const { db, key } = await place.create(this.#options.keychain, isVision);
     try {
       if (this.#isOver) throw new Error('The app quits');
+      ask();
       // From here on it counts as used, before anything is called "saved".
       this.#places.use(place);
       return this.#opened(place, key, db);

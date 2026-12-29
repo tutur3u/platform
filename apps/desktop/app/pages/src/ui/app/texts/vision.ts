@@ -76,6 +76,7 @@ export const en = {
   'vision.no.items': 'A board has room for {count} things.',
   'vision.unnamed': 'This photo',
   'vision.missing': 'This photo can’t be shown',
+  'vision.notLoaded': 'Some photos could not be loaded just now.',
   'vision.trash': 'Recently deleted',
   'vision.trashHint':
     'A deleted board stays here until you have worked on your boards on 30 more days.',
@@ -187,6 +188,7 @@ export const vi: Record<keyof typeof en, string> = {
   'vision.no.items': 'Mỗi bảng có chỗ cho {count} mục.',
   'vision.unnamed': 'Ảnh này',
   'vision.missing': 'Không hiển thị được ảnh này',
+  'vision.notLoaded': 'Hiện chưa tải được một số ảnh.',
   'vision.trash': 'Đã xóa gần đây',
   'vision.trashHint':
     'Bảng đã xóa được giữ ở đây cho đến khi bạn đã sửa các bảng thêm 30 ngày nữa.',

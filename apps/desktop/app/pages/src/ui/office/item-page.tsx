@@ -40,6 +40,8 @@ export interface EditorProps<Content> {
   initial: Content;
   /** Every change, also a text that is still being typed. */
   onDraft: (content: Content) => void;
+  /** Something that will change the content later. Nobody leaves the item before it is done and saved. */
+  onWork?: (work: Promise<unknown>) => void;
 }
 interface Props<Content> {
   of: ItemApp<Content>;
@@ -165,7 +167,8 @@ export function ItemPage<Content>({
       });
       return true;
     },
-    enableBeforeUnload: () => now.current?.isUnsaved() ?? false,
+    enableBeforeUnload: () =>
+      (now.current?.isUnsaved() || now.current?.isWorking()) ?? false,
   });
   // After an unlock: read what could not be read, and save what could not be saved. What is open stays as it is.
   const isFailed = shown.is === 'failed';
@@ -313,7 +316,7 @@ function OpenItem<Content>({
     saver.get
   );
   const [initial] = useState(() => draft.content);
-  const isUnsaved = saver.isUnsaved();
+  const isUnsaved = saver.isUnsaved() || saver.isWorking();
   const refresh = () => client.invalidateQueries({ queryKey: itemsKey(kind) });
   const address = useRef(onAddress);
   address.current = onAddress;
@@ -330,6 +333,10 @@ function OpenItem<Content>({
   }, [id, saved]);
   const onDraft = useCallback(
     (content: Content) => saver.edit({ content }),
+    [saver]
+  );
+  const onWork = useCallback(
+    (work: Promise<unknown>) => saver.waitFor(work),
     [saver]
   );
 
@@ -427,7 +434,7 @@ function OpenItem<Content>({
       )}
       <div className="min-h-0 flex-1">
         <Suspense fallback={<Loading className="p-6" />}>
-          <Editor initial={initial} onDraft={onDraft} />
+          <Editor initial={initial} onDraft={onDraft} onWork={onWork} />
         </Suspense>
       </div>
     </div>

@@ -52,6 +52,26 @@ test('a photo that can be seen through keeps that and nothing else', () => {
   assert.deepEqual(bytes, expected);
 });
 
+/** Files of one point from a real encoder: with loss, without, see-through. */
+const REAL = [
+  'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA',
+  'UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==',
+  'UklGRkoAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAwAAAARBxAR/Q9ERP8DAABWUDggGAAAABQBAJ0BKgEAAQAAAP4AAA3AAP7mtQAAAA==',
+];
+
+test('a real file stays as it is, and loses what is added to it', () => {
+  for (const text of REAL) {
+    const real = Buffer.from(text, 'base64');
+    const { bytes, width, height } = cleanWebp(real);
+    assert.deepEqual([width, height], [1, 1]);
+    assert.deepEqual(bytes, real);
+    const more = webpOf(['EXIF', PLACE]).subarray(12);
+    const file = Buffer.concat([real, more]);
+    file.writeUInt32LE(file.length - 8, 4);
+    assert.deepEqual(cleanWebp(file).bytes, real);
+  }
+});
+
 test('the size without loss is read from the picture as well', () => {
   const head = Buffer.alloc(5);
   head[0] = 0x2f;

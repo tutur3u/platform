@@ -24,8 +24,6 @@ export const ROOM = {
 };
 /** On this many different days of use, the trash still holds a board. */
 const TRASH_DAYS = 30;
-/** So long a photo stays that no board has any more. */
-const UNUSED = 7 * 86_400_000;
 const WEEK = 7;
 
 export type BoardFields = { title: string; content: string };
@@ -68,6 +66,13 @@ const lineOf = (words: string): string =>
 export class VisionStore {
   readonly db: Db;
   readonly #options: VisionStoreOptions;
+  /**
+   * Photos that "Undo" and "Redo" may still bring back, by the board that had
+   * them since the app started. Those steps end with the app, and so does this.
+   */
+  readonly #had = new Map<string, Set<string>>();
+  /** Photos that came in and are on no board yet. */
+  readonly #new = new Set<string>();
 
   constructor(db: Db, options: VisionStoreOptions) {
     this.db = db;
@@ -185,15 +190,9 @@ export class VisionStore {
   erase(id: string): void {
     this.#write(() => {
       if (!this.read(id)?.deleted_at) throw new NotAllowed('id', 'not deleted');
-      const photos = this.db
-        .prepare('SELECT photo FROM board_photos WHERE board = ?')
-        .pluck()
-        .all(id);
+      // Its page is closed, and with it the steps to undo.
+      this.#had.delete(id);
       this.db.prepare('DELETE FROM boards WHERE id = ?').run(id);
-      const erase = this.db.prepare(
-        'DELETE FROM photos WHERE id = ? AND id NOT IN (SELECT photo FROM board_photos)'
-      );
-      for (const photo of photos) erase.run(photo);
     });
   }
 
@@ -208,14 +207,13 @@ export class VisionStore {
     }
     const { bytes, width, height } = photo;
     const id = copyId('photo', bytes.toString('base64'));
+    this.#new.add(id);
     return this.#write((at) => {
       this.db
         .prepare(
-          `INSERT INTO photos VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (id) DO UPDATE SET unused_at =
-             CASE WHEN unused_at IS NULL THEN NULL ELSE excluded.unused_at END`
+          'INSERT INTO photos VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING'
         )
-        .run(id, width, height, bytes, at, at);
+        .run(id, width, height, bytes, at);
       return { id, width, height };
     });
   }
@@ -240,6 +238,14 @@ export class VisionStore {
     const isThere = this.db.prepare('SELECT 1 FROM photos WHERE id = ?');
     if (!photos.every((photo) => isThere.get(photo)))
       throw new NotAllowed('photo', 'not here');
+    const had = this.#had.get(id) ?? new Set();
+    this.#had.set(id, had);
+    const before = this.db
+      .prepare('SELECT photo FROM board_photos WHERE board = ?')
+      .pluck()
+      .all(id) as string[];
+    for (const photo of [...before, ...photos]) had.add(photo);
+    for (const photo of photos) this.#new.delete(photo);
     this.db.prepare('DELETE FROM board_photos WHERE board = ?').run(id);
     const use = this.db.prepare('INSERT INTO board_photos VALUES (?, ?)');
     for (const photo of photos) use.run(id, photo);
@@ -258,32 +264,30 @@ export class VisionStore {
         this.db
           .prepare('INSERT INTO days VALUES (?) ON CONFLICT DO NOTHING')
           .run(localDate(now));
+        // First, so a board that is brought back on its last day is not gone.
+        const done = change(at);
         this.db
           .prepare('DELETE FROM boards WHERE deleted_on <= ?')
           .run(this.#daysUsed() - TRASH_DAYS);
-        const done = change(at);
-        this.#sweep(at);
+        this.#sweep();
         this.#checkRoom();
         return done;
       })
       .immediate();
   }
 
-  #sweep(at: number): void {
-    const isUsed = 'id IN (SELECT photo FROM board_photos)';
-    this.db
+  /** Photos go that no board has, in the trash neither, and no step to undo. */
+  #sweep(): void {
+    const unused = this.db
       .prepare(
-        `UPDATE photos SET unused_at = NULL WHERE unused_at IS NOT NULL AND ${isUsed}`
+        'SELECT id FROM photos WHERE id NOT IN (SELECT photo FROM board_photos)'
       )
-      .run();
-    this.db
-      .prepare(
-        `UPDATE photos SET unused_at = ? WHERE unused_at IS NULL AND NOT ${isUsed}`
-      )
-      .run(at);
-    this.db
-      .prepare(`DELETE FROM photos WHERE unused_at <= ? AND NOT ${isUsed}`)
-      .run(at - UNUSED);
+      .pluck()
+      .all() as string[];
+    const erase = this.db.prepare('DELETE FROM photos WHERE id = ?');
+    const steps = [this.#new, ...this.#had.values()];
+    for (const id of unused)
+      if (!steps.some((photos) => photos.has(id))) erase.run(id);
   }
 
   #checkRoom(): void {

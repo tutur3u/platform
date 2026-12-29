@@ -1,3 +1,4 @@
+import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import {
   type DragEvent,
@@ -54,7 +55,7 @@ const isField = (target: EventTarget | null) =>
     target.isContentEditable);
 
 /** The open board. The page around it saves each change. */
-export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
+export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
   const { t } = useI18n();
   const reason = useWhy();
   const help = useId();
@@ -64,6 +65,7 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
   const [isOpen, setIsOpen] = useState(false);
   const [isOver, setIsOver] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
+  const adding = useRef(false);
   const [said, setSaid] = useState('');
   const frame = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -71,7 +73,7 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
   const { scale, closer, further, whole } = useScale(frame);
   const board = steps.now;
   const { items } = board;
-  const photos = usePhotos(photosOf(board));
+  const { photos, isFailed, again } = usePhotos(photosOf(board));
   const item = items.find(({ id }) => id === chosen);
 
   const put = (next: Steps) => {
@@ -121,6 +123,12 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
     toast.error(t('vision.no.items', { count: MOST.items }));
     return false;
   };
+  const hasRoomForPhoto = () => {
+    if (!hasRoom()) return false;
+    if (photosOf(now.current.now).length < MOST.photos) return true;
+    toast.error(t('vision.no.photos', { count: MOST.photos }));
+    return false;
+  };
   const add = (one: NewItem) => {
     if (!edit(added(now.current.now, [one]))) return;
     setChosen(one.id);
@@ -154,21 +162,27 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
     openDetails();
   };
 
-  async function addFiles(files: File[], at?: { x: number; y: number }) {
-    if (isAdding) return;
+  const addFiles = (files: File[], at?: { x: number; y: number }) => {
+    if (adding.current) return;
+    adding.current = true;
+    const work = bringIn(files, at).finally(() => {
+      adding.current = false;
+      setIsAdding(false);
+    });
+    onWork?.(work);
+  };
+  async function bringIn(files: File[], at?: { x: number; y: number }) {
     setIsAdding(true);
     setSaid(t('vision.adding'));
     for (const file of files) {
       const name = file.name.slice(0, 80) || t('vision.unnamed');
-      if (!hasRoom()) break;
-      if (photosOf(now.current.now).length >= MOST.photos) {
-        toast.error(t('vision.no.photos', { count: MOST.photos }));
-        break;
-      }
+      if (!hasRoomForPhoto()) break;
       try {
         const { id, width, height } = await addPhoto(await drawPhoto(file));
-        // Another board may be open by now. The photo goes by itself later.
+        // The board was closed all the same. The photo goes by itself later.
         if (!isHere.current) return;
+        // Something else may have been added meanwhile.
+        if (!hasRoomForPhoto()) break;
         const by = LONGEST_SIDE / Math.max(width, height);
         add({
           kind: 'photo',
@@ -193,7 +207,6 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
         if (!(error instanceof PhotoRefused)) break;
       }
     }
-    setIsAdding(false);
   }
 
   const remove = (id: string) => {
@@ -269,7 +282,7 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
       const files = [...(event.clipboardData?.files ?? [])];
       if (!files.length || isField(event.target)) return;
       event.preventDefault();
-      void latest.current.addFiles(files);
+      latest.current.addFiles(files);
     };
     document.addEventListener('keydown', down);
     document.addEventListener('paste', paste);
@@ -293,7 +306,7 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
       x: (event.clientX - surface.left) / scale,
       y: (event.clientY - surface.top) / scale,
     };
-    void addFiles([...event.dataTransfer.files], at);
+    addFiles([...event.dataTransfer.files], at);
   };
 
   return (
@@ -314,7 +327,7 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
     >
       <ToolRow
         isAdding={isAdding}
-        onFiles={(files) => void addFiles(files)}
+        onFiles={(files) => addFiles(files)}
         onText={addText}
         onGoal={addGoal}
         onUndo={steps.past.length ? undo : undefined}
@@ -330,6 +343,17 @@ export function BoardEditor({ initial, onDraft }: EditorProps<Board>) {
       <p id={help} className="sr-only">
         {t('vision.keys')}
       </p>
+      {isFailed && (
+        <div
+          role="alert"
+          className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm"
+        >
+          <p className="mr-auto">{t('vision.notLoaded')}</p>
+          <Button size="sm" variant="outline" onClick={again}>
+            {t('app.retry')}
+          </Button>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div
           ref={frame}

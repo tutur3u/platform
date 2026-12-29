@@ -8,11 +8,13 @@ import {
   type Board,
   emptyBoard,
   type GoalItem,
+  MOST,
   readBoard,
   writeBoard,
 } from '../../src/shared/vision/board';
 import { en, vi } from '../src/ui/app/texts/vision';
 import { I18nProvider } from '../src/ui/i18n';
+import { Saver } from '../src/ui/office/saver';
 
 // The pages find their place in the address, and that file reads the address of its document when it is loaded.
 Object.defineProperty(globalThis, 'location', {
@@ -29,7 +31,10 @@ const { window, document } = parseHTML(
 );
 let language = 'en';
 let asked: [name: string, value: unknown][] = [];
-let answer: (name: string) => OwnAnswer = () => ({ ok: false, why: 'failed' });
+let answer: (name: string) => OwnAnswer | Promise<OwnAnswer> = () => ({
+  ok: false,
+  why: 'failed',
+});
 Object.assign(window, {
   tuturuuu: {
     call: async (name: string, value: unknown) => {
@@ -283,4 +288,104 @@ test('a board of a later app opens as "newer", and a broken one says so', () => 
   expect(BOARDS.open('{"format":1}').is).toBe('broken');
   expect(BOARDS.open(writeBoard(board))).toEqual({ is: 'good', content: board });
   expect(BOARDS.isBlank(emptyBoard())).toBe(true);
+});
+
+/** Pastes a made-up photo. The store takes it when `kept` is called. */
+async function pastePhoto() {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  answer = async (name) => {
+    if (name !== 'vision.addPhoto') return { ok: true, value: [] };
+    await promise;
+    return { ok: true, value: { id: PHOTO, width: 80, height: 60 } };
+  };
+  const png = new Uint8Array(24);
+  png.set([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]);
+  new DataView(png.buffer).setUint32(16, 80);
+  new DataView(png.buffer).setUint32(20, 60);
+  const make = document.createElement;
+  const canvas = {
+    getContext: () => ({ drawImage() {} }),
+    toBlob: (done: (blob: Blob) => void) =>
+      done(new Blob(['drawn'], { type: 'image/webp' })),
+  };
+  Object.assign(globalThis, {
+    createImageBitmap: async () => ({ width: 80, height: 60, close() {} }),
+  });
+  document.createElement = ((name: string) =>
+    name === 'canvas' ? canvas : make.call(document, name)) as never;
+  const event = new window.Event('paste', { bubbles: true, cancelable: true });
+  Object.assign(event, {
+    clipboardData: { files: [new File([png], 'hill.png')] },
+  });
+  document.dispatchEvent(event as never);
+  await settle();
+  document.createElement = make;
+  Reflect.deleteProperty(globalThis, 'createImageBitmap');
+  return async () => {
+    resolve();
+    await settle();
+  };
+}
+
+test('leaving waits for a photo that comes in, and saves it', async () => {
+  const saved: Board[] = [];
+  const saver = new Saver<Board>(
+    {
+      add: async (_id, { content }) => saved.push(content),
+      change: async (_id, { content }) => (content ? saved.push(content) : 0),
+      read: async () => null,
+      alike: () => false,
+      same: BOARDS.same,
+      isBlank: ({ content }) => BOARDS.isBlank(content),
+    },
+    { title: '', content: emptyBoard() }
+  );
+  await show(
+    <BoardEditor
+      initial={emptyBoard()}
+      onDraft={(content) => saver.edit({ content })}
+      onWork={(work) => saver.waitFor(work)}
+    />
+  );
+  const kept = await pastePhoto();
+  expect(saver.isWorking()).toBe(true);
+  let hasLeft = false;
+  const leaving = saver.flush().then((isSaved) => {
+    hasLeft = true;
+    return isSaved;
+  });
+  await settle();
+  expect(hasLeft).toBe(false);
+  await kept();
+  expect(await leaving).toBe(true);
+  expect(saver.isWorking()).toBe(false);
+  expect(saved.at(-1)?.items).toMatchObject([{ kind: 'photo', photo: PHOTO }]);
+  saver.stop();
+});
+
+test('a photo finds no room if the last place was taken meanwhile', async () => {
+  const { all, onDraft } = drafts();
+  const items = Array.from({ length: MOST.items - 1 }, (_, n) => ({
+    ...goal,
+    id: `00000000-0000-4000-8000-${String(n + 1).padStart(12, '0')}`,
+  }));
+  const full = { ...emptyBoard(), items };
+  await show(<BoardEditor initial={full} onDraft={onDraft} />);
+  const kept = await pastePhoto();
+  await click(en['vision.text']);
+  expect(all.at(-1)?.items).toHaveLength(MOST.items);
+  await kept();
+  expect(all.at(-1)?.items).toHaveLength(MOST.items);
+});
+
+test('photos that could not be read are asked for again', async () => {
+  answer = () => ({ ok: false, why: 'failed' });
+  await show(<BoardEditor initial={board} onDraft={() => {}} />);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
+    en['vision.notLoaded']
+  );
+  answer = () => ({ ok: true, value: [{ id: PHOTO, data: 'UklGRg==' }] });
+  await click('Try again');
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  expect(document.querySelector('img')).not.toBeNull();
 });

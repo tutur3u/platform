@@ -17,6 +17,8 @@ import type { Vision } from '../src/main/vision/vision.ts';
 import { snapshot, temporary } from './this-mac-help.ts';
 import { boards, goal, photo, picture, textOf, uuid } from './vision-help.ts';
 
+/** The page is still there, and the app is open. */
+const yes = () => {};
 const A = uuid(100);
 const B = uuid(101);
 const refusedAt = (field: string) => (error: unknown) =>
@@ -31,7 +33,7 @@ const placeIn = (root: string) => {
 async function withBoard(t: TestContext) {
   const all = boards(t);
   const vision = all.start();
-  const store = await vision.storeToWrite();
+  const store = await vision.storeToWrite(yes);
   store.add(A, { title: 'My year', content: textOf(goal(1)) });
   return { ...all, vision, store };
 }
@@ -46,7 +48,7 @@ test('looking makes no file, and the first board makes one that is closed to oth
   assert.deepEqual(await vision.state(), { is: 'ready' });
   assert.equal(vision.store, null);
   assert.equal(existsSync(root), false);
-  const store = await vision.storeToWrite();
+  const store = await vision.storeToWrite(yes);
   const { id } = store.addPhoto(photo('FINDME-PHOTO'));
   store.add(A, {
     title: 'FINDME-TITLE',
@@ -153,12 +155,20 @@ test('after 30 more days of use a deleted board goes by itself', async (t) => {
     nextDay();
   }
   assert.ok(store.read(B));
+  // Brought back as the first change of the last day, it is back.
+  store.bringBack(B);
   store.add(uuid(300), { title: '', content: textOf() });
+  assert.equal(store.read(B)?.deleted_at, null);
+  store.remove(B);
+  for (let day = 0; day < 30; day++) {
+    nextDay();
+    store.add(uuid(400 + day), { title: '', content: textOf() });
+  }
   assert.equal(store.read(B), null);
 });
 
-test('a photo is kept once, stays for an undo, and then goes', async (t) => {
-  const { store, nextDay } = await withBoard(t);
+test('a photo is kept once, stays for every undo, and then goes', async (t) => {
+  const { start, vision, store, nextDay } = await withBoard(t);
   const first = store.addPhoto(photo('hill'));
   assert.deepEqual(store.addPhoto(photo('hill')), first);
   assert.equal(photosIn(store).length, 1);
@@ -169,15 +179,118 @@ test('a photo is kept once, stays for an undo, and then goes', async (t) => {
   seen = store.change(A, { title: 'Still used' }, seen).changed_at;
   assert.equal(photosIn(store).length, 1);
   seen = store.change(A, { content: textOf() }, seen).changed_at;
-  nextDay(6);
-  // An undo within the week finds it.
+  // The board stays open for weeks, and is saved now and then.
+  nextDay(60);
+  seen = store.change(A, { title: 'Later' }, seen).changed_at;
   seen = store.change(A, { content }, seen).changed_at;
   seen = store.change(A, { content: textOf() }, seen).changed_at;
-  nextDay(8);
-  seen = store.change(A, { title: 'Later' }, seen).changed_at;
+  assert.equal(photosIn(store).length, 1);
+  // The steps to undo end with the app.
+  vision.close();
+  const next = await reopened(start());
+  seen = next.change(A, { title: 'Another day' }, seen).changed_at;
+  assert.deepEqual(photosIn(next), []);
+  assert.throws(() => next.change(A, { content }, seen), refusedAt('photo'));
+  assert.throws(() => next.addPhoto(Buffer.from('no')), refusedAt('photo'));
+});
+
+test('erasing a board leaves a photo that another one can undo to', async (t) => {
+  const { store } = await withBoard(t);
+  const { id } = store.addPhoto(photo('both'));
+  const content = textOf(picture(1, id));
+  let seen = store.read(A)?.changed_at ?? 0;
+  seen = store.change(A, { content }, seen).changed_at;
+  store.add(B, { title: 'Trips', content });
+  seen = store.change(A, { content: textOf() }, seen).changed_at;
+  store.remove(B);
+  store.erase(B);
+  assert.deepEqual(photosIn(store), [id]);
+  store.change(A, { content }, seen);
+  store.remove(A);
+  store.erase(A);
   assert.deepEqual(photosIn(store), []);
-  assert.throws(() => store.change(A, { content }, seen), refusedAt('photo'));
-  assert.throws(() => store.addPhoto(Buffer.from('no')), refusedAt('photo'));
+});
+
+/** From here on the Keychain answers only after `go`. */
+function slowly(chain: ReturnType<typeof boards>['chain']) {
+  const { promise, resolve: go } = Promise.withResolvers<void>();
+  const { encryptStringAsync: seal, decryptStringAsync: open } = chain.keychain;
+  chain.keychain.encryptStringAsync = async (text) => {
+    await promise;
+    return seal(text);
+  };
+  chain.keychain.decryptStringAsync = async (sealed) => {
+    await promise;
+    return open(sealed);
+  };
+  return go;
+}
+/** Asked for while the app was open, and answered when it is locked. */
+async function lockedMeanwhile(
+  chain: ReturnType<typeof boards>['chain'],
+  run: (ask: () => void) => Promise<unknown>
+) {
+  let isOpen = true;
+  const go = slowly(chain);
+  const answer = run(() => {
+    if (!isOpen) throw new Error('locked');
+  });
+  // Long enough to be at the Keychain by now.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  isOpen = false;
+  go();
+  await assert.rejects(answer, { message: 'locked' });
+}
+
+test('a lock during the wait for the Keychain stops the first board', async (t) => {
+  const { root, chain, start } = boards(t);
+  const vision = start();
+  await lockedMeanwhile(chain, (ask) => vision.storeToWrite(ask));
+  assert.equal(vision.store, null);
+  assert.equal(existsSync(join(root, 'current')), false);
+  // Asked again after the unlock, it works.
+  const store = await vision.storeToWrite(yes);
+  store.add(A, { title: 'My year', content: textOf() });
+  vision.close();
+  assert.equal((await reopened(start())).read(A)?.title, 'My year');
+});
+
+test('a lock during the wait for the Keychain stops going back and starting anew', async (t) => {
+  const { root, chain, start, nextDay, vision, store } = await withBoard(t);
+  nextDay();
+  store.change(A, { title: 'Second day' }, store.read(A)?.changed_at ?? 0);
+  vision.close();
+  const file = join(placeIn(root), 'mac.db');
+  const bad = readFileSync(file);
+  bad.fill(7, 0, 8192);
+  writeFileSync(file, bad);
+  const next = start();
+  const state = await next.state();
+  const [copy] = state.is === 'damaged' ? state.earlier : [];
+  assert.ok(copy);
+  const before = snapshot(root);
+  await lockedMeanwhile(chain, (ask) => next.goBack(copy, ask));
+  await lockedMeanwhile(chain, (ask) => next.startNew(ask));
+  assert.deepEqual(snapshot(root), before);
+  assert.equal((await next.state()).is, 'damaged');
+});
+
+test('key files of a later app are not written over', async (t) => {
+  const { root, start, vision, store } = await withBoard(t);
+  const second = join(placeIn(root), 'copies', 'mac.key');
+  const later = 'Tuturuuu This Mac key 2\nof another form';
+  writeFileSync(second, later);
+  vision.close();
+  const next = start();
+  assert.equal((await reopened(next)).read(A)?.title, 'My year');
+  assert.equal(readFileSync(second, 'utf8'), later);
+  setMeta((next.store ?? store).db, 'format', 2);
+  next.close();
+  // With a file of a later app, a damaged one stays as it is as well.
+  writeFileSync(second, 'nonsense');
+  const before = snapshot(root);
+  assert.equal((await start().state()).is, 'too-new');
+  assert.deepEqual(snapshot(root), before);
 });
 
 test('a search finds words with and without their signs', async (t) => {
@@ -209,18 +322,18 @@ test('a damaged file offers its last good copy and is moved aside', async (t) =>
   assert.equal(state.earlier.length, 1);
   const [copy] = state.earlier;
   assert.equal(copy?.entries, 1);
-  await assert.rejects(next.storeToWrite());
-  await assert.rejects(next.goBack({ from: 'copy', number: 999 }));
+  await assert.rejects(next.storeToWrite(yes));
+  await assert.rejects(next.goBack({ from: 'copy', number: 999 }, yes));
   assert.ok(copy);
-  assert.deepEqual(await next.goBack(copy), { is: 'ready' });
+  assert.deepEqual(await next.goBack(copy, yes), { is: 'ready' });
   assert.equal(next.store?.read(A)?.title, 'My year');
   assert.deepEqual(
     readFileSync(join(placeIn(root), 'aside', '00000002', 'mac.db')),
     bad
   );
   // Only a damaged file goes back.
-  await assert.rejects(next.goBack(copy));
-  await assert.rejects(next.startNew());
+  await assert.rejects(next.goBack(copy, yes));
+  await assert.rejects(next.startNew(yes));
 });
 
 test('a file of a later app stays untouched, byte for byte', async (t) => {
@@ -234,8 +347,8 @@ test('a file of a later app stays untouched, byte for byte', async (t) => {
     earlier: [],
     mayStartNew: false,
   });
-  await assert.rejects(next.storeToWrite());
-  await assert.rejects(next.startNew());
+  await assert.rejects(next.storeToWrite(yes));
+  await assert.rejects(next.startNew(yes));
   next.close();
   assert.deepEqual(snapshot(root), before);
 });
@@ -250,8 +363,8 @@ test('without its key nothing is lost, and empty boards may take the place', asy
   const next = start();
   const state = await next.state();
   assert.ok(state.is === 'key-damaged' && state.mayStartNew);
-  assert.deepEqual(await next.startNew(), { is: 'ready' });
-  const store = await next.storeToWrite();
+  assert.deepEqual(await next.startNew(yes), { is: 'ready' });
+  const store = await next.storeToWrite(yes);
   assert.deepEqual(store.boards(), []);
   assert.deepEqual(readFileSync(join(place, 'mac.db')), before);
 });
@@ -260,7 +373,7 @@ test('a run of the app that may not open the planner opens no boards', async (t)
   const { root, start } = boards(t);
   const vision = start({ refused: async () => 'signature' });
   assert.deepEqual(await vision.state(), { is: 'closed' });
-  await assert.rejects(vision.storeToWrite());
+  await assert.rejects(vision.storeToWrite(yes));
   assert.equal(existsSync(root), false);
 });
 
