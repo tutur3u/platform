@@ -21,7 +21,14 @@ const PROJECT = '11111111-1111-4111-8111-111111111111';
 const STAYS = 0;
 const LEAVES = 1;
 const kept = unsentTexts({ changed() {} });
-const isMac = process.platform === 'darwin';
+
+/** There the app goes on without a window. Every computer can check that. */
+function onMac(t: TestContext) {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+  assert.ok(platform);
+  Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' });
+  t.after(() => Object.defineProperty(process, 'platform', platform));
+}
 
 /** Somebody typed this in Chat and has not sent it. Empty: nothing is left. */
 async function type(text: string) {
@@ -134,27 +141,24 @@ test('an update never quits over unsent text, and asks nobody', async (t) => {
   assert.deepEqual(seen.boxes, []);
 });
 
-test(
-  'closing only the window asks nothing, and quitting later does',
-  { skip: !isMac },
-  async (t) => {
-    const { quit, quits } = await start(t);
-    assert.equal(await mayClose(), true);
-    assert.deepEqual(seen.boxes, []);
-    state.window = null;
-    assert.equal(await quit(), false);
-    assert.equal(seen.boxes.length, 1);
-    // The window comes back with the text.
-    assert.equal(state.shown, 1);
-    assert.equal(quits(), 0);
+test('on a Mac closing only the window asks nothing, and quitting later does', async (t) => {
+  onMac(t);
+  const { quit, quits } = await start(t);
+  assert.equal(await mayClose(), true);
+  assert.deepEqual(seen.boxes, []);
+  state.window = null;
+  assert.equal(await quit(), false);
+  assert.equal(seen.boxes.length, 1);
+  // The window comes back with the text.
+  assert.equal(state.shown, 1);
+  assert.equal(quits(), 0);
 
-    seen.button = LEAVES;
-    assert.equal(await quit(), false);
-    assert.equal(quits(), 1);
-    assert.equal(await quit(), true);
-    assert.equal(seen.boxes.length, 2);
-  }
-);
+  seen.button = LEAVES;
+  assert.equal(await quit(), false);
+  assert.equal(quits(), 1);
+  assert.equal(await quit(), true);
+  assert.equal(seen.boxes.length, 2);
+});
 
 test('while a window is there, the window asks and not the app', async (t) => {
   const { quit } = await start(t);
@@ -476,6 +480,7 @@ test('an update that the person starts asks about unsent text first', async (t) 
   await new Promise((resolve) => setTimeout(resolve, 800));
   await type('Not sent');
   state.window = { window: opened.window as never };
+  onMac(t);
   let installs = 0;
   const update = async () => {
     const isTaken = opened.closeForUpdate?.(() => void (installs += 1));

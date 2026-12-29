@@ -92,6 +92,7 @@ import { registerOwnScheme } from './this-mac/view.ts';
 import { type AppLook, startLook } from './theme/start.ts';
 import { lookTable } from './theme/table.ts';
 import { ownColour } from './theme/theme.ts';
+import { firstBlock } from './updates/blocks.ts';
 import { NO_UPDATES, startUpdates, type Updates } from './updates/start.ts';
 import { decideNavigation } from './url-policy.ts';
 import { opensEntry } from '../shared/search/groups.ts';
@@ -507,10 +508,12 @@ function handleProtocolUrl(raw: string): void {
 
 function updateBlocked(): false | UpdateBlock {
   const engine = lumen?.session;
-  if (isChoosing) return 'chooser';
-  if (hasUnsent()) return 'draft';
-  if (computer?.blocksUpdate) return 'computer';
-  return engine && !knownIdle(engine) ? 'engine' : false;
+  return firstBlock({
+    chooser: isChoosing,
+    computer: computer?.blocksUpdate ?? false,
+    engine: !!engine && !knownIdle(engine),
+    draft: hasUnsent(),
+  });
 }
 
 async function begin() {
