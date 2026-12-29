@@ -1,0 +1,39 @@
+---
+title: "Desktop App Icons"
+description: "Which icon the Dock shows for each version channel, open and closed."
+updatedAt: 2026-12-30
+audience: users
+---
+
+## The usual icon
+
+Each version of the desktop app packs one icon. The Dock shows it while the app
+is closed, and also while it is open until somebody chooses another one.
+
+| App | Usual icon |
+| --- | --- |
+| Tuturuuu (Canary) | Neon |
+| Tuturuuu (Nightly) | Night sky |
+| Tuturuuu (Dev) | Blueprint |
+
+The running app never gives the Dock a picture of its usual icon. macOS draws a
+packed icon with its own corners and edge and shows a picture from the app as it
+is, so the two would look different.
+
+## Choosing another icon
+
+**Settings → Appearance → App icon** offers the same icons in every channel,
+among them the usual one of each. All of them have the size and margin of the
+packed icons.
+
+- Another icon shows while the app is open. The installed app stays as it was
+  signed, so a closed app shows its usual icon. Settings says so in one line as
+  long as another icon is chosen.
+- **Show the channel badge** is off until somebody turns it on. Look files from
+  before this rule don't say who turned the badge on, so it is off there too.
+- A chosen icon and badge stay after an update.
+- The arrow next to the setting goes back to the usual icon of that app.
+
+Tests in `apps/desktop/app/test/look-restart.test.ts` cover the start of each
+channel and older saved choices. `icon-shape.test.ts` compares the size and
+margin of all icons.

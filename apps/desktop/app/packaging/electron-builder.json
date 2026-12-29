@@ -5,6 +5,7 @@
   "files": [
     "dist/**/*",
     "!dist/main/private-update/**",
+    "!dist/main/dev/**",
     "!dist/main/val/**",
     "!dist/preload/val-key.cjs",
     "assets/**/*",

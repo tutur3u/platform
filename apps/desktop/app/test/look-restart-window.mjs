@@ -20,7 +20,7 @@ async function oneStart() {
   const setIcon = app.dock.setIcon.bind(app.dock);
   app.dock.setIcon = (path) => {
     setIcon(path);
-    dock.push(path.split('/').slice(-2).join('/'));
+    dock.push(path?.split('/').slice(-2).join('/') ?? 'the packed one');
   };
   const { startLook } = await import('../dist/main/theme/start.js');
   const look = startLook(() => null);
@@ -60,12 +60,9 @@ async function all() {
     );
     const { badge } = first.state;
     console.log(`the badge can be hidden: ${badge !== null}`);
-    const { PRODUCT_NAME } = await import('../dist/main/config.js');
-    const canary = PRODUCT_NAME.endsWith('(Canary)');
-    const usual = canary ? 'neon' : 'night-sky';
-    if (canary) assert.deepEqual(first.first, ['plain/neon.png']);
-    else assert.match(first.first.join(), /^[a-z]+\/night-sky\.png$/);
-    console.log('ok    the usual icon is set at the first start');
+    const usual = first.state.packedIcon;
+    assert.deepEqual([first.first, first.state.icon], [[], usual]);
+    console.log('ok    the first start leaves the packed icon alone');
 
     const hide = badge === null ? [] : [['badge', { badge: false }]];
     const second = start(root, ['icon', { icon: 'tet' }], ...hide);

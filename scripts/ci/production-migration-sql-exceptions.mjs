@@ -27,6 +27,67 @@ export const REVIEWED_EXCEPTIONS = Object.freeze([
     reason:
       'The only EXECUTE in this file, in private.refuse_contact_merge_with_unmoved_data, runs a single SELECT EXISTS built with format(). The schema, table and column names come from the foreign keys in the PostgreSQL catalog and are quoted with %I, and the contact id is passed with USING. It only reads and changes no rows. The migration defines the routine and does not call it.',
   },
+  {
+    path: 'apps/database/supabase/migrations/20261228090000_parent_portal_by_class.sql',
+    sha256: 'd774c97df5915a00db245cd002f18c1ce558b6d847b7cdf774c2d51a69e1a156',
+    context: 'b36995ad57948ef7318edcfb696f24cc39727513bff5d582dece9f7babff161f',
+    refusals: [
+      'apps/database/supabase/migrations/20261228090000_parent_portal_by_class.sql:658: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228090000_parent_portal_by_class.sql:695: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+    ],
+    reason:
+      'Both DELETE statements are in private.parent_portal_publish_reviewed, which the migration defines but does not call. Each removes the saved copy of the one release being published, by primary key, and writes the new copy in the same transaction when details are included. No table references these copies. The applied version of the publish function contains the same statements.',
+  },
+  {
+    path: 'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql',
+    sha256: 'b0f016cd4e076540887511f96adc8b40c5b2ce9c2881f9b2e5b537ad7cf02e65',
+    context: '13a575642557a2633ef517c28645690f30322a5edc7b063a803f4bd5e4d2faca',
+    refusals: [
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:63: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:95: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:95: delete-all (DELETE through a view a pending migration makes)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:95: delete-all (DELETE filtered by a relation a pending migration makes)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:95: delete-all (DELETE beside other pending migrations reads more than its columns and constants)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:187: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:193: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:193: delete-all (DELETE through a view a pending migration makes)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:239: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:266: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:283: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:448: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228100000_teach_mark_feedback.sql:95: stored-delete (DELETE in a routine or prepared statement these migrations run)',
+    ],
+    reason:
+      'One DELETE runs during the migration: it removes a draft comment only after the same statement has inserted its text into the new feedback table, and leaves every other comment in place. The text is kept; the earlier editor and edit time are not. The other DELETE statements are in functions the migration does not call. They clear single rows by key, take one archived column back on restore, remove one column after archiving it with its marks, feedback and categories in the same transaction, or drop archives older than 30 days.',
+  },
+  {
+    path: 'apps/database/supabase/migrations/20261228110000_parent_portal_message_drafts.sql',
+    sha256: '15e422bb27b159d66129ceb9d5d051185aee7b4d4871a3587cb6b9b0e87b51fa',
+    context: '5bc4ee0433a4ab24c1f57ee443a321a297552d2972ee73bba6e32e50d8f5d14c',
+    refusals: [
+      'apps/database/supabase/migrations/20261228110000_parent_portal_message_drafts.sql:322: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261228110000_parent_portal_message_drafts.sql:384: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+    ],
+    reason:
+      'Both DELETE statements are in functions the migration defines but does not call. One removes a single draft at the revision the user saw. The other removes the draft of a message after that message has been stored in the same transaction. The drafts table is new and no table references it.',
+  },
+  {
+    path: 'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql',
+    sha256: 'ddb6d4d13b46b10078dce79534a62c03867cd7875daced5478648633223e1432',
+    context: 'fa9c0a43fd6c4ee962e62db6a20aa77bd13898c3e9e2de10d37e0b7ce8c1f918',
+    refusals: [
+      'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql:1151: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql:1196: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql:1306: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql:1306: delete-all (DELETE after a statement of its file changes how its constants and operators read)',
+      'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql:1385: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql:1391: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+      'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql:1391: delete-all (DELETE through a view a pending migration makes)',
+      'apps/database/supabase/migrations/20261229090200_parent_portal_send_from_reports.sql:1453: delete-cascade (DELETE where a cascading foreign key is added to a table)',
+    ],
+    reason:
+      'No DELETE runs during the migration. They are in functions that remove single rows by key: the saved copy that is being replaced or withdrawn, a comment staff clear or stop sharing, and notices of one family that no longer contain any item, where the new notice is written in the same transaction. Apart from the comment functions that follow the renamed tables, the statements match the applied versions.',
+  },
 ]);
 
 // Definitions of applied routines that pending migrations may run although

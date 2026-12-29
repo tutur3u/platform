@@ -122,9 +122,13 @@ export async function ssoWorld(mocks: Mocks) {
       args.p_claims_hash,
     ]);
   const claimed = new Set<string>();
+  /** Digits only: a random ID could contain what the log checks look for. */
+  let correlations = 0;
+  const correlationId = () =>
+    `00000000-0000-4000-9000-${String(++correlations).padStart(12, '0')}`;
   const signer = createSignHandler({
     now: () => Date.now(),
-    correlationId: () => randomUUID(),
+    correlationId,
     config: () => ({
       environment: 'production',
       fenceFloor: 'running',

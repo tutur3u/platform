@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { PLATFORM_JOBS_ON_HOLD } from '@tuturuuu/internal-api/infrastructure';
 import { z } from 'zod';
 
 /**
@@ -69,7 +70,7 @@ export type CronRelayOutcome<T> =
   | {
       ok: false;
       status: number;
-      error: 'failed' | 'not_found' | 'unconfigured';
+      error: 'failed' | 'not_found' | 'on_hold' | 'unconfigured';
     };
 
 export interface CronRelayEnv {
@@ -172,6 +173,8 @@ export async function resumeCronJob(
 ): Promise<CronRelayOutcome<CronResumeResult>> {
   if (!CRON_JOB_ID.test(id))
     return { ok: false, status: 404, error: 'not_found' };
+  if (PLATFORM_JOBS_ON_HOLD.includes(id))
+    return { ok: false, status: 409, error: 'on_hold' };
   const outcome = await relay(
     env,
     binding,

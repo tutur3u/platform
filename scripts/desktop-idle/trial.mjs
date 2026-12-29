@@ -19,7 +19,7 @@ import { NOT_TESTED } from '../desktop-canary/signed-use/words.mjs';
 import { PRODUCT, readInfo } from '../desktop-nightly/app-info.mjs';
 import { FEED, UPDATE } from '../desktop-nightly/release-files.mjs';
 import { assertSignatures, TEAM } from '../desktop-nightly/signature.mjs';
-import { asked, up } from '../desktop-stable/address.mjs';
+import { asked, traced, up } from '../desktop-stable/address.mjs';
 import { olderFrom, PUBLIC, requestFrom } from '../desktop-stable/contract.mjs';
 import { OTHER_LIST } from '../desktop-stable/feed.mjs';
 import { appNow, need, openNew, TARGET } from '../desktop-stable/made-up.mjs';
@@ -71,8 +71,12 @@ function noInput(ms) {
 }
 
 function feed() {
-  need(asked(FEED) > 0 && asked(UPDATE) > 0, 'Incomplete local download');
-  need(asked(OTHER_LIST) === 0, 'Wrong update list');
+  const isWhole = asked(FEED) > 0 && asked(UPDATE) > 0;
+  const isOther = asked(OTHER_LIST) > 0;
+  // Fixed words, names of files, counts and types of questions.
+  if (!isWhole || isOther) console.log(traced());
+  need(isWhole, 'Incomplete local download');
+  need(!isOther, 'Wrong update list');
 }
 
 const inspected = (folder) => join(temp, folder, 'zip', `${PRODUCT}.app`);
@@ -126,7 +130,9 @@ function page(app) {
 
 async function prepare(app) {
   await app.firstPage();
-  need(await until(300, () => ready(app)), 'No ready update');
+  const isReady = await until(300, () => ready(app));
+  if (!isReady) console.log(traced());
+  need(isReady, 'No ready update');
   feed();
   original(app);
   need(item(app, 'On next quit') === 'marked', 'Unexpected starting choice');

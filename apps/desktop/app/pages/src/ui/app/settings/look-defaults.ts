@@ -21,27 +21,34 @@ export const USUAL = {
   theme: firstLook().theme,
   edit: firstLook().edit,
   icon: USUAL_ICON,
-  badge: true,
+  badge: false,
   appRows: USUAL_APP_ROWS as AppRows,
 };
 type Name = keyof typeof USUAL;
+/** Each app comes with the icon that it packs. */
+type Given = Pick<LookState, Name | 'packedIcon'>;
+export const usualOf = ({ packedIcon }: Pick<Given, 'packedIcon'>) => ({
+  ...USUAL,
+  icon: packedIcon,
+});
 type Change = Partial<Pick<LookState, Name>>;
 export type Changes = readonly { usual: Change; was: Change }[];
-export type Now = Pick<LookState, Name | 'own'>;
+export type Now = Given & Pick<LookState, 'own'>;
 
 /**
  * What differs from how the app comes, in an order that also works backwards:
  * a theme starts without its changes, so they follow it.
  */
-export function changesOf(look: Pick<LookState, Name>): Changes {
+export function changesOf(look: Given): Changes {
+  const all = usualOf(look);
   return (Object.keys(USUAL) as Name[])
     .filter((name) => {
       // The app has no other icon here, or none without its sign.
       if (look[name] === null && name !== 'edit') return false;
-      return look[name] !== USUAL[name];
+      return look[name] !== all[name];
     })
     .map((name) => ({
-      usual: { [name]: USUAL[name] },
+      usual: { [name]: all[name] },
       was: { [name]: look[name] },
     }));
 }
@@ -58,7 +65,7 @@ export function stillToUndo(changes: Changes, now: Now): Changes {
   const hasTheme = now.theme === USUAL.theme && changes.every(isThere);
   return changes.filter(({ usual }) => {
     const [name] = Object.keys(usual) as Name[];
-    if (!name || now[name] !== USUAL[name]) return false;
+    if (!name || now[name] !== usualOf(now)[name]) return false;
     return hasTheme || (name !== 'theme' && name !== 'edit');
   });
 }

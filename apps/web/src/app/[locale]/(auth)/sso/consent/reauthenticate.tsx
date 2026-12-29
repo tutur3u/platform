@@ -21,10 +21,13 @@ import { RequiredMfaEnrollment } from '../../login/required-mfa-enrollment';
 export function Reauthenticate({
   description,
   loginPath,
+  onVerified,
 }: {
   /** The consent screen's own explanation, resolved on the server. */
   description?: string;
   loginPath: string;
+  /** Called after a code was accepted, before the page refreshes. */
+  onVerified?: () => void;
 }) {
   const t = useTranslations('login');
   const router = useRouter();
@@ -32,6 +35,7 @@ export function Reauthenticate({
   const [code, setCode] = useState('');
   const verified = async () => {
     setCode('');
+    onVerified?.();
     router.refresh();
   };
   const verify = useMutation({

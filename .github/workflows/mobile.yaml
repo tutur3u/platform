@@ -404,7 +404,7 @@ jobs:
           bloc lint .
 
   tests:
-    name: Mobile Tests (${{ matrix.shard }})
+    name: Mobile Tests
     needs: [check-ci]
     if: (needs.check-ci.outputs.should_run == 'true' && (github.run_attempt > 1 || toJSON(fromJSON(needs.check-ci.outputs.affected_jobs || '{}').tests) != 'false') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest

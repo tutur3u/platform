@@ -1,4 +1,4 @@
-// Non-Canary builds omit RMIT Val and its Canary identity check from the archive.
+// Builds without RMIT Val omit it and its identity check from the archive.
 import type { AppWindow } from './app-window.ts';
 import { unsentTexts } from './chat/account.ts';
 import { createEngineHost } from './engine/host.ts';

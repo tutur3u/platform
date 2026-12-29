@@ -3,7 +3,8 @@
 // away afterwards. It makes a certificate authority for this one run. `down`
 // puts back what was there before, looks at each part again and may run at any
 // time, also twice or after half of `up`.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { lookup } from 'node:dns/promises';
 import {
   appendFileSync,
   mkdirSync,
@@ -11,7 +12,6 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { connect } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -24,15 +24,25 @@ import {
   works,
 } from '../desktop-canary/signed-use/mac.mjs';
 import { PUBLIC } from './contract.mjs';
-import { PROBE } from './feed.mjs';
-import { countIn, isOnlyHere, listenersIn, rightOf, undo } from './proof.mjs';
+import { isHere, PROBE } from './feed.mjs';
+import {
+  canConnect,
+  close,
+  httpsRecord,
+  open,
+  publicAddresses,
+  said,
+} from './outside.mjs';
+import { countIn, isOnlyHere, listenersIn, undo } from './proof.mjs';
 
 const HOST = new URL(PUBLIC.releases).hostname;
 const folder = join(process.env.RUNNER_TEMP, 'address');
 const at = (name) => join(folder, name);
 const HOSTS = '/etc/hosts';
 const SYSTEM = '/Library/Keychains/System.keychain';
-const RIGHT = 'com.apple.trust-settings.admin';
+/** For this name alone, macOS asks the server that is named here. */
+const RESOLVERS = '/etc/resolver';
+const RESOLVER = join(RESOLVERS, HOST);
 const NAME = 'Tuturuuu update check';
 const FEED_PROGRAM = join(import.meta.dirname, 'feed.mjs');
 const LINES = `127.0.0.1 ${HOST}\n::1 ${HOST}\n`;
@@ -64,21 +74,27 @@ function makeCertificates() {
 }
 
 /** Written before a step, so that `down` also knows one that broke off. */
-const begin = (step) => appendFileSync(at('begun'), `${step}\n`);
-const readRight = () =>
-  run('sudo', 'security', 'authorizationdb', 'read', RIGHT);
+let step = 'start';
+const begin = (name) => {
+  step = name;
+  appendFileSync(at('begun'), `${name}\n`);
+};
+/**
+ * `security` can wait for a person. Only a limit below sudo ends it then. This
+ * check keeps its own files to itself, but macOS has to read the trust setting.
+ */
+const asRoot = (...args) => [
+  ...['sudo', '-n', '/usr/bin/perl', '-e'],
+  'umask 022; alarm 30; exec @ARGV or exit 127',
+  ...['/usr/bin/security', ...args],
+];
+/** Whether macOS takes the feed for the website, from its certificate alone. */
+const isTrusted = () =>
+  works(
+    ...['security', 'verify-cert', '-L', '-p', 'ssl', '-n', HOST],
+    ...['-c', at('leaf.pem')]
+  );
 
-/** Also what a command says when it finds nothing and ends with an error. */
-function said(command, ...args) {
-  const { error, status, stdout, stderr } = spawnSync(command, args, {
-    encoding: 'utf8',
-    env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin' },
-    killSignal: 'SIGKILL',
-    timeout: 30_000,
-  });
-  if (error) throw error;
-  return { status, stdout, stderr };
-}
 function listeners() {
   const { status, stdout, stderr } = said(
     ...['sudo', 'lsof', '-w', '-nP', '-iTCP:443', '-sTCP:LISTEN', '-Fn']
@@ -88,18 +104,6 @@ function listeners() {
     throw new Error('The listeners could not be read');
   return listenersIn(stdout);
 }
-
-const canConnect = (host) =>
-  new Promise((resolve) => {
-    const socket = connect({ host, port: 443, timeout: 3000 });
-    const end = (is) => {
-      socket.destroy();
-      resolve(is);
-    };
-    socket.on('connect', () => end(true));
-    socket.on('error', () => end(false));
-    socket.on('timeout', () => end(false));
-  });
 
 /** No address of this Mac that others can use leads to the feed. */
 async function assertOnlyHere() {
@@ -120,19 +124,39 @@ async function assertOnlyHere() {
 export const asked = (file) =>
   isThere(at('log')) ? countIn(readFileSync(at('log'), 'utf8'), file) : 0;
 
-export async function up(version, release, list) {
+/** Every question to the feed and how each answer ended, for a closer look. */
+export const traced = () =>
+  isThere(at('log.trace')) ? readFileSync(at('log.trace'), 'utf8') : '';
+/** What `open` of outside.mjs needs to take its rules back. */
+export const CLOSED = at('closed');
+
+export async function up(...release) {
+  try {
+    await lead(...release);
+  } catch (error) {
+    // The log is public, and these are fixed words.
+    console.log(`STOPPED address at ${step}`);
+    throw error;
+  }
+}
+
+async function lead(version, release, list) {
   mkdirSync(folder, { mode: 0o700 });
   makeCertificates();
   // Without it, nothing could be put back, so nothing is changed.
-  writeFileSync(at('right'), readRight(), { flag: 'wx' });
   writeFileSync(at('hosts'), readFileSync(HOSTS), { flag: 'wx' });
   if (listeners().length) throw new Error('Somebody uses the port already');
+  if (isThere(RESOLVER)) throw new Error('Somebody answers the name already');
+  if (isTrusted()) throw new Error('This Mac trusts the feed already');
+  // The name still leads outside now.
+  const addresses = publicAddresses(HOST);
   begin('server');
   spawn(
     'sudo',
     [
       ...[process.execPath, FEED_PROGRAM, version, list, release],
       ...[at('leaf.pem'), at('leaf.key'), at('log'), at('pid')],
+      at('names'),
     ],
     {
       detached: true,
@@ -145,17 +169,39 @@ export async function up(version, release, list) {
   if (!(await until(20, () => isThere(at('pid')))))
     throw new Error('The feed did not start');
   await assertOnlyHere();
-  begin('right');
-  // Without this, macOS would ask an administrator on the screen.
-  run('sudo', 'security', 'authorizationdb', 'write', RIGHT, 'allow');
   begin('certificate');
+  // Root may add the first one without a question. This happens only once.
   run(
-    ...['sudo', 'security', 'add-trusted-cert', '-d', '-r', 'trustRoot'],
+    ...asRoot('add-trusted-cert', '-d', '-r', 'trustRoot', '-p', 'ssl'),
     ...['-k', SYSTEM, at('ca.pem')]
   );
+  if (!(await until(10, isTrusted)))
+    throw new Error('This Mac does not trust the feed');
   begin('hosts');
   runWith(LINES, 'sudo', 'tee', '-a', HOSTS);
+  begin('names');
+  // The updater of macOS also follows the HTTPS record of the name, which names
+  // the public addresses. The file above replaces the plain addresses only.
+  if (!isThere(RESOLVERS)) {
+    writeFileSync(at('resolvers'), '');
+    run('sudo', 'mkdir', '-m', '755', RESOLVERS);
+  }
+  const port = readFileSync(at('names'), 'utf8');
+  runWith(`nameserver 127.0.0.1\nport ${port}\n`, 'sudo', 'tee', RESOLVER);
+  // Neither macOS nor `down` could read them with the mask of this check.
+  run('sudo', 'chmod', '644', RESOLVER);
   forgetNames();
+  if (!(await until(20, isNameHere)))
+    throw new Error('macOS asks others for the name');
+  // Only now is nothing remembered that others said in the meantime.
+  forgetNames();
+  step = 'record';
+  if (!(await until(30, () => httpsRecord(HOST) === 'none')))
+    throw new Error('macOS still has the HTTPS record');
+  begin('outside');
+  await close(addresses, CLOSED);
+  forgetNames();
+  step = 'answer';
   // Asked as the app does it: by name, and with the trust of this Mac.
   const url = `${PUBLIC.releases}${list}?${PROBE}`;
   const answers = () =>
@@ -167,6 +213,21 @@ export async function up(version, release, list) {
     throw new Error('The website itself answered');
 }
 
+let looks = 0;
+/** A new name each time, because macOS remembers the answers. */
+async function isNameHere() {
+  looks += 1;
+  const found = await lookup(`ready-${looks}.${HOST}`, { all: true }).catch(
+    () => []
+  );
+  return found.length > 0 && found.every(({ address }) => isHere(address));
+}
+
+async function isNameOutside() {
+  const found = await lookup(HOST, { all: true }).catch(() => []);
+  return found.length > 0 && !found.some(({ address }) => isHere(address));
+}
+
 function forgetNames() {
   run('sudo', 'dscacheutil', '-flushcache');
   works('sudo', 'killall', '-HUP', 'mDNSResponder');
@@ -175,7 +236,6 @@ const need = (isDone) => {
   if (!isDone) throw new Error('It is still there');
 };
 
-/** In this order: the trust can only be removed while the right is open. */
 const ACTIONS = {
   /** An app that still runs would find the real website a moment later. */
   apps: stopApps,
@@ -187,31 +247,34 @@ const ACTIONS = {
     }
     need(await until(10, () => listeners().length === 0));
   },
-  hosts() {
+  outside: () => open(CLOSED),
+  names() {
+    run('sudo', 'rm', '-f', RESOLVER);
+    need(!isThere(RESOLVER));
+    if (isThere(at('resolvers')) && isThere(RESOLVERS))
+      run('sudo', 'rmdir', RESOLVERS);
+    forgetNames();
+  },
+  async hosts() {
     run('sudo', 'cp', at('hosts'), HOSTS);
     forgetNames();
     need(readFileSync(HOSTS).equals(readFileSync(at('hosts'))));
+    // The name has to lead to the real website again.
+    need(await until(20, isNameOutside));
   },
-  certificate() {
+  async certificate() {
     const print = openssl(
       ...['x509', '-noout', '-fingerprint', '-sha1', '-in', at('ca.pem')]
     );
     const sum = print.split('=')[1].replaceAll(':', '').trim();
     need(/^[0-9A-F]{40}$/u.test(sum));
-    works('sudo', 'security', 'remove-trusted-cert', '-d', at('ca.pem'));
-    works('sudo', 'security', 'delete-certificate', '-Z', sum, SYSTEM);
+    // Taking back the setting itself can wait for a person. Without the
+    // certificate it applies to nothing that the feed sends.
+    works(...asRoot('delete-certificate', '-Z', sum, SYSTEM));
     need(
       !run('security', 'find-certificate', '-a', '-Z', SYSTEM).includes(sum)
     );
-    const trusted = said('security', 'dump-trust-settings', '-d');
-    const isRead =
-      trusted.status === 0 || /No Trust Settings/iu.test(trusted.stderr);
-    need(isRead && !trusted.stdout.includes(NAME));
-  },
-  right() {
-    const before = readFileSync(at('right'), 'utf8');
-    runWith(before, 'sudo', 'security', 'authorizationdb', 'write', RIGHT);
-    need(rightOf(readRight()) === rightOf(before));
+    need(await until(10, () => !isTrusted()));
   },
 };
 

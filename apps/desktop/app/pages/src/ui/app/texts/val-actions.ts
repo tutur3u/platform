@@ -14,6 +14,8 @@ export const en = {
   'val.damaged':
     'The encrypted Val key could not be read. Remove it and enter it again.',
   'val.unavailable': 'macOS Keychain is unavailable. No new key can be saved.',
+  'val.elsewhere':
+    'This test app takes no Val key. Add your key in Tuturuuu (Canary).',
   'val.ready': 'Models are ready in Chat.',
   'val.kept': 'Your Val key is stored on this Mac.',
   'val.ask': 'Ask RMIT Val',
@@ -54,6 +56,8 @@ export const vi: Record<keyof typeof en, string> = {
   'val.list': 'Kết nối và tải mô hình (gửi khóa đến Val)',
   'val.damaged': 'Không đọc được khóa Val đã mã hóa. Hãy gỡ khóa và nhập lại.',
   'val.unavailable': 'Không dùng được macOS Keychain. Không thể lưu khóa mới.',
+  'val.elsewhere':
+    'Ứng dụng thử nghiệm này không nhận khóa Val. Hãy thêm khóa trong Tuturuuu (Canary).',
   'val.ready': 'Bạn có thể chọn mô hình trong Trò chuyện.',
   'val.kept': 'Khóa Val của bạn được lưu trên máy Mac này.',
   'val.ask': 'Hỏi RMIT Val',

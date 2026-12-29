@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import type test from 'node:test';
 import { onPlaceNews } from '../src/main/app-place.ts';
+import type { AppWindowOptions } from '../src/main/app-window.ts';
 import { AppUse } from '../src/main/app-use.ts';
 import type { PinFile } from '../src/main/apps/pin-file.ts';
 import type { BarFold } from '../src/main/bar-fold.ts';
@@ -58,6 +59,8 @@ export const sidebar = {
   home: undefined as HomeInWindow | undefined,
   /** The lists beside the pages. Without it, those of the own pages. */
   side: undefined as SideLists | undefined,
+  /** Whether they may close, as the app says it. */
+  mayClose: undefined as AppWindowOptions['mayClose'],
 };
 
 /** The window of the app, with someone signed in or, with null, nobody. */
@@ -114,6 +117,7 @@ export async function openWindow(
     setMode() {},
     pins,
     home: sidebar.home,
+    ...(sidebar.mayClose && { mayClose: sidebar.mayClose }),
     choosing: (is) => choices.push(is),
     ...(start && { initialUrl: start }),
   });

@@ -39,19 +39,19 @@ beforeEach(() => {
   });
   mocks.challengeAndVerify.mockResolvedValue({ error: null });
 });
-function setup() {
+function setup(onVerified?: () => void) {
   render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { mutations: { retry: false } } })
       }
     >
-      <Reauthenticate loginPath="/en/login" />
+      <Reauthenticate loginPath="/en/login" onVerified={onVerified} />
     </QueryClientProvider>
   );
 }
-async function submitCode() {
-  setup();
+async function submitCode(onVerified?: () => void) {
+  setup(onVerified);
   expect(
     screen.getByRole('button', { name: 'required_mfa_verify' })
   ).toBeDisabled();
@@ -87,6 +87,15 @@ it('shows an accessible failure and keeps the user on the page on rejected MFA',
   );
   expect(tried()).toEqual(['current-factor']);
   expect(mocks.refresh).not.toHaveBeenCalled();
+});
+it('tells the caller only about an accepted code', async () => {
+  const onVerified = vi.fn();
+  mocks.challengeAndVerify.mockResolvedValueOnce({ error: Error('rejected') });
+  await submitCode(onVerified);
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(onVerified).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'required_mfa_verify' }));
+  await waitFor(() => expect(onVerified).toHaveBeenCalledTimes(1));
 });
 it('accepts a code from any verified authenticator and stops at the first that accepts', async () => {
   factors(

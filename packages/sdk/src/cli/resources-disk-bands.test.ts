@@ -14,6 +14,7 @@ import { runResourcesCommand } from './resources';
 import * as gate from './resources-disk-gate';
 import * as override from './resources-disk-override';
 import {
+  atomicJson,
   defaultResourceConfig,
   normalizeResourceConfig,
   type ResourceConfig,
@@ -76,10 +77,10 @@ afterEach(async () => {
 });
 
 const configure = async (config: Partial<ResourceConfig>) =>
-  writeFile(
-    join(home, 'config.json'),
-    JSON.stringify({ ...defaultResourceConfig(), ...config })
-  );
+  atomicJson(join(home, 'config.json'), {
+    ...defaultResourceConfig(),
+    ...config,
+  });
 const banded = () => ({ bands, home });
 
 describe('disk levels', () => {

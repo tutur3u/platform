@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { APP } from '../../lumen-packs/desktop.mjs';
 import { DATA_NAME, PRODUCT } from '../verify/app-info.mjs';
-import { judgeOff, OFF_SECONDS } from './offline.mjs';
+import { judgeOff, wayBack } from './offline.mjs';
 import { NOT_TESTED, RED, Stop } from './words.mjs';
 
 const E = process.env;
@@ -40,6 +40,8 @@ export const PATHS = {
   services: join(root, 'services.json'),
   /** The way back writes this once it waits. */
   waits: join(root, 'waits'),
+  /** And this ends its waiting. */
+  over: join(root, 'waits-over'),
   chains: join(root, 'chains.json'),
   hands: join(root, 'hands'),
   word: join(temp, 'signed-use-word'),
@@ -281,6 +283,8 @@ export function removeKeychain() {
 }
 
 const ENABLE = ['networksetup', '-setnetworkserviceenabled'];
+/** Every app of ours on this Mac, so never where a person works. */
+const END_APP = "/usr/bin/pkill -KILL -f '^/Applications/Tuturuuu'";
 /** By a clock that nobody can set. */
 let offSince = Number.NaN;
 const judgeNow = async () => {
@@ -313,12 +317,11 @@ export async function connectionOff() {
     .split('\n');
   const services = lines.filter((line) => !line.startsWith('*'));
   writeFileSync(PATHS.services, JSON.stringify(services));
-  // The way back waits on its own before anything is switched off. It ends
-  // the app first, until nothing of it is found. After 10 tries the network
-  // comes back anyway. That is no proof, so nothing from then on counts, and
-  // the step after this one has to find the app gone.
-  const back = `: > "$0"; sleep ${OFF_SECONDS}; n=0; while [ $n -lt 10 ] && pkill -KILL -f '^/Applications/Tuturuuu'; do n=$((n+1)); sleep 1; done; for one; do ${ENABLE.join(' ')} "$one" on; done`;
-  rmSync(PATHS.waits, { force: true });
+  // The way back waits on its own before anything is switched off. If it cannot
+  // end the app, the network comes back anyway. That is no proof, so nothing
+  // from then on counts, and the step after this one has to find the app gone.
+  const back = wayBack({ endApp: END_APP, enable: ENABLE.join(' ') });
+  for (const path of [PATHS.waits, PATHS.over]) rmSync(path, { force: true });
   offSince = performance.now();
   const waiting = spawn('sudo', ['sh', '-c', back, PATHS.waits, ...services], {
     detached: true,
@@ -334,11 +337,22 @@ export async function connectionOff() {
     throw new Stop(NOT_TESTED, 'The network is still on');
   return waiting;
 }
+/** Only once the app is gone. From here on `assertOff` finds it too late. */
+export function letNetworkBack() {
+  offSince = Number.NaN;
+  writeFileSync(PATHS.over, '');
+}
 export async function connectionOn() {
   if (isThere(PATHS.services))
     for (const service of JSON.parse(readFileSync(PATHS.services, 'utf8')))
       works('sudo', ...ENABLE, service, 'on');
   return Boolean(await until(90, reaches));
+}
+/** The hosted Mac has to tell GitHub that it is still there. */
+export async function networkReturned() {
+  if (!(await connectionOn())) return false;
+  await sleep(45_000);
+  return true;
 }
 
 /**

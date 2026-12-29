@@ -4,7 +4,7 @@ import type {
   LookCalls,
   LookState,
 } from '../../shared/theme/calls.ts';
-import { ICON_IDS } from '../../shared/theme/icons.ts';
+import { ICON_IDS, USUAL_ICON } from '../../shared/theme/icons.ts';
 import {
   type Edit,
   FILE_BYTES,
@@ -132,12 +132,16 @@ export function createLookCalls(options: {
       given: LookCalls[Name]['given']
     ) => LookCalls[Name]['answer'] | Promise<LookCalls[Name]['answer']>;
   } = {
-    state: (): LookState => ({
-      ...file.look,
-      languageNow: options.languageNow(),
-      icon: icon ? file.look.icon : null,
-      badge: icon?.canHideBadge ? file.look.badge : null,
-    }),
+    state: (): LookState => {
+      const { iconChosen: _, badgeChosen: __, ...look } = file.look;
+      return {
+        ...look,
+        languageNow: options.languageNow(),
+        icon: icon ? look.icon : null,
+        packedIcon: icon?.packed ?? USUAL_ICON,
+        badge: icon?.canHideBadge ? look.badge : null,
+      };
+    },
     icons: ({ badge }) => icon?.pictures(badge) ?? [],
     mode: ({ mode }) => change(() => file.change({ mode })),
     theme: ({ theme: id }) =>

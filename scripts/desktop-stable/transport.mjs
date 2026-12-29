@@ -1,5 +1,5 @@
-// Usage: transport.mjs ready | engine | open-unsigned | seal | open-release |
-// open-successor | pictures
+// Usage: transport.mjs ready | try-locks | engine | open-unsigned | seal |
+// open-release | open-successor | pictures
 // Moves the app between the jobs of one run. The repository is public, and so
 // are the artifacts of its runs. So an app leaves a Mac only encrypted: to the
 // signing job before it is signed, and to the check of the update afterwards.
@@ -13,7 +13,9 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
@@ -28,14 +30,29 @@ const SUM = /^[a-f0-9]{64}$/u;
 /** The encrypted copy of the finished files. */
 export const SEALED = 'Tuturuuu.release.age';
 
-/** Whom the finished files are locked to. It opens nothing of Canary's. */
-export function checkRecipient(folder = import.meta.dirname) {
-  const read = (path) => recipient(readFileSync(path, 'utf8'));
+/** The private successor is for the check alone. */
+export const recipientsFor = (part) =>
+  part === 'release'
+    ? [checkRecipient(), handoverRecipient()]
+    : [checkRecipient()];
+const read = (path) => recipient(readFileSync(path, 'utf8'));
+/** A key of Stable's own. It opens nothing of Canary's. */
+function ownKey(file) {
   const canary = join(import.meta.dirname, '../desktop-canary');
-  const own = read(join(folder, 'check.agepub'));
+  const own = read(file);
   for (const name of ['signing', 'return'])
     if (own === read(join(canary, `${name}.agepub`)))
       throw new Error('This is a key of Canary');
+  return own;
+}
+/** Whom the finished files are locked to until they are checked. */
+export const checkRecipient = (folder = import.meta.dirname) =>
+  ownKey(join(folder, 'check.agepub'));
+/** Who keeps the release. GitHub does not have the private half. */
+export function handoverRecipient(folder = import.meta.dirname) {
+  const own = ownKey(join(folder, 'handover.agepub'));
+  if (own === read(join(folder, 'check.agepub')))
+    throw new Error('This is the key of the checks');
   return own;
 }
 
@@ -81,8 +98,12 @@ export function withAge(paths, execute = execFileSync) {
   return {
     open: (key, from, to) =>
       run(paths.age, ['-d', '-i', '-', '-o', to, from], `${key.trim()}\n`),
-    lock: (to, from, into) =>
-      run(paths.age, ['-r', recipient(to), '-o', into, from]),
+    /** Each of them can open it alone. */
+    lock: (all, from, into) =>
+      run(paths.age, [
+        ...all.flatMap((to) => ['-r', recipient(to)]),
+        ...['-o', into, from],
+      ]),
   };
 }
 
@@ -153,6 +174,16 @@ const MODES = {
   /** Before anything is built, or a signed app could not leave its Mac. */
   async ready() {
     checkRecipient();
+    handoverRecipient();
+  },
+  /** Before anything is signed, or a wrong key would show only afterwards. */
+  async 'try-locks'(env, paths, age) {
+    const [plain, locked] = [`${paths.tar}.try`, `${paths.tar}.try.age`];
+    writeFileSync(plain, 'made up\n', { flag: 'wx' });
+    age.lock(recipientsFor(partOf(env)), plain, locked);
+    if (!statSync(locked).size) throw new Error('Nothing was locked');
+    rmSync(plain);
+    rmSync(locked);
   },
   async 'open-unsigned'(env, paths, age) {
     const key = take(env, 'CANARY_SIGNING_AGE_KEY');
@@ -173,11 +204,16 @@ const MODES = {
     );
     mkdirSync(paths.sealed, { mode: 0o700 });
     const sealed = join(paths.sealed, SEALED);
-    age.lock(checkRecipient(), paths.tar, sealed);
     // Both parts of a run write their own names.
     const part = partOf(env);
-    say(env, `${part}_tar`, await sumOf(paths.tar));
-    say(env, `${part}_sealed`, await sumOf(sealed));
+    age.lock(recipientsFor(part), paths.tar, sealed);
+    // Without a receipt, only this log could say which files were signed here.
+    for (const [name, file] of Object.entries({ tar: paths.tar, sealed })) {
+      const sum = await sumOf(file);
+      say(env, `${part}_${name}`, sum);
+      console.log(`${part}_${name} ${sum}`);
+      appendFileSync(env.GITHUB_STEP_SUMMARY, `- ${part}_${name}: ${sum}\n`);
+    }
   },
   'open-release': (...all) => openPart('release', ...all),
   'open-successor': (...all) => openPart('successor', ...all),
@@ -185,7 +221,7 @@ const MODES = {
     if (!readdirSync(paths.shown).length) throw new Error('Nothing to keep');
     const { shown, shownTar } = paths;
     execFileSync('/usr/bin/tar', ['-cf', shownTar, '-C', shown, '.']);
-    age.lock(checkRecipient(), paths.shownTar, paths.pictures);
+    age.lock([checkRecipient()], paths.shownTar, paths.pictures);
   },
 };
 

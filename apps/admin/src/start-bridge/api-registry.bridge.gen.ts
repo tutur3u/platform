@@ -222,6 +222,7 @@ export const endpoints: readonly BridgeEndpoint[] = sortEndpoints([
   { pattern: "/api/v1/infrastructure/rate-limits", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/rate-limits/route'), ["GET","POST","PATCH"]) },
   { pattern: "/api/v1/infrastructure/rate-limits/rules/[ruleId]", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/rate-limits/rules/[ruleId]/route'), ["PATCH","DELETE"]) },
   { pattern: "/api/v1/infrastructure/rate-limits/workspace-secrets", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/rate-limits/workspace-secrets/route'), ["GET","PUT"]) },
+  { pattern: "/api/v1/infrastructure/release-schedules", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/release-schedules/route'), ["GET"]) },
   { pattern: "/api/v1/infrastructure/resolve-workspace-id", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/resolve-workspace-id/route'), ["POST"]) },
   { pattern: "/api/v1/infrastructure/review-accounts/[userId]", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/review-accounts/[userId]/route'), ["PATCH"]) },
   { pattern: "/api/v1/infrastructure/review-accounts/apple-review", module: lazyRouteModule(() => import('../app/api/v1/infrastructure/review-accounts/apple-review/route'), ["POST"]) },

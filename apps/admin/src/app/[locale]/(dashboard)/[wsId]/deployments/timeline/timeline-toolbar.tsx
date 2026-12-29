@@ -25,23 +25,25 @@ import { hasTimelineFilters, type TimelineFilters } from './timeline-model';
 
 const ALL = '__all__';
 
-function FacetSelect({
+export function FacetSelect<T extends string>({
   value,
   options,
+  optionLabel = (option) => option,
   label,
   allLabel,
   onChange,
 }: {
-  value: string | null;
-  options: string[];
+  value: T | null;
+  options: T[];
+  optionLabel?: (option: T) => string;
   label: string;
   allLabel: string;
-  onChange: (value: string | null) => void;
+  onChange: (value: T | null) => void;
 }) {
   return (
     <Select
       value={value ?? ALL}
-      onValueChange={(next) => onChange(next === ALL ? null : next)}
+      onValueChange={(next) => onChange(next === ALL ? null : (next as T))}
     >
       <SelectTrigger className="w-full sm:w-44" aria-label={label}>
         <SelectValue placeholder={allLabel} />
@@ -50,7 +52,7 @@ function FacetSelect({
         <SelectItem value={ALL}>{allLabel}</SelectItem>
         {options.map((option) => (
           <SelectItem key={option} value={option}>
-            {option}
+            {optionLabel(option)}
           </SelectItem>
         ))}
       </SelectContent>

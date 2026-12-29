@@ -292,6 +292,7 @@
 {"file":"api/v1/infrastructure/rate-limits/route.ts","path":"/api/v1/infrastructure/rate-limits","methods":[{"method":"GET","classification":"ADMIN"},{"method":"POST","classification":"ADMIN"},{"method":"PATCH","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/rate-limits/rules/[ruleId]/route.ts","path":"/api/v1/infrastructure/rate-limits/rules/[ruleId]","methods":[{"method":"PATCH","classification":"ADMIN"},{"method":"DELETE","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/rate-limits/workspace-secrets/route.ts","path":"/api/v1/infrastructure/rate-limits/workspace-secrets","methods":[{"method":"GET","classification":"ADMIN"},{"method":"PUT","classification":"ADMIN"}]}
+{"file":"api/v1/infrastructure/release-schedules/route.ts","path":"/api/v1/infrastructure/release-schedules","methods":[{"method":"GET","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/resolve-workspace-id/route.ts","path":"/api/v1/infrastructure/resolve-workspace-id","methods":[{"method":"POST","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/review-accounts/[userId]/route.ts","path":"/api/v1/infrastructure/review-accounts/[userId]","methods":[{"method":"PATCH","classification":"ADMIN"}]}
 {"file":"api/v1/infrastructure/review-accounts/apple-review/route.ts","path":"/api/v1/infrastructure/review-accounts/apple-review","methods":[{"method":"POST","classification":"ADMIN"}]}
