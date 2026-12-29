@@ -140,7 +140,10 @@ describe('the parent portal by class', () => {
     };
     deps.rpc.mockResolvedValue({ data, error: null });
     expect(await (await call({ type: 'classes' })).json()).toEqual(data);
-    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_classes', base);
+    expect(deps.rpc).toHaveBeenCalledWith(
+      'staff_parent_portal_scoped_classes',
+      { ...base, p_actor: staff.id }
+    );
     expect((await call({ type: 'classes' }, undefined, '?ws=x')).status).toBe(
       400
     );

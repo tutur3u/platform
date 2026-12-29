@@ -200,6 +200,30 @@ select is(private.staff_parent_portal_within('easy', pg_temp.pid(10), pg_temp.fa
   array[pg_temp.pid(50)]), kind = 'daily', 'withdrawal needs the actual release kind ' || kind)
 from private.parent_portal_releases r cross join (values ('daily'), ('report')) kinds(kind)
 where r.post_id = pg_temp.pid(60) and r.verification_id = pg_temp.fam(31);
+savepoint deleted_check;
+delete from private.user_group_post_checks where post_id = pg_temp.pid(60) and user_id = pg_temp.pid(14);
+select ok(private.staff_parent_portal_within('easy',pg_temp.pid(10),pg_temp.fam(31),
+  jsonb_build_array(jsonb_build_object('releaseId',r.id,'allowedKinds',array['daily'])),
+  array[pg_temp.pid(50)]),'a deleted check does not prevent withdrawal')
+from private.parent_portal_releases r where r.post_id = pg_temp.pid(60) and r.verification_id = pg_temp.fam(31);
+rollback to savepoint deleted_check;
+savepoint withdrawn_copy;
+update private.external_user_monthly_reports set period_start=current_date-3,period_end=current_date
+where id=pg_temp.pid(70);
+select ok(private.parent_portal_build_report_records(pg_temp.pid(70),pg_temp.fam(31))::text like '%Asked good questions%',
+  'the monthly builder includes approved feedback');
+select private.staff_parent_portal_revoke_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+  (select id from private.parent_portal_releases where post_id=pg_temp.pid(60)),pg_temp.pid(1));
+create temporary table withdrawn_snapshot as
+  select private.parent_portal_build_report_records(pg_temp.pid(70),pg_temp.fam(31)) as records;
+select ok(records::text not like '%Asked good questions%' and records::text not like '%Post 60%',
+  'withdrawn work is absent before hashing and storage') from withdrawn_snapshot;
+update private.user_group_post_checks set notes='New feedback', approval_status='APPROVED',
+  approved_by=pg_temp.pid(16), approved_at=now() where post_id=pg_temp.pid(60) and user_id=pg_temp.pid(14);
+select is(pg_temp.publish(array[60]),1,'staff can resend the daily report');
+select ok(private.parent_portal_visible_records(records,pg_temp.fam(31),true)::text not like '%Asked good questions%',
+  'resending cannot restore withdrawn feedback to the new monthly copy') from withdrawn_snapshot;
+rollback to savepoint withdrawn_copy;
 savepoint pending_post;
 update private.user_group_posts set post_approval_status = 'PENDING', approved_by = null, approved_at = null
 where id = pg_temp.pid(60);

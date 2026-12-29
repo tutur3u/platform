@@ -115,6 +115,69 @@ insert into private.user_group_metric_category_links (category_id, metric_id)
 values (pg_temp.pid(79), pg_temp.pid(70));
 insert into public.user_indicators (user_id, indicator_id, value)
 select pg_temp.pid(14), pg_temp.pid(n), 8 from generate_series(70, 72) n;
+-- Lee teaches Math, then moves to Art. Mia studies Math only.
+savepoint reassigned;
+insert into public.workspace_members(ws_id,user_id,type)
+values (pg_temp.pid(10),pg_temp.pid(7),'MEMBER') on conflict do nothing;
+insert into public.workspace_default_permissions(ws_id,permission,enabled,member_type) values
+  (pg_temp.pid(10),'manage_users',false,'MEMBER'),
+  (pg_temp.pid(10),'view_user_groups_reports',true,'MEMBER'),
+  (pg_temp.pid(10),'send_user_group_report_emails',true,'MEMBER'),
+  (pg_temp.pid(10),'view_user_groups_scores',true,'MEMBER'),
+  (pg_temp.pid(10),'update_user_groups_scores',true,'MEMBER')
+on conflict (ws_id,permission,member_type) do update set enabled=excluded.enabled;
+insert into public.workspace_user_linked_users(ws_id,platform_user_id,virtual_user_id)
+values (pg_temp.pid(10),pg_temp.pid(7),pg_temp.pid(17))
+on conflict (platform_user_id,ws_id) do update set virtual_user_id=excluded.virtual_user_id;
+update public.workspace_user_groups_users set role='TEACHER'
+where group_id=pg_temp.pid(50) and user_id=pg_temp.pid(17);
+select private.staff_parent_portal_verify('easy',pg_temp.pid(10),pg_temp.pid(32),pg_temp.pid(1));
+create function pg_temp.stale_send(f uuid, metric integer) returns jsonb language sql volatile as $$
+  select private.staff_parent_portal_publish_with_details('easy',pg_temp.pid(10),f,pg_temp.pid(7),
+    jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(metric),
+      'expectedVersion',pg_temp.pid(999),'digest',repeat('0',64))),false,false,false)
+$$;
+select throws_ok($$select pg_temp.stale_send(pg_temp.fam(32),70)$$,'40001','parent_portal_preview_stale',
+  'a current teacher can learn that the preview is stale');
+delete from public.workspace_user_groups_users where group_id=pg_temp.pid(50) and user_id=pg_temp.pid(17);
+insert into public.workspace_user_groups_users(group_id,user_id,role)
+values (pg_temp.pid(51),pg_temp.pid(17),'TEACHER');
+select is(private.parent_portal_staff_groups(pg_temp.pid(10),pg_temp.pid(7),array['metric'],null),
+  array[pg_temp.pid(51)],'teacher now has only Art');
+select throws_ok($$select pg_temp.stale_send(pg_temp.fam(32),72)$$,'P0002','parent_portal_family_unavailable',
+  'a current Art metric does not reveal a Math family');
+select throws_ok($$select pg_temp.stale_send(pg_temp.pid(999),72)$$,'P0002','parent_portal_family_unavailable',
+  'an unknown family gives the same refusal');
+select throws_ok($$select private.staff_parent_portal_comment('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(7),'metric',pg_temp.pid(70),'test')$$,'42501','parent_portal_forbidden','cannot edit former class');
+select throws_ok(format('select private.staff_parent_portal_share_comment(''easy'',%L,%L,%L,''metric'',%L,%L)',
+  pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(7),pg_temp.pid(70),body),
+  '42501','parent_portal_forbidden','cannot share or stop a former class comment')
+from (values ('test'),(null::text)) t(body);
+update public.workspace_default_permissions set enabled=false
+where ws_id=pg_temp.pid(10) and member_type='MEMBER' and permission='update_user_groups_scores';
+select throws_ok($$select private.staff_parent_portal_comment('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(7),'metric',pg_temp.pid(72),'test')$$,'42501','parent_portal_forbidden',
+  'a teacher who lost score update rights cannot edit a current class comment');
+select throws_ok($$select private.staff_parent_portal_share_comment('easy',pg_temp.pid(10),pg_temp.fam(31),
+  pg_temp.pid(7),'metric',pg_temp.pid(72),null)$$,'42501','parent_portal_forbidden',
+  'stopping a shared comment also checks score update rights');
+create temporary table previous_family as select pg_temp.fam(32) id;
+select private.staff_parent_portal_revoke_family('easy',pg_temp.pid(10),pg_temp.fam(32),pg_temp.pid(1));
+select throws_ok($$select pg_temp.stale_send(id,72) from previous_family$$,'P0002','parent_portal_family_unavailable',
+  'a revoked family gives the same refusal');
+update public.workspace_users set archived=true where id=pg_temp.pid(17);
+select is(private.staff_parent_portal_scoped_classes('easy',pg_temp.pid(10),pg_temp.pid(7))->'classes',
+  '[]'::jsonb,'archived teachers cannot see linked counts');
+rollback to savepoint reassigned;
+
+select throws_ok(format('select private.parent_portal_publish_reviewed(''easy'',%L,%L,%L,%L::jsonb)',
+  pg_temp.pid(10),pg_temp.fam(31),pg_temp.pid(1),
+  jsonb_build_array(jsonb_build_object('kind','metric','id',pg_temp.pid(70)) || invalid)),
+  '22023','parent_portal_items_invalid','rejects withdrawal fields and nonboolean include flags')
+from (values ('{"releaseId":null}'::jsonb),('{"allowedKinds":[]}'),('{"includePosts":"t"}'),
+  ('{"includeAttendance":1}'),('{"includeScores":null}')) t(invalid);
+
 insert into private.workspace_wallets (id, ws_id, name, currency)
 values (pg_temp.pid(80), pg_temp.pid(10), 'Wallet', 'VND');
 insert into public.transaction_categories (id, ws_id, name, is_expense)

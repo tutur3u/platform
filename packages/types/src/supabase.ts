@@ -39937,6 +39937,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      staff_parent_portal_scoped_classes: {
+        Args: { p_actor: string; p_partner: string; p_ws_id: string };
+        Returns: Json;
+      };
       staff_parent_portal_share_comment: {
         Args: {
           p_actor: string;

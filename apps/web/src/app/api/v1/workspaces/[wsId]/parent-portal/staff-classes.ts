@@ -193,7 +193,10 @@ export async function handleStaffClasses(
   switch (action.type) {
     case 'classes': {
       const rpc = await rpcFactory();
-      const { data, error } = await rpc('staff_parent_portal_classes', base);
+      const { data, error } = await rpc('staff_parent_portal_scoped_classes', {
+        ...base,
+        p_actor: user.id,
+      });
       if (error) return fail(error);
       const parsed = classList.safeParse(data);
       if (!parsed.success) return fail(null);
