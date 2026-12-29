@@ -20,13 +20,13 @@ import {
   canonicalApproval,
 } from './meet-frontend-release-approval.mjs';
 import {
+  meetCfPackagePath,
   preflightMeetFrontend,
   publishMeetFrontend,
   verifyLiveApproval,
   verifyPreparedApproval,
   verifyServingVersion,
 } from './meet-frontend-release.mjs';
-import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 
 const CURRENT = '11111111-1111-4111-8111-111111111111';
 const MOVED = '22222222-2222-4222-8222-222222222222';
@@ -300,7 +300,7 @@ test('logs an override and preloads it only for creation', (t) => {
 
 test('the pinned cf patch changes only Script API confirmation', () => {
   const modulePath = join(
-    dirname(wave1CfPackagePath()),
+    dirname(meetCfPackagePath()),
     'dist',
     CF_SCRIPT_CONFLICT_MODULE
   );

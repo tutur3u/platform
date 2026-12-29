@@ -9,7 +9,7 @@ export type ReadHost = {
   /** Null while the engine doesn't run. */
   engine(): EngineNow | null;
   /** Starts it without any document of Lumen. */
-  start(): Promise<boolean>;
+  start(current?: () => boolean): Promise<boolean>;
   /**
    * The one checked project. It throws `workspace_deleted` once that is gone,
    * and never gives another one.
@@ -53,11 +53,16 @@ export function createReads(
     if (!engine) throw new Failed('offline');
     return engine;
   };
-  const start = async () => {
+  const callers = new Set<() => boolean>();
+  const start = async (current: () => boolean) => {
     if (!host.isOpen() || host.engine()) return;
-    starting ??= host.start().finally(() => {
-      starting = null;
-    });
+    callers.add(current);
+    starting ??= host
+      .start(() => [...callers].some((live) => live()))
+      .finally(() => {
+        callers.clear();
+        starting = null;
+      });
     await starting.catch(() => false);
   };
 
@@ -74,7 +79,7 @@ export function createReads(
     const stay = () => {
       if (!isCurrent() || !isSame()) throw new Failed('cancelled');
     };
-    if (opens || starting) await start();
+    if (opens || starting) await start(() => isCurrent() && isSame());
     stay();
     const engine = engineNow();
     const still = () => {

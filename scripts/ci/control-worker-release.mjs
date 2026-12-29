@@ -95,8 +95,15 @@ async function run(mode, app, env) {
     requireAppReleaseCi({ appDir: `apps/${app}`, source: env.REQUESTED_SHA });
     return;
   }
+  const pinned = app === 'deploy-coordinator';
+  const source = pinned ? env.REQUESTED_SHA : env.GITHUB_SHA;
+  if (pinned) {
+    assert.match(source, SHA);
+    assert.equal(source, env.RELEASED_SHA);
+  }
   if (mode === 'before') {
-    if (release)
+    if (pinned) assert.ok(release);
+    if (release && !pinned)
       requireMainDispatchPin(env, env.REQUESTED_SHA, undefined, {
         expectedScope: app,
       });
@@ -114,15 +121,25 @@ async function run(mode, app, env) {
     );
     await requireForwardRelease({
       live: current.source,
-      source: env.GITHUB_SHA,
+      source,
       release,
     });
+    if (pinned) {
+      const { beforePublish } = await import('./coordinator-source.mjs');
+      await beforePublish(env, current.source);
+    }
     return;
   }
   assert.equal(mode, 'verify', 'Unknown control Worker release mode');
   for (let attempt = 0; attempt < 6; attempt++) {
     const current = await currentVersion(app, env);
-    if (current.source === env.GITHUB_SHA) return;
+    if (current.source === source) {
+      if (pinned) {
+        const { confirm } = await import('./coordinator-source.mjs');
+        await confirm(env, current.source);
+      }
+      return;
+    }
     if (attempt < 5) await new Promise((resolve) => setTimeout(resolve, 5000));
   }
   throw new Error('The active Worker version does not confirm the release SHA');

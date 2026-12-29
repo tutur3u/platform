@@ -7,7 +7,6 @@ import type {
   Models,
   OpenChat,
   Running,
-  Search,
   SoFar,
 } from './types';
 
@@ -43,11 +42,18 @@ export const chatQuery = (chat: string) =>
     queryFn: () => call<OpenChat>('chat', { chat }),
     retry: false,
   });
+export const preferredQuery = queryOptions({
+  queryKey: [KEY, 'preferred'],
+  queryFn: () => call<Pick<Chosen, 'provider' | 'model'> | null>('preferred'),
+  retry: false,
+});
+
 export const modelsQuery = queryOptions({
   queryKey: [KEY, 'models'],
   queryFn: () => call<Models>('models'),
-  // Model discovery contacts each server. Only explicit reads and grouped
-  // changes while Chat is visible should refresh this list.
+  // Only the menu's own gesture may contact model providers.
+  enabled: false,
+  retry: false,
   staleTime: Number.POSITIVE_INFINITY,
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
@@ -64,15 +70,19 @@ export const runningQuery = queryOptions({
       : 30_000,
 });
 
-export interface Question extends Chosen {
+export interface Question {
+  resolve: true;
+  picked: Chosen | null;
   chat: string;
   question: string;
   locale: 'en' | 'vi';
   seen: string;
-  /** Where the search for fitting records runs, as the page has said it. */
-  search: Search['place'];
   replace?: string;
 }
+export const beginChat = (input: Pick<Question, 'question' | 'locale' | 'picked'>) =>
+  call<{ chat: string; seen: string; code?: string; run?: string }>(
+    'ask', { ...input, first: true }
+  );
 export const ask = (question: Question) =>
   call<{ run: string }>('ask', { ...question });
 export const next = (run: string, after: number) =>

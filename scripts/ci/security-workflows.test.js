@@ -15,9 +15,9 @@ test('dependency audit pins the Bun version and its official linux-x64 archive c
   assert.deepEqual(
     { version: checks.env.BUN_VERSION, sha256: checks.env.BUN_SHA256 },
     {
-      version: '1.4.4',
+      version: '1.5.0',
       sha256:
-        'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c',
+        'a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e',
     },
     'Upgrade both pins from the release SHASUMS256.txt for bun-linux-x64.zip'
   );

@@ -14,6 +14,8 @@ import type { EducationAuthContext } from '../types';
 
 export type TeachAccessResult =
   | {
+      /** Whether the actor also holds another permission in the workspace. */
+      can: (permission: PermissionId) => boolean;
       normalizedWsId: string;
       sbAdmin: TypedSupabaseClient;
       userId: string;
@@ -90,6 +92,7 @@ export async function requireTeachWorkspaceAccess({
   }
 
   return {
+    can: (other) => !permissions.withoutPermission(other),
     normalizedWsId,
     sbAdmin: (await createAdminClient({
       noCookie: true,

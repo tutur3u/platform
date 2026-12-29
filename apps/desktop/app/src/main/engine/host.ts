@@ -13,7 +13,7 @@ export type EngineHost = {
   /** Null while the engine doesn't run. */
   engine(): EngineNow | null;
   /** Starts it if the app is open. False: it doesn't run. */
-  start(): Promise<boolean>;
+  start(current?: () => boolean): Promise<boolean>;
   /**
    * The one project of this page, checked against the engine's own list. Throws
    * `workspace_deleted` if it isn't there, and never gives another one instead.
@@ -55,7 +55,8 @@ export function createEngineHost(from: {
     engine,
     turn,
     isOpen: () => !isLocked(),
-    start: async () => !isLocked() && ((await from.service()?.open()) ?? false),
+    start: async (current) =>
+      !isLocked() && ((await from.service()?.open(current)) ?? false),
     maySend: async () =>
       !isLocked() && ((await from.service()?.maySend()) ?? false),
     async project(page, asked) {

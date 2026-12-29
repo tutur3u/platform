@@ -18,6 +18,7 @@ export default function Data() {
   });
   return (
     <LumenPage
+      kind="data"
       query={lumenQueries.data}
       line={({ project }) =>
         t('lumenRows.data.line', { project: project.name })

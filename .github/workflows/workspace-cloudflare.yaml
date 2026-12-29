@@ -160,6 +160,8 @@ jobs:
     with:
       app: workspace
       package: '@tuturuuu/workspace'
+      # Match the production seal. The full server maps exceed the upload budget.
+      strip-server-source-maps: true
       artifact-script: scripts/ci/workspace-native-artifact.py
       env-interface: WorkspaceGeneratedEnv
       worker-environment-type: WorkspaceEnvironment
@@ -223,7 +225,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0

@@ -22,7 +22,12 @@ function classify(file, workflow) {
   const tags = [];
   const jobs = JSON.stringify(workflow.jobs ?? {});
   if (workflow.jobs?.['affected-gate']) tags.push('planner-affected-gate');
-  if (jobs.includes('.github/workflows/ci-plan.yaml')) tags.push('planner-job');
+  if (
+    Object.values(workflow.jobs ?? {}).some(
+      (job) => job.uses === './.github/workflows/ci-plan.yaml'
+    )
+  )
+    tags.push('planner-job');
   if (file === 'vercel-production.yaml') tags.push('vercel-production-planner');
   const filtered = Object.values(triggers(workflow)).some(
     (body) => body && (body.paths || body['paths-ignore'])

@@ -10,6 +10,26 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'update-progress',
+    about: 'tuturuuu',
+    kind: 'better',
+    text: {
+      en: 'A small notice shows a new version and how far it is, while you keep working. If a step fails, you see why and can try again.',
+      vi: 'Một thông báo nhỏ cho biết phiên bản mới và tiến độ trong khi bạn vẫn làm việc. Nếu có bước nào lỗi, bạn sẽ thấy lý do và có thể thử lại.',
+    },
+  },
+  {
+    id: 'update-choices',
+    about: 'tuturuuu',
+    kind: 'new',
+    channels: ['stable', 'nightly'],
+    open: '/settings/updates',
+    text: {
+      en: 'Choose when updates are installed: after a minute without using Tuturuuu, after asking you, or the next time you quit.',
+      vi: 'Chọn thời điểm cài đặt bản cập nhật: sau một phút không dùng Tuturuuu, sau khi hỏi bạn hoặc khi bạn thoát ứng dụng.',
+    },
+  },
+  {
     id: 'local-search-open',
     about: 'tuturuuu',
     kind: 'better',

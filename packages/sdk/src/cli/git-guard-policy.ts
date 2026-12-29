@@ -27,6 +27,8 @@ export type PushDecisionCode =
   | 'branch-rewrite'
   | 'non-ff'
   | 'pull-request-only'
+  | 'landing-required'
+  | 'landing-verified'
   | 'no-direct-push'
   | 'protected-delete'
   | 'protected-create'
@@ -59,7 +61,9 @@ export const isReleaseTag = (tag: string) =>
 
 export const isDeletion = (update: PushUpdate) => ZERO.test(update.localSha);
 
-/** Branches no direct push reaches where main takes pull requests. */
+export const LANDING_REPO = 'tutur3u/platform';
+
+/** Branches closed to ordinary direct pushes. */
 export const DIRECT_PUSH_CLOSED = ['main', 'production'];
 
 export function parsePrePushInput(input: string): PushUpdate[] {
@@ -90,7 +94,7 @@ export function evaluatePush(
 ): PushDecision[] {
   const pullRequests = takesPullRequests(config, repo);
   return updates.map((update) =>
-    decide(config, update, isAncestor, pullRequests)
+    decide(config, update, isAncestor, pullRequests, repo === LANDING_REPO)
   );
 }
 
@@ -98,7 +102,8 @@ function decide(
   config: GitGuardConfig,
   update: PushUpdate,
   isAncestor: (older: string, newer: string) => boolean,
-  pullRequests: boolean
+  pullRequests: boolean,
+  landingRepo: boolean
 ): PushDecision {
   const { remoteRef } = update;
   const result = (
@@ -121,13 +126,18 @@ function decide(
   const deleting = isDeletion(update);
   const creating = ZERO.test(update.remoteSha);
 
-  const closed = pullRequests && DIRECT_PUSH_CLOSED.includes(branch);
+  if (landingRepo && branch.startsWith('land/') && !deleting)
+    return result(branch, 'landing-required', false, false);
+
+  const closed =
+    (landingRepo || pullRequests) && DIRECT_PUSH_CLOSED.includes(branch);
   if (closed || config.ffOnlyBranches.includes(branch)) {
     // Protected history: no override may delete, create or rewrite it.
     if (deleting) return result(branch, 'protected-delete', false, false);
     if (creating) return result(branch, 'protected-create', false, false);
     if (closed) {
-      // GitHub refuses the push to main as well, so an override could not help.
+      if (landingRepo && branch === 'main')
+        return result(branch, 'landing-required', false, false);
       const code = branch === 'main' ? 'pull-request-only' : 'no-direct-push';
       return result(branch, code, false, false);
     }
@@ -171,6 +181,8 @@ const reasons: Record<PushDecisionCode, string> = {
     'is not a fast-forward (fetch and add commits instead of rewriting it)',
   'non-ff': 'is not a fast-forward (fetch, rebase onto the remote, retry)',
   'pull-request-only': 'changes only through squash-merged pull requests',
+  'landing-required': 'requires scripts/ci/land-main.mjs',
+  'landing-verified': 'verified landing',
   'no-direct-push': 'takes no direct pushes',
   'protected-delete': 'would delete a protected branch',
   'protected-create': 'would create a protected branch',
@@ -192,6 +204,8 @@ export function refusalMessage(
   machine: string,
   pullRequests = false
 ) {
+  if (refused.every((decision) => decision.code === 'landing-required'))
+    return `ttr git guard: ${refused.map(({ ref }) => ref).join(', ')} on ${repo} requires scripts/ci/land-main.mjs with approved commits and exact Test and Types verdicts before main.\n`;
   if (refused.every((decision) => decision.code === 'pull-request-only'))
     return `ttr git guard: main on ${repo} changes only through squash-merged pull requests; push a new branch and run gh pr create.\n`;
   const lines = refused.flatMap((decision) => [
@@ -205,18 +219,23 @@ export function refusalMessage(
     `ttr git guard: push to ${repo} refused on ${machine}.`,
     ...lines,
     '',
-    ...(pullRequests
+    ...(repo === LANDING_REPO
       ? [
-          'New work branches and normal pushes to them are allowed. Changes reach',
-          'main only through squash-merged pull requests: push a new branch and',
-          'run gh pr create.',
+          'Use scripts/ci/land-main.mjs through the landing writer for routine changes.',
+          'For changes requiring a pull request, use gh pr create.',
         ]
-      : [
-          'New work branches are allowed. Coordinate main pushes in the landing queue.',
-          'Use the direct-to-main flow: review locally, rebase onto origin/main,',
-          'commit as the configured identity with a DCO sign-off, then',
-          '`git push origin HEAD:main` (fast-forward only) and `bun git-sync`.',
-        ]),
+      : pullRequests
+        ? [
+            'New work branches and normal pushes to them are allowed. Changes reach',
+            'main only through squash-merged pull requests: push a new branch and',
+            'run gh pr create.',
+          ]
+        : [
+            'New work branches are allowed. Coordinate main pushes in the landing queue.',
+            'Use the direct-to-main flow: review locally, rebase onto origin/main,',
+            'commit as the configured identity with a DCO sign-off, then',
+            '`git push origin HEAD:main` (fast-forward only) and `bun git-sync`.',
+          ]),
     overridable
       ? 'A real exception needs an explicit, logged, single-use override:\n  ttr git guard allow-once --kind push --repo ' +
         `${repo} --ref <branch> --reason "<why>" --approved-by <who>`

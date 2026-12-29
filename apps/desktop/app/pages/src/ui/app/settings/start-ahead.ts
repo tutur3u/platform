@@ -3,7 +3,6 @@ import { loadIcons } from '../look/look-api';
 import { askAhead } from './ahead';
 import { activityQuery, memoryQuery } from './local-queries';
 import { factsQuery } from './mac-api';
-import { modelsQuery } from './models-calls';
 
 /** The engine is allowed to be asleep. Never use the availability of its
  * pages alone as a reason to open it. Discard retired-session answers. */
@@ -12,11 +11,10 @@ export async function prepareLocal(
   current: () => boolean
 ) {
   const facts = await client.fetchQuery(factsQuery);
-  if (!current() || !facts?.hasEngine) return;
+  if (!current() || !facts?.hasEngine || facts.engineDisabled) return;
   const reads = [client.prefetchQuery(activityQuery)];
   if (facts.engineRunning) {
     reads.push(client.prefetchQuery(memoryQuery));
-    if (facts.models) reads.push(client.prefetchQuery(modelsQuery));
   }
   await Promise.all(reads);
 }

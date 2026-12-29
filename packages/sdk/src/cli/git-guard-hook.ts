@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   gitGuardHome,
   isGuardedRepo,
@@ -6,7 +6,7 @@ import {
   repoSlugFromRemote,
   takesPullRequests,
 } from './git-guard-config';
-import { newAttributionLines } from './git-guard-commits';
+import { attributionLines, newAttributionLines } from './git-guard-commits';
 import { appendGuardLog, consumeOverride } from './git-guard-log';
 import {
   detailLines,
@@ -47,6 +47,54 @@ function withCommitTexts(
   return { ...found, allowed: false, overridable: true, code };
 }
 
+// Git supplies the old main tip in the pre-push record. Check that exact
+// range, even though the temporary remote branch already contains its commits.
+async function checkLanding(
+  decision: PushDecision,
+  cwd: string
+): Promise<PushDecision> {
+  const { localSha: head, remoteSha } = decision.update;
+  const main = decision.ref === 'main';
+  const candidate = /^land\/([a-f0-9]{40})-([a-f0-9]{40})$/u.exec(decision.ref);
+  if (!main && (!/^0{40}$/u.test(remoteSha) || candidate?.[2] !== head))
+    return decision;
+  const base = main ? remoteSha : candidate![1]!;
+  if (!process.env.TTR_LANDING_SOURCES) return decision;
+
+  const read = (command: string, args: string[]) =>
+    execFileSync(command, args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 16 * 1024 * 1024,
+      timeout: 20_000,
+    });
+  const git = (args: string[]) =>
+    read('git', ['--no-replace-objects', ...args]);
+  try {
+    const { verifyLandingRange, verifyLandingApprovals, verifyLanding } =
+      await import('./git-guard-landing.mjs');
+    if (
+      verifyLandingRange({ base, head, git }) !== true ||
+      verifyLandingApprovals({ base, head, git }) !== true
+    )
+      return decision;
+    const texts = git(['log', '-z', '--format=%B', `${base}..${head}`, '--']);
+    if (!texts) return decision;
+    const details = texts.split('\0').flatMap(attributionLines);
+    if (details.length) return { ...decision, code: 'commit-text', details };
+    if (main) {
+      if (verifyLanding({ base, head }) !== true) return decision;
+      // A review can expire or be withdrawn while GitHub returns the verdicts.
+      if (verifyLandingApprovals({ base, head, git }) !== true) return decision;
+    }
+    return { ...decision, allowed: true, code: 'landing-verified' };
+  } catch {
+    // No fallback to an override, and never echo API or approval contents.
+    return decision;
+  }
+}
+
 /**
  * Run the pre-push guard. Returns the exit code for the hook; writes the
  * refusal to `stderr`. Every refusal, override consumption and guarded allow
@@ -80,9 +128,12 @@ export async function runPrePushGuard(options: {
   const pullRequests = takesPullRequests(config, repo);
   const refused = [];
   for (const evaluated of decisions) {
-    const decision = pullRequests
-      ? withCommitTexts(evaluated, cwd, repo!)
-      : evaluated;
+    const decision =
+      evaluated.code === 'landing-required' && decisions.length === 1
+        ? await checkLanding(evaluated, cwd)
+        : pullRequests
+          ? withCommitTexts(evaluated, cwd, repo!)
+          : evaluated;
     const base = {
       kind: 'push' as const,
       machine: config.machine,
@@ -91,7 +142,9 @@ export async function runPrePushGuard(options: {
       code: decision.code,
       ...(isDeletion(decision.update)
         ? { sha: decision.update.remoteSha }
-        : {}),
+        : decision.code === 'landing-verified'
+          ? { sha: decision.update.localSha }
+          : {}),
       cwd,
     };
     if (decision.allowed) {

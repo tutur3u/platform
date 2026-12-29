@@ -23,9 +23,10 @@ import {
  */
 export type LumenService = {
   /** Null unless the engine runs, was checked, and is still the same one. */
+  readonly disabled?: boolean;
   readonly session: Session | null;
   /** Never throws. False: it doesn't run. Two calls share one start. */
-  open(): Promise<boolean>;
+  open(current?: () => boolean): Promise<boolean>;
   /** Asked before a call changes something or hands something over. */
   maySend(): Promise<boolean>;
   /** Before a key is handed over: only a clear yes of this moment counts. */
@@ -37,6 +38,7 @@ export type LumenService = {
 };
 
 export type LumenServiceHost = {
+  disabled?(): boolean;
   nativeChatOnly?: boolean;
   /** Lumen's folder of this app, inside its own data folder. */
   folder: string;
@@ -107,6 +109,15 @@ export function createLumenService(host: LumenServiceHost): LumenService {
   let engine: Engine | null = null;
   let session: Session | null = null;
   let opening: Promise<boolean> | null = null;
+  const demand = new Set<() => boolean>();
+  const wanted = () =>
+    [...demand].some((current) => {
+      try {
+        return current();
+      } catch {
+        return false;
+      }
+    });
   /** Everything that is stopping. Nothing starts before it is gone. */
   let ending: Promise<unknown> = Promise.resolve();
   /** Counts what ends a start: a closing, and a lock. */
@@ -132,9 +143,20 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     ending = Promise.allSettled([ending, last?.stop()]);
   };
 
+  const disabled = () => {
+    try {
+      return host.disabled?.() ?? false;
+    } catch {
+      return true;
+    }
+  };
+
   const start = async (): Promise<boolean> => {
     const mine = turn;
-    const isOver = () => turn !== mine || isLocked();
+    // Once published, a session belongs to this app, not its first page.
+    let admitted = false;
+    const isOver = () =>
+      turn !== mine || isLocked() || disabled() || (!admitted && !wanted());
     await ending;
     if (isOver() || (await reason()) !== null || isOver()) return false;
     let made: Engine;
@@ -144,6 +166,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       await throwAway(samples, host.engine).catch(() => {});
       if (isOver()) return false;
       made = await startEngine({
+        maySpawn: () => !isOver(),
         folder: host.folder,
         program: host.engine,
         keychain: host.keychain,
@@ -151,6 +174,11 @@ export function createLumenService(host: LumenServiceHost): LumenService {
         contract: host.contract ?? PACKED,
       });
     } catch {
+      return false;
+    }
+    // A close or lock may have arrived while the child was being created.
+    if (isOver()) {
+      await made.stop();
       return false;
     }
     engine = made;
@@ -172,6 +200,7 @@ export function createLumenService(host: LumenServiceHost): LumenService {
       return false;
     }
     if (host.nativeChatOnly) nativeSession(found);
+    admitted = true;
     session = found;
     return true;
   };
@@ -210,34 +239,41 @@ export function createLumenService(host: LumenServiceHost): LumenService {
   };
 
   return {
-    get session() {
-      return session;
+    get disabled() {
+      return disabled();
     },
-    open() {
+    get session() {
+      return disabled() ? null : session;
+    },
+    open(current = () => true) {
+      if (isLocked() || disabled()) return Promise.resolve(false);
       if (session) return Promise.resolve(true);
-      if (isLocked()) return Promise.resolve(false);
+      demand.add(current);
       if (opening) return opening;
       const mine: Promise<boolean> = start().finally(() => {
-        if (opening === mine) opening = null;
+        if (opening === mine) {
+          demand.clear();
+          opening = null;
+        }
       });
       opening = mine;
       return mine;
     },
     async maySend() {
       const asked = session;
-      if (!asked) return false;
+      if (!asked || disabled()) return false;
       // After the yes at the start only the app's files can still change. Any
       // other answer means that a busy computer gave none in time.
       if ((await reason(CHECKED_FOR_MS)) === 'signature' && session === asked)
         stop();
-      return session === asked;
+      return !disabled() && session === asked;
     },
     async maySendKey() {
       const asked = session;
-      if (!asked) return false;
+      if (!asked || disabled()) return false;
       const why = await reason();
       if (why === 'signature' && session === asked) stop();
-      return why === null && session === asked;
+      return why === null && !disabled() && session === asked;
     },
     async mayClose(unattended = false) {
       if (unattended && opening) return false;

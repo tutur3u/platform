@@ -228,8 +228,12 @@ export class Started {
       throw new Stop(RED, 'Home did not come');
     // It is there behind the page before, a moment before it comes.
     await sleep(1500);
-    if (this.shows('^Back to the app$', 0))
-      this.hands('press', '^Back to the app$');
+    // A generic Close on Home can belong to an unrelated dialog.
+    if (
+      this.shows('^AI models and keys$', 0) &&
+      !this.hands('press', '^Close$')
+    )
+      throw new Stop(NOT_TESTED, 'Could not leave Settings');
     picture('home');
     assertNoPrompt();
   }
@@ -328,6 +332,7 @@ export async function connectionOff() {
   for (const service of services) run('sudo', ...ENABLE, service, 'off');
   if (!(await until(20, async () => (await judgeNow()) === 'off')))
     throw new Stop(NOT_TESTED, 'The network is still on');
+  return waiting;
 }
 export async function connectionOn() {
   if (isThere(PATHS.services))
