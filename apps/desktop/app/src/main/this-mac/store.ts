@@ -1,3 +1,4 @@
+import { StorageRefused } from './guarded-store.ts';
 import { randomUUID } from 'node:crypto';
 import { backWithin, removeWithin } from './apps/entries.ts';
 import { keepsIn, noteErased, withLists, withVersions } from './apps/kinds.ts';
@@ -26,7 +27,6 @@ import {
   taskFields,
 } from './fields.ts';
 import { StoreFull } from './leaf.ts';
-
 /**
  * One place holds this much, the trash included. Never lower these. Only
  * `lists` counts what is in use; `keptLists` and `listIds` count everything, so
@@ -463,11 +463,11 @@ export class Store {
       .pluck()
       .get() as number;
   }
-
   #begin(): { now: Date; copied: boolean } {
     const now = this.#options.now();
+    const copied = this.#dailyCopy(localDate(now));
     this.#countDay();
-    return { now, copied: this.#dailyCopy(localDate(now)) };
+    return { now, copied };
   }
 
   /** If `last` throws, nothing of it stays. */
@@ -687,6 +687,7 @@ export class Store {
       const kind = (count + 1) % WEEK === 0 ? 'weekly' : 'daily';
       if (!this.#options.copy(kind)) return false;
     } catch (error) {
+      if (error instanceof StorageRefused) throw error;
       this.#options.copyFailed(error);
       return false;
     }

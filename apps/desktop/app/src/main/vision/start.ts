@@ -1,21 +1,27 @@
 import { join } from 'node:path';
-import { app, safeStorage } from 'electron';
+import { app } from 'electron';
+import type { PlannerRules } from '../dev/planner.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
-import type { Refusal } from '../this-mac/gate.ts';
+import { VISION } from './layout.ts';
 import { visionTable } from './table.ts';
 import { Vision } from './vision.ts';
 
-/** Opens nothing yet. It looks at the disk when somebody opens the app. */
-export function startVision(refused: () => Promise<Refusal | null>): OwnTable {
+/**
+ * Opens nothing yet. It looks at the disk when somebody opens the app. The
+ * rules are those of the planner, as Tuturuuu (Dev) has its own.
+ */
+export function startVision(
+  rules: Pick<PlannerRules, 'refused' | 'keychain' | 'places' | 'guard'>
+): OwnTable {
   const vision = new Vision({
-    root: join(app.getPath('userData'), 'Vision Board'),
-    keychain: safeStorage,
+    places: rules.places(join(app.getPath('userData'), 'Vision Board'), VISION),
+    keychain: rules.keychain,
     now: () => new Date(),
-    refused,
+    refused: rules.refused,
     copyFailed: () =>
       console.warn('[vision] The copy of today could not be made'),
   });
   // Closing it properly folds the log into the database.
   app.on('will-quit', () => vision.close());
-  return visionTable(vision);
+  return rules.guard(visionTable(vision));
 }

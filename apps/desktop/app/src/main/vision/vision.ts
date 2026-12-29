@@ -5,6 +5,7 @@ import type {
 } from '../../shared/vision/calls.ts';
 import { type Db, setMeta } from '../this-mac/database.ts';
 import type { Refusal } from '../this-mac/gate.ts';
+import { guardedStore } from '../this-mac/guarded-store.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 import type { Earlier, Place } from '../this-mac/place.ts';
 import { Places } from '../this-mac/places.ts';
@@ -47,7 +48,7 @@ export type Ask = () => void;
 export class Vision {
   readonly #options: VisionOptions;
   readonly #places: Places;
-  #open: { place: Place; store: VisionStore } | null = null;
+  #open: { place: Place; db: Db; store: VisionStore } | null = null;
   #trouble: Trouble | null = null;
   /** The look at the disk, running or done. Whoever asks gets the same one. */
   #looking: Promise<VisionState> | null = null;
@@ -139,7 +140,7 @@ export class Vision {
   /** The app quits. It folds the log in and lets go of the file. */
   close(): void {
     this.#isOver = true;
-    this.#open?.store.db.close();
+    this.#open?.db.close();
     this.#open = null;
   }
 
@@ -219,7 +220,7 @@ export class Vision {
       copyFailed,
       copy: (kind) => place.copy(db, key, kind),
     });
-    return { place, store };
+    return { place, db, store: guardedStore(store, this.#places.checkAccess) };
   }
 
   async #make(ask: Ask) {

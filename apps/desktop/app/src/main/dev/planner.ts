@@ -7,8 +7,10 @@ import { habitsTable } from '../habits/table.ts';
 import { appLanguage } from '../language.ts';
 import { whenOpen, whileOpen } from '../lock/state.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
+import type { Layout } from '../this-mac/database.ts';
 import { isThere } from '../this-mac/disk.ts';
 import { type Refusal, run } from '../this-mac/gate.ts';
+import { StorageRefused } from '../this-mac/guarded-store.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 import type { Places } from '../this-mac/places.ts';
 import { fileKeychain } from './key-file.ts';
@@ -29,9 +31,9 @@ const DEV = {
 export type PlannerRules = {
   /** Null if the planner may open. */
   refused(): Promise<Refusal | null>;
-  /** What locks the planner's own key. */
+  /** What locks the keys of the planner and of the vision boards. */
   keychain: Keychain;
-  places(root: string): Places;
+  places(root: string, layout?: Layout): Places;
   habits(
     folder: string,
     account: Parameters<typeof habitsTable>[2],
@@ -94,9 +96,10 @@ const isDevNow = (): boolean =>
   });
 
 /**
- * One answer about the app decides for the planner, Habits, Home and the key,
- * and the storage is looked at anew before each step. If anything is not right,
- * all of them stay closed. Nothing here ever turns to the macOS Keychain.
+ * One answer about the app decides for the planner, Habits, Home, the vision
+ * boards and the key, and the storage is looked at anew before each step. If
+ * anything is not right, all of them stay closed. Nothing here ever turns to the
+ * macOS Keychain.
  */
 export function plannerRules(usual: Usual): PlannerRules {
   const inFolder = (name: string) => join(app.getPath('userData'), name);
@@ -111,7 +114,7 @@ export function plannerRules(usual: Usual): PlannerRules {
   };
   const check = () => {
     if (!isWhole || !isDevNow())
-      throw new Error('This is not the storage of Dev');
+      throw new StorageRefused('This is not the storage of Dev');
   };
   const keyFile = async () => {
     await refused();
@@ -134,7 +137,7 @@ export function plannerRules(usual: Usual): PlannerRules {
   return {
     refused,
     keychain,
-    places: (root) => new DevPlaces(root, check),
+    places: (root, layout) => new DevPlaces(root, check, layout),
     habits: (folder, account, homeOn) =>
       guard(habitsTable(folder, keychain, account, homeOn)),
     guard,

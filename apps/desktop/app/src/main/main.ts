@@ -344,7 +344,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
           )
         ),
         rules.habits(app.getPath('userData'), kept, () => labs.isOn('home')),
-        startVision(refused),
+        ...(isInBuild('vision') ? [startVision(rules)] : []),
         saveTable({
           choose: (name, extensions) => chooseFile(appWindow, name, extensions),
         }),

@@ -109,12 +109,11 @@ export async function search(
       ? store.hasTable(kindNamed(kind).table)
       : store.has(kind as Kind);
     if (!isThere || (only && kind !== only)) continue;
-    const next = store.db.prepare(
-      `${select} WHERE id > ? AND deleted_at IS NULL AND state = 'here'
-       ORDER BY id LIMIT ${AT_ONCE}`
-    );
+    const sql = `${select} WHERE id > ? AND deleted_at IS NULL AND state = 'here'
+       ORDER BY id LIMIT ${AT_ONCE}`;
     for (let last = ''; ;) {
-      const rows = next.all(last) as Row[];
+      // Each batch may resume after a yield. Re-enter the guarded store.
+      const rows = store.db.prepare(sql).all(last) as Row[];
       for (const { id, name, more, completed, changed_at } of rows) {
         const found = rank(query, name, more);
         // What is done comes after what is open and matches as well.

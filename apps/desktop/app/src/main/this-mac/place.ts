@@ -75,7 +75,14 @@ export class Place {
   readonly #check: string;
   readonly #layout: Layout;
 
-  constructor(folder: string, check: string, layout: Layout = PLANNER) {
+  readonly #access?: () => void;
+  constructor(
+    folder: string,
+    check: string,
+    layout: Layout = PLANNER,
+    access?: () => void
+  ) {
+    this.#access = access;
     this.folder = folder;
     this.id = basename(folder);
     this.#check = check;
@@ -97,6 +104,7 @@ export class Place {
 
   /** A folder without this was never shown as saved to anybody. */
   hasData(): boolean {
+    this.#access?.();
     return (
       isThere(this.#database) ||
       this.#copyNames().length > 0 ||
@@ -106,6 +114,7 @@ export class Place {
 
   /** Only for the person to tell places apart; it needs no key. */
   changed(): number {
+    this.#access?.();
     return newestDate([
       ...FILES.map((name) => join(this.folder, name)),
       ...this.#copyNames().map((name) => join(this.#copies, name)),
@@ -134,10 +143,12 @@ export class Place {
     fill: (db: Db) => void,
     ask: () => void = () => {}
   ): Promise<{ db: Db; key: Buffer }> {
+    this.#access?.();
     if (isThere(this.folder)) throw new Error('This place is not new');
     const key = newKey();
     const sealed = await sealKey(key, keychain);
     ask();
+    this.#access?.();
     makeFolder(this.folder);
     makeFolder(this.#copies);
     for (const file of this.#keyFiles) writeWhole(file, sealed);
@@ -150,10 +161,12 @@ export class Place {
    * wait for the Keychain; if it throws, no file is written or repaired.
    */
   async look(keychain: Keychain, ask: () => void = () => {}): Promise<Found> {
+    this.#access?.();
     let opened: Buffer | null = null;
     try {
       this.#finishMoves();
       const [found, repair] = await this.#readKey(keychain, ask);
+      this.#access?.();
       if (found.state === 'refused') return { state: 'key-refused' };
       if (found.state === 'foreign') return { state: 'key-foreign' };
       if (found.state !== 'good') return { state: 'key-damaged' };
@@ -180,6 +193,7 @@ export class Place {
   }
 
   open(key: Buffer): Db {
+    this.#access?.();
     const db = openDatabase(this.#database, key);
     try {
       // The check looked at a duplicate. This is the file itself.
@@ -197,6 +211,7 @@ export class Place {
    * a file that can't be read now does not hide the others.
    */
   earlier(key: Buffer): Earlier[] {
+    this.#access?.();
     const found = this.#earlier(key, true);
     return found === 'too-new' ? [] : found;
   }
@@ -208,6 +223,7 @@ export class Place {
    * and without it nothing would be left that an older app can open.
    */
   copy(db: Db, key: Buffer, kind: CopyKind): boolean {
+    this.#access?.();
     const now = this.#layout.examine(db, this.id);
     if (now.state !== 'good') throw new Error('The database is damaged');
     if (now.entries === 0 && kind !== 'format') return false;
@@ -244,6 +260,7 @@ export class Place {
    * aside. Pass the open database, or null if it can't be opened.
    */
   goBack(to: Earlier, key: Buffer, db: Db | null): void {
+    this.#access?.();
     const source = this.#pathOf(to);
     if (!source) throw new Error('This copy is gone');
     const ready = join(this.folder, 'back.partial');
@@ -304,6 +321,7 @@ export class Place {
     for (const file of this.#keyFiles) {
       found.push(await readKey(file, keychain));
       ask();
+      this.#access?.();
     }
     const good = found.findIndex(({ state }) => state === 'good');
     const nothing = () => {};

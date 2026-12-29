@@ -26,7 +26,13 @@ export class Places {
   readonly root: string;
   readonly #layout: Layout;
 
-  constructor(root: string, layout: Layout = PLANNER) {
+  readonly checkAccess?: () => void;
+  constructor(
+    root: string,
+    layout: Layout = PLANNER,
+    checkAccess?: () => void
+  ) {
+    this.checkAccess = checkAccess;
     this.root = root;
     this.#layout = layout;
   }
@@ -111,7 +117,8 @@ export class Places {
     return new Place(
       join(this.root, 'places', id),
       join(this.root, 'check'),
-      this.#layout
+      this.#layout,
+      this.checkAccess
     );
   }
   #all(): Place[] {

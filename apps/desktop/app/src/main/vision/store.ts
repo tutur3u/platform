@@ -1,3 +1,4 @@
+import { StorageRefused } from '../this-mac/guarded-store.ts';
 import {
   type Board,
   BadBoard,
@@ -325,6 +326,7 @@ export class VisionStore {
         setMeta(this.db, 'daily_copies', count + 1);
       })();
     } catch (error) {
+      if (error instanceof StorageRefused) throw error;
       this.#options.copyFailed(error);
     }
   }

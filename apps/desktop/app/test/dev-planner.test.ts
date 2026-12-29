@@ -16,8 +16,8 @@ import test, { type TestContext } from 'node:test';
 import type { Names } from '../src/main/dev/planner.ts';
 import type { Refusal, run } from '../src/main/this-mac/gate.ts';
 import { aDev, DEV, keychainUses, mac } from './dev-help.ts';
-import { safeStorage } from './fake-electron.ts';
-import { NAMES, snapshot, task } from './this-mac-help.ts';
+import { app, safeStorage } from './fake-electron.ts';
+import { aMac, NAMES, snapshot, task } from './this-mac-help.ts';
 
 const { askUnsigned, isDev, plannerRules } =
   await import('../src/main/dev/planner.ts');
@@ -25,6 +25,13 @@ const { plannerRules: others } = await import('../src/main/no-dev.ts');
 const { refusal } = await import('../src/main/this-mac/gate.ts');
 const { ThisMac } = await import('../src/main/this-mac/this-mac.ts');
 const { layoutTable } = await import('../src/main/home/layout.ts');
+const { startVision } = await import('../src/main/vision/start.ts');
+const { VISION } = await import('../src/main/vision/layout.ts');
+const { goal, textOf, uuid } = await import('./vision-help.ts');
+
+// Each start below listens for the end of the app.
+app.setMaxListeners(0);
+const quit = () => app.emit('will-quit');
 
 const usual = {
   refused: (ask?: typeof run): Promise<Refusal | null> =>
@@ -43,11 +50,12 @@ const usual = {
 
 const LAYOUT = [{ id: 'tasks', wide: true }];
 
-/** The planner, Habits and the layout of Home, wired as in `main.ts`. */
+/** The planner, Habits, Home's layout and the boards, wired as in `main.ts`. */
 function start(t: TestContext, folder: string, make = plannerRules) {
   const rules = make(usual);
+  const places = rules.places(join(folder, 'This Mac'));
   const planner = new ThisMac({
-    places: rules.places(join(folder, 'This Mac')),
+    places,
     keychain: rules.keychain,
     now: () => new Date(2026, 11, 29),
     names: NAMES,
@@ -72,10 +80,15 @@ function start(t: TestContext, folder: string, make = plannerRules) {
       () => true,
       {} as never
     ) as Promise<{ ok: boolean; value: { layout: unknown } }>;
-  return { rules, planner, habits, home };
+  const vision = startVision(rules);
+  t.after(quit);
+  const boards = async (name: string, value: object = {}) =>
+    vision.run(name, value, () => true, {} as never);
+  return { rules, planner, habits, home, places, boards };
 }
-/** One task, one habit and one layout, all made up. */
-async function use({ planner, habits, home }: ReturnType<typeof start>) {
+/** One task, one habit, one layout and one board, all made up. */
+async function use(session: ReturnType<typeof start>) {
+  const { planner, habits, home, boards } = session;
   const store = await planner.storeToWrite();
   store.add('task', task(store.lists()[0]?.id ?? '', 'Made up'));
   const { value } = await habits('habits.read');
@@ -84,6 +97,8 @@ async function use({ planner, habits, home }: ReturnType<typeof start>) {
   assert.ok((await habits('habits.change', { revision, action })).ok);
   const chosen = { revision: 'new', layout: LAYOUT };
   assert.ok((await home('home.customize', chosen)).ok);
+  const fields = { title: 'My board', content: textOf(goal(1)) };
+  assert.ok((await boards('vision.add', { id: uuid(1), fields })).ok);
 }
 
 test('any other name or folder closes the exception', (t) => {
@@ -139,6 +154,7 @@ test('Dev opens its own empty planner without the Keychain', async (t) => {
   assert.equal(first.planner.store, null, 'something was there already');
   await use(first);
   first.planner.close();
+  quit();
   const again = start(t, folder);
   assert.deepEqual(await again.planner.situation(), { is: 'ready' });
   const { store } = again.planner;
@@ -149,6 +165,8 @@ test('Dev opens its own empty planner without the Keychain', async (t) => {
   const read = await again.habits('habits.read');
   assert.match(JSON.stringify(read), /"Read"/);
   assert.deepEqual((await again.home('home.layout')).value.layout, LAYOUT);
+  const seen = await again.boards('vision.boards');
+  assert.match(JSON.stringify(seen), /"My board"/);
 
   const key = statSync(join(folder, 'dev-planner-key'));
   assert.equal(key.mode & 0o777, 0o600);
@@ -204,6 +222,7 @@ test('the app has to be whole and sealed as Dev', async (t) => {
   assert.deepEqual(aboutApp(), theirs.with(rule, `=identifier "${DEV.id}"`));
   await use(first);
   first.planner.close();
+  quit();
 
   // The ID of the package itself, whatever the code in it says.
   const wrong = { sealId: 'com.tuturuuu.desktop.canary', isWhole: true };
@@ -214,6 +233,8 @@ test('the app has to be whole and sealed as Dev', async (t) => {
       ({ habits }) => habits('habits.read'),
       ({ habits }) => habits('home.cards'),
       ({ home }) => home('home.layout'),
+      ({ boards }) => boards('vision.boards'),
+      ({ boards }) => boards('vision.addPhoto', { bytes: new Uint8Array(9) }),
       ({ rules }) => rules.keychain.encryptStringAsync('x'),
       ({ rules }) => rules.keychain.decryptStringAsync(Buffer.from('x')),
       async ({ rules }) => rules.places(join(folder, 'This Mac')).which(),
@@ -249,6 +270,10 @@ test('a link closes them under each name the disk takes for theirs', async (t) =
     'habit\u017f-1a',
     'home-layout-1a',
     'Home-Layout-1A',
+    'Vision Board',
+    'VISION BOARD',
+    'vi\u017fion board',
+    'Vision Board.deleting',
   ]) {
     assert.equal(await start(t, folder).rules.refused(), null);
     link(name);
@@ -260,22 +285,24 @@ test('a link closes them under each name the disk takes for theirs', async (t) =
   assert.equal(await start(t, folder).rules.refused(), null);
 });
 
-test('a link anywhere in it closes the planner and Habits', async (t) => {
+test('a link anywhere in it closes the planner, Habits and the boards', async (t) => {
   const { appData, folder } = aDev(t);
   const first = start(t, folder);
   await use(first);
   first.planner.close();
+  quit();
   // The same storage in another app, so a link would lead to a planner that
   // opens with this very key.
   const other = join(appData, 'Tuturuuu Canary');
   fs.cpSync(folder, other, { recursive: true });
   const before = snapshot(other);
   const all = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter(
-    (name) => /^(?:This Mac|habits-|home-layout-)/.test(name)
+    (name) => /^(?:This Mac|Vision Board|habits-|home-layout-)/.test(name)
   );
   assert.ok(all.some((name) => name.endsWith('mac.db')));
   assert.ok(all.some((name) => name.startsWith('habits-')));
   assert.ok(all.some((name) => name.startsWith('home-layout-')));
+  assert.ok(all.some((name) => /^Vision Board.*mac\.db$/.test(name)));
 
   const ways: [string, (name: string) => void][] = [
     ['', () => {}],
@@ -298,18 +325,24 @@ test('a link anywhere in it closes the planner and Habits', async (t) => {
     assert.equal(await early.rules.refused(), null);
     assert.deepEqual(await early.planner.situation(), { is: 'ready' });
     early.planner.close();
+    // Its boards stay open meanwhile.
+    assert.ok((await early.boards('vision.boards')).ok, name);
     renameSync(path, aside);
     link(join(other, name));
     const late = start(t, folder);
     const done = watchFiles(t, folder);
-    for (const { planner, habits, home, rules } of [early, late]) {
+    for (const { planner, habits, home, boards, rules } of [early, late]) {
       const { is } = await planner.situation();
       assert.notEqual(is, 'ready', name);
       await assert.rejects(planner.storeToWrite(), name);
       assert.equal(planner.store, null);
       assert.equal((await habits('habits.read')).ok, false, name);
       assert.equal((await home('home.layout')).ok, false, name);
-      const places = rules.places(join(folder, 'This Mac'));
+      assert.equal((await boards('vision.boards')).ok, false, name);
+      const fields = { title: 'x', content: textOf() };
+      const add = await boards('vision.add', { id: uuid(2), fields });
+      assert.equal(add.ok, false, name);
+      const places = rules.places(join(folder, 'Vision Board'), VISION);
       for (const step of [
         () => places.which(),
         () => places.withData(),
@@ -326,6 +359,7 @@ test('a link anywhere in it closes the planner and Habits', async (t) => {
     assert.equal(await late.rules.refused(), 'signature');
     rmSync(path);
     renameSync(aside, path);
+    quit();
   }
   assert.deepEqual(snapshot(other), before);
   assert.deepEqual(keychainUses, []);
@@ -333,8 +367,9 @@ test('a link anywhere in it closes the planner and Habits', async (t) => {
   // The folder of the app itself, too.
   renameSync(folder, `${folder} old`);
   symlinkSync(other, folder);
-  const { rules, habits, home } = start(t, folder);
+  const { rules, habits, home, boards } = start(t, folder);
   assert.equal(await rules.refused(), 'signature');
+  assert.equal((await boards('vision.boards')).ok, false);
   assert.equal((await habits('habits.read')).ok, false);
   assert.equal((await home('home.layout')).ok, false);
   assert.deepEqual(snapshot(other), before);
@@ -347,11 +382,12 @@ test('in another folder Dev never falls back to the Keychain', async (t) => {
   writeFileSync(join(other, 'habits-x'), 'not Dev');
   const before = snapshot(other);
   paths.userData = other;
-  const { rules, planner, habits, home } = start(t, other);
+  const { rules, planner, habits, home, boards } = start(t, other);
   assert.deepEqual(await planner.situation(), {
     is: 'closed',
     why: 'signature',
   });
+  assert.equal((await boards('vision.boards')).ok, false);
   await assert.rejects(planner.storeToWrite());
   assert.equal((await habits('habits.read')).ok, false);
   assert.equal((await home('home.layout')).ok, false);
@@ -365,12 +401,16 @@ test('in another folder Dev never falls back to the Keychain', async (t) => {
 
 test('every other app keeps the check and the Keychain', async (t) => {
   const { folder } = aDev(t);
-  const { rules, planner, habits } = start(t, folder, others);
+  const { rules, planner, habits, boards } = start(t, folder, others);
   assert.equal(await rules.refused(), 'signature');
   assert.match(mac.programs.at(-1)?.join(' ') ?? '', /8H6TTBD6T8/);
   assert.deepEqual(await planner.situation(), {
     is: 'closed',
     why: 'signature',
+  });
+  assert.deepEqual(await boards('vision.state'), {
+    ok: true,
+    value: { is: 'closed' },
   });
   assert.equal(rules.keychain, usual.keychain);
   const { value } = await habits('habits.read');
@@ -378,4 +418,251 @@ test('every other app keeps the check and the Keychain', async (t) => {
   await habits('habits.change', { revision: value.revision, action });
   assert.deepEqual(keychainUses, ['encrypt']);
   assert.equal(existsSync(join(folder, 'dev-planner-key')), false);
+});
+
+test('what was made before Dev was signed opens after it', async (t) => {
+  const { folder } = aDev(t);
+  const unsigned = start(t, folder);
+  await use(unsigned);
+  unsigned.planner.close();
+  quit();
+  const key = fs.readFileSync(join(folder, 'dev-planner-key'));
+
+  mac.signedAs = 'Apple Development';
+  const signed = start(t, folder);
+  assert.equal(await signed.rules.refused(), null);
+  assert.deepEqual(await signed.planner.situation(), { is: 'ready' });
+  const seen = await signed.boards('vision.boards');
+  assert.match(JSON.stringify(seen), /"My board"/);
+  const fields = { title: 'My second board', content: textOf(goal(2)) };
+  const add = await signed.boards('vision.add', { id: uuid(2), fields });
+  assert.ok(add.ok);
+  signed.planner.close();
+  quit();
+  const again = await start(t, folder).boards('vision.boards');
+  assert.match(JSON.stringify(again), /"My second board"/);
+  assert.deepEqual(fs.readFileSync(join(folder, 'dev-planner-key')), key);
+  assert.deepEqual(keychainUses, []);
+});
+
+test('no other app ever turns to the key of Dev for its boards', async (t) => {
+  const { appData, paths } = aDev(t);
+  // Signed as a release, so the usual rules open. Only the Keychain is left.
+  mac.signedAs = 'Developer ID';
+  const board = { id: uuid(1), fields: { title: 'x', content: textOf() } };
+  for (const data of ['Canary', 'Nightly', 'Desktop']) {
+    const folder = join(appData, `Tuturuuu ${data}`);
+    mkdirSync(folder);
+    paths.userData = folder;
+    const key = join(folder, 'dev-planner-key');
+    for (const isThere of [false, true]) {
+      if (isThere) writeFileSync(key, Buffer.alloc(32, 7), { mode: 0o600 });
+      keychainUses.length = 0;
+      const { boards, rules } = start(t, folder, others);
+      assert.equal(await rules.refused(), null);
+      // The Keychain of this test says no, and nothing takes its place.
+      assert.equal((await boards('vision.add', board)).ok, false, data);
+      assert.deepEqual(keychainUses, ['encrypt'], data);
+      assert.equal(existsSync(key), isThere, data);
+    }
+    // Not even if the file of Dev were in there by mistake.
+    keychainUses.length = 0;
+    rmSync(key);
+    const { boards, rules } = start(t, folder);
+    assert.equal(await rules.refused(), 'signature');
+    assert.equal((await boards('vision.add', board)).ok, false, data);
+    assert.equal(existsSync(key), false, data);
+    assert.deepEqual(keychainUses, [], data);
+  }
+});
+
+test('Dev refuses live planner access if storage becomes shared', async (t) => {
+  const { folder, appData } = aDev(t);
+  const session = start(t, folder);
+  await use(session);
+  const { planner } = session;
+  const retained = await planner.storeToWrite();
+  const list = retained.lists()[0]!.id;
+  const { storeTable } = await import('../src/main/pages/own-calls.ts');
+  const table = storeTable(planner);
+  const read = () => table.run('lists', {}, () => true, {} as never);
+  assert.equal((await read()).ok, true);
+  const foreign = join(appData, 'other');
+  mkdirSync(foreign);
+  const link = join(folder, 'This Mac', 'shared');
+  symlinkSync(foreign, link);
+  assert.equal((await planner.situation()).is, 'closed');
+  assert.equal((await read()).ok, false);
+  assert.equal(planner.store, null);
+  assert.throws(() => retained.lists());
+  assert.throws(() => retained.add('task', task(list, 'must not save')));
+  await assert.rejects(planner.storeToWrite());
+  assert.throws(() => planner.exportText());
+  assert.equal(await planner.earlier(), null);
+  assert.deepEqual(readdirSync(foreign), []);
+  planner.close();
+});
+
+test('a retained Dev place rechecks storage before a daily copy', async (t) => {
+  const { folder, appData } = aDev(t);
+  const session = start(t, folder);
+  await use(session);
+  const place = session.rules.places(session.planner.root).which();
+  assert.equal(place.state, 'use');
+  const db = session.planner.store!.db;
+  symlinkSync(appData, join(folder, 'habits-shared'));
+  assert.throws(
+    () => place.place.copy(db, Buffer.alloc(32), 'daily'),
+    /storage of Dev/
+  );
+});
+
+test('Dev checks an import at its boundaries, not once for every task', async (t) => {
+  const { folder, appData } = aDev(t);
+  const { planner, places } = start(t, folder);
+  const check = places.checkAccess!;
+  let calls = 0;
+  Object.assign(places, {
+    checkAccess: () => {
+      calls++;
+      check();
+    },
+  });
+  const target = await planner.storeToWrite();
+  const { store } = await (await aMac(t)).begin();
+  const list = store.lists()[0]!.id;
+  for (let i = 0; i < 300; i++) store.add('task', task(list, String(i)));
+  const path = join(appData, 'example.jsonl');
+  const { exportText } = await import('../src/main/this-mac/export.ts');
+  const { readExport } = await import('../src/main/this-mac/import.ts');
+  writeFileSync(path, exportText(store.db, new Date()));
+  const file = readExport(path);
+  const choices = { broughtBack: true, copies: true };
+  const before = target.used().entries;
+  const link = join(folder, 'habits-shared');
+  symlinkSync(appData, link);
+  assert.throws(() => planner.countImport(file, choices));
+  await assert.rejects(planner.import(file, choices));
+  rmSync(link);
+  assert.equal(target.used().entries, before);
+  calls = 0;
+  planner.countImport(file, choices);
+  await planner.import(file, choices);
+  assert.ok(calls > 0 && calls < 12, String(calls));
+  assert.ok(target.used().entries >= before + 300);
+});
+
+test('a retained board store refuses access after storage changes and still closes', async (t) => {
+  const { folder, appData } = aDev(t);
+  const { rules } = start(t, folder);
+  const { Vision } = await import('../src/main/vision/vision.ts');
+  const vision = new Vision({
+    places: rules.places(join(folder, 'Vision Board'), VISION),
+    keychain: rules.keychain,
+    now: () => new Date(),
+    refused: rules.refused,
+    copyFailed: (e) => assert.fail(String(e)),
+  });
+  t.after(() => vision.close());
+  const store = await vision.storeToWrite(() => {});
+  const boards = store.boards.bind(store);
+  assert.deepEqual(boards(), []);
+  symlinkSync(appData, join(folder, 'Vision Board', 'shared'));
+  assert.throws(boards);
+  assert.throws(() => store.trash());
+  assert.doesNotThrow(() => vision.close());
+});
+
+for (const kind of ['planner', 'board']) {
+  test(`a refused daily copy cancels the first ${kind} edit of the day`, async (t) => {
+    const { folder, appData } = aDev(t);
+    const rules = plannerRules(usual);
+    const link = join(folder, 'habits-shared');
+    let refuse = false;
+    let warnings = 0;
+    const common = {
+      keychain: rules.keychain,
+      refused: rules.refused,
+      copyFailed: () => {
+        warnings++;
+      },
+      now: () => {
+        if (refuse && !existsSync(link)) symlinkSync(appData, link);
+        return new Date(2026, 11, refuse ? 30 : 29);
+      },
+    };
+    const { Vision } = await import('../src/main/vision/vision.ts');
+    const open = async () => {
+      if (kind === 'planner') {
+        const planner = new ThisMac({
+          ...common,
+          places: rules.places(join(folder, 'This Mac')),
+          names: NAMES,
+          letGo() {},
+        });
+        t.after(() => planner.close());
+        const store = await planner.storeToWrite();
+        const list = store.lists()[0]!.id;
+        const add = store.add.bind(store);
+        return {
+          edit: (n: number) => add('task', task(list, String(n))),
+          count: () => store.used().entries,
+          close: () => planner.close(),
+        };
+      }
+      const vision = new Vision({
+        ...common,
+        places: rules.places(join(folder, 'Vision Board'), VISION),
+      });
+      t.after(() => vision.close());
+      const store = await vision.storeToWrite(() => {});
+      const add = store.add.bind(store);
+      return {
+        edit: (n: number) =>
+          add(uuid(n), { title: String(n), content: textOf() }),
+        count: () => store.boards().length,
+        close: () => vision.close(),
+      };
+    };
+    const first = await open();
+    first.edit(1);
+    const count = first.count();
+    refuse = true;
+    assert.throws(() => first.edit(2), /storage of Dev/);
+    first.close();
+    assert.equal(warnings, 0);
+    refuse = false;
+    rmSync(link);
+    assert.equal((await open()).count(), count);
+  });
+}
+
+test('a search checks storage before reading the next batch after a yield', async (t) => {
+  const { folder, appData } = aDev(t);
+  const { planner } = start(t, folder);
+  const store = await planner.storeToWrite();
+  const list = store.lists()[0]!.id;
+  for (let i = 0; i < 101; i++) store.add('task', task(list, String(i)));
+  const { search } = await import('../src/main/this-mac/search.ts');
+  const statement = store.db.prepare('SELECT 1');
+  const reads = t.mock.method(Object.getPrototypeOf(statement), 'all');
+  let clock = 0;
+  t.mock.method(performance, 'now', () => (clock += 10));
+  let changed = false;
+  await assert.rejects(
+    search(store, 'unmatched', 'task', 'tasks', () => {
+      if (!changed) symlinkSync(appData, join(folder, 'habits-shared'));
+      changed = true;
+      return true;
+    }),
+    /storage of Dev/
+  );
+  assert.ok(changed);
+  assert.equal(
+    reads.mock.calls.filter(
+      ({ arguments: args }: { arguments: unknown[] }) =>
+        args.length === 1 && typeof args[0] === 'string'
+    ).length,
+    1
+  );
 });

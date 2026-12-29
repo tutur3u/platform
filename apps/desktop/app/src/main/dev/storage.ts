@@ -1,14 +1,16 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Layout } from '../this-mac/database.ts';
 import { isThere, namesIn } from '../this-mac/disk.ts';
 import { Places } from '../this-mac/places.ts';
 
 /**
- * Whether the planner, Habits or Home would open an entry with this name. The
- * disk of a Mac takes "THIS MAC" and "Thiſ Mac" for "This Mac".
+ * Whether the planner, Habits, Home or the vision boards would open an entry
+ * with this name. The disk of a Mac takes "THIS MAC" and "Thiſ Mac" for
+ * "This Mac".
  */
 const isOurs = (name: string): boolean =>
-  /^(?:this mac|habits-|home-layout-)/.test(
+  /^(?:this mac|vision board|habits-|home-layout-)/.test(
     name.normalize('NFKC').toLowerCase()
   );
 
@@ -42,8 +44,8 @@ export function isOwnStorage(folder: string): boolean {
 export class DevPlaces extends Places {
   readonly #check: () => void;
 
-  constructor(root: string, check: () => void) {
-    super(root);
+  constructor(root: string, check: () => void, layout?: Layout) {
+    super(root, layout, check);
     this.#check = check;
   }
   override which() {
