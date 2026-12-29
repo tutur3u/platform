@@ -201,7 +201,7 @@ function graph(cwd, rev, blobs) {
   const nearby = new Map();
   const links = (file) => {
     if (nearby.has(file)) return nearby.get(file);
-    const found = { dirs: new Set(), shared: new Set() };
+    const found = { dirs: new Set(), shared: new Set(), missing: false };
     const info = files.get(file);
     if (info.mode === '120000' || info.mode === '160000')
       throw new Refused('link ' + file);
@@ -235,8 +235,9 @@ function graph(cwd, rev, blobs) {
       if (dir) {
         found.dirs.add(dir);
       } else if (!config) {
-        if (!target.startsWith('..'))
-          for (const match of candidates(target)) found.shared.add(match);
+        const matches = target.startsWith('..') ? [] : candidates(target);
+        for (const match of matches) found.shared.add(match);
+        if (!matches.length) found.missing = true;
       } else {
         // A pattern may cover whole directories, so take all it can match.
         const prefix = target.replace(/^\.\/?$|\/$/, '');
@@ -411,8 +412,10 @@ function strictDigests({
       return known && (counts(file) || extra.has(file));
     if (!dirs.has(top) || (!known && opaque.has(top))) return false;
     if (top === dir || !known || !testFile.test(file)) return true;
+    // The closure of `dir` would not notice a missing target being added.
     const more = state.links(file);
     return (
+      !more.missing &&
       [...more.dirs].every((name) => dirs.has(name)) &&
       [...more.shared].every((name) => counts(name) || extra.has(name))
     );

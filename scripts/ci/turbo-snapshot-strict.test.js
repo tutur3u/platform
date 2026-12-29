@@ -245,6 +245,16 @@ test('the audit rejects a read outside the closure, for the reader and its depen
     await run({ 'apps/app': ['packages/lib/src/index.test.ts'] }),
     ['helper', 'lib', 'other']
   );
+  // Nor would it notice a missing target of such a file being added later.
+  const helper = 'packages/lib/src/__tests__/helper.ts';
+  for (const [text, expected] of [
+    ["import '../index';", everyone],
+    ["import '../../../../scripts/later';", ['helper', 'lib', 'other']],
+    ["import '../../../later/src';", ['helper', 'lib', 'other']],
+  ]) {
+    commit({ [helper]: text });
+    assert.deepEqual(await run({ 'apps/app': [helper] }), expected, text);
+  }
   // An installed package is fixed by the lockfile; a link to a workspace is not.
   fs.mkdirSync(path.join(root, 'node_modules/@tuturuuu'), { recursive: true });
   fs.writeFileSync(path.join(root, 'node_modules/dep.d.ts'), '');
