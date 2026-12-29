@@ -22,6 +22,7 @@ import {
   missingEvidence,
 } from './compare.mjs';
 import { Device } from './device.mjs';
+import { ENTRIES, NOTICE } from './expected.mjs';
 import {
   CACHE_KEY,
   madeUpSession,
@@ -52,14 +53,7 @@ const GUEST_FILE = `${GUEST_FOLDER}/guest_documents_v1.hive`;
 /** Changes that a signed-in person made offline. */
 const CHANGES_FILE = 'app_flutter/offline_mutations_v1.hive';
 const LAUNCH_MODE = 'device-launch-mode-v1';
-const ENTRIES = { Tasks: 'Unsent-task-1230', Notes: 'Unsent-note-1230' };
 const SIGNED_IN_TITLE = 'Unsent-signed-in-note-1230';
-/** The notice must say all of this, not only be there. */
-const NOTICE = [
-  'Do not uninstall the app',
-  'Some may not be sent yet',
-  'Uninstalling deletes them',
-];
 const REQUIRED = {
   files: [GUEST_FILE, CHANGES_FILE, ...Object.values(PREFS)].map(
     (file) => `data/${file}`

@@ -1,6 +1,6 @@
 ---
 title: "Mobile Upgrade Test"
-description: "Prove on an emulator that the React Native update keeps everything the Flutter app stored."
+description: "Prove on an emulator and a simulator that the React Native update keeps everything the Flutter app stored."
 updatedAt: "2026-12-30"
 audience: developers
 ---
@@ -38,6 +38,45 @@ fenced, so nothing reaches a real server, including name lookups.
 The same jobs read the merged manifest and the backup rules out of the finished
 bundle and require cloud backup and phone transfer to be off.
 
+## Run it for iPhone
+
+**Mobile Upgrade Test iPhone**
+(`.github/workflows/mobile-upgrade-test-ios.yaml`) has no inputs. It compiles
+the Flutter app from `main` with placeholder settings and the React Native app
+from the chosen commit, then installs Flutter, React Native and a
+higher-numbered Flutter app over each other on an iPhone simulator. It checks:
+
+- Every Flutter file, setting and keychain item is identical after the install,
+  the first start, a restart and the way back. Both apps share one settings
+  file, so each setting is compared on its own.
+- React Native shows the notice about kept data on both starts.
+- The later Flutter app still shows the unsent task and note.
+- The later Flutter app opens its account app from the stored session and keeps
+  a note and a task that a signed-in person changed offline.
+- One changed byte in the simulator fails the comparison.
+
+The workflow compiles Flutter a second time with `flutter-data.dart` as its
+start file. This helper uses the app's own classes to store a made-up session,
+queue both changes, fill the cache and read everything back. The unchanged app
+opens this data before the first recording and after the way back. It then tries
+to send the changes to an address that does not exist, so its counters of failed
+attempts may change after the last comparison of files.
+
+Before it opens unsent entries, Flutter asks iOS for running downloads. If iOS
+takes more than 5 seconds to answer, the app offers **Retry**. The test taps it
+at most five times per start.
+
+The summary lists everything that ran a second time. React Native's first start
+is never repeated once the app may have been opened. A crash report of the app
+fails the test.
+
+iOS deletes the shared folder `group.com.tuturuuu.app.mobile.live` with the
+update, because the React Native app does not ask for it. Flutter keeps only
+the data of a running screen share there and clears it before the next one. Any
+other file in a shared folder fails the comparison when it is lost.
+
+No app becomes an artifact.
+
 ## Read the result
 
 Each test job keeps its recordings, comparisons, screenshots and device log in
@@ -49,14 +88,20 @@ AndroidX rewrites them on every update and they hold no user data:
 
 ## Limits
 
-- One throwaway key signs all bundles. The test does not prove that the store
+- The iPhone run does not prove the store signature or the real team. The
+  simulator runs only debug builds of Flutter, so it covers neither the release
+  build nor the released file. Its session is made up, and it does not sign in.
+  React Native starts signed out and offers no sign-out then, so signing out is
+  not covered. Unlike the emulator, the simulator is not cut off from the
+  network.
+- One throwaway key signs all Android bundles. The test does not prove that the store
   accepts the update or that the signatures match.
 - The session is made up and written into the app's storage. Flutter reads and
   keeps it, but no server ever issued it.
 - The app's screens cannot queue a change for an account without data from a
   server. The test writes that change in the format of the app's source.
 - It covers one Android version on an emulator with a software keystore. It
-  does not cover iOS, an actual phone-to-phone transfer, attachments or WebView cookies.
+  does not cover an actual phone-to-phone transfer, attachments or WebView cookies.
 - The higher-numbered Flutter build has placeholder settings and cannot be
   shipped. Follow [Urgent fix for the public Flutter app](/build/devops/mobile-store-deployment#urgent-fix-for-the-public-flutter-app)
   to release one.

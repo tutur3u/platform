@@ -26,13 +26,13 @@ function changedFile(before, after) {
   return before.sha256 === after.sha256 ? null : 'content changed';
 }
 
-export function compareRecordings(before, after) {
+export function compareRecordings(before, after, isPlatform = isPlatformFile) {
   const problems = [];
   const platform = [];
   for (const [path, file] of Object.entries(before.files)) {
     const change = changedFile(file, after.files[path]);
     if (!change) continue;
-    (isPlatformFile(path) ? platform : problems).push(`${path}: ${change}`);
+    (isPlatform(path) ? platform : problems).push(`${path}: ${change}`);
   }
   for (const [alias, hash] of Object.entries(before.keys)) {
     if (!(alias in after.keys)) problems.push(`key ${alias}: missing`);
@@ -53,13 +53,21 @@ export function compareRecordings(before, after) {
 const count = (number, thing) => `${number} ${thing}${number === 1 ? '' : 's'}`;
 
 /** Says exactly what stayed the same in a comparison without problems. */
-export function describeUnchanged(before, { platform }) {
-  const files = Object.keys(before.files).length;
-  const keys = count(Object.keys(before.keys).length, 'keystore key');
-  if (platform.length === 0) {
-    return `all ${files} Flutter files and ${keys} are identical`;
+export function describeUnchanged(
+  before,
+  { platform },
+  names = {
+    files: 'Flutter files',
+    key: 'keystore key',
+    platform: 'platform marker',
   }
-  return `${files - platform.length} of ${files} Flutter files and ${keys} are identical; ${count(platform.length, 'platform marker')} changed: ${platform.join(', ')}`;
+) {
+  const files = Object.keys(before.files).length;
+  const keys = count(Object.keys(before.keys).length, names.key);
+  if (platform.length === 0) {
+    return `all ${files} ${names.files} and ${keys} are identical`;
+  }
+  return `${files - platform.length} of ${files} ${names.files} and ${keys} are identical; ${count(platform.length, names.platform)} changed: ${platform.join(', ')}`;
 }
 
 /** What must be in the first recording for the comparison to mean anything. */

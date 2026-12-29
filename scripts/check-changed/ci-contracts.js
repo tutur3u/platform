@@ -127,6 +127,13 @@ const CONTRACT_TESTS = [
     ],
   },
   {
+    file: 'scripts/mobile-upgrade/ios/simulator.test.mjs',
+    inputs: [
+      /^\.github\/workflows\/mobile-upgrade-test-ios\.yaml$/,
+      /^scripts\/mobile-upgrade\/(?:ios\/|(?:compare|expected|flutter-state)\.mjs$)/,
+    ],
+  },
+  {
     file: 'scripts/mobile-upgrade/mobile-upgrade.test.mjs',
     inputs: [
       /^\.github\/(?:workflows\/mobile-upgrade-test\.yaml|actions\/mobile-upgrade-run\/action\.yml)$/,
