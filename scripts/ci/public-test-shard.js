@@ -38,11 +38,9 @@ function plan(kind, index, root = process.cwd()) {
     // The control workflow can qualify SHAs with the workspace-only planner.
     const shards =
       planUnitShards?.(root, 4) ?? planShards(discoverPackages(root), 4);
-    const { packages, meetCore } = shards[index];
+    const { packages, split = [], part } = shards[index];
     return {
-      targets: meetCore
-        ? [...packages, `@tuturuuu/meet-core#${meetCore}`]
-        : packages,
+      targets: [...packages, ...split.flat().map((name) => `${name}#${part}`)],
       commands: [
         {
           argv: [

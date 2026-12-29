@@ -7,6 +7,7 @@ const test = require('node:test');
 const { durations, readLog } = require('./update-test-shard-durations.js');
 
 const MEET_CORE = '@tuturuuu/meet-core';
+const UI = '@tuturuuu/ui';
 
 // A stand-in for Bun that records each command and prints one task per
 // workspace in two halves, so that unordered lanes would mix their output. A
@@ -22,8 +23,8 @@ const wait = () => new Promise((resolve) => setTimeout(resolve, 60));
   note('start');
   const limit = Date.now() + 10_000;
   const started = () => fs.readFileSync(process.env.EVENTS, 'utf8').split('"event":"start"').length - 1;
-  while (names.length && started() < 2 && Date.now() < limit) await wait();
-  for (const name of names.length ? names : ['meet-part']) {
+  while (started() < 2 && Date.now() < limit) await wait();
+  for (const name of names) {
     process.stdout.write('::group::' + name + '\\nfirst ' + name + '\\n');
     await wait();
     process.stdout.write('last ' + name + '\\n::endgroup::\\n');
@@ -45,7 +46,16 @@ function runShard(t, failing = '') {
     'disposable-redis.js',
   ])
     fs.copyFileSync(path.join(__dirname, name), path.join(scripts, name));
-  const times = { a: 90, b: 80, c: 70, d: 60, e: 20, f: 10, [MEET_CORE]: 40 };
+  const times = {
+    a: 90,
+    b: 80,
+    c: 70,
+    d: 60,
+    e: 20,
+    f: 10,
+    [MEET_CORE]: 40,
+    [UI]: 30,
+  };
   for (const name of Object.keys(times)) {
     const directory = path.join(root, 'packages', path.basename(name));
     fs.mkdirSync(directory, { recursive: true });
@@ -88,14 +98,14 @@ function runShard(t, failing = '') {
   };
 }
 
-const isMeetPart = ({ args }) => args.some((arg) => arg.startsWith('--shard='));
+const isPart = ({ args }) => args.some((arg) => arg.startsWith('--shard='));
 
-test('both lanes start together, and the Meet Core part follows the last lane', (t) => {
+test('both lanes start together, and each lane runs its split suites last', (t) => {
   const { status, plan, events, output } = runShard(t);
   assert.equal(status, 0);
   assert.equal(plan.lanes.length, 2);
   assert.deepEqual(plan.lanes.flat(), plan.packages);
-  const lanes = events.filter((event) => !isMeetPart(event));
+  const lanes = events.filter((event) => !isPart(event));
   assert.deepEqual(
     lanes.map(({ event }) => event),
     ['start', 'start', 'end', 'end']
@@ -110,14 +120,20 @@ test('both lanes start together, and the Meet Core part follows the last lane', 
     filters.sort(),
     plan.packages.map((name) => `--filter=${name}`).sort()
   );
-  assert.equal(events.filter(isMeetPart).length, 2);
-  const lastLaneEnd = events.findIndex(
-    ({ event, args }) =>
-      event === 'end' && args.includes(`--filter=${plan.lanes[1][0]}`)
-  );
-  assert.ok(events.findIndex(isMeetPart) > lastLaneEnd);
+  assert.deepEqual(plan.split, [[MEET_CORE], [UI]]);
+  assert.equal(events.filter(isPart).length, 4);
+  for (const [lane, [name]] of plan.split.entries()) {
+    const find = (wanted, workspace) =>
+      events.findIndex(
+        ({ event, args }) =>
+          event === wanted && args.includes(`--filter=${workspace}`)
+      );
+    const start = find('start', name);
+    assert.ok(events[start].args.includes('--shard=1/2'));
+    assert.ok(start > find('end', plan.lanes[lane][0]));
+  }
   // Every task is printed as one uninterrupted block.
-  assert.equal(output.length, 4 * (plan.packages.length + 1));
+  assert.equal(output.length, 4 * (plan.packages.length + 2));
   for (let line = 0; line < output.length; line += 4) {
     const name = output[line].replace('::group::', '');
     assert.deepEqual(output.slice(line, line + 4), [
@@ -130,24 +146,28 @@ test('both lanes start together, and the Meet Core part follows the last lane', 
 });
 
 test('a failure in either lane fails the shard', (t) => {
-  const { lanes } = runShard(t).plan;
-  const first = runShard(t, lanes[0][0]);
-  assert.equal(first.status, 3);
-  const last = runShard(t, lanes[1][0]);
-  assert.equal(last.status, 3);
-  assert.equal(last.events.filter(isMeetPart).length, 0);
+  const { lanes, split } = runShard(t).plan;
+  for (const lane of [0, 1]) {
+    const early = runShard(t, lanes[lane][0]);
+    assert.equal(early.status, 3);
+    // Only the other lane goes on to its split suites.
+    const parts = early.events.filter(isPart);
+    assert.equal(parts.length, 2);
+    assert.ok(parts[0].args.includes(`--filter=${split[1 - lane][0]}`));
+    assert.equal(runShard(t, split[lane][0]).status, 3);
+  }
 });
 
 test('durations come from the start of the tests to the end of the task', () => {
   const log = (end, start) =>
     [
-      '2026-01-01T00:00:00.0000000Z {"shard":0,"total":4,"packages":[]}',
       `2026-01-01T${end}.1234567Z ##[group]@test/app:test`,
       `2026-01-01T${end}.1234567Z \u001b[2m   Start at \u001b[22m ${start}`,
       `2026-01-01T${end}.1234567Z    Start at  00:00:00`,
       `2026-01-01T${end}.1234567Z ##[endgroup]`,
       `2026-01-01T${end}.1234567Z    Start at  00:00:00`,
       `2026-01-01T${end}.1234567Z ##[group]${MEET_CORE}:test`,
+      `2026-01-01T${end}.1234567Z $ vitest run "--maxWorkers=2" "--shard=1/4"`,
       `2026-01-01T${end}.1234567Z    Start at  ${start}`,
       `2026-01-01T${end}.1234567Z ##[endgroup]`,
     ].join('\n');

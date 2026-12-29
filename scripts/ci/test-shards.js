@@ -1,8 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const MEET_CORE = '@tuturuuu/meet-core';
+// The longest suites. Every shard runs its own part of their test files, half of
+// them in each lane.
+const SPLIT = [
+  ['@tuturuuu/web', '@tuturuuu/meet-core'],
+  ['@tuturuuu/ui', '@tuturuuu/tasks-ui'],
+];
 // Turbo commands that run side by side on one runner.
-const LANES = 2;
+const LANES = SPLIT.length;
 
 const EXCLUDED = new Set([
   'node_modules',
@@ -97,38 +102,35 @@ function planUnitShards(root, total) {
   const snapshot = path.join(root, 'scripts/ci/test-shard-durations.json');
   if (!fs.existsSync(snapshot)) return planShards(packages, total);
   const durations = JSON.parse(fs.readFileSync(snapshot, 'utf8'));
-  const splitMeetCore =
-    total > 1 &&
-    total < packages.length &&
-    packages.some(({ name }) => name === MEET_CORE);
-  const meetPart = splitMeetCore
-    ? (durations[MEET_CORE] ??
-        2 * packages.find(({ name }) => name === MEET_CORE).weight) / total
-    : 0;
-  const weighted = packages
-    .filter(({ name }) => !splitMeetCore || name !== MEET_CORE)
-    .map(({ name, weight }) => ({
-      name,
-      estimated: durations[name] == null,
-      weight: durations[name] ?? weight * 2,
-    }));
-  if (weighted.length < total * LANES)
-    return planShards(weighted, total).map((shard, index) =>
-      splitMeetCore ? { ...shard, meetCore: `${index + 1}/${total}` } : shard
-    );
+  const weighted = packages.map(({ name, weight }) => ({
+    name,
+    estimated: durations[name] == null,
+    weight: durations[name] ?? weight * 2,
+  }));
+  const splits = SPLIT.map((names) =>
+    weighted.filter(({ name }) => total > 1 && names.includes(name))
+  );
+  const whole = weighted.filter((pkg) => !splits.flat().includes(pkg));
+  if (whole.length < total * LANES) return planShards(weighted, total);
   // Turbo does not start long tasks first, so one could run alone at the end of
-  // a shard. Planning each runner's lanes keeps both busy until the end. The
-  // last lane of a shard also runs that shard's part of Meet Core.
-  const lanes = planLanes(weighted, total * LANES, (index) =>
-    index < total ? 0 : meetPart
+  // a shard. Planning each runner's lanes keeps both busy until the end. Each
+  // lane also runs this shard's part of its split workspaces.
+  const partWeights = splits.map(
+    (split) => split.reduce((sum, { weight }) => sum + weight, 0) / total
+  );
+  const lanes = planLanes(
+    whole,
+    total * LANES,
+    (index) => partWeights[Math.floor(index / total)]
   );
   return Array.from({ length: total }, (_, index) => {
     const own = [lanes[index], lanes[index + total]];
     return {
       packages: own.flatMap((lane) => lane.packages),
       lanes: own.map((lane) => lane.packages),
+      split: splits.map((split) => split.map(({ name }) => name)),
+      part: `${index + 1}/${total}`,
       weight: Math.round(own.reduce((sum, lane) => sum + lane.weight, 0)),
-      ...(splitMeetCore && { meetCore: `${index + 1}/${total}` }),
     };
   });
 }
@@ -160,26 +162,27 @@ function testCommand(packages, concurrency, coverage) {
   ];
 }
 
-function commandForMeetCore(shard, coverage) {
+function commandForParts(names, part, coverage) {
   return [
     'turbo:local',
     'run',
     'test',
-    `--filter=${MEET_CORE}`,
+    '--concurrency=1',
+    ...names.map((name) => `--filter=${name}`),
     '--',
     '--maxWorkers=2',
-    `--shard=${shard.meetCore}`,
+    `--shard=${part}`,
     ...(coverage
       ? [
           '--coverage',
-          `--coverage.reportsDirectory=coverage/shard-${shard.meetCore.split('/')[0]}`,
+          `--coverage.reportsDirectory=coverage/shard-${part.split('/')[0]}`,
         ]
       : []),
   ];
 }
 
 module.exports = {
-  commandForMeetCore,
+  commandForParts,
   commandForShard,
   commandsForLanes,
   discoverPackages,

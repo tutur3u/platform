@@ -4,7 +4,7 @@ const path = require('node:path');
 const { createInterface } = require('node:readline');
 const { withDisposableRedis } = require('./disposable-redis.js');
 const {
-  commandForMeetCore,
+  commandForParts,
   commandForShard,
   commandsForLanes,
   planUnitShards,
@@ -92,18 +92,17 @@ if (mode !== '--plan') {
       });
     });
   withDisposableRedis({
-    packages: shard.packages,
+    packages: [...shard.packages, ...(shard.split ?? []).flat()],
     run: async (env, signal) => {
-      const meetCore = (result, lane) =>
-        result !== 0 || !shard.meetCore
-          ? result
-          : run(commandForMeetCore(shard, coverage), env, signal, lane);
-      if (!shard.lanes) return meetCore(await run(args, env, signal), false);
+      if (!shard.lanes) return run(args, env, signal);
       // Wait for both lanes even if one cannot start: they share Redis.
       const results = await Promise.allSettled(
-        commandsForLanes(shard, coverage).map(async (command, lane, all) => {
+        commandsForLanes(shard, coverage).map(async (command, lane) => {
           const result = await run(command, env, signal, true);
-          return lane === all.length - 1 ? meetCore(result, true) : result;
+          const names = shard.split[lane];
+          if (result !== 0 || !names.length) return result;
+          const parts = commandForParts(names, shard.part, coverage);
+          return run(parts, env, signal, true);
         })
       );
       const broken = results.find(({ status }) => status === 'rejected');

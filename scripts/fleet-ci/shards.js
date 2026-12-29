@@ -36,7 +36,11 @@ function rootScriptCommand(index, total) {
 function unitShardsNeedingRedis(root = path.resolve(__dirname, '../..')) {
   return new Set(
     planUnitShards(root, UNIT_SHARDS).flatMap((shard, index) =>
-      shard.packages.includes('@tuturuuu/web') ? [index] : []
+      [...shard.packages, ...(shard.split ?? []).flat()].includes(
+        '@tuturuuu/web'
+      )
+        ? [index]
+        : []
     )
   );
 }

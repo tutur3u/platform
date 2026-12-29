@@ -44,6 +44,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ needs.plan.result != 'success' && 'true' || (needs.plan.outputs.run == 'false' && 'false') || steps.classify.outputs.code }}
+      test_shards: ${{ steps.machines.outputs.shards }}
+      test_shard_count: ${{ steps.machines.outputs.count }}
     steps:
       - name: Checkout change classifier and complete history
         id: initial_checkout
@@ -91,6 +93,19 @@ jobs:
       - name: Classify complete PR diff; pushes always retain tests
         id: classify
         run: node scripts/ci/test-docs-only-gate.js
+
+      # The only setting for the number of unit test runners.
+      - name: List unit test shards
+        id: machines
+        shell: bash
+        env:
+          MACHINES: '4'
+        run: |
+          set -euo pipefail
+          [[ "$MACHINES" =~ ^[1-9]$ ]] || exit 1
+          shards=$(seq -s, 0 $((MACHINES - 1)))
+          echo "shards=[${shards%,}]" >> "$GITHUB_OUTPUT"
+          echo "count=$MACHINES" >> "$GITHUB_OUTPUT"
 
   check-ci:
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
@@ -369,7 +384,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: ${{ fromJSON(needs.changes.outputs.test_shards) }}
 
     env:
       # Pull request and merge queue tests use local fixtures; merge_group runs
@@ -430,7 +445,7 @@ jobs:
         # otherwise-fast mocked unit tests during repository-wide test runs.
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
-          command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage
+          command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} ${{ needs.changes.outputs.test_shard_count }} --coverage
 
       - name: Save Turbo task snapshot
         if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''
@@ -465,7 +480,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: ${{ fromJSON(needs.changes.outputs.test_shards) }}
 
     env:
       # Pull request tests use local fixtures and no credentials.
@@ -554,7 +569,7 @@ jobs:
         # otherwise-fast mocked unit tests during repository-wide test runs.
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
-          command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage
+          command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} ${{ needs.changes.outputs.test_shard_count }} --coverage
 
       - name: Save Turbo task snapshot
         if: vars.TURBO_PILOT_PUBLIC_KEY == '' && vars.TURBO_SNAPSHOT_PUBLIC_KEY != ''

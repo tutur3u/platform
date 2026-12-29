@@ -66,12 +66,15 @@ test('one coverage-enabled shard command owns both signals without retry', () =>
   assert.equal(commands[0], commands[1]);
   assert.match(
     commands[0],
-    /^node scripts\/ci\/run-test-shard\.js .* 4 --coverage$/
+    /^node scripts\/ci\/run-test-shard\.js \$\{\{ matrix\.shard \}\} \$\{\{ needs\.changes\.outputs\.test_shard_count \}\} --coverage$/
   );
   const shards = producer.jobs['test-shards'];
   assert.equal(shards['timeout-minutes'], 30);
   assert.equal(shards.strategy['fail-fast'], false);
-  assert.deepEqual(shards.strategy.matrix.shard, [0, 1, 2, 3]);
+  assert.equal(
+    shards.strategy.matrix.shard,
+    '${{ fromJSON(needs.changes.outputs.test_shards) }}'
+  );
   assert.deepEqual(Object.keys(shards.env).sort(), [
     'NEXT_PUBLIC_PROXY_API_KEY',
     'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',

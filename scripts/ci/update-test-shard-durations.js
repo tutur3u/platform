@@ -17,30 +17,27 @@ function median(values) {
 // line is the end. Vitest names the start in UTC without a date.
 function readLog(text) {
   const found = new Map();
-  let total = 1;
   let task;
   for (const raw of text.split('\n')) {
     const line = raw.replace(/\u001b\[[0-9;]*m/g, '');
-    const plan = /\{"shard":\d+,"total":(\d+),/.exec(line);
-    if (plan) total = Number(plan[1]);
     const group =
       /^\d{4}-\d\d-\d\dT(\d\d):(\d\d):(\d\d)\S* ##\[group\](\S+):test$/.exec(
         line.trimEnd()
       );
     if (group) {
       const [, h, m, s, name] = group;
-      task = { name, end: h * 3600 + m * 60 + Number(s) };
+      task = { name, end: h * 3600 + m * 60 + Number(s), parts: 1 };
       continue;
     }
     if (line.includes('##[endgroup]')) task = undefined;
+    // Each shard runs one part of a split workspace: count the whole suite.
+    const part = /--shard=\d+\/(\d+)/.exec(line);
+    if (task && part) task.parts = Number(part[1]);
     const start = /\sStart at\s+(\d\d):(\d\d):(\d\d)\s*$/.exec(line);
     if (!task || !start || found.has(task.name)) continue;
     const began = start[1] * 3600 + start[2] * 60 + Number(start[3]);
-    found.set(task.name, (task.end - began + day) % day);
+    found.set(task.name, ((task.end - began + day) % day) * task.parts);
   }
-  // Every shard runs its own part of Meet Core.
-  const meet = '@tuturuuu/meet-core';
-  if (found.has(meet)) found.set(meet, found.get(meet) * total);
   return found;
 }
 

@@ -36,8 +36,9 @@ unexpectedly skipped shard fails the gate. Flutter's native `--total-shards=8`
 and zero-based `--shard-index` partition all test files, with two processes per
 runner. Format, static analysis and Bloc lint run once in the analysis job.
 
-TypeScript unit tests and coverage each use four workspace shards. The planner
-in `scripts/ci/test-shards.js` assigns every workspace with a `test` script
+TypeScript unit tests with coverage use four runners, one shard each. The number
+has one setting: `MACHINES` in the `changes` job of `turbo-unit-tests.yaml`. The
+planner in `scripts/ci/test-shards.js` assigns every workspace with a `test` script
 (except the paused TanStack app) exactly once, putting longer suites first and
 balancing by the seconds in `scripts/ci/test-shard-durations.json`. Times only
 guide scheduling: each workspace still runs its complete configured Vitest
@@ -47,11 +48,23 @@ workspaces join automatically with an estimate from their test-file count.
 Each runner works through two planned lanes side by side. A lane is one Turbo
 command that runs its workspaces one after the other, with two Vitest workers.
 Turbo does not start long tasks first, so a single two-task command can leave
-one long suite running alone at the end. The second lane also runs the shard's
-part of Meet Core. A failure in one lane fails the shard after the other lane
-finishes.
+one long suite running alone at the end. A failure in one lane fails the shard
+after the other lane finishes.
 
-Refresh the times from the job logs of all four shards of a few recent
+Web, Meet Core, UI and Tasks UI are the longest suites. Every shard runs its own
+part of their test files with Vitest's `--shard`, after the whole workspaces of
+the lane. Web fills most of a runner by itself, so a runner that carries all of
+Web is slower than its stored time suggests.
+
+Before raising `MACHINES`, extend the places that know exactly four shards:
+
+- `scripts/ci/release-relevant-ci.mjs` and
+  `scripts/ci/check-completed-validation.js`, which require shards 0 to 3 by name
+- `scripts/ci/public-test-shard.js` and `scripts/fleet-ci/shards.js`
+- the signed Turbo snapshot families `unit-tests-0` to `unit-tests-3` in
+  `turbo-unit-tests.yaml` and `scripts/ci/turbo-snapshot.js`
+
+Refresh the times from the job logs of all shards of a few recent
 successful main runs:
 
 ```bash

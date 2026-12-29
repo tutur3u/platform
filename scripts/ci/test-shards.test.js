@@ -8,7 +8,7 @@ const { execFileSync } = require('node:child_process');
 const { runWorkflowGate } = require('./workflow-gate-test-helper');
 const {
   commandForShard,
-  commandForMeetCore,
+  commandForParts,
   commandsForLanes,
   discoverPackages,
   planShards,
@@ -33,17 +33,21 @@ test('every enabled workspace runs exactly once, with identical unit and coverag
   const packages = discoverPackages(root);
   const plan = planUnitShards(root, 4);
   const assigned = plan.flatMap((shard) => shard.packages);
-  assert.equal(new Set(assigned).size, packages.length - 1);
+  const split = [
+    ['@tuturuuu/web', '@tuturuuu/meet-core'],
+    ['@tuturuuu/ui', '@tuturuuu/tasks-ui'],
+  ];
+  assert.equal(new Set(assigned).size, assigned.length);
   assert.deepEqual(
     [...assigned].sort(),
     packages
       .map((pkg) => pkg.name)
-      .filter((name) => name !== '@tuturuuu/meet-core')
+      .filter((name) => !split.flat().includes(name))
       .sort()
   );
   assert.ok(!assigned.includes('@tuturuuu/tanstack-web'));
   assert.deepEqual(
-    plan.map(({ meetCore }) => meetCore),
+    plan.map(({ part }) => part),
     ['1/4', '2/4', '3/4', '4/4']
   );
   for (let index = 0; index < 4; index++) {
@@ -69,11 +73,21 @@ test('every enabled workspace runs exactly once, with identical unit and coverag
       assert.ok(command.includes('--maxWorkers=2'));
       assert.equal(command.at(-1), '--coverage');
     }
-    const meet = commandForMeetCore(plan[index], true);
-    assert.ok(meet.includes(`--shard=${index + 1}/4`));
-    assert.ok(
-      meet.includes(`--coverage.reportsDirectory=coverage/shard-${index + 1}`)
+    assert.deepEqual(
+      plan[index].split.map((names) => [...names].sort()),
+      split.map((names) => [...names].sort())
     );
+    for (const names of plan[index].split) {
+      const parts = commandForParts(names, plan[index].part, true);
+      for (const name of names) assert.ok(parts.includes(`--filter=${name}`));
+      assert.ok(parts.includes('--concurrency=1'));
+      assert.ok(parts.includes(`--shard=${index + 1}/4`));
+      assert.ok(
+        parts.includes(
+          `--coverage.reportsDirectory=coverage/shard-${index + 1}`
+        )
+      );
+    }
   }
 });
 
@@ -180,7 +194,10 @@ test('all matrix failures propagate through stable required check names', () => 
         shards.map((_, index) => index)
       );
     } else {
-      assert.deepEqual(shards, [0, 1, 2, 3]);
+      assert.equal(
+        shards,
+        '${{ fromJSON(needs.changes.outputs.test_shards) }}'
+      );
     }
     const check = job.steps.find(
       (step) =>
@@ -233,6 +250,59 @@ test('all matrix failures propagate through stable required check names', () => 
       /github\.event_name == 'push'/
     );
   }
+});
+
+test('one setting decides how many runners share the unit tests', (t) => {
+  const { jobs } = readWorkflow('turbo-unit-tests.yaml');
+  assert.equal(
+    jobs.changes.outputs.test_shards,
+    '${{ steps.machines.outputs.shards }}'
+  );
+  // A rerun of single shards must keep the count of the whole matrix.
+  assert.equal(
+    jobs.changes.outputs.test_shard_count,
+    '${{ steps.machines.outputs.count }}'
+  );
+  const step = jobs.changes.steps.find(({ id }) => id === 'machines');
+  for (const id of ['test-shards', 'test-shards-pr']) {
+    assert.ok(jobs[id].needs.includes('changes'));
+    assert.equal(
+      jobs[id].strategy.matrix.shard,
+      '${{ fromJSON(needs.changes.outputs.test_shards) }}'
+    );
+    assert.equal(
+      jobs[id].steps.find(({ name }) => name === 'Test').with.command,
+      'node scripts/ci/run-test-shard.js ${{ matrix.shard }} ${{ needs.changes.outputs.test_shard_count }} --coverage'
+    );
+  }
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'test-machines-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const output = path.join(directory, 'output');
+  const list = (machines) => {
+    fs.writeFileSync(output, '');
+    execFileSync('bash', ['-c', step.run], {
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_OUTPUT: output,
+        MACHINES: machines,
+      },
+      stdio: 'pipe',
+    });
+    return fs.readFileSync(output, 'utf8');
+  };
+  assert.equal(
+    list(step.env.MACHINES),
+    `shards=${JSON.stringify([...Array(Number(step.env.MACHINES)).keys()])}\ncount=${step.env.MACHINES}\n`
+  );
+  assert.equal(
+    planUnitShards(root, Number(step.env.MACHINES)).length,
+    Number(step.env.MACHINES)
+  );
+  assert.equal(list('1'), 'shards=[0]\ncount=1\n');
+  assert.equal(list('4'), 'shards=[0,1,2,3]\ncount=4\n');
+  assert.equal(list('8'), 'shards=[0,1,2,3,4,5,6,7]\ncount=8\n');
+  for (const invalid of ['', '0', '10', '4; exit 0', '1.5'])
+    assert.throws(() => list(invalid));
 });
 
 test('coverage is uploaded only after all complete workspace artifacts are collected', () => {
