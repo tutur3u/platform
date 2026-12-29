@@ -68,3 +68,23 @@ it('isolates ambient server components when the app marker is present', async ()
     })
   );
 });
+
+it.each(['Bearer', 'bearer', 'BEARER'])(
+  'uses the %s token beside an unfenced provider session cookie',
+  async (scheme) => {
+    await createClient({
+      headers: new Headers({
+        cookie: 'sb-fixture-auth-token=fixture-cookie',
+        authorization: `${scheme} fixture-provider-token`,
+      }),
+    });
+    expect(createServerClient).not.toHaveBeenCalled();
+    expect(createBrowserClient).toHaveBeenCalledWith(
+      'https://fixture.supabase.co',
+      'fixture-publishable',
+      expect.objectContaining({
+        global: { headers: { Authorization: 'Bearer fixture-provider-token' } },
+      })
+    );
+  }
+);
