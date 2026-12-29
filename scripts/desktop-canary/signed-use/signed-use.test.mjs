@@ -23,6 +23,16 @@ import {
 } from './offline.mjs';
 import { judge, ROUNDS, wordOfJob } from './words.mjs';
 
+// See the README: also with stand-ins, never where a person works.
+const hostedOnly = {
+  skip:
+    process.env.GITHUB_ACTIONS === 'true' &&
+    process.env.RUNNER_ENVIRONMENT === 'github-hosted' &&
+    process.platform === 'darwin'
+      ? false
+      : 'Hosted Macs only',
+};
+
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const workflow = read(
   '../../../.github/workflows/desktop-canary-signed-use.yaml'
@@ -295,30 +305,34 @@ async function returns(t, { seconds, isAsked, isOld, found }) {
   };
 }
 
-test('the network comes back only after the app, by itself or when it may', async (t) => {
-  const [asked, alone, old, stuck] = await Promise.all([
-    returns(t, { seconds: 60, isAsked: true, found: 0 }),
-    returns(t, { seconds: 3, found: 2 }),
-    // A word of an earlier time does not count.
-    returns(t, { seconds: 3, isOld: true, found: 0 }),
-    returns(t, { seconds: 1, found: 99 }),
-  ]);
-  assert.ok(asked.seconds < 30);
-  assert.ok(alone.seconds >= 3 && old.seconds >= 3);
-  assert.deepEqual(
-    [asked, alone, old, stuck].map(({ tries }) => tries),
-    [1, 3, 1, 10]
-  );
-  const usual = wayBack({ endApp: 'false', enable: 'false' });
-  assert.ok(usual.includes(`-lt ${OFF_SECONDS} ]`));
-});
+test(
+  'the network comes back only after the app, by itself or when it may',
+  hostedOnly,
+  async (t) => {
+    const [asked, alone, old, stuck] = await Promise.all([
+      returns(t, { seconds: 60, isAsked: true, found: 0 }),
+      returns(t, { seconds: 3, found: 2 }),
+      // A word of an earlier time does not count.
+      returns(t, { seconds: 3, isOld: true, found: 0 }),
+      returns(t, { seconds: 1, found: 99 }),
+    ]);
+    assert.ok(asked.seconds < 30);
+    assert.ok(alone.seconds >= 3 && old.seconds >= 3);
+    assert.deepEqual(
+      [asked, alone, old, stuck].map(({ tries }) => tries),
+      [1, 3, 1, 10]
+    );
+    const usual = wayBack({ endApp: 'false', enable: 'false' });
+    assert.ok(usual.includes(`-lt ${OFF_SECONDS} ]`));
+  }
+);
 
 // Two words for programs that end others by name. These patterns don't match
 // themselves, so this file can be looked at as well.
 const BY_NAME = /\bp[k]ill\b|\bkill[a]ll\b/u;
 const GUARD = /RUNNER_ENVIRONMENT !== 'github-hosted'/u;
 
-test('nothing ends programs by name outside of a hosted Mac', () => {
+test('only listed scripts for hosted Macs have a command that ends programs by name', () => {
   const scripts = new URL('../../', import.meta.url);
   const found = readdirSync(scripts)
     .filter((name) => /^desktop-/u.test(name))
@@ -348,30 +362,34 @@ test('nothing ends programs by name outside of a hosted Mac', () => {
   }
 });
 
-test('the commands of a hosted Mac do not load anywhere else', () => {
-  const hosted = {
-    GITHUB_ACTIONS: 'true',
-    RUNNER_ENVIRONMENT: 'github-hosted',
-  };
-  const person = [
-    {},
-    { GITHUB_ACTIONS: 'true' },
-    { RUNNER_ENVIRONMENT: 'github-hosted' },
-    { ...hosted, RUNNER_ENVIRONMENT: 'self-hosted' },
-  ];
-  for (const path of ['./mac.mjs', '../../desktop-stable/address.mjs'])
-    for (const env of person) {
-      const { href } = new URL(path, import.meta.url);
-      const code = `await import(${JSON.stringify(href)})`;
-      const { status, stderr } = spawnSync(
-        process.execPath,
-        ['--input-type=module', '-e', code],
-        { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ...env } }
-      );
-      assert.equal(status, 1);
-      assert.match(stderr, /Error: Hosted Macs only/u);
-    }
-});
+test(
+  'the commands of a hosted Mac do not load anywhere else',
+  hostedOnly,
+  () => {
+    const hosted = {
+      GITHUB_ACTIONS: 'true',
+      RUNNER_ENVIRONMENT: 'github-hosted',
+    };
+    const person = [
+      {},
+      { GITHUB_ACTIONS: 'true' },
+      { RUNNER_ENVIRONMENT: 'github-hosted' },
+      { ...hosted, RUNNER_ENVIRONMENT: 'self-hosted' },
+    ];
+    for (const path of ['./mac.mjs', '../../desktop-stable/address.mjs'])
+      for (const env of person) {
+        const { href } = new URL(path, import.meta.url);
+        const code = `await import(${JSON.stringify(href)})`;
+        const { status, stderr } = spawnSync(
+          process.execPath,
+          ['--input-type=module', '-e', code],
+          { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ...env } }
+        );
+        assert.equal(status, 1);
+        assert.match(stderr, /Error: Hosted Macs only/u);
+      }
+  }
+);
 
 test('without a network needs three proofs that agree, and enough time', () => {
   // As netstat of macOS 26 writes them.
