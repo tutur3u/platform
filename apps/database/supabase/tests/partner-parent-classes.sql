@@ -215,7 +215,7 @@ select throws_ok(format('select private.staff_parent_portal_revoke_release(''eas
 from denied_cases;
 select throws_ok(format('select private.staff_parent_portal_undo_release(''easy'',%L,%L,%L,%L,%L)',
   pg_temp.pid(10),family,release,pg_temp.pid(7),pg_temp.pid(999)),
-  'P0002','parent_portal_release_unavailable','stale undo '||label) from denied_cases;
+  '42501','parent_portal_undo_unconfirmed','stale undo '||label) from denied_cases;
 select throws_ok(format('select private.staff_parent_portal_comment(''easy'',%L,%L,%L,''metric'',%L,''hidden'')',
   pg_temp.pid(10),family,pg_temp.pid(7),pg_temp.pid(72)),
   'P0002','parent_portal_family_unavailable','comment '||label) from denied_cases;
@@ -418,6 +418,26 @@ select is((select item -> 'seen' from pg_temp.items(50, 31) where n = 60), 'true
 
 create temp table receipt on commit drop as select id, publication_version from private.parent_portal_releases
   where verification_id = pg_temp.fam(31) and report_id = pg_temp.pid(60);
+savepoint legacy_manager;
+insert into public.workspace_members(ws_id,user_id,type)
+values (pg_temp.pid(10),pg_temp.pid(7),'MEMBER') on conflict do nothing;
+insert into public.workspace_default_permissions(ws_id,permission,enabled,member_type) values
+  (pg_temp.pid(10),'manage_users',true,'MEMBER'),
+  (pg_temp.pid(10),'view_users_private_info',true,'MEMBER'),
+  (pg_temp.pid(10),'view_user_groups_reports',true,'MEMBER'),
+  (pg_temp.pid(10),'send_user_group_report_emails',false,'MEMBER')
+on conflict (ws_id,permission,member_type) do update set enabled=excluded.enabled;
+update private.parent_portal_releases set published_by=pg_temp.pid(7) where id in (select id from receipt);
+select ok(public.has_workspace_permission(pg_temp.pid(10),pg_temp.pid(7),'manage_users')
+  and public.has_workspace_permission(pg_temp.pid(10),pg_temp.pid(7),'view_users_private_info')
+  and not public.has_workspace_permission(pg_temp.pid(10),pg_temp.pid(7),'send_user_group_report_emails'),
+  'legacy manager retains both manager rights but has lost delivery rights');
+select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
+  id,pg_temp.pid(7),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
+  '42501','parent_portal_undo_unconfirmed','the old website must count this refused receipt as failed');
+select ok(exists(select from private.parent_portal_releases where report_id=pg_temp.pid(60) and revoked_at is null),
+  'a refusal leaves the active report untouched');
+rollback to savepoint legacy_manager;
 update private.parent_portal_releases set published_by = published_by where id in (select id from receipt);
 select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
   id,pg_temp.pid(1),publication_version) from receipt$$,'PT409',null,'undo rejects a later publication');
@@ -425,7 +445,7 @@ select ok(not has_function_privilege(r::name,'private.staff_parent_portal_undo_r
   'execute'),r || ' cannot undo') from (values ('anon'),('authenticated')) roles(r);
 select throws_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
   id,pg_temp.pid(2),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
-  'P0002','parent_portal_release_unavailable','another actor cannot undo');
+  '42501','parent_portal_undo_unconfirmed','another actor cannot undo');
 select lives_ok($$select private.staff_parent_portal_undo_release('easy',pg_temp.pid(10),pg_temp.fam(31),
   id,pg_temp.pid(1),publication_version) from private.parent_portal_releases where report_id=pg_temp.pid(60)$$,
   'the current receipt withdraws the report');

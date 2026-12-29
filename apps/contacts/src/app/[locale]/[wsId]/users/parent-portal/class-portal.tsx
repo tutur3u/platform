@@ -220,7 +220,8 @@ export function ClassPortal({
       setOutcome(null);
       toast.success(t('by_class.undone'));
     },
-    onError: () => toast.error(t('action_failed')),
+    onError: (_, { added }) =>
+      toast.error(t('by_class.undo_failed', { count: added.length })),
     onSettled: refresh,
   });
   const verify = useMutation({

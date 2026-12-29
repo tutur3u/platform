@@ -178,6 +178,26 @@ async function openMath() {
 }
 
 describe('the parent portal by class', () => {
+  it('keeps the receipt when withdrawal cannot be confirmed', async () => {
+    const answer = mocks.json.getMockImplementation();
+    mocks.json.mockImplementation(async (path, init) => {
+      if (path === `${portal}/withdraw`) return { failed: 1 };
+      return answer?.(path, init);
+    });
+    renderWithClient(
+      <ClassPortal canManage onMessage={onMessage} wsId={wsId} />
+    );
+    await screen.findByText(count('ready_to_send', { count: 4, parents: 3 }));
+    press('by_class.send_all');
+    await screen.findByText(/"name":"Kim"/u);
+    press(nested('send_items', { count: 4 }));
+    await screen.findByText(count('result', { count: 4, parents: 3 }));
+    press('by_class.undo');
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
+    expect(screen.getByText('by_class.undo')).toBeTruthy();
+    expect(mocks.toastSuccess).not.toHaveBeenCalledWith('by_class.undone');
+  });
+
   it('sends everything waiting in every class at once, then takes it back', async () => {
     renderWithClient(
       <ClassPortal canManage onMessage={onMessage} wsId={wsId} />

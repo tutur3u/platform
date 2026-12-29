@@ -320,7 +320,7 @@ describe('the parent portal by class', () => {
     expect(deps.rpc).not.toHaveBeenCalled();
   });
 
-  it('withdraws many items, treating one already gone as done', async () => {
+  it('counts every unconfirmed undo after a successful access check', async () => {
     allow(...required, ...kinds, 'send_user_group_report_emails');
     deps.rpc.mockImplementation(async (fn, args) => ({
       data: fn === 'staff_parent_portal_within' ? true : null,
@@ -337,7 +337,7 @@ describe('the parent portal by class', () => {
       version: uuid(35),
     }));
     const response = await call({ type: 'withdraw' }, { releases });
-    expect(await response.json()).toEqual({ failed: 1 });
+    expect(await response.json()).toEqual({ failed: 2 });
     expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_undo_release', {
       ...base,
       p_verification_id: uuid(10),
@@ -347,7 +347,7 @@ describe('the parent portal by class', () => {
     });
     expect(
       (await call({ type: 'withdraw' }, { releases: releases.slice(2) })).status
-    ).toBe(503);
+    ).toBe(403);
   });
 
   describe('for staff who send reports but do not manage parents', () => {

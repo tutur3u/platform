@@ -847,7 +847,7 @@ begin
   if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
       jsonb_build_array(jsonb_build_object('releaseId',p_release_id,
         'allowedKinds',array['report','daily','attempt','metric','invoice'])),null,p_actor) then
-    raise exception 'parent_portal_release_unavailable' using errcode = 'P0002';
+    raise exception 'parent_portal_undo_unconfirmed' using errcode = '42501';
   end if;
   perform 1 from private.parent_portal_releases r where r.id = p_release_id
     and r.verification_id = p_verification_id and r.publication_version = p_version
@@ -856,6 +856,9 @@ begin
     raise exception 'parent_portal_preview_stale' using errcode = 'PT409';
   end if;
   perform private.staff_parent_portal_revoke_release(p_partner,p_ws_id,p_verification_id,p_release_id,p_actor);
+exception when no_data_found then
+  -- Older websites treat P0002 as a confirmed undo, even on a lost assignment.
+  raise exception 'parent_portal_undo_unconfirmed' using errcode = '42501';
 end;
 $$;
 revoke all on function private.staff_parent_portal_undo_release(text,uuid,uuid,uuid,uuid,uuid)

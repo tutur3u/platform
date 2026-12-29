@@ -4357,7 +4357,7 @@
       "hide_held": "Ẩn",
       "undo": "Thu hồi lần gửi này",
       "undone": "Đã thu hồi. Phụ huynh không còn thấy các mục này.",
-      "undo_failed": "{count, plural, other {Chưa thu hồi được # mục. Hãy thử lại.}}",
+      "undo_failed": "{count, plural, other {Chưa thể xác nhận việc thu hồi # mục. Vui lòng kiểm tra trạng thái.}}",
       "verify_title": "{parent} có đúng là phụ huynh của {child} không?",
       "verify_hint": "Chưa có gì được gửi cho đến khi bạn bấm gửi.",
       "verify_yes": "Đúng, xác minh",

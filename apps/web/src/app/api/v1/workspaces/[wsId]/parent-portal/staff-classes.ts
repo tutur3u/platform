@@ -349,8 +349,8 @@ export async function handleStaffClasses(
             p_release_id: releaseId,
             p_actor: user.id,
           });
-          // Already withdrawn is what was asked for.
-          return error && error.code !== 'P0002' ? error : null;
+          // An inaccessible receipt does not confirm that the item was withdrawn.
+          return error ? { code: '42501' } : null;
         }
       );
       const failed = errors.filter((error) => error !== null);

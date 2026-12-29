@@ -4357,7 +4357,7 @@
       "hide_held": "Hide",
       "undo": "Take back this send",
       "undone": "Taken back. Parents no longer see it.",
-      "undo_failed": "{count, plural, one {1 item could not be withdrawn. Try again.} other {# items could not be withdrawn. Try again.}}",
+      "undo_failed": "{count, plural, one {We couldn’t confirm the withdrawal of 1 item. Check its status.} other {We couldn’t confirm the withdrawal of # items. Check their status.}}",
       "verify_title": "Is {parent} the parent of {child}?",
       "verify_hint": "Nothing is sent until you choose to send it.",
       "verify_yes": "Yes, verify",
