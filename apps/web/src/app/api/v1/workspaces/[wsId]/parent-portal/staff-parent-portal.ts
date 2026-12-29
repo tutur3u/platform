@@ -543,7 +543,7 @@ export async function handleStaffParentPortal(
       });
     }
     case 'records': {
-      if (!canSeeReports) return reply({ error: 'forbidden' }, 403);
+      if (!access.canShare.report) return reply({ error: 'forbidden' }, 403);
       const reportId = id.safeParse(action.reportId);
       if (!reportId.success) return reply({ error: 'not_found' }, 404);
       const rpc = await rpcFactory();
@@ -553,6 +553,7 @@ export async function handleStaffParentPortal(
       const { data, error } = await rpc('staff_parent_portal_report_records', {
         ...base,
         p_verification_id: verificationId?.data,
+        p_actor: user.id,
         p_report_id: reportId.data,
         p_include_scores: canSeeScores,
         p_include_posts: canSeePosts,
@@ -564,7 +565,7 @@ export async function handleStaffParentPortal(
       return parsed.success ? reply(parsed.data) : fail(null);
     }
     case 'daily': {
-      if (!canSee.daily) return reply({ error: 'forbidden' }, 403);
+      if (!access.canShare.daily) return reply({ error: 'forbidden' }, 403);
       const postId = id.safeParse(action.postId);
       if (!postId.success) return reply({ error: 'not_found' }, 404);
       const rpc = await rpcFactory();
@@ -574,6 +575,8 @@ export async function handleStaffParentPortal(
       const { data, error } = await rpc('staff_parent_portal_daily', {
         ...base,
         p_verification_id: verificationId?.data,
+        p_actor: user.id,
+        p_group_ids: await access.groupIds(),
         p_post_id: postId.data,
       });
       if (error) return fail(error);

@@ -20734,6 +20734,7 @@ export type Database = {
       };
       parent_portal_partners: {
         Row: {
+          daily_enabled: boolean;
           enabled: boolean;
           partner: string;
           push_enabled: boolean;
@@ -20742,6 +20743,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          daily_enabled?: boolean;
           enabled?: boolean;
           partner: string;
           push_enabled?: boolean;
@@ -20749,6 +20751,7 @@ export type Database = {
           ws_id: string;
         };
         Update: {
+          daily_enabled?: boolean;
           enabled?: boolean;
           partner?: string;
           push_enabled?: boolean;
@@ -37569,6 +37572,17 @@ export type Database = {
           group_id: string;
         }[];
       };
+      parent_portal_daily: {
+        Args: { p_contact_id: string; p_post_id: string };
+        Returns: Json;
+      };
+      parent_portal_daily_block: {
+        Args: {
+          p_check: Database['public']['Enums']['approval_status'];
+          p_post: Database['public']['Enums']['approval_status'];
+        };
+        Returns: string;
+      };
       parent_portal_deliver_message: {
         Args: {
           p_announcement_id: string;
@@ -37682,6 +37696,13 @@ export type Database = {
         Args: { p_records: Json };
         Returns: string;
       };
+      parent_portal_report_block: {
+        Args: {
+          p_approval: Database['public']['Enums']['approval_status'];
+          p_generation: string;
+        };
+        Returns: string;
+      };
       parent_portal_report_period: {
         Args: { p_report_id: string };
         Returns: {
@@ -37693,6 +37714,15 @@ export type Database = {
       parent_portal_review_digest: {
         Args: { p_digest: string; p_verified: string; p_version: string };
         Returns: string;
+      };
+      parent_portal_staff_groups: {
+        Args: {
+          p_actor: string;
+          p_kinds: string[];
+          p_requested: string[];
+          p_ws_id: string;
+        };
+        Returns: string[];
       };
       parent_portal_time_zone: { Args: { p_zone: string }; Returns: string };
       parent_portal_visible_notices: {
@@ -39640,6 +39670,7 @@ export type Database = {
       };
       staff_parent_portal_class: {
         Args: {
+          p_actor?: string;
           p_group_id: string;
           p_group_ids?: string[];
           p_include_attendance?: boolean;
@@ -39671,6 +39702,8 @@ export type Database = {
       };
       staff_parent_portal_daily: {
         Args: {
+          p_actor: string;
+          p_group_ids: string[];
           p_partner: string;
           p_post_id: string;
           p_verification_id: string;
@@ -39845,6 +39878,7 @@ export type Database = {
       };
       staff_parent_portal_report_records: {
         Args: {
+          p_actor?: string;
           p_group_ids?: string[];
           p_include_attendance: boolean;
           p_include_posts: boolean;
@@ -39927,6 +39961,7 @@ export type Database = {
       };
       staff_parent_portal_targets: {
         Args: {
+          p_actor: string;
           p_group_ids?: string[];
           p_include_attendance?: boolean;
           p_include_posts?: boolean;
@@ -39964,6 +39999,16 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: undefined;
+      };
+      staff_parent_portal_within: {
+        Args: {
+          p_group_ids: string[];
+          p_items: Json;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: boolean;
       };
       start_meet_form_upload: { Args: { p_upload: Json }; Returns: Json };
       start_meet_transcript_purge_run: {

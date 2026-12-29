@@ -227,6 +227,7 @@ export async function handleStaffClasses(
         p_include_posts: canSeePosts,
         p_include_attendance: canSeeAttendance,
         p_include_daily: canSee.daily,
+        p_actor: user.id,
         p_group_ids: groupIds,
       });
       if (error) return fail(error);

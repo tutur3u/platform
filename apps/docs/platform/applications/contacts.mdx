@@ -151,8 +151,9 @@ button never sends an email, and an email never shares a report in the app.
   requests. Check the existing website against the upgraded database. Then
   release the website, `cron-control`, Contacts and the app. Keep
   `CONTACTS_EDUCATION_EXTRAS` off until the migrations are applied.
-  An app version without the switch ignores daily reports
-  and their notifications.
+  Daily delivery also requires the partner's separate `daily_enabled` setting.
+  Leave it off until the website, push worker and phone can read daily notices.
+  Older readers can reject the entire feed if it contains a daily notice.
 - **Exceptions:** only the React Native parent app shows daily reports.
   `CONTACTS_EDUCATION_EXTRAS` hides the button and keeps the parent portal page
   for managers while it is off.

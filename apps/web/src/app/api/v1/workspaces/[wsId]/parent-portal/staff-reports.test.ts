@@ -130,6 +130,7 @@ describe('sharing from the reports page', () => {
       p_partner: 'easy',
       p_ws_id: uuid(1),
       p_items: [item(9)],
+      p_actor: staff.id,
       p_group_ids: [uuid(3)],
       p_include_posts: false,
       p_include_attendance: false,

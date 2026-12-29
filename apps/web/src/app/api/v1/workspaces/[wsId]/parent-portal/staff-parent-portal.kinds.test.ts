@@ -293,7 +293,7 @@ describe('staff parent portal class records', () => {
   });
 
   it('previews records only as far as the staff member may see', async () => {
-    allow(...base, reports, posts);
+    allow(...base, reports, posts, sendReports);
     deps.rpc.mockResolvedValue({ data: saved, error: null });
     const res = await call(records);
     expect(res.status).toBe(200);
@@ -304,6 +304,7 @@ describe('staff parent portal class records', () => {
         p_partner: 'easy',
         p_ws_id: wsId,
         p_verification_id: familyId,
+        p_actor: staff.id,
         p_report_id: sourceId,
         p_include_scores: false,
         p_include_posts: true,

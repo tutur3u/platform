@@ -16,14 +16,14 @@ $$;
 create function pg_temp.sam(p_daily boolean default true, p_groups uuid[] default null)
 returns jsonb language sql stable as $$
   select f from jsonb_array_elements(private.staff_parent_portal_class('easy', pg_temp.pid(10),
-    pg_temp.pid(50), true, true, true, true, true, p_daily, p_groups) -> 'families') f
+    pg_temp.pid(50), true, true, true, true, true, p_daily, p_groups, pg_temp.pid(1)) -> 'families') f
   where f ->> 'childName' = 'Sam'
 $$;
 create function pg_temp.targets(p_items jsonb, p_groups uuid[] default null)
 returns table (n integer, who integer, item jsonb) language sql stable as $$
   select right(i ->> 'id', 12)::integer, right(i ->> 'contactId', 12)::integer, i
   from jsonb_array_elements(private.staff_parent_portal_targets(
-    'easy', pg_temp.pid(10), p_items, p_groups) -> 'items') i
+    'easy', pg_temp.pid(10), p_items, pg_temp.pid(1), p_groups) -> 'items') i
 $$;
 create function pg_temp.daily(p_post integer, p_contact integer default 14) returns jsonb
 language sql stable as $$
@@ -48,15 +48,15 @@ select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call 
 from (values ('anon'), ('authenticated')) roles(r) cross join (values
   ('private.parent_portal_daily(uuid,uuid)'),
   ('private.read_partner_parent_daily(text,uuid,uuid)'),
-  ('private.staff_parent_portal_daily(text,uuid,uuid,uuid)'),
+  ('private.staff_parent_portal_daily(text,uuid,uuid,uuid,uuid,uuid[])'),
   ('private.staff_parent_portal_within(text,uuid,uuid,jsonb,uuid[])'),
-  ('private.staff_parent_portal_targets(text,uuid,jsonb,uuid[],boolean,boolean)'),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[])')) fns(f);
+  ('private.staff_parent_portal_targets(text,uuid,jsonb,uuid,uuid[],boolean,boolean)'),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[],uuid)')) fns(f);
 select is(has_function_privilege('service_role', f, 'execute'), callable, 'service role and ' || f)
 from (values
   ('private.parent_portal_daily(uuid,uuid)', false),
   ('private.read_partner_parent_daily(text,uuid,uuid)', true),
-  ('private.staff_parent_portal_targets(text,uuid,jsonb,uuid[],boolean,boolean)', true)) fns(f, callable);
+  ('private.staff_parent_portal_targets(text,uuid,jsonb,uuid,uuid[],boolean,boolean)', true)) fns(f, callable);
 
 -- Staff 1, parents 2 and 3, students 4 to 6. Sam is verified, Mia's parent
 -- waits for verification and Lee has none. Class 50 is shared, 51 is hidden.
@@ -112,6 +112,13 @@ select pg_temp.pid(n), pg_temp.pid(14), pg_temp.pid(50), 'Report ' || n, 'Done',
   case when s = 'REJECTED' then 'No' end
 from (values (70, 'APPROVED', 'ready', interval '0'), (71, 'APPROVED', 'ready', '20 days'),
   (72, 'PENDING', 'ready', '0'), (73, 'REJECTED', 'ready', '0'), (74, 'PENDING', 'generating', '0')) t(n, s, generation, age);
+
+select is((select count(*) from pg_temp.targets(jsonb_build_array(pg_temp.daily(60)))), 0::bigint,
+  'daily sharing stays off until both consumers are ready');
+update private.parent_portal_partners set daily_enabled = true where partner = 'easy';
+select throws_ok($$select private.staff_parent_portal_targets('easy',pg_temp.pid(10),
+  jsonb_build_array(pg_temp.daily(60)),pg_temp.pid(4),null)$$,'42501',null,
+  'null scope cannot promote a student to manager');
 
 select is((select jsonb_agg(jsonb_build_array(right(i ->> 'source_id', 2)::integer, i -> 'older')
     order by i ->> 'source_id') from jsonb_array_elements(pg_temp.sam() -> 'items') i),
@@ -170,7 +177,7 @@ create function pg_temp.send(p_seen jsonb) returns integer language sql volatile
     false, true, true) ->> 'published')::integer
 $$;
 create temporary table seen as
-  select private.staff_parent_portal_targets('easy', pg_temp.pid(10), pg_temp.both(), null, true, true) -> 'items' as items;
+  select private.staff_parent_portal_targets('easy', pg_temp.pid(10), pg_temp.both(), pg_temp.pid(1), null, true, true) -> 'items' as items;
 select is((select jsonb_agg(i #>> '{families,0,attachmentDigest}' is not null order by i ->> 'id')
   from seen, jsonb_array_elements(items) i), '[false, true]'::jsonb, 'a monthly report goes with its class records');
 select is(pg_temp.send(items), 2, 'both reports are sent as the page showed them') from seen;
@@ -201,9 +208,14 @@ select is(pg_temp.state(pg_temp.daily(60)) ->> 0, 'pending', 'cannot send an una
 rollback to savepoint pending_post;
 select is(private.read_partner_parent_daily('easy', pg_temp.pid(3), pg_temp.fam(31)),
   '{"child": null}'::jsonb, 'another parent reads nothing');
+select throws_ok($$select private.staff_parent_portal_daily('easy',pg_temp.pid(10),
+  pg_temp.fam(31),pg_temp.pid(60),pg_temp.pid(1),'{}'::uuid[])$$,'P0002',null,'empty scope denies daily');
+select throws_ok($$select private.staff_parent_portal_report_records('easy',pg_temp.pid(10),
+  pg_temp.fam(31),pg_temp.pid(70),true,true,true,array[pg_temp.pid(51)],pg_temp.pid(1))$$,
+  'P0002',null,'another class cannot read the requested report itself');
 select is((select jsonb_agg(jsonb_array_length(private.staff_parent_portal_report_records('easy', pg_temp.pid(10),
-    pg_temp.fam(31), pg_temp.pid(70), true, true, true, g) -> 'reports') order by n)
-  from (values (1, null::uuid[]), (2, array[pg_temp.pid(50)]), (3, array[pg_temp.pid(51)])) t(n, g)), '[1, 1, 0]'::jsonb,
+    pg_temp.fam(31), pg_temp.pid(70), true, true, true, g, pg_temp.pid(1)) -> 'reports') order by n)
+  from (values (1, null::uuid[]), (2, array[pg_temp.pid(50)])) t(n, g)), '[1, 1]'::jsonb,
   'the reports beside a preview are only those of the classes staff can open');
 select is(jsonb_array_length(private.read_partner_parent_portal('easy', pg_temp.pid(2), pg_temp.fam(31)) -> 'results'),
   1, 'daily reports stay out of the results older apps list');

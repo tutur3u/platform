@@ -52,7 +52,7 @@ $$;
 select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
 from (values ('anon'), ('authenticated')) roles(r)
 cross join (values
-  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[])'),
+  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[],uuid)'),
   ('private.read_partner_parent_reports(text,uuid,uuid,uuid)'),
   ('private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb)'),
   ('private.parent_portal_build_report_records(uuid,uuid)'),
@@ -61,7 +61,7 @@ cross join (values
   ('private.parent_portal_mark_withdrawn(uuid,uuid)')) fns(f);
 select ok(has_function_privilege('service_role', f, 'execute'), 'the web server can call ' || f)
 from (values
-  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[])'),
+  ('private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[],uuid)'),
   ('private.read_partner_parent_reports(text,uuid,uuid,uuid)'),
   ('private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb)')) fns(f);
 select ok(not has_function_privilege('service_role',
@@ -200,6 +200,15 @@ select is(pg_temp.staff(51) #> '{records,marks}', '[
   'marks leave out unpublished scores and classmates, and say which comment stays private');
 select ok(pg_temp.staff(51)::text not like '%SECRET%', 'staff notes are never copied');
 
+reset role;
+savepoint only_attendance;
+insert into public.user_group_attendance(group_id,user_id,date,status,notes,session_id)
+values (pg_temp.pid(50),pg_temp.pid(11),'2026-11-21','ABSENT','',null);
+select ok((pg_temp.staff(51,true,true,true) -> 'records')::text like '%2026-11-21%',
+  'attendance alone adds a date with permission');
+select ok((pg_temp.staff(51,true,true,false) -> 'records')::text not like '%2026-11-21%',
+  'private post IDs never expose an attendance-only date');
+rollback to savepoint only_attendance;
 -- Approval of a student's result cannot release a pending class post.
 reset role;
 insert into private.user_group_post_checks

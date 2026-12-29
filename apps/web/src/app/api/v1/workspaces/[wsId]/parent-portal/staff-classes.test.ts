@@ -162,6 +162,7 @@ describe('the parent portal by class', () => {
       p_include_posts: false,
       p_include_attendance: false,
       p_include_daily: false,
+      p_actor: staff.id,
       p_group_ids: null,
     });
     expect(body.families[0].items).toHaveLength(1);

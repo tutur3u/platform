@@ -18,7 +18,7 @@ create function pg_temp.families(p_group integer, p_invoices boolean default tru
   p_reports boolean default true, p_scores boolean default true)
 returns jsonb language sql stable as $$
   select private.staff_parent_portal_class('easy', pg_temp.pid(10), pg_temp.pid(p_group),
-    p_invoices, p_reports, p_scores, false, false, false) -> 'families'
+    p_invoices, p_reports, p_scores, false, false, false, null, pg_temp.pid(1)) -> 'families'
 $$;
 -- The items of one parent link in a class, by title or invoice number.
 create function pg_temp.items(p_group integer, p_link integer) returns table (n integer, item jsonb)
@@ -45,14 +45,14 @@ cross join (values
   ('private.parent_portal_is_homework(text)'),
   ('private.parent_portal_classes(uuid,uuid)'),
   ('private.staff_parent_portal_classes(text,uuid)'),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[])'),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[],uuid)'),
   ('private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)')) fns(f);
 select is(has_function_privilege('service_role', f, 'execute'), callable, 'service role and ' || f)
 from (values
   ('private.parent_portal_is_homework(text)', false),
   ('private.parent_portal_classes(uuid,uuid)', false),
   ('private.staff_parent_portal_classes(text,uuid)', true),
-  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[])', true),
+  ('private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[],uuid)', true),
   ('private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)', true))
   fns(f, callable);
 

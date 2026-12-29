@@ -122,7 +122,8 @@ export async function handleStaffReports(
       id: itemId,
       contactId,
     })),
-    p_group_ids: groupIds,
+    p_actor: user.id,
+        p_group_ids: groupIds,
     ...records,
   });
   if (error) return fail(error);

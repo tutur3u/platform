@@ -3,6 +3,53 @@ begin;
 set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 
+-- Resolve staff access again in the statement that reads or changes the data.
+-- Null denotes a full manager only. The web scope can narrow, never extend it.
+-- tuturuuu: no-grant (internal)
+create function private.parent_portal_staff_groups(
+  p_ws_id uuid, p_actor uuid, p_kinds text[], p_requested uuid[]
+) returns uuid[]
+language plpgsql stable security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  manager boolean := public.has_workspace_permission(p_ws_id, p_actor, 'manage_users');
+  monthly boolean := public.has_workspace_permission(p_ws_id, p_actor, 'send_user_group_report_emails')
+    and public.has_workspace_permission(p_ws_id, p_actor, 'view_user_groups_reports');
+  daily boolean := public.has_workspace_permission(p_ws_id, p_actor, 'send_user_group_post_emails')
+    and public.has_workspace_permission(p_ws_id, p_actor, 'view_user_groups_posts');
+begin
+  if p_actor is null or manager is null
+     or (manager and public.has_workspace_permission(p_ws_id, p_actor, 'view_users_private_info') is not true)
+     or (not manager and (monthly or daily) is not true)
+     or exists (
+       select from unnest(p_kinds) k where (case
+         when k = 'posts' then public.has_workspace_permission(p_ws_id,p_actor,'view_user_groups_posts')
+         when k = 'attendance' then public.has_workspace_permission(p_ws_id,p_actor,'check_user_attendance')
+         when k = 'report' then monthly
+         when k = 'daily' then daily
+         when k in ('metric','attempt') then public.has_workspace_permission(p_ws_id, p_actor, 'view_user_groups_scores')
+         when k = 'invoice' then manager and public.has_workspace_permission(p_ws_id, p_actor, 'view_invoices')
+         else false end) is not true
+     ) then
+    raise exception 'parent_portal_forbidden' using errcode = '42501';
+  end if;
+  if manager then return p_requested; end if;
+  return array(
+    select m.group_id from public.workspace_user_linked_users l
+    join public.workspace_users u on u.id = l.virtual_user_id and u.ws_id = l.ws_id
+    join public.workspace_user_groups_users m on m.user_id = u.id and m.role = 'TEACHER'
+    join public.workspace_user_groups g on g.id = m.group_id and g.ws_id = l.ws_id
+    where l.platform_user_id = p_actor and l.ws_id = p_ws_id and u.archived is false
+      and (u.archived_until is null or u.archived_until <= statement_timestamp())
+      and not g.archived and g.is_guest is false
+      and (p_requested is null or m.group_id = any(p_requested))
+  );
+end;
+$$;
+revoke all on function private.parent_portal_staff_groups(uuid,uuid,text[],uuid[])
+  from public, anon, authenticated, service_role;
+
 -- tuturuuu: no-grant (internal)
 create or replace function private.parent_portal_build_report_records(
   p_report_id uuid, p_verification_id uuid
@@ -43,7 +90,7 @@ as $$
       nullif(btrim(p.title), '') as title,
       nullif(btrim(left(p.content, 4000)), '') as content,
       nullif(btrim(left(k.notes, 2000)), '') as feedback,
-      p.homework_content as items, k.homework_results as results, k.is_completed
+      k.post_id is not null as checked, p.homework_content as items, k.homework_results as results, k.is_completed
     from report r
     join private.user_group_posts p on p.group_id = r.group_id
     cross join lateral (select (p.created_at at time zone r.zone)::date as day) d
@@ -119,11 +166,13 @@ as $$
       'late', count(*) filter (where l.status = 'LATE'),
       'absent', count(*) filter (where l.status = 'ABSENT')) from lessons l),
     'lessons', coalesce((select jsonb_agg(jsonb_build_object(
-        'postIds', array(select p.id from posts p where p.day = l.day
-          and p.session_id is not distinct from l.session_id order by p.id),
         'date', l.day, 'title', l.title, 'summary', l.summary, 'status', l.status,
         'feedback', l.feedback, 'homework', l.homework,
         'homeworkCompleted', case when l.homework = '[]'::jsonb then l.homework_completed end)
+        || coalesce((select jsonb_build_object('postIds', jsonb_agg(
+            jsonb_build_object('id', p.id, 'checked', p.checked) order by p.id))
+          from posts p where p.day = l.day and p.session_id is not distinct from l.session_id
+          having count(*) > 0), '{}'::jsonb)
         order by l.day, l.starts_at, l.session_id)
       from (select * from lessons order by day, starts_at, session_id limit 100) l), '[]'::jsonb),
     'marks', coalesce((select jsonb_agg(jsonb_build_object(
@@ -137,6 +186,33 @@ as $$
 $$;
 
 revoke all on function private.parent_portal_build_report_records(uuid, uuid)
+  from public, anon, authenticated, service_role;
+
+-- Provenance is private and must not make an attendance-only day visible.
+-- tuturuuu: no-grant (internal)
+create or replace function private.parent_portal_limit_records(
+  p_records jsonb, p_scores boolean, p_posts boolean, p_attendance boolean
+) returns jsonb
+language sql immutable
+set search_path = pg_catalog, pg_temp
+as $$
+  select p_records || jsonb_build_object(
+    'attendance', case when p_attendance then p_records -> 'attendance' end,
+    'marks', case when p_scores then p_records -> 'marks' end,
+    'lessons', coalesce(case when p_posts then (
+      select jsonb_agg(l.lesson
+          || case when p_attendance then '{}' else '{"status": null}' end::jsonb
+          || jsonb_build_object('homework', coalesce((
+            select jsonb_agg(h.item || case when p_scores then '{}'
+              else '{"score": null, "maxScore": null}' end::jsonb order by h.ord)
+            from jsonb_array_elements(l.lesson -> 'homework') with ordinality h(item, ord)), '[]'))
+        order by l.ord)
+      from jsonb_array_elements(p_records -> 'lessons') with ordinality l(lesson, ord)
+      where p_attendance or l.lesson - 'date' - 'status' - 'postIds' is distinct from
+        '{"title": null, "summary": null, "feedback": null, "homework": [],
+          "homeworkCompleted": null}'::jsonb) end, '[]'::jsonb))
+$$;
+revoke all on function private.parent_portal_limit_records(jsonb,boolean,boolean,boolean)
   from public, anon, authenticated, service_role;
 
 -- tuturuuu: no-grant (internal)
@@ -154,13 +230,18 @@ as $$
       select jsonb_agg(l.lesson - 'postIds' order by l.ord)
       from jsonb_array_elements(p_records -> 'lessons') with ordinality l(lesson, ord)
       where not exists (
-        select 1 from jsonb_array_elements_text(l.lesson -> 'postIds') src(id)
+        select 1 from jsonb_array_elements(l.lesson -> 'postIds') src(post)
         where not exists (
           select 1 from private.user_group_posts p
-          where p.id = src.id::uuid and p.post_approval_status = 'APPROVED'
+          where p.id = (src.post ->> 'id')::uuid and p.post_approval_status = 'APPROVED'
+            and (src.post ->> 'checked' = 'false' or exists (
+              select from private.user_group_post_checks k
+              join private.parent_portal_verifications v on v.contact_id = k.user_id
+              where v.id = p_verification_id and k.post_id = p.id and k.approval_status in ('APPROVED','SKIPPED')
+            ))
         ) or exists (
           select 1 from private.parent_portal_releases r
-          where r.verification_id = p_verification_id and r.post_id = src.id::uuid
+          where r.verification_id = p_verification_id and r.post_id = (src.post ->> 'id')::uuid
             and r.revoked_at is not null
         )
       )
@@ -225,7 +306,7 @@ create function private.staff_parent_portal_class(
   p_partner text, p_ws_id uuid, p_group_id uuid,
   p_include_invoices boolean, p_include_reports boolean, p_include_scores boolean,
   p_include_posts boolean default false, p_include_attendance boolean default false,
-  p_include_daily boolean default null, p_group_ids uuid[] default null
+  p_include_daily boolean default null, p_group_ids uuid[] default null, p_actor uuid default null
 ) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, pg_temp
@@ -242,6 +323,14 @@ begin
   end if;
   if private.parent_portal_partner_state(p_partner, p_ws_id) <> 'ready' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
+  end if;
+  -- The previous manager-only website omits all three new arguments.
+  if p_actor is not null or p_include_daily is not null or p_group_ids is not null then
+    p_group_ids := private.parent_portal_staff_groups(p_ws_id, p_actor, array_remove(array[
+      case when p_include_posts then 'posts' end, case when p_include_attendance then 'attendance' end,
+      case when p_include_reports then 'report' end, case when p_include_daily then 'daily' end,
+      case when p_include_scores then 'metric' end, case when p_include_invoices then 'invoice' end
+    ], null), p_group_ids);
   end if;
   if p_group_ids is not null and not coalesce(p_group_id = any(p_group_ids), false) then
     return '{"families":[]}'::jsonb;
@@ -401,10 +490,10 @@ begin
 end;
 $$;
 
-revoke all on function private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean, boolean, boolean, boolean, uuid[])
+revoke all on function private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean, boolean, boolean, boolean, uuid[],uuid)
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[]) review=service-role-parent-portal-staff-preview
-grant execute on function private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean, boolean, boolean, boolean, uuid[]) to service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_class(text,uuid,uuid,boolean,boolean,boolean,boolean,boolean,boolean,uuid[],uuid) review=service-role-parent-portal-staff-preview
+grant execute on function private.staff_parent_portal_class(text, uuid, uuid, boolean, boolean, boolean, boolean, boolean, boolean, uuid[],uuid) to service_role;
 
 -- The class records of one report. The family's other reports beside it are
 -- limited to the classes in `p_group_ids`.
@@ -412,7 +501,7 @@ drop function private.staff_parent_portal_report_records(text, uuid, uuid, uuid,
 create function private.staff_parent_portal_report_records(
   p_partner text, p_ws_id uuid, p_verification_id uuid, p_report_id uuid,
   p_include_scores boolean, p_include_posts boolean, p_include_attendance boolean,
-  p_group_ids uuid[] default null
+  p_group_ids uuid[] default null, p_actor uuid default null
 ) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, pg_temp
@@ -425,6 +514,16 @@ begin
   if p_include_scores is null or p_include_posts is null or p_include_attendance is null
      or p_report_id is null then
     raise exception 'parent_portal_items_invalid' using errcode = '22023';
+  end if;
+  if p_actor is not null or p_group_ids is not null then
+    p_group_ids := private.parent_portal_staff_groups(p_ws_id,p_actor,array_remove(array['report',
+      case when p_include_scores then 'metric' end, case when p_include_posts then 'posts' end,
+      case when p_include_attendance then 'attendance' end],null),p_group_ids);
+  end if;
+  if p_group_ids is not null and not exists (
+    select from private.external_user_monthly_reports m where m.id = p_report_id and m.group_id = any(p_group_ids)
+  ) then
+    raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
   end if;
   select p.release_id, p.release_state = 'published' as shared into item
   from private.staff_parent_portal_preview(p_partner, p_ws_id, p_verification_id) p
@@ -465,14 +564,14 @@ begin
     where m.id = p_report_id);
 end;
 $$;
-revoke all on function private.staff_parent_portal_report_records(text, uuid, uuid, uuid, boolean, boolean, boolean, uuid[])
+revoke all on function private.staff_parent_portal_report_records(text, uuid, uuid, uuid, boolean, boolean, boolean, uuid[],uuid)
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[]) review=service-role-parent-portal-staff-preview
-grant execute on function private.staff_parent_portal_report_records(text, uuid, uuid, uuid, boolean, boolean, boolean, uuid[]) to service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean,uuid[],uuid) review=service-role-parent-portal-staff-preview
+grant execute on function private.staff_parent_portal_report_records(text, uuid, uuid, uuid, boolean, boolean, boolean, uuid[],uuid) to service_role;
 
 -- One daily report as staff preview it for a family.
 create function private.staff_parent_portal_daily(
-  p_partner text, p_ws_id uuid, p_verification_id uuid, p_post_id uuid
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_post_id uuid, p_actor uuid, p_group_ids uuid[]
 ) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, pg_temp
@@ -480,6 +579,12 @@ as $$
 declare
   lesson jsonb;
 begin
+  p_group_ids := private.parent_portal_staff_groups(p_ws_id,p_actor,array['daily'],p_group_ids);
+  if p_group_ids is not null and not exists (
+    select from private.user_group_posts p where p.id = p_post_id and p.group_id = any(p_group_ids)
+  ) then
+    raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
+  end if;
   select private.parent_portal_daily(p.source_id, v.contact_id) into lesson
   from private.staff_parent_portal_preview(p_partner, p_ws_id, p_verification_id) p
   join private.parent_portal_verifications v on v.id = p_verification_id
@@ -490,10 +595,10 @@ begin
   return lesson;
 end;
 $$;
-revoke all on function private.staff_parent_portal_daily(text, uuid, uuid, uuid)
+revoke all on function private.staff_parent_portal_daily(text, uuid, uuid, uuid,uuid,uuid[])
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_daily(text,uuid,uuid,uuid) review=service-role-parent-portal-staff-preview
-grant execute on function private.staff_parent_portal_daily(text, uuid, uuid, uuid) to service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_daily(text,uuid,uuid,uuid,uuid,uuid[]) review=service-role-parent-portal-staff-preview
+grant execute on function private.staff_parent_portal_daily(text, uuid, uuid, uuid,uuid,uuid[]) to service_role;
 
 -- Whether every item, or every release, belongs to a class in `p_group_ids`,
 -- for staff who may only share within their own classes.
@@ -546,7 +651,7 @@ grant execute on function private.staff_parent_portal_within(text, uuid, uuid, j
 -- monthly report leave them out. The digest of an item covers its text, those
 -- records and what each family has now, so any change since then stops a send.
 create function private.staff_parent_portal_targets(
-  p_partner text, p_ws_id uuid, p_items jsonb, p_group_ids uuid[] default null,
+  p_partner text, p_ws_id uuid, p_items jsonb, p_actor uuid, p_group_ids uuid[] default null,
   p_include_posts boolean default false, p_include_attendance boolean default false
 ) returns jsonb
 language plpgsql stable security definer
@@ -562,11 +667,17 @@ begin
   if private.parent_portal_partner_state(p_partner, p_ws_id) <> 'ready' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
   end if;
+  p_group_ids := private.parent_portal_staff_groups(p_ws_id,p_actor,
+    array(select distinct i ->> 'kind' from jsonb_array_elements(p_items) i)
+    || array_remove(array[case when p_include_posts then 'posts' end,
+      case when p_include_attendance then 'attendance' end],null),p_group_ids);
   return (
     with wanted as (
       select distinct it.value ->> 'kind' as kind, (it.value ->> 'id')::uuid as id,
         (it.value ->> 'contactId')::uuid as contact_id
       from jsonb_array_elements(p_items) it
+      where it.value ->> 'kind' <> 'daily' or exists (select from private.parent_portal_partners flag
+        where flag.partner = p_partner and flag.ws_id = p_ws_id and flag.daily_enabled)
     ), sources as materialized (
       select w.kind, w.id, m.user_id as contact_id, m.group_id, m.review_revision as revision,
         m.approved_at,
@@ -648,10 +759,486 @@ begin
   );
 end;
 $$;
-revoke all on function private.staff_parent_portal_targets(text, uuid, jsonb, uuid[], boolean, boolean)
+revoke all on function private.staff_parent_portal_targets(text, uuid, jsonb,uuid, uuid[], boolean, boolean)
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_targets(text,uuid,jsonb,uuid[],boolean,boolean) review=service-role-parent-portal-staff-preview
-grant execute on function private.staff_parent_portal_targets(text, uuid, jsonb, uuid[], boolean, boolean) to service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_targets(text,uuid,jsonb,uuid,uuid[],boolean,boolean) review=service-role-parent-portal-staff-preview
+grant execute on function private.staff_parent_portal_targets(text, uuid, jsonb,uuid, uuid[], boolean, boolean) to service_role;
+
+create or replace function private.staff_parent_portal_revoke_release(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_release_id uuid, p_actor uuid
+) returns void
+language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  actual text;
+begin
+  if p_actor is null then
+    raise exception 'parent_portal_actor_required' using errcode = '42501';
+  end if;
+  select case when r.report_id is not null then 'report' when r.post_id is not null then 'daily'
+    when r.attempt_id is not null then 'attempt' when r.metric_id is not null then 'metric'
+    else 'invoice' end into actual
+  from private.parent_portal_releases r where r.id = p_release_id
+    and r.verification_id = p_verification_id and r.revoked_at is null for update;
+  if not found then
+    raise exception 'parent_portal_release_unavailable' using errcode = 'P0002';
+  end if;
+  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,
+      jsonb_build_array(jsonb_build_object('releaseId',p_release_id,'allowedKinds',array[actual])),
+      private.parent_portal_staff_groups(p_ws_id,p_actor,array[actual],null)) then
+    raise exception 'parent_portal_forbidden' using errcode = '42501';
+  end if;
+  update private.parent_portal_releases r
+  set revoked_at = statement_timestamp()
+  from private.parent_portal_verifications v
+  where r.id = p_release_id and r.verification_id = v.id and v.id = p_verification_id
+    and v.partner = p_partner and v.ws_id = p_ws_id and r.revoked_at is null;
+  if not found then
+    raise exception 'parent_portal_release_unavailable' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+revoke all on function private.staff_parent_portal_revoke_release(text,uuid,uuid,uuid,uuid)
+  from public, anon, authenticated, service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_revoke_release(text,uuid,uuid,uuid,uuid) review=service-role-parent-portal-staff-write
+grant execute on function private.staff_parent_portal_revoke_release(text,uuid,uuid,uuid,uuid) to service_role;
+
+-- tuturuuu: no-grant (internal)
+CREATE OR REPLACE FUNCTION private.parent_portal_preview_source(p_partner text, p_ws_id uuid, p_verification_id uuid)
+ RETURNS TABLE(kind text, source_id uuid, title text, grade text, amount text, paid_amount text, currency text, digest text, release_id uuid, release_state text, published_at timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+#variable_conflict use_column
+declare
+  tenant text := private.parent_portal_partner_state(p_partner, p_ws_id);
+begin
+  if tenant = 'disabled' then
+    raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
+  elsif tenant = 'missing' then
+    return;
+  end if;
+  if p_verification_id is null or not exists (
+    select 1 from private.parent_portal_verifications v
+    where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
+      and v.revoked_at is null
+  ) then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  end if;
+
+  return query
+  with family as (
+    select v.* from private.parent_portal_verifications v
+    where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
+      and v.revoked_at is null
+  ), ready as (
+    select private.parent_portal_family_ready(f.id) as ok from family f
+  ), learning as (
+    select 'report'::text as kind, m.id, m.group_id, m.title,
+      trim_scale(m.score::numeric)::text as grade, m.review_revision as revision,
+      m.approved_at as src_ts
+    from family f join private.external_user_monthly_reports m on m.user_id = f.contact_id
+    where m.report_approval_status = 'APPROVED' and m.generation_status = 'ready'
+      and m.approved_at is not null
+    union all
+    select 'attempt', a.id, t.course_id, t.name, trim_scale(a.score::numeric)::text, null,
+      a.submitted_at
+    from family f join public.course_test_attempts a on a.user_id = f.student_id
+    join public.course_tests t on t.id = a.test_id
+    where t.is_published and t.is_score_published and a.score is not null
+      and a.submitted_at is not null
+    union all
+    select 'metric', m.id, m.group_id, m.name, trim_scale(mark.value::numeric)::text, null,
+      mark.created_at
+    from family f join public.user_group_metrics m on m.ws_id = f.ws_id
+    join public.user_indicators mark on mark.indicator_id = m.id and mark.user_id = f.contact_id
+    where mark.value is not null
+    union all
+    -- The same 60 days as the class post email, and anything already shared.
+    -- The email job then marks an approved result SKIPPED. A family keeps what
+    -- it has, but an edit made since has no approval and cannot be offered.
+    select 'daily', p.id, p.group_id, p.title, null, null, p.created_at
+    from family f join private.user_group_post_checks k on k.user_id = f.contact_id
+    join private.user_group_posts p on p.id = k.post_id
+    where exists (select from private.parent_portal_partners flag
+        where flag.partner = p_partner and flag.ws_id = p_ws_id and flag.daily_enabled)
+      and k.approval_status in ('APPROVED', 'SKIPPED')
+      and p.post_approval_status = 'APPROVED'
+      and (k.approval_status = 'APPROVED'
+          and p.created_at > statement_timestamp() - interval '60 days'
+        or exists (
+          select 1 from private.parent_portal_releases r
+          where r.verification_id = f.id and r.post_id = p.id and r.revoked_at is null
+            and (k.approval_status = 'APPROVED' or r.source_sha256 = decode(
+              private.parent_portal_records_digest(
+                private.parent_portal_daily(p.id, f.contact_id)), 'hex'))))
+  ), sources as (
+    select x.kind, x.id, x.title, x.grade, null::text as amount, null::text as paid,
+      null::text as currency, x.revision, x.src_ts,
+      case x.kind when 'report' then null
+        when 'daily' then decode(private.parent_portal_records_digest(
+          private.parent_portal_daily(x.id, f.contact_id)), 'hex')
+        else private.parent_portal_learning_sha256(x.title, x.grade) end as sha
+    from learning x
+    cross join family f
+    join public.workspace_user_groups g on g.id = x.group_id and g.ws_id = f.ws_id
+    join public.workspace_user_groups_users member
+      on member.group_id = g.id and member.user_id = f.contact_id and member.role = 'STUDENT'
+    where g.is_course_published and not g.archived and g.is_guest is false
+      and (x.kind = 'daily' or nullif(btrim(x.title), '') is not null)
+      and x.src_ts <= statement_timestamp()
+    union all
+    select 'invoice', i.id, null, null, a.amount, a.paid, a.currency, null,
+      i.created_at,
+      private.parent_portal_invoice_sha256(a.amount, a.paid, a.currency)
+    from family f join public.finance_invoices i
+      on i.ws_id = f.ws_id and i.customer_id = f.contact_id
+    join private.workspace_wallets w on w.id = i.wallet_id and w.ws_id = f.ws_id
+    join public.transaction_categories cat on cat.id = i.category_id and cat.ws_id = f.ws_id
+    cross join lateral (select
+      trim_scale(i.price::numeric + i.total_diff::numeric)::text as amount,
+      trim_scale(i.paid_amount::numeric)::text as paid,
+      upper(w.currency) as currency) a
+    where w.archived_at is null and upper(w.currency) ~ '^[A-Z]{3}$'
+      and i.created_at <= statement_timestamp()
+  ), rel as (
+    select r.*,
+      case when r.report_id is not null then 'report'
+        when r.attempt_id is not null then 'attempt'
+        when r.metric_id is not null then 'metric'
+        when r.post_id is not null then 'daily'
+        else 'invoice' end as rkind,
+      coalesce(r.report_id, r.attempt_id, r.metric_id, r.post_id, r.invoice_id) as sid
+    from private.parent_portal_releases r
+    join family f on f.id = r.verification_id
+  ), offered as (
+    -- Only an eligible family can be offered new items.
+    select s.* from sources s
+    where coalesce((select rd.ok from ready rd), false)
+  ), shown as (
+    select s.kind as kind, s.id as source_id, s.title as title, s.grade as grade,
+      s.amount as amount, s.paid as paid_amount, s.currency as currency,
+      encode(coalesce(s.sha, sha256(convert_to(s.revision::text, 'UTF8'))), 'hex') as digest,
+      r.id as release_id,
+      case
+        when r.id is null then 'unpublished'
+        when r.revoked_at is not null then 'revoked'
+        when (s.kind = 'report' and r.report_revision is distinct from s.revision)
+          or (s.kind <> 'report' and r.source_sha256 is distinct from s.sha)
+          or r.published_at < f.verified_at or r.published_at < s.src_ts
+          or r.published_by in (f.parent_id, f.student_id) then 'changed'
+        else 'published'
+      end as release_state,
+      r.published_at as published_at
+    from offered s cross join family f
+    left join rel r on r.rkind = s.kind and r.sid = s.id
+    union all
+    select r.rkind, r.sid, d.title, null::text, null::text, null::text, null::text,
+      encode(case when r.rkind = 'report'
+        then sha256(convert_to(r.report_revision::text, 'UTF8'))
+        else r.source_sha256 end, 'hex'),
+      r.id, 'unavailable'::text, r.published_at
+    from rel r
+    left join lateral (
+      select coalesce(
+        (select m.title from private.external_user_monthly_reports m
+         where r.rkind = 'report' and m.id = r.sid
+           and m.user_id = (select f.contact_id from family f)),
+        (select t.name from public.course_test_attempts a
+         join public.course_tests t on t.id = a.test_id
+         where r.rkind = 'attempt' and a.id = r.sid),
+        (select um.name from public.user_group_metrics um
+         where r.rkind = 'metric' and um.id = r.sid),
+        (select p.title from private.user_group_posts p
+         where r.rkind = 'daily' and p.id = r.sid)
+      ) as title
+    ) d on true
+    where r.revoked_at is null
+      and not exists (select 1 from offered o where o.kind = r.rkind and o.id = r.sid)
+  )
+  select sh.kind, sh.source_id, sh.title, sh.grade, sh.amount, sh.paid_amount,
+    sh.currency, sh.digest, sh.release_id, sh.release_state, sh.published_at
+  from shown sh
+  order by sh.kind, sh.title nulls last, sh.source_id;
+end;
+$function$;
+
+revoke all on function private.parent_portal_preview_source(text, uuid, uuid)
+  from public, anon, authenticated, service_role;
+
+-- tuturuuu: no-grant (internal)
+create or replace function private.parent_portal_publish_reviewed(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid, p_items jsonb
+) returns integer
+language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  family private.parent_portal_verifications%rowtype;
+  src record;
+  written integer := 0;
+  released uuid;
+  copied jsonb;
+  learning_used bigint;
+  invoices_used bigint;
+begin
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 100 then
+    raise exception 'parent_portal_items_invalid' using errcode = '22023';
+  end if;
+  if (select count(distinct (it.value ->> 'kind') || '/' || lower(it.value ->> 'id'))
+      from jsonb_array_elements(p_items) it) <> jsonb_array_length(p_items) then
+    raise exception 'parent_portal_items_invalid' using errcode = '22023';
+  end if;
+  if private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
+    raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
+  end if;
+  select * into family from private.parent_portal_verifications
+  where id = p_verification_id and partner = p_partner and ws_id = p_ws_id
+    and revoked_at is null
+  for update;
+  if not found then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  end if;
+  if p_actor is null or p_actor in (family.parent_id, family.student_id) then
+    raise exception 'parent_portal_self_publication' using errcode = '42501';
+  end if;
+  if not private.parent_portal_family_ready(family.id) then
+    raise exception 'parent_portal_family_unavailable' using errcode = '55000';
+  end if;
+
+  -- Serialize review with withdrawal. Compare the reviewed token while
+  -- keeping the original source digest for snapshots and release reads.
+  perform 1 from private.parent_portal_releases where verification_id=family.id for update;
+  if exists (select from jsonb_array_elements(p_items) it where it ->> 'kind' = 'daily')
+     and not exists (select from private.parent_portal_partners flag
+       where flag.partner = p_partner and flag.ws_id = p_ws_id and flag.daily_enabled) then
+    raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
+  end if;
+  if not private.staff_parent_portal_within(p_partner,p_ws_id,p_verification_id,p_items,
+    private.parent_portal_staff_groups(p_ws_id,p_actor,
+      array(select i ->> 'kind' from jsonb_array_elements(p_items) i
+        union select 'posts' from jsonb_array_elements(p_items) i where i ->> 'includePosts' = 'true'
+        union select 'attendance' from jsonb_array_elements(p_items) i where i ->> 'includeAttendance' = 'true'
+        union select 'metric' from jsonb_array_elements(p_items) i where i ->> 'includeScores' = 'true'),null)) then
+    raise exception 'parent_portal_forbidden' using errcode = '42501';
+  end if;
+  for src in
+    with cur as materialized (
+      select p.*, private.parent_portal_review_digest(p.digest, family.verified_at,
+        coalesce(r.publication_version,r.id)) as reviewed
+      from private.parent_portal_preview_source(p_partner, p_ws_id, p_verification_id) p
+      left join private.parent_portal_releases r on r.id=p.release_id
+    )
+    select it.ord, it.value ->> 'digest' as want,
+      lower(it.value ->> 'recordsDigest') as want_records,
+      lower(it.value ->> 'detailsDigest') as want_details,
+      coalesce((it.value ->> 'includeScores')::boolean, false) as scores,
+      coalesce((it.value ->> 'includePosts')::boolean, false) as posts,
+      coalesce((it.value ->> 'includeAttendance')::boolean, false) as attendance,
+      c.kind, c.source_id, c.digest, c.reviewed, c.release_id, c.release_state
+    from jsonb_array_elements(p_items) with ordinality it(value, ord)
+    left join cur c
+      on c.kind = it.value ->> 'kind' and c.source_id::text = lower(it.value ->> 'id')
+    order by it.ord
+  loop
+    if src.source_id is null or src.release_state = 'unavailable' then
+      raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
+    end if;
+    if src.reviewed is distinct from lower(src.want) then
+      raise exception 'parent_portal_preview_stale' using errcode = '40001';
+    end if;
+    if src.kind = 'invoice' and src.want_details is not null then
+      copied := private.parent_portal_invoice_details(src.source_id);
+      if private.parent_portal_records_digest(copied) is distinct from src.want_details then
+        raise exception 'parent_portal_preview_stale' using errcode = '40001';
+      end if;
+    end if;
+    if src.release_state = 'published' and (
+      src.kind <> 'invoice' or src.want_details is null or exists (
+        select 1 from private.parent_portal_invoice_copies c
+        where c.release_id = src.release_id and c.details = copied)
+    ) then
+      continue;
+    end if;
+
+    if src.kind = 'report' then
+      insert into private.parent_portal_releases as r
+        (verification_id, report_id, report_revision, published_at, published_by)
+      select family.id, m.id, m.review_revision, statement_timestamp(), p_actor
+      from private.external_user_monthly_reports m
+      where m.id = src.source_id
+        and encode(sha256(convert_to(m.review_revision::text, 'UTF8')), 'hex') = src.digest
+      on conflict (report_id, verification_id) do update
+        set report_revision = excluded.report_revision, published_at = excluded.published_at,
+          published_by = excluded.published_by, revoked_at = null
+      returning r.id into released;
+      if not found then
+        raise exception 'parent_portal_preview_stale' using errcode = '40001';
+      end if;
+      delete from private.parent_portal_report_records where release_id = released;
+      if src.want_records is not null then
+        copied := private.parent_portal_limit_records(
+          private.parent_portal_build_report_records(src.source_id, family.id),
+          src.scores, src.posts, src.attendance);
+        if private.parent_portal_records_digest(copied) is distinct from src.want_records then
+          raise exception 'parent_portal_preview_stale' using errcode = '40001';
+        end if;
+        insert into private.parent_portal_report_records (release_id, report_revision, records)
+        select r.id, r.report_revision, copied
+        from private.parent_portal_releases r where r.id = released;
+      end if;
+    elsif src.kind = 'attempt' then
+      insert into private.parent_portal_releases as r
+        (verification_id, attempt_id, source_sha256, published_at, published_by)
+      values (family.id, src.source_id, decode(src.digest, 'hex'),
+        statement_timestamp(), p_actor)
+      on conflict (attempt_id, verification_id) do update
+        set source_sha256 = excluded.source_sha256, published_at = excluded.published_at,
+          published_by = excluded.published_by, revoked_at = null;
+    elsif src.kind = 'metric' then
+      insert into private.parent_portal_releases as r
+        (verification_id, metric_id, source_sha256, published_at, published_by)
+      values (family.id, src.source_id, decode(src.digest, 'hex'),
+        statement_timestamp(), p_actor)
+      on conflict (metric_id, verification_id) do update
+        set source_sha256 = excluded.source_sha256, published_at = excluded.published_at,
+          published_by = excluded.published_by, revoked_at = null;
+    elsif src.kind = 'daily' then
+      insert into private.parent_portal_releases as r
+        (verification_id, post_id, source_sha256, published_at, published_by)
+      values (family.id, src.source_id, decode(src.digest, 'hex'),
+        statement_timestamp(), p_actor)
+      on conflict (post_id, verification_id) do update
+        set source_sha256 = excluded.source_sha256, published_at = excluded.published_at,
+          published_by = excluded.published_by, revoked_at = null;
+    else
+      insert into private.parent_portal_releases as r
+        (verification_id, invoice_id, source_sha256, published_at, published_by)
+      values (family.id, src.source_id, decode(src.digest, 'hex'),
+        statement_timestamp(), p_actor)
+      on conflict (invoice_id, verification_id) do update
+        set source_sha256 = excluded.source_sha256, published_at = excluded.published_at,
+          published_by = excluded.published_by, revoked_at = null
+      returning r.id into released;
+      delete from private.parent_portal_invoice_copies where release_id = released;
+      if src.want_details is not null then
+        insert into private.parent_portal_invoice_copies (release_id, details)
+        values (released, copied);
+      end if;
+    end if;
+    written := written + 1;
+  end loop;
+
+  if written > 0 then
+    -- Daily reports have a list of their own that shows the newest.
+    select count(*) filter (where r.invoice_id is null and r.post_id is null),
+      count(*) filter (where r.invoice_id is not null)
+    into learning_used, invoices_used
+    from private.parent_portal_releases r
+    where r.verification_id = family.id and r.revoked_at is null;
+    if learning_used > 50 or invoices_used > 50 then
+      raise exception 'parent_portal_guardian_limit' using errcode = '54000';
+    end if;
+  end if;
+  return written;
+end;
+$$;
+revoke all on function private.parent_portal_publish_reviewed(text, uuid, uuid, uuid, jsonb)
+  from public, anon, authenticated, service_role;
+
+create or replace function private.staff_parent_portal_publish_with_details(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid, p_items jsonb,
+  p_include_scores boolean, p_include_posts boolean, p_include_attendance boolean
+) returns jsonb
+language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  prior uuid[];
+  detailed jsonb;
+  written integer;
+begin
+  perform 1 from private.parent_portal_verifications v
+  where v.id = p_verification_id and v.partner = p_partner and v.ws_id = p_ws_id
+    and v.revoked_at is null for update;
+  if not found then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  end if;
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) not between 1 and 100 then
+    raise exception 'parent_portal_items_invalid' using errcode = '22023';
+  end if;
+  select array(select r.id from private.parent_portal_releases r
+    where r.verification_id = p_verification_id and r.revoked_at is null for update) into prior;
+  -- Lock revoked rows too. A preview with no release must still have none.
+  perform 1 from private.parent_portal_releases where verification_id = p_verification_id for update;
+  if exists (
+    select from jsonb_array_elements(p_items) it
+    left join private.parent_portal_releases r on r.verification_id = p_verification_id
+      and (it->>'id')::uuid = case it->>'kind' when 'report' then r.report_id
+        when 'invoice' then r.invoice_id when 'metric' then r.metric_id when 'attempt' then r.attempt_id
+        when 'daily' then r.post_id end
+    where not (it ? 'expectedVersion') or (it->>'expectedVersion')::uuid is distinct from coalesce(r.publication_version,r.id)
+  ) then
+    raise exception 'parent_portal_preview_stale' using errcode = '40001';
+  end if;
+  select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+    'kind', it->>'kind', 'id', it->>'id', 'digest', it->>'digest',
+    'recordsDigest', case when it->>'kind' = 'report' then it->>'attachmentDigest' end,
+    'detailsDigest', case when it->>'kind' = 'invoice' then it->>'attachmentDigest' end,
+    'includeScores', false, 'includePosts', p_include_posts, 'includeAttendance', p_include_attendance)))
+  into detailed from jsonb_array_elements(p_items) it;
+  written := private.parent_portal_publish_reviewed(p_partner, p_ws_id, p_verification_id, p_actor, detailed);
+  return jsonb_build_object('published', written, 'added', coalesce((
+    select jsonb_agg(jsonb_build_object('releaseId', r.id, 'version', r.publication_version))
+    from private.parent_portal_releases r where r.verification_id = p_verification_id
+      and r.revoked_at is null and r.id <> all(prior) and r.published_by = p_actor
+  ), '[]'::jsonb));
+end;
+$$;
+revoke all on function private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean)
+  from public, anon, authenticated, service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean) review=service-role-parent-portal-staff-write
+grant execute on function private.staff_parent_portal_publish_with_details(text,uuid,uuid,uuid,jsonb,boolean,boolean,boolean) to service_role;
+
+CREATE OR REPLACE FUNCTION private.parent_portal_note_release()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+declare
+  family private.parent_portal_verifications%rowtype;
+  again boolean := false;
+begin
+  if tg_op = 'UPDATE' then
+    again := old.revoked_at is null;
+    update private.parent_portal_notices
+    set release_ids = array_remove(release_ids, new.id)
+    where verification_id = new.verification_id and new.id = any(release_ids);
+    delete from private.parent_portal_notices
+    where verification_id = new.verification_id and release_ids = '{}';
+  end if;
+  select * into strict family from private.parent_portal_verifications
+  where id = new.verification_id;
+  insert into private.parent_portal_notices as n
+    (partner, parent_id, kind, verification_id, release_ids, updated, created_at)
+  select family.partner, family.parent_id,
+    case when new.report_id is not null then 'report'
+      when new.post_id is not null then 'daily'
+      when new.invoice_id is not null then 'invoice' else 'grade' end,
+    family.id, array[new.id], again, new.published_at
+  where exists (select 1 from public.users u where u.id = family.parent_id)
+  on conflict (verification_id, kind, created_at) do update
+    set release_ids = n.release_ids || excluded.release_ids,
+      updated = n.updated and excluded.updated;
+  return null;
+end;
+$function$;
+
+-- tuturuuu: no-grant (internal)
+revoke all on function private.parent_portal_note_release()
+  from public, anon, authenticated, service_role;
 
 notify pgrst, 'reload schema';
 commit;
