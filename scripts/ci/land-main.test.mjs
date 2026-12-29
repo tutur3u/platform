@@ -160,6 +160,21 @@ test('only accepts a linear routine range with no intervening protected edit', (
     'packages/sdk/src/cli/git-guard-hook.ts',
     'apps/web/src/auth/login.ts',
     'nested/db.sql',
+    'scripts/run-tsc-build.js',
+    'packages/typescript-config/base.json',
+    '.node-version',
+    'apps/meet/scripts/type-check.cjs',
+    'apps/web/vite.config.ts',
+    'vitest.setup.js',
+    'vitest.cloudflare.config.ts',
+    'jest.config.js',
+    'apps/mail/authentication.ts',
+    'apps/web/authorize.ts',
+    'apps/authn/reauthenticate.ts',
+    'apps/calendar/mail-link-preview-decryption.ts',
+    'apps/web/ai/provider-credentials/x',
+    'apps/mount-acceptance-signer/x',
+
     'apps/auth/x',
     'packages/auth/x',
     'packages/sso/x',
@@ -201,7 +216,6 @@ test('only accepts a linear routine range with no intervening protected edit', (
     'apps/web/payment.ts',
     'apps/web/sessions/x',
     '.github/actions/test/action.yml',
-
   ]) {
     assert.throws(() => verify(head + ' ' + base, file), /gated/u);
   }
