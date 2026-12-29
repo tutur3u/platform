@@ -89,7 +89,7 @@
     "void": "1.1.12",
     "wrangler": "4.151.2"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "portless": {
     "name": "learn.tuturuuu",
     "script": "dev:app"

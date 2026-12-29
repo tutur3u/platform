@@ -257,7 +257,7 @@ jobs:
           node "$RUNNER_TEMP/control/scripts/ci/coordinator-source.mjs" select
       - uses: ./.github/actions/setup-bun-with-retry
         with:
-          bun-version: ${{ steps.selected.outputs.bun || '1.4.4' }}
+          bun-version: ${{ steps.selected.outputs.bun || '1.5.0' }}
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - run: bun run type-check
         working-directory: apps/deploy-coordinator

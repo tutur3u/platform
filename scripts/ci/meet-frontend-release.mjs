@@ -6,6 +6,7 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VERSION_ID } from './cf-build-output-publisher.mjs';
@@ -26,7 +27,6 @@ import {
   verifyVoidCfOutput,
 } from './void-cf-publisher.mjs';
 import { captureCfPublication } from './cf-publication-command.mjs';
-import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 
 const WORKER = 'tuturuuu-meet';
 // Compose retired names so the source scanner can keep rejecting live references.
@@ -80,13 +80,21 @@ function verifyMeetPreimage(live, proposed, expectedVersion, log) {
     log(`Meet plain variable removal: ${name}. ${ALLOWLIST.get(name)}`);
 }
 
+// Keep the reviewed module and the CLI that imports it on the same install.
+export function meetCfPackagePath() {
+  const manifest = createRequire(
+    new URL('../../apps/meet/package.json', import.meta.url)
+  ).resolve('cf/package.json');
+  assert.equal(JSON.parse(readFileSync(manifest)).version, '1.0.0');
+  return manifest;
+}
+
 function reviewedCfModule(env) {
   assert.ok(
     !env.CF_BIN,
     'Meet Script API override requires repository-pinned cf'
   );
-  const manifest = wave1CfPackagePath();
-  assert.equal(JSON.parse(readFileSync(manifest)).version, '1.0.0');
+  const manifest = meetCfPackagePath();
   const path = realpathSync(
     join(dirname(manifest), 'dist', CF_SCRIPT_CONFLICT_MODULE)
   );
@@ -108,7 +116,7 @@ export function publishMeetFrontend(
       'invalid expected Meet version ID'
     );
   }
-  const [command, prefix] = cfCommand(env);
+  const [command, prefix] = cfCommand(env, meetCfPackagePath);
   const preloadUrl = expectedVersion ? reviewedCfModule(env) : undefined;
   const childEnv = { ...env };
   delete childEnv.MEET_CF_SCRIPT_CONFLICT_MODULE;
@@ -277,7 +285,7 @@ export function preflightMeetFrontend(
     build && /^[a-f0-9]{40}$/u.test(source ?? ''),
     'Meet preflight requires Build Output and a 40-hex source SHA'
   );
-  const [command, prefix] = cfCommand(env);
+  const [command, prefix] = cfCommand(env, meetCfPackagePath);
   const childEnv = { ...env };
   delete childEnv.MEET_CF_SCRIPT_CONFLICT_MODULE;
   delete childEnv.MEET_SCRIPT_API_APPROVAL;
@@ -321,6 +329,7 @@ function main([phase, build, source, version]) {
     return { verified: true, version: verifyServingVersion(build) };
   }
   if (phase === 'preflight') {
+    reviewedCfModule(process.env);
     return preflightMeetFrontend({
       build,
       source,

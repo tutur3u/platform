@@ -177,7 +177,7 @@ jobs:
         if: steps.coordinator.outputs.publish != 'false'
         with:
           cache-enabled: 'false'
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         if: steps.coordinator.outputs.publish != 'false'
         with:

@@ -82,7 +82,7 @@ test('cache identities change with lock, toolchains, OS and architecture; profil
     lock: 'a'.repeat(64),
     'runner.os': 'Linux',
     'runner.arch': 'X64',
-    'inputs.bun-version': '1.4.4',
+    'inputs.bun-version': '1.5.0',
     'inputs.node-version': '24.22.0',
   };
   for (const step of caches) {
