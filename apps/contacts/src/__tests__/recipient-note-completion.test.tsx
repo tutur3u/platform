@@ -24,6 +24,7 @@ vi.mock('@tuturuuu/users-ui/components/post-approval-actions', () => ({
 
 const wsId = '11111111-1111-4111-8111-111111111111';
 const post: UserGroupPost = {
+  mark_version: '44444444-4444-4444-8444-444444444444',
   workspace_user_groups: null,
   workspace_users: null,
   id: '33333333-3333-4333-8333-333333333333',

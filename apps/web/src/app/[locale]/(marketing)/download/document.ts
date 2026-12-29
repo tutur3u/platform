@@ -106,7 +106,7 @@ function head(locale: Locale) {
 const preload = (url: string) =>
   `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`;
 
-function opening(locale: Locale) {
+function opening(locale: Locale, nightly = false) {
   const flagship = escapeCopy(messages[locale].flagship);
   return `<!doctype html>
 <html lang="${locale}">
@@ -122,9 +122,11 @@ ${head(locale)}
 </head>
 <body>
 ${people}
-${navigation(flagship, locale, downloadDestinations(locale))}
+${navigation(flagship, locale, downloadDestinations(locale, nightly))}
 `;
 }
+
+export const nightlyOpening = (locale: Locale) => opening(locale, true);
 
 const closing = (locale: Locale) => `
 ${footer(escapeCopy(messages[locale].flagship), '')}

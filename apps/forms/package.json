@@ -19,7 +19,7 @@
     "test:runtime": "node --test cloudflare/*.runtime.mjs",
     "build:legacy": "next build --turbopack"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "dependencies": {
     "@cloudflare/pages-plugin-vercel-og": "0.1.2",
     "@dnd-kit/core": "^6.3.1",

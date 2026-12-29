@@ -222,7 +222,12 @@ describe('canonical reservations', { timeout: 60_000 }, () => {
       import {writeFileSync} from 'node:fs';
       process.exitCode=await hostsRun({home:${JSON.stringify(path)},command:'probe',args:[],jobClass:'light',registry:${JSON.stringify(registry)},deps:{
         fleet:async()=>undefined,commitPlan:async()=>undefined,localDiskFreeGiB:async()=>100,localDiskGate:async()=>({admit:true,freeGiB:100}),pollMs:10,log:(t)=>{if(t.startsWith('queued'))writeFileSync(${JSON.stringify(join(path, `${name}.queued`))},'')},
-        runLocal:()=>new Promise((done)=>{writeFileSync(${JSON.stringify(join(path, `${name}.running`))},'');process.once('SIGTERM',()=>done(143));}),
+        runLocal:()=>new Promise((done)=>{
+          // Model active work. Signal listeners alone do not keep Bun 1.5 alive.
+          const hold = setInterval(() => {}, 1000);
+          process.once('SIGTERM', () => { clearInterval(hold); done(143); });
+          writeFileSync(${JSON.stringify(join(path, `${name}.running`))},'');
+        }),
         runRemote:async()=>1}});`;
     const until = async (file: string) => {
       while (

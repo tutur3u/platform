@@ -210,7 +210,7 @@ test('a missing staging marker refuses whichever marker arrived last', (t) => {
 test('the main path requirement set is unchanged', (t) => {
   const evaluate = rawStep(evaluateStep);
   const main = evaluate.slice(
-    evaluate.indexOf('elif [ "$EVENT_NAME" = "workflow_run" ]; then'),
+    evaluate.indexOf('elif [ "$EVENT_NAME" = "workflow_run" ] ||'),
     evaluate.indexOf(
       '          else\n            echo "Checking production deployment planner status..."'
     )

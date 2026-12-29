@@ -12,8 +12,14 @@ const data = {
 const { app, mount } = lumenPage();
 const answers = (own: unknown) => (name: string) => ({
   ok: true,
-  value: name === 'lumenSettings.data' ? { value: data } : own,
+  value:
+    name === 'lumenSettings.data'
+      ? { value: data }
+      : // Settings starts the engine by itself once this page is open.
+        name === 'settings.startEngine' || own,
 });
+const asked = () =>
+  app.asked.filter(({ name }) => name !== 'settings.startEngine');
 const ACTIONS = ['addFiles', 'export', 'backup'] as const;
 
 test('opening the page does nothing, and each button sends its name alone', async () => {
@@ -25,13 +31,13 @@ test('opening the page does nothing, and each button sends its name alone', asyn
     for (const action of ACTIONS) {
       app.answer = answers({ value: null });
       const page = await mount(Data);
-      expect(app.asked).toEqual([{ name: 'lumenSettings.data', values: {} }]);
+      expect(asked()).toEqual([{ name: 'lumenSettings.data', values: {} }]);
       expect(page.html()).toContain(words[`lumenRows.${action}.hint`]);
       await page.press(words[`lumenRows.${action}.do`]);
-      expect(app.asked[1]).toEqual({ name: `lumenData.${action}`, values: {} });
+      expect(asked()[1]).toEqual({ name: `lumenData.${action}`, values: {} });
       expect(page.html()).toContain(words[`lumenRows.${action}.done`]);
       // The list is read again, so a new backup is there.
-      expect(app.asked[2]?.name).toBe('lumenSettings.data');
+      expect(asked()[2]?.name).toBe('lumenSettings.data');
       await page.end();
     }
   }

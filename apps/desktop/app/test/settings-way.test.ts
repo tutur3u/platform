@@ -12,7 +12,8 @@ test('settings leads only to the places that are written out', async () => {
     facts: () => ({}) as AppFacts,
     close: () => assert.fail('It has to stay open'),
     go: (way) => void went.push(way),
-    checkForUpdate() {},
+    updates: () => null,
+    exportCopy() {},
   });
   const go = async (way: unknown) => {
     const answer = await table.run('settings.go', way, () => true, page);

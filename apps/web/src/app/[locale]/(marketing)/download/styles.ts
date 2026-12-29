@@ -28,6 +28,16 @@ main{--pad:clamp(26px,10px + 2.5vw,46px)}
 .dl-sub[open] summary::after{content:"−"}
 .panel .dl-sub div{display:grid;grid-template-columns:1fr 1fr}
 .panel .dl-sub a{min-height:46px;font-size:16px;font-weight:700}
+/* Desktop release channel */
+.dl-channel{display:inline-flex;flex-wrap:wrap;max-width:100%;padding:4px;margin-top:20px;background:var(--surface-sunken);border-radius:28px}
+.dl-channel a{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:24px;color:inherit;text-decoration:none;font-weight:800;font-size:16px}
+.dl-channel [aria-current]{background:var(--primary);color:var(--primary-foreground)}
+.dl-channel a:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+#nightly{margin-top:24px;overflow-wrap:anywhere}
+#nightly h2{font-size:26px;margin:16px 0 8px}
+#nightly .btn{margin-top:20px;max-width:100%;white-space:normal}
+#nightly code{display:block;margin-top:4px;font-size:14px;user-select:all}
+#nightly [hidden]{display:none}
 /* this device */
 .dl-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:40px clamp(32px,5vw,80px);align-items:center}
 .pick{display:none;margin-top:20px}

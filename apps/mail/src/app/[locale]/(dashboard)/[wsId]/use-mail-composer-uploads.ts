@@ -65,12 +65,14 @@ export function decodeMailImage(src: string) {
  * changes the message (adding or removing media) marks the draft dirty first.
  */
 export function useMailComposerUploads({
+  copying,
   draftIdRef,
   ensureDraft,
   mailboxId,
   markDirty,
   workspaceId,
 }: {
+  copying?: () => boolean;
   draftIdRef: RefObject<string | null>;
   /** Create the draft (flushing the latest body) when it does not exist yet. */
   ensureDraft: () => Promise<string | null>;
@@ -81,8 +83,22 @@ export function useMailComposerUploads({
   const t = useTranslations('mail');
   // Read only for what is current right now. Anything that outlives a render
   // (an upload, a delete) uses the owner captured when it was created.
-  const latest = useRef({ ensureDraft, mailboxId, markDirty, t, workspaceId });
-  latest.current = { ensureDraft, mailboxId, markDirty, t, workspaceId };
+  const latest = useRef({
+    copying,
+    ensureDraft,
+    mailboxId,
+    markDirty,
+    t,
+    workspaceId,
+  });
+  latest.current = {
+    copying,
+    ensureDraft,
+    mailboxId,
+    markDirty,
+    t,
+    workspaceId,
+  };
   const nodesRef = useRef<MailImageNodes | null>(null);
 
   const [store] = useState(
@@ -176,6 +192,10 @@ export function useMailComposerUploads({
     /** Remove a chip or a failed placeholder by item id. */
     remove: useCallback(
       (id: string) => {
+        if (latest.current.copying?.()) {
+          toast.error(latest.current.t('save_failed'));
+          return;
+        }
         latest.current.markDirty();
         store.remove(id);
       },
@@ -184,8 +204,23 @@ export function useMailComposerUploads({
     /** Remove one image node by instance id (editor toolbar and keyboard). */
     removeImage: useCallback(
       (instanceId: string) => {
+        if (latest.current.copying?.()) {
+          toast.error(latest.current.t('save_failed'));
+          return;
+        }
         latest.current.markDirty();
         store.removeImage(instanceId);
+      },
+      [store]
+    ),
+    adopt: useCallback(
+      (
+        items: MailAttachment[],
+        owner: MailMediaOwner,
+        rewrite: (src: string) => string
+      ) => {
+        nodesRef.current?.remapSources(rewrite);
+        store.adopt(items, owner);
       },
       [store]
     ),

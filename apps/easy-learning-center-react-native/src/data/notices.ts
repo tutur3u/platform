@@ -11,7 +11,7 @@ export type ItemNotice = {
   id: string;
   createdAt: Date;
   read: boolean;
-  kind: 'report' | 'grade' | 'invoice';
+  kind: 'report' | 'daily' | 'grade' | 'invoice';
   /** True when the center corrected something it had already shared. */
   updated: boolean;
   childId: string;
@@ -55,7 +55,14 @@ function parseNotice(json: Json): Notice | null {
     };
   }
   // A kind added later must not hide the notices this version knows.
-  if (kind !== 'report' && kind !== 'grade' && kind !== 'invoice') return null;
+  if (
+    kind !== 'report' &&
+    kind !== 'daily' &&
+    kind !== 'grade' &&
+    kind !== 'invoice'
+  ) {
+    return null;
+  }
   if (typeof count !== 'number') throw new FormatError('count');
   return {
     ...common,

@@ -247,8 +247,8 @@ function main(argv) {
     projects: [],
     negative: [],
   };
-  if (report.versions.bun !== '1.4.4')
-    throw new Error('Qualification requires Bun 1.4.4');
+  if (report.versions.bun !== '1.5.0')
+    throw new Error('Qualification requires Bun 1.5.0');
   const binaries = {
     tsc,
     bun: 'bun',

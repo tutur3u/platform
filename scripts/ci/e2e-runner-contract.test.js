@@ -71,7 +71,7 @@ test('E2E workflow frees runner disk before loading cached Docker images', () =>
 
   assert.match(
     workflow,
-    /\n {2}push:\n {4}branches-ignore:\n {6}- production\n/
+    /\n {2}push:\n {4}branches-ignore:\n {6}- production\n {6}- 'land\/\*\*'\n/
   );
   assert.match(
     e2eJob,

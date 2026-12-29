@@ -12,7 +12,7 @@ inputs:
 outputs:
   run:
     description: Whether heavy jobs should run ("true" or "false")
-    value: ${{ steps.gate.outputs.run || 'true' }}
+    value: ${{ steps.decision.outputs.run || 'true' }}
   reason:
     description: Gate decision reason
     value: ${{ steps.gate.outputs.reason }}
@@ -34,4 +34,15 @@ runs:
         if ! node "${GITHUB_WORKSPACE}/scripts/ci/affected-gate.mjs"; then
           echo 'run=true' >> "$GITHUB_OUTPUT"
           echo 'reason=gate script failed' >> "$GITHUB_OUTPUT"
+        fi
+    # Actions comparisons ignore case. Only the literal selector response can skip.
+    - id: decision
+      shell: bash
+      env:
+        DECISION: ${{ steps.gate.outputs.run }}
+      run: |
+        if [[ "$DECISION" == false ]]; then
+          echo 'run=false' >> "$GITHUB_OUTPUT"
+        else
+          echo 'run=true' >> "$GITHUB_OUTPUT"
         fi

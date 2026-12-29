@@ -55,7 +55,7 @@ export function ModelMenu({
         <button
           type="button"
           className="chat-model"
-          title={model?.model}
+          title={model?.model ?? gone}
           aria-label={
             place
               ? `${t('chat.app.models')}: ${[name, maker, place].filter(Boolean).join(', ')}`

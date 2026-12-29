@@ -1,3 +1,4 @@
+import { LocalSection } from './engine-page';
 import {
   type UseQueryOptions,
   useQuery,
@@ -22,7 +23,23 @@ import { NotLoaded } from './not-loaded';
  * like an empty list. What it shows is personal, so it stands in the page only
  * while the page is in sight, and goes when the app says to drop it.
  */
-export function LumenPage<Value, Key extends readonly string[]>({
+type LocalKind = 'projects' | 'datasets' | 'data' | 'history' | 'profile';
+export function LumenPage<Value, Key extends readonly string[]>(props: {
+  kind: LocalKind;
+  query: UseQueryOptions<Value, Error, Value, Key>;
+  line: (value: Value) => ReactNode;
+  children: (value: Value, changing: LumenChanging) => ReactNode;
+  actions?: (changing: LumenChanging) => ReactNode;
+}) {
+  return (
+    <SettingsColumn>
+      <LocalSection kind={props.kind}>
+        <Values {...props} />
+      </LocalSection>
+    </SettingsColumn>
+  );
+}
+function Values<Value, Key extends readonly string[]>({
   query,
   line,
   children,
@@ -73,7 +90,11 @@ export function LumenPage<Value, Key extends readonly string[]>({
   const shown = error || !isHere ? undefined : data;
   const canAct = shown !== undefined || error?.message === 'not_running';
   return (
-    <SettingsColumn hint={shown !== undefined && line(shown)}>
+    <>
+      {' '}
+      {shown !== undefined && (
+        <p className="px-4 text-muted-foreground text-sm md:px-5">{line(shown)}</p>
+      )}
       {changing.problem && (
         <p ref={said} role="alert" className="text-destructive text-sm">
           {t(changing.problem)}
@@ -94,7 +115,7 @@ export function LumenPage<Value, Key extends readonly string[]>({
       <NotLoaded isAsking={isFetching} again={() => void refetch()}>
         {error && t(readWords(error.message))}
       </NotLoaded>
-    </SettingsColumn>
+    </>
   );
 }
 

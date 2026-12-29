@@ -6,13 +6,24 @@ import Models from '../src/ui/app/settings/models';
 import { I18nProvider } from '../src/ui/i18n';
 
 const asked: string[] = [];
+let disabled = false;
+let starts = 0;
+const firstStart = Promise.withResolvers<boolean>();
 const { window, document } = parseHTML(
   '<!doctype html><html><head></head><body><div id="root"></div></body></html>'
 );
 Object.assign(window, {
   tuturuuu: {
+    onClear: () => () => {},
     call: async (name: string) => {
       asked.push(name);
+      if (name === 'settings.facts')
+        return { ok: true, value: { hasEngine: true, engineRunning: false, engineDisabled: disabled } };
+      if (name === 'settings.startEngine')
+        return {
+          ok: true,
+          value: ++starts === 1 ? await firstStart.promise : starts === 2,
+        };
       if (name === 'val.keyState')
         return { ok: true, value: { on: false, saved: true, round: 1 } };
       return { ok: true, value: { code: 'failed' } };
@@ -63,17 +74,87 @@ test('built ahead behind another page, it asks this Mac for nothing', async () =
 
   await show('hidden');
   // It is built, so the silence below is not that of a missing page.
-  expect(document.querySelector('[role="status"]')).not.toBeNull();
+  expect(
+    document.querySelector('[data-local-section=models] [role=status]')
+  ).not.toBeNull();
   await news();
   expect(asked).toEqual([]);
 
   await show('visible');
+  expect(asked).toEqual(['settings.facts', 'settings.startEngine']);
+  const pending = () =>
+    document.querySelector('[data-local-section=models] [data-slot=skeleton]');
+  expect(pending()).not.toBeNull();
+  const status = document.querySelector('[data-local-section=models] [role=status]');
+  expect(status?.classList.contains('sr-only')).toBe(true);
+  expect(status?.textContent).toBe('Loading…');
+  firstStart.resolve(false);
+  await settle();
+  expect(pending()).toBeNull();
+  const button = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-local-section=models] button'
+    )!;
+  expect(button().textContent).toBe('Try again');
+  expect(asked).toEqual(['settings.facts', 'settings.startEngine']);
+  button().click();
+  await settle();
+  expect(asked.splice(0, 3)).toEqual([
+    'settings.facts',
+    'settings.startEngine',
+    'settings.startEngine',
+  ]);
+  expect(pending()).toBeNull();
   expect(document.body.textContent).toContain('Delete key');
-  expect([...asked].sort()).toEqual(['models.state', 'val.keyState']);
+  expect([...asked].sort()).toEqual(['models.local', 'val.keyState']);
 
+  const control = document.querySelector('button');
+  expect(control).toBeTruthy();
+  for (const hidden of [true, false]) {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await settle();
+    expect(document.querySelector('button')).toBe(control);
+  }
+  expect(asked.filter((name) => name === 'settings.startEngine')).toHaveLength(1);
+  expect(document.body.textContent).toContain('Try again');
+  asked.length = 0;
   await show('hidden');
   await news();
-  expect([...asked].sort()).toEqual(['models.state', 'val.keyState']);
+  expect(asked).toEqual([]);
   root.unmount();
   await settle();
+});
+
+test('an intentional disable stays off, including after Check again', async () => {
+  const { createRoot } = await import('react-dom/client');
+  const client = new QueryClient();
+  const root = createRoot(document.getElementById('root') as never);
+  disabled = true;
+  asked.length = 0;
+  try {
+    root.render(
+      <I18nProvider>
+        <QueryClientProvider client={client}>
+          <Models />
+        </QueryClientProvider>
+      </I18nProvider>
+    );
+    await settle();
+    expect(asked).toEqual(['settings.facts']);
+    const button = document.querySelector<HTMLButtonElement>(
+      '[data-local-section=models] button'
+    );
+    expect(button?.textContent).toBe('Check again');
+    button?.click();
+    await settle();
+    expect(asked).toEqual(['settings.facts', 'settings.facts']);
+  } finally {
+    root.unmount();
+    // React schedules a passive-effects callback that reads window.event.
+    // Keep the synthetic window until that callback has drained.
+    await settle();
+    disabled = false;
+    client.clear();
+  }
 });

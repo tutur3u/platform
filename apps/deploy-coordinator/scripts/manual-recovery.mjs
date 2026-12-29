@@ -14,9 +14,10 @@ import {
 } from '../../../scripts/ci/cf-worker-settings.mjs';
 import { currentVersion } from '../../../scripts/ci/control-worker-release.mjs';
 import {
-  githubApi,
+  assertGitHubAncestor,
   requireMainDispatchPin,
 } from '../../../scripts/ci/independent-release-ci.mjs';
+import { freshReleaseRead } from '../../../scripts/ci/pinned-source.mjs';
 import { health, pin, provider, restore } from './publication-recovery.mjs';
 
 const REPO = 'tutur3u/platform';
@@ -34,7 +35,10 @@ export function releaseEvidence(env, run, jobs, files) {
   assert.equal(run.repository.full_name, REPO);
   assert.equal(run.head_repository.full_name, REPO);
   assert.equal(run.head_branch, 'main');
-  assert.equal(run.head_sha, env.GITHUB_SHA);
+  assert.match(env.RELEASED_SHA, /^[a-f0-9]{40}$/u);
+  assert.match(run.head_sha, /^[a-f0-9]{40}$/u);
+  // Older archives predate independent selection and used the run commit.
+  assert.equal(files.baseline.dispatch ?? env.RELEASED_SHA, run.head_sha);
   assert.equal(run.event, 'workflow_dispatch');
   assert.ok([WORKFLOW, `${WORKFLOW}@refs/heads/main`].includes(run.path));
   assert.equal(run.run_attempt, 1);
@@ -126,7 +130,7 @@ export function verifyArchive(env, listing, bytes) {
   assert.equal(listing.total_count, 1);
   assert.equal(listing.artifacts.length, 1);
   const [artifact] = listing.artifacts;
-  assert.equal(artifact.name, PREFIX + env.GITHUB_SHA);
+  assert.equal(artifact.name, PREFIX + env.RELEASED_SHA);
   assert.match(String(artifact.id), ID);
   assert.equal(artifact.expired, false);
   assert.ok(artifact.size_in_bytes > 0 && artifact.size_in_bytes <= LIMIT);
@@ -180,16 +184,23 @@ export function reservation(env, listing, reserved) {
   }
 }
 
+export function recoveryHistory(env, run, gh = freshReleaseRead) {
+  requireMainDispatchPin(env, env.GITHUB_SHA, gh);
+  assertGitHubAncestor(env.RELEASED_SHA, run.head_sha, gh);
+  assertGitHubAncestor(run.head_sha, env.GITHUB_SHA, gh);
+}
+
 function load(env, reserved) {
   assert.match(env.RELEASE_RUN_ID, ID);
-  const get = (path) => githubApi(['api', `${ACTIONS}/${path}`]);
+  const get = (path) => freshReleaseRead(['api', `${ACTIONS}/${path}`]);
+  assert.match(env.RELEASED_SHA, /^[a-f0-9]{40}$/u);
   const release = `runs/${env.RELEASE_RUN_ID}`;
   const run = get(release);
   const jobs = get(`${release}/jobs?per_page=100`);
   assert.equal(jobs.total_count, jobs.jobs.length);
   const zip = verifyArchive(
     env,
-    get(`${release}/artifacts?name=${PREFIX}${env.GITHUB_SHA}`),
+    get(`${release}/artifacts?name=${PREFIX}${env.RELEASED_SHA}`),
     (id) =>
       execFileSync('gh', ['api', `${ACTIONS}/artifacts/${id}/zip`], {
         maxBuffer: LIMIT,
@@ -209,7 +220,7 @@ function load(env, reserved) {
     get(`artifacts?name=deploy-coordinator-intent-${env.RELEASE_RUN_ID}`),
     reserved
   );
-  requireMainDispatchPin(env, run.head_sha);
+  recoveryHistory(env, run);
   return evidence;
 }
 
@@ -239,7 +250,7 @@ async function main(mode, env) {
   compareSettings(before, live);
   assertTraffic(live, claim);
   record('live', live);
-  requireMainDispatchPin(env, plan.sha);
+  requireMainDispatchPin(env, env.GITHUB_SHA, freshReleaseRead);
   const read = () => currentVersion('deploy-coordinator', env);
   await restore(plan, claim, source, {
     request: provider(env),

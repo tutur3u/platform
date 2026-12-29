@@ -1,4 +1,4 @@
-/** Settings, the pages for what Lumen keeps: projects, datasets, backups, history and the profile. */
+/** Settings, the pages for what Tuturuuu keeps: projects, datasets, backups, history and the profile. */
 export const en = {
   'place.projects': 'Projects',
   'place.words.projects': 'project workspace library lumen',
@@ -19,7 +19,7 @@ export const en = {
     'This is what changed in “{project}”. Creating, renaming and moving projects is noted in the history of your first project. This record can’t be changed or deleted here.',
   'lumenRows.profile.line':
     'This is your profile in “{project}”. Changing it isn’t possible here yet.',
-  'lumenRows.opens': 'Opens with Lumen',
+  'lumenRows.opens': 'Opens with Tuturuuu',
   'lumenRows.sample': 'Sample',
   'lumenRows.noProjects': 'No projects yet.',
   'lumenRows.noDatasets': 'No datasets yet.',
@@ -59,7 +59,7 @@ export const en = {
   'lumenRows.by.user': 'You',
   'lumenRows.by.model': 'AI',
   'lumenRows.by.import': 'Import',
-  'lumenRows.by.system': 'Lumen',
+  'lumenRows.by.system': 'Tuturuuu',
   'lumenRows.what.project-added': 'Project created',
   'lumenRows.what.dataset-added': 'Dataset created',
   'lumenRows.what.logs-cleared': 'Logs cleared',
@@ -79,14 +79,13 @@ export const en = {
   'lumenRows.me.people': 'People',
   'lumenRows.me.preferences': 'Preferences',
   'lumenRows.me.empty': 'Not filled in',
-  'lumenRows.code.not_running':
-    'Lumen isn’t running yet. Once it’s running, try again.',
+  'lumenRows.code.not_running': 'Tuturuuu couldn’t load this data. Try again.',
   'lumenRows.code.offline':
-    'Lumen isn’t ready, so nothing can be shown right now. It may still be starting or copying your data. Try again in a moment.',
+    'Tuturuuu isn’t ready, so nothing can be shown right now. It may still be starting or copying your data. Try again in a moment.',
   'lumenRows.code.other_version':
-    'This page doesn’t work with this version of Lumen yet.',
+    'This page doesn’t work with this version of Tuturuuu yet.',
   'lumenRows.code.workspace_deleted':
-    'The project that Lumen opens with isn’t there any more.',
+    'The project that Tuturuuu opens with isn’t there any more.',
   'lumenRows.code.failed': 'This couldn’t be loaded. Try again.',
   'lumenRows.change.failed': 'That didn’t work. Try again.',
   'lumenRows.change.disk_full':
@@ -127,7 +126,7 @@ export const vi: Record<keyof typeof en, string> = {
     'Đây là những thay đổi trong “{project}”. Việc tạo, đổi tên và di chuyển dự án được ghi trong lịch sử của dự án đầu tiên. Không thể sửa hoặc xóa lịch sử này tại đây.',
   'lumenRows.profile.line':
     'Đây là hồ sơ của bạn trong “{project}”. Hiện chưa thể thay đổi hồ sơ tại đây.',
-  'lumenRows.opens': 'Mở cùng Lumen',
+  'lumenRows.opens': 'Mở cùng Tuturuuu',
   'lumenRows.sample': 'Mẫu',
   'lumenRows.noProjects': 'Chưa có dự án nào.',
   'lumenRows.noDatasets': 'Chưa có bộ dữ liệu nào.',
@@ -167,7 +166,7 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.by.user': 'Bạn',
   'lumenRows.by.model': 'AI',
   'lumenRows.by.import': 'Nhập dữ liệu',
-  'lumenRows.by.system': 'Lumen',
+  'lumenRows.by.system': 'Tuturuuu',
   'lumenRows.what.project-added': 'Đã tạo dự án',
   'lumenRows.what.dataset-added': 'Đã tạo tập dữ liệu',
   'lumenRows.what.logs-cleared': 'Đã xóa nhật ký',
@@ -188,12 +187,12 @@ export const vi: Record<keyof typeof en, string> = {
   'lumenRows.me.preferences': 'Sở thích',
   'lumenRows.me.empty': 'Chưa điền',
   'lumenRows.code.not_running':
-    'Lumen chưa chạy. Hãy thử lại khi Lumen đang chạy.',
+    'Tuturuuu không tải được dữ liệu này. Hãy thử lại.',
   'lumenRows.code.offline':
-    'Lumen chưa sẵn sàng nên hiện chưa thể hiển thị gì. Có thể Lumen đang khởi động hoặc đang sao chép dữ liệu của bạn. Hãy thử lại sau giây lát.',
+    'Tuturuuu chưa sẵn sàng nên hiện chưa thể hiển thị gì. Có thể Tuturuuu đang khởi động hoặc đang sao chép dữ liệu của bạn. Hãy thử lại sau giây lát.',
   'lumenRows.code.other_version':
-    'Trang này chưa dùng được với phiên bản Lumen này.',
-  'lumenRows.code.workspace_deleted': 'Dự án mở cùng Lumen không còn nữa.',
+    'Trang này chưa dùng được với phiên bản Tuturuuu này.',
+  'lumenRows.code.workspace_deleted': 'Dự án mở cùng Tuturuuu không còn nữa.',
   'lumenRows.code.failed': 'Không tải được. Hãy thử lại.',
   'lumenRows.change.failed': 'Chưa thực hiện được. Hãy thử lại.',
   'lumenRows.change.disk_full':

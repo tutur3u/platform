@@ -22,9 +22,7 @@ const deferred = new Set([
 // paths, booleans, build numbers, a resolved SHA, deployment URLs returned by
 // the Vercel CLI) and are accepted; any new output interpolation must use env.
 const acceptedOutputInterpolations = {
-  'apps-cloudflare.yaml': ['steps.output.outputs.config'],
   'e2e-tests.yaml': ['steps.buildx.outputs.name'],
-  'mail-calendar-tasks-builds.yaml': ['steps.output.outputs.config'],
   'mobile-deploy-stores.yaml': [
     'needs.mobile-credentials-preflight.outputs.build_number',
     'steps.ios-ipa.outputs.local_path',

@@ -464,13 +464,11 @@ for generated files before running the gate. Keep edited source files intact.
 
 ### Bun upgrade and lock normalization
 
-Until the Bun 1.4.4 upgrade in #6427 lands, a normal `bun install` with installed
-Bun 1.4.4 can normalize the 1.4.3-era `bun.lock`. The resulting tracked change
-makes the hook refuse a push. Prefer `bun install --frozen-lockfile`
-for the existing lock or the repository-pinned Bun version; do not commit
-incidental normalization into an unrelated PR. If drift already exists, preserve
-its provenance and use a clean isolated checkout. #6427 owns the normalized lock;
-a passing frozen install alone does not prove a normal install leaves it stable.
+Use the pinned Bun 1.5.0 with `bun install --frozen-lockfile` to restore
+dependencies. The push hook refuses tracked changes from incidental lockfile
+normalization. Preserve existing changes and use a clean checkout for unrelated
+work. When upgrading Bun, check that a second normal install leaves the
+reviewed lockfile unchanged.
 
 ## Regression coverage
 

@@ -1,8 +1,13 @@
+import {
+  updatesEn,
+  updatesVi,
+} from '../../../../../src/shared/updates-text.ts';
 import { en as enRows, vi as viRows } from './lumen-rows.ts';
 
 /** The frame around every page of the app, and the names of the pages in Settings. */
 export const en = {
   ...enRows,
+  ...updatesEn,
   'place.profileSecurity': 'Profile & security',
   'place.words.profileSecurity':
     'name email password two-factor authentication passkeys',
@@ -33,8 +38,8 @@ export const en = {
   'frame.failedHint': 'What was saved is still there. Open the page again.',
   'frame.again': 'Open again',
   'frame.keysApp': 'Everywhere in Tuturuuu',
-  'frame.keysLumen': 'In Lumen',
-  'frame.keysLumenHint': 'These work while Lumen is open.',
+  'frame.keysLumen': 'In Tuturuuu',
+  'frame.keysLumenHint': 'These work while Tuturuuu is open.',
   'frame.keysFind': 'Find a shortcut',
   'frame.keysNone': 'No shortcut matches. Try another word.',
   'frame.keySettings': 'Open Settings',
@@ -47,7 +52,7 @@ export const en = {
   'frame.keySmaller': 'Make everything smaller',
   'frame.keyNormal': 'Normal size',
   'place.group.tuturuuu': 'Tuturuuu',
-  'place.group.lumen': 'Lumen',
+  'place.group.lumen': 'Library',
   'place.group.ai': 'AI',
   'place.chatDisplay': 'Chat display',
   'place.words.chatDisplay': 'Lumen thinking tools steps details',
@@ -63,8 +68,7 @@ export const en = {
   'place.tasks': 'Tasks',
   'place.calendar': 'Calendar',
   'place.contacts': 'Contacts',
-  'place.lumenHint':
-    'Lumen keeps these settings itself. Choose a page and it opens in Lumen.',
+  'place.lumenHint': 'Choose a page to see your local settings.',
   'place.words.general': 'language start open',
   'place.words.appearance':
     'Lumen theme colours colors dark light icon dock text size mode sidebar rows apps',
@@ -94,7 +98,7 @@ export const en = {
   'appAbout.runtime': 'Runtime',
   'appAbout.tools': 'Desktop build tools',
   'appAbout.unavailable': 'Unavailable',
-  'appAbout.engine': 'Lumen’s engine',
+  'appAbout.engine': 'Tuturuuu engine',
   'appAbout.system': 'System',
   'appAbout.stable': 'Stable',
   'appAbout.nightly': 'Nightly',
@@ -106,22 +110,18 @@ export const en = {
     'It couldn’t be copied. Select the text and copy it yourself.',
   'appAbout.unknown':
     'The app gave no answer. Close Settings and open it again.',
-  'appAbout.updatesByHand': 'Updates for this version are installed by hand.',
-  'appAbout.updatesIdle': 'Tuturuuu looks for updates by itself.',
-  'appAbout.updatesChecking': 'Looking for updates…',
-  'appAbout.updatesNone': 'You have the newest version.',
-  'appAbout.updatesLoading': 'A new version is being downloaded.',
-  'appAbout.updatesReady':
-    'A new version is ready. You’ll have it the next time you open Tuturuuu.',
-  'appAbout.updatesFailed':
-    'The last check didn’t work. Tuturuuu tries again by itself.',
-  'appAbout.updatesAt': 'Last checked: {when}',
-  'appAbout.check': 'Check now',
+  'appAbout.updatesByHand': 'This version can’t be updated from this page.',
   'appAbout.news': 'What changed in this version',
   'appAbout.newsOpen': 'Open',
   'appAbout.others': 'The work of others in Tuturuuu, with its licences',
   'appAbout.website': 'Website',
   'appAbout.licence': 'Licence',
+  'appAbout.source': 'Libraries and their source',
+  'appAbout.sourceUses':
+    'Lumen uses JavaScriptCore and WebKit under LGPL 2.0 and TinyCC under LGPL 2.1. You can download the licences, corresponding source and tools to rebuild locally.',
+  'appAbout.sourceMay':
+    'You may modify the whole Desktop application, including its engine, for your own use and reverse engineer it to debug those modifications. Nothing in these terms limits rights granted by the included free software licences.',
+  'appAbout.sourceOpen': 'Library source and local build instructions',
   'appAbout.privacy': 'Privacy',
   'lock.title': 'App Lock',
   'lock.hintTouchId': 'Tuturuuu then opens with Touch ID or your Mac password.',
@@ -147,6 +147,7 @@ export const en = {
 
 export const vi: Record<keyof typeof en, string> = {
   ...viRows,
+  ...updatesVi,
   'place.profileSecurity': 'Hồ sơ và bảo mật',
   'place.words.profileSecurity':
     'tên email mật khẩu xác thực hai bước khóa truy cập',
@@ -176,8 +177,8 @@ export const vi: Record<keyof typeof en, string> = {
   'frame.failedHint': 'Những gì đã lưu vẫn còn. Hãy mở lại trang.',
   'frame.again': 'Mở lại',
   'frame.keysApp': 'Mọi nơi trong Tuturuuu',
-  'frame.keysLumen': 'Trong Lumen',
-  'frame.keysLumenHint': 'Dùng được khi Lumen đang mở.',
+  'frame.keysLumen': 'Trong Tuturuuu',
+  'frame.keysLumenHint': 'Dùng được khi Tuturuuu đang mở.',
   'frame.keysFind': 'Tìm phím tắt',
   'frame.keysNone': 'Không có phím tắt nào khớp. Hãy thử từ khác.',
   'frame.keySettings': 'Mở Cài đặt',
@@ -190,7 +191,7 @@ export const vi: Record<keyof typeof en, string> = {
   'frame.keySmaller': 'Thu nhỏ',
   'frame.keyNormal': 'Cỡ bình thường',
   'place.group.tuturuuu': 'Tuturuuu',
-  'place.group.lumen': 'Lumen',
+  'place.group.lumen': 'Thư viện',
   'place.group.ai': 'AI',
   'place.chatDisplay': 'Hiển thị trò chuyện',
   'place.words.chatDisplay': 'Lumen suy nghĩ công cụ các bước chi tiết',
@@ -206,8 +207,7 @@ export const vi: Record<keyof typeof en, string> = {
   'place.tasks': 'Công việc',
   'place.calendar': 'Lịch',
   'place.contacts': 'Danh bạ',
-  'place.lumenHint':
-    'Lumen tự giữ các cài đặt này. Hãy chọn một trang để mở trong Lumen.',
+  'place.lumenHint': 'Chọn trang để xem cài đặt trên máy.',
   'place.words.general': 'ngôn ngữ khởi động mở',
   'place.words.appearance':
     'Lumen chủ đề màu sắc tối sáng biểu tượng cỡ chữ thanh bên hàng ứng dụng',
@@ -237,7 +237,7 @@ export const vi: Record<keyof typeof en, string> = {
   'appAbout.runtime': 'Môi trường chạy',
   'appAbout.tools': 'Công cụ dựng ứng dụng máy tính',
   'appAbout.unavailable': 'Không có thông tin',
-  'appAbout.engine': 'Phiên bản Lumen bên trong',
+  'appAbout.engine': 'Bộ máy Tuturuuu',
   'appAbout.system': 'Hệ thống',
   'appAbout.stable': 'Chính thức',
   'appAbout.nightly': 'Nightly',
@@ -247,23 +247,19 @@ export const vi: Record<keyof typeof en, string> = {
   'appAbout.copied': 'Đã sao chép thông tin phiên bản',
   'appAbout.notCopied': 'Không sao chép được. Hãy chọn chữ và tự sao chép.',
   'appAbout.unknown': 'Ứng dụng không trả lời. Hãy đóng Cài đặt rồi mở lại.',
-  'appAbout.updatesByHand': 'Bản cập nhật cho phiên bản này được cài thủ công.',
-  'appAbout.updatesIdle': 'Tuturuuu tự tìm bản cập nhật.',
-  'appAbout.updatesChecking': 'Đang tìm bản cập nhật…',
-  'appAbout.updatesNone': 'Bạn đang dùng phiên bản mới nhất.',
-  'appAbout.updatesLoading': 'Đang tải phiên bản mới.',
-  'appAbout.updatesReady':
-    'Phiên bản mới đã sẵn sàng. Bạn sẽ có nó vào lần mở Tuturuuu tiếp theo.',
-  'appAbout.updatesFailed':
-    'Lần kiểm tra gần nhất không thành công. Tuturuuu sẽ tự thử lại.',
-  'appAbout.updatesAt': 'Kiểm tra gần nhất: {when}',
-  'appAbout.check': 'Kiểm tra ngay',
+  'appAbout.updatesByHand': 'Không thể cập nhật phiên bản này từ trang này.',
   'appAbout.news': 'Những thay đổi trong phiên bản này',
   'appAbout.newsOpen': 'Mở',
   'appAbout.others':
     'Các phần mềm của người khác có trong Tuturuuu, kèm giấy phép',
   'appAbout.website': 'Trang web',
   'appAbout.licence': 'Giấy phép',
+  'appAbout.source': 'Các thư viện và mã nguồn',
+  'appAbout.sourceUses':
+    'Lumen dùng JavaScriptCore và WebKit theo giấy phép LGPL 2.0 và TinyCC theo giấy phép LGPL 2.1. Bạn có thể tải về các giấy phép, mã nguồn tương ứng và công cụ để tự biên dịch trên máy.',
+  'appAbout.sourceMay':
+    'Bạn được phép sửa đổi toàn bộ ứng dụng Desktop, kể cả phần lõi của ứng dụng, để tự sử dụng và dịch ngược ứng dụng để gỡ lỗi cho những sửa đổi đó. Không điều khoản nào ở đây giới hạn các quyền mà giấy phép của những phần mềm tự do đi kèm trao cho bạn.',
+  'appAbout.sourceOpen': 'Mã nguồn thư viện và hướng dẫn tự biên dịch',
   'appAbout.privacy': 'Quyền riêng tư',
   'lock.title': 'Khóa ứng dụng',
   'lock.hintTouchId':

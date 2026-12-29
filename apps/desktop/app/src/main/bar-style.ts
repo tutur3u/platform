@@ -16,7 +16,7 @@ export const BAR_STYLE = `
 body { margin: 0; height: 100vh; background: var(--side-picture, none) var(--sidebar-background); color: var(--sidebar-foreground); font: 500 .75rem/1rem var(--font), system-ui; user-select: none; -webkit-user-select: none; cursor: default; }
 nav { height: 100%; padding: 0 .75rem .75rem; display: flex; flex-direction: column; gap: .5rem; border-right: 1px solid var(--sidebar-border); }
 /* The traffic lights and the drag edge reserve physical pixels at every text size. */
-.strip { flex: none; display: flex; align-items: center; height: ${TOP_ROOM}px; margin: 0 -.75rem -.5rem; padding-left: 80px; app-region: drag; }
+.strip { flex: none; display: flex; align-items: center; height: ${TOP_ROOM}px; justify-content: flex-end; margin: 0 -.75rem -.5rem; padding: 0 .75rem 0 80px; app-region: drag; }
 .strip button { app-region: no-drag; }
 button:enabled:not([aria-disabled=true]) { cursor: var(--control-cursor, pointer); }
 button { all: unset; flex: none; display: flex; align-items: center; border-radius: .5rem; }
@@ -32,13 +32,15 @@ button span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: el
 button[aria-busy=true] svg { animation: wait 1s ease-in-out .15s infinite alternate; }
 @keyframes wait { to { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { button[aria-busy=true] svg { animation: none; opacity: .5; } }
-.workspace { display: flex; flex: none; align-items: center; gap: .25rem; }
-.library { flex: 1; min-width: 0; height: 2.5rem; gap: .375rem; padding: 0 .5rem; font-size: .8125rem; font-weight: 700; }
-.library span { flex: 1; }
+.workspace { display: flex; flex: none; flex-direction: column; align-items: center; gap: .25rem; padding-bottom: .5rem; border-bottom: 1px solid var(--sidebar-border); }
+.library { min-width: 0; max-width: 100%; height: 2.5rem; gap: .375rem; padding: 0 .5rem; font-size: .8125rem; font-weight: 700; }
 .library .more { width: .875rem; height: .875rem; }
 .fold { justify-content: center; width: 32px; height: 32px; }
 .fold svg { width: 20px; height: 20px; }
-.search { justify-content: center; width: 2rem; height: 2rem; }
+.search { justify-content: center; gap: .5rem; width: 100%; height: 2rem; background: color-mix(in srgb, var(--sidebar-foreground) 6%, transparent); }
+/* The button has this name already, so it is read out once. */
+.search::after { content: attr(aria-label) / ''; }
+.search svg { width: 1rem; height: 1rem; }
 .apps { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .125rem; }
 .apps button { display: grid; justify-items: center; gap: .25rem; padding: .5rem .125rem .375rem; }
 .apps svg { height: 1.5rem; }
@@ -59,7 +61,12 @@ button[aria-busy=true] svg { animation: wait 1s ease-in-out .15s infinite altern
 .member b:empty { visibility: hidden; }
 :root[data-folded=yes] nav { padding-inline: min(.5rem, (100% - 4rem - 1px) / 2); }
 :root[data-folded=yes] .strip { margin-inline: calc(-1 * min(.5rem, (100vw - 4rem - 1px) / 2)); }
-:root[data-folded=yes] .workspace { justify-content: center; gap: 0; }
+:root[data-folded=yes] .strip { justify-content: flex-start; padding-right: 0; }
+/* The page beside it has this button. Here it only takes the keyboard there. */
+:root[data-folded=yes][data-outside=yes] .fold { opacity: 0; pointer-events: none; }
+:root[data-folded=yes] .search { width: 2rem; background: none; }
+:root[data-folded=yes] .search svg { width: 1.25rem; height: 1.25rem; }
+:root[data-folded=yes] .search::after { content: none; }
 :root[data-folded=yes] .library { flex: none; width: 2rem; padding: 0; justify-content: center; }
 :root[data-folded=yes] .foot { justify-items: center; }
 :root[data-folded=yes] .apps { display: flex; flex-direction: column; align-items: center; }
@@ -77,5 +84,4 @@ button[aria-busy=true] svg { animation: wait 1s ease-in-out .15s infinite altern
 .grip { position: fixed; inset: 0 0 0 auto; width: 7px; cursor: col-resize; touch-action: none; app-region: no-drag; }
 .grip:is(:hover,:focus-visible,:active) { box-shadow: inset -3px 0 var(--sidebar-ring); }
 :root[data-folded=yes] .grip { display: none; }
-.hint { position: fixed; z-index: 1; inset-inline: 2px; padding: .25rem; text-align: center; overflow-wrap: anywhere; background: var(--sidebar-foreground); color: var(--sidebar-background); border-radius: .375rem; pointer-events: none; max-height: 45vh; overflow: hidden; }
 button:focus-visible { outline: 2px solid var(--sidebar-ring); outline-offset: -2px; }`;

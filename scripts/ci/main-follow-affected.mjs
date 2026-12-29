@@ -36,6 +36,9 @@ const CANDIDATE_APPS = [
   'roadmap',
   'apps',
   // P1 — Serving Workers
+  'admin',
+  'contacts',
+  'track',
   'learn',
   'teach',
   'nova',
@@ -71,6 +74,9 @@ const CANDIDATE_APPS = [
 
 export const APP_WORKFLOWS = Object.freeze({
   roadmap: 'serving-workers-production.yaml',
+  admin: 'serving-workers-production.yaml',
+  contacts: 'serving-workers-production.yaml',
+  track: 'serving-workers-production.yaml',
   learn: 'serving-workers-production.yaml',
   teach: 'serving-workers-production.yaml',
   nova: 'serving-workers-production.yaml',

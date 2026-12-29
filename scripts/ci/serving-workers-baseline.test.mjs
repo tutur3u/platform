@@ -11,6 +11,8 @@ import {
   REHEARSAL,
   SERVING,
   SHA,
+  stamped,
+  stampOf,
 } from './serving-workers.fixture.mjs';
 import {
   handUploadedBaselineAccepted,
@@ -81,12 +83,98 @@ test('an unreadable live build without a pin is refused before any write', async
   );
 });
 
+test('the observed commit must match the serving build or its exact version pin', async () => {
+  for (const readable of [true, false]) {
+    await refused(
+      unreadableHarness(() => !readable),
+      {
+        config: pin(),
+        env: { ...ENABLED, SERVING_OBSERVED_SHA: NEXT },
+      },
+      /Serving source differs/
+    );
+  }
+});
+
+test('observed build evidence must identify the serving version before upload', async () => {
+  for (const [status, stamp, error] of [
+    [200, stampOf('learn', OTHER), /Serving build stamp differs/],
+    [503, stampOf('learn', SERVING), /did not return HTTP 200/],
+    [200, null, /origin does not prove the active Worker/],
+  ]) {
+    const setup = unreadableHarness(() => false);
+    const fetchImpl = setup.options.fetchImpl;
+    await refused(
+      setup,
+      {
+        env: { ...ENABLED, SERVING_OBSERVED_SHA: LIVE },
+        fetchImpl: async (url, init) => {
+          if (url.endsWith('/api/build-info'))
+            return stamped(
+              JSON.stringify({ appName: 'learn', commitHash: LIVE }),
+              stamp,
+              { status }
+            );
+          if (url.endsWith('/versions/' + SERVING))
+            return Response.json({
+              success: true,
+              result: {
+                annotations: { 'workers/message': stamp ? LIVE : SHA },
+              },
+            });
+          return fetchImpl(url, init);
+        },
+      },
+      error
+    );
+  }
+});
+
+test('an unstamped observation needs the exact app and commit from the publisher', async () => {
+  for (const message of [
+    `learn ${SHA} replacing ${LIVE}`,
+    `admin ${LIVE}`,
+    `learn ${LIVE}`,
+  ]) {
+    const setup = unreadableHarness(() => false);
+    const fetchImpl = setup.options.fetchImpl;
+    const options = {
+      env: { ...ENABLED, SERVING_OBSERVED_SHA: LIVE },
+      fetchImpl: async (url, init) => {
+        if (url.endsWith('/versions/' + SERVING))
+          return Response.json({
+            success: true,
+            result: { annotations: { 'workers/message': message } },
+          });
+        if (
+          url.endsWith('/api/build-info') &&
+          !init?.headers?.['Cloudflare-Workers-Version-Overrides'] &&
+          servingPinned(setup.state)
+        )
+          return Response.json({ appName: 'learn', commitHash: LIVE });
+        return fetchImpl(url, init);
+      },
+    };
+    if (message !== `learn ${LIVE}`) {
+      await refused(setup, options, /origin does not prove the active Worker/);
+      continue;
+    }
+    const receipt = await publish('learn', SHA, setup.out, {
+      ...setup.options,
+      ...options,
+    });
+    assert.equal(receipt.outcome, 'published');
+    assert.equal(setup.uploads, 1);
+  }
+});
+
 test('the pinned serving version is replaced once and recorded', async () => {
   const setup = unreadableHarness(servingPinned);
   const ancestry = [];
   const receipt = await publish('learn', SHA, setup.out, {
     ...setup.options,
     config: pin(),
+    env: { ...ENABLED, SERVING_OBSERVED_SHA: LIVE },
     isAncestor: (ancestor, descendant) => {
       ancestry.push([ancestor, descendant]);
       return true;
@@ -265,7 +353,42 @@ test('a switched-off build workflow holds the app it builds', () => {
   );
 });
 
-test('an app built only on main is held on every other ref', () => {
+test('Admin accepts only its own release tag for the selected source', () => {
+  const policy = {
+    productionPublicationHold: () => undefined,
+    switchboardHold: () => undefined,
+  };
+  const ref = 'refs/tags/release/admin/' + SHA.slice(0, 12);
+  assert.equal(
+    servingPublicationHold('admin', policy, { ref, source: SHA }),
+    undefined
+  );
+  for (const options of [
+    { ref },
+    { ref, source: LIVE },
+    { ref: ref + '0', source: SHA },
+    { ref: ref.replace('/admin/', '/track/'), source: SHA },
+  ]) {
+    assert.match(servingPublicationHold('admin', policy, options), /held:/);
+  }
+  assert.match(
+    servingPublicationHold('git', policy, {
+      ref: ref.replace('/admin/', '/git/'),
+      source: SHA,
+    }),
+    /held:/
+  );
+  assert.equal(
+    servingPublicationHold(
+      'admin',
+      { ...policy, switchboardHold: () => 'disabled' },
+      { ref, source: SHA }
+    ),
+    'disabled'
+  );
+});
+
+test('main builds reject other branches and missing refs', () => {
   const policy = {
     productionPublicationHold: () => undefined,
     switchboardHold: () => undefined,

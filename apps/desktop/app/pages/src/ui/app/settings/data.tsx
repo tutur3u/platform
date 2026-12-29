@@ -19,6 +19,7 @@ export default function Data() {
   });
   return (
     <LumenPage
+      kind="data"
       query={lumenQueries.data}
       actions={(changing) => <DataActions {...changing} />}
       line={({ project }) =>

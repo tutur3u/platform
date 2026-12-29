@@ -37,6 +37,7 @@ export function qualifyDeclarations({
   workersTypes,
   compiler,
   execute,
+  expectedBindings = bindings,
 }) {
   writeFileSync(
     join(stage, '.cloudflare/types/index.d.ts'),
@@ -59,10 +60,10 @@ export function qualifyDeclarations({
     imports.push('import type { Reference } from "./reference";');
     names.push('Reference');
   }
-  const keys = Object.keys(bindings).map((key) => JSON.stringify(key));
+  const keys = Object.keys(expectedBindings).map((key) => JSON.stringify(key));
   const assertions = names.flatMap((name) => [
     `type ${name}Keys = Assert<Equal<keyof ${name}, ${keys.join(' | ')}>>;`,
-    ...Object.entries(bindings).flatMap(([binding, type]) => [
+    ...Object.entries(expectedBindings).flatMap(([binding, type]) => [
       `type ${name}_${binding}_Required = Assert<Equal<{} extends Pick<${name}, "${binding}"> ? true : false, false>>;`,
       `type ${name}_${binding}_NotAny = Assert<Equal<IsAny<${name}["${binding}"]>, false>>;`,
       `type ${name}_${binding}_Type = Assert<Equal<${name}["${binding}"], ${type}>>;`,

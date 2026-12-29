@@ -10,8 +10,8 @@ import {
   auditRulesets,
   CREATION_RULESET_ID,
   EXPECTED_DEPLOY_KEY_ID,
-  EXPECTED_DEPLOY_KEY_TITLE,
   IMMUTABLE_RULESET_ID,
+  MAIN_UPDATE_RULESET_ID,
   sshKeyFingerprint,
 } from './release-tag-audit.mjs';
 
@@ -24,17 +24,41 @@ const SAMPLE_KEY = `ssh-ed25519 ${SAMPLE_BLOB.toString('base64')} release-tagger
 const SAMPLE_FP = `SHA256:${createHash('sha256').update(SAMPLE_BLOB).digest('base64').replace(/=+$/u, '')}`;
 
 test('auditDeployKeys enforces exact single pinned key id and fingerprint', () => {
+  const expectedTitleHash = createHash('sha256').update('writer').digest('hex');
   assert.equal(sshKeyFingerprint(SAMPLE_KEY), SAMPLE_FP);
+  const sample = {
+    id: EXPECTED_DEPLOY_KEY_ID,
+    title: 'writer',
+    enabled: true,
+    read_only: false,
+    key: SAMPLE_KEY,
+  };
+  for (const change of [
+    { id: 173431124 },
+    { enabled: false },
+    { read_only: true },
+    { title: 'previous' },
+  ]) {
+    assert.equal(
+      auditDeployKeys([{ ...sample, ...change }], {
+        expectedTitleHash,
+        expectedFingerprint: SAMPLE_FP,
+      }).length,
+      1
+    );
+  }
   assert.deepEqual(
     auditDeployKeys(
       [
         {
           id: EXPECTED_DEPLOY_KEY_ID,
-          title: EXPECTED_DEPLOY_KEY_TITLE,
+          title: 'writer',
+          enabled: true,
+          read_only: false,
           key: SAMPLE_KEY,
         },
       ],
-      { expectedFingerprint: SAMPLE_FP }
+      { expectedTitleHash, expectedFingerprint: SAMPLE_FP }
     ),
     []
   );
@@ -44,29 +68,36 @@ test('auditDeployKeys enforces exact single pinned key id and fingerprint', () =
     [
       {
         id: EXPECTED_DEPLOY_KEY_ID,
-        title: EXPECTED_DEPLOY_KEY_TITLE,
+        title: 'writer',
+        enabled: true,
+        read_only: false,
         key: SAMPLE_KEY,
       },
       {
-        id: 999999,
+        id: 173431124,
         title: 'rogue-key',
         key: `ssh-ed25519 ${Buffer.from('rogue-blob').toString('base64')} rogue`,
       },
     ],
-    { expectedFingerprint: SAMPLE_FP }
+    { expectedTitleHash, expectedFingerprint: SAMPLE_FP }
   );
   assert.ok(extra.some((f) => f.code === 'DEPLOY_KEY_COUNT_DRIFT'));
   assert.ok(extra.some((f) => f.code === 'UNEXPECTED_DEPLOY_KEY'));
 
   // Zero keys or wrong fingerprint fails closed.
-  const empty = auditDeployKeys([], { expectedFingerprint: SAMPLE_FP });
+  const empty = auditDeployKeys([], {
+    expectedTitleHash,
+    expectedFingerprint: SAMPLE_FP,
+  });
   assert.ok(empty.some((f) => f.code === 'DEPLOY_KEY_COUNT_DRIFT'));
 
   const wrongFp = auditDeployKeys(
     [
       {
         id: EXPECTED_DEPLOY_KEY_ID,
-        title: EXPECTED_DEPLOY_KEY_TITLE,
+        title: 'writer',
+        enabled: true,
+        read_only: false,
         key: SAMPLE_KEY,
       },
     ],
@@ -75,14 +106,16 @@ test('auditDeployKeys enforces exact single pinned key id and fingerprint', () =
   assert.ok(wrongFp.some((f) => f.code === 'UNEXPECTED_DEPLOY_KEY'));
 });
 
-test('auditRulesets enforces zero bypass on 29675810 and DeployKey exclusively on 29675811', () => {
+test('auditRulesets enforces zero bypass on 29675810 and only the tag creation and main update exceptions', () => {
   const healthy = [
     {
       id: IMMUTABLE_RULESET_ID,
       name: 'Release tags immutable',
       target: 'tag',
       enforcement: 'active',
-      conditions: { ref_name: { include: ['refs/tags/release/**'] } },
+      conditions: {
+        ref_name: { include: ['refs/tags/release/**'], exclude: [] },
+      },
       rules: [
         { type: 'update' },
         { type: 'deletion' },
@@ -95,11 +128,28 @@ test('auditRulesets enforces zero bypass on 29675810 and DeployKey exclusively o
       name: 'Release tag creation',
       target: 'tag',
       enforcement: 'active',
-      conditions: { ref_name: { include: ['refs/tags/release/**'] } },
+      conditions: {
+        ref_name: { include: ['refs/tags/release/**'], exclude: [] },
+      },
       rules: [{ type: 'creation' }],
       bypass_actors: [
-        { actor_type: 'RepositoryRole', actor_id: 5 },
-        { actor_type: 'DeployKey', actor_id: null },
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+        { actor_type: 'DeployKey', actor_id: null, bypass_mode: 'always' },
+      ],
+    },
+    {
+      id: MAIN_UPDATE_RULESET_ID,
+      target: 'branch',
+      enforcement: 'active',
+      conditions: { ref_name: { include: ['refs/heads/main'], exclude: [] } },
+      rules: [{ type: 'update' }],
+      bypass_actors: [
+        { actor_type: 'DeployKey', actor_id: null, bypass_mode: 'always' },
+        {
+          actor_type: 'RepositoryRole',
+          actor_id: 5,
+          bypass_mode: 'pull_request',
+        },
       ],
     },
     {
@@ -107,10 +157,105 @@ test('auditRulesets enforces zero bypass on 29675810 and DeployKey exclusively o
       name: 'Protect main',
       target: 'branch',
       enforcement: 'active',
-      bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5 }],
+      bypass_actors: [
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+      ],
     },
   ];
+  const scope = {
+    target: 'branch',
+    enforcement: 'active',
+    bypass_actors: [],
+    conditions: { ref_name: { include: ['refs/heads/main'], exclude: [] } },
+  };
+  healthy.push(
+    {
+      ...scope,
+      id: 30776337,
+      rules: [
+        {
+          type: 'required_status_checks',
+          parameters: {
+            do_not_enforce_on_create: true,
+            strict_required_status_checks_policy: false,
+            required_status_checks: [
+              { context: 'Queue verdict: Test', integration_id: 15368 },
+              { context: 'Queue verdict: Types', integration_id: 15368 },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      ...scope,
+      id: 29296243,
+      rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }],
+    }
+  );
   assert.deepEqual(auditRulesets(healthy), []);
+  for (const id of [30776337, 29296243]) {
+    const without = healthy.filter((r) => r.id !== id);
+    const rule = healthy.find((r) => r.id === id);
+    for (const change of [
+      null,
+      { enforcement: 'disabled' },
+      { rules: [] },
+      { bypass_actors: [{ actor_type: 'User' }] },
+      { conditions: {} },
+    ]) {
+      const rows = change ? [...without, { ...rule, ...change }] : without;
+      assert(
+        auditRulesets(rows).some(
+          (f) => f.rulesetId === id && f.code === 'MAIN_PROTECTION_DRIFT'
+        )
+      );
+    }
+  }
+  for (const i of [1, 2]) {
+    const rule = healthy[i];
+    for (const change of [
+      { target: 'other' },
+      { enforcement: 'disabled' },
+      {
+        conditions: {
+          ref_name: {
+            ...rule.conditions.ref_name,
+            exclude: ['~DEFAULT_BRANCH'],
+          },
+        },
+      },
+      {
+        bypass_actors: rule.bypass_actors.map((a) => ({
+          ...a,
+          bypass_mode: 'exempt',
+        })),
+      },
+    ]) {
+      assert(
+        auditRulesets(
+          healthy.map((v, j) => (i === j ? { ...v, ...change } : v))
+        ).some((f) => f.rulesetId === rule.id)
+      );
+    }
+  }
+  const main = healthy[2];
+  for (const change of [
+    { enforcement: 'disabled' },
+    { rules: [] },
+    { conditions: { ref_name: { include: ['~ALL'], exclude: [] } } },
+    {
+      bypass_actors: [
+        main.bypass_actors[0],
+        { ...main.bypass_actors[1], bypass_mode: 'always' },
+      ],
+    },
+  ]) {
+    assert(
+      auditRulesets([...healthy.slice(0, 2), { ...main, ...change }]).some(
+        (f) => f.code === 'MAIN_UPDATE_RULESET_DRIFT'
+      )
+    );
+  }
 
   // Emptied conditions or missing rules fail closed.
   const scopeDrift = auditRulesets([
@@ -118,7 +263,9 @@ test('auditRulesets enforces zero bypass on 29675810 and DeployKey exclusively o
     {
       ...healthy[1],
       rules: [],
-      bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5 }],
+      bypass_actors: [
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+      ],
     },
     healthy[2],
   ]);
@@ -134,7 +281,9 @@ test('auditRulesets enforces zero bypass on 29675810 and DeployKey exclusively o
   const immDrift = auditRulesets([
     {
       ...healthy[0],
-      bypass_actors: [{ actor_type: 'RepositoryRole', actor_id: 5 }],
+      bypass_actors: [
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+      ],
     },
     healthy[1],
     healthy[2],
@@ -146,10 +295,10 @@ test('auditRulesets enforces zero bypass on 29675810 and DeployKey exclusively o
     healthy[0],
     healthy[1],
     {
-      ...healthy[2],
+      ...healthy[3],
       bypass_actors: [
-        { actor_type: 'RepositoryRole', actor_id: 5 },
-        { actor_type: 'DeployKey', actor_id: null },
+        { actor_type: 'RepositoryRole', actor_id: 5, bypass_mode: 'always' },
+        { actor_type: 'DeployKey', actor_id: null, bypass_mode: 'always' },
       ],
     },
   ]);
