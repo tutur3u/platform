@@ -6,6 +6,8 @@ import {
   WebContentsView,
 } from 'electron';
 import { isLocked, lockTurn } from '../lock/state.ts';
+import { onTitleRoom, pagesTitleRoom } from '../side/title-room.ts';
+import { keepColours } from '../theme/live-style.ts';
 import { isOutsideLink } from '../url-policy.ts';
 import {
   type Bridge,
@@ -196,6 +198,7 @@ export function createPagesView(options: {
   });
   view.setBackgroundColor(options.colour);
   const { webContents: contents } = view;
+  if (!isOver) keepColours(contents, pagesTitleRoom, onTitleRoom);
   own[kind] = contents;
   const bridge: Bridge = createBridge({
     ...options.bridge,

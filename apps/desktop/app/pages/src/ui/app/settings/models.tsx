@@ -1,3 +1,4 @@
+import { LocalSection } from './engine-page';
 import { useQuery } from '@tanstack/react-query';
 import { SettingsColumn } from './column';
 import { ChatModelChoice } from './model-choice';
@@ -9,12 +10,21 @@ import { useI18n } from '../../i18n';
 
 /** Settings, AI models and keys. */
 export default function Models() {
+  return (
+    <SettingsColumn>
+      <LocalSection kind="models">
+        <ModelControls />
+      </LocalSection>
+    </SettingsColumn>
+  );
+}
+export function ModelControls() {
   const { t } = useI18n();
   const { data, error, isFetching, refetch } = useQuery(modelsQuery);
   const changing = useChange();
   const words = error && (wordsFor(error.message) ?? 'aiModels.failed');
   return (
-    <SettingsColumn>
+    <>
       {data && (
         <>
           <ChatModelChoice state={data} changing={changing} />
@@ -30,6 +40,6 @@ export default function Models() {
       <NotLoaded isAsking={isFetching} again={() => void refetch()}>
         {words && t(words)}
       </NotLoaded>
-    </SettingsColumn>
+    </>
   );
 }

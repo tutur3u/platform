@@ -81,9 +81,12 @@ const PERSONAL = ['Home', 'Bakery', 'Spare', 'Orders', 'Bread', 'Sam'];
 const { app, mount, settle } = lumenPage();
 const byName = (name: string) => ({
   ok: true,
-  value: {
-    value: PAGES.find(([page]) => name === `lumenSettings.${page}`)?.[2],
-  },
+  value:
+    name === 'settings.facts'
+      ? { hasEngine: true, engineRunning: true }
+      : {
+          value: PAGES.find(([page]) => name === `lumenSettings.${page}`)?.[2],
+        },
 });
 
 test('each page shows what was read, with its line, in both languages', async () => {
@@ -107,7 +110,7 @@ test('a failed read says why, and never shows an empty list', async () => {
   app.answer = () => ({ ok: true, value: { code: 'offline' } });
   for (const [, Page] of PAGES) {
     const page = await mount(Page);
-    expect(page.html()).toContain('Lumen isn’t ready');
+    expect(page.html()).toContain('Tuturuuu isn’t ready');
     expect(page.html()).not.toContain('settings-section');
     await page.end();
   }

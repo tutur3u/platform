@@ -11,8 +11,16 @@ const { window, document } = parseHTML(
 );
 Object.assign(window, {
   tuturuuu: {
+    onClear: () => () => {},
     call: async (name: string) => {
       asked.push(name);
+      if (name === 'settings.facts')
+        return { ok: true, value: { hasEngine: true, engineRunning: true } };
+      if (name === 'settings.startEngine')
+        return {
+          ok: true,
+          value: asked.filter((item) => item === name).length === 2,
+        };
       if (name === 'val.keyState')
         return { ok: true, value: { on: false, saved: true, round: 1 } };
       return { ok: true, value: { code: 'failed' } };
@@ -63,11 +71,29 @@ test('built ahead behind another page, it asks this Mac for nothing', async () =
 
   await show('hidden');
   // It is built, so the silence below is not that of a missing page.
-  expect(document.querySelector('[role="status"]')).not.toBeNull();
+  expect(
+    document.querySelector('[data-local-section=models] button')
+  ).not.toBeNull();
   await news();
   expect(asked).toEqual([]);
 
   await show('visible');
+  expect(asked).toEqual(['settings.facts']);
+  const button = () =>
+    document.querySelector<HTMLButtonElement>(
+      '[data-local-section=models] button'
+    )!;
+  button().click();
+  await settle();
+  expect(button().textContent).toBe('Try again');
+  expect(asked).toEqual(['settings.facts', 'settings.startEngine']);
+  button().click();
+  await settle();
+  expect(asked.splice(0, 3)).toEqual([
+    'settings.facts',
+    'settings.startEngine',
+    'settings.startEngine',
+  ]);
   expect(document.body.textContent).toContain('Delete key');
   expect([...asked].sort()).toEqual(['models.state', 'val.keyState']);
 

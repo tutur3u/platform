@@ -1,0 +1,218 @@
+import { activity } from '../update-activity.ts';
+import { join } from 'node:path';
+import {
+  app,
+  autoUpdater,
+  BaseWindow,
+  type MenuItemConstructorOptions,
+  net,
+  webContents,
+} from 'electron';
+import { CHANNEL } from '../../shared/news/entries.ts';
+import type {
+  Channel,
+  UpdateDriver,
+  UpdateSettings,
+} from '../../shared/updates.ts';
+import type { AppWindow } from '../app-window.ts';
+import { UPDATE_FEED_URL, UPDATE_INTERVAL_MS } from '../config.ts';
+import { appLanguage, onLanguage, appText as text } from '../language.ts';
+import { hasQuestion, isLocked } from '../lock/state.ts';
+import type { privateUpdates } from '../no-private-update.ts';
+import { offerDownload } from '../offer-download.ts';
+import { isMeetPage } from '../permissions.ts';
+import type { UpdateBlock } from '../private-update/enrollment.ts';
+import { onColours } from '../theme/theme.ts';
+import { unmarkUpdate } from '../unpacked-update.ts';
+import { createUpdateNotice } from '../update-notice.ts';
+import { createUpdater } from '../updater.ts';
+import { createChannelDriver } from './channels.ts';
+import { ChoiceFile } from './choice-file.ts';
+import { createUpdateControl, type UpdateControl } from './control.ts';
+import { LaterFile } from './later-file.ts';
+import { updateItems } from './menu.ts';
+import { createNotice } from './notice.ts';
+import { createNoticeView } from './notice-view.ts';
+import { createPublicUpdates } from './public.ts';
+
+const SETTLE_MS = 30_000;
+/** Nobody has used this app for this many seconds. */
+const IDLE_SECONDS = 60;
+
+type Host = {
+  privateUpdates: typeof privateUpdates;
+  isPlain: boolean;
+  window(): AppWindow | null;
+  blocked(): false | UpdateBlock;
+  refused(): Promise<string | null>;
+  /** The menu and the pages show it again. */
+  changed(): void;
+  /** Opens Settings where the answer of a check shows. */
+  openSettings(): void;
+};
+
+/** What Settings shows until the app has started. */
+export const NO_UPDATES: UpdateSettings = {
+  update: null,
+  channels: {
+    current: CHANNEL,
+    choices: ['stable', 'nightly'],
+    ready: [],
+    canOpen: false,
+    opening: null,
+  },
+};
+
+export type Updates = {
+  control: UpdateControl;
+  items(): MenuItemConstructorOptions[];
+  /** There is another window. */
+  windowChanged(): void;
+};
+
+/** Connects the one store with the updater that this build has. */
+export function startUpdates(host: Host): Updates {
+  const control = createUpdateControl({
+    channel: CHANNEL,
+    changed() {
+      host.changed();
+      notice.draw();
+    },
+    moved: () => notice.moved(),
+  });
+  const notice = createNotice({
+    control,
+    later: new LaterFile(join(app.getPath('userData'), 'update-later.json')),
+    isVi: () => appLanguage() === 'vi',
+    window: host.window,
+    view: createNoticeView,
+  });
+  onLanguage(notice.draw);
+  onColours(notice.draw);
+  /** The menu of a private updater that is not connected to the store. */
+  let ownItems: () => MenuItemConstructorOptions[] = () => [];
+  const privateHost = {
+    menu(items: () => MenuItemConstructorOptions[]) {
+      ownItems = items;
+      host.changed();
+    },
+    current: host.window,
+    blocked: host.blocked,
+    refused: host.refused,
+    attach: (driver: UpdateDriver) => control.attach(driver),
+  };
+  host.privateUpdates(host.isPlain, privateHost);
+  const channels = createChannelDriver();
+  const notify = control.channels(channels);
+  const refresh = () => void channels.refresh().then(notify);
+  refresh();
+  setInterval(refresh, UPDATE_INTERVAL_MS);
+  startPublic(host, control);
+  return {
+    control,
+    items() {
+      const { update } = control.read();
+      return update
+        ? updateItems(control, update, appLanguage() === 'vi', {
+            openSettings: host.openSettings,
+            showNotice: notice.hasNews ? notice.show : null,
+          })
+        : ownItems();
+    },
+    windowChanged: notice.draw,
+  };
+}
+
+/**
+ * Only Stable and Nightly ask the public feed. Any other build, such as a
+ * packaged Dev, neither reads it nor loads the updater of macOS.
+ */
+export function startPublic(
+  host: Pick<Host, 'window' | 'blocked'>,
+  control: Pick<UpdateControl, 'attach'>,
+  channel: Channel = CHANNEL,
+  feedUrl = UPDATE_FEED_URL
+): void {
+  if (channel !== 'stable' && channel !== 'nightly') return;
+  let feed = '';
+  const notice = createUpdateNotice({
+    version: app.getVersion(),
+    load: async () => feed,
+    tell: () => offerDownload(text, host.window()?.window),
+  });
+  let heard = () => {};
+  const updater = createUpdater({
+    feedUrl,
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+    loadBackend: () => autoUpdater,
+    unpacked: () => unmarkUpdate(app.getPath('home')),
+    failed: () => notice.failed(),
+    changed: () => heard(),
+  });
+  const load = async () => {
+    const answer = await net.fetch(feedUrl ?? '', {
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(30_000),
+    });
+    return answer.ok ? answer.text() : '';
+  };
+  const looks = (found: string) => {
+    feed = found;
+    void notice.check();
+  };
+  // macOS updates nothing here, so the person hears of a new version.
+  if (updater.status === 'unavailable') {
+    const look = () => void load().then(looks, () => looks(''));
+    look();
+    setInterval(look, UPDATE_INTERVAL_MS);
+  }
+  if (updater.status !== 'enabled') return;
+
+  const install = () => void updater.install();
+  const isIdle = () => {
+    const window = host.window();
+    return (
+      window?.canQuitForUpdate?.() === true &&
+      !host.blocked() &&
+      !isLocked() &&
+      !hasQuestion() &&
+      activity.quietFor(IDLE_SECONDS) &&
+      BaseWindow.getAllWindows().every((one) => one === window.window) &&
+      webContents
+        .getAllWebContents()
+        .every(
+          (page) =>
+            !page.isDestroyed() &&
+            !isMeetPage(page.getURL()) &&
+            !page.isCurrentlyAudible()
+        )
+    );
+  };
+  const updates = createPublicUpdates({
+    updater,
+    version: app.getVersion(),
+    file: new ChoiceFile(join(app.getPath('userData'), 'updates.json')),
+    load,
+    looks,
+    isOnline: () => net.isOnline(),
+    isIdle,
+    restart: async () => host.window()?.quitForUpdate?.(isIdle, install),
+    installNow() {
+      if (host.blocked() || isLocked() || hasQuestion()) return false;
+      const window = host.window();
+      if (window) return window.closeForUpdate?.(install) ?? false;
+      return updater.install();
+    },
+    changed: () => changed(),
+  });
+  const changed = control.attach(updates.driver);
+  heard = () => {
+    updates.heard();
+    changed();
+  };
+  void updates.look();
+  setInterval(() => void updates.look(), UPDATE_INTERVAL_MS);
+  setInterval(() => void updates.settle(), SETTLE_MS);
+}

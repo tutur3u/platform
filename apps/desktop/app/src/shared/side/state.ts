@@ -12,6 +12,8 @@ export type SidebarState = {
   /** The other library is on its way. */
   leaving: boolean;
   folded: boolean;
+  /** Folded, the button that opens it stands on the page beside it. */
+  outside: boolean;
   automatic: boolean;
   width: number;
   maxWidth: number;

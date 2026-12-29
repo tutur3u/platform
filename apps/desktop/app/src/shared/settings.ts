@@ -1,7 +1,8 @@
 import type { AppId } from './apps/list.ts';
 import type { Channel } from './news/entries.ts';
+import type { UpdateSettings } from './updates.ts';
 
-/** What the updater is doing. Null where updates are installed by hand. */
+/** What the updater of macOS is doing. */
 export type UpdateNow = {
   is: 'idle' | 'checking' | 'none' | 'loading' | 'ready' | 'failed';
   /** When it last heard an answer, in milliseconds. */
@@ -26,13 +27,14 @@ export type AppFacts = {
     node: string | null;
     v8: string | null;
   };
-  updates: UpdateNow | null;
+  updates: UpdateSettings;
   /** Lumen's own screens can be opened here. */
   hasLumen: boolean;
   /** Its engine is here, so Chat and its data are on this Mac. */
   hasEngine: boolean;
   /** The engine is already running. A bundled engine alone does not imply this. */
   engineRunning?: boolean;
+  engineDisabled?: boolean;
   /** AI models and keys has its page here, and the engine that it asks. */
   models: boolean;
   /** Null until it is known. Who it is stays out of it. */

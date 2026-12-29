@@ -80,7 +80,7 @@ const indicators = {
   notifications: '#notices-account',
   privacy: '[role=switch]',
   storage: '#storage-chat',
-  models: '#models-keys',
+  models: '[data-local-section=models] button',
   'chat-display': '[role=switch]',
   'lumen-memory': '.settings-row',
   projects: '#projects-demo',
@@ -103,6 +103,7 @@ function aMac(signedIn, running = true) {
   let notices = null;
   const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="18" fill="teal"/></svg>')}`;
   const answers = {
+    'settings.startEngine': () => true,
     'look.state': () => ({
       ...firstLook(),
       language,
@@ -123,7 +124,22 @@ function aMac(signedIn, running = true) {
         models: true,
         signedIn,
       },
-      ...{ updates: { is: 'none', at: Date.now() }, isHere: !signedIn },
+      updates: {
+        update: {
+          ...{ is: 'none', current: '1.0.1', available: null },
+          ...{ progress: null, failed: null, why: null, canRetry: false },
+          ...{ checkedAt: Date.now(), auto: true, when: 'idle' },
+          ...{ modes: ['idle', 'ask', 'quit'], enrollment: 'enrolled' },
+        },
+        channels: {
+          current: 'canary',
+          choices: ['stable', 'nightly', 'canary'],
+          ready: [],
+          canOpen: false,
+          opening: null,
+        },
+      },
+      isHere: !signedIn,
       apps: ['notes', 'chat', 'contacts', 'tools'],
     }),
     'lumenSettings.projects': () => ({
@@ -192,11 +208,13 @@ function aMac(signedIn, running = true) {
   };
   const names = [
     ...Object.keys(answers),
-    'settings.startEngine',
     ...['choices.set', 'notices.set', 'labs.set', 'changeAppLock', 'lockNow'],
     ...['look.mode', 'look.theme', 'look.textSize', 'look.icon', 'look.badge'],
     ...['look.appRows', 'look.save', 'look.remove', 'look.import'],
     ...['look.export', 'settings.close', 'settings.go', 'settings.check'],
+    ...['settings.updateAuto', 'settings.updateWhen', 'settings.install'],
+    ...['settings.channel', 'settings.export'],
+    ...['settings.retry', 'settings.accept'],
   ];
   const run = async (name, given) => {
     asked.push({ name, isAhead: given?.ahead === true });
@@ -299,7 +317,6 @@ async function goThrough(window, signedIn) {
   // Exercise the first switch as soon as all pages exist, without a grace sleep.
   for (const name of [
     'settings.chatDisplay',
-    'models.state',
     'memoryPreferences.learning',
     'memoryPreferences.use',
   ]) {
@@ -308,6 +325,11 @@ async function goThrough(window, signedIn) {
       who + ' prepared ' + name
     );
   }
+  assert(
+    !asked.some(({ name }) =>
+      ['models.state', 'settings.startEngine', 'val.keyState'].includes(name)
+    )
+  );
   const early = asked.filter(
     ({ name, isAhead }) =>
       !READS.has(name) || (name.endsWith('.load') && !isAhead)
@@ -383,7 +405,40 @@ async function goThrough(window, signedIn) {
     const small = await view.webContents.capturePage();
     assert(!small.isEmpty());
     writeFileSync(join(out, file + '-narrow.png'), small.toPNG());
-    if (await run("!!document.querySelector('[data-page] #models-keys')")) {
+    if (
+      await run(
+        "!!document.querySelector('[data-page] [data-local-section=models] button')"
+      )
+    ) {
+      assert(
+        !asked.some(
+          ({ name }) => name === 'val.keyState' || name === 'models.state'
+        )
+      );
+      const point = await run(`(() => {
+        const button = document.querySelector('[data-page] [data-local-section=models] button');
+        button.scrollIntoView({block:'center'});
+        const r = button.getBoundingClientRect();
+        return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};
+      })()`);
+      view.webContents.focus();
+      for (const type of ['mouseDown', 'mouseUp'])
+        view.webContents.sendInputEvent({
+          type,
+          ...point,
+          button: 'left',
+          clickCount: 1,
+        });
+      assert.ok(
+        await until(
+          () => run("!!document.querySelector('[data-page] #models-keys')"),
+          2500
+        )
+      );
+      assert.equal(
+        asked.filter(({ name }) => name === 'settings.startEngine').length,
+        1
+      );
       const target =
         '[data-page] #models-keys button[aria-disabled=true][aria-description]';
       assert.ok(
@@ -477,7 +532,7 @@ async function stopped(window) {
     if (gated.includes(id)) {
       assert.ok(
         await run(
-          "!!document.querySelector('[data-page] [data-engine-stopped] button')"
+          "!!document.querySelector('[data-page] [data-local-section] button')"
         ),
         id
       );

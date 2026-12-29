@@ -23,6 +23,7 @@ import {
  */
 export type LumenService = {
   /** Null unless the engine runs, was checked, and is still the same one. */
+  readonly disabled?: boolean;
   readonly session: Session | null;
   /** Never throws. False: it doesn't run. Two calls share one start. */
   open(): Promise<boolean>;
@@ -37,6 +38,7 @@ export type LumenService = {
 };
 
 export type LumenServiceHost = {
+  disabled?(): boolean;
   nativeChatOnly?: boolean;
   /** Lumen's folder of this app, inside its own data folder. */
   folder: string;
@@ -132,9 +134,17 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     ending = Promise.allSettled([ending, last?.stop()]);
   };
 
+  const disabled = () => {
+    try {
+      return host.disabled?.() ?? false;
+    } catch {
+      return true;
+    }
+  };
+
   const start = async (): Promise<boolean> => {
     const mine = turn;
-    const isOver = () => turn !== mine || isLocked();
+    const isOver = () => turn !== mine || isLocked() || disabled();
     await ending;
     if (isOver() || (await reason()) !== null || isOver()) return false;
     let made: Engine;
@@ -210,12 +220,15 @@ export function createLumenService(host: LumenServiceHost): LumenService {
   };
 
   return {
+    get disabled() {
+      return disabled();
+    },
     get session() {
-      return session;
+      return disabled() ? null : session;
     },
     open() {
+      if (isLocked() || disabled()) return Promise.resolve(false);
       if (session) return Promise.resolve(true);
-      if (isLocked()) return Promise.resolve(false);
       if (opening) return opening;
       const mine: Promise<boolean> = start().finally(() => {
         if (opening === mine) opening = null;
@@ -225,19 +238,19 @@ export function createLumenService(host: LumenServiceHost): LumenService {
     },
     async maySend() {
       const asked = session;
-      if (!asked) return false;
+      if (!asked || disabled()) return false;
       // After the yes at the start only the app's files can still change. Any
       // other answer means that a busy computer gave none in time.
       if ((await reason(CHECKED_FOR_MS)) === 'signature' && session === asked)
         stop();
-      return session === asked;
+      return !disabled() && session === asked;
     },
     async maySendKey() {
       const asked = session;
-      if (!asked) return false;
+      if (!asked || disabled()) return false;
       const why = await reason();
       if (why === 'signature' && session === asked) stop();
-      return why === null && session === asked;
+      return why === null && !disabled() && session === asked;
     },
     async mayClose(unattended = false) {
       if (unattended && opening) return false;

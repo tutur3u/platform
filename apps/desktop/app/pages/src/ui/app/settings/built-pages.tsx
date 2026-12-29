@@ -1,6 +1,5 @@
 import { Activity, use, useState } from 'react';
 import { useI18n } from '../../i18n';
-import { EnginePage } from './engine-page';
 import { BarPlace } from './in-bar';
 import type { SettingsPlace } from './list';
 import { PageBoundary } from './page-boundary';
@@ -9,15 +8,6 @@ import { pageModule } from './page-module';
 function PageContent({ place, part }: { place: SettingsPlace; part?: string }) {
   if (!place.page) return null;
   const { default: Page } = use(pageModule(place.page));
-  if (
-    place.needs === 'models' ||
-    (place.needs === 'engine' && place.id !== 'chat-display')
-  )
-    return (
-      <EnginePage>
-        <Page part={part} />
-      </EnginePage>
-    );
   return <Page part={part} />;
 }
 

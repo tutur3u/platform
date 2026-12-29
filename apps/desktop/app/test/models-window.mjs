@@ -122,7 +122,20 @@ async function all() {
             name === 'settings.facts'
               ? {
                   ...{ name: 'Tuturuuu', version: '1.0.1', channel: 'canary' },
-                  ...{ build: 15, commit: 'a'.repeat(40), updates: null },
+                  ...{
+                    build: 15,
+                    commit: 'a'.repeat(40),
+                    updates: {
+                      update: null,
+                      channels: {
+                        current: 'canary',
+                        choices: ['stable', 'nightly', 'canary'],
+                        ready: [],
+                        canOpen: false,
+                        opening: null,
+                      },
+                    },
+                  },
                   ...{ time: '2026-12-26T11:00:00Z', engine: '0.7.0' },
                   ...{ system: 'macOS', signedIn: false, apps: ['chat'] },
                   ...{

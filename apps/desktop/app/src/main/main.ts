@@ -1,16 +1,8 @@
+import { mayStart } from './older-data.ts';
+import { activity } from './update-activity.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  app,
-  autoUpdater,
-  dialog,
-  Menu,
-  type MenuItemConstructorOptions,
-  net,
-  safeStorage,
-  screen,
-  session,
-} from 'electron';
+import { app, dialog, Menu, net, safeStorage, screen, session } from 'electron';
 import { CHANNEL } from '../shared/news/entries.ts';
 import { aiModels } from './ai-models/host.ts';
 import { AppUse } from './app-use.ts';
@@ -31,8 +23,6 @@ import {
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
   SESSION_PARTITION,
-  UPDATE_FEED_URL,
-  UPDATE_INTERVAL_MS,
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads } from './downloads.ts';
@@ -94,7 +84,6 @@ import {
   appText as text,
   onLanguage,
 } from './language.ts';
-import { offerDownload } from './offer-download.ts';
 import type { UpdateBlock } from './private-update/enrollment.ts';
 import { privateUpdates } from './no-private-update.ts';
 import { knownIdle } from './engine/answers.ts';
@@ -108,9 +97,7 @@ import { registerOwnScheme } from './this-mac/view.ts';
 import { type AppLook, startLook } from './theme/start.ts';
 import { lookTable } from './theme/table.ts';
 import { ownColour } from './theme/theme.ts';
-import { unmarkUpdate } from './unpacked-update.ts';
-import { createUpdateNotice } from './update-notice.ts';
-import { createUpdater, type Updater } from './updater.ts';
+import { NO_UPDATES, startUpdates, type Updates } from './updates/start.ts';
 import { decideNavigation } from './url-policy.ts';
 import { opensEntry } from '../shared/search/groups.ts';
 import { createAppWindow } from './window.ts';
@@ -137,7 +124,7 @@ let searchBox: { pages: OverPages; isOn(): boolean } | null = null;
 /** The app's own Home of the account. Its switch is in Labs. */
 let home: HomePart | undefined;
 /** Null until the app has started. */
-let updates: { updater: Updater; check(): void } | null = null;
+let updates: Updates | null = null;
 /** The apps in the bar. Only the app's own pages can change them. */
 let pins: PinFile | undefined;
 /** The names of the libraries of whoever is signed in. */
@@ -158,7 +145,9 @@ let place: WindowPlace | null = null;
 let launchUrl: string | null = null;
 const notices = createNotifications();
 
+let admitted = false;
 function showWindow(initialUrl?: string): void {
+  if (!admitted) return;
   if (appWindow) {
     if (initialUrl && !lock?.holds(initialUrl)) appWindow.open(initialUrl);
     if (appWindow.window.isMinimized()) appWindow.window.restore();
@@ -206,6 +195,7 @@ function showWindow(initialUrl?: string): void {
   });
   place?.take(appWindow.window);
   notices.hereChanged();
+  updates?.windowChanged();
   appWindow.window.on('closed', () => {
     pendingLogin.cancel();
     appWindow = null;
@@ -339,10 +329,11 @@ function preparePages(mac: ThisMac): OwnPages | null {
         settingsTable({
           facts: () =>
             appFacts(
-              updates?.updater ?? null,
+              updates?.control.read() ?? NO_UPDATES,
               {
                 lumen: false,
                 engine: lumen != null,
+                disabled: lumen?.disabled,
                 running: lumen?.session != null,
               },
               appWindow?.apps.own() ?? [],
@@ -358,7 +349,8 @@ function preparePages(mac: ThisMac): OwnPages | null {
               if (here?.own().includes(way.app)) here.showHere(way.app);
             } else appWindow?.openApp(way.to === 'sign-in' ? 'user' : 'apps');
           },
-          checkForUpdate: () => updates?.check(),
+          updates: () => updates?.control ?? null,
+          exportCopy: () => void appWindow?.desk().exportCopy(),
         }),
         labsTable(labs, computer),
         ...val,
@@ -432,7 +424,19 @@ function preparePages(mac: ThisMac): OwnPages | null {
         }),
         createRecordsTable(library),
         createGraphTable(library),
-        engineControl(() => library.start()),
+        engineControl(async () => {
+          const current = library.turn();
+          if (!current() || !library.isOpen() || !(await library.start()))
+            return false;
+          const session = library.engine();
+          return (
+            !!session &&
+            (await library.maySend()) &&
+            current() &&
+            library.isOpen() &&
+            library.engine() === session
+          );
+        }),
         lumenSettings(passive(library)),
         createRememberedTable(library),
         memoryPreferences(passive(library)),
@@ -503,7 +507,7 @@ function openPlanner(): { thisMac: ThisMac; notes: Notes } {
 }
 
 function handleProtocolUrl(raw: string): void {
-  if (!app.isReady()) {
+  if (!admitted || !app.isReady()) {
     launchUrl = raw;
     return;
   }
@@ -520,7 +524,17 @@ function updateBlocked(): false | UpdateBlock {
   return engine && !knownIdle(engine) ? 'engine' : false;
 }
 
+async function begin() {
+  if (!(await mayStart(app.getPath('userData'), text))) {
+    app.quit();
+    return;
+  }
+  admitted = true;
+  start();
+}
+
 function start(): void {
+  activity.watch(app);
   // Electron has named the keychain entry by now.
   app.setName(PRODUCT_NAME);
   // Before anything is drawn, so that the first window has the chosen look.
@@ -553,7 +567,6 @@ function start(): void {
     changed: () => showMenu(),
     chosen: tellPages,
   });
-  let canaryUpdateItems: () => MenuItemConstructorOptions[] = () => [];
   showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -590,7 +603,7 @@ function start(): void {
             back: () => appWindow?.back(),
             forward: () => appWindow?.forward(),
             reload: () => appWindow?.reload(),
-            updates: canaryUpdateItems(),
+            updates: updates?.items() ?? [],
             computer: computer?.items(appLanguage()),
             lock: lock?.items() ?? [],
           })
@@ -607,44 +620,27 @@ function start(): void {
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
 
-  privateUpdates(isPlain, {
-    menu(items) {
-      canaryUpdateItems = items;
-      showMenu();
-    },
-    current: () => appWindow,
+  const showUpdates = () => {
+    showMenu();
+    tellPages();
+  };
+  updates = startUpdates({
+    // Canary's build puts its own updater in place of this import.
+    privateUpdates,
+    isPlain,
+    window: () => appWindow,
     blocked: updateBlocked,
     refused,
-  });
-  const notice = createUpdateNotice({
-    version: app.getVersion(),
-    async load() {
-      const answer = await net.fetch(UPDATE_FEED_URL ?? '', {
-        cache: 'no-store',
-        credentials: 'omit',
-        signal: AbortSignal.timeout(30_000),
-      });
-      return answer.ok ? answer.text() : '';
+    changed: showUpdates,
+    openSettings() {
+      if (isLocked() || hasQuestion()) return;
+      showWindow();
+      if (isChoosing || !settings) return;
+      searchBox?.pages.close();
+      settings.open('/settings/updates');
     },
-    tell: () => offerDownload(text, appWindow?.window),
   });
-  const updater = createUpdater({
-    feedUrl: UPDATE_FEED_URL,
-    isPackaged: app.isPackaged,
-    platform: process.platform,
-    loadBackend: () => autoUpdater,
-    unpacked: () => unmarkUpdate(app.getPath('home')),
-    failed: () => notice.failed(),
-    changed: tellPages,
-  });
-  const checkForUpdate = () => {
-    if (updater.status === 'enabled' || updater.status === 'unavailable')
-      void notice.check();
-    updater.check();
-  };
-  updates = { updater, check: checkForUpdate };
-  checkForUpdate();
-  setInterval(checkForUpdate, UPDATE_INTERVAL_MS);
+  showUpdates();
 }
 
 const name = dataName(app.isPackaged, isPlain);
@@ -683,10 +679,13 @@ if (app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit();
   });
   launchUrl = protocolUrlFromArgv(process.argv);
-  app.whenReady().then(start, (error: unknown) => {
-    console.error('[app] Startup failed', error);
-    app.exit(1);
-  });
+  app
+    .whenReady()
+    .then(begin)
+    .catch((error: unknown) => {
+      console.error('[app] Startup failed', error);
+      app.exit(1);
+    });
 } else {
   app.quit();
 }

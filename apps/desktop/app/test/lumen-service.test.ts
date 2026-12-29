@@ -661,3 +661,30 @@ test(
     assert.equal(asked.length, 2);
   }
 );
+
+test(
+  'local policy and lock prevent launch, then a deliberate retry shares one start',
+  noWindows,
+  async (t) => {
+    let off = true;
+    const { service, checks, folder } = aService(t, { disabled: () => off });
+    assert.equal(await service.open(), false);
+    off = false;
+    setLocked(true);
+    assert.equal(await service.open(), false);
+    assert.equal(checks.count, 0);
+    assert.equal(existsSync(folder), false);
+    setLocked(false);
+    checks.why = 'signature';
+    assert.equal(await service.open(), false);
+    checks.why = null;
+    const start = service.open();
+    assert.equal(service.open(), start);
+    assert.equal(await start, true);
+    off = true;
+    assert.equal(service.session, null);
+    assert.equal(await service.open(), false);
+    assert.equal(await service.maySendKey(), false);
+    assert.equal(await service.maySend(), false);
+  }
+);

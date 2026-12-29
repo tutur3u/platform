@@ -1,57 +1,104 @@
 import { Button } from '@tuturuuu/ui/button';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import {
   SettingsRow,
   SettingsSection,
 } from '../../components/settings-section';
 import { useI18n } from '../../i18n';
-import { call } from '../../this-mac';
-import { SettingsColumn } from './column';
+import { call, onClear } from '../../this-mac';
 import { useAppFacts } from './mac-api';
 
-export function EnginePage({ children }: { children: ReactNode }) {
-  const { language, t } = useI18n();
-  const facts = useAppFacts();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  if (facts.data?.engineRunning === true) return children;
+const labels = {
+  projects: ['Projects on this Mac', 'Dự án trên máy Mac này'],
+  datasets: ['Datasets in this project', 'Tập dữ liệu của dự án này'],
+  profile: ['Project profile', 'Hồ sơ dự án'],
+  history: ['Project history', 'Lịch sử dự án'],
+  data: ['Local copies and storage', 'Bản sao và dung lượng trên máy'],
+  models: ['Chat models and saved keys', 'Mô hình trò chuyện và khóa đã lưu'],
+  memory: ['What chats remember', 'Nội dung trò chuyện được ghi nhớ'],
+};
+
+/** Only a deliberate action may start the shared service or request key status. */
+export function LocalSection({
+  kind,
+  children,
+}: {
+  kind: keyof typeof labels;
+  children: ReactNode;
+}) {
+  const { language } = useI18n();
   const vi = language === 'vi';
-  const start = async () => {
-    if (busy) return;
-    setBusy(true);
-    setFailed(false);
-    const result = await call('settings.startEngine');
-    const updated = await facts.refetch();
-    setFailed(!result.ok || !updated.data?.engineRunning);
-    setBusy(false);
+  const facts = useAppFacts();
+  const [state, setState] = useState<'closed' | 'busy' | 'failed' | 'open'>(
+    'closed'
+  );
+  const turn = useRef(0);
+  const warm =
+    kind !== 'models' &&
+    facts.data?.engineRunning === true &&
+    state === 'closed';
+  useLayoutEffect(() => {
+    if (warm) return;
+    const reset = () => {
+      turn.current++;
+      setState('closed');
+    };
+    const remove = onClear(reset);
+    return () => {
+      remove();
+      reset();
+    };
+  }, [warm]);
+  const unavailable =
+    facts.data?.engineDisabled === true || facts.data?.hasEngine === false;
+  if (!unavailable && (state === 'open' || warm)) return children;
+  const show = async () => {
+    if (state === 'busy' || unavailable) return;
+    const token = ++turn.current;
+    setState('busy');
+    const answer = await call('settings.startEngine');
+    if (turn.current !== token) return;
+    setState(answer.ok && answer.value === true ? 'open' : 'failed');
   };
   return (
-    <SettingsColumn>
-      <SettingsSection title="Lumen">
-        <div data-engine-stopped="">
-          <SettingsRow
-            label={
-              vi
-                ? 'Lumen chưa chạy trên máy này.'
-                : 'Lumen is stopped on this Mac.'
-            }
-          >
+    <SettingsSection title={vi ? 'Trên máy Mac này' : 'On this Mac'}>
+      <div data-local-section={kind} aria-busy={state === 'busy'}>
+        <SettingsRow label={labels[kind][vi ? 1 : 0]}>
+          {unavailable ? (
+            <span>
+              {vi
+                ? 'Cài đặt trên máy Mac này đã tắt tính năng này.'
+                : 'Local features are turned off on this Mac.'}
+            </span>
+          ) : (
             <Button
               type="button"
               size="sm"
-              disabled={busy}
-              onClick={() => void start()}
+              disabled={state === 'busy'}
+              onClick={() => void show()}
             >
-              {vi ? 'Khởi động Lumen' : 'Start Lumen'}
+              {state === 'busy'
+                ? vi
+                  ? 'Đang tải…'
+                  : 'Loading…'
+                : state === 'failed'
+                  ? vi
+                    ? 'Thử lại'
+                    : 'Try again'
+                  : vi
+                    ? 'Xem'
+                    : 'Show'}
             </Button>
-          </SettingsRow>
-        </div>
-        {failed && (
+          )}
+        </SettingsRow>
+        {state === 'failed' && (
           <p role="alert" className="p-4 text-destructive text-sm">
-            {t('frame.failed')}
+            {vi
+              ? 'Tuturuuu không mở được dữ liệu trên máy.'
+              : 'Tuturuuu couldn’t open the local data.'}
           </p>
         )}
-      </SettingsSection>
-    </SettingsColumn>
+      </div>
+    </SettingsSection>
   );
 }

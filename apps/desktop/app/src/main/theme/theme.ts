@@ -61,6 +61,21 @@ export const lumenHad = (saved: unknown) => brings(saved);
 export const chosenRows = (): AppRows =>
   isAppRows(look.appRows) ? look.appRows : USUAL_APP_ROWS;
 
+const PART = ['--foreground', '--muted-foreground', '--border', '--ring'];
+
+/** What a part of the sidebar over the page is drawn with: as the page is. */
+export function partLook(): Record<string, string> {
+  const theme = drawn();
+  const tokens: Record<string, string> = tokensOf(theme);
+  const names = [...PART, '--popover', '--popover-foreground'];
+  return {
+    ...Object.fromEntries(names.map((name) => [name, tokens[name] ?? ''])),
+    '--font': FONT_FAMILY[theme.font],
+    '--control-cursor': look.cursor,
+    '--text-size': `${look.textSize ?? 100}%`,
+  };
+}
+
 /** The colours, the font and the text size of the sidebar. */
 export function sidebarLook(): Record<string, string> {
   const theme = drawn();
@@ -72,6 +87,25 @@ export function sidebarLook(): Record<string, string> {
     '--font': FONT_FAMILY[theme.font],
     '--control-cursor': look.cursor,
     '--text-size': `${look.textSize ?? 100}%`,
+  };
+}
+
+/** What a small view over the pages is drawn with. */
+export function noticeLook() {
+  const theme = drawn();
+  const tokens: Record<string, string> = tokensOf(theme);
+  const names = ['--card', '--foreground', '--muted-foreground', '--border'];
+  names.push('--primary', '--primary-foreground', '--ring', '--accent');
+  names.push('--radius-xl', '--sorbet-control-radius');
+  return {
+    /** Null: as the system says. */
+    calm: look.calm,
+    colours: {
+      ...Object.fromEntries(names.map((name) => [name, tokens[name] ?? ''])),
+      '--font': FONT_FAMILY[theme.font],
+      '--control-cursor': look.cursor,
+      '--text-size': `${look.textSize ?? 100}%`,
+    } as Record<string, string>,
   };
 }
 

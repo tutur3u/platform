@@ -1,0 +1,331 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { join } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import type { AppWindow } from '../src/main/app-window.ts';
+import { createUpdateControl } from '../src/main/updates/control.ts';
+import { LaterFile } from '../src/main/updates/later-file.ts';
+import { createNotice } from '../src/main/updates/notice.ts';
+import { noticeOf } from '../src/main/updates/notice-state.ts';
+import type { NoticeAct, NoticeState } from '../src/shared/update-notice.ts';
+import type { UpdateNews } from '../src/shared/updates.ts';
+import { BaseWindow, seen, View } from './fake-electron.ts';
+import { temporary } from './this-mac-help.ts';
+
+const fake = new URL('./fake-electron.ts', import.meta.url).href;
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === 'electron'
+      ? { url: fake, format: 'module-typescript', shortCircuit: true }
+      : next(specifier, context),
+});
+const { createNoticeView } = await import('../src/main/updates/notice-view.ts');
+const { setLocked } = await import('../src/main/lock/state.ts');
+
+const NEWS: UpdateNews = {
+  is: 'none',
+  current: '52',
+  available: null,
+  progress: null,
+  failed: null,
+  why: null,
+  canRetry: false,
+  checkedAt: null,
+  auto: true,
+  when: 'ask',
+  modes: ['idle', 'ask'],
+  enrollment: null,
+};
+const news = (more: Partial<UpdateNews>): UpdateNews => ({
+  ...NEWS,
+  available: '53',
+  ...more,
+});
+const none = { canAccept: false, hasStayed: false };
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test('a check alone makes no notice, and neither does its failure', () => {
+  for (const is of ['idle', 'checking', 'none'] as const)
+    assert.equal(noticeOf(news({ is }), false, none), null, is);
+  const failed = news({ is: 'failed', failed: 'check', why: 'offline' });
+  assert.equal(noticeOf(failed, false, none), null);
+  const unknown = news({ is: 'ready', available: null });
+  assert.equal(noticeOf(unknown, false, none), null);
+  assert.equal(noticeOf(null, false, none), null);
+});
+
+test('the bar has a number only for an amount that is known', () => {
+  const loading = (progress: UpdateNews['progress']) =>
+    noticeOf(news({ is: 'loading', progress }), false, none);
+  const almost = loading({ done: 99_900_000, total: 100_000_000 });
+  assert.equal(almost?.share, 99);
+  assert.match(almost?.detail ?? '', /99%/);
+  assert.equal(loading({ done: 5_000_000, total: null })?.share, null);
+  assert.equal(loading(null)?.share, null);
+  for (const is of ['loading', 'preparing', 'installing'] as const) {
+    const state = noticeOf(news({ is }), false, none);
+    assert.equal(state?.isBusy, true, is);
+    assert.equal(state?.main, null, is);
+  }
+});
+
+test('each step has its words and its one button, in both languages', () => {
+  const ready = news({ is: 'ready' });
+  const en = noticeOf(ready, false, none);
+  assert.equal(en?.title, 'Version 53 is ready');
+  assert.deepEqual(en?.main, { act: 'install', label: 'Restart to update' });
+  assert.equal(en?.later, 'Later');
+  const vi = noticeOf(ready, true, none);
+  assert.equal(vi?.title, 'Phiên bản 53 đã sẵn sàng');
+  assert.equal(vi?.main?.label, 'Khởi động lại để cập nhật');
+  assert.equal(vi?.later, 'Để sau');
+
+  const waits = news({ is: 'available' });
+  assert.equal(noticeOf(waits, false, none), null);
+  const asks = noticeOf(waits, false, { ...none, canAccept: true });
+  assert.equal(asks?.main?.act, 'accept');
+
+  const failed = { is: 'failed', failed: 'download', why: 'space' } as const;
+  const again = noticeOf(news({ ...failed, canRetry: true }), false, none);
+  assert.equal(again?.main?.act, 'retry');
+  assert.match(again?.detail ?? '', /free space/);
+  assert.equal(noticeOf(news(failed), false, none)?.main, null);
+});
+
+function notices(t: TestContext, first: Partial<UpdateNews> = {}) {
+  const at = {
+    news: news({ is: 'loading', ...first }),
+    goes: true,
+    window: { notices: {} } as AppWindow | null,
+  };
+  const path = join(temporary(t), 'update-later.json');
+  const log: string[] = [];
+  const shown: NoticeState[] = [];
+  let press = (_act: NoticeAct) => {};
+  const control = createUpdateControl({
+    channel: 'canary',
+    changed: () => notice.draw(),
+    moved: () => notice.moved(),
+  });
+  const start = () =>
+    createNotice({
+      control,
+      later: new LaterFile(path),
+      isVi: () => false,
+      window: () => at.window,
+      view(window, does) {
+        log.push('open');
+        press = does;
+        let isClosed = false;
+        return {
+          window,
+          get isClosed() {
+            return isClosed;
+          },
+          show: (state) => void shown.push(state),
+          focus: () => void log.push('focus'),
+          close() {
+            isClosed = true;
+            log.push('close');
+          },
+        };
+      },
+    });
+  let notice = start();
+  const announce = control.attach({
+    read: () => at.news,
+    prefer() {},
+    check() {},
+    retry: () => void log.push('retry'),
+    accept: (version) => void log.push(`accept ${version}`),
+    async install() {
+      log.push('install');
+      return at.goes;
+    },
+  });
+  const become = (next: Partial<UpdateNews>) => {
+    at.news = news({ ...next });
+    announce();
+  };
+  const restart = () => {
+    notice = start();
+    notice.draw();
+  };
+  return {
+    ...{ announce, at, become, log, path, restart, shown },
+    notice: () => notice,
+    press: (act: NoticeAct) => press(act),
+  };
+}
+
+test('one notice goes through all steps, also for a version that is here at the start', (t) => {
+  const { become, log, shown } = notices(t, { is: 'preparing' });
+  become({ is: 'ready' });
+  assert.deepEqual(log, ['open']);
+  assert.deepEqual(
+    shown.map(({ title }) => title),
+    ['Preparing version 53', 'Version 53 is ready']
+  );
+  become({ is: 'none', available: null });
+  assert.deepEqual(log, ['open', 'close']);
+});
+
+test('the progress is drawn a few times a second and not more', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { announce, at, shown } = notices(t);
+  assert.equal(shown.length, 1);
+  for (let done = 1; done <= 50; done += 1) {
+    at.news = news({ is: 'loading', progress: { done, total: 100 } });
+    announce();
+  }
+  assert.equal(shown.length, 1);
+  t.mock.timers.tick(250);
+  assert.equal(shown.length, 2);
+  assert.equal(shown[1]?.share, 50);
+});
+
+test('"Later" holds for this version after a new start, and another one shows', (t) => {
+  const { become, log, notice, path, press, restart } = notices(t, {
+    is: 'ready',
+  });
+  press('later');
+  assert.deepEqual(log.splice(0), ['open', 'close']);
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { version: '53' });
+  restart();
+  become({ is: 'loading' });
+  become({ is: 'ready' });
+  assert.deepEqual(log, []);
+  // The menu can still bring it back, with the keyboard in it.
+  assert.equal(notice().hasNews, true);
+  notice().show();
+  assert.deepEqual(log.splice(0), ['open', 'focus']);
+  press('later');
+  become({ is: 'loading', available: '54' });
+  assert.deepEqual(log, ['close', 'open']);
+});
+
+test('a damaged file shows the notice once more', (t) => {
+  const path = join(temporary(t), 'update-later.json');
+  for (const odd of ['', '[]', '{"version":5}', 'null']) {
+    writeFileSync(path, odd);
+    assert.equal(new LaterFile(path).has('53'), false, odd);
+  }
+});
+
+test('a restart that does not go ahead is said, and can be asked for again', async (t) => {
+  const { at, log, press, shown } = notices(t, { is: 'ready' });
+  at.goes = false;
+  press('install');
+  await tick();
+  assert.match(shown.at(-1)?.detail ?? '', /still open/);
+  assert.equal(shown.at(-1)?.main?.act, 'install');
+  at.goes = true;
+  press('install');
+  await tick();
+  assert.equal(shown.at(-1)?.detail, '');
+  assert.equal(log.filter((one) => one === 'install').length, 2);
+});
+
+test('without a window nothing is drawn, and a new one gets the notice', (t) => {
+  const { at, log, notice } = notices(t, { is: 'ready' });
+  at.window = null;
+  notice().draw();
+  at.window = { notices: {} } as AppWindow;
+  notice().draw();
+  assert.deepEqual(log, ['open', 'close', 'open']);
+});
+
+function aView() {
+  const window = new BaseWindow();
+  const stage = new View();
+  let left = 0;
+  let clock = 0;
+  const acts: NoticeAct[] = [];
+  const app = {
+    window,
+    notices: {
+      add: (view: View) => stage.addChildView(view),
+      remove: (view: View) => stage.removeChildView(view),
+      leave: () => void (left += 1),
+    },
+  } as unknown as AppWindow;
+  const view = createNoticeView(
+    app,
+    (act) => void acts.push(act),
+    () => clock
+  );
+  const contents = seen.contents.at(-1);
+  const [card] = stage.children;
+  assert.ok(contents && card);
+  contents.emit('dom-ready');
+  return {
+    ...{ acts, card, contents, stage, view, window },
+    left: () => left,
+    pass: (ms: number) => {
+      clock += ms;
+    },
+    does: (act: unknown) => contents.ipc.emit('update-notice:do', {}, act),
+  };
+}
+const ready = noticeOf(news({ is: 'ready' }), false, none);
+
+test('the notice takes only its corner, and never the keyboard', () => {
+  assert.ok(ready);
+  const { card, contents, left, stage, view, window } = aView();
+  view.show(ready);
+  assert.equal(card.shown, false);
+  for (const wrong of [0, -4, 1.5, 'tall', null])
+    contents.ipc.emit('update-notice:height', {}, wrong);
+  assert.equal(card.shown, false);
+  contents.ipc.emit('update-notice:height', {}, 120);
+  assert.equal(card.shown, true);
+  assert.deepEqual(card.bounds, { x: 912, y: 724, width: 352, height: 120 });
+  assert.equal(contents.focused, 0);
+  view.focus();
+  assert.equal(contents.focused, 1);
+  contents.ipc.emit('update-notice:leave', {});
+  assert.equal(left(), 1);
+  // A page as tall as it likes stays inside of the window.
+  contents.ipc.emit('update-notice:height', {}, 5000);
+  assert.equal(card.bounds.height, 860 - 32);
+  assert.equal(contents.preferences.sandbox, true);
+  assert.deepEqual(contents.newWindow(), { action: 'deny' });
+  window.destroy();
+  assert.equal(view.isClosed, true);
+  assert.equal(contents.destroyed, true);
+  assert.equal(stage.children.length, 1);
+});
+
+test('only the button that is there counts, and not for a click meant for the page', (t) => {
+  assert.ok(ready);
+  const { acts, does, pass, view } = aView();
+  view.show(ready);
+  does('install');
+  assert.deepEqual(acts, []);
+  pass(500);
+  for (const wrong of ['accept', 'retry', 'quit', null, {}]) does(wrong);
+  assert.deepEqual(acts, []);
+  t.after(() => setLocked(false));
+  setLocked(true);
+  does('install');
+  does('later');
+  assert.deepEqual(acts, []);
+  setLocked(false);
+  does('install');
+  does('later');
+  assert.deepEqual(acts, ['install', 'later']);
+  view.close();
+});
+
+test('its page has no script and no network, and hears only real clicks', async () => {
+  const { NOTICE_PAGE } = await import('../src/main/updates/notice-page.ts');
+  const html = decodeURIComponent(NOTICE_PAGE);
+  assert.match(html, /default-src 'none'/);
+  assert.match(html, /prefers-reduced-motion/);
+  assert.doesNotMatch(html, /<script|https?:/);
+  const path = new URL('../src/preload/update-notice.cts', import.meta.url);
+  const text = readFileSync(path, 'utf8');
+  assert.equal(text.match(/event\.isTrusted/g)?.length, 2);
+  assert.doesNotMatch(text, /contextBridge/);
+});
