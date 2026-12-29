@@ -103,6 +103,7 @@ const failureOf = (error: unknown): ApiFailure =>
 export class ParentController extends Store<ParentState> {
   /** Bumped by every load, so a late answer never replaces a newer one. */
   private generation = 0;
+  private reportRequest = 0;
   private disposed = false;
   /** The place to return to once a refresh has read the report again. */
   private kept: { report: Report; place: Place } | null = null;
@@ -118,7 +119,7 @@ export class ParentController extends Store<ParentState> {
   readonly refresh = async (): Promise<void> => {
     if (this.disposed) return;
     const generation = ++this.generation;
-    const { opened, openedInvoice } = this.getSnapshot();
+    const { opened, openedInvoice, openedDaily } = this.getSnapshot();
     if (opened?.report && opened.place) {
       this.kept = { report: opened.report, place: opened.place };
     }
@@ -127,6 +128,7 @@ export class ParentController extends Store<ParentState> {
       detailStatus: 'idle',
       failure: null,
       ...noReports,
+      openedDaily: null,
       // The parent keeps their place; the text itself is read again.
       opened: opened && {
         summary: opened.summary,
@@ -157,7 +159,7 @@ export class ParentController extends Store<ParentState> {
       });
       const { opened: reading, openedInvoice: invoice } = this.getSnapshot();
       await Promise.all([
-        this.loadDetail(generation),
+        this.loadDetail(generation, keep ? openedDaily : null),
         reading && this.loadReport(reading.summary),
         invoice && this.openInvoice(invoice.summary, invoice.receipt),
       ]);
@@ -240,12 +242,16 @@ export class ParentController extends Store<ParentState> {
     if (opened?.report) this.patch({ opened: { ...opened, place } });
   }
 
-  readonly openDaily = (report: DailyReport): void =>
+  readonly openDaily = (report: DailyReport): void => {
+    if (!this.getSnapshot().daily?.includes(report)) return;
     this.patch({ openedDaily: { report, homework: null } });
+  };
 
   readonly openDailyHomework = (homework: Homework): void => {
     const { openedDaily } = this.getSnapshot();
-    if (openedDaily) this.patch({ openedDaily: { ...openedDaily, homework } });
+    if (openedDaily?.report.lesson.homework.includes(homework)) {
+      this.patch({ openedDaily: { ...openedDaily, homework } });
+    }
   };
 
   /** One step back: homework, the daily report, then the list. */
@@ -367,15 +373,17 @@ export class ParentController extends Store<ParentState> {
     await this.onSessionLost();
   }
 
-  private async loadReports(generation: number): Promise<void> {
+  private async loadReports(generation: number, before: OpenedDaily | null = null): Promise<void> {
     const childId = this.getSnapshot().selectedChildId;
     if (childId === null) return;
-    this.patch({ ...noReports, reportsStatus: 'loading' });
+    const request = ++this.reportRequest;
+    const current = () => generation === this.generation && request === this.reportRequest &&
+      childId === this.getSnapshot().selectedChildId;
+    this.patch({ ...noReports, reportsStatus: 'loading', openedDaily: null });
     try {
       const { daily, reports } = await this.api.reports(childId);
-      if (generation !== this.generation) return;
+      if (!current()) return;
       // An open daily report shows the newer copy, or closes once it is gone.
-      const { openedDaily: before } = this.getSnapshot();
       const report = daily?.find(({ id }) => id === before?.report.id);
       this.patch({
         reports,
@@ -396,7 +404,7 @@ export class ParentController extends Store<ParentState> {
             : null,
       });
     } catch (error) {
-      if (generation !== this.generation) return;
+      if (!current()) return;
       const failure = failureOf(error);
       if (failure === 'unauthenticated') return this.loseSession();
       this.patch({
@@ -407,10 +415,10 @@ export class ParentController extends Store<ParentState> {
     }
   }
 
-  private async loadDetail(generation: number): Promise<void> {
+  private async loadDetail(generation: number, before: OpenedDaily | null = null): Promise<void> {
     await Promise.all([
       this.loadChild(generation),
-      this.loadReports(generation),
+      this.loadReports(generation, before),
     ]);
   }
 

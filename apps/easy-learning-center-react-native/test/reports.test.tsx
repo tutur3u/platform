@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { ParentController } from '../src/state/parent-controller';
 import { BackHandler } from 'react-native';
 import { FormatError } from '../src/data/models';
 import { parseReport, parseReports, scoreChange } from '../src/data/reports';
@@ -9,6 +10,7 @@ import {
   apiFor,
   childA,
   childB,
+  childPath,
   dailyId,
   dailyJson,
   FakeAuth,
@@ -386,6 +388,50 @@ describe('daily reports', () => {
     fireEvent.press(await screen.findByTestId('reports-daily'));
   const withDaily = (daily: object[] | undefined) => () =>
     json({ ...reportsJson(childA), daily });
+
+  test('a late report list cannot restore a revoked child', async () => {
+    const backend = twoChildren();
+    const api = apiFor(backend);
+    const controller = new ParentController(api, async () => {});
+    await controller.refresh();
+    const old = controller.getSnapshot().daily?.[0];
+    if (!old) throw new Error('missing fixture');
+    controller.openDaily(old);
+    const prior = await api.reports(childA);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    jest.spyOn(api, 'reports').mockImplementationOnce(async () => {
+      await held;
+      return prior;
+    });
+    backend.routes[childPath(childA)] = () => status(404);
+    const refresh = controller.refresh();
+    expect(controller.getSnapshot().openedDaily).toBeNull();
+    await new Promise<void>((resolve) => {
+      const unsubscribe = controller.subscribe(() => {
+        if (controller.getSnapshot().detailStatus === 'failed') {
+          unsubscribe();
+          resolve();
+        }
+      });
+    });
+    release();
+    await refresh;
+    controller.openDaily(old);
+    expect(controller.getSnapshot()).toMatchObject({
+      selectedChildId: null, daily: [], reports: [], openedDaily: null,
+    });
+  });
+
+  test('a stale daily row cannot reopen after switching children', async () => {
+    const controller = new ParentController(apiFor(twoChildren()), async () => {});
+    await controller.refresh();
+    const old = controller.getSnapshot().daily?.[0];
+    if (!old) throw new Error('missing fixture');
+    await controller.selectChild(childB);
+    controller.openDaily(old);
+    expect(controller.getSnapshot().openedDaily).toBeNull();
+  });
 
   test('the switch shows one list at a time', async () => {
     await start();
