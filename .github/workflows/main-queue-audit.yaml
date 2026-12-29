@@ -50,8 +50,10 @@ jobs:
 
             requireProof(Number.isSafeInteger(context.payload.repository.id) && ref === main && context.sha === after && sha(before) && sha(after) &&
               forced === false && created === false && deleted === false, 'Unsupported push');
-            requireProof(sender?.id === 118344674 && sender.type === 'Bot' && sender.login === 'github-merge-queue[bot]',
-              'Queue sender unconfirmed. Verify any authorized direct merge separately.');
+            const writer = actor => actor?.id === 81307469 && actor.type === 'User' && actor.login === 'vhpx';
+            const direct = writer(sender);
+            requireProof(direct || (sender?.id === 118344674 && sender.type === 'Bot' && sender.login === 'github-merge-queue[bot]'),
+              'Queue sender or direct writer unconfirmed.');
             requireProof(commits.length > 0 && commits.length <= 10 && commits.at(-1).id === after,
               'Missing or oversized push range');
 
@@ -62,6 +64,7 @@ jobs:
               const landed = await commit(id);
               requireProof(one(landed.parents, 'Expected squash history').sha === parent, 'Broken push range');
               parent = id;
+              if (direct) continue;
               const { data } = await github.rest.repos.listPullRequestsAssociatedWithCommit({
                 ...repo, commit_sha: id, per_page: 100
               });
@@ -72,6 +75,83 @@ jobs:
                 Number.isFinite(Date.parse(pr.created_at)), 'Invalid merged PR');
               prs.set(pr.number, pr);
               range.push({ pr, landed });
+            }
+
+            async function verifyVerdicts([test, types], base, head, mergedAt) {
+              for (const [run, label] of [[test, 'Test'], [types, 'Types']]) {
+                const name = 'Queue verdict: ' + label;
+                // A push on the same SHA can add a skipped namesake in another suite.
+                const checks = await page(github.rest.checks.listForSuite, {
+                  check_suite_id: run.check_suite_id, filter: 'all', check_name: name
+                }, 'check_runs');
+                const check = one(checks.filter(c => c.name === name), 'Missing or duplicate ' + name);
+                const jobs = await page(github.rest.actions.listJobsForWorkflowRunAttempt, {
+                  run_id: run.id, attempt_number: 1
+                }, 'jobs');
+                const job = one(jobs.filter(j => j.name === name), 'Missing or duplicate job for ' + name);
+                requireProof(job.run_id === run.id && job.head_sha === head && job.conclusion === 'success' &&
+                  job.check_run_url === 'https://api.github.com/repos/' + full + '/check-runs/' + check.id &&
+                  Number.isSafeInteger(check.id) && check.app.id === 15368 && check.head_sha === head && check.status === 'completed' &&
+                  check.conclusion === 'success' && check.check_suite.id === run.check_suite_id &&
+                  Date.parse(check.completed_at) <= mergedAt,
+                  'Unproven ' + name);
+                if (direct) {
+                  requireProof(job.status === 'completed' && Date.parse(job.completed_at) <= mergedAt &&
+                    Date.parse(run.created_at) <= Date.parse(check.completed_at), 'Invalid landing job time');
+                }
+                await unchanged(run.path, base, head);
+              }
+            }
+
+            // A candidate cannot supply its own base attestation or verdict definition.
+            async function unchanged(path, base, head) {
+              const blobs = [];
+              for (const revision of [base, head]) {
+                const { data } = await github.rest.repos.getContent({ ...repo, path, ref: revision });
+                requireProof(data.type === 'file' && sha(data.sha), 'Missing workflow');
+                blobs.push(data.sha);
+              }
+              requireProof(blobs[0] === blobs[1], 'Workflow changed in queue candidate');
+            }
+
+            const workflows = ['turbo-unit-tests.yaml', 'type-check.yaml'];
+            if (direct) {
+              const branch = 'land/' + before + '-' + after;
+              const { repository } = context.payload;
+              const sameRepo = candidate => candidate?.id === repository.id && candidate.full_name === full;
+              const { data: audit } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: context.runId });
+              requireProof(full === 'tutur3u/platform' && sameRepo(repository) && sameRepo(audit.repository) &&
+                audit.id === context.runId && audit.event === 'push' && audit.head_sha === after &&
+                audit.head_branch === 'main' && audit.path === '.github/workflows/main-queue-audit.yaml',
+                'Invalid main audit run');
+              // GitHub records push time in Unix seconds or ISO format. Bound it by
+              // the original audit creation time, including when this job is rerun.
+              const pushed = repository.pushed_at;
+              const pushedAt = Number.isSafeInteger(pushed) ? pushed * 1000 : Date.parse(pushed);
+              const cutoff = Math.min(pushedAt, Date.parse(audit.created_at));
+              requireProof(Number.isFinite(cutoff), 'Missing main push time');
+              const runs = [];
+              for (const file of workflows) {
+                const rows = await page(github.rest.actions.listWorkflowRuns, {
+                  workflow_id: file, event: 'push', branch, head_sha: after
+                }, 'workflow_runs');
+                const run = one(rows, 'Missing or ambiguous landing run for ' + file);
+                requireProof(run.head_sha === after && run.head_branch === branch && run.event === 'push' &&
+                  run.path === '.github/workflows/' + file && writer(run.actor) &&
+                  sameRepo(run.repository) && sameRepo(run.head_repository) &&
+                  Number.isSafeInteger(run.id) && Number.isSafeInteger(run.check_suite_id) &&
+                  run.run_attempt === 1 && run.status === 'completed' && run.conclusion === 'success' &&
+                  Date.parse(run.created_at) <= Date.parse(run.updated_at) && Date.parse(run.updated_at) <= cutoff,
+                  'Unproven landing run for ' + file);
+                runs.push(run);
+              }
+              requireProof(runs[0].id !== runs[1].id && runs[0].check_suite_id !== runs[1].check_suite_id,
+                'Duplicate landing run or suite');
+              await verifyVerdicts(runs, before, after, cutoff);
+              await unchanged('.github/workflows/ci-plan.yaml', before, after);
+              await unchanged(audit.path, before, after);
+              core.info(JSON.stringify({ before, after, branch, runs: runs.map(r => r.id) }));
+              return;
             }
 
             // A push can contain several independently tested groups. Peel off
@@ -110,7 +190,7 @@ jobs:
                 return ok;
               }
               const runs = [];
-              for (const file of ['turbo-unit-tests.yaml', 'type-check.yaml']) {
+              for (const file of workflows) {
                 const rows = await page(github.rest.actions.listWorkflowRuns, {
                   workflow_id: file, event: 'merge_group', created: '>=' + since
                 }, 'workflow_runs');
@@ -138,32 +218,7 @@ jobs:
               requireProof(group.every(({ pr }) => runs.every(run =>
                 Date.parse(run.created_at) >= Date.parse(pr.created_at))), 'Queue run predates PR');
 
-              for (const [run, label] of [[test, 'Test'], [types, 'Types']]) {
-                const name = 'Queue verdict: ' + label;
-                // A push on the same SHA can add a skipped namesake in another suite.
-                const checks = await page(github.rest.checks.listForSuite, {
-                  check_suite_id: run.check_suite_id, filter: 'all', check_name: name
-                }, 'check_runs');
-                const check = one(checks.filter(c => c.name === name), 'Missing or duplicate ' + name);
-                const jobs = await page(github.rest.actions.listJobsForWorkflowRunAttempt, {
-                  run_id: run.id, attempt_number: 1
-                }, 'jobs');
-                const job = one(jobs.filter(j => j.name === name), 'Missing or duplicate job for ' + name);
-                requireProof(job.run_id === run.id && job.head_sha === head && job.conclusion === 'success' &&
-                  job.check_run_url === 'https://api.github.com/repos/' + full + '/check-runs/' + check.id &&
-                  Number.isSafeInteger(check.id) && check.app.id === 15368 && check.head_sha === head && check.status === 'completed' &&
-                  check.conclusion === 'success' && check.check_suite.id === run.check_suite_id &&
-                  Date.parse(check.completed_at) <= mergedAt,
-                  'Unproven ' + name);
-                // A candidate cannot supply its own base attestation or verdict definition.
-                const blobs = [];
-                for (const revision of [base, head]) {
-                  const { data } = await github.rest.repos.getContent({ ...repo, path: run.path, ref: revision });
-                  requireProof(data.type === 'file' && sha(data.sha), 'Missing workflow');
-                  blobs.push(data.sha);
-                }
-                requireProof(blobs[0] === blobs[1], 'Workflow changed in queue candidate');
-              }
+              await verifyVerdicts(runs, base, head, mergedAt);
               const tested = await commit(head);
               let cursor = tested;
               for (let i = group.length - 1; i >= 0; i--) {

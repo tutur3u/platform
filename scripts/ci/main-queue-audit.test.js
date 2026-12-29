@@ -147,6 +147,7 @@ function fixture(clock = {}) {
         context: {
           payload,
           sha: after,
+          runId: 100,
           repo: { owner: 'tutur3u', repo: 'platform' },
         },
         github: { rest },
@@ -158,6 +159,187 @@ function fixture(clock = {}) {
 test('grouped squash uses the final tree despite distinct commit IDs', async () => {
   await fixture().audit();
 });
+
+function directLanding() {
+  const f = fixture();
+  const branch = 'land/' + before + '-' + after;
+  const writer = { id: 81307469, type: 'User', login: 'vhpx' };
+  f.payload.sender = { ...writer };
+  f.payload.repository = {
+    ...repository,
+    pushed_at: Date.parse('2026-01-03T00:00:00Z') / 1000,
+  };
+  const auditRun = {
+    id: 100,
+    repository,
+    event: 'push',
+    head_branch: 'main',
+    head_sha: after,
+    path: '.github/workflows/main-queue-audit.yaml',
+    created_at: '2026-01-03T00:00:05Z',
+  };
+  f.rest.actions.getWorkflowRun = ({ run_id }) => {
+    assert.equal(run_id, auditRun.id);
+    return { data: auditRun };
+  };
+  const list = f.rest.actions.listWorkflowRuns;
+  f.rest.actions.listWorkflowRuns = (params) => {
+    assert.equal(params.branch, branch);
+    assert.equal(params.event, 'push');
+    assert.equal(params.head_sha, after);
+    return list(params);
+  };
+  f.rest.repos.listPullRequestsAssociatedWithCommit = () =>
+    assert.fail('Direct landings must stand on their own evidence');
+  for (const [i, run] of f.runs.entries()) {
+    Object.assign(run, {
+      actor: { ...writer },
+      event: 'push',
+      head_branch: branch,
+      head_sha: after,
+      updated_at: '2026-01-02T00:00:03Z',
+    });
+    f.checks[i].head_sha = after;
+    f.jobs[i].head_sha = after;
+    f.jobs[i].completed_at = f.checks[i].completed_at;
+  }
+  return { ...f, auditRun };
+}
+
+test('accepts a linear batch with both prior verdicts on the exact head', async () => {
+  const f = directLanding();
+  await f.audit();
+  f.payload.repository.pushed_at = '2026-01-03T00:00:00Z';
+  f.payload.commits.shift();
+  f.commits.get(after).parents = [{ sha: before }];
+  await f.audit();
+});
+
+for (const file of [
+  'turbo-unit-tests.yaml',
+  'type-check.yaml',
+  'ci-plan.yaml',
+  'main-queue-audit.yaml',
+]) {
+  test('direct landing rejects a changed ' + file, async () => {
+    const f = directLanding();
+    f.rest.repos.getContent = ({ path, ref }) => ({
+      data: {
+        type: 'file',
+        sha:
+          path === '.github/workflows/' + file && ref === after
+            ? after
+            : before,
+      },
+    });
+    await assert.rejects(f.audit(), /Workflow changed/);
+  });
+}
+
+for (const [reason, change, diagnostic] of [
+  ['no evidence', (f) => f.runs.splice(0), /ambiguous landing run for turbo/],
+  ['no Types', (f) => f.runs.pop(), /ambiguous landing run for type-check/],
+  ['no Test verdict', (f) => f.checks.shift(), /duplicate Queue verdict: Test/],
+  ['no Types verdict', (f) => f.checks.pop(), /duplicate Queue verdict: Types/],
+  ['duplicate run', (f) => f.runs.push(f.runs[0]), /ambiguous landing/],
+  ['truncated batch', (f) => f.payload.commits.shift(), /Broken push/],
+  [
+    'oversized batch',
+    (f) => f.payload.commits.unshift(...Array(9).fill({ id: first })),
+    /oversized/,
+  ],
+  [
+    'merge commit',
+    (f) => f.commits.get(after).parents.push({ sha: before }),
+    /Expected squash history/,
+  ],
+  [
+    'force push',
+    (f) => Object.assign(f.payload, { forced: true }),
+    /Unsupported push/,
+  ],
+  [
+    'different sender with the same name',
+    (f) => Object.assign(f.payload.sender, { id: 7 }),
+    /Queue sender/,
+  ],
+  [
+    'different main audit head',
+    (f) => Object.assign(f.auditRun, { head_sha: first }),
+    /Invalid main audit/,
+  ],
+  [
+    'missing push time',
+    (f) => Object.assign(f.payload.repository, { pushed_at: null }),
+    /Missing main push time/,
+  ],
+  [
+    'run completed after the main push',
+    (f) => Object.assign(f.runs[0], { updated_at: '2026-01-03T00:00:02Z' }),
+    /Unproven landing run/,
+  ],
+  [
+    'completion after original audit creation',
+    (f) => Object.assign(f.auditRun, { created_at: '2026-01-01T00:00:00Z' }),
+    /Unproven landing run/,
+  ],
+  [
+    'skipped verdict in a green workflow',
+    (f) => Object.assign(f.checks[1], { conclusion: 'skipped' }),
+    /Unproven Queue/,
+  ],
+  [
+    'wrong job link',
+    (f) => Object.assign(f.jobs[0], { check_run_url: f.jobs[1].check_run_url }),
+    /Unproven Queue/,
+  ],
+  [
+    'late verdict',
+    (f) => Object.assign(f.checks[1], { completed_at: '2026-01-04T00:00:00Z' }),
+    /Unproven Queue/,
+  ],
+  [
+    'incomplete job',
+    (f) => Object.assign(f.jobs[0], { status: 'in_progress' }),
+    /Invalid landing job time/,
+  ],
+  [
+    'shared suite',
+    (f) =>
+      Object.assign(f.runs[0], { check_suite_id: f.runs[1].check_suite_id }),
+    /Duplicate landing/,
+  ],
+]) {
+  test('direct landing rejects ' + reason, async () => {
+    const f = directLanding();
+    change(f);
+    await assert.rejects(f.audit(), diagnostic);
+  });
+}
+
+for (const change of [
+  { actor: { id: 81307469, type: 'User', login: 'another' } },
+  { head_repository: { ...repository, id: 99 } },
+  { event: 'pull_request' },
+  { head_branch: 'main' },
+  { head_branch: 'land/' + first + '-' + after },
+  { head_sha: head },
+  { run_attempt: 2 },
+  { status: 'in_progress' },
+  { conclusion: 'failure' },
+]) {
+  test(
+    'direct landing rejects mismatched ' +
+      Object.keys(change)[0] +
+      ' ' +
+      JSON.stringify(change),
+    async () => {
+      const f = directLanding();
+      Object.assign(f.runs[0], change);
+      await assert.rejects(f.audit(), /Unproven landing run/);
+    }
+  );
+}
 
 function separateGroups(clock) {
   const f = fixture(clock);

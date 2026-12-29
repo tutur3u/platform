@@ -216,7 +216,7 @@
   "tsrs-shadow.yaml": ["path-filters"],
   "turbo-cache-closed-check.yaml": ["always"],
   "turbo-cache-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
-  "turbo-unit-tests.yaml": ["path-filters", "planner-job"],
+  "turbo-unit-tests.yaml": ["planner-job"],
   "tutoring-absence-credit-contract.yaml": ["path-filters"],
   "tutoring-teacher-hours-contract.yaml": ["path-filters"],
   "type-check.yaml": ["planner-job"],

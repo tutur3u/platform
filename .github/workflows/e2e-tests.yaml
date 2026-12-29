@@ -4,6 +4,7 @@ on:
   push:
     branches-ignore:
       - production
+      - 'land/**'
     paths:
       # Unknown future runtime inputs must reach the conservative planner too.
       - "**"

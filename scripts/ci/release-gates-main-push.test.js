@@ -230,14 +230,11 @@ for (const file of releaseGateWorkflows) {
   });
 }
 
-test('Test skips only docs and mobile pushes and never filters pull requests', () => {
+test('Test admits every landing path including docs and mobile, preserving PR coverage', () => {
   const on = events(workflows['turbo-unit-tests.yaml']);
-  assert.deepEqual(on.push['paths-ignore'], [
-    'apps/docs/**',
-    'docs-internal/**',
-    'docs/**',
-    'apps/mobile/**',
-  ]);
+  assert.ok(on.push.branches.includes('land/**'));
+  assert.equal(on.push['paths-ignore'], undefined);
+  assert.equal(on.push.paths, undefined);
   assert.equal(on.pull_request?.paths, undefined);
   assert.equal(on.pull_request?.['paths-ignore'], undefined);
   assert.equal(on.merge_group?.paths, undefined);
