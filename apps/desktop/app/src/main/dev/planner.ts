@@ -11,8 +11,10 @@ import { isThere } from '../this-mac/disk.ts';
 import { type Refusal, run } from '../this-mac/gate.ts';
 import type { Keychain } from '../this-mac/keys.ts';
 import type { Places } from '../this-mac/places.ts';
+import type { StoreOptions } from '../this-mac/store.ts';
 import { fileKeychain } from './key-file.ts';
 import { DevPlaces, isOwnStorage } from './storage.ts';
+import { SyncTrial } from './synced.ts';
 
 /**
  * Tuturuuu (Dev) is built on one Mac and signed by nobody, so the planner's
@@ -25,6 +27,14 @@ const DEV = {
   id: 'com.tuturuuu.desktop.dev',
   data: 'Tuturuuu Dev',
 } as const;
+/** A second one on the same Mac, so that two installed apps can be tried. */
+const PEER = {
+  channel: 'dev',
+  product: 'Tuturuuu (Dev Peer)',
+  id: 'com.tuturuuu.desktop.dev.peer',
+  data: 'Tuturuuu Dev Peer',
+} as const;
+const INSTALLS = [DEV, PEER];
 
 export type PlannerRules = {
   /** Null if the planner may open. */
@@ -37,6 +47,8 @@ export type PlannerRules = {
     account: Parameters<typeof habitsTable>[2],
     homeOn: () => boolean
   ): OwnTable;
+  /** Workspaces against the simulated server. Null in every other app. */
+  synced(folder: string, names: StoreOptions['names']): SyncTrial | null;
   /** Says once what the data of this app is for, in the new window. */
   introduce(window: BaseWindow): void;
 };
@@ -60,13 +72,16 @@ export type Names = {
 
 /** Every name has to be the one of Dev, and what it keeps really its own. */
 export const isDev = (names: Names): boolean =>
-  names.channel === DEV.channel &&
-  names.product === DEV.product &&
-  names.id === DEV.id &&
-  names.data === DEV.data &&
+  INSTALLS.some(
+    ({ channel, product, id, data }) =>
+      names.channel === channel &&
+      names.product === product &&
+      names.id === id &&
+      names.data === data
+  ) &&
   names.packaged === true &&
   names.platform === 'darwin' &&
-  names.folder === join(names.appData, DEV.data) &&
+  names.folder === join(names.appData, names.data) &&
   isOwnStorage(names.folder);
 
 /**
@@ -76,7 +91,9 @@ export const isDev = (names: Names): boolean =>
 export const askUnsigned: typeof run = (file, args) => {
   const at = args.indexOf('-R');
   if (file !== '/usr/bin/codesign' || at < 0) return run(file, args);
-  return run(file, args.toSpliced(at + 1, 1, `=identifier "${DEV.id}"`));
+  const own: string = BUNDLE_ID;
+  const { id } = INSTALLS.find((one) => one.id === own) ?? DEV;
+  return run(file, args.toSpliced(at + 1, 1, `=identifier "${id}"`));
 };
 
 const isDevNow = (): boolean =>
@@ -136,6 +153,8 @@ export function plannerRules(usual: Usual): PlannerRules {
             : { ok: false, why: 'failed' },
       };
     },
+    synced: (folder, names) =>
+      new SyncTrial({ root: join(folder, 'Synced'), keychain, names }),
     introduce(window) {
       const noted = inFolder('dev-introduced');
       if (!isDevNow() || isThere(noted)) return;

@@ -121,7 +121,7 @@ const pendingLogin = new PendingLogin();
 const side = new SideLists();
 let appWindow: AppWindow | null = null;
 /** The planner stays open while the app runs, with a window or without. */
-let planner: { thisMac: ThisMac; notes: Notes } | null = null;
+let planner: ReturnType<typeof openPlanner> | null = null;
 /**
  * Lumen's engine, for the app's own pages. No window shows a page of Lumen.
  * Null in an app without it. It outlives a window, never the app.
@@ -483,7 +483,7 @@ function preparePages(mac: ThisMac): OwnPages | null {
 }
 
 /** Opens nothing yet. It looks at the disk when somebody asks for it. */
-function openPlanner(): { thisMac: ThisMac; notes: Notes } {
+function openPlanner() {
   const { names } = messageText(appLanguage());
   const thisMac = new ThisMac({
     places: rules.places(join(app.getPath('userData'), 'This Mac')),
@@ -503,7 +503,9 @@ function openPlanner(): { thisMac: ThisMac; notes: Notes } {
   });
   // Closing it properly folds the log into the database.
   app.on('will-quit', () => thisMac.close());
-  return { thisMac, notes };
+  const synced = rules.synced(app.getPath('userData'), names);
+  app.on('will-quit', () => synced?.close());
+  return { thisMac, notes, calls: synced?.calls };
 }
 
 function handleProtocolUrl(raw: string): void {

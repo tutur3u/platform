@@ -61,6 +61,8 @@ export type PageState = {
   note: Note | null;
   /** The page opens it once; the next answer has none. */
   hit?: Hit;
+  /** Tasks can show a workspace as well. */
+  synced?: boolean;
 };
 
 export type Failure = {
@@ -302,6 +304,8 @@ const EMPTY = {
 };
 
 type Mac = Pick<ThisMac, 'store' | 'storeToWrite'>;
+/** This Mac, or a workspace that is kept on it. */
+type AnyMac = Mac & { situation(): Promise<{ is: string }> };
 type Call = (mac: Mac, app: AppActions, given: Given) => unknown;
 
 /** `may`: fields that a page can leave out. */
@@ -552,7 +556,7 @@ function failure(error: unknown): Failure {
 }
 
 /** Answers the calls of the page. Everything it sends is checked here. */
-export function createCalls(mac: ThisMac, app: AppActions, clock = Date.now) {
+export function createCalls(mac: AnyMac, app: AppActions, clock = Date.now) {
   let recent: number[] = [];
   /** The Keychain refused. Until then, the page has no reason to restart. */
   let isLocked = false;

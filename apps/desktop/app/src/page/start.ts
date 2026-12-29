@@ -52,6 +52,7 @@ async function draw(): Promise<void> {
   }
   shown = screen;
   home.setState(state);
+  if (state.synced) tasks.sync.start();
   await views[screen].refresh();
 }
 

@@ -83,7 +83,7 @@ export class Desk {
     this.#t = messageText(options.language);
     this.#boxes = new Boxes(options.window, this.#t);
     const { mac, notes, isSignedIn } = options;
-    const call = createCalls(mac, {
+    const call = (options.calls ?? createCalls)(mac, {
       state: () => ({
         signedIn: isSignedIn(),
         screen: this.#screen,

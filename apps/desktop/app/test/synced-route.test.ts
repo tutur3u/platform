@@ -1,0 +1,327 @@
+import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { SyncTrial } from '../src/main/dev/synced.ts';
+import {
+  listen,
+  OWN,
+  type Person,
+  TEAM,
+  TestServer,
+} from '../src/main/dev/test-server.ts';
+import type { SyncView } from '../src/main/synced/route.ts';
+import type { AppActions, Screen } from '../src/main/this-mac/calls.ts';
+import { aMac, fakeKeychain, NAMES, temporary } from './this-mac-help.ts';
+
+const FIRST = 'Water the plants';
+type Row = { id: string; name: string };
+
+/** Installed apps that share nothing but the server, over real HTTP. */
+async function aTrial(t: TestContext) {
+  const server = new TestServer();
+  const http = await listen(server, 0);
+  t.after(() => http.close());
+  const { port } = http.address() as AddressInfo;
+
+  const install = async (folder = temporary(t), chain = fakeKeychain()) => {
+    const own = await aMac(t, temporary(t));
+    const { store } = await own.begin();
+    const mac = {
+      store,
+      storeToWrite: async () => store,
+      situation: async () => ({ is: 'ready' }),
+    };
+    let screen: Screen = 'tasks';
+    const app = {
+      state: () => ({ signedIn: false, screen, note: null }),
+      show: (next: Screen) => void (screen = next),
+    } as unknown as AppActions;
+    const root = join(folder, 'Synced');
+    // Slow on purpose: each test says itself when a sync runs.
+    const options = { root, port, everyMs: 1e9, names: NAMES };
+    const trial = new SyncTrial({ ...options, keychain: chain.keychain });
+    t.after(() => trial.close());
+    const calls = trial.calls(mac, app);
+    const ask = async <T = unknown>(name: string, value: object = {}) => {
+      const answer = await calls(name, value);
+      if (!answer.ok) throw new Error(`${name}: ${answer.why}`);
+      return answer.value as T;
+    };
+    await trial.start();
+    await ask('state');
+    const view = () => ask<SyncView>('sync');
+    const tasks = async (show = 'open') =>
+      (await ask<Row[]>('tasks', { show })).map(({ name }) => name).sort();
+    const id = async (
+      name: string,
+      call = 'tasks',
+      value: object = { show: 'open' }
+    ) =>
+      (await ask<Row[]>(call, value)).find((one) => one.name === name)?.id ??
+      '';
+    const add = async (name: string) => {
+      const list = (await ask<Row[]>('lists'))[0]?.id;
+      const fields = {
+        ...{ name, description: '', list, priority: null },
+        ...{ start: null, end: null, completed: null },
+      };
+      return ask<Row>('add', { kind: 'task', fields });
+    };
+    const enter = async (person: Person) => {
+      assert.equal(await ask('syncSignIn', { person }), true);
+      await ask('syncNow');
+      await ask('syncPlace', { place: TEAM });
+    };
+    const again = () => {
+      trial.close();
+      return install(folder, chain);
+    };
+    const now = () => ask('syncNow');
+    return { ask, calls, view, tasks, id, add, enter, again, now, root, store };
+  };
+  return { server, http, install };
+}
+
+test('two installs follow each other by the calls of the page', async (t) => {
+  const { install } = await aTrial(t);
+  const [one, two] = [await install(), await install()];
+  await one.enter('an');
+  await two.enter('an');
+  assert.deepEqual(await one.tasks(), [FIRST]);
+
+  await one.add('Buy rice');
+  await one.now();
+  await two.now();
+  assert.deepEqual(await two.tasks(), ['Buy rice', FIRST]);
+  const id = await two.id('Buy rice');
+  await two.ask('done', { id, done: true });
+  await two.now();
+  await one.now();
+  assert.deepEqual(await one.tasks(), [FIRST]);
+  assert.deepEqual(await one.tasks('done'), ['Buy rice']);
+
+  await one.ask('remove', { kind: 'task', id });
+  await one.now();
+  await two.now();
+  assert.equal(await two.id('Buy rice', 'trash', {}), id);
+  await two.ask('bringBack', { kind: 'task', id });
+  await two.now();
+  await one.now();
+  assert.deepEqual(await one.tasks('done'), ['Buy rice']);
+});
+
+test('without a connection it goes on, over a restart, and catches up', async (t) => {
+  const { install } = await aTrial(t);
+  let one = await install();
+  const two = await install();
+  await one.enter('an');
+  await two.enter('an');
+  await one.ask('syncOffline', { is: true });
+  await one.add('Written offline');
+  await two.add('Meanwhile');
+  await two.now();
+  one = await one.again();
+  const view = await one.view();
+  assert.deepEqual(
+    [view.isOffline, view.waiting, view.at, view.connection],
+    [true, 1, TEAM, 'offline']
+  );
+  assert.deepEqual(await one.tasks(), [FIRST, 'Written offline'].sort());
+  await one.ask('syncOffline', { is: false });
+  await one.now();
+  await two.now();
+  const all = [FIRST, 'Meanwhile', 'Written offline'].sort();
+  assert.deepEqual([await one.tasks(), await two.tasks()], [all, all]);
+  assert.equal((await one.view()).waiting, 0);
+});
+
+test('an edit from elsewhere under an open task is never overwritten unseen', async (t) => {
+  const { install } = await aTrial(t);
+  const [one, two] = [await install(), await install()];
+  await one.enter('an');
+  await two.enter('binh');
+  const id = await one.id(FIRST);
+  await one.ask('read', { kind: 'task', id });
+  await two.ask('change', {
+    kind: 'task',
+    id,
+    fields: { description: 'By two' },
+  });
+  await two.now();
+  await one.now();
+  assert.equal(await one.ask('syncStale', { kind: 'task', id }), true);
+
+  // Another part: both stay.
+  await one.ask('change', { kind: 'task', id, fields: { name: 'New name' } });
+  await one.now();
+  assert.deepEqual((await one.view()).problems, []);
+  // The same part: the page still showed the old text.
+  await one.ask('change', {
+    kind: 'task',
+    id,
+    fields: { description: 'By one' },
+  });
+  await one.now();
+  const [problem] = (await one.view()).problems;
+  assert.deepEqual(
+    [problem?.is, problem?.mine, problem?.theirs?.description],
+    ['conflict', { description: 'By one' }, 'By two']
+  );
+  await two.now();
+  const read = () =>
+    two.ask<{ description: string }>('read', { kind: 'task', id });
+  assert.equal((await read()).description, 'By two');
+  await one.ask('syncChoose', { change: problem?.id, keep: 'mine' });
+  await one.now();
+  await two.now();
+  assert.equal((await read()).description, 'By one');
+});
+
+test('what the page showed last is what a deletion is compared with', async (t) => {
+  const { install } = await aTrial(t);
+  const [one, two] = [await install(), await install()];
+  await one.enter('an');
+  await two.enter('an');
+  const id = await one.id(FIRST);
+  await one.ask('read', { kind: 'task', id });
+  await two.ask('change', { kind: 'task', id, fields: { description: 'New' } });
+  await two.now();
+  await one.now();
+  await one.ask('remove', { kind: 'task', id });
+  await one.now();
+  assert.equal((await one.view()).problems[0]?.is, 'conflict');
+  await two.now();
+  assert.deepEqual(await two.tasks(), [FIRST]);
+});
+
+test('a list that was renamed elsewhere asks which name to keep', async (t) => {
+  const { install } = await aTrial(t);
+  const [one, two] = [await install(), await install()];
+  await one.enter('an');
+  await two.enter('an');
+  const id = await one.id('To do', 'lists', {});
+  await two.ask('change', { kind: 'list', id, fields: { name: 'Two' } });
+  await two.now();
+  await one.now();
+  await one.ask('syncSaw', { kind: 'list', id, fields: { name: 'To do' } });
+  await one.ask('change', { kind: 'list', id, fields: { name: 'One' } });
+  await one.now();
+  assert.equal((await one.view()).problems[0]?.is, 'conflict');
+});
+
+test('This Mac and a workspace never mix', async (t) => {
+  const { install, server } = await aTrial(t);
+  const one = await install();
+  await one.add('Only here');
+  await one.enter('an');
+  assert.deepEqual(await one.tasks(), [FIRST]);
+  const there = await one.id(FIRST);
+  await one.ask('syncPlace', { place: null });
+  assert.deepEqual(await one.tasks(), ['Only here']);
+  // By its ID it is still changed where it is.
+  await one.ask('change', {
+    kind: 'task',
+    id: there,
+    fields: { name: 'There' },
+  });
+  await one.now();
+  assert.ok(JSON.stringify(server.state).includes('There'));
+  assert.ok(!JSON.stringify(server.state).includes('Only here'));
+  // Home and Calendar are about this Mac, whatever Tasks shows.
+  await one.ask('syncPlace', { place: TEAM });
+  await one.ask('show', { screen: 'home' });
+  assert.deepEqual(await one.tasks(), ['Only here']);
+  await one.ask('show', { screen: 'tasks' });
+  assert.deepEqual(await one.tasks(), ['There']);
+});
+
+test('signing out waits for the server, and then leaves nothing', async (t) => {
+  const { install, http } = await aTrial(t);
+  const one = await install();
+  await one.enter('an');
+  await one.ask('syncOffline', { is: true });
+  await one.add('Not sent');
+  const left = await one.ask<{ is: string; waiting: number }>('syncSignOut');
+  assert.deepEqual([left.is, left.waiting], ['unsent', 1]);
+  assert.deepEqual(await one.tasks(), ['Not sent', FIRST]);
+  // Nobody else gets in over it.
+  assert.equal(await one.ask('syncSignIn', { person: 'binh' }), false);
+  await one.ask('syncOffline', { is: false });
+  assert.deepEqual(await one.ask('syncSignOut'), { is: 'done' });
+  assert.deepEqual(readdirSync(one.root), []);
+  const view = await one.view();
+  assert.deepEqual([view.person, view.at, view.places], [null, null, []]);
+
+  // The next one sees nothing of them, nor of a workspace of theirs.
+  await one.enter('binh');
+  assert.deepEqual(
+    (await one.view()).places.map(({ id }) => id),
+    [TEAM]
+  );
+  assert.ok((await one.tasks()).includes('Not sent'), 'the server has it');
+  await assert.rejects(one.ask('syncPlace', { place: OWN }));
+  assert.ok(http.listening);
+});
+
+test('a sign-in that is over locks, and only the same person comes back', async (t) => {
+  const { install, server } = await aTrial(t);
+  const one = await install();
+  await one.enter('an');
+  await one.ask('syncOffline', { is: true });
+  await one.add('Kept');
+  server.state.sessions = {};
+  await one.ask('syncOffline', { is: false });
+  await one.now();
+  assert.equal((await one.view()).connection, 'sign-in');
+  await assert.rejects(one.ask('tasks', { show: 'open' }), /failed/);
+  assert.equal(await one.ask('syncSignIn', { person: 'binh' }), false);
+  await one.enter('an');
+  await one.now();
+  assert.deepEqual(await one.tasks(), ['Kept', FIRST]);
+  assert.ok(JSON.stringify(server.state).includes('Kept'));
+});
+
+test('the page hears of news at once, and a locked app writes nothing', async (t) => {
+  const { install } = await aTrial(t);
+  const one = await install();
+  const { news } = await one.view();
+  const next = one.ask<SyncView>('syncAfter', { news });
+  await one.ask('syncSignIn', { person: 'an' });
+  assert.notEqual((await next).news, news);
+  const no = () => false;
+  for (const [name, value] of [
+    ['syncSignOut', {}],
+    ['syncChoose', { change: OWN, keep: 'mine' }],
+    ['syncSignIn', { person: 'an' }],
+  ] as const)
+    assert.equal((await one.calls(name, value, no)).ok, false, name);
+  assert.equal((await one.view()).person, 'An (test)');
+  for (const [name, value] of [
+    ['sync', { more: 1 }],
+    ['syncAfter', { news: 'x' }],
+    ['syncChoose', { change: 'x', keep: 'mine' }],
+    ['syncSaw', { kind: 'event', id: OWN, fields: {} }],
+    ['syncPlace', { place: 'x' }],
+  ] as const)
+    assert.equal((await one.calls(name, value)).ok, false, name);
+});
+
+test('the simulated server answers nobody but these apps', async (t) => {
+  const { http } = await aTrial(t);
+  const { port } = http.address() as AddressInfo;
+  const post = (headers: Record<string, string>) =>
+    fetch(`http://127.0.0.1:${port}/sign-in`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ person: 'an' }),
+    });
+  assert.equal((await post({})).status, 400);
+  assert.equal(
+    (await post({ 'x-tuturuuu-test': '1', origin: 'https://example.com' }))
+      .status,
+    400
+  );
+  assert.equal((await post({ 'x-tuturuuu-test': '1' })).status, 200);
+});

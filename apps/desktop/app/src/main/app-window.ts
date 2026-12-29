@@ -14,6 +14,7 @@ import type { SideLists } from './side/lists.ts';
 import type { OverPages, SettingsPages } from './pages/settings-pages.ts';
 import type { Strings } from './strings.ts';
 import type { Desk } from './this-mac/desk.ts';
+import type { DeskOptions } from './this-mac/desk-options.ts';
 import type { FirstStart } from './this-mac/first-start.ts';
 import type { Notes } from './this-mac/notes.ts';
 import type { ThisMac } from './this-mac/this-mac.ts';
@@ -64,6 +65,8 @@ export type AppWindowOptions = {
   /** Which apps this person opens most. */
   use: AppUse;
   thisMac: ThisMac;
+  /** See `DeskOptions`. */
+  calls?: DeskOptions['calls'];
   notes: Notes;
   firstStart: FirstStart;
   /** Null in an app without it. */

@@ -31,6 +31,8 @@ const en = {
   trash: 'Trash',
   trashKept:
     'What you delete stays here for at least 30 days. After that, Tuturuuu deletes it for good. Older copies of your data on this Mac may still hold it.',
+  trashThere:
+    'What you delete in this workspace stays here, and in the trash on your other computers.',
   trashEmpty: 'The trash is empty.',
   putBack: 'Put back',
   deletedToday: 'Deleted today',
@@ -48,6 +50,7 @@ const en = {
   later: 'Later',
   noDate: 'No date',
   nothingToDo: 'Nothing to do. Tasks you add stay on this Mac.',
+  nothingToDoThere: 'Nothing to do in this workspace.',
   nothingDone: 'Nothing done yet.',
   more: (count: number) => `Only the first ${count} are shown.`,
   addTask: 'Add a task',
@@ -184,6 +187,8 @@ const vi: Text = {
   trash: 'Thùng rác',
   trashKept:
     'Những gì bạn xóa được giữ ở đây ít nhất 30 ngày. Sau đó, Tuturuuu xóa vĩnh viễn. Các bản sao cũ của dữ liệu trên máy Mac này có thể vẫn còn giữ.',
+  trashThere:
+    'Những gì bạn xóa trong không gian làm việc này được giữ ở đây và trong thùng rác trên các máy tính khác của bạn.',
   trashEmpty: 'Thùng rác trống.',
   putBack: 'Khôi phục',
   deletedToday: 'Đã xóa hôm nay',
@@ -200,6 +205,7 @@ const vi: Text = {
   noDate: 'Chưa có ngày',
   nothingToDo:
     'Chưa có việc nào. Công việc bạn thêm được lưu trên máy Mac này.',
+  nothingToDoThere: 'Chưa có việc nào trong không gian làm việc này.',
   nothingDone: 'Chưa có việc nào đã xong.',
   more: (count) => `Chỉ hiện ${count} mục đầu tiên.`,
   addTask: 'Thêm công việc',

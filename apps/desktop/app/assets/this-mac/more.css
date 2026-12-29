@@ -288,3 +288,56 @@
     background: var(--page);
   }
 }
+
+/* The sync of a workspace, above Tasks */
+.sync {
+  flex: none;
+  padding: 8px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+}
+.sync-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sync-line .field {
+  width: auto;
+  max-width: 260px;
+  min-height: 32px;
+  padding: 4px 10px;
+}
+.sync-line .button:disabled {
+  opacity: 0.5;
+}
+.sync-test {
+  font-size: 13px;
+  font-weight: 800;
+}
+.sync-status {
+  flex: 1;
+  min-width: 180px;
+}
+.sync .not-saved {
+  margin-top: 8px;
+}
+.sync-problems {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.sync-problems dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+}
+.sync-problems dt {
+  font-weight: 800;
+}
+.sync-problems dd {
+  margin: 0;
+  max-height: 120px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

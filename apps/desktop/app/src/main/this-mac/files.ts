@@ -11,6 +11,7 @@ export const MESSAGE_URL = `${OWN_ORIGIN}/message`;
 
 /** The modules of the page. A test compares them with the folder. */
 export const MODULES = [
+  'addtask',
   'agenda',
   'api',
   'calendar',
@@ -25,6 +26,8 @@ export const MODULES = [
   'saver',
   'side',
   'start',
+  'syncbar',
+  'synctext',
   'tasklists',
   'taskrow',
   'tasks',

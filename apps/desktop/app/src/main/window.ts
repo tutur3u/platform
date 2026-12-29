@@ -496,7 +496,7 @@ export function windowContext(options: AppWindowOptions) {
     },
   });
   const desk = new Desk({
-    ...{ mac: thisMac, notes, firstStart, window },
+    ...{ mac: thisMac, notes, firstStart, window, calls: options.calls },
     ...{ pages: ownPages, side: options.side },
     language: languageOf(locale),
     colour: ownColour(),

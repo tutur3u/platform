@@ -2,6 +2,7 @@ import type { BaseWindow } from 'electron';
 import type { Language } from '../../page/dates.ts';
 import type { OwnPages } from '../pages/own-pages.ts';
 import type { SideLists } from '../side/lists.ts';
+import type { createCalls } from './calls.ts';
 import type { FirstStart } from './first-start.ts';
 import type { Notes } from './notes.ts';
 import type { ThisMac } from './this-mac.ts';
@@ -12,6 +13,8 @@ export type Shown = { body: string; actions: Record<string, Action> };
 
 export type DeskOptions = {
   mac: ThisMac;
+  /** In the place of the usual ones, where workspaces are kept here too. */
+  calls?: typeof createCalls | undefined;
   notes: Notes;
   firstStart: FirstStart;
   /** The apps' own pages show this planner too. Null in an app without them. */

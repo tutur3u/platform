@@ -354,3 +354,28 @@ test('every other app keeps the check and the Keychain', async (t) => {
   assert.deepEqual(keychainUses, ['encrypt']);
   assert.equal(existsSync(join(folder, 'dev-planner-key')), false);
 });
+
+test('the second install of Dev is known by all four of its names', (t) => {
+  const { appData } = aDev(t);
+  const peer = {
+    channel: 'dev',
+    product: 'Tuturuuu (Dev Peer)',
+    id: 'com.tuturuuu.desktop.dev.peer',
+    data: 'Tuturuuu Dev Peer',
+  };
+  const more = { packaged: true, platform: 'darwin', appData };
+  const folder = join(appData, peer.data);
+  mkdirSync(folder);
+  assert.equal(isDev({ ...peer, ...more, folder }), true);
+  // No name of one with those of the other, and never its folder.
+  for (const name of ['product', 'id', 'data'] as const)
+    assert.equal(
+      isDev({ ...peer, ...more, folder, [name]: DEV[name] }),
+      false,
+      name
+    );
+  const other = join(appData, DEV.data);
+  assert.equal(isDev({ ...peer, ...more, folder: other }), false);
+  symlinkSync(other, join(folder, 'Synced'));
+  assert.equal(isDev({ ...peer, ...more, folder }), false, 'a link');
+});
