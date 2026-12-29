@@ -28,7 +28,7 @@ const found = JSON.parse(
     {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'inherit'],
-      timeout: 1_500_000,
+      timeout: 2_700_000,
     }
   )
 );

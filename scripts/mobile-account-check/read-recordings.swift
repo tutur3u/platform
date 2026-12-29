@@ -3,6 +3,7 @@
 //
 //   swift read-recordings.swift <word,word> <recording.mp4>...
 import AVFoundation
+import CoreML
 import Vision
 
 let words = CommandLine.arguments[1].lowercased().split(separator: ",").map(String.init)
@@ -49,6 +50,12 @@ DispatchQueue.concurrentPerform(iterations: files.count) { index in
       request.usesLanguageCorrection = false
       request.recognitionLanguages = ["en-US"]
       do {
+        // A virtual Mac's graphics device cannot run the recognition.
+        for (stage, devices) in try request.supportedComputeStageDevices {
+          for case .cpu(let processor) in devices {
+            request.setComputeDevice(.cpu(processor), for: stage)
+          }
+        }
         try VNImageRequestHandler(cvPixelBuffer: image).perform([request])
       } catch {
         fatalError("Text recognition failed: \(error)")
