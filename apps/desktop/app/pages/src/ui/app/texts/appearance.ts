@@ -13,7 +13,8 @@ export const en = {
   'appearance.icon': 'App icon',
   'appearance.allIcons': 'All icons',
   'appearance.badge': 'Show the channel badge',
-  'appearance.badgeHint': 'The Dock icon keeps it while the app is closed.',
+  'appearance.closedIcon':
+    'While the app is closed, the Dock shows its usual icon.',
   'appearance.textSize': 'Text size',
   'appearance.cursor': 'Cursor',
   'appearance.pointer': 'Pointer',
@@ -134,8 +135,8 @@ export const vi: Record<keyof typeof en, string> = {
   'appearance.icon': 'Biểu tượng ứng dụng',
   'appearance.allIcons': 'Tất cả biểu tượng',
   'appearance.badge': 'Hiện huy hiệu của kênh',
-  'appearance.badgeHint':
-    'Khi ứng dụng đóng, biểu tượng trên Dock vẫn có huy hiệu.',
+  'appearance.closedIcon':
+    'Khi ứng dụng đóng, Dock hiện biểu tượng mặc định của ứng dụng.',
   'appearance.textSize': 'Cỡ chữ',
   'appearance.cursor': 'Con trỏ',
   'appearance.pointer': 'Bàn tay',

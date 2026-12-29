@@ -1,27 +1,37 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ICON_IDS, type IconId } from '../../shared/theme/icons.ts';
+import { ICON_IDS, type IconId, packedIcon } from '../../shared/theme/icons.ts';
 import type { IconPictures } from '../../shared/theme/calls.ts';
 
 /**
  * Changes the icon in the Dock while the app runs. The installed app stays as
- * it was signed, so Finder and the Dock of a closed app show its usual icon.
+ * it was signed, so Finder and the Dock of a closed app show its packed icon.
  */
 export type AppIcon = {
+  /** The icon of the closed app. */
+  packed: IconId;
   /** Whether this app has every icon without the sign of its channel too. */
   canHideBadge: boolean;
   show(icon: IconId, badge: boolean): void;
   pictures(badge: boolean): IconPictures;
 };
 
-/** Each version packs its own pictures with its own sign, and the plain ones. */
+/**
+ * Each version packs its own pictures with its own sign, and the plain ones.
+ * Dev has no sign of its own, so it uses the plain ones.
+ */
 export const editionOf = (product: string): string =>
-  /\((Nightly|Canary)\)$/.exec(product)?.[1]?.toLowerCase() ?? 'standard';
+  /\((Dev|Dev Peer)\)$/.test(product)
+    ? 'plain'
+    : (/\((Nightly|Canary|Sandbox)(?: Preview)?\)$/
+        .exec(product)?.[1]
+        ?.toLowerCase() ?? 'standard');
 
 export function createAppIcon(options: {
   product: string;
   platform: NodeJS.Platform;
-  dock: { setIcon(path: string): void } | undefined;
+  /** Null gives the Dock the packed icon again. */
+  dock: { setIcon(path: string | null): void } | undefined;
   folder?: URL;
 }): AppIcon | null {
   const { dock, platform } = options;
@@ -46,16 +56,24 @@ export function createAppIcon(options: {
     };
   };
   // Without its own pictures a version must not show those of another.
-  const own = setIn(editionOf(options.product));
+  const edition = editionOf(options.product);
+  const own = setIn(edition);
   if (!own) return null;
-  const plain = setIn('plain');
+  const hasSign = edition !== 'plain' && edition !== 'sandbox';
+  // Without a sign of its own there is none to hide.
+  const plain = hasSign ? setIn('plain') : null;
   const setFor = (badge: boolean) => (badge ? own : (plain ?? own));
-  // The packed app may have another icon, so the first one is always set.
+  const packed = packedIcon(edition);
+  // macOS gives a packed icon its own corners and edge, and shows a picture
+  // from here as it is. So the packed one never comes from here.
+  const usual = (plain ?? own).large(packed);
   let shown: string | null = null;
   return {
+    packed,
     canHideBadge: plain !== null,
     show(icon, badge) {
-      const path = setFor(badge).large(icon);
+      const chosen = setFor(badge).large(icon);
+      const path = chosen === usual ? null : chosen;
       if (path === shown) return;
       try {
         dock.setIcon(path);

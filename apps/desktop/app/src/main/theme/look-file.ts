@@ -5,7 +5,12 @@ import {
   isAppRows,
   USUAL_APP_ROWS,
 } from '../../shared/apps/rows.ts';
-import { type IconId, isIconId, USUAL_ICON } from '../../shared/theme/icons.ts';
+import {
+  type IconId,
+  isIconId,
+  packedIcon,
+  USUAL_ICON,
+} from '../../shared/theme/icons.ts';
 import type { FromLumen } from '../../shared/theme/from-lumen.ts';
 import {
   type Look,
@@ -21,6 +26,12 @@ type Saved = Look & {
   icon: IconId;
   /** The icon has the sign of the app's channel. */
   badge: boolean;
+  /**
+   * Somebody chose it. The file also holds what an app only came with, so
+   * without this mark a value can be an old usual one.
+   */
+  iconChosen?: true;
+  badgeChosen?: true;
   /** How many rows of apps the sidebar shows. */
   appRows: AppRows;
   /** What Lumen had was brought over, which happens once. */
@@ -40,15 +51,27 @@ export class LookFile {
     } catch {
       // The first start, or a damaged file: the app looks as it first did.
     }
-    const { icon, badge, appRows, broughtOver, signInDismissed } = (
+    const given = (
       typeof saved === 'object' && saved !== null ? saved : {}
     ) as Record<string, unknown>;
+    const { icon, badge, appRows, broughtOver, signInDismissed } = given;
+    const iconChosen = given.iconChosen === true;
+    const badgeChosen = given.badgeChosen === true;
+    // Dev once came with the icon of Nightly, and Canary with its sign too.
+    const isOldIcon =
+      !iconChosen &&
+      icon === USUAL_ICON &&
+      (edition === 'plain' ||
+        (edition === 'canary' && badge === true && !badgeChosen));
     this.#saved = {
       ...readLook(saved),
       ...(signInDismissed === true && { signInDismissed: true as const }),
-      // Preserve explicit choices. A fresh Canary matches its signed Dock tile.
-      icon: isIconId(icon) ? icon : edition === 'canary' ? 'neon' : USUAL_ICON,
-      badge: typeof badge === 'boolean' ? badge : edition !== 'canary',
+      // Explicit choices stay. A fresh app has the icon that it packs.
+      icon: isIconId(icon) && !isOldIcon ? icon : packedIcon(edition),
+      ...(iconChosen && { iconChosen }),
+      // Each app once came with the sign, so without the mark it is no choice.
+      badge: badge === true && badgeChosen,
+      ...(badgeChosen && { badgeChosen }),
       appRows: isAppRows(appRows) ? appRows : USUAL_APP_ROWS,
       broughtOver: broughtOver === true,
     };
@@ -80,7 +103,12 @@ export class LookFile {
       >
     >
   ) {
-    return this.#keep({ ...this.#saved, ...change });
+    return this.#keep({
+      ...this.#saved,
+      ...change,
+      ...(change.icon !== undefined && { iconChosen: true as const }),
+      ...(change.badge !== undefined && { badgeChosen: true as const }),
+    });
   }
 
   /** Changes a theme, brings back a removed one, or adds one. Null if full. */
