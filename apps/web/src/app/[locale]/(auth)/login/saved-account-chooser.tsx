@@ -78,8 +78,28 @@ export function SavedAccountChooser({
   );
 }
 
+function deviceLabel(email: string | null | undefined, fallback: string) {
+  if (!email || email.length > 254) return fallback;
+  const [local, domain, extra] = email.split('@');
+  if (
+    !local ||
+    !domain ||
+    extra !== undefined ||
+    !/^[a-z0-9][a-z0-9_+.-]{0,63}$/iu.test(local) ||
+    local.includes('..') ||
+    local.endsWith('.') ||
+    !domain.includes('.') ||
+    !domain
+      .split('.')
+      .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))
+  )
+    return fallback;
+  return `${local[0]}•••@${domain}`;
+}
+
 // Keep normal sign-in available while the device list loads or changes.
 export function DeviceList({ disabled }: { disabled: boolean }) {
+  const t = useTranslations();
   const search = useSearchParams();
   const { accounts, isLoading, logoutAll } = useAccountSwitcher();
   if (
@@ -92,9 +112,9 @@ export function DeviceList({ disabled }: { disabled: boolean }) {
   return (
     <div className="space-y-2 text-center">
       <ul className="text-muted-foreground text-sm">
-        {accounts.map(({ id, email, metadata }) => (
+        {accounts.map(({ id, email }) => (
           <li key={id} className="break-words">
-            {email || metadata.displayName}
+            {deviceLabel(email, t('login.unknown_account'))}
           </li>
         ))}
       </ul>

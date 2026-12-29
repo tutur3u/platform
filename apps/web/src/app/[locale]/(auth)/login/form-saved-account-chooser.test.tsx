@@ -220,6 +220,29 @@ describe('LoginForm saved-account chooser', () => {
     }
   );
 
+  it.each([
+    '',
+    'name',
+    'saved@@example.com',
+    'saved@example..com',
+    'saved@-example.com',
+    'saved@example.com extra',
+  ])(
+    'hides invalid identifiers and full names on ordinary login (%s)',
+    async (email) => {
+      mocks.savedAccounts = [{ ...savedAccount, email }];
+      renderLoginFormSearch('');
+      expect(
+        await screen.findByText('login.unknown_account')
+      ).toBeInTheDocument();
+      expect(document.body.innerHTML).not.toContain(
+        savedAccount.metadata.displayName
+      );
+      if (email.includes('@'))
+        expect(document.body.innerHTML).not.toContain(email);
+    }
+  );
+
   it('shows the remaining saved accounts after partial cleanup on plain login', async () => {
     mocks.savedAccounts = [
       savedAccount,
@@ -230,7 +253,9 @@ describe('LoginForm saved-account chooser', () => {
       throw new Error('incomplete');
     });
     const login = renderLoginFormSearch('');
-    expect(await screen.findByText('other@example.com')).toBeInTheDocument();
+    expect(await screen.findByText('o•••@example.com')).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain(savedAccount.email);
+    expect(document.body.innerHTML).not.toContain('other@example.com');
     fireEvent.click(
       screen.getByRole('button', { name: 'account_switcher.logout_all_remove' })
     );
@@ -239,8 +264,8 @@ describe('LoginForm saved-account chooser', () => {
     );
     await screen.findByText('account_switcher.logout_all_error');
     login.rerender();
-    expect(screen.queryByText('other@example.com')).not.toBeInTheDocument();
-    expect(screen.getByText(savedAccount.email)).toBeInTheDocument();
+    expect(screen.queryByText('o•••@example.com')).not.toBeInTheDocument();
+    expect(screen.getByText('s•••@example.com')).toBeInTheDocument();
     expect(mocks.signInWithOAuth).not.toHaveBeenCalled();
   });
 
