@@ -74,14 +74,20 @@ const CHANGES = {
     values: exactly({ id }),
     asks: true,
     async run({ get, change, confirm, language, receipts }, values) {
-      const before = (await get(RECORD, values)) as Found;
+      /** Never another record than the one that was asked for. */
+      const read = async () => {
+        const found = (await get(RECORD, values)) as Found;
+        if (found.id !== values.id) throw new Failed('record_changed');
+        return found;
+      };
+      const before = await read();
       const sorts = (await get(COLLECTIONS, {})) as Sort[];
       const sort = sorts.find((one) => one.id === before.collectionId);
       const title = before.data[sort?.fields[0]?.key ?? ''];
       await confirm(removalQuestion(title, language));
       // The yes was for the record as it was then.
       const compare = async () => {
-        const now = (await get(RECORD, values)) as Found;
+        const now = await read();
         if (now.updatedAt !== before.updatedAt)
           throw new Failed('record_changed');
       };

@@ -101,9 +101,12 @@ function Records({
     },
     [say]
   );
+  const opened = useRef(draft);
+  opened.current = draft;
   const changed = (word?: 'added' | 'saved' | 'undone') => {
-    setDraft(null);
     say(word && { text: text[word] });
+    // Someone may have opened a form meanwhile. It comes back with the list.
+    if (opened.current && !recordDraft.kept()) recordDraft.keep(opened.current);
     restart();
   };
   const failed = (code: string) =>
@@ -111,7 +114,13 @@ function Records({
   const onSend = (): Tell => {
     const isSame = notices.begin();
     return {
-      saved: (word) => isSame() && changed(word),
+      saved(word) {
+        if (!isSame()) return;
+        // Only its own success closes a form.
+        opened.current = null;
+        setDraft(null);
+        changed(word);
+      },
       removed(undo) {
         if (!isSame()) return;
         notices.offer({ text: text.removed, undo });

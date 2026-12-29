@@ -37,6 +37,7 @@ async function setup(t: TestContext) {
     place: true,
     account: 1,
     starting: () => {},
+    project: PROJECT,
     asking: () => {},
     checking: () => {},
   };
@@ -47,7 +48,7 @@ async function setup(t: TestContext) {
     let text = '';
     for await (const part of request) text += part;
     const { method, url } = request;
-    assert.equal(request.headers['x-lumen-project'], PROJECT);
+    assert.equal(request.headers['x-lumen-project'], state.project);
     const reply = (value: unknown, status = 200) => {
       response.writeHead(status);
       response.end(JSON.stringify(value));
@@ -80,7 +81,7 @@ async function setup(t: TestContext) {
       engine.now = session;
       return true;
     },
-    project: async () => PROJECT,
+    project: async () => state.project,
     isOpen: () => state.open,
     turn: () => {
       const { account } = state;
@@ -208,6 +209,25 @@ test('Undo brings back only what this page deleted, and once', async (t) => {
   await remove();
   state.account += 1;
   assert.deepEqual(await call('bringBack', undo), over);
+  assert.deepEqual(sent, []);
+  await remove();
+  state.project = '22222222-2222-4222-8222-222222222222';
+  assert.deepEqual(await call('bringBack', undo), over);
+  assert.deepEqual(sent, []);
+});
+
+test('nothing is deleted when another record is read', async (t) => {
+  const { call, questions, sent, state } = await setup(t);
+  const other = { ...state.record, id: 'b' };
+  // Between the question and the delete.
+  state.asking = () => {
+    state.record = other;
+  };
+  assert.deepEqual(await call('remove', { id: 'a' }), code('record_changed'));
+  assert.equal(questions.length, 1);
+  // Already before the question.
+  assert.deepEqual(await call('remove', { id: 'a' }), code('record_changed'));
+  assert.equal(questions.length, 1);
   assert.deepEqual(sent, []);
 });
 
