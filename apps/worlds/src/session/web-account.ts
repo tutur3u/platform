@@ -34,7 +34,7 @@ export async function matchesWebAccount(request: Request, token: string) {
       {
         method: 'HEAD',
         headers: { cookie: cookies.join('; ') },
-        redirect: 'error',
+        redirect: 'manual',
         cache: 'no-store',
         signal: AbortSignal.timeout(4000),
       }

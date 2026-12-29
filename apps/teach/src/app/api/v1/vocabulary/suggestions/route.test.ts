@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
@@ -12,10 +13,8 @@ describe('GET /api/v1/vocabulary/suggestions', () => {
   });
 
   it('keeps Laban autocomplete URLs on the Laban origin', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: async () =>
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
         JSON.stringify({
           suggestions: [
             {
@@ -24,8 +23,9 @@ describe('GET /api/v1/vocabulary/suggestions', () => {
               data: '<span class="fl">eat</span> <span class="fr">/iːt/</span><p>ăn, dùng bữa</p>',
             },
           ],
-        }),
-    } as Response);
+        })
+      )
+    );
 
     const request = new NextRequest(
       'http://localhost/api/v1/vocabulary/suggestions?q=eat'
@@ -50,10 +50,8 @@ describe('GET /api/v1/vocabulary/suggestions', () => {
   });
 
   it('returns normalized autocomplete suggestions from Laban response', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: async () =>
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
         JSON.stringify({
           suggestions: [
             {
@@ -62,8 +60,9 @@ describe('GET /api/v1/vocabulary/suggestions', () => {
               data: '<span class="fl">eat</span> <span class="fr">/iːt/</span><p>ăn, dùng bữa</p>',
             },
           ],
-        }),
-    } as Response);
+        })
+      )
+    );
 
     const request = new NextRequest(
       'http://localhost/api/v1/vocabulary/suggestions?q=eat'
@@ -84,10 +83,8 @@ describe('GET /api/v1/vocabulary/suggestions', () => {
   });
 
   it('keeps valid items when another autocomplete item is malformed', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: async () =>
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
         JSON.stringify({
           suggestions: [
             {
@@ -101,8 +98,9 @@ describe('GET /api/v1/vocabulary/suggestions', () => {
               data: '<span class="fl">eat</span><p>ăn</p>',
             },
           ],
-        }),
-    } as Response);
+        })
+      )
+    );
 
     const response = await GET(
       new NextRequest('http://localhost/api/v1/vocabulary/suggestions?q=eat')
@@ -127,11 +125,7 @@ describe('GET /api/v1/vocabulary/suggestions', () => {
     },
     {
       label: 'upstream response is empty',
-      response: {
-        ok: true,
-        status: 200,
-        text: async () => '',
-      } as Response,
+      response: new Response(''),
     },
   ])('returns a bounded find fallback when $label', async ({ response }) => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);

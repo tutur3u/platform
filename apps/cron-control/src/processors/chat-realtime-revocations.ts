@@ -37,7 +37,7 @@ async function requestJson(
     ? AbortSignal.any([context.signal, timeout])
     : timeout;
   const response = await withinDeadline(context, () =>
-    context.fetch(url, { ...init, redirect: 'error', signal })
+    context.fetch(url, { ...init, redirect: 'manual', signal })
   );
   if (!response.ok) {
     void response.body?.cancel().catch(() => undefined);
