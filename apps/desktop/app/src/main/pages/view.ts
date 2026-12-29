@@ -390,10 +390,11 @@ export function createPagesView(options: {
             !lifetime.aborted && asking.isCurrent() && lockTurn() === turn,
         };
       } else if (isOver) {
+        // What a click does belongs to the project that the page shows.
         const pinned =
           kind === 'settings' &&
           typeof name === 'string' &&
-          name.startsWith('lumenSettings.');
+          (name.startsWith('lumenSettings.') || name.startsWith('lumenData.'));
         if (pinned && lumenPage?.isCurrent()) caller = lumenPage;
         else {
           const scoped: Page = {

@@ -252,19 +252,21 @@ test('with any number there, a no makes none, and the question says what can go'
     assert.deepEqual(state.times, there);
     assert.equal(questions.length, 1);
     const goes = count === 5 ? 1 : 0;
-    const vi = mayBackUp('vi', there, goes).detail;
+    const vi = mayBackUp('vi', 'Example', there, goes);
     const en = questions[0]?.detail ?? '';
-    assert.equal(en, mayBackUp('en', there, goes).detail);
+    assert.deepEqual(questions[0], mayBackUp('en', 'Example', there, goes));
+    assert.match(questions[0]?.message ?? '', /“Example”/);
+    assert.match(vi.message, /“Example”/);
     // This one can delete, not only a later one.
     assert.match(
       en,
       goes ? /is permanently deleted/ : /making this one permanently deletes/
     );
     assert.match(en, /made at the same moment/);
-    assert.match(vi, /xóa vĩnh viễn/);
-    assert.match(vi, /được tạo cùng lúc/);
+    assert.match(vi.detail, /xóa vĩnh viễn/);
+    assert.match(vi.detail, /được tạo cùng lúc/);
     assert.equal(/January 1, 2026 at/.test(en), count > 0);
-    assert.equal(/1 tháng 1/.test(vi), count > 0);
+    assert.equal(/1 tháng 1/.test(vi.detail), count > 0);
     t.mock.restoreAll();
   }
 });

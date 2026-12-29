@@ -11,16 +11,17 @@ const en = {
   allBody:
     'The file holds this project’s records, the original files you added, and the text Tuturuuu could read from them. Anyone who has the file can open all of it. Original files are saved exactly as they are, also those you added from Chat, so keys or private details in them aren’t hidden. In the records and the text, what looks like a key is hidden. Keep the file somewhere safe.\n\nYour chats, the history, keys saved in Tuturuuu and your sign-in aren’t in it.',
   allSize: (size: string) => `The file will be about ${size}.`,
-  allNoSize: 'Tuturuuu can’t tell yet how large the file will be.',
+  allNoSize: 'Tuturuuu can’t tell how large the file will be.',
   allWait:
     'A large project takes a while. Leave Settings open until it’s done.',
-  backupTitle: 'Make a backup?',
+  backupTitle: (project: string) => `Make a backup of “${project}”?`,
   backupYes: 'Make Backup',
   keeps: 'Tuturuuu keeps only the five newest backups of a project.',
   oldest: (day: string, time: string) =>
     `The oldest one now is from ${day} at ${time}.`,
   room: 'If other backups are made at the same moment and there are more than five, making this one permanently deletes the oldest.',
-  oldestTitle: 'Delete the oldest backup to make room?',
+  oldestTitle: (project: string) =>
+    `Delete the oldest backup of “${project}” to make room?`,
   goesOne: (day: string, time: string) =>
     `If you make another one, the backup from ${day} at ${time} is permanently deleted.`,
   goesMany: (day: string, time: string, n: number) =>
@@ -39,16 +40,17 @@ const vi: typeof en = {
   allBody:
     'Tệp chứa các bản ghi của dự án này, các tệp gốc bạn đã thêm và phần chữ mà Tuturuuu đọc được từ các tệp đó. Ai có tệp đều mở được tất cả. Tệp gốc được lưu nguyên vẹn, kể cả tệp bạn đã thêm từ Trò chuyện, nên khóa hoặc thông tin riêng tư trong đó không được ẩn đi. Trong các bản ghi và phần chữ, những gì trông giống khóa sẽ được ẩn. Hãy cất tệp ở nơi an toàn.\n\nTệp không có các cuộc trò chuyện, lịch sử, khóa đã lưu trong Tuturuuu và thông tin đăng nhập của bạn.',
   allSize: (size) => `Tệp sẽ có dung lượng khoảng ${size}.`,
-  allNoSize: 'Tuturuuu chưa biết tệp sẽ lớn bao nhiêu.',
+  allNoSize: 'Tuturuuu không xác định được tệp sẽ lớn bao nhiêu.',
   allWait:
     'Dự án lớn sẽ mất một lúc. Hãy để cửa sổ Cài đặt mở cho đến khi xong.',
-  backupTitle: 'Tạo bản sao lưu?',
+  backupTitle: (project) => `Tạo bản sao lưu của “${project}”?`,
   backupYes: 'Tạo bản sao lưu',
   keeps: 'Tuturuuu chỉ giữ năm bản sao lưu mới nhất của mỗi dự án.',
   oldest: (day, time) =>
     `Bản cũ nhất hiện nay được tạo lúc ${time} ngày ${day}.`,
   room: 'Nếu có bản sao lưu khác được tạo cùng lúc và tổng số vượt quá năm, việc tạo bản này sẽ xóa vĩnh viễn những bản cũ nhất.',
-  oldestTitle: 'Xóa bản sao lưu cũ nhất để lấy chỗ?',
+  oldestTitle: (project) =>
+    `Xóa bản sao lưu cũ nhất của “${project}” để lấy chỗ?`,
   goesOne: (day, time) =>
     `Nếu bạn tạo thêm, bản sao lưu lúc ${time} ngày ${day} sẽ bị xóa vĩnh viễn.`,
   goesMany: (day, time, n) =>
@@ -108,6 +110,7 @@ function momentOf(language: Language, at: number): [string, string] {
  */
 export function mayBackUp(
   language: Language,
+  project: string,
   there: number[],
   goes: number
 ): Question {
@@ -123,7 +126,7 @@ export function mayBackUp(
     said.push(t.room);
   }
   return {
-    message: goes > 0 ? t.oldestTitle : t.backupTitle,
+    message: (goes > 0 ? t.oldestTitle : t.backupTitle)(project),
     detail: [...said, t.noUndo].join(' '),
     buttons: [t.backupYes, t.cancel],
   };
