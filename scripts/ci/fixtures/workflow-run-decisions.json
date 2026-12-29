@@ -109,6 +109,7 @@
   "meet-realtime-cloudflare.yaml": ["always"],
   "meet-wave1-first-publication.yaml": ["always"],
   "mind-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "mobile-account-check.yaml": ["always"],
   "mobile-api-mappings.yaml": ["always"],
   "mobile-apple-review.yaml": ["always"],
   "mobile-build-android.yaml": ["path-filters"],

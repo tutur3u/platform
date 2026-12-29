@@ -1,0 +1,92 @@
+name: Mobile Account Check
+
+# Presses the React Native app's real buttons on an emulator and a simulator as
+# two made-up people who share a phone, and proves that the second one never sees
+# the first one's list. It uses no secrets, no account and no production service,
+# and keeps screen recordings and logs, but no app file.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-account-check-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Compile the app
+        working-directory: apps/mobile-react-native
+        run: |
+          bash ../../scripts/mobile-account-check/build.sh android "$RUNNER_TEMP/account-check"
+          # Room for the emulator.
+          rm -rf android
+      - name: Start the emulator
+        run: bash scripts/mobile-upgrade/start-emulator.sh
+      - name: Sign the app with a throwaway key
+        run: bash scripts/mobile-upgrade/make-installable.sh "$RUNNER_TEMP/account-check/app.aab" "$RUNNER_TEMP/account-check/apks"
+      - name: Use the app as two people
+        run: timeout 1500 node scripts/mobile-account-check/run.mjs android "$RUNNER_TEMP/account-check/apks" "$RUNNER_TEMP/evidence"
+      - name: Keep the recordings and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: account-check-android
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 7
+
+  android-recordings:
+    name: Android recordings
+    needs: android
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: account-check-android
+          path: ${{ runner.temp }}/evidence
+      - name: Read every frame
+        run: node scripts/mobile-account-check/read-recordings.mjs android "$RUNNER_TEMP/evidence"
+
+  ios:
+    name: iPhone simulator
+    runs-on: xcode-27
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-mobile-react-native
+      - uses: ./.github/actions/select-xcode-ios-sdk
+      - name: Compile the app and its UI test
+        working-directory: apps/mobile-react-native
+        run: bash ../../scripts/mobile-account-check/build.sh ios "$RUNNER_TEMP/account-check"
+      - name: Use the app as two people
+        run: node scripts/mobile-account-check/run.mjs ios "$RUNNER_TEMP/account-check/derived/Build/Products" "$RUNNER_TEMP/evidence"
+      - name: Keep the recordings and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: account-check-ios
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: error
+          retention-days: 7
+      - name: Read every frame
+        run: node scripts/mobile-account-check/read-recordings.mjs ios "$RUNNER_TEMP/evidence"

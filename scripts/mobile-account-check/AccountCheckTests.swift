@@ -1,0 +1,110 @@
+import XCTest
+
+/// Uses the app as two people would, one after the other, and sends what the
+/// screen showed to the stand-in server. judge.mjs decides what it means.
+final class AccountCheckTests: XCTestCase {
+  struct Reading: Encodable {
+    let at: Double
+    let text: String
+  }
+
+  let app = XCUIApplication()
+  var readings: [String: [Reading]] = [:]
+
+  func testTwoPeople() throws {
+    continueAfterFailure = false
+    app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    defer { report("readings", try? JSONEncoder().encode(readings)) }
+    report("first")
+    app.launch()
+    signIn("zebra@example.invalid")
+    readUntilSettled("first")
+
+    press("openAccount")
+    press("signOutItem")
+    press("confirmSignOut")
+    XCTAssertTrue(element("emailField").waitForExistence(timeout: 30))
+    report("second")
+    signIn("mountain@example.invalid")
+    readUntilSettled("second")
+
+    app.terminate()
+    app.launch()
+    readUntilSettled("restart")
+    report("done")
+  }
+
+  func element(_ id: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(identifier: id).firstMatch
+  }
+
+  /// iOS may offer to save the made-up password on top of the app.
+  func closePasswordOffer() {
+    for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+      let button = owner.buttons["Not Now"].firstMatch
+      if button.exists { button.tap() }
+    }
+  }
+
+  func press(_ id: String) {
+    let target = element(id)
+    XCTAssertTrue(target.waitForExistence(timeout: 60), "\(id) is missing")
+    if !target.isHittable { closePasswordOffer() }
+    if !target.isHittable { app.swipeUp() }
+    target.tap()
+  }
+
+  func type(_ text: String, into id: String) {
+    press(id)
+    element(id).typeText(text)
+  }
+
+  func signIn(_ email: String) {
+    type(email, into: "emailField")
+    type("not-a-real-password", into: "passwordField")
+    press("signInButton")
+  }
+
+  func read(_ phase: String) -> String {
+    func texts(_ node: XCUIElementSnapshot) -> [String] {
+      [node.label, node.title, node.value as? String ?? "", node.placeholderValue ?? ""]
+        .filter { !$0.isEmpty } + node.children.flatMap(texts)
+    }
+    guard let snapshot = try? app.snapshot() else { return "" }
+    let text = texts(snapshot).joined(separator: "\n")
+    readings[phase, default: []].append(
+      Reading(at: Date().timeIntervalSince1970 * 1000, text: text))
+    return text
+  }
+
+  /// Reads without a pause until a list shows, whoever it belongs to, and for
+  /// five more seconds.
+  func readUntilSettled(_ phase: String) {
+    let limit = Date().addingTimeInterval(90)
+    while Date() < limit {
+      let text = read(phase)
+      if text.contains("Zebra plan") || text.contains("Mountain plan") {
+        let settled = Date().addingTimeInterval(5)
+        while Date() < settled { _ = read(phase) }
+        return
+      }
+    }
+    XCTFail("No list appeared (\(phase))")
+  }
+
+  /// Waits for the answer, so a recording runs before the test goes on.
+  func report(_ step: String, _ body: Data? = nil) {
+    var request = URLRequest(url: URL(string: "http://localhost:8787/check/\(step)")!)
+    request.httpMethod = "POST"
+    request.httpBody = body ?? Data()
+    request.timeoutInterval = 150
+    let answered = DispatchSemaphore(value: 0)
+    var status = 0
+    URLSession.shared.dataTask(with: request) { _, response, _ in
+      status = (response as? HTTPURLResponse)?.statusCode ?? 0
+      answered.signal()
+    }.resume()
+    answered.wait()
+    XCTAssertEqual(status, 204, "The server did not take \(step)")
+  }
+}

@@ -46,7 +46,9 @@ The entry can't reach a store: `distribution/check-bundle.js` refuses its marker
 for both identities, and `distribution/common.sh` never chooses it.
 
 The check does not cover web views, images or pages opened in the browser.
-Switching accounts inside the app is covered by
-`apps/mobile-react-native/test/account-switch.test.ts`.
+Switching accounts inside the app is covered by `account-switch.test.ts`,
+`connected.test.tsx` and `tasks-controller.test.ts` in
+`apps/mobile-react-native/test`, and on a phone by the
+[Mobile Account Check](/build/devops/mobile-account-check).
 Regression coverage for the check itself:
 `scripts/mobile-request-check/request-check.test.mjs`.
