@@ -237,9 +237,14 @@ get it. It starts, stops and changes no release.
   A value older than 10 minutes is marked as old data.
 
 `GET /api/v1/infrastructure/release-schedules` answers `private, no-store`.
-Upstream reads are GET-only with a 5-second deadline and a byte limit, and are
-shared for two minutes. Coordinator hold notes never leave the server; the row
-shows a plain reason instead.
+Upstream reads are GET-only with a 5-second deadline and a byte limit. Public
+facts (GitHub runs and workflow switches, npm, download lists, release records)
+are shared for two minutes; the coordinator is asked for each request. The view
+never reads a coordinator environment, because that read also settles expired
+queue entries and lapsed publishes. Web lanes come from Cloudflare and GitHub.
+Coordinator hold notes never leave the server; the row shows a plain reason
+instead. When a reading fails or lacks the app, the row is unknown and plans no
+start.
 
 ### Timeline
 

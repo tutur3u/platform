@@ -25577,6 +25577,7 @@
         "on_schedule": "Đúng lịch",
         "running": "Đang chạy",
         "failed": "Lần gần nhất thất bại",
+        "late": "Trễ lịch",
         "missed": "Lỡ lịch",
         "skipped": "Bị bỏ qua",
         "blocked": "Đang bị chặn",
@@ -25594,7 +25595,10 @@
         "unknown": "Chưa rõ kết quả"
       },
       "reasons": {
+        "shared_timer": "Một lịch chung kiểm tra mọi ứng dụng web; ứng dụng này chỉ phát hành khi có thay đổi",
         "timer_off": "Lịch tự động đã tắt trên GitHub",
+        "timer_off_by_hand": "Lịch tự động đã được tắt thủ công trên GitHub",
+        "timer_off_inactive": "GitHub đã tắt lịch vì kho mã không hoạt động",
         "publisher_off": "Tác vụ phát hành đã tắt trên GitHub",
         "channel_off": "Kênh này đang tắt phát hành",
         "own_clock": "Đồng hồ phát hành riêng của đội có thể chạy kênh này; trang này không đọc được",
@@ -25609,6 +25613,7 @@
         "app_stopped": "Ứng dụng này đang dừng phát hành",
         "live_differs": "Bản đang chạy khác với bản phát hành gần nhất tại đây",
         "last_attempt_failed": "Tác vụ gần nhất thất bại",
+        "start_late": "GitHub chạy lịch này trễ hoặc bỏ qua vài lượt",
         "start_missed": "Không có tác vụ nào chạy ở lượt gần nhất",
         "start_skipped": "Lượt gần nhất đã bị bỏ qua",
         "source_unavailable": "Có dữ liệu không đọc được",

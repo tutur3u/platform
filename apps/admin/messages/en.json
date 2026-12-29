@@ -25577,6 +25577,7 @@
         "on_schedule": "On schedule",
         "running": "Running now",
         "failed": "Last attempt failed",
+        "late": "Behind schedule",
         "missed": "Missed",
         "skipped": "Skipped",
         "blocked": "Blocked",
@@ -25594,7 +25595,10 @@
         "unknown": "Result unknown"
       },
       "reasons": {
+        "shared_timer": "One timer checks all web apps; this app is released only when it has changes",
         "timer_off": "The timer is switched off in GitHub",
+        "timer_off_by_hand": "The timer was switched off by hand in GitHub",
+        "timer_off_inactive": "GitHub switched the timer off because the repository was inactive",
         "publisher_off": "The release job is switched off in GitHub",
         "channel_off": "Publishing to this channel is off",
         "own_clock": "Our own release clock may start this; this page can't read it",
@@ -25609,6 +25613,7 @@
         "app_stopped": "Releases of this app are stopped",
         "live_differs": "The live version is not the one last released here",
         "last_attempt_failed": "The last job failed",
+        "start_late": "GitHub starts this timer late or skips some starts",
         "start_missed": "No job ran at the last planned time",
         "start_skipped": "The last planned job was skipped",
         "source_unavailable": "Some data could not be read",

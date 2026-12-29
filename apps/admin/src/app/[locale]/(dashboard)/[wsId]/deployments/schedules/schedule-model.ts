@@ -63,6 +63,7 @@ export const SCHEDULE_TONE: Record<ReleaseScheduleStatus, Tone> = {
   by_hand: 'info',
   failed: 'danger',
   missed: 'danger',
+  late: 'warning',
   blocked: 'warning',
   skipped: 'warning',
   off: 'warning',

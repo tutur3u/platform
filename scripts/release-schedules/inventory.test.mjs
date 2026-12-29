@@ -79,7 +79,8 @@ test('another repository is named without its workflow', () => {
   assert.ok(external.length > 0);
   const { rows } = buildInventory();
   for (const { id, externalRepository } of external) {
-    const row = rows.find((entry) => entry.lane === id);
+    const row = rows.find((entry) => entry.id === `web-${id}`);
+    assert.equal(row.lane, null);
     assert.equal(row.evidence, null);
     assert.equal(row.start, 'unknown');
     assert.ok(!JSON.stringify(row).includes(externalRepository.name));

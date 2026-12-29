@@ -1,11 +1,37 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createReadings } from './reading';
-import { createReaders, parseFollow, parseLive, parseRuns } from './sources';
+import {
+  createReaders,
+  parseFollow,
+  parseLive,
+  parseRuns,
+  parseWorkflowStates,
+} from './sources';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
 
 describe('release schedule sources', () => {
+  it('tells who switched a workflow off', () => {
+    const states = [
+      'active',
+      'disabled_manually',
+      'disabled_inactivity',
+      'disabled_fork',
+    ].map((state, index) => ({
+      path: `.github/workflows/w${index}.yaml`,
+      state,
+    }));
+    expect(
+      parseWorkflowStates({ total_count: 4, workflows: states })?.states
+    ).toEqual([
+      ['w0.yaml', 'on'],
+      ['w1.yaml', 'by_hand'],
+      ['w2.yaml', 'inactive'],
+      ['w3.yaml', 'off'],
+    ]);
+  });
+
   it('keeps no hold note, actor or unknown field from the coordinator', () => {
     const state = parseFollow({
       enabled: true,
@@ -32,6 +58,13 @@ describe('release schedule sources', () => {
   it('refuses answers of another shape', () => {
     expect(parseFollow({ error: 'MAIN_FOLLOW_UNCONFIGURED' })).toBeNull();
     expect(parseFollow({ enabled: true, meta: {}, apps: [] })).toBeNull();
+    expect(
+      parseFollow({
+        enabled: true,
+        meta: { stopped: false },
+        apps: [{ app: 'calendar', held: false, blockedByEnv: false }],
+      })
+    ).toBeNull();
     expect(parseRuns({ message: 'Not Found' })).toBeNull();
     expect(parseLive({ version: '<script>' })).toBeNull();
   });
@@ -50,11 +83,13 @@ describe('release schedule sources', () => {
   });
 
   it('counts only runs of main and builds their links itself', () => {
-    const runs = parseRuns({
+    const runs = parseRuns(
+      {
       workflow_runs: [
         {
           id: 7,
-          created_at: '2026-12-29T07:20:00Z',
+          created_at: '2026-12-28T07:20:00Z',
+          run_started_at: '2026-12-29T07:20:00Z',
           head_branch: 'main',
           status: 'completed',
           conclusion: 'success',
@@ -70,9 +105,11 @@ describe('release schedule sources', () => {
           conclusion: 'success',
         },
       ],
-    });
+    }, ['^Release', '^Other']);
     expect(runs).toHaveLength(1);
     expect(runs?.[0]).toMatchObject({
+      at: Date.parse('2026-12-29T07:20:00Z'),
+      matches: ['^Release'],
       outcome: 'succeeded',
       scheduled: true,
       url: 'https://github.com/tutur3u/platform/actions/runs/7',
@@ -101,7 +138,7 @@ describe('release schedule sources', () => {
       json({ latest: '0.37.0', version: '1.0.0', workflow_runs: [] })
     );
     const readers = createReaders({ fetcher, token: 'test-token' });
-    await readers.runs('npm.yaml');
+    await readers.runs('npm.yaml', []);
     expect(await readers.npm('@scope/name')).toBe('0.37.0');
     await readers.live('desktop-stable');
     const authorized = fetcher.mock.calls

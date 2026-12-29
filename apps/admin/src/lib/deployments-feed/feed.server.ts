@@ -276,6 +276,45 @@ export async function getDeploymentFeed(
 }
 
 /**
+ * The feed from Cloudflare and GitHub only. Reading an environment from the
+ * coordinator also settles it: expired queue entries are cancelled and lapsed
+ * publishes closed. A view that must change nothing uses this instead. The
+ * catalog read has no such effect. Neither uses nor fills the snapshots.
+ */
+export async function getPassiveDeploymentFeed(
+  actor: string
+): Promise<DeploymentFeed> {
+  const coordinatorConfig = readCoordinatorConfig();
+  const cloudflareConfig = readCloudflareConfig();
+  const timings = providerTimings();
+  const client = coordinatorConfig
+    ? createCoordinatorClient(
+        coordinatorConfig,
+        actor,
+        timings.fetcher('coordinator')
+      )
+    : null;
+  return buildDeploymentFeed({
+    coordinator: client && {
+      projects: () => client.projects(),
+      environment: () => Promise.reject(new Error('PASSIVE_READ')),
+    },
+    github: feedGitHub(timings),
+    cloudflare: cloudflareConfig
+      ? cloudflareCache.wrap(
+          createCloudflareReader(
+            cloudflareConfig,
+            timings.fetcher('cloudflare')
+          ),
+          hotScript
+        )
+      : null,
+    commitCache,
+    now: Date.now,
+  });
+}
+
+/**
  * Call only after section authorization. Reuses the viewer's own snapshot, or
  * shows the first provider rows while the same bounded scan finishes.
  */

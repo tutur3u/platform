@@ -39,7 +39,8 @@ export const workflowUrl = (file: string) =>
   `https://github.com/${REPOSITORY}/actions/workflows/${file}`;
 
 export interface WorkflowRun extends ReleaseAttempt {
-  title: string;
+  /** Which of the asked title patterns it matches; the title is not kept. */
+  matches: string[];
   scheduled: boolean;
 }
 
@@ -65,25 +66,35 @@ function outcomeOf(
   }
 }
 
+/** A run's public page, built from its number alone. */
+export const runUrl = (id: unknown) =>
+  typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+    ? `https://github.com/${REPOSITORY}/actions/runs/${id}`
+    : null;
+
 /** Runs of main, newest first. Null when the answer is not a run list. */
-export function parseRuns(value: unknown): WorkflowRun[] | null {
+export function parseRuns(
+  value: unknown,
+  patterns: readonly string[] = []
+): WorkflowRun[] | null {
   const runs = record(value)?.workflow_runs;
   if (!Array.isArray(runs)) return null;
   return runs
     .flatMap((entry) => {
       const run = record(entry);
-      const at = time(run?.created_at);
+      // A run started again keeps its first creation time.
+      const at = time(run?.run_started_at) ?? time(run?.created_at);
       if (!run || at === null || run.head_branch !== 'main') return [];
-      const id = Number.isSafeInteger(run.id) ? run.id : null;
+      const title =
+        typeof run.display_title === 'string' ? run.display_title : '';
       return [
         {
           at,
           outcome: outcomeOf(run.status, run.conclusion),
-          url:
-            id === null
-              ? null
-              : `https://github.com/${REPOSITORY}/actions/runs/${id}`,
-          title: typeof run.display_title === 'string' ? run.display_title : '',
+          url: runUrl(run.id),
+          matches: patterns.filter((pattern) =>
+            new RegExp(pattern).test(title)
+          ),
           scheduled: run.event === 'schedule',
         },
       ];
@@ -91,17 +102,28 @@ export function parseRuns(value: unknown): WorkflowRun[] | null {
     .sort((a, b) => b.at - a.at);
 }
 
-/** File name to "is it switched on", for one page of the workflow list. */
+export type WorkflowSwitch = 'on' | 'by_hand' | 'inactive' | 'off';
+const SWITCH: Record<string, WorkflowSwitch> = {
+  active: 'on',
+  disabled_manually: 'by_hand',
+  disabled_inactivity: 'inactive',
+};
+
+/** File name to its switch, for one page of the workflow list. */
 export function parseWorkflowStates(
   value: unknown
-): { total: number; count: number; states: [string, boolean][] } | null {
+): {
+  total: number;
+  count: number;
+  states: [string, WorkflowSwitch][];
+} | null {
   const body = record(value);
   if (!Array.isArray(body?.workflows) || typeof body.total_count !== 'number')
     return null;
   return {
     total: body.total_count,
     count: body.workflows.length,
-    states: body.workflows.flatMap((entry): [string, boolean][] => {
+    states: body.workflows.flatMap((entry): [string, WorkflowSwitch][] => {
       const workflow = record(entry);
       if (
         typeof workflow?.path !== 'string' ||
@@ -109,7 +131,9 @@ export function parseWorkflowStates(
       )
         return [];
       const file = workflow.path.replace(/^\.github\/workflows\//, '');
-      return FILE.test(file) ? [[file, workflow.state === 'active']] : [];
+      return FILE.test(file)
+        ? [[file, SWITCH[workflow.state] ?? 'off']]
+        : [];
     }),
   };
 }
@@ -138,11 +162,17 @@ export function parseFollow(value: unknown): FollowState | null {
   const apps = new Map<string, FollowApp>();
   for (const entry of body.apps) {
     const app = record(entry);
-    if (typeof app?.app !== 'string') return null;
+    if (
+      typeof app?.app !== 'string' ||
+      typeof app.held !== 'boolean' ||
+      typeof app.blockedByEnv !== 'boolean' ||
+      typeof app.liveDiverged !== 'boolean'
+    )
+      return null;
     apps.set(app.app, {
-      held: app.held === true,
-      stopped: app.blockedByEnv === true,
-      differs: app.liveDiverged === true,
+      held: app.held,
+      stopped: app.blockedByEnv,
+      differs: app.liveDiverged,
     });
   }
   return { enabled: body.enabled, stopped: meta.stopped, apps };
@@ -207,24 +237,25 @@ export function createReaders(options: {
   };
 
   return {
-    async runs(file: string) {
+    async runs(file: string, patterns: readonly string[]) {
       if (!FILE.test(file)) return null;
       return parseRuns(
         await github(
           `workflows/${file}/runs?branch=main&per_page=${RUNS}&exclude_pull_requests=true`
-        )
+        ),
+        patterns
       );
     },
     /** All workflows, or null: a missing one must not look switched off. */
     async workflowStates() {
-      const states = new Map<string, boolean>();
+      const states = new Map<string, WorkflowSwitch>();
       let seen = 0;
       for (let page = 1; page <= 5; page++) {
         const part = parseWorkflowStates(
           await github(`workflows?per_page=100&page=${page}`)
         );
         if (!part) return null;
-        for (const [file, active] of part.states) states.set(file, active);
+        for (const [file, state] of part.states) states.set(file, state);
         seen += part.count;
         if (seen >= part.total) return states;
         if (part.count === 0) return null;

@@ -40,6 +40,7 @@ const ICON: Record<ReleaseScheduleStatus, LucideIcon> = {
   running: LoaderCircle,
   failed: X,
   missed: X,
+  late: Hourglass,
   skipped: SkipForward,
   blocked: Hourglass,
   off: Pause,

@@ -309,7 +309,8 @@ export function buildInventory({
         // Another repository's timers cannot be read from here.
         start: external || !publisher ? 'unknown' : 'hand',
         workflow: external ? null : publisher,
-        lane: project.id,
+        // Nor does its private release state belong in this view.
+        lane: external ? null : project.id,
         note: external ? 'other_repository' : publisher ? null : 'no_publisher',
       });
     });

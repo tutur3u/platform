@@ -24,7 +24,9 @@ import {
   LIVE_ADDRESSES,
   type LiveAddress,
   type LiveVersion,
+  runUrl,
   type WorkflowRun,
+  type WorkflowSwitch,
   workflowUrl,
 } from './sources';
 
@@ -54,7 +56,7 @@ export interface Inventory {
 }
 
 export interface Readings {
-  states: Reading<ReadonlyMap<string, boolean>> | null;
+  states: Reading<ReadonlyMap<string, WorkflowSwitch>> | null;
   runs: ReadonlyMap<string, Reading<WorkflowRun[]> | null>;
   follow: Reading<FollowState> | null;
   lanes:
@@ -66,6 +68,8 @@ export interface Readings {
 
 /** GitHub starts timers late and the release clock fills in after minutes. */
 export const MISSED_AFTER_MS = 45 * 60_000;
+/** A timer with several starts a day that still runs, only behind. */
+export const LATE_WITHIN_MS = 12 * 60 * 60_000;
 export const STALE_AFTER_MS = 10 * 60_000;
 
 const slot = (cron: string, now: number, direction: 'next' | 'prev') =>
@@ -86,10 +90,13 @@ const LANE_OUTCOME: Record<TimelineAppState, ReleaseAttempt['outcome']> = {
 };
 
 const githubRun = (url: string | null) =>
-  url &&
-  /^https:\/\/github\.com\/tutur3u\/platform\/actions\/runs\/\d+/.test(url)
-    ? url
-    : null;
+  runUrl(
+    Number(
+      /^https:\/\/github\.com\/tutur3u\/platform\/actions\/runs\/(\d{1,15})(?:[/?#]|$)/.exec(
+        url ?? ''
+      )?.[1]
+    )
+  );
 
 /** The newest thing that happened in a lane, as an attempt. */
 function laneAttempt(lane: TimelineLane): ReleaseAttempt | null {
@@ -136,6 +143,8 @@ function buildRow(
       return null;
     }
     used.push(reading);
+    // An old value may be shown, but nothing is planned or confirmed from it.
+    if (reading.failed) missing = true;
     return reading.value;
   };
 
@@ -143,7 +152,7 @@ function buildRow(
     entry.timer || (entry.workflow && entry.start === 'hand')
       ? need(data.states)
       : null;
-  const on = (file: string | null) =>
+  const switchOf = (file: string | null) =>
     file && states ? (states.get(file) ?? null) : null;
 
   let last: ReleaseAttempt | null = null;
@@ -155,11 +164,13 @@ function buildRow(
     if (lane && data.lanes) {
       last = laneAttempt(lane);
       live = laneLive(lane, data.lanes.at);
-    }
+    } else if (data.lanes && (!data.lanes.full || entry.start === 'timer'))
+      missing = true;
   } else if (entry.workflow) {
     const runs = need(data.runs.get(entry.workflow));
-    const wanted = entry.runs ? new RegExp(entry.runs) : null;
-    const mine = runs?.filter((run) => !wanted || wanted.test(run.title)) ?? [];
+    const { runs: wanted } = entry;
+    const mine =
+      runs?.filter((run) => !wanted || run.matches.includes(wanted)) ?? [];
     scheduledSkips = mine[0]?.outcome === 'skipped' && mine[0].scheduled;
     const attempt = mine.find((run) => run.outcome !== 'skipped') ?? mine[0];
     if (attempt)
@@ -199,15 +210,20 @@ function buildRow(
       reasons.add('own_clock');
       break;
     case 'hand':
-      if (on(entry.workflow) === false) {
+      if (publisherOff()) {
         status = 'off';
         reasons.add('publisher_off');
       } else status = 'by_hand';
       break;
     case 'timer': {
-      const timerOn = on(entry.timer);
+      const timer = switchOf(entry.timer);
       const follow = entry.follow ? need(data.follow) : null;
       const app = entry.follow ? follow?.apps.get(entry.follow) : undefined;
+      if (entry.follow) {
+        reasons.add('shared_timer');
+        if (!app) missing = true;
+      }
+      if (entry.workflow && !switchOf(entry.workflow)) missing = true;
       const blocks: [boolean | undefined, ReleaseScheduleReason][] = [
         [follow ? !follow.enabled : false, 'driver_off'],
         [follow?.stopped, 'driver_stopped'],
@@ -217,15 +233,22 @@ function buildRow(
       ];
       const blocked = blocks.filter(([yes]) => yes).map(([, reason]) => reason);
       for (const reason of blocked) reasons.add(reason);
-      if (timerOn === false) {
+      if (timer && timer !== 'on') {
         status = 'off';
-        reasons.add('timer_off');
-      } else if (timerOn === null || !entry.cron) {
+        reasons.add(
+          timer === 'by_hand'
+            ? 'timer_off_by_hand'
+            : timer === 'inactive'
+              ? 'timer_off_inactive'
+              : 'timer_off'
+        );
+      } else if (!timer || !entry.cron) {
         status = 'unknown';
       } else {
         // The newest start that has had its grace time.
         const due = slot(entry.cron, now - MISSED_AFTER_MS, 'prev');
-        nextAt = blocked.length ? null : slot(entry.cron, now, 'next');
+        const next = slot(entry.cron, now, 'next');
+        nextAt = blocked.length || missing ? null : next;
         // One web timer picks one app an hour, so an app without a run did
         // not miss anything.
         const missed = !entry.follow && (last?.at ?? 0) < due;
@@ -234,11 +257,19 @@ function buildRow(
           nextAt = null;
           reasons.add('publisher_off');
         } else if (blocked.length) status = 'blocked';
-        else if (last?.outcome === 'running') status = 'running';
         else if (missing) status = 'unknown';
+        else if (last?.outcome === 'running') status = 'running';
         else if (scheduledSkips) {
           status = 'skipped';
           reasons.add('start_skipped');
+        } else if (
+          missed &&
+          last &&
+          now - last.at < LATE_WITHIN_MS &&
+          next - due < LATE_WITHIN_MS
+        ) {
+          status = 'late';
+          reasons.add('start_late');
         } else if (missed) {
           status = 'missed';
           reasons.add('start_missed');
@@ -279,31 +310,35 @@ function buildRow(
         ? LIVE_ADDRESSES[entry.live]
         : null,
     checkedAt,
-    stale: checkedAt !== null && now - checkedAt > STALE_AFTER_MS,
+    stale:
+      used.some((reading) => reading.failed) ||
+      (checkedAt !== null && now - checkedAt > STALE_AFTER_MS),
   };
 
   function publisherOff() {
-    return entry.workflow !== entry.timer && on(entry.workflow) === false;
+    const publisher = switchOf(entry.workflow);
+    return publisher !== null && publisher !== 'on';
   }
 }
 
 const RANK: Record<ReleaseScheduleStatus, number> = {
   failed: 0,
   missed: 1,
-  blocked: 2,
-  skipped: 3,
-  running: 4,
-  on_schedule: 5,
-  unknown: 6,
-  off: 7,
-  by_hand: 8,
-  not_released: 9,
+  late: 2,
+  blocked: 3,
+  skipped: 4,
+  running: 5,
+  on_schedule: 6,
+  unknown: 7,
+  off: 8,
+  by_hand: 9,
+  not_released: 10,
 };
 
 /** Rows with a timer come before those without; bare unknowns come last. */
 const rankOf = (row: ReleaseScheduleRow) =>
-  (row.cron ? 0 : 10) +
-  (row.status === 'unknown' && !row.cron ? 9 : RANK[row.status]);
+  (row.cron ? 0 : 20) +
+  (row.status === 'unknown' && !row.cron ? 11 : RANK[row.status]);
 
 function sourceState(
   readings: readonly ({ at: number; failed: boolean } | null)[],

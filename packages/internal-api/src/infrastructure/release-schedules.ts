@@ -33,6 +33,7 @@ export const RELEASE_SCHEDULE_STATUSES = [
   'on_schedule',
   'running',
   'failed',
+  'late',
   'missed',
   'skipped',
   'blocked',
@@ -46,6 +47,9 @@ export type ReleaseScheduleStatus = (typeof RELEASE_SCHEDULE_STATUSES)[number];
 /** Why a row has its status, or what the page cannot know about it. */
 export const RELEASE_SCHEDULE_REASONS = [
   'timer_off',
+  'timer_off_by_hand',
+  'timer_off_inactive',
+  'shared_timer',
   'publisher_off',
   'channel_off',
   'own_clock',
@@ -60,6 +64,7 @@ export const RELEASE_SCHEDULE_REASONS = [
   'app_stopped',
   'live_differs',
   'last_attempt_failed',
+  'start_late',
   'start_missed',
   'start_skipped',
   'source_unavailable',

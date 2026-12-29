@@ -4,7 +4,7 @@ import type {
   ReleaseSchedules,
 } from '@tuturuuu/internal-api/infrastructure';
 import { mapLimit } from '../deployments-feed/feed';
-import { getDeploymentFeed } from '../deployments-feed/feed.server';
+import { getPassiveDeploymentFeed } from '../deployments-feed/feed.server';
 import { timelineLanes } from '../deployments-feed/timeline';
 import {
   createCoordinatorClient,
@@ -18,8 +18,10 @@ import { createReaders, isLiveAddress, parseFollow } from './sources';
 const inventory = inventoryJson as Inventory;
 const CONCURRENCY = 6;
 /**
- * Shared by every viewer of an isolate: about ten GitHub and twenty public
- * reads every two minutes while somebody has the page open.
+ * Public facts only, shared by every viewer of an isolate: about ten GitHub
+ * and twenty public reads every two minutes while somebody has the page open.
+ * The coordinator is asked for each request; Cloudflare reads go through the
+ * deployment feed's own budgeted cache.
  */
 const readings = createReadings({ ttlMs: 120_000, backoffMs: 60_000 });
 
@@ -27,6 +29,14 @@ const token = () =>
   process.env.DEPLOYMENTS_GITHUB_READ_TOKEN?.trim() ||
   process.env.GITHUB_TOKEN?.trim() ||
   null;
+
+const patternsOf = (file: string) => [
+  ...new Set(
+    inventory.rows.flatMap((row) =>
+      row.workflow === file && row.runs ? [row.runs] : []
+    )
+  ),
+];
 
 async function readAll<K extends string, T>(
   keys: readonly K[],
@@ -43,14 +53,14 @@ async function readAll<K extends string, T>(
 
 function lanesOf(feed: DeploymentFeed | null, now: number): Readings['lanes'] {
   if (!feed) return null;
-  const states = [feed.sources.coordinator, feed.sources.cloudflare];
-  if (!states.some((state) => state === 'ok' || state === 'partial'))
-    return null;
+  // The coordinator is left out on purpose, so Cloudflare decides.
+  const { cloudflare } = feed.sources;
+  if (cloudflare !== 'ok' && cloudflare !== 'partial') return null;
   return {
     value: new Map(timelineLanes(feed, now).map((lane) => [lane.app, lane])),
     at: Date.parse(feed.generatedAt),
-    failed: feed.refreshFailed === true,
-    full: states.every((state) => state === 'ok'),
+    failed: false,
+    full: cloudflare === 'ok',
   };
 }
 
@@ -80,16 +90,16 @@ export async function getReleaseSchedules(
     github ? readings.read('states', () => readers.workflowStates()) : none(),
     // Without a token this makes no GitHub API reads, like the feed.
     readAll(files, (file) =>
-      github ? readings.read(`runs:${file}`, () => readers.runs(file)) : none()
+      github ? readings.read(`runs:${file}`, () => readers.runs(file, patternsOf(file))) : none()
     ),
     config
-      ? readings.read('follow', async () =>
-          parseFollow(
-            await createCoordinatorClient(config, actor).mainFollowStatus()
-          )
-        )
+      ? createCoordinatorClient(config, actor)
+          .mainFollowStatus()
+          .then(parseFollow)
+          .then((value) => value && { value, at: Date.now(), failed: false })
+          .catch(() => null)
       : none(),
-    getDeploymentFeed(actor).catch(() => null),
+    getPassiveDeploymentFeed(actor).catch(() => null),
     readAll(addresses, (address) =>
       readings.read(`live:${address}`, () => readers.live(address))
     ),
