@@ -1,5 +1,14 @@
 [
   {
+    "scope": "Workspace and account scope for Mind recovery.",
+    "reviewer": "independent reviewer (Mind recovery)",
+    "reviewed": "2026-12-28",
+    "review_by": "2027-01-21",
+    "files": [
+      "bc18f088df09b8363a3cd3a19b34e1a6f6728d96e43b8ebc3e0eefd2a52dec44  apps/web/src/app/api/v1/workspaces/[wsId]/mind/shared.ts"
+    ]
+  },
+  {
     "scope": "Session renewal and request identity checks.",
     "reviewer": "independent reviewer (session renewal)",
     "reviewed": "2026-12-28",
@@ -15,8 +24,8 @@
       "555871636100a47ed22edf5cf5820895acc589b4fb5f56e6d5eeb5031e9c4897  packages/supabase/src/next/session-renewal.ts",
       "5c258376c6c5b03fbd97da9f191a47584b03b840ec1d9f727a7a1a82d425edaf  packages/utils/src/app-coordination-token.ts",
       "6953e57fdd6c6373ba1af0bf0963b72be073d6282c88334ce30c597fd83f4e51  packages/auth/src/cross-app/server.ts",
-      "77ce5112cf3fbf37d82b2c5ad6f219b16b68af593926d63ceb8851921d2b6986  apps/web/src/lib/auth/multi-account/vault.ts",
       "94cbc4a7b09ce448d7aa9b58f21cb0092c2eef20a7cd2701635e8564daf6e06f  apps/web/src/lib/auth/external-app-exchange-profile.ts",
+      "a4fb395dde1a0f3d222026c0b6a773af9b4f7dc3257a104f42252e6628a12f8d  apps/web/src/lib/auth/multi-account/vault.ts",
       "a8b95eecc857f10f2eac87bb2c0f105d252e1723267a217c9bf7bfb27939c8fc  packages/utils/src/session-assurance.ts",
       "bae99063526a09c4cdd12dcdc2ed2d532a00b3c05bdc896f8701867ee6863cd3  packages/supabase/src/app-session-credentials.ts",
       "db64ed94bc2346c805a22ba825043f3b927e02ee17c3856216c57730c2a33f3e  packages/utils/src/required-mfa-app-session.ts",
@@ -36,6 +45,10 @@
       "12ac59220247030efbc9fc89e1312a2403228eb8f2004eb988e6ac0ab8156a74  apps/web/src/lib/auth/password.ts",
       "199597c0a678e248eac6048fcc4406200dbf7a3ed0738a453b19c64949827edf  apps/web/src/lib/auth/web-identity.ts",
       "1fd37100c05de76ade5005940b53d427ee698a5fbc1bad1a7899d518c9aecac2  apps/web/src/lib/auth/worlds-return.ts",
+      "394d57d400ca0aef1fa8ccdd989ccb83eaf5196c4314287f685ba422f6e2da03  apps/web/src/lib/auth/multi-account/crypto.ts",
+      "b2a9c5e729193ba916c085b693d620967a64f10dec3f7db3f028f7d302ca4072  apps/web/src/lib/auth/multi-account/device-cookies.ts",
+      "850a08dbe297ac9a7d5b5999ed047d254270c759c40f7f5453b3d8e81c93c45c  apps/web/src/lib/auth/multi-account/device-store.ts",
+      "98903f92a2fd41fae26e85b4e9c5baa8737ccb2ccebc487e6c0fb91102accfcb  apps/web/src/lib/auth/multi-account/logout-all.ts",
       "5314b38a6331bbfe5febafea13ad34e62e11123bf88f587132159adbd70286b9  apps/web/src/lib/auth/multi-account/switch-stored-account.ts",
       "53f5e6be6d6f58a95418e3eef1f67a882d7f1bf3bf8b82dc36a7de14c02e31d9  apps/web/src/lib/auth/local-e2e.ts",
       "910c409f87e68a96cd12d5b2ce1c195a93e4eadbfe334bea5e340f97d7c39f5f  apps/web/src/app/api/v1/auth/cross-app-return/return-target.ts",
@@ -92,7 +105,6 @@
       "a414caad64bed9437b0994267ccabf1bb9d5f9e1b50b9db673ab3ea1c5db3c43  apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/access.ts",
       "be1134507e8a2d35a3c21f9eb60056dbbb1d9bdcbead432b528ecf5ee373d757  apps/web/src/app/api/v1/infrastructure/ai/provider-credentials/handler.ts",
       "f2e8e8a6723d2c2c7c636cc403174171c79b62f8ec8d47ee060b8c2ab006fc92  apps/web/src/app/api/v1/live/eligibility/shared.ts",
-      "31518ed710488845ef43ea648314e9da0d55b07ea50646e5f25f0ebecabadc6c  apps/web/src/app/api/v1/workspaces/[wsId]/mind/shared.ts",
       "d782dec21ddc13d73c177a387dd532471d31e17e7ac1d4413d97f22f2f4fd6c1  apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/queue-lesson-content.ts",
       "69bf00e92e23443271689db5f290e30c007a88cfe78cfabc002aa99478310612  apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/queue-membership.ts",
       "cbf3f0378c43ef99f2424ead1fbfc8e2babcb3c0765723679176e67ebf998e6e  apps/web/src/legacy-api-routes/head.ts",

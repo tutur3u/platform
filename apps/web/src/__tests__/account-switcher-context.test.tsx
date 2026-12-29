@@ -4,7 +4,20 @@ import {
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { MindRecovery } from '@/app/[locale]/(dashboard)/[wsId]/mind/mind-recovery';
+import { AccountManagementCard } from '@/components/settings/account/account-management-card';
+import en from '../../messages/en.json';
+import vietnamese from '../../messages/vi.json';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -13,6 +26,9 @@ import {
 } from '@/context/account-switcher-context';
 
 const mocks = vi.hoisted(() => ({
+  graph: vi.fn(),
+  graphActor: 'user-1',
+  text: {} as Record<string, string>,
   listWebAccountsWithInternalApi: vi.fn(),
   logoutAllWebAccountsWithInternalApi: vi.fn(),
   logoutCurrentWebAccountWithInternalApi: vi.fn(),
@@ -27,6 +43,15 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@tuturuuu/internal-api/auth', () => mocks);
+vi.mock('@tuturuuu/internal-api/mind', () => ({
+  getMindBoardGraphSnapshot: mocks.graph,
+}));
+vi.mock('@tuturuuu/ui/hooks/use-workspace-visibility', () => ({
+  useWorkspaceActor: () => ({
+    actorId: mocks.graphActor,
+    assertActive: vi.fn(),
+  }),
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mocks.pathname,
@@ -36,8 +61,15 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.search),
 }));
 
+vi.mock('@/components/account-switcher', () => ({
+  AddAccountButton: () => null,
+}));
+vi.mock('@/components/settings/account/remove-account-dialog', () => ({
+  RemoveAccountDialog: () => null,
+}));
 vi.mock('next-intl', () => ({
-  useTranslations: () => (key: string) => key,
+  useTranslations: () => (key: string) =>
+    mocks.text[key.replace(/^account_switcher\./, '')] ?? key,
 }));
 
 vi.mock('@tuturuuu/ui/sonner', () => ({
@@ -46,14 +78,16 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   },
 }));
 
-function createWrapper() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
+function createWrapper(client?: QueryClient) {
+  const queryClient =
+    client ??
+    new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+        },
       },
-    },
-  });
+    });
 
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
@@ -67,6 +101,7 @@ function createWrapper() {
 describe('AccountSwitcherProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.text = {};
     mocks.pathname = '/en/personal/tasks';
     mocks.search = 'view=board';
     window.localStorage.clear();
@@ -137,6 +172,123 @@ describe('AccountSwitcherProvider', () => {
     );
 
     expect(mocks.toastInfo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'active removal',
+    'stale replacement',
+    'failed closed',
+    'superseded switch',
+    'inactive removal',
+    'refused switch',
+  ])('protects a pending graph during %s', async (scenario) => {
+    const wsId = '22222222-2222-4222-8222-222222222222';
+    const boardId = '11111111-1111-4111-8111-111111111111';
+    const stale = scenario === 'stale replacement';
+    mocks.graphActor = stale ? 'user-2' : 'user-1';
+    const snapshot = {
+      board: { id: boardId, wsId, title: 'Private board' },
+      nodes: [],
+      edges: [],
+      groups: [],
+      links: [],
+      tags: [],
+      recoveryScope: { actorId: mocks.graphActor, workspaceId: wsId },
+    };
+    const late = Promise.withResolvers<typeof snapshot>();
+    mocks.graph
+      .mockResolvedValueOnce(snapshot)
+      .mockReturnValueOnce(late.promise);
+    const wrapper = createWrapper();
+    const { result, unmount } = renderHook(() => useAccountSwitcher(), {
+      wrapper,
+    });
+    const view = render(<MindRecovery wsId={wsId} boardId={boardId} />, {
+      wrapper,
+    });
+    const create = vi.fn(() => 'blob:example');
+    vi.stubGlobal(
+      'URL',
+      class extends URL {
+        static createObjectURL = create;
+        static revokeObjectURL = vi.fn();
+      }
+    );
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+    try {
+      await waitFor(() =>
+        expect(result.current.activeAccountId).toBe('user-1')
+      );
+      fireEvent.click(await screen.findByText('recovery.download'));
+      await waitFor(() => expect(mocks.graph).toHaveBeenCalledTimes(2));
+      const refusal = {
+        success: false,
+        activeAccountId: 'user-1',
+        accounts: [],
+      };
+      if (scenario === 'superseded switch') {
+        const first = Promise.withResolvers<unknown>();
+        mocks.switchWebAccountWithInternalApi
+          .mockReturnValueOnce(first.promise)
+          .mockResolvedValueOnce(refusal);
+        const previous = result.current.switchAccount('user-2');
+        await waitFor(() =>
+          expect(mocks.switchWebAccountWithInternalApi).toHaveBeenCalledTimes(1)
+        );
+        const next = result.current.switchAccount('user-3');
+        first.resolve({
+          success: true,
+          activeAccountId: 'user-2',
+          accounts: [],
+        });
+        await Promise.all([previous, next]);
+        expect(mocks.switchWebAccountWithInternalApi).toHaveBeenCalledTimes(2);
+        expect(mocks.routerRefresh).not.toHaveBeenCalled();
+      } else if (scenario === 'refused switch') {
+        mocks.switchWebAccountWithInternalApi.mockResolvedValueOnce(refusal);
+        await result.current.switchAccount('user-2');
+      } else {
+        const inactive = scenario === 'inactive removal';
+        mocks.removeWebAccountWithInternalApi.mockResolvedValueOnce(
+          scenario === 'failed closed'
+            ? { ...refusal, activeAccountId: null, redirectTo: '/login' }
+            : {
+                success: true,
+                activeAccountId: inactive || stale ? 'user-1' : 'user-2',
+                ...(stale
+                  ? { accountId: 'user-1', redirectTo: '/en/personal' }
+                  : {}),
+                accounts: [],
+              }
+        );
+        await result.current.removeAccount(
+          inactive || stale ? 'user-2' : 'user-1'
+        );
+      }
+      const retired =
+        scenario !== 'inactive removal' && scenario !== 'refused switch';
+      if (retired) await screen.findByText('recovery.unavailable');
+      await act(async () => {
+        late.resolve(snapshot);
+        await late.promise;
+      });
+      if (retired) {
+        expect(screen.queryByText('Private board')).toBeNull();
+        expect(create).not.toHaveBeenCalled();
+        expect(click).not.toHaveBeenCalled();
+      } else {
+        await screen.findByText('Private board');
+        expect(click).toHaveBeenCalledTimes(1);
+      }
+    } finally {
+      mocks.graphActor = 'user-1';
+      view.unmount();
+      unmount();
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('switches accounts through the internal API helper', async () => {
@@ -286,6 +438,7 @@ describe('AccountSwitcherProvider', () => {
 
   describe('logoutAll legacy storage', () => {
     afterEach(() => {
+      cleanup();
       vi.restoreAllMocks();
     });
 
@@ -304,13 +457,132 @@ describe('AccountSwitcherProvider', () => {
       return hook;
     }
 
+    it.each([
+      ['en', en.account_switcher],
+      ['vi', vietnamese.account_switcher],
+    ] as const)(
+      'keeps the %s settings warning until retry succeeds after session loss',
+      async (locale, labels) => {
+        mocks.pathname = '/' + locale + '/personal/settings/account';
+        mocks.text = labels;
+        mocks.logoutAllWebAccountsWithInternalApi
+          .mockImplementationOnce(async () => {
+            mocks.listWebAccountsWithInternalApi.mockResolvedValue({
+              accounts: [],
+              activeAccountId: null,
+            });
+            throw new Error('device cleanup failed');
+          })
+          .mockResolvedValueOnce({
+            accounts: [],
+            activeAccountId: null,
+            success: true,
+          });
+        render(<AccountManagementCard />, { wrapper: createWrapper() });
+        await screen.findByText('local@tuturuuu.com');
+        fireEvent.click(
+          screen.getByRole('button', { name: labels.logout_all })
+        );
+        const dialog = within(await screen.findByRole('alertdialog'));
+        fireEvent.click(
+          dialog.getByRole('button', { name: labels.logout_all })
+        );
+        expect((await dialog.findByRole('alert')).textContent).toBe(
+          labels.logout_all_error
+        );
+        await waitFor(() =>
+          expect(screen.queryByText('local@tuturuuu.com')).toBeNull()
+        );
+        expect(mocks.routerRefresh).not.toHaveBeenCalled();
+        fireEvent.click(
+          dialog.getByRole('button', { name: labels.logout_all_retry })
+        );
+        expect(
+          mocks.logoutAllWebAccountsWithInternalApi
+        ).toHaveBeenCalledOnce();
+        fireEvent.click(
+          dialog.getByRole('button', { name: labels.logout_all })
+        );
+        await waitFor(() =>
+          expect(mocks.routerRefresh).toHaveBeenCalledTimes(1)
+        );
+        expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
+          2
+        );
+      }
+    );
+
+    it('reports a refused sign-out without waiting for stalled refetches', async () => {
+      const client = new QueryClient();
+      const { result } = renderHook(() => useAccountSwitcher(), {
+        wrapper: createWrapper(client),
+      });
+      await waitFor(() => expect(result.current.isInitialized).toBe(true));
+      const refresh = Promise.withResolvers<void>();
+      vi.spyOn(client, 'invalidateQueries').mockReturnValue(refresh.promise);
+      mocks.logoutAllWebAccountsWithInternalApi.mockRejectedValueOnce(
+        new Error('refused')
+      );
+      try {
+        await act(async () => {
+          await expect(result.current.logoutAll()).rejects.toThrow('refused');
+        });
+        expect(client.invalidateQueries).toHaveBeenCalledTimes(2);
+      } finally {
+        refresh.resolve();
+      }
+    });
+
+    it('aborts a stalled logout without replaying it', async () => {
+      const { result } = await readyLogoutAll();
+      const controller = new AbortController();
+      const timer = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockReturnValue(controller.signal);
+      mocks.logoutAllWebAccountsWithInternalApi.mockImplementationOnce(
+        ({ signal }: { signal: AbortSignal }) =>
+          new Promise((_, reject) => {
+            signal.addEventListener(
+              'abort',
+              () => reject(new Error('timeout')),
+              { once: true }
+            );
+            controller.abort();
+          })
+      );
+      await act(async () => {
+        await expect(result.current.logoutAll()).rejects.toThrow('timeout');
+      });
+      expect(timer).toHaveBeenCalledWith(10_000);
+      expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledOnce();
+    });
+
+    it('invalidates the separate login view after incomplete cleanup', async () => {
+      const client = new QueryClient();
+      const key = ['auth', 'login-view', 'google', null];
+      client.setQueryData(key, { savedAccounts: [{ id: 'old' }] });
+      const { result } = renderHook(() => useAccountSwitcher(), {
+        wrapper: createWrapper(client),
+      });
+      await waitFor(() => expect(result.current.isInitialized).toBe(true));
+      mocks.logoutAllWebAccountsWithInternalApi.mockRejectedValueOnce(
+        new Error('incomplete')
+      );
+      await act(async () => {
+        await expect(result.current.logoutAll()).rejects.toThrow('incomplete');
+      });
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+
     it('still revokes the server session when storage access is denied', async () => {
       const { result } = await readyLogoutAll();
       vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
         throw new DOMException('denied', 'SecurityError');
       });
 
-      await result.current.logoutAll();
+      await act(async () => {
+        await result.current.logoutAll();
+      });
 
       expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
         1
@@ -324,7 +596,9 @@ describe('AccountSwitcherProvider', () => {
         throw new Error('remove failed');
       });
 
-      await result.current.logoutAll();
+      await act(async () => {
+        await result.current.logoutAll();
+      });
 
       expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
         1
@@ -343,7 +617,10 @@ describe('AccountSwitcherProvider', () => {
         revocationError
       );
 
-      await expect(result.current.logoutAll()).rejects.toBe(revocationError);
+      mocks.listWebAccountsWithInternalApi.mockClear();
+      await act(async () => {
+        await expect(result.current.logoutAll()).rejects.toBe(revocationError);
+      });
 
       expect(window.localStorage.getItem('tuturuuu_multi_session_store')).toBe(
         null
@@ -351,6 +628,7 @@ describe('AccountSwitcherProvider', () => {
       expect(mocks.logoutAllWebAccountsWithInternalApi).toHaveBeenCalledTimes(
         1
       );
+      expect(mocks.listWebAccountsWithInternalApi).toHaveBeenCalledTimes(1);
       expect(mocks.routerRefresh).not.toHaveBeenCalled();
     });
   });

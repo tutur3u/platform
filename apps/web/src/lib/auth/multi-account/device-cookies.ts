@@ -35,7 +35,7 @@ function getCookieHeaderValues(
   });
 }
 
-export async function getDeviceCredentialCandidates(
+async function presentedDeviceCookies(
   request: Pick<Request, 'headers' | 'url'>
 ) {
   const cookieStore = await cookies();
@@ -47,11 +47,22 @@ export async function getDeviceCredentialCandidates(
         ? [...headerValues].reverse()
         : [cookieStore.get(cookieName)?.value].filter(Boolean);
 
-    return values.flatMap((value) => {
-      const credential = parseDeviceCookieValue(value);
-      return credential ? [credential] : [];
-    });
+    return values;
   });
+}
+
+export async function getDeviceCredentialCandidates(
+  request: Pick<Request, 'headers' | 'url'>
+) {
+  const values = await presentedDeviceCookies(request);
+  return values.flatMap((value) => {
+    const credential = parseDeviceCookieValue(value);
+    return credential ? [credential] : [];
+  });
+}
+
+export async function hasPresentedDeviceCookie(request: Request) {
+  return (await presentedDeviceCookies(request)).length > 0;
 }
 
 export async function setDeviceCookie(
