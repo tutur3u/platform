@@ -11,7 +11,9 @@ import { boards, goal, photo, textOf, uuid } from './vision-help.ts';
 
 const A = uuid(100);
 const JPEG = Uint8Array.of(0xff, 0xd8, 0xff);
-const HEIC = new Uint8Array(Buffer.from('\0\0\0\x18ftypheic\0\0\0\0', 'latin1'));
+const HEIC = new Uint8Array(
+  Buffer.from('\0\0\0\x18ftypheic\0\0\0\0', 'latin1')
+);
 function page(t: TestContext) {
   const all = boards(t);
   const vision = all.start();
