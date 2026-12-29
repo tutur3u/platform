@@ -18,7 +18,7 @@ export type AppIcon = {
 
 /**
  * Each version packs its own pictures with its own sign, and the plain ones.
- * Dev has no sign of its own, so it uses the plain ones.
+ * Dev and the Sandbox have no sign of their own, so they use the plain ones.
  */
 export const editionOf = (product: string): string =>
   /\((Dev|Dev Peer)\)$/.test(product)
@@ -57,9 +57,9 @@ export function createAppIcon(options: {
   };
   // Without its own pictures a version must not show those of another.
   const edition = editionOf(options.product);
-  const own = setIn(edition);
-  if (!own) return null;
   const hasSign = edition !== 'plain' && edition !== 'sandbox';
+  const own = setIn(hasSign ? edition : 'plain');
+  if (!own) return null;
   // Without a sign of its own there is none to hide.
   const plain = hasSign ? setIn('plain') : null;
   const setFor = (badge: boolean) => (badge ? own : (plain ?? own));

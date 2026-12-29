@@ -1,7 +1,10 @@
-/** The app icons to choose from, in the order in which they are shown. */
+/** The app icons to choose from, in the order in which they are shown. The usual ones come first. */
 export const ICON_IDS = [
-  'night-sky',
   'light',
+  'night-sky',
+  'neon',
+  'blueprint',
+  'sandbox',
   'dark',
   'ink',
   'peach',
@@ -9,9 +12,19 @@ export const ICON_IDS = [
   'blueberry',
   'lavender',
   'sunrise',
-  'neon',
-  'blueprint',
   'tet',
+  'obsidian',
+  'liquid-glass',
+  'aurora',
+  'sakura',
+  'cyberpunk',
+  'solar',
+  'forest',
+  'oceanic',
+  'swiss-mono',
+  'retro-terminal',
+  'rose-gold',
+  'prism',
 ] as const;
 export type IconId = (typeof ICON_IDS)[number];
 /** The icon as long as nobody chose one, in an app without one of its own. */
@@ -25,8 +38,7 @@ const PACKED: Partial<Record<string, IconId>> = {
   canary: 'neon',
   // Dev has the pictures without a sign.
   plain: 'blueprint',
-  // Every picture of this one is the same.
-  sandbox: 'night-sky',
+  sandbox: 'sandbox',
 };
 export const packedIcon = (edition: string): IconId =>
   PACKED[edition] ?? USUAL_ICON;
