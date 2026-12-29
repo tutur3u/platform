@@ -1339,7 +1339,9 @@ begin
      or char_length(cleaned) > 2000 then
     raise exception 'parent_portal_items_invalid' using errcode = '22023';
   end if;
-  if private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
+  if private.parent_portal_partner_state(p_partner, p_ws_id) = 'missing' then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  elsif private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
   end if;
   if public.has_workspace_permission(p_ws_id,p_actor,'update_user_groups_scores') is not true then
@@ -1414,7 +1416,9 @@ begin
   if p_kind is null or p_kind not in ('attempt', 'metric') or p_source_id is null then
     raise exception 'parent_portal_items_invalid' using errcode = '22023';
   end if;
-  if private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
+  if private.parent_portal_partner_state(p_partner, p_ws_id) = 'missing' then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  elsif private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
     raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
   end if;
   if public.has_workspace_permission(p_ws_id,p_actor,'update_user_groups_scores') is not true then
