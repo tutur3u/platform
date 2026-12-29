@@ -25,7 +25,12 @@ import {
 import { APPS } from './steps.mjs';
 import { GREEN, LOSS_SEEN, NOT_TESTED, RED, ROUNDS, Stop } from './words.mjs';
 
-const KEYS = { escape: ['53'], end: ['125', 'cmd'] };
+const KEYS = {
+  down: ['125'],
+  end: ['125', 'cmd'],
+  enter: ['36'],
+  escape: ['53'],
+};
 /** The app saves one second after the last change. */
 const GAP_MS = 300;
 const MOST_MS = 900;
@@ -69,8 +74,9 @@ const VERBS = {
     await sleep(3000);
     need(started.shows('^Saved on this Mac$'), NOT_TESTED, 'saved');
   },
-  unfold(started, words, button) {
-    if (!started.shows(words, 3)) started.hands('press', button);
+  /** The arrow of an entry is at its start. */
+  unfold(started, words, entry) {
+    if (!started.shows(words, 3)) started.hands('at', entry, '14', '24');
   },
   async copied(started, ...texts) {
     runWith('', 'pbcopy');
