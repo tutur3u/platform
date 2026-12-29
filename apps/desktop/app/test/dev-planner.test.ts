@@ -355,27 +355,35 @@ test('every other app keeps the check and the Keychain', async (t) => {
   assert.equal(existsSync(join(folder, 'dev-planner-key')), false);
 });
 
-test('the second install of Dev is known by all four of its names', (t) => {
+test('the two test installs beside Dev are known by all four of their names', (t) => {
   const { appData } = aDev(t);
-  const peer = {
+  const [one, two] = ['', '2'].map((which) => ({
     channel: 'dev',
-    product: 'Tuturuuu (Dev Peer)',
-    id: 'com.tuturuuu.desktop.dev.peer',
-    data: 'Tuturuuu Dev Peer',
-  };
+    product: `Tuturuuu (Dev Peer${which && ` ${which}`})`,
+    id: `com.tuturuuu.desktop.dev.peer${which}`,
+    data: `Tuturuuu Dev Peer${which && ` ${which}`}`,
+  })) as [typeof DEV, typeof DEV];
   const more = { packaged: true, platform: 'darwin', appData };
-  const folder = join(appData, peer.data);
-  mkdirSync(folder);
-  assert.equal(isDev({ ...peer, ...more, folder }), true);
-  // No name of one with those of the other, and never its folder.
-  for (const name of ['product', 'id', 'data'] as const)
-    assert.equal(
-      isDev({ ...peer, ...more, folder, [name]: DEV[name] }),
-      false,
-      name
-    );
-  const other = join(appData, DEV.data);
-  assert.equal(isDev({ ...peer, ...more, folder: other }), false);
-  symlinkSync(other, join(folder, 'Synced'));
-  assert.equal(isDev({ ...peer, ...more, folder }), false, 'a link');
+  mkdirSync(join(appData, one.data));
+  mkdirSync(join(appData, two.data));
+  for (const [peer, others] of [
+    [one, [DEV, two]],
+    [two, [DEV, one]],
+  ] as const) {
+    const folder = join(appData, peer.data);
+    assert.equal(isDev({ ...peer, ...more, folder }), true);
+    // No name of one with those of another, and never its folder.
+    for (const other of others) {
+      for (const name of ['product', 'id', 'data'] as const)
+        assert.equal(
+          isDev({ ...peer, ...more, folder, [name]: other[name] }),
+          false,
+          name
+        );
+      const wrong = join(appData, other.data);
+      assert.equal(isDev({ ...peer, ...more, folder: wrong }), false);
+    }
+    symlinkSync(join(appData, DEV.data), join(folder, 'Synced'));
+    assert.equal(isDev({ ...peer, ...more, folder }), false, 'a link');
+  }
 });

@@ -27,14 +27,23 @@ const DEV = {
   id: 'com.tuturuuu.desktop.dev',
   data: 'Tuturuuu Dev',
 } as const;
-/** A second one on the same Mac, so that two installed apps can be tried. */
+/**
+ * Two more on the same Mac, to try two installed apps with each other. Dev and
+ * what somebody keeps in it stay out of that.
+ */
 const PEER = {
   channel: 'dev',
   product: 'Tuturuuu (Dev Peer)',
   id: 'com.tuturuuu.desktop.dev.peer',
   data: 'Tuturuuu Dev Peer',
 } as const;
-const INSTALLS = [DEV, PEER];
+const PEER_2 = {
+  channel: 'dev',
+  product: 'Tuturuuu (Dev Peer 2)',
+  id: 'com.tuturuuu.desktop.dev.peer2',
+  data: 'Tuturuuu Dev Peer 2',
+} as const;
+const INSTALLS = [DEV, PEER, PEER_2];
 
 export type PlannerRules = {
   /** Null if the planner may open. */
