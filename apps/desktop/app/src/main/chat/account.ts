@@ -3,7 +3,28 @@ import { session } from 'electron';
 import { SESSION_PARTITION, START_URL } from '../config.ts';
 import { isLocked } from '../lock/state.ts';
 import { watchSignIn } from '../sign-in-watch.ts';
-import { type KeptHost, KeptText } from './kept-text.ts';
+import { type KeptHost, KeptText, type Whose } from './kept-text.ts';
+
+/** Questions to the person who is signed in. Nobody else may answer them. */
+const asked = new Set<AbortController>();
+
+/**
+ * Asks whoever is signed in. As soon as the sign-in changes, the answer is
+ * `otherwise`, also if the same person comes back.
+ */
+export async function whileSameAccount<T>(
+  ask: (signal: AbortSignal) => Promise<T>,
+  otherwise: T
+): Promise<T> {
+  const question = new AbortController();
+  asked.add(question);
+  try {
+    const answer = await ask(question.signal);
+    return question.signal.aborted ? otherwise : answer;
+  } finally {
+    asked.delete(question);
+  }
+}
 
 /**
  * Whose text Chat may show: the account on the website, null for nobody, and
@@ -57,7 +78,10 @@ export function keptForAccount(host: {
         kept.follow();
         host.changed();
       },
-      () => host.changing?.(),
+      () => {
+        for (const question of [...asked]) question.abort();
+        host.changing?.();
+      },
       () => host.renewed?.(),
       host.onExpiry,
       host.bindRetry
@@ -69,7 +93,7 @@ export function keptForAccount(host: {
 
 let unsent: KeptText | undefined;
 export const hasUnsent = () => unsent?.hasUnsent ?? false;
-export const hasUnsentOfAccount = () => unsent?.hasUnsentOfAccount ?? false;
+export const whoseUnsent = (): Whose => unsent?.whoseUnsent ?? 'none';
 /** The one place for them. It outlives a page and a window. */
 export const unsentTexts = (
   host: Parameters<typeof keptForAccount>[0]

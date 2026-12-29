@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { app, BaseWindow, seen, signIn } from './fake-electron.ts';
+import {
+  app,
+  BaseWindow,
+  dialog,
+  seen,
+  signIn,
+  website,
+} from './fake-electron.ts';
 import { openWindow, sidebar, tick } from './window-help.ts';
 
-const { hasUnsentOfAccount, unsentTexts } =
+const { unsentTexts, whoseUnsent } =
   await import('../src/main/chat/account.ts');
 const { guardUnsent, maySignOut } =
   await import('../src/main/chat/unsent-question.ts');
@@ -28,18 +35,20 @@ const state = {
   engine: [] as (boolean | undefined)[],
   mayStop: true,
 };
-const mayClose = guardUnsent(
-  () => state.window as never,
-  () => {
-    state.shown += 1;
-  },
-  () => ({
-    async mayClose(unattended) {
-      state.engine.push(unattended);
-      return state.mayStop;
+const guard = () =>
+  guardUnsent(
+    () => state.window as never,
+    () => {
+      state.shown += 1;
     },
-  })
-);
+    () => ({
+      async mayClose(unattended) {
+        state.engine.push(unattended);
+        return state.mayStop;
+      },
+    })
+  );
+const mayClose = guard();
 
 async function start(t: TestContext, text = 'Not sent') {
   setLocked(false);
@@ -47,6 +56,8 @@ async function start(t: TestContext, text = 'Not sent') {
   await new Promise((resolve) => setTimeout(resolve, 20));
   await type(text);
   state.window = { window: new BaseWindow() };
+  // A yes of the test before must not count here.
+  guard();
   Object.assign(state, { shown: 0, engine: [], mayStop: true });
   seen.boxes.length = 0;
   seen.button = STAYS;
@@ -180,8 +191,182 @@ test('signing out asks only about text of that account', async (t) => {
   await signIn(null);
   await new Promise((resolve) => setTimeout(resolve, 800));
   await type('Of nobody');
-  assert.equal(hasUnsentOfAccount(), false);
+  assert.equal(whoseUnsent(), 'nobody');
   assert.equal(maySignOut(window), true);
+});
+
+/** Boxes that stay open until the test answers, however late that is. */
+function held(t: TestContext) {
+  const open: {
+    box: { message: string; detail: string; buttons: string[] };
+    signal: AbortSignal;
+    press(button: number): void;
+    fail(): void;
+  }[] = [];
+  t.mock.method(dialog, 'showMessageBox', (...given: unknown[]) => {
+    const box = given.at(-1) as (typeof open)[0]['box'] & {
+      signal: AbortSignal;
+    };
+    const { promise, resolve, reject } = Promise.withResolvers<{
+      response: number;
+    }>();
+    open.push({
+      ...{ box, signal: box.signal },
+      press: (response) => resolve({ response }),
+      fail: () => reject(new Error('No box')),
+    });
+    return promise;
+  });
+  return open;
+}
+const changing = () =>
+  website.cookies.emit('changed', {}, { name: 'sb-test-auth-token' });
+const settled = () => new Promise((resolve) => setTimeout(resolve, 150));
+const aWindow = () => new BaseWindow() as never;
+
+test('a yes counts only for the sign-in that was asked', async (t) => {
+  for (const later of [[], ['ben'], ['ben', 'anna']]) {
+    for (const why of ['quit', 'signOut'] as const) {
+      await start(t);
+      const open = held(t);
+      const answer =
+        why === 'quit' ? mayClose(false, true) : maySignOut(aWindow());
+      await tick();
+      assert.match(open[0]?.box.message ?? '', /unsent text/);
+      assert.equal(open[0]?.signal.aborted, false);
+      changing();
+      // The box goes at once, before anybody knows who comes.
+      assert.equal(open[0]?.signal.aborted, true);
+      for (const name of later) await signIn(name);
+      open[0]?.press(LEAVES);
+      assert.equal(await answer, false, `${why} ${later}`);
+      await settled();
+      t.mock.restoreAll();
+    }
+  }
+});
+
+test('while nobody can tell who is here, no question says what there is', async (t) => {
+  await start(t);
+  const open = held(t);
+  const check = async () => {
+    assert.equal(whoseUnsent(), 'unsure');
+    const quit = mayClose(false, true);
+    await tick();
+    const box = open.at(-1)?.box;
+    assert.equal(box?.message, 'Quit Tuturuuu now?');
+    assert.doesNotMatch(JSON.stringify(box), /chat|text|account/i);
+    open.at(-1)?.press(STAYS);
+    assert.equal(await quit, false);
+    // Nobody can agree to it, so there is no button for that.
+    const out = maySignOut(aWindow());
+    await tick();
+    assert.deepEqual(open.at(-1)?.box.buttons, ['OK']);
+    assert.doesNotMatch(JSON.stringify(open.at(-1)?.box), /chat|text/i);
+    open.at(-1)?.press(LEAVES);
+    assert.equal(await out, false);
+  };
+  // In the middle of a change, and with a sign-in that can't be read.
+  changing();
+  await check();
+  const { value } = website.cookies;
+  website.cookies.value = 'not readable';
+  changing();
+  await settled();
+  await check();
+  website.cookies.value = value;
+  changing();
+  await settled();
+  assert.equal(whoseUnsent(), 'account');
+});
+
+test('text typed without an account is not told to whoever signs in', async (t) => {
+  await start(t, '');
+  await signIn(null);
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  await type('Of nobody');
+  await signIn('ben');
+  await settled();
+  assert.equal(whoseUnsent(), 'other');
+  // Signing out leaves it where it is.
+  assert.equal(maySignOut(aWindow()), true);
+  assert.deepEqual(seen.boxes, []);
+  assert.equal(await mayClose(false, true), false);
+  assert.equal(seen.boxes.length, 1);
+  assert.doesNotMatch(JSON.stringify(seen.boxes), /chat|text|account/i);
+  // An update still waits for it.
+  assert.equal(await mayClose(true), false);
+  await signIn(null);
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  assert.equal(whoseUnsent(), 'nobody');
+  await type('');
+});
+
+test('a box that fails keeps the text, and the next try asks again', async (t) => {
+  const { quit, quits } = await start(t);
+  const open = held(t);
+  const first = mayClose(false, true);
+  await tick();
+  open[0]?.fail();
+  assert.equal(await first, false);
+  const second = mayClose(false, true);
+  await tick();
+  open[1]?.press(LEAVES);
+  assert.equal(await second, true);
+  const out = maySignOut(aWindow());
+  await tick();
+  open[2]?.fail();
+  assert.equal(await out, false);
+  // The same without a window.
+  assert.equal(await mayClose(true), false);
+  state.window = null;
+  assert.equal(await quit(), false);
+  open[3]?.fail();
+  await tick();
+  assert.equal(state.shown, 1);
+  assert.equal(await quit(), false);
+  open[4]?.press(LEAVES);
+  await tick();
+  assert.equal(quits(), 1);
+  assert.equal(await quit(), true);
+  assert.equal(open.length, 5);
+});
+
+test('a new window ends the question without one, so nobody is asked twice', async (t) => {
+  const { quit, quits } = await start(t);
+  const open = held(t);
+  state.window = null;
+  assert.equal(await quit(), false);
+  assert.equal(open.length, 1);
+  // The person opens the app again, which makes a new window.
+  const again = guard();
+  state.window = { window: new BaseWindow() };
+  assert.equal(open[0]?.signal.aborted, true);
+  open[0]?.press(LEAVES);
+  await tick();
+  assert.equal(quits(), 0);
+  assert.equal(open.length, 1);
+  // The next quit is a new one, with a question of its own.
+  const next = again(false, true);
+  await tick();
+  assert.equal(open.length, 2);
+  open[1]?.press(LEAVES);
+  assert.equal(await next, true);
+  state.window = null;
+  assert.equal(await quit(), true);
+  assert.equal(open.length, 2);
+});
+
+test('a yes ends with the attempt it was for', async (t) => {
+  const { quit } = await start(t);
+  seen.button = LEAVES;
+  assert.equal(await mayClose(false, true), true);
+  // Something else kept the app, and a new window came.
+  guard();
+  state.window = null;
+  seen.button = STAYS;
+  assert.equal(await quit(), false);
+  assert.equal(seen.boxes.length, 2);
 });
 
 test('both questions are in Vietnamese as well', async (t) => {
@@ -248,4 +433,25 @@ test('the window says whether the whole app ends', async (t) => {
     [false, false],
   ]);
   assert.equal(opened.window.isDestroyed(), false);
+});
+
+test('a question that fails keeps the window, and the next close asks again', async (t) => {
+  let turns = 0;
+  sidebar.mayClose = async () => {
+    turns += 1;
+    if (turns === 1) throw new Error('No box');
+    return true;
+  };
+  t.after(() => {
+    sidebar.mayClose = undefined;
+  });
+  const { app: opened } = await openWindow(t, null, undefined, null);
+  const close = async () => {
+    opened.window.close();
+    for (let turn = 0; turn < 3; turn++) await tick();
+  };
+  await close();
+  assert.equal(opened.window.isDestroyed(), false);
+  await close();
+  assert.equal(turns, 2);
 });

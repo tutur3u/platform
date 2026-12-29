@@ -125,11 +125,17 @@ export function attachWindow(
   const saveOwn = async () => {
     over.close();
     state.asking = true;
-    const saved = (await desk.save()) || (await askToClose(window, text));
-    state.ownSaved =
-      saved &&
-      (await covers.mayClose()) &&
-      ((await options.mayClose?.(false, state.quitting)) ?? true);
+    let mayClose = false;
+    try {
+      const saved = (await desk.save()) || (await askToClose(window, text));
+      mayClose =
+        saved &&
+        (await covers.mayClose()) &&
+        ((await options.mayClose?.(false, state.quitting)) ?? true);
+    } catch {
+      // Nobody knows what would be lost. It stays, and the next try asks again.
+    }
+    state.ownSaved = mayClose;
     state.asking = false;
     if (window.isDestroyed()) return;
     if (state.ownSaved) return window.close();

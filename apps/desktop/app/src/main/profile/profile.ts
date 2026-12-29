@@ -83,6 +83,8 @@ export function createProfile(host: {
 
   let isSignedIn = false;
   let person: string | null = null;
+  /** Counts the changes of the sign-in, also those that end as they began. */
+  let changes = 0;
   /** The menu says who it is, so it goes as soon as that is not certain. */
   let isNamed = false;
   /** Until the window says otherwise, nothing is asked. */
@@ -133,13 +135,20 @@ export function createProfile(host: {
   /** The website signs out, after a question of its own. */
   const signOut = () => {
     const before = person;
+    const turn = changes;
     const go = () => host.openWeb(PROFILE_PAGES.signOut);
     const may = host.maySignOut?.() ?? true;
     if (may === true) return go();
-    void may.then((isYes) => {
-      const isSame = isSignedIn && person === before && !window.isDestroyed();
-      if (isYes && isSame) go();
-    });
+    // A yes is one for this sign-in only, and only while it is known.
+    const isSame = () =>
+      before !== null && person === before && turn === changes;
+    void may.then(
+      (isYes) => {
+        if (isYes && isSame() && !window.isDestroyed()) go();
+      },
+      // No answer is no yes.
+      () => {}
+    );
   };
   const choose = (choice: Choice, at: { x: number; y: number }) => {
     const mode = modeIn(choice);
@@ -166,7 +175,10 @@ export function createProfile(host: {
     }
   };
   return {
-    unsure: () => account.unsure(),
+    unsure() {
+      changes += 1;
+      account.unsure();
+    },
     belongsTo(next) {
       const before = person;
       person = next?.person ?? null;
