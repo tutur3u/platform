@@ -325,11 +325,11 @@ jobs:
       run:
         working-directory: apps/mobile
     steps:
-      # bun build:android builds the React Native preview, never this app.
+      # The root build:android script builds the React Native preview, never this app.
       - name: Stop before building another app
         working-directory: ${{ github.workspace }}
         run: |
-          echo "::error title=Android store release stopped::bun build:android builds the React Native preview, not the public Flutter app. Follow 'Urgent fix for the public Flutter app' in apps/docs/build/devops/mobile-store-deployment.mdx."
+          echo "::error title=Android store release stopped::The root build:android script builds the React Native preview, not the public Flutter app. Follow 'Urgent fix for the public Flutter app' in apps/docs/build/devops/mobile-store-deployment.mdx."
           exit 1
 
       - name: Checkout code

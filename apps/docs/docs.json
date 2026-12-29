@@ -739,6 +739,7 @@
                   "reference/repository/routes/meet-realtime",
                   "reference/repository/routes/mind",
                   "reference/repository/routes/mobile",
+                  "reference/repository/routes/mobile-react-native",
                   "reference/repository/routes/mount-acceptance-signer",
                   "reference/repository/routes/nova",
                   "reference/repository/routes/ops-hub",

@@ -48,6 +48,21 @@ const LINE_EXEMPTIONS = new Map([
     },
   ],
   [
+    'apps/mobile-react-native/src/features/finance/reportTypes.ts',
+    {
+      reason:
+        'Type of the finished export file; transactionExportLogic.ts writes its cells and mirrors the trigger.',
+      lines: ["readonly mimeType: 'text/csv';"],
+    },
+  ],
+  [
+    'apps/mobile-react-native/src/preview/sampleScreensA2.tsx',
+    {
+      reason: 'Sample entry of a file list; it writes no CSV.',
+      lines: ["contentType: 'text/csv',"],
+    },
+  ],
+  [
     'packages/research-ingest/src/sniff.ts',
     {
       reason:

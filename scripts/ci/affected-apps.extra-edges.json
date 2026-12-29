@@ -185,6 +185,7 @@
   "packages/types/src/": ["apps/database"],
   "packages/typescript-config/": ["apps/database"],
   "packages/ui/src/components/ui/custom/": ["apps/desktop"],
+  "packages/ui/src/sorbet-tokens.json": ["apps/mobile-react-native"],
   "packages/ui/src/sorbet.css": ["apps/desktop"],
   "packages/utils/": ["packages/internal-api"],
   "packages/utils/src/": [

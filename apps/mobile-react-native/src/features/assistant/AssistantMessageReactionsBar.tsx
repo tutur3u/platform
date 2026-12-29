@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
+import reactionValues from '../../logic/shared/reaction-values.json';
 import {
   Badge,
   Button,
@@ -23,12 +24,14 @@ export interface AssistantReactionDefinition {
   readonly icon: IconName;
 }
 
+const values = reactionValues.assistant;
+
 /** Exact 4 Flutter `AssistantReaction` options (`assistant_message_actions.dart`). */
 export const ASSISTANT_REACTIONS: readonly AssistantReactionDefinition[] = [
-  { kind: 'like', value: '\u{1f44d}', icon: 'thumbs-up-outline' },
-  { kind: 'love', value: '\u2764\ufe0f', icon: 'heart-outline' },
-  { kind: 'celebrate', value: '\u{1f389}', icon: 'sparkles-outline' },
-  { kind: 'insightful', value: '\u{1f4a1}', icon: 'bulb-outline' },
+  { kind: 'like', value: values.like, icon: 'thumbs-up-outline' },
+  { kind: 'love', value: values.love, icon: 'heart-outline' },
+  { kind: 'celebrate', value: values.celebrate, icon: 'sparkles-outline' },
+  { kind: 'insightful', value: values.insightful, icon: 'bulb-outline' },
 ] as const;
 
 export function parseAssistantReaction(

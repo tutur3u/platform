@@ -1,18 +1,12 @@
+import reactionValues from '../../logic/shared/reaction-values.json';
 import { parseHttpUrl } from '../../logic/shared/url';
 import type { ChatDeliveryStatus } from './types';
 
 /**
  * Quick reactions offered on a message in the same order as web and Flutter.
- * Written as Unicode escapes because they are API reaction values, not UI decoration.
+ * They are API values and live with the other wire values, not in UI code.
  */
-export const CHAT_QUICK_REACTIONS: readonly string[] = [
-  '\u{1F44D}',
-  '\u{2764}\u{FE0F}',
-  '\u{1F602}',
-  '\u{1F389}',
-  '\u{1F64F}',
-  '\u{1F440}',
-];
+export const CHAT_QUICK_REACTIONS: readonly string[] = reactionValues.chat;
 
 export const CHAT_MESSAGE_CONTENT_MAX_LENGTH = 10000;
 export const CHAT_MESSAGE_MAX_ATTACHMENTS = 20;

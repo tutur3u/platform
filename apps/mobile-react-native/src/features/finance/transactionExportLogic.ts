@@ -11,7 +11,10 @@ import {
 export const TRANSACTION_EXPORT_MAX_BYTES = 10 * 1024 * 1024;
 export const TRANSACTION_EXPORT_FILENAME = 'transactions.csv';
 
-const FORMULA_START_CHARS = new Set(['=', '+', '-', '@']);
+// The same pattern as packages/utils/src/csv-safe.ts, checked by
+// scripts/check-csv-export-safety.js.
+const SPREADSHEET_FORMULA_TRIGGER =
+  /^[\s\u00a0\ufeff\p{Cc}\p{Cf}]*[=+\-@\t\r\n\uff1d\uff0b\uff0d\uff20]/u;
 const PURE_DECIMAL_PATTERN = /^[+-]?\d+(?:\.\d+)?$/;
 
 export class FinanceExportError extends Error {
@@ -45,8 +48,7 @@ function utf8ByteLength(text: string): number {
 /**
  * Formats one CSV cell matching Flutter `_csvCell`:
  * - Numeric cells (e.g. `amount: -34.5` or `"-34.5"`) stay numbers and are NOT prefixed with `'`.
- * - Text cells whose trimmed start begins with `=`, `+`, `-`, or `@` are prefixed with `'`
- *   to neutralize spreadsheet formula injection.
+ * - Text cells a spreadsheet would run as a formula are prefixed with `'`.
  * - Double quotes are doubled (`""`) and every cell is quoted.
  */
 export function formatExportCsvCell(
@@ -72,10 +74,7 @@ export function formatExportCsvCell(
     return `"${trimmed}"`;
   }
 
-  const trimmedStart = value.trimStart();
-  const firstChar = trimmedStart.charAt(0);
-  const needsFormulaGuard =
-    firstChar.length > 0 && FORMULA_START_CHARS.has(firstChar);
+  const needsFormulaGuard = SPREADSHEET_FORMULA_TRIGGER.test(value);
   const escaped = value.replace(/"/g, '""');
   return `"${needsFormulaGuard ? "'" : ''}${escaped}"`;
 }

@@ -66,6 +66,7 @@
     "apps/easy-learning-center-react-native/**",
     "apps/lumen/app/**",
     "apps/mobile/**",
+    "apps/mobile-react-native/**",
     "apps/tanstack-web/**",
     "**/*.gen.*",
     "**/fixtures/**"

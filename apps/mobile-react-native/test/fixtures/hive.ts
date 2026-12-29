@@ -16,7 +16,7 @@ export const crypto: HiveCrypto = {
   decryptAesCbc: (secret, iv, data) => {
     const cipher = createDecipheriv('aes-256-cbc', secret, iv);
     return Uint8Array.from(
-      Buffer.concat([cipher.update(data), cipher.final()])
+      Buffer.concat([cipher.update(Buffer.from(data)), cipher.final()])
     );
   },
 };
