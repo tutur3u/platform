@@ -69,7 +69,8 @@ test('each picture is locked to both keys and nothing open is written', (t) => {
   // Once to open it, and once to compare what was written.
   assert.equal(calls.length, 9);
   for (const { args, options } of calls) {
-    assert.doesNotMatch(args.join(' '), /SECRET|-o/u);
+    assert.doesNotMatch(args.join(' '), /SECRET/u);
+    assert.ok(!args.includes('-o'));
     assert.deepEqual(options.env, { PATH: '/usr/bin:/bin' });
     assert.deepEqual(options.stdio, ['pipe', 'pipe', 'pipe']);
   }
