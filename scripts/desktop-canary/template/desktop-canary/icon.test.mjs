@@ -14,15 +14,14 @@ test('the pinned icon uses plain Neon at every Dock resolution', () => {
       '../../apps/desktop/app/assets/app-icons/plain/neon.png'
     )
   );
-  // The running artwork has a 50 px Dock inset per side. macOS adds
-  // its own inset to the closed app. Pack only the central 412 px tile.
+  // Both come from the same drawing, with the margin that macOS wants.
   assert.equal(
     digest(neon),
-    '6b9d8dd96d02f98dd931b916a9273309912dd77b760b649cfe3616a604368906'
+    '9c67bd642ac9f1797705fb3b6ae6c8370fd801777b5ce67fd223fbce2720adf5'
   );
   assert.equal(
     digest(packed),
-    'a0b240c3402dd8f336092c67878962a7f3f159f84546d33fd485b45f52407391'
+    'f14395615cfc229402df5c6c8ce38f52334f158d2cb9c27e2edf1e7e15db8521'
   );
   assert.equal(packed.toString('latin1', 0, 4), 'icns');
   assert.equal(packed.readUInt32BE(4), packed.length);

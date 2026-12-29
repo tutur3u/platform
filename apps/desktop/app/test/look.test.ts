@@ -381,9 +381,9 @@ test('each version shows icons with its own sign, or none at all', () => {
     icon.show('night-sky', true);
     assert.equal(set.length, 1);
     for (const id of ICON_IDS) icon.show(id, true);
-    // Eleven others, and back to the usual one.
+    // The first one, then every one in turn, and back again.
     icon.show('night-sky', true);
-    assert.equal(set.length, 13);
+    assert.equal(set.length, ICON_IDS.length + 2);
     for (const path of set) {
       assert.ok(path);
       assert.ok(path.includes(`/app-icons/${product.toLowerCase()}/`), path);

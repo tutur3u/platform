@@ -135,7 +135,7 @@ test('each app leaves the Dock alone until somebody chooses another icon', async
     ['Canary', 'canary', 'neon'],
     ['Dev', 'plain', 'blueprint'],
     ['Dev Peer', 'plain', 'blueprint'],
-    ['Sandbox Preview', 'sandbox', 'night-sky'],
+    ['Sandbox Preview', 'plain', 'sandbox'],
   ] as const) {
     const root = folder(t);
     icons(root, set, 'plain');
@@ -146,8 +146,7 @@ test('each app leaves the Dock alone until somebody chooses another icon', async
     assert.deepEqual(dock, [], channel);
     await call('icon', { icon: 'tet' });
     await call('icon', { icon: packed });
-    const other = set === 'sandbox' ? set : 'plain';
-    assert.deepEqual(dock, [`${other}/tet.png`, 'the packed one'], channel);
+    assert.deepEqual(dock, ['plain/tet.png', 'the packed one'], channel);
     // It was chosen now, and is still no picture of its own.
     assert.deepEqual(opened(root, channel).dock, []);
   }
@@ -176,6 +175,11 @@ test('what an app only came with is no choice', async (t) => {
     'night-sky',
     null,
     'plain/night-sky.png',
+  ]);
+  const sandbox = (look: object) => saved('Sandbox Preview', 'plain', look);
+  assert.deepEqual(await sandbox({ icon: 'night-sky' }), ['sandbox', null]);
+  assert.deepEqual(await sandbox({ ...came, iconChosen: true }), [
+    ...['night-sky', null, 'plain/night-sky.png'],
   ]);
   assert.deepEqual(await saved('Canary', 'canary', came), ['neon', false]);
   assert.deepEqual(await saved('Canary', 'canary', { ...came, icon: 'tet' }), [

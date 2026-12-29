@@ -57,11 +57,13 @@ export class LookFile {
     const { icon, badge, appRows, broughtOver, signInDismissed } = given;
     const iconChosen = given.iconChosen === true;
     const badgeChosen = given.badgeChosen === true;
-    // Dev once came with the icon of Nightly, and Canary with its sign too.
+    // Dev and the Sandbox once came with the icon of Nightly, and Canary with
+    // its sign too.
     const isOldIcon =
       !iconChosen &&
       icon === USUAL_ICON &&
       (edition === 'plain' ||
+        edition === 'sandbox' ||
         (edition === 'canary' && badge === true && !badgeChosen));
     this.#saved = {
       ...readLook(saved),
