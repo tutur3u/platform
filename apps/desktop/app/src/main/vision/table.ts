@@ -165,7 +165,7 @@ export function visionTable(vision: Vision): OwnTable {
     const read = READS[name];
     if (read) {
       const question = read.read(shaped(value, read.fields));
-      if ((await vision.state()).is !== 'ready') return refuse();
+      if ((await vision.state(ask)).is !== 'ready') return refuse();
       return vision.store ? question(vision.store) : read.empty;
     }
     const write = WRITES[name];
@@ -184,7 +184,7 @@ export function visionTable(vision: Vision): OwnTable {
       return vision.goBack(to, ask);
     }
     shaped(value, []);
-    if (name === 'vision.state') return vision.state();
+    if (name === 'vision.state') return vision.state(ask);
     ask();
     return vision.startNew(ask);
   }

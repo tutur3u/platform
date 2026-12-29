@@ -125,14 +125,19 @@ export class Place {
       .map(Number);
   }
 
-  /** The first use. A key that is already here is never written over. */
+  /**
+   * The first use. A key that is already here is never written over. `ask` comes
+   * after the wait for the Keychain; if it throws, no file is made.
+   */
   async create(
     keychain: Keychain,
-    fill: (db: Db) => void
+    fill: (db: Db) => void,
+    ask: () => void = () => {}
   ): Promise<{ db: Db; key: Buffer }> {
     if (isThere(this.folder)) throw new Error('This place is not new');
     const key = newKey();
     const sealed = await sealKey(key, keychain);
+    ask();
     makeFolder(this.folder);
     makeFolder(this.#copies);
     for (const file of this.#keyFiles) writeWhole(file, sealed);
@@ -140,8 +145,14 @@ export class Place {
     return { db: openDatabase(this.#database, key), key };
   }
 
-  /** The first row that fits counts, from top to bottom. */
-  async look(keychain: Keychain): Promise<Found> {
+  /**
+   * The first row that fits counts, from top to bottom. `mayRepair` is asked
+   * after the wait for the Keychain, before a key file is written.
+   */
+  async look(
+    keychain: Keychain,
+    mayRepair: () => boolean = () => true
+  ): Promise<Found> {
     let opened: Buffer | null = null;
     try {
       this.#finishMoves();
@@ -158,13 +169,13 @@ export class Place {
       // Files of a later app stay as they are, and its key files too.
       if (now.state === 'too-new') return { state: 'too-new' };
       if (now.state === 'good') {
-        repair();
+        if (mayRepair()) repair();
         return { state: 'good', key };
       }
       const earlier = this.#earlier(key);
       // An update may open the newest one; an older one would lose changes.
       if (earlier === 'too-new') return { state: 'too-new' };
-      repair();
+      if (mayRepair()) repair();
       return { state: 'gone', key, earlier: this.#wanted(earlier, there) };
     } catch (error) {
       return { state: 'unchecked', error, key: opened };

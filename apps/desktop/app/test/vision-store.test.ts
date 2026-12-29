@@ -4,6 +4,7 @@ import {
   existsSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -146,7 +147,8 @@ test('a deleted board comes back whole, or goes for good with its own photos', a
 
 test('after 30 more days of use a deleted board goes by itself', async (t) => {
   const { store, nextDay } = await withBoard(t);
-  store.add(B, { title: 'Trips', content: textOf() });
+  const { id } = store.addPhoto(photo('hill'));
+  store.add(B, { title: 'Trips', content: textOf(picture(1, id)) });
   store.remove(B);
   // A long holiday is no use.
   nextDay(400);
@@ -159,12 +161,15 @@ test('after 30 more days of use a deleted board goes by itself', async (t) => {
   store.bringBack(B);
   store.add(uuid(300), { title: '', content: textOf() });
   assert.equal(store.read(B)?.deleted_at, null);
+  assert.deepEqual(photosIn(store), [id]);
   store.remove(B);
   for (let day = 0; day < 30; day++) {
     nextDay();
     store.add(uuid(400 + day), { title: '', content: textOf() });
   }
   assert.equal(store.read(B), null);
+  // Its photo needs no restart to go.
+  assert.deepEqual(photosIn(store), []);
 });
 
 test('a photo is kept once, stays for every undo, and then goes', async (t) => {
@@ -211,48 +216,73 @@ test('erasing a board leaves a photo that another one can undo to', async (t) =>
   assert.deepEqual(photosIn(store), []);
 });
 
-/** From here on the Keychain answers only after `go`. */
+/** From here on the Keychain answers only after `go`. It was asked at `asked`. */
 function slowly(chain: ReturnType<typeof boards>['chain']) {
   const { promise, resolve: go } = Promise.withResolvers<void>();
+  const { promise: asked, resolve: ask } = Promise.withResolvers<void>();
   const { encryptStringAsync: seal, decryptStringAsync: open } = chain.keychain;
   chain.keychain.encryptStringAsync = async (text) => {
+    ask();
     await promise;
     return seal(text);
   };
   chain.keychain.decryptStringAsync = async (sealed) => {
+    ask();
     await promise;
     return open(sealed);
   };
-  return go;
+  return { go, asked };
 }
 /** Asked for while the app was open, and answered when it is locked. */
-async function lockedMeanwhile(
+async function lockedMeanwhile<T>(
   chain: ReturnType<typeof boards>['chain'],
-  run: (ask: () => void) => Promise<unknown>
-) {
+  run: (ask: () => void) => Promise<T>
+): Promise<T> {
   let isOpen = true;
-  const go = slowly(chain);
+  const { go, asked } = slowly(chain);
   const answer = run(() => {
     if (!isOpen) throw new Error('locked');
   });
-  // Long enough to be at the Keychain by now.
-  await new Promise((resolve) => setTimeout(resolve, 100));
+  await asked;
   isOpen = false;
   go();
-  await assert.rejects(answer, { message: 'locked' });
+  return answer;
 }
+const LOCKED = { message: 'locked' };
 
 test('a lock during the wait for the Keychain stops the first board', async (t) => {
   const { root, chain, start } = boards(t);
   const vision = start();
-  await lockedMeanwhile(chain, (ask) => vision.storeToWrite(ask));
+  await assert.rejects(
+    lockedMeanwhile(chain, (ask) => vision.storeToWrite(ask)),
+    LOCKED
+  );
   assert.equal(vision.store, null);
-  assert.equal(existsSync(join(root, 'current')), false);
-  // Asked again after the unlock, it works.
-  const store = await vision.storeToWrite(yes);
-  store.add(A, { title: 'My year', content: textOf() });
+  assert.deepEqual(Object.keys(snapshot(root)), []);
   vision.close();
+  // After a restart there is still nothing, and the first board can be made.
+  const again = start();
+  assert.deepEqual(await again.state(), { is: 'ready' });
+  assert.equal(again.store, null);
+  const store = await again.storeToWrite(yes);
+  store.add(A, { title: 'My year', content: textOf() });
+  again.close();
   assert.equal((await reopened(start())).read(A)?.title, 'My year');
+  assert.equal(readdirSync(join(root, 'places')).length, 1);
+});
+
+test('a lock during the wait for the Keychain leaves the key files alone', async (t) => {
+  const { root, chain, start, vision } = await withBoard(t);
+  vision.close();
+  const second = join(placeIn(root), 'copies', 'mac.key');
+  rmSync(second);
+  const next = start();
+  await lockedMeanwhile(chain, (ask) => next.state(ask));
+  assert.equal(existsSync(second), false);
+  next.close();
+  // The next start repairs it.
+  await reopened(start());
+  assert.equal(existsSync(second), true);
 });
 
 test('a lock during the wait for the Keychain stops going back and starting anew', async (t) => {
@@ -268,9 +298,17 @@ test('a lock during the wait for the Keychain stops going back and starting anew
   const state = await next.state();
   const [copy] = state.is === 'damaged' ? state.earlier : [];
   assert.ok(copy);
+  // A repair of this one has to wait as well.
+  rmSync(join(placeIn(root), 'copies', 'mac.key'));
   const before = snapshot(root);
-  await lockedMeanwhile(chain, (ask) => next.goBack(copy, ask));
-  await lockedMeanwhile(chain, (ask) => next.startNew(ask));
+  await assert.rejects(
+    lockedMeanwhile(chain, (ask) => next.goBack(copy, ask)),
+    LOCKED
+  );
+  await assert.rejects(
+    lockedMeanwhile(chain, (ask) => next.startNew(ask)),
+    LOCKED
+  );
   assert.deepEqual(snapshot(root), before);
   assert.equal((await next.state()).is, 'damaged');
 });

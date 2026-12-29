@@ -211,7 +211,8 @@ export class VisionStore {
     return this.#write((at) => {
       this.db
         .prepare(
-          'INSERT INTO photos VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING'
+          `INSERT INTO photos (id, width, height, bytes, created_at)
+           VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`
         )
         .run(id, width, height, bytes, at);
       return { id, width, height };
@@ -266,14 +267,21 @@ export class VisionStore {
           .run(localDate(now));
         // First, so a board that is brought back on its last day is not gone.
         const done = change(at);
-        this.db
-          .prepare('DELETE FROM boards WHERE deleted_on <= ?')
-          .run(this.#daysUsed() - TRASH_DAYS);
+        this.#expire();
         this.#sweep();
         this.#checkRoom();
         return done;
       })
       .immediate();
+  }
+
+  /** Boards go that were in the trash long enough, and their steps to undo. */
+  #expire(): void {
+    const gone = this.db
+      .prepare('DELETE FROM boards WHERE deleted_on <= ? RETURNING id')
+      .pluck()
+      .all(this.#daysUsed() - TRASH_DAYS) as string[];
+    for (const id of gone) this.#had.delete(id);
   }
 
   /** Photos go that no board has, in the trash neither, and no step to undo. */

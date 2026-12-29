@@ -62,9 +62,9 @@ export class Vision {
   }
 
   /** After trouble, the next question looks again. */
-  state(): Promise<VisionState> {
+  state(ask: Ask = () => {}): Promise<VisionState> {
     if (this.#looking) return this.#looking;
-    const looking = this.#look();
+    const looking = this.#look(ask);
     this.#looking = looking;
     void looking.then(({ is }) => {
       if (is !== 'ready' && this.#looking === looking) this.#looking = null;
@@ -80,7 +80,7 @@ export class Vision {
   /** For a change: the first one makes the file. */
   storeToWrite(ask: Ask): Promise<VisionStore> {
     return this.#inTurn(async () => {
-      if ((await this.state()).is !== 'ready')
+      if ((await this.state(ask)).is !== 'ready')
         throw new Error('The boards are not open');
       ask();
       this.#open ??= await this.#make(ask);
@@ -94,7 +94,7 @@ export class Vision {
     ask: Ask
   ): Promise<VisionState> {
     return this.#inTurn(async () => {
-      await this.state();
+      await this.state(ask);
       const { is, place, key } = this.#trouble ?? {};
       if (is !== 'damaged' || !place || !key)
         throw new Error('Nothing to go back from');
@@ -108,14 +108,14 @@ export class Vision {
       } finally {
         this.#looking = null;
       }
-      return this.state();
+      return this.state(ask);
     });
   }
 
   /** Empty boards beside those that can't be opened. Their files stay. */
   startNew(ask: Ask): Promise<VisionState> {
     return this.#inTurn(async () => {
-      const { is } = await this.state();
+      const { is } = await this.state(ask);
       if (!LOST.some((one) => one === is))
         throw new Error('These boards are not lost');
       ask();
@@ -138,12 +138,12 @@ export class Vision {
     return turn;
   }
 
-  async #look(): Promise<VisionState> {
+  async #look(ask: Ask): Promise<VisionState> {
     this.#trouble = null;
     if (await (this.#refused ??= this.#options.refused()))
       return { is: 'closed' };
     try {
-      const trouble = await this.#openFound();
+      const trouble = await this.#openFound(ask);
       if (!trouble) return { is: 'ready' };
       this.#trouble = trouble;
       const { is, earlier = [] } = trouble;
@@ -164,7 +164,9 @@ export class Vision {
   }
 
   /** Null: it is open, or there is nothing yet. */
-  async #openFound(): Promise<(Trouble & { earlier?: Earlier[] }) | null> {
+  async #openFound(
+    ask: Ask
+  ): Promise<(Trouble & { earlier?: Earlier[] }) | null> {
     const which = this.#places.which();
     if (which.state === 'first') return null;
     if (which.state === 'gone') return { is: 'gone' };
@@ -172,7 +174,14 @@ export class Vision {
     const newest = which.state === 'ask' ? which.others[0] : undefined;
     const place =
       which.state === 'use' ? which.place : this.#places.open(newest?.id ?? '');
-    const found = await place.look(this.#options.keychain);
+    const found = await place.look(this.#options.keychain, () => {
+      try {
+        ask();
+        return !this.#isOver;
+      } catch {
+        return false;
+      }
+    });
     if (found.state === 'gone') {
       const { key, earlier } = found;
       return { is: 'damaged', place, key, earlier };
@@ -195,10 +204,15 @@ export class Vision {
 
   async #make(ask: Ask) {
     const place = this.#places.fresh();
-    const { db, key } = await place.create(this.#options.keychain, isVision);
+    const { db, key } = await place.create(
+      this.#options.keychain,
+      isVision,
+      () => {
+        if (this.#isOver) throw new Error('The app quits');
+        ask();
+      }
+    );
     try {
-      if (this.#isOver) throw new Error('The app quits');
-      ask();
       // From here on it counts as used, before anything is called "saved".
       this.#places.use(place);
       return this.#opened(place, key, db);
