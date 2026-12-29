@@ -232,11 +232,7 @@ export function FloatingComposer({
         .catch(() => draftIdRef.current)
         .then(async () => {
           const before = images.current;
-          const {
-            id,
-            copies,
-            images: next,
-          } = await saveComposerDraft(
+          const saved = await saveComposerDraft(
             workspaceId,
             mailboxId,
             mailboxes,
@@ -246,6 +242,7 @@ export function FloatingComposer({
             before
           );
           if (images.current !== before) return null;
+          const { id, copies, images: next } = saved;
           images.current = next;
           refusedDraft.current = null;
           draftIdRef.current = id;
