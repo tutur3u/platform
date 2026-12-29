@@ -283,6 +283,8 @@ export function removeKeychain() {
 }
 
 const ENABLE = ['networksetup', '-setnetworkserviceenabled'];
+/** Every app of ours on this Mac, so never where a person works. */
+const END_APP = "/usr/bin/pkill -KILL -f '^/Applications/Tuturuuu'";
 /** By a clock that nobody can set. */
 let offSince = Number.NaN;
 const judgeNow = async () => {
@@ -318,7 +320,7 @@ export async function connectionOff() {
   // The way back waits on its own before anything is switched off. If it cannot
   // end the app, the network comes back anyway. That is no proof, so nothing
   // from then on counts, and the step after this one has to find the app gone.
-  const back = wayBack(ENABLE.join(' '));
+  const back = wayBack({ endApp: END_APP, enable: ENABLE.join(' ') });
   for (const path of [PATHS.waits, PATHS.over]) rmSync(path, { force: true });
   offSince = performance.now();
   const waiting = spawn('sudo', ['sh', '-c', back, PATHS.waits, ...services], {

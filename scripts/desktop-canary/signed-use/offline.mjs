@@ -14,13 +14,16 @@ export const LAST_SECONDS = OFF_SECONDS - 30;
  * What waits for it, as `sh -c`. It writes the file "$0" once it waits, and
  * "$0-over" ends the waiting early. It ends the app first, until nothing of it
  * is found. After 10 tries the network comes back anyway.
+ *
+ * `endApp` ends the app and succeeds as long as it found one. It has no
+ * default: the real one is only in `mac.mjs`, which loads on a hosted Mac only.
  */
-export const wayBack = (enable, seconds = OFF_SECONDS) =>
+export const wayBack = ({ endApp, enable, seconds = OFF_SECONDS }) =>
   [
     'rm -f "$0-over"; : > "$0"; n=0',
     `while [ $n -lt ${seconds} ] && [ ! -e "$0-over" ]; do n=$((n+1)); sleep 1; done`,
     'n=0',
-    "while [ $n -lt 10 ] && pkill -KILL -f '^/Applications/Tuturuuu'; do n=$((n+1)); sleep 1; done",
+    `while [ $n -lt 10 ] && ${endApp}; do n=$((n+1)); sleep 1; done`,
     `for one; do ${enable} "$one" on; done`,
   ].join('; ');
 

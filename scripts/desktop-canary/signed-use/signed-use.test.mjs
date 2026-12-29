@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import {
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -234,7 +235,10 @@ test('nothing leaves the Mac unlocked, or without the network', () => {
     "...ENABLE, service, 'off'",
   ].map((words) => mac.indexOf(words));
   assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)));
-  assert.match(mac, /const back = wayBack\(ENABLE\.join\(' '\)\);/u);
+  assert.match(
+    mac,
+    /const back = wayBack\(\{ endApp: END_APP, enable: ENABLE\.join\(' '\) \}\);/u
+  );
   const end = read('./end.mjs');
   assert.match(
     end,
@@ -243,26 +247,37 @@ test('nothing leaves the Mac unlocked, or without the network', () => {
   assert.match(end, /if \(!areGone \|\| !isOn\) throw/u);
 });
 
-/** Runs the way back with a made-up app and a made-up network. */
+/**
+ * Runs the way back with a made-up app and a made-up network. Both are named by
+ * their whole path, so without their files nothing else is found instead.
+ */
 async function returns(t, { seconds, isAsked, isOld, found }) {
   const folder = mkdtempSync(join(tmpdir(), 'way-back-'));
-  t.after(() => rmSync(folder, { recursive: true, force: true }));
   const [log, waits] = [join(folder, 'log'), join(folder, 'waits')];
-  const tool = (name, text) =>
-    writeFileSync(join(folder, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
-  tool(
-    'pkill',
-    `echo "$*" >> '${log}'\n[ "$(grep -c KILL '${log}')" -le ${found} ]`
+  const tool = (name, text) => {
+    const path = join(folder, name);
+    writeFileSync(path, `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+    return `'${path}'`;
+  };
+  const endApp = tool(
+    'end-app',
+    `echo end >> '${log}'\n[ "$(grep -c end '${log}')" -le ${found} ]`
   );
-  tool('made-up-network', `echo "$*" >> '${log}'`);
+  const enable = tool('network', `echo "$*" >> '${log}'`);
   if (isOld) writeFileSync(`${waits}-over`, '');
   const since = performance.now();
   const child = spawn(
     '/bin/sh',
-    ['-c', wayBack('made-up-network', seconds), waits, 'Wi-Fi', 'USB LAN'],
-    { env: { PATH: `${folder}:/usr/bin:/bin` }, stdio: 'ignore' }
+    ['-c', wayBack({ endApp, enable, seconds }), waits, 'Wi-Fi', 'USB LAN'],
+    { env: { PATH: '/usr/bin:/bin' }, stdio: 'ignore' }
   );
   const ended = once(child, 'exit');
+  // Its shell ends before its files go, also after a failure.
+  t.after(async () => {
+    child.kill('SIGKILL');
+    await ended;
+    rmSync(folder, { recursive: true, force: true });
+  });
   while (!existsSync(waits)) {
     assert.ok(performance.now() - since < 10_000, 'It never waited');
     await sleep(20);
@@ -273,8 +288,7 @@ async function returns(t, { seconds, isAsked, isOld, found }) {
   const lines = readFileSync(log, 'utf8').trim().split('\n');
   assert.deepEqual(lines.slice(-2), ['Wi-Fi on', 'USB LAN on']);
   const tries = lines.slice(0, -2);
-  for (const line of tries)
-    assert.equal(line, '-KILL -f ^/Applications/Tuturuuu');
+  for (const line of tries) assert.equal(line, 'end');
   return {
     tries: tries.length,
     seconds: (performance.now() - since) / 1000,
@@ -295,7 +309,68 @@ test('the network comes back only after the app, by itself or when it may', asyn
     [asked, alone, old, stuck].map(({ tries }) => tries),
     [1, 3, 1, 10]
   );
-  assert.ok(wayBack('made-up-network').includes(`-lt ${OFF_SECONDS} ]`));
+  const usual = wayBack({ endApp: 'false', enable: 'false' });
+  assert.ok(usual.includes(`-lt ${OFF_SECONDS} ]`));
+});
+
+// Two words for programs that end others by name. These patterns don't match
+// themselves, so this file can be looked at as well.
+const BY_NAME = /\bp[k]ill\b|\bkill[a]ll\b/u;
+const GUARD = /RUNNER_ENVIRONMENT !== 'github-hosted'/u;
+
+test('nothing ends programs by name outside of a hosted Mac', () => {
+  const scripts = new URL('../../', import.meta.url);
+  const found = readdirSync(scripts)
+    .filter((name) => /^desktop-/u.test(name))
+    .flatMap((name) =>
+      readdirSync(new URL(name, scripts), { recursive: true })
+        .filter((path) => /\.(?:mjs|js|ts|sh|swift)$/u.test(path))
+        .map((path) => `${name}/${path}`)
+    )
+    .filter((path) =>
+      BY_NAME.test(readFileSync(new URL(path, scripts), 'utf8'))
+    )
+    .toSorted();
+  assert.deepEqual(found, [
+    'desktop-canary/signed-use/mac.mjs',
+    'desktop-nightly/lumen-check.mjs',
+    'desktop-nightly/offline-check.mjs',
+    'desktop-nightly/planner-check.mjs',
+    'desktop-stable/address.mjs',
+  ]);
+  for (const path of found) {
+    const text = readFileSync(new URL(path, scripts), 'utf8');
+    const guard = text.search(GUARD);
+    // This one has no guard of its own. It needs the commands of `mac.mjs`.
+    if (path === 'desktop-stable/address.mjs')
+      assert.match(text, /from '\.\.\/desktop-canary\/signed-use\/mac\.mjs'/u);
+    else assert.ok(guard > 0 && guard < text.search(BY_NAME), path);
+  }
+});
+
+test('the commands of a hosted Mac do not load anywhere else', () => {
+  const hosted = {
+    GITHUB_ACTIONS: 'true',
+    RUNNER_ENVIRONMENT: 'github-hosted',
+  };
+  const person = [
+    {},
+    { GITHUB_ACTIONS: 'true' },
+    { RUNNER_ENVIRONMENT: 'github-hosted' },
+    { ...hosted, RUNNER_ENVIRONMENT: 'self-hosted' },
+  ];
+  for (const path of ['./mac.mjs', '../../desktop-stable/address.mjs'])
+    for (const env of person) {
+      const { href } = new URL(path, import.meta.url);
+      const code = `await import(${JSON.stringify(href)})`;
+      const { status, stderr } = spawnSync(
+        process.execPath,
+        ['--input-type=module', '-e', code],
+        { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', ...env } }
+      );
+      assert.equal(status, 1);
+      assert.match(stderr, /Error: Hosted Macs only/u);
+    }
 });
 
 test('without a network needs three proofs that agree, and enough time', () => {
