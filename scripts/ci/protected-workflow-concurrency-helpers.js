@@ -42,6 +42,7 @@ const serialized = [
   'security-review-reclassify.yaml',
   'supabase-production.yaml',
   'supabase-staging.yaml',
+  'timer-starter.yaml',
   'upskii-production-e2e.yaml',
   'vercel-production.yaml',
   'web-vinext-families-publish.yaml',

@@ -426,6 +426,28 @@ completes one candidate SHA:
   Reruns already started keep running; cancel them only if they are not
   release evidence.
 
+### Timer starter
+
+GitHub often starts timed workflows late or not at all. `timer-starter.yaml`
+(`scripts/ci/timer-starter.mjs`) wakes when a first-attempt Main Fast Checks
+push run or Hourly npm releases run ends on `main`, and starts at most one
+overdue workflow.
+
+- **Switch.** It works only while the repository variable `TIMER_STARTER` is
+  `on`. Any other value, or none, stops it and uses no runner.
+- **List.** `STARTS` in the script names the only workflows it can start. They
+  publish nothing and take no input. A test fails when the list changes.
+- **Due.** GitHub's own timer gets 20 minutes. After that, a slot without a
+  timed or manual run on `main` is overdue until the next slot is.
+- **Once.** Before it asks GitHub, the run uploads a small artifact named
+  `timer-start-<file>-<slot>`, kept for 7 days. A slot with that mark is never
+  asked for again, also after a refused or lost answer; the run then fails and
+  names the workflow. Start that workflow by hand if the slot matters.
+- **Never.** It runs only `main`'s own code and reads nothing from the run that
+  woke it. It has `actions: write` and `contents: read` and no secrets. A
+  workflow that is disabled in GitHub stays off. `scripts/ci/timer-starter-policy.js`
+  pins the whole workflow.
+
 ### Affected Cloudflare app qualification on main
 
 Per-app workflows with an affected gate compare the main push to the most
