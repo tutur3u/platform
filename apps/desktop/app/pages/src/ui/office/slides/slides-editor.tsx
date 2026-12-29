@@ -28,8 +28,9 @@ export interface SlidesEditorProps {
 
 /**
  * Controlled deck editor: slide list, Markdown source, preview and notes.
- * Phones stack the regions with a horizontal slide strip; wide screens show
- * the list, source and preview side by side.
+ * A narrow page stacks the regions with a horizontal slide strip and scrolls:
+ * none of them may shrink there, or the preview lies over the source. A wide one
+ * shows the list, source and preview side by side.
  */
 export function SlidesEditor({
   source,
@@ -53,7 +54,7 @@ export function SlidesEditor({
           {toolbar}
         </div>
       ) : null}
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[12rem_minmax(0,1fr)_minmax(0,1fr)]">
         <SlidesSlideList
           slides={slides}
           selectedIndex={index}

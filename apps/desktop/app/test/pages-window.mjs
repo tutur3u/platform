@@ -65,7 +65,7 @@ async function all() {
   const window = new BaseWindow({ width: 1280, height: 860, show: true });
   const pages = createOwnPages({
     side: new SideLists(),
-    apps: ['tools', 'chat'],
+    apps: ['tools', 'chat', 'slides'],
     colour: '#fffbfa',
     calls: createOwnCalls(
       [
@@ -261,6 +261,34 @@ async function all() {
     pages.go('/apps');
     await until(async () => (await tiles()) > 20, 'the apps');
   });
+  // A window 1024 and 1280 wide, without the 256 of the sidebar beside them.
+  for (const width of [1024 - 256, 1279 - 256, 1280 - 256])
+    await check(
+      `nothing lies over the text of slides at ${width}`,
+      async () => {
+        size(width, 700);
+        pages.go('/slides/new');
+        await until(
+          () => run(`Boolean(document.querySelector('textarea'))`),
+          'the text'
+        );
+        await sleep(300);
+        await picture(`slides-${width}`);
+        const over = await run(`(() => {
+        const field = document.querySelector('textarea');
+        field.scrollIntoView({ block: 'center' });
+        const { x, y, width, height } = field.getBoundingClientRect();
+        const parts = [0.1, 0.5, 0.9];
+        return parts.flatMap((down) => parts.map((along) =>
+          document.elementFromPoint(x + width * along, y + height * down)
+        )).filter((one) => one !== field).length;
+      })()`);
+        assert.equal(over, 0, `${over} of 9 points are covered`);
+        pages.go('/apps');
+        await until(async () => (await tiles()) > 20, 'the apps');
+      }
+    );
+  size(1208, 860);
   await check('a call reaches its table, and only by its name', async () => {
     const call = (name, value = {}) =>
       run(
