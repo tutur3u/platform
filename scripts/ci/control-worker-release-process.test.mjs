@@ -292,7 +292,12 @@ test('the release command completes its checks before and after publication', as
     deployment: previous.deployment,
     version: released.version,
   });
-  finished(start('verify'), 1);
+  const refused = start('verify');
+  finished(refused, 1);
+  assert.match(
+    refused.stderr,
+    /^Control Worker release stopped in verify: PIN_RECEIPT$/mu
+  );
 });
 
 test('the release command refuses a deploy job that is no longer running', async (t) => {

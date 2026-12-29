@@ -183,6 +183,7 @@ const EXTRA_PROTECTED_INPUTS = {
   'cron-control-cloudflare.yaml': PUBLICATION_INPUTS,
   'deploy-coordinator-cloudflare.yaml': [
     ...PUBLICATION_INPUTS,
+    'scripts/ci/control-worker-version.mjs',
     'scripts/ci/coordinator-source.mjs',
   ],
   'devbox-control-cloudflare.yaml': PUBLICATION_INPUTS,
