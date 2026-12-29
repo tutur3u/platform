@@ -316,6 +316,8 @@ export function createProjectsTable(host: ProjectsHost): OwnTable {
     names: NAMES,
     // Each of them changes something, so each begins with the person.
     afterClick: NAMES,
+    // Nothing is sent any more once the person has left Projects.
+    inPlace: NAMES,
     asks: ['projects.delete'],
     async run(given, value, isCurrent) {
       const no = (code: string) => ({ ok: true, value: { code } }) as const;

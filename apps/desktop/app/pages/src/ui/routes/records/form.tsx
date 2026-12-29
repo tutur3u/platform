@@ -20,7 +20,7 @@ import { useIsHere } from '../../lib/use-is-here';
 import type { Collection, Field, RecordValue } from '../../types';
 import { addRecord, saveRecord, type Summary, type Tell } from './calls';
 import { type Draft, recordDraft } from './draft';
-import { changesOf, idsIn, problemsIn, valueIn } from './rows';
+import { changesOf, idsIn, problemsIn, shown, valueIn } from './rows';
 import { words, wordsFor } from './words';
 
 const NONE = '__none__';
@@ -225,6 +225,38 @@ function FieldValue({
   }
 }
 
+/** What was typed for a collection that is gone. It can be copied, or dropped. */
+export function LostDraft({
+  draft,
+  onDiscard,
+}: {
+  draft: Draft;
+  onDiscard: () => void;
+}) {
+  const text = words[useI18n().language];
+  return (
+    <section
+      aria-label={text.lost}
+      className="space-y-3 rounded-md border p-3 text-sm"
+    >
+      <p role="alert">{text.lost}</p>
+      <dl className="max-h-60 select-text space-y-2 overflow-y-auto">
+        {Object.entries(draft.typed).map(([key, value]) => (
+          <div key={key}>
+            <dt className="wrap-anywhere text-muted-foreground">{key}</dt>
+            <dd className="wrap-anywhere whitespace-pre-wrap">
+              {shown(value, text.yes, text.no)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Button type="button" size="sm" variant="outline" onClick={onDiscard}>
+        {text.discard}
+      </Button>
+    </section>
+  );
+}
+
 /** A new record, or the changed fields of one. Nothing is lost on a failure. */
 export function RecordForm({
   first,
@@ -289,6 +321,7 @@ export function RecordForm({
     // Nothing was sent, and what was typed is still there.
     if (code === 'cancelled') return;
     if (code === null) return tell.saved(isNew ? 'added' : 'saved');
+    if (code === 'unknown') tell.unsure();
     // A lock took this form in between. Then the page says it.
     if (isHere.current) setProblem(wordsFor(code, language));
     else tell.failed(code);

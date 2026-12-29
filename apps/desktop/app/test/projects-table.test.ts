@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import { registerHooks } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import type { EngineNow } from '../src/main/engine/calls.ts';
 import { mayAsk } from '../src/main/pages/apart.ts';
 import { createOwnCalls } from '../src/main/pages/own-calls.ts';
 import { createProjectsTable } from '../src/main/projects/table.ts';
+import { type FakeContents, own, seen, session } from './fake-electron.ts';
 import { removalQuestion } from '../src/main/projects/words.ts';
 import { APP_IDS } from '../src/shared/apps/list.ts';
 
@@ -15,6 +17,18 @@ const TWO = '33333333-3333-4333-8333-333333333333';
 const OLD = '44444444-4444-4444-8444-444444444444';
 const NEW = '55555555-5555-4555-8555-555555555555';
 const NAMES = ['create', 'rename', 'open', 'delete', 'restore'];
+
+const fake = new URL('./fake-electron.ts', import.meta.url).href;
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === 'electron'
+      ? { url: fake, format: 'module-typescript', shortCircuit: true }
+      : next(specifier, context),
+});
+session.fromPartition = () => own;
+const { createPagesView } = await import('../src/main/pages/view.ts');
+const { PAGES_ORIGIN } = await import('../src/main/pages/files.ts');
+const { setLocked } = await import('../src/main/lock/state.ts');
 
 type One = { id: string; name: string };
 /** An engine that keeps made-up projects as the real one does. */
@@ -171,7 +185,10 @@ async function setup(t: TestContext) {
     return null;
   };
   const names = () => state.projects.map((one) => one.name);
-  return { state, sent, questions, now, engine, click, call, code, names };
+  return {
+    ...{ state, sent, questions, now, engine },
+    ...{ click, call, code, names, table },
+  };
 }
 
 test('only Settings reaches the five changes, and only after a click', async (t) => {
@@ -458,4 +475,55 @@ test('the question is whole in Vietnamese too', () => {
   assert.equal(vi.message, 'Xóa dự án “Vườn”?');
   assert.deepEqual(vi.buttons, ['Hủy', 'Xóa']);
   assert.equal(vi.detail.split('\n').length, en.detail.split('\n').length);
+});
+
+test('leaving Projects, or a lock, ends a change that still waits', async (t) => {
+  const changes: [string, object][] = [
+    ['create', { workspace: WS, name: 'Kitchen' }],
+    ['rename', { id: TWO, name: 'Kitchen' }],
+    ['open', { id: TWO }],
+    ['delete', { id: TWO }],
+    ['restore', { id: OLD }],
+  ];
+  for (const what of ['stay', 'leave', 'lock'] as const)
+    for (const [name, value] of changes) {
+      const { sent, state, table } = await setup(t);
+      const view = createPagesView({
+        ...{ kind: 'settings', colour: '#ffffff', passing: false },
+        bridge: {
+          version: '0.7.0',
+          engine: () => null,
+          isOpen: () => true,
+          maySend: () => true,
+          mayLetOut: async () => false,
+        },
+        own: createOwnCalls([table], () => true),
+        leaves: () => true,
+        openLink() {},
+        toOld() {},
+        moved() {},
+        lost() {},
+      });
+      const contents = seen.contents.at(-1) as FakeContents;
+      await view.show('/settings/projects');
+      const { mainFrame } = contents;
+      // While the app's own files are looked at, right before it is sent.
+      state.checking = () => {
+        if (what === 'leave') {
+          mainFrame.url = `${PAGES_ORIGIN}/#/settings/profile`;
+          contents.emit('did-navigate-in-page', {}, mainFrame.url, true);
+        } else if (what === 'lock') {
+          // Open again at once, for the same person.
+          setLocked(true);
+          setLocked(false);
+        }
+      };
+      contents.emit('before-mouse-event', {}, { type: 'mouseDown' });
+      await contents.ipc.handlers.get('pages:own')?.(
+        { senderFrame: mainFrame },
+        `projects.${name}`,
+        value
+      );
+      assert.equal(sent.length, what === 'stay' ? 1 : 0, `${name} ${what}`);
+    }
 });

@@ -52,6 +52,7 @@ export function RecordDetail({
     setIsBusy(false);
     if (made.code === null) return tell.removed(made.value);
     if (made.code === 'cancelled') return;
+    if (made.code === 'unknown') tell.unsure();
     if (isHere.current) setProblem(wordsFor(made.code, language));
     else tell.failed(made.code);
   };

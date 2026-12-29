@@ -24,7 +24,7 @@ import {
   type Undo,
 } from './calls';
 import { type Draft, recordDraft } from './draft';
-import { RecordForm } from './form';
+import { LostDraft, RecordForm } from './form';
 import { RecordList } from './list';
 import { words, wordsFor } from './words';
 
@@ -73,6 +73,8 @@ function Records({
   const [catalogue, setCatalogue] = useState<Catalogue | null>();
   const fail = useCallback(() => setCatalogue(null), []);
   useHotkey('Mod+F', () => input.current?.select(), { ignoreInputs: false });
+  /** In place, so an open form and what it says stay. */
+  const readAgain = () => void listRecords().then(setCatalogue, () => {});
   useEffect(() => {
     let here = true;
     void listRecords().then(
@@ -127,6 +129,7 @@ function Records({
         changed();
       },
       failed: (code) => isSame() && failed(code),
+      unsure: () => isSame() && readAgain(),
     };
   };
   const undo = async (deleted: Undo) => {
@@ -142,6 +145,7 @@ function Records({
     if (code === null || isOver) notices.drop(deleted);
     if (code === null) changed('undone');
     else if (code !== 'cancelled') failed(code);
+    if (code === 'unknown') readAgain();
   };
   const panel = useMemo<Panel | undefined>(() => {
     if (!catalogue) return;
@@ -186,6 +190,8 @@ function Records({
   const target = catalogue?.collections.find(
     (item) => item.id === draft?.collectionId
   );
+  /** The form keeps what is typed, so it is still there without the form. */
+  const lost = draft && !target && catalogue ? recordDraft.kept() : null;
   const filtered = useMemo(() => {
     if (!active || !catalogue) return catalogue;
     return {
@@ -255,6 +261,15 @@ function Records({
           onCollection={add}
           onSend={onSend}
           onClose={() => setDraft(null)}
+        />
+      )}
+      {lost && (
+        <LostDraft
+          draft={lost}
+          onDiscard={() => {
+            recordDraft.keep(null);
+            setDraft(null);
+          }}
         />
       )}
       {catalogue === null ? (

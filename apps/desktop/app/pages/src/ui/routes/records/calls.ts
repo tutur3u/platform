@@ -52,6 +52,8 @@ export type Tell = {
   saved: (word: 'added' | 'saved') => void;
   removed: (undo: Undo) => void;
   failed: (code: string) => void;
+  /** Nobody knows whether it was done, so the list is read again. */
+  unsure: () => void;
 };
 /** The app asks over the window before it deletes. */
 export const removeRecord = (id: string) =>

@@ -1,9 +1,12 @@
 import { expect, test } from 'bun:test';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { I18nProvider } from '../src/ui/i18n';
 import {
   type Draft,
   isTouched,
   recordDraft,
 } from '../src/ui/routes/records/draft';
+import { LostDraft } from '../src/ui/routes/records/form';
 import {
   changesOf,
   idsIn,
@@ -108,5 +111,35 @@ test('every code has a sentence in both languages', () => {
       words[language].record_changed
     );
     expect(wordsFor('something_new', language)).toBe(words[language].notDone);
+  }
+});
+
+test('what was typed for a collection that is gone is shown and can be dropped', () => {
+  const pretend = {
+    document: { documentElement: {} },
+    navigator: { language: 'en' },
+  };
+  const before = Object.keys(pretend).map(
+    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const
+  );
+  for (const [name, value] of Object.entries(pretend))
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  try {
+    const html = renderToStaticMarkup(
+      <I18nProvider>
+        <LostDraft
+          draft={draft({ title: '<b>Lê</b>', ripe: true })}
+          onDiscard={() => {}}
+        />
+      </I18nProvider>
+    );
+    expect(html).toContain(words.en.lost);
+    expect(html).toContain('&lt;b&gt;Lê&lt;/b&gt;');
+    expect(html).toContain(words.en.yes);
+    expect(html).toContain(words.en.discard);
+  } finally {
+    for (const [name, own] of before)
+      if (own) Object.defineProperty(globalThis, name, own);
+      else Reflect.deleteProperty(globalThis, name);
   }
 });
