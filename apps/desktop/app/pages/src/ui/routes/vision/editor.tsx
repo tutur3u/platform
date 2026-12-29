@@ -18,7 +18,7 @@ import {
 import { useI18n } from '../../i18n';
 import { type EditorProps, useWhy } from '../../office/item-page';
 import { BoardItem } from './board-item';
-import { addPhoto } from './calls';
+import { addPhoto, convertPhoto } from './calls';
 import { Details } from './details';
 import {
   added,
@@ -178,7 +178,9 @@ export function BoardEditor({ initial, onDraft, onWork }: EditorProps<Board>) {
       const name = file.name.slice(0, 80) || t('vision.unnamed');
       if (!hasRoomForPhoto()) break;
       try {
-        const { id, width, height } = await addPhoto(await drawPhoto(file));
+        const { id, width, height } = await addPhoto(
+          await drawPhoto(file, convertPhoto)
+        );
         // The board was closed all the same. The photo goes by itself later.
         if (!isHere.current) return;
         // Something else may have been added meanwhile.

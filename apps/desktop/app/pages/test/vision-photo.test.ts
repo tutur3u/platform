@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { PHOTO } from '../../src/shared/vision/board';
+import type { Converted } from '../../src/shared/vision/heic';
 import {
   checkPhoto,
   drawPhoto,
@@ -10,6 +11,9 @@ import {
   smaller,
 } from '../src/ui/routes/vision/photo-file';
 
+const never = () => {
+  throw new Error('It was converted');
+};
 const bytes = (...parts: (string | number[])[]) =>
   Uint8Array.from(
     parts.flatMap((part) =>
@@ -70,7 +74,7 @@ test('what is no photo, or too large, says so', () => {
   expect(why(bytes('%PDF-1.7'))).toBe('not-photo');
   expect(why(bytes('<html>photo.png</html>'))).toBe('not-photo');
   expect(why(new Uint8Array())).toBe('not-photo');
-  expect(why(bytes(four(24), 'ftypheic', four(0)))).toBe('heic');
+  expect(why(bytes(four(24), 'ftypisom', four(0)))).toBe('not-photo');
   expect(why(png(100_000, 100_000))).toBe('too-many-pixels');
   expect(why(png(0, 10))).toBe('unreadable');
   expect(why(png(640, 480).subarray(0, 18))).toBe('unreadable');
@@ -86,9 +90,31 @@ test('a file that is too large is refused before it is read', async () => {
       throw new Error('It was read');
     },
   } as unknown as Blob;
-  const error = await drawPhoto(file).catch((error: unknown) => error);
+  const error = await drawPhoto(file, never).catch(
+    (error: unknown) => error
+  );
   expect(error).toBeInstanceOf(PhotoRefused);
   expect((error as PhotoRefused).why).toBe('too-large');
+});
+
+test('macOS converts a HEIC photo, and its answer is checked too', async () => {
+  const heic = bytes(four(24), 'ftypheic', four(0));
+  expect(checkPhoto(heic)).toBe('heic');
+  const given: Uint8Array[] = [];
+  const refusal = async (answer: Converted) => {
+    const error = await drawPhoto(new Blob([heic]), async (file) => {
+      given.push(file);
+      return answer;
+    }).catch((error: unknown) => error);
+    expect(error).toBeInstanceOf(PhotoRefused);
+    return (error as PhotoRefused).why;
+  };
+  expect(await refusal({ why: 'too-many-pixels' })).toBe('too-many-pixels');
+  expect(await refusal({ why: 'unreadable' })).toBe('unreadable');
+  expect(await refusal({ bytes: heic })).toBe('unreadable');
+  expect(await refusal({ bytes: bytes('<svg/>') })).toBe('not-photo');
+  expect(await refusal({ bytes: jpeg(60_000, 60_000) })).toBe('too-many-pixels');
+  expect(given).toEqual(Array.from({ length: 5 }, () => heic));
 });
 
 test('a photo gets smaller and never larger, and keeps its form', () => {

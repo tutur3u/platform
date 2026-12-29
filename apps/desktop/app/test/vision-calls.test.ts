@@ -6,20 +6,30 @@ import { visionTable } from '../src/main/vision/table.ts';
 import { APART_APPS } from '../src/shared/apps/apart.ts';
 import { PHOTO } from '../src/shared/vision/board.ts';
 import { VISION_CALLS } from '../src/shared/vision/calls.ts';
+import type { Converted } from '../src/shared/vision/heic.ts';
 import { boards, goal, photo, textOf, uuid } from './vision-help.ts';
 
 const A = uuid(100);
+const JPEG = Uint8Array.of(0xff, 0xd8, 0xff);
+const HEIC = new Uint8Array(Buffer.from('\0\0\0\x18ftypheic\0\0\0\0', 'latin1'));
 function page(t: TestContext) {
   const all = boards(t);
   const vision = all.start();
   const lock = { isOpen: true, wasClicked: false };
-  const calls = createOwnCalls([visionTable(vision)], () => lock.isOpen);
+  /** What was given to macOS, and what it answers. */
+  const given: Uint8Array[] = [];
+  const system = { answer: async (): Promise<Converted> => ({ bytes: JPEG }) };
+  const table = visionTable(vision, (bytes) => {
+    given.push(bytes);
+    return system.answer();
+  });
+  const calls = createOwnCalls([table], () => lock.isOpen);
   const ask = (name: string, value: unknown = {}) =>
     calls(name, value, {
       wasClicked: () => lock.wasClicked,
       page: { isCurrent: () => true } as never,
     });
-  return { ...all, vision, lock, ask };
+  return { ...all, vision, lock, ask, given, system };
 }
 const value = (answer: { ok: boolean; value?: unknown }) => {
   assert.ok(answer.ok, JSON.stringify(answer));
@@ -77,6 +87,35 @@ test('a photo goes in as bytes and comes back as text', async (t) => {
     why: 'not-allowed',
     field: 'photo',
   });
+});
+
+test('macOS gets a HEIC photo and nothing else, one at a time', async (t) => {
+  const { ask, given, lock, system, vision } = page(t);
+  const convert = (bytes: unknown) => ask('vision.convertPhoto', { bytes });
+  assert.deepEqual(value(await convert(HEIC)), { bytes: JPEG });
+  assert.equal(given.length, 1);
+  const large = new Uint8Array(PHOTO.file + 1);
+  large.set(HEIC);
+  for (const bytes of [JPEG, photo(), large, '/etc/hosts', null])
+    assert.deepEqual(await convert(bytes), FAILED);
+  assert.equal(given.length, 1);
+  system.answer = async () => ({ why: 'unreadable' });
+  assert.deepEqual(value(await convert(HEIC)), { why: 'unreadable' });
+  const { promise, resolve } = Promise.withResolvers<Converted>();
+  system.answer = () => promise;
+  const slow = convert(HEIC);
+  assert.deepEqual(await convert(HEIC), FAILED);
+  assert.equal(given.length, 3);
+  // Locked meanwhile: the page doesn't get the photo.
+  lock.isOpen = false;
+  resolve({ bytes: JPEG });
+  assert.ok(!(await slow).ok);
+  assert.deepEqual(await convert(HEIC), FAILED);
+  assert.equal(given.length, 3);
+  lock.isOpen = true;
+  assert.ok((await convert(HEIC)).ok);
+  // Nothing is kept by this.
+  assert.equal(vision.store, null);
 });
 
 test('anything else than the agreed values is refused, and makes no file', async (t) => {

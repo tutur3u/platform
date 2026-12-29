@@ -12,6 +12,7 @@ export const VISION_CALLS = [
   'vision.erase',
   'vision.photos',
   'vision.addPhoto',
+  'vision.convertPhoto',
   'vision.goBack',
   'vision.startNew',
 ] as const;

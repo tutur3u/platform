@@ -10,6 +10,7 @@ import {
   readBoard,
   writeBoard,
 } from '../../../../../src/shared/vision/board';
+import type { Converted } from '../../../../../src/shared/vision/heic';
 import { ask, type ItemApp } from '../../office/calls';
 
 const mark = (board: Board) => writeBoard(board);
@@ -56,5 +57,8 @@ export const addPhoto = (bytes: Uint8Array) =>
   ask<{ id: string; width: number; height: number }>('vision.addPhoto', {
     bytes,
   });
+/** macOS reads a HEIC photo, which no page can. Nothing is saved by this. */
+export const convertPhoto = (bytes: Uint8Array) =>
+  ask<Converted>('vision.convertPhoto', { bytes });
 export const readPhotos = (ids: readonly string[]) =>
   ask<{ id: string; data: string }[]>('vision.photos', { ids });

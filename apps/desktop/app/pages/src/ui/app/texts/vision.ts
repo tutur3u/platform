@@ -64,10 +64,8 @@ export const en = {
   'vision.said.redone': 'Done again',
   'vision.said.layer': 'Layer {index} of {count}',
   'vision.adding': 'Adding the photo',
-  'vision.no.heic':
-    '“{name}” is a HEIC photo, which can’t be added yet. In Preview, export it as JPEG and add that one.',
   'vision.no.not-photo':
-    '“{name}” is not a photo that can be added. Choose a JPEG, PNG, WebP or GIF file.',
+    '“{name}” is not a photo that can be added. Choose a JPEG, HEIC, PNG, WebP or GIF file.',
   'vision.no.too-large': '“{name}” is too large. A photo may have up to 40 MB.',
   'vision.no.too-many-pixels':
     '“{name}” is too large. A photo may have up to 64 megapixels.',
@@ -177,10 +175,8 @@ export const vi: Record<keyof typeof en, string> = {
   'vision.said.redone': 'Đã làm lại',
   'vision.said.layer': 'Lớp {index} trên {count}',
   'vision.adding': 'Đang thêm ảnh',
-  'vision.no.heic':
-    '“{name}” là ảnh HEIC nên chưa thêm được. Hãy dùng Xem trước để xuất thành JPEG rồi thêm ảnh đó.',
   'vision.no.not-photo':
-    '“{name}” không phải ảnh có thể thêm. Hãy chọn tệp JPEG, PNG, WebP hoặc GIF.',
+    '“{name}” không phải ảnh có thể thêm. Hãy chọn tệp JPEG, HEIC, PNG, WebP hoặc GIF.',
   'vision.no.too-large': '“{name}” quá lớn. Mỗi ảnh tối đa 40 MB.',
   'vision.no.too-many-pixels': '“{name}” quá lớn. Mỗi ảnh tối đa 64 megapixel.',
   'vision.no.unreadable': '“{name}” bị hỏng nên không mở được.',

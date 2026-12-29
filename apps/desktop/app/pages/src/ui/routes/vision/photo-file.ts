@@ -1,7 +1,7 @@
 import { PHOTO } from '../../../../../src/shared/vision/board';
+import { type Converted, isHeic } from '../../../../../src/shared/vision/heic';
 
 export type PhotoTrouble =
-  | 'heic'
   | 'not-photo'
   | 'too-large'
   | 'too-many-pixels'
@@ -21,7 +21,6 @@ const TYPES = {
   gif: 'image/gif',
 } as const;
 export type PhotoKind = keyof typeof TYPES | 'heic';
-const HEIC = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1'];
 
 const letters = (bytes: Uint8Array, from: number, to: number) =>
   String.fromCharCode(...bytes.subarray(from, to));
@@ -33,9 +32,7 @@ export function kindOfPhoto(bytes: Uint8Array): PhotoKind | null {
   if (letters(bytes, 0, 4) === 'RIFF' && letters(bytes, 8, 12) === 'WEBP')
     return 'webp';
   if (['GIF87a', 'GIF89a'].includes(letters(bytes, 0, 6))) return 'gif';
-  if (letters(bytes, 4, 8) === 'ftyp' && HEIC.includes(letters(bytes, 8, 12)))
-    return 'heic';
-  return null;
+  return isHeic(bytes) ? 'heic' : null;
 }
 
 /** The size that a JPEG names in the part before its picture. */
@@ -92,12 +89,15 @@ export function sizeOfPhoto(
   }
 }
 
-/** Refuses what is no photo or too large, and says which kind it is. */
-export function checkPhoto(bytes: Uint8Array): keyof typeof TYPES {
+/**
+ * Refuses what is no photo or too large, and says which kind it is. macOS checks
+ * the size of a HEIC photo before it draws it.
+ */
+export function checkPhoto(bytes: Uint8Array): PhotoKind {
   if (bytes.length > PHOTO.file) throw new PhotoRefused('too-large');
   const kind = kindOfPhoto(bytes);
   if (!kind) throw new PhotoRefused('not-photo');
-  if (kind === 'heic') throw new PhotoRefused('heic');
+  if (kind === 'heic') return kind;
   const size = sizeOfPhoto(bytes, kind);
   if (!size || size[0] < 1 || size[1] < 1) throw new PhotoRefused('unreadable');
   if (size[0] * size[1] > PHOTO.pixels)
@@ -121,19 +121,40 @@ export function smaller(
 const QUALITY = [0.84, 0.72, 0.58, 0.44];
 const SIDES = [1, 0.75, 0.55, 0.4];
 
+async function fromHeic(
+  bytes: Uint8Array,
+  convert: (bytes: Uint8Array) => Promise<Converted>
+) {
+  const answer = await convert(bytes);
+  if ('why' in answer) throw new PhotoRefused(answer.why);
+  // What comes back is checked like any other file.
+  const kind = checkPhoto(answer.bytes);
+  if (kind === 'heic') throw new PhotoRefused('unreadable');
+  return { bytes: answer.bytes, kind };
+}
+
 /**
  * Draws the photo anew, smaller, as WebP. Only what can be seen goes along: the
  * place, the camera and the date of a photo are in parts that are never drawn.
- * It is decoded here, in the closed room of the page, and nowhere else.
+ * It is decoded here, in the closed room of the page. Only a HEIC photo is first
+ * turned into a JPEG by macOS.
  */
-export async function drawPhoto(file: Blob): Promise<Uint8Array> {
+export async function drawPhoto(
+  file: Blob,
+  convert: (bytes: Uint8Array) => Promise<Converted>
+): Promise<Uint8Array> {
   if (file.size > PHOTO.file) throw new PhotoRefused('too-large');
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const type = TYPES[checkPhoto(bytes)];
+  const chosen = new Uint8Array(await file.arrayBuffer());
+  const its = checkPhoto(chosen);
+  const { bytes, kind } =
+    its === 'heic'
+      ? await fromHeic(chosen, convert)
+      : { bytes: chosen, kind: its };
+  const type = TYPES[kind];
   let bitmap: ImageBitmap;
   try {
     // The type is what the file is, not what it was called.
-    bitmap = await createImageBitmap(new Blob([bytes], { type }));
+    bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type }));
   } catch {
     throw new PhotoRefused('unreadable');
   }

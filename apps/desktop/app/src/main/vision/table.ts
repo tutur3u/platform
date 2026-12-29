@@ -1,9 +1,11 @@
 import type { OwnAnswer } from '../../shared/own-calls.ts';
 import { isUuid, MOST, PHOTO } from '../../shared/vision/board.ts';
 import { PHOTOS_AT_ONCE, VISION_CALLS } from '../../shared/vision/calls.ts';
+import { isHeic } from '../../shared/vision/heic.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
 import { failure, shaped } from '../this-mac/calls.ts';
 import { NotAllowed } from '../this-mac/fields.ts';
+import type { Convert } from './heic.ts';
 import type { VisionStore } from './store.ts';
 import type { Vision } from './vision.ts';
 
@@ -152,7 +154,21 @@ const WRITES: Partial<Record<Name, Write>> = {
 };
 
 /** What the page Vision Board may ask. It reaches the boards and nothing else. */
-export function visionTable(vision: Vision): OwnTable {
+export function visionTable(vision: Vision, convert: Convert): OwnTable {
+  let isConverting = false;
+  /** Nothing but a real HEIC file gets as far as the system, one at a time. */
+  async function converted(bytes: unknown, ask: () => void) {
+    if (!(bytes instanceof Uint8Array) || bytes.length > PHOTO.file)
+      return refuse();
+    if (!isHeic(bytes) || isConverting) return refuse();
+    ask();
+    isConverting = true;
+    try {
+      return await convert(bytes);
+    } finally {
+      isConverting = false;
+    }
+  }
   async function run(
     name: Name,
     value: unknown,
@@ -183,6 +199,8 @@ export function visionTable(vision: Vision): OwnTable {
       ask();
       return vision.goBack(to, ask);
     }
+    if (name === 'vision.convertPhoto')
+      return converted(shaped(value, ['bytes']).bytes, ask);
     shaped(value, []);
     if (name === 'vision.state') return vision.state(ask);
     ask();

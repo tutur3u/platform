@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { app } from 'electron';
 import type { PlannerRules } from '../dev/planner.ts';
 import type { OwnTable } from '../pages/own-calls.ts';
+import { convertHeic } from './heic.ts';
 import { VISION } from './layout.ts';
 import { visionTable } from './table.ts';
 import { Vision } from './vision.ts';
@@ -23,5 +24,5 @@ export function startVision(
   });
   // Closing it properly folds the log into the database.
   app.on('will-quit', () => vision.close());
-  return rules.guard(visionTable(vision));
+  return rules.guard(visionTable(vision, convertHeic));
 }
