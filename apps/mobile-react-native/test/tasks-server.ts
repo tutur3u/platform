@@ -41,6 +41,7 @@ const lists = [
     archived: true,
   },
   { id: 'l-team', board_id: 'b-team', name: 'Sprint', status: 'active' },
+  { id: 'l-shelf', board_id: 'b-team', name: 'Shelf', status: 'closed' },
 ];
 const boards = [
   { id: 'b-1', ws_id: 'mine', name: 'Launch' },
@@ -227,7 +228,9 @@ export class TasksServer extends FakeBackend {
         const status = list?.status;
         const board = boards.find(({ id }) => id === list?.board_id);
         return { ...task, list: { ...list, status, board } };
-      });
+      })
+      // The server leaves closed tasks out.
+      .filter(({ list: { status } }) => status !== 'closed');
     const done = (row: (typeof rows)[number]) =>
       ['review', 'done'].includes(row.list.status ?? '') ||
       this.overrides.has(row.id);

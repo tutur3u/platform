@@ -80,6 +80,13 @@ const errorOf = (error: unknown): TaskFailure =>
 export const isOpenList = ({ status }: TaskList): boolean =>
   status === 'active' || status === 'not_started';
 
+/** Where done tasks go: the first done list, or else the first closed one. */
+export const completionList = (
+  lists: readonly TaskList[]
+): TaskList | undefined =>
+  lists.find(({ status }) => status === 'done') ??
+  lists.find(({ status }) => status === 'closed');
+
 /**
  * One open task form. It keeps what was typed until the server confirmed it,
  * and stops for good when `dispose` is called: nothing is sent after that.

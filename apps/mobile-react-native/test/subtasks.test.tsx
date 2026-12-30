@@ -252,7 +252,16 @@ describe('done and not done', () => {
     expect(server.tasks.get('c-1')?.list_id).toBe('l-doing');
   });
 
-  test('is marked itself where the board has no done list', async () => {
+  test('uses the closed list where the board has no done list', async () => {
+    const server = family();
+    server.tasks.get('c-1')!.list_id = 'l-team';
+    await open(server);
+    await fireEvent.press(await screen.findByTestId('subtask-toggle-c-1'));
+    expect(await screen.findByText('1/1')).toBeOnTheScreen();
+    expect(server.tasks.get('c-1')?.list_id).toBe('l-shelf');
+  });
+
+  test('is marked itself where the board has neither', async () => {
     const server = family();
     server.tasks.get('c-1')!.list_id = 'l-single';
     await open(server);

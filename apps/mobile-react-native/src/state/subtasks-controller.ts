@@ -6,7 +6,7 @@ import {
 } from '../data/task-api';
 import type { TaskFamily } from '../features/tasks/subtasks';
 import { Store } from './store';
-import { isOpenList } from './task-form-controller';
+import { completionList, isOpenList } from './task-form-controller';
 
 export interface SubtasksProblem {
   readonly failure: TaskFailure;
@@ -224,8 +224,8 @@ export class SubtasksController extends Store<SubtasksState> {
   }
 
   /**
-   * Marks a subtask done or not done. Done moves it to the first done list of
-   * its board; where there is none, the task itself is marked.
+   * Marks a subtask done or not done. Done moves it to its board's list for
+   * done tasks; where there is none, the task itself is marked.
    */
   readonly complete = (childId: string, completed: boolean): Promise<void> =>
     this.change(async () => {
@@ -248,9 +248,7 @@ export class SubtasksController extends Store<SubtasksState> {
       const done =
         status === 'done' || status === 'closed'
           ? undefined
-          : (await this.lists(now.boardId)).find(
-              (list) => list.status === 'done'
-            );
+          : completionList(await this.lists(now.boardId));
       if (!done) return save({ completed });
       if (now.listId && isOpen) movedFrom.set(childId, now.listId);
       return save({ list_id: done.id });
