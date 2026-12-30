@@ -80,6 +80,15 @@ test.each([
   });
 });
 
+test('a note without a date is no reason to refuse the list', async () => {
+  const server = new NotesServer();
+  server.note('a', { updated_at: null, created_at: null });
+  server.note('b');
+  const notes = open(server);
+  await notes.refresh();
+  expect(ids(notes)).toEqual(['b', 'a']);
+});
+
 test('one half that fails leaves what was there', async () => {
   const server = new NotesServer();
   server.note('a');

@@ -11,7 +11,7 @@ export const WS = 'ws-1';
 export type NoteRow = Record<string, unknown> & {
   id: string;
   archived: boolean;
-  updated_at: string;
+  updated_at: string | null;
 };
 type Rule = (
   url: URL,

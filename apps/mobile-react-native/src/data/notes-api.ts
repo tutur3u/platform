@@ -16,6 +16,7 @@ export interface Note {
   /** Encrypted elsewhere: neither title nor text can be read here. */
   readonly locked: boolean;
   readonly archived: boolean;
+  /** Empty when the server does not say. */
   readonly updatedAt: string;
 }
 
@@ -59,10 +60,9 @@ export class NotesApi implements NotesService {
 
 /** A note with content nobody can read still has its place in the list. */
 function parseNote(row: JsonRecord): Note | null {
-  const { id, title, content, archived, updated_at: updatedAt } = row;
-  if (typeof id !== 'string' || id === '' || typeof updatedAt !== 'string') {
-    return null;
-  }
+  const { id, title, content, archived } = row;
+  if (typeof id !== 'string' || id === '') return null;
+  const updatedAt = row.updated_at ?? row.created_at;
   const document = documentOf(content);
   const locked =
     isRecord(document?.attrs) && document.attrs.tuturuuuLock !== undefined;
@@ -72,7 +72,7 @@ function parseNote(row: JsonRecord): Note | null {
     content: locked ? null : document,
     locked,
     archived: archived === true,
-    updatedAt,
+    updatedAt: typeof updatedAt === 'string' ? updatedAt : '',
   };
 }
 
