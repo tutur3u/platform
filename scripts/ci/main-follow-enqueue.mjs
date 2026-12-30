@@ -81,7 +81,11 @@ export function repeatingFetch(fetchImpl, sleep) {
           ...init,
           signal: AbortSignal.timeout(15_000),
         });
-        if (answer.status !== 429 && answer.status < 500) return answer;
+        if (answer.status !== 429 && answer.status < 500) {
+          // Half an answer is no answer.
+          if (answer.ok) await answer.clone().json();
+          return answer;
+        }
         // A coordinator that is switched off has given its answer.
         const body = await answer
           .clone()
@@ -729,7 +733,12 @@ export async function runPlanAndEnqueue({
         `Enqueued ${items.length}/${MAIN_FOLLOW_ADMITTED_APPS.length} apps for ${newestGreen.slice(0, 12)}: status=${enqRes.status}`
       );
     }
-    if (train && !items.length) return { status: 'ok', hasWork: false };
+    // A quiet green run would count as a success and settle an old failure
+    // although nothing was released.
+    if (train && !items.length)
+      throw new Error(
+        `Selected app ${selected.app} was not queued: see the lines above`
+      );
   } else {
     await coordCall(fetchImpl, origin, token, '/enqueue', {
       noGreenSha: true,

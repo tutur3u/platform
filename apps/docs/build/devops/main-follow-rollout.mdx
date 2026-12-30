@@ -208,7 +208,11 @@ A failed run that never came to claiming an app has started nothing. The next
 hour then checks everything again and continues by itself once the cause is
 gone. If the cause remains, every hour fails. Once a run has claimed an app, its
 failure stops all later releases until a person has settled it and started a
-recovery, even when newer runs failed before they started anything.
+recovery, even when newer runs failed before they started anything. In that
+case, put the newest failed driver run into `recover_run` and the failed
+publisher run into `recover_publisher`. After 48 failed runs in a row a recovery
+is needed even if none of them started anything. It then needs no
+`recover_publisher`.
 
 ### Clear a waiting migration
 

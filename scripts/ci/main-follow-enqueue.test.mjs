@@ -509,6 +509,8 @@ test('a new migration that waits for production ends the run quietly, except in 
     hours = 1,
     ahead = false,
     checks = () => ({ workflow_runs: [makeRun(SHA_C)] }),
+    migrated = false,
+    compare = () => assert.fail('no comparison expected'),
   }) =>
     runPlanAndEnqueue({
       train: { app: 'roadmap' },
@@ -522,7 +524,11 @@ test('a new migration that waits for production ends the run quietly, except in 
       },
       migrationMarker: async () => (ahead ? SHA_B : SHA_A),
       gh: ([, url]) =>
-        url.includes('/jobs') ? { jobs: greenJobs() } : checks(),
+        url.includes('/compare/')
+          ? compare()
+          : url.includes('/jobs')
+            ? { jobs: greenJobs() }
+            : checks(),
       git: (args) => {
         // Only the migration check asks with the production commit first and
         // the green commit second; trainCandidates expects the live commit.
@@ -533,6 +539,7 @@ test('a new migration that waits for production ends the run quietly, except in 
           return String(Math.floor(Date.now() / 1000) - hours * 3600);
         if (args[0] !== 'diff') return SHA_C;
         if (!args.includes('--')) return 'apps/roadmap/a.ts';
+        if (migrated) return '';
         return args.includes('--diff-filter=a') && !edited ? '' : 'one.sql';
       },
       fetch: async (url, init) => {
@@ -577,6 +584,21 @@ test('a new migration that waits for production ends the run quietly, except in 
   );
   assert.deepEqual(posts, []);
 
+  // An unreadable or unexpected comparison queues nothing, so it must fail.
+  const comparisons = [
+    () => {
+      throw new Error('no answer');
+    },
+    () => ({ status: 'diverged' }),
+  ];
+  for (const compare of comparisons)
+    for (const recovery of ['', '17'])
+      await assert.rejects(
+        run({ migrated: true, compare, recovery }),
+        /Selected app roadmap was not queued/u
+      );
+  assert.deepEqual(posts, []);
+
   // Without a green commit nothing can go out, so the run must not be green.
   const failed = [makeRun(SHA_C, { conclusion: 'failure' })];
   await assert.rejects(
@@ -611,6 +633,7 @@ test('reads are repeated after no answer or a server error, writes never', async
       async () => {
         const answer = answers[calls++];
         if (answer === 'lost') throw new TypeError('no answer');
+        if (answer === 'cut') return new Response('{');
         return answer === 'off'
           ? Response.json({ error: 'MAIN_FOLLOW_OFF' }, { status: 503 })
           : new Response('{}', { status: answer });
@@ -632,6 +655,7 @@ test('reads are repeated after no answer or a server error, writes never', async
   assert.deepEqual(await send([503, 503, 'lost']), ['no answer', 3, 2]);
   assert.deepEqual(await send([401]), [401, 1, 0]);
   assert.deepEqual(await send(['off']), [503, 1, 0]);
+  assert.deepEqual(await send(['cut', 200]), [200, 2, 1]);
   for (const answer of [503, 'lost'])
     assert.equal((await send([answer, 200], { method: 'POST' }))[1], 1);
 });
