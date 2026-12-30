@@ -4,6 +4,7 @@
 // hands PID wait SECONDS PATTERN | hands PID press PATTERN [bar]
 // hands PID click PATTERN [left] | hands PID menu NAME...
 // hands PID item NAME...
+// hands PID composer SECONDS NAME VALUE
 // hands PID close | hands key CODE cmd | hands prompts
 // hands PID front | hands PID focus SECONDS PATTERN | hands PID on SECONDS PATTERN
 // hands PID at PATTERN X Y | hands PID spot PART_OF_WIDTH PART_OF_HEIGHT
@@ -141,6 +142,99 @@ func focused(_ app: AXUIElement) -> String {
   return (value(one as! AXUIElement, "AXValue") as? String) ?? ""
 }
 
+// A single complete reading, retaining the elements for hit testing. Never
+// return arbitrary page text. The caller supplies the fixed labels to report.
+func chatReading(_ app: AXUIElement, _ field: String, _ labels: [String]) -> String? {
+  var complete = true
+  func read(_ e: AXUIElement, _ name: String) -> AnyObject? {
+    var out: CFTypeRef?
+    switch AXUIElementCopyAttributeValue(e, name as CFString, &out) {
+    case .success: return out
+    case .noValue, .attributeUnsupported: return nil
+    default: complete = false; return nil
+    }
+  }
+  guard var next = read(app, "AXWindows") as? [AXUIElement], !next.isEmpty else { return nil }
+  var matches: [(String, AXUIElement)] = []
+  var fields: [AXUIElement] = []
+  var at = 0
+  while at < next.count {
+    if at >= 20000 { return nil }
+    let e = next[at]
+    at += 1
+    let texts = ["AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue"]
+      .compactMap { read(e, $0) as? String }
+    for label in labels where texts.contains(label) { matches.append((label, e)) }
+    if texts.contains(field), let role = read(e, "AXRole") as? String,
+       ["AXTextArea", "AXTextField"].contains(role) { fields.append(e) }
+    if let children = read(e, "AXChildren") {
+      guard let some = children as? [AXUIElement] else { return nil }
+      next += some
+    }
+    if !complete { return nil }
+  }
+
+  func area(_ e: AXUIElement) -> AXUIElement? {
+    var node = e
+    for _ in 0..<64 {
+      guard let role = value(node, "AXRole") as? String else { return nil }
+      if role == "AXWebArea" { return node }
+      guard let parent = value(node, "AXParent") else { return nil }
+      node = parent as! AXUIElement
+    }
+    return nil
+  }
+  let system = AXUIElementCreateSystemWide()
+  func hit(_ x: CGFloat, _ y: CGFloat) -> AXUIElement? {
+    var result: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(system, Float(x), Float(y), &result) == .success else { return nil }
+    return result
+  }
+  func bounds(_ e: AXUIElement) -> CGRect? {
+    guard let rect = frame(e), !rect.isEmpty, !rect.isInfinite,
+          rect.width > 0, rect.height > 0 else { return nil }
+    return rect
+  }
+  let composer = fields.count == 1 ? fields.first : nil
+  let box = composer.flatMap(bounds)
+  let chat = composer.flatMap(area)
+  var reachable = false
+  if let box, let composer, let top = hit(box.midX, box.midY) {
+    reachable = CFEqual(top, composer)
+  } else {
+    // Only a successful hit on another element can mean Chat is still behind it.
+    complete = false
+  }
+  var rows: [[String: Any]] = []
+  for (label, element) in matches {
+    var row: [String: Any] = ["label": label, "role": value(element, "AXRole") as? String ?? "unknown",
+                              "visible": "unknown", "overlap": "unknown"]
+    if let rect = bounds(element) {
+      row["position"] = [rect.minX, rect.minY, rect.width, rect.height]
+      if let box { row["overlap"] = rect.intersects(box) }
+      // A different node in the same document is not evidence of a hidden page.
+      // The foreground Chat document must own the centre and all four corners.
+      let dx = min(1, rect.width / 4), dy = min(1, rect.height / 4)
+      let points = [(rect.midX, rect.midY), (rect.minX + dx, rect.minY + dy),
+                    (rect.maxX - dx, rect.minY + dy), (rect.minX + dx, rect.maxY - dy),
+                    (rect.maxX - dx, rect.maxY - dy)]
+      let hits = points.compactMap { hit($0.0, $0.1) }
+      if hits.contains(where: { CFEqual($0, element) }) {
+        row["visible"] = true
+      } else if hits.count == points.count, let chat, let other = area(element) {
+        let pages = hits.compactMap(area)
+        if pages.contains(where: { CFEqual($0, other) }) { row["visible"] = true }
+        else if !CFEqual(chat, other), pages.count == points.count,
+                pages.allSatisfy({ CFEqual($0, chat) }) { row["visible"] = false }
+      }
+    }
+    rows.append(row)
+  }
+  let result: [String: Any] = ["complete": complete, "fieldHit": reachable, "matches": rows]
+  guard let data = try? JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]) else { return nil }
+  return String(data: data, encoding: .utf8)
+}
+
 if words.isEmpty { end("no words", 2) }
 if words[0] == "trusted" { let yes = AXIsProcessTrusted(); end("may read and press: \(yes)", yes ? 0 : 1) }
 if words[0] == "type" && words.count == 2 {
@@ -195,6 +289,30 @@ let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 3)
 
 switch words[1] {
+case "chat" where words.count == 7:
+  AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  guard let report = chatReading(app, words[2], Array(words.dropFirst(3))) else { end("unreadable", 1) }
+  end(report, 0)
+case "composer" where words.count == 5:
+  guard let seconds = Double(words[2]), seconds > 0, seconds <= 5 else { end("invalid limit", 2) }
+  let deadline = ProcessInfo.processInfo.systemUptime + seconds
+  // Accessibility may report the result after the input event has returned.
+  // Read the focused field again without sending another event.
+  repeat {
+    if let one = value(app, "AXFocusedUIElement") {
+      let e = one as! AXUIElement
+      if let role = value(e, "AXRole") as? String, ["AXTextArea", "AXTextField"].contains(role),
+         names(e).contains(words[3]), (value(e, "AXValue") as? String) == words[4],
+         NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+         ProcessInfo.processInfo.systemUptime < deadline {
+        end("composer", 0)
+      }
+    }
+    let left = deadline - ProcessInfo.processInfo.systemUptime
+    if left <= 0 { break }
+    Thread.sleep(forTimeInterval: min(0.2, left))
+  } while ProcessInfo.processInfo.systemUptime < deadline
+  end("wrong focus or value", 1)
 case "windows" where words.count == 2:
   guard let windows = value(app, "AXWindows") as? [AXUIElement] else { end("unavailable", 1) }
   print("Windows: \(windows.count)")

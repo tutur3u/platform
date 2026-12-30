@@ -343,6 +343,11 @@ function askWithoutModel(started) {
   picture('chat-without-a-model');
   could(started.hands('click', '^Show how$'), 'click Show how');
   need(
+    started.hands('on', '10', '^Look again$'),
+    'The menu did not focus Look again'
+  );
+  key(TAB);
+  need(
     started.hands('on', '10', '^Open its download page$'),
     'The keys do not go to the link'
   );

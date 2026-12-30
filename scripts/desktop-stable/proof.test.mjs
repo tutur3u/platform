@@ -603,7 +603,7 @@ test('the question in 1.1.0 is sent with keys alone', () => {
   );
   assert.match(
     without,
-    /'\^Open its download page\$'[^]*key\(RETURN\)[^]*key\(TAB\)[^]*'\^Look again\$'[^]*key\(RETURN\)/u
+    /'\^Show how\$'[^]*'\^Look again\$'[^]*key\(TAB\)[^]*'\^Open its download page\$'[^]*key\(RETURN\)[^]*'\^Cancel\$'[^]*'\^Open its download page\$'[^]*key\(TAB\)[^]*'\^Look again\$'[^]*key\(RETURN\)/u
   );
   assert.deepEqual(
     [...without.matchAll(/'(?:press|click)', '([^']+)'/gu)].map(([, it]) => it),

@@ -1,6 +1,11 @@
 // One fresh hosted Mac per case, after desktop-stable/use.mjs check.
 // The workflow must always run address.mjs down and desktop-idle/remove.mjs.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
@@ -10,6 +15,7 @@ import {
   newKeychain,
   note,
   PATHS,
+  picture,
   run,
   Started,
   step,
@@ -34,6 +40,7 @@ import {
 import { isInstallingIn } from '../desktop-stable/proof.mjs';
 import { assertProvenance } from '../desktop-stable/source-pin.mjs';
 import { pathsIn } from '../desktop-stable/transport.mjs';
+import { checkChat, findingsOf, LABELS } from './visibility.mjs';
 import { chatOf } from './chat.mjs';
 import {
   HOLD_MS,
@@ -124,15 +131,51 @@ function armed(app) {
   );
 }
 
-function page(app) {
+const composerName = 'Ask a question';
+// Bound even an unresponsive accessibility request to the same five seconds.
+const composer = (app, expected) =>
+  app.askedWithin(5000, 'composer', '5', composerName, expected) === 'composer';
+
+let observations;
+async function page(app, preparing = false) {
   possible(app.hands('front'), 'The app lost focus');
-  possible(
-    app.hasOnly(
-      field,
-      '^(AI models and keys|Not Now|Start on this Mac|Sign in to continue)$'
-    ),
-    'Chat is obscured'
-  );
+  if (!env.SIGNING_RUN) {
+    possible(app.hasOnly(field, `^(${LABELS.join('|')})$`), 'Chat is obscured');
+    assertNoPrompt();
+    return;
+  }
+  try {
+    observations = await checkChat({
+      preparing,
+      previous: observations,
+      now,
+      sleep,
+      read: (timeout) =>
+        JSON.parse(
+          timeout === undefined
+            ? app.asked('chat', composerName, ...LABELS)
+            : app.askedWithin(timeout, 'chat', composerName, ...LABELS)
+        ),
+      log: (message, detail) => console.log(message, JSON.stringify(detail)),
+      picture: () => picture('chat-accessibility'),
+      probe: {
+        click: () => {
+          assertNoPrompt();
+          return app.hands('click', field);
+        },
+        focus: (expected) => composer(app, expected),
+        type: () => run(PATHS.hands, 'type', 'x'),
+        clear: () => run(PATHS.hands, 'key', '51'),
+      },
+    });
+    if (preparing)
+      console.log(
+        'Chat input verified',
+        JSON.stringify(findingsOf(observations))
+      );
+  } catch {
+    possible(false, 'Chat is obscured or the input proof is incomplete');
+  }
   assertNoPrompt();
 }
 
@@ -153,12 +196,12 @@ async function prepare(app) {
     possible(app.hands('press', '^Later$'), 'Cannot hide the notice');
   possible(app.hands('menu', ...LUMEN_ITEM), 'Cannot open the private chat');
   possible(app.shows(field, 60), 'Missing composer');
-  page(app);
+  await page(app, true);
   return chatOf(app);
 }
 
 async function arm(app) {
-  page(app);
+  await page(app);
   possible(app.hands('click', field), 'Cannot focus Chat');
   // A real input in this view resets the same activity clock in every case.
   // AX menu actions alone are not guaranteed to count as keyboard activity.
@@ -170,6 +213,10 @@ async function arm(app) {
       'Draft not in the composer'
     );
   } else run(PATHS.hands, 'key', '124');
+  if (env.SIGNING_RUN && which === 'clean' && !composer(app, '')) {
+    console.log('Chat proof failed', 'clearing');
+    possible(false, 'Clean composer is not empty');
+  }
   const idle = idleSeconds();
   possible(idle >= 0 && idle < 10, 'Mac did not register the last input');
   possible(app.hands('menu', ...menu, 'When idle'), 'Cannot select When idle');
@@ -186,7 +233,7 @@ async function protect(app, chat, answer) {
   const sample = async () => {
     original(app);
     armed(app);
-    page(app);
+    await page(app);
     if (answer) await answer.check();
     else {
       need(app.hands('focus', '0', `^${draft}$`), 'Draft missing from Chat');
@@ -268,7 +315,10 @@ await stage('automatic idle update', async () => {
         app.hands('menu', ...menu, 'On next quit'),
         'Cannot leave idle mode'
       );
-      need(item(app, 'On next quit') === 'marked', 'Choice did not change');
+      need(
+        await until(5, () => item(app, 'On next quit') === 'marked'),
+        'Choice did not change'
+      );
       await answer.check();
       released = true;
       await answer.finish();
@@ -278,5 +328,10 @@ await stage('automatic idle update', async () => {
     if (answer && !released) await answer.release();
   }
 });
+if (env.SIGNING_RUN)
+  appendFileSync(
+    env.GITHUB_OUTPUT,
+    `${which}=${JSON.stringify(findingsOf(observations))}\n`
+  );
 console.log(`PASS idle ${which}`);
 process.exit(0);

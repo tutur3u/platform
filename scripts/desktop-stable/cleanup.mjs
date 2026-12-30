@@ -1,25 +1,23 @@
 // Usage: cleanup.mjs, with ARTIFACT_IDS and JOB_RESULTS as JSON, or
-// `GITHUB_RUN_ID=RUN cleanup.mjs kept` by a person, for a run without a receipt.
+// `GITHUB_RUN_ID=RUN cleanup.mjs kept` by a person, only after checking the
+// signing run and all its repeats for a successful receipt or an active run.
 // Deletes the private files of this run and looks at each of them again. With a
 // receipt the release stays and the successor goes. When both were signed and
 // only a check failed, both stay locked, so that the checks can be repeated
-// without another signing. `kept` deletes these within two days, and at once
-// when the app is at fault, the approval was taken back or a new signing is due.
+// without another signing. Only a person with written authorization may
+// remove the pair by hand with `kept`.
 // Otherwise no app stays. It runs from the commit that started the run, may run again after a
 // failure and works after every limit, but a late end is red.
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import {
-  requestFrom,
-  LISTS,
-  OLDER,
-  PUBLIC,
-  RELEASE,
-  SUCCESSOR,
-} from './contract.mjs';
-
+import { requestFrom, OLDER, RELEASE, SUCCESSOR } from './contract.mjs';
+import { ask, assertNotPublic } from './not-public.mjs';
 import { assertApproval } from './one-off.mjs';
+import { lostMac, RECEIPT, recheckRuns } from './signed-run.mjs';
+
+export { ask, assertNotPublic };
+
 export function assertCleanupTime(env, now = Date.now()) {
   const request = requestFrom({ ...env, RELEASE_PART: 'release' });
   assertApproval(env.RELEASE_ONE_OFF, request, 'close', now);
@@ -27,9 +25,6 @@ export function assertCleanupTime(env, now = Date.now()) {
 
 const REPOSITORY = 'tutur3u/platform';
 const WORKFLOW = '.github/workflows/desktop-stable-one-off.yaml';
-/** The last step of each job that tries the signed files. */
-const END = 'The checks ended in time';
-const FILES = ['Tuturuuu-macos-arm64.zip', 'Tuturuuu-macos-arm64.dmg'];
 const NUMBER = /^[1-9]\d*$/u;
 const TRIES = 6;
 const PAUSE_MS = 10_000;
@@ -105,11 +100,7 @@ export async function withoutLost(run, results, send) {
   if (status !== 200 || !Array.isArray(value?.jobs)) return results;
   if (value.jobs.length !== value.total_count) return results;
   const jobs = value.jobs.filter((job) => job.conclusion === 'cancelled');
-  const isWhole = ({ steps }) =>
-    Array.isArray(steps) &&
-    steps.some((one) => one.name === END && one.conclusion === 'success') &&
-    steps.every((one) => ['success', 'skipped'].includes(one.conclusion));
-  if (jobs.length < cancelled.length || !jobs.every(isWhole)) return results;
+  if (jobs.length < cancelled.length || !jobs.every(lostMac)) return results;
   return Object.fromEntries(
     Object.entries(results).map(([name, result]) => [
       name,
@@ -200,7 +191,21 @@ export async function forget(
   return [...seen].map(([id, name]) => ({ id, name }));
 }
 
-/** Deletes also what a failed check left. A run with a receipt is refused. */
+/** No manual deletion during a repeat or after any successful receipt job. */
+async function noReceipt(run, read) {
+  const { jobs, total_count } = await read(
+    `actions/runs/${run}/jobs?filter=all&per_page=100`
+  );
+  assert.ok(
+    Array.isArray(jobs) && jobs.length === total_count && jobs.length > 0,
+    'Incomplete job list'
+  );
+  assert.ok(
+    !jobs.some((job) => job.name === RECEIPT && job.conclusion === 'success'),
+    'A receipt passed'
+  );
+}
+
 export async function forgetKept(run, { send, pause }) {
   assert.match(run ?? '', NUMBER, 'The run has no number');
   const { status, value } = await send('GET', `actions/runs/${run}`);
@@ -208,29 +213,22 @@ export async function forgetKept(run, { send, pause }) {
   assert.equal(value.path, WORKFLOW, 'This is a run of something else');
   assert.equal(value.status, 'completed', 'The run has not ended');
   assert.notEqual(value.conclusion, 'success', 'This run has a receipt');
+  const read = async (path) => {
+    const response = await send('GET', path);
+    assert.equal(response.status, 200, 'Missing run history');
+    return response.value;
+  };
+  await noReceipt(run, read);
+  for (const repeat of await recheckRuns(run, read)) {
+    assert.equal(repeat.status, 'completed', 'A repeat is active');
+    assert.notEqual(repeat.conclusion, 'success', 'A repeat passed');
+    await noReceipt(repeat.id, read);
+  }
   const given = { run, attempt: 'by hand', results: {}, ids: {} };
   return forget(given, { send, pause });
 }
 
-/** Nobody can load the private version from the website or hear of it there. */
-export async function assertNotPublic(ask) {
-  for (const file of FILES) {
-    const { status } = await ask(
-      `${PUBLIC.releases}${SUCCESSOR.version}/${file}`
-    );
-    assert.equal(status, 404, 'The website has the private version');
-  }
-  for (const list of Object.values(LISTS)) {
-    const { status, text } = await ask(`${PUBLIC.releases}${list}`);
-    assert.ok([200, 404].includes(status), 'The website gave no answer');
-    assert.ok(
-      status === 404 || !text.includes(SUCCESSOR.version),
-      'The website names the private version'
-    );
-  }
-}
-
-async function send(method, path) {
+export async function send(method, path) {
   try {
     const response = await fetch(
       `https://api.github.com/repos/${REPOSITORY}/${path}`,
@@ -250,16 +248,6 @@ async function send(method, path) {
   } catch {
     return { status: 0, value: null };
   }
-}
-async function ask(url) {
-  const response = await fetch(url, {
-    cache: 'no-store',
-    redirect: 'manual',
-    signal: AbortSignal.timeout(20_000),
-  });
-  const isList = url.endsWith('.json');
-  if (!isList) await response.body?.cancel();
-  return { status: response.status, text: isList ? await response.text() : '' };
 }
 
 async function byHand() {

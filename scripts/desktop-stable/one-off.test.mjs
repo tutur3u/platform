@@ -81,6 +81,7 @@ const failed = {
 function github({
   own = run,
   runs = [own, failed],
+  repeats = [],
   count,
   rules,
   environment,
@@ -89,6 +90,8 @@ function github({
     if (path === 'actions/runs/42') return own;
     if (path.startsWith('actions/workflows/desktop-stable-one-off.yaml/runs?'))
       return { workflow_runs: runs, total_count: count ?? runs.length };
+    if (path.startsWith('actions/workflows/desktop-stable-recheck.yaml/runs?'))
+      return { workflow_runs: repeats, total_count: repeats.length };
     if (path.endsWith('/deployment-branch-policies'))
       return { branch_policies: rules ?? [{ name: 'main', type: 'branch' }] };
     return (
@@ -377,4 +380,10 @@ test('deletion after a shortened approval is late even if the receipt was on tim
   assert.throws(() =>
     assertCleanupTime({ ...env, RELEASE_ONE_OFF: undefined }, NOW)
   );
+});
+
+test('a running or successful repeat blocks a second signing', async () => {
+  for (const repeat of [run, { ...failed, conclusion: 'success' }])
+    await assert.rejects(ask('admit', { repeats: [repeat] }));
+  await ask('admit', { repeats: [failed] });
 });

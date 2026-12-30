@@ -51,7 +51,7 @@ export const OLDER = {
 export const RELEASE = { version: '1.1.0', build: '10100' };
 /**
  * The same source once more under a number that is never public. It only shows
- * that the release can update itself, and it is deleted after that.
+ * that the release can update itself. Repeats leave its locked file to expire.
  */
 export const SUCCESSOR = { version: '1.1.99', build: '10199' };
 
@@ -64,6 +64,11 @@ export const LIMITS = {
   make: '2027-01-02T11:00:00Z',
   try: '2027-01-02T13:00:00Z',
   close: '2027-01-02T14:00:00Z',
+};
+// The trial-only window ends before the successor expires.
+export const RECHECK_LIMITS = {
+  try: '2027-01-01T10:00:00Z',
+  close: '2027-01-01T11:00:00Z',
 };
 /** The jobs that have to be green before there is a receipt. */
 export const CHECKS = [

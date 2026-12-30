@@ -59,6 +59,7 @@
   "desktop-public-update.yaml": ["always"],
   "desktop-stable-one-off.yaml": ["always"],
   "desktop-stable-publish.yaml": ["always"],
+  "desktop-stable-recheck.yaml": ["always"],
   "desktop-staged-cleanup.yaml": ["always"],
   "desktop-store-draft.yaml": ["always"],
   "desktop-windows-diagnostic.yaml": ["path-filters"],

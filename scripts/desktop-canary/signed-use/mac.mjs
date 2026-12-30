@@ -214,8 +214,14 @@ export class Started {
   }
   /** What it said, or null when it could not be done. */
   asked(...args) {
+    return this.askedWithin(LIMITS.timeout, ...args);
+  }
+  askedWithin(timeout, ...args) {
     const all = [String(this.pid), ...args];
-    const { status, stdout } = spawnSync(PATHS.hands, all, LIMITS);
+    const { status, stdout } = spawnSync(PATHS.hands, all, {
+      ...LIMITS,
+      timeout,
+    });
     return status === 0 ? stdout.trim() : null;
   }
   async firstPage() {
