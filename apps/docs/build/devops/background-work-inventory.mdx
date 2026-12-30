@@ -196,10 +196,9 @@ The Pay job remains disabled in the production Worker configuration. Enabling
 it requires an authorized rollout with the Pay origin and matching cron secret,
 a successful Cloudflare slot and a recorded last invocation from the previous scheduler. Stop the job through Cron Control to roll back activation.
 
-The five scheduled GitHub workflows are operational automation rather than
+The four scheduled GitHub workflows are operational automation rather than
 product background work: `.github/workflows/mobile-testflight-review-queue.yaml`
-drains a release-review queue; `release-please-auto-merge.yaml` handles release
-branches; `actions-storage-report.yaml` reports CI artifact storage;
+drains a release-review queue; `actions-storage-report.yaml` reports CI artifact storage;
 `security-checks.yaml` runs security scans; and
 `security-review-sweep.yaml` handles security-review automation. They remain on
 GitHub Actions and are not part of the product scheduler migration.
@@ -209,7 +208,6 @@ Exact GitHub schedule declarations:
 | Workflow | Source | Current trigger |
 | --- | --- | --- |
 | Mobile TestFlight review queue | `.github/workflows/mobile-testflight-review-queue.yaml:7-8` | GitHub Actions, `45 * * * *` |
-| Release Please auto merge | `.github/workflows/release-please-auto-merge.yaml:14-17` | GitHub Actions, `0 0 * * *` |
 | Actions storage report | `.github/workflows/actions-storage-report.yaml:4-5` | GitHub Actions, `15 0 * * 1` |
 | Security checks | `.github/workflows/security-checks.yaml:12-13` | GitHub Actions, `0 2 * * *` |
 | Security review sweep | `.github/workflows/security-review-sweep.yaml:20-21` | GitHub Actions, `30 * * * *` |

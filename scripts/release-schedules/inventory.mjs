@@ -62,13 +62,6 @@ export const OTHER_RELEASES = [
     live: 'npm',
   },
   {
-    id: 'platform-version',
-    app: 'Tuturuuu platform',
-    channel: 'changelog',
-    timer: 'release-please-auto-merge.yaml',
-    workflow: 'release-please-auto-merge.yaml',
-  },
-  {
     id: 'desktop-canary-macos',
     app: 'Tuturuuu Desktop',
     channel: 'canary',

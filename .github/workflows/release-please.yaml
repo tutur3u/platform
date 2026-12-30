@@ -5,9 +5,8 @@ on:
     branches: [production]
   workflow_dispatch:
 
-# Production pushes regenerate the Release Please branch. Serialize that work
-# with the daily auto-merge so its selected head cannot be force-pushed midway
-# through validation or cleanup.
+# Production pushes regenerate the Release Please branch. Run one at a time so a
+# branch is never force-pushed midway through another run.
 concurrency:
   group: release-please-production
   cancel-in-progress: false

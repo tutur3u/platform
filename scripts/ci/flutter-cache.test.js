@@ -198,7 +198,6 @@ test('release and employee workflows have no Flutter setup', () => {
   const expected = {
     'desktop-beta.yaml': 2,
     'desktop-store-draft.yaml': 1,
-    'release-please-auto-merge.yaml': 0,
     'employee-schema-contract.yaml': 0,
   };
   for (const [file, count] of Object.entries(expected)) {

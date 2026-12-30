@@ -26,7 +26,6 @@ const serialized = [
   'release-hooks-package.yaml',
   'release-icons-package.yaml',
   'release-internal-api-package.yaml',
-  'release-please-auto-merge.yaml',
   'release-please-transient-retry.yaml',
   'release-please.yaml',
   'release-tip-keeper.yaml',

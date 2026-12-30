@@ -17,22 +17,6 @@
       "note": null
     },
     {
-      "id": "platform-version",
-      "app": "Tuturuuu platform",
-      "channel": "changelog",
-      "platform": null,
-      "start": "timer",
-      "cron": "0 0 * * *",
-      "timer": "release-please-auto-merge.yaml",
-      "workflow": "release-please-auto-merge.yaml",
-      "evidence": "release-please-auto-merge.yaml",
-      "runs": null,
-      "lane": null,
-      "follow": null,
-      "live": null,
-      "note": null
-    },
-    {
       "id": "desktop-canary-macos",
       "app": "Tuturuuu Desktop",
       "channel": "canary",

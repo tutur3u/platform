@@ -615,8 +615,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   run `bun release:sync-platform-version` there and verify the badge and test
   expectation before review. Squash-merge the checked PR into `main`.
 - A CI job that runs `bun validate` (or any turbo `test` task) on a fresh checkout
-  must first build the dist-only packages, the way `codecov.yaml` and
-  `release-please-auto-merge.yaml` do:
+  must first build the dist-only packages, the way `codecov.yaml` does:
   `bun turbo:local run build --filter=@tuturuuu/types --filter=@tuturuuu/supabase
   --filter=@tuturuuu/masonry --filter=@tuturuuu/internal-api --filter=tuturuuu`.
   The turbo `test` task dependsOn `transit`, a no-op marker, **not** `^build`, so

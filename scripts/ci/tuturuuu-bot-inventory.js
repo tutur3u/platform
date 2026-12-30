@@ -39,9 +39,7 @@ function inventory() {
       reason =
         migrated.join('; ') +
         '. Other jobs retain job-bound read/OIDC/lifecycle tokens.';
-    } else if (
-      ['release-please.yaml', 'release-please-auto-merge.yaml'].includes(file)
-    ) {
+    } else if (file === 'release-please.yaml') {
       decision = 'b: retain current PAT/GITHUB_TOKEN';
       reason =
         'Release automation retains RELEASE_PLEASE_TOKEN/GITHUB_TOKEN, including workflow-scoped PAT writes. The local agent App is a separate identity and has no bypass.';

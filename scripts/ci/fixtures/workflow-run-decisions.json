@@ -167,7 +167,6 @@
   "release-hooks-package.yaml": ["always"],
   "release-icons-package.yaml": ["always"],
   "release-internal-api-package.yaml": ["always"],
-  "release-please-auto-merge.yaml": ["always"],
   "release-please-transient-retry.yaml": ["always"],
   "release-please.yaml": ["always"],
   "release-realtime-package.yaml": ["always"],
