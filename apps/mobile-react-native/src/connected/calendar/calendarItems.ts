@@ -134,6 +134,7 @@ function sourceOf(
   }
 }
 
+/** An event of a list. Its description is left to `toOpenedItem`. */
 export function toEventItem(
   projected: ProjectedCalendarEvent,
   now: WallDateTime,
@@ -153,11 +154,20 @@ export function toEventItem(
     isPast: end !== null && compareWallDateTimes(end, now) <= 0,
     tone: getCalendarEventTone(event),
     location: getCalendarEventPlace(event),
-    description: event.description
-      ? calendarDescriptionText(event.description)
-      : null,
     sourceLabel: sourceOf(event, locale),
     notice: event.textUnreadable ? m.calendarEncryptedNotice : null,
+  };
+}
+
+export function toOpenedItem(
+  projected: ProjectedCalendarEvent,
+  now: WallDateTime,
+  locale: Locale
+): CalendarEventItem {
+  const { description } = projected.event;
+  return {
+    ...toEventItem(projected, now, locale),
+    description: description ? calendarDescriptionText(description) : null,
   };
 }
 

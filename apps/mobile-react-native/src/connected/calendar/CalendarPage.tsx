@@ -38,8 +38,8 @@ import {
   timeLabel,
   toAgendaDays,
   toDayEvents,
-  toEventItem,
   toMonthDays,
+  toOpenedItem,
 } from './calendarItems';
 import {
   type CalendarMode,
@@ -157,7 +157,7 @@ function CalendarPage({
   if (opened) {
     const projected = events.find(({ event }) => event.id === opened);
     const occurrence = occurrences.get(opened);
-    const item = projected && toEventItem(projected, now, locale);
+    const item = projected && toOpenedItem(projected, now, locale);
     return (
       <EventPage
         item={

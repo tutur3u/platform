@@ -99,7 +99,10 @@ test('details show the text of the description and nothing to change', async () 
   const server = new CalendarServer();
   server.events = [standup];
   await show(server);
-  await fireEvent.press(await screen.findByTestId('agenda-event-standup'));
+  const entry = await screen.findByTestId('agenda-event-standup');
+  // The list leaves the description to the details.
+  expect(screen.queryByText(/Bring/)).toBeNull();
+  await fireEvent.press(entry);
   expect(await screen.findByText('Bring notes')).toBeOnTheScreen();
   expect(screen.getByText('Room 2')).toBeOnTheScreen();
   expect(screen.queryByTestId('event-detail-edit')).toBeNull();
