@@ -63,7 +63,10 @@ function actionFor(status: Status): Change['action'] | null {
 }
 
 // Why the server would refuse the change that the state would allow.
-function refusalFor(id: string, action: Change['action'] | null) {
+function refusalFor(
+  id: string,
+  action: Change['action'] | null
+): 'not_pausable' | 'on_hold' | null {
   if (action === 'resume' && PLATFORM_JOBS_ON_HOLD.includes(id))
     return 'on_hold';
   return action === 'pause' && id === NOT_PAUSABLE ? 'not_pausable' : null;
