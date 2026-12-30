@@ -130,8 +130,7 @@ function problems({ jobs, ...shared }) {
     ],
   ]) {
     const steps = jobs[job].steps;
-    const [compile, archive, save] = steps.slice(-3);
-    const restore = steps.find((step) => step.id === 'downloads');
+    const [compile, archive] = steps.slice(-2);
     rule(
       compile?.id === 'compile' &&
         !compile.if &&
@@ -144,12 +143,7 @@ function problems({ jobs, ...shared }) {
         archive.with?.['if-no-files-found'] === 'error' &&
         !archive.if &&
         !archive['continue-on-error'] &&
-        restore?.uses?.startsWith('actions/cache/restore@') &&
-        !restore.if &&
-        save?.uses === restore.uses.replace('/restore@', '/save@') &&
-        same(save.with, restore.with) &&
-        save.if ===
-          "success() && github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.compile.outputs.sha256 != '' && steps.downloads.outputs.cache-hit != 'true'",
+        !steps.some(({ uses }) => uses?.startsWith('actions/cache')),
       'archive before mandatory iOS launch'
     );
   }
@@ -399,14 +393,15 @@ for (const [rule, change] of [
     [
       'archive before mandatory iOS launch',
       ({ jobs }) => {
-        jobs[job].steps.at(-3)['continue-on-error'] = true;
+        jobs[job].steps.at(-2)['continue-on-error'] = true;
       },
     ],
     [
       'archive before mandatory iOS launch',
       ({ jobs }) => {
-        jobs[job].steps.at(-1).if =
-          "github.ref == 'refs/heads/main' && github.event_name == 'push'";
+        jobs[job].steps.unshift({
+          uses: `actions/cache/restore@${'a'.repeat(40)}`,
+        });
       },
     ],
   ]),
@@ -414,7 +409,7 @@ for (const [rule, change] of [
     'archive before mandatory iOS launch',
     ({ jobs }) => {
       const steps = jobs['compile-ios'].steps;
-      steps.splice(-3, 2, ...steps.slice(-3, -1).reverse());
+      steps.splice(-2, 2, ...steps.slice(-2).reverse());
     },
   ],
   [
