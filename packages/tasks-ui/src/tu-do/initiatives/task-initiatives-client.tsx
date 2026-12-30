@@ -60,29 +60,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
-
-type InitiativeStatus = 'active' | 'completed' | 'on_hold' | 'cancelled';
-
-type LinkedProject = {
-  id: string;
-  name: string;
-  status: string | null;
-};
-
-type TaskInitiative = {
-  id: string;
-  name: string;
-  description: string | null;
-  status: InitiativeStatus | null;
-  created_at: string;
-  creator?: {
-    id: string;
-    display_name: string | null;
-    avatar_url: string | null;
-  } | null;
-  projectsCount: number;
-  linkedProjects: LinkedProject[];
-};
+import type { InitiativeStatus, TaskInitiative } from './types';
 
 type TaskProjectOption = {
   id: string;
@@ -91,6 +69,8 @@ type TaskProjectOption = {
 };
 
 interface TaskInitiativesClientProps {
+  /** The routes check `manage_projects` too; without it people only read. */
+  canManage?: boolean;
   wsId: string;
   initialInitiatives: TaskInitiative[];
 }
@@ -112,6 +92,7 @@ const STATUS_BADGE_CLASS: Record<InitiativeStatus, string> = {
 const getBrowserInternalApiOptions = tasksBrowserApiOptions;
 
 export function TaskInitiativesClient({
+  canManage = false,
   wsId,
   initialInitiatives,
 }: TaskInitiativesClientProps) {
@@ -459,10 +440,12 @@ export function TaskInitiativesClient({
             {initiatives.length === 1 ? '' : 's'} total
           </p>
         </div>
-        <Button onClick={() => setIsCreateDialogOpen(true)}>
-          <Plus className="h-4 w-4" />
-          New Initiative
-        </Button>
+        {canManage && (
+          <Button onClick={() => setIsCreateDialogOpen(true)}>
+            <Plus className="h-4 w-4" />
+            New Initiative
+          </Button>
+        )}
       </div>
 
       {initiativesLoading ? (
@@ -474,17 +457,21 @@ export function TaskInitiativesClient({
           <CardContent className="flex flex-col items-center justify-center py-12">
             <Archive className="h-12 w-12 text-muted-foreground" />
             <h3 className="mt-4 font-semibold text-lg">No initiatives yet</h3>
-            <p className="text-center text-muted-foreground">
-              Create your first initiative to coordinate related projects and
-              outcomes.
-            </p>
-            <Button
-              className="mt-4"
-              onClick={() => setIsCreateDialogOpen(true)}
-            >
-              <Plus className="h-4 w-4" />
-              Create Initiative
-            </Button>
+            {canManage && (
+              <>
+                <p className="text-center text-muted-foreground">
+                  Create your first initiative to coordinate related projects
+                  and outcomes.
+                </p>
+                <Button
+                  className="mt-4"
+                  onClick={() => setIsCreateDialogOpen(true)}
+                >
+                  <Plus className="h-4 w-4" />
+                  Create Initiative
+                </Button>
+              </>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -506,35 +493,37 @@ export function TaskInitiativesClient({
                       </CardDescription>
                     )}
                   </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={isUpdating || isDeleting}
-                        className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onClick={() => handleEditInitiative(initiative)}
-                        disabled={isUpdating}
-                      >
-                        <Edit3 className="mr-2 h-4 w-4 text-dynamic-blue" />
-                        Edit
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => handleDeleteInitiative(initiative.id)}
-                        disabled={isDeleting}
-                        className="text-dynamic-red focus:text-dynamic-red"
-                      >
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {canManage && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={isUpdating || isDeleting}
+                          className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          onClick={() => handleEditInitiative(initiative)}
+                          disabled={isUpdating}
+                        >
+                          <Edit3 className="mr-2 h-4 w-4 text-dynamic-blue" />
+                          Edit
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => handleDeleteInitiative(initiative.id)}
+                          disabled={isDeleting}
+                          className="text-dynamic-red focus:text-dynamic-red"
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          Delete
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
               </CardHeader>
               <CardContent className="pt-0">
@@ -571,15 +560,17 @@ export function TaskInitiativesClient({
                       No projects linked yet.
                     </p>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleOpenManageProjects(initiative)}
-                    disabled={isLinking || isUnlinking}
-                  >
-                    <Link className="h-4 w-4" />
-                    Manage Projects
-                  </Button>
+                  {canManage && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleOpenManageProjects(initiative)}
+                      disabled={isLinking || isUnlinking}
+                    >
+                      <Link className="h-4 w-4" />
+                      Manage Projects
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>

@@ -16,6 +16,7 @@ import {
   parseCsv,
 } from './args';
 import { runSessionCommand } from './session-commands';
+import { runBoardDeleteCliCommand } from './board-delete';
 import { runBoardKeyCliCommand } from './board-key-command';
 import { getBoardListStatus } from './board-list-status';
 import {
@@ -950,20 +951,7 @@ async function runBoardsCliCommand(context: WorkspaceCommandContext) {
     return true;
   }
   if (action === 'delete') {
-    const selection = firstId
-      ? { boardId: firstId, config }
-      : await selectBoardId(client, config, workspaceId, flags, json);
-    config = {
-      ...selection.config,
-      currentBoardId: undefined,
-      currentListId: undefined,
-      currentTaskId: undefined,
-    };
-    await writeCliConfig(config);
-    render(await client.tasks.deleteBoard(workspaceId, selection.boardId), {
-      group,
-      json,
-    });
+    await runBoardDeleteCliCommand({ ...context, config });
     return true;
   }
 

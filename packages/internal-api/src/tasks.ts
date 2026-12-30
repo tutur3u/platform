@@ -4,7 +4,6 @@ export {
 } from './task-project-mutations';
 import { getCurrentUserTask } from './tasks-dashboard';
 export * from './tasks-dashboard';
-
 import type { ListWorkspaceTasksOptions } from './task-list-options';
 
 export type {
@@ -38,7 +37,6 @@ import {
   type InternalApiClientOptions,
   withTaskApiBaseUrl,
 } from './client';
-
 import type {
   WorkspaceTaskFleetFields,
   WorkspaceTaskUpdatePayload,
@@ -485,6 +483,7 @@ export interface WorkspaceTaskBoardDefaultListColumns {
 
 export type WorkspaceTaskBoardDetail = WorkspaceTaskBoardRow & {
   access_type?: 'member' | 'guest';
+  can_delete_permanently?: boolean;
   guest_permission?: WorkspaceTaskBoardSharePermission | null;
   has_guest_access?: boolean;
   task_lists?: WorkspaceTaskListSummary[];
@@ -555,6 +554,7 @@ export type UpdateWorkspaceTaskBoardPayload = Pick<
   'name' | 'icon' | 'ticket_prefix' | 'default_list_id'
 > & {
   archived?: boolean;
+  deleted?: boolean;
   default_done_list_id?: string | null;
   default_closed_list_id?: string | null;
   group_ids?: string[];

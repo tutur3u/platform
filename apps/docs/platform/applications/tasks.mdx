@@ -448,6 +448,20 @@ Exceptions: none. Regression coverage:
 - Duplicate board writes return `409` with `code: "TASK_BOARD_NAME_EXISTS"`. Duplicate list writes return `409` with `code: "TASK_LIST_NAME_EXISTS"`.
 - Existing duplicate rows are preserved by the forward migration that renames older duplicates with a deterministic ` (duplicate <id>)` suffix before the unique indexes are created. The migration does not move or delete tasks.
 
+## Permanent Board Deletion And Initiatives
+
+- A board is deleted permanently only from the trash, by its creator or by a
+  member with `manage_projects`. The creator must still be a full member.
+- Both `DELETE .../boards/{boardId}` and `DELETE .../task-boards/{boardId}`
+  answer `403` without that right, `400` when the board is not in the trash and
+  `404` when it is not in the workspace.
+- `can_delete_permanently` on board responses decides whether the action shows.
+- Mira's `delete_board` moves a board to the trash, in chat and in meetings. It
+  takes `manage_projects`. Mira never deletes a board permanently, and its board
+  list leaves out boards in the trash.
+- Every member can read initiatives. Creating, editing and deleting them, and
+  linking or unlinking projects, takes `manage_projects`.
+
 ## Satellite Auth And API Ownership
 
 `apps/tasks` is registered internally as the `tasks` app. App-session checks,

@@ -1,4 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { canPermanentlyDeleteBoard } from '@tuturuuu/tasks-api/server/board/permanent-delete';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SessionAuthContext } from '@/lib/api-auth';
@@ -205,6 +206,30 @@ async function loadBoardWithRolloutFallback({
   };
 }
 
+/** Decides only whether the button shows; the delete route checks again. */
+async function readCanDeletePermanently(
+  boardId: string,
+  sbAdmin: TypedSupabaseClient,
+  user: SessionAuthContext['user'],
+  wsId: string
+) {
+  try {
+    const { data, error } = await sbAdmin
+      .from('workspace_boards')
+      .select('creator_id')
+      .eq('id', boardId)
+      .maybeSingle();
+    if (error || !data) return false;
+    return await canPermanentlyDeleteBoard({
+      creatorId: data.creator_id,
+      user,
+      wsId,
+    });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The board detail payload (board columns plus its ordered task lists) for an
  * already-authenticated actor. The GET route and the board page model share it
@@ -254,12 +279,23 @@ export async function readTaskBoardDetail(
       return NextResponse.json({ error: 'Board not found' }, { status: 404 });
     }
 
+    const canDeletePermanently =
+      access.access.mode === 'member' && board.deleted_at
+        ? await readCanDeletePermanently(
+            boardId,
+            sbAdmin,
+            auth.user,
+            access.wsId
+          )
+        : false;
+
     const normalizedBoard = {
       ...board,
       default_list_id: board.default_list_id ?? null,
       default_done_list_id: board.default_done_list_id ?? null,
       default_closed_list_id: board.default_closed_list_id ?? null,
       access_type: access.access.mode,
+      can_delete_permanently: canDeletePermanently,
       guest_permission:
         access.access.mode === 'guest' ? access.access.permission : null,
       has_guest_access: hasGuestAccess,

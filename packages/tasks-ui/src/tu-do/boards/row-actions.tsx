@@ -41,7 +41,7 @@ import { TaskBoardForm } from './form';
 
 interface BoardActionsProps {
   board: Pick<WorkspaceTaskBoard, 'id' | 'name' | 'ws_id'> &
-    Partial<WorkspaceTaskBoard>;
+    Partial<WorkspaceTaskBoard> & { can_delete_permanently?: boolean };
   canManageBoards?: boolean;
   display?: 'menu' | 'settings';
   onBoardUnavailable?: () => void;
@@ -120,16 +120,18 @@ export function BoardActions({
                   <RotateCcw className="h-4 w-4" />
                   {t('ws-task-boards.row_actions.restore')}
                 </Button>
-                <Button
-                  className="justify-start gap-2 text-dynamic-red hover:text-dynamic-red"
-                  disabled={isPending}
-                  onClick={() => setShowPermanentDeleteDialog(true)}
-                  type="button"
-                  variant="outline"
-                >
-                  <Trash2 className="h-4 w-4" />
-                  {t('ws-task-boards.row_actions.delete_forever')}
-                </Button>
+                {data.can_delete_permanently && (
+                  <Button
+                    className="justify-start gap-2 text-dynamic-red hover:text-dynamic-red"
+                    disabled={isPending}
+                    onClick={() => setShowPermanentDeleteDialog(true)}
+                    type="button"
+                    variant="outline"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {t('ws-task-boards.row_actions.delete_forever')}
+                  </Button>
+                )}
               </>
             ) : (
               <>
@@ -192,17 +194,21 @@ export function BoardActions({
                     <RotateCcw className="mr-2 h-4 w-4" />
                     {t('ws-task-boards.row_actions.restore')}
                   </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowPermanentDeleteDialog(true);
-                    }}
-                    className="text-dynamic-red focus:text-dynamic-red"
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    {t('ws-task-boards.row_actions.delete_forever')}
-                  </DropdownMenuItem>
+                  {data.can_delete_permanently && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowPermanentDeleteDialog(true);
+                        }}
+                        className="text-dynamic-red focus:text-dynamic-red"
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        {t('ws-task-boards.row_actions.delete_forever')}
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </>
               ) : data.archived_at ? (
                 // Archived board options

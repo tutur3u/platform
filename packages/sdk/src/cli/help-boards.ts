@@ -7,10 +7,11 @@ export const boardsHelp: HelpTopic = {
     'key <id> [--set <key>]       show or set the board key',
     'create [name]                create a board',
     'update [id] --json-payload   update board fields',
-    'delete [id]                  delete a board',
+    'delete [id]                  move a board to the trash',
+    'delete [id] --permanent      delete a board that is in the trash',
   ],
   description:
-    'Boards are resolved in the selected workspace. List shows active boards by default. Omit an id in a TTY to pick with the keyboard.',
+    'Boards are resolved in the selected workspace. List shows active boards by default. Omit an id in a TTY to pick with the keyboard. Deleting permanently takes the manage_projects permission or being the board creator.',
   examples: [
     'ttr boards',
     'ttr boards --archived',

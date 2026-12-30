@@ -230,7 +230,8 @@ export const taskToolDefinitions = {
   }),
 
   delete_board: tool({
-    description: 'Delete a task board.',
+    description:
+      'Move a task board to the trash. It can be restored from there.',
     inputSchema: z.object({
       boardId: z.guid().describe('Board UUID'),
     }),

@@ -1,5 +1,7 @@
 import { CLI_APP_TARGET_APP } from '@tuturuuu/auth/cli-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { permanentlyDeleteBoard } from '@tuturuuu/tasks-api/server/board/permanent-delete';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -85,37 +87,28 @@ export const DELETE = withSessionAuth<BoardParams>(
       );
       if (accessError) return accessError;
 
-      const sbAdmin = await createAdminClient();
+      const result = await permanentlyDeleteBoard({
+        boardId,
+        sbAdmin: (await createAdminClient()) as TypedSupabaseClient,
+        user,
+        wsId,
+      });
 
-      const { data: board, error: boardCheckError } = await sbAdmin
-        .from('workspace_boards')
-        .select('id, deleted_at')
-        .eq('id', boardId)
-        .eq('ws_id', wsId)
-        .single();
-
-      if (boardCheckError || !board) {
+      if (result === 'not_found') {
         return NextResponse.json({ error: 'Board not found' }, { status: 404 });
       }
 
-      if (!board.deleted_at) {
+      if (result === 'forbidden') {
         return NextResponse.json(
-          { error: 'Board must be moved to trash first' },
-          { status: 400 }
+          { error: "You don't have permission to perform this operation" },
+          { status: 403 }
         );
       }
 
-      const { error: deleteError } = await sbAdmin
-        .from('workspace_boards')
-        .delete()
-        .eq('id', boardId)
-        .eq('ws_id', wsId);
-
-      if (deleteError) {
-        console.error('Error permanently deleting board:', deleteError);
+      if (result === 'not_in_trash') {
         return NextResponse.json(
-          { error: 'Failed to permanently delete board' },
-          { status: 500 }
+          { error: 'Board must be moved to trash first' },
+          { status: 400 }
         );
       }
 

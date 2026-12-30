@@ -10,6 +10,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import { requireInitiativeManager } from '../../_access';
 
 const linkProjectSchema = z.object({
   projectId: z.guid('Project id must be a valid UUID'),
@@ -52,6 +53,9 @@ export async function POST(
     if (!membership.ok) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+
+    const denied = await requireInitiativeManager(wsId, user);
+    if (denied) return denied;
 
     const sbAdmin = await createAdminClient();
 

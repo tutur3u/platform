@@ -9,6 +9,7 @@ import {
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import { requireInitiativeManager } from '../../../_access';
 
 export async function DELETE(
   request: NextRequest,
@@ -51,6 +52,9 @@ export async function DELETE(
     if (!membership.ok) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+
+    const denied = await requireInitiativeManager(wsId, user);
+    if (denied) return denied;
 
     const sbAdmin = await createAdminClient();
 

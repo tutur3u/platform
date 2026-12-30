@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Loader2 } from '@tuturuuu/icons';
 import { hasAppBaseResolverFor } from '@tuturuuu/internal-api/client';
+import { checkWorkspacePermission } from '@tuturuuu/internal-api/settings';
 import {
   getWorkspaceTaskBoard,
   listWorkspaceLabels,
@@ -285,10 +286,22 @@ export function TaskInitiativesSettings({ wsId }: { wsId: string }) {
       listWorkspaceTaskInitiatives(wsId, getBrowserInternalApiOptions()),
     enabled: !!wsId,
   });
+  const { data: canManage = false } = useQuery({
+    queryKey: ['workspace-permission', wsId, 'manage_projects'],
+    queryFn: async () =>
+      (await checkWorkspacePermission(wsId, 'manage_projects')).hasPermission,
+    enabled: !!wsId,
+  });
 
   if (isLoading) return <LoadingPanel />;
 
-  return <TaskInitiativesClient initialInitiatives={initiatives} wsId={wsId} />;
+  return (
+    <TaskInitiativesClient
+      canManage={canManage}
+      initialInitiatives={initiatives}
+      wsId={wsId}
+    />
+  );
 }
 
 export function TaskTemplatesSettings({ wsId }: { wsId: string }) {

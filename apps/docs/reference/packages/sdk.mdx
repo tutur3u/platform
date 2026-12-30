@@ -797,7 +797,9 @@ relationships, moves, and bulk task updates. Read-oriented groups list by
 default, so `ttr tasks` and `ttr workspaces` are equivalent to their explicit
 `list` forms. `ttr boards` shows active, unarchived boards by default; use
 `ttr boards --archived`, `ttr boards --deleted`, or `ttr boards --all` when an
-agent needs archived or deleted board inventory. Unscoped `ttr tasks` starts
+agent needs archived or deleted board inventory. `ttr boards delete <id>` moves a
+board to the trash; add `--permanent` to delete one that is already there, which
+takes `manage_projects` or being the board's creator. Unscoped `ttr tasks` starts
 from the personal workspace and lists personal tasks plus open tasks assigned to
 the user in other accessible workspaces; selecting a board/list or passing
 `--workspace` scopes the result back to that context. `ttr tasks` shows open
