@@ -170,6 +170,15 @@ test('merge group jobs stay on GitHub-hosted runners with read-only tokens', () 
       const where = `${file}:${id}`;
       for (const [scope, level] of Object.entries(job.permissions ?? {})) {
         if (level === 'write') {
+          // The cache Worker accepts an identity from this file only. The job
+          // names an environment that admits main alone and never runs here.
+          if (where === 'type-check.yaml:write-shared-cache') {
+            assert.equal(scope, 'id-token', where);
+            assert.match(job.if, /github\.event_name != 'merge_group'/);
+            assert.match(job.if, /github\.event_name == 'push'/);
+            assert.equal(job.environment, 'turbo-cache-main');
+            continue;
+          }
           assert.equal(scope, 'security-events', where);
           writers.push(where);
         } else assert.match(level, /^(read|none)$/, `${where} ${scope}`);

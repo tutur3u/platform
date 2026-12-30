@@ -95,7 +95,7 @@ async function prove() {
   // Repeat the original input. Any surviving entry would yield a false hit.
   write('input.txt', 'first');
   const { transfer } = require('./turbo-snapshot-transfer');
-  const { readBounded } = require('./turbo-snapshot-artifact');
+  const { readBounded } = require('./turbo-snapshot-store');
   const repo = 'tutur3u/platform';
   const event = { repository: { full_name: repo } };
   const request = {
@@ -119,7 +119,8 @@ async function prove() {
     SNAPSHOT_TRANSFER: 'enabled',
     SNAPSHOT_ACCESS_ID: 'fixture',
     SNAPSHOT_ACCESS_SECRET: 'fixture',
-    SNAPSHOT_WORKER_TOKEN: 'fixture',
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://run.actions.githubusercontent.com/',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture',
   };
   for (const [label, send] of [
     ['full budget', async () => new Response(null, { status: 404 })],

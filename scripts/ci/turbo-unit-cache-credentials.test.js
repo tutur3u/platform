@@ -4,6 +4,7 @@ const {
   cacheAction,
   cacheBindings,
 } = require('./turbo-unit-cache-test-helper');
+const { cachePermissions } = require('./snapshot-workflow-controls');
 
 function cacheInputs(t, github, jobId = 'test-shards') {
   const { steps } = cacheBindings(t, github, jobId);
@@ -52,7 +53,13 @@ test('only isolated main jobs can sign task snapshots', () => {
   ]) {
     const { jobs } = require('./workflow-yaml-test-helper').readWorkflow(file);
     for (const [id, job] of Object.entries(jobs)) {
-      if (!['publish-snapshots', 'mirror-snapshots'].includes(id)) {
+      if (
+        ![
+          'publish-snapshots',
+          'mirror-snapshots',
+          'write-shared-cache',
+        ].includes(id)
+      ) {
         assert.doesNotMatch(
           JSON.stringify(job),
           /secrets\.TURBO_|turbo-setup-cache/
@@ -61,7 +68,7 @@ test('only isolated main jobs can sign task snapshots', () => {
       }
       assert.equal(job.environment, 'turbo-cache-main');
       assert.equal(job['runs-on'], 'ubuntu-latest');
-      assert.deepEqual(job.permissions, { contents: 'read' });
+      assert.deepEqual(job.permissions, cachePermissions(file, id));
       for (const guard of [
         "github.event_name != 'merge_group'",
         "github.ref == 'refs/heads/main'",
@@ -77,6 +84,18 @@ test('only isolated main jobs can sign task snapshots', () => {
       );
       assert.equal(job.steps[0].with['persist-credentials'], false);
       assert.equal(job.steps[0].with.ref, '${{ github.sha }}');
+      if (id === 'write-shared-cache') {
+        assert.equal(file, 'type-check.yaml');
+        assert.doesNotMatch(JSON.stringify(job), /SIGNING_KEY|WORKER_TOKEN/);
+        const holders = job.steps.filter((s) =>
+          JSON.stringify(s).includes('secrets.')
+        );
+        assert.deepEqual(
+          holders.map((s) => s.id),
+          ['write']
+        );
+        continue;
+      }
       if (id === 'mirror-snapshots') {
         assert.equal(job.needs, 'publish-snapshots');
         assert.match(job.if, /github\.event_name == 'push'/);
@@ -113,6 +132,7 @@ test('the Type Check pilot cannot enable other jobs or feed release evidence', (
     TURBO_SNAPSHOT_PUBLIC_KEY: 'stale',
     TURBO_SNAPSHOT_TRANSFER: 'enabled',
     TURBO_SNAPSHOT_PROBE_RUN: '42',
+    TURBO_CACHE_WRITER: 'enabled',
   };
   for (const event_name of ['push', 'workflow_dispatch']) {
     const github = {
@@ -129,7 +149,10 @@ test('the Type Check pilot cannot enable other jobs or feed release evidence', (
       changes: { outputs: { code: 'true' } },
       affected: { outputs: { apps: '["web"]' } },
       'type-check': { result: 'success', outputs: { candidate: '1' } },
-      'publish-snapshots': { outputs: { signed: '1' } },
+      'publish-snapshots': {
+        result: 'success',
+        outputs: { signed: '1', results: 'a' },
+      },
     };
     for (const file of [
       'turbo-unit-tests.yaml',
@@ -146,7 +169,7 @@ test('the Type Check pilot cannot enable other jobs or feed release evidence', (
           assert.equal(
             Boolean(evaluateExpression(job.if, { github, vars, needs })),
             file === 'type-check.yaml' &&
-              id !== 'fetch-snapshots' &&
+              !['fetch-snapshots', 'write-shared-cache'].includes(id) &&
               event_name === 'push',
             file + ' ' + id
           );

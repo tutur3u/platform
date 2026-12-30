@@ -1,30 +1,37 @@
 import {
   checkUpload,
-  HASH,
-  MAX_BATCH_HASHES,
-  queryArtifacts,
-  readArtifact,
-  writeArtifact,
+  readSnapshot,
+  snapshotKey,
+  writeSnapshot,
 } from './artifacts';
-import { bearerDigest, findToken, timingSafeEqualHex } from './auth';
-import { isBudgetState, type OperationClass, admit as reserve } from './budget';
+import { bearerDigest, timingSafeEqualHex } from './auth';
+import type { OperationClass } from './budget';
+import { type CacheConfig, type Env, readConfig } from './config';
 import {
-  type CacheConfig,
-  type Env,
-  readConfig,
-  type TokenEntry,
-} from './config';
+  createKeySource,
+  type Family,
+  HOST,
+  identify,
+  isFamily,
+  type KeySource,
+} from './identity';
 
 export { TurboCacheBudget } from './budget-object';
 
-const ARTIFACT_PATH = /^\/v8\/artifacts\/([^/]+)$/;
-// Denials are memoized per isolate; every allowance is durably reserved in the DO.
+const SNAPSHOT_PATH = /^\/v1\/snapshots\/([a-z0-9-]{1,40})$/;
+// Budget denials are memoized per isolate; every allowance is durably reserved
+// in the Durable Object.
 const DENIAL_MEMO_MS = 60_000;
 
 export interface HandlerState {
   deniedUntil: Partial<Record<OperationClass, number>>;
   now: () => Date;
+  keys: KeySource;
 }
+
+type Admission =
+  | { allowed: true; runId: number; warning: boolean }
+  | { allowed: false; reason: string };
 
 function json(body: unknown, status = 200, extra?: Record<string, string>) {
   return Response.json(body, {
@@ -44,43 +51,48 @@ function budgetStub(env: Env) {
 async function admit(
   env: Env,
   state: HandlerState,
+  family: Family,
+  runId: number,
   operation: OperationClass,
-  count: number,
-  bytes: number,
-  slot?: string
-) {
+  bytes: number
+): Promise<Admission> {
   const now = state.now().getTime();
   if ((state.deniedUntil[operation] ?? 0) > now)
     return { allowed: false, reason: 'paused' };
+  let reason = 'budget_unavailable';
   try {
     const response = await budgetStub(env).fetch('https://budget/admit', {
       method: 'POST',
-      body: JSON.stringify({ operation, count, bytes, slot }),
+      body: JSON.stringify({
+        operation,
+        count: 1,
+        bytes,
+        family,
+        runId,
+      }),
     });
-    const result: unknown = await response.json().catch(() => null);
+    const result = (await response.json().catch(() => null)) as Record<
+      string,
+      unknown
+    > | null;
     if (
       response.ok &&
-      result &&
-      typeof result === 'object' &&
-      'allowed' in result &&
-      result.allowed === true
+      result?.allowed === true &&
+      Number.isSafeInteger(result.runId)
     )
-      return { allowed: true, reason: undefined };
-    state.deniedUntil[operation] = now + DENIAL_MEMO_MS;
-    return {
-      allowed: false,
-      reason:
-        result &&
-        typeof result === 'object' &&
-        'reason' in result &&
-        typeof result.reason === 'string'
-          ? result.reason
-          : 'budget_unavailable',
-    };
+      return {
+        allowed: true,
+        runId: result.runId as number,
+        warning: result.warning === true,
+      };
+    if (typeof result?.reason === 'string') reason = result.reason;
   } catch {
-    state.deniedUntil[operation] = now + DENIAL_MEMO_MS;
-    return { allowed: false, reason: 'budget_unavailable' };
+    // An unanswered reservation is never retried and never grants access.
   }
+  // These two describe the entry, not the budget: the next caller may differ.
+  if (reason !== 'not-newer' && reason !== 'empty')
+    state.deniedUntil[operation] = now + DENIAL_MEMO_MS;
+  return { allowed: false, reason };
 }
 
 async function handleAdmin(request: Request, env: Env, config: CacheConfig) {
@@ -105,185 +117,119 @@ async function handleAdmin(request: Request, env: Env, config: CacheConfig) {
   return error(404, 'not_found');
 }
 
-async function handleArtifacts(
+async function download(
+  env: Env,
+  config: CacheConfig,
+  state: HandlerState,
+  family: Family,
+  runId: number
+) {
+  const admission = await admit(env, state, family, runId, 'class-b', 0);
+  // A refused read is reported as a miss: the job then runs the tasks, which
+  // can only cost time, never return a stale result.
+  if (!admission.allowed)
+    return error(404, 'not_found', {
+      'x-turbo-cache-denied': admission.reason,
+    });
+  const found = await readSnapshot(
+    env.ARTIFACTS,
+    snapshotKey(family, admission.runId),
+    admission.runId,
+    config,
+    state.now()
+  );
+  return found ?? error(404, 'not_found');
+}
+
+async function upload(
   request: Request,
   env: Env,
   config: CacheConfig,
-  token: TokenEntry,
   state: HandlerState,
-  slot?: string
+  family: Family,
+  runId: number
 ) {
-  const { pathname } = new URL(request.url);
-  const method = request.method;
-
-  if (pathname === '/v8/artifacts/status' && method === 'GET') {
-    const snapshot: unknown = await budgetStub(env)
-      .fetch(`https://budget/state?status&reads=${token.read.length}`)
-      .then((response) => (response.ok ? response.json() : null))
-      .catch(() => null);
-    const now = state.now();
-    const paused =
-      !isBudgetState(snapshot, now) ||
-      !reserve(
-        snapshot,
-        {
-          operation: 'class-b',
-          count: token.read.length,
-          bytes: 0,
-        },
-        config.budget,
-        now
-      ).allowed;
-    return json({ status: paused ? 'paused' : 'enabled' });
-  }
-
-  if (pathname === '/v8/artifacts/events' && method === 'POST') {
-    // Usage analytics are accepted and discarded; they cost no storage ops.
-    return json({});
-  }
-
-  if (pathname === '/v8/artifacts' && method === 'POST') {
-    const body = (await request.json().catch(() => null)) as {
-      hashes?: unknown;
-    } | null;
-    const hashes = body?.hashes;
-    if (
-      !Array.isArray(hashes) ||
-      hashes.length < 1 ||
-      hashes.length > MAX_BATCH_HASHES ||
-      !hashes.every((hash) => typeof hash === 'string' && HASH.test(hash))
-    )
-      return error(400, 'invalid_hashes');
-    const admission = await admit(
-      env,
-      state,
-      'class-b',
-      hashes.length * token.read.length,
-      0
+  if (config.mode !== 'read-write') return error(403, 'read_only');
+  const checked = checkUpload(request, config);
+  if (!checked.ok) return error(checked.status, checked.error);
+  const admission = await admit(
+    env,
+    state,
+    family,
+    runId,
+    'class-a',
+    checked.length
+  );
+  if (!admission.allowed)
+    return error(
+      admission.reason === 'not-newer' ? 409 : 503,
+      admission.reason === 'not-newer' ? 'not_newer' : 'cache_paused',
+      { 'x-turbo-cache-denied': admission.reason }
     );
-    if (!admission.allowed) return error(503, 'cache_paused');
-    return json(
-      await queryArtifacts(env.ARTIFACTS, token, hashes, config, state.now())
-    );
-  }
-
-  const match = ARTIFACT_PATH.exec(pathname);
-  if (!match) return error(404, 'not_found');
-  const hash = match[1];
-  if (!HASH.test(hash)) return error(400, 'invalid_hash');
-
-  if (method === 'GET' || method === 'HEAD') {
-    const admission = await admit(
-      env,
-      state,
-      'class-b',
-      token.read.length,
-      0,
-      slot
-    );
-    // A denied read is reported as a miss: Turbo then runs the task, which
-    // can only cost time, never return a stale result.
-    if (!admission.allowed)
-      return error(404, 'not_found', {
-        'x-turbo-cache-denied': admission.reason ?? 'paused',
-      });
-    const found = await readArtifact(
-      env.ARTIFACTS,
-      token,
-      hash,
-      config,
-      state.now(),
-      method
-    );
-    return found ?? error(404, 'not_found');
-  }
-
-  if (method === 'PUT') {
-    if (config.mode !== 'read-write' || !token.write)
-      return error(403, 'read_only');
-    const upload = checkUpload(request, config);
-    if (!upload.ok) return error(upload.status, upload.error);
-    const admission = await admit(
-      env,
-      state,
-      'class-a',
-      1,
-      upload.length,
-      slot
-    );
-    if (!admission.allowed)
-      return error(503, 'cache_paused', {
-        'x-turbo-cache-denied': admission.reason ?? 'paused',
-      });
-    const stored = await writeArtifact(
-      env.ARTIFACTS,
-      { ...token, write: token.write },
-      hash,
-      request,
-      upload
-    );
-    if (!stored) return error(500, 'write_failed');
-    return json({ urls: [`${token.write}/${hash}`] }, 202);
-  }
-
-  return error(405, 'method_not_allowed');
+  const stored = await writeSnapshot(
+    env.ARTIFACTS,
+    snapshotKey(family, runId),
+    request,
+    checked.tag
+  );
+  if (!stored) return error(409, 'already_exists');
+  const published = await budgetStub(env).fetch('https://budget/publish', {
+    method: 'POST',
+    body: JSON.stringify({ family, runId }),
+  });
+  if (!published.ok) return error(503, 'not_published');
+  if (admission.warning)
+    console.warn('Turbo cache spending estimate reached its warning level');
+  return json(
+    { stored: true },
+    201,
+    admission.warning ? { 'x-turbo-cache-spend': 'warning' } : undefined
+  );
 }
 
 export function createHandler(
-  state: HandlerState = { deniedUntil: {}, now: () => new Date() }
+  state: HandlerState = {
+    deniedUntil: {},
+    now: () => new Date(),
+    keys: createKeySource(),
+  }
 ) {
   return async function handle(request: Request, env: Env): Promise<Response> {
     const config = readConfig(env);
-    const { pathname } = new URL(request.url);
+    const { hostname, pathname } = new URL(request.url);
 
-    const pilot =
-      config.tokens.some((t) => t.id.startsWith('pilot-')) ||
-      new URL(request.url).hostname === 'cache.tuturuuu.com';
-    if (pilot && pathname.startsWith('/admin/')) return error(404, 'not_found');
-    if (pathname.startsWith('/admin/'))
-      return handleAdmin(request, env, config);
-    if (!pathname.startsWith('/v8/artifacts')) return error(404, 'not_found');
+    // Operator routes never answer on the public address.
+    if (hostname !== HOST)
+      return pathname.startsWith('/admin/')
+        ? handleAdmin(request, env, config)
+        : error(404, 'not_found');
+
+    const family = SNAPSHOT_PATH.exec(pathname)?.[1];
+    if (!isFamily(family)) return error(404, 'not_found');
     // Default-safe stop: an unset or unknown mode serves nothing and touches
     // no billable storage.
-    if (config.mode === 'off') {
-      if (pathname === '/v8/artifacts/status')
-        return json({ status: 'disabled' });
-      return error(503, 'cache_disabled');
-    }
+    if (config.mode === 'off') return error(503, 'cache_disabled');
+    if (request.method !== 'GET' && request.method !== 'PUT')
+      return error(405, 'method_not_allowed');
 
-    const token = findToken(
-      await bearerDigest(request.headers.get('authorization')),
-      config.tokens
+    const runId = await identify(
+      request.headers.get('authorization'),
+      family,
+      state.keys,
+      state.now()
     );
-    if (!token) return error(401, 'unauthorized');
-
-    let slot: string | undefined;
-    if (pilot) {
-      const start = /^pilot-([0-9]{10})$/.exec(token.id);
-      const elapsed = state.now().getTime() - Number(start?.[1]) * 1000;
-      const number = request.headers.get('x-snapshot-slot') ?? '';
-      if (
-        !start ||
-        !(elapsed >= 0 && elapsed < 86400000) ||
-        config.tokens.length !== 1 ||
-        token.read.length !== 1 ||
-        token.read[0] !== 'pilot' ||
-        token.write !== 'pilot' ||
-        !/^(?:[0-9]|[1-4][0-9])$/.test(number) ||
-        !['GET', 'PUT'].includes(request.method) ||
-        request.url !==
-          'https://cache.tuturuuu.com/v8/artifacts/7b15ce9feebc1a92062a1f8c7c2bc23ff1af9f5abd1f5c3c28a188376c39751d'
-      )
-        return error(403, 'outside_window');
-      slot = number;
-    }
+    if (runId === null) return error(401, 'unauthorized');
 
     if (env.REQUEST_LIMITER) {
-      const { success } = await env.REQUEST_LIMITER.limit({ key: token.id });
+      const { success } = await env.REQUEST_LIMITER.limit({
+        key: String(runId),
+      });
       if (!success) return error(429, 'rate_limited', { 'Retry-After': '10' });
     }
 
-    return handleArtifacts(request, env, config, token, state, slot);
+    return request.method === 'PUT'
+      ? upload(request, env, config, state, family, runId)
+      : download(env, config, state, family, runId);
   };
 }
 

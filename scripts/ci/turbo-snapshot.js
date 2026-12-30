@@ -121,6 +121,7 @@ function pack({
   inherited = new Set(),
   limit = budget(scope),
   code,
+  origin,
   tasks,
   now = Date.now(),
 }) {
@@ -179,6 +180,8 @@ function pack({
     family,
     code,
     expires: now + lifetimeMs,
+    // Names the main run, so that a store cannot pass one off as another.
+    ...(origin && { run: origin.run, commit: origin.commit }),
     files,
     ...(tasks && { tasks: records }),
   });
@@ -454,6 +457,7 @@ function run(env, strictDigests) {
           scope,
           key: env.SNAPSHOT_SIGNING_KEY,
           code: codeDigest(),
+          origin: { run: Number(env.GITHUB_RUN_ID), commit: env.GITHUB_SHA },
         })
       )
         return;

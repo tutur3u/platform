@@ -14,7 +14,7 @@ export default defineConfig({
     entrypoint: 'src/worker.ts',
     workersDev: false,
     domains: ['cache.tuturuuu.com'],
-    limits: { cpuMs: 50, subrequests: 208 },
+    limits: { cpuMs: 50, subrequests: 8 },
     observability: { enabled: true, headSamplingRate: 0.01 },
     exports: {
       TurboCacheBudget: exports.durableObject({ storage: 'sqlite' }),
@@ -25,23 +25,22 @@ export default defineConfig({
         worker: 'tuturuuu-turbo-cache',
         exportName: 'TurboCacheBudget',
       }),
-      // 600 requests per token per 10 s: ingress smoothing only. The
-      // DO transactions bound admissions; denied ingress still costs DO reads.
+      // Ten verified requests per workflow run in ten seconds. The Durable
+      // Object bounds admissions. Refused callers never reach it.
       REQUEST_LIMITER: bindings.rateLimit({
         namespace: '4207',
-        simple: { limit: 600, period: 10 },
+        simple: { limit: 10, period: 10 },
       }),
-      // The monthly operation allowance and daily byte limits apply to R2.
-      // Access and the host firewall must be active before attaching the domain.
+      // Access must protect cache.tuturuuu.com before it is attached.
       TURBO_CACHE_MODE: bindings.text(mode),
-      TURBO_CACHE_REQUIRE_SIGNATURE: bindings.text('true'),
-      TURBO_CACHE_TTL_DAYS: bindings.text('7'),
+      TURBO_CACHE_TTL_DAYS: bindings.text('2'),
       TURBO_CACHE_MAX_ARTIFACT_BYTES: bindings.text('104857600'),
-      TURBO_CACHE_DAILY_CLASS_A: bindings.text('20000'),
-      TURBO_CACHE_DAILY_CLASS_B: bindings.text('200000'),
+      TURBO_CACHE_DAILY_CLASS_A: bindings.text('200'),
+      TURBO_CACHE_DAILY_CLASS_B: bindings.text('2000'),
       TURBO_CACHE_DAILY_WRITE_BYTES: bindings.text('2147483648'),
-      TURBO_CACHE_MONTHLY_CLASS_A_FENCE: bindings.text('600000'),
-      TURBO_CACHE_TOKENS: bindings.secret(),
+      TURBO_CACHE_MONTHLY_CLASS_A_FENCE: bindings.text('6000'),
+      TURBO_CACHE_WARN_CENTS: bindings.text('1000'),
+      TURBO_CACHE_STOP_CENTS: bindings.text('1500'),
       TURBO_CACHE_ADMIN_TOKEN_SHA256: bindings.secret(),
     },
   },

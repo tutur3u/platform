@@ -1,4 +1,3 @@
-import { reservePilot } from './pilot-budget';
 import { sha256Hex } from './auth';
 import {
   admit,
@@ -10,6 +9,9 @@ import {
   trip,
 } from './budget';
 import { type Env, readConfig } from './config';
+import { canReserve, publishEntry, readEntry, reserveEntry } from './entries';
+import { isFamily } from './identity';
+import { costNanos, reaches, readSpend, SPEND_KEY } from './spend';
 
 export const BUDGET_STORAGE_KEY = 'budget-v2';
 // The R2 record kept by the pre-Durable-Object budget. Read once on init.
@@ -123,69 +125,77 @@ export class TurboCacheBudget {
 
   async fetch(request: Request): Promise<Response> {
     try {
-      const { pathname, searchParams } = new URL(request.url);
+      const { pathname } = new URL(request.url);
 
       if (request.method === 'POST' && pathname === '/admit') {
         const body: unknown = await request.json().catch(() => null);
         if (!isAdmissionRequest(body)) return json({ error: 'invalid' }, 400);
-        const slot: unknown = Reflect.get(body, 'slot');
+        const family: unknown = Reflect.get(body, 'family');
+        const runId: unknown = Reflect.get(body, 'runId');
+        const write = body.operation === 'class-a';
         if (
-          slot !== undefined &&
-          (typeof slot !== 'string' ||
-            !/^(?:[0-9]|[1-4][0-9])$/.test(slot) ||
-            body.count !== 1)
+          !isFamily(family) ||
+          body.count !== 1 ||
+          !Number.isSafeInteger(runId) ||
+          (runId as number) < 1 ||
+          (write ? body.bytes < 1 : body.bytes !== 0)
         )
           return json({ error: 'invalid' }, 400);
-        // A single pilot, never reset on restart, credential rotation or month rollover.
-        const marker =
-          slot === undefined ? null : 'pilot-v1-' + body.operation + '-' + slot;
+        const config = readConfig(this.env);
         return await this.state.storage.transaction(async (txn) => {
           const current = await txn.get<BudgetState>(BUDGET_STORAGE_KEY);
           if (current === undefined)
             return json({ allowed: false, reason: 'budget_unavailable' }, 503);
-          if (marker) {
-            const now = this.clock();
-            const state = rollState(current, now);
-            if (state.fence.tripped)
-              return json({ allowed: false, reason: 'fenced' });
-            const duplicate = (await txn.get(marker)) !== undefined;
-            // Count retries before returning the duplicate verdict, without
-            // charging another storage write for an already reserved slot.
-            if (
-              !(await reservePilot(
-                txn,
-                !duplicate && body.operation === 'class-a',
-                duplicate ? 0 : body.bytes
-              ))
-            ) {
-              await txn.put(
-                BUDGET_STORAGE_KEY,
-                trip(state, 'pilot-budget', now)
-              );
-              return json({ allowed: false, reason: 'fenced' });
-            }
-            if (duplicate) return json({ allowed: false, reason: 'duplicate' });
+          const now = this.clock();
+          const result = admit(current, body, config.budget, now);
+          if (!result.allowed)
+            return json({ allowed: false, reason: result.reason });
+          // A repeated or outdated write and a read without an entry cost no
+          // R2 operation, so they are answered without a charge.
+          const entry = await readEntry(txn, family);
+          if (write && !canReserve(entry, runId as number))
+            return json({ allowed: false, reason: 'not-newer' });
+          if (!write && !entry?.latest)
+            return json({ allowed: false, reason: 'empty' });
+
+          const month = result.state.month;
+          const used = (await monthlyUsage(txn, current, month)) + body.count;
+          if (used > MONTHLY_OPERATIONS)
+            return json({ allowed: false, reason: 'monthly-operations' });
+          const spend = await readSpend(txn, month);
+          const next = {
+            month,
+            nanos:
+              spend.nanos + costNanos(body.operation, body.count, body.bytes),
+          };
+          if (reaches(next, config.stopCents)) {
+            await txn.put(
+              BUDGET_STORAGE_KEY,
+              trip(rollState(current, now), 'monthly-spend', now)
+            );
+            return json({ allowed: false, reason: 'fenced' });
           }
-          const result = admit(
-            current,
-            body,
-            readConfig(this.env).budget,
-            this.clock()
-          );
-          if (result.allowed) {
-            // Keep the existing budget and operator approvals intact. Count
-            // batch members, including each scope checked, before R2 access.
-            const month = result.state.month;
-            const used = await monthlyUsage(txn, current, month);
-            const count = used + body.count;
-            if (count > MONTHLY_OPERATIONS)
-              return json({ allowed: false, reason: 'monthly-operations' });
-            if (marker) await txn.put(marker, true);
-            await txn.put(MONTHLY_KEY, { month, count });
-            await txn.put(BUDGET_STORAGE_KEY, result.state);
-          }
-          return json({ allowed: result.allowed, reason: result.reason });
+          if (write) await reserveEntry(txn, family, entry, runId as number);
+          await txn.put(SPEND_KEY, next);
+          await txn.put(MONTHLY_KEY, { month, count: used });
+          await txn.put(BUDGET_STORAGE_KEY, result.state);
+          return json({
+            allowed: true,
+            runId: write ? runId : entry?.latest,
+            warning: reaches(next, config.warnCents),
+          });
         });
+      }
+
+      if (request.method === 'POST' && pathname === '/publish') {
+        const body: unknown = await request.json().catch(() => null);
+        const family: unknown = body && Reflect.get(body as object, 'family');
+        const runId: unknown = body && Reflect.get(body as object, 'runId');
+        if (!isFamily(family) || !Number.isSafeInteger(runId))
+          return json({ error: 'invalid' }, 400);
+        return await this.state.storage.transaction(async (txn) =>
+          json({ published: await publishEntry(txn, family, runId as number) })
+        );
       }
 
       // Create-if-absent. The new record keeps every legacy charge plus the
@@ -248,11 +258,18 @@ export class TurboCacheBudget {
             );
             if (expected !== digest)
               return json({ error: 'snapshot_mismatch' }, 409);
+            const config = readConfig(this.env);
+            // A spending stop outlives its month: it still needs this
+            // approval, and it cannot be lifted in the month that caused it.
             if (
               !current.fence.tripped ||
-              current.fence.reason !== 'operator' ||
-              current.monthlyClassA >=
-                readConfig(this.env).budget.monthlyClassAFence
+              !['operator', 'monthly-spend'].includes(
+                current.fence.reason ?? ''
+              ) ||
+              (current.fence.reason === 'monthly-spend' &&
+                current.fence.at?.slice(0, 7) === current.month) ||
+              reaches(await readSpend(txn, current.month), config.stopCents) ||
+              current.monthlyClassA >= config.budget.monthlyClassAFence
             )
               return json({ error: 'not_resumable' }, 409);
             await txn.put(RESUMES_KEY, resumes + 1);
@@ -273,18 +290,6 @@ export class TurboCacheBudget {
           if (stored === undefined)
             return json({ error: 'budget_unavailable' }, 503);
           const current = rollState(stored, this.clock());
-          if (searchParams.has('status')) {
-            const count = Number(searchParams.get('reads') ?? '1');
-            if (
-              !Number.isSafeInteger(count) ||
-              count < 1 ||
-              count > 4 ||
-              (await monthlyUsage(txn, stored, current.month)) + count >
-                MONTHLY_OPERATIONS
-            )
-              return json({ error: 'paused' }, 503);
-            return json(current);
-          }
           const snapshot = await snapshotFor(txn, stored, current.day);
           return json(current, 200, snapshot.digest);
         });
