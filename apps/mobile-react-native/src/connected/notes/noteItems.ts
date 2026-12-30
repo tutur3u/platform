@@ -1,13 +1,9 @@
 import type { Note } from '../../data/notes-api';
-import type {
-  DocumentStoredContent,
-  TipTapNode,
-} from '../../features/documents/editTypes';
-import { parseStoredNote } from '../../features/notes/noteModel';
-import { childrenOf } from '../../features/notes/NoteFormattedText';
+import type { TipTapNode } from '../../features/documents/editTypes';
+import { childrenOf, wordsOf } from '../../features/notes/noteText';
 import type { NoteReading } from '../../features/notes/NoteReadScreen';
 import type { NoteAgeBucket, NoteSummary } from '../../features/notes/types';
-import type { Locale } from '../../l10n';
+import { getMessages, type Locale } from '../../l10n';
 import { getZonedParts, parseTimestamp } from '../../logic/shared/zonedTime';
 
 export interface NoteClock {
@@ -24,7 +20,7 @@ export function toNoteSummary(
   locale: Locale
 ): NoteSummary {
   const { id, title, archived, locked } = note;
-  const text = wordsOf(note);
+  const text = textOf(note, locale);
   return {
     id,
     title,
@@ -61,10 +57,10 @@ export function toNoteReading({ content, locked }: Note): NoteReading {
   return { kind: 'blocks', blocks: blank ? [] : blocks };
 }
 
-const wordsOf = ({ content }: Note): string =>
+const textOf = ({ content }: Note, locale: Locale): string =>
   content
-    ? parseStoredNote(content as DocumentStoredContent)
-        .plainText.replace(/\s+/g, ' ')
+    ? wordsOf(content as unknown as TipTapNode, getMessages(locale), false)
+        .replace(/\s+/g, ' ')
         .trim()
     : '';
 

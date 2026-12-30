@@ -69,6 +69,7 @@ test('shows tables, mentions and line breaks', async () => {
       node('tableRow', [node('tableCell', [paragraph('Monday')])]),
     ]),
     node('paragraph', [
+      text('See '),
       node('mention', [], { displayName: 'Fix it', entityType: 'task' }),
       node('hardBreak'),
       text('below'),
@@ -76,18 +77,24 @@ test('shows tables, mentions and line breaks', async () => {
   );
   expect(screen.getByText('Day')).toBeTruthy();
   expect(screen.getByText('Monday')).toBeTruthy();
-  expect(screen.getByText('#Fix it\nbelow')).toBeTruthy();
+  expect(screen.getByText('See #Fix it\nbelow')).toBeTruthy();
 });
 
 test('never leaves something out silently', async () => {
   await show(
     node('image', [], { src: 'https://example.test/a.png' }),
+    node('image', [], { alt: 'A chart' }),
+    node('paragraph', [node('mention', [], { entityType: 'task' })]),
     node('youtube', [], { src: 'https://example.test/v' }),
     node('chart'),
     node('callout', [paragraph('Inside a box')]),
     node('details', [text('Bare words')])
   );
   expect(screen.getByText('Image, not shown in this app')).toBeTruthy();
+  expect(
+    screen.getByText('Image, not shown in this app: A chart')
+  ).toBeTruthy();
+  expect(screen.getByText('#Unknown')).toBeTruthy();
   expect(screen.getByText('Video, not shown in this app')).toBeTruthy();
   expect(screen.getByText('Not shown in this app')).toBeTruthy();
   expect(screen.getByText('Inside a box')).toBeTruthy();
@@ -95,7 +102,10 @@ test('never leaves something out silently', async () => {
 });
 
 test('shows what is nested very deeply, and survives broken parts', async () => {
-  let deep: object = paragraph('At the bottom');
+  let deep: object = node('listItem', [
+    paragraph('At the bottom'),
+    node('image'),
+  ]);
   for (let level = 0; level < 500; level += 1) {
     deep = node('blockquote', [deep]);
   }
@@ -105,5 +115,33 @@ test('shows what is nested very deeply, and survives broken parts', async () => 
     { type: 'heading', content: [null, 7, { text: 'no type' }] },
     { type: 'bulletList', content: [{ type: 'listItem' }] }
   );
-  expect(screen.getByText('At the bottom')).toBeTruthy();
+  expect(
+    screen.getByText('At the bottom [Image, not shown in this app]')
+  ).toBeTruthy();
+});
+
+test('looks like a link only where one opens', async () => {
+  const link = (href: string) => ({ type: 'link', attrs: { href } });
+  await show(
+    node('paragraph', [
+      text('Page', link('https://example.test/a')),
+      text('Mail', link('mailto:a@example.test')),
+      text('Long', link(`https://example.test/${'a'.repeat(3000)}`)),
+      text('Plain'),
+    ])
+  );
+  expect(styleOf('Page').textDecorationLine).toBe('underline');
+  for (const words of ['Mail', 'Long']) {
+    expect(styleOf(words)).toEqual(styleOf('Plain'));
+  }
+});
+
+test("another note's title is not shown", async () => {
+  await show(
+    node('paragraph', [
+      node('mention', [], { displayName: 'Its title', entityType: 'note' }),
+    ])
+  );
+  expect(screen.getByText('Linked note')).toBeTruthy();
+  expect(screen.queryByText(/Its title/)).toBeNull();
 });

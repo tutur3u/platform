@@ -2,7 +2,7 @@ import { NotesApi } from '../src/data/notes-api';
 import { WorkspaceRequests } from '../src/data/workspace-requests';
 import { NotesController } from '../src/state/notes-controller';
 import { json } from './fakes';
-import { NotesServer, OTHER, WS } from './notes-server';
+import { doc, node, NotesServer, OTHER, paragraph, WS } from './notes-server';
 
 function open(server: NotesServer) {
   const access = server.access();
@@ -104,6 +104,22 @@ test('is fresh for a minute after a load, and not after a failed one', async () 
   await notes.refresh();
   expect(notes.isFresh()).toBe(false);
   now.mockRestore();
+});
+
+test('a note nested too deeply to work with is still in the list', async () => {
+  let content: object = paragraph('Deep');
+  for (let level = 0; level < 200; level += 1) {
+    content = node('blockquote', [content]);
+  }
+  const server = new NotesServer();
+  server.note('a', { content: doc(content) });
+  server.note('b');
+  const notes = open(server);
+  await notes.refresh();
+  expect(notes.getSnapshot().notes).toMatchObject([
+    { id: 'a', content: null },
+    { id: 'b' },
+  ]);
 });
 
 test('one half that fails leaves what was there', async () => {

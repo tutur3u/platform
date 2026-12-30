@@ -76,10 +76,32 @@ function parseNote(row: JsonRecord): Note | null {
   };
 }
 
+/** A list inside a list counts four times: two nodes with their contents. */
+const DEEPEST = 200;
+
+/** Far deeper than anyone writes, and more than the app can work with. */
+function isTooDeep(content: NoteContent): boolean {
+  let level: unknown[] = [content];
+  for (let depth = 0; level.length > 0; depth += 1) {
+    if (depth > DEEPEST) return true;
+    const next: unknown[] = [];
+    for (const value of level) {
+      if (typeof value !== 'object' || value === null) continue;
+      for (const inside of Object.values(value)) {
+        if (typeof inside === 'object') next.push(inside);
+      }
+    }
+    level = next;
+  }
+  return false;
+}
+
 function documentOf(content: unknown): NoteContent | null {
   // A note nobody has written in yet.
   if (content === null || content === undefined) {
     return { type: 'doc', content: [] };
   }
-  return isRecord(content) && content.type === 'doc' ? content : null;
+  return isRecord(content) && content.type === 'doc' && !isTooDeep(content)
+    ? content
+    : null;
 }

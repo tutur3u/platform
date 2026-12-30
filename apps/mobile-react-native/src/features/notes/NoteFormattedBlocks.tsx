@@ -4,13 +4,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { getMessages, type Locale } from '../../l10n';
 import { type IconName, Text, type TextProps, useTheme } from '../../ui';
 import type { TipTapNode } from '../documents/editTypes';
-import {
-  attrOf,
-  childrenOf,
-  MONO_FONT,
-  NoteFormattedText,
-  plainText,
-} from './NoteFormattedText';
+import { MONO_FONT, NoteFormattedText } from './NoteFormattedText';
+import { attrOf, childrenOf, missingText, wordsOf } from './noteText';
 
 /** Deeper lists and quotes are shown as their words alone. */
 const DEEPEST = 12;
@@ -54,7 +49,8 @@ export function NoteFormattedBlock({
       depth={depth + 1}
     />
   );
-  if (depth > DEEPEST) return <Text variant="body">{plainText(node)}</Text>;
+  if (depth > DEEPEST)
+    return <Text variant="body">{wordsOf(node, m).trim()}</Text>;
 
   switch (node.type) {
     case 'paragraph':
@@ -156,15 +152,13 @@ export function NoteFormattedBlock({
         </ScrollView>
       );
     case 'image':
-    case 'imageResize': {
-      const alt = attrOf(node, 'alt');
+    case 'imageResize':
       return (
         <Missing
           icon="image-outline"
-          text={typeof alt === 'string' && alt ? alt : m.noteImage}
+          text={missingText(node, m) ?? m.noteImage}
         />
       );
-    }
     case 'video':
     case 'youtube':
       return <Missing icon="videocam-outline" text={m.noteVideo} />;

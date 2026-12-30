@@ -11,4 +11,7 @@ export const viConnectedNotes = {
   noteItemStarted: 'Đang làm',
   noteItemOpen: 'Chưa xong',
   noteLinkFailed: 'Không mở được liên kết này.',
+  noteLinked: 'Ghi chú được liên kết',
+  noteUnknownName: 'Không rõ',
+  noteImageNamed: 'Hình ảnh, không hiển thị trong ứng dụng này: {alt}',
 } as const;

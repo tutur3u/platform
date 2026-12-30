@@ -11,4 +11,7 @@ export const enConnectedNotes = {
   noteItemStarted: 'Started',
   noteItemOpen: 'Not done',
   noteLinkFailed: "This link couldn't be opened.",
+  noteLinked: 'Linked note',
+  noteUnknownName: 'Unknown',
+  noteImageNamed: 'Image, not shown in this app: {alt}',
 } as const;

@@ -11,47 +11,15 @@ import {
 } from '../../ui';
 import { isPlainObject } from '../documents/documentEditability';
 import type { TipTapNode } from '../documents/editTypes';
+import { attrOf, wordsOf } from './noteText';
 
 export const MONO_FONT = Platform.select({
   ios: 'Menlo',
   default: 'monospace',
 });
 
-export const childrenOf = (node: TipTapNode): readonly TipTapNode[] =>
-  Array.isArray(node.content)
-    ? node.content.filter(
-        (child): child is TipTapNode =>
-          isPlainObject(child) && typeof child.type === 'string'
-      )
-    : [];
-
-export const attrOf = (node: TipTapNode, name: string): unknown =>
-  isPlainObject(node.attrs) ? node.attrs[name] : undefined;
-
-/** The words of a node, for a screen reader or where nothing else fits. */
-export function plainText(node: TipTapNode): string {
-  if (node.type === 'text')
-    return typeof node.text === 'string' ? node.text : '';
-  if (node.type === 'hardBreak') return '\n';
-  if (node.type === 'mention') return mentionText(node);
-  // An open list instead of recursion: a note can be nested as deep as it likes.
-  const parts: string[] = [];
-  const open = [...childrenOf(node)].reverse();
-  for (let next = open.pop(); next; next = open.pop()) {
-    const children = childrenOf(next);
-    if (children.length > 0) {
-      parts.push(' ');
-      open.push(...[...children].reverse());
-    } else parts.push(plainText({ ...next, content: undefined }));
-  }
-  return parts.join('').replace(/ {2,}/g, ' ').trim();
-}
-
-function mentionText(node: TipTapNode): string {
-  const name = attrOf(node, 'displayName');
-  if (typeof name !== 'string' || !name) return '';
-  return `${attrOf(node, 'entityType') === 'task' ? '#' : '@'}${name}`;
-}
+/** Longer than any address a browser takes. */
+const MAX_LINK_LENGTH = 2048;
 
 export interface NoteFormattedTextProps extends TextProps {
   readonly nodes: readonly TipTapNode[];
@@ -80,23 +48,19 @@ export function NoteFormattedText({
               // oxlint-disable-next-line react/no-array-index-key
               key={index}
               {...text}
-              style={[text.style, markStyle(node, theme)]}
+              style={[text.style, markStyle(node, theme, url !== null)]}
               {...(url !== null && {
                 accessibilityRole: 'link',
                 onPress: () => onOpenLink(url),
               })}
             >
-              {plainText(node)}
+              {wordsOf(node, m)}
             </Text>
           );
         }
-        const words =
-          node.type === 'hardBreak' || node.type === 'mention'
-            ? plainText(node)
-            : plainText(node) || `[${m.noteNotShown}]`;
         return (
           // oxlint-disable-next-line react/no-array-index-key
-          <Fragment key={index}>{words}</Fragment>
+          <Fragment key={index}>{wordsOf(node, m)}</Fragment>
         );
       })}
     </Text>
@@ -114,10 +78,12 @@ const marksOf = (node: TipTapNode): readonly TipTapNode[] =>
 function linkOf(node: TipTapNode): string | null {
   const link = marksOf(node).find(({ type }) => type === 'link');
   const href = link && attrOf(link, 'href');
-  return typeof href === 'string' ? (parseHttpUrl(href)?.href ?? null) : null;
+  return typeof href === 'string' && href.length <= MAX_LINK_LENGTH
+    ? (parseHttpUrl(href)?.href ?? null)
+    : null;
 }
 
-function markStyle(node: TipTapNode, theme: Theme): TextStyle {
+function markStyle(node: TipTapNode, theme: Theme, opens: boolean): TextStyle {
   const style: TextStyle = {};
   const lines = new Set<'underline' | 'line-through'>();
   for (const mark of marksOf(node)) {
@@ -154,6 +120,7 @@ function markStyle(node: TipTapNode, theme: Theme): TextStyle {
         break;
       }
       case 'link':
+        if (!opens) break;
         style.color = theme.colors.primary;
         lines.add('underline');
         break;
