@@ -1,3 +1,4 @@
+import { calendarStatus } from '../src/connected/calendar/calendarView';
 import {
   CalendarController,
   calendarOf,
@@ -47,6 +48,12 @@ function open(server: CalendarServer, clock = { now: 0 }) {
       ({ event }) => event.id
     ).map(({ event }) => event.id);
   return { controller, ended, ids, seriesIds };
+}
+
+async function waitUntil(done: () => boolean) {
+  for (let turn = 0; turn < 100 && !done(); turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
 }
 
 const inDecember = eventRow(
@@ -205,6 +212,39 @@ test('lost rights take the events off the screen', async () => {
   server.rule = () => json({ error: 'x' }, 403);
   await controller.show([DEC, DEC], true);
   expect(ids()).toEqual([]);
+});
+
+test('the day and the month wait for the first answer about repeating events', async () => {
+  const server = new CalendarServer();
+  server.events = [inDecember];
+  const { controller } = open(server);
+  // Both views always have something to draw, so they ask with rows.
+  const status = () =>
+    calendarStatus(controller.getSnapshot(), [DEC, DEC], both, true, 'en');
+  const release = holdPart(server, 'series');
+  const reading = controller.show(both);
+  await waitUntil(() => statusOf(controller.getSnapshot().events, both).loaded);
+  expect(status().status).toBe('loading');
+  release();
+  await reading;
+  expect(status()).toMatchObject({ status: 'ready', banner: null });
+
+  const failing = new CalendarServer();
+  failing.events = [inDecember];
+  failing.rule = ({ part }) => (part === 'series' ? json({}, 503) : null);
+  const other = open(failing).controller;
+  const otherStatus = () =>
+    calendarStatus(other.getSnapshot(), [DEC, DEC], both, true, 'en');
+  await other.show(both);
+  const partly = {
+    status: 'ready',
+    banner: "Couldn't load recurring events.",
+  };
+  expect(otherStatus()).toMatchObject(partly);
+  // Asking again each minute does not hide what is there.
+  const again = other.show(both, true);
+  expect(otherStatus()).toMatchObject(partly);
+  await again;
 });
 
 test('too many repeating events for one answer are read month by month', async () => {

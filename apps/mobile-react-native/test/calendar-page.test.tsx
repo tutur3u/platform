@@ -260,6 +260,25 @@ test('without the repeating events nobody is told that nothing is planned', asyn
   expect(screen.queryByText('No upcoming events')).toBeNull();
 });
 
+test('single events are not shown as the whole plan', async () => {
+  const server = new CalendarServer();
+  server.events = [standup];
+  server.series = [
+    occurrenceRow('gym', '2026-12-30T10:00:00Z', '2026-12-30T11:00:00Z', {
+      title: 'Gym',
+    }),
+  ];
+  const release = holdPart(server, 'series');
+  await show(server);
+  await waitFor(() => expect(server.asked('events')).not.toHaveLength(0));
+  // Enough time for the answers that are not held.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(screen.queryByText('Standup')).toBeNull();
+  await act(async () => release());
+  expect(await screen.findByText('Gym')).toBeOnTheScreen();
+  expect(screen.getByText('Standup')).toBeOnTheScreen();
+});
+
 test('missing repeating events are said next to the others', async () => {
   const server = new CalendarServer();
   server.events = [standup];

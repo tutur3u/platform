@@ -140,8 +140,11 @@ export function calendarStatus(
         singleNeeded.failure && !singleNeeded.loading ? 'error' : 'loading',
     };
   }
-  if (!repeatingNeeded.loaded && !hasRows) {
-    return { ...result, status: repeatingNeeded.loading ? 'loading' : 'error' };
+  // Single events alone look like the whole plan. Next to a failure they are
+  // shown, because the banner says what is missing.
+  if (!repeatingNeeded.loaded && !(repeatingNeeded.failure && hasRows)) {
+    const failed = repeatingNeeded.failure && !repeatingNeeded.loading;
+    return { ...result, status: failed ? 'error' : 'loading' };
   }
   return {
     ...result,
