@@ -239,6 +239,9 @@ the final SHA. Each commit must identify one merged main PR. GitHub can
 return empty PR lists on queue runs. Starting at the last PR, match its
 queue ref against the verified parents in the remaining push range.
 Require one run per workflow with the landed tree and the same queue head.
+A PR queued twice on the same base has several runs with that tree. The runs
+on the landed commit itself then count, and an earlier attempt never replaces
+them. If no run has the landed commit, more than one match stays ambiguous.
 Trace its single-parent squashes back to the matched base, checking each
 PR number and tree in order. Repeat for any earlier groups in the push.
 Titles and ref names alone cannot establish a match.
