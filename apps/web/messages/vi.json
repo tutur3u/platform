@@ -7738,6 +7738,7 @@
       "lumen_tar": "Tệp TAR lưu từ Lumen trong Tuturuuu {version} có thể trống hoặc thiếu nội dung. Hãy giữ lại bản gốc.",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",
       "memories_read_only": "Bạn có thể đọc các ghi nhớ đã có nhưng chưa thể thêm, sửa hay xóa chúng.",
+      "native_ai_keys": "Bạn cũng chưa thể thêm, thay đổi hay gỡ khóa AI trong bản 1.1.0. Các khóa bạn đã lưu trong bản 1.0 vẫn nằm trên máy Mac của bạn. Nếu chưa có khóa đã lưu hoặc mô hình trên máy Mac, Trò chuyện chưa thể trả lời.",
       "native_details": "Bạn có thể trò chuyện và xem các dự án, bản ghi và ghi nhớ hiện có. Bạn chưa thể tạo, đổi tên hoặc xóa dự án, sửa bản ghi hoặc ghi nhớ, nhập hoặc xuất thư viện, thêm tệp làm nguồn, tạo bản sao lưu hoặc khôi phục thư viện từ bản sao lưu.",
       "native_gaps": "Nếu đang dùng bản 1.0.0, bạn có thể tiếp tục dùng bản này. Ứng dụng sẽ không tự động cập nhật lên 1.1.0.",
       "native_library": "Bạn cũng chưa thể quản lý tập dữ liệu hoặc hồ sơ, xem xét nội dung đã học, chạy Autopilot trong nền, dùng kỹ năng hoặc cài đặt mô hình cục bộ. Bạn không cần ứng dụng Lumen riêng. Dữ liệu từ ứng dụng đó sẽ không được tự động nhập.",

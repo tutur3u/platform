@@ -279,6 +279,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     'native_gaps',
     'native_research_export',
     'native_memories',
+    'native_ai_keys',
     'lumen_tar',
     'lumen_samples',
     'lumen_link',
@@ -469,11 +470,15 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         expect(note.textContent).not.toContain(
           version === '1.1.0' ? tar(version) : app.native_research_export
         );
-        if (version !== '1.1.0')
+        if (version !== '1.1.0') {
           expect(note.textContent).not.toContain(app.native_memories);
+          expect(note.textContent).not.toContain(app.native_ai_keys);
+        }
         for (const text of [
           tarWarning,
-          ...(version === '1.1.0' ? [app.native_memories] : []),
+          ...(version === '1.1.0'
+            ? [app.native_memories, app.native_ai_keys]
+            : []),
           app.native_gaps,
           app.native_details,
           app.native_library,
@@ -550,6 +555,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     );
     expect(main.textContent).not.toContain(app.native_research_export);
     expect(main.textContent).not.toContain(app.native_memories);
+    expect(main.textContent).not.toContain(app.native_ai_keys);
   });
 
   it('keeps the cautious TAR warning on a 1.0.3 offer', () => {

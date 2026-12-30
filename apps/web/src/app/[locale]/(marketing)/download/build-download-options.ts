@@ -254,7 +254,8 @@ export function buildDownloadOptions(
     if (system === 'macos' && item.version === '1.1.0') {
       important.push(
         t('new_desktop.native_research_export'),
-        t('new_desktop.native_memories')
+        t('new_desktop.native_memories'),
+        t('new_desktop.native_ai_keys')
       );
     } else if (limits.includes('lumen_tar')) {
       important.push(t('new_desktop.lumen_tar', { version: item.version }));
