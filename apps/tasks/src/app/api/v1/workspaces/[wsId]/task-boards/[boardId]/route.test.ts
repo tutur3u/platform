@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const requireBoardAccessMock = vi.fn();
+const getPermissionsMock = vi.fn();
 const sessionSupabase = { from: vi.fn() };
 const sessionUser = { id: 'user-1' };
 
@@ -39,6 +40,12 @@ vi.mock('@/lib/api-auth', () => ({
         params
       );
     },
+}));
+
+vi.mock('@tuturuuu/utils/workspace-helper', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getPermissions: (...args: Parameters<typeof getPermissionsMock>) =>
+    getPermissionsMock(...args),
 }));
 
 vi.mock('./lists/access', () => ({
@@ -243,6 +250,40 @@ describe('task board GET', () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([
+    ['the creator', 'user-1', false, 'member', '2026-12-01', true],
+    ['manage_projects', 'user-2', true, 'member', '2026-12-01', true],
+    ['another member', 'user-2', false, 'member', '2026-12-01', false],
+    ['a guest', 'user-1', true, 'guest', '2026-12-01', false],
+    ['a board in use', 'user-1', true, 'member', null, false],
+  ])(
+    'says who can delete a trashed board: %s',
+    async (_name, creator_id, permitted, mode, deleted_at, expected) => {
+      getPermissionsMock.mockResolvedValue({
+        containsPermission: (id: string) =>
+          permitted && id === 'manage_projects',
+      });
+      const query = mockBoardAccess(
+        vi.fn().mockResolvedValue({
+          data: { creator_id, deleted_at, id: BOARD_ID, task_lists: [] },
+          error: null,
+        })
+      );
+      requireBoardAccessMock.mockResolvedValue({
+        access: { mode, permission: 'edit' },
+        boardId: BOARD_ID,
+        sbAdmin: { from: vi.fn(() => query) },
+        wsId: 'ws-1',
+      });
+
+      const response = await GET(buildRequest(), routeContext());
+
+      expect((await response.json()).board.can_delete_permanently).toBe(
+        expected
+      );
+    }
+  );
 
   it('returns 500 when the query fails for an unrelated reason', async () => {
     const maybeSingle = vi.fn().mockResolvedValue({

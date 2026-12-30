@@ -12,6 +12,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { permanentlyDeleteBoard } from '../permanent-delete';
 
 interface Params {
   params: Promise<{
@@ -428,13 +429,33 @@ export async function handleBoardRouteDELETE(
   const sbAdmin =
     auth.sbAdmin ?? ((await createAdminClient()) as TypedSupabaseClient);
 
-  const { error } = await sbAdmin
-    .from('workspace_boards')
-    .delete()
-    .eq('id', parsedBoardId)
-    .eq('ws_id', wsId);
+  try {
+    const result = await permanentlyDeleteBoard({
+      boardId: parsedBoardId,
+      sbAdmin,
+      user,
+      wsId,
+    });
 
-  if (error) {
+    if (result === 'not_found') {
+      return NextResponse.json({ message: 'Board not found' }, { status: 404 });
+    }
+
+    if (result === 'forbidden') {
+      return NextResponse.json(
+        { message: "You don't have permission to perform this operation" },
+        { status: 403 }
+      );
+    }
+
+    if (result === 'not_in_trash') {
+      return NextResponse.json(
+        { message: 'Board must be moved to trash first' },
+        { status: 400 }
+      );
+    }
+  } catch (error) {
+    console.error('Error deleting workspace board:', error);
     return NextResponse.json(
       { message: 'Error deleting workspace board' },
       { status: 500 }

@@ -10,6 +10,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import { requireInitiativeManager } from '../_access';
 
 const initiativeStatusSchema = z.enum([
   'active',
@@ -64,6 +65,10 @@ export async function PUT(
     if (!membership.ok) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+
+    const denied = await requireInitiativeManager(wsId, user);
+    if (denied) return denied;
+
     const sbAdmin = await createAdminClient();
 
     const body = await request.json();
@@ -171,6 +176,9 @@ export async function DELETE(
     if (!membership.ok) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+
+    const denied = await requireInitiativeManager(wsId, user);
+    if (denied) return denied;
 
     const sbAdmin = await createAdminClient();
 

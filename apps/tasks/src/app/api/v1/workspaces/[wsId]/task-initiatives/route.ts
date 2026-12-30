@@ -12,6 +12,7 @@ import {
   resolveCoMemberDisplayNames,
   withCoMemberDisplayName,
 } from '@/lib/co-member-display-names';
+import { requireInitiativeManager } from './_access';
 
 const initiativeStatusSchema = z.enum([
   'active',
@@ -178,6 +179,9 @@ export const POST = withSessionAuth<{ wsId: string }>(
       if (!membership.ok) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
+
+      const denied = await requireInitiativeManager(wsId, user);
+      if (denied) return denied;
 
       const sbAdmin = await createAdminClient();
 

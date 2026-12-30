@@ -171,6 +171,37 @@ describe('BoardActions', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each(['menu', 'settings'] as const)(
+    'offers permanent deletion only to people who can do it (%s)',
+    (display) => {
+      const board = {
+        deleted_at: '2026-12-01T00:00:00.000Z',
+        id: 'board-1',
+        name: 'Roadmap',
+        ws_id: 'ws-1',
+      };
+      const name = 'ws-task-boards.row_actions.delete_forever';
+      const { rerender } = render(
+        <BoardActions board={board} display={display} />
+      );
+
+      expect(
+        screen.getByRole('button', {
+          name: 'ws-task-boards.row_actions.restore',
+        })
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+
+      rerender(
+        <BoardActions
+          board={{ ...board, can_delete_permanently: true }}
+          display={display}
+        />
+      );
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+  );
+
   it('leaves the current board after it is moved to trash', () => {
     const onBoardUnavailable = vi.fn();
     actionMocks.softDeleteBoard.mockImplementation(

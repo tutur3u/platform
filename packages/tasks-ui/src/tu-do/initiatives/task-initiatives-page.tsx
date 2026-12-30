@@ -130,7 +130,11 @@ export default async function TaskInitiativesPage({ params }: Props) {
           strategic outcomes.
         </p>
       </div>
-      <TaskInitiativesClient wsId={wsId} initialInitiatives={initiatives} />
+      <TaskInitiativesClient
+        canManage
+        wsId={wsId}
+        initialInitiatives={initiatives}
+      />
     </div>
   );
 }

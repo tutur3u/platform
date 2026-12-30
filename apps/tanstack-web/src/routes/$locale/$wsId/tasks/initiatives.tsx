@@ -67,6 +67,7 @@ function InitiativesRoutePage() {
         </p>
       </div>
       <TaskInitiativesClient
+        canManage
         wsId={workspace.workspaceId}
         initialInitiatives={[]}
       />

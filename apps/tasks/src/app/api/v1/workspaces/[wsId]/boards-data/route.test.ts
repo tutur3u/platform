@@ -171,6 +171,42 @@ describe('workspace boards-data route', () => {
     expect(boardsQuery.select).toHaveBeenCalledWith('*', { count: 'exact' });
   });
 
+  it('offers permanent deletion only for trashed boards of a member', async () => {
+    const boards = [
+      { deleted_at: '2026-05-01T00:00:00+00:00', id: BOARD_ID },
+      { deleted_at: null, id: 'active-board' },
+    ];
+    mocks.createAdminClient.mockResolvedValue({
+      from: vi.fn((table: string) =>
+        createQuery({
+          count: 2,
+          data: table === 'workspace_boards' ? boards : [],
+          error: null,
+        })
+      ),
+    });
+    mocks.summarizeTaskBoardGuestShares.mockReturnValue({
+      boardCount: 2,
+      boardIds: boards.map((board) => board.id),
+      highestPermission: 'edit',
+    });
+
+    for (const [ok, expected] of [
+      [true, [true, false]],
+      [false, [false, false]],
+    ] as const) {
+      mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok });
+
+      const response = await GET(buildRequest(), routeContext());
+      const body: { data: { can_delete_permanently: boolean }[] } =
+        await response.json();
+
+      expect(body.data.map((board) => board.can_delete_permanently)).toEqual(
+        expected
+      );
+    }
+  });
+
   it('keeps explicitly shared guest boards readable for non-members', async () => {
     const boardsQuery = createQuery({
       count: 1,

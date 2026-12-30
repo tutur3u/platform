@@ -22,7 +22,7 @@ export const MIRA_TOOL_DIRECTORY: Record<MiraToolName, string> = {
   list_boards: 'List all task boards in the workspace',
   create_board: 'Create a new task board',
   update_board: 'Update a task board name',
-  delete_board: 'Delete a task board',
+  delete_board: 'Move a task board to the trash',
   list_task_lists: 'List columns/lists within a board',
   create_task_list: 'Create a new list in a board',
   update_task_list: 'Update a task list',

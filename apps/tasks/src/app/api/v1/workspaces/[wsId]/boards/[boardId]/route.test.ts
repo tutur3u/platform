@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const createAdminClientMock = vi.fn();
+const getPermissionsMock = vi.fn();
 const normalizeWorkspaceIdMock = vi.fn();
 const verifyWorkspaceMembershipTypeMock = vi.fn();
 const authMocks = vi.hoisted(() => ({ withSessionAuth: vi.fn() }));
@@ -14,9 +15,15 @@ const sessionUser = {
 const BOARD_ID = '00000000-0000-4000-8000-000000000456';
 const WS_ID = '00000000-0000-4000-8000-000000000123';
 
+const TRASHED_BOARD = {
+  creator_id: 'someone-else',
+  deleted_at: '2026-05-30T00:00:00.000Z',
+  id: BOARD_ID,
+};
+
 const boardCheckResults: Array<{ data: unknown; error: unknown }> = [];
 const mutationEqCalls: Array<[string, unknown]> = [];
-const mutationResults: Array<{ error: unknown }> = [];
+const mutationResults: Array<{ data?: unknown; error: unknown }> = [];
 const deleteMock = vi.fn();
 const updateMock = vi.fn();
 
@@ -26,35 +33,38 @@ function createThenableMutationQuery() {
       mutationEqCalls.push([field, value]);
       return query;
     }),
+    not: vi.fn(() => query),
+    select: vi.fn(() => query),
   };
   Object.defineProperty(query, 'then', {
     value: (
-      resolve: (value: { error: unknown }) => unknown,
+      resolve: (value: { data?: unknown; error: unknown }) => unknown,
       reject?: (reason: unknown) => unknown
     ) =>
-      Promise.resolve(mutationResults.shift() ?? { error: null }).then(
-        resolve,
-        reject
-      ),
+      Promise.resolve(
+        mutationResults.shift() ?? { data: [{ id: BOARD_ID }], error: null }
+      ).then(resolve, reject),
   });
 
   return query;
 }
 
 function createBoardCheckQuery() {
+  const read = vi.fn(() =>
+    Promise.resolve(
+      boardCheckResults.shift() ?? {
+        data: {
+          deleted_at: null,
+          id: BOARD_ID,
+        },
+        error: null,
+      }
+    )
+  );
   const query = {
     eq: vi.fn(() => query),
-    single: vi.fn(() =>
-      Promise.resolve(
-        boardCheckResults.shift() ?? {
-          data: {
-            deleted_at: null,
-            id: BOARD_ID,
-          },
-          error: null,
-        }
-      )
-    ),
+    maybeSingle: read,
+    single: read,
   };
 
   return query;
@@ -66,6 +76,8 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: (...args: Parameters<typeof getPermissionsMock>) =>
+    getPermissionsMock(...args),
   normalizeWorkspaceId: (
     ...args: Parameters<typeof normalizeWorkspaceIdMock>
   ) => normalizeWorkspaceIdMock(...args),
@@ -131,6 +143,7 @@ describe('workspace boards/[boardId] route', () => {
 
     normalizeWorkspaceIdMock.mockResolvedValue(WS_ID);
     verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    getPermissionsMock.mockResolvedValue({ containsPermission: () => false });
 
     const fromMock = vi.fn((table: string) => {
       if (table !== 'workspace_boards') {
@@ -221,13 +234,10 @@ describe('workspace boards/[boardId] route', () => {
   });
 
   it('keeps permanent-delete admin mutations scoped to the workspace', async () => {
-    boardCheckResults.push({
-      data: {
-        deleted_at: '2026-05-30T00:00:00.000Z',
-        id: BOARD_ID,
-      },
-      error: null,
+    getPermissionsMock.mockResolvedValue({
+      containsPermission: (id: string) => id === 'manage_projects',
     });
+    boardCheckResults.push({ data: TRASHED_BOARD, error: null });
 
     const response = await DELETE(createRequest('DELETE'), routeContext);
 
@@ -236,5 +246,30 @@ describe('workspace boards/[boardId] route', () => {
     expect(deleteMock).toHaveBeenCalledTimes(1);
     expect(mutationEqCalls).toContainEqual(['id', BOARD_ID]);
     expect(mutationEqCalls).toContainEqual(['ws_id', WS_ID]);
+  });
+
+  it('lets the creator delete a trashed board without the permission', async () => {
+    boardCheckResults.push({
+      data: { ...TRASHED_BOARD, creator_id: sessionUser.id },
+      error: null,
+    });
+
+    const response = await DELETE(createRequest('DELETE'), routeContext);
+
+    expect(response.status).toBe(200);
+    expect(deleteMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [403, TRASHED_BOARD],
+    [400, { ...TRASHED_BOARD, creator_id: sessionUser.id, deleted_at: null }],
+    [404, null],
+  ])('answers %i without deleting', async (status, data) => {
+    boardCheckResults.push({ data, error: null });
+
+    const response = await DELETE(createRequest('DELETE'), routeContext);
+
+    expect(response.status).toBe(status);
+    expect(deleteMock).not.toHaveBeenCalled();
   });
 });
