@@ -8,15 +8,27 @@ import { readPublishedAt } from '@/lib/published-at';
  */
 export type NewDesktopLimit =
   | 'beta'
+  | 'earlier_beta'
   | 'sign_in'
   | 'lumen_cloud'
   | 'lumen_data'
   | 'lumen_keep'
   | 'lumen_link'
+  | 'lumen_link_computer'
+  | 'lumen_not_encrypted'
   | 'lumen_samples'
   | 'lumen_tar'
+  | 'memories_read_only'
+  | 'native_details'
   | 'native_gaps'
+  | 'native_library'
+  | 'no_account'
+  | 'no_ai_keys'
+  | 'no_lumen'
+  | 'no_tar_export'
+  | 'no_updates'
   | 'password_store'
+  | 'password_store_required'
   | 'unsigned';
 
 export type NewDesktopPackage = {
@@ -53,6 +65,32 @@ export type NewestPackage = Pick<NewDesktopPackage, 'limits'> & {
   since?: Readonly<Partial<Record<NewDesktopLimit, string>>>;
 };
 
+/**
+ * Like `NewestPackage`, but the file also says which limits its version has.
+ * Whoever publishes a version decides that, without a release of the website.
+ */
+export type ListedPackage = {
+  newest: true;
+  // The limits the file may name. Their sentences fit this system.
+  named: readonly NewDesktopLimit[];
+};
+
+/**
+ * The limits a file names for its version. Without the field, or with a name
+ * this page has no sentence for, the version is not offered.
+ */
+export function limitsIn(
+  { named }: ListedPackage,
+  value: unknown
+): readonly NewDesktopLimit[] {
+  const { limits } = record(value);
+  if (!Array.isArray(limits)) throw new Error('The limits are missing');
+  const unknown = limits.filter((limit) => !named.includes(limit));
+  if (unknown.length || new Set(limits).size !== limits.length)
+    throw new Error('The limits are not as expected');
+  return named.filter((limit) => limits.includes(limit));
+}
+
 /** The limits that apply to a version. */
 export const limitsOf = (
   { limits, solvedIn = {}, since = {} }: Omit<NewestPackage, 'newest'>,
@@ -78,12 +116,17 @@ export type NewDesktops = Readonly<
  * With `newest`, that happens once a version is public, and ends when none is.
  */
 export const NEW_DESKTOP: Readonly<
-  Record<NewDesktopSystem, NewDesktopPackage | NewestPackage | null>
+  Record<'macos', NewDesktopPackage | NewestPackage | null> &
+    Record<
+      Exclude<NewDesktopSystem, 'macos'>,
+      NewDesktopPackage | ListedPackage | null
+    >
 > = {
   macos: {
     newest: true,
     limits: [
       'lumen_tar',
+      'no_account',
       'sign_in',
       'lumen_data',
       'lumen_link',
@@ -95,26 +138,29 @@ export const NEW_DESKTOP: Readonly<
   },
   macosIntel: {
     newest: true,
-    limits: ['lumen_tar', 'sign_in', 'lumen_data', 'lumen_link', 'lumen_cloud'],
+    named: [
+      'beta',
+      'no_updates',
+      'no_account',
+      'sign_in',
+      'no_ai_keys',
+      'lumen_samples',
+      'lumen_cloud',
+      'lumen_tar',
+      'native_details',
+      'native_library',
+      'memories_read_only',
+      'no_tar_export',
+      'lumen_data',
+      'lumen_link',
+    ],
   },
-  windows: {
-    newest: true,
-    limits: ['beta', 'unsigned', 'lumen_samples', 'sign_in'],
-  },
-  linux: {
-    newest: true,
-    limits: ['beta', 'lumen_samples', 'sign_in', 'password_store'],
-  },
+  // A version whose file is on GitHub is named here in full. The Windows app
+  // has no signature yet, so its checksum must not come from the same place.
+  windows: null,
+  // The same goes for Linux.
+  linux: null,
 };
-
-/**
- * The systems that may offer the new app. For any other one, a public version
- * changes nothing. Add a system once every sentence its limits show is true for
- * the version that goes public, and reviewed.
- */
-export const OFFERED_SYSTEMS: ReadonlySet<NewDesktopSystem> = new Set([
-  'macos',
-]);
 
 export const NO_NEW_DESKTOP: NewDesktops = {
   macos: null,
