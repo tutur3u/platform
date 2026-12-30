@@ -25654,7 +25654,7 @@
         "partial": "chỉ đọc được một phần · {time}",
         "unavailable": "không đọc được"
       },
-      "hold_until": "Đến {time}",
+      "hold_until": "Ít nhất đến {time}",
       "not_tracked": "Không kiểm tra ở đây"
     }
   },

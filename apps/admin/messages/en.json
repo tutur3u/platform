@@ -25654,7 +25654,7 @@
         "partial": "partly read · {time}",
         "unavailable": "could not be read"
       },
-      "hold_until": "Until {time}",
+      "hold_until": "At least until {time}",
       "not_tracked": "Not checked here"
     }
   },

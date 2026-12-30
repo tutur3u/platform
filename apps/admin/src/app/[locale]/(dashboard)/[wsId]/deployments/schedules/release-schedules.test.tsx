@@ -148,7 +148,9 @@ describe('scheduled releases view', () => {
       ])
     );
     open();
-    expect(await screen.findByText('Until Today 20:30')).toBeInTheDocument();
+    expect(
+      await screen.findByText('At least until Today 20:30')
+    ).toBeInTheDocument();
     expect(screen.getByText('Job ran, released nothing')).toBeInTheDocument();
     expect(
       screen.getByText(

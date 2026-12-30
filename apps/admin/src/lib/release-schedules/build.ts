@@ -440,14 +440,8 @@ function buildRow(
               next - due < LATE_WITHIN_MS
             : timerStartedAt - slot(entry.cron, timerStartedAt + 1000, 'prev') >
               MISSED_AFTER_MS);
-        // After a hold the first start after its end counts.
-        const onlyHeld = blocked.every((reason) => reason === 'on_hold');
-        nextAt =
-          missing || !onlyHeld
-            ? null
-            : holdUntil === null
-              ? next
-              : slot(entry.cron, holdUntil, 'next');
+        // A hold can be extended, so its end promises no start either.
+        nextAt = missing || blocked.length ? null : next;
         if (publisherOff()) {
           status = 'off';
           nextAt = null;

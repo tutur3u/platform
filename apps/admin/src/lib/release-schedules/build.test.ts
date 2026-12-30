@@ -363,7 +363,7 @@ describe('release schedule rows', () => {
     ).toMatchObject({ status: 'late', reasons: ['start_late'] });
   });
 
-  it('says until when a release is held, and plans the first start after', () => {
+  it('says until when a release is held at least, and plans no start', () => {
     const entry = row({ hold: true, step: 'Deliver' });
     const held = (holdUntil: string) =>
       build(
@@ -386,7 +386,7 @@ describe('release schedule rows', () => {
       status: 'blocked',
       reasons: ['on_hold'],
       holdUntil: at('2026-12-29T13:30:00Z'),
-      nextAt: at('2026-12-29T14:15:00Z'),
+      nextAt: null,
       last: { outcome: 'nothing' },
     });
     // The hold is over, but the next start has not come yet.
