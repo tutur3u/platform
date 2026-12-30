@@ -25,6 +25,7 @@ Pod::Spec.new do |s|
   s.dependency 'GoogleUtilities/UserDefaults', '8.1.5'
   s.dependency 'PromisesObjC', '2.4.1'
   s.dependency 'PromisesSwift', '2.4.1'
+  s.dependency 'RecaptchaInterop', '101.0.0'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
