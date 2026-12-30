@@ -150,6 +150,13 @@ export const pageModules = {
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
     ],
   },
+  'src/app/[locale]/(dashboard)/[wsId]/credits/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/credits/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
   'src/app/[locale]/(dashboard)/[wsId]/cron/whitelist/domains/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/cron/whitelist/domains/page'),
     layouts: [
@@ -293,6 +300,20 @@ export const pageModules = {
   },
   'src/app/[locale]/(dashboard)/[wsId]/internal-accounts/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/internal-accounts/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
+  'src/app/[locale]/(dashboard)/[wsId]/meet/event-rooms/[roomId]/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/meet/event-rooms/[roomId]/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
+  'src/app/[locale]/(dashboard)/[wsId]/meet/event-rooms/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/meet/event-rooms/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
