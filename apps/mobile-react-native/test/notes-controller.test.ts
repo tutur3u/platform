@@ -114,11 +114,16 @@ test('a note nested too deeply to work with is still in the list', async () => {
   const server = new NotesServer();
   server.note('a', { content: doc(content) });
   server.note('b');
+  server.note('c', {
+    title: 'Secret',
+    content: { ...doc(content), attrs: { tuturuuuLock: { version: 1 } } },
+  });
   const notes = open(server);
   await notes.refresh();
   expect(notes.getSnapshot().notes).toMatchObject([
-    { id: 'a', content: null },
+    { id: 'a', content: null, locked: false },
     { id: 'b' },
+    { id: 'c', content: null, locked: true, title: '' },
   ]);
 });
 

@@ -200,7 +200,7 @@ export function NoteListScreen({
           }}
           ListEmptyComponent={
             // After a failed load nobody knows whether there is nothing.
-            errorBanner && !normalizedQuery ? null : (
+            (errorBanner || offline) && !normalizedQuery ? null : (
               <EmptyState
                 icon="document-text-outline"
                 tone="blue"

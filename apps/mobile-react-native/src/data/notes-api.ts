@@ -63,13 +63,15 @@ function parseNote(row: JsonRecord): Note | null {
   const { id, title, content, archived } = row;
   if (typeof id !== 'string' || id === '') return null;
   const updatedAt = row.updated_at ?? row.created_at;
-  const document = documentOf(content);
+  // Also where the document itself cannot be shown.
   const locked =
-    isRecord(document?.attrs) && document.attrs.tuturuuuLock !== undefined;
+    isRecord(content) &&
+    isRecord(content.attrs) &&
+    content.attrs.tuturuuuLock !== undefined;
   return {
     id,
     title: typeof title === 'string' && !locked ? title : '',
-    content: locked ? null : document,
+    content: locked ? null : documentOf(content),
     locked,
     archived: archived === true,
     updatedAt: typeof updatedAt === 'string' ? updatedAt : '',

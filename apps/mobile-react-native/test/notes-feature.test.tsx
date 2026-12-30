@@ -228,6 +228,21 @@ test('a failed load over an empty list does not say that it is empty', async () 
   expect(await screen.findByText(/^No notes yet/)).toBeTruthy();
 });
 
+test('offline, an empty archive does not say that it is empty', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  await render(page(server));
+  await screen.findByText('Note a');
+  server.rule = () => {
+    throw new Error('no network');
+  };
+  await pull('notes-list');
+  expect(await screen.findByText('You are offline')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('notes-tabs-archive'));
+  expect(screen.queryByText('Note a')).toBeNull();
+  expect(screen.queryByText(/^Archived notes/)).toBeNull();
+});
+
 test("never shows or finds another note's title", async () => {
   const server = new NotesServer();
   const mention = node('mention', [], {
