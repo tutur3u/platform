@@ -40,6 +40,7 @@
   ],
   "desktop-beta.yaml": ["path-filters"],
   "desktop-app-tests.yaml": ["path-filters"],
+  "desktop-canary-lumen-use.yaml": ["always"],
   "desktop-canary-rehearsal.yaml": ["path-filters"],
   "desktop-canary-signed-use.yaml": ["always"],
   "desktop-canary-transition.yaml": ["always"],

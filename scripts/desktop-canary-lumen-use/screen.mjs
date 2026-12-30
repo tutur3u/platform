@@ -1,0 +1,127 @@
+// Every word that the ten steps look for, with the source file of Canary 56
+// that has it. `lumen.test.mjs` finds each one there. `part` marks a word that
+// stands inside a longer text or a template.
+const APP = 'apps/desktop/app/src';
+const PAGES = 'apps/desktop/app/pages/src/ui';
+const at = (file) => (text, part) => ({ text, file, part: Boolean(part) });
+
+const strings = at(`${APP}/main/strings.ts`);
+const unsent = at(`${APP}/main/chat/unsent-question.ts`);
+const records = at(`${APP}/main/records/changes.ts`);
+const memories = at(`${APP}/main/remembered/changes.ts`);
+const projects = at(`${APP}/main/projects/words.ts`);
+const files = at(`${APP}/main/lumen-data/words.ts`);
+const chat = at(`${PAGES}/app/texts/chat.ts`);
+const rows = at(`${PAGES}/app/texts/lumen-rows.ts`);
+const frame = at(`${PAGES}/app/texts/frame.ts`);
+const form = at(`${PAGES}/routes/records/words.ts`);
+const memory = at(`${PAGES}/app/texts/remembered.ts`);
+const studio = at(`${PAGES}/i18n/en-studio.ts`);
+
+export const SCREEN = {
+  go: strings('Go'),
+  lumen: frame('Lumen'),
+  settings: strings('Settings'),
+  close: at(`${PAGES}/i18n/en.ts`)('Close'),
+
+  start: chat('What do you want to know?'),
+  ask: chat('Ask a question'),
+  noModel: chat(
+    'No model is set up for Chat or AI is turned off. You can still read saved chats.'
+  ),
+  partRecords: chat('Records'),
+  partMemory: chat('Memory'),
+
+  unsentTitle: unsent('You have unsent text in Chat'),
+  unsentBody: unsent('If you quit Tuturuuu now, this text is lost.'),
+  quitAnyway: unsent('Quit Anyway'),
+  goBack: unsent('Go Back'),
+
+  placeProjects: rows('Projects'),
+  placeData: frame('Data and backup'),
+  newProject: rows('New project'),
+  projectName: rows('Project name'),
+  create: rows('Create'),
+  open: rows('Open'),
+  actionsFor: rows('Actions for {name}'),
+  rename: rows('Rename'),
+  saveName: rows('Save name'),
+  remove: rows('Delete…'),
+  restore: rows('Restore'),
+  deletedProjects: rows('Deleted projects'),
+  projectCreated: rows('The project was created.'),
+  projectOpened: rows('The project is open now.'),
+  projectRenamed: rows('The project was renamed.'),
+  projectDeleted: rows('The project was deleted. You can restore it below.'),
+  projectRestored: rows('The project was restored.'),
+  export: rows('Export'),
+  fileSaved: rows('The file is saved.'),
+
+  noRecords: form('No records yet.'),
+  addRecord: form('Add record'),
+  newRecord: form('New record'),
+  editRecord: form('Edit record'),
+  edit: form('Edit'),
+  save: form('Save changes'),
+  cancel: form('Cancel'),
+  unsaved: form('You haven’t saved your changes.'),
+  keepEditing: form('Keep editing'),
+  recordAdded: form('The record was added.'),
+  changesSaved: form('Your changes were saved.'),
+  recordDeleted: form('The record was deleted.'),
+  recordBack: form('The record is back.'),
+  undo: form('Undo'),
+  deleteRecordTitle: records('Delete “${name}”?', true),
+  deleteRecordBody: records(
+    'All of its fields and its links go with it. Until you leave Records, you can bring it back with Undo.'
+  ),
+  yesDelete: records('Delete'),
+
+  noMemories: memory('No memories yet'),
+  addMemory: studio('Add memory'),
+  memoryTitle: memory('Title'),
+  memoryNote: studio('Note'),
+  memoryAdded: memory('The memory was added.'),
+  memoryDeleted: memory('The memory was deleted.'),
+  memoryBack: memory(
+    'The memory is back. Chats that picked it have to pick it again.'
+  ),
+  deleteMemoryBody: memories(
+    'Chats stop using this memory. You can bring it back with Undo for up to 5 minutes, while you stay in Memory and Lumen keeps running.'
+  ),
+
+  deleteProjectTitle: projects('Delete the project “${name}”?', true),
+  counts: projects('Records: ${records} · Chats: ${chats}', true),
+  inUseNow: projects(
+    'You are using this project now. Another one opens instead.'
+  ),
+  exportTitle: files('Export “${project}”?', true),
+  exportBody: files('The file holds the texts of this project’s records', true),
+  chooseWhere: files('Choose Where to Save'),
+};
+
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+const filled = (key, values) =>
+  literal(
+    SCREEN[key].text.replace(/\$?\{(\w+)\}/gu, (whole, name) =>
+      name in values ? values[name] : whole
+    )
+  );
+/** Exactly this text and nothing else. */
+export const only = (key, values = {}) => `^${filled(key, values)}$`;
+/** Somewhere in a longer text, such as the body of a question. */
+export const within = (key, values = {}) => filled(key, values);
+/** An entry of a list, which may have a second line. */
+export const row = (name) => `^${literal(name)}(?: |$)`;
+export const exact = (name) => `^${literal(name)}$`;
+
+/** All that is typed. Made up, so the public log may name it. */
+export const MADE_UP = {
+  question: 'tomato question 123',
+  project: 'Garden',
+  renamed: 'Garden 2',
+  record: 'Tomatoes',
+  changed: 'Tomatoes 2',
+  memory: 'Watering',
+  memoryText: 'Every morning',
+};
