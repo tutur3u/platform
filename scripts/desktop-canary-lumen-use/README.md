@@ -8,12 +8,13 @@ Export comes last, so the save window of macOS can't hold up delete and restore.
 
 A stop writes `FAIL APP` or `NOT TESTED TEST`, the step and the word.
 
+Step 10 wants exactly `Records: 1` and `Memories: 1`: the project began empty
+(step 6 shows "No records yet."), so a double after "Undo" is noticed there.
+A project is in use when its row has no `Open <name>` button.
+
 Not shown by it:
 
-- that a name stands in a list only once (two rows named `Garden`, a record that
-  is there twice)
-- beside which project `In use` stands in steps 4 and 5; step 10 shows it for
-  `Garden 2` by the app's own question
+- that two rows named `Garden` can't stand beside each other
 - that the choice `Collection` says `Notes`
 
 It needs `desktop-canary-update` (its report and look files).

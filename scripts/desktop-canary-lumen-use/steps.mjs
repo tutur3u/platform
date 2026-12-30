@@ -171,6 +171,17 @@ async function memoryIsThere() {
   see(row(MADE_UP.memory), MADE_UP.memory);
 }
 
+const newProject = () =>
+  only('newProject', { workspace: MADE_UP.workspace });
+/** Every row but the one in use has its own button, named after it. */
+const openButton = (name) => only('openOne', { name });
+/** The list was read as a whole and `name` has no button to open it. */
+const inUse = (name) =>
+  must(
+    isGone(app, newProject(), openButton(name), 3),
+    `“${name}” is not in use`
+  );
+
 /** Steps 4 to 8, 10 and then 9. Deleting and restoring come before export. */
 async function library() {
   await step('open Lumen', async () => {
@@ -179,13 +190,14 @@ async function library() {
   });
   await step('4 new project', async () => {
     await settings('placeProjects');
-    await tap('newProject');
+    await click(newProject(), 'New project');
     await fill('projectName', MADE_UP.project);
     await tap('create');
     word('projectCreated');
     see(exact(MADE_UP.project), MADE_UP.project);
-    await tap('open');
+    await click(openButton(MADE_UP.project), `Open ${MADE_UP.project}`);
     word('projectOpened');
+    inUse(MADE_UP.project);
     picture('step-4');
   });
   const actions = (name) =>
@@ -197,7 +209,11 @@ async function library() {
     await tap('saveName');
     word('projectRenamed');
     see(exact(MADE_UP.renamed), MADE_UP.renamed);
-    gone('newProject', exact(MADE_UP.project), MADE_UP.project);
+    must(
+      isGone(app, newProject(), exact(MADE_UP.project), 3),
+      `“${MADE_UP.project}” is still there`
+    );
+    inUse(MADE_UP.renamed);
     picture('step-5');
     await closeSettings();
   });
@@ -278,22 +294,30 @@ async function library() {
     };
     await ask();
     see(
-      'Records: [1-9]\\d* · Chats: 0 · Memories: 1',
+      'Records: 1 · Chats: 0 · Memories: 1',
       'Records: 1 · Chats: 0 · Memories: 1'
     );
     see(within('inUseNow'), SCREEN.inUseNow.text);
     key('enter');
     await sleep(2000);
-    gone('newProject', only('deleteProjectTitle', { name }), 'the question');
+    must(
+      isGone(app, newProject(), only('deleteProjectTitle', { name }), 3),
+      'the question is still there'
+    );
     see(exact(name), name);
     await ask();
     await tap('yesDelete');
     word('projectDeleted');
     word('deletedProjects');
-    await tap('restore');
+    await click(only('restoreOne', { name }), `Restore ${name}`);
     word('projectRestored');
     see(exact(name), name);
-    if (app.shows(only('open'), 3)) await tap('open');
+    // Only the button that carries its name, so no other project is opened.
+    if (!isGone(app, newProject(), openButton(name), 5)) {
+      await click(openButton(name), `Open ${name}`);
+      word('projectOpened');
+    }
+    inUse(name);
     await closeSettings();
     await app.quit();
     await reopen();
@@ -306,10 +330,11 @@ async function library() {
   });
   await step('9 export the project', async () => {
     const downloads = join(homedir(), 'Downloads');
-    const saved = () =>
-      readdirSync(downloads).filter(
+    const savedIn = (folder) =>
+      readdirSync(folder).filter(
         (file) => file.startsWith(`${name} `) && file.endsWith('.json')
       );
+    const saved = () => savedIn(downloads);
     could(!saved().length, 'an export is there already');
     await settings('placeData');
     await tap('export');
@@ -320,7 +345,24 @@ async function library() {
     key('enter');
     word('fileSaved', 30);
     const found = saved();
-    must(found.length === 1, 'the exported file is not in Downloads');
+    if (found.length !== 1) {
+      // The app said it saved. Look where else a save window may stand, and
+      // say what was seen, so nobody has to guess.
+      const elsewhere = ['Documents', 'Desktop', ''].filter((folder) => {
+        try {
+          return savedIn(join(homedir(), folder)).length > 0;
+        } catch {
+          return false;
+        }
+      });
+      const seen = `“${SCREEN.fileSaved.text}” was shown; files in Downloads: ${found.length}`;
+      const places = elsewhere.map((one) => one || 'the home folder');
+      could(
+        !places.length,
+        `${seen}; the file is in ${places.join(', ')}, so the save window stood elsewhere`
+      );
+      must(false, `${seen}; none in Documents, Desktop or the home folder`);
+    }
     const path = join(downloads, found[0]);
     const text = readFileSync(path, 'utf8');
     let file;
