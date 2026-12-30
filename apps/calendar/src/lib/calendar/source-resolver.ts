@@ -107,7 +107,10 @@ async function getPrimaryWorkspaceCalendar(
   return data as WorkspaceCalendarRow | null;
 }
 
-async function getWorkspaceCalendars(sbAdmin: SupabaseClient, wsId: string) {
+export async function getWorkspaceCalendars(
+  sbAdmin: SupabaseClient,
+  wsId: string
+) {
   const { data, error } = await (sbAdmin as any)
     .schema('private')
     .from('workspace_calendars')
@@ -246,6 +249,13 @@ export async function listCalendarSourceOptions(args: {
   return [...nativeOptions, ...externalOptions];
 }
 
+/** The chosen or stored calendar is gone, switched off or read-only. */
+class CalendarSourceUnavailableError extends Error {
+  constructor() {
+    super('Selected calendar source is unavailable or read-only');
+  }
+}
+
 export async function resolveCalendarSource(args: {
   sbAdmin: SupabaseClient;
   wsId: string;
@@ -297,9 +307,7 @@ export async function resolveCalendarSource(args: {
       (candidate) => candidate.provider === 'tuturuuu' && candidate.primary
     );
 
-    if (selectedSource) {
-      throw new Error('Selected calendar source is unavailable or read-only');
-    }
+    if (selectedSource) throw new CalendarSourceUnavailableError();
 
     if (!fallback) {
       const primary = await getPrimaryWorkspaceCalendar(
@@ -334,9 +342,7 @@ export async function resolveCalendarSource(args: {
   const entry = entries.find(
     ({ connection }) => connection.id === option.id.split(':')[1]
   );
-  if (!entry) {
-    throw new Error('Selected calendar source is unavailable or read-only');
-  }
+  if (!entry) throw new CalendarSourceUnavailableError();
 
   return {
     provider: option.provider,
@@ -413,13 +419,37 @@ export async function resolveCalendarSourceForEvent(args: {
   } satisfies ResolvedCalendarSource;
 }
 
+/**
+ * The default to show, with every calendar the person can choose. A stored
+ * default that can no longer be used shows the workspace's own calendar and
+ * says so, and the person can choose again. The stored value itself is left
+ * alone, and writes without a chosen calendar still refuse it.
+ */
 export async function getDefaultCalendarSource(args: {
   sbAdmin: SupabaseClient;
   wsId: string;
   userId: string;
 }) {
   const options = await listCalendarSourceOptions(args);
-  const resolvedDefaultSource = await resolveCalendarSource(args);
+  const { source: resolvedDefaultSource, ...state } =
+    await resolveCalendarSource(args).then(
+      (source) => ({ source }),
+      (error: unknown) => {
+        if (!(error instanceof CalendarSourceUnavailableError)) throw error;
+        const own =
+          options.find(
+            (option) => option.provider === 'tuturuuu' && option.primary
+          ) ?? options.find((option) => option.provider === 'tuturuuu');
+        if (own?.provider !== 'tuturuuu') throw error;
+        const source: ResolvedCalendarSource = {
+          provider: 'tuturuuu',
+          workspaceCalendarId: own.workspaceCalendarId,
+          label: own.label,
+          color: own.color,
+        };
+        return { source, defaultUnavailable: true as const };
+      }
+    );
   const defaultSourceId = sourceId(resolvedDefaultSource);
   const defaultSource =
     options.find((option) => option.id === defaultSourceId) ??
@@ -450,6 +480,7 @@ export async function getDefaultCalendarSource(args: {
   return {
     defaultSource,
     options,
+    ...state,
   };
 }
 
