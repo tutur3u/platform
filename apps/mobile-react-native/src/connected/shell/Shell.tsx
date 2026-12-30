@@ -1,21 +1,25 @@
 import React, {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AccountUser } from '../../auth/auth-service';
+import { AccountSettingsApi } from '../../data/account-settings-api';
 import {
   type ServerAccess,
   workspaceAccess,
 } from '../../data/workspace-access';
 import { AppListScreen } from '../../features/apps/AppListScreen';
 import { getMessages, type Locale } from '../../l10n';
+import { AccountSettingsController } from '../../state/account-settings-controller';
+import { dateSettingsChanged } from '../../state/calendar-controller';
 import type { TasksController } from '../../state/tasks-controller';
 import { useTheme } from '../../ui';
-import { AccountScreen } from '../AccountScreen';
+import { AccountPages } from '../account/AccountPages';
 import { TasksProvider } from '../tasks/TasksContext';
 import { BackSwipe } from './BackSwipe';
 import { backSteps, setShellStep } from './backSteps';
@@ -96,6 +100,22 @@ export function Shell({
     [server, userId, controller, selection, onSessionEnded]
   );
 
+  const latestApi = useRef(api);
+  latestApi.current = api;
+  const settings = useMemo(() => {
+    const access = workspaceAccess(server, {
+      userId,
+      signal: controller.accountSignal,
+      sessionEnded: onSessionEnded,
+    });
+    return new AccountSettingsController({
+      api: new AccountSettingsApi(access),
+      signal: access.signal,
+      onSessionEnded: access.sessionEnded,
+      onDatesChanged: () => dateSettingsChanged(latestApi.current),
+    });
+  }, [server, userId, controller, onSessionEnded]);
+
   const current = features.find(
     ({ id }) => id === (tab === APPS ? opened : tab)
   );
@@ -168,7 +188,8 @@ export function Shell({
               />
             ) : null}
             {page === 'account' ? (
-              <AccountScreen
+              <AccountPages
+                settings={settings}
                 user={user}
                 keptData={keptData}
                 version={version}

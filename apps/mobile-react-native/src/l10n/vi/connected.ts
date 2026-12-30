@@ -106,5 +106,8 @@ export const viConnected = {
   taskConflictBody:
     'Có người đã sửa cùng công việc này trong lúc bạn chỉnh sửa. Chưa có gì được lưu. Nội dung hiện tại là:',
   taskConflictReplace: 'Dùng bản của tôi',
+  accountRetryDays: 'Thử lại sau {count} ngày.',
+  accountRetryHours: 'Thử lại sau {count} giờ.',
+  accountRetryMinutes: 'Thử lại sau {count} phút.',
   connectedVersion: 'Phiên bản {version} ({build})',
 } as const;

@@ -101,5 +101,11 @@ export const enConnected = {
   taskConflictBody:
     'Someone changed the same task while you were editing. Nothing was saved yet. It now says:',
   taskConflictReplace: 'Use mine',
+  accountRetryDays:
+    'Try again in {count, plural, =1{1 day} other{{count} days}}.',
+  accountRetryHours:
+    'Try again in {count, plural, =1{1 hour} other{{count} hours}}.',
+  accountRetryMinutes:
+    'Try again in {count, plural, =1{1 minute} other{{count} minutes}}.',
   connectedVersion: 'Version {version} ({build})',
 } as const;
