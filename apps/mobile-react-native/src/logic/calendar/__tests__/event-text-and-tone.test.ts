@@ -139,8 +139,7 @@ test.each<[string, string, string | null]>([
       expect(result).toBe(`x${text ?? repeat(part, length).trim()}`);
       return best;
     };
-    // Ten times the length takes about ten times as long, and a hundred times
-    // as long for a reader that starts over at each part.
+    // Ten times the length takes about ten times as long.
     expect(read(300_000)).toBeLessThan(40 * read(30_000) + 200);
   }
 );

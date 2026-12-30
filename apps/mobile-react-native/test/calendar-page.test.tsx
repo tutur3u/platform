@@ -224,7 +224,12 @@ test('encrypted text is never shown, and the event keeps its time', async () => 
   const encrypted = 'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZn';
   const server = new CalendarServer();
   server.events = [
-    { ...standup, title: encrypted, description: encrypted, is_encrypted: true },
+    {
+      ...standup,
+      title: encrypted,
+      description: encrypted,
+      is_encrypted: true,
+    },
     eventRow('other', '2026-12-30T04:00:00Z', '2026-12-30T04:30:00Z', {
       title: encrypted,
     }),
