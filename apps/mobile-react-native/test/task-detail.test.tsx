@@ -193,7 +193,31 @@ test('an answer for the earlier account is dropped', async () => {
   expect(screen.queryByText('Task t-1')).toBeNull();
 });
 
-const media = { image: 'Image', video: 'Video' };
+const media = { image: 'Image', video: 'Video', person: 'Unnamed person' };
+
+test('an email address is never shown as a name', async () => {
+  const server = new TasksServer();
+  const email = 'somebody@example.test';
+  Object.assign(server.add('t-1'), {
+    assignees: [{ id: 'p-1', display_name: email }],
+    description: JSON.stringify({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [{ type: 'mention', attrs: { label: email } }],
+        },
+      ],
+    }),
+  });
+  server.comments.push({ id: 'c-1', task: 't-1', body: 'Hello', by: 'u-9' });
+  server.nameOf = () => email;
+  await open(server);
+  expect(await screen.findByText('Hello')).toBeOnTheScreen();
+  expect(screen.getByText('Unnamed person')).toBeOnTheScreen();
+  expect(screen.getByText('@Unnamed person')).toBeOnTheScreen();
+  expect(screen.queryByText(new RegExp(email))).toBeNull();
+});
 
 test('a picture inside a sentence is a word of its own', () => {
   const stored = JSON.stringify({

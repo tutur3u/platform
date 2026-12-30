@@ -1,5 +1,6 @@
 import type { TipTapNode } from '../features/documents/editTypes';
 import { isRecord } from '../logic/shared/json';
+import { asPersonName } from '../logic/shared/personName';
 import { storedDocument } from './task-draft';
 
 const partsOf = (node: TipTapNode): readonly TipTapNode[] =>
@@ -8,29 +9,31 @@ const partsOf = (node: TipTapNode): readonly TipTapNode[] =>
 const isInline = ({ type }: TipTapNode) =>
   type === 'text' || type === 'hardBreak' || type === 'mention';
 
-/** What stands for a part that has no words of its own. */
-export interface MediaNames {
+/** What stands for a part that has no words to show. */
+export interface StandIns {
   readonly image: string;
   readonly video: string;
+  /** Somebody without a name. */
+  readonly person: string;
 }
 
-const mediaName = ({ type }: TipTapNode, names: MediaNames) =>
+const mediaName = ({ type }: TipTapNode, names: StandIns) =>
   type === 'image' || type === 'imageResize'
     ? names.image
     : type === 'video' || type === 'youtube'
       ? names.video
       : null;
 
-function words(part: TipTapNode): string {
+function words(part: TipTapNode, names: StandIns): string {
   if (part.type === 'hardBreak') return '\n';
   if (part.type === 'mention') {
     const { label, displayName } = part.attrs ?? {};
-    return `@${String(label ?? displayName ?? '')}`;
+    return `@${asPersonName(label) ?? asPersonName(displayName) ?? names.person}`;
   }
   return typeof part.text === 'string' ? part.text : '';
 }
 
-function lines(node: TipTapNode, names: MediaNames, depth = 0): string[] {
+function lines(node: TipTapNode, names: StandIns, depth = 0): string[] {
   const media = mediaName(node, names);
   if (media !== null) return [media];
   const parts = partsOf(node);
@@ -63,7 +66,7 @@ function lines(node: TipTapNode, names: MediaNames, depth = 0): string[] {
   let afterMedia = false;
   for (const part of parts) {
     const media = mediaName(part, names);
-    const piece = media ?? words(part);
+    const piece = media ?? words(part, names);
     // A name in the middle of a sentence is a word of its own.
     const touches =
       (media !== null || afterMedia) &&
@@ -78,7 +81,7 @@ function lines(node: TipTapNode, names: MediaNames, depth = 0): string[] {
 /** The words of a stored description, without its formatting. */
 export function readableDescription(
   stored: string | null,
-  names: MediaNames
+  names: StandIns
 ): string {
   const document = storedDocument(stored);
   return document

@@ -178,6 +178,8 @@ export class TasksServer extends FakeBackend {
     return json({ task: this.detail(task) });
   }
 
+  nameOf = (id: string) => `Person ${id}`;
+
   private commentsOf(
     task: string,
     method: string,
@@ -187,7 +189,7 @@ export class TasksServer extends FakeBackend {
     const row = (comment: (typeof this.comments)[number]) => ({
       id: comment.id,
       body: comment.body,
-      author: { id: comment.by, display_name: `Person ${comment.by}` },
+      author: { id: comment.by, display_name: this.nameOf(comment.by) },
       created_at: '2026-12-01T00:00:00Z',
     });
     if (method === 'POST') {

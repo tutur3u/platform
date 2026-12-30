@@ -37,6 +37,7 @@ export function toDetailItem(task: TaskDetail, locale: Locale): BoardTaskItem {
     description: readableDescription(task.description, {
       image: m.documentsInsertImage,
       video: m.documentsInsertVideo,
+      person: m.taskUnnamedPerson,
     }),
     priority: task.priority,
     startDateLabel: task.startDate && dateLabel(task.startDate, locale),

@@ -6,6 +6,7 @@ import {
   isRecord,
   type JsonRecord,
 } from '../logic/shared/json';
+import { asPersonName } from '../logic/shared/personName';
 import { readPriority } from './account-api';
 import type { BoardTask, TaskDetail, TaskList } from './task-api';
 import { TaskError } from './task-error';
@@ -66,11 +67,11 @@ export function parseComment(row: JsonRecord): TaskComment {
     author: authorId
       ? {
           id: authorId,
-          displayName: asNonEmptyTrimmedString(author.display_name),
+          displayName: asPersonName(author.display_name),
           avatarUrl: asNonEmptyTrimmedString(author.avatar_url),
         }
       : null,
-    externalAuthor: asNonEmptyTrimmedString(row.external_author),
+    externalAuthor: asPersonName(row.external_author),
     createdAt: asNonEmptyTrimmedString(row.created_at),
     editedAt: asNonEmptyTrimmedString(row.edited_at),
   };
@@ -107,7 +108,7 @@ export function parseDetail(row: unknown, taskId: string): TaskDetail {
 const parsePeopleAndLabels = (row: JsonRecord) => ({
   assignees: namedRows(row.assignees).map((person) => ({
     id: person.id,
-    name: asNonEmptyTrimmedString(person.row.display_name) ?? '',
+    name: asPersonName(person.row.display_name) ?? '',
     avatarUrl: asNonEmptyTrimmedString(person.row.avatar_url),
   })),
   labels: namedRows(row.labels).map((label) => ({
