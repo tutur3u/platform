@@ -1,37 +1,53 @@
 ---
 title: "Turbo Remote Cache"
-description: "Self-hosted Turborepo remote cache on Cloudflare R2: trust model, configuration, cost bounds, cutover, and rollback."
+description: "Signed Turborepo task results on Cloudflare R2: trust model, configuration, cost bounds, cutover, and rollback."
 updatedAt: "2026-12-30"
 audience: developers
 ---
 
-`apps/turbo-cache` is a Cloudflare Worker that implements the Turborepo remote
-cache API (`/v8/artifacts`) on an R2 bucket. The service ships **disabled**.
-The ordinary local build works independently of remote provisioning.
-With `TURBO_CACHE_MODE=off`, artifact requests perform no R2 or Durable Object
-operations. Authenticated admin requests can still access budget storage.
-For cache layers and miss debugging, see
-the Caching page (`apps/docs/build/devops/caching.mdx`).
+`apps/turbo-cache` is a Cloudflare Worker that stores one signed snapshot of
+Turborepo task results per main run in an R2 bucket. It is not a Turborepo
+remote cache endpoint: Turbo never talks to it, and tasks never see its
+address. The service ships **disabled**. With `TURBO_CACHE_MODE=off`, snapshot
+requests perform no R2 or Durable Object operations. For cache layers and miss
+debugging, see the Caching page (`apps/docs/build/devops/caching.mdx`).
 
 ## Design
 
-- **Keys:** artifacts are stored at `v1/<scope>/<hash>`. The scope comes from
-  the server-side token registry, never from the client's `teamId` or `slug`,
-  so a client cannot choose where its artifacts land.
-- **Tokens:** `TURBO_CACHE_TOKENS` is a JSON list of
-  `{ "id", "sha256", "read": [scopes], "write"?: scope }`. The registry stores
-  only SHA-256 digests of tokens and compares them in constant time. A writer
-  may write only the first scope it reads. One malformed entry disables the
-  whole registry (fail closed).
-- **Signatures:** with `TURBO_CACHE_REQUIRE_SIGNATURE=true` (the default),
-  uploads without an `x-artifact-tag` are rejected. Clients sign and verify
-  with `TURBO_REMOTE_CACHE_SIGNATURE_KEY` when `turbo.json` sets
-  `remoteCache.signature: true`, so a stored artifact that was not signed with
-  the shared key is rejected by every reader.
-- **Bounds:** artifacts are capped at 100 MiB (ceiling 500 MiB). Artifacts
-  older than the TTL (default 7 days, ceiling 30) are served as misses even if
-  the R2 lifecycle rule lags. Batch queries accept at most 50 hashes. A rate
-  limiter allows 600 requests per token per 10 seconds.
+- **Scope:** only the main upload job writes to this service. It and listed
+  machines of ours read from it. Pull
+  requests read the signed copy that the same run keeps as a GitHub artifact, so
+  they need no token for the service and an outage of it cannot affect them.
+- **Address:** `cache.tuturuuu.com` stays behind Cloudflare Access. Operator
+  routes do not answer on it.
+- **Identity:** the Worker stores no shared credential. A caller sends the
+  short-lived token GitHub signs for its job. `src/identity.ts` compares the
+  issuer, one exact audience, repository and owner ids, event, ref,
+  workflow file, runner type and times. The run must be the first attempt of a push
+  to main in the `turbo-cache-main` environment. Unknown callers get
+  `401` before any budget or storage work. A key GitHub withdraws stops working
+  within an hour, even if the key list cannot be fetched.
+- **Names:** `/v1/snapshots/<family>` is the only path. Objects are stored at
+  `v2/<family>/<run id>` with the run id from the verified token, so a caller
+  cannot choose where its snapshot lands.
+- **Create only:** the Durable Object reserves each main run once, in rising
+  order, and R2 refuses to replace an existing object. Readers get the newest
+  run that finished storing. An older run that finishes late is refused with
+  `409`; that is a normal outcome and must not fail its workflow.
+- **Signatures:** an upload needs an Ed25519 signature in `x-artifact-tag`. The
+  Worker does not hold a key. Readers verify the signature and compare
+  `x-snapshot-run` with the run named in the signed content.
+- **Bounds:** snapshots are capped at 100 MiB (ceiling 500 MiB) and served for
+  two days (ceiling seven) even if the R2 lifecycle rule lags. A rate limiter
+  allows ten verified requests per run in ten seconds.
+- **Spending stop:** `src/spend.ts` keeps an upper estimate of what admitted
+  work costs in a month. It ignores free allowances and charges every stored
+  byte for a whole month. At 10 dollars an upload succeeds with
+  `x-turbo-cache-spend: warning`. At 15 dollars the fence trips with
+  `monthly-spend` and stops reads and writes. It does not restart with a new
+  month. An operator can lift it with a snapshot-bound reset once that month is
+  over. Refused callers are not part of the estimate, so the edge must bound
+  them.
 - **Durable stop fence:** `budget-v2` in the global `TurboCacheBudget`
   Durable Object is the authoritative budget and fence. Every reservation and
   admin mutation reads and writes it in one storage transaction. DO output
@@ -40,7 +56,7 @@ the Caching page (`apps/docs/build/devops/caching.mdx`).
   - Daily class A, class B and write-byte caps cover artifact R2 operations
     and deny reservations until the next UTC day. Exhausting daily class A
     or write bytes blocks uploads while reads remain available within class B.
-    Status stays `enabled` while reads can proceed. The monthly fence stops both.
+    The monthly fence stops both.
   - The last monthly class A reservation sets a fence that survives month
     rollover and DO/Worker restarts. The reset endpoint cannot clear it.
   - Charges commit before artifact access. There are no application admission
@@ -60,7 +76,8 @@ the Caching page (`apps/docs/build/devops/caching.mdx`).
   - `POST /admin/fence` with `{"action":"trip"}` stops new reservations without
     replacing an existing fence. A reset requires separate approval and the
     reviewed header value in `expectedSha256` alongside `"action":"reset"`.
-    Only an operator stop below the monthly limit can resume. A stale snapshot,
+    An operator stop below the monthly limits can resume, and a spending stop
+    from an earlier month. A stale snapshot,
     a replay or a different stop returns `409`. Keep the cache off and review
     again if the state changes or the UTC day rolls over.
 
@@ -101,9 +118,8 @@ uncached; it never restores an unsigned archive. The workflow passes the key to
 the snapshot action as `public-key`, because GitHub gives composite actions no
 `vars` context.
 
-A same-repository pull request can read the signed baseline and add up to
-16 MiB of its own results within its pull request ref. Main archives hold up
-to 64 MiB per family. Queue jobs read only signed main entries. Forks and
+Only main publishes snapshots, up to 64 MiB per family. Same-repository
+pull requests and queue jobs read only signed main entries. Forks and
 Dependabot skip snapshots. Signing, packaging and release builds remain fresh.
 A missing, damaged or incompatible archive falls back to local execution.
 Turbo still decides every hit from the current task inputs.
@@ -157,9 +173,14 @@ everything runs. The `fetch-snapshots` job prints the run and commit whose
 results are used. The merge queue and `land/**` do not use this path.
 
 A stop shows as an error on the run and names the workspace and the other run.
+A failed upload of a verdict is tried once more under the same name. If that
+fails too, `watch-snapshots` ends with an error and the run has no verdict. After
+a contradiction, treat this as a stop by hand: without the record, results of
+later good runs are used again.
 It lasts seven days, longer than any result stored before it. To resume earlier,
 exclude the workspace by name or bring the missing input into its digest, then
-delete the stop artifact. To switch reuse off by hand, delete the variable
+delete the stop artifact. Machines have a stop of their own, which needs an
+[operator](#limits-and-stops-for-machines). To switch reuse off by hand, delete the variable
 `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`. Runs that start afterwards run everything.
 
 The merge queue keeps the identical tree rule. Release and production builds
@@ -222,19 +243,85 @@ To switch off, delete `UNIT_TEST_REUSE`. After a stop, wait until that run has
 finished, find the cause, take the workspace off the list or fix its test, and
 then delete the `unit-test-stop` artifacts. GitHub removes them after 90 days, so do not leave one unattended.
 
+## Reads by our own machines
+
+Each machine has one Cloudflare Access service token that lasts 90 days at most.
+Access checks it at the edge and signs an assertion for the request.
+`src/machines.ts` verifies that assertion again: signature, team, the one
+application audience, times, and the client ID of a listed machine. It then
+allows `GET` and `HEAD` of the newest snapshot and nothing else. A machine
+assertion never counts as a GitHub identity, and the token of main's upload job
+is not on the list.
+
+The assertion does not carry the end date of the service token, so the list has
+its own. `TURBO_CACHE_MACHINES` is a JSON object:
+
+```json
+{
+  "team": "<Access team name>",
+  "audience": "<application audience tag>",
+  "machines": [
+    {
+      "name": "server",
+      "client": "<client ID>.access",
+      "from": "2027-01-02",
+      "until": "2027-04-02"
+    }
+  ]
+}
+```
+
+One mistake in it refuses every machine. To remove a machine, revoke its service
+token in Access first, then delete its entry. An assertion issued before
+the revocation can work until it expires, unless the entry is gone.
+
+### Limits and stops for machines
+
+- **Age:** a machine gets nothing that was stored more than 24 hours ago, whatever
+  `TURBO_CACHE_TTL_DAYS` says. `ttr` also checks the signed time. When main
+  sends nothing new, all machines run everything after 24 hours at the latest.
+- **Stop by main:** `PUT /v1/stops/type-check` with the GitHub identity of main's
+  upload job. Machines then get `404` with `x-turbo-cache-denied: stopped`. The
+  stop is kept in the Durable Object, has no end date and works while the budget
+  is stopped. Main cannot clear it. It costs one Durable Object write, which the
+  spending estimate leaves out. The rate limit per run bounds it.
+- **Immediate stop by hand:** deploy the Worker with `TURBO_CACHE_MODE=off`. Every
+  snapshot request then gets `503`. While the Worker is off it records no stop
+  either. Leave it off for 24 hours if main reported a stop in the meantime, so
+  that no older result is left for machines.
+
+A `ttr` run that has already read the results finishes with them.
+
+To clear a stop, an operator with the admin token does this:
+
+1. Find the cause. The run on main names the workspace and the other run. Exclude
+   the workspace by name or bring the missing input into its digest, and
+   land that change.
+2. Read the stop with `GET /admin/stops/type-check`. `run` is the run that caused it.
+3. Send `POST /admin/stops/type-check` with `{"action":"clear","run":<run>}`. A
+   newer stop answers `409`. Start again with step 1 for that run.
+
+Machines then wait for the next result that main stores. Results from before
+the clearing are never served to them.
+
 ## Configuration names
 
 Set these values by name only. Never commit them.
 
-Worker secret bindings require separate, approved provisioning.
+The Worker secrets require separate, approved provisioning. The Worker
+reads no other credential; delete `TURBO_CACHE_TOKENS` if a version still
+carries it.
 
-- `TURBO_CACHE_TOKENS`: JSON token registry, digests only.
 - `TURBO_CACHE_ADMIN_TOKEN_SHA256`: digest of the admin token.
+- `TURBO_CACHE_MACHINES`: which machines may read, and until when. It holds no
+  secret, but it stays out of the public repository. It is optional: without it
+  no machine reads. `cloudflare.config.ts` does not declare it, because a
+  deployment fails while a declared secret is missing. Deployments keep its value.
 
 Worker variables (in `apps/turbo-cache/cloudflare.config.ts`):
 
 - `TURBO_CACHE_MODE`: `off` (default), `read-only`, or `read-write`.
-- `TURBO_CACHE_REQUIRE_SIGNATURE`, `TURBO_CACHE_TTL_DAYS`,
+- `TURBO_CACHE_TTL_DAYS`, `TURBO_CACHE_WARN_CENTS`, `TURBO_CACHE_STOP_CENTS`,
   `TURBO_CACHE_MAX_ARTIFACT_BYTES`, `TURBO_CACHE_DAILY_CLASS_A`,
   `TURBO_CACHE_DAILY_CLASS_B`, `TURBO_CACHE_DAILY_WRITE_BYTES`,
   `TURBO_CACHE_MONTHLY_CLASS_A_FENCE`. Missing or malformed values fall back
@@ -243,10 +330,52 @@ Worker variables (in `apps/turbo-cache/cloudflare.config.ts`):
 Existing Cloudflare resources to verify before cutover
 
 - R2 bucket `tuturuuu-turbo-cache` with a lifecycle rule that deletes objects
-  under `v1/` after 7 days. Exclude `_control/` from expiry and cleanup. Never
+  under `v2/` after 7 days. Exclude `_control/` from expiry and cleanup. Never
   delete retained migration evidence or DO budget storage to clear a fence or
   recover an outage.
 - Custom domain `cache.tuturuuu.com` on the Worker.
+
+### Main writer
+
+`TURBO_CACHE_WRITER` set to `enabled` lets main store its signed Type Check
+results in this service. It needs `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY` and an
+empty `TURBO_PILOT_PUBLIC_KEY`. Pull requests are not affected: they read the
+GitHub copy, which is saved first.
+
+After saving that copy, `publish-snapshots` runs
+`scripts/ci/turbo-snapshot-writer.js check`. Results are due when no attempt was
+made in the last hour, main reports no contradiction and the same set was not
+stored in the last 12 hours. The set
+is named by its task hashes and strict digests, because archive bytes differ on
+every run. `write-shared-cache` then waits for the verdict of `watch-snapshots`
+and starts only if it is `turbo-watch-type-check-good`. It must be in
+`type-check.yaml`, the only workflow file the Worker accepts. Only it and
+`stop-shared-cache` have `id-token: write` there. It verifies the signature, run and commit,
+installs nothing, holds no signing key and sends one request without a retry.
+
+`scripts/ci/turbo-snapshot-send.js` sends that request. Directly before it, the
+script applies the rule for pull requests to the finished runs on main. A stop, a
+newest finished run without a good verdict, no finished run within a day or an
+unanswered request means no write, and the log names the reason. So the first
+run after a quiet day stores nothing, and the next one can. The current run does
+not count, because it is still going.
+
+Two artifacts with one day of retention carry the state:
+`turbo-cache-attempt` is uploaded before the request, so a failed write also
+waits for the next hour, and `turbo-cache-stored-<digest>` after it. An
+unreadable artifact list means no write. Writers run one at a time.
+
+No job waits for the writer and its failure leaves the run green. The run itself
+ends later on the pushes that write, so release checks that wait for the
+complete run wait for it too. Delete the variable to stop new writes; a run
+that has already started keeps the value it began with.
+
+After the verdict `turbo-watch-type-check-stop`, `stop-shared-cache` asks the
+Worker to end all [reads by machines](#limits-and-stops-for-machines). It does
+not need `TURBO_CACHE_WRITER`, because stored results outlive a disabled writer.
+It tries three times. If the Worker never answers, the run shows the error
+"Machines not stopped": switch the Worker off by hand. New results stay held
+back while the stop artifact exists.
 
 ### Type Check comparison
 
@@ -261,20 +390,18 @@ the comparison. Recovery is disabled.
 
 Before enabling transfer, restrict the host to service authentication before
 Worker invocation, verify all alternate addresses are closed and exercise
-the edge block. The disabled probe requires a single
-`TURBO_SNAPSHOT_PROBE_RUN` with transfer disabled and no pilot key. Remove
-the probe grant before opening the window. Use a single expiring service
-identity, a Worker token restricted to the pilot prefix and a dedicated
-snapshot key pair. Keep the private values in the main-only environment.
+the edge block. Use a single expiring Access service identity and a dedicated
+snapshot key pair. Keep the private values in the main-only environment. The
+transfer job needs `id-token: write`, installs nothing and holds no signing key.
 
 `TURBO_SNAPSHOT_START_UTC` uses ISO 8601 whole seconds ending in Z.
 `TURBO_SNAPSHOT_TYPE_FIRST_RUN` selects the first eligible run number.
 With `TURBO_SNAPSHOT_TRANSFER` set to `enabled`, the window ends after
 50 consecutive run numbers or 24 hours, whichever comes first. Each number
-allows one upload and one read of the same signed Type Check file. The
-Worker token ID is `pilot-<start epoch seconds>`. Keep the original
-Durable Object and its per-method reservations across restarts. Never reset
-the pilot or extend a window automatically.
+allows one upload and one read of the same signed Type Check file. The job
+accepts the answer only if the signed content names its own run and commit.
+Keep the original Durable Object across restarts and never extend a window
+automatically.
 
 The separate comparison reports matching task identifiers and hashes,
 restored hits and the time difference including transport and restore.
@@ -290,32 +417,29 @@ persistent shell profiles, commands and job logs.
 
 ## Usage and cost limits
 
-A successful lookup costs one Worker request, one Durable Object request,
-one transactional budget update and up to one R2 artifact GET/HEAD per readable
-scope. An upload reserves one artifact PUT and its declared bytes. A failed
-artifact write retains its reservation. No request writes an R2 control object.
-
-A batch reserves `hashes × readable scopes` HEADs. The largest accepted batch
-is 50 hashes across four scopes: 200 artifact HEADs, one DO call and one
-rate-limit call, a conservative 202-operation envelope under the configured
-208-subrequest ceiling. There is no retry fan-out.
+A read costs one Worker request, one Durable Object request and at most one R2
+read. An empty cache costs no R2 read. An upload costs one R2 write and two
+Durable Object requests: the reservation, and the publication after the object
+is stored. A failed write keeps its reservation and is never offered to readers.
+No request writes an R2 control object, and nothing is retried. The configured
+subrequest ceiling is eight.
 
 The monthly allowance is 20,000 combined artifact operations. The daily
-limits are 20,000 writes, 200,000 reads and 2 GiB of uploaded data.
+limits are 200 writes, 2,000 reads and 2 GiB of uploaded data.
 DO requests, duration and transactional storage have separate
-pricing and are outside these R2 counters. Denied fresh isolates and status
-requests can still incur Worker or DO usage. Bound all ingress, retries,
+pricing and are outside these R2 counters. Refused requests can still incur
+Worker usage. Bound all ingress, retries,
 duration, retained storage and logs before assigning capacity. Check current
 provider pricing and rounded billing units. Rate limits, CPU caps and alerts
 do not cap total spend. Keep artifact traffic off without a verified budget.
 Disable the ingress route separately when all invocation costs must stop.
 
-`src/stop-regression.test.ts` and `src/budget-integrity.test.ts` cover concurrent
-reservations, zero denial writes, failed/unknown transactions, stop/restart,
-legacy PUT completion after a successful stop, a 600-request burst with simulated
-R2 control-write 429s and the maximum batch cost. `src/budget-protection.test.ts`
-and `src/budget-continuity.test.ts` cover missing or invalid state, concurrent
-resets, UTC rollover and continuity across upgrades. These use in-memory fixtures.
+`src/identity.test.ts` covers every refused claim and the key list. `src/worker.test.ts`
+covers both addresses, parallel and repeated uploads, the spending stop, daily
+and monthly limits, lost replies, restarts and mode changes.
+`src/budget-integrity.test.ts` and `src/budget-protection.test.ts` cover a burst
+of 600 runs, delayed legacy writes, invalid state, concurrent resets and UTC
+rollover. These use in-memory fixtures.
 
 ## CI qualification
 
@@ -330,31 +454,16 @@ SHA. Only a manual main dispatch with an explicit read-write selection can
 also qualify a writable bundle after preserving the off output. This workflow
 has no publication job.
 
-The local workerd checks exercise the default-disabled API, unauthorized admin
-rejection and refusal to initialize missing state. A disposable predecessor
-fixture supplies an existing budget for repeated trips, persistence across
-restart, a snapshot-bound reset and replay rejection. The checks use random
-disposable credentials, loopback HTTP and an isolated temporary persistence
-directory cleaned on close or failure. Run the source check under resource
-admission. Exact-commit CI builds and checks emitted output. Enabled artifact traffic, denial operation counts and maximum
-batch bounds have fixture coverage above. Hosted routing, rate-limit behavior,
-account pricing and live storage/stop acceptance remain release-owner gates.
-
-## Pilot reservations
-
-The global object records up to 1,000 pilot admissions including duplicate
-attempts, 50 write reservations and 2 GiB of cumulative reserved writes.
-Overwrites and failed uploads retain their charges. The next over-limit
-request trips the persistent fence before artifact storage. A duplicate
-consumes a request without reserving another write. Neither a restart nor
-a new month restores the pilot allowance. An operator reset of the fence
-does not replenish spent counters. Preserve them across upgrades.
-
-These counters cover requests reaching admission. Independently limit
-ingress and verify the provider totals, including refused calls, before
-enabling traffic. The emitted Worker test seeds two remaining requests,
-accepts one write and read, then verifies rejection without bucket operations
-on two successive restarts.
+The workerd checks cover unauthorized admin rejection, refusal to initialize
+missing state, and a stop that survives restarts. With emitted output they also
+run the bundle in read-write mode against real local R2 and Durable Object
+storage. Tokens are signed with a disposable key and only GitHub's key list is
+replaced. They check that racing uploads store one object, that an existing
+object is never replaced, that readers get the newest run, that wrong callers
+are refused, and that the spending stop survives a restart. Persistence lives in
+an isolated temporary directory. Run the source check under resource admission.
+Hosted routing, rate-limit behavior, account pricing and live storage and stop
+acceptance remain release-owner gates.
 
 ## Cutover checklist
 
@@ -395,8 +504,8 @@ on two successive restarts.
   confirm the serving version, disabled status and no new storage admissions.
   Keep the same DO identity, bindings, fences, counters and reset history.
   Disable ingress separately when requests themselves must stop.
-- Block the pilot host at the edge first. The pilot does not expose an
-  administrative route. Withdraw the pilot public variable, transfer switch
+- Block the host at the edge first. It does not expose an administrative
+  route. Withdraw the pilot public variable, transfer switch
   and temporary credentials. Confirm the block before removing the route.
   Existing reservations can finish. Preserve all prior usage records.
 - Stop affected clients and use local execution. Changing a repository
@@ -405,7 +514,8 @@ on two successive restarts.
 
 ## Single-package domain comparison
 
-The manual domain trial runs only on the approved main commit and first run
+The manual domain trial works only with the Worker build it was approved with
+and runs only on the approved main commit and first run
 number in the protected main environment. Leave its selectors empty by default.
 Keep regular transfers off. Select the exact commit, run number and UTC start
 with `TURBO_DOMAIN_TRIAL_SHA`, `TURBO_DOMAIN_TRIAL_RUN` and

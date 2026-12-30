@@ -529,6 +529,7 @@ test('one variable controls the strict path, and only the listed workflows read 
     [...action.matchAll(/SNAPSHOT_PUBLIC_KEY: (.+)/g)].map(([, key]) => key),
     Array(2).fill('${{ inputs.public-key }}')
   );
+  assert.doesNotMatch(action, /actions\/cache\//);
   const keys = (file) =>
     Object.values(readWorkflow(file).jobs)
       .flatMap(({ steps = [] }) => steps)
@@ -670,6 +671,18 @@ test('results saved and signed on main reach a pull request with other code', (t
     b + '-meta.json',
     b + '.tar.zst',
   ]);
+  // Even with a new task to share, a pull request is read-only.
+  const extra = 'c'.repeat(16);
+  for (const suffix of ['-meta.json', '.tar.zst'])
+    fs.copyFileSync(
+      path.join(cache, b + suffix),
+      path.join(cache, extra + suffix)
+    );
+  assert.equal(
+    run('turbo-snapshot-task.js', 'save', { ...pr, GITHUB_RUN_ATTEMPT: '2' }),
+    ''
+  );
+  assert.equal(fs.existsSync(turbo + '/snapshot-pr-7'), false);
   // Another image, no key, or an entry point without strict digests: nothing.
   const other = { ...pr, ImageVersion: '2' };
   assert.deepEqual(restored('turbo-snapshot-task.js', '3', other), []);

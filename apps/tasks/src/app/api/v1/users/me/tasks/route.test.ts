@@ -580,7 +580,7 @@ describe('GET /api/v1/users/me/tasks', () => {
         expect(body.totalFinishedTasks).toBe(1);
       });
 
-      it('changes nothing for view=glance', async () => {
+      it('changes nothing for view=short', async () => {
         mocks.rpc.mockResolvedValue({
           data: [
             row('open', WS_ID),
@@ -590,8 +590,8 @@ describe('GET /api/v1/users/me/tasks', () => {
           error: null,
         });
 
-        const plain = await readPersonalDashboard('&view=glance');
-        const asked = await readPersonalDashboard(`&view=glance${both}`);
+        const plain = await readPersonalDashboard('&view=short');
+        const asked = await readPersonalDashboard(`&view=short${both}`);
 
         expect(asked.status).toBe(200);
         const body = await asked.json();

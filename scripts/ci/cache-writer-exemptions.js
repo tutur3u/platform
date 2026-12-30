@@ -63,25 +63,6 @@ const exemptions = [
     reason:
       'Explicit Python tooling download-cache exemption, scoped to the hash-pinned MCP requirements lock; no SDK/build outputs.',
   },
-  {
-    file: '.github/actions/setup-turbo-fallback-cache/snapshot/action.yml',
-    job: 'composite',
-    uses: 'actions/cache/save@',
-    if: "inputs.phase == 'save' && startsWith(steps.plan.outputs.scope, 'pr-') && steps.snapshot.outputs.ready == 'true'",
-    with: {
-      path: `.turbo/snapshot-${expression('steps.plan.outputs.scope')}`,
-      key: [
-        'turbo-v3',
-        expression('runner.os'),
-        expression('runner.arch'),
-        expression('inputs.family'),
-        expression('steps.plan.outputs.scope'),
-        expression('github.sha'),
-      ].join('-'),
-    },
-    reason:
-      'At most 16 MiB of task results per family from a same-repository pull request, saved in its own GitHub ref where main cannot restore them.',
-  },
   ...[
     'lint',
     'type-check',

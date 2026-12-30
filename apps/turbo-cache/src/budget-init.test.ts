@@ -1,61 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { sha256Hex } from './auth';
 import { type BudgetState, emptyState } from './budget';
 import { BUDGET_STORAGE_KEY, LEGACY_BUDGET_KEY } from './budget-object';
-import type { Env } from './config';
-import {
-  createBudgetNamespace,
-  FakeBucket,
-  FakeStorage,
-  TOKENS,
-  tokenRegistry,
-} from './test-fakes';
-import { createHandler } from './worker';
+import { ADMIN, createFixture } from './test-fakes';
 
-const HASH = '0123456789abcdef';
 const NOW = new Date('2026-12-16T00:30:00.000Z');
 
 async function fixture() {
-  const clock = NOW;
-  const bucket = new FakeBucket(() => clock);
-  const storage = new FakeStorage();
-  let env: Env;
-  const { namespace, counter } = createBudgetNamespace(
-    storage,
-    () => env,
-    () => clock
-  );
-  env = {
-    ARTIFACTS: bucket,
-    BUDGET: namespace,
-    TURBO_CACHE_MODE: 'read-write',
-    TURBO_CACHE_TOKENS: await tokenRegistry(),
-    TURBO_CACHE_ADMIN_TOKEN_SHA256: await sha256Hex(TOKENS.admin),
+  const f = await createFixture({ at: NOW.toISOString(), budget: null });
+  return {
+    ...f,
+    init: () => f.admin('budget/init', {}),
+    stored: () => f.storage.values.get(BUDGET_STORAGE_KEY) as BudgetState,
   };
-  const handle = createHandler({ deniedUntil: {}, now: () => clock });
-  const call = (
-    method: string,
-    path: string,
-    token = TOKENS.admin,
-    body?: string
-  ) =>
-    handle(
-      new Request(`https://cache.test${path}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${token}`,
-          'x-artifact-tag': 'c2ln',
-          ...(body === undefined
-            ? {}
-            : { 'content-length': String(body.length) }),
-        },
-        ...(body === undefined ? {} : { body }),
-      }),
-      env
-    );
-  const init = () => call('POST', '/admin/budget/init');
-  const stored = () => storage.values.get(BUDGET_STORAGE_KEY) as BudgetState;
-  return { bucket, storage, env, counter, call, init, stored };
 }
 
 describe('budget initializer', () => {
@@ -70,40 +26,18 @@ describe('budget initializer', () => {
       fence: { tripped: true, reason: 'operator', at: NOW.toISOString() },
     });
     expect(f.stored()).toEqual(state);
-    expect(f.bucket.controlOps).toEqual({ get: 1, head: 0, put: 0 });
+    expect(f.bucket.controlOps).toEqual({ get: 1, put: 0 });
 
-    // Fenced: artifact traffic is denied and costs no R2 operation.
-    const put = await f.call('PUT', `/v8/artifacts/${HASH}`, TOKENS.main, 'x');
+    // Fenced: traffic is denied and costs no R2 operation.
+    const put = await f.put();
     expect(put.status).toBe(503);
     expect(put.headers.get('x-turbo-cache-denied')).toBe('fenced');
-    expect(f.bucket.ops).toEqual({ get: 0, head: 0, put: 0 });
+    expect(f.bucket.ops).toEqual({ get: 0, put: 0 });
 
-    const snapshot = await f.call('GET', '/admin/budget');
-    const expectedSha256 = snapshot.headers.get('x-budget-snapshot-sha256');
-    expect(expectedSha256).toMatch(/^[a-f0-9]{64}$/);
-    const reset = await f.call(
-      'POST',
-      '/admin/fence',
-      TOKENS.admin,
-      JSON.stringify({ action: 'reset', expectedSha256 })
-    );
-    expect(reset.status).toBe(200);
+    expect((await f.reset()).status).toBe(200);
     expect(f.stored().fence).toEqual({ tripped: false });
-
-    const fresh = createHandler({ deniedUntil: {}, now: () => NOW });
-    const stored = await fresh(
-      new Request(`https://cache.test/v8/artifacts/${HASH}`, {
-        method: 'PUT',
-        headers: {
-          authorization: `Bearer ${TOKENS.main}`,
-          'content-length': '1',
-          'x-artifact-tag': 'c2ln',
-        },
-        body: 'x',
-      }),
-      f.env
-    );
-    expect(stored.status).toBe(202);
+    f.restart();
+    expect((await f.put()).status).toBe(201);
     expect(f.stored()).toMatchObject({
       dailyClassA: 1,
       monthlyClassA: 1,
@@ -188,16 +122,7 @@ describe('budget initializer', () => {
     await f.bucket.put(LEGACY_BUDGET_KEY, JSON.stringify(legacy));
     expect((await f.init()).status).toBe(201);
     expect(f.stored().fence).toEqual(fence);
-    const snapshot = await f.call('GET', '/admin/budget');
-    const reset = await f.call(
-      'POST',
-      '/admin/fence',
-      TOKENS.admin,
-      JSON.stringify({
-        action: 'reset',
-        expectedSha256: snapshot.headers.get('x-budget-snapshot-sha256'),
-      })
-    );
+    const reset = await f.reset();
     expect(reset.status).toBe(409);
     expect(f.stored().fence).toEqual(fence);
   });
@@ -234,21 +159,29 @@ describe('budget initializer', () => {
 
   it('requires the admin token and POST', async () => {
     const f = await fixture();
-    for (const token of [TOKENS.main, TOKENS.readonly, 'invalid']) {
-      const denied = await f.call('POST', '/admin/budget/init', token);
+    for (const token of ['invalid', `${ADMIN}x`]) {
+      const denied = await f.send(
+        'https://operator.invalid/admin/budget/init',
+        { method: 'POST', token }
+      );
       expect(denied.status).toBe(401);
     }
-    expect((await f.call('GET', '/admin/budget/init')).status).toBe(404);
+    expect((await f.admin('budget/init', undefined, 'GET')).status).toBe(404);
     expect(f.storage.values.size).toBe(0);
     expect(f.bucket.controlOps.get).toBe(0);
   });
 
-  it('is not reachable through the artifact API', async () => {
+  it('never answers on a public address', async () => {
     const f = await fixture();
-    for (const path of ['/v8/artifacts/init', '/v8/budget/init', '/init']) {
-      const response = await f.call('POST', path, TOKENS.main, '{}');
-      expect([400, 404, 405]).toContain(response.status);
-    }
+    for (const path of ['/admin/budget/init', '/admin/fence', '/init'])
+      expect(
+        (
+          await f.send(`https://cache.tuturuuu.com${path}`, {
+            method: 'POST',
+            token: ADMIN,
+          })
+        ).status
+      ).toBe(404);
     expect(f.storage.values.size).toBe(0);
   });
 });

@@ -944,6 +944,7 @@ jobs:
             /scripts/ci/unit-test-*.js
             /scripts/ci/turbo-snapshot.js
             /scripts/ci/turbo-snapshot-archive.js
+            /scripts/ci/turbo-snapshot-store.js
             /scripts/ci/turbo-snapshot-transfer.js
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:

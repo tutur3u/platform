@@ -81,24 +81,27 @@ interface RpcTaskRow {
   projects_data: Array<{ project: Record<string, unknown> | null }>;
 }
 
-/** How many tasks `view=glance` returns, and the most it may be asked for. */
-const GLANCE_LIMIT = { usual: 7, most: 20 };
+/** How many tasks `view=short` returns, and the most it may be asked for. */
+const SHORT_LIMIT = { usual: 7, most: 20 };
 
 /**
- * `view=glance` is the short list for an overview. Null without a `view`: the
- * answer is then the full one, and a `limit` means nothing.
+ * `view=short` is the short list for an overview. Null without a `view`: the
+ * answer is then the full one, and a `limit` means nothing. The same goes for
+ * `view=glance`: installed desktop apps send it, and their search and widgets
+ * count on every open task.
  */
-function readGlance(params: URLSearchParams) {
+function readShort(params: URLSearchParams) {
   const views = params.getAll('view');
   if (views.length === 0) return null;
+  if (views.length === 1 && views[0] === 'glance') return null;
   const limits = params.getAll('limit');
-  const [limit = String(GLANCE_LIMIT.usual)] = limits;
+  const [limit = String(SHORT_LIMIT.usual)] = limits;
   const isValid =
     views.length === 1 &&
-    views[0] === 'glance' &&
+    views[0] === 'short' &&
     limits.length <= 1 &&
     /^[1-9]\d?$/.test(limit) &&
-    Number(limit) <= GLANCE_LIMIT.most;
+    Number(limit) <= SHORT_LIMIT.most;
   return isValid ? { limit: Number(limit) } : ('invalid' as const);
 }
 
@@ -107,7 +110,7 @@ function readGlance(params: URLSearchParams) {
  * deadlines with different UTC offsets have the same rank. Home sends no time
  * zone, so the day ends at the same boundary as the full list.
  */
-function glanceSample(
+function shortSample(
   dated: TaskWithRelations[],
   undated: TaskWithRelations[],
   now: number,
@@ -148,7 +151,7 @@ function glanceSample(
 }
 
 /** What an overview shows of a task, and what opening or finishing it takes. */
-function glanceTask(task: TaskWithRelations) {
+function shortTask(task: TaskWithRelations) {
   const { list, overrides } = task;
   const board = list?.board;
   return {
@@ -235,8 +238,8 @@ export const GET = withSessionAuth(
       const url = new URL(req.url);
       const wsId = url.searchParams.get('wsId');
       const isPersonal = url.searchParams.get('isPersonal') === 'true';
-      const glance = readGlance(url.searchParams);
-      if (glance === 'invalid') {
+      const short = readShort(url.searchParams);
+      if (short === 'invalid') {
         return NextResponse.json(
           { error: 'Invalid view or limit' },
           { status: 400 }
@@ -282,7 +285,7 @@ export const GET = withSessionAuth(
           p_ws_id: normalizedWsId,
           p_include_deleted: false,
           // Keep finished rows from using up the RPC row limit on Home.
-          p_list_statuses: glance
+          p_list_statuses: short
             ? ['not_started', 'active']
             : ['not_started', 'active', 'review', 'done'],
           p_exclude_personally_completed: false,
@@ -329,7 +332,7 @@ export const GET = withSessionAuth(
           : { ...row, labels_data: [], projects_data: [] }
       );
       if (rpcTasks.length === 0) {
-        if (glance) {
+        if (short) {
           return NextResponse.json({ tasks: [], totalActiveTasks: 0 });
         }
         return NextResponse.json({
@@ -522,7 +525,7 @@ export const GET = withSessionAuth(
             ['not_started', 'active'].includes(task.list.status)
         )
         .sort((a, b) => {
-          if (glance && rank(a) === rank(b)) {
+          if (short && rank(a) === rank(b)) {
             return (
               (b.created_at ?? '').localeCompare(a.created_at ?? '') ||
               a.id.localeCompare(b.id)
@@ -541,15 +544,15 @@ export const GET = withSessionAuth(
       const totalActiveTasks =
         overdue.length + todayTasks.length + upcoming.length;
 
-      if (glance) {
+      if (short) {
         return NextResponse.json({
-          tasks: glanceSample(
+          tasks: shortSample(
             [...overdue, ...todayTasks, ...upcomingWithDate],
             noDueDate,
             Date.parse(now),
             Date.parse(todayEnd),
-            glance.limit
-          ).map(glanceTask),
+            short.limit
+          ).map(shortTask),
           totalActiveTasks,
         });
       }

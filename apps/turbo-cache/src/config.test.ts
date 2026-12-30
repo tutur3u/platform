@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { admit, emptyState } from './budget';
-import { LIMITS, parseTokens, readConfig } from './config';
+import { LIMITS, readConfig } from './config';
 
-const SHA = 'a'.repeat(64);
 const now = new Date('2026-10-31T23:59:00Z');
 
 function config(overrides: Record<string, string>) {
@@ -17,8 +16,8 @@ describe('configuration bounds', () => {
   it('defaults to off and to safe limits', () => {
     const value = config({});
     expect(value.mode).toBe('off');
-    expect(value.requireSignature).toBe(true);
-    expect(value.tokens).toEqual([]);
+    expect(value.warnCents).toBe(1000);
+    expect(value.stopCents).toBe(1500);
     expect(value.maxArtifactBytes).toBe(LIMITS.maxArtifactBytes[0]);
     expect(config({ TURBO_CACHE_MODE: 'READ-WRITE' }).mode).toBe('off');
   });
@@ -29,38 +28,15 @@ describe('configuration bounds', () => {
       TURBO_CACHE_TTL_DAYS: '365',
       TURBO_CACHE_DAILY_CLASS_A: '-5',
       TURBO_CACHE_MONTHLY_CLASS_A_FENCE: '1e9',
+      TURBO_CACHE_WARN_CENTS: '99999',
+      TURBO_CACHE_STOP_CENTS: '99999',
     });
+    expect(value.warnCents).toBe(1000);
+    expect(value.stopCents).toBe(1500);
     expect(value.maxArtifactBytes).toBe(LIMITS.maxArtifactBytes[1]);
     expect(value.ttlMs).toBe(LIMITS.ttlDays[1] * 24 * 60 * 60 * 1000);
     expect(value.budget.dailyClassA).toBe(LIMITS.dailyClassA[0]);
     expect(value.budget.monthlyClassAFence).toBe(LIMITS.monthlyClassAFence[0]);
-  });
-
-  it('only accepts writers that read their own scope first', () => {
-    expect(
-      parseTokens(
-        JSON.stringify([
-          { id: 'a', sha256: SHA, read: ['main'], write: 'main' },
-        ])
-      )
-    ).toHaveLength(1);
-    for (const entry of [
-      { id: 'a', sha256: SHA, read: ['main'], write: 'branch' },
-      { id: 'a', sha256: SHA, read: ['main', 'branch'], write: 'branch' },
-      { id: 'a', sha256: SHA, read: [] },
-      { id: 'A', sha256: SHA, read: ['main'] },
-      { id: 'a', sha256: SHA, read: ['main', 'main'] },
-    ]) {
-      expect(parseTokens(JSON.stringify([entry]))).toEqual([]);
-    }
-    expect(
-      parseTokens(
-        JSON.stringify([
-          { id: 'a', sha256: SHA, read: ['main'] },
-          { id: 'a', sha256: SHA, read: ['main'] },
-        ])
-      )
-    ).toEqual([]);
   });
 });
 
