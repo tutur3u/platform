@@ -319,7 +319,10 @@ describe('before the new columns reach a database', () => {
 });
 
 describe('private habits', () => {
-  const secret = { ...habit, ...plan, id: 'habit-2', is_private: true };
+  const secret = {
+    ...{ ...habit, ...plan, id: 'habit-2', is_private: true },
+    created_by: 'me',
+  };
   const db = database(habits({ ...habit, ...plan }, secret));
 
   it('are missing unless an app asks for them', async () => {

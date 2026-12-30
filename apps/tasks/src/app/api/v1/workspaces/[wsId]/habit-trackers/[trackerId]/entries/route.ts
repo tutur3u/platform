@@ -27,7 +27,8 @@ export async function GET(
     assertValidTrackerId(trackerId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     const query = Object.fromEntries(new URL(request.url).searchParams);
     if (query.limit) {
@@ -67,7 +68,8 @@ export async function POST(
     assertValidTrackerId(trackerId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     const body = habitTrackerEntryInputSchema.parse(
       await request.json()

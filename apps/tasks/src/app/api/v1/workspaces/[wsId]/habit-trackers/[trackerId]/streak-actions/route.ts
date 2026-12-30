@@ -27,7 +27,8 @@ export async function GET(
     assertValidTrackerId(trackerId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     await getTrackerOrThrow(sbAdmin, wsId, trackerId, { archived: true });
     const actions = await listTrackerStreakActions(sbAdmin, wsId, [trackerId]);
@@ -49,7 +50,8 @@ export async function POST(
     assertValidTrackerId(trackerId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     const body = habitTrackerStreakActionInputSchema.parse(
       await request.json()

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { assertMayBePrivate } from '@/lib/habit-trackers/access';
 import {
   createHabitTrackerRouteContext,
   habitTrackerErrorResponse,
@@ -18,10 +19,8 @@ export async function GET(
 ) {
   try {
     const { wsId: rawWsId } = await params;
-    const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
-      request,
-      rawWsId
-    );
+    const { user, sbAdmin, wsId, access } =
+      await createHabitTrackerRouteContext(request, rawWsId);
     const { scope, userId, options } = readQuery(request);
     const response = await listHabitTrackerCards(
       sbAdmin,
@@ -32,7 +31,11 @@ export async function GET(
       options
     );
 
-    return NextResponse.json(response);
+    return NextResponse.json({
+      ...response,
+      // A habit is private in the workspace of one person, never in a team.
+      supports_private: response.supports_private && access.isPersonal,
+    });
   } catch (error) {
     return habitTrackerErrorResponse(error);
   }
@@ -44,11 +47,10 @@ export async function POST(
 ) {
   try {
     const { wsId: rawWsId } = await params;
-    const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
-      request,
-      rawWsId
-    );
+    const { user, sbAdmin, wsId, access } =
+      await createHabitTrackerRouteContext(request, rawWsId);
     const body = habitTrackerInputSchema.parse(await request.json());
+    assertMayBePrivate(body, access);
     const { tracker, created } = await createHabitTracker(
       sbAdmin,
       wsId,

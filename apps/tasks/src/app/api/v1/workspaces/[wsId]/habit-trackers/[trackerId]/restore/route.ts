@@ -21,7 +21,8 @@ export async function POST(
     assertValidTrackerId(trackerId);
     const { sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     const tracker = await restoreHabitTracker(
       sbAdmin,

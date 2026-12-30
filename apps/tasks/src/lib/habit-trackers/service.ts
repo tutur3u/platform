@@ -15,6 +15,7 @@ import type {
   HabitTrackerStreakActionInput,
 } from '@tuturuuu/types/primitives/HabitTracker';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
+import { maySee } from './access';
 import { HabitTrackerError } from './errors';
 import { mapPlan } from './plan';
 import {
@@ -861,11 +862,12 @@ export async function listHabitTrackerCards(
   requestedUserId?: string | null,
   options: HabitTrackerReadOptions = {}
 ): Promise<HabitTrackerListResponse> {
-  const [trackers, members, supports_private] = await Promise.all([
+  const [all, members, supports_private] = await Promise.all([
     listHabitTrackers(supabase, wsId, options),
     listHabitTrackerMembers(supabase, wsId),
     supportsPrivate(supabase, wsId),
   ]);
+  const trackers = all.filter((tracker) => maySee(tracker, viewerId));
   const scopeUserId = resolveScopeUserId(
     members,
     viewerId,
@@ -929,7 +931,7 @@ export async function getHabitTrackerDetail(
     listTrackerStreakActions(supabase, wsId, [trackerId]),
   ]);
 
-  if (tracker.is_private && !options.private) {
+  if (!maySee(tracker, viewerId) || (tracker.is_private && !options.private)) {
     throw new HabitTrackerError('Habit tracker not found', 404);
   }
 

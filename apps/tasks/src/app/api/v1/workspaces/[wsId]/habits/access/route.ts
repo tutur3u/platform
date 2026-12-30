@@ -8,7 +8,8 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
-import { isHabitsEnabled } from '@/lib/habits/access';
+import { readHabitTrackerAccess } from '@/lib/habit-trackers/access';
+import { habitTrackerErrorResponse } from '@/lib/habit-trackers/route-utils';
 
 interface Params {
   params: Promise<{
@@ -51,5 +52,11 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
   }
 
-  return NextResponse.json({ enabled: await isHabitsEnabled(wsId) });
+  // Only the phone asks this, before it shows its page of habit trackers.
+  try {
+    const { isOn } = await readHabitTrackerAccess(sbAdmin, wsId);
+    return NextResponse.json({ enabled: isOn });
+  } catch (error) {
+    return habitTrackerErrorResponse(error);
+  }
 }

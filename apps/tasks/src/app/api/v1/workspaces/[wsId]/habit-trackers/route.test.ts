@@ -39,6 +39,7 @@ describe('habit trackers route', () => {
       user: { id: 'user-1' },
       sbAdmin: {},
       wsId: 'ws-1',
+      access: { isOn: true, isPersonal: true },
     });
   });
 

@@ -6,11 +6,12 @@ import { normalizeWorkspaceId } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
-import { isHabitsEnabled } from '@/lib/habits/access';
 import { ZodError } from 'zod';
+import { maySee, readHabitTrackerAccess } from './access';
 import { HabitTrackerError } from './errors';
 import { habitTrackerListQuerySchema } from './schemas';
 import {
+  getTrackerOrThrow,
   type HabitTrackerReadOptions,
   verifyWorkspaceMembership,
 } from './service';
@@ -40,9 +41,11 @@ export function readQuery(request: Request) {
   return { scope: query.scope ?? 'self', userId: query.userId, options };
 }
 
+/** Who asks, and where. With a habit: only if this person may see it. */
 export async function createHabitTrackerRouteContext(
   request: Request,
-  wsId: string
+  wsId: string,
+  trackerId?: string
 ) {
   const supabase = await createClient(request);
   const sbAdmin = await createAdminClient();
@@ -59,11 +62,22 @@ export async function createHabitTrackerRouteContext(
 
   await verifyWorkspaceMembership(supabase, normalizedWsId, user.id);
 
-  if (!(await isHabitsEnabled(normalizedWsId))) {
-    throw new HabitTrackerError('Not found', 404);
+  const access = await readHabitTrackerAccess(sbAdmin, normalizedWsId);
+  if (!access.isOn) throw new HabitTrackerError('Not found', 404);
+
+  if (trackerId) {
+    const tracker = await getTrackerOrThrow(
+      sbAdmin,
+      normalizedWsId,
+      trackerId,
+      { archived: true }
+    );
+    // Nobody learns that somebody else has a private one.
+    if (!maySee(tracker, user.id))
+      throw new HabitTrackerError('Habit tracker not found', 404);
   }
 
-  return { supabase, sbAdmin, user, wsId: normalizedWsId };
+  return { supabase, sbAdmin, user, wsId: normalizedWsId, access };
 }
 
 export function habitTrackerErrorResponse(error: unknown) {

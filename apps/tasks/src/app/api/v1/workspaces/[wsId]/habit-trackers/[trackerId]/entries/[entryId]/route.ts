@@ -27,7 +27,8 @@ export async function PATCH(
     assertValidEntryId(entryId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     const body = habitTrackerEntryUpdateSchema.parse(
       await request.json()
@@ -57,7 +58,8 @@ export async function DELETE(
     assertValidEntryId(entryId);
     const { user, sbAdmin, wsId } = await createHabitTrackerRouteContext(
       request,
-      rawWsId
+      rawWsId,
+      trackerId
     );
     await deleteHabitTrackerEntry(sbAdmin, wsId, trackerId, entryId, user.id);
 

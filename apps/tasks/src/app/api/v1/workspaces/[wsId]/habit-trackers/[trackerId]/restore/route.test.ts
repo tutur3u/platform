@@ -15,7 +15,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('@/lib/app-session-user', () => ({
   resolveAuthenticatedSessionUser: mocks.signedIn,
 }));
-vi.mock('@/lib/habits/access', () => ({ isHabitsEnabled: mocks.enabled }));
+vi.mock('@/lib/habit-trackers/access', async (original) => ({
+  ...(await original<object>()),
+  readHabitTrackerAccess: async () => ({ isOn: await mocks.enabled() }),
+}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: async (id: string) => id,
   verifyWorkspaceMembershipType: mocks.member,
