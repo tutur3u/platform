@@ -45,8 +45,8 @@ export interface HabitItem {
   doneToday: boolean;
   /** Replaces the target and total, for example "1 of 3 this week". */
   progressLabel?: string;
-  /** Replaces the plain count. */
-  streakLabel?: string;
+  /** Replaces the plain count; null shows no streak. */
+  streakLabel?: string | null;
   /** False when one tap cannot say everything the habit asks for. */
   quickCheck?: boolean;
 }
@@ -266,7 +266,7 @@ export function HabitsScreen({
           emptyDescription:
             activeTab === 'activity'
               ? m.habitsActivityEmptyBody
-              : normalizedQuery
+              : normalizedQuery || !onCreateHabit
                 ? undefined
                 : m.habitsEmptyDescription,
           emptyActionLabel:
@@ -368,15 +368,17 @@ export function HabitsScreen({
                   </View>
 
                   <View style={[styles.chips, { gap: theme.space['2'] }]}>
-                    <Badge
-                      label={
-                        item.streakLabel ??
-                        formatMessage(m.habitsStreakChip, {
-                          count: item.streak,
-                        })
-                      }
-                      tone="orange"
-                    />
+                    {item.streakLabel !== null ? (
+                      <Badge
+                        label={
+                          item.streakLabel ??
+                          formatMessage(m.habitsStreakChip, {
+                            count: item.streak,
+                          })
+                        }
+                        tone="orange"
+                      />
+                    ) : null}
                     {item.progressLabel ? (
                       <Text variant="small" tone="muted">
                         {item.progressLabel}

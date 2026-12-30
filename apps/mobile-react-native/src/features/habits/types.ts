@@ -48,15 +48,17 @@ export interface HabitLeaderboardEntry {
   id: string;
   rank: number;
   memberName: string;
-  streakLabel: string;
-  valueLabel: string;
+  /** Null where they are for another day or week than the person's. */
+  streakLabel: string | null;
+  valueLabel: string | null;
 }
 
 export interface HabitTrackerDetail {
   id: string;
   name: string;
   description?: string | null;
-  currentStreakLabel: string;
+  /** Null where the streak is not up to date for the person's day. */
+  currentStreakLabel: string | null;
   bestStreakLabel: string;
   consistencyLabel: string;
   todayProgressLabel: string;

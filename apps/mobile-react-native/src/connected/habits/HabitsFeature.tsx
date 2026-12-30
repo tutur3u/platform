@@ -78,8 +78,8 @@ export function HabitsFeature({
   }, [controller, isOpen]);
 
   const items = useMemo(
-    () => (habits ?? []).map((row) => toHabitItem(row, locale)),
-    [habits, locale]
+    () => (habits ?? []).map((row) => toHabitItem(row, clock(), locale)),
+    [clock, habits, locale]
   );
 
   if (form) {
@@ -101,7 +101,7 @@ export function HabitsFeature({
         open={open}
         userId={userId}
         workspace={workspace}
-        timeZone={clock().timeZone}
+        clock={clock}
         locale={locale}
         onBack={controller.closeHabit}
         onLogEntry={() => controller.openForm(open.id)}
@@ -166,7 +166,7 @@ function HabitPage({
   open,
   userId,
   workspace,
-  timeZone,
+  clock,
   locale,
   onBack,
   onLogEntry,
@@ -178,7 +178,7 @@ function HabitPage({
   readonly open: OpenHabit;
   readonly userId: string;
   readonly workspace: FeatureProps['workspace'];
-  readonly timeZone: string;
+  readonly clock: () => HabitClock;
   readonly locale: Locale;
   readonly onBack: () => void;
   readonly onLogEntry: () => void;
@@ -190,8 +190,8 @@ function HabitPage({
   const m = getMessages(locale);
   const { detail, failure, load, total } = open;
   const tracker = useMemo(
-    () => detail && toHabitDetail(detail, total, userId, timeZone, locale),
-    [detail, total, userId, timeZone, locale]
+    () => detail && toHabitDetail(detail, total, userId, clock(), locale),
+    [detail, total, userId, clock, locale]
   );
   const problem = failure ? habitReadProblem(failure, locale) : undefined;
   return (

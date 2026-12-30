@@ -93,6 +93,8 @@ test('each other state has its own words', async () => {
   const empty = new HabitsServer();
   await render(page(empty));
   expect(await screen.findByText('No habit trackers yet')).toBeTruthy();
+  // It offers only what can be done.
+  expect(screen.queryByText(/Create/)).toBeNull();
 
   const off = new HabitsServer();
   off.enabled = false;
@@ -181,23 +183,34 @@ test("changes and deletes only the person's own entries", async () => {
   expect(server.entries).toHaveLength(2);
 });
 
-test('an entry just after midnight counts at once and the streak stays', async () => {
+test('an entry just after midnight counts at once, without an old streak', async () => {
   const server = twoHabits();
   server.entry('read', '2026-06-10', true);
-  server.habit('run', { name: 'Running', target_value: 1 });
   // 00:30 on 11 June for the person, still 10 June for the server.
   server.now = new Date('2026-06-10T17:30:00Z');
   await render(page(server));
   await fireEvent.press(await screen.findByTestId('habit-check-read'));
   expect(await screen.findByText('Done today')).toBeTruthy();
-  expect(screen.getByText('1 day in a row')).toBeTruthy();
+  expect(screen.queryByText(/in a row|No streak yet/)).toBeNull();
 
-  await fireEvent.press(screen.getByTestId('habit-log-run'));
-  await fireEvent.changeText(
-    await screen.findByTestId('habit-entry-sheet-primary-input'),
-    '1'
+  await fireEvent.press(screen.getByTestId('habit-open-read'));
+  await fireEvent.press(
+    await screen.findByTestId('habit-detail-tabs-leaderboard')
   );
-  await fireEvent.press(screen.getByTestId('habit-entry-sheet-save'));
-  expect(await screen.findByText('1 of 1 today')).toBeTruthy();
-  expect(screen.getByText('Streak starts today')).toBeTruthy();
+  expect(screen.getByText('#1 Someone else')).toBeTruthy();
+  expect(screen.queryByText('77')).toBeNull();
+  expect(screen.queryByText('4 days')).toBeNull();
+});
+
+test("never shows a member's email address", async () => {
+  const server = twoHabits();
+  server.otherName = 'someone@example.test';
+  server.entry('water', '2026-06-10', 250, { user_id: OTHER });
+  await render(page(server));
+  await fireEvent.press(await screen.findByTestId('habit-open-water'));
+  await fireEvent.press(await screen.findByTestId('habit-detail-tabs-entries'));
+  expect(screen.getByText('Member')).toBeTruthy();
+  await fireEvent.press(screen.getByTestId('habit-detail-tabs-leaderboard'));
+  expect(screen.getByText('#1 Member')).toBeTruthy();
+  expect(screen.queryByText(/@/)).toBeNull();
 });

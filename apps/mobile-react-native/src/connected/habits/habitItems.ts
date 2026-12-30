@@ -10,10 +10,12 @@ import type {
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import {
   canQuickLogHabit,
+  type HabitClock,
   type HabitDetailResponse,
   type HabitEntry,
   type HabitFieldSchema,
   isHabitTargetMet,
+  isServerPeriod,
   type HabitTracker,
   primaryFieldForTracker,
 } from '../../logic/habits';
@@ -56,26 +58,16 @@ export function progressText(
   });
 }
 
-/**
- * The server ends days by UTC, so what a person logs early in their morning
- * joins the streak only later. Until then it must not look like no streak.
- */
-function streakText(
-  tracker: HabitTracker,
-  streak: number,
-  total: number,
-  locale: Locale,
-  text: (count: number) => string
-): string {
-  if (streak > 0 || !targetMet(tracker, total)) return text(streak);
-  const m = getMessages(locale);
-  return tracker.targetPeriod === 'daily'
-    ? m.habitsStreakStartsToday
-    : m.habitsStreakStartsWeek;
+/** Shows a member's name, and never an email address in its place. */
+export function memberName(name: string | undefined, locale: Locale): string {
+  return name && !/[@\uFF20]/.test(name)
+    ? name
+    : getMessages(locale).connectedMember;
 }
 
 export function toHabitItem(
   { card: { tracker, currentMember }, total }: HabitRow,
+  clock: HabitClock,
   locale: Locale
 ): HabitItem {
   const m = getMessages(locale);
@@ -84,14 +76,14 @@ export function toHabitItem(
     id: tracker.id,
     name: tracker.name,
     streak,
-    streakLabel: streakText(tracker, streak, total, locale, (count) =>
-      formatMessage(
-        tracker.targetPeriod === 'daily'
-          ? m.habitsStreakDays
-          : m.habitsStreakWeeks,
-        { count }
-      )
-    ),
+    streakLabel: isServerPeriod(tracker.targetPeriod, clock)
+      ? formatMessage(
+          tracker.targetPeriod === 'daily'
+            ? m.habitsStreakDays
+            : m.habitsStreakWeeks,
+          { count: streak }
+        )
+      : null,
     target: tracker.targetValue,
     todayTotal: total,
     progressLabel: progressText(tracker, total, locale),
@@ -104,7 +96,7 @@ export function toHabitDetail(
   detail: HabitDetailResponse,
   total: number,
   userId: string,
-  timeZone: string,
+  clock: HabitClock,
   locale: Locale
 ): HabitTrackerDetail {
   const m = getMessages(locale);
@@ -115,18 +107,13 @@ export function toHabitDetail(
       { count }
     );
   const streak = currentMember?.streak;
+  const upToDate = isServerPeriod(tracker.targetPeriod, clock);
   const unit = unitOf(tracker);
   return {
     id: tracker.id,
     name: tracker.name,
     description: tracker.description,
-    currentStreakLabel: streakText(
-      tracker,
-      streak?.currentStreak ?? 0,
-      total,
-      locale,
-      periods
-    ),
+    currentStreakLabel: upToDate ? periods(streak?.currentStreak ?? 0) : null,
     bestStreakLabel: periods(streak?.bestStreak ?? 0),
     consistencyLabel: `${numberText(streak?.consistencyRate ?? 0, locale)}%`,
     todayProgressLabel: progressText(tracker, total, locale),
@@ -135,13 +122,11 @@ export function toHabitDetail(
       const mine = entry.userId === userId;
       return {
         id: entry.id,
-        dateLabel: entryTime(entry, timeZone, locale),
+        dateLabel: entryTime(entry, clock.timeZone, locale),
         valueLabel: entryText(tracker, entry, locale),
         note: entry.note,
         tags: entry.tags,
-        memberName: mine
-          ? null
-          : entry.member?.displayName || m.connectedUnknownMember,
+        memberName: mine ? null : memberName(entry.member?.displayName, locale),
         readOnly: !mine,
       };
     }),
@@ -150,9 +135,9 @@ export function toHabitDetail(
       return {
         id: row.member.userId || String(index),
         rank: index + 1,
-        memberName: row.member.displayName || m.connectedUnknownMember,
-        streakLabel: periods(row.currentStreak),
-        valueLabel: unit ? `${value} ${unit}` : value,
+        memberName: memberName(row.member.displayName, locale),
+        streakLabel: upToDate ? periods(row.currentStreak) : null,
+        valueLabel: !upToDate ? null : unit ? `${value} ${unit}` : value,
       };
     }),
   };

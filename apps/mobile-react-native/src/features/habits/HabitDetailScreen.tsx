@@ -261,14 +261,16 @@ export function HabitDetailScreen({
                     <View
                       style={[styles.rowBetween, { gap: theme.space['2'] }]}
                     >
-                      <View style={styles.flex}>
-                        <Text variant="small" tone="muted">
-                          {m.habitsCurrentStreak}
-                        </Text>
-                        <Text variant="ui-sm">
-                          {tracker.currentStreakLabel}
-                        </Text>
-                      </View>
+                      {tracker.currentStreakLabel ? (
+                        <View style={styles.flex}>
+                          <Text variant="small" tone="muted">
+                            {m.habitsCurrentStreak}
+                          </Text>
+                          <Text variant="ui-sm">
+                            {tracker.currentStreakLabel}
+                          </Text>
+                        </View>
+                      ) : null}
                       <View style={styles.flex}>
                         <Text variant="small" tone="muted">
                           {m.habitsBestStreak}
@@ -463,8 +465,12 @@ export function HabitDetailScreen({
                       >
                         <Text variant="ui-sm">{`#${row.rank} ${row.memberName}`}</Text>
                         <View style={[styles.row, { gap: theme.space['2'] }]}>
-                          <Badge label={row.streakLabel} tone="orange" />
-                          <Text variant="numeric">{row.valueLabel}</Text>
+                          {row.streakLabel ? (
+                            <Badge label={row.streakLabel} tone="orange" />
+                          ) : null}
+                          {row.valueLabel ? (
+                            <Text variant="numeric">{row.valueLabel}</Text>
+                          ) : null}
                         </View>
                       </View>
                     </Card>

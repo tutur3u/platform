@@ -8,8 +8,6 @@ export const enConnectedHabits = {
     '{count, plural, =0{No streak yet} =1{1 day in a row} other{{count} days in a row}}',
   habitsStreakWeeks:
     '{count, plural, =0{No streak yet} =1{1 week in a row} other{{count} weeks in a row}}',
-  habitsStreakStartsToday: 'Streak starts today',
-  habitsStreakStartsWeek: 'Streak starts this week',
   habitsDays: '{count, plural, =1{1 day} other{{count} days}}',
   habitsWeeks: '{count, plural, =1{1 week} other{{count} weeks}}',
   habitsLatestOnly: 'Only the latest {count} entries are shown.',
@@ -17,7 +15,7 @@ export const enConnectedHabits = {
   connectedNotConfirmed:
     'Not confirmed. The server did not answer, so this may or may not be saved.',
   connectedGone: 'This is not there any more.',
-  connectedUnknownMember: 'Unknown member',
+  connectedMember: 'Member',
   habitEntryGone: 'This entry or habit was deleted.',
   habitsEntryWaits: 'There is another entry for this day.',
   habitsDayTaken: 'That day already has an entry. Change that one instead.',
