@@ -186,11 +186,9 @@ it('uses the accepted address when the parent account is gone', async () => {
     { deleted: true }
   );
   expect((await response).status).toBe(200);
-  expect(admin.rows('tulearn_parent_invites').map((row) => row.status)).toEqual([
-    'accepted',
-    'revoked',
-    'pending',
-  ]);
+  const rows = admin.rows('tulearn_parent_invites');
+  const statuses = rows.map((row) => row.status);
+  expect(statuses).toEqual(['accepted', 'revoked', 'pending']);
 });
 
 it('reports a failure to revoke pending invites so the caller can retry', async () => {
