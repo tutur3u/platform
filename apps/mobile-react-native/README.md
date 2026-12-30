@@ -153,7 +153,8 @@ platform origin.
 
 ## Creating and changing habits
 
-`src/data/habits-api.ts` uses the routes of `apps/mobile` on `TASKS_BASE_URL`.
+`src/data/habits-api.ts` uses the habit routes of `apps/tasks`, on
+`TASKS_BASE_URL`.
 
 - A habit or an entry counts as saved only after the server confirmed it, and is
   sent again only when the person asks. A repeat uses the same key and creates
