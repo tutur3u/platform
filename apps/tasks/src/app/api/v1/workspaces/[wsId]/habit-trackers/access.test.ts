@@ -207,6 +207,22 @@ describe('a private habit', () => {
     expect(tables.workspace_habit_trackers?.[2]?.is_private).toBe(false);
   });
 
+  it('is not found by the weight tools of Mira for somebody else', async () => {
+    const weight = { name: 'Body Weight', use_case: 'body_weight' };
+    tables.workspace_habit_trackers = [
+      habit(SECRET, { ...weight, is_private: true }),
+    ];
+    // This is what `body-weight.ts` asks for, as the person who talks to Mira.
+    const found = async () => {
+      const query = 'scope=self&private=include';
+      const answer = await list(asked('GET', null, query), at('home'));
+      return (await answer.json()).trackers.length;
+    };
+    expect(await found()).toBe(1);
+    mocks.user.id = 'other';
+    expect(await found()).toBe(0);
+  });
+
   it('stays on the device for now, and the answer says so', async () => {
     const own = await (await list(asked(), at('home'))).json();
     expect(own).toMatchObject({ supports_private: false, supports_plan: true });

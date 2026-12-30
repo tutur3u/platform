@@ -8,8 +8,10 @@ import { HABITS_ENABLED_SECRET } from '@/lib/habits/constants';
 import { HabitTrackerError } from './errors';
 
 /**
- * Private habits stay on the device of the person for now. Turn this on only
- * together with the database change that belongs to it.
+ * Private habits stay on the device of the person for now. The order counts:
+ * a server that knows `is_private` has to refuse it before the database gets
+ * that column. This goes on last, after the database has its own rule for it,
+ * in a change of its own that is reviewed.
  */
 const PRIVATE_HABITS_SYNC: boolean = false;
 
