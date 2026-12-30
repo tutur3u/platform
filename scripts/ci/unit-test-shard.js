@@ -9,9 +9,9 @@ const {
   unitTestEnvironment,
   unitTestToolchain,
 } = require('./unit-test-environment');
-const { describe } = require('./unit-test-fetch');
+const { describe } = require('./unit-test-lookup');
 const { unitTestDigests } = require('./unit-test-inputs');
-const { coveragePath, open } = require('./unit-test-store');
+const { coveragePath, newestPerWorkspace, open } = require('./unit-test-store');
 const {
   assertUnchanged,
   summaries,
@@ -31,15 +31,20 @@ function roleOf(env, event) {
 
 // Returns the workspaces that main passed with the digest of this checkout.
 function matches({ root, publicKey, digests, now, log }) {
-  const file = path.join(root, work, 'results.json');
+  const folder = path.join(root, work, 'results');
   const found = new Map();
-  if (!fs.existsSync(file)) return found;
+  if (!fs.existsSync(folder)) return found;
   try {
-    const content = open(fs.readFileSync(file), publicKey, now);
-    if (!content.good) throw new Error('Watcher: ' + content.reason);
-    log(describe(content));
+    const contents = fs.readdirSync(folder).map((name) => {
+      const file = fs.readFileSync(path.join(folder, name));
+      const content = open(file, publicKey, now);
+      if (!content.good) throw new Error('Watcher: ' + content.reason);
+      log(describe(content));
+      return content;
+    });
+    const newest = newestPerWorkspace(contents);
     for (const [dir, { digest }] of digests) {
-      const result = content.results[dir];
+      const result = newest.get(dir);
       if (result?.files && result.digest === digest) found.set(dir, result);
     }
   } catch (error) {
@@ -130,7 +135,9 @@ function finish({ root, env, state, log }) {
       ? 'reused'
       : (code === 0 ? 'passed' : code ? 'FAILED' : 'no result') +
         (known.has(dir) ? ', would have been reused' : ', no stored result');
-    const line = `Unit tests of ${dir}: ${outcome}`;
+    const { run, commit } = known.get(dir) ?? {};
+    const origin = run ? ` (main run ${run}, commit ${commit})` : '';
+    const line = `Unit tests of ${dir}: ${outcome}${origin}`;
     log(line);
     if (env.GITHUB_STEP_SUMMARY)
       fs.appendFileSync(env.GITHUB_STEP_SUMMARY, line + '\n\n');

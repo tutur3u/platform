@@ -88,12 +88,25 @@ function open(sealed, publicKey, now = Date.now()) {
   return content;
 }
 
+// Of several opened files, the result of the newest run counts for a workspace,
+// also if an older one has another digest. Each keeps its own run and commit.
+function newestPerWorkspace(contents) {
+  const newest = new Map();
+  for (const { run, commit, results } of [...contents].sort(
+    (a, b) => Number(b.run) - Number(a.run)
+  ))
+    for (const [dir, result] of Object.entries(results))
+      if (!newest.has(dir)) newest.set(dir, { ...result, run, commit });
+  return newest;
+}
+
 const coveragePath = (root, dir, name) =>
   path.join(root, dir, 'coverage', name);
 
 module.exports = {
   seal,
   open,
+  newestPerWorkspace,
   coverageFiles,
   coveragePath,
   lifetimeMs,

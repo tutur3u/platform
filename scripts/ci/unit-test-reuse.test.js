@@ -5,8 +5,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { newestResults } = require('./unit-test-fetch');
 const { client } = require('./unit-test-github');
+const {
+  assertGoodVerdict,
+  assertNotStopped,
+  lookBack,
+  storedResults,
+} = require('./unit-test-lookup');
+const { machines, missing } = require('./unit-test-plan');
 const { publish } = require('./unit-test-publish');
 const { prepare, roleOf } = require('./unit-test-shard');
 const { lifetimeMs, open, seal } = require('./unit-test-store');
@@ -98,16 +104,19 @@ const github = ({
   download: async () => data ?? sealed(),
 });
 
-test('a pull request reads only the newest good verdict', async () => {
-  const read = (options) =>
-    newestResults({ github: github(options), publicKey, now });
-  assert.equal((await read({})).content.run, '50');
+test('a pull request needs the newest verdict of main to be good', async () => {
+  const read = async (options) => {
+    const reader = { github: github(options), publicKey, now };
+    await assertNotStopped(reader.github);
+    await assertGoodVerdict(reader);
+  };
+  await read({});
   // A newer run may already have signed while its last job still runs.
-  assert.equal((await read({ finished: 49 })).content.run, '50');
+  await read({ finished: 49 });
   for (const [options, message] of [
-    [{ finished: 51 }, /left no watcher result/],
+    [{ finished: 51 }, /left no verdict/],
     [{ finished: 0 }, /No finished run/],
-    [{ results: [] }, /left no watcher result/],
+    [{ results: [] }, /left no verdict/],
     [{ stops: [entry(40)] }, /stopped/],
     [{ data: sealed({ good: false, reason: 'x', results: {} }) }, /Watcher: x/],
     [{ data: sealed({ run: 49 }) }, /another run/],
@@ -115,6 +124,107 @@ test('a pull request reads only the newest good verdict', async () => {
     [{ data: sealed({ now: now - lifetimeMs }) }, /Expired/],
   ])
     await assert.rejects(read(options), message);
+});
+
+const apis = 'packages/apis';
+const hour = 60 * 60 * 1000;
+// Signed files of several runs, newest first: [run, age in hours, changes].
+function history(...runs) {
+  const files = new Map(
+    runs.map(([run, age, changes]) => [
+      run,
+      sealed({ run, now: now - age * hour, ...changes }),
+    ])
+  );
+  const opened = [];
+  return {
+    ...github({
+      results: runs.map(([run, age]) =>
+        entry(run, { created_at: new Date(now - age * hour).toISOString() })
+      ),
+    }),
+    opened,
+    download: async ({ id }) => {
+      opened.push(id);
+      return files.get(id);
+    },
+  };
+}
+const only = (dir, digest) => ({ results: { [dir]: result(digest) } });
+const digests = new Map([
+  [cite, { name: 'cite', digest: one }],
+  [apis, { name: 'apis', digest: one }],
+]);
+const toRecord = (source, at = now) =>
+  missing({ digests, github: source, publicKey, now: at, log: () => {} });
+
+test('an earlier result keeps its run, commit and age', async () => {
+  const source = history([50, 1, only(cite)], [40, 23, only(apis)]);
+  const files = await storedResults({ github: source, publicKey, now });
+  assert.deepEqual(
+    files.map(({ content }) => [content.run, content.expires - now]),
+    [
+      ['50', 23 * hour],
+      ['40', hour],
+    ]
+  );
+  assert.deepEqual(await toRecord(source), []);
+  // One hour later the older one is gone, and main records it again.
+  assert.deepEqual(await toRecord(source, now + hour), [apis]);
+});
+
+test('main records everything whose signed result cannot be read', async () => {
+  const both = { results: { [cite]: result(), [apis]: result() } };
+  assert.deepEqual(await toRecord(history([50, 1, both])), []);
+  const good = history([50, 1, both]);
+  const other = generateKeyPairSync('ed25519').privateKey;
+  const foreign = { ...both, key: other };
+  for (const [name, source] of Object.entries({
+    none: history(),
+    stopped: {
+      ...good,
+      mainArtifacts: async (kind) =>
+        kind === 'unit-test-stop'
+          ? { own: [entry(45)], complete: true }
+          : good.mainArtifacts(kind),
+    },
+    unreachable: {
+      ...good,
+      mainArtifacts: async () => Promise.reject(new Error('503')),
+    },
+    'one damaged file': {
+      ...good,
+      download: async () => Buffer.from('damaged'),
+    },
+    'signed by another key': history([50, 1, foreign]),
+    'from another run': { ...good, download: async () => sealed({ run: 7 }) },
+  }))
+    assert.deepEqual(await toRecord(source), [cite, apis], name);
+});
+
+test('nothing from before a stopped run is used after the stop', async () => {
+  const mark = { good: false, reason: 'x', results: {} };
+  const source = history(
+    [50, 1, only(cite)],
+    [45, 2, mark],
+    [40, 3, only(apis)]
+  );
+  assert.deepEqual(await toRecord(source), [apis]);
+  assert.deepEqual(source.opened, [50, 45]);
+});
+
+test('the newest result counts, and only a few files are opened', async () => {
+  // Main moved on and back: the older result fits again but is not used.
+  const moved = history([50, 1, only(cite, two)], [40, 2, only(cite)]);
+  assert.deepEqual(await toRecord(moved), [cite, apis]);
+  const many = Array.from({ length: lookBack }, (_, i) => [
+    90 - i,
+    1,
+    only(cite),
+  ]);
+  const long = history(...many, [10, 2, only(apis)]);
+  assert.deepEqual(await toRecord(long), [apis]);
+  assert.equal(long.opened.length, lookBack);
 });
 
 test('artifacts of forks and other branches are ignored', async () => {
@@ -172,28 +282,41 @@ test('a result is signed only if the shard passed the same digest', async () => 
   );
 });
 
-test('the recording machines share all allowed tasks', () => {
-  const { allowed } = require('./unit-test-inputs');
-  const { shareOf } = require('./unit-test-record');
-  const { readWorkflow } = require('./workflow-yaml-test-helper');
-  const { strategy, steps } = readWorkflow('turbo-unit-tests.yaml').jobs[
-    'record-unit-tests'
-  ];
-  const { RECORDERS } = steps.find(({ env }) => env?.RECORDERS).env;
-  assert.equal(strategy.matrix.recorder.length, Number(RECORDERS));
-  const root = path.resolve(__dirname, '../..');
-  const shares = strategy.matrix.recorder.map((index) =>
-    shareOf(index, Number(RECORDERS), root)
+test('up to two recording machines share what is missing', () => {
+  const { allowed, unitTestDigests } = require('./unit-test-inputs');
+  const { digests: all } = unitTestDigests({
+    cwd: path.resolve(__dirname, '../..'),
+    toolchain: { node: 'a', bun: 'b', platform: 'c', arch: 'd', image: 'e' },
+  });
+  const { include } = machines([...all.keys()], all);
+  assert.deepEqual(
+    include.map(({ recorder }) => recorder),
+    [0, 1]
   );
-  assert.deepEqual(shares.flat().sort(), [...allowed].sort());
-  assert.ok(shares.every((share) => share.length));
+  const shared = include.flatMap(({ workspaces }) => workspaces.split(' '));
+  assert.deepEqual(shared.sort(), [...allowed].sort());
+  assert.deepEqual(machines([cite], all), {
+    include: [{ recorder: 0, workspaces: cite }],
+  });
+  assert.equal(machines([], all), undefined);
   const offer = (dir) => ({ results: { [dir]: result() } });
   assert.deepEqual(
-    Object.keys(joinCandidates([offer(cite), offer('packages/apis')]).results),
-    [cite, 'packages/apis']
+    Object.keys(joinCandidates([offer(cite), offer(apis)]).results),
+    [cite, apis]
   );
   assert.deepEqual(joinCandidates([]), { results: {} });
   assert.throws(() => joinCandidates([offer(cite), offer(cite)]), /twice/);
+});
+
+test('every fresh run is compared, also when nothing was recorded', async () => {
+  const source = history([50, 23, only(cite)]);
+  const quiet = { candidate: joinCandidates([]), github: source };
+  const passed = await watched(quiet);
+  assert.equal(passed.good, true);
+  assert.deepEqual(passed.results, {});
+  const failed = await watched({ ...quiet, evidence: [evidence(1)] });
+  assert.equal(failed.stop, true);
+  assert.match(failed.reason, /packages\/cite passed in run 50/);
 });
 
 test('a planted wrong result is found and stops reuse', async () => {
@@ -221,7 +344,8 @@ test('only the first attempt of a push to main signs', (t) => {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const verdict = (value) =>
     fs.writeFileSync(path.join(dir, 'verdict.json'), JSON.stringify(value));
-  verdict({ good: true, reason: '', results: { [cite]: result() } });
+  const good = { good: true, stop: false, reason: '' };
+  verdict({ ...good, results: { [cite]: result() } });
   const env = {
     GITHUB_REPOSITORY: 'tutur3u/platform',
     GITHUB_EVENT_NAME: 'push',
@@ -248,8 +372,25 @@ test('only the first attempt of a push to main signs', (t) => {
   assert.deepEqual(read('results.json').results, { [cite]: result() });
   assert.equal(read('index.json').results[cite].digest, one);
   assert.equal(read('index.json').results[cite].files, undefined);
-  verdict({ good: false, reason: 'x', results: { [cite]: result() } });
+  const bad = { good: false, stop: false, reason: 'x' };
+  verdict({ ...bad, results: { [cite]: result() } });
   assert.throws(() => publish({ env, now, dir }), /without a good verdict/);
+  // Runs that recorded nothing sign only a verdict. A stop leaves a mark.
+  for (const [value, files] of [
+    [{ ...good, results: {} }, ['index.json']],
+    [{ ...bad, results: {} }, ['index.json']],
+    [{ ...bad, stop: true, results: {} }, ['index.json', 'results.json']],
+  ]) {
+    for (const name of ['index.json', 'results.json'])
+      fs.rmSync(path.join(dir, name), { force: true });
+    verdict(value);
+    publish({ env, now, dir });
+    const written = fs
+      .readdirSync(dir)
+      .filter((name) => name !== 'verdict.json');
+    assert.deepEqual(written.sort(), files);
+    assert.ok(files.every((name) => read(name).good === value.good));
+  }
 });
 
 // A checkout with one allowed workspace per lane and one other per lane.
@@ -358,7 +499,7 @@ const filters = (command) =>
 
 test('main runs every allowed task itself, in the fixed environment', (t) => {
   const { main, start, summary, outcome, write } = checkout(t);
-  write('.turbo/unit-tests/results.json', 'not even read');
+  write('.turbo/unit-tests/results/50.json', 'not even read');
   const reuse = start({ ...main, UNIT_TEST_REUSE: 'reuse' });
   assert.deepEqual(reuse.commands.map(filters), [['cite'], ['apis']]);
   assert.ok(reuse.commands[0].includes('--force'));
@@ -381,7 +522,7 @@ test('a pull request compares first and skips only equal digests', (t) => {
   const { digest } = outcome().results['packages/cite'];
   const store = (value) =>
     write(
-      '.turbo/unit-tests/results.json',
+      '.turbo/unit-tests/results/50.json',
       sealed({
         now: Date.now(),
         results: { [cite]: result(value), 'packages/apis': result(two) },
@@ -410,7 +551,7 @@ test('a pull request compares first and skips only equal digests', (t) => {
   store(two);
   const other = start({ ...pull, UNIT_TEST_REUSE: 'reuse' });
   assert.deepEqual(other.commands.map(filters), [['cite'], ['apis']]);
-  write('.turbo/unit-tests/results.json', 'damaged');
+  write('.turbo/unit-tests/results/50.json', 'damaged');
   const damaged = start({ ...pull, UNIT_TEST_REUSE: 'reuse' });
   assert.deepEqual(damaged.commands.map(filters), [['cite'], ['apis']]);
 });
@@ -468,6 +609,7 @@ test('the workflow admits only main pushes and own pull requests', () => {
       should_run: 'true',
       run_checks: 'true',
       verdict: '1',
+      matrix: '1',
     },
   };
   const needs = Object.fromEntries(Object.keys(jobs).map((id) => [id, done]));
@@ -499,6 +641,7 @@ test('the workflow admits only main pushes and own pull requests', () => {
     };
     return [
       ...[
+        'plan-unit-tests',
         'record-unit-tests',
         'watch-unit-tests',
         'publish-snapshots',
@@ -514,6 +657,7 @@ test('the workflow admits only main pushes and own pull requests', () => {
     ];
   };
   const onMain = [
+    'plan-unit-tests',
     'record-unit-tests',
     'watch-unit-tests',
     'publish-snapshots',

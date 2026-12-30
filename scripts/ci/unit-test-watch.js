@@ -4,11 +4,10 @@
 // what is written here.
 const fs = require('node:fs');
 const path = require('node:path');
+const { verdictName } = require('./unit-test-lookup');
 const { client } = require('./unit-test-github');
 const { lifetimeMs, open } = require('./unit-test-store');
 const { work } = require('./unit-test-tasks');
-
-const indexName = 'unit-test-index';
 
 // Joins the evidence of all shards. Each task belongs to exactly one shard.
 function joinEvidence(list) {
@@ -26,7 +25,7 @@ function joinEvidence(list) {
 // Looks for unexpired signed results that a failure on main contradicts.
 async function contradictions({ failed, github, publicKey, now }) {
   if (!failed.length) return [];
-  const { own, all, complete } = await github.mainArtifacts(indexName);
+  const { own, all, complete } = await github.mainArtifacts(verdictName);
   const age = (item) => now - Date.parse(item.created_at);
   if (!complete && !all.some((item) => age(item) > lifetimeMs))
     throw new Error('Not all signed results can be listed');
@@ -58,7 +57,7 @@ async function watch({ evidence, candidate, github, publicKey, now }) {
   const wrong = await contradictions({ failed, github, publicKey, now });
   if (wrong.length)
     return { good: false, stop: true, reason: wrong.join('; '), results: {} };
-  // A result needs both runs of this commit: fresh in a shard and recorded.
+  // A new result needs both runs of this commit: fresh in a shard and recorded.
   const results = {};
   for (const [dir, result] of Object.entries(candidate?.results ?? {})) {
     const seen = all.get(dir);

@@ -544,7 +544,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: unit-test-baseline
-          path: .turbo/unit-tests
+          path: .turbo/unit-tests/results
 
       - name: Install dependencies
         env:
@@ -694,8 +694,8 @@ jobs:
   # Reuse of unit test results (scripts/ci/unit-test-*.js). Off unless the
   # variable UNIT_TEST_REUSE is `compare` or `reuse` and the public key is set.
   # Main never takes a result. Queue, landing and release runs do not take part.
-  record-unit-tests:
-    name: Record reusable unit tests
+  plan-unit-tests:
+    name: Plan recordings of unit tests
     needs: [changes, check-ci]
     if: >-
       ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true' &&
@@ -707,11 +707,45 @@ jobs:
       vars.TURBO_UNIT_TEST_PUBLIC_KEY != '' && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     continue-on-error: true
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.5.0
+          cache-enabled: 'false'
+          node-version: 24
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNIT_TEST_PUBLIC_KEY: ${{ vars.TURBO_UNIT_TEST_PUBLIC_KEY }}
+        run: node scripts/ci/unit-test-plan.js
+
+  record-unit-tests:
+    name: Record reusable unit tests
+    needs: [changes, check-ci, plan-unit-tests]
+    if: >-
+      ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && needs.changes.outputs.code == 'true' &&
+      needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true' &&
+      github.event_name != 'merge_group' &&
+      github.repository == 'tutur3u/platform' &&
+      github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      needs.plan-unit-tests.outputs.matrix != '' &&
+      vars.TURBO_UNIT_TEST_PUBLIC_KEY != '' && (vars.UNIT_TEST_REUSE == 'compare' || vars.UNIT_TEST_REUSE == 'reuse')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    runs-on: ubuntu-latest
+    continue-on-error: true
     timeout-minutes: 25
     strategy:
       fail-fast: false
-      matrix:
-        recorder: [0, 1]
+      matrix: ${{ fromJSON(needs.plan-unit-tests.outputs.matrix) }}
     permissions:
       contents: read
     steps:
@@ -734,8 +768,7 @@ jobs:
       - name: Repeat the allowed tasks under strace
         timeout-minutes: 18
         env:
-          RECORDER: ${{ matrix.recorder }}
-          RECORDERS: 2
+          WORKSPACES: ${{ matrix.workspaces }}
         run: node scripts/ci/unit-test-record.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -864,7 +897,7 @@ jobs:
           name: unit-test-results
           path: .turbo/unit-tests/results.json
           include-hidden-files: true
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 2
 
   fetch-snapshots:
@@ -902,7 +935,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unit-test-baseline
-          path: .turbo/unit-tests/results.json
+          path: .turbo/unit-tests/results/
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: ignore

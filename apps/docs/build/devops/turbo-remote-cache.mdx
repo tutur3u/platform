@@ -159,7 +159,9 @@ with a recording of the same run. The code is in `scripts/ci/unit-test-*.js`.
   lookup would try. To allow a workspace, record it, list what the record names,
   and add it to both files.
 - On main, every shard runs its allowed tasks itself, in a fixed environment.
-  Two more machines share them and repeat them under `strace`. A result is offered only if every
+  Up to two more machines repeat under `strace` those without a signed result
+  that pull requests can still find. If the stored results cannot be read, or
+  after a stop, that is all of them. A result is offered only if every
   file read, listed, checked or missing is part of the digest, and the task
   used no network, no `.git` and changed no tracked file. A package that starts
   to read something else drops out by itself. The job log names the reason.
@@ -168,9 +170,14 @@ with a recording of the same run. The code is in `scripts/ci/unit-test-*.js`.
   a task failed although an unexpired signed result has its digest, it uploads
   the artifact `unit-test-stop`.
 - Results are signed in the `turbo-cache-main` environment and expire after 24
-  hours. Pull requests read the newest one only if it belongs to the newest
-  finished Test run on main and its watcher reported no problem. The log and the
-  summary name the run and commit. Everything else means that the tests run.
+  hours. Each stays in the file of the run that recorded it, with that run and
+  commit, so a later run cannot extend its life. Readers look through at most
+  eight files, and the newest result of a workspace counts.
+- Pull requests read results only if the watcher of the newest finished Test run
+  on main reported no problem. The log and the summary name the run and commit
+  of each result. Everything else means that the tests run.
+- A stopped run leaves a mark in the stored results. Nothing recorded before it
+  is used again, also after the stop is lifted.
 - Main, the merge queue, `land/**`, releases, forks and second attempts never
   take a stored result.
 
