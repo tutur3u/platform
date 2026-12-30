@@ -231,6 +231,12 @@ describe('balancer host agent', { timeout: 60_000 }, () => {
     expect(lost.result).toBeUndefined();
     // Stop the orphaned job; it forwards SIGTERM to its command.
     execFileSync('pkill', ['-TERM', '-f', `job ${run.runId}`]);
+    // Its last write must land before the suite deletes the home.
+    await until(
+      async () =>
+        existsSync(join(root, 'home', 'runs', run.runId, 'job-exit.json')),
+      Boolean
+    );
   });
 
   it('refuses malformed envelopes before creating anything', async () => {
