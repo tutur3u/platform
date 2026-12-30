@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { ThemeProvider } from '../../ui';
+import { PictureHosts, ThemeProvider } from '../../ui';
 import { DocumentColorSwatchSheet } from './DocumentColorSwatchSheet';
 import { DocumentFormatToolbar } from './DocumentFormatToolbar';
 import { DocumentLinkDialog } from './DocumentLinkDialog';
@@ -458,16 +458,18 @@ describe('DocumentMentionSheet', () => {
     ];
 
     await render(
-      <ThemeProvider reducedMotion>
-        <DocumentMentionSheet
-          scopeKey="acc-1:ws-1"
-          documentId="doc-1"
-          visible
-          options={people}
-          onSelect={jest.fn()}
-          onClose={jest.fn()}
-        />
-      </ThemeProvider>
+      <PictureHosts value={['cdn.tuturuuu.com']}>
+        <ThemeProvider reducedMotion>
+          <DocumentMentionSheet
+            scopeKey="acc-1:ws-1"
+            documentId="doc-1"
+            visible
+            options={people}
+            onSelect={jest.fn()}
+            onClose={jest.fn()}
+          />
+        </ThemeProvider>
+      </PictureHosts>
     );
 
     expect(

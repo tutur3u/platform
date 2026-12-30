@@ -361,6 +361,7 @@ export async function renderApp<Auth extends AuthService = FakeAuth>(
         providers:
           options.providers ??
           availabilityFor(() => json({ otpEnabled: false })).availability,
+        pictureHosts: ['pictures.example.test'],
         missingConfig: options.missingConfig ?? [],
         keptData: options.keptData ?? false,
         locale: options.locale ?? 'en',

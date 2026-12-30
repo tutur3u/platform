@@ -19,6 +19,7 @@ import { SessionStorage } from './auth/session-storage';
 import {
   isTurnstileConfigured,
   missingForRelease,
+  pictureHosts,
   readEnv,
 } from './config/env';
 import type { ConnectedServices } from './connected/ConnectedApp';
@@ -120,6 +121,7 @@ export function createServices(): ConnectedServices {
     server,
     providers,
     challenge,
+    pictureHosts: pictureHosts(env),
     missingConfig: isRelease ? missingForRelease(env) : [],
     keptData: hasKeptFlutterData(),
     locale,

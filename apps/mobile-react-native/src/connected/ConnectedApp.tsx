@@ -16,7 +16,7 @@ import {
 import type { ServerAccess } from '../data/workspace-access';
 import { getMessages, type Locale } from '../l10n';
 import type { AppSession } from '../state/app-session';
-import { ThemeProvider, useTheme } from '../ui';
+import { PictureHosts, ThemeProvider, useTheme } from '../ui';
 import { LoginScreen } from './LoginScreen';
 import { SecurityCheckHost } from './SecurityCheckHost';
 import { type ConnectedFeature, connectedFeatures } from './shell/features';
@@ -28,6 +28,7 @@ export interface ConnectedServices {
   readonly server: ServerAccess;
   readonly challenge: SecurityChallenge;
   readonly providers: ProviderAvailability;
+  readonly pictureHosts: readonly string[];
   readonly missingConfig: readonly string[];
   readonly keptData: boolean;
   readonly locale: Locale;
@@ -46,7 +47,9 @@ export function ConnectedApp({
     <SafeAreaProvider>
       <ThemeProvider mode={dark ? 'dark' : 'light'}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        <Root services={services} features={features} />
+        <PictureHosts value={services.pictureHosts}>
+          <Root services={services} features={features} />
+        </PictureHosts>
       </ThemeProvider>
     </SafeAreaProvider>
   );
