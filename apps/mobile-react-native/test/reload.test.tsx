@@ -71,7 +71,10 @@ test('a moment behind a system panel is no return', async () => {
 });
 
 test('a screen that opens in the background waits for the front', async () => {
-  const state = jest.replaceProperty(AppState, 'currentState', 'background');
+  // A function in React Native's own mock, which Jest does not replace.
+  const app = AppState as { currentState: unknown };
+  const before = app.currentState;
+  app.currentState = 'background';
   try {
     const { load, become, wait } = await start();
     await wait(RELOAD_EVERY_MS * 2);
@@ -79,7 +82,7 @@ test('a screen that opens in the background waits for the front', async () => {
     await become('active');
     expect(load).toHaveBeenCalledTimes(1);
   } finally {
-    state.restore();
+    app.currentState = before;
   }
 });
 
