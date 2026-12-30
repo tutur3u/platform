@@ -759,8 +759,25 @@ describe('GitHub stop after a lost publisher confirmation', () => {
             RECOVER_RUN: manual ? '17' : '',
             RECOVER_REASON: manual ? 'Checked publisher and live version' : '',
           },
-          (path) =>
-            path.includes('main-follow-driver')
+          (path) => {
+            if (path.includes('/actions/runs/17/jobs'))
+              return {
+                total_count: 1,
+                jobs: [
+                  {
+                    name: 'tag-and-dispatch',
+                    status: 'completed',
+                    conclusion: 'failure',
+                    steps: [
+                      {
+                        name: 'Claim and validate catalog dispatches (no deploy key)',
+                        conclusion: 'success',
+                      },
+                    ],
+                  },
+                ],
+              };
+            return path.includes('main-follow-driver')
               ? {
                   total_count: 1,
                   workflow_runs: [
@@ -772,7 +789,8 @@ describe('GitHub stop after a lost publisher confirmation', () => {
                     },
                   ],
                 }
-              : { total_count: 0, workflow_runs: [] }
+              : { total_count: 0, workflow_runs: [] };
+          }
         );
         return call({ op: 'claim', maxCount: 1 }, now++).claimed;
       };
