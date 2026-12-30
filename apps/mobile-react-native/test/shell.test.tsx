@@ -198,6 +198,22 @@ test('only the servers of the app are sent the token', async () => {
   expect(backend.requests).toHaveLength(before + 2);
 });
 
+test('a request with the token follows no redirect and sends no cookies', async () => {
+  const { backend } = await start();
+  await openNotes();
+  const loose = { redirect: 'follow', credentials: 'include' } as const;
+  await access.fetch('https://platform.example.test/a', {
+    ...loose,
+    headers: { Authorization: 'Bearer token-1' },
+  });
+  expect(backend.requests.at(-1)?.init).toMatchObject({
+    redirect: 'error',
+    credentials: 'omit',
+  });
+  await access.fetch('https://files.example.test/a', loose);
+  expect(backend.requests.at(-1)?.init).toMatchObject(loose);
+});
+
 test('a failed list of workspaces is no empty feature', async () => {
   const backend = twoWorkspaces();
   backend.routes['/api/v1/workspaces'] = () => json({}, 500);

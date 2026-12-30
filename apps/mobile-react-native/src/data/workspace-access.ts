@@ -54,13 +54,15 @@ export function workspaceAccess(
     },
     fetch: async (url, init) => {
       goOn();
-      if (
-        new Headers(init.headers).has('Authorization') &&
-        !own.some((address) => url.startsWith(address))
-      ) {
+      const withToken = new Headers(init.headers).has('Authorization');
+      if (withToken && !own.some((address) => url.startsWith(address))) {
         throw new Error('This address may not be sent a token');
       }
-      const answer = await server.fetch(url, init);
+      const answer = await server.fetch(url, {
+        ...init,
+        // A redirect could take the token to another server.
+        ...(withToken && { redirect: 'error', credentials: 'omit' }),
+      });
       goOn();
       // The body can take longer than the first part of the answer.
       const late =
