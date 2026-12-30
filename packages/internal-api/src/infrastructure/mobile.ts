@@ -66,6 +66,40 @@ export async function updateMobileVersionPolicies(
   });
 }
 
+export interface MobileProviderLoginState {
+  /** When the server read the value. */
+  checkedAt: string;
+  enabled: boolean;
+}
+
+/** Google and Apple sign-in in the phone app. */
+export async function getMobileProviderLogin(
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(options);
+  return client.json<MobileProviderLoginState>(
+    '/api/v1/infrastructure/mobile-provider-login',
+    { cache: 'no-store' }
+  );
+}
+
+/** Answers with the value that the server read back after saving. */
+export async function updateMobileProviderLogin(
+  enabled: boolean,
+  options?: InternalApiClientOptions
+) {
+  const client = getInternalApiClient(options);
+  return client.json<MobileProviderLoginState>(
+    '/api/v1/infrastructure/mobile-provider-login',
+    {
+      body: JSON.stringify({ enabled }),
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      method: 'PUT',
+    }
+  );
+}
+
 const MOBILE_DEPLOYMENT_CSRF_HEADER = 'x-tuturuuu-mobile-deployment-action';
 function mobileDeploymentMutationHeaders(extra?: HeadersInit) {
   const headers = new Headers(extra);
