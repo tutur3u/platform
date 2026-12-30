@@ -388,10 +388,7 @@ describe('guardWebApiCsrf', () => {
         mode: 'enforce',
       })?.status ?? 200;
 
-    for (const path of [
-      '/api/auth/logout',
-      '/api/v1/auth/mfa/totp/complete',
-    ]) {
+    for (const path of ['/api/auth/logout', '/api/v1/auth/mfa/totp/complete']) {
       expect(guard(path, action)).toBe(200);
       expect(guard(path, { ...action, origin: 'https://evil.example' })).toBe(
         403
