@@ -269,17 +269,20 @@ export class CalendarAddController extends Store<CalendarAddState> {
       case 'unconfirmed':
         this.patchForm({ saving: false, unconfirmed: sent });
         return;
-      case 'refused':
+      case 'refused': {
+        // The same account finds the event again once it is signed in.
+        const keep = again || answer.reason === 'signInAgain';
         this.patchForm({
           saving: false,
           problem: answer.reason,
-          unconfirmed: again ? sent : null,
+          unconfirmed: keep ? sent : null,
         });
-        if (!again) this.settle();
+        if (!keep) this.settle();
         if (answer.reason === 'calendarGone' || answer.reason === 'forbidden') {
           await this.show(true);
         }
         if (answer.reason === 'signInAgain') this.endSession();
+      }
     }
   }
 

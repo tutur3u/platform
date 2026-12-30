@@ -248,12 +248,12 @@ test('nothing is sent or changed once the account is left', async () => {
   expect(sent()).toHaveLength(0);
 });
 
-test('an ended session is reported, and nothing was saved', async () => {
+test('an ended session is reported, and the event stays not confirmed', async () => {
   const { add, form, answers, ended } = await openForm();
   answers.push(json({}, 401));
   await add.save();
   expect(ended).toHaveBeenCalledTimes(1);
-  expect(form()?.unconfirmed).toBeNull();
+  expect(form()?.unconfirmed).not.toBeNull();
 });
 
 describe('the draft', () => {

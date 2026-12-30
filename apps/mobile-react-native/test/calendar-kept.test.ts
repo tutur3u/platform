@@ -321,6 +321,32 @@ test('a refusal of the first try leaves nothing on the phone', async () => {
   expect(entry.value).toBeNull();
 });
 
+test('a session that ended while saving keeps the event for its account', async () => {
+  server.rule = ({ method }) => (method === 'POST' ? json({}, 401) : null);
+  const app = await start();
+  await saveNew(app);
+  await app.settled();
+  server.rule = () => null;
+
+  const { add, state } = await start();
+  expect(state().form).toMatchObject({
+    draft: { title: 'Review' },
+    unconfirmed: { calendar: { connectionId: 'c-1' } },
+  });
+  await add.tryAgain();
+  expect(posts()[1]).toEqual(posts()[0]);
+  expect(server.events).toHaveLength(1);
+});
+
+test('a session that ended while saving keeps nothing for another account', async () => {
+  server.rule = ({ method }) => (method === 'POST' ? json({}, 401) : null);
+  const app = await start();
+  await saveNew(app);
+  await app.settled();
+  expect((await start({ userId: 'user-2' })).state().form).toBeNull();
+  expect(entry.value).toBeNull();
+});
+
 test('the longest text in Vietnamese comes back unchanged', async () => {
   lose = { saved: false };
   const app = await start();
