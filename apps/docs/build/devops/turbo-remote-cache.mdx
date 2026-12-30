@@ -186,6 +186,32 @@ Existing Cloudflare resources to verify before cutover
   recover an outage.
 - Custom domain `cache.tuturuuu.com` on the Worker.
 
+### Main writer
+
+`TURBO_CACHE_WRITER` set to `enabled` lets main store its signed Type Check
+results in this service. It needs `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY` and an
+empty `TURBO_PILOT_PUBLIC_KEY`. Pull requests are not affected: they read the
+GitHub copy, which is saved first.
+
+After saving that copy, `publish-snapshots` runs
+`scripts/ci/turbo-snapshot-writer.js check`. Results are due when no attempt was
+made in the last hour and the same set was not stored in the last day. The set
+is named by its task hashes and strict digests, because archive bytes differ on
+every run. Only then `write-shared-cache` starts. It must be in
+`type-check.yaml`, the only workflow file the Worker accepts, and it is the only
+job there with `id-token: write`. It verifies the signature, run and commit,
+installs nothing, holds no signing key and sends one request without a retry.
+
+Two artifacts with one day of retention carry the state:
+`turbo-cache-attempt` is uploaded before the request, so a failed write also
+waits for the next hour, and `turbo-cache-stored-<digest>` after it. An
+unreadable artifact list means no write. Writers run one at a time.
+
+No job waits for the writer and its failure leaves the run green. The run itself
+ends later on the pushes that write, so release checks that wait for the
+complete run wait for it too. Delete the variable to stop new writes; a run
+that has already started keeps the value it began with.
+
 ### Type Check comparison
 
 Keep `TURBO_SNAPSHOT_PUBLIC_KEY` and `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY`
