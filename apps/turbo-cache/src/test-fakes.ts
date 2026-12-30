@@ -138,6 +138,40 @@ const pair = crypto.subtle.generateKey(
   ['sign', 'verify']
 );
 
+export const TEAM = 'example';
+export const AUDIENCE = 'a'.repeat(64);
+export const CLIENT = `${'1'.repeat(32)}.access`;
+
+export function machinesFor(changes: object = {}, machine: object = {}) {
+  return JSON.stringify({
+    team: TEAM,
+    audience: AUDIENCE,
+    machines: [
+      {
+        name: 'server',
+        client: CLIENT,
+        from: '2026-10-01',
+        until: '2026-12-01',
+        ...machine,
+      },
+    ],
+    ...changes,
+  });
+}
+
+export function machineClaims(now: Date) {
+  const seconds = Math.floor(now.getTime() / 1000);
+  return {
+    type: 'app',
+    aud: [AUDIENCE],
+    iss: `https://${TEAM}.cloudflareaccess.com`,
+    common_name: CLIENT,
+    iat: seconds,
+    exp: seconds + 60,
+    sub: '',
+  } as Record<string, unknown>;
+}
+
 const encode = (value: string | Uint8Array) =>
   Buffer.from(value).toString('base64url');
 
@@ -206,7 +240,13 @@ export async function createFixture(
     TURBO_CACHE_ADMIN_TOKEN_SHA256: await sha256Hex(ADMIN),
     ...options.env,
   };
-  const start = () => createHandler({ deniedUntil: {}, now, keys: testKeys });
+  const start = () =>
+    createHandler({
+      deniedUntil: {},
+      now,
+      keys: testKeys,
+      machineKeys: () => testKeys,
+    });
   let handle = start();
   const send = (url: string, init: RequestInit & { token?: string } = {}) => {
     const headers = new Headers(init.headers);

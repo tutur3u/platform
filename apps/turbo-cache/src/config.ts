@@ -46,6 +46,7 @@ export interface Env {
   REQUEST_LIMITER?: RateLimiterLike;
   TURBO_CACHE_MODE?: string;
   TURBO_CACHE_ADMIN_TOKEN_SHA256?: string;
+  TURBO_CACHE_MACHINES?: string;
   TURBO_CACHE_MAX_ARTIFACT_BYTES?: string;
   TURBO_CACHE_TTL_DAYS?: string;
   TURBO_CACHE_DAILY_CLASS_A?: string;

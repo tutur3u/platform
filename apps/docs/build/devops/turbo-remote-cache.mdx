@@ -14,7 +14,8 @@ debugging, see the Caching page (`apps/docs/build/devops/caching.mdx`).
 
 ## Design
 
-- **Scope:** only the main upload job writes and reads this service. Pull
+- **Scope:** only the main upload job writes to this service. It and listed
+  machines of ours read from it. Pull
   requests read the signed copy that the same run keeps as a GitHub artifact, so
   they need no token for the service and an outage of it cannot affect them.
 - **Address:** `cache.tuturuuu.com` stays behind Cloudflare Access. Operator
@@ -182,6 +183,38 @@ read no snapshots. Clearing `TURBO_TYPE_CHECK_SNAPSHOT_PUBLIC_KEY` turns
 off saving, signing and reading for Type Check alone. `scripts/ci/turbo-snapshot-strict.test.js` covers these
 rules.
 
+## Reads by our own machines
+
+Each machine has one Cloudflare Access service token that lasts 90 days at most.
+Access checks it at the edge and signs an assertion for the request.
+`src/machines.ts` verifies that assertion again: signature, team, the one
+application audience, times, and the client ID of a listed machine. It then
+allows `GET` and `HEAD` of the newest snapshot and nothing else. A machine
+assertion never counts as a GitHub identity, and the token of main's upload job
+is not on the list.
+
+The assertion does not carry the end date of the service token, so the list has
+its own. `TURBO_CACHE_MACHINES` is a JSON object:
+
+```json
+{
+  "team": "<Access team name>",
+  "audience": "<application audience tag>",
+  "machines": [
+    {
+      "name": "server",
+      "client": "<client ID>.access",
+      "from": "2027-01-02",
+      "until": "2027-04-02"
+    }
+  ]
+}
+```
+
+One mistake in it refuses every machine. To remove a machine, revoke its service
+token in Access first, then delete its entry. An assertion issued before
+the revocation can work until it expires, unless the entry is gone.
+
 ## Configuration names
 
 Set these values by name only. Never commit them.
@@ -191,6 +224,8 @@ reads no other credential; delete `TURBO_CACHE_TOKENS` if a version still
 carries it.
 
 - `TURBO_CACHE_ADMIN_TOKEN_SHA256`: digest of the admin token.
+- `TURBO_CACHE_MACHINES`: which machines may read, and until when. It holds no
+  secret, but it stays out of the public repository. Without it no machine reads.
 
 Worker variables (in `apps/turbo-cache/cloudflare.config.ts`):
 

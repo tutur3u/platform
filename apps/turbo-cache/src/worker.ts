@@ -15,6 +15,13 @@ import {
   isFamily,
   type KeySource,
 } from './identity';
+import {
+  ASSERTION,
+  createMachineKeys,
+  identifyMachine,
+  type MachineKeys,
+  readMachines,
+} from './machines';
 
 export { TurboCacheBudget } from './budget-object';
 
@@ -27,6 +34,7 @@ export interface HandlerState {
   deniedUntil: Partial<Record<OperationClass, number>>;
   now: () => Date;
   keys: KeySource;
+  machineKeys: MachineKeys;
 }
 
 type Admission =
@@ -141,6 +149,33 @@ async function download(
   return found ?? error(404, 'not_found');
 }
 
+// A machine names no run: it gets the newest one and can never write.
+async function downloadForMachine(
+  request: Request,
+  env: Env,
+  config: CacheConfig,
+  state: HandlerState,
+  family: Family
+) {
+  const machine = await identifyMachine(
+    request.headers.get(ASSERTION),
+    readMachines(env.TURBO_CACHE_MACHINES),
+    state.machineKeys,
+    state.now()
+  );
+  if (machine === null) return error(401, 'unauthorized');
+  if (env.REQUEST_LIMITER) {
+    const { success } = await env.REQUEST_LIMITER.limit({
+      key: `machine-${machine}`,
+    });
+    if (!success) return error(429, 'rate_limited', { 'Retry-After': '10' });
+  }
+  const response = await download(env, config, state, family, 1);
+  if (request.method === 'GET') return response;
+  await response.body?.cancel();
+  return new Response(null, response);
+}
+
 async function upload(
   request: Request,
   env: Env,
@@ -192,6 +227,7 @@ export function createHandler(
     deniedUntil: {},
     now: () => new Date(),
     keys: createKeySource(),
+    machineKeys: createMachineKeys(),
   }
 ) {
   return async function handle(request: Request, env: Env): Promise<Response> {
@@ -209,6 +245,14 @@ export function createHandler(
     // Default-safe stop: an unset or unknown mode serves nothing and touches
     // no billable storage.
     if (config.mode === 'off') return error(503, 'cache_disabled');
+    // Main's job always sends its GitHub identity. Without one, only a listed
+    // machine may read.
+    if (
+      ['GET', 'HEAD'].includes(request.method) &&
+      !request.headers.has('authorization') &&
+      request.headers.has(ASSERTION)
+    )
+      return downloadForMachine(request, env, config, state, family);
     if (request.method !== 'GET' && request.method !== 'PUT')
       return error(405, 'method_not_allowed');
 

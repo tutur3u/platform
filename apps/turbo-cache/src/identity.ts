@@ -31,8 +31,8 @@ export function isFamily(value: unknown): value is Family {
 
 export type KeySource = (kid: string) => Promise<JsonWebKey | null>;
 
-export async function fetchKeyList(): Promise<unknown> {
-  const response = await fetch(JWKS_URL, {
+export async function fetchKeyList(url = JWKS_URL): Promise<unknown> {
+  const response = await fetch(url, {
     // Workers know no 'error' mode. A redirect is not ok and is refused below.
     redirect: 'manual',
     signal: AbortSignal.timeout(5000),
@@ -46,7 +46,7 @@ export async function fetchKeyList(): Promise<unknown> {
 // One list per isolate and at most one fetch a minute, whatever key ids
 // callers invent.
 export function createKeySource(
-  fetchList: () => Promise<unknown> = fetchKeyList,
+  fetchList: () => Promise<unknown> = () => fetchKeyList(),
   now: () => number = Date.now
 ): KeySource {
   let keys = new Map<string, JsonWebKey>();
@@ -67,7 +67,7 @@ export function createKeySource(
       keys = next;
       fetchedAt = now();
     } catch {
-      console.warn('GitHub key list refresh failed');
+      console.warn('Key list refresh failed');
     }
   }
 
@@ -83,14 +83,14 @@ export function createKeySource(
   };
 }
 
-function decodeBytes(segment: string) {
+export function decodeBytes(segment: string) {
   if (!/^[A-Za-z0-9_-]+$/.test(segment)) throw new Error('malformed');
   const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
   const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
-function decodeObject(segment: string): Record<string, unknown> {
+export function decodeObject(segment: string): Record<string, unknown> {
   const value: unknown = JSON.parse(
     new TextDecoder('utf-8', { fatal: true }).decode(decodeBytes(segment))
   );

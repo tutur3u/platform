@@ -108,7 +108,10 @@ test(
     const worker = await startCfViteWorker({
       root,
       mode: emitted ? 'build-output' : 'source',
-      secrets: { TURBO_CACHE_ADMIN_TOKEN_SHA256: digest(admin) },
+      secrets: {
+        TURBO_CACHE_ADMIN_TOKEN_SHA256: digest(admin),
+        TURBO_CACHE_MACHINES: '{}',
+      },
     });
     const call = (path, { auth = admin, ...init } = {}) =>
       worker.fetch(path, {
