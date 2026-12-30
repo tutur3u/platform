@@ -84,6 +84,12 @@ afterAll(() => {
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+/** Waits for what comes later on a busy machine, and has an end. */
+async function until<T>(look: () => T | null) {
+  const end = Date.now() + 4000;
+  while (!look() && Date.now() < end) await settle();
+  return look();
+}
 let root: Root | undefined;
 async function show(page: ReactNode) {
   const { createRoot } = await import('react-dom/client');
@@ -187,7 +193,7 @@ test('a screen reader hears each thing, its progress and its place', async () =>
       first?.getAttribute('aria-describedby') ?? ''
     );
     expect(help?.textContent).toBe((which === 'en' ? en : vi)['vision.keys']);
-    const image = document.querySelector('img');
+    const image = await until(() => document.querySelector('img'));
     expect(image?.getAttribute('src')).toBe('data:image/webp;base64,UklGRg==');
     // Every button and field has a name.
     for (const one of document.querySelectorAll('button, input')) {
@@ -386,13 +392,12 @@ test('a photo finds no room if the last place was taken meanwhile', async () => 
 test('photos that could not be read are asked for again', async () => {
   answer = () => ({ ok: false, why: 'failed' });
   await show(<BoardEditor initial={board} onDraft={() => {}} />);
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-    en['vision.notLoaded']
-  );
+  const trouble = await until(() => document.querySelector('[role="alert"]'));
+  expect(trouble?.textContent).toContain(en['vision.notLoaded']);
   answer = () => ({ ok: true, value: [{ id: PHOTO, data: 'UklGRg==' }] });
   await click('Try again');
+  expect(await until(() => document.querySelector('img'))).not.toBeNull();
   expect(document.querySelector('[role="alert"]')).toBeNull();
-  expect(document.querySelector('img')).not.toBeNull();
 });
 
 test('looking around never changes the board, and the dots can be switched off', async () => {
