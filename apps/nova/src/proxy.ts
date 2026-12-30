@@ -39,6 +39,8 @@ const authProxy = createCentralizedAuthProxy({
   mfa: { enabled: false },
 });
 const LOCAL_AUTH_API_PREFIX = '/api/auth/';
+// The challenge password check needs the signed-in user, like any other API.
+const CHALLENGE_API_PREFIX = '/api/auth/challenges/';
 
 async function handleProxy(req: NextRequest): Promise<NextResponse> {
   const mounted = isMountedNova(req);
@@ -51,9 +53,9 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
   }
 
   if (req.nextUrl.pathname.startsWith('/api')) {
-    const isLocalAuthApi = req.nextUrl.pathname.startsWith(
-      LOCAL_AUTH_API_PREFIX
-    );
+    const isLocalAuthApi =
+      req.nextUrl.pathname.startsWith(LOCAL_AUTH_API_PREFIX) &&
+      !req.nextUrl.pathname.startsWith(CHALLENGE_API_PREFIX);
     const isBuildInfoRead =
       req.nextUrl.pathname === '/api/build-info' &&
       (req.method === 'GET' || req.method === 'HEAD');
