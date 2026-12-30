@@ -367,10 +367,11 @@ if (require.main === module) {
     const [output, ...extra] = process.argv.slice(2);
     if (
       extra.length ||
-      (output?.startsWith('--') && output !== '--write-baseline')
+      (output?.startsWith('--') &&
+        !['--summary', '--write-baseline'].includes(output))
     ) {
       throw new Error(
-        'Usage: security-route-permissions.js [report-path | --write-baseline]'
+        'Usage: security-route-permissions.js [report-path | --summary | --write-baseline]'
       );
     }
     const inventoried = scanInventory();
@@ -392,10 +393,14 @@ if (require.main === module) {
       return;
     }
     const findings = allFindings(inventoried);
-    if (output) {
+    // --summary prints counts only. Run without it to see the findings.
+    const summary = output === '--summary';
+    if (output && !summary) {
       fs.writeFileSync(output, `${JSON.stringify({ findings }, null, 2)}\n`);
     }
-    for (const finding of findings) console.error(describeFinding(finding));
+    if (!summary) {
+      for (const finding of findings) console.error(describeFinding(finding));
+    }
     const waiting = new Set(
       findings.flatMap((finding) => finding.routes ?? [])
     );
@@ -407,7 +412,11 @@ if (require.main === module) {
     );
     process.exitCode = findings.length ? 1 : 0;
   } catch (error) {
-    console.error(error.message);
+    console.error(
+      process.argv[2] === '--summary'
+        ? 'Route permission inventory could not run. Run it locally for the reason.'
+        : error.message
+    );
     process.exitCode = 1;
   }
 }

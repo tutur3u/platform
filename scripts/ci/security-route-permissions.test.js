@@ -166,3 +166,28 @@ test('an inventory without route files fails both route checks', (t) => {
   );
   assert.equal(fs.existsSync(report), false);
 });
+
+test('the summary fails on a finding and names no file', (t) => {
+  const run = (root, ...args) => {
+    const { status, stderr, stdout } = spawnSync(
+      process.execPath,
+      [path.join(__dirname, 'security-route-permissions.js'), ...args],
+      { cwd: root, encoding: 'utf8' }
+    );
+    return { output: stdout + stderr, status };
+  };
+  const found = repository(t, ['apps/web/src/app/api/a/route.ts']);
+  const summary = run(found, '--summary');
+  assert.equal(summary.status, 1);
+  assert.match(summary.output, /: 1 new finding\(s\)\./);
+  assert.doesNotMatch(summary.output, /route\.ts|apps\//);
+  assert.equal(fs.existsSync(path.join(found, '--summary')), false);
+  assert.match(run(found).output, /apps\/web\/src\/app\/api\/a\/route\.ts/);
+
+  const broken = repository(t, ['apps/web/src/app/api/a/route.ts']);
+  fs.rmSync(path.join(broken, 'apps/web/src/app/api/a/route.ts'));
+  const failed = run(broken, '--summary');
+  assert.equal(failed.status, 1);
+  assert.match(failed.output, /could not run/);
+  assert.doesNotMatch(failed.output, /route\.ts|apps\//);
+});
