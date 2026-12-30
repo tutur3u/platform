@@ -63,9 +63,10 @@ async function all() {
     ...{ kept: [], offline: false },
   };
   const window = new BaseWindow({ width: 1280, height: 860, show: true });
+  const side = new SideLists();
   const pages = createOwnPages({
-    side: new SideLists(),
-    apps: ['tools', 'chat'],
+    side,
+    apps: ['tools', 'chat', 'slides'],
     colour: '#fffbfa',
     calls: createOwnCalls(
       [
@@ -88,6 +89,7 @@ async function all() {
   });
   void pages.open();
   window.contentView.addChildView(pages.view);
+  pages.setShown(true);
   const size = (width, height) => {
     window.setContentSize(width, height);
     pages.view.setBounds({ x: 0, y: 0, width, height });
@@ -193,53 +195,37 @@ async function all() {
     await type('');
     await until(async () => (await tiles()) > 20, 'all');
   });
-  await check('the column folds, and a small window has a menu', async () => {
-    // Chat is the page here that has a column. Nothing answers its calls.
-    pages.go('/chat');
-    const wide = () =>
-      run(
-        `document.querySelector('[data-sidebar-mode]')?.getBoundingClientRect().width ?? 0`
+  await check(
+    'the list of Chat goes to the sidebar of the window',
+    async () => {
+      // Every app that has a list gives it to the window, so no page has a column.
+      pages.go('/chat');
+      await until(() => side.now?.app === 'chat', 'Chat in the sidebar');
+      await until(
+        () => run(`Boolean(document.querySelector('[data-shell=chat]'))`),
+        'its page'
       );
-    await until(async () => (await wide()) === 232, 'the column');
-    contents.sendInputEvent({
-      type: 'keyDown',
-      keyCode: 'B',
-      modifiers: [process.platform === 'darwin' ? 'meta' : 'control'],
-    });
-    contents.sendInputEvent({ type: 'keyUp', keyCode: 'B' });
-    await until(async () => (await wide()) === 72, 'folded');
-    assert.equal(
-      await run(`document.querySelector('[data-app-title]').offsetHeight`),
-      52
-    );
-    await picture('column-folded');
-    contents.sendInputEvent({
-      type: 'keyDown',
-      keyCode: 'B',
-      modifiers: [process.platform === 'darwin' ? 'meta' : 'control'],
-    });
-    await until(async () => (await wide()) === 232, 'open');
-    size(520, 700);
-    await until(async () => (await wide()) === 0, 'no column');
-    await picture('small');
-    await press('header button');
-    await until(
-      () => run(`Boolean(document.querySelector('[role=dialog]'))`),
-      'the menu'
-    );
-    await picture('small-menu');
-    contents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
-    contents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
-    await until(
-      () => run(`!document.querySelector('[role=dialog]')`),
-      'the menu is closed'
-    );
-    size(1208, 860);
-  });
+      for (const width of [1208, 520]) {
+        size(width, 860);
+        await sleep(200);
+        assert.equal(
+          await run(`document.querySelectorAll('[data-sidebar-mode]').length`),
+          0
+        );
+        assert.equal(
+          await run(`document.querySelector('[data-app-title]').offsetHeight`),
+          52
+        );
+      }
+      size(1208, 860);
+    }
+  );
   await check('another place, its address, and back', async () => {
     pages.go('/tools');
     await until(async () => /QR/.test(await text()), 'the tools');
     await until(() => pages.item === 'tools', 'its name');
+    // Chromium goes back only to a place where somebody has pressed something.
+    await press('[data-app-title]');
     await run(`location.hash = '#/tools/other'`);
     await until(() => pages.place === '/tools/other', 'its own link');
     // The bar names the app only, so the person stays where they are in it.
@@ -261,6 +247,34 @@ async function all() {
     pages.go('/apps');
     await until(async () => (await tiles()) > 20, 'the apps');
   });
+  // A window 1024 and 1280 wide, without the 256 of the sidebar beside them.
+  for (const width of [1024 - 256, 1279 - 256, 1280 - 256])
+    await check(
+      `nothing lies over the text of slides at ${width}`,
+      async () => {
+        size(width, 700);
+        pages.go('/slides/new');
+        await until(
+          () => run(`Boolean(document.querySelector('textarea'))`),
+          'the text'
+        );
+        await sleep(300);
+        await picture(`slides-${width}`);
+        const over = await run(`(() => {
+        const field = document.querySelector('textarea');
+        field.scrollIntoView({ block: 'center' });
+        const { x, y, width, height } = field.getBoundingClientRect();
+        const parts = [0.1, 0.5, 0.9];
+        return parts.flatMap((down) => parts.map((along) =>
+          document.elementFromPoint(x + width * along, y + height * down)
+        )).filter((one) => one !== field).length;
+      })()`);
+        assert.equal(over, 0, `${over} of 9 points are covered`);
+        pages.go('/apps');
+        await until(async () => (await tiles()) > 20, 'the apps');
+      }
+    );
+  size(1208, 860);
   await check('a call reaches its table, and only by its name', async () => {
     const call = (name, value = {}) =>
       run(
