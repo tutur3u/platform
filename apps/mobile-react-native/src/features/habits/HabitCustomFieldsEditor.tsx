@@ -59,6 +59,8 @@ export interface HabitCustomFieldsEditorProps {
    * the main one among them, the habit keeps counting that field.
    */
   fieldKeysWithEntries?: readonly string[];
+  /** False where the entry form shows none of these fields. */
+  canRequireFields?: boolean;
   /** Preserved unknown fields from the enclosing record, carried through on save. */
   preservedFields?: Readonly<Record<string, unknown>>;
   canManage?: boolean;
@@ -83,6 +85,7 @@ export function HabitCustomFieldsEditor({
   initialPrimaryMetricKey,
   defaultExpanded,
   fieldKeysWithEntries = [],
+  canRequireFields = true,
   preservedFields,
   canManage = false,
   standalone = false,
@@ -502,6 +505,7 @@ export function HabitCustomFieldsEditor({
                     draft.values.fields.length > 1 &&
                     !(mainLocked && field === mainField)
                   }
+                  canRequire={canRequireFields}
                   keepsType={mainLocked && field === mainField}
                   otherKeys={draft.values.fields
                     .filter((item) => item !== field)

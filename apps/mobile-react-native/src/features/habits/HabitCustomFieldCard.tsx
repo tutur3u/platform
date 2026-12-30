@@ -31,6 +31,8 @@ export interface HabitCustomFieldCardProps {
   keepsKey?: boolean;
   /** True where the habit counts the numbers stored for the field. */
   keepsType?: boolean;
+  /** False where the entry form leaves the field out. */
+  canRequire?: boolean;
   /** A key made from the field's name differs from these. */
   otherKeys?: readonly string[];
   fieldTypeOptions: readonly SelectOption<HabitFieldType>[];
@@ -52,6 +54,7 @@ export function HabitCustomFieldCard({
   hasExistingEntries,
   keepsKey = false,
   keepsType = false,
+  canRequire = true,
   otherKeys = [],
   fieldTypeOptions,
   fieldError,
@@ -162,7 +165,7 @@ export function HabitCustomFieldCard({
         <Switch
           testID={`${testIDPrefix}-required-${index}`}
           label={m.habitsFieldRequired}
-          disabled={!canManage}
+          disabled={!canManage || (!canRequire && !field.required)}
           value={field.required}
           onValueChange={(next) =>
             onUpdate((item) => ({ ...item, required: next }))

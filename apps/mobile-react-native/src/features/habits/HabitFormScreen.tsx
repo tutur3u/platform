@@ -494,6 +494,8 @@ export function HabitFormScreen({
               initialSchema={source.inputSchema}
               initialPrimaryMetricKey={source.primaryMetricKey}
               fieldKeysWithEntries={fieldKeysWithEntries}
+              // A workout is logged as exercises, without the habit's fields.
+              canRequireFields={draft.values.composerMode !== 'workout_session'}
               onChange={({ inputSchema, primaryMetricKey }) => {
                 clearFieldError('primaryMetric');
                 clearFieldError('form');

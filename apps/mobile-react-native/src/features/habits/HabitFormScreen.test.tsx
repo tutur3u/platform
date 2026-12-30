@@ -450,6 +450,36 @@ describe('HabitFormScreen', () => {
     }
   });
 
+  it('requires no field that the workout form does not show', async () => {
+    const [main, note] = INITIAL_HABIT.inputSchema;
+    const screen = await renderWithTheme(
+      <HabitFormScreen
+        status="ready"
+        scopeKey="acct-1:ws-1"
+        editFields
+        initialValues={{
+          ...INITIAL_HABIT,
+          composerMode: 'workout_session',
+          inputSchema: [
+            { ...main!, required: false },
+            { ...note!, required: true },
+          ],
+        }}
+        onSave={jest.fn()}
+      />
+    );
+    const part = (name: string) =>
+      screen.getByTestId(`habit-custom-fields-editor-${name}`);
+    const required = (index: number) =>
+      part(`required-${index}`).props.accessibilityState;
+    await fireEvent.press(part('toggle'));
+    expect(required(0)).toEqual({ checked: false, disabled: true });
+    // One that is required already can be turned off, and stays off.
+    expect(required(1)).toEqual({ checked: true, disabled: false });
+    await fireEvent.press(part('required-1'));
+    expect(required(1)).toEqual({ checked: false, disabled: true });
+  });
+
   it('changes fields without losing what entries are stored under', async () => {
     const onSave = jest.fn();
     const screen = await renderWithTheme(
