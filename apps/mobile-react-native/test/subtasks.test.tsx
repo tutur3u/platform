@@ -111,6 +111,43 @@ describe('adding', () => {
     expect(requests(server)).toEqual([`POST ${TASKS}`, LINK]);
   });
 
+  test.each(['at once', 'after a reload'])(
+    'the next one typed is a second task, added %s',
+    async (when) => {
+      const { server } = await open();
+      await type('First');
+      // The link arrives, but neither its answer nor the next read does.
+      let lost = false;
+      server.rule = (request, next) => {
+        const answer = next();
+        if (request.path.endsWith('ships')) {
+          lost ||= request.method === 'POST';
+          if (lost) throw new TypeError('Network failed');
+        }
+        return answer;
+      };
+      await press('subtask-add');
+      await screen.findByTestId('subtasks-retry');
+      server.rule = null;
+      await type('Second');
+      if (when === 'after a reload') {
+        await press('subtasks-retry');
+        await screen.findByTestId('subtask-open-new-1');
+        expect(typed()).toBe('Second');
+      }
+      await press('subtask-add');
+      await screen.findByTestId('subtask-open-new-2');
+      expect(server.tasks.get('new-1')?.name).toBe('First');
+      expect(server.tasks.get('new-2')?.name).toBe('Second');
+      expect(requests(server)).toEqual([
+        `POST ${TASKS}`,
+        LINK,
+        `POST ${TASKS}`,
+        LINK,
+      ]);
+    }
+  );
+
   test('a refused link says where the task is, and is tried again alone', async () => {
     const { server } = await open();
     await type('Draft');
@@ -165,6 +202,29 @@ describe('adding', () => {
     expect(typed()).toBe('Draft');
     await back();
     await fireEvent.press(screen.getByText('Discard'));
+    expect(await screen.findByTestId('my-tasks-create')).toBeOnTheScreen();
+  });
+
+  test('Back waits for a change on its way, also from the question', async () => {
+    const { server, session } = await open();
+    await type('Draft');
+    await back();
+    expect(screen.getByText('Discard changes?')).toBeOnTheScreen();
+    const held = hold('POST');
+    server.rule = held.rule;
+    const { controller } = session.getSnapshot();
+    const detail = controller!.getSnapshot().details.at(-1)!;
+    await act(async () => {
+      void detail.subtasks.add(detail.getSnapshot().task!);
+    });
+    expect(screen.queryByText('Discard changes?')).toBeNull();
+    await back();
+    expect(screen.queryByText('Discard changes?')).toBeNull();
+    expect(screen.getByTestId('task-facts-title')).toBeOnTheScreen();
+    await act(async () => held.release());
+    await screen.findByTestId('subtask-open-new-1');
+    expect(requests(server)).toEqual([`POST ${TASKS}`, LINK]);
+    await back();
     expect(await screen.findByTestId('my-tasks-create')).toBeOnTheScreen();
   });
 

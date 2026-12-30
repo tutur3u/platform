@@ -112,7 +112,10 @@ export function TaskDetailPage({
     detail.subtasks.getSnapshot
   );
   const [leaving, setLeaving] = useState(false);
+  if (leaving && subtasks.busy) setLeaving(false);
   const close = () => {
+    // Leaving would stop a change halfway.
+    if (subtasks.busy) return;
     if (subtasks.title.trim()) setLeaving(true);
     else onClose();
   };

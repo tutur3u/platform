@@ -85,7 +85,7 @@ export class SubtasksController extends Store<SubtasksState> {
       const family = await this.read();
       if (run !== this.run) return;
       this.patch({ load: 'ready', failure: null, family });
-      this.settle(family);
+      if (!this.getSnapshot().busy) this.settle(family);
     } catch (error) {
       if (run !== this.run) return;
       const failure = failureOf(error);
@@ -101,19 +101,21 @@ export class SubtasksController extends Store<SubtasksState> {
     }
   };
 
-  /** The new subtask turned out to be there although an answer was lost. */
-  private settle({ childTasks }: TaskFamily): void {
+  /**
+   * Whether the typed subtask turned out to be there although an answer was
+   * lost. If another title is typed by now, that one is a subtask of its own.
+   */
+  private settle({ childTasks }: TaskFamily): boolean {
     const { next } = this;
-    const { busy, title } = this.getSnapshot();
-    if (
-      !busy &&
-      next?.linkSent &&
-      next.created === title.trim() &&
-      childTasks.some(({ id }) => id === next.id)
-    ) {
-      this.next = null;
-      this.patch({ title: '', problem: null });
-    }
+    if (!next || !childTasks.some(({ id }) => id === next.id)) return false;
+    this.next = null;
+    const { title, problem } = this.getSnapshot();
+    const added = next.created === title.trim();
+    this.patch({
+      title: added ? '' : title,
+      problem: problem?.unlinked ? null : problem,
+    });
+    return added;
   }
 
   readonly type = (title: string): void => {
@@ -128,6 +130,7 @@ export class SubtasksController extends Store<SubtasksState> {
     const title = this.getSnapshot().title.trim();
     if (!title) return Promise.resolve();
     return this.change(async () => {
+      if (this.next?.linkSent && this.settle(await this.read())) return;
       await this.create(parent, title);
       await this.link();
       this.next = null;
@@ -204,10 +207,6 @@ export class SubtasksController extends Store<SubtasksState> {
   private async link(): Promise<void> {
     const { next } = this;
     if (!next) return;
-    if (next.linkSent) {
-      const { childTasks } = await this.read();
-      if (childTasks.some(({ id }) => id === next.id)) return;
-    }
     next.linkSent = true;
     const { id, workspaceId } = this.parent;
     await this.service.linkSubtask(workspaceId, id, next.id, this.signal);
