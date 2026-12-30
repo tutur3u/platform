@@ -10,9 +10,11 @@ import {
 } from './main-follow-types';
 import { MemoryStore } from './store';
 import { AUDIENCE, githubSigner, REPOSITORY_ID } from './test-support';
+import type { Deployment } from './types';
 
 const S1 = 'a'.repeat(40);
 const S2 = 'b'.repeat(40);
+const S3 = 'c'.repeat(40);
 
 describe('B4 UNCLAIMED_RELEASE_TAG enforcement in createDeployment', () => {
   let signer: Awaited<ReturnType<typeof githubSigner>>;
@@ -69,7 +71,12 @@ describe('B4 UNCLAIMED_RELEASE_TAG enforcement in createDeployment', () => {
           }),
     };
 
-    const signTaskDispatch = (sha: string, ref: string, runId: string) => {
+    const signTaskDispatch = (
+      sha: string,
+      ref: string,
+      runId: string,
+      actor = 'github-actions[bot]'
+    ) => {
       const nowSec = Math.floor(clock / 1000);
       return signer.sign({
         aud: AUDIENCE,
@@ -83,15 +90,20 @@ describe('B4 UNCLAIMED_RELEASE_TAG enforcement in createDeployment', () => {
         sha,
         run_id: runId,
         run_attempt: '1',
-        actor: 'github-actions[bot]',
+        actor,
         environment: 'tasks-production',
         workflow_ref: `tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@${ref}`,
         job_workflow_ref: `tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@${ref}`,
       });
     };
 
-    const postDeploy = async (sha: string, ref: string, runId: string) => {
-      const token = await signTaskDispatch(sha, ref, runId);
+    const postDeploy = async (
+      sha: string,
+      ref: string,
+      runId: string,
+      { actor, body = {} }: { actor?: string; body?: unknown } = {}
+    ) => {
+      const token = await signTaskDispatch(sha, ref, runId, actor);
       return handle(
         new Request(
           'https://coordinator.test/v1/projects/tasks/environments/production/deployments',
@@ -101,7 +113,7 @@ describe('B4 UNCLAIMED_RELEASE_TAG enforcement in createDeployment', () => {
               Authorization: `Bearer ${token}`,
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({}),
+            body: JSON.stringify(body),
           }
         ),
         env
@@ -144,7 +156,23 @@ describe('B4 UNCLAIMED_RELEASE_TAG enforcement in createDeployment', () => {
       return items[0]!.dispatchId;
     };
 
-    return { env, mfStore, postDeploy, advance, enqueueAndClaim };
+    // Releases `sha` from main and records it as the live Tasks build.
+    const makeLive = async (sha: string, runId: string) => {
+      const response = await postDeploy(sha, 'refs/heads/main', runId);
+      expect(response.status).toBe(200);
+      const { deployment } = (await response.json()) as {
+        deployment: Deployment;
+      };
+      for (const store of envStores.values()) {
+        store.writeDeployment({
+          ...deployment,
+          status: 'succeeded',
+          attempt: { epoch: Number(runId) } as Deployment['attempt'],
+        });
+      }
+    };
+
+    return { env, mfStore, postDeploy, advance, enqueueAndClaim, makeLive };
   }
 
   it('rejects unclaimed tag, disabled mainFollow, missing mainFollowCall, and DO error with 403 UNCLAIMED_RELEASE_TAG', async () => {
@@ -256,5 +284,77 @@ describe('B4 UNCLAIMED_RELEASE_TAG enforcement in createDeployment', () => {
     );
     const afterDone = await h.postDeploy(S1, tag1, '207');
     expect(afterDone.status).toBe(403);
+  });
+
+  it('registers an older main commit that a person starts on its release tag', async () => {
+    const tag = `refs/tags/release/tasks/${S2.slice(0, 12)}`;
+    const body = {
+      observedCurrentSha: S1,
+      ancestryProof: { baseSha: S1, headSha: S2, status: 'ahead' },
+    };
+    const start = (
+      h: ReturnType<typeof makeHarness>,
+      options: { actor?: string; body?: unknown } = {}
+    ) =>
+      h.postDeploy(S2, tag, '301', {
+        actor: 'release-owner',
+        body,
+        ...options,
+      });
+
+    for (const mainFollowEnabled of [true, false]) {
+      const h = makeHarness({ mainFollowEnabled });
+      await h.makeLive(S1, '300');
+      const admitted = await start(h);
+      expect(admitted.status).toBe(200);
+      expect(await admitted.json()).toMatchObject({
+        deployment: { sha: S2, ref: tag, status: 'queued' },
+      });
+    }
+
+    // The same start by the workflow token still needs the driver's claim.
+    const h = makeHarness();
+    await h.makeLive(S1, '300');
+    expect((await start(h, { actor: 'github-actions[bot]' })).status).toBe(403);
+    expect((await start(h, { body: {} })).status).toBe(403);
+
+    // Something else went live after the start named its live commit.
+    const moved = makeHarness();
+    await moved.makeLive(S3, '300');
+    const stale = await start(moved);
+    expect(stale.status).toBe(409);
+    expect(JSON.stringify(await stale.json())).toContain('STALE_LIVE_SHA');
+  });
+
+  it('refuses a person starting a commit off main or older than the live one', async () => {
+    const tag = `refs/tags/release/tasks/${S2.slice(0, 12)}`;
+    const options = {
+      actor: 'release-owner',
+      body: {
+        observedCurrentSha: S1,
+        ancestryProof: { baseSha: S1, headSha: S2, status: 'ahead' },
+      },
+    };
+    const offMain = makeHarness();
+    await offMain.makeLive(S1, '300');
+    offMain.env.verifyMainReachability = async () => ({
+      ok: false,
+      reason: 'not on main',
+    });
+    expect((await offMain.postDeploy(S2, tag, '301', options)).status).toBe(
+      403
+    );
+
+    const older = makeHarness();
+    await older.makeLive(S1, '300');
+    older.env.verifyCasAncestry = async () => ({
+      ok: false,
+      reason: 'not a descendant',
+    });
+    const refused = await older.postDeploy(S2, tag, '301', options);
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { error: string }).error).toBe(
+      'NOT_DESCENDANT'
+    );
   });
 });
