@@ -37,7 +37,7 @@ function assertCoverageTask() {
   );
   assert.match(
     testJob,
-    /command: node scripts\/ci\/run-test-shard\.js .* 4 --coverage/u
+    /command: node scripts\/ci\/run-test-shard\.js .* --coverage/u
   );
   assert.match(testJob, /family: unit-tests/u);
   assert.match(testJob, /github\.event_name != 'pull_request'/u);

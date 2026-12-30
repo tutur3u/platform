@@ -54,7 +54,7 @@ test('unit shards and Oxc take no planner filter', () => {
   for (const command of shardCommands)
     assert.equal(
       command,
-      'command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage'
+      'command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} ${{ needs.changes.outputs.test_shard_count }} --coverage'
     );
   const shardRunner = readFileSync(
     new URL('./run-test-shard.js', import.meta.url),

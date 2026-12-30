@@ -6,7 +6,7 @@
 // (heaviest first). builds marks shards whose Turbo graph builds packages, so
 // they never run on a host with builds: false.
 const path = require('node:path');
-const { discoverPackages, planShards } = require('../ci/test-shards.js');
+const { planUnitShards } = require('../ci/test-shards.js');
 
 const ROOT_SCRIPT_SHARDS = 3;
 const UNIT_SHARDS = 4;
@@ -35,8 +35,12 @@ function rootScriptCommand(index, total) {
 // Unit shards that include Web suites need an owned disposable Redis.
 function unitShardsNeedingRedis(root = path.resolve(__dirname, '../..')) {
   return new Set(
-    planShards(discoverPackages(root), UNIT_SHARDS).flatMap((shard, index) =>
-      shard.packages.includes('@tuturuuu/web') ? [index] : []
+    planUnitShards(root, UNIT_SHARDS).flatMap((shard, index) =>
+      [...shard.packages, ...(shard.split ?? []).flat()].includes(
+        '@tuturuuu/web'
+      )
+        ? [index]
+        : []
     )
   );
 }
