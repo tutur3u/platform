@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { assertInUse, assertThere } from './projects.mjs';
-import { only, row, SCREEN, within } from './screen.mjs';
+import { MADE_UP, only, row, SCREEN, typed, within } from './screen.mjs';
 
 /** Canary 56. */
 const COMMIT = '63e1ec4642c5';
@@ -49,6 +49,7 @@ test('the steps look only for words of the list', () => {
           'name',
           'field',
           'place',
+          'line',
           'marker',
           'titleKey',
           'bodyKey',
@@ -96,6 +97,25 @@ test('templates are filled, and a pattern means only its word', () => {
     new RegExp(only('newProject', { workspace: 'Personal' }), 'u')
   );
   assert.match('Tomatoes Notes', new RegExp(row('Tomatoes'), 'u'));
+});
+
+test('what is typed into the search is not taken for its result', () => {
+  for (const place of ['placeProjects', 'placeData']) {
+    const entry = new RegExp(only(place), 'u');
+    assert.match(SCREEN[place].text, entry);
+    assert.doesNotMatch(typed(place), entry);
+  }
+});
+
+test('the button of a memory is not its question, and not “Delete…”', () => {
+  const name = MADE_UP.memory;
+  const button = new RegExp(only('removeMemory', { name }), 'u');
+  const title = new RegExp(only('deleteRecordTitle', { name }), 'u');
+  assert.match('Delete “Watering”', button);
+  assert.doesNotMatch('Delete “Watering”?', button);
+  assert.doesNotMatch('Delete…', button);
+  assert.match('Delete “Watering”?', title);
+  assert.doesNotMatch('Delete “Watering”', title);
 });
 
 /** A made-up app: the names on its one page. */
