@@ -2,7 +2,6 @@ import 'server-only';
 
 import { randomBytes } from 'node:crypto';
 import { hashApiKey, validateApiKeyHash } from '@tuturuuu/auth/api-keys';
-import type { InfrastructureJsonValue } from '@tuturuuu/internal-api/infrastructure/types';
 import type { SupabaseClient } from '@tuturuuu/supabase/types';
 import type { Database, Json } from '@tuturuuu/types';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
@@ -26,6 +25,8 @@ import {
   MOBILE_DEPLOYMENT_SCALAR_NAMES,
   MOBILE_DEPLOYMENT_TOKEN_LOOKUP_LENGTH,
   MOBILE_DEPLOYMENT_TOKEN_PREFIX,
+  MOBILE_INTERNAL_DELIVERY_TOKEN_NAME,
+  MOBILE_INTERNAL_DELIVERY_WORKFLOW_REF,
   type MobileDeploymentFileKind,
   type MobileDeploymentPlatform,
   type MobileDeploymentScalarName,
@@ -45,6 +46,7 @@ import {
   getOrCreateDraftVersion,
   inheritDraft,
 } from './draft-inheritance';
+import { toInfrastructureMetadata } from './infrastructure-json';
 import { MobileDeploymentStoreError } from './store-error';
 
 export { MobileDeploymentStoreError } from './store-error';
@@ -76,44 +78,6 @@ type AdminClient = SupabaseClient<Database>;
 type MobileDeploymentSecretKind = MobileDeploymentSecretValueRow['kind'];
 
 export { getProductionEnvironment, getVersionById, listSecretsForVersion };
-
-function toInfrastructureJsonValue(value: unknown): InfrastructureJsonValue {
-  if (value == null) {
-    return null;
-  }
-
-  if (typeof value === 'string' || typeof value === 'boolean') {
-    return value;
-  }
-
-  if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : String(value);
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((entry) => toInfrastructureJsonValue(entry));
-  }
-
-  if (typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
-        key,
-        toInfrastructureJsonValue(entry),
-      ])
-    );
-  }
-
-  return String(value);
-}
-
-function toInfrastructureMetadata(
-  metadata: Record<string, unknown> | null | undefined
-): Record<string, InfrastructureJsonValue> {
-  return toInfrastructureJsonValue(metadata ?? {}) as Record<
-    string,
-    InfrastructureJsonValue
-  >;
-}
 
 function privateDb(db: AdminClient) {
   return db.schema('private');
@@ -996,11 +960,13 @@ async function validateCiToken({
   environmentId,
   platform,
   token,
+  workflowRef,
 }: {
   db: AdminClient;
   environmentId: string;
   platform: MobileDeploymentPlatform;
   token: string;
+  workflowRef: string;
 }) {
   if (!token.startsWith(MOBILE_DEPLOYMENT_TOKEN_PREFIX)) {
     throw new MobileDeploymentStoreError('Unauthorized', 401, 'invalid_token');
@@ -1018,6 +984,14 @@ async function validateCiToken({
 
   for (const row of (data ?? []) as MobileDeploymentCiTokenRow[]) {
     if (!row.platforms.includes(platform)) {
+      continue;
+    }
+    // The internal delivery workflow has its own token. Neither workflow can
+    // use the token of the other.
+    if (
+      (row.name === MOBILE_INTERNAL_DELIVERY_TOKEN_NAME) !==
+      (workflowRef === MOBILE_INTERNAL_DELIVERY_WORKFLOW_REF)
+    ) {
       continue;
     }
 
@@ -1112,10 +1086,12 @@ async function buildBundle({
   db,
   platform,
   version,
+  workflowRef,
 }: {
   db: AdminClient;
   platform: MobileDeploymentPlatform;
   version: MobileDeploymentVersionRow;
+  workflowRef: string;
 }) {
   const [secrets, files] = await Promise.all([
     listSecretsForVersion(db, version.id),
@@ -1223,6 +1199,11 @@ async function buildBundle({
     scalarValues.GOOGLE_PLAY_PACKAGE_NAME = EXPECTED_ANDROID_PACKAGE_NAME;
     // Use the operator-selected track; fall back to the default if unset.
     scalarValues.GOOGLE_PLAY_TRACK ??= GOOGLE_PLAY_TRACK;
+    // Internal delivery ignores the selection and any variable of that name.
+    if (workflowRef === MOBILE_INTERNAL_DELIVERY_WORKFLOW_REF) {
+      scalarValues.GOOGLE_PLAY_TRACK = 'internal';
+      delete envValues.GOOGLE_PLAY_TRACK;
+    }
   } else {
     scalarValues.APPLE_BUNDLE_ID = EXPECTED_IOS_BUNDLE_ID;
   }
@@ -1264,6 +1245,7 @@ export async function fetchMobileDeploymentBundle({
       environmentId: environment.id,
       platform,
       token,
+      workflowRef: claims.workflowRef,
     });
     await assertNoReplay({
       claims,
@@ -1285,7 +1267,12 @@ export async function fetchMobileDeploymentBundle({
       );
     }
 
-    const bundle = await buildBundle({ db, platform, version: activeVersion });
+    const bundle = await buildBundle({
+      db,
+      platform,
+      version: activeVersion,
+      workflowRef: claims.workflowRef,
+    });
     const { error: tokenUpdateError } = await privateDb(db)
       .from('mobile_deployment_ci_tokens')
       .update({

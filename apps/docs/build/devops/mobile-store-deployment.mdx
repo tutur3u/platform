@@ -322,11 +322,27 @@ The bundle endpoint accepts an OIDC token only when every claim matches a
 | `repository`, `repository_id`, `repository_owner_id` | `tutur3u/platform` and its immutable numeric ids                                          |
 | `ref`                                                | `refs/heads/main`                                                                         |
 | `environment`                                        | `mobile-store-beta`                                                                       |
-| `workflow_ref`, `job_workflow_ref`                   | `mobile-deploy-stores.yaml@refs/heads/main`, so a reusable workflow cannot mint the token |
+| `workflow_ref`, `job_workflow_ref`                   | both the same workflow of the list below, so a reusable workflow cannot mint the token    |
 | `event_name`                                         | `workflow_dispatch`; a push never receives store credentials                              |
 | `runner_environment`                                 | `github-hosted`; store signing never runs on self-hosted runners                          |
 
 A missing or non-string claim is rejected the same way as a wrong one.
+
+Two workflows on `refs/heads/main` are on the list. Their refs never combine:
+
+- `mobile-deploy-stores.yaml` uses the CI tokens issued for store releases.
+- `mobile-rn-internal-delivery.yaml` delivers the React Native app to internal
+  testers. It gets the bundle only in its first run attempt and only with a CI
+  token named exactly `React Native internal delivery`. That token serves no
+  other workflow, and store tokens do not serve this one. The bundle always
+  names the Play track `internal`, whatever track is selected.
+
+**CI tokens** is the vault switch of the internal delivery. Without a token of
+that name the vault refuses it, which is the default. To switch it off, revoke
+every token of that name; the next request is refused. To switch it on, issue
+one for Android and iOS and store it in the GitHub environment. The bundle holds
+the same signing and store files for both workflows, so the switch limits who
+gets them, not what they can do.
 
 ## Android Signing
 
