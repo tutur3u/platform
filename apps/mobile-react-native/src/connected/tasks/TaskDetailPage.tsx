@@ -14,6 +14,7 @@ import { readableDescription } from '../../state/task-description';
 import type { SubtasksState } from '../../state/subtasks-controller';
 import type { TaskDetailController } from '../../state/task-detail-controller';
 import { Dialog } from '../../ui';
+import { useHoldSignIn } from '../shell/signInHold';
 import { subtasksNotice, subtasksProblem, taskReason } from '../taskMessages';
 import { Comments } from './Comments';
 import { peopleAndLabels } from './taskLook';
@@ -107,6 +108,7 @@ export function TaskDetailPage({
     detail.subtasks.subscribe,
     detail.subtasks.getSnapshot
   );
+  useHoldSignIn(subtasks.title.trim() !== '');
   const [leaving, setLeaving] = useState(false);
   if (leaving && subtasks.busy) setLeaving(false);
   // Leaving would stop a change halfway, and hide what came of it.
@@ -114,7 +116,7 @@ export function TaskDetailPage({
     if (!subtasks.busy && !detail.comments.busy) go();
   };
   const close = () => {
-    if (subtasks.title.trim() || detail.comments.unsaved) setLeaving(true);
+    if (detail.unsaved) setLeaving(true);
     else onClose();
   };
   const closeRef = useRef(close);

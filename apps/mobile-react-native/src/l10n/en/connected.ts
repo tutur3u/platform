@@ -108,5 +108,7 @@ export const enConnected = {
   accountRetryMinutes:
     'Try again in {count, plural, =1{1 minute} other{{count} minutes}}.',
   appearanceNotKept: 'Not saved. This phone could not keep the choice.',
+  connectedSessionOver: 'Your session ended.',
+  connectedSignInLosesText: 'Text you have not saved will be lost.',
   connectedVersion: 'Version {version} ({build})',
 } as const;

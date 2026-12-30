@@ -1,4 +1,5 @@
 import React, {
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -26,6 +27,8 @@ import { BackSwipe } from './BackSwipe';
 import { backSteps, setShellStep } from './backSteps';
 import type { ConnectedFeature } from './features';
 import { NoWorkspacePage } from './NoWorkspacePage';
+import { SessionRefused } from './SessionRefused';
+import { SignInHoldContext } from './signInHold';
 import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
 import { useReload } from './useReload';
@@ -43,6 +46,8 @@ export interface ShellProps {
   readonly version: { readonly name: string; readonly build: string };
   readonly locale: Locale;
   readonly onSessionEnded: () => void;
+  /** Opens the sign-in, also while unsaved text is open. */
+  readonly onSignInAgain: () => void;
   readonly onSignOut: () => void;
 }
 
@@ -57,9 +62,11 @@ export function Shell({
   version,
   locale,
   onSessionEnded,
+  onSignInAgain,
   onSignOut,
 }: ShellProps) {
   const theme = useTheme();
+  const { refused } = useContext(SignInHoldContext);
   const m = getMessages(locale);
   const state = useSyncExternalStore(
     controller.subscribe,
@@ -144,6 +151,13 @@ export function Shell({
               locale={locale}
               onSwitchWorkspace={() => setPage('workspaces')}
               onOpenAccount={() => setPage('account')}
+            />
+          ) : null}
+          {refused ? (
+            <SessionRefused
+              atTop={!chrome}
+              locale={locale}
+              onSignIn={onSignInAgain}
             />
           ) : null}
           {/* Measures again, so that screens add no space for the bars. */}

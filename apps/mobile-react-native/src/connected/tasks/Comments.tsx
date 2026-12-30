@@ -1,10 +1,11 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { Linking } from 'react-native';
 import { TaskCommentsSection } from '../../features/boards/TaskCommentsSection';
 import type { TaskFailure } from '../../data/task-api';
 import type { TaskHistoryActionResult } from '../../features/boards/taskHistoryTypes';
 import { getMessages, type Locale } from '../../l10n';
 import type { TaskDetailController } from '../../state/task-detail-controller';
+import { useHoldSignIn } from '../shell/signInHold';
 import { taskProblem, taskReason } from '../taskMessages';
 
 /** What the section is told about a change. */
@@ -44,6 +45,9 @@ export function Comments({
     controller.subscribe,
     controller.getSnapshot
   );
+  // The controller does not announce the text of an edit.
+  const [, setUnsaved] = useState(controller.unsaved);
+  useHoldSignIn(controller.unsaved);
   const offline = failure === 'offline';
   return (
     <TaskCommentsSection
@@ -74,6 +78,7 @@ export function Comments({
       initialEdit={controller.edit}
       onEditChange={(edit) => {
         controller.edit = edit;
+        setUnsaved(controller.unsaved);
       }}
       onAddComment={async (body) =>
         answer(

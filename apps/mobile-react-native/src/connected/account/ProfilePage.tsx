@@ -17,6 +17,7 @@ import {
   TextField,
   useTheme,
 } from '../../ui';
+import { useHoldSignIn } from '../shell/signInHold';
 import { useBack } from '../shell/useBack';
 import { accountChangeProblem, accountGate } from './accountMessages';
 
@@ -60,6 +61,7 @@ export function ProfilePage({
     }
   }
   const changed = Object.values(changes);
+  useHoldSignIn(changed.length > 0);
 
   const back = () => {
     // Leaving would hide what came of it.

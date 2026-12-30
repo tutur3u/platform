@@ -1,5 +1,5 @@
 import { StatusBar } from 'expo-status-bar';
-import React, { useSyncExternalStore } from 'react';
+import React, { useMemo, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -22,6 +22,7 @@ import { LoginScreen } from './LoginScreen';
 import { SecurityCheckHost } from './SecurityCheckHost';
 import { type ConnectedFeature, connectedFeatures } from './shell/features';
 import { Shell } from './shell/Shell';
+import { SignInHoldContext } from './shell/signInHold';
 
 export interface ConnectedServices {
   readonly auth: AuthService;
@@ -76,9 +77,14 @@ function Root({
 }) {
   const theme = useTheme();
   const { session } = services;
-  const { ready, user, controller, notice } = useSyncExternalStore(
+  const { ready, user, controller, notice, refused } = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot
+  );
+  const { holdSignIn } = session;
+  const signInHold = useMemo(
+    () => ({ refused, holdSignIn }),
+    [refused, holdSignIn]
   );
   if (!ready) {
     return (
@@ -95,19 +101,22 @@ function Root({
   if (user && controller) {
     return (
       <>
-        <Shell
-          key={user.id}
-          user={user}
-          controller={controller}
-          server={services.server}
-          appearance={services.appearance}
-          features={features}
-          keptData={services.keptData}
-          version={services.version}
-          locale={locale}
-          onSessionEnded={session.expire}
-          onSignOut={() => void session.signOut()}
-        />
+        <SignInHoldContext value={signInHold}>
+          <Shell
+            key={user.id}
+            user={user}
+            controller={controller}
+            server={services.server}
+            appearance={services.appearance}
+            features={features}
+            keptData={services.keptData}
+            version={services.version}
+            locale={locale}
+            onSessionEnded={session.expire}
+            onSignInAgain={session.signInAgain}
+            onSignOut={() => void session.signOut()}
+          />
+        </SignInHoldContext>
         {services.challenge instanceof TurnstileChallenge ? (
           <SecurityCheckHost
             challenge={services.challenge}

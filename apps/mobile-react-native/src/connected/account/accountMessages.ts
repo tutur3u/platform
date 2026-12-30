@@ -55,7 +55,11 @@ export function accountGate(
     status: value ? 'ready' : load === 'failed' ? 'error' : 'loading',
     offline: failure === 'offline',
     hasSavedContent: value !== null,
-    errorBanner: value && failure !== 'offline' ? reason : null,
+    // The gate itself says offline, and the shell an ended session.
+    errorBanner:
+      value && failure !== 'offline' && failure !== 'signInAgain'
+        ? reason
+        : null,
     onRetry,
     labels: {
       loading: m.commonLoading,

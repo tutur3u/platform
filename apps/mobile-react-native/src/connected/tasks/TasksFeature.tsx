@@ -3,6 +3,7 @@ import { MyTasksScreen } from '../../features/tasks/MyTasksScreen';
 import type { MyTaskSectionId, TaskPriority } from '../../features/tasks/types';
 import { failureLine, screenStatus } from '../loadStatus';
 import type { FeatureProps } from '../shell/features';
+import { useHoldSignIn } from '../shell/signInHold';
 import { useReload } from '../shell/useReload';
 import { IconButton } from '../../ui';
 import { getMessages } from '../../l10n';
@@ -25,6 +26,9 @@ export function TasksFeature({ locale, onBack }: FeatureProps) {
     // An open board reads itself again.
     paused: state.form !== null || (state.boards !== null && !detail),
   });
+  // Tasks below the page on the screen keep what was typed in them.
+  const covered = state.form ? state.details : state.details.slice(0, -1);
+  useHoldSignIn(covered.some(({ unsaved }) => unsaved));
   const [query, setQuery] = useState('');
   const [priority, setPriority] = useState<TaskPriority | null>(null);
   const [boardId, setBoardId] = useState<string | null>(null);

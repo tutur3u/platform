@@ -88,6 +88,12 @@ export class TaskDetailController extends Store<TaskDetailState> {
     }
   }
 
+  /** Something is typed that leaving would lose. */
+  get unsaved(): boolean {
+    const { title } = this.subtasks.getSnapshot();
+    return title.trim() !== '' || this.comments.unsaved;
+  }
+
   dispose(): void {
     this.abort.abort();
   }

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
+import { SignInHoldContext } from './signInHold';
 
 export const RELOAD_EVERY_MS = 60_000;
 
@@ -19,7 +20,8 @@ export interface ReloadOptions {
  * Keeps a screen up to date with changes made elsewhere. It calls `load` when
  * the screen opens, when the app comes back from the background and once a
  * minute while it is in front. `refresh` is for pull to refresh, and `refreshing` is true
- * only for that. Two loads never run at once.
+ * only for that. Two loads never run at once. After the server refused the
+ * session, nothing loads by itself.
  *
  * `load` handles its own failures and may be another function on every render.
  * It must not touch text that is being typed: keep that apart from what the
@@ -29,8 +31,10 @@ export function useReload(
   load: () => Promise<unknown>,
   { onlyOnReturn = false, loaded = false, paused = false }: ReloadOptions = {}
 ): { readonly refreshing: boolean; readonly refresh: () => void } {
-  const latest = useRef({ load, paused, onlyOnReturn });
-  latest.current = { load, paused, onlyOnReturn };
+  const { refused } = useContext(SignInHoldContext);
+  const now = { load, paused: paused || refused, onlyOnReturn };
+  const latest = useRef(now);
+  latest.current = now;
   const running = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
   const [refreshing, setRefreshing] = useState(false);
