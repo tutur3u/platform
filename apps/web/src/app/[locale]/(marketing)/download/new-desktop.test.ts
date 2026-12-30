@@ -249,6 +249,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   const sentences = [
     'native_gaps',
     'native_research_export',
+    'native_memories',
     'lumen_tar',
     'lumen_samples',
     'lumen_link',
@@ -431,8 +432,11 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         expect(note.textContent).not.toContain(
           version === '1.1.0' ? tar(version) : app.native_research_export
         );
+        if (version !== '1.1.0')
+          expect(note.textContent).not.toContain(app.native_memories);
         for (const text of [
           tarWarning,
+          ...(version === '1.1.0' ? [app.native_memories] : []),
           app.native_gaps,
           app.native_details,
           app.native_library,
@@ -517,6 +521,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(main.textContent).toContain(tar(version));
     expect(tar(version)).toContain('Tuturuuu 1.0.3');
     expect(main.textContent).not.toContain(app.native_research_export);
+    expect(main.textContent).not.toContain(app.native_memories);
   });
 
   const mac100 = {
