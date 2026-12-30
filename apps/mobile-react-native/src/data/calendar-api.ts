@@ -1,8 +1,10 @@
 import type {
+  CalendarAccount,
   CalendarEvent,
   CalendarSource,
   CalendarSources,
   CalendarSeriesOccurrence,
+  CalendarSwitch,
   FirstDayOfWeekPreference,
 } from '../logic/calendar';
 import {
@@ -15,7 +17,12 @@ import {
   isRecord,
   type JsonRecord,
 } from '../logic/shared/json';
-import { authorized, type AuthorizedOptions, joinUrl } from './authorized';
+import {
+  authorized,
+  type AuthorizedOptions,
+  joinUrl,
+  NotSentError,
+} from './authorized';
 import { OfflineError, type RawResponse } from './request';
 
 export type CalendarFailure =
@@ -29,6 +36,8 @@ export type CalendarFailure =
   | 'gone'
   /** The range holds more repeating events than one answer may. */
   | 'tooLarge'
+  /** A change left the phone without a clear answer, so it may be saved. */
+  | 'unconfirmed'
   /** The account or workspace on screen changed. Nobody waits for this. */
   | 'stopped';
 
@@ -65,7 +74,7 @@ export interface CalendarCopies {
 }
 
 /** Every call stops with `stopped` once `signal` is aborted. */
-export interface CalendarReads {
+export interface CalendarService {
   /** Single events, and each date of a series that a provider sent expanded. */
   events(
     workspaceId: string,
@@ -85,6 +94,17 @@ export interface CalendarReads {
   ): Promise<CalendarEvent>;
   /** The calendars whose events are shown or left out. */
   sources(workspaceId: string, signal: AbortSignal): Promise<CalendarSources>;
+  /** The accounts this person connected to the workspace. */
+  accounts(
+    workspaceId: string,
+    signal: AbortSignal
+  ): Promise<readonly CalendarAccount[]>;
+  /** Shows or hides a calendar. Sent once, and saved when this returns. */
+  setSwitch(
+    workspaceId: string,
+    change: CalendarSwitch,
+    signal: AbortSignal
+  ): Promise<void>;
   copies(workspaceId: string, signal: AbortSignal): Promise<CalendarCopies>;
   /** Null asks for the person's own preference. */
   preference(
@@ -95,8 +115,8 @@ export interface CalendarReads {
 
 const OCCURRENCE_LIMIT = 1000;
 
-/** Reads the calendar from the Calendar app and its settings from the platform. */
-export class CalendarApi implements CalendarReads {
+/** The Calendar app's own routes, and the calendar settings of the platform. */
+export class CalendarApi implements CalendarService {
   constructor(
     private readonly options: AuthorizedOptions & {
       /** Platform origin, which owns the calendar preferences. */
@@ -159,23 +179,74 @@ export class CalendarApi implements CalendarReads {
 
   async sources(workspaceId: string, signal: AbortSignal) {
     const [calendars, connections] = await Promise.all([
+      this.calendar(calendarsPath(workspaceId), signal),
       this.calendar(
-        `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calendars`,
-        signal
-      ),
-      this.calendar(
-        `/api/v1/calendar/connections?${queryOf({ wsId: workspaceId })}`,
+        `${CONNECTIONS_PATH}?${queryOf({ wsId: workspaceId })}`,
         signal
       ),
     ]);
+    // Without the permission only some calendars can be switched. An answer
+    // that does not say leaves the decision to the change itself.
+    const own = Array.isArray(calendars.ownCalendarIds)
+      ? calendars.ownCalendarIds
+      : [];
     return {
-      calendars: sourcesOf(calendars.calendars, 'id', 'name'),
+      calendars: sourcesOf(calendars.calendars, 'id', 'name').map(
+        ({ source }) => ({
+          ...source,
+          locked: calendars.canManage === false && !own.includes(source.id),
+        })
+      ),
       connections: sourcesOf(
         connections.connections,
         'calendar_id',
         'calendar_name'
-      ),
+      ).map(({ source, row }) => ({
+        ...source,
+        accountId: asNonEmptyTrimmedString(row.auth_token_id),
+      })),
     };
+  }
+
+  async accounts(workspaceId: string, signal: AbortSignal) {
+    const { accounts } = await this.calendar(
+      `/api/v1/calendar/auth/accounts?${queryOf({ wsId: workspaceId })}`,
+      signal
+    );
+    if (!Array.isArray(accounts)) throw new CalendarError('malformed');
+    return accounts.map((row: unknown) => {
+      const account = isRecord(row) ? row : {};
+      const id = asNonEmptyTrimmedString(account.id);
+      if (!id) throw new CalendarError('malformed');
+      return {
+        id,
+        provider: asNonEmptyTrimmedString(account.provider) ?? '',
+        name:
+          asNonEmptyTrimmedString(account.account_email) ??
+          asNonEmptyTrimmedString(account.account_name) ??
+          '',
+      };
+    });
+  }
+
+  async setSwitch(
+    workspaceId: string,
+    { list, key, enabled }: CalendarSwitch,
+    signal: AbortSignal
+  ) {
+    const own = list === 'calendars';
+    const answer = await this.send(
+      this.options.calendarBase,
+      own ? calendarsPath(workspaceId) : CONNECTIONS_PATH,
+      signal,
+      // With any other field the server asks for more rights.
+      own ? { id: key, is_enabled: enabled } : { id: key, isEnabled: enabled }
+    );
+    const body = parse(answer.body) ?? {};
+    const row = own ? body : body.connection;
+    if (!isRecord(row) || row.id !== key || row.is_enabled !== enabled) {
+      throw new CalendarError('unconfirmed');
+    }
   }
 
   async copies(workspaceId: string, signal: AbortSignal) {
@@ -220,6 +291,18 @@ export class CalendarApi implements CalendarReads {
     path: string,
     signal: AbortSignal
   ): Promise<JsonRecord> {
+    const body = parse((await this.send(base, path, signal)).body);
+    if (!body) throw new CalendarError('malformed');
+    return body;
+  }
+
+  /** Reads, or with `change` saves it. Nothing is ever sent a second time. */
+  private async send(
+    base: string,
+    path: string,
+    signal: AbortSignal,
+    change?: object
+  ): Promise<RawResponse> {
     const goOn = () => {
       if (signal.aborted) throw new CalendarError('stopped');
     };
@@ -229,24 +312,33 @@ export class CalendarApi implements CalendarReads {
       answer = await authorized(
         this.options,
         joinUrl(base, path),
-        { method: 'GET' },
+        change
+          ? { method: 'PATCH', body: JSON.stringify(change) }
+          : { method: 'GET' },
         goOn
       );
     } catch (error) {
       goOn();
-      throw error instanceof OfflineError
-        ? new CalendarError('offline')
-        : error;
+      if (!(error instanceof OfflineError)) throw error;
+      throw new CalendarError(
+        change && !(error instanceof NotSentError) ? 'unconfirmed' : 'offline'
+      );
     }
     goOn();
     if (!answer) throw new CalendarError('signInAgain');
     const failure = failureOf(answer);
-    if (failure) throw new CalendarError(failure);
-    const body = parse(answer.body);
-    if (!body) throw new CalendarError('malformed');
-    return body;
+    if (failure) {
+      // A server that failed may have saved the change before that.
+      const unclear = change && answer.status >= 500;
+      throw new CalendarError(unclear ? 'unconfirmed' : failure);
+    }
+    return answer;
   }
 }
+
+const CONNECTIONS_PATH = '/api/v1/calendar/connections';
+const calendarsPath = (workspaceId: string) =>
+  `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calendars`;
 
 const calendar = (workspaceId: string) =>
   `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calendar`;
@@ -317,18 +409,20 @@ function rowsOf<T>(
 }
 
 /** All or nothing: a calendar that is left out would hide its events. */
-function sourcesOf(rows: unknown, id: string, name: string): CalendarSource[] {
+function sourcesOf(
+  rows: unknown,
+  idName: string,
+  nameName: string
+): { source: CalendarSource; row: JsonRecord }[] {
   if (!Array.isArray(rows)) throw new CalendarError('malformed');
-  return rows.map((row: unknown) => {
-    const source = isRecord(row) ? row : {};
-    const key = asNonEmptyTrimmedString(source[id]);
-    if (!key || typeof source.is_enabled !== 'boolean') {
+  return rows.map((value: unknown) => {
+    const row = isRecord(value) ? value : {};
+    const id = asNonEmptyTrimmedString(row[idName]);
+    const key = asNonEmptyTrimmedString(row.id);
+    if (!id || !key || typeof row.is_enabled !== 'boolean') {
       throw new CalendarError('malformed');
     }
-    return {
-      id: key,
-      name: asNonEmptyTrimmedString(source[name]) ?? key,
-      enabled: source.is_enabled,
-    };
+    const name = asNonEmptyTrimmedString(row[nameName]) ?? id;
+    return { source: { id, key, name, enabled: row.is_enabled }, row };
   });
 }

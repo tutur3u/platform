@@ -135,4 +135,20 @@ export const viCalendar = {
   calendarNoPermission:
     'Bạn cần quyền quản lý lịch của không gian làm việc này. Hãy hỏi quản trị viên.',
   calendarNotRefreshed: 'Chưa làm mới được. {reason}',
+  calendarChoose: 'Chọn lịch',
+  calendarChooseOwn: 'Tuturuuu',
+  calendarChooseNote:
+    'Trang web cũng hiện đúng những lịch này. Thay đổi áp dụng cho mọi người trong không gian làm việc, và lịch đã kết nối sẽ không được cập nhật khi tắt.',
+  calendarChooseLocked:
+    'Để bật hoặc tắt các lịch còn lại, bạn cần quyền quản lý lịch của không gian làm việc này.',
+  calendarChooseEmpty: 'Chưa có lịch nào',
+  calendarChooseFailed: 'Chưa tải được danh sách lịch',
+  calendarChooseAccountsFailed:
+    'Chưa tải được tài khoản đã kết nối của bạn. {reason}',
+  calendarChooseSaving: 'Đang lưu…',
+  calendarSwitchForbidden:
+    'Chưa lưu. Bạn không có quyền bật hoặc tắt lịch này.',
+  calendarSwitchGone: 'Chưa lưu. Lịch này không còn nữa.',
+  calendarSwitchUnconfirmed:
+    'Chưa xác nhận được. Thay đổi có thể đã lưu hoặc chưa. Hãy kiểm tra kết nối rồi thử lại.',
 } as const satisfies Record<keyof typeof enCalendar, string>;

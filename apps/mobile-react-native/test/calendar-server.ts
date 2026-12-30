@@ -56,16 +56,27 @@ export type Part =
   | 'preference'
   | 'calendars'
   | 'connections'
+  | 'accounts'
   | 'sync-status';
 
-type Request = { part: Part; url: URL; headers: Headers };
+type Request = {
+  part: Part;
+  url: URL;
+  headers: Headers;
+  method: string;
+  body: Record<string, unknown> | null;
+};
 
 export class CalendarServer {
   events: Row[] = [];
   series: Row[] = [];
   preferences: Record<string, object> = {};
-  calendars: object[] = [];
-  connections: object[] = [];
+  calendars: Record<string, unknown>[] = [];
+  /** Their row IDs are `row-0`, `row-1` and so on. */
+  connections: Record<string, unknown>[] = [];
+  accounts: object[] = [];
+  /** Set to what the calendar list says about the person's rights. */
+  rights: object = { canManage: true };
   lastSuccessAt: string | null = null;
   sync: object = { state: 'healthy' };
   failedCalendars: object[] = [];
@@ -81,6 +92,8 @@ export class CalendarServer {
       part: partOf(url.pathname),
       url,
       headers: new Headers(init.headers),
+      method: String(init.method),
+      body: init.body ? JSON.parse(String(init.body)) : null,
     };
     this.requests.push(request);
     const answer = (await this.rule(request)) ?? this.answer(request);
@@ -97,7 +110,20 @@ export class CalendarServer {
       .map(({ url }) => url);
   }
 
-  private answer({ part, url }: Request): FakeResponse {
+  /** The changes that arrived, with the path they were sent to. */
+  get changes(): [string, unknown][] {
+    return this.requests
+      .filter(({ method }) => method !== 'GET')
+      .map(({ url, body }) => [url.pathname, body]);
+  }
+
+  private readonly rowOf = (row: object, index: number) => ({
+    id: `row-${index}`,
+    ...row,
+  });
+
+  private answer(request: Request): FakeResponse {
+    const { part, url, body } = request;
     const query = (name: string) => String(url.searchParams.get(name));
     switch (part) {
       case 'events':
@@ -111,10 +137,22 @@ export class CalendarServer {
         const row = this.events.find((event) => event.id === id);
         return row ? json(row) : json({}, 404);
       }
-      case 'calendars':
-        return json({ calendars: this.calendars });
-      case 'connections':
-        return json({ connections: this.connections });
+      case 'calendars': {
+        if (!body) return json({ calendars: this.calendars, ...this.rights });
+        const row = this.calendars.find(({ id }) => id === body.id);
+        return row ? json(Object.assign(row, body)) : json({}, 404);
+      }
+      case 'connections': {
+        const rows = this.connections.map(this.rowOf);
+        if (!body) return json({ connections: rows });
+        const index = rows.findIndex(({ id }) => id === body.id);
+        const row = this.connections[index];
+        if (!row) return json({}, 404);
+        row.is_enabled = body.isEnabled;
+        return json({ connection: this.rowOf(row, index) });
+      }
+      case 'accounts':
+        return json({ accounts: this.accounts });
       case 'sync-status':
         return json({
           health: { ...this.sync, lastSuccessAt: this.lastSuccessAt },
@@ -137,6 +175,7 @@ function partOf(path: string): Part {
   if (path.endsWith('/calendar/series')) return 'series';
   if (path.endsWith('/calendars')) return 'calendars';
   if (path.endsWith('/calendar/connections')) return 'connections';
+  if (path.endsWith('/calendar/auth/accounts')) return 'accounts';
   if (path.endsWith('/calendar/sync-status')) return 'sync-status';
   return path.endsWith('/calendar/events') ? 'events' : 'event';
 }

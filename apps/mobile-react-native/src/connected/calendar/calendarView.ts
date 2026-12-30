@@ -92,9 +92,13 @@ const reasons: Record<CalendarFailure, MessageKey> = {
   malformed: 'connectedUnreadable',
   gone: 'connectedUnavailable',
   tooLarge: 'connectedUnavailable',
+  unconfirmed: 'connectedUnavailable',
   // Nobody sees it: the calendar that asked is closed.
   stopped: 'connectedUnavailable',
 };
+
+export const reasonOf = (failure: CalendarFailure): MessageKey =>
+  reasons[failure];
 
 export interface CalendarStatus {
   readonly status: ScreenStatus;

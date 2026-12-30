@@ -20,6 +20,10 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import {
+  CalendarHeaderTools,
+  type CalendarHeaderToolsProps,
+} from './CalendarHeaderTools';
 import { SyncNote } from './SyncNote';
 import { resolveCalendarHue } from './scheduleLayout';
 import { eventTimingLabel } from './eventTiming';
@@ -30,7 +34,7 @@ import type {
   CalendarViewMode,
 } from './types';
 
-export interface CalendarMonthScreenProps {
+export interface CalendarMonthScreenProps extends CalendarHeaderToolsProps {
   scopeKey: string;
   status: ScreenStatus;
   offline?: boolean;
@@ -84,6 +88,7 @@ export function CalendarMonthScreen({
   onNextMonth,
   onPressToday,
   onSelectDay,
+  onChooseCalendars,
   onOpenEvent,
   onCreateEvent,
   onBack,
@@ -139,6 +144,10 @@ export function CalendarMonthScreen({
       headerRight={
         isNoPermission ? undefined : (
           <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
+            <CalendarHeaderTools
+              onChooseCalendars={onChooseCalendars}
+              locale={locale}
+            />
             {onPressToday ? (
               <Button
                 testID="calendar-month-today"

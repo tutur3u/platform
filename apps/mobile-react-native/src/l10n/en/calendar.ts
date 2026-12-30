@@ -135,4 +135,20 @@ export const enCalendar = {
   calendarNoPermission:
     'You need permission to manage the calendar of this workspace. Ask one of its admins.',
   calendarNotRefreshed: 'Could not refresh. {reason}',
+  calendarChoose: 'Choose calendars',
+  calendarChooseOwn: 'Tuturuuu',
+  calendarChooseNote:
+    'The website shows the same calendars. A change applies to everyone in this workspace, and a connected calendar that is off is not updated.',
+  calendarChooseLocked:
+    'To switch the other calendars, you need permission to manage the calendar of this workspace.',
+  calendarChooseEmpty: 'No calendars yet',
+  calendarChooseFailed: "Couldn't load the calendars",
+  calendarChooseAccountsFailed:
+    'Could not load your connected accounts. {reason}',
+  calendarChooseSaving: 'Saving…',
+  calendarSwitchForbidden:
+    'Not saved. You do not have permission to switch this calendar.',
+  calendarSwitchGone: 'Not saved. This calendar no longer exists.',
+  calendarSwitchUnconfirmed:
+    'Not confirmed. It may or may not be saved. Check your connection and try again.',
 } as const;

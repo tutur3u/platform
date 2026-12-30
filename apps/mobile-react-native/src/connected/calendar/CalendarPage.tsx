@@ -5,16 +5,15 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { AppState, BackHandler, Linking } from 'react-native';
+import { AppState } from 'react-native';
 import { CalendarAgendaScreen } from '../../features/calendar/CalendarAgendaScreen';
 import { CalendarDayScreen } from '../../features/calendar/CalendarDayScreen';
 import { CalendarMonthScreen } from '../../features/calendar/CalendarMonthScreen';
-import { EventDetailScreen } from '../../features/calendar/EventDetailScreen';
 import type {
   CalendarEventItem,
   CalendarViewMode,
 } from '../../features/calendar/types';
-import { getMessages, type Locale } from '../../l10n';
+import type { Locale } from '../../l10n';
 import {
   addDaysToCalendarDay,
   addMonthsToCalendarDay,
@@ -29,6 +28,7 @@ import {
 import { type MonthRange, monthOf } from '../../state/calendar-pages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
+import { CalendarChoicePage } from './CalendarChoicePage';
 import {
   dayHeading,
   copiesText,
@@ -48,6 +48,7 @@ import {
   shownDays,
   shownEvents,
 } from './calendarView';
+import { EventPage } from './EventPage';
 
 /** The calendar of one workspace. */
 export function CalendarFeature({
@@ -113,6 +114,7 @@ function CalendarPage({
   const [chosenDay, setChosenDay] = useState<CalendarDay | null>(null);
   const [extraMonths, setExtraMonths] = useState(0);
   const [opened, setOpened] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const day = chosenDay ?? today;
 
   const shown = shownDays(mode, day, firstDay, extraMonths);
@@ -123,7 +125,10 @@ function CalendarPage({
   );
 
   const { refreshing, refresh } = useReload(() =>
-    controller.show(months, true)
+    Promise.all([
+      controller.show(months, true),
+      choosing && controller.showAccounts(true),
+    ])
   );
   // Months that come into view. Those the reload is reading are left to it.
   useEffect(() => {
@@ -148,6 +153,8 @@ function CalendarPage({
     setChosenDay(next);
     setExtraMonths(0);
   }, []);
+  const close = useCallback(() => setOpened(null), []);
+  const closeChoice = useCallback(() => setChoosing(false), []);
   const open = ({ id }: CalendarEventItem) => {
     setOpened(id);
     const found = events.find(({ event }) => event.id === id);
@@ -174,7 +181,20 @@ function CalendarPage({
         }
         syncNote={syncNote}
         locale={locale}
-        onBack={() => setOpened(null)}
+        onBack={close}
+      />
+    );
+  }
+
+  if (choosing) {
+    return (
+      <CalendarChoicePage
+        controller={controller}
+        state={state}
+        locale={locale}
+        refreshing={refreshing}
+        onRefresh={refresh}
+        onBack={closeChoice}
       />
     );
   }
@@ -204,6 +224,7 @@ function CalendarPage({
     onViewModeChange: (next: CalendarViewMode) => setMode(next as CalendarMode),
     onPressToday: () => goTo(null),
     onOpenEvent: open,
+    onChooseCalendars: () => setChoosing(true),
     refreshing,
     onRefresh: refresh,
     onRetry: refresh,
@@ -273,48 +294,6 @@ function CalendarPage({
       }}
       hasMore
       onLoadMore={() => setExtraMonths((count) => count + 1)}
-    />
-  );
-}
-
-/** One event's details. Without an item the server no longer has the event. */
-function EventPage({
-  item,
-  syncNote,
-  locale,
-  onBack,
-}: {
-  readonly item: CalendarEventItem | null;
-  readonly syncNote: string | null;
-  readonly locale: Locale;
-  readonly onBack: () => void;
-}) {
-  useEffect(() => {
-    const subscription = BackHandler.addEventListener(
-      'hardwareBackPress',
-      () => {
-        onBack();
-        return true;
-      }
-    );
-    return () => subscription.remove();
-  }, [onBack]);
-  const [noMaps, setNoMaps] = useState(false);
-  return (
-    <EventDetailScreen
-      status="ready"
-      errorBanner={noMaps ? getMessages(locale).commonSomethingWentWrong : null}
-      event={item}
-      readOnly
-      syncNote={syncNote}
-      locale={locale}
-      onBack={onBack}
-      onOpenLocation={(place) => {
-        setNoMaps(false);
-        Linking.openURL(
-          `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`
-        ).catch(() => setNoMaps(true));
-      }}
     />
   );
 }

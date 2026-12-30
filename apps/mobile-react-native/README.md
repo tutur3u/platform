@@ -140,6 +140,10 @@ platform origin.
   failed or its account needs attention, or that nobody knows.
 - The server also sends the events of calendars the person switched off. The app
   leaves them out by the same rule as the website (`isCalendarOn`).
+- The person can switch these calendars. The switches are the website's own, on
+  the server, so they count for everyone in the workspace. A switch moves once
+  the server confirmed it. A change is sent once: after a lost answer the app
+  only reads the switches again, and the person decides whether to try again.
 - Events are kept in memory by month, for one account and workspace. Only the
   months on screen, with a week on each side, are read.
 - An answer replaces the events of its months, also when it is empty. A failed

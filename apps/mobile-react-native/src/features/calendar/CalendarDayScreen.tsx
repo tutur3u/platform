@@ -19,6 +19,10 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import {
+  CalendarHeaderTools,
+  type CalendarHeaderToolsProps,
+} from './CalendarHeaderTools';
 import { SyncNote } from './SyncNote';
 import { eventTimingLabel } from './eventTiming';
 import {
@@ -33,7 +37,7 @@ import type {
   CalendarViewMode,
 } from './types';
 
-export interface CalendarDayScreenProps {
+export interface CalendarDayScreenProps extends CalendarHeaderToolsProps {
   status: ScreenStatus;
   offline?: boolean;
   errorBanner?: string | null;
@@ -96,6 +100,7 @@ export function CalendarDayScreen({
   onPreviousDay,
   onNextDay,
   onPressToday,
+  onChooseCalendars,
   onOpenEvent,
   onCreateAtHour,
   onCreateEvent,
@@ -126,6 +131,10 @@ export function CalendarDayScreen({
       backLabel={m.navBack}
       headerRight={
         <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
+          <CalendarHeaderTools
+            onChooseCalendars={onChooseCalendars}
+            locale={locale}
+          />
           {onPressToday ? (
             <Button
               testID="calendar-day-today"

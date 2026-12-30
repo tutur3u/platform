@@ -18,6 +18,10 @@ import {
   useTheme,
   type ScreenStatus,
 } from '../../ui';
+import {
+  CalendarHeaderTools,
+  type CalendarHeaderToolsProps,
+} from './CalendarHeaderTools';
 import { SyncNote } from './SyncNote';
 import { AgendaEventCard } from './AgendaEventCard';
 import { ALL_VIEW_MODES, calendarViewModeTabs } from './viewModeTabs';
@@ -27,7 +31,7 @@ import type {
   CalendarViewMode,
 } from './types';
 
-export interface CalendarAgendaScreenProps {
+export interface CalendarAgendaScreenProps extends CalendarHeaderToolsProps {
   scopeKey: string;
   status: ScreenStatus;
   offline?: boolean;
@@ -88,6 +92,7 @@ export function CalendarAgendaScreen({
   canManage = true,
   onViewModeChange,
   onSelectDay,
+  onChooseCalendars,
   onOpenEvent,
   onPressToday,
   onCreateEvent,
@@ -184,6 +189,10 @@ export function CalendarAgendaScreen({
       headerRight={
         isNoPermission ? undefined : (
           <View style={[styles.headerActions, { gap: theme.space['1'] }]}>
+            <CalendarHeaderTools
+              onChooseCalendars={onChooseCalendars}
+              locale={locale}
+            />
             {onPressToday ? (
               <Button
                 testID="calendar-agenda-today"

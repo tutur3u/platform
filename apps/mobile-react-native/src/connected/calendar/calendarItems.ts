@@ -15,7 +15,6 @@ import {
   buildAgendaDayGroups,
   calendarDescriptionText,
   type CalendarDay,
-  type CalendarEvent,
   type CalendarRecurrenceRule,
   compareCalendarDays,
   compareWallDateTimes,
@@ -116,21 +115,16 @@ function timesOf(event: ProjectedCalendarEvent, locale: Locale): string {
   return `${writeDay(wallStart, 'date', locale)}, ${start} – ${writeDay(wallEnd, 'date', locale)}, ${end}`;
 }
 
-/** The connected calendar an event comes from; Tuturuuu's own have none. */
-function sourceOf(
-  { connectedTo }: CalendarEvent,
-  locale: Locale
-): string | null {
+/** What people call the service behind a connected calendar. */
+export function providerLabel(provider: string, locale: Locale): string {
   const m = getMessages(locale);
-  switch (connectedTo) {
+  switch (provider) {
     case 'google':
       return m.calendarSourceGoogle;
     case 'microsoft':
       return m.calendarSourceOutlook;
-    case 'other':
-      return m.calendarSourceOther;
     default:
-      return null;
+      return m.calendarSourceOther;
   }
 }
 
@@ -154,7 +148,9 @@ export function toEventItem(
     isPast: end !== null && compareWallDateTimes(end, now) <= 0,
     tone: getCalendarEventTone(event),
     location: getCalendarEventPlace(event),
-    sourceLabel: sourceOf(event, locale),
+    sourceLabel: event.connectedTo
+      ? providerLabel(event.connectedTo, locale)
+      : null,
     notice: event.textUnreadable ? m.calendarEncryptedNotice : null,
   };
 }
