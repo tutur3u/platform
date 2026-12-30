@@ -48,6 +48,7 @@ vi.mock('@tuturuuu/utils/email/server', () => ({
 }));
 
 vi.mock('@/lib/mobile-version-policy', () => ({
+  getMobileProviderLoginEnabled: unreachable('getMobileProviderLoginEnabled'),
   getMobileVersionPolicies: unreachable('getMobileVersionPolicies'),
   getWebOtpEnabledConfig: unreachable('getWebOtpEnabledConfig'),
 }));
@@ -77,6 +78,11 @@ const routes = [
     body: passwordBody,
     load: () => import('@/app/api/v1/auth/mobile/password-login/route'),
     path: '/api/v1/auth/mobile/password-login',
+  },
+  {
+    body: { idToken: 'token', nonce: 'n'.repeat(43), provider: 'google' },
+    load: () => import('@/app/api/v1/auth/mobile/provider-login/route'),
+    path: '/api/v1/auth/mobile/provider-login',
   },
   {
     body: otpBody,

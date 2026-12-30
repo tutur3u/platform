@@ -16,6 +16,7 @@ export type AuthDiagnosticStage =
   | 'otp_settings'
   | 'otp_verify'
   | 'password_login'
+  | 'provider_login'
   | 'passkey_fallback';
 
 type ReturnUrlKind =
@@ -44,6 +45,7 @@ const AUTH_DIAGNOSTIC_PREFIXES: Record<AuthDiagnosticStage, string> = {
   otp_verify: 'AUTH-OTP-VERIFY',
   passkey_fallback: 'AUTH-PASSKEY',
   password_login: 'AUTH-PASSWORD',
+  provider_login: 'AUTH-PROVIDER',
 };
 
 function getErrorMessage(error: unknown) {

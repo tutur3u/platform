@@ -34,6 +34,29 @@ const REVIEWED_PUBLIC_ROUTES = {
       'apps/web/src/lib/auth/web-identity.ts',
     ],
   },
+  'apps/web/src/app/api/v1/auth/mobile/provider-login/route.ts': {
+    digest: 'cb256f3fbaae07e45484e7f4f1b40d374b8d855e467835905c77f138d66154f0',
+    reason:
+      'POST refuses browser requests, follows a switch that is off by default and authenticates the Google or Apple ID token with the provider. OPTIONS is preflight only.',
+    returns: 'Sign-in result including session credentials for mobile clients.',
+    also: [
+      'apps/web/src/lib/auth/mobile-provider-login.ts',
+      'apps/web/src/lib/auth/provider-id-token.ts',
+      'apps/web/src/lib/auth/browser-request.ts',
+      'apps/web/src/lib/auth/mobile-client-credential.ts',
+      'apps/web/src/lib/mobile-version-policy.ts',
+    ],
+  },
+  'apps/web/src/legacy-api-routes/v1/auth/otp/settings/route.ts': {
+    digest: '00c437bda93964cd6d8683932c85df5ba71b7b78aebb981ef27fa06a5d254a6d',
+    reason:
+      'Public GET validates the client and platform and reads the published sign-in switches. OPTIONS is preflight only.',
+    returns: 'Whether email codes and mobile provider sign-in are offered.',
+    also: [
+      'apps/web/src/lib/auth/otp.ts',
+      'apps/web/src/lib/mobile-version-policy.ts',
+    ],
+  },
   'apps/web/src/legacy-api-routes/v1/auth/otp/verify/route.ts': {
     digest: '7c949d1a8873b15079ec9e45c005452936be4f1b53d52c1d4aa2c4ec6d8dc0ef',
     reason:

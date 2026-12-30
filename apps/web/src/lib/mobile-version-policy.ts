@@ -17,6 +17,8 @@ export const MOBILE_VERSION_POLICY_CONFIG_KEYS = {
 } as const;
 
 export const WEB_OTP_ENABLED_CONFIG_KEY = 'WEB_OTP_ENABLED';
+export const MOBILE_PROVIDER_LOGIN_ENABLED_CONFIG_KEY =
+  'MOBILE_PROVIDER_LOGIN_ENABLED';
 
 export type MobilePlatform = keyof typeof MOBILE_VERSION_POLICY_CONFIG_KEYS;
 export type MobileVersionStatus =
@@ -230,21 +232,33 @@ export async function getMobileVersionPolicies() {
   return policies;
 }
 
-export async function getWebOtpEnabledConfig() {
+async function getRootSwitch(id: string, label: string) {
   const sbAdmin = await createAdminClient({ noCookie: true });
 
   const { data, error } = await sbAdmin
     .from('workspace_configs')
     .select('value')
     .eq('ws_id', ROOT_WORKSPACE_ID)
-    .eq('id', WEB_OTP_ENABLED_CONFIG_KEY)
+    .eq('id', id)
     .maybeSingle();
 
   if (error) {
-    throw new Error('Failed to fetch web OTP setting');
+    throw new Error(`Failed to fetch ${label} setting`);
   }
 
   return normalizeBooleanValue(data?.value);
+}
+
+export function getWebOtpEnabledConfig() {
+  return getRootSwitch(WEB_OTP_ENABLED_CONFIG_KEY, 'web OTP');
+}
+
+/** Off unless the root workspace switches it on. */
+export function getMobileProviderLoginEnabled() {
+  return getRootSwitch(
+    MOBILE_PROVIDER_LOGIN_ENABLED_CONFIG_KEY,
+    'mobile provider login'
+  );
 }
 
 export function evaluateMobileVersionPolicy({

@@ -400,7 +400,7 @@ const DEFAULT_ROUTE_POLICIES: ProxyRoutePolicy[] = [
     key: 'password-login',
     matches: (req) =>
       /^\/api\/v1\/auth\/password-login(?:\/|$)/.test(req.nextUrl.pathname) ||
-      /^\/api\/v1\/auth\/mobile\/password-login(?:\/|$)/.test(
+      /^\/api\/v1\/auth\/mobile\/(?:password|provider)-login(?:\/|$)/.test(
         req.nextUrl.pathname
       ),
     rateLimits: PASSWORD_LOGIN_RATE_LIMITS,

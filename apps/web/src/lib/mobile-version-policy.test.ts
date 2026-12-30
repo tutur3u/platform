@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   compareStrictSemver,
   evaluateMobileVersionPolicy,
+  getMobileProviderLoginEnabled,
   getMobileVersionPolicies,
   getWebOtpEnabledConfig,
+  MOBILE_PROVIDER_LOGIN_ENABLED_CONFIG_KEY,
   MOBILE_VERSION_POLICY_CONFIG_KEYS,
   normalizeMobileVersionPolicies,
   validateMobileVersionPolicies,
@@ -182,6 +184,21 @@ describe('mobile-version-policy', () => {
     expect(query.select).toHaveBeenCalledWith('value');
     expect(query.eq).toHaveBeenCalledWith('id', WEB_OTP_ENABLED_CONFIG_KEY);
     expect(query.in).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ value: 'true' }, true],
+    [{ value: 'false' }, false],
+    [{ value: 'unexpected' }, false],
+    [null, false],
+  ])('reads the mobile provider login switch %j as %s', async (data, on) => {
+    const query = mockSingleConfigResponse({ data, error: null });
+
+    await expect(getMobileProviderLoginEnabled()).resolves.toBe(on);
+    expect(query.eq).toHaveBeenCalledWith(
+      'id',
+      MOBILE_PROVIDER_LOGIN_ENABLED_CONFIG_KEY
+    );
   });
 
   it('throws only the web OTP config error for web flag fetch failures', async () => {

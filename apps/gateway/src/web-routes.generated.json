@@ -867,6 +867,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/auth/mobile/provider-login"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/auth/mobile/send-otp"
     },
     {
