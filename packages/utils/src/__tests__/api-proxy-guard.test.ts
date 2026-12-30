@@ -1869,7 +1869,7 @@ describe('guardApiProxyRequest', () => {
     expect(response?.headers.get('X-RateLimit-Policy')).toBe('otp-verify');
   });
 
-  it('uses a separate classroom-friendly password-login bucket', async () => {
+  it.each(['password', 'mobile/provider'])('limits %s-login', async (login) => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://redis.test');
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'token');
@@ -1888,7 +1888,7 @@ describe('guardApiProxyRequest', () => {
     clearApiProxyGuardLimiterCache();
 
     const response = await guardApiProxyRequest(
-      makeRequest('/api/v1/auth/password-login', 'POST'),
+      makeRequest(`/api/v1/auth/${login}-login`, 'POST'),
       { prefixBase: 'proxy:test:api' }
     );
 

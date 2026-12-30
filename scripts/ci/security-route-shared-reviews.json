@@ -409,5 +409,18 @@
       "ec222606e2a3f7c7e4faf7c2ff455a73b3526091f4ee5552c22bf4d0019e46be  apps/database/supabase/migrations/20261126163548_allow_same_workspace_cross_domain_mail_catch_all.sql",
       "f2ef7b42a2f43c7b233845d1078bee7494417b65e46065502d97f5df6ce1ade6  packages/ai/src/memory/middleware.ts"
     ]
+  },
+  {
+    "scope": "Native Google and Apple sign-in and its switch.",
+    "reviewer": "independent reviewer (mobile provider sign-in)",
+    "reviewed": "2026-12-30",
+    "review_by": "2027-01-26",
+    "files": [
+      "e017014ea58c37a44f696aa1f113d051345eb6fdecc7d6fa877732b0399ea8b9  apps/web/src/lib/auth/browser-request.ts",
+      "89d043ce3914a0bb2875ee16d659364378b167b5c0c14f8dff82ed03df753b58  apps/web/src/lib/auth/mobile-client-credential.ts",
+      "d0b4d86af6e6f699d495616c4bf67b6c07ec93fb87f84e9d99f31702ce379e19  apps/web/src/lib/auth/mobile-provider-login.ts",
+      "0837caf78a9f1d50bed9bd57f4fbda667d659f93da0b6fdcd9a46a82bf62c1eb  apps/web/src/lib/auth/provider-id-token.ts",
+      "b92b0a78bb5459197d5a95afc6e4eed5e69a34e6e2c4c3ce0c26e873bead543d  apps/web/src/lib/mobile-version-policy.ts"
+    ]
   }
 ]

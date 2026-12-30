@@ -9,7 +9,8 @@ import {
  * Server-signed native mobile client credential.
  *
  * Issued only by mobile sign-in endpoints that already refuse browser requests
- * and require a Turnstile-gated login, or by the Turnstile-gated mint endpoint.
+ * and require a Turnstile-gated login or a fresh Google or Apple ID token, or by
+ * the Turnstile-gated mint endpoint.
  * It is NOT an auth token: it rides alongside the Supabase bearer in
  * `x-tuturuuu-mobile-client`, is bound to that bearer's user and Supabase
  * session, and satisfies the browser-shape mutation heuristic. Fleet separately requires

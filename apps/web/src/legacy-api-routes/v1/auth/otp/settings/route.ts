@@ -5,6 +5,7 @@ import {
   logAuthDiagnostic,
 } from '@/lib/auth/diagnostics';
 import { getPublicOtpSettings } from '@/lib/auth/otp';
+import { getMobileProviderLoginEnabled } from '@/lib/mobile-version-policy';
 import { jsonWithCors, optionsWithCors } from '../../mobile/shared';
 
 const QuerySchema = z
@@ -44,7 +45,13 @@ export async function GET(request: NextRequest) {
 
   try {
     const result = await getPublicOtpSettings(query.data);
-    return jsonWithCors(result);
+    if (query.data.client !== 'mobile') return jsonWithCors(result);
+
+    // An unreadable switch hides the buttons and keeps the other settings.
+    const providerLoginEnabled = await getMobileProviderLoginEnabled().catch(
+      () => false
+    );
+    return jsonWithCors({ ...result, providerLoginEnabled });
   } catch (error) {
     const diagnosticCode = createAuthDiagnosticCode('otp_settings');
     logAuthDiagnostic({

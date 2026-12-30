@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   createAuthDiagnosticCode: vi.fn(),
+  getMobileProviderLoginEnabled: vi.fn(),
   getPublicOtpSettings: vi.fn(),
   logAuthDiagnostic: vi.fn(),
 }));
@@ -19,6 +20,10 @@ vi.mock('@/lib/auth/otp', () => ({
   getPublicOtpSettings: (
     ...args: Parameters<typeof mocks.getPublicOtpSettings>
   ) => mocks.getPublicOtpSettings(...args),
+}));
+
+vi.mock('@/lib/mobile-version-policy', () => ({
+  getMobileProviderLoginEnabled: () => mocks.getMobileProviderLoginEnabled(),
 }));
 
 describe('otp settings route', () => {
@@ -69,6 +74,32 @@ describe('otp settings route', () => {
       })
     );
   });
+
+  it.each([
+    ['on', () => Promise.resolve(true), true],
+    ['off', () => Promise.resolve(false), false],
+    ['unreadable', () => Promise.reject(new Error('database down')), false],
+  ])(
+    'tells the app about provider login when the switch is %s',
+    async (_label, read, providerLoginEnabled) => {
+      mocks.getPublicOtpSettings.mockResolvedValue({ otpEnabled: true });
+      mocks.getMobileProviderLoginEnabled.mockImplementation(read);
+
+      const { GET } =
+        await import('@/legacy-api-routes/v1/auth/otp/settings/route');
+      const response = await GET(
+        new NextRequest(
+          'http://localhost/api/v1/auth/otp/settings?client=mobile&platform=ios'
+        )
+      );
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({
+        otpEnabled: true,
+        providerLoginEnabled,
+      });
+    }
+  );
 
   it('keeps mobile settings fail-closed when policy loading fails', async () => {
     mocks.getPublicOtpSettings.mockRejectedValue(new Error('invalid policy'));

@@ -1320,6 +1320,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/auth/mobile/provider-login",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/auth/mobile/provider-login/route.ts",
+    "sourceSha256": "cb256f3fbaae07e45484e7f4f1b40d374b8d855e467835905c77f138d66154f0",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/auth/mobile/send-otp",
     "sideEffects": "unknown",
     "shadow": "never",

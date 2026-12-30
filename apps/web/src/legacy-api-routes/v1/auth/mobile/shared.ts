@@ -16,7 +16,11 @@ export const corsHeaders = {
   'Access-Control-Max-Age': '86400',
 };
 
-export type AuthRateLimitPolicy = 'otp-send' | 'otp-verify' | 'password-login';
+export type AuthRateLimitPolicy =
+  | 'otp-send'
+  | 'otp-verify'
+  | 'password-login'
+  | 'provider-login';
 
 function readPositiveInteger(value: unknown) {
   const parsed =

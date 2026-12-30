@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1071,
+    "total": 1072,
     "categories": {
-      "api": 839,
+      "api": 840,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1059 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1060 }
   },
   "routes": [
     {
@@ -2744,6 +2744,14 @@
     {
       "pattern": "/api/v1/auth/mobile/password-login",
       "source": "apps/web/src/app/api/v1/auth/mobile/password-login/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/auth/mobile/provider-login",
+      "source": "apps/web/src/app/api/v1/auth/mobile/provider-login/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
