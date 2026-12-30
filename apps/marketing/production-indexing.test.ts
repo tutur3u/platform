@@ -5,6 +5,7 @@ import policies from '../../packages/utils/src/seo-policy.json';
 import { PRIVATE_ROBOTS_HEADER } from '../../packages/utils/src/seo-robots';
 import {
   deploymentProfile,
+  deploymentVars,
   PROFILE_ENV,
 } from './cloudflare/deployment-profile.mjs';
 import marketing from './start-bridge.config';
@@ -14,6 +15,10 @@ const voidConfig = readFileSync(
   new URL('./void.config.ts', import.meta.url),
   'utf8'
 );
+const publicValues = {
+  NEXT_PUBLIC_SUPABASE_URL: 'https://project.supabase.invalid',
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example',
+};
 const production = deploymentProfile('production', {});
 const staging = deploymentProfile('staging', {});
 
@@ -43,6 +48,26 @@ describe('marketing production Worker indexing', () => {
     expect(() => deploymentProfile('', {})).toThrow(/Unknown/u);
   });
 
+  it('gives the production server both public Supabase values', () => {
+    expect(deploymentVars(production, publicValues)).toEqual({
+      TUTURUUU_NOINDEX: '0',
+      ...publicValues,
+    });
+    expect(deploymentVars(staging, publicValues)).toEqual({
+      TUTURUUU_NOINDEX: '1',
+    });
+    for (const name of Object.keys(publicValues))
+      expect(() =>
+        deploymentVars(production, { ...publicValues, [name]: '' })
+      ).toThrow(name);
+    expect(() =>
+      deploymentVars(production, {
+        ...publicValues,
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_secret_example',
+      })
+    ).toThrow(/publishable/u);
+  });
+
   it('keeps the default staging candidate separate and noindex', () => {
     expect(deploymentProfile(undefined, {})).toEqual(staging);
     expect(staging.name).toBe('tuturuuu-marketing-vite-staging');
@@ -56,7 +81,7 @@ describe('marketing production Worker indexing', () => {
       /const profile = deploymentProfile\(process\.env\[PROFILE_ENV\]\);/u
     );
     expect(voidConfig).toMatch(/name: profile\.name,/u);
-    expect(voidConfig).toMatch(/vars: profile\.vars,/u);
+    expect(voidConfig).toMatch(/vars: deploymentVars\(profile\),/u);
     // A regenerated staging-only template must fail here.
     expect(voidConfig).not.toMatch(/TUTURUUU_NOINDEX:/u);
     expect(voidConfig).not.toMatch(/name: ['"]/u);
