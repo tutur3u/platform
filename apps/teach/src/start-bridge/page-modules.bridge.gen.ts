@@ -5,6 +5,13 @@ import type { pages } from './page-registry.bridge.gen';
 type PageFile = (typeof pages)[number]['file'];
 
 export const pageModules = {
+  'src/app/[locale]/(dashboard)/[wsId]/assignments/[postId]/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/assignments/[postId]/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
   'src/app/[locale]/(dashboard)/[wsId]/assignments/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/assignments/page'),
     layouts: [
@@ -234,6 +241,13 @@ export const pageModules = {
   },
   'src/app/[locale]/(dashboard)/[wsId]/education/quizzes/page.tsx': {
     page: () => import('../app/[locale]/(dashboard)/[wsId]/education/quizzes/page'),
+    layouts: [
+      () => import('../app/[locale]/layout'),
+      () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
+    ],
+  },
+  'src/app/[locale]/(dashboard)/[wsId]/metrics/[metricId]/page.tsx': {
+    page: () => import('../app/[locale]/(dashboard)/[wsId]/metrics/[metricId]/page'),
     layouts: [
       () => import('../app/[locale]/layout'),
       () => import('../app/[locale]/(dashboard)/[wsId]/layout'),
