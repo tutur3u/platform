@@ -11,6 +11,7 @@ import {
   requestFailureOf,
 } from '../data/workspace-requests';
 import type { HabitTracker } from '../logic/habits';
+import { changedValues, type HabitValue, withValues } from './habit-merge';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
 
@@ -53,8 +54,8 @@ export class HabitFormController extends Store<HabitFormState> {
   private base: HabitTracker | null = null;
   /** What the form showed before the person changed anything. */
   private opened: HabitContent | null = null;
-  /** What the person changed in any save so far that is not confirmed. */
-  private readonly mine = new Set<HabitPart>();
+  /** What the person changed in saves that may have reached the server. */
+  private readonly mine = new Set<HabitValue>();
   /** The last change sent, to know the person's own from someone else's. */
   private sent: HabitContent | null = null;
   private waiting: HabitContent | null = null;
@@ -203,18 +204,19 @@ export class HabitFormController extends Store<HabitFormState> {
     content: HabitContent,
     accepted: HabitTracker | null
   ): Promise<void> {
-    for (const part of changedParts(this.opened ?? known, content)) {
-      this.mine.add(part);
-    }
-    const wanted: HabitContent = {
-      ...theirs,
-      ...Object.fromEntries(
-        [...this.mine].map((part) => [part, content[part]])
-      ),
-    };
+    const changed = changedValues(this.opened ?? known, content);
+    const wanted = withValues(theirs, content, [...this.mine, ...changed]);
     if (!sameHabit(theirs, wanted)) {
       this.compare(theirs, known, accepted);
-      await this.send(theirs, wanted);
+      try {
+        await this.send(theirs, wanted);
+      } catch (error) {
+        // Taking the change back has to undo it on the server as well.
+        if (requestFailureOf(error, this.life.signal) === 'unconfirmed') {
+          for (const value of changed) this.mine.add(value);
+        }
+        throw error;
+      }
     }
     this.opened = content;
     this.mine.clear();

@@ -169,6 +169,52 @@ test('sends what the person changed and leaves the rest alone', async () => {
   });
 });
 
+test("keeps someone's new amounts next to the person's new unit", async () => {
+  const server = new HabitsServer();
+  const row = server.habit('run', {
+    quick_add_values: [1, 2],
+    composer_config: { unit: 'km', suggested_increments: [1, 2] },
+  });
+  const habit = await form(server, 'run');
+  const { habit: opened } = habit.getSnapshot();
+  if (!opened) throw new Error('not loaded');
+  Object.assign(row, {
+    quick_add_values: [5, 10],
+    composer_config: { unit: 'km', suggested_increments: [5, 10] },
+  });
+  const composerConfig = { ...opened.composerConfig, unit: 'mi' };
+  expect(await habit.save({ ...opened, composerConfig })).toBe('conflict');
+  expect(await habit.replaceTheirs()).toBe('saved');
+  expect(row).toMatchObject({
+    quick_add_values: [5, 10],
+    composer_config: { unit: 'mi', suggested_increments: [5, 10] },
+  });
+});
+
+test.each([
+  ['never sent', null],
+  ['refused', json({ error: 'Invalid' }, 400)],
+])('a change that was %s and taken back undoes nothing', async (_, answer) => {
+  const server = new HabitsServer();
+  const row = server.habit('run');
+  const habit = await form(server, 'run');
+  const { habit: opened } = habit.getSnapshot();
+  if (!opened) throw new Error('not loaded');
+  if (answer) {
+    server.rule = ({ method }, next) => (method === 'GET' ? next() : answer);
+  } else row.name = 'Theirs';
+  expect(await habit.save({ ...opened, name: 'Mine' })).toBe(
+    answer ? 'refused' : 'conflict'
+  );
+  server.rule = null;
+  row.name = 'Theirs';
+  const writes = server.writes.length;
+  habit.keepEditing();
+  expect(await habit.save(opened)).toBe('saved');
+  expect(server.writes).toHaveLength(writes);
+  expect(row.name).toBe('Theirs');
+});
+
 test('saving an unchanged habit sends nothing', async () => {
   const server = new HabitsServer();
   const row = server.habit('run');
