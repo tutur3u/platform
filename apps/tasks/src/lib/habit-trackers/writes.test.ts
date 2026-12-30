@@ -1,5 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { describe, expect, it, vi } from 'vitest';
+import { mapTrackerRow } from './service';
 import { createHabitTracker, createHabitTrackerEntry } from './writes';
 
 type Result = { data: unknown; error: { code?: string } | null };
@@ -157,6 +158,18 @@ describe('createHabitTracker', () => {
       'workspace_habit_trackers',
       expect.objectContaining({ creation_key: 'mira:body_weight' })
     );
+  });
+
+  it('gives the key back, also of an archived one, and none where none was chosen', () => {
+    const archived_at = '2026-12-31T00:00:00Z';
+    const key = 'mac:4f0c1f0e';
+    expect(mapTrackerRow(trackerRow({ creation_key: key, archived_at }))).toMatchObject(
+      { creation_key: key, archived_at }
+    );
+    for (const none of [undefined, null])
+      expect(mapTrackerRow(trackerRow({ creation_key: none }))).not.toHaveProperty(
+        'creation_key'
+      );
   });
 
   it('creates without a key before the migration reaches the database', async () => {

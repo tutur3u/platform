@@ -151,6 +151,8 @@ export interface HabitTracker {
   recovery_window_periods: number;
   start_date: string;
   created_by?: string | null;
+  /** Chosen by the app that made it, so that the app finds it again. */
+  creation_key?: string;
   is_active: boolean;
   archived_at?: string | null;
   use_case?: HabitTrackerUseCase;

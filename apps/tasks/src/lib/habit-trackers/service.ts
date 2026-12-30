@@ -322,6 +322,9 @@ export function mapTrackerRow(row: Record<string, unknown>): HabitTracker {
         : new Date().toISOString().slice(0, 10),
     ...mapPlan(row),
     created_by: typeof row.created_by === 'string' ? row.created_by : null,
+    ...(typeof row.creation_key === 'string' && {
+      creation_key: row.creation_key,
+    }),
     is_active: row.is_active !== false,
     archived_at: typeof row.archived_at === 'string' ? row.archived_at : null,
     created_at:
