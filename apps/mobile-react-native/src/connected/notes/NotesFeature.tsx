@@ -17,12 +17,14 @@ import { NoteReadScreen } from '../../features/notes/NoteReadScreen';
 import type { NoteFolderTab } from '../../features/notes/types';
 import { getMessages, type Locale } from '../../l10n';
 import type { Note } from '../../data/notes-api';
+import type { UnsavedNote } from '../../state/note-form-controller';
 import { NotesController } from '../../state/notes-controller';
 import { readProblem, screenStatus } from '../requestMessages';
 import { NoteFormPage } from './NoteFormPage';
 import { noteChangeProblem, noteDeleteProblem } from './noteMessages';
 import type { FeatureProps } from '../shell/features';
 import { useReload } from '../shell/useReload';
+import { useDraftPlace } from '../shell/DraftsContext';
 import {
   changedLabel,
   type NoteClock,
@@ -44,6 +46,7 @@ export function NotesFeature({
   clock = phoneClock,
 }: FeatureProps & { readonly clock?: () => NoteClock }) {
   const m = getMessages(locale);
+  const drafts = useDraftPlace<UnsavedNote>({ api, workspace }, 'notes');
   const [controller] = useState(
     () =>
       new NotesController(
@@ -53,7 +56,8 @@ export function NotesFeature({
           api.userId
         ),
         () => api.newId().toLowerCase(),
-        api.sessionEnded
+        api.sessionEnded,
+        drafts
       )
   );
   const { load, failure, notes, openId, form } = useSyncExternalStore(

@@ -5,6 +5,7 @@ import type {
   NoteFormController,
 } from '../src/state/note-form-controller';
 import { NotesController } from '../src/state/notes-controller';
+import { UnsavedDrafts } from '../src/state/unsaved-drafts';
 import { json } from './fakes';
 import {
   doc,
@@ -21,7 +22,7 @@ const locked = {
   attrs: { tuturuuuLock: { version: 1 } },
 };
 
-async function start(server: NotesServer) {
+async function start(server: NotesServer, drafts = new UnsavedDrafts()) {
   const access = server.access();
   const notes = new NotesController(
     WS,
@@ -30,7 +31,8 @@ async function start(server: NotesServer) {
       access.userId
     ),
     access.newId,
-    access.sessionEnded
+    access.sessionEnded,
+    drafts.place(access.userId, WS, 'notes')
   );
   notes.start();
   await notes.refresh();
@@ -165,6 +167,71 @@ test('saving an unchanged note asks nobody', async () => {
   const before = server.requests.length;
   expect(await form.save(draft('Note a', 'Text of a'))).toBe('saved');
   expect(server.requests).toHaveLength(before);
+});
+
+test('a long paragraph is sent in pieces and stays one paragraph', async () => {
+  const server = new NotesServer();
+  const notes = await start(server);
+  // The tenth thousandth place is in the middle of a character.
+  const long = `${'a'.repeat(9_999)}\u{1F33F}${'b'.repeat(10_001)}`;
+  expect(await open(notes).save(draft('Long', long))).toBe('saved');
+  const pieces = wordsOf(server.rows[0]);
+  expect(pieces.map(({ length }) => length)).toEqual([9_999, 10_000, 3]);
+  expect(pieces.join('')).toBe(long);
+  notes.closeForm();
+  // It is still one plain text here.
+  expect(await open(notes, 'note-1').save(draft('Long', long))).toBe('saved');
+  expect(server.writes).toHaveLength(1);
+});
+
+test('a note archived between the two reads is not taken for deleted', async () => {
+  const server = new NotesServer();
+  server.note('a');
+  const form = open(await start(server), 'a');
+  let hidden = 2;
+  server.rule = ({ method }, next) =>
+    method === 'GET' && hidden-- > 0 ? json([]) : next();
+  expect(await form.save(draft('Note a', 'Mine'))).toBe('saved');
+  expect(wordsOf(server.rows[0])).toEqual(['Mine']);
+});
+
+describe('a form that was cut off', () => {
+  test('goes on with the note as it was opened', async () => {
+    const server = new NotesServer();
+    const row = server.note('a');
+    const drafts = new UnsavedDrafts();
+    const before = await start(server, drafts);
+    open(before, 'a').keepDraft(draft('Note a', 'Mine'));
+    before.dispose();
+    row.content = doc(paragraph('Theirs'));
+
+    const { form } = (await start(server, drafts)).getSnapshot();
+    expect(form?.unsaved).toEqual(draft('Note a', 'Mine'));
+    expect(await form?.save(draft('Note a', 'Mine'))).toBe('conflict');
+    expect(form && clash(form)).toEqual({ kind: 'changed' });
+    expect(wordsOf(row)).toEqual(['Theirs']);
+  });
+
+  test('while a new note was on its way creates no second one', async () => {
+    const server = new NotesServer();
+    const drafts = new UnsavedDrafts();
+    const before = await start(server, drafts);
+    const form = open(before);
+    form.keepDraft(draft('Plan'));
+    server.rule = ({ method }, next) => {
+      const answer = next();
+      if (method === 'POST') before.dispose();
+      return answer;
+    };
+    expect(await form.save(draft('Plan'))).toBe('stopped');
+    server.rule = null;
+
+    const after = await start(server, drafts);
+    expect(await after.getSnapshot().form?.save(draft('Plan'))).toBe('saved');
+    expect(server.rows).toHaveLength(1);
+    after.closeForm();
+    expect((await start(server, drafts)).getSnapshot().form).toBeNull();
+  });
 });
 
 test('text from the web editor without formatting can be changed', async () => {

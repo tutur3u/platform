@@ -4,6 +4,7 @@ import { NoteEditorScreen } from '../../features/notes/NoteEditorScreen';
 import { formatMessage, getMessages, type Locale } from '../../l10n';
 import type {
   NoteClash,
+  NoteDraft,
   NoteFormController,
   NoteFormOutcome,
 } from '../../state/note-form-controller';
@@ -20,17 +21,25 @@ export interface NoteFormPageProps {
 /** Writes a note, or changes one. What was typed stays until it is saved. */
 export function NoteFormPage({ form, locale, onClose }: NoteFormPageProps) {
   const m = getMessages(locale);
-  const { note } = form;
+  const { note, unsaved } = form;
   const { clash } = useSyncExternalStore(form.subscribe, form.getSnapshot);
-  const [initial] = useState(() => ({
-    id: note?.id,
-    title: note?.title ?? '',
-    body: note ? plainBodyOf(note) : '',
-  }));
-  const [problem, setProblem] = useState<string | null>(null);
+  const [initial] = useState(() => {
+    const { title, body } = unsaved ?? {
+      title: note?.title ?? '',
+      body: note ? plainBodyOf(note) : '',
+    };
+    return { id: note?.id, title, body };
+  });
+  const [problem, setProblem] = useState<string | null>(
+    unsaved ? m.noteUnsaved : null
+  );
   const [copying, setCopying] = useState(false);
   const formatted = initial.body === null;
 
+  const draftOf = ({ title, body }: NoteDraft): NoteDraft => ({
+    title,
+    body: formatted ? null : body,
+  });
   const finish = async (saving: Promise<NoteFormOutcome>) => {
     setProblem(null);
     const outcome = await saving;
@@ -62,10 +71,10 @@ export function NoteFormPage({ form, locale, onClose }: NoteFormPageProps) {
         initialNote={{ ...initial, body: initial.body ?? '' }}
         fixedBody={formatted ? m.noteTextFormatted : undefined}
         problem={problem}
+        unsaved={unsaved !== null}
+        onDraftChange={(draft) => form.keepDraft(draft && draftOf(draft))}
         saving={copying}
-        onSave={({ title, body }) =>
-          finish(form.save({ title, body: formatted ? null : body }))
-        }
+        onSave={(draft) => finish(form.save(draftOf(draft)))}
         onBack={onClose}
       />
       <Dialog
@@ -78,7 +87,6 @@ export function NoteFormPage({ form, locale, onClose }: NoteFormPageProps) {
         confirmLabel={m.noteSaveAsNew}
         confirmTestID="note-form-save-as-new"
         cancelLabel={m.taskDetailKeepEditing}
-        confirmLoading={copying}
         onConfirm={() => void saveAsNew()}
         onCancel={form.keepEditing}
       />

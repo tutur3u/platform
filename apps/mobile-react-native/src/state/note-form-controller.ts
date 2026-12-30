@@ -11,6 +11,7 @@ import {
   sameContent,
 } from './notes-read';
 import { Store } from './store';
+import type { DraftPlace } from './unsaved-drafts';
 
 export interface NoteDraft {
   readonly title: string;
@@ -26,6 +27,26 @@ export type NoteClash =
   /** Saving once more replaces this title. */
   | { readonly kind: 'title'; readonly title: string };
 
+/** What the next save has to know about the earlier ones. */
+interface NoteFormMemory {
+  /** What the server last showed of the note the next save changes. */
+  base: Note | null;
+  /** The ID of a new note that may or may not be on the server. */
+  pending: string | null;
+  /** What was sent and not confirmed, newest last. */
+  sent: Partial<NoteDraft>[];
+  /** A title from elsewhere that the person has seen. */
+  seenTitle: string | null;
+}
+
+/** All a new form needs to go on where an earlier one was cut off. */
+export interface UnsavedNote {
+  /** The note as the person opened it; null for a new one. */
+  readonly note: Note | null;
+  readonly draft: NoteDraft;
+  readonly memory: NoteFormMemory;
+}
+
 export interface NoteFormState {
   readonly clash: NoteClash | null;
 }
@@ -37,10 +58,15 @@ export interface NoteFormOptions {
   readonly workspaceId: string;
   /** Null for a new note. */
   readonly note: Note | null;
+  /** Goes on with this instead of `note`. */
+  readonly unsaved?: UnsavedNote | null;
+  readonly drafts: DraftPlace<UnsavedNote>;
   readonly api: NotesService;
   readonly newId: () => string;
   /** The server confirmed `note`. */
   readonly onSaved: (note: Note) => void;
+  /** Called with the text kept in `drafts`. */
+  readonly onSessionEnded: () => void;
 }
 
 /**
@@ -51,29 +77,39 @@ export interface NoteFormOptions {
 export class NoteFormController extends Store<NoteFormState> {
   /** The note as the person opened it. */
   readonly note: Note | null;
+  /** What an earlier form could not save. */
+  readonly unsaved: NoteDraft | null;
   private readonly life = new AbortController();
-  /** What the server last showed of the note the next save changes. */
-  private base: Note | null;
-  /** The ID of a new note that may or may not be on the server. */
-  private pending: string | null = null;
-  /** What was sent without an answer, newest last. */
-  private sent: Partial<NoteDraft>[] = [];
-  /** A title from elsewhere that the person has seen. */
-  private seenTitle: string | null = null;
+  private readonly memory: NoteFormMemory;
   private waiting: NoteDraft | null = null;
   private saving = false;
   private unsettled = false;
 
   constructor(private readonly options: NoteFormOptions) {
     super({ clash: null });
-    this.note = options.note;
-    this.base = options.note;
+    const { unsaved } = options;
+    this.note = unsaved ? unsaved.note : options.note;
+    this.unsaved = unsaved?.draft ?? null;
+    this.memory = unsaved?.memory ?? {
+      base: this.note,
+      pending: null,
+      sent: [],
+      seenTitle: null,
+    };
   }
 
   /** True when the server may have something else than the list shows. */
   get needsReload(): boolean {
     return this.unsettled;
   }
+
+  /** Null when there is nothing to lose. */
+  readonly keepDraft = (draft: NoteDraft | null): void => {
+    if (this.life.signal.aborted) return;
+    const { note, memory } = this;
+    if (draft) this.options.drafts.keep({ note, draft, memory });
+    else this.options.drafts.drop();
+  };
 
   readonly save = ({ title, body }: NoteDraft): Promise<NoteFormOutcome> => {
     const draft = {
@@ -82,7 +118,9 @@ export class NoteFormController extends Store<NoteFormState> {
       body: body?.replace(/\r\n?/g, '\n') ?? null,
     };
     return this.submit(draft, () =>
-      this.base ? this.change(this.base, draft) : this.create(draft)
+      this.memory.base
+        ? this.change(this.memory.base, draft)
+        : this.create(draft)
     );
   };
 
@@ -90,9 +128,12 @@ export class NoteFormController extends Store<NoteFormState> {
   readonly saveAsNew = async (): Promise<NoteFormOutcome> => {
     const draft = this.waiting;
     if (!draft || draft.body === null || this.saving) return 'stopped';
-    if (this.getSnapshot().clash?.kind !== 'missing') this.pending = null;
-    if (!this.pending) this.sent = [];
-    this.base = null;
+    if (this.getSnapshot().clash?.kind !== 'missing') {
+      this.memory.pending = null;
+    }
+    this.patch({ clash: null });
+    if (!this.memory.pending) this.memory.sent = [];
+    this.memory.base = null;
     return this.submit(draft, () => this.create(draft, true));
   };
 
@@ -115,6 +156,7 @@ export class NoteFormController extends Store<NoteFormState> {
       this.unsettled = true;
       const failure = this.failureOf(error);
       if (failure !== 'conflict') this.patch({ clash: null });
+      if (failure === 'signInAgain') this.options.onSessionEnded();
       return failure;
     } finally {
       this.saving = false;
@@ -124,7 +166,7 @@ export class NoteFormController extends Store<NoteFormState> {
   private async create(draft: NoteDraft, agreed = false): Promise<void> {
     const { api, workspaceId, newId } = this.options;
     const { signal } = this.life;
-    const lost = this.pending;
+    const lost = this.memory.pending;
     if (lost && !agreed) {
       const found = await this.read(lost);
       // It never arrived, or somebody deleted it. Only the person knows.
@@ -132,8 +174,8 @@ export class NoteFormController extends Store<NoteFormState> {
       return this.adopt(found, draft);
     }
     const id = lost ?? newId();
-    this.pending = id;
-    this.sent.push(draft);
+    this.memory.pending = id;
+    const settle = this.sending(draft);
     let note: Note;
     try {
       note = await api.create(
@@ -143,11 +185,8 @@ export class NoteFormController extends Store<NoteFormState> {
         signal
       );
     } catch (error) {
-      if (this.failureOf(error) !== 'unconfirmed') {
-        this.sent.pop();
-        // Without a lost answer there is nothing to look for.
-        if (!lost) this.pending = null;
-      }
+      // Without a lost answer there is nothing to look for.
+      if (settle(error) && !lost) this.memory.pending = null;
       throw error;
     }
     // The server answers with an earlier try as it is.
@@ -156,15 +195,15 @@ export class NoteFormController extends Store<NoteFormState> {
 
   /** Goes on with a new note that turned out to be on the server. */
   private async adopt(found: Note, draft: NoteDraft): Promise<void> {
-    this.pending = null;
-    const [first = draft] = this.sent;
-    this.base = {
+    this.memory.pending = null;
+    const [first = draft] = this.memory.sent;
+    this.memory.base = {
       ...found,
       locked: false,
       title: first.title ?? '',
       content: plainContent(first.body ?? ''),
     };
-    await this.change(this.base, draft, found);
+    await this.change(this.memory.base, draft, found);
   }
 
   private async change(
@@ -173,8 +212,8 @@ export class NoteFormController extends Store<NoteFormState> {
     found?: Note
   ): Promise<void> {
     const { title, body } = draft;
-    const titles = this.sent.flatMap((item) => item.title ?? []);
-    const bodies = this.sent.flatMap((item) => item.body ?? []);
+    const titles = this.memory.sent.flatMap((item) => item.title ?? []);
+    const bodies = this.memory.sent.flatMap((item) => item.body ?? []);
     const titleIsMine = titles.length > 0 || title !== base.title.trim();
     const bodyIsMine =
       body !== null && (bodies.length > 0 || body !== plainBodyOf(base));
@@ -195,11 +234,11 @@ export class NoteFormController extends Store<NoteFormState> {
     const theirTitle = theirs.title.trim();
     if (
       titleIsMine &&
-      ![base.title.trim(), ...titles, title, this.seenTitle].includes(
+      ![base.title.trim(), ...titles, title, this.memory.seenTitle].includes(
         theirTitle
       )
     ) {
-      this.seenTitle = theirTitle;
+      this.memory.seenTitle = theirTitle;
       throw this.clash({ kind: 'title', title: theirTitle });
     }
     const change: NoteChange = {
@@ -219,23 +258,36 @@ export class NoteFormController extends Store<NoteFormState> {
     { title, body }: NoteDraft
   ): Promise<Note> {
     const { api, workspaceId } = this.options;
+    const settle = this.sending({
+      ...(change.title !== undefined && { title }),
+      ...(change.content && { body }),
+    });
     try {
       return await api.update(workspaceId, id, change, this.life.signal);
     } catch (error) {
-      if (this.failureOf(error) === 'unconfirmed') {
-        this.sent.push({
-          ...(change.title !== undefined && { title }),
-          ...(change.content && { body }),
-        });
-      }
+      settle(error);
       throw error;
     }
   }
 
+  /**
+   * Remembers what is on its way, also when the form is cut off meanwhile. The
+   * answer forgets it again and is true when nothing can have been saved.
+   */
+  private sending(draft: Partial<NoteDraft>): (error: unknown) => boolean {
+    this.memory.sent.push(draft);
+    return (error) => {
+      const failure = this.failureOf(error);
+      if (failure === 'unconfirmed' || failure === 'stopped') return false;
+      this.memory.sent = this.memory.sent.filter((item) => item !== draft);
+      return true;
+    };
+  }
+
   private confirmed(note: Note): void {
-    this.base = note;
-    this.sent = [];
-    this.seenTitle = null;
+    this.memory.base = note;
+    this.memory.sent = [];
+    this.memory.seenTitle = null;
     this.unsettled = false;
     if (!this.life.signal.aborted) this.options.onSaved(note);
   }
@@ -256,7 +308,7 @@ export class NoteFormController extends Store<NoteFormState> {
 
   private async read(id: string): Promise<Note | undefined> {
     const { api, workspaceId } = this.options;
-    const notes = await readNotes(api, workspaceId, this.life.signal);
+    const notes = await readNotes(api, workspaceId, this.life.signal, id);
     return notes.find((note) => note.id === id);
   }
 

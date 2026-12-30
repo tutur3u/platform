@@ -2,8 +2,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AppState, Linking } from 'react-native';
 import { NotesFeature } from '../src/connected/notes/NotesFeature';
 import { goBack } from '../src/connected/shell/backSteps';
+import { DraftsProvider } from '../src/connected/shell/DraftsContext';
 import type { Locale } from '../src/l10n';
 import { parseWorkspace } from '../src/logic/workspace';
+import { UnsavedDrafts } from '../src/state/unsaved-drafts';
 import { ThemeProvider } from '../src/ui';
 import { json, workspaceJson } from './fakes';
 import { doc, node, NotesServer, paragraph, text, WS } from './notes-server';
@@ -12,12 +14,14 @@ const workspace = parseWorkspace(workspaceJson(WS));
 
 const page = (server: NotesServer, locale: Locale = 'en') => (
   <ThemeProvider mode="light" reducedMotion>
-    <NotesFeature
-      workspace={workspace}
-      api={server.access()}
-      locale={locale}
-      clock={() => ({ now: server.now, timeZone: 'Asia/Ho_Chi_Minh' })}
-    />
+    <DraftsProvider value={new UnsavedDrafts()}>
+      <NotesFeature
+        workspace={workspace}
+        api={server.access()}
+        locale={locale}
+        clock={() => ({ now: server.now, timeZone: 'Asia/Ho_Chi_Minh' })}
+      />
+    </DraftsProvider>
   </ThemeProvider>
 );
 
@@ -390,6 +394,52 @@ test('archives and deletes, and says when that did not work', async () => {
   await tap('note-delete-confirm');
   expect(await screen.findByTestId('notes-tabs')).toBeTruthy();
   expect(server.rows).toHaveLength(0);
+});
+
+test('deletes only the version that was there when asked', async () => {
+  const server = new NotesServer();
+  const row = server.note('a');
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  await tap('note-delete');
+  row.content = doc(paragraph('More'));
+  await pull('note-read-blocks');
+  expect(await screen.findByText('More')).toBeTruthy();
+  await tap('note-delete-confirm');
+  expect(await screen.findByText(/^Not deleted\. .*changed/)).toBeTruthy();
+  expect(server.writes).toHaveLength(0);
+  expect(server.rows).toHaveLength(1);
+});
+
+test('no question stays open while its answer is carried out', async () => {
+  const server = new NotesServer();
+  const row = server.note('a');
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  const hold = () => {
+    server.rule = ({ method }, next) =>
+      method === 'GET' ? next() : new Promise(() => {});
+  };
+  await tap('note-edit');
+  await write('body', 'Mine');
+  row.content = doc(paragraph('Theirs'));
+  await tap('note-save');
+  await screen.findByTestId('note-form-clash');
+  hold();
+  await tap('note-form-save-as-new');
+  await act(async () => new Promise(setImmediate));
+  expect(server.writes).toHaveLength(1);
+  expect(screen.queryByTestId('note-form-clash')).toBeNull();
+  expect(screen.getByTestId('note-body-input').props.value).toBe('Mine');
+  await screen.unmount();
+
+  await render(page(server));
+  await fireEvent.press(await screen.findByText('Note a'));
+  await tap('note-delete');
+  await tap('note-delete-confirm');
+  await act(async () => new Promise(setImmediate));
+  expect(server.writes).toHaveLength(2);
+  expect(screen.queryByTestId('note-delete-dialog')).toBeNull();
 });
 
 test('a change that failed after Back is named in the list, not in another note', async () => {

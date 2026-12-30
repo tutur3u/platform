@@ -4,10 +4,11 @@ import {
   type RequestFailure,
   requestFailureOf,
 } from '../data/workspace-requests';
-import { NoteFormController } from './note-form-controller';
+import { NoteFormController, type UnsavedNote } from './note-form-controller';
 import { newestOfEach, readNotes, sameNote } from './notes-read';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
+import type { DraftPlace } from './unsaved-drafts';
 
 export interface NotesState {
   readonly load: LoadState;
@@ -30,7 +31,8 @@ export class NotesController extends Store<NotesState> {
     private readonly workspaceId: string,
     private readonly api: NotesService,
     private readonly newId: () => string,
-    private readonly onSessionEnded: () => void
+    private readonly onSessionEnded: () => void,
+    private readonly drafts: DraftPlace<UnsavedNote>
   ) {
     super({
       load: 'loading',
@@ -41,9 +43,11 @@ export class NotesController extends Store<NotesState> {
     });
   }
 
-  /** Before the first `refresh`. */
+  /** Before the first `refresh`. Opens the form again that was cut off. */
   start(): void {
     this.life = new AbortController();
+    const unsaved = this.drafts.read();
+    if (unsaved) this.showForm(unsaved.note, unsaved);
   }
 
   /** Stops every request; an answer that is still on its way is dropped. */
@@ -58,11 +62,16 @@ export class NotesController extends Store<NotesState> {
   readonly closeNote = (): void => this.patch({ openId: null });
 
   /** Writes a new note, or changes `note`. */
-  readonly openForm = (note: Note | null): void => {
+  readonly openForm = (note: Note | null): void => this.showForm(note, null);
+
+  private showForm(note: Note | null, unsaved: UnsavedNote | null): void {
     this.getSnapshot().form?.dispose();
     const form = new NoteFormController({
       workspaceId: this.workspaceId,
       note,
+      unsaved,
+      drafts: this.drafts,
+      onSessionEnded: this.onSessionEnded,
       api: this.api,
       newId: this.newId,
       onSaved: (saved) => {
@@ -72,13 +81,14 @@ export class NotesController extends Store<NotesState> {
       },
     });
     this.patch({ form });
-  };
+  }
 
   /** Also after an unconfirmed save: the list then shows what became of it. */
   readonly closeForm = (): void => {
     const { form } = this.getSnapshot();
     if (!form) return;
     form.dispose();
+    this.drafts.drop();
     this.patch({ form: null });
     if (form.needsReload) void this.refresh();
   };
@@ -95,13 +105,13 @@ export class NotesController extends Store<NotesState> {
     });
 
   /**
-   * Null once the note is gone. `conflict` when it is not what the person saw:
-   * deleting cannot be undone.
+   * Null once the note is gone. `conflict` when it is not `note`, which is what
+   * the person saw when they asked: deleting cannot be undone.
    */
   readonly remove = (note: Note): Promise<RequestFailure | null> =>
     this.write(async (signal) => {
       const { api, workspaceId } = this;
-      const notes = await readNotes(api, workspaceId, signal);
+      const notes = await readNotes(api, workspaceId, signal, note.id);
       const current = notes.find(({ id }) => id === note.id);
       if (current && !sameNote(current, note)) {
         this.replace(notes);
@@ -121,8 +131,14 @@ export class NotesController extends Store<NotesState> {
     this.run.abort();
     const run = (this.run = new AbortController());
     this.patch({ load: 'loading' });
+    const { openId, notes: shown } = this.getSnapshot();
     try {
-      const notes = await readNotes(this.api, this.workspaceId, run.signal);
+      const notes = await readNotes(
+        this.api,
+        this.workspaceId,
+        run.signal,
+        shown?.some(({ id }) => id === openId) ? openId : null
+      );
       if (run.signal.aborted) return;
       this.readAt = Date.now();
       this.patch({

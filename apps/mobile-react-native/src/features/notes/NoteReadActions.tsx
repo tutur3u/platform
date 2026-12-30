@@ -21,7 +21,8 @@ export function NoteReadActions({
   onDelete,
 }: NoteReadActionsProps) {
   const m = getMessages(locale);
-  const [asking, setAsking] = useState(false);
+  /** Deletes the note as it was when the person was asked. */
+  const [asked, setAsked] = useState<(() => Promise<unknown>) | null>(null);
   const { isLocked, run } = useSubmitLock();
   return (
     <View style={styles.row}>
@@ -48,30 +49,25 @@ export function NoteReadActions({
           icon="trash-outline"
           accessibilityLabel={m.notesDelete}
           disabled={isLocked}
-          onPress={() => setAsking(true)}
+          onPress={() => setAsked(() => onDelete)}
           testID="note-delete"
         />
       ) : null}
       <Dialog
         testID="note-delete-dialog"
-        visible={asking}
+        visible={asked !== null}
         title={m.notesDelete}
         description={m.notesDeleteDescription}
         confirmLabel={m.commonDelete}
         confirmTestID="note-delete-confirm"
         cancelLabel={m.commonCancel}
         destructive
-        confirmLoading={isLocked}
-        onCancel={() => setAsking(false)}
-        onConfirm={() =>
-          run(async () => {
-            try {
-              await onDelete?.();
-            } finally {
-              setAsking(false);
-            }
-          })
-        }
+        onCancel={() => setAsked(null)}
+        onConfirm={() => {
+          // A security check could not open over this dialog.
+          setAsked(null);
+          if (asked) run(asked);
+        }}
       />
     </View>
   );

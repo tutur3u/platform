@@ -31,6 +31,10 @@ export interface NoteEditorScreenProps {
   fixedBody?: string;
   /** Why the note was not saved. */
   problem?: string | null;
+  /** True when `initialNote` is itself a text that was never saved. */
+  unsaved?: boolean;
+  /** What would be lost if the screen went away now; null when nothing. */
+  onDraftChange?: (draft: NoteDraft | null) => void;
   saving?: boolean;
   onSave: (draft: NoteDraft) => void | Promise<void>;
   onSaveError?: (error: unknown) => void;
@@ -49,6 +53,8 @@ export function NoteEditorScreen({
   initialNote,
   fixedBody,
   problem,
+  unsaved = false,
+  onDraftChange,
   saving = false,
   onSave,
   onSaveError,
@@ -69,11 +75,18 @@ export function NoteEditorScreen({
     [initialNote?.title, initialNote?.body]
   );
 
-  const { values, isDirty, updateField } = useHydratedDraft({
+  const {
+    values,
+    isDirty: isChanged,
+    updateField,
+  } = useHydratedDraft({
     source: sourceDraft,
     ready: status === 'ready',
     identity: initialNote?.id ?? 'new',
   });
+
+  const isDirty = isChanged || unsaved;
+  useEffect(() => onDraftChange?.(isDirty ? values : null));
 
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);

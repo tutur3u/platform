@@ -6,8 +6,24 @@ import {
 import type { DocumentStoredContent } from '../features/documents/editTypes';
 import { isRecord } from '../logic/shared/json';
 
-/** The server has no route for one note, so this reads all of them. */
+/**
+ * The server has no route for one note, so this reads all of them. A note that
+ * is archived between the two reads can be missing from both, so without
+ * `expected` it reads once more.
+ */
 export async function readNotes(
+  api: NotesService,
+  workspaceId: string,
+  signal: AbortSignal,
+  expected: string | null = null
+): Promise<readonly Note[]> {
+  const notes = await readBoth(api, workspaceId, signal);
+  return expected === null || notes.some(({ id }) => id === expected)
+    ? notes
+    : readBoth(api, workspaceId, signal);
+}
+
+async function readBoth(
   api: NotesService,
   workspaceId: string,
   signal: AbortSignal
@@ -56,9 +72,39 @@ function withoutUnset(content: NoteContent): NoteContent {
   };
 }
 
-export const plainContent = (body: string): NoteContent => ({
-  ...plainTextToTipTapDoc(body),
-});
+/** The most characters the server takes in one text node. */
+const LONGEST_TEXT = 10_000;
+
+/** A long paragraph gets several text nodes and still reads as one. */
+export function plainContent(body: string): NoteContent {
+  const { content = [], ...doc } = plainTextToTipTapDoc(body);
+  return {
+    ...doc,
+    content: content.map((block) => ({
+      ...block,
+      ...(block.content && {
+        content: block.content.flatMap((node) =>
+          pieces(node.text ?? '').map((text) => ({ ...node, text }))
+        ),
+      }),
+    })),
+  };
+}
+
+function pieces(text: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + LONGEST_TEXT, text.length);
+    // A character outside the basic plane takes two places.
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text.charAt(end - 1))) {
+      end -= 1;
+    }
+    parts.push(text.slice(start, end));
+    start = end;
+  }
+  return parts;
+}
 
 /** True where a person would see the same in both. */
 export function sameNote(a: Note, b: Note): boolean {

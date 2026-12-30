@@ -87,6 +87,9 @@ there.
   front, once a minute while it is there, and on pull to refresh. Text that is
   being typed is kept apart from what is loaded. `onlyOnReturn` and `fresh` keep a
   feature that loads a lot, such as notes, from loading every minute.
+- `useDraftPlace` from `src/connected/shell/DraftsContext.ts` keeps one unsaved
+  draft of a feature in memory while the shell is gone, for the same account and
+  workspace. Notes uses it.
 - A page inside a feature that Back should close registers with React Native's
   `BackHandler`. The shell runs the same step for the swipe on iPhone, and hides
   its bars while such a page is open.
@@ -153,8 +156,8 @@ platform origin.
 
 ## Creating and changing notes
 
-`src/data/notes-api.ts` uses the notes routes on `API_BASE_URL`. The app has no
-draft store: a text exists in the form until the server confirmed it.
+`src/data/notes-api.ts` uses the notes routes on `API_BASE_URL`. A text stays in
+the form until the server confirmed it.
 
 - After a save without an answer, the next try looks for the note first. It
   changes the note that is there, and asks before it creates one again.
@@ -163,6 +166,9 @@ draft store: a text exists in the form until the server confirmed it.
   note. Another title is shown and replaced by saving once more.
 - Deleting compares the note with what is on the screen and stops at a
   difference.
+- When the session ends or the workspace leaves the list, `UnsavedDrafts` keeps
+  the text in memory. Notes opens it again, only for the same account in the same
+  workspace. Saving, discarding and signing out clear it.
 - Text with formatting can be read here, not changed. Its title can.
 
 ## Creating and changing habits

@@ -1,6 +1,7 @@
 import { NotesApi } from '../src/data/notes-api';
 import { WorkspaceRequests } from '../src/data/workspace-requests';
 import { NotesController } from '../src/state/notes-controller';
+import { UnsavedDrafts } from '../src/state/unsaved-drafts';
 import { json } from './fakes';
 import { doc, node, NotesServer, OTHER, paragraph, WS } from './notes-server';
 
@@ -13,7 +14,8 @@ function open(server: NotesServer) {
       access.userId
     ),
     access.newId,
-    access.sessionEnded
+    access.sessionEnded,
+    new UnsavedDrafts().place(access.userId, WS, 'notes')
   );
   controller.start();
   return controller;
