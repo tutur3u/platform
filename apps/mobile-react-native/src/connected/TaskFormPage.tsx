@@ -96,6 +96,9 @@ export function TaskFormPage({ form, locale, onClose }: TaskFormPageProps) {
         }))}
         listsLoading={state.listsLoad === 'loading'}
         isDirty={state.dirty}
+        discardDescription={
+          state.onlyDescription ? m.taskDiscardOnlyDescription : undefined
+        }
         saving={state.saving}
         onChange={({ title, description, listId, priority }) =>
           form.change({

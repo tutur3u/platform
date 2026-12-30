@@ -53,6 +53,8 @@ export interface TaskFormScreenProps {
   members?: readonly BoardAssignee[];
   dateRangeError?: string | null;
   isDirty?: boolean;
+  /** What closing without saving loses, if it is not every change. */
+  discardDescription?: string;
   saving?: boolean;
   onChange: (next: TaskFormValues) => void;
   /** Left out where only the end date can be set. */
@@ -85,6 +87,7 @@ export function TaskFormScreen({
   members,
   dateRangeError,
   isDirty = false,
+  discardDescription,
   saving = false,
   onChange,
   onPressStartDate,
@@ -416,7 +419,7 @@ export function TaskFormScreen({
           testID="task-form-discard-dialog"
           visible={confirmDiscard}
           title={m.taskDetailDiscardTitle}
-          description={m.taskDetailDiscardDescription}
+          description={discardDescription ?? m.taskDetailDiscardDescription}
           confirmLabel={m.taskDetailDiscardAction}
           cancelLabel={m.taskDetailKeepEditing}
           destructive

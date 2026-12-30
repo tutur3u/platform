@@ -105,6 +105,63 @@ describe('due later than the list reaches', () => {
     expect(await screen.findByText(later)).toBeOnTheScreen();
   });
 
+  describe('a change the server did not confirm', () => {
+    const maybeLater = /may now be due later than this list shows/;
+
+    async function changed() {
+      const server = new TasksServer();
+      server.add('t-1');
+      const app = await open(server);
+      await press('my-task-card-t-1');
+      await screen.findByTestId('task-form-title');
+      await dueIn(app, 30);
+      server.rule = loseAnswer('PUT');
+      await save();
+      await screen.findByText(/did not confirm/);
+      return app;
+    }
+
+    test('may be the reason', async () => {
+      await changed();
+      await discard();
+      expect(await screen.findByText(maybeLater)).toBeOnTheScreen();
+      expect(screen.queryByText(later)).toBeNull();
+    });
+
+    test('is not mentioned while the task is in the list', async () => {
+      const { server } = await changed();
+      server.tasks.get('t-1')!.end_date = null;
+      await discard();
+      expect(await screen.findByText('Task t-1')).toBeOnTheScreen();
+      expect(screen.queryByText(maybeLater)).toBeNull();
+    });
+
+    test('is mentioned once the list could be read', async () => {
+      const { server } = await changed();
+      server.rule = (request, next) =>
+        request.path.startsWith('/api/v1/users/me/tasks?')
+          ? json({}, 503)
+          : next();
+      await discard();
+      await screen.findByText(/not available right now/);
+      expect(screen.queryByText(maybeLater)).toBeNull();
+      server.rule = null;
+      await fireEvent.press(screen.getByText('Retry'));
+      expect(await screen.findByText(maybeLater)).toBeOnTheScreen();
+    });
+
+    test('counts also when the old day is chosen again', async () => {
+      const app = await changed();
+      app.server.rule = null;
+      const form = formOf(app);
+      await act(async () =>
+        form.change({ ...form.getSnapshot().draft, dueDay: null })
+      );
+      await save();
+      expect(await screen.findByText(later)).toBeOnTheScreen();
+    });
+  });
+
   test('an unconfirmed task is not called saved', async () => {
     const app = await open();
     await startNew(app, 30);
@@ -213,6 +270,22 @@ describe('the app closes the form while a new task is on its way', () => {
       screen.getByText(/ended before the server confirmed your new task/)
     ).toBeOnTheScreen();
     await act(async () => held.release());
+  });
+
+  test('a task that was created is not called unconfirmed', async () => {
+    const app = await open();
+    await press('switchWorkspace');
+    await press('workspace-row-team');
+    await listShown();
+    await press('my-tasks-create');
+    await screen.findByText('Sprint');
+    await fireEvent.changeText(screen.getByTestId('task-form-title'), 'Write');
+    app.server.rule = refuse('PUT', 403);
+    await save();
+    await screen.findByText(/could not be assigned/);
+    await act(async () => app.auth.emit(null));
+    expect(screen.getByText(/session ended\. /i)).toBeOnTheScreen();
+    expect(screen.queryByText(/new task/)).toBeNull();
   });
 
   test('another account is told nothing', async () => {

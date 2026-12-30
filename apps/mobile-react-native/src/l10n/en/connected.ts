@@ -69,10 +69,14 @@ export const enConnected = {
     'The server did not confirm your new task. It may already be on its board. Check there before you create it again.',
   taskDueLater:
     'Saved. This list shows tasks due in the next 7 days, so this one is not here yet. You can find it on its board.',
+  taskMaybeDueLater:
+    'The server did not confirm your change. It may have been saved, and the task may now be due later than this list shows. Check its board.',
   taskIdUnavailable:
     'The server cannot confirm this task. It may already be on its board. Check there before you create it again.',
   taskDescriptionKept:
     'Your description was not saved, because the one on the server now has formatting. Everything else is saved. Copy your text and change the description on tuturuuu.com.',
+  taskDiscardOnlyDescription:
+    'Only your description will be lost. Everything else is saved.',
   connectedSessionEndedTask:
     'Your session ended before the server confirmed your new task. After you sign in, check its board before you create it again.',
   taskReopenFirst: 'This task is done. Mark it as not done to change it.',

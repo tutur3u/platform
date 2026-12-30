@@ -448,6 +448,54 @@ describe('changing', () => {
     expect(task.description).toBe(formatted);
   });
 
+  describe('after everything but the description was saved', () => {
+    async function partlySaved() {
+      const app = await open(withTask());
+      const task = app.server.tasks.get('t-1')!;
+      await startEdit();
+      await type('task-form-title', 'Mine');
+      await type('task-form-description', 'My text');
+      task.description = formatted;
+      await save();
+      await fireEvent.press(await screen.findByTestId('task-conflict-replace'));
+      await screen.findByText(/Your description was not saved/);
+      return { ...app, task };
+    }
+    const only = /Only your description will be lost/;
+    const all = /Your changes to this task have not been saved/;
+
+    test('closing says that only the description is lost', async () => {
+      await partlySaved();
+      await fireEvent.press(screen.getByLabelText('Back'));
+      expect(screen.getByText(only)).toBeOnTheScreen();
+      expect(screen.queryByText(all)).toBeNull();
+    });
+
+    test('closing after another change says that changes are lost', async () => {
+      await partlySaved();
+      await type('task-form-title', 'Mine again');
+      await fireEvent.press(screen.getByLabelText('Back'));
+      expect(screen.getByText(all)).toBeOnTheScreen();
+      expect(screen.queryByText(only)).toBeNull();
+    });
+
+    test('a change made elsewhere is taken over, not undone', async () => {
+      const { server, task } = await partlySaved();
+      task.name = 'Theirs';
+      await save();
+      await waitFor(() => expect(value('task-form-title')).toBe('Theirs'));
+      await fireEvent.press(screen.getByLabelText('Back'));
+      expect(screen.getByText(only)).toBeOnTheScreen();
+      await fireEvent.press(screen.getByText('Keep editing'));
+      const read = server.requests.length;
+      await save();
+      await waitFor(() => expect(server.requests.length).toBeGreaterThan(read));
+      await screen.findByText(/Your description was not saved/);
+      expect(task.name).toBe('Theirs');
+      expect(server.writes).toHaveLength(1);
+    });
+  });
+
   test('a lost answer is not a conflict with oneself', async () => {
     const { server } = await open(withTask());
     await startEdit();

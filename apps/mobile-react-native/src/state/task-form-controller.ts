@@ -42,6 +42,8 @@ export interface TaskFormState {
   readonly loadFailure: TaskFailure | 'done' | null;
   readonly draft: TaskDraft;
   readonly dirty: boolean;
+  /** The other changes are saved, so closing loses the description alone. */
+  readonly onlyDescription: boolean;
   readonly boards: readonly TaskBoard[];
   /** The lists the person can choose from on the chosen board. */
   readonly lists: readonly TaskList[];
@@ -58,10 +60,15 @@ export type TaskNotice =
   /** It may exist: the server never confirmed it. */
   | 'maybeCreated'
   /** It is saved, but due later than My Tasks reaches. */
-  | 'dueLater';
+  | 'dueLater'
+  /** The same, but the server never confirmed the change. */
+  | 'maybeDueLater';
 
 /** The least that My Tasks looks ahead: 7 days, to the end of the last one. */
 const LIST_REACH_MS = 7 * 24 * 60 * 60 * 1000;
+
+const isDueLater = (due: Date | null): boolean =>
+  due !== null && due.getTime() > Date.now() + LIST_REACH_MS;
 
 const errorOf = (error: unknown): TaskFailure =>
   error instanceof TaskError ? error.failure : 'unavailable';
@@ -100,6 +107,7 @@ export class TaskFormController extends Store<TaskFormState> {
       loadFailure: null,
       draft: emptyDraft,
       dirty: false,
+      onlyDescription: false,
       boards: [],
       lists: [],
       listsLoad: 'idle',
@@ -185,8 +193,22 @@ export class TaskFormController extends Store<TaskFormState> {
 
   readonly change = (draft: TaskDraft): void => {
     if (this.getSnapshot().saving) return;
-    this.patch({ draft, dirty: isChanged(this.start, draft), failure: null });
+    this.patch({ ...this.unsaved(draft), failure: null });
   };
+
+  private unsaved(draft: TaskDraft) {
+    const { start } = this;
+    const { description } = draft;
+    return {
+      draft,
+      dirty: isChanged(start, draft),
+      // Text over formatting exists only after the rest was saved.
+      onlyDescription:
+        start.description === null &&
+        description !== null &&
+        !isChanged({ ...start, description }, draft),
+    };
+  }
 
   /** Selects the list at once when the board has only one for new work. */
   readonly chooseBoard = async (boardId: string): Promise<void> => {
@@ -290,7 +312,8 @@ export class TaskFormController extends Store<TaskFormState> {
     // Until the rest is done, too.
     this.left = { id, notice: personal ? 'maybeCreated' : 'notAssigned' };
     if (!created.repeated) {
-      this.finish(id, draft, await this.assign(id, []));
+      const due = dueDateOf(draft);
+      this.finish(id, due ? new Date(due) : null, await this.assign(id, []));
       return true;
     }
     return this.finishRepeated(created.id);
@@ -311,10 +334,12 @@ export class TaskFormController extends Store<TaskFormState> {
     return this.update(this.base, now);
   }
 
-  private finish(id: string, draft: TaskDraft, assigned: boolean): void {
-    const due = dueDateOf(draft);
-    const late = due && new Date(due).getTime() > Date.now() + LIST_REACH_MS;
-    const notice = !assigned ? 'notAssigned' : late ? 'dueLater' : null;
+  private finish(id: string, due: Date | null, assigned: boolean): void {
+    const notice = !assigned
+      ? 'notAssigned'
+      : isDueLater(due)
+        ? 'dueLater'
+        : null;
     this.left = notice && { id, notice };
   }
 
@@ -330,16 +355,33 @@ export class TaskFormController extends Store<TaskFormState> {
       this.patch({ conflict: { fields: conflicts, now } });
       return false;
     }
+    const saved = withChanges(now, changes);
     if (Object.keys(changes).length > 0) {
-      await this.service.update(workspaceId, base.id, changes, this.signal);
+      await this.service
+        .update(workspaceId, base.id, changes, this.signal)
+        .catch((error: unknown) => {
+          if (
+            this.newId === null &&
+            errorOf(error) === 'unconfirmed' &&
+            isDueLater(saved.endDate)
+          ) {
+            this.left = { id: base.id, notice: 'maybeDueLater' };
+          }
+          throw error;
+        });
     }
     const assigned =
       this.newId === null || (await this.assign(base.id, now.assigneeIds));
-    this.finish(base.id, draft, assigned);
+    this.finish(base.id, saved.endDate, assigned);
     if (!descriptionKept) return true;
-    // The rest is saved, and is no change to the task any more.
-    this.base = withChanges(now, changes);
-    this.patch({ failure: 'descriptionKept' });
+    // The rest is saved, and is no change to the task any more. Neither is what
+    // somebody else changed in the meantime.
+    this.base = saved;
+    this.start = draftOf(saved);
+    this.patch({
+      ...this.unsaved(rebase(base, draft, saved)),
+      failure: 'descriptionKept',
+    });
     return false;
   }
 

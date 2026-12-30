@@ -72,10 +72,14 @@ export const viConnected = {
     'Máy chủ chưa xác nhận công việc mới của bạn. Công việc có thể đã có trên bảng. Hãy kiểm tra ở đó trước khi tạo lại.',
   taskDueLater:
     'Đã lưu. Danh sách này chỉ hiện công việc đến hạn trong 7 ngày tới nên công việc này chưa có ở đây. Bạn có thể xem trên bảng của công việc.',
+  taskMaybeDueLater:
+    'Máy chủ chưa xác nhận thay đổi của bạn. Thay đổi có thể đã được lưu và công việc có thể đến hạn muộn hơn khoảng thời gian danh sách này hiển thị. Hãy kiểm tra trên bảng của công việc.',
   taskIdUnavailable:
     'Máy chủ không xác nhận được công việc này. Công việc có thể đã có trên bảng. Hãy kiểm tra ở đó trước khi tạo lại.',
   taskDescriptionKept:
     'Mô tả của bạn chưa được lưu vì mô tả trên máy chủ hiện có định dạng. Mọi thay đổi khác đã được lưu. Hãy sao chép nội dung của bạn rồi sửa mô tả trên tuturuuu.com.',
+  taskDiscardOnlyDescription:
+    'Chỉ mô tả của bạn sẽ bị mất. Mọi thay đổi khác đã được lưu.',
   connectedSessionEndedTask:
     'Phiên đăng nhập kết thúc trước khi máy chủ xác nhận công việc mới của bạn. Sau khi đăng nhập, hãy kiểm tra bảng trước khi tạo lại.',
   taskReopenFirst:

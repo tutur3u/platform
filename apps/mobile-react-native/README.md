@@ -88,8 +88,8 @@ The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0)
   the person's own mark, not on the task's `completed` field.
 - After the form closes, nothing more is sent and the list is read again. My Tasks
   leaves out tasks due more than about a week ahead, and a team's tasks without
-  an assignee. If the list lacks the task, the app says why, or that a task the
-  server never confirmed may already be on its board.
+  an assignee. If the list lacks the task, the app says why, or that a task or a
+  later due date the server never confirmed may have been saved.
 
 ## Data of the Flutter app
 

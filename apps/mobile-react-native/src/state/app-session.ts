@@ -102,7 +102,8 @@ export class AppSession extends Store<AppSessionState> {
     const state = this.getSnapshot();
     if (!state.user) return;
     const told =
-      notice === 'connectedSessionEnded' && state.controller?.unfinished
+      notice === 'connectedSessionEnded' &&
+      state.controller?.unfinished === 'maybeCreated'
         ? 'connectedSessionEndedTask'
         : notice;
     this.set({ ...state, user: null, controller: null, notice: told });

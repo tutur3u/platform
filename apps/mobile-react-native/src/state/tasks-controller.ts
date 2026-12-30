@@ -198,7 +198,7 @@ export class TasksController extends Store<TasksState> {
   get unfinished(): TaskNotice | null {
     const { form, notice } = this.getSnapshot();
     const left = (form?.leftBehind ?? this.expected)?.notice ?? notice;
-    return left === 'dueLater' ? null : left;
+    return left && !aboutDueDate(left) ? left : null;
   }
 
   /**
@@ -294,7 +294,8 @@ export class TasksController extends Store<TasksState> {
       const failure = failureOf(error);
       // Without the list nobody can see whether the task is there.
       const { expected } = this;
-      const unseen = expected?.notice !== 'dueLater' && expected?.notice;
+      const unseen =
+        expected && !aboutDueDate(expected.notice) && expected.notice;
       if (unseen) this.expected = null;
       this.patch({
         ...(unseen && { notice: unseen }),
@@ -311,6 +312,10 @@ export class TasksController extends Store<TasksState> {
     if (!this.disposed) this.set({ ...this.getSnapshot(), ...change });
   }
 }
+
+/** These explain one list, and only once it was read without the task. */
+const aboutDueDate = (notice: TaskNotice): boolean =>
+  notice === 'dueLater' || notice === 'maybeDueLater';
 
 function failureOf(error: unknown): ApiFailure {
   return error instanceof ApiError ? error.failure : 'unavailable';
