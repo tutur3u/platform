@@ -1,10 +1,7 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  getHabitTrackerDetail,
-  listHabitTrackerCards,
-  updateHabitTracker,
-} from './service';
+import { updateHabitTracker } from './edits';
+import { getHabitTrackerDetail, listHabitTrackerCards } from './service';
 import { createHabitTrackerEntry } from './writes';
 
 function createSelectBuilder({
@@ -18,7 +15,14 @@ function createSelectBuilder({
     eq: vi.fn(() => builder),
     in: vi.fn(() => builder),
     is: vi.fn(() => builder),
-    order: vi.fn().mockResolvedValue({ data: resolved, error: null }),
+    order: vi.fn(() => builder),
+    range: vi.fn(async (from: number, to: number) => ({
+      data: (resolved as unknown[]).slice(from, to + 1),
+      error: null,
+    })),
+    // biome-ignore lint/suspicious/noThenProperty: a query can be awaited
+    then: (done: (result: unknown) => unknown) =>
+      Promise.resolve({ data: resolved, error: null }).then(done),
     maybeSingle: vi.fn().mockResolvedValue({
       data: maybeSingleData ?? null,
       error: null,
@@ -184,15 +188,7 @@ describe('habit tracker service', () => {
       name: 'Weight',
     });
 
-    expect(saved).toHaveBeenCalledWith(
-      expect.objectContaining({
-        name: 'Weight',
-        use_case: 'body_weight',
-        template_category: 'health',
-        composer_mode: 'measurement',
-        composer_config: expect.objectContaining({ unit: 'kg' }),
-      })
-    );
+    expect(saved).toHaveBeenCalledWith({ name: 'Weight' });
   });
 
   it('returns self-scope card summaries even when the viewer is not in members', async () => {

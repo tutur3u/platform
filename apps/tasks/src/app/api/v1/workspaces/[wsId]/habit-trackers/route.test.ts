@@ -56,7 +56,7 @@ describe('habit trackers route', () => {
 
     const response = await GET(
       new NextRequest(
-        'http://localhost/api/v1/workspaces/ws-1/habit-trackers?scope=member&userId=11111111-1111-4111-8111-111111111111'
+        'http://localhost/api/v1/workspaces/ws-1/habit-trackers?scope=member&userId=11111111-1111-4111-8111-111111111111&private=include'
       ),
       {
         params: Promise.resolve({ wsId: 'ws-1' }),
@@ -69,7 +69,8 @@ describe('habit trackers route', () => {
       'ws-1',
       'user-1',
       'member',
-      '11111111-1111-4111-8111-111111111111'
+      '11111111-1111-4111-8111-111111111111',
+      { archived: false, private: true, today: undefined }
     );
   });
 

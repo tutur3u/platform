@@ -7,7 +7,13 @@ import { NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
 import { isHabitsEnabled } from '@/lib/habits/access';
-import { HabitTrackerError, verifyWorkspaceMembership } from './service';
+import { ZodError } from 'zod';
+import { HabitTrackerError } from './errors';
+import { habitTrackerListQuerySchema } from './schemas';
+import {
+  type HabitTrackerReadOptions,
+  verifyWorkspaceMembership,
+} from './service';
 
 export function assertValidTrackerId(trackerId: string) {
   if (!validate(trackerId)) {
@@ -19,6 +25,19 @@ export function assertValidEntryId(entryId: string) {
   if (!validate(entryId)) {
     throw new HabitTrackerError('Invalid habit tracker entry ID');
   }
+}
+
+/** What a request for habits asks to see. */
+export function readQuery(request: Request) {
+  const query = habitTrackerListQuerySchema.parse(
+    Object.fromEntries(new URL(request.url).searchParams)
+  );
+  const options: HabitTrackerReadOptions = {
+    archived: query.archived === 'include',
+    private: query.private === 'include',
+    today: query.today,
+  };
+  return { scope: query.scope ?? 'self', userId: query.userId, options };
 }
 
 export async function createHabitTrackerRouteContext(
@@ -53,6 +72,11 @@ export function habitTrackerErrorResponse(error: unknown) {
       { error: error.message },
       { status: error.status }
     );
+  }
+
+  // An app that saves later must know that trying again cannot help.
+  if (error instanceof ZodError) {
+    return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
 
   console.error('[habit-tracker]', error);
