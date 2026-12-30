@@ -503,7 +503,14 @@ export async function runPlanAndEnqueue({
       log('Wait for active publisher');
       return { status: 'ok', hasWork: false };
     }
-    const waiting = appStates.filter((row) => row.queued);
+    // A recovery that skips its app would end green and settle the failure.
+    if (
+      env.RECOVER_RUN &&
+      appStates.some((row) => row.app === train.app && row.held)
+    )
+      throw new Error(`Release the hold on ${train.app} before its recovery`);
+    // A held app keeps its queued commit until its release. The others go on.
+    const waiting = appStates.filter((row) => row.queued && !row.held);
     if (
       waiting.length > 1 ||
       waiting.some((row) => operationalHold(train, row.app))
@@ -601,7 +608,7 @@ export async function runPlanAndEnqueue({
       log(`Selected ${selected.app} ${selected.liveSha} -> ${newestGreen}`);
     }
     if (!selected) {
-      const queued = eligible.find((row) => row.queued);
+      const queued = eligible.find((row) => row.queued && !row.held);
       if (queued)
         throw new Error(
           `Queued app ${queued.app} cannot be released: see the lines above`
@@ -754,7 +761,7 @@ export async function runPlanAndEnqueue({
       finalRows(appStates, rows, env, train, selected, newestGreen),
       env.MAIN_FOLLOW_RESOLVED
     );
-    const queued = rows.filter((row) => row.queued);
+    const queued = rows.filter((row) => row.queued && !row.held);
     if (
       !selected ||
       rows.some((row) => row.inFlight) ||

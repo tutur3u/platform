@@ -1,7 +1,7 @@
 ---
 title: "Main-Follow continuous rollout"
 description: "Operate, pause, resume, hold, and troubleshoot the pull-model continuous production rollout driver."
-updatedAt: '2026-12-27'
+updatedAt: '2026-12-30'
 ---
 
 ## Architecture and kill switches
@@ -153,6 +153,44 @@ curl -sS -X POST https://deploy.tuturuuu.com/v1/main-follow/apps/calendar/releas
   -H "Content-Type: application/json" \
   -d '{}'
 ```
+
+The driver skips a held app and names it in its log. A commit that was already
+queued for that app stays queued. The other apps go on. A recovery run for a
+held app fails until the hold is released.
+
+A hold lasts until `release` is called for that app. A changed live version, a
+resumed environment, a resumed fleet or a restart does not lift it. It covers
+only the driver: a publisher started by hand from `main` does not read it. It
+does not cancel a publisher that is already running either.
+
+### Restore an earlier version of an app
+
+Hold the app first. It stays held until someone releases it on purpose.
+Without the hold, the driver would publish the next green commit over the
+restored version.
+
+1. Hold the app, with the restore as the reason.
+2. Read `status`. Wait until `inFlight` of the app is empty and no publisher run
+   for it is queued or active.
+3. Restore the earlier version. Check the live version, its traffic and the page.
+4. Read `status` again and confirm that `held` is still `true` for the app.
+5. If the failed release has left an incident, the driver stops for every app.
+   Settle it as described in **Completion and drain flow**. For an exhausted
+   publisher this needs `release`, which also lifts the hold: disable the
+   driver workflow first, call `release`, hold the app again, confirm it in
+   `status`, and only then enable the workflow.
+
+### Release a held app after a restore
+
+`release` also lifts the block on a commit that has used up its tries, and a
+commit that was queued before the hold can start in the next driver run.
+
+1. Find the commit that repairs the cause. Confirm that it is on `main` with
+   green checks.
+2. Compare it with the queued commit in `status` and with the newest green
+   commit on `main`. Both must contain the repair. If the queued commit does not,
+   publish the repair by hand first. Its success removes the queued commit.
+3. Call `release` and watch the next driver run and the live version.
 
 ## Safety boundaries and CAS contract
 

@@ -667,6 +667,9 @@ test('the hour after a quiet second check continues with the queued app or names
     stopped = false,
     policy = { held: false },
     changed = 'apps/roadmap/a.ts',
+    released = 'roadmap',
+    onEnqueue = () => {},
+    recover,
   }) => {
     const queued = { sha: SHA_B, attempts: 0, infraRetries: 0 };
     const apps = ['roadmap', 'teach', 'admin'].map((app) => ({
@@ -675,15 +678,19 @@ test('the hour after a quiet second check continues with the queued app or names
       ...(app === queuedApp ? { queued, ...row } : {}),
     }));
     return runPlanAndEnqueue({
-      train: { app: '' },
+      train: { app: recover ? 'roadmap' : '' },
       env: {
-        GITHUB_EVENT_NAME: 'schedule',
+        GITHUB_EVENT_NAME: recover ? 'workflow_dispatch' : 'schedule',
+        RECOVER_RUN: recover,
         GITHUB_SHA: SHA_C,
         DEPLOY_COORDINATOR_ORIGIN: 'https://deploy.test',
         ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.test/token',
         ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'test',
       },
-      checkHold: () => policy,
+      checkHold: (name) =>
+        apps.some(({ app }) => app === name)
+          ? policy
+          : { held: true, reason: 'not in this test' },
       migrationMarker: async () => SHA_A,
       gh: ([, url]) => {
         if (url.includes('/compare/'))
@@ -718,9 +725,11 @@ test('the hour after a quiet second check continues with the queued app or names
           const { items, sha } = JSON.parse(init.body);
           assert.deepEqual(
             items.map(({ app }) => app),
-            ['roadmap']
+            [released]
           );
-          queued.sha = sha ?? SHA_C;
+          const next = apps.find(({ app }) => app === released);
+          next.queued = { ...queued, sha: sha ?? SHA_C };
+          onEnqueue(apps);
         }
         return Response.json({
           meta: { stopped: false },
@@ -738,10 +747,45 @@ test('the hour after a quiet second check continues with the queued app or names
     /Queued app roadmap cannot be released: owner reads first/u
   );
   await assert.rejects(run({ stopped: true }), /Queued app roadmap .*stopped/u);
-  await assert.rejects(run({ row: { held: true } }), /Queued app roadmap/u);
   await assert.rejects(
     run({ changed: 'apps/teach/a.ts' }),
     /Queued app roadmap/u
   );
   await assert.rejects(run({ queuedApp: 'admin' }), /Resolve existing queue/u);
+
+  // A held app keeps its queued commit, and the next app goes on.
+  let after;
+  const others = {
+    changed: 'apps/teach/a.ts',
+    released: 'teach',
+    onEnqueue: (apps) => {
+      after = apps;
+    },
+  };
+  for (const queuedApp of ['roadmap', 'admin']) {
+    after = undefined;
+    const result = await run({ ...others, queuedApp, row: { held: true } });
+    assert.equal(result.hasWork, true, queuedApp);
+    const rows = new Map(after.map((row) => [row.app, row]));
+    assert.equal(rows.get(queuedApp).queued.sha, SHA_B);
+    assert.equal(rows.get('teach').queued.sha, SHA_C);
+  }
+  // With nothing else to release, a held app is no failure.
+  assert.equal((await run({ row: { held: true } })).hasWork, false);
+  assert.equal((await run({ recover: '42' })).hasWork, true);
+  await assert.rejects(
+    run({ recover: '42', row: { held: true } }),
+    /Release the hold on roadmap/u
+  );
+  // A hold set while the run is on also stops the app it had just queued.
+  assert.equal(
+    (
+      await run({
+        onEnqueue: (apps) => {
+          apps[0].held = true;
+        },
+      })
+    ).hasWork,
+    false
+  );
 });
