@@ -100,9 +100,8 @@ uncached; it never restores an unsigned archive. The workflow passes the key to
 the snapshot action as `public-key`, because GitHub gives composite actions no
 `vars` context. The unit test jobs pass no key, so they store and restore nothing.
 
-A same-repository pull request can read the signed baseline and add up to
-16 MiB of its own results within its pull request ref. Main archives hold up
-to 64 MiB per family. Queue jobs read only signed main entries. Forks and
+Only main publishes snapshots, up to 64 MiB per family. Same-repository
+pull requests and queue jobs read only signed main entries. Forks and
 Dependabot skip snapshots. Signing, packaging and release builds remain fresh.
 A missing, damaged or incompatible archive falls back to local execution.
 Turbo still decides every hit from the current task inputs.
