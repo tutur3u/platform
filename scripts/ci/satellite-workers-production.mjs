@@ -72,13 +72,13 @@ const apps = {
     true,
     {
       // Pinned by the live build-info commit and the serving version id, so
-      // it admits one replacement: the 100% version a3901c29 (a secret-only
-      // write, empty message) whose build-info reports a commit on main.
+      // it admits one replacement: the 100% version de31c7f2 (a copy of the
+      // serving version) whose build-info reports a commit on main.
       handUploadedBaseline: {
         commit: '569404c1b04de10e4d182dd082a8a3525c5b221a',
-        versionId: 'a3901c29-78d7-40d7-be80-3bb62c02784a',
+        versionId: 'de31c7f2-a4f7-40a2-b1d1-08f81c26f7ca',
         reason:
-          'First satellite-workers-production publish replacing the Pay Worker build 569404c1b0 (2026-11-14), whose serving version a3901c29 is a 2026-11-22 secret-only write with no build identity in its message',
+          'First satellite-workers-production publish replacing the Pay Worker build 569404c1b0 (2026-11-14), whose serving version de31c7f2 is a 2026-12-19 copy of the same build',
       },
     },
   ],
