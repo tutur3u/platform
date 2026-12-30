@@ -16,6 +16,7 @@ import { connection } from 'next/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
 import { getTodayIn, getWorkspaceTimezone } from '@/lib/attendance-today';
 import { getContactsWorkspacePermissions } from '@/lib/workspace';
+import AttendanceNoAccess from '../../../attendance/attendance-no-access';
 
 export const metadata: Metadata = {
   title: 'Attendance',
@@ -42,14 +43,10 @@ export default async function UserGroupAttendancePage({
     <WorkspaceWrapper params={params}>
       {async ({ wsId, groupId }) => {
         const permissions = await getContactsWorkspacePermissions(wsId);
-        if (!permissions) notFound();
-        const { containsPermission } = permissions;
-        const canCheckUserAttendance = containsPermission(
-          'check_user_attendance'
-        );
-        if (!canCheckUserAttendance) {
-          notFound();
+        if (!permissions?.containsPermission('check_user_attendance')) {
+          return <AttendanceNoAccess />;
         }
+        const { containsPermission } = permissions;
         const canUpdateAttendance = containsPermission(
           'update_user_attendance'
         );

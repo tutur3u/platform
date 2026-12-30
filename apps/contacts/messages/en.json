@@ -11274,6 +11274,8 @@
     },
     "group_scope_badge": "Group attendance workspace",
     "members_badge": "{count, plural, =1 {# member} other {# members}}",
+    "no_access_description": "You need permission to check attendance to open this page. Ask a workspace admin to grant it.",
+    "no_access_title": "You don't have access to attendance",
     "plural": "Attendances",
     "present": "Present",
     "selected_group_label": "Selected: {name}",
