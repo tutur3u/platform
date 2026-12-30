@@ -105,7 +105,11 @@ test('months are read again when they are old, without hiding them', async () =>
 });
 
 test.each([
-  ['an empty answer', () => json({ data: [] }), null],
+  [
+    'an answer with unreadable rows only',
+    () => json({ data: [{ id: 'x' }] }),
+    null,
+  ],
   ['a fault', () => json({}, 500), 'unavailable'],
   ['an unreadable answer', () => json({}), 'malformed'],
 ])('%s does not take away what is shown', async (_, answer, failure) => {
@@ -125,6 +129,27 @@ test.each([
     loading: false,
     failure,
   });
+});
+
+test('events deleted or moved elsewhere leave the month they were in', async () => {
+  const server = new CalendarServer();
+  server.events = [inDecember];
+  server.series = [
+    occurrenceRow('rep', '2026-12-11T08:00:00Z', '2026-12-11T09:00:00Z'),
+  ];
+  const { controller, ids, seriesIds } = open(server);
+  await controller.show(both);
+  server.events = [{ ...inJanuary, id: 'dec' }];
+  server.series = [];
+  await controller.show(both, true);
+  expect(ids([DEC, DEC])).toEqual([]);
+  const [moved] = itemsOf(
+    controller.getSnapshot().events,
+    both,
+    ({ id }) => id
+  );
+  expect(moved?.startAt).toEqual(new Date('2027-01-10T08:00:00Z'));
+  expect(seriesIds()).toEqual([]);
 });
 
 test('an event is removed when the server says that this one is gone', async () => {

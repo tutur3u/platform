@@ -138,8 +138,9 @@ platform origin.
   leaves them out by the same rule as the website (`isCalendarOn`).
 - Events are kept in memory by month, for one account and workspace. Only the
   months on screen, with a week on each side, are read.
-- A failed or empty answer leaves the events on screen. An event is taken away
-  when the server says that this one is gone, or that the person has no access.
+- An answer replaces the events of its months, also when it is empty. A failed
+  answer, or one whose rows cannot be read, leaves them on screen. Without access
+  to the workspace's calendar they are taken away.
 - Text that arrives still encrypted is never shown. The event keeps its time and
   says that its text could not be opened.
 - `calendarOf` keeps what was read with the access of one account in one

@@ -108,9 +108,8 @@ export function startPages<T>(
 
 /**
  * Puts an answer into the months it was read for, unless a later request took
- * them over. An empty answer leaves the events of a month where they are: it
- * looks the same as an incomplete one. An event that is gone is taken away once
- * the server says so about that event.
+ * them over. An empty answer is a month without events. Only when rows are
+ * missing from it and none are left, the known events stay.
  */
 export function fillPages<T>(
   pages: CalendarPages<T>,
@@ -127,7 +126,8 @@ export function fillPages<T>(
     const range = rangeOfMonths(month, month);
     const items = answer.items.filter((item) => overlaps(timed(item), range));
     next.set(month, {
-      items: items.length > 0 ? items : page.items,
+      items:
+        answer.unread > 0 && items.length === 0 ? page.items : items,
       loadedAt: now,
       failure: null,
       unread: answer.unread > 0,
