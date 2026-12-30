@@ -72,7 +72,7 @@ export function TaskCommentItem({
   const authorName = resolvePersonDisplayName(
     comment.author,
     comment.externalAuthor,
-    m.taskCollabUnknownUser
+    m.unnamedPerson
   );
   const timestamp = formatHistoryTimestamp(comment.createdAt, locale);
   const meta = [timestamp, comment.editedAt ? m.taskCollabEdited : null]

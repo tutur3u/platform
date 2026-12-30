@@ -52,7 +52,7 @@ export const enConnected = {
   connectedTooMany: 'Too many requests. Wait a moment and try again.',
   connectedUntitledTask: 'Untitled task',
   taskFormBoard: 'Board',
-  taskUnnamedPerson: 'Unnamed person',
+  unnamedPerson: 'Unnamed person',
   taskNotSaved: 'Not saved. {reason}',
   taskNotMoved: 'Not moved. {reason}',
   taskOffline: 'You are offline. Try again when you are connected.',

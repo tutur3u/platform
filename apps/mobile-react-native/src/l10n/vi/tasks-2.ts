@@ -244,7 +244,6 @@ export const viTasks2 = {
   taskCollabDeleteCommentTitle: 'Xóa bình luận này?',
   taskCollabDeleteCommentDescription:
     'Bình luận này sẽ bị xóa khỏi công việc. Hành động này không thể hoàn tác.',
-  taskCollabUnknownUser: 'Người dùng không xác định',
   taskCollabLinkedResources: 'Tài nguyên liên kết',
   taskCollabAddLink: 'Thêm liên kết',
   taskCollabLinkUrlPlaceholder: 'Dán liên kết',

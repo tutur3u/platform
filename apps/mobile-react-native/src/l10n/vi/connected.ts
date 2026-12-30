@@ -54,7 +54,7 @@ export const viConnected = {
   connectedTooMany: 'Quá nhiều yêu cầu. Vui lòng đợi một lát rồi thử lại.',
   connectedUntitledTask: 'Công việc chưa có tên',
   taskFormBoard: 'Bảng',
-  taskUnnamedPerson: 'Người chưa có tên',
+  unnamedPerson: 'Người chưa có tên',
   taskNotSaved: 'Chưa lưu. {reason}',
   taskNotMoved: 'Chưa chuyển. {reason}',
   taskOffline: 'Bạn đang ngoại tuyến. Hãy thử lại khi có mạng.',

@@ -195,29 +195,32 @@ test('an answer for the earlier account is dropped', async () => {
 
 const media = { image: 'Image', video: 'Video', person: 'Unnamed person' };
 
-test('an email address is never shown as a name', async () => {
-  const server = new TasksServer();
-  const email = 'somebody@example.test';
-  Object.assign(server.add('t-1'), {
-    assignees: [{ id: 'p-1', display_name: email }],
-    description: JSON.stringify({
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          content: [{ type: 'mention', attrs: { label: email } }],
-        },
-      ],
-    }),
-  });
-  server.comments.push({ id: 'c-1', task: 't-1', body: 'Hello', by: 'u-9' });
-  server.nameOf = () => `Somebody <${email}>`;
-  await open(server);
-  expect(await screen.findByText('Hello')).toBeOnTheScreen();
-  expect(screen.getByText('Unnamed person')).toBeOnTheScreen();
-  expect(screen.getByText('@Unnamed person')).toBeOnTheScreen();
-  expect(screen.queryByText(new RegExp(email))).toBeNull();
-});
+test.each(['somebody@example.test', 'somebody\uFF20example.test'])(
+  'an email address is never shown as a name: %s',
+  async (email) => {
+    const server = new TasksServer();
+    Object.assign(server.add('t-1'), {
+      assignees: [{ id: 'p-1', display_name: email }],
+      description: JSON.stringify({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'mention', attrs: { label: email } }],
+          },
+        ],
+      }),
+    });
+    server.comments.push({ id: 'c-1', task: 't-1', body: 'Hello', by: 'u-9' });
+    server.nameOf = () => `Somebody <${email}>`;
+    await open(server);
+    expect(await screen.findByText('Hello')).toBeOnTheScreen();
+    // The assigned person and the comment's author.
+    expect(screen.getAllByText('Unnamed person')).toHaveLength(2);
+    expect(screen.getByText('@Unnamed person')).toBeOnTheScreen();
+    expect(screen.queryByText(new RegExp(email))).toBeNull();
+  }
+);
 
 test('a picture inside a sentence is a word of its own', () => {
   const stored = JSON.stringify({

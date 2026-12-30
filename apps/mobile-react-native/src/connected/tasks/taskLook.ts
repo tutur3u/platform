@@ -18,7 +18,7 @@ export const peopleAndLabels = (
 ) => ({
   assignees: assignees.map(({ id, name, avatarUrl }) => ({
     id,
-    name: name || getMessages(locale).taskUnnamedPerson,
+    name: name || getMessages(locale).unnamedPerson,
     avatarUrl,
   })),
   labels: labels.map(({ id, name, color }) => ({

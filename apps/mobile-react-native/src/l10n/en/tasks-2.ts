@@ -242,7 +242,6 @@ export const enTasks2 = {
   taskCollabDeleteCommentTitle: 'Delete this comment?',
   taskCollabDeleteCommentDescription:
     'This comment will be removed from the task. This cannot be undone.',
-  taskCollabUnknownUser: 'Unknown user',
   taskCollabLinkedResources: 'Linked resources',
   taskCollabAddLink: 'Add link',
   taskCollabLinkUrlPlaceholder: 'Paste a link',
