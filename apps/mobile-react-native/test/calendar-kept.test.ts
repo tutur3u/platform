@@ -439,6 +439,68 @@ test('a session that ended while saving keeps nothing for another account', asyn
   expect(entry.value).toBeNull();
 });
 
+/** An unconfirmed event that the person started to change. */
+async function changing() {
+  lose = { saved: false };
+  const app = await start();
+  await saveNew(app);
+  app.add.changeUnconfirmed();
+  const draft = app.state().form?.draft;
+  if (!draft) throw new Error('no form');
+  app.add.change({ ...draft, title: 'Changed' });
+  return app;
+}
+const titles = () => posts().map((body) => body?.title);
+
+test('changing keeps the earlier event until the new one is stored', async () => {
+  const app = await changing();
+  // Nothing sends the earlier one from the open form.
+  await app.add.tryAgain();
+  expect(titles()).toEqual(['Review']);
+  await app.settled();
+  expect(entry.value).toContain('Review');
+  // Closed now, the app finds the earlier one, and only that.
+  expect((await start()).state().form?.draft.title).toBe('Review');
+
+  lose = { saved: false };
+  await app.add.save();
+  expect(titles()).toEqual(['Review', 'Changed']);
+  expect(entry.value).toContain('Changed');
+  expect(entry.value).not.toContain('Review');
+  expect((await start()).state().form?.draft.title).toBe('Changed');
+});
+
+test('the earlier event stays when the new one cannot be stored', async () => {
+  const app = await changing();
+  entry.broken = true;
+  await app.add.save();
+  expect(app.state().form).toMatchObject({
+    problem: 'notKept',
+    unconfirmed: null,
+    draft: { title: 'Changed' },
+  });
+  await app.add.tryAgain();
+  expect(titles()).toEqual(['Review']);
+  entry.broken = false;
+  expect((await start()).state().form?.draft.title).toBe('Review');
+});
+
+test('discarding the changed event deletes the earlier one as well', async () => {
+  const app = await changing();
+  app.add.discard();
+  await app.settled();
+  expect(entry.value).toBeNull();
+});
+
+test('a closed workspace deletes the earlier event, not what is typed', async () => {
+  const app = await changing();
+  list(json({ error: 'text' }, 403));
+  await app.add.show(true);
+  await app.settled();
+  expect(entry.value).not.toContain('Review');
+  expect(app.state().form?.draft.title).toBe('Changed');
+});
+
 test('the longest text in Vietnamese comes back unchanged', async () => {
   lose = { saved: false };
   const app = await start();

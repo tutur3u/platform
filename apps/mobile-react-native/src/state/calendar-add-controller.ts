@@ -35,6 +35,11 @@ export interface AddForm {
   readonly problem: AddProblem | null;
   /** While there is one, the draft shows what was sent and cannot change. */
   readonly unconfirmed: SentAdd | null;
+  /**
+   * The phone still has the unconfirmed event that this one was made of. It is
+   * never sent from here, and the stored copy of this one takes its place.
+   */
+  readonly replacing: boolean;
 }
 
 export type AddNotice =
@@ -143,8 +148,14 @@ export class CalendarAddController extends Store<CalendarAddState> {
    */
   private giveUp(): void {
     const { form } = this.getSnapshot();
-    if (this.signal.aborted || !form?.unconfirmed || form.saving) return;
+    if (this.signal.aborted || !form || form.saving) return;
+    if (!form.unconfirmed && !form.replacing) return;
     void this.kept.toNote().catch(() => {});
+    if (!form.unconfirmed) {
+      // What is being typed was never sent.
+      this.patchForm({ replacing: false });
+      return;
+    }
     this.patch({ form: null, open: false, notice: { kind: 'maybeMissing' } });
   }
 
@@ -166,6 +177,7 @@ export class CalendarAddController extends Store<CalendarAddState> {
         saving: false,
         problem: null,
         unconfirmed: null,
+        replacing: false,
       },
     });
     void this.show();
@@ -236,19 +248,19 @@ export class CalendarAddController extends Store<CalendarAddState> {
   readonly changeUnconfirmed = (): void => {
     const { form, calendars } = this.getSnapshot();
     if (!form?.unconfirmed || form.saving) return;
-    this.settle();
     this.patchForm({
       draft: withKnownCalendar(form.draft, calendars),
       dirty: true,
       problem: null,
       unconfirmed: null,
+      replacing: true,
     });
   };
 
   readonly discard = (): void => {
     const { form } = this.getSnapshot();
     if (form?.saving) return;
-    if (form?.unconfirmed) this.settle();
+    if (form?.unconfirmed || form?.replacing) this.settle();
     this.patch({ form: null, open: false });
   };
 
@@ -272,6 +284,7 @@ export class CalendarAddController extends Store<CalendarAddState> {
       this.patchForm({ saving: false, problem: 'notKept' });
       return;
     }
+    this.patchForm({ replacing: false });
     let answer: AddAnswer;
     try {
       answer = await this.api.add(this.workspaceId, sent.body, this.signal);
@@ -371,6 +384,7 @@ function formOf(kept: SentAdd): AddForm | null {
     saving: false,
     problem: null,
     unconfirmed: kept,
+    replacing: false,
   };
 }
 
