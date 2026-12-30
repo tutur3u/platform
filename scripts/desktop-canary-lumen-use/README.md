@@ -8,9 +8,11 @@ Export comes last, so the save window of macOS can't hold up delete and restore.
 
 A stop writes `FAIL APP` or `NOT TESTED TEST`, the step and the word.
 
-Step 10 wants exactly `Records: 1` and `Memories: 1`: the project began empty
-(step 6 shows "No records yet."), so a double after "Undo" is noticed there.
-A project is in use when its row has no `Open <name>` button.
+Step 10 writes the numbers of the question into the log and wants exactly
+`Records: 1` and `Memories: 1`: the project began empty (step 6 shows "No
+records yet."), so a double after "Undo" is noticed there. A project is there
+when its row has `Actions for <name>`, and in use when it has no `Open <name>`
+button. Every step ends with a look for questions of macOS.
 
 Not shown by it:
 

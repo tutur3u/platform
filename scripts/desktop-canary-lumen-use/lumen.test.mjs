@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { assertInUse, assertThere } from './projects.mjs';
 import { only, row, SCREEN, within } from './screen.mjs';
 
 /** Canary 56. */
@@ -86,6 +87,57 @@ test('templates are filled, and a pattern means only its word', () => {
   assert.doesNotMatch('Open Garden 2', new RegExp(only('openOne', { name: 'Garden' }), 'u'));
   assert.match('New project in Personal', new RegExp(only('newProject', { workspace: 'Personal' }), 'u'));
   assert.match('Tomatoes Notes', new RegExp(row('Tomatoes'), 'u'));
+});
+
+/** A made-up app: the names on its one page. */
+const page = (...names) => {
+  const has = (pattern) =>
+    names.some((name) => new RegExp(pattern, 'u').test(name));
+  return {
+    shows: has,
+    hasOnly: (there, gone) => has(there) && !has(gone),
+  };
+};
+const LIST = 'New project in Personal';
+
+test('General in use after the restore is not Garden 2 in use', () => {
+  const wrong = page(
+    LIST,
+    'Actions for General',
+    'Actions for Garden 2',
+    'Open Garden 2'
+  );
+  assert.throws(
+    () => assertInUse(wrong, 'Garden 2', 'General'),
+    /“Garden 2” is not in use/u
+  );
+  const both = page(LIST, 'Actions for General', 'Actions for Garden 2');
+  assert.throws(
+    () => assertInUse(both, 'Garden 2', 'General'),
+    /“General” has no “Open” button/u
+  );
+  const right = page(
+    LIST,
+    'Actions for General',
+    'Open General',
+    'Actions for Garden 2'
+  );
+  assertInUse(right, 'Garden 2', 'General');
+});
+
+test('Garden 2 only under “Deleted projects” is not there', () => {
+  const deleted = page(
+    LIST,
+    'Actions for General',
+    'Deleted projects',
+    'Garden 2',
+    'Restore Garden 2'
+  );
+  assert.throws(
+    () => assertThere(deleted, 'Garden 2'),
+    /“Garden 2” has no row of its own/u
+  );
+  assertInUse(deleted, 'General');
 });
 
 const verdict = (env) =>

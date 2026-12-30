@@ -118,6 +118,8 @@ export const exact = (name) => `^${literal(name)}$`;
 /** All that is typed. Made up, so the public log may name it. */
 export const MADE_UP = {
   question: 'tomato question 123',
+  /** The one project of a new library. The app makes it, and nobody types it. */
+  first: 'General',
   project: 'Garden',
   renamed: 'Garden 2',
   workspace: 'Personal',

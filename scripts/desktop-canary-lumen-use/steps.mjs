@@ -30,6 +30,7 @@ import {
   Stop,
 } from '../desktop-canary/signed-use/words.mjs';
 import { isGone } from '../desktop-canary-update/look.mjs';
+import { assertInUse, assertThere } from './projects.mjs';
 import { exact, MADE_UP, only, row, SCREEN, within } from './screen.mjs';
 
 const KEY = { a: '0', q: '12', enter: '36' };
@@ -105,6 +106,26 @@ async function reopen() {
   assertNoPrompt();
 }
 
+/**
+ * One step after the first start. A question of macOS can stay unseen behind a
+ * step that passes, or look like a missing word, so each step ends with a look.
+ */
+const stage = (name, action) =>
+  step(name, async () => {
+    try {
+      await action();
+    } catch (error) {
+      try {
+        assertNoPrompt();
+      } catch (asked) {
+        if (asked.word === RED)
+          throw new Stop(RED, `${asked.message}; ${error.message}`);
+      }
+      throw error;
+    }
+    assertNoPrompt();
+  });
+
 async function install() {
   await step('install and first start', async () => {
     assertFresh(CANARY);
@@ -117,13 +138,13 @@ async function install() {
 
 /** Steps 1 to 3. */
 async function unsent() {
-  await step('1 open Lumen', async () => {
+  await stage('1 open Lumen', async () => {
     await lumen();
     word('start', 60);
     word('ask');
     word('noModel');
   });
-  await step('2 unsent text: go back', async () => {
+  await stage('2 unsent text: go back', async () => {
     await fill('ask', MADE_UP.question);
     await sleep(3000);
     key('q', true);
@@ -137,7 +158,7 @@ async function unsent() {
     see(exact(MADE_UP.question), MADE_UP.question);
     picture('step-2');
   });
-  await step('3 unsent text: quit anyway', async () => {
+  await stage('3 unsent text: quit anyway', async () => {
     key('q', true);
     word('unsentTitle');
     await tap('quitAnyway');
@@ -175,49 +196,42 @@ const newProject = () =>
   only('newProject', { workspace: MADE_UP.workspace });
 /** Every row but the one in use has its own button, named after it. */
 const openButton = (name) => only('openOne', { name });
-/** The list was read as a whole and `name` has no button to open it. */
-const inUse = (name) =>
-  must(
-    isGone(app, newProject(), openButton(name), 3),
-    `“${name}” is not in use`
-  );
 
 /** Steps 4 to 8, 10 and then 9. Deleting and restoring come before export. */
 async function library() {
-  await step('open Lumen', async () => {
+  await stage('open Lumen', async () => {
     await lumen();
     word('start', 60);
   });
-  await step('4 new project', async () => {
+  await stage('4 new project', async () => {
     await settings('placeProjects');
     await click(newProject(), 'New project');
     await fill('projectName', MADE_UP.project);
     await tap('create');
     word('projectCreated');
-    see(exact(MADE_UP.project), MADE_UP.project);
+    assertInUse(app, MADE_UP.first, MADE_UP.project);
     await click(openButton(MADE_UP.project), `Open ${MADE_UP.project}`);
     word('projectOpened');
-    inUse(MADE_UP.project);
+    assertInUse(app, MADE_UP.project, MADE_UP.first);
     picture('step-4');
   });
   const actions = (name) =>
     click(only('actionsFor', { name }), `Actions for ${name}`);
-  await step('5 rename it', async () => {
+  await stage('5 rename it', async () => {
     await actions(MADE_UP.project);
     await tap('rename');
     await fill('projectName', MADE_UP.renamed, { isReplaced: true });
     await tap('saveName');
     word('projectRenamed');
-    see(exact(MADE_UP.renamed), MADE_UP.renamed);
+    assertInUse(app, MADE_UP.renamed, MADE_UP.first);
     must(
       isGone(app, newProject(), exact(MADE_UP.project), 3),
       `“${MADE_UP.project}” is still there`
     );
-    inUse(MADE_UP.renamed);
     picture('step-5');
     await closeSettings();
   });
-  await step('6 add a record, with unsaved changes', async () => {
+  await stage('6 add a record, with unsaved changes', async () => {
     await lumen();
     await part('partRecords');
     word('noRecords', 30);
@@ -232,7 +246,7 @@ async function library() {
     see(row(MADE_UP.record), MADE_UP.record);
     picture('step-6');
   });
-  await step('7 edit, delete and bring back', async () => {
+  await stage('7 edit, delete and bring back', async () => {
     await click(row(MADE_UP.record), MADE_UP.record);
     await tap('edit');
     word('editRecord');
@@ -256,7 +270,7 @@ async function library() {
     see(row(MADE_UP.changed), MADE_UP.changed);
     picture('step-7');
   });
-  await step('8 add a memory, delete and bring back', async () => {
+  await stage('8 add a memory, delete and bring back', async () => {
     await part('partMemory');
     word('noMemories', 30);
     await tap('addMemory');
@@ -282,7 +296,7 @@ async function library() {
     picture('step-8');
   });
   const name = MADE_UP.renamed;
-  await step('10 delete the project, restore it, open again', async () => {
+  await stage('10 delete the project, restore it, open again', async () => {
     await settings('placeProjects');
     const ask = async () => {
       await actions(name);
@@ -293,9 +307,20 @@ async function library() {
       );
     };
     await ask();
-    see(
-      'Records: 1 · Chats: 0 · Memories: 1',
-      'Records: 1 · Chats: 0 · Memories: 1'
+    // The real numbers go into the log, whatever they are.
+    const said = app.asked(
+      'wait',
+      '20',
+      'Records: [0-9]+ · Chats: [0-9]+ · Memories: [0-9]+'
+    );
+    const counts = said?.match(
+      /Records: \d+ · Chats: \d+ · Memories: \d+/u
+    )?.[0];
+    must(counts, 'the numbers of the question did not come');
+    console.log(`SEEN step 10: ${counts}`);
+    must(
+      counts === 'Records: 1 · Chats: 0 · Memories: 1',
+      `“${counts}” where 1 record, 0 chats and 1 memory belong`
     );
     see(within('inUseNow'), SCREEN.inUseNow.text);
     key('enter');
@@ -304,20 +329,21 @@ async function library() {
       isGone(app, newProject(), only('deleteProjectTitle', { name }), 3),
       'the question is still there'
     );
-    see(exact(name), name);
+    assertInUse(app, name, MADE_UP.first);
     await ask();
     await tap('yesDelete');
     word('projectDeleted');
     word('deletedProjects');
+    assertInUse(app, MADE_UP.first);
     await click(only('restoreOne', { name }), `Restore ${name}`);
     word('projectRestored');
-    see(exact(name), name);
+    assertThere(app, name);
     // Only the button that carries its name, so no other project is opened.
     if (!isGone(app, newProject(), openButton(name), 5)) {
       await click(openButton(name), `Open ${name}`);
       word('projectOpened');
     }
-    inUse(name);
+    assertInUse(app, name, MADE_UP.first);
     await closeSettings();
     await app.quit();
     await reopen();
@@ -328,7 +354,7 @@ async function library() {
     see(row(MADE_UP.memory), MADE_UP.memory, 30);
     picture('step-10');
   });
-  await step('9 export the project', async () => {
+  await stage('9 export the project', async () => {
     const downloads = join(homedir(), 'Downloads');
     const savedIn = (folder) =>
       readdirSync(folder).filter(
@@ -337,13 +363,21 @@ async function library() {
     const saved = () => savedIn(downloads);
     could(!saved().length, 'an export is there already');
     await settings('placeData');
-    await tap('export');
+    // The row is named “Export” too, and comes first. The button is larger.
+    could(app.hands('at', only('export'), '10', '10'), 'click “Export”');
+    await sleep(1200);
     see(only('exportTitle', { project: name }), `Export “${name}”?`);
     see(within('exportBody'), SCREEN.exportBody.text);
     await tap('chooseWhere');
     await sleep(3000);
+    const hasWindow = app.shows('^Save$', 5);
+    picture('save-window');
     key('enter');
-    word('fileSaved', 30);
+    if (!app.shows(only('fileSaved'), 30))
+      (hasWindow ? must : could)(
+        false,
+        `“${SCREEN.fileSaved.text}” did not come; a “Save” button was ${hasWindow ? '' : 'not '}seen`
+      );
     const found = saved();
     if (found.length !== 1) {
       // The app said it saved. Look where else a save window may stand, and
@@ -363,6 +397,10 @@ async function library() {
       );
       must(false, `${seen}; none in Documents, Desktop or the home folder`);
     }
+    must(
+      /^Garden 2 \d{4}-\d{2}-\d{2}\.json$/u.test(found[0]),
+      'the file has another name than “Garden 2” and a date'
+    );
     const path = join(downloads, found[0]);
     const text = readFileSync(path, 'utf8');
     let file;
@@ -387,7 +425,7 @@ async function library() {
 
 /** A record that was deleted and not brought back has to be found missing. */
 async function control() {
-  await step('a record to lose', async () => {
+  await stage('a record to lose', async () => {
     await lumen();
     await part('partRecords');
     word('noRecords', 60);
@@ -403,12 +441,12 @@ async function control() {
     await tap('yesDelete');
     word('recordDeleted');
   });
-  await step('the missing record is noticed', async () => {
+  await stage('the missing record is noticed', async () => {
     await app.quit();
     await reopen();
     await lumen();
     await part('partRecords');
-    word('addRecord', 60);
+    word('noRecords', 60);
     must(
       isGone(app, only('addRecord'), row(MADE_UP.record), 10),
       `“${MADE_UP.record}” is there although it was deleted`
