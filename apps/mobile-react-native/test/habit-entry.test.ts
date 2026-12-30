@@ -335,6 +335,27 @@ test('a delete the phone repeated by itself is a delete', async () => {
   expect(await kept.remove()).toBe('gone');
 });
 
+test('an unexpected error while replacing leaves the form usable', async () => {
+  const server = habits();
+  const entry = await form(server, 'weight');
+  server.entry('weight', TODAY, 70);
+  expect(await entry.save(says(71))).toBe('conflict');
+  const { challenge } = server;
+  server.rule = ({ method }, next) =>
+    method === 'GET'
+      ? next()
+      : { status: 403, body: '{}', headers: { 'x-abuse-challenge': '1' } };
+  jest.spyOn(challenge, 'obtain').mockRejectedValue(new Error('broken'));
+  expect(await entry.replaceTheirs()).toBe('unconfirmed');
+  expect(entry.getSnapshot()).toMatchObject({
+    conflict: null,
+    failure: 'unconfirmed',
+  });
+  server.rule = null;
+  expect(await entry.save(says(71))).toBe('conflict');
+  expect(await entry.replaceTheirs()).toBe('saved');
+});
+
 test("cannot open or delete someone else's entry", async () => {
   const server = habits();
   const row = server.entry('water', TODAY, 1, { user_id: OTHER });

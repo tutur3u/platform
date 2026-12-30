@@ -63,6 +63,17 @@ export function HabitEntryPage({
   const save = ({ entryDate, values, note, tags }: HabitEntryContent) =>
     finish(form.save({ entryDate, values, note, tags }));
 
+  const replace = async () => {
+    setReplacing(true);
+    try {
+      if ((await watch(form.replaceTheirs())) === 'saved') onClose();
+    } catch {
+      form.keepEditing();
+    } finally {
+      setReplacing(false);
+    }
+  };
+
   const tracker = detail?.tracker ?? null;
   const problem = failure ? habitReadProblem(failure, locale) : undefined;
   const shared = {
@@ -150,13 +161,7 @@ export function HabitEntryPage({
         cancelLabel={m.taskDetailKeepEditing}
         destructive
         confirmLoading={replacing}
-        onConfirm={() => {
-          setReplacing(true);
-          void watch(form.replaceTheirs()).then((outcome) => {
-            setReplacing(false);
-            if (outcome === 'saved') onClose();
-          });
-        }}
+        onConfirm={() => void replace()}
         onCancel={form.keepEditing}
       >
         {tracker && conflict?.theirs ? (

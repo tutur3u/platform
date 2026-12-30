@@ -13,6 +13,7 @@ import {
   type HabitListResponse,
   type HabitCardSummary,
   habitToday,
+  habitTotalWithout,
   type HabitTracker,
 } from '../logic/habits';
 import {
@@ -271,11 +272,9 @@ export class HabitsController extends Store<HabitsState> {
     const outcome = failure ?? (await removal.remove());
     removal.dispose();
     if (outcome === 'signInAgain') this.onSessionEnded();
-    // Someone else deleted it first, which is what was asked for.
-    if (outcome !== 'saved' && outcome !== 'gone') return outcome;
-    this.patchEntries(habitId, (entries) =>
-      entries.filter(({ id }) => id !== entryId)
-    );
+    // Gone before it was sent: someone else deleted it, as was asked for.
+    if (outcome !== 'saved' && failure !== 'gone') return outcome;
+    if (failure === 'gone') this.dropListed(habitId, entryId);
     void this.refresh();
     return null;
   };
@@ -299,11 +298,40 @@ export class HabitsController extends Store<HabitsState> {
       clock: this.clock,
       newId: this.newId,
       onSaved: (entry, total) => this.showSaved(habitId, entry, total),
+      onRemoved: ({ id }, total) => this.showRemoved(habitId, id, total),
     });
   }
 
   /** What the server confirmed counts, even if reading it again fails. */
   private showSaved(habitId: string, entry: HabitEntry, total: number): void {
+    this.showTotal(habitId, total);
+    this.patchEntries(habitId, (entries) =>
+      entries.some(({ id }) => id === entry.id)
+        ? entries.map((item) => (item.id === entry.id ? entry : item))
+        : [entry, ...entries]
+    );
+  }
+
+  private showRemoved(habitId: string, entryId: string, total: number): void {
+    this.showTotal(habitId, total);
+    this.patchEntries(habitId, (entries) =>
+      entries.filter(({ id }) => id !== entryId)
+    );
+  }
+
+  /** For an entry that the open habit still lists. */
+  private dropListed(habitId: string, entryId: string): void {
+    const { open, userId } = this.getSnapshot();
+    if (open?.id !== habitId || !open.detail) return;
+    const { detail, total } = open;
+    this.showRemoved(
+      habitId,
+      entryId,
+      habitTotalWithout(detail, entryId, total, userId, this.clock())
+    );
+  }
+
+  private showTotal(habitId: string, total: number): void {
     const { habits } = this.getSnapshot();
     this.patch({
       habits:
@@ -312,11 +340,6 @@ export class HabitsController extends Store<HabitsState> {
         ) ?? null,
     });
     this.patchOpen(habitId, { total });
-    this.patchEntries(habitId, (entries) =>
-      entries.some(({ id }) => id === entry.id)
-        ? entries.map((item) => (item.id === entry.id ? entry : item))
-        : [entry, ...entries]
-    );
   }
 
   private patchEntries(

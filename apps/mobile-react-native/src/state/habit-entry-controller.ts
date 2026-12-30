@@ -15,6 +15,7 @@ import {
   type HabitEntry,
   habitToday,
   habitTotalWith,
+  habitTotalWithout,
 } from '../logic/habits';
 import { Store } from './store';
 import type { LoadState } from './tasks-controller';
@@ -55,6 +56,8 @@ export interface HabitEntryFormOptions {
   readonly newId: () => string;
   /** The server confirmed `entry`, which makes the person's total `total`. */
   readonly onSaved?: (entry: HabitEntry, total: number) => void;
+  /** The server confirmed that `entry` is gone, which leaves `total`. */
+  readonly onRemoved?: (entry: HabitEntry, total: number) => void;
 }
 
 /** The server lists this many entries of a habit at most. */
@@ -128,7 +131,13 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   readonly replaceTheirs = async (): Promise<HabitEntryOutcome> => {
     const { conflict } = this.getSnapshot();
     if (!this.waiting || !conflict) return 'stopped';
-    const outcome = await this.submit(this.waiting, conflict);
+    let outcome: HabitEntryOutcome;
+    try {
+      outcome = await this.submit(this.waiting, conflict);
+    } catch {
+      // Whatever broke, nobody knows how far the change got.
+      outcome = 'unconfirmed';
+    }
     if (outcome === 'saved') this.patch({ conflict: null });
     else if (outcome !== 'conflict' && outcome !== 'stopped') {
       this.patch({ conflict: null, failure: outcome });
@@ -139,9 +148,9 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
   readonly keepEditing = (): void => this.patch({ conflict: null });
 
   readonly remove = async (): Promise<HabitEntryOutcome> => {
-    const { entry } = this.getSnapshot();
-    if (!entry || this.saving) return 'stopped';
-    const { api, workspaceId } = this.options;
+    const { entry, detail, total } = this.getSnapshot();
+    if (!entry || !detail || this.saving) return 'stopped';
+    const { api, workspaceId, userId, clock, onRemoved } = this.options;
     return this.run(async () => {
       try {
         await api.deleteEntry(workspaceId, entry, this.life.signal);
@@ -151,6 +160,11 @@ export class HabitEntryController extends Store<HabitEntryFormState> {
         const left = this.own(await this.read());
         if (left.some(({ id }) => id === entry.id)) throw error;
       }
+      if (this.life.signal.aborted) return;
+      onRemoved?.(
+        entry,
+        habitTotalWithout(detail, entry.id, total, userId, clock())
+      );
     });
   };
 

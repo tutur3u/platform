@@ -120,6 +120,31 @@ export function habitDetailTotal(
   ).total;
 }
 
+/** `total` once the entry is deleted, for `detail` that still lists it. */
+export function habitTotalWithout(
+  { tracker, entries }: HabitDetailResponse,
+  entryId: string,
+  total: number,
+  userId: string,
+  clock: HabitClock
+): number {
+  const { startDate, endDate } = currentHabitPeriod(
+    tracker.targetPeriod,
+    clock
+  );
+  const sum = (listed: readonly HabitEntry[]) =>
+    aggregateHabitPeriodEntries(tracker, listed, startDate, endDate).total;
+  const own = entries.filter((entry) => entry.userId === userId);
+  const before = sum(own);
+  const after = sum(own.filter(({ id }) => id !== entryId));
+  if (before === total) return after;
+  // The entries listed may not be all that count.
+  return tracker.aggregationStrategy === 'sum' ||
+    tracker.aggregationStrategy === 'count_entries'
+    ? Math.max(0, total + after - before)
+    : total;
+}
+
 /** That total once `saved` is stored, for `detail` read before it was. */
 export function habitTotalWith(
   detail: HabitDetailResponse,

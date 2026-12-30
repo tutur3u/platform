@@ -213,6 +213,57 @@ test('an archived habit is gone, not empty', async () => {
   expect(state().open).toMatchObject({ load: 'failed', failure: 'gone' });
 });
 
+describe('deleting an entry', () => {
+  async function opened(server: HabitsServer) {
+    const view = open(server);
+    await settled();
+    view.controller.openHabit('water');
+    await settled();
+    return view;
+  }
+
+  test('keeps an entry that the server still has', async () => {
+    const server = new HabitsServer();
+    server.habit('water');
+    const row = server.entry('water', '2026-06-10', 2);
+    const { controller, state, totals } = await opened(server);
+    server.rule = ({ method }, next) =>
+      method === 'DELETE' ? json({ error: 'Not found' }, 404) : next();
+    expect(await controller.deleteEntry('water', row.id)).toBe('gone');
+    expect(state().open?.detail?.entries).toHaveLength(1);
+    expect(totals()).toEqual([['water', 2]]);
+  });
+
+  test.each(['here', 'elsewhere'])(
+    'takes one deleted %s off the total, even if reading again fails',
+    async (where) => {
+      const server = new HabitsServer();
+      server.habit('water');
+      server.entry('water', '2026-06-10', 1);
+      const row = server.entry('water', '2026-06-10', 2);
+      const { controller, state, totals } = await opened(server);
+      expect(state().open?.total).toBe(3);
+      let gone = where === 'elsewhere';
+      if (gone) server.entries = server.entries.filter((it) => it !== row);
+      let reads = 0;
+      server.rule = ({ method }, next) => {
+        if (method === 'DELETE') gone = true;
+        // The one read before deleting still works.
+        else if (gone && reads++ > (where === 'elsewhere' ? 0 : -1)) {
+          return { status: 503, body: '' };
+        }
+        return next();
+      };
+      expect(await controller.deleteEntry('water', row.id)).toBeNull();
+      await settled();
+      expect(state().failure).toBe('unavailable');
+      expect(state().open?.detail?.entries).toHaveLength(1);
+      expect(state().open?.total).toBe(1);
+      expect(totals()).toEqual([['water', 1]]);
+    }
+  );
+});
+
 test('errors carry no address, token or text', () => {
   const error = new RequestError('refused', 'the words of the server');
   expect(String(error)).toBe('RequestError: RequestError(refused)');
