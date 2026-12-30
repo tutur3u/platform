@@ -68,6 +68,11 @@ app sends that token with the raw nonce to
 
 The Google logo in `assets` is the unmodified one from GoogleSignIn (Apache-2.0).
 
+## Language and light or dark
+
+`tuturuuu-rn-appearance.json` in the app's documents holds only the chosen
+language and light or dark, nothing about an account, and stays after sign-out.
+
 ## Adding a feature to the connected app
 
 `src/connected/shell/features.ts` lists every feature a signed-in person can
