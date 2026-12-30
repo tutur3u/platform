@@ -14,7 +14,6 @@ import {
   NEW_DESKTOP,
   type NewDesktopPackage,
   type NewDesktops,
-  type NewDesktopSystem,
   NO_NEW_DESKTOP,
   parseNewest,
   systemFor,
@@ -568,12 +567,25 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(main.textContent).not.toContain(app.native_memories);
   });
 
-  const named = (system: Exclude<NewDesktopSystem, 'macos'>) => {
-    const item = NEW_DESKTOP[system];
-    return item && 'named' in item ? item.named : [];
-  };
+  const intelItem = NEW_DESKTOP.macosIntel;
+  const anywhere =
+    intelItem && 'named' in intelItem
+      ? intelItem.named.filter((x) => x !== 'lumen_data' && x !== 'lumen_link')
+      : [];
+  const onPc = [
+    ...anywhere,
+    'earlier_beta',
+    'no_lumen',
+    'lumen_not_encrypted',
+    'lumen_link_computer',
+  ] as const;
+  const named = {
+    macosIntel: [...anywhere, 'lumen_data', 'lumen_link'],
+    windows: [...onPc, 'unsigned'],
+    linux: [...onPc, 'password_store', 'password_store_required'],
+  } as const;
   it.each(['macosIntel', 'windows', 'linux'] as const)(
-    'shows every sentence the list of %s can name, once',
+    'shows each sentence %s can have, and only then',
     (system) => {
       const detected = system === 'macosIntel' ? 'macos' : system;
       const visitor: Visitor = { detected, architecture: 'x64' };
@@ -584,7 +596,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         unsigned: copy.windows.unsigned,
         lumen_tar: tar(mac.version),
       };
-      for (const limit of named(system)) {
+      for (const limit of named[system]) {
         const text = own[limit as keyof typeof own] ?? app[limit as 'no_lumen'];
         const shown = (limits: NewDesktopPackage['limits']) => {
           apps = { ...apps, [system]: { ...packages[detected], limits } };

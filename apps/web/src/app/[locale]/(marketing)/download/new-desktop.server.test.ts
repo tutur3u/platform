@@ -203,6 +203,9 @@ describe('each other system', () => {
       const list = String(address).split('/').at(-1) ?? '';
       return answers[list]?.() ?? new Response(null, { status: 404 });
     });
+    const { NEW_DESKTOP } = await import('./new-desktop');
+    const listed = { newest: true, named: ['beta', 'no_updates'] };
+    Object.assign(NEW_DESKTOP, { windows: listed, linux: listed });
     return (await import('./new-desktop.server')).getNewDesktop;
   }
   const json = (value: unknown) => async () => Response.json(value);
@@ -228,6 +231,17 @@ describe('each other system', () => {
       const get = await open({ [systems[s].list]: json({ ...list, limits }) });
       expect(await get(s)).toBeNull();
     }
+  });
+
+  it('names Windows and Linux in full or not at all', async () => {
+    vi.resetModules();
+    const { NEW_DESKTOP } = await import('./new-desktop');
+    const { getNewDesktop } = await import('./new-desktop.server');
+    for (const system of ['windows', 'linux'] as const) {
+      expect(NEW_DESKTOP[system]).not.toHaveProperty('newest');
+      expect(await getNewDesktop(system)).toEqual(NEW_DESKTOP[system]);
+    }
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('takes the limits of Apple silicon from the page alone', async () => {

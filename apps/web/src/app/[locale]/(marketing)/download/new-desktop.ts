@@ -109,29 +109,6 @@ export type NewDesktops = Readonly<
   Record<NewDesktopSystem, NewDesktopPackage | null>
 >;
 
-const NAMED_ANYWHERE = [
-  'beta',
-  'no_updates',
-  'no_account',
-  'sign_in',
-  'no_ai_keys',
-  'lumen_samples',
-  'lumen_cloud',
-  'lumen_tar',
-  'native_details',
-  'native_library',
-  'memories_read_only',
-  'no_tar_export',
-] as const satisfies readonly NewDesktopLimit[];
-
-const NAMED_ON_PC = [
-  ...NAMED_ANYWHERE,
-  'earlier_beta',
-  'no_lumen',
-  'lumen_not_encrypted',
-  'lumen_link_computer',
-] as const satisfies readonly NewDesktopLimit[];
-
 /**
  * The switch for each system. `null` keeps its download as it is. A package
  * makes the new desktop app the main download there. The earlier app keeps its
@@ -161,16 +138,28 @@ export const NEW_DESKTOP: Readonly<
   },
   macosIntel: {
     newest: true,
-    named: [...NAMED_ANYWHERE, 'lumen_data', 'lumen_link'],
+    named: [
+      'beta',
+      'no_updates',
+      'no_account',
+      'sign_in',
+      'no_ai_keys',
+      'lumen_samples',
+      'lumen_cloud',
+      'lumen_tar',
+      'native_details',
+      'native_library',
+      'memories_read_only',
+      'no_tar_export',
+      'lumen_data',
+      'lumen_link',
+    ],
   },
-  windows: {
-    newest: true,
-    named: [...NAMED_ON_PC, 'unsigned'],
-  },
-  linux: {
-    newest: true,
-    named: [...NAMED_ON_PC, 'password_store', 'password_store_required'],
-  },
+  // A version whose file is on GitHub is named here in full. The Windows app
+  // has no signature yet, so its checksum must not come from the same place.
+  windows: null,
+  // The same goes for Linux.
+  linux: null,
 };
 
 export const NO_NEW_DESKTOP: NewDesktops = {
